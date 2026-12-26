@@ -1,6 +1,10 @@
 import type { NoteBlockKind } from "@airdust/contracts";
 
-import { changeSelectedSpans, readSelectedWords } from "./noteFormatting.ts";
+import {
+  changeSelectedSpans,
+  findSelectedReminderLine,
+  readSelectedWords,
+} from "./noteFormatting.ts";
 import { isItemSpan } from "./noteItemLinks.ts";
 import { readOpenableAddress } from "./noteSpans.ts";
 import { isCollapsed, isTextLine, type NoteState, readSelectedLines } from "./noteState.ts";
@@ -18,6 +22,8 @@ export interface SelectedLook {
   /** The link on the first selected word that is not the name of a mail, chat or event. */
   readonly href: string | undefined;
   readonly canFormat: boolean;
+  /** Whether there is a reminder for them. */
+  readonly hasReminder: boolean;
 }
 
 /** Describes the selected words, or returns undefined when there are none that can be changed. */
@@ -36,6 +42,7 @@ export function describeLook(state: NoteState): SelectedLook | undefined {
     formats: new Set(formats),
     href: canFormat ? words.find((span) => !isItemSpan(span))?.href : undefined,
     canFormat,
+    hasReminder: canFormat && findSelectedReminderLine(state) !== undefined,
   };
 }
 

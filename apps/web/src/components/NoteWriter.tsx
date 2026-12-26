@@ -125,6 +125,7 @@ export function NoteWriter(props: NoteWriterProps) {
           <NoteTextTools
             tools={tools}
             writingRef={writing.writingRef}
+            reminders={sharing.reminders}
             onAskForItem={askForItem}
             onClose={close}
           />

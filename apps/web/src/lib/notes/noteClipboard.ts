@@ -1,9 +1,11 @@
-import { isNoteBlocks, type NoteBlock } from "@airdust/contracts";
+import { isNoteBlocks, type NoteBlock, type NoteSpan } from "@airdust/contracts";
 import { blocksToText, spansToText } from "@airdust/shared/noteText";
 
 import { parseSaved } from "../draftStorage.ts";
 import { createBlockElement } from "./noteBlocks.ts";
-import { isItemSpan, withoutItemLinks } from "./noteItemLinks.ts";
+import { deleteSelected } from "./noteDeletion.ts";
+import { readReminderSpanId } from "./noteFormatting.ts";
+import { isItemSpan, readItemLink, withoutItemLinks } from "./noteItemLinks.ts";
 import { linkSelected } from "./noteLook.ts";
 import { readPastedPage } from "./notePaste.ts";
 import { insertBlocks, takeSelected } from "./notePieces.ts";
@@ -20,6 +22,29 @@ import { insertText } from "./noteTyping.ts";
 
 const NOTE_TYPE = "application/x-airdust-note";
 const LINK_PATTERN = /^https?:\/\/\S+$/i;
+
+/**
+ * Tracks the most recent cut payload so moving a line within the same note keeps its reminder
+ * badge.
+ */
+const MAX_DELETED_REMINDERS = 200;
+let lastCut: { readonly noteId: string; readonly payload: string } | undefined;
+const deletedReminders = new Set<string>();
+
+/** Marks a reminder as deleted so re-pasting an older cut cannot resurrect its badge. */
+export function markReminderDeletedInClipboard(reminderId: string): void {
+  deletedReminders.delete(reminderId);
+  deletedReminders.add(reminderId);
+  if (deletedReminders.size > MAX_DELETED_REMINDERS) {
+    const oldest = deletedReminders.values().next().value;
+    if (oldest !== undefined) deletedReminders.delete(oldest);
+  }
+}
+
+/** Clears a reminder's deleted mark after Undo restores it. */
+export function unmarkReminderDeletedInClipboard(reminderId: string): void {
+  deletedReminders.delete(reminderId);
+}
 
 /** Gets the last list of any of these kinds in an element, or puts a new one there. */
 function findList(parent: Element, tags: ReadonlyArray<"OL" | "UL">): Element {
@@ -97,16 +122,107 @@ export function readPastedFiles(clipboard: DataTransfer): Array<File> {
 }
 
 /** Copies what is selected. Returns false when nothing is. */
-export function copySelected(event: ClipboardEvent, state: NoteState): boolean {
+export function copySelected(event: ClipboardEvent, state: NoteState, noteId: string): boolean {
   const taken = takeSelected(state);
   if (taken.length === 0 || event.clipboardData === null) return false;
   event.preventDefault();
   copyBlocks(event.clipboardData, taken);
+  lastCut = event.type === "cut" ? { noteId, payload: JSON.stringify(taken) } : undefined;
   return true;
 }
 
-function withNewIds(blocks: ReadonlyArray<NoteBlock>): Array<NoteBlock> {
-  return blocks.map((block) => ({ ...block, id: createNoteId() }));
+function collectReminderIds(blocks: ReadonlyArray<NoteBlock>): Set<string> {
+  const ids = new Set<string>();
+  const addSpans = (spans: ReadonlyArray<NoteSpan>) => {
+    for (const span of spans) {
+      const id = readReminderSpanId(span);
+      if (id !== undefined) ids.add(id);
+    }
+  };
+  for (const block of blocks) {
+    addSpans(block.spans);
+    for (const row of block.rows ?? []) {
+      for (const cell of row) addSpans(cell);
+    }
+  }
+  return ids;
+}
+
+function stripReminderSpans(
+  spans: ReadonlyArray<NoteSpan>,
+  canKeepId: (id: string) => boolean,
+): {
+  readonly spans: Array<NoteSpan>;
+  readonly stripped: boolean;
+} {
+  const next: Array<NoteSpan> = [];
+  let stripped = false;
+  for (const span of spans) {
+    const place = readItemLink(span.href);
+    if (place?.source === "reminders") {
+      if (place.targetId !== undefined && canKeepId(place.targetId)) {
+        next.push(span);
+        continue;
+      }
+      stripped = true;
+      const previous = next.at(-1);
+      if (previous !== undefined && previous.href === undefined && previous.text.endsWith(" ")) {
+        const trimmed = previous.text.slice(0, -1);
+        if (trimmed === "") next.pop();
+        else next[next.length - 1] = { ...previous, text: trimmed };
+      }
+      continue;
+    }
+    next.push(span);
+  }
+  return { spans: next, stripped };
+}
+
+function sanitizeBlock(
+  block: NoteBlock,
+  canKeepId: (id: string) => boolean,
+): { readonly block: NoteBlock | undefined; readonly stripped: boolean } {
+  const strippedSpans = stripReminderSpans(block.spans, canKeepId);
+  if (block.rows === undefined) {
+    if (strippedSpans.stripped && strippedSpans.spans.length === 0) {
+      return { block: undefined, stripped: true };
+    }
+    return {
+      block: { ...block, id: createNoteId(), spans: strippedSpans.spans },
+      stripped: strippedSpans.stripped,
+    };
+  }
+  let anyRowStripped = false;
+  const rows = block.rows.map((row) =>
+    row.map((cell) => {
+      const result = stripReminderSpans(cell, canKeepId);
+      if (result.stripped) anyRowStripped = true;
+      return result.spans;
+    }),
+  );
+  const stripped = strippedSpans.stripped || anyRowStripped;
+  const allCellsEmpty = rows.every((row) => row.every((cell) => cell.length === 0));
+  if (stripped && strippedSpans.spans.length === 0 && allCellsEmpty) {
+    return { block: undefined, stripped: true };
+  }
+  return {
+    block: { ...block, id: createNoteId(), spans: strippedSpans.spans, rows },
+    stripped,
+  };
+}
+
+function withNewIds(
+  blocks: ReadonlyArray<NoteBlock>,
+  canKeepId: (id: string) => boolean,
+): { readonly blocks: Array<NoteBlock>; readonly stripped: boolean } {
+  const kept: Array<NoteBlock> = [];
+  let stripped = false;
+  for (const block of blocks) {
+    const result = sanitizeBlock(block, canKeepId);
+    if (result.stripped) stripped = true;
+    if (result.block !== undefined) kept.push(result.block);
+  }
+  return { blocks: kept, stripped };
 }
 
 function splitLines(text: string): ReadonlyArray<NoteBlock> {
@@ -118,9 +234,42 @@ function splitLines(text: string): ReadonlyArray<NoteBlock> {
 }
 
 /** Reads lines that Airdust copied, or nothing when another version of it wrote something else. */
-function readOwnBlocks(copied: string): ReadonlyArray<NoteBlock> | undefined {
-  const blocks = parseSaved<unknown>(copied, undefined);
-  return isNoteBlocks(blocks) ? withNewIds(blocks) : undefined;
+function readOwnBlocks(
+  state: NoteState,
+  clipboard: DataTransfer,
+  noteId: string,
+  allowReminders: boolean,
+): { readonly blocks: ReadonlyArray<NoteBlock>; readonly stripped: boolean } | undefined {
+  const copied = clipboard.getData(NOTE_TYPE);
+  const parsed = parseSaved<unknown>(copied, undefined);
+  if (!isNoteBlocks(parsed)) return undefined;
+  const isSameNoteCut =
+    allowReminders &&
+    lastCut !== undefined &&
+    lastCut.noteId === noteId &&
+    lastCut.payload === copied;
+  const existingIds = isSameNoteCut ? collectReminderIds(deleteSelected(state).blocks) : undefined;
+  const canKeepId = (id: string) =>
+    existingIds !== undefined && !existingIds.has(id) && !deletedReminders.has(id);
+  return withNewIds(parsed, canKeepId);
+}
+
+function pasteIntoPlainBlock(
+  state: NoteState,
+  text: string,
+  own: { readonly blocks: ReadonlyArray<NoteBlock>; readonly stripped: boolean } | undefined,
+): NoteState {
+  if (own !== undefined) {
+    if (own.blocks.length === 0) return state;
+    if (!own.stripped && text !== "") return insertText(state, text);
+    const [only] = own.blocks;
+    const ownText =
+      own.blocks.length === 1 && only !== undefined && isTextLine(only)
+        ? spansToText(only.spans)
+        : blocksToText(own.blocks);
+    return ownText === "" ? state : insertText(state, ownText);
+  }
+  return text === "" ? state : insertText(state, text);
 }
 
 function isPlainCopiedUrl(blocks: ReadonlyArray<NoteBlock>, href: string): boolean {
@@ -148,15 +297,15 @@ function pastePlainLink(
 }
 
 /** Puts what is on the clipboard where the caret is. A link pasted on words is put on them. */
-export function pasteInto(state: NoteState, clipboard: DataTransfer): NoteState {
+export function pasteInto(state: NoteState, clipboard: DataTransfer, noteId: string): NoteState {
   const text = clipboard.getData("text/plain").replaceAll("\r\n", "\n");
   const block = state.blocks.find((candidate) => candidate.id === state.selection.focus.blockId);
-  if (block?.kind === "code" || block?.kind === "table") {
-    return text === "" ? state : insertText(state, text);
-  }
-  const own = readOwnBlocks(clipboard.getData(NOTE_TYPE));
-  const linked = pastePlainLink(state, text, own);
+  const isPlainBlock = block?.kind === "code" || block?.kind === "table";
+  const own = readOwnBlocks(state, clipboard, noteId, !isPlainBlock);
+  if (isPlainBlock) return pasteIntoPlainBlock(state, text, own);
+  const linked = pastePlainLink(state, text, own?.blocks);
   if (linked !== undefined) return linked;
-  const blocks = own ?? readPastedPage(clipboard.getData("text/html"));
+  if (own !== undefined) return own.blocks.length === 0 ? state : insertBlocks(state, own.blocks);
+  const blocks = readPastedPage(clipboard.getData("text/html"));
   return insertBlocks(state, blocks.length > 0 || text === "" ? blocks : splitLines(text));
 }
