@@ -25,12 +25,25 @@ function previousRule(
   return { reach: known.reach, fromMs: known.fromMs };
 }
 
+function isSameActiveMute(
+  known: ChatNotifyChoice | undefined,
+  { reach, quietFor }: ChatNotifyView,
+  nowMs: number,
+): boolean {
+  if (known === undefined || reach !== "nothing") return false;
+  if (quietFor === undefined || quietFor === "always") {
+    return known.reach === "nothing" && known.quietFor === undefined;
+  }
+  return known.quietFor === quietFor && known.fromMs > nowMs;
+}
+
 function buildChoice(
   store: StoreDb,
   containerId: string,
-  { reach, quietFor }: ChatNotifyView,
+  view: ChatNotifyView,
   clock: ChatClock,
 ): ChatNotifyChoice {
+  const { reach, quietFor } = view;
   const conversation = sqlGet<{
     readonly kind: "channel" | "dm";
     readonly newest_ms: number | null;
@@ -42,6 +55,7 @@ function buildChoice(
   );
   if (conversation === undefined) throw new Error("This conversation is no longer there.");
   const { notify: known } = readChatContainerMeta(store, containerId);
+  if (isSameActiveMute(known, view, clock.nowMs) && known !== undefined) return known;
   const chosenMs = conversation.newest_ms ?? clock.nowMs;
   const before = previousRule(known, conversation.newest_ms);
   if (reach !== "nothing" || quietFor === undefined || quietFor === "always") {

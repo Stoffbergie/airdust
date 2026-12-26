@@ -7,6 +7,7 @@ import {
   chatLookedAtMs,
   chatReadUpToMs,
 } from "../adapters/chatContainerMeta.ts";
+import { readAuthorId } from "./chatAuthorId.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { queryRecentFiles } from "./chatFiles.ts";
 import { describeNotify } from "./chatNotify.ts";
@@ -23,13 +24,16 @@ function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelM
     readonly sender_tint: string;
     readonly presence: string | null;
     readonly dm_id: string | null;
+    readonly flags_mask: number;
     readonly last_written_ms: number;
   }
-  return sqlAll<WriterRow>(
+  const seen = new Set<string>();
+  const writers: Array<ChannelMemberView> = [];
+  for (const writer of sqlAll<WriterRow>(
     db,
     `WITH writers AS MATERIALIZED (
        SELECT account_id, source, sender_subject_id, sender_name, sender_initials, sender_tint,
-              sender_avatar_url, (flags_mask & 8) != 0 AS is_self, MAX(created_at) AS last_written_ms
+              sender_avatar_url, flags_mask, (flags_mask & 8) != 0 AS is_self, MAX(created_at) AS last_written_ms
        FROM items WHERE container_id = ?
        GROUP BY CASE WHEN (flags_mask & 8) != 0 THEN 'self'
                      ELSE sender_subject_id || ':' || sender_name END
@@ -43,17 +47,24 @@ function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelM
        LIMIT 1)
      ORDER BY w.last_written_ms DESC`,
     channelId,
-    RECENT_WRITERS_LIMIT,
-  ).map((writer) => ({
-    id: `${writer.sender_subject_id}:${writer.sender_name}`,
-    name: writer.sender_name,
-    initials: writer.sender_initials,
-    tint: writer.sender_tint as AvatarTint,
-    avatarUrl: readSenderAvatarUrl(db, writer),
-    isSelf: writer.is_self === 1,
-    presence: (writer.presence ?? "unknown") as ChannelMemberView["presence"],
-    dmId: writer.dm_id ?? undefined,
-  }));
+    RECENT_WRITERS_LIMIT * 3,
+  )) {
+    const id = readAuthorId(writer) ?? `${writer.sender_subject_id}:${writer.sender_name}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    writers.push({
+      id,
+      name: writer.sender_name,
+      initials: writer.sender_initials,
+      tint: writer.sender_tint as AvatarTint,
+      avatarUrl: readSenderAvatarUrl(db, writer),
+      isSelf: writer.is_self === 1,
+      presence: (writer.presence ?? "unknown") as ChannelMemberView["presence"],
+      dmId: writer.dm_id ?? undefined,
+    });
+    if (writers.length === RECENT_WRITERS_LIMIT) break;
+  }
+  return writers;
 }
 
 /** Reads Channel Details inspector data (shared files and who writes there, `05`). */
@@ -88,7 +99,8 @@ export function queryChannelDetails(
     topic: ch.topic,
     memberCount: ch.member_count,
     notify: describeNotify(ch.kind, meta.notify, clock.nowMs),
-    sharedFiles: queryRecentFiles(db, channelId),
+    sharedPhotos: queryRecentFiles(db, channelId, "photos"),
+    sharedFiles: queryRecentFiles(db, channelId, "files"),
     recentWriters: queryRecentWriters(db, channelId),
     readUpToMs: chatReadUpToMs(meta),
     lastLooked: lookedAtMs === undefined ? undefined : formatChatMoment(lookedAtMs, clock),

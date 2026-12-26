@@ -1,3 +1,4 @@
+import { BellOff } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ChatHeading } from "../lib/chatHeading.ts";
@@ -8,6 +9,8 @@ const APP_NAME = { teams: "Microsoft Teams", slack: "Slack" };
 /** Top line of a conversation: the app it is in, its name, and what can be done with it. */
 export function ChatHeaderBar(props: {
   readonly heading: ChatHeading | undefined;
+  /** While nothing of it comes into the inbox. */
+  readonly isMuted: boolean;
   /** Buttons on the right. */
   readonly children: ReactNode;
 }) {
@@ -23,6 +26,11 @@ export function ChatHeaderBar(props: {
           <h2 className="min-w-0 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink">
             {heading.name}
           </h2>
+          {props.isMuted && (
+            <span role="img" aria-label="Muted" title="Muted" className="shrink-0 text-ink-muted">
+              <BellOff size={15} strokeWidth={1.75} />
+            </span>
+          )}
         </>
       )}
       <div className="ml-auto inline-flex shrink-0 items-center gap-1.5 pl-2">{props.children}</div>

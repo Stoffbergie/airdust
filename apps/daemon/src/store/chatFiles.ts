@@ -18,6 +18,13 @@ interface ChatFileRow {
 
 const COLUMNS = `a.id, a.item_id, a.filename, a.mime_type, a.size_bytes, a.storage_ref`;
 const RECENT_FILES_LIMIT = 8;
+/** Which files a list is about. A pasted picture has no name to list it by. */
+const KIND_SQL = {
+  photos: `a.mime_type LIKE 'image/%' AND json_extract(a.storage_ref, '$.previewUrl') IS NOT NULL`,
+  files: `(a.mime_type != 'image/*' OR json_extract(a.storage_ref, '$.webUrl') IS NOT NULL)
+    AND NOT (a.mime_type LIKE 'image/%'
+    AND json_extract(a.storage_ref, '$.previewUrl') IS NOT NULL)`,
+};
 
 function toAttachment(row: ChatFileRow): AttachmentView {
   const isOnItsWay = row.item_id.startsWith("msg-local-");
@@ -50,12 +57,12 @@ export function queryMessageFiles(db: DatabaseSync, itemId: string): ReadonlyArr
   ).map(toAttachment);
 }
 
-/** Lists the latest files of a conversation. */
-export function queryRecentFiles(db: DatabaseSync, channelId: string) {
+/** Lists the latest photos of a conversation, or its latest other files. */
+export function queryRecentFiles(db: DatabaseSync, channelId: string, kind: keyof typeof KIND_SQL) {
   return sqlAll<ChatFileRow & { readonly parent_item_id: string | null }>(
     db,
     `SELECT ${COLUMNS}, i.parent_item_id FROM attachments a JOIN items i ON i.id = a.item_id
-     WHERE a.container_id = ?
+     WHERE a.container_id = ? AND ${KIND_SQL[kind]}
      ORDER BY a.created_at DESC LIMIT ${String(RECENT_FILES_LIMIT)}`,
     channelId,
   ).map((row) => ({

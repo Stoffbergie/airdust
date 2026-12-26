@@ -216,6 +216,14 @@ export const ChatNotifyView = Schema.Struct({
 });
 export type ChatNotifyView = typeof ChatNotifyView.Type;
 
+/** A file of a conversation, with the message it came with. */
+const SharedFileView = Schema.Struct({
+  ...AttachmentView.fields,
+  messageId: Schema.String,
+  /** The thread the message is in, when it is a reply. */
+  parentId: Schema.optional(Schema.String),
+});
+
 /** Right-hand Channel Details inspector payload. */
 export const ChannelDetailsView = Schema.Struct({
   channelId: Schema.String,
@@ -225,14 +233,9 @@ export const ChannelDetailsView = Schema.Struct({
   /** Zero when the provider does not say. */
   memberCount: Schema.Number,
   notify: ChatNotifyView,
-  sharedFiles: Schema.Array(
-    Schema.Struct({
-      ...AttachmentView.fields,
-      messageId: Schema.String,
-      /** The thread the message is in, when it is a reply. */
-      parentId: Schema.optional(Schema.String),
-    }),
-  ),
+  /** The latest pictures there is a small version of. */
+  sharedPhotos: Schema.Array(SharedFileView),
+  sharedFiles: Schema.Array(SharedFileView),
   /** People who wrote here, latest first. */
   recentWriters: Schema.Array(ChannelMemberView),
   /** How far the person has read, in Airdust or in Teams or Slack. Absent when neither says. */
