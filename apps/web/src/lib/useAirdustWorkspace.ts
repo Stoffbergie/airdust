@@ -62,6 +62,7 @@ async function openEventById(
 
 function openMailById(ui: ReturnType<typeof useWorkspaceUiState>, inboxId: string): void {
   ui.setActiveModal(null);
+  ui.closeCompose();
   ui.setActiveMailFolder(null);
   ui.setAccountFilter(null);
   ui.setSection("inbox");
@@ -105,7 +106,10 @@ function buildActionsForWorkspace(args: {
     isListed,
     leaveList,
     setInspectedHistoryId: ui.setInspectedHistoryId,
-    countPick: ui.countPick,
+    countPick: () => {
+      ui.countPick();
+      ui.closeCompose();
+    },
     watchOpenings: ui.watchOpenings,
     setAccountFilter: ui.setAccountFilter,
     setSection: ui.setSection,
@@ -125,6 +129,7 @@ function buildActionsForWorkspace(args: {
     },
     setLastConnectedToken: ui.setLastConnectedToken,
     openCompose: ui.openCompose,
+    openComposeUnlessBusy: ui.openComposeUnlessBusy,
     openMail: (inboxId) => openMailById(ui, inboxId),
   });
 }
@@ -148,6 +153,7 @@ function createSelectionHelpers(
     selectInboxItem: (id: string, { markRead }: { readonly markRead: boolean }) => {
       ui.setPickedRowId(null);
       ui.countOpening();
+      ui.closeCompose();
       showNewestThread();
       ui.setInspectedHistoryId(null);
       ui.setSelectedInboxId(id);
@@ -168,13 +174,16 @@ function resolveShortcuts(
   return snapshot === null ? "settings-only" : "all";
 }
 
-function createModalOpener(
+function createShortcutTargets(
   ui: ReturnType<typeof useWorkspaceUiState>,
   startNote: () => Promise<unknown>,
-): ReturnType<typeof useWorkspaceUiState>["setActiveModal"] {
-  return (modal) => {
-    if (modal === "compose" && ui.section === "notes") void startNote();
-    else ui.setActiveModal(modal);
+) {
+  return {
+    setActiveModal: ui.setActiveModal,
+    openCompose: () => {
+      if (ui.section === "notes") void startNote();
+      else ui.openCompose();
+    },
   };
 }
 function resolveActiveChatId(
@@ -217,7 +226,7 @@ export function useAirdustWorkspace() {
     { ...ui, activeChannelId: resolveActiveChatId(snapshot, ui) },
     { feed, revision },
   );
-  const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
+  const isInboxOnScreen = ui.section === "inbox" && !ui.isComposing && setupStep === null;
   const isItemOnScreen =
     isInboxOnScreen && isChatMentionReady(feed.selectedInboxItem, conversation, feed.openedMention);
   const { setUnread } = useReadState(isItemOnScreen ? feed.selectedInboxItem : null);
@@ -234,8 +243,10 @@ export function useAirdustWorkspace() {
     refreshSnapshot,
     inboxLoad,
   });
-  const openModal = createModalOpener(ui, actions.startNote);
-  const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), openModal);
+  const prefs = usePreferencesState(
+    resolveShortcuts(snapshot, setupStep),
+    createShortcutTargets(ui, actions.startNote),
+  );
   return {
     ...ui,
     ...prefs,

@@ -80,6 +80,8 @@ interface InboxWorkspaceViewProps {
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
+  /** The page of a new message, which stands in the place of the open item while it is written. */
+  readonly newMessage?: ReactNode;
   readonly onOpenSnooze: () => void;
   readonly onForwardMail: (inboxId: string, itemId?: string) => void;
   readonly onOpenSnoozeFor: (id: string) => void;
@@ -244,7 +246,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         items={props.items}
         folder={props.mailFolder}
         readingFirstTime={props.zeroFacts.readingFirstTime}
-        selectedId={props.selectedItem?.id ?? null}
+        selectedId={selectedItem?.id ?? null}
         rsvpById={props.rsvpById}
         accountFilterLabel={props.accountFilter}
         onClearFilter={props.onClearFilter}
@@ -259,7 +261,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
-      <ActiveInboxDetailPane {...openItemProps} />
+      {props.newMessage ?? <ActiveInboxDetailPane {...openItemProps} />}
     </>
   );
 }

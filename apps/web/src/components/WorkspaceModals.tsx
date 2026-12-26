@@ -9,7 +9,6 @@ import type {
   AccountSummary,
   ActiveModal,
   AppIconTheme,
-  AttachedFileItem,
   CalendarEventItem,
   CalendarEventMutationInput,
   ContactSuggestionView,
@@ -21,13 +20,11 @@ import type {
   SourceStatusSummary,
 } from "../lib/workspaceTypes.ts";
 import { CalendarEventModal } from "./CalendarEventModal.tsx";
-import { ComposeModal } from "./ComposeModal.tsx";
 import { SettingsModal } from "./SettingsModal.tsx";
 import { SnoozeModal } from "./SnoozeModal.tsx";
 
 interface WorkspaceModalsProps {
   readonly activeModal: ActiveModal;
-  readonly composedEmail?: SavedEmail | undefined;
   readonly workspaceLoaded: boolean;
   readonly look: Look;
   readonly appIcon: AppIconTheme;
@@ -38,7 +35,6 @@ interface WorkspaceModalsProps {
   readonly daemonMode: "live" | "local-fixtures";
   readonly safety: SafetySwitches | null;
   readonly accounts: ReadonlyArray<AccountSummary>;
-  readonly accountId: string | null;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly sources: ReadonlyArray<SourceStatusSummary>;
   readonly notes: ReadonlyArray<NoteSummaryView>;
@@ -69,16 +65,6 @@ interface WorkspaceModalsProps {
     threadParentId?: string,
   ) => void;
   readonly onWriteEmail: (email: SavedEmail) => void;
-  readonly onStageEmail: (input: {
-    readonly sendId: string;
-    readonly accountId: string;
-    readonly target: string;
-    readonly cc: string;
-    readonly bcc: string;
-    readonly subject: string;
-    readonly body: string;
-    readonly attachments: ReadonlyArray<AttachedFileItem>;
-  }) => Promise<boolean>;
   readonly onOpenSourceSetup: (source: SourceSetupId) => void;
   readonly onSnoozeCurrent: (label: string, wakeAt: number) => void;
 }
@@ -114,20 +100,6 @@ function OpenModal(props: WorkspaceModalsProps) {
           onStayOffline={props.onStayOffline}
           onChangeSafetyMode={props.onChangeSafetyMode}
           onOpenSourceSetup={props.onOpenSourceSetup}
-          onClose={props.onClose}
-        />
-      );
-    case "compose":
-      return (
-        <ComposeModal
-          key={props.composedEmail?.id}
-          openedEmail={props.composedEmail}
-          daemonMode={props.daemonMode}
-          accounts={props.accounts}
-          accountId={props.accountId}
-          allowSend={props.safety?.allowSend === true}
-          contacts={props.contacts}
-          onStageEmail={props.onStageEmail}
           onClose={props.onClose}
         />
       );

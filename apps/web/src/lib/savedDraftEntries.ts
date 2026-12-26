@@ -138,8 +138,9 @@ function titleForReply(item: InboxItemView | undefined, reminderTitle: string | 
 export function useLocalDrafts(ws: Workspace): ReadonlyArray<LocalDraftEntry> {
   const { emails, replies } = useSavedDrafts();
   const isOutboxOpen = ws.section === "outbox";
-  const openReplyId = ws.section === "inbox" ? ws.selectedInboxItem?.id : undefined;
-  const shownEmails = ws.activeModal === "compose" ? [] : emails;
+  const isInboxShown = ws.section === "inbox";
+  const openReplyId = isInboxShown && !ws.isComposing ? ws.selectedInboxItem?.id : undefined;
+  const shownEmails = isInboxShown && ws.isComposing ? [] : emails;
   const shownReplies = replies.filter((reply) => {
     if (isOutboxOpen) return true;
     if (reply.reminderId !== undefined) return !isDraftOpen(reply.draftKey);

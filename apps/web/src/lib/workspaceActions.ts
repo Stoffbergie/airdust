@@ -91,10 +91,8 @@ export interface WorkspaceActionContext {
   readonly setActiveChannelId: (id: string) => void;
   readonly focusChatMessage: (messageId: string, threadParentId: string | null) => void;
   readonly setLastConnectedToken: (info: AgentConnectResult | null) => void;
-  readonly openCompose: (
-    email: SavedEmail,
-    options?: { readonly onlyIfNothingIsOpen: boolean },
-  ) => void;
+  readonly openCompose: (email: SavedEmail) => void;
+  readonly openComposeUnlessBusy: (email: SavedEmail) => void;
   readonly openMail: (inboxId: string) => void;
 }
 

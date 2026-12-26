@@ -99,7 +99,6 @@ export type ActiveModal =
   | null
   | "command-palette"
   | "settings"
-  | "compose"
   | "snooze"
   | "calendar-event"
   | "new-chat";

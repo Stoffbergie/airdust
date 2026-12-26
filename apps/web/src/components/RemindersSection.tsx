@@ -140,7 +140,7 @@ export function RemindersSection({
       onSelectReminder={ws.setSelectedReminderId}
       areShortcutsOff={ws.activeModal !== null || ws.setupStep !== null}
       onOpenSearch={() => ws.setActiveModal("command-palette")}
-      onOpenCompose={() => ws.setActiveModal("compose")}
+      onOpenCompose={() => ws.openCompose()}
     />
   );
 }

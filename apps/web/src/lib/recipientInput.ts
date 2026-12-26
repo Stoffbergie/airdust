@@ -37,6 +37,15 @@ export function completeRecipient(
   return `${dropStartOfName(before, typed, name)}${recipient}, `;
 }
 
+/** Adds somebody to a list, in place of a name that is being typed at the end of it. */
+export function addRecipient(
+  value: string,
+  person: Pick<ContactSuggestionView, "name" | "email">,
+): string {
+  const isWhole = readTypedRecipients(findTyped(value).typed)[0]?.person !== undefined;
+  return completeRecipient(isWhole ? `${value}, ` : value, person);
+}
+
 /** What a recipient field shows: those that are complete, and what is being typed after them. */
 export interface ShownRecipients {
   readonly chosen: ReadonlyArray<TypedRecipient>;

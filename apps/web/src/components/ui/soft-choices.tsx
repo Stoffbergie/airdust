@@ -1,5 +1,5 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { SoftChoice } from "./soft-choice.tsx";
 
@@ -16,11 +16,17 @@ export function SoftChoices(props: {
     readonly name: string;
     readonly dotColor?: string | undefined;
     readonly icon?: ReactNode;
+    /** Shown before the name, such as the app it stands for. */
+    readonly picture?: ReactNode;
+    /** What more there is to know, shown when the pointer rests on it. */
+    readonly title?: string | undefined;
   }>;
+  readonly groupRef?: RefObject<HTMLDivElement | null> | undefined;
   readonly onChange: (id: string) => void;
 }) {
   return (
     <RadioGroup
+      ref={props.groupRef}
       aria-label={props.label}
       value={props.value}
       onValueChange={(id) => {
@@ -28,14 +34,19 @@ export function SoftChoices(props: {
       }}
       className="flex min-w-0 flex-wrap items-center gap-1.5"
     >
-      {props.options.map(({ id, name, dotColor, icon }) => (
+      {props.options.map(({ id, name, dotColor, icon, picture, title }) => (
         <Radio
           key={id}
           value={id}
           render={
-            <SoftChoice isOn={id === props.value} aria-pressed={undefined} dotColor={dotColor}>
-              {icon}
-              {name}
+            <SoftChoice
+              isOn={id === props.value}
+              aria-pressed={undefined}
+              dotColor={dotColor}
+              title={title}
+            >
+              {icon ?? picture}
+              <span className="truncate">{name}</span>
             </SoftChoice>
           }
         />

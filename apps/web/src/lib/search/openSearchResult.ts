@@ -29,7 +29,7 @@ export function createSearchActions(
   return {
     startEmail: hasMail
       ? (to) => {
-          if (to === undefined) ws.setActiveModal("compose");
+          if (to === undefined) ws.openCompose();
           else startEmailTo(ws, to, shownAccountId);
         }
       : undefined,

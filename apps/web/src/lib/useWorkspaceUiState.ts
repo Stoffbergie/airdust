@@ -3,13 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentConnectResult } from "@airdust/contracts";
 
 import { useCalendarViewMode, useCalendarVisibility } from "./calendarVisibility.ts";
-import { closeCallLobby, isCallLobbyOpen, useCallLobby } from "./callLobby.ts";
-import type { SavedEmail } from "./savedDrafts.ts";
+import { closeCallLobby, useCallLobby } from "./callLobby.ts";
 import { readStoredText, storeText } from "./storedPreference.ts";
 import { forgetKeptScroll } from "./useKeptScroll.ts";
 import { SHOW_ALL, useLibraryPlaces } from "./useLibraryPlaces.ts";
+import { useOpenOverMail } from "./useOpenOverMail.ts";
 import type {
-  ActiveModal,
   FocusedChatMessage,
   MailFolderSelection,
   NavSection,
@@ -175,12 +174,6 @@ function useSelectionState() {
   };
 }
 
-interface OpenModal {
-  readonly activeModal: ActiveModal;
-  /** The email compose was asked to show, instead of the one edited last. */
-  readonly composedEmail?: SavedEmail | undefined;
-}
-
 function useNewEventDraft() {
   const nextIdRef = useRef(0);
   const activeIdRef = useRef<number | null>(null);
@@ -204,37 +197,7 @@ function useNewEventDraft() {
   return { newEventDraftId, openNewEvent, closeNewEvent, clearNewEvent };
 }
 
-function useOverlayState() {
-  const [{ activeModal, composedEmail }, setModal] = useState<OpenModal>({ activeModal: null });
-  const setActiveModal = useCallback(
-    (next: ActiveModal | ((current: ActiveModal) => ActiveModal)) =>
-      setModal((open) => {
-        const resolved = typeof next === "function" ? next(open.activeModal) : next;
-        if (
-          resolved === open.activeModal &&
-          (typeof next === "function" || open.composedEmail === undefined)
-        ) {
-          return open;
-        }
-        if (resolved !== null) closeCallLobby();
-        return { activeModal: resolved };
-      }),
-    [],
-  );
-  const openCompose = useCallback(
-    (email: SavedEmail, options?: { readonly onlyIfNothingIsOpen: boolean }) =>
-      setModal((open) => {
-        if (
-          options?.onlyIfNothingIsOpen === true &&
-          (open.activeModal !== null || isCallLobbyOpen())
-        ) {
-          return open;
-        }
-        closeCallLobby();
-        return { activeModal: "compose", composedEmail: email };
-      }),
-    [],
-  );
+function useOverlayState(setSection: (section: NavSection) => void) {
   const [snoozeTargetId, setSnoozeTargetId] = useState<string | null>(null);
   const newEvent = useNewEventDraft();
   const [setupStep, setSetupStep] = useState<SourceSetupId | null>(null);
@@ -242,10 +205,7 @@ function useOverlayState() {
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [lastConnectedToken, setLastConnectedToken] = useState<AgentConnectResult | null>(null);
   return {
-    activeModal,
-    setActiveModal,
-    composedEmail,
-    openCompose,
+    ...useOpenOverMail(setSection),
     ...newEvent,
     snoozeTargetId,
     setSnoozeTargetId,
@@ -265,7 +225,7 @@ export function useWorkspaceUiState() {
   const [selectedReminderId, setSelectedReminderId] = useState<string | null>(null);
   const libraryPlaces = useLibraryPlaces();
   const selection = useSelectionState();
-  const overlay = useOverlayState();
+  const overlay = useOverlayState(selection.setSection);
   const { section, setSection: setSectionRaw, countOpening } = selection;
   const { setActiveModal, clearNewEvent } = overlay;
   const setSection = useCallback(

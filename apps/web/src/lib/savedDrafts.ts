@@ -242,6 +242,10 @@ export function latestSavedEmail(): SavedEmail | undefined {
   return readEmails().findLast((email) => !isDraftSending(email.id));
 }
 
+export function readSavedEmail(id: string): SavedEmail | undefined {
+  return readEmails().find((email) => email.id === id);
+}
+
 /** Whether nothing is left in an email that would be worth keeping. */
 export function isEmptyEmail(email: SavedEmail): boolean {
   const written = `${email.target}${email.cc}${email.bcc}${email.subject}${email.body}`;
@@ -298,20 +302,14 @@ export function addFilesToEmail(id: string, files: ReadonlyArray<AttachedFileIte
 
 /** Turns an email the daemon prepared into a draft for compose, without saving it. */
 export function toEmailDraft(mail: PreparedEmail): SavedEmail {
-  return {
-    id: mail.id,
-    fromAccountId: mail.accountId,
-    target: mail.to,
-    cc: mail.cc,
-    bcc: mail.bcc,
-    subject: mail.subject,
-    body: mail.body,
-    written: mail.written,
-    attachments: mail.attachments,
-    original: mail.original,
-    withSignature: mail.withSignature,
-    mayHaveBeenSent: mail.mayHaveBeenSent,
-  };
+  const {
+    kind: _kind,
+    accountId: fromAccountId,
+    to: target,
+    missingFiles: _missing,
+    ...rest
+  } = mail;
+  return { fromAccountId, target, ...rest };
 }
 
 function listReplyIds(): ReadonlyArray<string> {

@@ -1,12 +1,8 @@
 import { useEffect, useRef } from "react";
 
-import type { WrittenText } from "@airdust/contracts";
-
-import type { ForwardedOriginal } from "../lib/composeHelpers.ts";
 import { saveFirstRunStep } from "../lib/firstRun.ts";
 import { useKeepSavedFiles } from "../lib/savedDrafts.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
-import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { CallLobby } from "./CallLobby.tsx";
 import { FirstRun } from "./first-run/FirstRun.tsx";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
@@ -16,35 +12,9 @@ import { WorkspaceModals } from "./WorkspaceModals.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
-function stageComposedEmail(
-  ws: Workspace,
-  input: {
-    readonly sendId: string;
-    readonly accountId: string;
-    readonly target: string;
-    readonly cc: string;
-    readonly bcc: string;
-    readonly subject: string;
-    readonly body: string;
-    readonly written?: WrittenText | undefined;
-    readonly attachments: ReadonlyArray<AttachedFileItem>;
-    readonly original?: ForwardedOriginal | undefined;
-    readonly withSignature?: boolean | undefined;
-  },
-): Promise<boolean> {
-  return ws.stageNewMail({
-    sendId: input.sendId,
-    accountId: input.accountId,
-    to: input.target,
-    cc: input.cc,
-    bcc: input.bcc,
-    subject: input.subject,
-    body: input.body,
-    written: input.written,
-    attachments: input.attachments,
-    original: input.original,
-    withSignature: input.withSignature,
-  });
+/** The account whose mail is on screen, which a new email is written from. */
+function findOpenAccount(ws: Workspace): string | null {
+  return ws.section === "inbox" ? (ws.activeMailFolder?.accountId ?? ws.accountFilter) : null;
 }
 
 async function finishOnboardingOverlay(
@@ -72,12 +42,6 @@ async function connectOnboardingAgent(
   ws.setSetupStep(null);
   ws.setSection("agents");
 }
-
-/** The account whose mail is on screen, which a new email is written from. */
-function findOpenAccount(ws: Workspace): string | null {
-  return ws.section === "inbox" ? (ws.activeMailFolder?.accountId ?? ws.accountFilter) : null;
-}
-
 function OpenCallLobby({ ws }: { readonly ws: Workspace }) {
   const { lobbyCall, snapshot, nowMs, revision } = ws;
   if (lobbyCall === null) return null;
@@ -147,7 +111,6 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
       <OverlayScrim />
       <WorkspaceModals
         activeModal={ws.activeModal}
-        composedEmail={ws.composedEmail}
         look={ws.look}
         appIcon={ws.appIcon}
         unloadOnClose={ws.unloadOnClose}
@@ -158,7 +121,6 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         daemonMode={ws.snapshot?.mode ?? "local-fixtures"}
         safety={ws.snapshot}
         accounts={ws.accounts}
-        accountId={findOpenAccount(ws)}
         contacts={ws.contacts}
         sources={ws.sources}
         notes={ws.notes}
@@ -184,7 +146,6 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         onAnswerInCalendar={ws.openEventInCalendar}
         onJumpTo={ws.navigateTo}
         onWriteEmail={ws.openCompose}
-        onStageEmail={(input) => stageComposedEmail(ws, input)}
         onOpenSourceSetup={(src) => {
           ws.setActiveModal(null);
           ws.setSetupOrigin(src === "choose" ? "onboarding" : "settings");

@@ -14,7 +14,9 @@ interface ForwardedMessage {
 }
 
 /** Creates the action that opens a received mail in compose, ready to pass on. */
-export function createForwardMailAction(ctx: Pick<WorkspaceActionContext, "openCompose">) {
+export function createForwardMailAction(
+  ctx: Pick<WorkspaceActionContext, "openComposeUnlessBusy">,
+) {
   return {
     forwardMail: async (message: ForwardedMessage): Promise<void> => {
       try {
@@ -22,7 +24,7 @@ export function createForwardMailAction(ctx: Pick<WorkspaceActionContext, "openC
           readonly mail: PreparedEmail;
           readonly missingFiles: ReadonlyArray<string>;
         }>("mail.prepareForward", { ...message });
-        ctx.openCompose(toEmailDraft(mail), { onlyIfNothingIsOpen: true });
+        ctx.openComposeUnlessBusy(toEmailDraft(mail));
         if (missingFiles.length > 0) {
           toast(`Not attached, Mail has not downloaded it: ${missingFiles.join(", ")}`);
         }
