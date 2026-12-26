@@ -98,12 +98,27 @@ function resolveMoveHour(props: MeetingDayProps, currentStartHour: number, hour:
   const { horizon, clock } = props;
   const shown = toHour(horizon, toStartAt(horizon, hour, clock), clock.useUtc);
   if (isSameMinute(shown, hour)) return hour;
-  const step = hour < currentStartHour ? -0.25 : 0.25;
-  for (let tries = 1; tries <= 12; tries += 1) {
-    const candidate = hour + step * tries;
-    if (isValidStart(props, candidate)) return candidate;
+  const primary = hour < currentStartHour ? -0.25 : 0.25;
+  for (const step of [primary, -primary]) {
+    for (let tries = 1; tries <= 12; tries += 1) {
+      const candidate = hour + step * tries;
+      if (isValidStart(props, candidate)) return candidate;
+    }
   }
   return currentStartHour;
+}
+
+function hasSliderOption(
+  props: MeetingDayProps,
+  target: LaneBlock,
+  earliest: number,
+  latest: number,
+): boolean {
+  for (let step = 0; ; step += 1) {
+    const hour = earliest + step * 0.25;
+    if (hour > latest + 1e-6) return false;
+    if (isValidStart(props, hour) && !isSameMinute(hour, target.startHour)) return true;
+  }
 }
 
 function describeMeetingPick(
@@ -156,7 +171,8 @@ export function MeetingDay(props: MeetingDayProps) {
   });
   const earliest = Math.max(horizon.windowStartHour, Math.ceil(place.nowHour * 4) / 4);
   const latest = horizon.windowEndHour - measureMinutes(horizon) / 60;
-  const canPickAgain = canAsk && (latest > earliest || nextHour !== undefined);
+  const canPickAgain =
+    canAsk && (hasSliderOption(props, target, earliest, latest) || nextHour !== undefined);
   const describePick = (hour: number, routeId: string) =>
     describeMeetingPick(props, target, hour, routeId);
 

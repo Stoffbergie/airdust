@@ -61,9 +61,38 @@ function changeText(draft: MeetingDraft, subject: DraftSubject): string {
   return rewriteTimes(text, words, subject.words);
 }
 
-function stripCurrentWords(text: string, words: QuestionWords): string {
-  const values = Object.values(words).toSorted((a, b) => b.length - a.length);
-  return values.reduce((rest, word) => rest.replaceAll(word, ""), text);
+function stripContainingWords(text: string, words: QuestionWords, candidate: string): string {
+  const containers = Object.values(words)
+    .filter((value) => value.length > candidate.length && value.includes(candidate))
+    .toSorted((a, b) => b.length - a.length);
+  return containers.reduce((rest, value) => rest.replaceAll(value, ""), text);
+}
+
+function isStringRecord(value: unknown, keys: ReadonlyArray<string>): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return keys.every((key) => typeof record[key] === "string");
+}
+
+function isMeetingDraft(value: unknown): value is MeetingDraft {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.meetingStartAt === "number" &&
+    Number.isFinite(record.meetingStartAt) &&
+    typeof record.startAt === "number" &&
+    Number.isFinite(record.startAt) &&
+    typeof record.routeId === "string" &&
+    typeof record.suggestedText === "string" &&
+    typeof record.text === "string" &&
+    typeof record.sendId === "string" &&
+    isStringRecord(record.words, ["askedTime", "meetingTime", "day", "clock"])
+  );
+}
+
+function readSavedDraft(raw: string): MeetingDraft | undefined {
+  const parsed = parseSaved<unknown>(raw, undefined);
+  return isMeetingDraft(parsed) ? parsed : undefined;
 }
 
 /** Says when the text does not go with the time that was picked again after it was written. */
@@ -76,8 +105,9 @@ export function describeOldWords(draft: MeetingDraft): string | undefined {
   );
   if (oldAsked !== undefined) return `Your words still say ${oldAsked}`;
   const current = new Set(Object.values(words));
-  const withoutCurrent = stripCurrentWords(ownWords, words);
-  const old = earlierWords.find((word) => !current.has(word) && hasMention(withoutCurrent, word));
+  const old = earlierWords.find(
+    (word) => !current.has(word) && hasMention(stripContainingWords(ownWords, words, word), word),
+  );
   if (old !== undefined) return `Your words still say ${old}`;
   return hasMention(text, words.askedTime) ? undefined : `Your words do not say ${words.askedTime}`;
 }
@@ -86,12 +116,12 @@ export function describeOldWords(draft: MeetingDraft): string | undefined {
 export function useMeetingDraft(inviteId: string) {
   const key = `meeting:${inviteId}`;
   const raw = useSyncExternalStore(subscribe, () => readRaw(key));
-  const draft = useMemo(() => parseSaved<MeetingDraft | undefined>(raw, undefined), [raw]);
+  const draft = useMemo(() => readSavedDraft(raw), [raw]);
   const update = (patch: Partial<MeetingDraft>) => {
     if (draft !== undefined) writeRaw(key, JSON.stringify({ ...draft, ...patch }));
   };
   const clearWhen = (isDone: (kept: MeetingDraft) => boolean) => {
-    const kept = parseSaved<MeetingDraft | undefined>(readRaw(key), undefined);
+    const kept = readSavedDraft(readRaw(key));
     if (kept !== undefined && isDone(kept)) writeRaw(key, "");
   };
   return {
