@@ -11,6 +11,7 @@ import { toFileUrl } from "../lib/messageFiles.ts";
 import { usePdfAddress, usePdfPage } from "../lib/pdfViewer.ts";
 import { FileName } from "./ui/file-name.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { DISMISS_MENUS_EVENT } from "./ui/menu-entry.tsx";
 import { SaveFileButton } from "./ui/save-file-button.tsx";
 
 /** No sandbox, because the PDF viewer does not start in one. The daemon only sends real PDFs here. */
@@ -43,6 +44,15 @@ export function FilePreview(props: {
   readonly onClose: () => void;
 }) {
   const { itemId, file, onClose } = props;
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const onDismiss = () => onCloseRef.current();
+    window.addEventListener(DISMISS_MENUS_EVENT, onDismiss);
+    return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
+  }, []);
   const ref = { itemId, partId: file.id };
   const isDesktop = isDesktopHost();
   const pageRef = useRef<number | undefined>(undefined);

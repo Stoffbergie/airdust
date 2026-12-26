@@ -10,9 +10,14 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 
-import { type MenuEntry, MenuItemContent, menuRowClass } from "./menu-entry.tsx";
+import {
+  DISMISS_MENUS_EVENT,
+  type MenuEntry,
+  MenuItemContent,
+  menuRowClass,
+} from "./menu-entry.tsx";
 
 function PopMenuRow({
   entry,
@@ -110,8 +115,14 @@ export function PopMenu(props: {
   readonly finalFocus?: MenuContentProps["finalFocus"];
 }) {
   const { side = "bottom", align = "end", widthClass = "w-[236px]", reselect = false } = props;
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onDismiss = () => setOpen(false);
+    window.addEventListener(DISMISS_MENUS_EVENT, onDismiss);
+    return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
+  }, []);
   return (
-    <Menu modal={false}>
+    <Menu modal={false} open={open} onOpenChange={setOpen}>
       <MenuTrigger render={props.trigger} />
       <MenuContent
         aria-label={props.label}

@@ -7,7 +7,6 @@ import type { SavedEmail } from "../lib/savedDrafts.ts";
 import type {
   AccountSummary,
   ActiveModal,
-  AttachedFileItem,
   CalendarEventItem,
   CalendarEventMutationInput,
   ContactSuggestionView,
@@ -15,16 +14,13 @@ import type {
   SourceStatusSummary,
 } from "../lib/workspaceTypes.ts";
 import { CalendarEventModal } from "./CalendarEventModal.tsx";
-import { ComposeModal } from "./ComposeModal.tsx";
 import { SnoozeModal } from "./SnoozeModal.tsx";
 
 interface WorkspaceModalsProps {
   readonly activeModal: ActiveModal;
-  readonly composedEmail?: SavedEmail | undefined;
   readonly daemonMode: "live" | "local-fixtures";
   readonly safety: SafetySwitches | null;
   readonly accounts: ReadonlyArray<AccountSummary>;
-  readonly accountId: string | null;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly sources: ReadonlyArray<SourceStatusSummary>;
   readonly calendarEventId: string;
@@ -47,16 +43,6 @@ interface WorkspaceModalsProps {
     threadParentId?: string,
   ) => void;
   readonly onWriteEmail: (email: SavedEmail) => void;
-  readonly onStageEmail: (input: {
-    readonly sendId: string;
-    readonly accountId: string;
-    readonly target: string;
-    readonly cc: string;
-    readonly bcc: string;
-    readonly subject: string;
-    readonly body: string;
-    readonly attachments: ReadonlyArray<AttachedFileItem>;
-  }) => Promise<boolean>;
   readonly onSnoozeCurrent: (label: string, wakeAt: number) => void;
 }
 
@@ -68,20 +54,6 @@ function OpenModal(props: WorkspaceModalsProps) {
     case "new-chat":
     case "settings":
       return null;
-    case "compose":
-      return (
-        <ComposeModal
-          key={props.composedEmail?.id}
-          openedEmail={props.composedEmail}
-          daemonMode={props.daemonMode}
-          accounts={props.accounts}
-          accountId={props.accountId}
-          allowSend={props.safety?.allowSend === true}
-          contacts={props.contacts}
-          onStageEmail={props.onStageEmail}
-          onClose={props.onClose}
-        />
-      );
     case "snooze":
       return (
         <SnoozeModal

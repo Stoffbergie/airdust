@@ -7,24 +7,112 @@ import {
 
 import type { ContactSuggestionView } from "./workspaceTypes.ts";
 
-const RECIPIENT = String.raw`(?:"(?:\\.|[^"\\])*"|[^,;"])*`;
-const COMPLETED_RECIPIENTS_RE = new RegExp(`^(?:${RECIPIENT}[,;])*\\s*`);
-const LAST_RECIPIENT_RE = /[^,;\s][^,;]*[,;]\s*$/;
 const COMPLETE_ADDRESS_RE = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
 const MAX_SUGGESTIONS = 4;
 
-/** What is typed at the end of a list, after the last comma outside quotes. */
+function listTopLevelSeparators(value: string): ReadonlyArray<number> {
+  const positions: Array<number> = [];
+  let inQuotes = false;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (inQuotes) {
+      if (ch === "\\") i += 1;
+      else if (ch === '"') inQuotes = false;
+      continue;
+    }
+    if (ch === '"') inQuotes = true;
+    else if (ch === "," || ch === ";") positions.push(i);
+  }
+  return positions;
+}
+
+function findLastRecipientStart(before: string): number {
+  const seps = listTopLevelSeparators(before);
+  const lastEnd = seps.at(-1);
+  if (lastEnd === undefined) return -1;
+  let start = (seps.at(-2) ?? -1) + 1;
+  while (start < lastEnd && /\s/.test(before[start] ?? "")) start += 1;
+  return start < lastEnd ? start : -1;
+}
+
+/** What is typed at the end of a list, after the last comma outside quotes or angle brackets. */
 function findTyped(value: string): { readonly before: string; readonly typed: string } {
-  const before = COMPLETED_RECIPIENTS_RE.exec(value)?.[0] ?? "";
-  return { before, typed: value.slice(before.length) };
+  const lastSep = listTopLevelSeparators(value).at(-1) ?? -1;
+  let end = lastSep + 1;
+  while (end < value.length && /\s/.test(value[end] ?? "")) end += 1;
+  return { before: value.slice(0, end), typed: value.slice(end) };
+}
+
+function findAddressAngle(typed: string): number {
+  let inQuotes = false;
+  for (let i = 0; i < typed.length; i += 1) {
+    const ch = typed[i];
+    if (ch === "\\" && inQuotes) {
+      i += 1;
+      continue;
+    }
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (ch === "<" && !inQuotes) return i;
+  }
+  return -1;
+}
+
+function stripOpeningQuote(text: string): string {
+  const trimmed = text.trim();
+  return trimmed.startsWith('"') && !trimmed.slice(1).includes('"')
+    ? trimmed.slice(1).trimStart()
+    : trimmed;
 }
 
 /** Leaves out the start of a name with a comma in it, such as "Doe, Ja" for "Doe, Jane". */
 function dropStartOfName(before: string, typed: string, name: string): string {
-  const start = before.search(LAST_RECIPIENT_RE);
+  const start = findLastRecipientStart(before);
   if (start === -1) return before;
-  const written = `${before.slice(start)}${typed}`.trim().toLowerCase();
-  return name.toLowerCase().startsWith(written) ? before.slice(0, start) : before;
+  const angle = findAddressAngle(typed);
+  const head = angle === -1 ? typed : typed.slice(0, angle);
+  const written = stripOpeningQuote(`${before.slice(start)}${head}`).toLowerCase();
+  return written.length > 0 && name.toLowerCase().startsWith(written)
+    ? before.slice(0, start)
+    : before;
+}
+
+function readAngleParts(typed: string): { readonly label: string; readonly addr: string } | null {
+  const angle = findAddressAngle(typed);
+  if (angle === -1) return null;
+  const close = typed.indexOf(">", angle + 1);
+  if (close !== -1 && typed.slice(close + 1).trim().length > 0) return null;
+  const label = typed
+    .slice(0, angle)
+    .trim()
+    .replace(/^"|"$/g, "")
+    .replace(/\\([\\"])/g, "$1")
+    .toLowerCase();
+  const addr = (close === -1 ? typed.slice(angle + 1) : typed.slice(angle + 1, close))
+    .trim()
+    .toLowerCase();
+  return { label, addr };
+}
+
+function matchesAngleRecipient(
+  before: string,
+  typed: string,
+  person: Pick<ContactSuggestionView, "name" | "email">,
+): boolean {
+  const parts = readAngleParts(typed);
+  if (parts === null) return false;
+  const { label, addr } = parts;
+  const personEmail = person.email.toLowerCase();
+  if (addr.length > 0 && !personEmail.startsWith(addr)) return false;
+  if (personEmail === addr) return true;
+  if (COMPLETE_ADDRESS_RE.test(addr)) return false;
+  const atIndex = addr.indexOf("@");
+  if (atIndex >= 0 && !addr.slice(atIndex + 1).includes(".")) return true;
+  return (
+    label.length === 0 ||
+    dropStartOfName(before, typed, person.name) !== before ||
+    person.name.toLowerCase().startsWith(label) ||
+    personEmail.startsWith(label)
+  );
 }
 
 /** Replaces what is typed at the end of a list with the chosen contact, keeping the others. */
@@ -35,6 +123,43 @@ export function completeRecipient(
   const { before, typed } = findTyped(value);
   const recipient = formatMailAddresses([{ name, address: email }]);
   return `${dropStartOfName(before, typed, name)}${recipient}, `;
+}
+
+function keepTrailingIncomplete(before: string): {
+  readonly prefix: string;
+  readonly incomplete: string;
+} {
+  const start = findLastRecipientStart(before);
+  if (start === -1) return { prefix: before, incomplete: "" };
+  const tail = before.slice(start);
+  if (readTypedRecipients(tail)[0]?.person !== undefined) {
+    return { prefix: before, incomplete: "" };
+  }
+  return { prefix: before.slice(0, start), incomplete: tail };
+}
+
+/** Adds somebody to a list, keeping any unrelated unfinished recipient text intact. */
+export function addRecipient(
+  value: string,
+  person: Pick<ContactSuggestionView, "name" | "email">,
+): string {
+  const { before, typed } = findTyped(value);
+  if (typed.trim().length === 0) return completeRecipient(value, person);
+  if (readTypedRecipients(typed)[0]?.person !== undefined) {
+    return completeRecipient(`${value}, `, person);
+  }
+  const query = stripOpeningQuote(typed).toLowerCase();
+  const matchesPerson =
+    findAddressAngle(typed) !== -1
+      ? matchesAngleRecipient(before, typed, person)
+      : query.length > 0 &&
+        (person.name.toLowerCase().startsWith(query) ||
+          person.email.toLowerCase().startsWith(query) ||
+          dropStartOfName(before, typed, person.name) !== before);
+  if (matchesPerson) return completeRecipient(value, person);
+  const recipient = formatMailAddresses([{ name: person.name, address: person.email }]);
+  const { prefix, incomplete } = keepTrailingIncomplete(before);
+  return `${prefix}${recipient}, ${incomplete}${typed}`;
 }
 
 /** What a recipient field shows: those that are complete, and what is being typed after them. */
@@ -99,7 +224,7 @@ export function findContacts(
   contacts: ReadonlyArray<ContactSuggestionView>,
   { chosen, typed }: ShownRecipients,
 ): ReadonlyArray<ContactSuggestionView> {
-  const query = typed.trim().toLowerCase();
+  const query = stripOpeningQuote(typed).toLowerCase();
   if (query.length === 0 || COMPLETE_ADDRESS_RE.test(query)) return [];
   const added = new Set(chosen.map(({ person }) => person?.address.toLowerCase()));
   const matches = contacts

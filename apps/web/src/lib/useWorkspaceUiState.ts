@@ -1,25 +1,49 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type { AgentConnectResult } from "@airdust/contracts";
 
 import { useCalendarViewMode, useCalendarVisibility } from "./calendarVisibility.ts";
-import { closeCallLobby, isCallLobbyOpen, useCallLobby } from "./callLobby.ts";
-import type { SavedEmail } from "./savedDrafts.ts";
+import { closeCallLobby, useCallLobby } from "./callLobby.ts";
 import { readStoredText, storeText } from "./storedPreference.ts";
 import { forgetKeptScroll } from "./useKeptScroll.ts";
 import { SHOW_ALL, useLibraryPlaces } from "./useLibraryPlaces.ts";
+import { useNewEventDraft, useOpenOverMail } from "./useOpenOverMail.ts";
+import { readJustDoneId, writeJustDoneId } from "./useReadyReply.ts";
 import type {
-  ActiveModal,
   FocusedChatMessage,
   MailFolderSelection,
   NavSection,
-  SettingsPage,
   SetupOrigin,
   SourceSetupId,
 } from "./workspaceTypes.ts";
 
 const SIDEBAR_KEY = "airdust.sidebar";
 const LAST_CHAT_KEY = "airdust.lastChat";
+
+function useOpenChatThread(countOpening: () => void) {
+  const [activeThreadParentId, setRaw] = useState<string | null>(null);
+  const parentRef = useRef<string | null>(null);
+  const setActiveThreadParentId = useCallback(
+    (parentId: string | null) => {
+      if (parentId !== parentRef.current) countOpening();
+      parentRef.current = parentId;
+      setRaw(parentId);
+    },
+    [countOpening],
+  );
+  const clearActiveThread = useCallback(() => {
+    parentRef.current = null;
+    setRaw(null);
+  }, []);
+  return { activeThreadParentId, setActiveThreadParentId, clearActiveThread };
+}
 
 /**
  * The open section and chat, with the thread open in it and the message opened from a search
@@ -29,7 +53,8 @@ function useOpenPlace(countOpening: () => void) {
   const [section, setSectionRaw] = useState<NavSection>("inbox");
   const sectionRef = useRef<NavSection>("inbox");
   const [focusedChatMessage, setFocusedChatMessage] = useState<FocusedChatMessage | null>(null);
-  const [activeThreadParentId, setActiveThreadParentId] = useState<string | null>(null);
+  const { activeThreadParentId, setActiveThreadParentId, clearActiveThread } =
+    useOpenChatThread(countOpening);
   const [pickedRowId, setPickedRowId] = useState<string | null>(null);
   const setSection = useCallback(
     (next: NavSection) => {
@@ -38,11 +63,11 @@ function useOpenPlace(countOpening: () => void) {
       sectionRef.current = next;
       if (next !== "chats") {
         setFocusedChatMessage(null);
-        setActiveThreadParentId(null);
+        clearActiveThread();
       }
       setSectionRaw(next);
     },
-    [countOpening],
+    [countOpening, clearActiveThread],
   );
   const [activeChannelId, setActiveChannelIdRaw] = useState(
     () => readStoredText(LAST_CHAT_KEY) ?? "",
@@ -53,17 +78,20 @@ function useOpenPlace(countOpening: () => void) {
   }, [activeChannelId]);
   const setActiveChannelId = useCallback(
     (id: string) => {
-      if (id !== activeChannelId) setFocusedChatMessage(null);
+      if (id !== activeChannelId) {
+        countOpening();
+        setFocusedChatMessage(null);
+      }
       setChatOpenCount((count) => count + 1);
       setActiveChannelIdRaw(id);
     },
-    [activeChannelId],
+    [activeChannelId, countOpening],
   );
   const clearActiveChannel = useCallback(() => {
     setActiveChannelIdRaw("");
     setFocusedChatMessage(null);
-    setActiveThreadParentId(null);
-  }, []);
+    clearActiveThread();
+  }, [clearActiveThread]);
   return {
     section,
     setSection,
@@ -177,87 +205,60 @@ function useSelectionState() {
   };
 }
 
-interface OpenModal {
-  readonly activeModal: ActiveModal;
-  /** The email compose was asked to show, instead of the one edited last. */
-  readonly composedEmail?: SavedEmail | undefined;
-  /** The page Settings opens on. */
-  readonly settingsPage?: SettingsPage | undefined;
-}
-
-function useNewEventDraft() {
-  const nextIdRef = useRef(0);
-  const activeIdRef = useRef<number | null>(null);
-  const [newEventDraftId, setNewEventDraftId] = useState<number | null>(null);
-  const openNewEvent = useCallback(() => {
-    closeCallLobby();
-    nextIdRef.current += 1;
-    activeIdRef.current = nextIdRef.current;
-    setNewEventDraftId(nextIdRef.current);
-  }, []);
-  const closeNewEvent = useCallback((draftId: number): boolean => {
-    if (activeIdRef.current !== draftId) return false;
-    activeIdRef.current = null;
-    setNewEventDraftId(null);
-    return true;
-  }, []);
-  const clearNewEvent = useCallback(() => {
-    activeIdRef.current = null;
-    setNewEventDraftId(null);
-  }, []);
-  return { newEventDraftId, openNewEvent, closeNewEvent, clearNewEvent };
-}
-
-function useModalState() {
-  const [{ activeModal, composedEmail, settingsPage = "look" }, setModal] = useState<OpenModal>({
-    activeModal: null,
-  });
-  const setActiveModal = useCallback(
-    (next: ActiveModal | ((current: ActiveModal) => ActiveModal)) =>
-      setModal((open) => {
-        const resolved = typeof next === "function" ? next(open.activeModal) : next;
-        if (
-          resolved === open.activeModal &&
-          (typeof next === "function" || open.composedEmail === undefined)
-        ) {
-          return open;
-        }
-        if (resolved !== null) closeCallLobby();
-        return { activeModal: resolved };
-      }),
-    [],
+function useReminderSelection(
+  countOpening: () => void,
+  changeRemindersPlace: ReturnType<typeof useLibraryPlaces>["changeRemindersPlace"],
+) {
+  const [selectedReminderId, setSelectedReminderIdRaw] = useState<string | null>(null);
+  const selectedReminderIdRef = useRef<string | null>(null);
+  const setSelectedReminderId: Dispatch<SetStateAction<string | null>> = useCallback(
+    (next) => {
+      const resolved = typeof next === "function" ? next(selectedReminderIdRef.current) : next;
+      if (resolved !== selectedReminderIdRef.current) countOpening();
+      selectedReminderIdRef.current = resolved;
+      setSelectedReminderIdRaw(resolved);
+    },
+    [countOpening],
   );
-  const openSettings = useCallback((page: SettingsPage) => {
-    closeCallLobby();
-    setModal({ activeModal: "settings", settingsPage: page });
-  }, []);
-  const openCompose = useCallback(
-    (email: SavedEmail, options?: { readonly onlyIfNothingIsOpen: boolean }) =>
-      setModal((open) => {
-        if (
-          options?.onlyIfNothingIsOpen === true &&
-          (open.activeModal !== null || isCallLobbyOpen())
-        ) {
-          return open;
-        }
-        closeCallLobby();
-        return { activeModal: "compose", composedEmail: email };
-      }),
-    [],
+  const openReminder = useCallback(
+    (reminderId: string) => {
+      if (readJustDoneId() !== null && readJustDoneId() !== reminderId) writeJustDoneId(null);
+      setSelectedReminderId(reminderId);
+      changeRemindersPlace({ list: SHOW_ALL });
+      forgetKeptScroll("reminders");
+    },
+    [changeRemindersPlace, setSelectedReminderId],
   );
-  return { activeModal, setActiveModal, composedEmail, settingsPage, openSettings, openCompose };
+  return { selectedReminderId, setSelectedReminderId, openReminder };
 }
 
-function useOverlayState() {
-  const modal = useModalState();
+function useOverlayState(options: {
+  readonly section: NavSection;
+  readonly shownInboxAccountId: string | null;
+  readonly setSection: (section: NavSection) => void;
+  readonly countOpening: () => void;
+}) {
+  const { section, shownInboxAccountId, setSection, countOpening } = options;
   const [snoozeTargetId, setSnoozeTargetId] = useState<string | null>(null);
   const newEvent = useNewEventDraft();
+  const { clearNewEvent } = newEvent;
+  const leaveForInbox = useCallback(() => {
+    countOpening();
+    setSection("inbox");
+    clearNewEvent();
+  }, [countOpening, setSection, clearNewEvent]);
   const [setupStep, setSetupStep] = useState<SourceSetupId | null>(null);
   const [setupOrigin, setSetupOrigin] = useState<SetupOrigin>("onboarding");
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [lastConnectedToken, setLastConnectedToken] = useState<AgentConnectResult | null>(null);
   return {
-    ...modal,
+    ...useOpenOverMail({
+      section,
+      shownInboxAccountId,
+      hasNewEventDraft: newEvent.newEventDraftId !== null,
+      leaveForInbox,
+      countOpening,
+    }),
     ...newEvent,
     snoozeTargetId,
     setSnoozeTargetId,
@@ -274,10 +275,14 @@ function useOverlayState() {
 
 /** Local selection, navigation, and overlay state for `useAirdustWorkspace`. */
 export function useWorkspaceUiState() {
-  const [selectedReminderId, setSelectedReminderId] = useState<string | null>(null);
   const libraryPlaces = useLibraryPlaces();
   const selection = useSelectionState();
-  const overlay = useOverlayState();
+  const overlay = useOverlayState({
+    section: selection.section,
+    shownInboxAccountId: selection.activeMailFolder?.accountId ?? selection.accountFilter,
+    setSection: selection.setSection,
+    countOpening: selection.countOpening,
+  });
   const { section, setSection: setSectionRaw, countOpening } = selection;
   const { setActiveModal, clearNewEvent } = overlay;
   const setSection = useCallback(
@@ -296,25 +301,15 @@ export function useWorkspaceUiState() {
     },
     [countOpening, setOpenNoteIdRaw],
   );
-  const { changeRemindersPlace } = libraryPlaces;
-  const openReminder = useCallback(
-    (reminderId: string) => {
-      setSelectedReminderId(reminderId);
-      changeRemindersPlace({ list: SHOW_ALL });
-      forgetKeptScroll("reminders");
-    },
-    [changeRemindersPlace],
-  );
+  const reminder = useReminderSelection(countOpening, libraryPlaces.changeRemindersPlace);
   return {
     ...selection,
     setSection,
     ...overlay,
     ...otherLibrary,
     setOpenNoteId,
-    openReminder,
+    ...reminder,
     lobbyCall: useCallLobby(),
     calendarVisibility: useCalendarVisibility(),
-    selectedReminderId,
-    setSelectedReminderId,
   };
 }

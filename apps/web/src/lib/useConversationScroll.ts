@@ -125,7 +125,7 @@ export function useConversationScroll(
 
   const place = useCallback(() => {
     const viewport = viewportRef.current;
-    if (viewport === null) return;
+    if (viewport === null || viewport.clientHeight === 0) return;
     const { keptId } = shown.current;
     const top =
       keptId === undefined
@@ -162,7 +162,7 @@ export function useConversationScroll(
 
   const onScroll = useCallback(() => {
     const viewport = viewportRef.current;
-    if (viewport === null) return;
+    if (viewport === null || viewport.clientHeight === 0) return;
     isAtEnd.current = isScrolledToEnd(viewport);
     if (Math.abs(viewport.scrollTop - placedAt.current) < 2) return;
     shown.current = { ...shown.current, keptId: undefined };

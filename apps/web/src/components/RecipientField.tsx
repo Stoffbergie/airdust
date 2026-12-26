@@ -20,7 +20,7 @@ import {
   splitRecipients,
 } from "../lib/recipientInput.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
-import { RecipientPill } from "./RecipientPill.tsx";
+import { RecipientPill, type RecipientSize } from "./RecipientPill.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 function pasteSeparated(event: React.ClipboardEvent<HTMLInputElement>): void {
@@ -134,6 +134,8 @@ function RecipientInput(props: {
   );
 }
 
+const LABEL_CLASSES = { sm: "w-[58px]", lg: "min-w-[26px] pr-1.5 pl-1" };
+
 /** One To, Cc or Bcc line: the people on it, and a place to type more that completes contacts. */
 export function RecipientField(props: {
   readonly label: string;
@@ -145,10 +147,13 @@ export function RecipientField(props: {
   readonly onChange: (value: string) => void;
   readonly inputRef?: RefObject<HTMLInputElement | null> | undefined;
   readonly className: string;
+  readonly size?: RecipientSize | undefined;
+  /** Leaves out the label once somebody is on the line. */
+  readonly isLabelBrief?: boolean | undefined;
   /** Shown at the end of the line. */
   readonly children?: ReactNode;
 }) {
-  const { label, contacts, onChange } = props;
+  const { label, contacts, onChange, size = "sm" } = props;
   const ownRef = useRef<HTMLInputElement>(null);
   const inputRef = props.inputRef ?? ownRef;
   const inputId = useId();
@@ -172,12 +177,19 @@ export function RecipientField(props: {
   return (
     <div className={`flex min-w-0 items-start gap-3 text-[13px] ${props.className}`}>
       <label htmlFor={inputId} className="flex min-w-0 flex-1 cursor-text items-start">
-        <span className="flex h-8 w-[58px] shrink-0 items-center text-ink-muted">{label}</span>
+        {(props.isLabelBrief !== true || chosen.length === 0) && (
+          <span
+            className={`flex shrink-0 items-center text-ink-muted ${LABEL_CLASSES[size]} ${size === "lg" ? "h-9 text-[14px]" : "h-8"}`}
+          >
+            {label}
+          </span>
+        )}
         <span className="flex max-h-[104px] min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-y-auto">
           {keyRecipients(chosen).map(({ key, recipient }) => (
             <RecipientPill
               key={key}
               recipient={recipient}
+              size={size}
               contacts={contacts}
               namesakes={props.namesakes}
               onRemove={() => remove(recipient)}

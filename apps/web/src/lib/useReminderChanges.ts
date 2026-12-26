@@ -32,11 +32,29 @@ interface ReminderChangeOptions {
   readonly prepareRestore?: (() => (reminderId: string) => void) | undefined;
   /** Keeps a reminder in place while a tick is in flight, and releases it on refusal or untick. */
   readonly onHoldInPlace?: ((reminderId: string, isHeld: boolean) => void) | undefined;
+  /** Called before a tick/untick starts; returns what to run once Apple Reminders confirms it. */
+  readonly prepareCompleted?:
+    | ((reminderId: string, isCompleted: boolean) => () => void)
+    | undefined;
   /** Called once Apple Reminders confirms a tick or untick as asked. */
   readonly onCompleted?: ((reminderId: string, isCompleted: boolean) => void) | undefined;
 }
 
 type ReadBack = ReminderChangeResult["readBack"];
+
+const MAX_TRACKED_CHANGES = 200;
+let changeRequestSeq = 0;
+const newestChangeSeqByKey = new Map<string, number>();
+
+function recordNewestChangeSeq(key: string, seq: number): void {
+  newestChangeSeqByKey.delete(key);
+  newestChangeSeqByKey.set(key, seq);
+  while (newestChangeSeqByKey.size > MAX_TRACKED_CHANGES) {
+    const oldest = newestChangeSeqByKey.keys().next().value;
+    if (oldest === undefined) break;
+    newestChangeSeqByKey.delete(oldest);
+  }
+}
 
 function isAsAsked(change: ReminderChange, readBack: ReadBack): boolean {
   if (readBack === undefined) return false;
@@ -190,8 +208,9 @@ async function runReminderChange(run: {
   readonly optionsRef: { readonly current: ReminderChangeOptions };
   readonly ask: ReturnType<typeof useAskedValues<ReminderSummaryView>>["ask"];
   readonly isNewest: () => boolean;
+  readonly finishCompleted: (() => void) | undefined;
 }): Promise<"done" | "needs_access" | "failed"> {
-  const { reminder, wanted, options, optionsRef, ask, isNewest } = run;
+  const { reminder, wanted, options, optionsRef, ask, isNewest, finishCompleted } = run;
   const isTicking = "completed" in wanted && wanted.completed;
   if (isTicking) optionsRef.current.onHoldInPlace?.(reminder.id, true);
   let wasConfirmed = false;
@@ -199,6 +218,7 @@ async function runReminderChange(run: {
   const outcome = await sendChange(reminder, wanted, options, () => {
     wasConfirmed = true;
     if ("completed" in wanted && isNewest()) {
+      finishCompleted?.();
       optionsRef.current.onCompleted?.(reminder.id, wanted.completed);
     }
   });
@@ -210,6 +230,42 @@ async function runReminderChange(run: {
   return outcome;
 }
 
+async function performReminderChange(args: {
+  readonly reminder: ReminderSummaryView;
+  readonly wanted: ReminderChange;
+  readonly isAllowed: boolean;
+  readonly options: ReminderChangeOptions;
+  readonly optionsRef: { readonly current: ReminderChangeOptions };
+  readonly ask: ReturnType<typeof useAskedValues<ReminderSummaryView>>["ask"];
+  readonly key: string;
+  readonly seq: number;
+  readonly finishCompleted: (() => void) | undefined;
+}): Promise<void> {
+  const { reminder, wanted, isAllowed, options, optionsRef, ask, key, seq, finishCompleted } = args;
+  const isNewest = () => newestChangeSeqByKey.get(key) === seq;
+  if (!isNewest()) return;
+  const question = `Allow Airdust to change “${reminder.title}” in Apple Reminders?`;
+  const retry = () => {
+    if (isNewest()) void performReminderChange({ ...args, isAllowed: true });
+  };
+  if (!isAllowed) {
+    offerAccess(options, { id: key, question, isAllowed, retry });
+    return;
+  }
+  const outcome = await runReminderChange({
+    reminder,
+    wanted,
+    options,
+    optionsRef,
+    ask,
+    isNewest,
+    finishCompleted,
+  });
+  if (outcome === "needs_access" && isNewest()) {
+    offerAccess(options, { id: key, question, isAllowed, retry });
+  }
+}
+
 /**
  * Changes reminders in Apple Reminders. A change shows at once and gives way to what Apple
  * Reminders holds when it has answered.
@@ -218,7 +274,6 @@ export function useReminderChanges(options: ReminderChangeOptions) {
   const { reminders } = options;
   const { asked, ask } = useAskedValues<ReminderSummaryView>();
   const [removingIds] = useState(() => new Set<string>());
-  const [newestWanted] = useState(() => new Map<string, ReminderChange>());
   const optionsRef = useLatestRef(options);
   const shownReminders = useMemo(
     () =>
@@ -235,27 +290,24 @@ export function useReminderChanges(options: ReminderChangeOptions) {
     isAllowed = options.tools.isChangeAllowed,
   ): Promise<void> => {
     const key = `${reminder.id}-${"completed" in wanted ? "done" : "time"}`;
-    newestWanted.set(key, wanted);
-    const isNewest = () => newestWanted.get(key) === wanted;
-    const question = `Allow Airdust to change “${reminder.title}” in Apple Reminders?`;
-    const retry = () => {
-      if (isNewest()) void change(reminder, wanted, true);
-    };
-    if (!isAllowed) {
-      offerAccess(options, { id: key, question, isAllowed, retry });
-      return;
-    }
-    const outcome = await runReminderChange({
+    changeRequestSeq += 1;
+    const seq = changeRequestSeq;
+    recordNewestChangeSeq(key, seq);
+    const finishCompleted =
+      "completed" in wanted
+        ? optionsRef.current.prepareCompleted?.(reminder.id, wanted.completed)
+        : undefined;
+    await performReminderChange({
       reminder,
       wanted,
+      isAllowed,
       options,
       optionsRef,
       ask,
-      isNewest,
+      key,
+      seq,
+      finishCompleted,
     });
-    if (outcome === "needs_access" && isNewest()) {
-      offerAccess(options, { id: key, question, isAllowed, retry });
-    }
   };
 
   const remove = async (

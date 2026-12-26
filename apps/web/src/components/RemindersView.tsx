@@ -1,9 +1,24 @@
-import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { moveToRow, readRowFocus } from "../lib/reminderRowFocus.ts";
 import { findNeighbourId, readListNames, splitReminders } from "../lib/reminderRows.ts";
 import type { ReminderTools } from "../lib/reminderTools.ts";
 import { SHOW_ALL, type RemindersPlace } from "../lib/useLibraryPlaces.ts";
+import {
+  claimJustDoneToken,
+  clearJustDoneFor,
+  readJustDoneId,
+  subscribeJustDoneId,
+  writeJustDoneId,
+} from "../lib/useReadyReply.ts";
 import { type ReminderChange, useReminderChanges } from "../lib/useReminderChanges.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
@@ -54,25 +69,40 @@ function nextIdState(current: string | null, id: string, isOn: boolean): string 
   return current === id ? null : current;
 }
 
-function useTickedIds(selectedId: string | null) {
+function useTickedIds(
+  selectedId: string | null,
+  isMountedRef: { readonly current: boolean },
+  activeIdRef: { readonly current: string | null },
+) {
   const [heldId, setHeldId] = useState<string | null>(null);
-  const [justDoneId, setJustDoneId] = useState<string | null>(null);
+  const justDoneId = useSyncExternalStore(subscribeJustDoneId, readJustDoneId);
   if (heldId !== null && selectedId !== null && selectedId !== heldId) setHeldId(null);
-  if (justDoneId !== null && selectedId !== null && selectedId !== justDoneId) setJustDoneId(null);
+  useEffect(() => {
+    if (justDoneId !== null && selectedId !== null && selectedId !== justDoneId) {
+      writeJustDoneId(null);
+    }
+  }, [justDoneId, selectedId]);
   const clearAll = () => {
     setHeldId(null);
-    setJustDoneId(null);
+    writeJustDoneId(null);
   };
   const clearId = (id: string) => {
     setHeldId((current) => (current === id ? null : current));
-    setJustDoneId((current) => (current === id ? null : current));
+    clearJustDoneFor(id);
   };
   return {
     heldId,
     justDoneId,
     setHeld: (id: string, isHeld: boolean) => setHeldId((cur) => nextIdState(cur, id, isHeld)),
-    setJustDone: (id: string, isDone: boolean) =>
-      setJustDoneId((cur) => nextIdState(cur, id, isDone)),
+    prepareJustDone: (id: string, isDone: boolean) => {
+      if (!isMountedRef.current) return () => undefined;
+      const activeId = activeIdRef.current;
+      if (activeId !== null && activeId !== id) {
+        return isDone ? () => undefined : () => clearJustDoneFor(id);
+      }
+      const token = claimJustDoneToken(id);
+      return () => writeJustDoneId(nextIdState(readJustDoneId(), id, isDone), token);
+    },
     clearAll,
     clearId,
   };
@@ -81,8 +111,12 @@ function useTickedIds(selectedId: string | null) {
 /** Apple Reminders: what there is to do, and the open one with its steps and its message. */
 export function RemindersView(props: RemindersViewProps) {
   const { onSelectReminder: select, onChangePlace, selectedReminderId } = props;
-  const ticked = useTickedIds(selectedReminderId);
   const isMountedRef = useIsMounted();
+  const activeIdRef = useRef<string | null>(selectedReminderId);
+  useEffect(() => {
+    activeIdRef.current = selectedReminderId;
+  }, [selectedReminderId]);
+  const ticked = useTickedIds(selectedReminderId, isMountedRef, activeIdRef);
   const { reminders, change, remove } = useReminderChanges({
     reminders: props.reminders,
     tools: props.tools,
@@ -105,7 +139,7 @@ export function RemindersView(props: RemindersViewProps) {
       };
     },
     onHoldInPlace: ticked.setHeld,
-    onCompleted: ticked.setJustDone,
+    prepareCompleted: ticked.prepareJustDone,
   });
   const keepInToDo = ticked.heldId ?? ticked.justDoneId;
   const keptId = keepInToDo === selectedReminderId ? keepInToDo : null;
@@ -113,6 +147,7 @@ export function RemindersView(props: RemindersViewProps) {
   const { rows, opened, isDoneShown } = list;
 
   const open = (id: string) => {
+    activeIdRef.current = id;
     if (id !== selectedReminderId) ticked.clearAll();
     select(id);
   };

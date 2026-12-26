@@ -3,6 +3,7 @@ import { Link } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, type RefObject, useState } from "react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
+import { useDismissOnCover } from "../lib/dismissMenus.ts";
 import { readLinkTarget } from "../lib/linkTarget.ts";
 import { useKeptSelection } from "../lib/useKeptSelection.ts";
 import { linkSelection } from "../lib/writtenEditing.ts";
@@ -66,6 +67,7 @@ function handleSendKey(event: KeyboardEvent<HTMLElement>): void {
 export function ComposerLinkTool(props: { readonly boxRef: RefObject<HTMLElement | null> }) {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedText, setSelectedText] = useState("");
+  useDismissOnCover(isOpen, () => setIsOpen(false));
   const { keep, returnToText, write } = useKeptSelection(props.boxRef);
   const handleOpenChange = (next: boolean) => {
     if (next) setSelectedText(keep());

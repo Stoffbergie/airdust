@@ -36,12 +36,12 @@ export function ReminderMailReply(props: {
   readonly column: string;
   readonly heading: ReactNode;
   readonly actions: ReminderReplyActions;
-  readonly onSent: () => void;
+  readonly onSent: (sending: Promise<boolean>) => void;
 }) {
   const { origin, draftKey, actions, onSent } = props;
   const thread = useMailThread(origin.inboxId, props.revision);
   const asked = findShownMessage(thread?.messages ?? [], origin.targetId);
-  const isRendered = thread !== null && asked !== undefined;
+  const isRendered = thread !== null && asked !== undefined && actions.isHidden !== true;
   useEffect(() => (isRendered ? markDraftOpen(draftKey) : undefined), [isRendered, draftKey]);
   if (thread === null || asked === undefined) return null;
   const { inboxId, accountId } = thread;
@@ -58,13 +58,10 @@ export function ReminderMailReply(props: {
       contacts={actions.contacts}
       allowSend={actions.allowSend}
       onEnableSend={actions.onEnableSend}
-      onSendReply={(text, target) => {
-        onSent();
-        return actions.onSendMail(
-          { inboxId, ...toSentText(text, "markdown"), ...target },
-          draftKey,
-        );
-      }}
+      onSendStarted={onSent}
+      onSendReply={(text, target) =>
+        actions.onSendMail({ inboxId, ...toSentText(text, "markdown"), ...target }, draftKey)
+      }
     />
   );
 }

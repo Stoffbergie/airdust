@@ -11,6 +11,7 @@ import { File as FileIcon, Image, Plus } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
+import { useDismissOnCover } from "../lib/dismissMenus.ts";
 import { type AcceptedFiles, type PickedFile, PICTURE_TYPES } from "../lib/outgoingFiles.ts";
 import { useRecentFiles } from "../lib/recentFiles.ts";
 import { ComposerTool } from "./ComposerTool.tsx";
@@ -30,6 +31,7 @@ export function ComposerAttachMenu(props: {
   readonly onAttach: (files: ReadonlyArray<PickedFile>) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  useDismissOnCover(isOpen, () => setIsOpen(false));
   const mediaRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const takesAny = props.accepted === "any";
@@ -49,7 +51,9 @@ export function ComposerAttachMenu(props: {
         sideOffset={8}
         collisionPadding={12}
         aria-label="Attach"
-        finalFocus={() => props.boxRef.current}
+        finalFocus={() =>
+          props.boxRef.current?.offsetParent === null ? null : props.boxRef.current
+        }
         className={`w-[300px] p-[5px] ${COMPOSER_POPOVER}`}
       >
         <MenuItem value="media" className={ROW} onSelect={() => mediaRef.current?.click()}>

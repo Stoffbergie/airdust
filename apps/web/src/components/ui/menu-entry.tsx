@@ -1,6 +1,8 @@
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 
+export { DISMISS_MENUS_EVENT } from "../../lib/dismissMenus.ts";
+
 /** One entry in a `PopMenu` or a `ContextMenu`. */
 export type MenuEntry =
   | { readonly type: "separator"; readonly id: string }

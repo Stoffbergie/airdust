@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
+import { useInboxCover } from "../lib/dismissMenus.ts";
 import type { ApproveDraftInput, DraftPatch } from "../lib/draftActions.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
@@ -83,6 +84,8 @@ interface InboxWorkspaceViewProps {
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
+  /** The page of a new message, which stands in the place of the open item while it is written. */
+  readonly newMessage?: ReactNode;
   readonly onOpenSnooze: () => void;
   readonly onForwardMail: (inboxId: string, itemId?: string) => void;
   readonly onOpenSnoozeFor: (id: string) => void;
@@ -155,17 +158,22 @@ function NothingSelectedPane(props: InboxWorkspaceViewProps) {
   );
 }
 
-function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
-  const { selectedItem, selectedKnowledgeItem = null } = props;
+function ActiveInboxDetailPane(
+  props: InboxWorkspaceViewProps & {
+    readonly isCovered: boolean;
+    readonly onOpenNote: (noteId: string) => void;
+  },
+) {
+  const { selectedItem, selectedKnowledgeItem = null, isCovered } = props;
   if (selectedKnowledgeItem !== null) {
     if (selectedKnowledgeItem.kind === "reminder") {
-      return props.renderReminder({ reminder: selectedKnowledgeItem.reminder });
+      return props.renderReminder({ reminder: selectedKnowledgeItem.reminder, isCovered });
     }
     return (
       <KnowledgeDetailPane
         item={selectedKnowledgeItem}
         revision={props.revision}
-        onOpenNote={(noteId) => props.onNavigateCitation("inbox", noteId)}
+        onOpenNote={props.onOpenNote}
         onJumpTo={props.onNavigateCitation}
         sharing={{
           channels: props.channels,
@@ -237,12 +245,22 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
       />
     );
   }
-  return props.renderReminder({ inboxItem: selectedItem });
+  return props.renderReminder({ inboxItem: selectedItem, isCovered });
 }
 
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */
 export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
-  const { selectedItem, openedMention, onSelectItem } = props;
+  const { selectedItem, selectedKnowledgeItem = null, openedMention, onSelectItem } = props;
+  const { onNavigateCitation } = props;
+  const isCovered = props.newMessage !== undefined;
+  const currentNoteId =
+    selectedKnowledgeItem?.kind === "note" ? selectedKnowledgeItem.note.id : null;
+  const handleOpenNote = useInboxCover({
+    isCovered,
+    currentNoteId,
+    pickCount: props.pickCount,
+    onNavigateNote: (noteId) => onNavigateCitation("inbox", noteId),
+  });
   const openItemProps =
     selectedItem !== null && openedMention.hasNewer
       ? { ...props, ...showNewerFirst(() => onSelectItem(selectedItem.id, { markRead: false })) }
@@ -258,7 +276,8 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         items={props.items}
         folder={props.mailFolder}
         readingFirstTime={props.zeroFacts.readingFirstTime}
-        selectedId={props.selectedItem?.id ?? null}
+        selectedId={isCovered ? null : (selectedItem?.id ?? null)}
+        previewDisabled={isCovered}
         rsvpById={props.rsvpById}
         accountFilterLabel={props.accountFilter}
         onClearFilter={props.onClearFilter}
@@ -273,7 +292,14 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
-      <ActiveInboxDetailPane {...openItemProps} />
+      {props.newMessage}
+      <div className={isCovered ? "hidden" : "contents"} aria-hidden={isCovered || undefined}>
+        <ActiveInboxDetailPane
+          {...openItemProps}
+          isCovered={isCovered}
+          onOpenNote={handleOpenNote}
+        />
+      </div>
     </>
   );
 }

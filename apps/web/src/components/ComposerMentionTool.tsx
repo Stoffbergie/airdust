@@ -2,6 +2,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { AtSign } from "lucide-react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
+import { useDismissOnCover } from "../lib/dismissMenus.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import { ComposerTool } from "./ComposerTool.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -68,6 +69,7 @@ function MentionList({ mentions }: { readonly mentions: Mentions }) {
 /** The at sign, with the list of people a message can name. */
 export function ComposerMentionTool({ mentions }: { readonly mentions: Mentions }) {
   const { isOpen, readPlace, onClose, onToggle } = mentions;
+  useDismissOnCover(isOpen, onClose);
   return (
     <Popover open={isOpen} onOpenChange={(next) => (next ? undefined : onClose())}>
       <PopoverTrigger

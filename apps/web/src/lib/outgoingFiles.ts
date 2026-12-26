@@ -101,6 +101,7 @@ export async function attachFiles(
   actions: {
     readonly keepDraft: () => void;
     readonly addFiles: (files: ReadonlyArray<AttachedFileItem>) => void;
+    readonly onDone?: (() => void) | undefined;
   },
 ): Promise<void> {
   if (picked.length === 0 || isDraftSending(draft.id)) return;
@@ -126,6 +127,7 @@ export async function attachFiles(
     draft.id,
     readUploads(draft.id).filter((file) => !finished.has(file)),
   );
+  actions.onDone?.();
   for (const upload of uploads) {
     if (upload.status === "fulfilled") continue;
     toast(upload.reason instanceof Error ? upload.reason.message : "Could not attach a file");

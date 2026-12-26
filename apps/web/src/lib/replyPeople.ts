@@ -12,7 +12,7 @@ import type { MentionPerson } from "./mentions.ts";
 import type { MailPeople, SavedReply } from "./savedDrafts.ts";
 import type { ContactSuggestionView } from "./workspaceTypes.ts";
 
-type ChosenReply = Pick<SavedReply, "replyMode" | "people">;
+type ChosenReply = Pick<SavedReply, "replyMode" | "people" | "hasCustomSubject">;
 
 /** Everyone a reply goes to the way it is set now, and what it is called. */
 export function resolveReplyPeople(targets: MailReplyTargets, reply: ChosenReply): MailPeople {
@@ -27,9 +27,12 @@ export function resolveReplyPeople(targets: MailReplyTargets, reply: ChosenReply
 export function toChosenReply(targets: MailReplyTargets, people: MailPeople): ChosenReply {
   const isMode = (replyMode: "all" | "single") =>
     isSameMailPeople(people, resolveReplyPeople(targets, { replyMode }));
-  if (isMode("all")) return { replyMode: "all", people: undefined };
-  if (isMode("single")) return { replyMode: "single", people: undefined };
-  return { replyMode: "chosen", people };
+  if (isMode("all")) return { replyMode: "all", people: undefined, hasCustomSubject: undefined };
+  if (isMode("single")) {
+    return { replyMode: "single", people: undefined, hasCustomSubject: undefined };
+  }
+  const hasCustomSubject = people.subject !== targets.subject ? true : undefined;
+  return { replyMode: "chosen", people, hasCustomSubject };
 }
 
 export function listPeople(...lists: ReadonlyArray<string>): ReadonlyArray<MailAddress> {

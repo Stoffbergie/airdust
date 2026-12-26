@@ -10,11 +10,12 @@ import { readDiscardedAttachments, trackAttachmentWork } from "../draftActivity.
 import { attachFiles } from "../outgoingFiles.ts";
 import {
   addFilesToEmail,
-  chooseFirstSender,
   newDraftId,
+  pruneEmptyEmail,
   readEmails,
   saveEmail,
 } from "../savedDrafts.ts";
+import { chooseFirstSender } from "../useEmailDraft.ts";
 import type { WorkspaceActionContext } from "../workspaceActions.ts";
 import type { StageChatMessageInput } from "../workspaceChatActions.ts";
 import type { ChatChannel, DirectMessageThread } from "../workspaceTypes.ts";
@@ -75,6 +76,48 @@ function pickMailSenderId(accounts: ReadonlyArray<AccountSummary>): string | und
   return chooseFirstSender(mailAccounts, null)?.id;
 }
 
+async function attachNoteFiles(
+  noteId: string,
+  email: ReturnType<typeof readEmails>[number],
+  inNote: ReadonlyArray<NonNullable<NoteText["blocks"][number]["file"]>>,
+): Promise<void> {
+  const fetched = await Promise.all(
+    inNote.map(async (file) => {
+      try {
+        const original = await fetchNoteFile(noteId, file);
+        return original === undefined
+          ? ({ status: "missing", name: file.name } as const)
+          : ({ status: "ok", file: original } as const);
+      } catch {
+        return { status: "failed", name: file.name } as const;
+      }
+    }),
+  );
+  const missing = fetched.filter((item) => item.status === "missing").map(({ name }) => name);
+  const failed = fetched.filter((item) => item.status === "failed").map(({ name }) => name);
+  if (missing.length > 0) {
+    toast(`Not attached, as it is not on this Mac: ${missing.join(", ")}`);
+  }
+  if (failed.length > 0) {
+    toast(`Could not attach: ${failed.join(", ")}`);
+  }
+  const files = fetched.flatMap((item) => (item.status === "ok" ? [item.file] : []));
+  if (files.length === 0) return;
+  const current = readEmails().find((entry) => entry.id === email.id);
+  const discardedAttachments =
+    current === undefined ? readDiscardedAttachments(email.id) : undefined;
+  if (current === undefined && discardedAttachments === undefined) return;
+  const target = current ?? {
+    ...email,
+    attachments: discardedAttachments ?? email.attachments,
+  };
+  await attachFiles(target, files, {
+    keepDraft: () => undefined,
+    addFiles: (added) => addFilesToEmail(email.id, added),
+    onDone: () => pruneEmptyEmail(email.id),
+  });
+}
+
 /** Opens a new mail with a note in it, and the pictures and files of the note attached. */
 export async function mailNote(
   noteId: string,
@@ -97,37 +140,9 @@ export async function mailNote(
   openCompose(email);
   const inNote = blocks.flatMap(({ file }) => file ?? []);
   if (inNote.length === 0) return;
-  await trackAttachmentWork(email.id, async () => {
-    const fetched = await Promise.all(
-      inNote.map(async (file) => {
-        try {
-          const original = await fetchNoteFile(noteId, file);
-          return original === undefined
-            ? ({ status: "missing", name: file.name } as const)
-            : ({ status: "ok", file: original } as const);
-        } catch {
-          return { status: "failed", name: file.name } as const;
-        }
-      }),
-    );
-    const missing = fetched.filter((item) => item.status === "missing").map(({ name }) => name);
-    const failed = fetched.filter((item) => item.status === "failed").map(({ name }) => name);
-    if (missing.length > 0) {
-      toast(`Not attached, as it is not on this Mac: ${missing.join(", ")}`);
-    }
-    if (failed.length > 0) {
-      toast(`Could not attach: ${failed.join(", ")}`);
-    }
-    const files = fetched.flatMap((item) => (item.status === "ok" ? [item.file] : []));
-    if (files.length === 0) return;
-    const current = readEmails().find((entry) => entry.id === email.id);
-    const discardedAttachments =
-      current === undefined ? readDiscardedAttachments(email.id) : undefined;
-    if (current === undefined && discardedAttachments === undefined) return;
-    const target = current ?? { ...email, attachments: discardedAttachments ?? email.attachments };
-    await attachFiles(target, files, {
-      keepDraft: () => undefined,
-      addFiles: (added) => addFilesToEmail(email.id, added),
-    });
-  });
+  try {
+    await trackAttachmentWork(email.id, () => attachNoteFiles(noteId, email, inNote));
+  } finally {
+    pruneEmptyEmail(email.id);
+  }
 }

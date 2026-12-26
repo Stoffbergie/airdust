@@ -120,9 +120,9 @@ function usePickedRowReading(place: OpenChatPlace, visit: ChatVisit, isLoaded: b
 /** Keeps the conversation that is open in Chats or in the Inbox loaded. */
 export function useOpenChat(
   place: OpenChatPlace,
-  options: { readonly feed: InboxFeed; readonly revision: number },
+  options: { readonly feed: InboxFeed; readonly revision: number; readonly isPaused?: boolean },
 ): OpenConversation {
-  const { feed, revision } = options;
+  const { feed, revision, isPaused = false } = options;
   const opened = describeVisit(place, feed);
   const { pickedMessage, pickMessage } = usePickedMessage(opened);
   const visit = { ...opened, openedMessage: pickedMessage ?? opened.openedMessage };
@@ -131,7 +131,7 @@ export function useOpenChat(
   usePickedRowReading(
     place,
     visit,
-    loaded.isCurrentVisitLoaded && !feed.openedMention.isNewerElsewhere,
+    !isPaused && loaded.isCurrentVisitLoaded && !feed.openedMention.isNewerElsewhere,
   );
   const isInChats = place.section === "chats";
   const isUnread = feed.selectedInboxItem?.unread === true;
@@ -139,7 +139,7 @@ export function useOpenChat(
   return {
     ...loaded,
     channelId: visit.channelId,
-    isOpened: isInChats || (!isUnread && !feed.openedMention.isNewerElsewhere),
+    isOpened: !isPaused && (isInChats || (!isUnread && !feed.openedMention.isNewerElsewhere)),
     threadParentId: visit.threadParentId,
     isThreadPicked: isInChats || feed.isRowThreadPicked,
     focusedMessage: visit.openedMessage ?? rowMessage,

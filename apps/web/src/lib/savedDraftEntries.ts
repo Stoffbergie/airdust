@@ -13,10 +13,20 @@ import {
   readUploads,
   withDiscardedFiles,
 } from "./draftActivity.ts";
+import {
+  hasStoredRaw,
+  listSavedKeys,
+  listWaitingFileIds,
+  readRaw,
+  writeRaw,
+} from "./draftStorage.ts";
 import { isFolderRow } from "./inboxItems.ts";
 import { restoreCancelledMail } from "./restoreDraft.ts";
 import {
+  EMPTY_REPLY,
   isStarted,
+  isTied,
+  readEmails,
   readReply,
   readStartedReply,
   removeSavedEmail,
@@ -59,18 +69,54 @@ function getItem(id: string): Promise<InboxItemView | null> {
   return callDaemonRpc<InboxItemView | null>("inbox.getItem", { id });
 }
 
+function remainingOnSource(rawFrom: SavedReply): SavedReply {
+  const isTopMoved = isStarted(rawFrom) || rawFrom.movedFromNew === true;
+  if (isTopMoved) return rawFrom.setAside ?? EMPTY_REPLY;
+  return { ...rawFrom, setAside: rawFrom.setAside?.setAside };
+}
+
+function persistMovedReply(
+  from: string,
+  to: string,
+  nextTarget: SavedReply,
+  nextFrom: SavedReply,
+): boolean {
+  const fromWasStored = hasStoredRaw(`mail:${from}`);
+  const prevTarget = readRaw(`mail:${to}`);
+  const prevFrom = readRaw(`mail:${from}`);
+  if (!saveReply(`mail:${to}`, nextTarget) && fromWasStored) {
+    writeRaw(`mail:${to}`, prevTarget);
+    return false;
+  }
+  if (!saveReply(`mail:${from}`, nextFrom) && fromWasStored) {
+    writeRaw(`mail:${to}`, prevTarget);
+    writeRaw(`mail:${from}`, prevFrom);
+    return false;
+  }
+  return true;
+}
+
 /**
  * Moves an unfinished reply to the conversation its message is in now. It stays where it is while
  * it is being sent or gets a file, and while that conversation has an unfinished reply of its own.
  */
 function moveSavedReply(reply: SavedReply, from: string, to: string): boolean {
+  const rawFrom = readReply(`mail:${from}`);
   const current = readStartedReply(`mail:${from}`);
+  const hasStarted = isStarted(current) || current.movedFromNew === true;
   const isBusy = isDraftSending(`mail:${from}`) || readUploads(current.id ?? "").length > 0;
-  const isTaken = isStarted(readStartedReply(`mail:${to}`));
-  if (isBusy || isTaken || current.answeredItemId !== reply.answeredItemId) return false;
-  saveReply(`mail:${to}`, { ...current, setAside: undefined });
-  removeSavedReply(from);
-  return true;
+  const target = readReply(`mail:${to}`);
+  const isTaken =
+    isStarted(target) || target.movedFromNew === true || target.setAside !== undefined;
+  if (!hasStarted || isBusy || isTaken || current.answeredItemId !== reply.answeredItemId) {
+    return false;
+  }
+  return persistMovedReply(
+    from,
+    to,
+    { ...current, setAside: isTied(target) ? target : undefined },
+    remainingOnSource(rawFrom),
+  );
 }
 
 function updateReminderInboxId(draftKey: string, nextInboxId: string): boolean {
@@ -145,8 +191,11 @@ function titleForReply(item: InboxItemView | undefined, reminderTitle: string | 
 export function useLocalDrafts(ws: Workspace): ReadonlyArray<LocalDraftEntry> {
   const { emails, replies } = useSavedDrafts();
   const isOutboxOpen = ws.section === "outbox";
-  const openReplyId = ws.section === "inbox" ? ws.selectedInboxItem?.id : undefined;
-  const shownEmails = ws.activeModal === "compose" ? [] : emails;
+  const isInboxShown = ws.section === "inbox";
+  const openReplyId = isInboxShown && !ws.isComposing ? ws.selectedInboxItem?.id : undefined;
+  const shownEmails = isOutboxOpen
+    ? emails
+    : emails.filter((email) => !isDraftOpen(`email:${email.id}`));
   const shownReplies = replies.filter((reply) => {
     if (isOutboxOpen) return true;
     if (reply.reminderId !== undefined) return !isDraftOpen(reply.draftKey);
@@ -185,6 +234,27 @@ export function useLocalDrafts(ws: Workspace): ReadonlyArray<LocalDraftEntry> {
       };
     }),
   ];
+}
+
+function withSetAside(reply: SavedReply): ReadonlyArray<SavedReply> {
+  return reply.setAside === undefined ? [reply] : [reply, ...withSetAside(reply.setAside)];
+}
+
+/** Tells the daemon which files are still wanted, so that it does not clear them away as unused. */
+export function useKeepSavedFiles(isLoaded: boolean): void {
+  useEffect(() => {
+    if (!isLoaded) return;
+    const emails = readEmails().filter((email) => !isDraftSending(email.id));
+    const mailKeys = listSavedKeys("mail:").filter((key) => !isDraftSending(key));
+    const keys = [...mailKeys, ...listSavedKeys("chat:"), ...listSavedKeys("reminder:")];
+    const replies = keys.flatMap((key) => withSetAside(readReply(key)));
+    const ids = [
+      ...[...emails, ...replies].flatMap(({ attachments }) => attachments).map((file) => file.id),
+      ...emails.flatMap(({ original }) => original ?? []).map((file) => file.id),
+      ...listWaitingFileIds(),
+    ];
+    if (ids.length > 0) void callDaemonRpc("mail.keepFiles", { ids }).catch(() => undefined);
+  }, [isLoaded]);
 }
 
 /** Discards one local draft and offers an Undo toast to restore it. */

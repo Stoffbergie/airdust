@@ -1,11 +1,12 @@
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { ArrowUpRight, Check, Download, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
 import { cancelFile, type FileTransfer, useFileTransfer } from "../lib/fileTransfers.ts";
 import { FileName } from "./ui/file-name.tsx";
+import { DISMISS_MENUS_EVENT } from "./ui/menu-entry.tsx";
 
 const PILL_BUTTON =
   "ml-1 inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11.5px] font-medium hover:bg-white/25";
@@ -97,6 +98,15 @@ export function MailImageLightbox(props: {
   readonly onClose: () => void;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const onCloseRef = useRef(props.onClose);
+  useEffect(() => {
+    onCloseRef.current = props.onClose;
+  }, [props.onClose]);
+  useEffect(() => {
+    const onDismiss = () => onCloseRef.current();
+    window.addEventListener(DISMISS_MENUS_EVENT, onDismiss);
+    return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
+  }, []);
   const hasFailed = failedSrc === props.src;
   const isDownloading =
     useFileTransfer({ itemId: props.itemId, partId: props.att.id })?.state === "running";
