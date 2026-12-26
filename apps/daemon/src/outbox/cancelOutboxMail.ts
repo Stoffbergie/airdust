@@ -121,9 +121,15 @@ function cancelMail(store: StoreDb, outboxId: string) {
   if (row.state !== "cancelled") return { cancelled, isHeld: true };
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   const { inboxId } = payload;
+  let reopenedDraftInboxId: string | undefined;
   if (row.kind === "agent_draft_approve" && typeof inboxId === "string") {
     setInboxItemState(store, { id: inboxId, state: "open" });
     reopenUnsentDraft(store, inboxId);
+    reopenedDraftInboxId = inboxId;
   }
-  return { cancelled, mail: describeMail(store, { id: outboxId, kind: row.kind, payload }) };
+  return {
+    cancelled,
+    mail: describeMail(store, { id: outboxId, kind: row.kind, payload }),
+    ...(reopenedDraftInboxId === undefined ? {} : { reopenedDraftInboxId }),
+  };
 }

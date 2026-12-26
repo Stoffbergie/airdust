@@ -1,11 +1,16 @@
 // @effect-diagnostics globalTimers:off
 import { toast } from "@ui-sdk/react/toast";
 import { Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import type { WrittenText } from "@airdust/contracts";
+
+import type { ApproveDraftInput, DraftPatch } from "../lib/draftActions.ts";
+import { readDraftText, toDraftText } from "../lib/draftText.ts";
+import { chooseSignature, useMailSignature } from "../lib/mailSignature.ts";
 import type { AgentDraftDetailView, InboxItem, NavSection } from "../lib/workspaceTypes.ts";
-import { AgentDraftBody, type DraftPatch } from "./AgentDraftBody.tsx";
-import { ActionButton } from "./ui/action-button.tsx";
+import { AgentDraftBody } from "./AgentDraftBody.tsx";
+import { DraftConversationEntry } from "./DraftConversationEntry.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -22,22 +27,47 @@ function isSavedInTime(saving: Promise<boolean>): Promise<boolean | undefined> {
 interface AgentDraftPaneProps {
   readonly item: InboxItem;
   readonly draft: AgentDraftDetailView | undefined;
+  readonly allowSend: boolean;
+  readonly onEnableSend: () => void;
   readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onDiscard: (id: string) => void;
-  readonly onApproveDraft: (id: string, shownText: string) => Promise<boolean>;
+  readonly onApproveDraft: (input: ApproveDraftInput) => Promise<boolean>;
   readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
 }
 
+function useMountedRef() {
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  return mountedRef;
+}
+
+interface DraftApprovalOptions {
+  readonly item: InboxItem;
+  readonly draft: AgentDraftDetailView | undefined;
+  readonly onUpdateDraft: AgentDraftPaneProps["onUpdateDraft"];
+  readonly onApproveDraft: AgentDraftPaneProps["onApproveDraft"];
+}
+
 /** The text of a draft and its approval, which waits until every change made here is saved. */
-function useDraftApproval(
-  { id: inboxId, snippet }: InboxItem,
-  draft: AgentDraftDetailView | undefined,
-  onUpdateDraft: AgentDraftPaneProps["onUpdateDraft"],
-  onApproveDraft: AgentDraftPaneProps["onApproveDraft"],
-) {
+function useDraftApproval(options: DraftApprovalOptions) {
+  const { item, draft, onUpdateDraft, onApproveDraft } = options;
+  const { id: inboxId, snippet } = item;
   const [typedText, setTypedText] = useState<string>();
+  const [typedWritten, setTypedWritten] = useState<WrittenText | null>();
   const shownText = typedText ?? draft?.closingText ?? snippet;
+  const activeWritten =
+    typedWritten === undefined ? draft?.closingWritten : (typedWritten ?? undefined);
+  const written = useMemo(
+    () => activeWritten ?? readDraftText({ text: shownText }, "plain"),
+    [activeWritten, shownText],
+  );
   const [isApproving, setIsApproving] = useState(false);
+  const mountedRef = useMountedRef();
   const textSave = useRef<Promise<boolean>>(undefined);
   const [otherSaves] = useState(() => new Map<string, Promise<boolean>>());
   const save = (patch: DraftPatch) => {
@@ -45,9 +75,15 @@ function useDraftApproval(
     if (patch.closingText === undefined) otherSaves.set(JSON.stringify(patch), saving);
     else textSave.current = saving;
   };
+  const changeWritten = (next: WrittenText) => {
+    const { text, written: nextWritten } = toDraftText(next);
+    setTypedWritten(nextWritten ?? null);
+    setTypedText(text);
+    save({ inboxId, closingText: text, closingWritten: nextWritten ?? null });
+  };
   const saveText = async () => {
     if (textSave.current === undefined || (await isSavedInTime(textSave.current))) return true;
-    save({ inboxId, closingText: shownText });
+    save({ inboxId, closingText: shownText, closingWritten: activeWritten ?? null });
     return isSavedInTime(textSave.current);
   };
   const saveOther = async ([change, saving]: readonly [string, Promise<boolean>]) => {
@@ -55,15 +91,27 @@ function useDraftApproval(
     if (isSaved !== undefined) otherSaves.delete(change);
     return isSaved;
   };
-  const approve = async () => {
+  const approve = async (withSignature?: boolean) => {
     setIsApproving(true);
     const saves = await Promise.all([saveText(), ...[...otherSaves].map(saveOther)]);
+    const approved =
+      saves.every((isSaved) => isSaved === true) &&
+      (await onApproveDraft({
+        inboxId,
+        shownText,
+        withSignature,
+        closingWritten: activeWritten,
+        shouldOpen: mountedRef.current,
+      }));
     if (saves.some((isSaved) => isSaved !== true)) {
       toast("Not approved, because a change was not saved. Check the draft and approve it again");
-    } else if (await onApproveDraft(inboxId, shownText)) setTypedText(undefined);
+    } else if (approved) {
+      setTypedText(undefined);
+      setTypedWritten(undefined);
+    }
     setIsApproving(false);
   };
-  return { shownText, setTypedText, isApproving, save, approve };
+  return { written, isApproving, save, changeWritten, approve };
 }
 
 /** Says what keeps a draft from being approved, or nothing when it can go out. */
@@ -78,92 +126,119 @@ function findApprovalProblem(
   return draft.kind === "chat" || hasRecipient ? undefined : "Add a recipient to approve";
 }
 
-/**
- * Agent Draft Review pane matching Doop `04` / `04b` with a bordered white draft card and a pinned
- * bottom approval bar that stays above the fold at 900px.
- */
+function DraftPaneHeader(props: {
+  readonly item: InboxItem;
+  readonly draft: AgentDraftDetailView | undefined;
+  readonly onDiscard: (id: string) => void;
+}) {
+  const { item, draft } = props;
+  const title =
+    draft?.kind === "chat" ? (draft.channelName ?? draft.subject) : (draft?.subject ?? item.title);
+  const chatWorkspace = draft?.kind === "chat" ? draft.accountAddress || item.account : undefined;
+  const agentClient = draft?.agentClient ?? item.agentClient ?? "Claude Desktop";
+  return (
+    <header className="flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6">
+      <SourceBrandIcon kind="claude" size={14} />
+      <h2
+        title={title}
+        className="min-w-0 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink"
+      >
+        {title}
+      </h2>
+      {chatWorkspace !== undefined && chatWorkspace !== "" && (
+        <span title={chatWorkspace} className="min-w-0 truncate text-[13px] text-ink-muted">
+          · {chatWorkspace}
+        </span>
+      )}
+      <span className="shrink-0 text-[13px] text-ink-muted">Drafted by {agentClient}</span>
+      {draft !== undefined && (
+        <span className="ml-auto shrink-0">
+          <IconTooltip label="Discard draft">
+            <button
+              type="button"
+              onClick={() => props.onDiscard(item.id)}
+              aria-label="Discard draft"
+              className="airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-danger"
+            >
+              <Trash2 size={17} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+          </IconTooltip>
+        </span>
+      )}
+    </header>
+  );
+}
+
+/** Shows an agent draft reply inline over the message it answers, ready to edit, discard or send. */
 export function AgentDraftPane({
   item,
   draft,
+  allowSend,
+  onEnableSend,
   onUpdateDraft,
   onDiscard,
   onApproveDraft,
   onNavigateCitation,
 }: AgentDraftPaneProps) {
-  const { shownText, setTypedText, isApproving, save, approve } = useDraftApproval(
+  const { written, isApproving, save, changeWritten, approve } = useDraftApproval({
     item,
     draft,
     onUpdateDraft,
     onApproveDraft,
-  );
-  const isWaiting = draft !== undefined;
+  });
+  const [pickedSignature, setPickedSignature] = useState<boolean>();
+  const withSignature = pickedSignature ?? draft?.withSignature;
+  const signature = useMailSignature(draft?.kind === "mail" ? draft.accountId : undefined);
   const activeClaims = (draft?.claims ?? []).filter((c) => !c.removed);
   const problem = findApprovalProblem(draft, activeClaims.length > 0);
-  const hint = isApproving ? "Saving your changes before it is approved" : problem;
+  const changeSignature = (next: boolean) => {
+    setPickedSignature(next);
+    save({ inboxId: item.id, withSignature: next });
+  };
 
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
-      <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
-        <div className="inline-flex min-w-0 items-center gap-2 text-[12.5px] text-ink-secondary">
-          <SourceBrandIcon kind="claude" size={14} />
-          <span className="truncate">
-            Drafted by {draft?.agentClient ?? "Claude Desktop"} ·{" "}
-            {draft?.accountAddress ?? item.account}
-          </span>
-        </div>
-        {isWaiting && (
-          <IconTooltip label="Discard draft">
-            <button
-              type="button"
-              onClick={() => onDiscard(item.id)}
-              aria-label="Discard draft"
-              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-danger"
-            >
-              <Trash2 size={15.5} strokeWidth={1.85} />
-            </button>
-          </IconTooltip>
-        )}
-      </header>
+      <DraftPaneHeader item={item} draft={draft} onDiscard={onDiscard} />
 
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[740px] px-10 pt-6 pb-8">
-          <AgentDraftBody
-            item={item}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {draft === undefined ? (
+          <p className="px-6 pt-6 text-[14px] text-ink-muted">
+            This draft is no longer waiting for approval.
+          </p>
+        ) : (
+          <DraftConversationEntry
+            inboxId={item.id}
             draft={draft}
-            isLocked={!isWaiting || draft.isAgentRevoked || isApproving}
-            closingText={shownText}
-            onTypeClosing={setTypedText}
-            activeClaims={activeClaims}
-            onUpdateDraft={save}
             onNavigateCitation={onNavigateCitation}
           />
-        </div>
+        )}
       </div>
 
-      <footer className="shrink-0 border-t border-hairline bg-[var(--sheet-canvas)]">
-        <div className="mx-auto flex w-full max-w-[740px] items-center justify-between px-10 py-3.5">
-          <span className="text-[12.5px] text-ink-muted">
-            {hint ?? "Nothing is sent until you approve"}
-          </span>
-          {isWaiting && (
-            <div className="inline-flex items-center gap-2.5">
-              <ActionButton tone="secondary" size="md" onClick={() => onDiscard(item.id)}>
-                Discard
-              </ActionButton>
-              {!draft.isAgentRevoked && (
-                <ActionButton
-                  tone="primary"
-                  size="md"
-                  disabled={isApproving || problem !== undefined}
-                  onClick={() => void approve()}
-                >
-                  Approve and send
-                </ActionButton>
-              )}
-            </div>
-          )}
-        </div>
-      </footer>
+      {draft !== undefined && (
+        <AgentDraftBody
+          inboxId={item.id}
+          draft={draft}
+          isLocked={draft.isAgentRevoked || isApproving}
+          allowSend={allowSend}
+          isApproving={isApproving}
+          problem={problem}
+          written={written}
+          signature={signature}
+          withSignature={withSignature}
+          activeClaims={activeClaims}
+          onChangeWritten={changeWritten}
+          onChangeSignature={changeSignature}
+          onUpdateDraft={save}
+          onEnableSend={onEnableSend}
+          onDiscard={() => onDiscard(item.id)}
+          onApprove={() =>
+            void approve(
+              draft.kind === "mail" ? chooseSignature(signature, withSignature) : undefined,
+            )
+          }
+          onNavigateCitation={onNavigateCitation}
+        />
+      )}
     </main>
   );
 }

@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { SourceKind } from "./accounts.ts";
 import { AttachmentView, AvatarTint } from "./inbox.ts";
+import { WrittenText } from "./written.ts";
 
 /** Clickable audit log row linking back to the touched item or channel. */
 export const AgentActivityView = Schema.Struct({
@@ -135,6 +136,8 @@ export const AgentDraftDetailView = Schema.Struct({
   ),
   bodyParagraphs: Schema.Array(Schema.String),
   closingText: Schema.String,
+  closingWritten: Schema.optional(WrittenText),
+  withSignature: Schema.optional(Schema.Boolean),
   claims: Schema.Array(DraftClaimView),
   citations: Schema.Array(DraftCitationView),
   attachments: Schema.Array(AttachmentView),

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
+import type { ApproveDraftInput, DraftPatch } from "../lib/draftActions.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
 import type { JumpTo } from "../lib/paletteActions.ts";
@@ -69,14 +70,8 @@ interface InboxWorkspaceViewProps {
   readonly onRestoreToInbox: (id: string) => void;
   readonly onArchive: (id: string) => void;
   readonly onDelete: (id: string) => void;
-  readonly onApproveDraft: (id: string, shownText: string) => Promise<boolean>;
-  readonly onUpdateDraft: (patch: {
-    readonly inboxId: string;
-    readonly closingText?: string | undefined;
-    readonly toggleClaimId?: string | undefined;
-    readonly removeToEmail?: string | undefined;
-    readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
-  }) => Promise<boolean>;
+  readonly onApproveDraft: (input: ApproveDraftInput) => Promise<boolean>;
+  readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onToggleFlag: (id: string) => void;
   readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
@@ -220,6 +215,8 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         key={`${selectedItem.id}:${draft === undefined ? "approved" : "waiting"}`}
         item={selectedItem}
         draft={draft}
+        allowSend={props.allowSend}
+        onEnableSend={props.onEnableSend}
         onUpdateDraft={props.onUpdateDraft}
         onDiscard={props.onDelete}
         onApproveDraft={props.onApproveDraft}

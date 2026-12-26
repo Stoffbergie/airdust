@@ -1,6 +1,6 @@
 import { toast } from "@ui-sdk/react/toast";
 
-import { callDaemonRpc, DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
   AccountSummary,
   AgentConnectionView,
@@ -11,6 +11,7 @@ import type {
 } from "@airdust/contracts";
 
 import type { ForwardedOriginal } from "./composeHelpers.ts";
+import { createDraftActions } from "./draftActions.ts";
 import { createForwardMailAction } from "./forwardMailAction.ts";
 import {
   createHeldMailActions,
@@ -19,20 +20,14 @@ import {
   type QueuedMail,
   WAITING_FOR_NETWORK,
 } from "./heldMailActions.ts";
-import {
-  describeWakeTime,
-  type InboxMove,
-  moveInboxItem,
-  restoreInboxItem,
-  undoInboxMove,
-} from "./inboxMoves.ts";
+import { describeWakeTime, type InboxMove, moveInboxItem, restoreInboxItem } from "./inboxMoves.ts";
 import { createNetworkActions } from "./networkActions.ts";
 import { createNoteActions } from "./notes/noteActions.ts";
 import { createReminderActions } from "./reminderActions.ts";
 import { rememberMailDraftKey, resolveMailDraftKey } from "./reminderDraftKey.ts";
 import { endReplyUndo, keepReplyUndo, offerReplyUndo } from "./replyUndo.ts";
 import type { CancelledMail, ReplyMode, SavedEmail } from "./savedDrafts.ts";
-import { describeApproval, undoTime } from "./undoTime.ts";
+import { undoTime } from "./undoTime.ts";
 import type { LeavingItem } from "./useInboxFeed.ts";
 import {
   createAgentAndSourceActions,
@@ -143,6 +138,7 @@ interface CancelledSend {
   readonly cancelled?: boolean;
   readonly isHeld?: boolean;
   readonly mail?: CancelledMail;
+  readonly reopenedDraftInboxId?: string;
 }
 
 /** Says how a cancel went, unless that shows by itself. */
@@ -152,23 +148,33 @@ function describeCancel(res: CancelledSend, isInView: boolean): string | undefin
   return isInView ? undefined : "Cancelled queued send";
 }
 
-async function cancelStagedReply(
-  ctx: WorkspaceActionContext,
+function resolveCancelDraftKey(
   { outboxId, inboxId, isInView }: QueuedMail,
   draftKey?: string,
+): string | undefined {
+  if (draftKey !== undefined) return draftKey;
+  return isInView && inboxId !== undefined ? `mail:${inboxId}` : resolveMailDraftKey(outboxId);
+}
+
+async function cancelStagedReply(
+  ctx: WorkspaceActionContext,
+  mail: QueuedMail,
+  draftKey?: string,
 ): Promise<void> {
-  const rememberedKey =
-    draftKey ??
-    (isInView && inboxId !== undefined ? `mail:${inboxId}` : resolveMailDraftKey(outboxId));
+  const { outboxId, inboxId, isInView } = mail;
+  const rememberedKey = resolveCancelDraftKey(mail, draftKey);
+  const hasMovedOn = ctx.watchOpenings();
   try {
     const res = await callDaemonRpc<CancelledSend>("outbox.cancel", { outboxId });
     endReplyUndo(outboxId);
-    if (res.cancelled === true && res.isHeld !== true) {
+    if (res.cancelled === true && res.isHeld !== true && res.reopenedDraftInboxId === undefined) {
       const email = await putBackMail(res.mail, inboxId, outboxId, rememberedKey);
       if (email !== undefined) ctx.openCompose(email);
     }
     await ctx.refreshSnapshot();
-    if (inboxId !== undefined) await reloadMailDetail(ctx, inboxId);
+    if (res.reopenedDraftInboxId !== undefined) {
+      if (!hasMovedOn()) ctx.openMail(res.reopenedDraftInboxId);
+    } else if (inboxId !== undefined) await reloadMailDetail(ctx, inboxId);
     const outcome = describeCancel(res, isInView);
     if (outcome !== undefined) toast(outcome);
   } catch (err) {
@@ -250,80 +256,18 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
   };
 }
 
-function createDraftActions(ctx: WorkspaceActionContext) {
-  return {
-    /**
-     * Changes a draft. Returns whether it is as asked, which it also is when an address to add is
-     * refused: there is nothing left to save then.
-     */
-    updateDraft: async (patch: {
-      readonly inboxId: string;
-      readonly closingText?: string | undefined;
-      readonly toggleClaimId?: string | undefined;
-      readonly removeToEmail?: string | undefined;
-      readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
-    }): Promise<boolean> => {
-      try {
-        await callDaemonRpc("drafts.update", patch);
-        return true;
-      } catch (err) {
-        toastRpcError(err, "Failed to change the draft");
-        const isRefused = err instanceof Error && err.message !== DAEMON_UNREACHABLE_MESSAGE;
-        return isRefused && patch.addToRecipient !== undefined;
-      }
-    },
-    /** Approves a draft as it is shown. Returns whether it says something else by now. */
-    approveDraft: async (inboxId: string, shownText: string): Promise<boolean> => {
-      try {
-        const res = await callDaemonRpc<{
-          readonly outboxId?: string;
-          readonly state: string;
-          readonly sendsAt?: number;
-        } | null>("drafts.stageApprove", { inboxId, shownText });
-        if (res === null) {
-          toast("That draft is no longer waiting for approval");
-          await ctx.refreshSnapshot();
-          return false;
-        }
-        if (res.state === "changed") {
-          toast("This draft was changed in another window. Read it again before you approve it");
-          await ctx.refreshSnapshot();
-          return true;
-        }
-        const leaving = ctx.leaveList(inboxId);
-        toast(describeApproval(res.state, res.sendsAt), {
-          ...undoTime(res.sendsAt),
-          action: {
-            label: "Undo",
-            onAction: () => {
-              void undoInboxMove(ctx, { id: inboxId, outboxId: res.outboxId });
-            },
-          },
-        });
-        await ctx.refreshSnapshot();
-        leaving.finish();
-      } catch (err) {
-        toastRpcError(err, "Failed to approve draft");
-      }
-      return false;
-    },
-  };
-}
-
 /** Creates the full suite of daemon-backed workspace action callbacks. */
 export function createWorkspaceActions(ctx: WorkspaceActionContext) {
+  const reloadMail = (inboxId: string) => reloadMailDetail(ctx, inboxId);
+  const cancelQueued = (mail: QueuedMail) => cancelStagedReply(ctx, mail);
   return {
     ...createInboxAndMailActions(ctx),
     ...createChatActions(ctx),
     ...createCalendarActions(ctx),
     ...createReminderActions(ctx),
-    ...createDraftActions(ctx),
+    ...createDraftActions(ctx, { reloadMail, cancelQueued }),
     ...createForwardMailAction(ctx),
-    ...createHeldMailActions(
-      ctx,
-      (inboxId) => reloadMailDetail(ctx, inboxId),
-      (mail) => cancelStagedReply(ctx, mail),
-    ),
+    ...createHeldMailActions(ctx, reloadMail, cancelQueued),
     ...createAgentAndSourceActions(ctx),
     ...createNoteActions(ctx),
     ...createNetworkActions(ctx.refreshSnapshot),

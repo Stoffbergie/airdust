@@ -112,7 +112,7 @@ function readAnsweredMessage(
   store: StoreDb,
   mail: AnswerableMail,
 ): AuthoredMailMessage | undefined {
-  const context = { db: store.db, fallbackTo: mail.address, nowMs: Date.now() };
+  const context = { db: store.db, nowMs: Date.now() };
   if (mail.messageId !== undefined) return queryThreadMessage(context, mail, mail.messageId);
   const { messages, messageToAnswerId = "" } = queryShownThread(context, mail);
   return findShownMessage(messages, messageToAnswerId);

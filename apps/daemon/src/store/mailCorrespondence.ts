@@ -13,7 +13,7 @@ import { type MailAuthor, queryOwnMailAddresses, resolveMailAuthor } from "./own
 export interface MailCorrespondence {
   readonly author: MailAuthor;
   /** Whether the user wrote it. Until its text is shown, a website form in their name counts too. */
-  readonly isOwn: (isShown: boolean) => boolean;
+  readonly isOwn: (isShown: boolean, resolved?: MailRecipients) => boolean;
   readonly recipients?: MailRecipients | undefined;
   readonly ownAddresses: ReadonlySet<string>;
 }
@@ -57,9 +57,9 @@ export function matchCorrespondence(
     const wentTo = recipients.get(mail.identity);
     return {
       author,
-      isOwn: (isShown) =>
+      isOwn: (isShown, resolved) =>
         isShown
-          ? isWrittenByMe({ ...mail, author }, wentTo, ownAddresses)
+          ? isWrittenByMe({ ...mail, author }, resolved ?? wentTo, ownAddresses)
           : author !== "someone-else",
       recipients: wentTo,
       ownAddresses,
@@ -106,7 +106,7 @@ export function describeCorrespondence(
   const isWritten = written.to.length + written.cc.length > 0;
   const { to, cc } = isWritten ? written : (recipients ?? written);
   return {
-    isOwn: isOwn(!body.isDeferred),
+    isOwn: isOwn(!body.isDeferred, { to, cc }),
     to: toMailPeople(to, ownAddresses),
     cc: toMailPeople(cc, ownAddresses),
   };

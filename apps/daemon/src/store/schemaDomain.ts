@@ -89,6 +89,8 @@ CREATE TABLE IF NOT EXISTS drafts (
   reply_json TEXT,
   body_paragraphs_json TEXT NOT NULL DEFAULT '[]',
   closing_text TEXT NOT NULL DEFAULT '',
+  closing_written_json TEXT,
+  with_signature INTEGER,
   claims_json TEXT NOT NULL DEFAULT '[]',
   attachments_json TEXT NOT NULL DEFAULT '[]',
   state TEXT NOT NULL DEFAULT 'pending_review',
