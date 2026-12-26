@@ -136,11 +136,21 @@ function seedAgentConnections(store: StoreDb, nowMs: number): void {
     );
   });
   const insAct = store.db.prepare(
-    `INSERT OR REPLACE INTO activity_log(id, connection_id, description, time_label, target_section, target_inbox_id, target_channel_id, created_at)
-     VALUES (?, ?, ?, '', ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO activity_log(id, connection_id, title, description, time_label, target_section, target_account_id, target_inbox_id, target_channel_id, created_at)
+     VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)`,
   );
   for (const act of AGENT_ACTIVITY_SEED) {
-    insAct.run(act.id, act.connId, act.desc, act.sec, act.inb, act.ch, nowMs + act.offMs);
+    insAct.run(
+      act.id,
+      act.connId,
+      act.title,
+      act.desc,
+      act.sec,
+      act.account,
+      act.inb,
+      act.ch,
+      nowMs + act.offMs,
+    );
   }
 }
 

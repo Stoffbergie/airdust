@@ -42,6 +42,7 @@ const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${CALENDAR_SCHEMA_SQL}\n${DO
 
 const ADDED_COLUMNS = [
   { table: "activity_log", column: "target_account_id", type: "TEXT" },
+  { table: "activity_log", column: "title", type: "TEXT" },
   { table: "calendar_events", column: "can_edit", type: "INTEGER NOT NULL DEFAULT 1" },
   { table: "calendar_events", column: "is_cancelled", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "calendar_events", column: "changed_at", type: "INTEGER" },
