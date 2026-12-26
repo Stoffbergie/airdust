@@ -216,11 +216,14 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       onRetryKey={ws.retryAgentKey}
       onStartOver={ws.startAgentsOver}
       accounts={ws.accounts}
+      drafts={ws.drafts}
       selectedAgentId={ws.selectedAgentId}
+      shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
       lastConnectedToken={ws.lastConnectedToken}
       onDismissToken={() => ws.setLastConnectedToken(null)}
       onSelectAgent={ws.setSelectedAgentId}
       onChangeAccounts={ws.setAgentAccounts}
+      onChangeDrafting={ws.setAgentDrafting}
       onSetRevoked={ws.setAgentRevoked}
       onRemoveAgent={ws.removeAgent}
       onConnectAgent={() => {
@@ -229,7 +232,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       }}
       onOpenSearch={() => ws.setActiveModal("command-palette")}
       canOpenActivity={(entry) => canOpenActivity(ws, entry)}
-      onNavigateActivity={ws.navigateTo}
+      onNavigate={ws.navigateTo}
     />
   );
 }

@@ -1,0 +1,135 @@
+import { useState } from "react";
+
+import { findClientLogo } from "../lib/agentAccess.ts";
+import type { AgentConnection } from "../lib/workspaceTypes.ts";
+import { ActionButton } from "./ui/action-button.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
+
+interface AgentHeaderProps {
+  readonly agent: AgentConnection;
+  readonly onRevoke: () => Promise<boolean>;
+  readonly onRestore: () => Promise<boolean>;
+  readonly onRemove: () => Promise<boolean>;
+}
+
+function focusOnShow(button: HTMLElement | null): void {
+  button?.focus();
+}
+
+/** Asks once more in the same place. Escape and Cancel go back to the button it came from. */
+function ConfirmButtons(props: {
+  readonly question: string;
+  readonly name: string;
+  readonly isBusy: boolean;
+  readonly onCancel: () => void;
+  readonly onConfirm: () => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={props.question}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        props.onCancel();
+      }}
+      className="flex shrink-0 items-center gap-1.5"
+    >
+      <span className="mr-1.5 text-[13.5px] text-ink-muted">{props.question}</span>
+      <ActionButton
+        ref={focusOnShow}
+        tone="ghost"
+        className="text-ink!"
+        disabled={props.isBusy}
+        onClick={props.onCancel}
+      >
+        Cancel
+      </ActionButton>
+      <ActionButton
+        tone="danger"
+        disabled={props.isBusy}
+        onClick={(event) => {
+          if (event.detail > 1) return;
+          props.onConfirm();
+        }}
+      >
+        {props.name}
+      </ActionButton>
+    </div>
+  );
+}
+
+type ConfirmStep = "start" | "asking" | "busy" | "cancelled" | "finished";
+
+function AccessButtons({ agent, onRevoke, onRestore, onRemove }: AgentHeaderProps) {
+  const [state, setState] = useState<{ readonly step: ConfirmStep; readonly revoked: boolean }>({
+    step: "start",
+    revoked: agent.revoked,
+  });
+  const step = state.step === "asking" && state.revoked !== agent.revoked ? "start" : state.step;
+  const setStep = (next: ConfirmStep) => setState({ step: next, revoked: agent.revoked });
+  const change = agent.revoked
+    ? { button: "Remove", question: "Remove this connection?", name: "Remove", run: onRemove }
+    : { button: "Revoke access", question: "Take away all access?", name: "Revoke", run: onRevoke };
+  if (step === "asking" || step === "busy") {
+    return (
+      <ConfirmButtons
+        question={change.question}
+        name={change.name}
+        isBusy={step === "busy"}
+        onCancel={() => setStep("cancelled")}
+        onConfirm={() => {
+          setStep("busy");
+          void change.run().finally(() => setStep("finished"));
+        }}
+      />
+    );
+  }
+  const showRestore = agent.revoked && !agent.isAltered;
+  const focusRestore = step === "finished" && showRestore;
+  const focusDanger = step === "cancelled" || (step === "finished" && !showRestore);
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      {showRestore && (
+        <ActionButton
+          ref={focusRestore ? focusOnShow : undefined}
+          tone="ghost"
+          className="text-ink!"
+          onClick={() => void onRestore()}
+        >
+          Restore
+        </ActionButton>
+      )}
+      <ActionButton
+        ref={focusDanger ? focusOnShow : undefined}
+        tone="ghost"
+        className="text-danger!"
+        onClick={() => setStep("asking")}
+      >
+        {change.button}
+      </ActionButton>
+    </div>
+  );
+}
+
+function describePlace({ name, client, revoked }: AgentConnection): string {
+  if (revoked) return "Access revoked";
+  return name.startsWith(client) ? "On this Mac" : `${client} on this Mac`;
+}
+
+/** Which agent this is and, at the right, the way to take away its access. */
+export function AgentHeader(props: AgentHeaderProps) {
+  const { agent } = props;
+  return (
+    <header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-[18px] pl-6">
+      <SourceBrandIcon kind={findClientLogo(agent.client)} size={18} />
+      <h2 className="min-w-0 truncate text-[16px] font-[650] tracking-[-0.01em] text-ink">
+        {agent.name}
+      </h2>
+      <span className="ml-0.5 min-w-0 flex-1 truncate text-[13.5px] text-ink-muted">
+        {describePlace(agent)}
+      </span>
+      <AccessButtons {...props} />
+    </header>
+  );
+}
