@@ -20,6 +20,7 @@ import {
   removeAgent,
   saveSourceConfig,
   setAgentAccounts,
+  setAgentDrafting,
   setAgentRevoked,
 } from "../store/AgentSourceMutations.ts";
 import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
@@ -47,6 +48,10 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     });
     return mutate(ctx);
   },
+  "agents.setDrafting": (ctx, p) => {
+    setAgentDrafting(ctx.store, { agentId: str(p, "agentId"), canDraft: p["canDraft"] === true });
+    return mutate(ctx);
+  },
   "agents.setRevoked": (ctx, p) => {
     setAgentRevoked(ctx.store, { agentId: str(p, "agentId"), revoked: p["revoked"] === true });
     return mutate(ctx);
@@ -67,6 +72,7 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     const minted = connectNewAgent(ctx.store, {
       clientLabel: str(p, "clientLabel", "Claude Desktop"),
       accountIds: readStringList(p, "accountIds"),
+      canDraft: p["canDraft"] === true,
     });
     return mutate(ctx, {
       ...minted,

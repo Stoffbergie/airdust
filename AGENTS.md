@@ -18,7 +18,7 @@ Airdust is a fast, local-first macOS communication and calendar app, daemon, CLI
 - `apps/daemon`: Headless local Node 26 + Effect daemon (`airdustd`). Owns `store.sqlite`, `ScopeGuard`, Keychain-MAC'd connections, `outbox`, `/local/call`, and source adapters (`adapters/mail`, `adapters/teams`, `adapters/calendar`).
 - `apps/web`: Dumb React 19 + Vite+ + Tailwind 4 UI renderer. Talks to `apps/daemon` only through `@airdust/contracts` and `@airdust/client-runtime`. No `node:*`, no daemon imports.
 - `apps/desktop`: Thin Electron window host (with the `RunAsNode` fuse disabled). Exits completely when the window closes so idle Chromium RAM drops to zero while `airdustd` stays alive.
-- `apps/cli`: Thin Rust binary (`airdust`) providing the CLI and a read-only stdio MCP server over the `0700` Unix domain socket. It never starts the daemon: a daemon started from a terminal would run with the terminal's macOS permissions and without asking the owner to confirm.
+- `apps/cli`: Thin Rust binary (`airdust`) providing the CLI and a stdio MCP server over the `0700` Unix domain socket. Both only read, and leave draft replies for the owner to approve when the connection is allowed to. It never starts the daemon: a daemon started from a terminal would run with the terminal's macOS permissions and without asking the owner to confirm.
 - `apps/site`: Static landing page for `airdust.stoff.dev`, deployed to Cloudflare Workers via `apps/site/wrangler.toml`.
 
 ## Non-negotiable invariants

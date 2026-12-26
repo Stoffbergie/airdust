@@ -4,6 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 
 import {
+  DRAFTING_GROUP,
   hasValidSignature,
   queryGrantableAccounts,
   requireGrantableAccounts,
@@ -31,7 +32,11 @@ function loadConnectionRow(store: StoreDb, agentId: string): SignedConnectionRow
 function saveSignedConnection(
   store: StoreDb,
   row: SignedConnectionRow,
-  change: { readonly accountIds?: ReadonlyArray<string>; readonly revoked?: boolean },
+  change: {
+    readonly accountIds?: ReadonlyArray<string>;
+    readonly groups?: ReadonlyArray<string>;
+    readonly revoked?: boolean;
+  },
 ): void {
   if (!hasValidSignature(store, row)) {
     throw new Error("This connection was changed outside Airdust. Connect the assistant again.");
@@ -40,15 +45,17 @@ function saveSignedConnection(
     ...row,
     account_ids_json:
       change.accountIds === undefined ? row.account_ids_json : JSON.stringify(change.accountIds),
+    groups_json: change.groups === undefined ? row.groups_json : JSON.stringify(change.groups),
     revoked: change.revoked === undefined ? row.revoked : Number(change.revoked),
     auth_generation: row.auth_generation + 1,
   };
   store.db
     .prepare(
-      `UPDATE connections SET account_ids_json = ?, revoked = ?, auth_generation = ?, mac = ? WHERE id = ?`,
+      `UPDATE connections SET account_ids_json = ?, groups_json = ?, revoked = ?, auth_generation = ?, mac = ? WHERE id = ?`,
     )
     .run(
       next.account_ids_json,
+      next.groups_json,
       next.revoked,
       next.auth_generation,
       store.signConnectionRecord(toMacRecord(next)),
@@ -77,6 +84,19 @@ export function setAgentAccounts(
   }
   const added = requireGrantableAccounts(store.db, options.accountIds).map((acc) => acc.id);
   saveSignedConnection(store, row, { accountIds: [...others, ...added] });
+}
+
+function buildGroups(canDraft: boolean): Array<string> {
+  return canDraft ? ["read", DRAFTING_GROUP] : ["read"];
+}
+
+/** Lets a connection write drafts, or stops it, and re-signs it. */
+export function setAgentDrafting(
+  store: StoreDb,
+  options: { readonly agentId: string; readonly canDraft: boolean },
+): void {
+  const row = loadConnectionRow(store, options.agentId);
+  saveSignedConnection(store, row, { groups: buildGroups(options.canDraft) });
 }
 
 /** Revokes or restores a connection. An altered connection can be revoked but never restored. */
@@ -130,6 +150,7 @@ export function connectNewAgent(
   options: {
     readonly clientLabel: string;
     readonly accountIds: ReadonlyArray<string>;
+    readonly canDraft?: boolean | undefined;
   },
 ): { readonly agentId: string; readonly token: string } {
   const id = `agent-${NodeCrypto.randomUUID().slice(0, 6)}`;
@@ -143,7 +164,7 @@ export function connectNewAgent(
         .map((acc) => acc.id)
         .filter((accountId) => requested.has(accountId)),
     ),
-    groupsJson: '["read"]',
+    groupsJson: JSON.stringify(buildGroups(options.canDraft === true)),
     sendPolicy: "known-only",
     revoked: 0,
     authGeneration: 1,

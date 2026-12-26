@@ -7,7 +7,7 @@ Airdust builds from the local daemon and security boundary upward, delivering fu
 - Define wire contracts in `packages/contracts` (`accounts`, `inbox`, `search`, `calendar`, `localAccess`, `rpc`) and shared pure helpers in `packages/shared`.
 - Build `apps/daemon` (`airdustd`) as a signed standalone Node 26 SEA binary managed via `SMAppService` on a `0700` Unix domain socket.
 - Implement `ScopeGuard`, Keychain-MAC'd per-account tokens (daemon-only minting with human confirmation), fail-closed defaults, `ScopedDb`, opaque handles, `LocalActivity`, `LocalUndos`, and generalized `sendPolicy: "known-only"`.
-- Build `apps/cli` (`airdust` Rust binary) as the CLI and stdio MCP server over `/local/call`, read-only for now. Drafting, sending behind approval, and undo for connections are not built yet.
+- Build `apps/cli` (`airdust` Rust binary) as the CLI and stdio MCP server over `/local/call`. A connection reads, and leaves draft replies for the person to approve when it is allowed to. Undo for connections is not built yet.
 - Port Maildust's Mail adapter (read-only `Envelope Index` + lazy `.emlx` + persistent `osascript` redirect) and Teamdust's Teams adapter (read-only token store + Trouter push + adaptive idle backoff) behind `SourceAdapter`.
 - Optional Phase 1.5: add SSH/Tailscale tunnel helper (`airdust connect <host>`) for remote devbox agents.
 

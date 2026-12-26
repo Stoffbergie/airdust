@@ -184,6 +184,11 @@ function queryDraftCitations(db: DatabaseSync, draftId: string): Array<DraftCita
   }));
 }
 
+/** SQL for whether the connection that wrote draft `d` has no access any more. */
+export const IS_WRITER_REVOKED = `(d.agent_id != 'local-user' AND NOT EXISTS (
+  SELECT 1 FROM connections c WHERE c.id = d.agent_id AND c.revoked = 0
+))`;
+
 /** Reads pending agent drafts along with resolved cross-source citations (`04`, `04b`, `04c`). */
 export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
   const rows = sqlAll<{
@@ -196,6 +201,7 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     readonly agent_id: string;
     readonly agent_name: string;
     readonly agent_client: string;
+    readonly is_agent_revoked: number;
     readonly created_time: string;
     readonly subject: string;
     readonly channel_id: string | null;
@@ -207,7 +213,11 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     readonly closing_text: string;
     readonly claims_json: string;
     readonly attachments_json: string;
-  }>(db, `SELECT * FROM drafts WHERE state = 'pending_review' ORDER BY updated_at DESC`);
+  }>(
+    db,
+    `SELECT d.*, ${IS_WRITER_REVOKED} AS is_agent_revoked
+     FROM drafts d WHERE d.state = 'pending_review' ORDER BY d.updated_at DESC`,
+  );
 
   return rows.map((r) => ({
     id: r.id,
@@ -219,6 +229,7 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     agentId: r.agent_id,
     agentName: r.agent_name,
     agentClient: r.agent_client,
+    isAgentRevoked: r.is_agent_revoked === 1,
     createdTime: r.created_time,
     subject: r.subject,
     channelId: r.channel_id ?? undefined,

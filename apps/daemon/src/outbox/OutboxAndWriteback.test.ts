@@ -227,7 +227,6 @@ describe("Single outbox dispatcher invariants", () => {
       );
       expect(knownRow?.state).toBe("confirmed");
 
-      setAgentRevoked(store, { agentId: agent.agentId, revoked: true });
       const revokedInbox = createLocalAgentDraft(store, {
         target: "Known <known@tidewell.co>",
         subject: "After revoke",
@@ -239,6 +238,7 @@ describe("Single outbox dispatcher invariants", () => {
         .prepare(`UPDATE drafts SET agent_id = ? WHERE inbox_id = ?`)
         .run(agent.agentId, revokedInbox);
       const revokedApproved = stageApproveAgentDraft(store, revokedInbox);
+      setAgentRevoked(store, { agentId: agent.agentId, revoked: true });
       const run3 = await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
@@ -258,6 +258,24 @@ describe("Single outbox dispatcher invariants", () => {
       );
       expect(revokedRow?.state).toBe("failed");
       expect(revokedRow?.provider_ref).toBe("error:agent_revoked");
+
+      const lateInbox = createLocalAgentDraft(store, {
+        target: "Known <known@tidewell.co>",
+        subject: "Approved after revoke",
+        body: "Blocked",
+        accountId: "mail:work@tidewell.co",
+        accountAddress: "work@tidewell.co",
+      });
+      store.db
+        .prepare(`UPDATE drafts SET agent_id = ? WHERE inbox_id = ?`)
+        .run(agent.agentId, lateInbox);
+      expect(() => stageApproveAgentDraft(store, lateInbox)).toThrow("was revoked");
+      const lateDraft = sqlGet<{ readonly state: string }>(
+        store.db,
+        `SELECT state FROM drafts WHERE inbox_id = ?`,
+        lateInbox,
+      );
+      expect(lateDraft?.state).toBe("pending_review");
     } finally {
       store.close();
     }

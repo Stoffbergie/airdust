@@ -4,6 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import type { SafetySwitches } from "@airdust/contracts";
 
 import {
+  canWriteDrafts,
   type GrantableAccount,
   queryGrantableAccounts,
   queryKnownAccounts,
@@ -61,8 +62,13 @@ function loadConnectionSummary(store: StoreDb, agentId: string) {
   return sqlGet<{
     readonly name: string;
     readonly account_ids_json: string;
+    readonly groups_json: string;
     readonly revoked: number;
-  }>(store.db, `SELECT name, account_ids_json, revoked FROM connections WHERE id = ?`, agentId);
+  }>(
+    store.db,
+    `SELECT name, account_ids_json, groups_json, revoked FROM connections WHERE id = ?`,
+    agentId,
+  );
 }
 
 const STATE_NOTES = { on: "", off: " (off now)", gone: " (no longer set up)" };
@@ -85,6 +91,8 @@ function summarizeAccess(granted: ReadonlyArray<GrantableAccount>): string {
   return `access to ${shown}${hiddenCount > 0 ? ` (+${String(hiddenCount)} more)` : ""}`;
 }
 
+const DRAFTING_NOTE = " and let it write drafts for you";
+
 function evaluateConnectConfirmation(
   store: StoreDb,
   params: Record<string, unknown>,
@@ -93,9 +101,10 @@ function evaluateConnectConfirmation(
   const clientLabel = sanitizeLabel(params["clientLabel"], "Local agent");
   const requested = new Set(readStringList(params, "accountIds"));
   const granted = queryGrantableAccounts(store.db).filter((acc) => requested.has(acc.id));
+  const drafting = params["canDraft"] === true ? DRAFTING_NOTE : "";
   return {
     required: true,
-    reason: `connect agent ${clientLabel} with ${summarizeAccess(granted)}`,
+    reason: `connect agent ${clientLabel} with ${summarizeAccess(granted)}${drafting}`,
     fingerprint: JSON.stringify(granted),
   };
 }
@@ -114,10 +123,11 @@ function evaluateSetAccountsConfirmation(
   }
   const targets = requireGrantableAccounts(store.db, readStringList(params, "accountIds"));
   const names = targets.map(describeAccount).join(", ");
+  const drafting = canWriteDrafts(conn.groups_json) ? DRAFTING_NOTE : "";
   return {
     required: true,
-    reason: `give ${sanitizeLabel(conn.name, "agent")} access to ${names}`,
-    fingerprint: JSON.stringify([targets, conn.account_ids_json]),
+    reason: `give ${sanitizeLabel(conn.name, "agent")} access to ${names}${drafting}`,
+    fingerprint: JSON.stringify([targets, conn.account_ids_json, conn.groups_json]),
   };
 }
 
@@ -130,6 +140,26 @@ function querySavedAccounts(store: StoreDb, accountIdsJson: string): Array<Grant
   return parseJsonSafe<Array<string>>(accountIdsJson, []).map(
     (id) => known.get(id) ?? { id, name: id, isPrivate: false, state: "gone" },
   );
+}
+
+function evaluateSetDraftingConfirmation(
+  store: StoreDb,
+  params: Record<string, unknown>,
+): ConfirmationRequirement {
+  if (params["canDraft"] !== true) {
+    return { required: false };
+  }
+  const agentId = typeof params["agentId"] === "string" ? params["agentId"] : "";
+  const conn = loadConnectionSummary(store, agentId);
+  if (conn === undefined) {
+    throw new Error("This connection no longer exists");
+  }
+  const granted = querySavedAccounts(store, conn.account_ids_json);
+  return {
+    required: true,
+    reason: `let ${sanitizeLabel(conn.name, "agent")} write drafts for you, with ${summarizeAccess(granted)}`,
+    fingerprint: JSON.stringify([conn.revoked, conn.groups_json, granted]),
+  };
 }
 
 function evaluateSetRevokedConfirmation(
@@ -145,10 +175,11 @@ function evaluateSetRevokedConfirmation(
     return { required: false };
   }
   const granted = querySavedAccounts(store, conn.account_ids_json);
+  const drafting = canWriteDrafts(conn.groups_json) ? DRAFTING_NOTE : "";
   return {
     required: true,
-    reason: `restore ${sanitizeLabel(conn.name, "agent")} with ${summarizeAccess(granted)}`,
-    fingerprint: JSON.stringify([agentId, conn.revoked, conn.account_ids_json, granted]),
+    reason: `restore ${sanitizeLabel(conn.name, "agent")} with ${summarizeAccess(granted)}${drafting}`,
+    fingerprint: JSON.stringify([agentId, conn.revoked, conn.groups_json, granted]),
   };
 }
 
@@ -203,6 +234,8 @@ export function evaluateConfirmationRequirement(
       return evaluateConnectConfirmation(store, params);
     case "agents.setAccounts":
       return evaluateSetAccountsConfirmation(store, params);
+    case "agents.setDrafting":
+      return evaluateSetDraftingConfirmation(store, params);
     case "agents.setRevoked":
       return evaluateSetRevokedConfirmation(store, params);
     case "agents.startOver":

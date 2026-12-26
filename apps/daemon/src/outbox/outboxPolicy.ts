@@ -1,4 +1,5 @@
 import type { WrittenText } from "@airdust/contracts";
+import { readPlainText } from "@airdust/shared/writtenText";
 
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -59,7 +60,8 @@ interface ConnectionPolicyRow {
   readonly mac: string;
 }
 
-function isKnownCorrespondent(store: StoreDb, accountId: string, email: string): boolean {
+/** Whether the account has had a message from this address. */
+export function isKnownCorrespondent(store: StoreDb, accountId: string, email: string): boolean {
   const row = sqlGet<{ readonly hit: number }>(
     store.db,
     `SELECT 1 AS hit FROM identity_endpoints
@@ -212,14 +214,19 @@ function buildApprovedMailDraftPayload(
     [],
   );
   const closing = typeof row.payload["closingText"] === "string" ? row.payload["closingText"] : "";
+  const bodyText = [...paragraphs, ...(closing.length > 0 ? [closing] : [])].join("\n\n");
   return {
     outboxId: row.id,
     from,
     to: draftAddresses("toJson"),
     cc: draftAddresses("ccJson"),
     subject: typeof row.payload["subject"] === "string" ? row.payload["subject"] : "",
-    bodyText: [...paragraphs, ...(closing.length > 0 ? [closing] : [])].join("\n\n"),
+    bodyText,
+    written: readPlainText(bodyText),
     messageId,
+    inReplyTo: payloadText(row, "inReplyTo") || undefined,
+    references: payloadText(row, "references") || undefined,
+    quote: parseOutgoingFiles([row.payload["original"]])[0],
   };
 }
 

@@ -18,6 +18,18 @@ export interface DraftPatch {
   readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
 }
 
+type DraftRecipient = AgentDraftDetailView["toRecipients"][number];
+
+/** Always writes the address out, so that a lookalike of a known sender can be told apart. */
+function RecipientLabel({ name, email }: DraftRecipient) {
+  return (
+    <span className="min-w-0 [overflow-wrap:anywhere]">
+      {name !== email && <bdi className="mr-1">{name}</bdi>}
+      <bdi className="text-ink-secondary">{email}</bdi>
+    </span>
+  );
+}
+
 function DraftCardHeaderStrip(props: {
   readonly inboxId: string;
   readonly draft: AgentDraftDetailView;
@@ -27,16 +39,16 @@ function DraftCardHeaderStrip(props: {
   const [newRecip, setNewRecip] = useState("");
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-subtle px-4 py-2.5 text-[12px]">
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         <span className="font-semibold text-ink">Draft reply</span>
         <span className="text-ink-muted">·</span>
         <span className="text-ink-muted">To</span>
         {props.draft.toRecipients.map((recip) => (
           <span
             key={recip.email}
-            className="inline-flex items-center gap-1 rounded-full border border-hairline bg-[var(--sheet-canvas)] py-0.5 pr-1.5 pl-2 text-ink"
+            className="inline-flex min-w-0 items-center gap-1 rounded-full border border-hairline bg-[var(--sheet-canvas)] py-0.5 pr-1.5 pl-2 text-ink"
           >
-            <span>{recip.name}</span>
+            <RecipientLabel {...recip} />
             <button
               type="button"
               aria-label={`Remove ${recip.name}`}
@@ -49,10 +61,17 @@ function DraftCardHeaderStrip(props: {
             </button>
           </span>
         ))}
-        {props.draft.ccRecipients.length > 0 && (
-          <span className="ml-1 text-ink-muted">
-            Cc {props.draft.ccRecipients.map((r) => r.name).join(", ")}
+        {props.draft.ccRecipients.length > 0 && <span className="ml-1 text-ink-muted">Cc</span>}
+        {props.draft.ccRecipients.map((recip) => (
+          <span
+            key={recip.email}
+            className="inline-flex min-w-0 rounded-full border border-hairline bg-[var(--sheet-canvas)] px-2 py-0.5 text-ink"
+          >
+            <RecipientLabel {...recip} />
           </span>
+        ))}
+        {props.draft.parentContext?.isSenderOnly === true && (
+          <span className="ml-1 text-ink-muted">Not downloaded, others unknown</span>
         )}
       </div>
       {adding ? (
@@ -178,7 +197,15 @@ function DraftParentCard({
         <span className="font-semibold text-ink">{parentContext.author}</span>
         <span className="truncate text-ink-muted">{parentContext.recipientsLine}</span>
       </div>
-      <p className="mt-1.5 text-[13px] leading-[1.5] text-ink-secondary">{parentContext.excerpt}</p>
+      <p className="mt-1.5 text-[13px] leading-[1.5] text-ink-secondary">
+        {parentContext.excerpt}
+        {parentContext.isExcerptCut === true && "…"}
+      </p>
+      {parentContext.isExcerptCut === true && (
+        <p className="mt-1.5 text-[12px] text-ink-muted">
+          Only the start is shown. The reply quotes the whole message if it can still be read
+        </p>
+      )}
     </div>
   );
 }
@@ -238,14 +265,13 @@ export function AgentDraftBody(props: {
           ))}
           <textarea
             aria-label="Edit draft closing"
-            rows={3}
             value={props.closingText}
             readOnly={props.isLocked}
             onChange={(e) => {
               props.onTypeClosing(e.target.value);
               props.onUpdateDraft({ inboxId: item.id, closingText: e.target.value });
             }}
-            className="-ml-1 w-full resize-none rounded-[7px] border border-transparent bg-transparent p-1 text-[14.5px] leading-[1.6] text-ink outline-none hover:border-hairline focus:border-hairline-strong focus-visible:outline-none"
+            className="-ml-1 block field-sizing-content min-h-[78px] w-full resize-none rounded-[7px] border border-transparent bg-transparent p-1 text-[14.5px] leading-[1.6] text-ink outline-none hover:border-hairline focus:border-hairline-strong focus-visible:outline-none"
           />
         </div>
         {draft !== undefined && draft.attachments.length > 0 && (

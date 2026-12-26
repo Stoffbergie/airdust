@@ -240,6 +240,17 @@ function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>
     .map((row) => row.id);
 }
 
+/**
+ * The id of a found item. A connection comes back with it later, when a rebuilt index may have
+ * given the number of a mail to another one, so for a connection it also says which mail it is.
+ */
+export function nameFoundItem(
+  { isConnectionSearch }: Pick<SearchContext, "isConnectionSearch">,
+  row: StoredMailIdentity & { readonly id: string; readonly source: string },
+): string {
+  return isConnectionSearch && row.source === "mail" ? shownMessageId(row) : row.id;
+}
+
 /** Mail opens at the message itself, straight from its Apple Mail folder without an inbox row. */
 export function resolveSearchTargetId(
   row: StoredMailIdentity & {
@@ -289,7 +300,7 @@ export function searchAttachments(
       mimeType: row.mime_type,
       targetSection: isChat ? "chats" : "inbox",
       targetId: resolveSearchTargetId(row),
-      itemId: row.item_id,
+      itemId: nameFoundItem(ctx, { ...row, id: row.item_id }),
       channelId: row.container_id ?? undefined,
       threadParentId: row.parent_item_id ?? undefined,
     };
