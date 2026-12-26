@@ -37,15 +37,22 @@ interface StoredMessageRow extends StoredMailIdentity {
 const SELECT_MESSAGES = `SELECT id, thread_id, external_id, account_id, global_key, sender_email, created_at
   FROM items`;
 
-/**
- * The stored item a message id meant, also when a rebuilt index gave the message another number.
- * Nothing when it is gone, or when copies of it are in more than one conversation.
- */
-export function resolveItemId(db: DatabaseSync, id: string): string | undefined {
+/** The stored item an id names. Nothing when its number is another message's now. */
+export function findNamedItemId(db: DatabaseSync, id: string): string | undefined {
   const itemId = rowIdOfShownMessage(id);
   if (itemId === id || !itemId.startsWith("mail-row-")) return id;
   const stored = sqlGet<StoredMessageRow>(db, `${SELECT_MESSAGES} WHERE id = ?`, itemId);
-  if (stored !== undefined && shownMessageId(stored) === id) return itemId;
+  return stored !== undefined && shownMessageId(stored) === id ? itemId : undefined;
+}
+
+/**
+ * The stored item a message id meant, also when a rebuilt index gave the message another number.
+ * Nothing when it is gone, or when copies of it are in more than one conversation. Looking for
+ * another number reads every stored mail, so this is for what a person does.
+ */
+export function resolveItemId(db: DatabaseSync, id: string): string | undefined {
+  const itemId = findNamedItemId(db, id);
+  if (itemId !== undefined) return itemId;
   const renumbered = sqlAll<StoredMessageRow>(
     db,
     `${SELECT_MESSAGES} WHERE source = 'mail'`,

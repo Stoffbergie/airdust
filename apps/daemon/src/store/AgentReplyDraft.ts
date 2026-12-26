@@ -14,7 +14,7 @@ import {
   queryShownThread,
   queryThreadMessage,
 } from "./MailThreadMessages.ts";
-import { resolveItemId } from "./OpenedItemQuery.ts";
+import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlGet } from "./queryRows.ts";
 import { filterAccounts } from "./ScopedItem.ts";
 import { buildVisibleItemCondition } from "./SearchEntityQueries.ts";
@@ -66,7 +66,7 @@ function findNamedMessage(
   accountIds: ReadonlyArray<string>,
   id: string,
 ): AnswerableMail | undefined {
-  const itemId = resolveItemId(store.db, id);
+  const itemId = findNamedItemId(store.db, id);
   if (itemId === undefined || itemId === id) return undefined;
   const accounts = filterAccounts(accountIds);
   const row = sqlGet<StoredMailIdentity & Omit<AnswerableMail, "messageId">>(
