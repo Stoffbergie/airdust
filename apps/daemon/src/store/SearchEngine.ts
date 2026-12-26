@@ -18,6 +18,7 @@ import { mergeFoundCopies, readRepeatedChats, type RepeatedChats } from "./repea
 import {
   buildVisibleItemCondition,
   readSharedTeamNames,
+  nameFoundItem,
   resolveSearchTargetId,
   searchAttachments,
   searchCalendarMatches,
@@ -100,7 +101,7 @@ function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): 
   const targetSection = isChat ? "chats" : "inbox";
   const title = (isChat ? row.chat_name : row.subject) || row.snippet.slice(0, 60);
   return {
-    id: row.id,
+    id: nameFoundItem(ctx, row),
     kind: inferHitKind(row.source),
     source: row.source as SourceKind,
     accountId: row.account_id,

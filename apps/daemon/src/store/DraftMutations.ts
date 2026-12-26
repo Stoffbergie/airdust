@@ -1,8 +1,13 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
+import * as NodePath from "node:path";
 
 import { requireMailAddresses, withoutAddresses } from "../outbox/mailAddresses.ts";
+import { saveQuote } from "../outbox/originalMail.ts";
+import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
+import type { DraftReplyLink } from "./AgentReplyDraft.ts";
 import { takeBackUnsentMail } from "./draftApprovals.ts";
+import { insertDraftInboxRow } from "./draftInboxRow.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -115,8 +120,10 @@ interface ApprovableDraftRow {
   readonly closing_text: string;
   readonly claims_json: string;
   readonly attachments_json: string;
+  readonly reply_json: string | null;
   readonly state: string;
   readonly inbox_state: string | null;
+  readonly is_agent_revoked: number;
 }
 
 function assertDraftRecipients(row: ApprovableDraftRow): void {
@@ -130,6 +137,7 @@ function assertDraftRecipients(row: ApprovableDraftRow): void {
 
 function prepareApproval(store: StoreDb, row: ApprovableDraftRow): void {
   if (row.inbox_state === "deleted") throw new Error("That draft was deleted");
+  if (row.is_agent_revoked === 1) throw new Error("The connection that wrote this was revoked");
   if (row.kind === "mail") assertDraftRecipients(row);
   const claims = parseJsonSafe<Array<{ readonly removed: boolean }>>(row.claims_json, []);
   if (claims.some(({ removed }) => !removed)) throw new Error("Remove the unverified claim first");
@@ -171,6 +179,17 @@ function approvedDraftPayload(row: ApprovableDraftRow, inboxId: string) {
   };
 }
 
+/** What makes an approved draft go out as a reply, below the mail it answers. */
+function buildReplyPayload(store: StoreDb, replyJson: string | null) {
+  const reply = parseJsonSafe<DraftReplyLink | undefined>(replyJson, undefined);
+  if (reply === undefined) return {};
+  return {
+    inReplyTo: reply.inReplyTo,
+    references: reply.references,
+    original: saveQuote(store, NodePath.dirname(store.dbPath), reply.answeredItemId),
+  };
+}
+
 /**
  * Atomically and idempotently approves a pending draft, snapshotting approved content into
  * `outbox`.
@@ -183,9 +202,10 @@ export function stageApproveAgentDraft(
     const row = sqlGet<ApprovableDraftRow>(
       store.db,
       `SELECT id, inbox_id, kind, account_id, account_address, subject, draft_ref, channel_id, channel_name,
-              to_json, cc_json, body_paragraphs_json, closing_text, claims_json, attachments_json, state,
-              (SELECT i.state FROM inbox_items i WHERE i.id = drafts.inbox_id) AS inbox_state
-       FROM drafts WHERE inbox_id = ?`,
+              to_json, cc_json, body_paragraphs_json, closing_text, claims_json, attachments_json, reply_json, state,
+              (SELECT i.state FROM inbox_items i WHERE i.id = d.inbox_id) AS inbox_state,
+              ${IS_WRITER_REVOKED} AS is_agent_revoked
+       FROM drafts d WHERE inbox_id = ?`,
       inboxId,
     );
     if (row === undefined || row.state !== "pending_review") {
@@ -207,48 +227,15 @@ export function stageApproveAgentDraft(
       accountAddress: row.account_address,
       kind: "agent_draft_approve",
       summary: `Approve ${row.draft_ref} (${row.subject})`,
-      payload: approvedDraftPayload(row, inboxId),
+      payload: {
+        ...approvedDraftPayload(row, inboxId),
+        ...buildReplyPayload(store, row.reply_json),
+      },
       forceNoSend: row.kind !== "mail" || hasAttachments,
     });
     setInboxItemState(store, { id: inboxId, state: "settled" });
     return { outboxId: staged.id, state: staged.state };
   });
-}
-
-function insertDraftInboxRow(
-  store: StoreDb,
-  meta: {
-    readonly inboxId: string;
-    readonly accountId: string;
-    readonly accountAddress: string;
-    readonly draftId: string;
-    readonly draftRef: string;
-    readonly recipientName: string;
-    readonly subject: string;
-    readonly body: string;
-    readonly now: number;
-  },
-): void {
-  store.db
-    .prepare(
-      `INSERT INTO inbox_items(
-         id, account_id, account_label, source, kind, target_id, thread_id, draft_ref, agent_client,
-         sender, title, snippet, time_label, group_label, arrived_at, initials, tint, state, unread, flagged
-       ) VALUES (?, ?, ?, 'mail', 'agent', ?, ?, ?, 'Airdust', ?, ?, ?, 'Just now', 'Today', ?, ?, 'd', 'open', 1, 0)`,
-    )
-    .run(
-      meta.inboxId,
-      meta.accountId,
-      meta.accountAddress,
-      meta.draftId,
-      meta.draftId,
-      meta.draftRef,
-      `Draft · ${meta.recipientName}`,
-      meta.subject,
-      meta.body.slice(0, 140),
-      meta.now,
-      meta.recipientName.slice(0, 2).toUpperCase(),
-    );
 }
 
 function formatInitialRecipientJson(name: string, email: string): string {
@@ -302,6 +289,7 @@ export function createLocalAgentDraft(
     accountAddress: options.accountAddress,
     draftId,
     draftRef,
+    agentClient: "Airdust",
     recipientName,
     subject,
     body: options.body,

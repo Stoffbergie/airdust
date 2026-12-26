@@ -149,6 +149,7 @@ CREATE TABLE IF NOT EXISTS drafts (
   to_json TEXT NOT NULL DEFAULT '[]',
   cc_json TEXT NOT NULL DEFAULT '[]',
   parent_context_json TEXT,
+  reply_json TEXT,
   body_paragraphs_json TEXT NOT NULL DEFAULT '[]',
   closing_text TEXT NOT NULL DEFAULT '',
   claims_json TEXT NOT NULL DEFAULT '[]',

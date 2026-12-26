@@ -246,10 +246,12 @@ function buildMessageParts(input: Rfc822MessageInput): BodyPart {
 }
 
 function buildThreadingHeaders(input: Rfc822MessageInput): Array<string> {
-  if (input.inReplyTo === undefined || input.inReplyTo.trim().length === 0) return [];
-  const cleanReply = assertCleanHeaderValue("In-Reply-To", input.inReplyTo);
-  const references = assertCleanHeaderValue("References", input.references ?? cleanReply);
-  return [`In-Reply-To: ${cleanReply}`, `References: ${references.split(/\s+/).join("\r\n ")}`];
+  const inReplyTo = assertCleanHeaderValue("In-Reply-To", input.inReplyTo ?? "");
+  const references = assertCleanHeaderValue("References", input.references ?? inReplyTo);
+  return [
+    ...(inReplyTo.length > 0 ? [`In-Reply-To: ${inReplyTo}`] : []),
+    ...(references.length > 0 ? [`References: ${references.split(/\s+/).join("\r\n ")}`] : []),
+  ];
 }
 
 /** Builds a safe CRLF-delimited RFC 5322 UTF-8 message (plain text or multipart/alternative HTML). */

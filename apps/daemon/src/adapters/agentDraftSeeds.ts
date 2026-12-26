@@ -6,7 +6,7 @@ export const AGENT_CONNECTIONS_SEED = [
     client: "Claude Desktop",
     token: "tok-inbox-demo",
     accounts: ["mail:dirk@tidewell.co", "teams:tidewell:dirk", "calendar:work"],
-    groups: '["read"]',
+    groups: '["read","write-drafts"]',
     lastActiveMinutesAgo: 1,
   },
   {
