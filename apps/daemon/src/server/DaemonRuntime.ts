@@ -10,6 +10,7 @@ import { SearchLane } from "../store/SearchLane.ts";
 import { SnapshotParts } from "../store/SnapshotParts.ts";
 import { StoreDb } from "../store/StoreDb.ts";
 import { openAgentKey } from "./agentKey.ts";
+import { Connectivity } from "./Connectivity.ts";
 import { dispatchDaemonRpc } from "./DaemonRpcHandlers.ts";
 import { LiveSyncEngine } from "./LiveSyncEngine.ts";
 import { LocalAgentCalls } from "./LocalAgentCalls.ts";
@@ -44,6 +45,7 @@ export class DaemonRuntime {
   private windowRevision = -1;
   private lastChatNewsAtMs = Number.NEGATIVE_INFINITY;
   private chatNewsTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly connectivity: Connectivity;
   private readonly writeback: WritebackCoordinator;
   private readonly liveSync: LiveSyncEngine | undefined;
   private readonly calendarWriteback: CalendarWriteback | undefined;
@@ -67,19 +69,19 @@ export class DaemonRuntime {
       allowWriteback: initialAllowWriteback,
     });
     this.store.setSafetyPolicy(resolvedSafety);
-    if (!resolvedSafety.allowSend) {
-      this.store.db
-        .prepare(
-          `UPDATE outbox SET state = ${heldStateSql("staged_no_send")}, updated_at = ?
-           WHERE state = 'pending_undo'`,
-        )
-        .run(Date.now());
-    }
+    if (!resolvedSafety.allowSend) this.holdQueuedMessages();
+    this.connectivity = new Connectivity({
+      store: this.store,
+      mode: this.mode,
+      onChanged: () => this.notifyListeners(),
+      onBack: () => this.liveSync?.catchUp(),
+    });
     this.writeback = new WritebackCoordinator({
       store: this.store,
       mode: this.mode,
       dataDir: this.dataDir,
       heldChatSources: () => this.liveSync?.heldChatSources() ?? new Set(),
+      connectivity: this.connectivity,
       onNotify: () => this.notifyListeners(),
     });
     if (this.mode === "live") {
@@ -89,6 +91,7 @@ export class DaemonRuntime {
         onChanged: () => this.notifyListeners(),
         onChatChanged: () => this.announceChatNews(),
         runOutboxTick: () => this.writeback.runOutboxTick(),
+        connectivity: this.connectivity,
         isWindowOpen: options.isWindowOpen ?? (() => false),
       });
       this.liveSync = liveSync;
@@ -101,6 +104,15 @@ export class DaemonRuntime {
     }
     this.searchLane = new SearchLane(this.store, { preparesMail: this.mode === "live" });
     this.agentCalls = new LocalAgentCalls(this.store, () => this.notifyListeners());
+  }
+
+  private holdQueuedMessages(): void {
+    this.store.db
+      .prepare(
+        `UPDATE outbox SET state = ${heldStateSql("staged_no_send")}, updated_at = ?
+         WHERE state = 'pending_undo'`,
+      )
+      .run(Date.now());
   }
 
   /** Begins reading live sources; call once the daemon can already answer requests. */
@@ -195,6 +207,7 @@ export class DaemonRuntime {
         },
         onConnectChat: (source) =>
           this.liveSync?.connectChat(source).finally(() => this.announceChatConnected()),
+        connectivity: this.connectivity,
         mailTriage: this.writeback.mailTriage,
         calendarWriteback: this.calendarWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),

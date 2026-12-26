@@ -10,6 +10,7 @@ import { syncChatAccount } from "./chatAccountSync.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
+import { keepChatReach } from "./chatReach.ts";
 
 /** A signed-in tenant or workspace and how to read it. */
 export interface ChatAccountJob {
@@ -105,5 +106,9 @@ export async function syncChatSource(
   };
   if (storeSignedInAccounts(store, sourceJobs)) showStored();
   const enabledJobs = listEnabledJobs(store, sourceJobs);
+  keepChatReach(
+    sourceJobs.source,
+    enabledJobs.map((job) => job.account.id),
+  );
   await Promise.all(enabledJobs.map((job) => syncJob(store, job, showStored)));
 }

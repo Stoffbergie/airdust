@@ -1,5 +1,7 @@
 import type { ChatDeliveryView } from "@airdust/contracts";
 
+import { WAITING_FOR_NETWORK } from "../outbox/waitingForNetwork.ts";
+
 /** Outbox states of a message that was not delivered, as an SQL list. */
 const UNSENT_STATES_SQL = `'staged_no_send', 'failed', 'uncertain'`;
 
@@ -41,6 +43,7 @@ export function describeChatDelivery(row: {
   if (outboxId === null) return undefined;
   switch (row.outbox_state) {
     case "pending_undo":
+      return { outboxId, state: row.outbox_ref === WAITING_FOR_NETWORK ? "waiting" : "sending" };
     case "dispatching":
       return { outboxId, state: "sending" };
     case "staged_no_send":

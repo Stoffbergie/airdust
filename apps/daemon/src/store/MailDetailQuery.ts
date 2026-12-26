@@ -5,6 +5,7 @@ import type { MailThreadDetail } from "@airdust/contracts";
 
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
 import { listFileNames } from "../outbox/outgoingFiles.ts";
+import { WAITING_FOR_NETWORK } from "../outbox/waitingForNetwork.ts";
 import {
   type AuthoredMailMessage,
   mapLiveMessage,
@@ -17,7 +18,8 @@ import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 const SAYS_WHY = new Set(["pending_undo", "failed", "uncertain"]);
 
-function formatOutboxStatusLabel(state: string): string {
+function formatOutboxStatusLabel(state: string, reason: string | null): string {
+  if (state === "pending_undo" && reason === WAITING_FOR_NETWORK) return "Waiting to send";
   if (state === "pending_undo") return "Queued to send";
   if (state === "dispatching") return "Sending…";
   if (state === "confirmed") return "Sent";
@@ -71,7 +73,7 @@ function queryStagedMailReplies(
     return {
       id: r.id,
       author,
-      time: formatOutboxStatusLabel(r.state),
+      time: formatOutboxStatusLabel(r.state, r.provider_ref),
       body: parsed.body || listFileNames(parsed),
       account: r.account_address,
       recipients: parsed.recipients,

@@ -43,10 +43,17 @@ export const MAY_HAVE_BEEN_SENT =
 export const WAITING_FOR_MAIL =
   "Waiting for Apple Mail. If macOS asks whether Airdust may control Mail, choose Allow.";
 
+export const WAITING_FOR_NETWORK = "Goes out when you’re online";
+
+const WAITING: Record<string, string> = {
+  waiting_for_mail: WAITING_FOR_MAIL,
+  waiting_for_network: WAITING_FOR_NETWORK,
+};
+
 /** Says in plain words why a mail did not go out, or what to check first. */
 export function describeHeldMail(state: string | undefined, reason?: string): string | undefined {
   const isQueued = state === "waiting" || state === "pending_undo";
-  if (isQueued && reason === "waiting_for_mail") return WAITING_FOR_MAIL;
+  if (isQueued) return WAITING[reason ?? ""];
   const known = SEND_FAILURES[reason ?? ""];
   if (state === "uncertain") {
     return known === undefined ? MAY_HAVE_BEEN_SENT : `${known} ${MAY_HAVE_BEEN_SENT}`;
@@ -175,7 +182,7 @@ export function createHeldMailActions(
         const res = await callDaemonRpc<{ readonly state: string }>("outbox.send", { outboxId });
         if (res.state === "confirmed") toast("This was already sent");
         else {
-          toast("Queued to send", {
+          toast(ctx.isOffline ? WAITING_FOR_NETWORK : "Queued to send", {
             action: { label: "Cancel", onAction: () => void cancelQueued(inboxId, outboxId) },
           });
         }

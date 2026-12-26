@@ -15,7 +15,7 @@ import {
   type SlackApiDeps,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
-import { getUnlockedSlackSession } from "./slackSessionReader.ts";
+import { getUnlockedSlackSession, readMissingSlackSessionProblem } from "./slackSessionReader.ts";
 
 const SLACK_POST_URL = "https://slack.com/api/chat.postMessage";
 const SLACK_SEND_TIMEOUT_MS = 15_000;
@@ -198,7 +198,10 @@ export async function sendSlackOutboxRow(
     return { status: "failed", reason: "error:attachments_unsupported" };
   }
   const session = getUnlockedSlackSession(row.accountId);
-  if (session === undefined) return { status: "failed", reason: "error:signed_out" };
+  if (session === undefined) {
+    const isUnreachable = readMissingSlackSessionProblem() === "unreachable";
+    return { status: "failed", reason: isUnreachable ? "error:offline" : "error:signed_out" };
+  }
   const target = validateSlackTarget(store, row);
   if (!target.ok) return { status: "failed", reason: target.reason };
   try {

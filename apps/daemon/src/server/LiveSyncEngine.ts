@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 import type { ChatSourceId } from "../adapters/chatAccountHealth.ts";
+import { areChatRequestsPaused } from "../adapters/chatReach.ts";
 import {
   type ChatConnectResult,
   connectChatSource,
@@ -14,6 +15,7 @@ import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncS
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
 import { CalendarSync } from "./CalendarSync.ts";
+import type { Connectivity } from "./Connectivity.ts";
 import { SystemTimeZone } from "./systemTimeZone.ts";
 
 const FIRST_SYNC_DELAY_MS = 3000;
@@ -25,6 +27,7 @@ interface LiveSyncEngineOptions {
   /** Called for every chat that was read, which can be many in a row. */
   readonly onChatChanged: () => void;
   readonly runOutboxTick: () => Promise<void>;
+  readonly connectivity: Connectivity;
   readonly isWindowOpen: () => boolean;
 }
 
@@ -107,14 +110,26 @@ export class LiveSyncEngine {
     if (!this.stopped) this.options.onChatChanged();
   };
 
+  /** Reads everything again and sends what waits, right after a connection came back. */
+  catchUp(): void {
+    if (this.options.intervalMs > 0 && !this.stopped) void this.tick();
+  }
+
   private async tick(): Promise<void> {
+    const { connectivity } = this.options;
+    connectivity.checkLink();
+    const isOnline = !connectivity.isOffline();
     if (this.timeZone.followChange()) this.calendar.reapplyEverything();
     void this.calendar.refresh();
-    void this.refreshChat();
-    const isWanted = () => !this.stopped && this.options.isWindowOpen();
+    const chatRefresh = areChatRequestsPaused() ? Promise.resolve() : this.refreshChat();
+    const isWanted = () => !this.stopped && !areChatRequestsPaused() && this.options.isWindowOpen();
     if (isWanted()) void refreshChatPeople(this.options.store, isWanted, this.notifyUnlessStopped);
     await this.requestProviderSync({ reingestMail: false });
     if (!this.stopped) await this.options.runOutboxTick();
+    await chatRefresh;
+    if (this.stopped) return;
+    await connectivity.check();
+    if (isOnline) connectivity.noteSynced();
   }
 
   private startPass(): Promise<void> {

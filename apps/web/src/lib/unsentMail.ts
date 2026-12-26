@@ -113,7 +113,7 @@ function describeHeld(held: UnsentMailView, items: ReadonlyArray<InboxItemView>)
     recipients: held.recipients,
     preview: held.preview,
     status: describeHeldMail(held.state, held.reason) ?? "Waits until you send it.",
-    isProblem: held.state !== "staged_no_send",
+    isProblem: held.state !== "staged_no_send" && held.reason !== "waiting_for_network",
     canEdit: held.kind === "new" || item !== undefined,
     inboxId: held.inboxId,
     held,

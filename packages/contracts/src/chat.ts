@@ -96,7 +96,8 @@ export type ChatBodyBlock = typeof ChatBodyBlock.Type;
 /** How far a message written in Airdust has come. Absent once Teams or Slack has it. */
 export const ChatDeliveryView = Schema.Struct({
   outboxId: Schema.String,
-  state: Schema.Literals(["sending", "held", "failed", "uncertain"]),
+  /** `waiting` is for a connection, after which it goes out on its own. */
+  state: Schema.Literals(["sending", "waiting", "held", "failed", "uncertain"]),
   reason: Schema.optional(Schema.String),
 });
 export type ChatDeliveryView = typeof ChatDeliveryView.Type;

@@ -19,6 +19,7 @@ import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSn
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
 import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
 import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
+import type { Connectivity } from "./Connectivity.ts";
 import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
 import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
 import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
@@ -41,6 +42,7 @@ export interface DaemonRpcContext {
   readonly onConnectChat?:
     | ((source: "teams" | "slack") => Promise<ChatConnectResult> | undefined)
     | undefined;
+  readonly connectivity: Connectivity;
   readonly mailTriage?: MailTriageWriteback | undefined;
   readonly calendarWriteback?: CalendarWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;
@@ -63,6 +65,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       mode: ctx.mode,
       nowMs: now,
       liveSync: ctx.liveSyncState?.(),
+      network: ctx.connectivity.view(),
       parts: ctx.snapshotParts,
     });
     if (typeof heldTags !== "object" || heldTags === null) return snapshot;

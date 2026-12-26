@@ -11,7 +11,12 @@ import type {
 
 import type { ForwardedOriginal } from "./composeHelpers.ts";
 import { createForwardMailAction } from "./forwardMailAction.ts";
-import { createHeldMailActions, describeHeldMail, putBackMail } from "./heldMailActions.ts";
+import {
+  createHeldMailActions,
+  describeHeldMail,
+  putBackMail,
+  WAITING_FOR_NETWORK,
+} from "./heldMailActions.ts";
 import {
   describeWakeTime,
   type InboxMove,
@@ -32,8 +37,12 @@ import type { AttachedFileItem, NavSection } from "./workspaceTypes.ts";
 
 const NOT_SENT_LABEL = "Kept in Unsent, sending is off";
 
-function describeStagedMail(state: string, queuedText: string): string {
-  if (state === "pending_undo") return queuedText;
+function describeStagedMail(
+  { isOffline }: WorkspaceActionContext,
+  state: string,
+  queuedText: string,
+): string {
+  if (state === "pending_undo") return isOffline ? WAITING_FOR_NETWORK : queuedText;
   if (state === "staged_no_send") return NOT_SENT_LABEL;
   return describeHeldMail(state) ?? "This is already being sent or has been sent";
 }
@@ -41,6 +50,7 @@ function describeStagedMail(state: string, queuedText: string): string {
 /** Context needed to create daemon-backed workspace action dispatchers. */
 export interface WorkspaceActionContext {
   readonly allowSend: boolean;
+  readonly isOffline: boolean;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly agents: ReadonlyArray<AgentConnectionView>;
   readonly refreshSnapshot: () => Promise<void>;
@@ -144,7 +154,7 @@ async function runStageMailReply(
       { ...input },
     );
     void ctx.refreshSnapshot().then(() => reloadMailDetail(ctx, input.inboxId));
-    toast(describeStagedMail(res.state, "Reply queued to send"), {
+    toast(describeStagedMail(ctx, res.state, "Reply queued to send"), {
       action: {
         label: "Cancel",
         onAction: () => {
@@ -169,7 +179,7 @@ async function runStageNewMail(
       { ...input },
     );
     void ctx.refreshSnapshot();
-    toast(describeStagedMail(res.state, "Email queued to send"), {
+    toast(describeStagedMail(ctx, res.state, "Email queued to send"), {
       action: {
         label: "Cancel",
         onAction: () => {
@@ -250,8 +260,10 @@ function createDraftActions(ctx: WorkspaceActionContext) {
         const leaving = ctx.leaveList(inboxId);
         await ctx.refreshSnapshot();
         leaving.finish();
-        const queued = res.state === "pending_undo";
-        toast(queued ? "Draft approved, sending in 5 seconds" : "Draft approved, not sent", {
+        const queued = ctx.isOffline
+          ? "Draft approved, goes out when you’re online"
+          : "Draft approved, sending in 5 seconds";
+        toast(res.state === "pending_undo" ? queued : "Draft approved, not sent", {
           action: {
             label: "Undo",
             onAction: () => {

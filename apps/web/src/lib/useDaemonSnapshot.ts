@@ -8,6 +8,7 @@ import {
 import type { WorkspaceSnapshot, WorkspaceSnapshotUpdate } from "@airdust/contracts";
 
 import { keepUnchanged } from "./keepUnchanged.ts";
+import { useNetworkWatch } from "./useNetworkWatch.ts";
 
 const DISCONNECT_NOTICE_DELAY_MS = 2000;
 const LOAD_RETRY_DELAY_MS = 2000;
@@ -142,6 +143,7 @@ function useSnapshotLoader() {
  */
 export function useDaemonSnapshot() {
   const { snapshot, loadCount, loadError, loader } = useSnapshotLoader();
+  useNetworkWatch();
   const [connected, setConnected] = useState(true);
   const [connectionLost, setConnectionLost] = useState(false);
 

@@ -2,7 +2,7 @@ import { findChatThreadRoot } from "../store/chatThreadRoot.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { isChatAccountPaused, noteChatProblem, syncChatConversation } from "./chatAccountSync.ts";
+import { syncChatConversation } from "./chatAccountSync.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
 import { refreshChatUnread, storeChatPage, storeChatThread } from "./chatConversationSync.ts";
 import type { ChatConversationRef, ChatPosition, ListedChatConversation } from "./chatDriver.ts";
@@ -12,6 +12,7 @@ import {
   noteChatConversationOpened,
   type ReachableChatConversation,
 } from "./chatOpenedConversations.ts";
+import { isChatAccountPaused, noteChatProblem } from "./chatReach.ts";
 import { markShownRepliesRead } from "./chatReadMarks.ts";
 
 /** Names a listed conversation to its provider. */
