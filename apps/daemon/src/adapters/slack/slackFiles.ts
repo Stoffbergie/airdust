@@ -1,0 +1,142 @@
+// @effect-diagnostics globalFetch:off
+import type { ChatFileRequest } from "../chatDriver.ts";
+import type { ChatFilePlace, ParsedChatFile, ParsedChatLink } from "../chatMessage.ts";
+import { parseRetryAfterMs } from "../httpRetryAfter.ts";
+import { asRecord, asString } from "../jsonValue.ts";
+import { type SlackApiDeps, SlackApiError, type SlackWorkspaceSession } from "./slackHttp.ts";
+
+const FILE_HOST = "files.slack.com";
+/** Fetches pictures from other sites, so those do not see who looks. Wants no sign-in. */
+const PICTURE_PROXY = "https://slack-imgs.com/";
+
+function asRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
+  return Array.isArray(value) ? value.map(asRecord) : [];
+}
+
+function readNumber(value: unknown): number | undefined {
+  const number = Number(value ?? 0);
+  return number > 0 ? number : undefined;
+}
+
+function isKeptBySlack(url: string): boolean {
+  const { protocol, host } = URL.parse(url) ?? {};
+  return protocol === "https:" && host === FILE_HOST;
+}
+
+function readPlace(file: Record<string, unknown>): ChatFilePlace {
+  const url = asString(file["url_private_download"]) || asString(file["url_private"]);
+  const isHere = isKeptBySlack(url);
+  const webUrl = isHere ? "" : asString(file["permalink"]) || url;
+  const thumbnails = [file["thumb_video"], file["thumb_720"], file["thumb_480"]].map(asString);
+  const isImage = asString(file["mimetype"]).startsWith("image/");
+  const pictures = isImage && isHere ? [...thumbnails, url] : thumbnails;
+  const samples = file["audio_wave_samples"];
+  return {
+    url: isHere ? url : undefined,
+    previewUrl: pictures.find(isKeptBySlack),
+    webUrl: webUrl.startsWith("https://") ? webUrl : undefined,
+    width: readNumber(file["original_w"]) ?? readNumber(file["thumb_video_w"]),
+    height: readNumber(file["original_h"]) ?? readNumber(file["thumb_video_h"]),
+    durationMs: readNumber(file["duration_ms"]),
+    waveform: Array.isArray(samples) ? samples.map(Number) : undefined,
+  };
+}
+
+function readFile(file: Record<string, unknown>): ParsedChatFile {
+  return {
+    externalId: asString(file["id"]),
+    name: asString(file["name"]) || asString(file["title"]) || "File",
+    mimeType: asString(file["mimetype"]) || "application/octet-stream",
+    sizeBytes: Number(file["size"] ?? 0) || 0,
+    place: readPlace(file),
+  };
+}
+
+/** Reads the files shared in a Slack message, leaving out deleted ones. */
+export function readSlackFiles(msg: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
+  return asRecords(msg["files"])
+    .filter((file) => asString(file["id"]).length > 0 && asString(file["mode"]) !== "tombstone")
+    .map(readFile);
+}
+
+function toProxyUrl(pictureUrl: string): string | undefined {
+  if (!pictureUrl.startsWith("https://")) return undefined;
+  return `${PICTURE_PROXY}?c=1&o1=ro&url=${encodeURIComponent(pictureUrl)}`;
+}
+
+/** Reads what Slack says about the links in a message. */
+export function readSlackLinks(msg: Record<string, unknown>): ReadonlyArray<ParsedChatLink> {
+  return asRecords(msg["attachments"])
+    .map((attachment) => ({
+      url: asString(attachment["from_url"]) || asString(attachment["title_link"]),
+      title: asString(attachment["title"]),
+      pictureUrl: toProxyUrl(
+        asString(attachment["thumb_url"]) || asString(attachment["image_url"]),
+      ),
+    }))
+    .filter(({ url, title }) => /^https?:/.test(url) && title.length > 0);
+}
+
+/** Only Slack itself speaks for the account. A limit of the picture proxy says nothing about it. */
+function toFileError(response: Response, isFile: boolean): SlackApiError {
+  const isLimited = isFile && response.status === 429;
+  const code = isLimited ? "ratelimited" : `http_${String(response.ok ? 403 : response.status)}`;
+  return new SlackApiError({ method: "file", code, retryAfterMs: parseRetryAfterMs(response) });
+}
+
+/**
+ * Sends one request, and follows Slack once to where it keeps the file. That address carries its
+ * own permission, so the sign-in stays behind.
+ */
+async function fetchWithOneRedirect(
+  url: string,
+  request: {
+    readonly signIn: Readonly<Record<string, string>>;
+    readonly headers: Readonly<Record<string, string>>;
+    readonly signal: AbortSignal;
+  },
+  deps?: SlackApiDeps,
+): Promise<{ readonly response: Response; readonly isMoved: boolean }> {
+  const { signIn, headers, signal } = request;
+  const fetchImpl = deps?.fetchImpl ?? fetch;
+  const response = await fetchImpl(url, {
+    headers: { ...headers, ...signIn },
+    redirect: "manual",
+    signal,
+  });
+  const location = response.headers.get("location");
+  if (response.status < 300 || response.status >= 400 || location === null) {
+    return { response, isMoved: false };
+  }
+  await response.body?.cancel();
+  const target = URL.parse(location, url);
+  if (target?.protocol !== "https:") throw new Error("Refused a file outside Slack.");
+  const moved = await fetchImpl(target.href, { headers, redirect: "error", signal });
+  return { response: moved, isMoved: true };
+}
+
+/** Asks Slack for a file. Its sign-in page instead of the file means the sign-in did not work. */
+export async function fetchSlackFile(
+  session: SlackWorkspaceSession,
+  url: string,
+  { range, isWebPage, signal }: ChatFileRequest,
+  deps?: SlackApiDeps,
+): Promise<Response> {
+  const isFile = isKeptBySlack(url);
+  if (!isFile && !url.startsWith(`${PICTURE_PROXY}?`)) {
+    throw new Error("Refused a file outside Slack.");
+  }
+  const signIn = { Authorization: `Bearer ${session.xoxcToken}`, Cookie: `d=${session.dCookie}` };
+  const headers = {
+    "Accept-Encoding": "identity",
+    ...(range === undefined ? {} : { Range: range }),
+  };
+  const request = { signIn: isFile ? signIn : {}, headers, signal };
+  const { response, isMoved } = await fetchWithOneRedirect(url, request, deps);
+  const isPage = response.headers.get("content-type")?.startsWith("text/html") === true;
+  const isSignInPage = isFile && isPage && isWebPage !== true;
+  const isPastEnd = range !== undefined && response.status === 416;
+  if (isPastEnd || (response.ok && !isSignInPage)) return response;
+  await response.body?.cancel();
+  throw toFileError(response, isFile && !isMoved);
+}

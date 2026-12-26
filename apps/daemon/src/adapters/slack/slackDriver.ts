@@ -22,10 +22,10 @@ import {
   fetchSlackHistory,
   type ParsedSlackConversation,
   type SlackApiDeps,
+  type SlackConversationList,
   type SlackMessagePage,
   type SlackWorkspaceSession,
 } from "./slackApi.ts";
-import type { SlackConversationList } from "./slackConversations.ts";
 import { planChannelRead } from "./slackDeepReads.ts";
 import {
   describeUnnamedSlackDm,
@@ -33,11 +33,10 @@ import {
   type SlackDirectMessageNames,
 } from "./slackDirectMessageNames.ts";
 import { slackEmojiToShortcode } from "./slackEmoji.ts";
+import { fetchSlackFile } from "./slackFiles.ts";
 import { isEnterpriseOrgSession, slackPostForWorkspace } from "./slackHttp.ts";
 import { fillMissingSlackNames } from "./slackMissingNames.ts";
-import { fetchSlackMemberIds, fetchSlackPeople } from "./slackPeople.ts";
-import { fetchSlackPicture } from "./slackPicture.ts";
-import { fetchSlackPresence } from "./slackPresence.ts";
+import { createSlackPeopleReader } from "./slackPeople.ts";
 import { setSlackReaction } from "./slackReactions.ts";
 import {
   fetchStaleThreads,
@@ -279,11 +278,8 @@ export function createSlackDriver(
     fetchOlderMessages: (channel, before) => fetchPage({ store, session, channel, deps }, before),
     fetchThread: (channel, rootExternalId) =>
       fetchThread({ store, session, channel, deps }, rootExternalId),
-    fetchPresence: (userIds, question) => fetchSlackPresence(session, userIds, question, deps),
-    fetchMemberIds: (channel) => fetchSlackMemberIds(session, channel, deps),
-    fetchPeople: (userIds, question) => fetchSlackPeople(session, userIds, question, deps),
-    fetchPicture: (userId, workspaceTeamId) =>
-      fetchSlackPicture(session, userId, deps, workspaceTeamId),
+    ...createSlackPeopleReader(session, deps),
+    fetchFile: (url, request) => fetchSlackFile(session, url, request, deps),
     markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),
     reactionKeyOf: slackEmojiToShortcode,
     setReaction: (channel, ts, reaction) =>

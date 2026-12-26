@@ -5,7 +5,13 @@ import { parseJsonSafe } from "../../store/queryRows.ts";
 import { chatBodyToText } from "../chatBody.ts";
 import { type ParsedChatFile, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
-import { countTeamsImages, parseTeamsHtml } from "./teamsHtml.ts";
+import { parseTeamsHtml } from "./teamsHtml.ts";
+import {
+  readTeamsFiles,
+  readTeamsLinks,
+  readTeamsMedia,
+  readTeamsVoiceCards,
+} from "./teamsMedia.ts";
 import { teamsReactionKeyToEmoji } from "./teamsReactions.ts";
 
 const TINTS: ReadonlyArray<AvatarTint> = ["a", "b", "c", "d", "e"];
@@ -57,20 +63,11 @@ function isPlainText(raw: Record<string, unknown>): boolean {
 
 function readFiles(raw: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
   const properties = asRecord(raw["properties"]);
-  const imageCount = isPlainText(raw) ? 0 : countTeamsImages(asString(raw["content"]));
-  const images = Array.from({ length: imageCount }, (_, index) => ({
-    externalId: `image-${String(index)}`,
-    name: "Image",
-    mimeType: "image/*",
-    sizeBytes: 0,
-  }));
-  const files = asRecords(properties["files"]).map((file, index) => ({
-    externalId: asString(file["id"]) || String(index),
-    name: asString(file["fileName"]) || asString(file["title"]) || "File",
-    mimeType: "application/octet-stream",
-    sizeBytes: Number(file["size"] ?? 0) || 0,
-  }));
-  return [...images, ...files];
+  const media = isPlainText(raw) ? [] : readTeamsMedia(asString(raw["content"]));
+  const voice = readTeamsVoiceCards(properties).filter(
+    ({ place }) => !media.some((file) => file.place.url === place.url),
+  );
+  return [...media, ...voice, ...readTeamsFiles(properties)];
 }
 
 function readReactions(
@@ -158,5 +155,6 @@ export function parseTeamsMessage(
     replyCount: 0,
     reactions: readReactions(properties, selfMri),
     files,
+    links: readTeamsLinks(properties),
   };
 }

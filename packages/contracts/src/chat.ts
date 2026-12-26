@@ -96,6 +96,16 @@ export const ChatBodyBlock = Schema.Struct({
 });
 export type ChatBodyBlock = typeof ChatBodyBlock.Type;
 
+/** What a link in a message leads to, as Teams or Slack describes it. */
+export const ChatLinkView = Schema.Struct({
+  url: Schema.String,
+  title: Schema.String,
+  host: Schema.String,
+  /** Names its picture among the files of the message. */
+  pictureId: Schema.optional(Schema.String),
+});
+export type ChatLinkView = typeof ChatLinkView.Type;
+
 /** How far a message written in Airdust has come. Absent once Teams or Slack has it. */
 export const ChatDeliveryView = Schema.Struct({
   outboxId: Schema.String,
@@ -145,6 +155,7 @@ export const ChatMessageView = Schema.Struct({
   ),
   reactions: Schema.Array(ChatReactionView),
   attachments: Schema.Array(AttachmentView),
+  links: Schema.Array(ChatLinkView),
   delivery: Schema.optional(ChatDeliveryView),
 });
 export type ChatMessageView = typeof ChatMessageView.Type;
@@ -201,7 +212,14 @@ export const ChannelDetailsView = Schema.Struct({
   topic: Schema.String,
   /** Zero when the provider does not say. */
   memberCount: Schema.Number,
-  sharedFiles: Schema.Array(AttachmentView),
+  sharedFiles: Schema.Array(
+    Schema.Struct({
+      ...AttachmentView.fields,
+      messageId: Schema.String,
+      /** The thread the message is in, when it is a reply. */
+      parentId: Schema.optional(Schema.String),
+    }),
+  ),
   /** People who wrote here, latest first. */
   recentWriters: Schema.Array(ChannelMemberView),
   /** How far the person has read, in Airdust or in Teams or Slack. Absent when neither says. */

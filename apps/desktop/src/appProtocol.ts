@@ -22,6 +22,8 @@ const CONTENT_SECURITY_POLICY = [
   "form-action 'none'",
 ].join("; ");
 
+const FORWARDED_HEADERS = ["accept", "content-type", "range"];
+
 /** Must run before `Electron.app.whenReady()`. */
 export function registerAppSchemePrivileges(): void {
   Electron.protocol.registerSchemesAsPrivileged([
@@ -58,13 +60,9 @@ async function proxyDaemonApi(request: Request, connection: DaemonConnection): P
     `http://127.0.0.1:${daemon.port}`,
   );
   const headers = new Headers();
-  const contentType = request.headers.get("content-type");
-  if (contentType !== null) {
-    headers.set("content-type", contentType);
-  }
-  const accept = request.headers.get("accept");
-  if (accept !== null) {
-    headers.set("accept", accept);
+  for (const name of FORWARDED_HEADERS) {
+    const value = request.headers.get(name);
+    if (value !== null) headers.set(name, value);
   }
   headers.set("x-airdust-ui-token", daemon.uiToken);
 

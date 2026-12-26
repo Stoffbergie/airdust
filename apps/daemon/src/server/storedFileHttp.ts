@@ -6,12 +6,20 @@ import { serveAttachmentHttpRequest } from "./attachmentHttp.ts";
 import { type NoteFileSource, serveNoteFileHttpRequest } from "./noteFileHttp.ts";
 import { serveSenderIconHttpRequest, writeIconResponse } from "./senderIconHttp.ts";
 
-type FileRoute = (source: NoteFileSource, parsedUrl: URL, res: NodeHttp.ServerResponse) => void;
+export { endChatFiles } from "./chatFileHttp.ts";
+
+type FileRoute = (
+  source: NoteFileSource,
+  parsedUrl: URL,
+  res: NodeHttp.ServerResponse,
+  req: NodeHttp.IncomingMessage,
+) => void;
 
 /** Finds who serves a file or picture the window asks for. The caller checks who is asking. */
 export function findFileRoute(pathname: string): FileRoute | undefined {
   if (pathname.startsWith("/api/attachments/")) {
-    return ({ store }, parsedUrl, res) => serveAttachmentHttpRequest(store, parsedUrl, res);
+    return ({ store }, parsedUrl, res, req) =>
+      serveAttachmentHttpRequest(store, parsedUrl, res, req);
   }
   if (pathname.startsWith("/api/note-files/")) return serveNoteFileHttpRequest;
   if (pathname === "/api/sender-icon") {

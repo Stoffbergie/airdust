@@ -98,6 +98,14 @@ export interface ChatMemberIds {
   readonly isComplete: boolean;
 }
 
+/** Which part of a file is wanted, and when it no longer is. */
+export interface ChatFileRequest {
+  readonly range?: string | undefined;
+  /** The file itself is a web page, so getting one does not mean the sign-in failed. */
+  readonly isWebPage?: boolean | undefined;
+  readonly signal: AbortSignal;
+}
+
 /** One signed-in Teams tenant or Slack workspace the sync can read. */
 export interface ChatDriver {
   readonly source: "teams" | "slack";
@@ -140,6 +148,11 @@ export interface ChatDriver {
     person: string,
     workspaceTeamId?: string,
   ) => Promise<PersonPicture | undefined>;
+  /**
+   * Asks for a file or picture in a message, with the sign-in only where the provider itself keeps
+   * it. Refuses any other address. A part past the end of the file comes back as HTTP 416.
+   */
+  readonly fetchFile: (url: string, request: ChatFileRequest) => Promise<Response>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */

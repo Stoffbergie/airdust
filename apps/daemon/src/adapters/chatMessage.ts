@@ -3,12 +3,33 @@ import type { AvatarTint, ChatBodyBlock, ChatReactionView } from "@airdust/contr
 /** Shown for someone whose name the provider does not say, or not yet. */
 export const UNNAMED_PERSON = "Unknown person";
 
+/** Where a file is and how it looks. Kept with the file, so only addresses its provider gave. */
+export interface ChatFilePlace {
+  readonly url?: string | undefined;
+  /** A small picture of it. */
+  readonly previewUrl?: string | undefined;
+  /** Where it opens in the browser, for a file that needs a sign-in Airdust does not have. */
+  readonly webUrl?: string | undefined;
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
+  readonly durationMs?: number | undefined;
+  readonly waveform?: ReadonlyArray<number> | undefined;
+}
+
+/** What a link leads to, as its provider describes it. */
+export interface ParsedChatLink {
+  readonly url: string;
+  readonly title: string;
+  readonly pictureUrl?: string | undefined;
+}
+
 /** A file shared in a Teams or Slack message. */
 export interface ParsedChatFile {
   readonly externalId: string;
   readonly name: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
+  readonly place: ChatFilePlace;
 }
 
 /** One Teams or Slack message in the shape both providers store. */
@@ -36,6 +57,7 @@ export interface ParsedChatMessage {
   readonly latestReplyMs?: number | undefined;
   readonly reactions: ReadonlyArray<ChatReactionView>;
   readonly files: ReadonlyArray<ParsedChatFile>;
+  readonly links: ReadonlyArray<ParsedChatLink>;
   /** What the provider sent, kept while someone in the message still has to be named. */
   readonly unnamedSource?: unknown;
 }

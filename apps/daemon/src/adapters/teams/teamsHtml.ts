@@ -147,9 +147,3 @@ export function parseTeamsHtml(
   appendNodes(body, parseFragment(html).childNodes, { kind: "text", style: {}, people });
   return body.build();
 }
-
-/** Counts pictures pasted into a Teams message, leaving out emoji. */
-export function countTeamsImages(html: string): number {
-  const images = html.match(/<img\b[^>]*>/gi) ?? [];
-  return images.filter((tag) => !tag.includes(EMOJI_TYPE)).length;
-}

@@ -8,8 +8,9 @@ import {
   chatReadUpToMs,
 } from "../adapters/chatContainerMeta.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
+import { queryRecentFiles } from "./chatFiles.ts";
 import { type ChatClock, formatChatMoment } from "./chatTimeLabels.ts";
-import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 const RECENT_WRITERS_LIMIT = 12;
 
@@ -78,34 +79,13 @@ export function queryChannelDetails(
   }
   const meta = parseJsonSafe<ChatContainerMeta>(ch.meta_json, {});
   const lookedAtMs = chatLookedAtMs(meta);
-  const fileRows = sqlAll<{
-    readonly id: string;
-    readonly filename: string;
-    readonly mime_type: string;
-    readonly size_bytes: number;
-    readonly is_inline: number;
-    readonly is_downloaded: number;
-  }>(
-    db,
-    `SELECT id, filename, mime_type, size_bytes, is_inline, is_downloaded
-     FROM attachments WHERE container_id = ? ORDER BY created_at DESC LIMIT 8`,
-    channelId,
-  );
   return {
     channelId: ch.id,
     name: ch.name,
     sourceLabel: ch.workspace_name,
     topic: ch.topic,
     memberCount: ch.member_count,
-    sharedFiles: fileRows.map((f) => ({
-      id: f.id,
-      name: f.filename,
-      mimeType: f.mime_type,
-      sizeBytes: f.size_bytes,
-      sizeLabel: f.size_bytes > 0 ? formatBytesLabel(f.size_bytes) : "",
-      isInline: f.is_inline === 1,
-      isDownloaded: f.is_downloaded === 1,
-    })),
+    sharedFiles: queryRecentFiles(db, channelId),
     recentWriters: queryRecentWriters(db, channelId),
     readUpToMs: chatReadUpToMs(meta),
     lastLooked: lookedAtMs === undefined ? undefined : formatChatMoment(lookedAtMs, clock),

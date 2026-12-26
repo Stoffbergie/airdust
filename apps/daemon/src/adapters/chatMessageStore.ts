@@ -81,8 +81,8 @@ function replaceMessageFiles(
   const insert = store.db.prepare(
     `INSERT OR REPLACE INTO attachments(
        id, account_id, source, item_id, thread_id, container_id, filename, mime_type,
-       size_bytes, is_downloaded, created_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+       size_bytes, is_downloaded, storage_ref, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const file of message.files) {
     insert.run(
@@ -95,6 +95,8 @@ function replaceMessageFiles(
       file.name,
       file.mimeType,
       file.sizeBytes,
+      file.place.url === undefined ? 0 : 1,
+      JSON.stringify(file.place),
       message.createdAtMs,
     );
   }
@@ -176,7 +178,7 @@ function storeChatMessage(
     bodyText: chatBodyToSearchText(message.blocks),
     flagsMask: buildFlags(message, isSelf),
     bodyState: 1,
-    richIr: { text: message.bodyText, blocks: message.blocks },
+    richIr: { text: message.bodyText, blocks: message.blocks, links: message.links },
     sourceRaw: message.unnamedSource,
   });
   applyProviderFields(store, message, { itemId, revision });

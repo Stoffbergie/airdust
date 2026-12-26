@@ -2,7 +2,10 @@
 import type * as NodeHttp from "node:http";
 
 import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
+import { isChatItem } from "../store/chatFiles.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { findChatFile, serveChatFile } from "./chatFileHttp.ts";
+import { buildFileHeaders } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
 
 const SAFE_INLINE_IMAGE_MIME = new Set([
@@ -28,16 +31,21 @@ function parseAttachmentRoute(
   }
 }
 
-/** Streams one header-authenticated mail attachment with non-executable headers. */
+/** Sends one attachment of a mail or a chat message with non-executable headers. */
 export function serveAttachmentHttpRequest(
   store: StoreDb,
   parsedUrl: URL,
   res: NodeHttp.ServerResponse,
+  req: NodeHttp.IncomingMessage,
 ): void {
   try {
     const parsed = parseAttachmentRoute(parsedUrl.pathname);
     if ("error" in parsed) {
       sendJson(res, 400, { ok: false, error: parsed.error });
+      return;
+    }
+    if (isChatItem(store.db, parsed.itemId)) {
+      void serveChatFile(findChatFile(store, parsed), { parsedUrl, req, res });
       return;
     }
     const attachment = readMailAttachmentBytes(store, parsed.itemId, parsed.partId);
@@ -48,17 +56,13 @@ export function serveAttachmentHttpRequest(
     const mimeLower = attachment.mimeType.toLowerCase();
     const serveInline =
       parsedUrl.searchParams.get("inline") === "1" && SAFE_INLINE_IMAGE_MIME.has(mimeLower);
-    const asciiFallback = attachment.filename.replace(/[^A-Za-z0-9._-]/g, "_") || "attachment";
     res.writeHead(200, {
-      "content-type": serveInline ? mimeLower : "application/octet-stream",
+      ...buildFileHeaders({
+        filename: attachment.filename,
+        mimeType: mimeLower,
+        isInline: serveInline,
+      }),
       "content-length": String(attachment.bytes.length),
-      "content-disposition": serveInline
-        ? `inline; filename="${asciiFallback}"`
-        : `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(attachment.filename)}`,
-      "content-security-policy": "default-src 'none'; sandbox",
-      "x-content-type-options": "nosniff",
-      "x-airdust-filename": encodeURIComponent(attachment.filename),
-      "cache-control": serveInline ? "private, max-age=300" : "no-store",
     });
     res.end(attachment.bytes);
   } catch {

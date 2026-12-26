@@ -168,8 +168,13 @@ interface TeamsRequest {
   /**
    * How to sign in when it is not the chat service that is asked. The people service wants the
    * Teams sign-in itself next to the chat token, and pictures want it the way a browser sends it.
+   * Files in messages want the chat token in two other places.
    */
-  readonly signIn?: "people" | "picture" | undefined;
+  readonly signIn?: "people" | "picture" | "file" | undefined;
+  /** The wanted part of a file. One past its end comes back as Teams answers it. */
+  readonly range?: string | undefined;
+  /** Ends the request. Without it a request ends by itself when it takes too long. */
+  readonly signal?: AbortSignal | undefined;
   /** Runs right before every attempt, and keeps it from going out by throwing. */
   readonly beforeAttempt?: (() => void) | undefined;
   /** Runs when Teams did nothing with an attempt and wants a new sign-in first. */
@@ -182,6 +187,13 @@ function buildSignInHeaders(
   deps?: TeamsApiDeps,
 ): Record<string, string> {
   if (signIn === undefined) return { Authentication: `skypetoken=${skypeToken}` };
+  if (signIn === "file") {
+    return {
+      Authorization: `skype_token ${skypeToken}`,
+      Cookie: `skypetoken_asm=${skypeToken}`,
+      "Accept-Encoding": "identity",
+    };
+  }
   const authToken = getUnlockedTeamsAuthToken(tenantId, oid, deps?.tokenStoreDeps);
   if (authToken === undefined) throw new TeamsApiError({ operation: "sign-in", status: 401 });
   if (signIn === "people") {
@@ -210,8 +222,10 @@ export async function requestTeams(
           ...buildSignInHeaders(current, request.signIn, deps),
           "User-Agent": TEAMS_USER_AGENT,
           ...(request.body !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...(request.range !== undefined ? { Range: request.range } : {}),
         },
         ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),
+        ...(request.signal !== undefined ? { signal: request.signal } : {}),
       },
       deps?.fetchImpl ?? fetch,
     );
@@ -224,7 +238,8 @@ export async function requestTeams(
     sessionCache.delete(cacheKey);
     response = await send(await ensureTeamsSession(session.tenantId, session.oid, deps));
   }
-  assertTeamsResponse(request.operation, response);
+  const isPastEnd = request.range !== undefined && response.status === 416;
+  if (!isPastEnd) assertTeamsResponse(request.operation, response);
   return response;
 }
 
