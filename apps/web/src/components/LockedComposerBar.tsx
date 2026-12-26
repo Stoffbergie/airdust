@@ -8,7 +8,12 @@ import { CHAT_COLUMN } from "../lib/chatColumn.ts";
 import { useIsAttaching, useIsSending } from "../lib/draftActivity.ts";
 import { hasWords, readDraftText, toDraftText } from "../lib/draftText.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
-import { attachFiles, type PickedFile } from "../lib/outgoingFiles.ts";
+import {
+  type AcceptedFiles,
+  attachFiles,
+  keepAccepted,
+  type PickedFile,
+} from "../lib/outgoingFiles.ts";
 import { listPeople, resolveReplyPeople, warnMissingRecipient } from "../lib/replyPeople.ts";
 import {
   isTied,
@@ -40,7 +45,7 @@ interface LockedComposerBarProps {
   readonly draftKey: string;
   /** Names the box for screen readers, such as "Message Annelie". */
   readonly label: string;
-  readonly accountId?: string | undefined;
+  readonly accountId: string | undefined;
   /** The address a mail reply goes out from, which is always the one its thread arrived at. */
   readonly lockedAccount?: string | undefined;
   /** Whom the fields of a mail reply can complete. */
@@ -65,7 +70,7 @@ function useReplyDraft(
 ) {
   const saved = useSavedReply(draftKey, answeredItemId);
   const submitting = useIsSending(draftKey);
-  const isAttaching = useIsAttaching(saved.id ?? "");
+  const isAttaching = useIsAttaching([saved.id, ...(saved.previousIds ?? [])]);
   useEffect(() => {
     restoreWaitingTexts(draftKey);
     releaseEmptyReply(draftKey);
@@ -84,13 +89,18 @@ function useReplyDraft(
     const label = labelPeople({ ...saved, ...patch });
     saved.update(label === undefined ? patch : { ...patch, recipients: label });
   };
-  const handleFiles = (files: ReadonlyArray<PickedFile>) => {
-    if (submitting) return;
+  const handleFiles = (picked: ReadonlyArray<PickedFile>, accepted: AcceptedFiles) => {
+    const files = keepAccepted(picked, accepted);
+    if (submitting || files.length === 0) return;
     const id = saved.id ?? newDraftId("reply");
-    void attachFiles({ id, attachments: saved.attachments }, files, {
-      keepDraft: () => updateReply({ id }),
-      addFiles: (added) => saved.addFiles(id, added),
-    });
+    void attachFiles(
+      { id, previousIds: saved.previousIds, attachments: saved.attachments },
+      files,
+      {
+        keepDraft: () => updateReply({ id }),
+        addFiles: (added) => saved.addFiles(id, added),
+      },
+    );
   };
   return { saved, submitting, isAttaching, updateReply, handleFiles };
 }
@@ -188,10 +198,12 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     });
     return true;
   };
+  const accepted = props.accountId?.startsWith("teams:") === true ? "pictures" : "any";
   const files: ComposerFiles = {
     attached: attachments,
     isAttaching,
-    onAttach: handleFiles,
+    accepted,
+    onAttach: (picked) => handleFiles(picked, accepted),
     onChange: (next) => updateReply({ attachments: next }),
   };
 
@@ -212,7 +224,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
         canSend={canSubmit}
         onSend={handleSubmit}
         onEnableSend={props.onEnableSend}
-        files={isChat ? undefined : files}
+        files={files}
         top={
           <>
             {props.notice}

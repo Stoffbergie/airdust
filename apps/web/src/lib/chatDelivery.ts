@@ -10,8 +10,8 @@ import {
   parseReminderDraftKey,
 } from "./reminderDraftKey.ts";
 import { restoreChatText } from "./restoreDraft.ts";
-import { EMPTY_REPLY, readReply, saveReply } from "./savedDrafts.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
+import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const BOX_KEYS_STORAGE = "chat-outbox-keys";
 const recentChatOutboxIds = new Set<string>();
@@ -60,23 +60,16 @@ function resolveChatDraftKey(outboxId: string, fallback: string): string {
   return readBoxKeys()[outboxId] ?? fallback;
 }
 
-async function relocateIfOrphaned(
-  reminderId: string,
-  reminderKey: string,
-  fallbackKey: string,
-  restored: { readonly text: string; readonly written: WrittenText | undefined },
-): Promise<void> {
-  const status = await checkReminderDraft(reminderId, reminderKey);
-  if (status !== "orphaned") return;
-  const saved = readReply(reminderKey);
-  if (saved.text === restored.text) saveReply(reminderKey, EMPTY_REPLY);
-  restoreChatText(fallbackKey, restored);
+interface RestoredChat {
+  readonly text: string;
+  readonly written: WrittenText | undefined;
+  readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
 }
 
 async function restoreTakenBackChat(
   targetKey: string,
   fallbackKey: string,
-  restored: { readonly text: string; readonly written: WrittenText | undefined },
+  restored: RestoredChat,
   useRemembered: boolean,
 ): Promise<void> {
   const parsed = useRemembered ? parseReminderDraftKey(targetKey) : undefined;
@@ -88,8 +81,8 @@ async function restoreTakenBackChat(
     restoreChatText(fallbackKey, restored);
     return;
   }
-  restoreChatText(targetKey, restored);
-  await relocateIfOrphaned(parsed.reminderId, targetKey, fallbackKey, restored);
+  const status = await checkReminderDraft(parsed.reminderId, targetKey);
+  restoreChatText(status === "orphaned" ? fallbackKey : targetKey, restored);
 }
 
 /** Takes back an undelivered message and puts its text back where it was written. */
@@ -103,17 +96,28 @@ export async function takeBackChatMessage(
   try {
     const res = await callDaemonRpc<{
       readonly cancelled: boolean;
+      readonly mayHaveBeenSent?: boolean;
       readonly body?: string;
       readonly written?: WrittenText;
+      readonly attachments?: ReadonlyArray<AttachedFileItem>;
     }>("chat.cancelMessage", { outboxId });
     if (!res.cancelled) {
-      toast("This message was already sent");
+      toast(
+        res.mayHaveBeenSent === true
+          ? "Use Send again so these files are not posted twice"
+          : "This message was already sent",
+      );
       return;
     }
     forgetChatDraftKey(outboxId);
-    const { body, written } = res;
-    if (body !== undefined) {
-      await restoreTakenBackChat(targetKey, draftKey, { text: body, written }, useRemembered);
+    const { body = "", written, attachments } = res;
+    if (res.body !== undefined || (attachments !== undefined && attachments.length > 0)) {
+      await restoreTakenBackChat(
+        targetKey,
+        draftKey,
+        { text: body, written, attachments },
+        useRemembered,
+      );
     }
   } catch (err) {
     toastRpcError(err, "Could not take the message back");
@@ -136,7 +140,11 @@ export function announceChatSend(
 }
 
 /** Sends a message again that was held back or failed. */
-export async function sendChatMessageAgain(outboxId: string, draftKey: string): Promise<void> {
+export async function sendChatMessageAgain(
+  outboxId: string,
+  draftKey: string,
+  options?: { readonly canUndo?: boolean },
+): Promise<void> {
   try {
     const res = await callDaemonRpc<{ readonly state: string }>("chat.sendAgain", { outboxId });
     if (res.state === "confirmed") {
@@ -145,7 +153,8 @@ export async function sendChatMessageAgain(outboxId: string, draftKey: string): 
     }
     if (res.state === "pending_undo") {
       forgetChatDraftKey(outboxId);
-      announceChatSend(outboxId, draftKey, "Sending message…");
+      if (options?.canUndo === false) toast("Sending message…");
+      else announceChatSend(outboxId, draftKey, "Sending message…");
     }
   } catch (err) {
     toastRpcError(err, "Could not send the message");

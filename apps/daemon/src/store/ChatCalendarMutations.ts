@@ -2,13 +2,20 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { WrittenText } from "@airdust/contracts";
-import { toChatBlocks } from "@airdust/shared/writtenText";
 
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
+import { isTeamsPicture } from "../adapters/teams/teamsPictures.ts";
+import { readUploadedFiles } from "../outbox/chatOutboxReconcile.ts";
+import { type OutgoingFile, parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { type MessageText, readWritten } from "../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "./chatThreadRoot.ts";
 import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
-import { parseJsonSafe, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import {
+  loadChatContainer,
+  persistChatAttachments,
+  persistStagedChatItem,
+} from "./queuedChatMessage.ts";
 import { findQueuedChatMessage, unwrapQueuedChatOutcome } from "./queuedChatSend.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -18,139 +25,112 @@ export {
   upsertLocalCalendarEvent,
 } from "./CalendarMutations.ts";
 
-/** Adds the files that were named with a message written here. */
-export function persistChatAttachments(
-  store: StoreDb,
-  options: {
-    readonly names: ReadonlyArray<string> | undefined;
-    readonly accountId: string;
-    readonly source: string;
-    readonly itemId: string;
-    readonly threadId: string;
-    readonly channelId: string;
-    readonly now: number;
-  },
-): void {
-  if (options.names === undefined || options.names.length === 0) {
-    return;
-  }
-  const insAtt = store.db.prepare(
-    `INSERT INTO attachments(id, account_id, source, item_id, thread_id, container_id, filename, mime_type, size_bytes, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'application/octet-stream', 4096, ?)`,
-  );
-  for (const name of options.names) {
-    insAtt.run(
-      `att-${NodeCrypto.randomUUID().slice(0, 8)}`,
-      options.accountId,
-      options.source,
-      options.itemId,
-      options.threadId,
-      options.channelId,
-      name,
-      options.now,
-    );
-  }
-}
-
-/** How the person's own messages look in this account, once one was downloaded. */
-function readOwnSenderLook(store: StoreDb, accountId: string) {
-  return sqlGet<{
-    readonly sender_name: string;
-    readonly sender_initials: string;
-    readonly sender_tint: string;
-  }>(
-    store.db,
-    `SELECT sender_name, sender_initials, sender_tint FROM items
-     WHERE account_id = ? AND (flags_mask & 8) != 0 AND id NOT LIKE 'msg-local-%'
-     ORDER BY created_at DESC LIMIT 1`,
-    accountId,
-  );
-}
-
-/** Shows a message written here in its conversation, before it is sent. */
-export function persistStagedChatItem(
-  store: StoreDb,
-  meta: {
-    readonly itemId: string;
-    readonly accountId: string;
-    readonly source: string;
-    readonly channelId: string;
-    readonly channelName: string;
-    readonly parentId?: string | undefined;
-    readonly text: MessageText;
-    readonly senderAddress: string;
-    readonly willSend: boolean;
-    readonly now: number;
-  },
-): void {
-  const { body, written } = meta.text;
-  const threadId = meta.parentId ?? meta.channelId;
-  const self = readOwnSenderLook(store, meta.accountId);
-  store.upsertItem({
-    id: meta.itemId,
-    accountId: meta.accountId,
-    source: meta.source,
-    kind: meta.parentId !== undefined ? "chat_reply" : "chat",
-    threadId,
-    containerId: meta.channelId,
-    parentItemId: meta.parentId,
-    externalId: meta.itemId,
-    globalKey: meta.itemId,
-    senderSubjectId: "self-local",
-    senderName: self?.sender_name ?? "You",
-    senderEmail: meta.senderAddress,
-    senderInitials: self?.sender_initials ?? "YO",
-    senderTint: self?.sender_tint ?? "e",
-    createdAt: meta.now,
-    subject: meta.channelName,
-    snippet: body,
-    bodyText: body,
-    flagsMask: meta.willSend ? 8 : 8 | 64,
-    bodyState: 1,
-    richIr: { text: body, blocks: written && toChatBlocks(written) },
-  });
-}
-
 function assertChatParentOwned(
   store: StoreDb,
   channelId: string,
   accountId: string,
   parentId?: string,
 ): void {
-  if (parentId === undefined) return;
-  if (findChatThreadRoot(store, { channelId, accountId, parentId }) === undefined) {
+  if (
+    parentId !== undefined &&
+    findChatThreadRoot(store, { channelId, accountId, parentId }) === undefined
+  ) {
     throw new Error("Thread parent does not belong to the selected channel and account");
   }
 }
 
-/** Reads the conversation a message is written in, with the account it is written from. */
-export function loadChatContainer(store: StoreDb, channelId: string) {
-  const ch = sqlGet<{
-    readonly account_id: string;
-    readonly source: string;
-    readonly name: string;
-    readonly address: string | null;
-  }>(
-    store.db,
-    `SELECT c.account_id, c.source, c.name, a.address
-     FROM containers c
-     LEFT JOIN accounts a ON a.id = c.account_id
-     WHERE c.id = ?`,
-    channelId,
-  );
-  if (ch === undefined) {
-    throw new Error(`Unknown chat channel: ${channelId}`);
-  }
-  return ch;
+interface MessageToSend extends MessageText {
+  readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
 }
 
-interface StageChatMessageOptions extends MessageText {
+interface StageChatMessageOptions extends MessageToSend {
   readonly sendId?: string | undefined;
   readonly channelId: string;
   readonly parentId?: string | undefined;
-  readonly attachmentNames?: ReadonlyArray<string> | undefined;
   readonly meetingAsk?: MeetingAskDetails | undefined;
   readonly beforeStage?: (() => void) | undefined;
+  readonly verifyAttachments?: ((sentIds: ReadonlySet<string>) => Array<OutgoingFile>) | undefined;
+}
+
+function listSentFileIds(store: StoreDb, sendId: string | undefined): ReadonlySet<string> {
+  if (sendId === undefined) return new Set();
+  const rows = sqlAll<{ readonly fileId: string }>(
+    store.db,
+    `SELECT json_extract(att.value, '$.id') AS fileId
+     FROM outbox o, json_each(o.payload_json, '$.attachments') att
+     WHERE json_extract(o.payload_json, '$.sendId') = ?
+       AND json_extract(o.payload_json, '$.sendIdDetached') IS NOT 1
+       AND o.state IN ('confirmed', 'dispatching', 'uncertain')
+       AND o.kind IN ('chat_message', 'chat_thread_reply')`,
+    sendId,
+  );
+  return new Set(rows.map((row) => row.fileId));
+}
+
+function findSentChatBySendId(
+  store: StoreDb,
+  sendId: string,
+): { readonly itemId: string; readonly outboxId: string; readonly state: string } | undefined {
+  return sqlGet<{ readonly itemId: string; readonly outboxId: string; readonly state: string }>(
+    store.db,
+    `SELECT op_id AS itemId, id AS outboxId, state FROM outbox
+     WHERE json_extract(payload_json, '$.sendId') = ?
+       AND json_extract(payload_json, '$.sendIdDetached') IS NOT 1
+       AND state IN ('confirmed', 'dispatching', 'uncertain')
+       AND kind IN ('chat_message', 'chat_thread_reply')
+     ORDER BY rowid DESC LIMIT 1`,
+    sendId,
+  );
+}
+
+function validateChatFiles(source: string, files: ReadonlyArray<OutgoingFile>): void {
+  const empty = files.find((file) => file.sizeBytes === 0);
+  if (empty !== undefined) throw new Error(`${empty.name} is empty`);
+  if (source === "teams" && !files.every(isTeamsPicture)) {
+    throw new Error("Teams keeps files in SharePoint, so only pictures can be sent from here");
+  }
+}
+
+function writeNewStagedChat(
+  store: StoreDb,
+  ch: ReturnType<typeof loadChatContainer>,
+  options: Omit<StageChatMessageOptions, "beforeStage" | "verifyAttachments">,
+  attachments: ReadonlyArray<OutgoingFile>,
+): { readonly itemId: string; readonly outboxId: string; readonly state: string } {
+  const now = Date.now();
+  const itemId = `msg-local-${NodeCrypto.randomUUID().slice(0, 8)}`;
+  const threadId = options.parentId ?? options.channelId;
+  const senderAddress = ch.address ?? ch.name;
+  persistStagedChatItem(store, {
+    itemId,
+    accountId: ch.account_id,
+    source: ch.source,
+    channelId: options.channelId,
+    channelName: ch.name,
+    parentId: options.parentId,
+    text: options,
+    senderAddress,
+    willSend: store.allowSend,
+    now,
+  });
+  persistChatAttachments(store, {
+    files: attachments,
+    accountId: ch.account_id,
+    source: ch.source,
+    itemId,
+    threadId,
+    channelId: options.channelId,
+    now,
+  });
+  const staged = store.stageOutboxAction({
+    opId: itemId,
+    accountId: ch.account_id,
+    accountAddress: senderAddress,
+    kind: options.parentId !== undefined ? "chat_thread_reply" : "chat_message",
+    summary: `Post to ${ch.name}`,
+    payload: { itemId, ...options, attachments },
+  });
+  return { itemId, outboxId: staged.id, state: staged.state };
 }
 
 /** Stages a chat message or thread reply atomically with parent ownership validation. */
@@ -158,57 +138,38 @@ export function stageChatMessage(
   store: StoreDb,
   options: StageChatMessageOptions,
 ): { readonly itemId: string; readonly outboxId: string; readonly state: string } {
-  const { beforeStage, ...payloadOptions } = options;
+  const { beforeStage, verifyAttachments, ...payloadBase } = options;
   const ch = loadChatContainer(store, options.channelId);
   assertChatParentOwned(store, options.channelId, ch.account_id, options.parentId);
   if (ch.source === "slack" && options.written !== undefined) requireSlackLength(options.written);
-  const now = Date.now();
-  const itemId = `msg-local-${NodeCrypto.randomUUID().slice(0, 8)}`;
-  const threadId = options.parentId ?? options.channelId;
-  const hasAttachments =
-    options.attachmentNames !== undefined &&
-    options.attachmentNames.some((name) => name.trim().length > 0);
-  const senderAddress = ch.address ?? ch.name;
 
   const message = store.transaction(() => {
     const queued =
       options.sendId &&
       findQueuedChatMessage(store, options.sendId, options, cancelStagedChatMessage);
     if (queued) return queued;
+    const sentIds = listSentFileIds(store, options.sendId);
+    const attachments = verifyAttachments
+      ? verifyAttachments(sentIds)
+      : (options.attachments ?? []).filter((file) => !sentIds.has(file.id));
+    if (payloadBase.body.trim().length === 0 && attachments.length === 0) {
+      const prior = options.sendId ? findSentChatBySendId(store, options.sendId) : undefined;
+      if (prior !== undefined) return prior;
+      throw new Error("Message is empty");
+    }
+    validateChatFiles(ch.source, attachments);
     beforeStage?.();
-    persistStagedChatItem(store, {
-      itemId,
-      accountId: ch.account_id,
-      source: ch.source,
-      channelId: options.channelId,
-      channelName: ch.name,
-      parentId: options.parentId,
-      text: options,
-      senderAddress,
-      willSend: store.allowSend && !hasAttachments,
-      now,
-    });
-    persistChatAttachments(store, {
-      names: options.attachmentNames,
-      accountId: ch.account_id,
-      source: ch.source,
-      itemId,
-      threadId,
-      channelId: options.channelId,
-      now,
-    });
-    const staged = store.stageOutboxAction({
-      opId: itemId,
-      accountId: ch.account_id,
-      accountAddress: senderAddress,
-      kind: options.parentId !== undefined ? "chat_thread_reply" : "chat_message",
-      summary: `Post to ${ch.name}`,
-      payload: { itemId, ...payloadOptions },
-      forceNoSend: hasAttachments,
-    });
-    return { itemId, outboxId: staged.id, state: staged.state };
+    return writeNewStagedChat(store, ch, payloadBase, attachments);
   });
   return unwrapQueuedChatOutcome(message);
+}
+
+function hasUncertainUploadedFiles(state: string, payload: Record<string, unknown>): boolean {
+  const mayHaveBeenSent =
+    state === "uncertain" ||
+    payload["mayHaveBeenSent"] === 1 ||
+    payload["mayHaveBeenSent"] === true;
+  return mayHaveBeenSent && readUploadedFiles(payload).length > 0;
 }
 
 /** Takes back a chat message that was not delivered, and returns what was written. */
@@ -217,20 +178,23 @@ export function cancelStagedChatMessage(
   options: { readonly outboxId: string },
 ): {
   readonly cancelled: boolean;
+  readonly mayHaveBeenSent?: boolean | undefined;
   readonly body?: string | undefined;
   readonly written?: WrittenText | undefined;
+  readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
 } {
   return store.transaction(() => {
-    const outbox = sqlGet<{ readonly payload_json: string; readonly kind: string }>(
-      store.db,
-      `SELECT payload_json, kind FROM outbox WHERE id = ?`,
-      options.outboxId,
-    );
-    if (
-      outbox === undefined ||
-      (outbox.kind !== "chat_message" && outbox.kind !== "chat_thread_reply")
-    ) {
+    const outbox = sqlGet<{
+      readonly payload_json: string;
+      readonly kind: string;
+      readonly state: string;
+    }>(store.db, `SELECT payload_json, kind, state FROM outbox WHERE id = ?`, options.outboxId);
+    if (outbox === undefined || !["chat_message", "chat_thread_reply"].includes(outbox.kind)) {
       return { cancelled: false };
+    }
+    const payload = parseJsonSafe<Record<string, unknown>>(outbox.payload_json, {});
+    if (hasUncertainUploadedFiles(outbox.state, payload)) {
+      return { cancelled: false, mayHaveBeenSent: true };
     }
     const cancelled = store.db
       .prepare(
@@ -240,15 +204,16 @@ export function cancelStagedChatMessage(
       .run(Date.now(), options.outboxId);
     if (Number(cancelled.changes) === 0) return { cancelled: false };
     store.bumpRevision();
-    const payload = parseJsonSafe<Record<string, unknown>>(outbox.payload_json, {});
     const body = typeof payload["body"] === "string" ? payload["body"] : undefined;
     const written = readWritten(payload["written"]);
-    const text = { body, ...(written !== undefined && { written }) };
+    const attachments = parseOutgoingFiles(payload["attachments"]);
+    const content = {
+      body,
+      ...(written !== undefined && { written }),
+      ...(attachments.length > 0 && { attachments }),
+    };
     const itemId = typeof payload["itemId"] === "string" ? payload["itemId"] : "";
-    if (!itemId.startsWith("msg-local-")) {
-      return { cancelled: true, ...text };
-    }
-    if (store.deleteItem(itemId)) store.bumpRevision();
-    return { cancelled: true, ...text };
+    if (itemId.startsWith("msg-local-") && store.deleteItem(itemId)) store.bumpRevision();
+    return { cancelled: true, ...content };
   });
 }

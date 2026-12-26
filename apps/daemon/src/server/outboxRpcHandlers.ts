@@ -60,8 +60,11 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
     ctx.onMutate();
     return readKeptDataView(ctx.store, ctx.dataDir, ctx.mode);
   },
-  "chat.cancelMessage": (ctx, p) =>
-    mutate(ctx, cancelStagedChatMessage(ctx.store, { outboxId: str(p, "outboxId") })),
+  "chat.cancelMessage": (ctx, p) => {
+    const result = cancelStagedChatMessage(ctx.store, { outboxId: str(p, "outboxId") });
+    if (result.cancelled) ctx.onSendNow?.();
+    return mutate(ctx, result);
+  },
   "outbox.cancel": (ctx, p) => mutate(ctx, cancelOutboxMail(ctx.store, str(p, "outboxId"))),
   "outbox.send": async (ctx, p) => {
     const outboxId = str(p, "outboxId");
@@ -84,7 +87,11 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
     ctx.onSendNow?.();
     return mutate(ctx, result);
   },
-  "outbox.discard": (ctx, p) => mutate(ctx, discardOutboxItem(ctx.store, str(p, "outboxId"))),
+  "outbox.discard": (ctx, p) => {
+    const result = discardOutboxItem(ctx.store, str(p, "outboxId"));
+    ctx.onSendNow?.();
+    return mutate(ctx, result);
+  },
   "outbox.change": (ctx, p) => {
     if (p["body"] === undefined && p["written"] === undefined) {
       throw new Error("The new text is missing");

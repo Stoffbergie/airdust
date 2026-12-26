@@ -78,10 +78,17 @@ function readMimeType(response: Response): string {
   return mimeType.trim().toLowerCase();
 }
 
+const IMAGE_EXTENSION_RE = /\.(?:png|jpe?g|gif|webp|bmp|svg|avif|heic|ico|tiff?)$/i;
+
 /** Names a pasted picture after what it turned out to be, so it opens once it is saved. */
 function nameFile(file: ChatFileSource, mimeType: string): string {
   if (file.mimeType !== "image/*" || !mimeType.startsWith("image/")) return file.name;
-  return `${file.name}.${mimeType.slice("image/".length).replace("jpeg", "jpg")}`;
+  const extension = mimeType
+    .slice("image/".length)
+    .replace("jpeg", "jpg")
+    .replace("svg+xml", "svg");
+  const base = file.name.replace(IMAGE_EXTENSION_RE, "");
+  return `${base}.${extension}`;
 }
 
 /** Reads a file as it is wanted, and gives up when its provider sends nothing for a while. */

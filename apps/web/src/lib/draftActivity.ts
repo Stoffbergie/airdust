@@ -59,7 +59,11 @@ export function isAttaching(id: string): boolean {
   return uploads.has(id);
 }
 
-/** Whether files are still being attached to a draft. */
-export function useIsAttaching(id: string): boolean {
-  return useSyncExternalStore(subscribe, () => uploads.has(id));
+/** Whether files are still being attached to a draft (or any merged earlier draft id). */
+export function useIsAttaching(ids: string | ReadonlyArray<string | undefined>): boolean {
+  return useSyncExternalStore(subscribe, () =>
+    Array.isArray(ids)
+      ? ids.some((id) => id !== undefined && uploads.has(id))
+      : uploads.has(ids as string),
+  );
 }

@@ -273,7 +273,10 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
         runner: NOOP_RUNNER,
         undoGraceMs: 0,
         chatSender: (row) =>
-          sendTeamsOutboxRow(store, row, { fetchImpl: mockFetch, tokenStoreDeps: { cookiesPath } }),
+          sendTeamsOutboxRow(store, row, () => undefined, {
+            fetchImpl: mockFetch,
+            tokenStoreDeps: { cookiesPath },
+          }),
       });
       expect(dispatched.confirmed).toBe(1);
       expect(sentUrls).toHaveLength(1);
@@ -290,6 +293,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
             body: "Spoof",
           },
         },
+        () => undefined,
         { fetchImpl: mockFetch, tokenStoreDeps: { cookiesPath } },
       );
       expect(crossTenant).toEqual({ status: "failed", reason: "error:channel_account_mismatch" });
@@ -467,7 +471,8 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
         dataDir: dir,
         runner: NOOP_RUNNER,
         undoGraceMs: 0,
-        chatSender: (row) => sendSlackOutboxRow(store, row, { fetchImpl: mockFetch }),
+        chatSender: (row) =>
+          sendSlackOutboxRow(store, row, () => undefined, { fetchImpl: mockFetch }),
       });
       expect(dispatched.confirmed).toBe(1);
       expect(postedBodies).toHaveLength(1);
@@ -526,6 +531,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
           kind: "chat_message",
           payload: { channelId: "slack:T100:U1:C10", body: "Blocked" },
         },
+        () => undefined,
         {
           fetchImpl: () =>
             Promise.resolve(
@@ -544,6 +550,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
           kind: "chat_message",
           payload: { channelId: "slack:T100:U1:C10", body: "Hi", attachmentNames: ["doc.pdf"] },
         },
+        () => undefined,
         { fetchImpl: mockFetch },
       );
       expect(attRejected).toEqual({ status: "failed", reason: "error:attachments_unsupported" });

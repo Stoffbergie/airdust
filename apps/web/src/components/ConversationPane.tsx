@@ -131,6 +131,7 @@ function ConversationSideContent(props: {
     <ChatThreadDrawer
       key={pane.openThread.parentId}
       channelId={channelId}
+      accountId={heading?.accountId}
       {...pane.openThread}
       allowSend={view.allowSend}
       onEnableSend={view.onEnableSend}
@@ -210,11 +211,17 @@ export function ConversationPane(props: ConversationPaneProps) {
               isChat
               draftKey={chatDraftKey(channelId)}
               inputRef={messageBoxRef}
+              accountId={heading.accountId}
               label={`Message ${heading.name}`}
               allowSend={props.allowSend}
               onEnableSend={props.onEnableSend}
-              onSend={(text, _recipients, _files, sendId) =>
-                props.onSendChatMessage({ sendId, channelId, ...toSentText(text, "plain") })
+              onSend={(text, _recipients, attachments, sendId) =>
+                props.onSendChatMessage({
+                  sendId,
+                  channelId,
+                  attachments,
+                  ...toSentText(text, "plain"),
+                })
               }
             />
           )}

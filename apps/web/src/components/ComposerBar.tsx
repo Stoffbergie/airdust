@@ -2,7 +2,7 @@ import { ArrowUp, Bold, Italic, List, type LucideIcon, Underline } from "lucide-
 import type { ReactNode, RefObject } from "react";
 
 import { useIsOffline } from "../lib/networkContext.ts";
-import type { PickedFile } from "../lib/outgoingFiles.ts";
+import type { AcceptedFiles, PickedFile } from "../lib/outgoingFiles.ts";
 import { useActiveFormats } from "../lib/useActiveFormats.ts";
 import { type TextFormat, toggleFormat } from "../lib/writtenEditing.ts";
 import { ComposerAttachMenu } from "./ComposerAttachMenu.tsx";
@@ -30,6 +30,7 @@ export interface ComposerBarProps {
   /** The account the message goes out from, whose files can be sent again. */
   readonly accountId: string | undefined;
   readonly isDisabled?: boolean | undefined;
+  readonly acceptedFiles?: AcceptedFiles | undefined;
   readonly onAttachFiles?: ((files: ReadonlyArray<PickedFile>) => void) | undefined;
   readonly onEnableSend?: (() => void) | undefined;
   readonly onSend: () => void;
@@ -75,6 +76,7 @@ export function ComposerBar(props: ComposerBarProps) {
           <ComposerAttachMenu
             boxRef={boxRef}
             accountId={props.accountId}
+            accepted={props.acceptedFiles ?? "any"}
             onAttach={onAttachFiles}
           />
         )}

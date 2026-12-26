@@ -7,6 +7,7 @@ import { announceChatSend, chatDraftKey, rememberChatDraftKey } from "./chatDeli
 import { WAITING_FOR_NETWORK } from "./heldMailActions.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
+import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 /** A message for a conversation or a thread. */
 export interface StageChatMessageInput {
@@ -16,6 +17,7 @@ export interface StageChatMessageInput {
   readonly parentId?: string | undefined;
   readonly body: string;
   readonly written?: WrittenText | undefined;
+  readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
 }
 
 async function runChatSessionUnlock(

@@ -82,9 +82,14 @@ function readMedia({ element, kind }: MediaElement, index: number): ParsedChatFi
   const source = attributes.get("src");
   const url = keepReadable(source);
   const isElsewhere = url === undefined && source?.startsWith("https://") === true;
+  const alt = element.tagName === "img" ? attributes.get("alt")?.trim() : undefined;
+  const name = alt !== undefined && alt.length > 0 ? alt : kind.name;
+  const guessed = element.tagName === "img" ? guessMimeType(name) : "";
   return {
     externalId: `image-${String(index)}`,
     ...kind,
+    name,
+    mimeType: guessed.startsWith("image/") ? guessed : kind.mimeType,
     sizeBytes: 0,
     place: {
       url,
@@ -143,7 +148,9 @@ export function addTeamsVoiceCards(
 }
 
 function guessMimeType(name: string): string {
-  const extension = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return "application/octet-stream";
+  const extension = name.slice(dot + 1).toLowerCase();
   return MIME_BY_EXTENSION.get(extension) ?? "application/octet-stream";
 }
 

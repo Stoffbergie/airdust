@@ -1,9 +1,10 @@
+// @effect-diagnostics nodeBuiltinImport:off cryptoRandomUUID:off
+import * as NodeCrypto from "node:crypto";
+
+import { toChatBlocks } from "@airdust/shared/writtenText";
+
+import { type OutgoingFile, parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { type MessageText, readWritten } from "../outbox/writtenContent.ts";
-import {
-  loadChatContainer,
-  persistChatAttachments,
-  persistStagedChatItem,
-} from "./ChatCalendarMutations.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -11,7 +12,117 @@ interface QueuedChat extends MessageText {
   readonly itemId: string;
   readonly channelId: string;
   readonly parentId?: string | undefined;
-  readonly attachmentNames?: ReadonlyArray<string> | undefined;
+  readonly attachments?: unknown;
+  readonly attachmentNames?: unknown;
+}
+
+/** Reads the conversation a message is written in, with the account it is written from. */
+export function loadChatContainer(store: StoreDb, channelId: string) {
+  const ch = sqlGet<{
+    readonly account_id: string;
+    readonly source: string;
+    readonly name: string;
+    readonly address: string | null;
+  }>(
+    store.db,
+    `SELECT c.account_id, c.source, c.name, a.address FROM containers c
+     LEFT JOIN accounts a ON a.id = c.account_id WHERE c.id = ?`,
+    channelId,
+  );
+  if (ch === undefined) throw new Error(`Unknown chat channel: ${channelId}`);
+  return ch;
+}
+
+/** Adds the files that were named with a message written here. */
+export function persistChatAttachments(
+  store: StoreDb,
+  options: {
+    readonly files: ReadonlyArray<OutgoingFile>;
+    readonly accountId: string;
+    readonly source: string;
+    readonly itemId: string;
+    readonly threadId: string;
+    readonly channelId: string;
+    readonly now: number;
+  },
+): void {
+  const { accountId, source, itemId, threadId, channelId, now } = options;
+  const insAtt = store.db.prepare(
+    `INSERT INTO attachments(id, account_id, source, item_id, thread_id, container_id, filename, mime_type, size_bytes, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const { name, mimeType, sizeBytes } of options.files) {
+    insAtt.run(
+      `att-${NodeCrypto.randomUUID().slice(0, 8)}`,
+      accountId,
+      source,
+      itemId,
+      threadId,
+      channelId,
+      name,
+      mimeType,
+      sizeBytes,
+      now,
+    );
+  }
+}
+
+function readOwnSenderLook(store: StoreDb, accountId: string) {
+  return sqlGet<{
+    readonly sender_name: string;
+    readonly sender_initials: string;
+    readonly sender_tint: string;
+  }>(
+    store.db,
+    `SELECT sender_name, sender_initials, sender_tint FROM items
+     WHERE account_id = ? AND (flags_mask & 8) != 0 AND id NOT LIKE 'msg-local-%'
+     ORDER BY created_at DESC LIMIT 1`,
+    accountId,
+  );
+}
+
+/** Shows a message written here in its conversation, before it is sent. */
+export function persistStagedChatItem(
+  store: StoreDb,
+  meta: {
+    readonly itemId: string;
+    readonly accountId: string;
+    readonly source: string;
+    readonly channelId: string;
+    readonly channelName: string;
+    readonly parentId?: string | undefined;
+    readonly text: MessageText;
+    readonly senderAddress: string;
+    readonly willSend: boolean;
+    readonly now: number;
+  },
+): void {
+  const { body, written } = meta.text;
+  const threadId = meta.parentId ?? meta.channelId;
+  const self = readOwnSenderLook(store, meta.accountId);
+  store.upsertItem({
+    id: meta.itemId,
+    accountId: meta.accountId,
+    source: meta.source,
+    kind: meta.parentId !== undefined ? "chat_reply" : "chat",
+    threadId,
+    containerId: meta.channelId,
+    parentItemId: meta.parentId,
+    externalId: meta.itemId,
+    globalKey: meta.itemId,
+    senderSubjectId: "self-local",
+    senderName: self?.sender_name ?? "You",
+    senderEmail: meta.senderAddress,
+    senderInitials: self?.sender_initials ?? "YO",
+    senderTint: self?.sender_tint ?? "e",
+    createdAt: meta.now,
+    subject: meta.channelName,
+    snippet: body,
+    bodyText: body,
+    flagsMask: meta.willSend ? 8 : 8 | 64,
+    bodyState: 1,
+    richIr: { text: body, blocks: written && toChatBlocks(written) },
+  });
 }
 
 function readQueuedChat(store: StoreDb, outboxId: string) {
@@ -30,7 +141,7 @@ function readQueuedChat(store: StoreDb, outboxId: string) {
 /** Shows a queued message in its conversation, the way it is in the outbox now. */
 export function showQueuedChatMessage(store: StoreDb, outboxId: string): void {
   const { state, created_at: now, message } = readQueuedChat(store, outboxId);
-  const { itemId, channelId, parentId, body, written, attachmentNames } = message;
+  const { itemId, channelId, parentId, body, written, attachments } = message;
   const chat = loadChatContainer(store, channelId);
   const place = { itemId, channelId, accountId: chat.account_id, source: chat.source, now };
   store.deleteItem(itemId);
@@ -42,11 +153,22 @@ export function showQueuedChatMessage(store: StoreDb, outboxId: string): void {
     senderAddress: chat.address ?? chat.name,
     willSend: state === "pending_undo",
   });
-  persistChatAttachments(store, {
-    ...place,
-    names: attachmentNames,
-    threadId: parentId ?? channelId,
-  });
+  const parsedFiles = parseOutgoingFiles(attachments);
+  const legacyNames = Array.isArray(message.attachmentNames)
+    ? message.attachmentNames.filter(
+        (name): name is string => typeof name === "string" && name.length > 0,
+      )
+    : [];
+  const files =
+    parsedFiles.length > 0
+      ? parsedFiles
+      : legacyNames.map((name) => ({
+          id: "",
+          name,
+          mimeType: "application/octet-stream",
+          sizeBytes: 0,
+        }));
+  persistChatAttachments(store, { ...place, files, threadId: parentId ?? channelId });
 }
 
 /** Takes a queued message out of its conversation. */

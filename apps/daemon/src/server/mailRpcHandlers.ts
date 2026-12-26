@@ -14,7 +14,13 @@ import { readMessageText } from "../outbox/writtenContent.ts";
 import { stageNewMail, validateMailRecipients } from "../store/InboxMutations.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { listMoveFolders } from "./mailFolderMove.ts";
-import { listMailFolderRpc, optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
+import {
+  listMailFolderRpc,
+  optStr,
+  requireActiveAccountId,
+  resolveMailAccount,
+  str,
+} from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -51,10 +57,10 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
     return { ok: true };
   },
   "mail.listRecentFiles": (ctx, p) =>
-    listRecentFiles(ctx.store, ctx.dataDir, resolveMailAccount(ctx.store, p).accountId),
+    listRecentFiles(ctx.store, ctx.dataDir, requireActiveAccountId(ctx.store, p)),
   "mail.attachRecentFile": (ctx, p) =>
     copyRecentFile(ctx.store, ctx.dataDir, {
-      accountId: resolveMailAccount(ctx.store, p).accountId,
+      accountId: requireActiveAccountId(ctx.store, p),
       fileId: str(p, "fileId"),
     }),
   "mail.stageReply": (ctx, p) => {

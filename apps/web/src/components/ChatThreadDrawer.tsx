@@ -16,6 +16,7 @@ import { LockedComposerBar } from "./LockedComposerBar.tsx";
 
 interface ChatThreadDrawerProps {
   readonly channelId: string;
+  readonly accountId: string | undefined;
   readonly parentId: string;
   /** Absent when only its replies were downloaded. */
   readonly parentMessage: ChatEntry | undefined;
@@ -111,11 +112,18 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         isChat
         draftKey={chatDraftKey(channelId, parentId)}
         inputRef={inputRef}
+        accountId={props.accountId}
         label="Reply in thread"
         allowSend={props.allowSend}
         onEnableSend={props.onEnableSend}
-        onSend={(text, _recipients, _files, sendId) =>
-          props.onSendReply({ sendId, channelId, parentId, ...toSentText(text, "plain") })
+        onSend={(text, _recipients, attachments, sendId) =>
+          props.onSendReply({
+            sendId,
+            channelId,
+            parentId,
+            attachments,
+            ...toSentText(text, "plain"),
+          })
         }
       />
     </ChatSidePane>
