@@ -1,7 +1,9 @@
+import { toast } from "@ui-sdk/react/toast";
 import { FilePen, SquareArrowOutUpRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { editCopy, openInNotes, readNote } from "../lib/notes/noteActions.ts";
+import { isKnownReminder } from "../lib/notes/noteReminders.ts";
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import { useNoteDocument } from "../lib/notes/useNoteDocument.ts";
 import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
@@ -27,6 +29,7 @@ const ITEM_SECTIONS = {
   teams: "chats",
   slack: "chats",
   calendar: "calendar",
+  reminders: "reminders",
 } as const;
 
 function OwnNote({
@@ -68,9 +71,23 @@ function OwnNote({
         setIsDeleted(false);
       }}
       sharing={sharing}
-      onOpenItem={({ source, targetId, channelId, threadParentId }) =>
-        onJumpTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId)
-      }
+      onOpenItem={({ source, targetId, channelId, threadParentId }) => {
+        if (source === "reminders") {
+          const isKnown =
+            targetId !== undefined && isKnownReminder(sharing.reminders.list, targetId);
+          const isListed =
+            targetId !== undefined && sharing.reminders.list.some((item) => item.id === targetId);
+          if (!isListed) {
+            toast(
+              isKnown
+                ? "This reminder is still syncing to Apple Reminders."
+                : "This reminder is no longer in Apple Reminders.",
+            );
+            return;
+          }
+        }
+        onJumpTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId);
+      }}
     />
   );
 }

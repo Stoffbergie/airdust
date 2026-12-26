@@ -26,6 +26,7 @@ import type { SpanFormat } from "../lib/notes/spanEdits.ts";
 import { NoteLinkInput } from "./NoteLinkInput.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 import { PopMenu } from "./ui/pop-menu.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const FORMAT_BUTTONS: ReadonlyArray<{
   readonly format: SpanFormat;
@@ -46,6 +47,7 @@ interface NoteToolbarProps {
   readonly onFormat: (format: SpanFormat) => void;
   readonly onTurn: (kind: NoteBlockKind) => void;
   readonly onLink: (address: string) => void;
+  readonly onRemind: () => void;
   readonly onLeave: () => void;
 }
 
@@ -103,9 +105,29 @@ function TurnIntoMenu({
   );
 }
 
+function RemindMeButton({
+  isPressed,
+  onClick,
+}: {
+  readonly isPressed: boolean;
+  readonly onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={isPressed}
+      onClick={onClick}
+      className="flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[8px] px-[9px] font-medium whitespace-nowrap text-ink hover:bg-soft aria-pressed:bg-soft"
+    >
+      <SourceBrandIcon kind="reminders" size={15} />
+      Remind me
+    </button>
+  );
+}
+
 /** What can be done with selected words, shown above them. */
 export function NoteToolbar({ look, range, ...actions }: NoteToolbarProps) {
-  const { onFormat, onTurn, onLink, onLeave } = actions;
+  const { onFormat, onTurn, onLink, onRemind, onLeave } = actions;
   const barRef = useRef<HTMLDivElement>(null);
   const [isLinking, setIsLinking] = useState(false);
   const kindName = TURN_CHOICES.find(({ id }) => id === look.kind)?.label;
@@ -176,6 +198,8 @@ export function NoteToolbar({ look, range, ...actions }: NoteToolbarProps) {
               >
                 <Link size={16} strokeWidth={1.8} />
               </IconButton>
+              <span className="mx-[5px] h-[18px] w-px bg-hairline-strong" />
+              <RemindMeButton isPressed={look.hasReminder} onClick={onRemind} />
             </>
           )}
         </>

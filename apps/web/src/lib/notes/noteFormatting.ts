@@ -1,5 +1,6 @@
 import type { NoteBlock, NoteSpan } from "@airdust/contracts";
 
+import { readItemLink, writeItemLink } from "./noteItemLinks.ts";
 import {
   caretAt,
   type NotePoint,
@@ -8,7 +9,13 @@ import {
   readSpansAt,
   writeSpansAt,
 } from "./noteState.ts";
-import { countCharacters, joinSpans, type SpanFormat, sliceSpans } from "./spanEdits.ts";
+import {
+  countCharacters,
+  joinSpans,
+  readCharacters,
+  type SpanFormat,
+  sliceSpans,
+} from "./spanEdits.ts";
 
 type SpanChange = (span: NoteSpan) => NoteSpan;
 
@@ -56,6 +63,121 @@ export function readSelectedWords(state: NoteState): Array<NoteSpan> {
   return listSelectedParts(state).flatMap(({ block, cell, from, to }) =>
     sliceSpans(readSpansAt(block, { cell }), from, to),
   );
+}
+
+/** Reads the selected text of each line and cell that has some, ignoring reminder badges. */
+export function listSelectedTexts(state: NoteState) {
+  return listSelectedParts(state).flatMap(({ block, cell, from, to }) => {
+    const spans = sliceSpans(readSpansAt(block, { cell }), from, to).filter(
+      (span) => readItemLink(span.href)?.source !== "reminders",
+    );
+    return readCharacters(spans)
+      .split("\n")
+      .flatMap((raw) => {
+        const text = raw.replaceAll(/\s+/g, " ").trim();
+        return text === "" ? [] : [{ blockId: block.id, cell, text }];
+      });
+  });
+}
+
+/** Reads the reminder id from a span if it is a reminder badge. */
+export function readReminderSpanId(span: NoteSpan): string | undefined {
+  const place = readItemLink(span.href);
+  return place?.source === "reminders" ? place.targetId : undefined;
+}
+
+/** Finds the first selected line that already has a reminder badge. */
+export function findSelectedReminderLine(
+  state: NoteState,
+): { readonly line: Pick<NotePoint, "blockId" | "cell">; readonly reminderId: string } | undefined {
+  for (const { block, cell, from, to } of listSelectedParts(state)) {
+    const lineSpans = readSpansAt(block, { cell });
+    const selectedSpans = sliceSpans(lineSpans, from, to);
+    if (countCharacters(selectedSpans) === 0) continue;
+    const reminderId =
+      selectedSpans.map(readReminderSpanId).find(Boolean) ??
+      lineSpans.map(readReminderSpanId).find(Boolean);
+    if (reminderId !== undefined) return { line: { blockId: block.id, cell }, reminderId };
+  }
+  return undefined;
+}
+
+/** Finds the line or table cell currently holding a specific reminder badge. */
+export function findReminderLineById(
+  blocks: ReadonlyArray<NoteBlock>,
+  reminderId: string,
+): Pick<NotePoint, "blockId" | "cell"> | undefined {
+  for (const block of blocks) {
+    if (block.spans.some((span) => readReminderSpanId(span) === reminderId)) {
+      return { blockId: block.id };
+    }
+    for (const [rowIndex, row] of (block.rows ?? []).entries()) {
+      for (const [column, cell] of row.entries()) {
+        if (cell.some((span) => readReminderSpanId(span) === reminderId)) {
+          return { blockId: block.id, cell: { row: rowIndex, column } };
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Whether a line or table cell already carries any reminder badge. */
+export function hasReminderOnLine(
+  blocks: ReadonlyArray<NoteBlock>,
+  line: Pick<NotePoint, "blockId" | "cell">,
+): boolean {
+  const block = blocks.find((candidate) => candidate.id === line.blockId);
+  if (block === undefined) return false;
+  return readSpansAt(block, line).some((span) => readReminderSpanId(span) !== undefined);
+}
+
+function changeLineSpans(
+  state: NoteState,
+  line: Pick<NotePoint, "blockId" | "cell">,
+  change: (spans: ReadonlyArray<NoteSpan>) => ReadonlyArray<NoteSpan>,
+): NoteState {
+  return {
+    ...state,
+    blocks: state.blocks.map((block) =>
+      block.id === line.blockId
+        ? writeSpansAt(block, line, joinSpans(change(readSpansAt(block, line))))
+        : block,
+    ),
+  };
+}
+
+/** Appends a reminder badge to the end of a line or table cell. */
+export function appendReminderBadge(
+  state: NoteState,
+  line: Pick<NotePoint, "blockId" | "cell">,
+  text: string,
+  reminderId: string,
+): NoteState {
+  const href = writeItemLink({ source: "reminders", targetId: reminderId });
+  return changeLineSpans(state, line, (spans) => [...spans, { text: " " }, { text, href }]);
+}
+
+/** Removes a reminder badge wherever it currently lives in the note. */
+export function dropReminderBadge(state: NoteState, reminderId: string): NoteState {
+  const found = findReminderLineById(state.blocks, reminderId);
+  if (found === undefined) return state;
+  return changeLineSpans(state, found, (spans) => {
+    const next: Array<NoteSpan> = [];
+    for (const span of spans) {
+      if (readReminderSpanId(span) === reminderId) {
+        const previous = next.at(-1);
+        if (previous !== undefined && previous.href === undefined && previous.text.endsWith(" ")) {
+          const trimmed = previous.text.slice(0, -1);
+          if (trimmed === "") next.pop();
+          else next[next.length - 1] = { ...previous, text: trimmed };
+        }
+        continue;
+      }
+      next.push(span);
+    }
+    return next;
+  });
 }
 
 /** Tells whether every selected word has a format. */

@@ -44,7 +44,7 @@ export function toStartAt(meeting: RsvpHorizonView, hour: number, clock: Clock):
 }
 
 /** Names a day by its date, never as `Tomorrow`, as it can be read on another day. */
-function nameDay(startAt: number, useUtc: boolean): string {
+export function nameDay(startAt: number, useUtc: boolean): string {
   return formatDayLabel(startAt, startAt - 3 * DAY_MS, useUtc);
 }
 

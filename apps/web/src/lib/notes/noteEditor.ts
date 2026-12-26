@@ -51,6 +51,7 @@ interface NoteEditorListeners {
  * Everything else is worked out here, so the page always shows exactly what is saved.
  */
 export class NoteEditor {
+  private readonly noteId: string;
   private readonly root: HTMLElement;
   private readonly lines: NoteLines;
   private readonly history = new NoteHistory();
@@ -74,6 +75,7 @@ export class NoteEditor {
     note: { readonly id: string; readonly blocks: ReadonlyArray<NoteBlock> },
     listeners: NoteEditorListeners,
   ) {
+    this.noteId = note.id;
     this.root = root;
     this.lines = new NoteLines(root, note.id);
     this.listeners = listeners;
@@ -330,7 +332,7 @@ export class NoteEditor {
 
   private copy(event: ClipboardEvent): void {
     this.readSelection();
-    const isCopied = copySelected(event, this.state);
+    const isCopied = copySelected(event, this.state, this.noteId);
     if (isCopied && event.type === "cut") this.change(deleteSelected(this.state));
   }
 
@@ -340,6 +342,6 @@ export class NoteEditor {
     if (event.clipboardData === null) return;
     const files = readPastedFiles(event.clipboardData);
     if (files.length > 0) this.listeners.onFiles(files);
-    else this.change(pasteInto(this.state, event.clipboardData));
+    else this.change(pasteInto(this.state, event.clipboardData, this.noteId));
   }
 }
