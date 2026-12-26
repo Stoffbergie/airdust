@@ -39,12 +39,14 @@ Direct messages, group chats and channels that mentioned the user stand in one l
 
 ## Conversations
 
-A conversation is one centred column with a single left edge. Its name, the names of the writers, their words, quotes, files, reactions, dates and the box you type in all start on that edge. Only faces hang outside it.
+A conversation fills its pane. The names of the writers, their words, quotes, files and reactions start on one edge. Faces and lines start to the left of it, on the edge of the pane.
 
-- **One row.** The timeline, a thread and the inbox draw a message with the same component. Messages of one person within five minutes form a group: one face, one name, and the same small distance between them, whatever hangs under a message.
+- **One row.** The timeline, a thread and the inbox draw a message with the same component. Messages of one person within five minutes form a group: one face, one name, and the same small distance between them, whatever hangs under a message. Later ones show their time in place of the face while the pointer is on them.
 - **Reads from the top.** A short conversation starts under its name, so a new message never moves the ones above it. A long one opens at its newest message.
-- **Lines, not boxes.** A day, the unread messages and the replies of a thread start with a short label on the edge and a hairline to the right. The line above the unread messages is stronger, reads "New", and stays for the visit.
-- **Fills mean something is yours or meant for you:** a reaction of your own, a mention, a message that mentions you. Reactions of others stand on the ground.
+- **Lines, not boxes.** Another day, the unread messages and the replies of a thread start with a short label and a hairline to the right. The first day has no line: its messages say "Yesterday, 15:32" as their time. The line above the unread messages reads "New", says at its far end when you last looked, and stays for the visit.
+- **On hover** a message gets a light shade and its actions over the top right corner, and its replies say who wrote last. Nothing moves. All of it also comes up with the keyboard.
+- **The message you went to** lights up for a moment.
+- **Fills mean something is yours or meant for you:** a reaction of your own is darker than those of others, and a mention stands in a chip.
 - **Which app.** The mark of Teams or Slack stands beside the workspace name in the top line, and nowhere else in the conversation.
 - **Presence** is a dot on the face in the top line. Unknown presence draws nothing.
 - **Sending** dims the words and says so in place of the time, so nothing moves on delivery. A message that did not go says why in one line under it, with the ways out.

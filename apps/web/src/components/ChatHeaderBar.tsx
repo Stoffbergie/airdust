@@ -20,7 +20,7 @@ export function ChatHeaderBar(props: {
       className={`flex h-[54px] shrink-0 items-center justify-between gap-4 border-b border-hairline pr-4 ${CHAT_COLUMN_START}`}
     >
       {heading !== undefined && (
-        <div className="grid min-w-0 flex-1 grid-cols-[40px_repeat(2,minmax(0,max-content))] items-center">
+        <div className="grid min-w-0 flex-1 grid-cols-[48px_repeat(2,minmax(0,max-content))] items-center">
           <span className="flex items-center">
             <span className="relative inline-flex h-7 w-7 items-center justify-center">
               {heading.face === undefined ? (

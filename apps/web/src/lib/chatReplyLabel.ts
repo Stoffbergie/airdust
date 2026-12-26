@@ -11,3 +11,11 @@ export function describeReplies(msg: ChatEntry): string | undefined {
   if (msg.hasUnsentReply !== true) return count;
   return count === undefined ? "Reply not sent" : `${count} · Not sent`;
 }
+
+/** Says who wrote the last reply and when, by first name. */
+export function describeLastReply(msg: ChatEntry): string | undefined {
+  if (msg.lastReply === undefined) return undefined;
+  const { author, isSelf, time } = msg.lastReply;
+  const [firstName = author] = author.trim().split(/\s+/u);
+  return `Last one from ${isSelf ? "you" : firstName}, ${time}`;
+}

@@ -77,7 +77,7 @@ export function ChatMessageContent(props: {
   const lastBlock = msg.blocks.at(-1);
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 [overflow-wrap:anywhere]">
+    <div className="flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere]">
       {msg.blocks.map((block, index) => (
         <ChatBlock
           key={`${msg.id}-${String(index)}`}

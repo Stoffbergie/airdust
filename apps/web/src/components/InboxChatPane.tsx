@@ -67,7 +67,7 @@ function EarlierMessagesNote(props: {
   const isShown = loadStatus === "failed" || (loadStatus === "unreachable" && isMissingSome);
   if (!isShown) return null;
   return (
-    <div className={`mt-6 text-[13px] text-ink-muted ${CHAT_TEXT_EDGE}`}>
+    <div className={`py-[11px] text-[13px] text-ink-muted ${CHAT_TEXT_EDGE}`}>
       Earlier messages in this thread could not be loaded.
     </div>
   );
