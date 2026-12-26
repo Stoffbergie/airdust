@@ -95,6 +95,7 @@ interface RestoredChat {
   readonly text: string;
   readonly written: WrittenText | undefined;
   readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
+  readonly keepSeparate?: boolean | undefined;
 }
 
 function extractReplyById(
@@ -109,6 +110,18 @@ function extractReplyById(
   const nested = extractReplyById(reply.setAside, id);
   if (nested === undefined) return undefined;
   return { found: nested.found, remaining: { ...reply, setAside: nested.remaining } };
+}
+
+function clearTemporarySeparate(
+  targetKey: string,
+  restoredId: string,
+  shouldKeep: boolean | undefined,
+): void {
+  if (shouldKeep === true) return;
+  const current = readReply(targetKey);
+  if (current.id === restoredId && current.keepSeparate === true) {
+    saveReply(targetKey, { ...current, keepSeparate: undefined });
+  }
 }
 
 async function restoreTakenBackChat(
@@ -129,7 +142,10 @@ async function restoreTakenBackChat(
   const restoredId = newDraftId("reply");
   restoreChatText(targetKey, { ...restored, id: restoredId, keepSeparate: true });
   const status = await checkReminderDraft(parsed.reminderId, targetKey);
-  if (status !== "orphaned") return;
+  if (status !== "orphaned") {
+    clearTemporarySeparate(targetKey, restoredId, restored.keepSeparate);
+    return;
+  }
   const extracted = extractReplyById(readReply(targetKey), restoredId);
   if (extracted === undefined) return;
   const { found, remaining } = extracted;
@@ -146,7 +162,7 @@ async function restoreTakenBackChat(
     text: found.text,
     written: found.written,
     attachments: found.attachments,
-    keepSeparate: hasPendingUploads ? true : undefined,
+    keepSeparate: restored.keepSeparate === true || hasPendingUploads,
   });
 }
 
@@ -157,7 +173,17 @@ interface CancelChatReply {
   readonly written?: WrittenText;
   readonly attachments?: ReadonlyArray<AttachedFileItem>;
   readonly isShared?: boolean;
+  readonly keepSeparate?: boolean;
   readonly keptUncertain?: boolean;
+}
+
+function restoredFromCancel(res: CancelChatReply, keepSeparate: boolean): RestoredChat {
+  return {
+    text: res.body ?? "",
+    written: res.written,
+    attachments: res.attachments,
+    keepSeparate: res.keepSeparate === true || keepSeparate,
+  };
 }
 
 async function applyCancelledChat(
@@ -168,6 +194,7 @@ async function applyCancelledChat(
     readonly targetKey: string | undefined;
     readonly useRemembered: boolean;
     readonly isUncertain: boolean;
+    readonly keepSeparate: boolean;
   },
 ): Promise<void> {
   if (!res.cancelled) {
@@ -185,14 +212,14 @@ async function applyCancelledChat(
   const isShared = res.isShared === true || isSharedChatSend(outboxId);
   forgetChatDraftKey(outboxId);
   forgetSharedChatSend(outboxId);
-  const { body = "", written, attachments } = res;
+  const { attachments } = res;
   if (isShared || target.draftKey === undefined || target.targetKey === undefined) {
     toast(target.isUncertain ? "Removed from Unsent" : "Not sent");
   } else if (res.body !== undefined || (attachments !== undefined && attachments.length > 0)) {
     await restoreTakenBackChat(
       target.targetKey,
       target.draftKey,
-      { text: body, written, attachments },
+      restoredFromCancel(res, target.keepSeparate),
       target.useRemembered,
     );
   }
@@ -206,6 +233,7 @@ export async function takeBackChatMessage(
     readonly useRememberedBox?: boolean;
     readonly isUncertain?: boolean;
     readonly onlyPendingUndo?: boolean;
+    readonly keepSeparate?: boolean;
   },
 ): Promise<void> {
   const useRemembered = options?.useRememberedBox === true;
@@ -221,6 +249,7 @@ export async function takeBackChatMessage(
       targetKey,
       useRemembered,
       isUncertain: options?.isUncertain === true,
+      keepSeparate: options?.keepSeparate === true,
     });
   } catch (err) {
     toastRpcError(err, "Could not take the message back");
@@ -236,6 +265,7 @@ export function announceChatSend(
     readonly useRememberedBox?: boolean;
     readonly isUncertain?: boolean;
     readonly onlyPendingUndo?: boolean;
+    readonly keepSeparate?: boolean;
   },
 ): void {
   toast(label, {

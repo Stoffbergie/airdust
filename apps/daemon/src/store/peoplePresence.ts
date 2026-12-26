@@ -59,15 +59,29 @@ export function readMemberPresence(
   return readFresh(seenByMember.get(toMemberKey(accountId, personId)));
 }
 
+/** Reads how someone was seen last with its observation timestamp, or nothing when stale. */
+export function readLatestPresenceObservation(
+  person: { readonly accountId: string; readonly personId: string | undefined },
+  dmId: string | undefined,
+): SeenPresence | undefined {
+  const asMember =
+    person.personId === undefined
+      ? undefined
+      : seenByMember.get(toMemberKey(person.accountId, person.personId));
+  const inChat = dmId === undefined ? undefined : seenByChat.get(dmId);
+  const freshMember = isTooOld(asMember) ? undefined : asMember;
+  const freshChat = isTooOld(inChat) ? undefined : inChat;
+  if (freshChat === undefined) return freshMember;
+  if (freshMember === undefined) return freshChat;
+  return freshChat.atMs > freshMember.atMs ? freshChat : freshMember;
+}
+
 /** Reads how someone was seen last, in their one-to-one chat or in a conversation, or nothing. */
 export function readLatestPresence(
   person: { readonly accountId: string; readonly personId: string },
   dmId: string | undefined,
 ): PersonPresence | undefined {
-  const asMember = seenByMember.get(toMemberKey(person.accountId, person.personId));
-  const inChat = dmId === undefined ? undefined : seenByChat.get(dmId);
-  const isChatLater = (inChat?.atMs ?? 0) > (asMember?.atMs ?? 0);
-  return readFresh(isChatLater ? inChat : asMember);
+  return readLatestPresenceObservation(person, dmId)?.presence;
 }
 
 /** Remembers how someone in a conversation was seen just now. */

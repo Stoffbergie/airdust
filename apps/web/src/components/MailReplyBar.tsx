@@ -123,11 +123,11 @@ export function MailReplyBar(props: {
       }
       onEnableSend={props.onEnableSend}
       onSendStarted={props.onSendStarted}
-      onSend={(text, recipients, attachments, sendId) =>
+      onSend={(text, options) =>
         props.onSendReply(text, {
-          ...recipients,
-          attachments,
-          sendId,
+          ...options?.recipients,
+          attachments: options?.attachments,
+          sendId: options?.sendId,
           replyToItemId: answered?.id,
           withSignature: chooseSignature(signature, withSignature),
         })

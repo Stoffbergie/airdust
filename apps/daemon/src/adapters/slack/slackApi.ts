@@ -1,15 +1,23 @@
+// @effect-diagnostics globalDate:off
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { classifyChatProblem } from "../chatProblem.ts";
 import {
-  fetchSlackConversations,
+  clearSlackDirectory,
+  discoverSlackEnterpriseTeamIds,
   type ParsedSlackConversation,
-  type SlackConversationList,
+  readDiscoveredSlackTeamIds,
+  readSlackDirectory,
+  type SlackDirectory,
 } from "./slackConversations.ts";
 import {
   asRecord,
   asString,
   clearSlackApiCaches,
+  isEnterpriseOrgSession,
+  isSlackApiError,
+  isSlackWorkspaceId,
   isTrustedSlackUrl,
+  SLACK_TEAM_SCOPE_RETRY_CODES,
   type SlackApiDeps,
   slackPostForm,
   slackPostForWorkspace,
@@ -19,11 +27,12 @@ import { parseSlackMessage, slackTsToMs } from "./slackMessage.ts";
 
 export {
   clearSlackApiCaches,
-  fetchSlackConversations,
+  clearSlackDirectory,
   isTrustedSlackUrl,
   type ParsedSlackConversation,
+  readSlackDirectory,
   type SlackApiDeps,
-  type SlackConversationList,
+  type SlackDirectory,
   type SlackWorkspaceSession,
 };
 
@@ -194,4 +203,111 @@ export async function fetchSlackThreadReplies(
     readToTs,
     isEnd,
   };
+}
+
+const recentlyOpened = new Map<string, Map<string, number>>();
+
+/** Records a newly opened DM so a stale directory fetch cannot hide it before Slack lists it. */
+function noteOpenedSlackConversation(session: SlackWorkspaceSession, externalId: string): void {
+  const map = recentlyOpened.get(session.accountId) ?? new Map<string, number>();
+  map.set(externalId, Date.now());
+  recentlyOpened.set(session.accountId, map);
+}
+
+/** Returns recently opened Slack DM IDs not yet reflected in this directory fetch. */
+export function readProtectedSlackExternalIds(
+  session: SlackWorkspaceSession,
+  conversations: ReadonlyArray<{ readonly externalId: string }>,
+  fetchedAtMs: number,
+  ttlMs = 10 * 60_000,
+): ReadonlyArray<string> {
+  const map = recentlyOpened.get(session.accountId);
+  if (map === undefined || map.size === 0) return [];
+  const listedIds = new Set(conversations.map((conv) => conv.externalId));
+  const protectedIds: Array<string> = [];
+  for (const [id, openedAtMs] of map) {
+    if (fetchedAtMs - openedAtMs >= ttlMs || (listedIds.has(id) && fetchedAtMs >= openedAtMs)) {
+      map.delete(id);
+    } else {
+      protectedIds.push(id);
+    }
+  }
+  if (map.size === 0) recentlyOpened.delete(session.accountId);
+  return protectedIds;
+}
+
+async function collectSlackTeamCandidates(
+  session: SlackWorkspaceSession,
+  hintTeamId: string | undefined,
+  extraTeamIds: ReadonlyArray<string> | undefined,
+  deps?: SlackApiDeps,
+): Promise<ReadonlyArray<string | undefined>> {
+  if (!isEnterpriseOrgSession(session)) return [undefined];
+  const cached = readDiscoveredSlackTeamIds(session.accountId);
+  const discovered =
+    cached.length > 0 ? cached : await discoverSlackEnterpriseTeamIds(session, deps);
+  const ids = [
+    hintTeamId,
+    ...(session.enterpriseTeamIds ?? []),
+    ...(extraTeamIds ?? []),
+    ...discovered,
+  ].filter((id): id is string => id !== undefined && id.length > 0);
+  const unique = [...new Set(ids)];
+  return unique.length > 0 ? [...unique, undefined] : [undefined];
+}
+
+async function postOpenSlackConversation(
+  session: SlackWorkspaceSession,
+  users: string,
+  scopedId: string | undefined,
+  deps?: SlackApiDeps,
+): Promise<{ readonly externalId: string; readonly workspaceTeamId?: string | undefined }> {
+  const params =
+    scopedId !== undefined
+      ? { users, return_im: "true", team_id: scopedId }
+      : { users, return_im: "true" };
+  const data = await slackPostForm("conversations.open", session, params, deps);
+  const externalId = asString(asRecord(data["channel"])["id"]);
+  if (externalId.length === 0) throw new Error("Slack did not return a conversation.");
+  noteOpenedSlackConversation(session, externalId);
+  return { externalId, ...(scopedId !== undefined && { workspaceTeamId: scopedId }) };
+}
+
+/** Opens an existing Slack 1:1 or group DM with these user IDs, or creates one. */
+export async function openSlackConversation(
+  session: SlackWorkspaceSession,
+  personIds: ReadonlyArray<string>,
+  deps?: SlackApiDeps,
+  options?: {
+    readonly workspaceTeamId?: string | undefined;
+    readonly extraTeamIds?: ReadonlyArray<string> | undefined;
+    readonly beforeAttempt?: (() => void) | undefined;
+  },
+): Promise<{ readonly externalId: string; readonly workspaceTeamId?: string | undefined }> {
+  const users = [...new Set(personIds.map((id) => id.trim().toUpperCase()).filter(Boolean))].join(
+    ",",
+  );
+  if (users.length === 0) throw new Error("Choose at least one person.");
+  const attempts = await collectSlackTeamCandidates(
+    session,
+    options?.workspaceTeamId,
+    options?.extraTeamIds,
+    deps,
+  );
+  let lastError: unknown;
+  for (const teamId of attempts) {
+    options?.beforeAttempt?.();
+    const scopedId = teamId !== undefined && isSlackWorkspaceId(teamId) ? teamId : undefined;
+    try {
+      return await postOpenSlackConversation(session, users, scopedId, deps);
+    } catch (err) {
+      lastError = err;
+      const canRetry =
+        scopedId !== undefined &&
+        isSlackApiError(err) &&
+        SLACK_TEAM_SCOPE_RETRY_CODES.has(err.code);
+      if (!canRetry) throw err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Slack did not return a conversation.");
 }

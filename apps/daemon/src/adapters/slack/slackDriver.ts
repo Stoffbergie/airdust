@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { sqlGet } from "../../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
   buildChatContainerId,
@@ -22,20 +22,19 @@ import {
 } from "../chatMessageStore.ts";
 import { fetchSlackActivity, type SlackConversationActivity } from "./slackActivity.ts";
 import {
-  fetchSlackConversations,
+  clearSlackDirectory,
   fetchSlackHistory,
+  openSlackConversation,
   type ParsedSlackConversation,
+  readProtectedSlackExternalIds,
+  readSlackDirectory,
   type SlackApiDeps,
-  type SlackConversationList,
+  type SlackDirectory,
   type SlackMessagePage,
   type SlackWorkspaceSession,
 } from "./slackApi.ts";
 import { planChannelRead } from "./slackDeepReads.ts";
-import {
-  describeUnnamedSlackDm,
-  nameSlackDirectMessages,
-  type SlackDirectMessageNames,
-} from "./slackDirectMessageNames.ts";
+import { describeUnnamedSlackDm, nameSlackDirectMessages } from "./slackDirectMessageNames.ts";
 import { fetchSlackOwnEmoji, slackEmojiToShortcode } from "./slackEmoji.ts";
 import { fetchSlackFile } from "./slackFiles.ts";
 import { isEnterpriseOrgSession, slackPostForWorkspace } from "./slackHttp.ts";
@@ -50,14 +49,7 @@ import {
   type SlackChannelReader,
 } from "./slackThreads.ts";
 
-const DIRECTORY_TTL_MS = 10 * 60_000;
 const JUST_SENT_MARGIN_MS = 10_000;
-
-interface SlackDirectory extends SlackConversationList {
-  readonly names: SlackDirectMessageNames;
-  readonly knownIds: ReadonlySet<string>;
-  readonly readAtMs: number;
-}
 
 interface FetchedSlackPage extends Pick<SlackMessagePage, "messages" | "checkedFromMs"> {
   readonly parentExternalId?: string | undefined;
@@ -65,32 +57,6 @@ interface FetchedSlackPage extends Pick<SlackMessagePage, "messages" | "checkedF
 }
 
 type SlackActivityMap = ReadonlyMap<string, SlackConversationActivity>;
-
-const directories = new WeakMap<SlackWorkspaceSession, SlackDirectory>();
-
-async function readDirectory(
-  session: SlackWorkspaceSession,
-  activity: SlackActivityMap | undefined,
-  deps?: SlackApiDeps,
-): Promise<SlackDirectory> {
-  const cached = directories.get(session);
-  const activeIds = [...(activity?.keys() ?? [])];
-  if (cached !== undefined && Date.now() - cached.readAtMs < DIRECTORY_TTL_MS) {
-    if (activeIds.every((id) => cached.knownIds.has(id))) return cached;
-  }
-  const list = await fetchSlackConversations(session, deps);
-  const latestMsOf = (conv: ParsedSlackConversation) =>
-    activity?.get(conv.externalId)?.latestMs ?? 0;
-  const directory: SlackDirectory = {
-    ...list,
-    conversations: list.conversations.toSorted((a, b) => latestMsOf(b) - latestMsOf(a)),
-    names: new Map(),
-    knownIds: new Set([...activeIds, ...list.conversations.map((conv) => conv.externalId)]),
-    readAtMs: Date.now(),
-  };
-  directories.set(session, directory);
-  return directory;
-}
 
 /** Reads what the workspace is called in Airdust, which can differ from its name in Slack. */
 function readWorkspaceName(store: StoreDb, session: SlackWorkspaceSession): string {
@@ -144,9 +110,8 @@ async function listConversations(
   deps?: SlackApiDeps,
 ): Promise<ChatListing> {
   const activity = await fetchSlackActivity(session, deps);
-  const directory = await readDirectory(session, activity, deps);
-  const { conversations, names, warnings, isCut } = directory;
-  const directMessages = conversations.filter((conv) => conv.kind === "dm");
+  const directory = await readSlackDirectory(session, activity, deps);
+  const { conversations, names } = directory;
   const hasNewNames = await fillMissingSlackNames(store, session, deps);
   const nameOf = (conv: ParsedSlackConversation) =>
     names.get(conv.externalId) ??
@@ -158,9 +123,20 @@ async function listConversations(
       ...listConversation(session, conv, { names, activity, workspaceName }),
       nameFrom: conv.kind === "dm" ? () => nameOf(conv) : undefined,
     })),
-    isComplete: !isCut && warnings.length === 0 && conversations.length > 0,
+    isComplete: !directory.isCut && directory.warnings.length === 0 && conversations.length > 0,
+    protectedExternalIds: readProtectedSlackExternalIds(
+      session,
+      conversations,
+      directory.fetchedAtMs,
+    ),
     hasNewNames,
-    findNames: () => nameSlackDirectMessages(session, directMessages, names, deps),
+    findNames: () =>
+      nameSlackDirectMessages(
+        session,
+        conversations.filter((conv) => conv.kind === "dm"),
+        names,
+        deps,
+      ),
   };
 }
 
@@ -301,6 +277,20 @@ export function createSlackDriver(
     fetchFile: (url, request) => fetchSlackFile(session, url, request, deps),
     fetchOwnEmoji: () => fetchSlackOwnEmoji(session, deps),
     addEmojiUrl: session.domain && `https://${session.domain}.slack.com/customize/emoji`,
+    openConversation: (personIds, workspaceTeamId, beforeAttempt) => {
+      clearSlackDirectory(session);
+      const extraTeamIds = sqlAll<{ readonly team_id: string }>(
+        store.db,
+        `SELECT DISTINCT json_extract(meta_json, '$.workspaceTeamId') AS team_id
+         FROM containers WHERE account_id = ? AND json_extract(meta_json, '$.workspaceTeamId') IS NOT NULL`,
+        session.accountId,
+      ).map((row) => row.team_id);
+      return openSlackConversation(session, personIds, deps, {
+        workspaceTeamId,
+        extraTeamIds,
+        beforeAttempt,
+      }).finally(() => clearSlackDirectory(session));
+    },
     markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),
     reactionKeyOf: slackEmojiToShortcode,
     setReaction: (channel, ts, reaction) =>

@@ -216,11 +216,12 @@ export function ConversationPane(props: ConversationPaneProps) {
               label={`Message ${heading.name}`}
               allowSend={props.allowSend}
               onEnableSend={props.onEnableSend}
-              onSend={(text, _recipients, attachments, sendId) =>
+              onSend={(text, options) =>
                 props.onSendChatMessage({
-                  sendId,
+                  sendId: options?.sendId,
                   channelId,
-                  attachments,
+                  attachments: options?.attachments,
+                  keepSeparate: options?.keepSeparate,
                   ...toSentText(text, "plain"),
                 })
               }

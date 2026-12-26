@@ -49,6 +49,11 @@ export {
   ChatReactionView,
   ChatTextSpan,
   DirectMessageView,
+  NewChatChannelOption,
+  NewChatDirectoryView,
+  NewChatPersonOption,
+  NewChatTargetOption,
+  OpenOrCreateChatResult,
   OwnEmojiList,
   type UnsentState,
 } from "./chat.ts";

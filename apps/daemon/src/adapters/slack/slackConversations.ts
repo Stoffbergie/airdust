@@ -1,4 +1,6 @@
+// @effect-diagnostics globalDate:off
 import { classifyChatProblem } from "../chatProblem.ts";
+import type { SlackConversationActivity } from "./slackActivity.ts";
 import {
   type EnterpriseFetchState,
   fetchViaClientCounts,
@@ -10,6 +12,7 @@ import {
   type ParsedSlackConversation,
   type RawConversationEntry,
 } from "./slackConversationParser.ts";
+import type { SlackDirectMessageNames } from "./slackDirectMessageNames.ts";
 import {
   asRecord,
   asString,
@@ -27,6 +30,37 @@ const MAX_AUTH_TEAMS_PAGES = 5;
 const CONVERSATION_PAGE_SIZE = 200;
 const MAX_CONVERSATION_PAGES = 10;
 const CONVERSATION_TYPES = "public_channel,private_channel,im,mpim";
+const discoveredEnterpriseTeams = new Map<string, Set<string>>();
+
+function rememberEnterpriseTeams(accountId: string, teamIds: Iterable<string>): void {
+  const existing = discoveredEnterpriseTeams.get(accountId) ?? new Set<string>();
+  for (const id of teamIds) if (isSlackWorkspaceId(id)) existing.add(id);
+  if (existing.size > 0) discoveredEnterpriseTeams.set(accountId, existing);
+}
+
+/** Returns workspace team IDs previously discovered for this Enterprise Grid account. */
+export function readDiscoveredSlackTeamIds(accountId: string): ReadonlyArray<string> {
+  return [...(discoveredEnterpriseTeams.get(accountId) ?? [])];
+}
+
+/** Discovers Enterprise Grid workspace team IDs via `auth.teams.list` and caches them. */
+export async function discoverSlackEnterpriseTeamIds(
+  session: SlackWorkspaceSession,
+  deps?: SlackApiDeps,
+): Promise<ReadonlyArray<string>> {
+  const found = new Set<string>();
+  const state: EnterpriseFetchState = {
+    anySucceeded: false,
+    isCut: false,
+    lastError: undefined,
+    teamWarnings: [],
+  };
+  await discoverAuthTeamsList(session, found, state, deps);
+  if (state.lastError === undefined && !state.isCut) {
+    rememberEnterpriseTeams(session.accountId, found);
+  }
+  return [...found];
+}
 
 async function discoverAuthTeamsList(
   session: SlackWorkspaceSession,
@@ -104,7 +138,7 @@ async function fetchRowsForTeams(args: {
 }
 
 /** Everything Slack listed, and what it left out. */
-export interface SlackConversationList {
+interface SlackConversationList {
   readonly conversations: ReadonlyArray<ParsedSlackConversation>;
   readonly isCut: boolean;
   readonly warnings: ReadonlyArray<string>;
@@ -157,7 +191,12 @@ async function fetchEnterpriseConversations(
     teamWarnings: [],
   };
   const teamIds = new Set<string>(session.enterpriseTeamIds?.filter(isSlackWorkspaceId) ?? []);
-  await discoverAuthTeamsList(session, teamIds, state, deps);
+  const discovered = new Set<string>();
+  await discoverAuthTeamsList(session, discovered, state, deps);
+  if (state.lastError === undefined && !state.isCut) {
+    rememberEnterpriseTeams(session.accountId, discovered);
+  }
+  for (const id of discovered) teamIds.add(id);
   const triedTeams = new Set<string>(teamIds);
   const initialRows = await fetchRowsForTeams({
     session,
@@ -200,7 +239,7 @@ async function fetchEnterpriseConversations(
  * Lists Slack channels and DMs accessible to one authenticated workspace or Enterprise Grid
  * session.
  */
-export async function fetchSlackConversations(
+async function fetchSlackConversations(
   session: SlackWorkspaceSession,
   deps?: SlackApiDeps,
 ): Promise<SlackConversationList> {
@@ -230,4 +269,46 @@ export async function fetchSlackConversations(
     }
     throw err;
   }
+}
+
+const DIRECTORY_TTL_MS = 10 * 60_000;
+
+export interface SlackDirectory extends SlackConversationList {
+  readonly names: SlackDirectMessageNames;
+  readonly knownIds: ReadonlySet<string>;
+  readonly fetchedAtMs: number;
+  readonly readAtMs: number;
+}
+
+const directories = new WeakMap<SlackWorkspaceSession, SlackDirectory>();
+
+export function clearSlackDirectory(session: SlackWorkspaceSession): void {
+  directories.delete(session);
+}
+
+/** Reads and caches the workspace conversation directory, refreshing when new activity appears. */
+export async function readSlackDirectory(
+  session: SlackWorkspaceSession,
+  activity: ReadonlyMap<string, SlackConversationActivity> | undefined,
+  deps?: SlackApiDeps,
+): Promise<SlackDirectory> {
+  const cached = directories.get(session);
+  const activeIds = [...(activity?.keys() ?? [])];
+  if (cached !== undefined && Date.now() - cached.readAtMs < DIRECTORY_TTL_MS) {
+    if (activeIds.every((id) => cached.knownIds.has(id))) return cached;
+  }
+  const fetchedAtMs = Date.now();
+  const list = await fetchSlackConversations(session, deps);
+  const latestMsOf = (conv: ParsedSlackConversation) =>
+    activity?.get(conv.externalId)?.latestMs ?? 0;
+  const directory: SlackDirectory = {
+    ...list,
+    conversations: list.conversations.toSorted((a, b) => latestMsOf(b) - latestMsOf(a)),
+    names: new Map(),
+    knownIds: new Set([...activeIds, ...list.conversations.map((conv) => conv.externalId)]),
+    fetchedAtMs,
+    readAtMs: Date.now(),
+  };
+  directories.set(session, directory);
+  return directory;
 }

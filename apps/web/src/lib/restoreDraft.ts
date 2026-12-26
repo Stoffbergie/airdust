@@ -72,7 +72,13 @@ function mustKeepSeparate(
   current: SavedReply,
 ): boolean {
   if (!isStarted(current)) return false;
-  if (message.keepSeparate === true || message.setAside !== undefined) return true;
+  if (
+    message.keepSeparate === true ||
+    current.keepSeparate === true ||
+    message.setAside !== undefined
+  ) {
+    return true;
+  }
   if (message.id !== undefined && (msgFiles.length > 0 || current.attachments.length > 0)) {
     return true;
   }
@@ -81,6 +87,26 @@ function mustKeepSeparate(
     current.attachments.length > 0 &&
     totalFileBytes([...msgFiles, ...current.attachments]) > MAX_MERGED_BYTES
   );
+}
+
+function resolveKeepSeparate(
+  keepSeparate: boolean | undefined,
+  current: SavedReply,
+  setAside: SavedReply | undefined,
+): true | undefined {
+  return (keepSeparate === true || current.keepSeparate === true) && setAside !== undefined
+    ? true
+    : undefined;
+}
+
+function resolveRestoredSuggested(
+  current: SavedReply,
+  setAside: SavedReply | undefined,
+  draftSuggested: boolean | undefined,
+): true | undefined {
+  return !isStarted(current) && setAside === undefined && draftSuggested === true
+    ? true
+    : undefined;
 }
 
 /**
@@ -98,7 +124,7 @@ export function restoreChatText(
     readonly isSuggested?: boolean | undefined;
   },
 ): void {
-  const { keepSeparate: _keepSeparate, isSuggested: draftSuggested, ...draft } = message;
+  const { keepSeparate, isSuggested: draftSuggested, ...draft } = message;
   const current = readReply(key);
   const nextId = draft.id ?? current.id;
   const mergedIds = [
@@ -115,6 +141,7 @@ export function restoreChatText(
       ...draft,
       attachments: msgFiles,
       id: draft.id,
+      keepSeparate: keepSeparate === true ? true : undefined,
       isSuggested: undefined,
       setAside,
     });
@@ -122,15 +149,14 @@ export function restoreChatText(
   }
   const joined = joinDraftTexts([draft, current], "plain");
   const setAside = appendSetAside(draft.setAside, current.setAside);
-  const isSuggested =
-    !isStarted(current) && setAside === undefined && draftSuggested === true ? true : undefined;
   saveReply(key, {
     ...current,
     ...joined,
     attachments: [...msgFiles, ...current.attachments],
     id: nextId,
     previousIds,
-    isSuggested,
+    keepSeparate: resolveKeepSeparate(keepSeparate, current, setAside),
+    isSuggested: resolveRestoredSuggested(current, setAside, draftSuggested),
     setAside,
   });
 }
