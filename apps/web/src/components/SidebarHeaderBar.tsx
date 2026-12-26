@@ -26,7 +26,7 @@ export function SidebarHeaderBar(props: {
             type="button"
             onClick={props.onOpenSettings}
             aria-label="Settings"
-            className="airdust-press airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
+            className="airdust-press airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]"
           >
             <Settings size={15} strokeWidth={1.85} />
           </button>
@@ -36,7 +36,7 @@ export function SidebarHeaderBar(props: {
             type="button"
             onClick={props.onToggleCollapse}
             aria-label="Collapse sidebar"
-            className="airdust-press airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
+            className="airdust-press airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]"
           >
             <PanelLeft size={15} strokeWidth={1.85} />
           </button>

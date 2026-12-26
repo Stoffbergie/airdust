@@ -227,7 +227,6 @@ export function App() {
   const ws = useAirdustWorkspace();
   return (
     <div
-      data-theme={ws.resolvedTheme}
       data-sidebar-collapsed={!ws.sidebarOpen}
       data-desktop-host={isDesktopHost()}
       className="airdust-window relative grid h-screen w-screen overflow-hidden outline-none"

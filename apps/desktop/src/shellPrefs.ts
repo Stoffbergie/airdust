@@ -6,13 +6,17 @@ import * as Electron from "electron";
 
 export type DesktopAppIcon = "cobalt" | "carbon" | "stone";
 
+export type DesktopAppearance = "auto" | "light" | "dark";
+
 export interface DesktopShellPrefs {
+  readonly appearance: DesktopAppearance;
   readonly appIcon: DesktopAppIcon;
   readonly unloadOnClose: boolean;
   readonly launchAtLogin: boolean;
 }
 
-const DEFAULT_PREFS: DesktopShellPrefs = {
+export const DEFAULT_PREFS: DesktopShellPrefs = {
+  appearance: "light",
   appIcon: "cobalt",
   unloadOnClose: true,
   launchAtLogin: false,
@@ -26,12 +30,28 @@ function isValidIcon(value: unknown): value is DesktopAppIcon {
   return value === "cobalt" || value === "carbon" || value === "stone";
 }
 
+export function isDesktopAppearance(value: unknown): value is DesktopAppearance {
+  return value === "auto" || value === "light" || value === "dark";
+}
+
+/**
+ * What a start without a saved appearance opens in. The first start on a Mac is light, like the app
+ * itself. After an update it follows the Mac, until the app has said what was chosen before.
+ */
+function unsavedAppearance(): DesktopAppearance {
+  const hasRunBefore = NodeFS.existsSync(
+    NodePath.join(Electron.app.getPath("userData"), "Local Storage"),
+  );
+  return hasRunBefore ? "auto" : DEFAULT_PREFS.appearance;
+}
+
 /** Loads persisted native desktop shell preferences (Dock icon, unload-on-close, launch-at-login). */
 export function loadDesktopShellPrefs(): DesktopShellPrefs {
   try {
     const raw = NodeFS.readFileSync(prefsFilePath(), "utf8");
     const parsed = JSON.parse(raw) as Partial<DesktopShellPrefs>;
     return {
+      appearance: isDesktopAppearance(parsed.appearance) ? parsed.appearance : unsavedAppearance(),
       appIcon: isValidIcon(parsed.appIcon) ? parsed.appIcon : DEFAULT_PREFS.appIcon,
       unloadOnClose:
         typeof parsed.unloadOnClose === "boolean"
@@ -43,7 +63,7 @@ export function loadDesktopShellPrefs(): DesktopShellPrefs {
           : DEFAULT_PREFS.launchAtLogin,
     };
   } catch {
-    return DEFAULT_PREFS;
+    return { ...DEFAULT_PREFS, appearance: unsavedAppearance() };
   }
 }
 
@@ -56,6 +76,11 @@ export function saveDesktopShellPrefs(prefs: DesktopShellPrefs): void {
   } catch {
     void 0;
   }
+}
+
+/** Makes the window, its menus and its dialogs light or dark like the app itself. */
+export function applyDesktopAppearance(appearance: DesktopAppearance): void {
+  Electron.nativeTheme.themeSource = appearance === "auto" ? "system" : appearance;
 }
 
 /** Applies the selected macOS Dock icon variant (`cobalt`, `carbon`, or `stone`). */

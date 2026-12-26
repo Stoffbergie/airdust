@@ -27,8 +27,18 @@ function readDaemonUiToken(): string {
   }
 }
 
+/** The page draws nothing until the app has set its colours, so a dark window never starts white. */
+const holdFirstPaint = {
+  name: "airdust-hold-first-paint",
+  transformIndexHtml: {
+    order: "post" as const,
+    handler: (html: string) =>
+      html.replace('<script type="module"', '<script type="module" blocking="render"'),
+  },
+};
+
 export default defineConfig({
-  plugins: [tailwindcss()],
+  plugins: [tailwindcss(), holdFirstPaint],
   server: {
     proxy: {
       "/api": {

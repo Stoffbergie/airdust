@@ -115,7 +115,9 @@ function SidebarPrimaryNav(props: {
             {item.count !== undefined && (
               <span
                 className={`text-[12px] tabular-nums ${
-                  item.urgent ? "font-semibold text-ink" : "text-[var(--sidebar-muted)]"
+                  item.urgent
+                    ? "font-semibold text-[var(--sidebar-ink-active)]"
+                    : "text-[var(--sidebar-muted)]"
                 }`}
               >
                 {item.count}

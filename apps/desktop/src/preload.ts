@@ -7,6 +7,8 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
   relaunchApp: (): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:relaunch-app"),
   setAppIcon: (theme: "cobalt" | "carbon" | "stone"): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:set-app-icon", theme),
+  setAppearance: (appearance: "auto" | "light" | "dark"): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:set-appearance", appearance),
   setLaunchAtLogin: (enabled: boolean): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:set-launch-at-login", enabled),
   setUnloadOnClose: (enabled: boolean): Promise<boolean> =>
