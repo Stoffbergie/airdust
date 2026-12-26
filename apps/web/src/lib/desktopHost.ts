@@ -70,6 +70,9 @@ interface DesktopBridgeApi extends DesktopFilesApi {
         readonly params: Record<string, unknown>;
       }) => Promise<DesktopConfirmationResult>)
     | undefined;
+  readonly savePageAsPdf?: ((name: string) => Promise<boolean>) | undefined;
+  readonly takeOpenedLink?: (() => Promise<string | undefined>) | undefined;
+  readonly onLinkOpened?: ((listener: () => void) => () => void) | undefined;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
 }
 
@@ -158,6 +161,28 @@ export async function checkDesktopForUpdates(
     return { status: "error", currentVersion: fallbackVersion };
   }
   return api.checkForUpdates();
+}
+
+/** Saves the page as it prints in Downloads, or lets a browser print it. Tells whether it is saved. */
+export async function saveDesktopPageAsPdf(name: string): Promise<boolean> {
+  const save = desktopBridge()?.savePageAsPdf;
+  if (save !== undefined) return save(name);
+  window.print();
+  return false;
+}
+
+/** Calls back with every link to something in Airdust that is opened in another app. */
+export function followOpenedLinks(onOpen: (link: string) => void): () => void {
+  const { takeOpenedLink, onLinkOpened } = desktopBridge() ?? {};
+  if (takeOpenedLink === undefined || onLinkOpened === undefined) return () => undefined;
+  const take = () =>
+    void takeOpenedLink().then((link) => {
+      if (link === undefined) return;
+      onOpen(link);
+      take();
+    });
+  take();
+  return onLinkOpened(take);
 }
 
 /** Lets the window save a file under a name. */
