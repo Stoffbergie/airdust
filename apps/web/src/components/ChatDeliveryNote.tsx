@@ -14,17 +14,20 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
   if (delivery === undefined || delivery.state === "sending") return null;
   const { outboxId } = delivery;
   const draftKey = chatDraftKey(msg.channelId, msg.parentId);
+  const cannotCancel = delivery.hasUploadedFiles === true;
   if (delivery.state === "waiting") {
     return (
       <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] leading-5 text-ink-muted">
         <span>Waiting to send</span>
-        <button
-          type="button"
-          className={NOTE_ACTION}
-          onClick={() => void takeBackChatMessage(outboxId, draftKey)}
-        >
-          Edit
-        </button>
+        {!cannotCancel && (
+          <button
+            type="button"
+            className={NOTE_ACTION}
+            onClick={() => void takeBackChatMessage(outboxId, draftKey)}
+          >
+            Edit
+          </button>
+        )}
       </div>
     );
   }
@@ -40,17 +43,19 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
       <button
         type="button"
         className={NOTE_ACTION}
-        onClick={() => void sendChatMessageAgain(outboxId, draftKey)}
+        onClick={() => void sendChatMessageAgain(outboxId, draftKey, { canUndo: !cannotCancel })}
       >
         Send again
       </button>
-      <button
-        type="button"
-        className={NOTE_ACTION}
-        onClick={() => void takeBackChatMessage(outboxId, draftKey)}
-      >
-        Edit
-      </button>
+      {!cannotCancel && (
+        <button
+          type="button"
+          className={NOTE_ACTION}
+          onClick={() => void takeBackChatMessage(outboxId, draftKey)}
+        >
+          Edit
+        </button>
+      )}
     </div>
   );
 }

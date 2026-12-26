@@ -2,6 +2,7 @@ import type { ChatChannel, DirectMessageThread, InboxItem } from "./workspaceTyp
 
 /** Who or what a conversation is with, and the app and workspace it is in. */
 export interface ChatHeading {
+  readonly accountId: string;
   readonly name: string;
   readonly source: "teams" | "slack";
   readonly workspaceName: string;
@@ -25,6 +26,7 @@ export function findChatHeading(
 export function describeUnlistedChat(item: InboxItem): ChatHeading {
   const isChannel = item.title.startsWith("#");
   return {
+    accountId: item.accountId,
     name: isChannel ? item.title.slice(1) : item.title,
     source: item.source === "slack" ? "slack" : "teams",
     workspaceName: item.account,

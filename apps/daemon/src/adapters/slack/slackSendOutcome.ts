@@ -1,0 +1,26 @@
+import type { OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import { SLACK_OUTAGE_CODES, SLACK_SIGNED_OUT_CODES } from "../chatProblem.ts";
+import { classifyChatSendError, classifyChatSendStatus } from "../chatSendFailure.ts";
+import { isSlackApiError } from "./slackHttp.ts";
+
+const HTTP_CODE_RE = /^http_(\d+)$/;
+
+/** Slack may have stored the message when it answers with an outage or without a reason. */
+export function classifySlackSendCode(slackCode: string): OutboxDeliveryOutcome {
+  if (slackCode.length === 0 || SLACK_OUTAGE_CODES.has(slackCode)) {
+    return { status: "uncertain", reason: slackCode || "slack_api_error" };
+  }
+  if (SLACK_SIGNED_OUT_CODES.has(slackCode)) {
+    return { status: "failed", reason: "error:signed_out" };
+  }
+  const code = slackCode === "ratelimited" ? "rate_limited" : slackCode;
+  return { status: "failed", reason: `error:${code}` };
+}
+
+/** Tells what became of a message when the request that shows it to others ended in an error. */
+export function classifySlackSendError(error: unknown): OutboxDeliveryOutcome {
+  if (!isSlackApiError(error)) return classifyChatSendError(error);
+  const status = HTTP_CODE_RE.exec(error.code)?.[1];
+  if (status !== undefined) return classifyChatSendStatus(Number(status));
+  return classifySlackSendCode(error.code === "slack_api_error" ? "" : error.code);
+}

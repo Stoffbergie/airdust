@@ -146,7 +146,8 @@ export function noteFilesLookedFor(
 ): void {
   db.prepare(
     `UPDATE attachments SET storage_ref = '{}'
-     WHERE container_id = ? AND storage_ref IS NULL AND created_at >= ? AND created_at < ?
+     WHERE container_id = ? AND storage_ref IS NULL AND item_id NOT LIKE 'msg-local-%'
+       AND created_at >= ? AND created_at < ?
        AND (? OR EXISTS (SELECT 1 FROM items i WHERE i.id = item_id AND NOT ${IS_THREAD_REPLY_SQL}))`,
   ).run(containerId, time.fromMs, time.beforeMs, time.hasReplies ? 1 : 0);
 }
@@ -159,7 +160,8 @@ export function noteThreadFilesLookedFor(
 ): void {
   db.prepare(
     `UPDATE attachments SET storage_ref = '{}'
-     WHERE storage_ref IS NULL AND created_at >= ? AND created_at < ?
+     WHERE storage_ref IS NULL AND item_id NOT LIKE 'msg-local-%'
+       AND created_at >= ? AND created_at < ?
        AND item_id IN (SELECT id FROM items WHERE parent_item_id = ?)`,
   ).run(time.fromMs, time.beforeMs, threadId);
 }

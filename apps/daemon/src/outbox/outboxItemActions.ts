@@ -7,6 +7,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { rememberWhatIsAnswered } from "./answeredMeanwhile.ts";
 import { sendHeldChat } from "./heldChat.ts";
 import { type SentCopyCheck, sendHeldMail } from "./heldMail.ts";
+import { parseOutgoingFiles } from "./outgoingFiles.ts";
 import { isMail } from "./waitingMail.ts";
 import { LOOKING_FOR_ANSWERS } from "./waitReasons.ts";
 import type { MessageText } from "./writtenContent.ts";
@@ -38,9 +39,12 @@ function readRow(store: StoreDb, outboxId: string): QueuedRow {
  */
 export function changeOutboxText(store: StoreDb, outboxId: string, { body, written }: MessageText) {
   return store.transaction(() => {
-    const { kind, account_id: accountId } = readRow(store, outboxId);
+    const { kind, account_id: accountId, payload } = readRow(store, outboxId);
     const isChat = CHAT_KINDS.has(kind);
-    if (isChat && body.trim().length === 0) throw new Error("Write something first");
+    const hasFiles =
+      parseOutgoingFiles(payload["attachments"]).length > 0 ||
+      (Array.isArray(payload["attachmentNames"]) && payload["attachmentNames"].length > 0);
+    if (isChat && body.trim().length === 0 && !hasFiles) throw new Error("Write something first");
     if (accountId.startsWith("slack:") && written !== undefined) requireSlackLength(written);
     const changed = store.db
       .prepare(

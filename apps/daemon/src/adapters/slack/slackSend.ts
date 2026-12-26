@@ -1,13 +1,17 @@
 // @effect-diagnostics globalFetch:off
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
-import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import type {
+  ChatOutboxMessage,
+  ClaimedOutboxRow,
+  OutboxDeliveryOutcome,
+} from "../../outbox/outboxPolicy.ts";
 import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { readWritten } from "../../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { SLACK_OUTAGE_CODES, SLACK_SIGNED_OUT_CODES } from "../chatProblem.ts";
 import { classifyChatSendError, classifyChatSendStatus } from "../chatSendFailure.ts";
+import { sendSlackFiles } from "./slackFileSend.ts";
 import {
   asString,
   isSlackWorkspaceId,
@@ -17,6 +21,7 @@ import {
   type SlackApiDeps,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
+import { classifySlackSendCode } from "./slackSendOutcome.ts";
 import { getUnlockedSlackSession, readMissingSlackSessionProblem } from "./slackSessionReader.ts";
 import { escapeSlackText, type SlackContent, toSlackContent } from "./slackWritten.ts";
 
@@ -59,9 +64,14 @@ function hasSlackAttachments(payload: Record<string, unknown>): boolean {
   return draftFiles.length > 0;
 }
 
+function readWorkspaceTeamId(metaJson: string): string | undefined {
+  const teamId = asString(parseJsonSafe<Record<string, unknown>>(metaJson, {})["workspaceTeamId"]);
+  return isSlackWorkspaceId(teamId) ? teamId : undefined;
+}
+
 function validateSlackTarget(
   store: StoreDb,
-  row: ClaimedOutboxRow,
+  row: ChatOutboxMessage,
 ):
   | {
       readonly ok: true;
@@ -98,30 +108,15 @@ function validateSlackTarget(
     return { ok: false, reason: "error:parent_channel_mismatch" };
   }
   const content = resolveContent(row);
-  if (content.text.length === 0) return { ok: false, reason: "error:empty_message_body" };
-  const meta = parseJsonSafe<Record<string, unknown>>(container.meta_json, {});
-  const rawTeamId =
-    typeof meta["workspaceTeamId"] === "string" ? meta["workspaceTeamId"].trim() : "";
-  const workspaceTeamId = isSlackWorkspaceId(rawTeamId) ? rawTeamId : undefined;
+  if (content.text.length === 0 && row.files === undefined)
+    return { ok: false, reason: "error:empty_message_body" };
   return {
     ok: true,
     externalId: container.external_id,
     threadTs,
     content,
-    workspaceTeamId,
+    workspaceTeamId: readWorkspaceTeamId(container.meta_json),
   };
-}
-
-/** Slack may have stored the message when it answers with an outage or without a reason. */
-function classifySlackSendCode(slackCode: string): OutboxDeliveryOutcome {
-  if (slackCode.length === 0 || SLACK_OUTAGE_CODES.has(slackCode)) {
-    return { status: "uncertain", reason: slackCode || "slack_api_error" };
-  }
-  if (SLACK_SIGNED_OUT_CODES.has(slackCode)) {
-    return { status: "failed", reason: "error:signed_out" };
-  }
-  const code = slackCode === "ratelimited" ? "rate_limited" : slackCode;
-  return { status: "failed", reason: `error:${code}` };
 }
 
 async function parseSlackPostResponse(response: Response): Promise<OutboxDeliveryOutcome> {
@@ -209,8 +204,9 @@ async function postSlackMessageDirect(
  */
 export async function sendSlackOutboxRow(
   store: StoreDb,
-  row: ClaimedOutboxRow,
-  deps?: SlackSendDeps,
+  row: ChatOutboxMessage,
+  findRefusal: SendCheck,
+  deps?: SlackApiDeps,
 ): Promise<OutboxDeliveryOutcome> {
   if (hasSlackAttachments(row.payload)) {
     return { status: "failed", reason: "error:attachments_unsupported" };
@@ -222,6 +218,10 @@ export async function sendSlackOutboxRow(
   }
   const target = validateSlackTarget(store, row);
   if (!target.ok) return { status: "failed", reason: target.reason };
+  if (row.files !== undefined) {
+    const message = { ...target, row, files: row.files, findRefusal };
+    return sendSlackFiles(store, session, message, deps);
+  }
   try {
     return await postSlackMessageDirect(
       session,
@@ -232,7 +232,7 @@ export async function sendSlackOutboxRow(
         threadTs: target.threadTs,
         workspaceTeamId: target.workspaceTeamId,
       },
-      deps,
+      { ...deps, findRefusal },
     );
   } catch (err) {
     return classifyChatSendError(err);

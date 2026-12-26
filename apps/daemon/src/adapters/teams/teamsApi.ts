@@ -18,6 +18,7 @@ import {
 
 const TEAMS_ORIGIN = "https://teams.microsoft.com";
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
+const DEFAULT_MEDIA_SERVICE = "https://api.asm.skype.com";
 const DEFAULT_MIDDLE_TIER = "https://teams.microsoft.com/api/mt/emea";
 const DEFAULT_PRESENCE_SERVICE = "https://presence.teams.microsoft.com";
 const DEFAULT_CHAT_SERVICE = "https://emea.ng.msg.teams.microsoft.com";
@@ -41,6 +42,8 @@ export interface TeamsAuthSession {
   /** Where Teams answers questions about people. */
   readonly middleTier: string;
   readonly presenceService: string;
+  /** Where Teams keeps the pictures in messages. */
+  readonly mediaService: string;
   readonly expiresAtMs: number;
 }
 
@@ -98,6 +101,7 @@ function buildAuthSessionFromPayload(args: {
     asString(services["presenceUPS"]) ||
     asString(services["unifiedPresence"]) ||
     DEFAULT_PRESENCE_SERVICE;
+  const mediaService = asString(services["ams"]) || DEFAULT_MEDIA_SERVICE;
   const middleTier = asString(services["middleTier"]) || DEFAULT_MIDDLE_TIER;
   if (!isTrustedTeamsUrl(chatService)) {
     throw new Error("Teams authz returned an untrusted chatService host.");
@@ -114,6 +118,7 @@ function buildAuthSessionFromPayload(args: {
     chatService: chatService.replace(/\/+$/, ""),
     middleTier: middleTier.replace(/\/+$/, ""),
     presenceService: presenceService.replace(/\/+$/, ""),
+    mediaService: mediaService.replace(/\/+$/, ""),
     expiresAtMs: args.nowMs + Math.max(120, expiresIn) * 1000,
   };
 }
@@ -158,6 +163,15 @@ export async function ensureTeamsSession(
   });
   sessionCache.set(cacheKey, session);
   return session;
+}
+
+/** Drops one cached Teams session and fetches a fresh one after Teams rejected its token. */
+export async function renewTeamsSession(
+  session: TeamsAuthSession,
+  deps?: TeamsApiDeps,
+): Promise<TeamsAuthSession> {
+  sessionCache.delete(`${session.tenantId}:${session.oid}`);
+  return ensureTeamsSession(session.tenantId, session.oid, deps);
 }
 
 interface TeamsRequest {
