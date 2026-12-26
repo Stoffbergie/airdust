@@ -1,5 +1,7 @@
 import type { ChatDeliveryView } from "@airdust/contracts";
 
+import { WAITING_FOR_NETWORK } from "../outbox/waitingForNetwork.ts";
+
 /** Outbox states of a message that was not delivered, as an SQL list. */
 const UNSENT_STATES_SQL = `'staged_no_send', 'failed', 'uncertain'`;
 
@@ -23,6 +25,7 @@ const FAILURE_REASONS: Record<string, string> = {
   rate_limited: "Too many messages were sent at once.",
   restricted_action: "You are not allowed to post here.",
   sending_off: "Sending was turned off.",
+  sign_in_failed: "Airdust could not sign in to Teams.",
   signed_out: "The sign-in has expired.",
 };
 
@@ -41,6 +44,7 @@ export function describeChatDelivery(row: {
   if (outboxId === null) return undefined;
   switch (row.outbox_state) {
     case "pending_undo":
+      return { outboxId, state: row.outbox_ref === WAITING_FOR_NETWORK ? "waiting" : "sending" };
     case "dispatching":
       return { outboxId, state: "sending" };
     case "staged_no_send":

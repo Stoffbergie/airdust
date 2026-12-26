@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type {
   AccountSummary,
   ConfiguredSourceId,
+  NetworkView,
   RsvpStatus,
   SystemPermissionsState,
   WorkspaceSnapshot,
@@ -86,6 +87,7 @@ interface SnapshotOptions {
   readonly mode: "live" | "local-fixtures";
   readonly nowMs: number;
   readonly liveSync: LiveSyncState | undefined;
+  readonly network: NetworkView;
   readonly parts: SnapshotParts;
 }
 
@@ -195,6 +197,7 @@ export function queryWorkspaceSnapshot(
     mode,
     firstSyncPending: liveSync?.firstSyncPending ?? false,
     ...store.safety,
+    network: options.network,
     nowMs,
     todayDayOfMonth: toWallClock(nowMs, mode === "local-fixtures").day,
     permissions,

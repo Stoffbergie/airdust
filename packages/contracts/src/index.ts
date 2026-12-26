@@ -68,6 +68,7 @@ export { ContactSuggestionView, GlobalSearchResponse, SearchHitView } from "./se
 export {
   DaemonPushEvent,
   DaemonRpcRequest,
+  NetworkView,
   NoteSummaryView,
   OutboxEntryView,
   UnsentMailView,

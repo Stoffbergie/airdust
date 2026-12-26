@@ -3,7 +3,7 @@ import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
 import { sendSlackOutboxRow } from "../adapters/slack/slackSend.ts";
 import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
 import { heldStateSql } from "../store/heldState.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
+import { parseJsonSafe, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type HeldChats, reconcileChatOutboxItem, withoutHeld } from "./chatOutboxReconcile.ts";
 import type { SentCopyCheck } from "./heldMail.ts";
@@ -12,9 +12,10 @@ import {
   buildMailRequestFromOutbox,
   type ClaimedOutboxRow,
   type OutboxDeliveryOutcome,
-  verifyAgentDraftPolicy,
 } from "./outboxPolicy.ts";
 import { sendsAtSql } from "./sendGrace.ts";
+import { findRefusal, watchPermission } from "./sendPermission.ts";
+import { NEVER_CONNECTED, returnToQueue } from "./waitingForNetwork.ts";
 import { holdUnansweredMail, isMail, type MailAnswer } from "./waitingMail.ts";
 
 export { type ClaimedOutboxRow };
@@ -36,6 +37,7 @@ export interface OutboxDispatchOptions {
   readonly hasSentCopy?: SentCopyCheck | undefined;
   readonly heldChatSources?: HeldChats | undefined;
   readonly checkMail?: MailAnswer | undefined;
+  readonly isOffline?: (() => boolean) | undefined;
 }
 
 interface RawOutboxRow {
@@ -92,22 +94,6 @@ function failPreClaimRow(
   return undefined;
 }
 
-/** Says why a message may not go out: its account is off, or its agent has lost permission. */
-function findRefusal(
-  store: StoreDb,
-  message: Pick<ClaimedOutboxRow, "accountId" | "kind" | "payload">,
-): string | undefined {
-  const account = sqlGet<{ readonly enabled: number }>(
-    store.db,
-    `SELECT enabled FROM accounts WHERE id = ?`,
-    message.accountId,
-  );
-  if (account?.enabled !== 1) return "error:account_disabled";
-  if (message.kind !== "agent_draft_approve") return undefined;
-  const policyCheck = verifyAgentDraftPolicy(store, message.payload);
-  return policyCheck.ok ? undefined : (policyCheck.reason ?? "error:send_policy_denied");
-}
-
 function tryClaimCandidate(
   store: StoreDb,
   row: RawOutboxRow,
@@ -136,13 +122,15 @@ function tryClaimCandidate(
   };
 }
 
+/** Claims the oldest message that may go out, leaving out accounts that could not be reached. */
 function claimNextEligibleRow(
   store: StoreDb,
-  nowMs: number,
   options: OutboxDispatchOptions,
+  unreachedAccountIds: ReadonlySet<string>,
 ): ClaimedOutboxRow | undefined {
+  const nowMs = options.nowMs ?? Date.now();
   return store.transaction(() => {
-    if (!store.allowSend) {
+    if (!store.allowSend || options.isOffline?.() === true) {
       return undefined;
     }
     const candidates = sqlAll<RawOutboxRow>(
@@ -150,8 +138,10 @@ function claimNextEligibleRow(
       `SELECT id, account_id, account_address, kind, payload_json, created_at
        FROM outbox
        WHERE state = 'pending_undo' AND ${sendsAtSql(options.undoGraceMs)} <= ? ${withoutHeld(options.heldChatSources)}
-       ORDER BY created_at ASC`,
+         AND account_id NOT IN (SELECT value FROM json_each(?))
+       ORDER BY created_at ASC, rowid ASC`,
       nowMs,
+      JSON.stringify([...unreachedAccountIds]),
     );
     for (const row of candidates) {
       const next = tryClaimCandidate(store, row, nowMs, options.checkMail);
@@ -196,15 +186,6 @@ function checkEarlierSend(
   const isFound = hasSentCopy?.(messageId, row.accountId);
   if (isFound === undefined) return { status: "uncertain", reason: "sent_not_readable" };
   return isFound ? { status: "confirmed", providerRef: messageId } : undefined;
-}
-
-/** Mail can take a while to start, so permission is asked again right before it gets the mail. */
-function watchPermission(store: StoreDb, row: ClaimedOutboxRow): () => string | undefined {
-  const { sendingStops } = store;
-  return () =>
-    store.sendingStops === sendingStops
-      ? findRefusal(store, row)
-      : "Sending was turned off before this went out";
 }
 
 async function deliverSingleClaimedRow(
@@ -254,10 +235,25 @@ function persistDeliveryOutcome(
   return outcome.status;
 }
 
+async function deliverOrDoubt(
+  store: StoreDb,
+  row: ClaimedOutboxRow,
+  options: OutboxDispatchOptions,
+): Promise<OutboxDeliveryOutcome> {
+  try {
+    return await deliverSingleClaimedRow(store, row, options);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "dispatch_exception";
+    return { status: "uncertain", reason };
+  }
+}
+
 /**
  * Single lint-enforced outbox dispatcher. Atomically claims eligible `pending_undo` rows inside
  * `BEGIN IMMEDIATE` (re-checking `allowSend`, enabled account, and agent send policy), never
- * flushes historical `staged_no_send` rows, and never auto-retries `uncertain` rows.
+ * flushes historical `staged_no_send` rows, and never auto-retries `uncertain` rows. A message goes
+ * back to the queue only when no connection was made, which leaves no doubt that it did not go
+ * out.
  */
 export async function dispatchPendingOutbox(
   store: StoreDb,
@@ -267,36 +263,38 @@ export async function dispatchPendingOutbox(
   readonly confirmed: number;
   readonly failed: number;
   readonly uncertain: number;
+  /** Whether more can go out at once. Never when nothing could be reached. */
+  readonly hasMore: boolean;
 }> {
   if (options.mode !== "live") {
-    return { claimed: 0, confirmed: 0, failed: 0, uncertain: 0 };
+    return { claimed: 0, confirmed: 0, failed: 0, uncertain: 0, hasMore: false };
   }
   let claimed = 0;
   let confirmed = 0;
   let failed = 0;
   let uncertain = 0;
+  const unreachedAccountIds = new Set<string>();
 
   for (let i = 0; i < MAX_BATCH_PER_TICK; i += 1) {
-    const row = claimNextEligibleRow(store, options.nowMs ?? Date.now(), options);
+    const row = claimNextEligibleRow(store, options, unreachedAccountIds);
     if (row === undefined) {
       break;
     }
     claimed += 1;
-    let outcome: OutboxDeliveryOutcome;
-    try {
-      outcome = await deliverSingleClaimedRow(store, row, options);
-    } catch (err) {
-      outcome = {
-        status: "uncertain",
-        reason: err instanceof Error ? err.message : "dispatch_exception",
-      };
+    const { sendingStops } = store;
+    const outcome = await deliverOrDoubt(store, row, options);
+    if (outcome.status === "failed" && outcome.reason === NEVER_CONNECTED) {
+      returnToQueue(store, row, sendingStops);
+      unreachedAccountIds.add(row.accountId);
+      continue;
     }
     const status = persistDeliveryOutcome(store, row, outcome);
     if (status === "confirmed") confirmed += 1;
     else if (status === "failed") failed += 1;
     else uncertain += 1;
   }
-  return { claimed, confirmed, failed, uncertain };
+  const hasMore = claimed === MAX_BATCH_PER_TICK && claimed > unreachedAccountIds.size;
+  return { claimed, confirmed, failed, uncertain, hasMore };
 }
 
 /** Reconciles `uncertain` mail outbox rows to `confirmed` if Sent contains their stamped Message-ID. */

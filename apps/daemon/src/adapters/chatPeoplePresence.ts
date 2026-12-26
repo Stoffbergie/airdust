@@ -7,9 +7,9 @@ import {
 } from "../store/peoplePresence.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { isChatAccountPaused } from "./chatAccountSync.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { classifyChatProblem, isSignInGone, readRetryAfterMs } from "./chatProblem.ts";
+import { isChatAccountPaused } from "./chatReach.ts";
 import { isChatAccountOn } from "./chatSourceSync.ts";
 
 const REFUSED_PAUSE_MS = 30 * 60_000;

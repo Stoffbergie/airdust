@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { WAITING_FOR_NETWORK } from "./waitingForNetwork.ts";
 
 const MAIL_GRACE_MS = 8_000;
 const CHAT_GRACE_MS = 5_000;
@@ -9,9 +10,14 @@ const IS_MAIL_SQL = `(kind IN ('mail_new', 'mail_reply')
   OR kind = 'agent_draft_approve' AND payload_json ->> '$.kind' = 'mail')`;
 
 /** SQL for when a queued message goes out, which leaves time to undo it. A mail gets longer. */
-export const SENDS_AT_SQL = `coalesce(send_at, created_at + CASE
+const SENDS_AT_SQL = `coalesce(send_at, created_at + CASE
   WHEN ${IS_MAIL_SQL} THEN ${String(MAIL_GRACE_MS)}
   ELSE ${String(CHAT_GRACE_MS)} END)`;
+
+/** SQL for that moment, which nobody knows while the message waits for a connection. */
+export const KNOWN_SENDS_AT_SQL = `CASE
+  WHEN state = 'pending_undo' AND provider_ref IS NOT '${WAITING_FOR_NETWORK}'
+  THEN ${SENDS_AT_SQL} END`;
 
 /** The same moment, unless one fixed time to undo is asked for. */
 export function sendsAtSql(undoGraceMs: number | undefined): string {
@@ -29,18 +35,25 @@ export function nextSendAt(store: StoreDb, nowMs: number): number | undefined {
   return next?.at ?? undefined;
 }
 
-/** When a queued message goes out by itself, as long as it can still be undone. */
+/** When a queued message goes out by itself. Nothing while it waits for a connection. */
 export function readSendsAt(store: StoreDb, outboxId: string): number | undefined {
-  const row = sqlGet<{ readonly at: number }>(
+  const row = sqlGet<{ readonly at: number | null }>(
     store.db,
-    `SELECT ${SENDS_AT_SQL} AS at FROM outbox WHERE id = ? AND state = 'pending_undo'`,
+    `SELECT ${KNOWN_SENDS_AT_SQL} AS at FROM outbox WHERE id = ?`,
     outboxId,
   );
-  return row?.at;
+  return row?.at ?? undefined;
 }
 
 /** Gives up the time left to undo a mail, so that it goes out at once. That can be done once. */
 export function sendQueuedMailNow(store: StoreDb, outboxId: string): { readonly ok: true } {
+  const waiting = sqlGet(
+    store.db,
+    `SELECT 1 FROM outbox WHERE id = ? AND state = 'pending_undo' AND provider_ref = ?`,
+    outboxId,
+    WAITING_FOR_NETWORK,
+  );
+  if (waiting !== undefined) throw new Error("This mail goes out when you’re online");
   const now = Date.now();
   const updated = store.db
     .prepare(

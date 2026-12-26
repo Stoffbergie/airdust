@@ -9,9 +9,9 @@ import {
 } from "../store/personPictures.ts";
 import { DAY_MS, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { isChatAccountPaused } from "./chatAccountSync.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { classifyChatProblem, isUnknownToSlack, readRetryAfterMs } from "./chatProblem.ts";
+import { isChatAccountPaused } from "./chatReach.ts";
 import { isChatAccountOn } from "./chatSourceSync.ts";
 
 const MAX_PEOPLE_PER_PASS = 40;

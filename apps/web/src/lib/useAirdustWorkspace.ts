@@ -76,6 +76,7 @@ function openMailById(ui: ReturnType<typeof useWorkspaceUiState>, inboxId: strin
 
 function buildActionsForWorkspace(args: {
   readonly allowSend: boolean;
+  readonly isOffline: boolean;
   readonly ui: ReturnType<typeof useWorkspaceUiState>;
   readonly slices: ReturnType<typeof deriveSnapshotSlices>;
   readonly isListed: WorkspaceActionContext["isListed"];
@@ -83,9 +84,10 @@ function buildActionsForWorkspace(args: {
   readonly refreshSnapshot: () => Promise<void>;
   readonly inboxLoad: ReturnType<typeof useInboxItemLoader>;
 }) {
-  const { allowSend, ui, slices, isListed, leaveList, refreshSnapshot, inboxLoad } = args;
+  const { ui, slices, isListed, leaveList, refreshSnapshot, inboxLoad } = args;
   return createWorkspaceActions({
-    allowSend,
+    allowSend: args.allowSend,
+    isOffline: args.isOffline,
     accounts: slices.accounts,
     agents: slices.agents,
     refreshSnapshot,
@@ -185,6 +187,7 @@ export function useAirdustWorkspace() {
   const calendar = useCalendarData(ui, slices, revision, snapshot !== null);
   const actions = buildActionsForWorkspace({
     allowSend: snapshot?.allowSend ?? false,
+    isOffline: snapshot?.network?.state === "offline",
     ui,
     slices,
     isListed,

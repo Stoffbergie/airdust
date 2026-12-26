@@ -27,7 +27,9 @@ export function resolveWorkspaceProblem(ws: Workspace): WorkspaceProblem | null 
   const troubled = ws.sources.filter((entry) => entry.notice !== undefined);
   const lostAccess = troubled.find((entry) => entry.freshness === "permission_required");
   const signedOut = troubled.find((entry) => entry.freshness === "reconnect_required");
-  const isMailWaiting = ws.snapshot?.unsentMail?.some((mail) => mail.state === "waiting");
+  const isMailWaiting = ws.snapshot?.unsentMail?.some(
+    ({ reason }) => reason === "waiting_for_mail",
+  );
   const other = isMailWaiting ? { notice: WAITING_FOR_MAIL, freshness: undefined } : troubled[0];
   const source = lostAccess ?? signedOut ?? other;
   if (source?.notice === undefined) return null;

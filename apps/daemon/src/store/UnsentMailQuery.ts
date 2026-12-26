@@ -4,6 +4,7 @@ import type { UnsentMailView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { listFileNames } from "../outbox/outgoingFiles.ts";
+import { WAITING_FOR_NETWORK } from "../outbox/waitingForNetwork.ts";
 import { WAITING_FOR_MAIL } from "../outbox/waitingMail.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 
@@ -58,15 +59,15 @@ function mapUnsentRow(row: UnsentRow): UnsentMailView {
 }
 
 /**
- * Lists mail that waits for Apple Mail, was held back, failed, or may not have arrived, newest
- * first.
+ * Lists mail that waits for a connection or for Apple Mail, was held back, failed, or may not have
+ * arrived, newest first.
  */
 export function queryUnsentMail(db: DatabaseSync): Array<UnsentMailView> {
   return sqlAll<UnsentRow>(
     db,
     `SELECT id, kind, account_address, state, provider_ref, payload_json FROM outbox
      WHERE (state IN ('staged_no_send', 'failed', 'uncertain')
-         OR state = 'pending_undo' AND provider_ref = '${WAITING_FOR_MAIL}')
+         OR state = 'pending_undo' AND provider_ref IN ('${WAITING_FOR_MAIL}', '${WAITING_FOR_NETWORK}'))
        AND (kind IN ('mail_new', 'mail_reply')
          OR (kind = 'agent_draft_approve' AND json_extract(payload_json, '$.kind') = 'mail'))
      ORDER BY created_at DESC LIMIT ?`,

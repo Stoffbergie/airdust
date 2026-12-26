@@ -105,15 +105,25 @@ function listNames(files: ReadonlyArray<{ readonly name: string }>): string {
   return files.map((file) => file.name).join(", ");
 }
 
-function describeHeld(held: UnsentMailView, items: ReadonlyArray<InboxItemView>): UnsentMail {
+/** One that waited for a connection keeps saying so until its turn, also when there is one again. */
+function describeStatus({ state, reason }: UnsentMailView, isOffline: boolean): string {
+  if (reason === "waiting_for_network" && !isOffline) return "Queued to send";
+  return describeHeldMail(state, reason) ?? "Waits until you send it.";
+}
+
+function describeHeld(
+  held: UnsentMailView,
+  items: ReadonlyArray<InboxItemView>,
+  isOffline: boolean,
+): UnsentMail {
   const item = items.find((entry) => entry.id === held.inboxId);
   return {
     id: held.id,
     title: held.subject || (item === undefined ? "(no subject)" : `Re: ${item.title}`),
     recipients: held.recipients,
     preview: held.preview,
-    status: describeHeldMail(held.state, held.reason) ?? "Waits until you send it.",
-    isProblem: held.state !== "staged_no_send",
+    status: describeStatus(held, isOffline),
+    isProblem: held.state !== "staged_no_send" && held.reason !== "waiting_for_network",
     canEdit: held.kind === "new" || item !== undefined,
     inboxId: held.inboxId,
     held,
@@ -128,12 +138,13 @@ export function useUnsentMail(ws: Workspace): ReadonlyArray<UnsentMail> {
   const shownEmails = ws.activeModal === "compose" ? [] : emails;
   const shownReplies = replies.filter((reply) => isListOpen || reply.inboxId !== openReplyId);
   const heldMail = ws.snapshot?.unsentMail ?? [];
+  const isOffline = ws.snapshot?.network?.state === "offline";
   const items = useRepliedItems(
     [...heldMail, ...shownReplies].flatMap(({ inboxId }) => inboxId ?? []),
     ws.revision,
   );
   return [
-    ...heldMail.map((held) => describeHeld(held, items)),
+    ...heldMail.map((held) => describeHeld(held, items, isOffline)),
     ...shownEmails.map((email) => ({
       id: `draft-${email.id}`,
       title: email.subject || "(no subject)",

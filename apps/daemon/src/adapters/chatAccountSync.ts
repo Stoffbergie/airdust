@@ -19,8 +19,14 @@ import {
   type ChatProblemKind,
   classifyChatProblem,
   didProviderAnswer,
-  readRetryAfterMs,
+  isConnectionLost,
 } from "./chatProblem.ts";
+import {
+  isChatAccountPaused,
+  noteChatProblem,
+  noteChatReach,
+  wasChatAccountLimited,
+} from "./chatReach.ts";
 
 /** How long one pass goes on with newly active conversations; the rest follow in the next passes. */
 const CHANGED_READ_MS = 10_000;
@@ -39,7 +45,6 @@ const checkedAtMs = new Map<string, number>();
 const failedLastPass = new Set<string>();
 const failedHistoryLastPass = new Set<string>();
 const refusedActivity = new Map<string, string>();
-const pausedUntilMs = new Map<string, number>();
 
 /** What one pass over a tenant or workspace did. */
 export interface ChatAccountSyncResult {
@@ -53,14 +58,9 @@ function containerIdOf(listed: ListedChatConversation): string {
   return buildChatContainerId(listed.container.accountId, listed.container.externalId);
 }
 
-/** Whether the provider asked to be left alone for now. */
-export function isChatAccountPaused(accountId: string): boolean {
-  return Date.now() < (pausedUntilMs.get(accountId) ?? 0);
-}
-
 /** Slack allows about 50 downloads a minute, and any account may have asked for a pause before. */
 function hasRequestLimit({ source, accountId }: ChatDriver): boolean {
-  return source === "slack" || pausedUntilMs.has(accountId);
+  return source === "slack" || wasChatAccountLimited(accountId);
 }
 
 type ChatMetas = ReturnType<typeof readAccountChatMetas>;
@@ -152,13 +152,6 @@ export async function syncChatConversation(
     if (listed.activityKey !== undefined) refusedActivity.set(containerId, listed.activityKey);
     return NOTHING_READ;
   }
-}
-
-/** Sorts a failed call, and leaves the account alone for as long as its provider asked for. */
-export function noteChatProblem(accountId: string, err: unknown): ChatProblemKind {
-  const kind = classifyChatProblem(err);
-  if (kind === "rate_limited") pausedUntilMs.set(accountId, Date.now() + readRetryAfterMs(err));
-  return kind;
 }
 
 /**
@@ -317,6 +310,7 @@ export async function syncChatAccount(
   const progress: ChatPassProgress = { changed: false, tried: 0, failed: 0 };
   try {
     const listing = await driver.listConversations();
+    noteChatReach(driver.accountId, true);
     rememberChatListing(driver, listing.conversations);
     const isAwaited = endWaitForChatConversations(listing.conversations);
     const listingChanged = await storeNamedListing(store, driver, listing, options);
@@ -349,6 +343,8 @@ export async function syncChatAccount(
     });
     return { changed: progress.changed, problem: describeFailures(progress) };
   } catch (err) {
+    const hasAnswered = didProviderAnswer(err);
+    if (hasAnswered || isConnectionLost(err)) noteChatReach(driver.accountId, hasAnswered);
     return { changed: progress.changed, problem: noteChatProblem(driver.accountId, err) };
   }
 }

@@ -3,6 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
 import { announceChatSend, chatDraftKey } from "./chatDelivery.ts";
+import { WAITING_FOR_NETWORK } from "./heldMailActions.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
@@ -54,7 +55,8 @@ export function createChatActions(ctx: WorkspaceActionContext) {
           readonly state?: string;
         }>("chat.stageMessage", { ...input });
         if (res.state === "pending_undo" && res.outboxId !== undefined) {
-          const label = parentId !== undefined ? "Sending thread reply…" : "Sending message…";
+          const sending = parentId !== undefined ? "Sending thread reply…" : "Sending message…";
+          const label = ctx.isOffline ? WAITING_FOR_NETWORK : sending;
           announceChatSend(res.outboxId, chatDraftKey(channelId, parentId), label);
         } else if (res.state === "staged_no_send") {
           toast("Sending is off, so this message was not sent");

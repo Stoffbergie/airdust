@@ -10,7 +10,7 @@ import type {
   ReminderSummaryView,
 } from "@airdust/contracts";
 
-import { SENDS_AT_SQL } from "../outbox/sendGrace.ts";
+import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
 import { formatChatActivityTime } from "./chatTimeLabels.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { formatDueLong, resolveDueTime } from "./reminderDue.ts";
@@ -175,10 +175,10 @@ export function queryRecentOutbox(db: DatabaseSync): Array<OutboxEntryView> {
     readonly summary: string;
     readonly state: string;
     readonly created_at: number;
-    readonly sends_at: number;
+    readonly sends_at: number | null;
   }>(
     db,
-    `SELECT id, kind, account_address, summary, state, created_at, ${SENDS_AT_SQL} AS sends_at
+    `SELECT id, kind, account_address, summary, state, created_at, ${KNOWN_SENDS_AT_SQL} AS sends_at
      FROM outbox ORDER BY created_at DESC LIMIT 20`,
   ).map((o) => ({
     id: o.id,
@@ -187,6 +187,6 @@ export function queryRecentOutbox(db: DatabaseSync): Array<OutboxEntryView> {
     summary: o.summary,
     state: o.state as OutboxEntryView["state"],
     createdAt: o.created_at,
-    sendsAt: o.state === "pending_undo" ? o.sends_at : undefined,
+    sendsAt: o.sends_at ?? undefined,
   }));
 }

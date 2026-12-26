@@ -10,6 +10,7 @@ import { syncChatAccount } from "./chatAccountSync.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
+import { areChatRequestsPaused, keepChatReach, noteChatReach } from "./chatReach.ts";
 
 /** A signed-in tenant or workspace and how to read it. */
 export interface ChatAccountJob {
@@ -23,6 +24,8 @@ export interface ChatSourceJobs {
   readonly source: "teams" | "slack";
   readonly jobs: ReadonlyArray<ChatAccountJob>;
   readonly missingProblem: ChatProblemKind;
+  /** No connection could be made to find out which accounts are signed in. */
+  readonly isSilent?: boolean | undefined;
 }
 
 /** States of an account that was never read, or whose sign-in did not work until now. */
@@ -72,7 +75,7 @@ async function syncJob(
   const freshness = readAccountRow(store, account.id)?.freshness ?? "";
   if (freshness === "unavailable") beginFirstChatRead(account.id);
   const isAnswerAwaited = AWAITING_ANSWER.has(freshness) || isFirstChatRead(account.id);
-  const isStillOn = () => isChatAccountOn(store, account.id);
+  const isStillOn = () => isChatAccountOn(store, account.id) && !areChatRequestsPaused();
   const showProgress = () => {
     if (freshness !== "stale") recordChatAccountAnswered(store, account.id);
     onStored();
@@ -82,7 +85,10 @@ async function syncJob(
     onStored: isAnswerAwaited ? showProgress : undefined,
     onNewestStored: onStored,
   });
-  if (!isStillOn()) return;
+  if (!isStillOn()) {
+    if (changed) onStored();
+    return;
+  }
   if (problem === undefined) endFirstChatRead(account.id);
   const healthChanged = recordChatAccountHealth(store, account.id, problem);
   if (problem === "signed_out") onSignedOut?.();
@@ -105,5 +111,11 @@ export async function syncChatSource(
   };
   if (storeSignedInAccounts(store, sourceJobs)) showStored();
   const enabledJobs = listEnabledJobs(store, sourceJobs);
+  keepChatReach(
+    sourceJobs.source,
+    enabledJobs.map((job) => job.account.id),
+  );
+  const { source, jobs, isSilent } = sourceJobs;
+  if (jobs.length === 0 && isSilent === true) noteChatReach(`${source}:`, false);
   await Promise.all(enabledJobs.map((job) => syncJob(store, job, showStored)));
 }

@@ -8,7 +8,7 @@ import { readWritten } from "../../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { classifyChatProblem } from "../chatProblem.ts";
+import { classifyChatProblem, didProviderAnswer, isConnectionLost } from "../chatProblem.ts";
 import { classifyChatSendError, classifyChatSendStatus } from "../chatSendFailure.ts";
 import { asString } from "../jsonValue.ts";
 import {
@@ -21,6 +21,8 @@ import { pinnedTeamsFetch } from "./teamsHttp.ts";
 import { toTeamsContent } from "./teamsWritten.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked } from "./tokenStore.ts";
+
+const SQLITE_BUSY_OR_LOCKED = new Set([5, 6]);
 
 function resolveChatBody(row: ClaimedOutboxRow): string {
   if (typeof row.payload["body"] === "string") {
@@ -131,10 +133,17 @@ async function postTeamsMessageDirect(
   return { status: "confirmed", providerRef: `teams:${String(arrival)}` };
 }
 
+/** Teams is writing its sign-ins at this moment, so they can be read a little later. */
+function isDatabaseBusy(err: unknown): boolean {
+  if (!(err instanceof Error) || !("errcode" in err)) return false;
+  return SQLITE_BUSY_OR_LOCKED.has(Number(err.errcode) & 0xff);
+}
+
 function describeSignInFailure(err: unknown): OutboxDeliveryOutcome {
   const problem = classifyChatProblem(err);
-  if (problem === "unreachable") return { status: "failed", reason: "error:offline" };
-  return { status: "failed", reason: `error:${problem}` };
+  if (problem !== "unreachable") return { status: "failed", reason: `error:${problem}` };
+  const isTemporary = didProviderAnswer(err) || isConnectionLost(err) || isDatabaseBusy(err);
+  return { status: "failed", reason: isTemporary ? "error:offline" : "error:sign_in_failed" };
 }
 
 /**

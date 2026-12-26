@@ -101,7 +101,7 @@ export const OutboxEntryView = Schema.Struct({
 });
 export type OutboxEntryView = typeof OutboxEntryView.Type;
 
-/** A mail in the outbox that waits for Apple Mail, was held back, failed, or may not have arrived. */
+/** A mail in the outbox that waits, was held back, failed, or may not have arrived. */
 export const UnsentMailView = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["new", "reply", "agent-draft"]),
@@ -133,12 +133,22 @@ export const SafetySwitches = Schema.Struct({
 });
 export type SafetySwitches = typeof SafetySwitches.Type;
 
+/** Whether Airdust reaches the internet. While `syncing` it catches up after a time offline. */
+export const NetworkView = Schema.Struct({
+  state: Schema.Literals(["online", "syncing", "offline"]),
+  /** The person chose to be offline, whatever the network does. */
+  isStayingOffline: Schema.Boolean,
+  lastSyncedAt: Schema.optional(Schema.Number),
+});
+export type NetworkView = typeof NetworkView.Type;
+
 /** Full initial workspace snapshot streamed from `airdustd` over RPC/WS. */
 export const WorkspaceSnapshot = Schema.Struct({
   daemonVersion: Schema.String,
   mode: Schema.Literals(["live", "local-fixtures"]),
   firstSyncPending: Schema.Boolean,
   ...SafetySwitches.fields,
+  network: Schema.optional(NetworkView),
   nowMs: Schema.Number,
   todayDayOfMonth: Schema.Number,
   permissions: SystemPermissionsState,

@@ -108,6 +108,15 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   "system.setSafetyMode": (ctx, p) => {
     return mutate(ctx, updateSafetyPolicy(ctx.store, ctx.mode, p));
   },
+  "network.check": async (ctx) => {
+    await ctx.connectivity.check();
+    return ctx.connectivity.view();
+  },
+  "network.stayOffline": async (ctx, p) => {
+    ctx.connectivity.stayOffline(p["isStayingOffline"] === true);
+    await ctx.connectivity.check();
+    return ctx.connectivity.view();
+  },
   "sources.unlockTeamsSession": (ctx) =>
     ctx.onConnectChat?.("teams") ?? {
       ok: false,

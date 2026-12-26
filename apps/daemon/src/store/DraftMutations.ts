@@ -2,7 +2,6 @@
 import * as NodeCrypto from "node:crypto";
 
 import { requireMailAddresses, withoutAddresses } from "../outbox/mailAddresses.ts";
-import { readSendsAt } from "../outbox/sendGrace.ts";
 import { takeBackUnsentMail } from "./draftApprovals.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
@@ -179,13 +178,7 @@ function approvedDraftPayload(row: ApprovableDraftRow, inboxId: string) {
 export function stageApproveAgentDraft(
   store: StoreDb,
   inboxId: string,
-):
-  | {
-      readonly outboxId: string;
-      readonly state: string;
-      readonly sendsAt: number | undefined;
-    }
-  | undefined {
+): { readonly outboxId: string; readonly state: string } | undefined {
   return store.transaction(() => {
     const row = sqlGet<ApprovableDraftRow>(
       store.db,
@@ -218,7 +211,7 @@ export function stageApproveAgentDraft(
       forceNoSend: row.kind !== "mail" || hasAttachments,
     });
     setInboxItemState(store, { id: inboxId, state: "settled" });
-    return { outboxId: staged.id, state: staged.state, sendsAt: readSendsAt(store, staged.id) };
+    return { outboxId: staged.id, state: staged.state };
   });
 }
 

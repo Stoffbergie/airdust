@@ -6,8 +6,10 @@ import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
 import { nextSendAt } from "../outbox/sendGrace.ts";
+import { holdForNetwork } from "../outbox/waitingForNetwork.ts";
 import { hasQueuedMail } from "../outbox/waitingMail.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { Connectivity } from "./Connectivity.ts";
 import { MailTriageWriteback } from "./MailTriageWriteback.ts";
 
 const SWEEP_MARGIN_MS = 50;
@@ -29,6 +31,7 @@ export class WritebackCoordinator {
   private readonly mode: "live" | "local-fixtures";
   private readonly dataDir: string;
   private readonly heldChatSources: HeldChats;
+  private readonly connectivity: Connectivity;
   private readonly onNotify: () => void;
 
   constructor(args: {
@@ -36,12 +39,14 @@ export class WritebackCoordinator {
     readonly mode: "live" | "local-fixtures";
     readonly dataDir: string;
     readonly heldChatSources: HeldChats;
+    readonly connectivity: Connectivity;
     readonly onNotify: () => void;
   }) {
     this.store = args.store;
     this.mode = args.mode;
     this.dataDir = args.dataDir;
     this.heldChatSources = args.heldChatSources;
+    this.connectivity = args.connectivity;
     this.onNotify = args.onNotify;
     this.mailTriage = new MailTriageWriteback({
       store: args.store,
@@ -60,17 +65,20 @@ export class WritebackCoordinator {
     this.outboxInFlight = true;
     this.outboxAskedAgain = false;
     try {
+      this.connectivity.checkLink();
       const before = this.store.revision;
       reconcileUncertainMailOutbox(this.store, hasSentCopyByMessageId);
       if (this.store.allowSend) {
-        await dispatchPendingOutbox(this.store, {
+        const { hasMore } = await dispatchPendingOutbox(this.store, {
           mode: this.mode,
           dataDir: this.dataDir,
           runner: this.mailRunner,
           hasSentCopy,
           heldChatSources: this.heldChatSources,
           checkMail: this.mailAnswerCheck.check,
+          isOffline: () => this.connectivity.isOffline(),
         });
+        this.outboxAskedAgain ||= hasMore;
       }
       if (this.store.revision !== before && !this.closed) {
         this.onNotify();
@@ -85,11 +93,13 @@ export class WritebackCoordinator {
     }
   }
 
-  /** Has the outbox looked at again once the next message can no longer be undone. */
+  /** Sends the next message once it can no longer be undone, or has it wait while offline. */
   scheduleOutboxSweep(): void {
     if (this.closed || this.mode !== "live" || !this.store.allowSend) {
       return;
     }
+    this.connectivity.checkLink();
+    if (this.connectivity.isOffline()) holdForNetwork(this.store);
     if (this.outboxTimer !== undefined) {
       clearTimeout(this.outboxTimer);
       this.outboxTimer = undefined;

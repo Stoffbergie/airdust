@@ -61,6 +61,15 @@ export function didProviderAnswer(err: unknown): boolean {
   return isSlackApiError(err) || isTeamsApiError(err);
 }
 
+/** Whether a request got no answer because of the connection, and not because of what came back. */
+export function isConnectionLost(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const { cause, name } = err;
+  return (
+    name === "TimeoutError" || (typeof cause === "object" && cause !== null && "code" in cause)
+  );
+}
+
 /** How long the provider asked to be left alone. */
 export function readRetryAfterMs(err: unknown): number {
   const asked = isSlackApiError(err) || isTeamsApiError(err) ? err.retryAfterMs : undefined;
