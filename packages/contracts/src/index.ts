@@ -49,6 +49,7 @@ export {
   ChatReactionView,
   ChatTextSpan,
   DirectMessageView,
+  OwnEmojiList,
   type UnsentState,
 } from "./chat.ts";
 export {

@@ -273,6 +273,7 @@ export function OutboxDetailPane(props: OutboxDetailPaneProps) {
               <ComposerTextBox
                 boxRef={editorRef}
                 written={written}
+                accountId={item.accountId}
                 label="Message"
                 placeholder="Write a message"
                 isDisabled={busy}

@@ -177,6 +177,8 @@ export function ComposeFormView(props: ComposeFormViewProps) {
   const handleKeyDown = (event: KeyboardEvent) => {
     const isSendKey = (event.metaKey || event.ctrlKey) && event.key === "Enter";
     if (!isSendKey || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    const isInPopover = !event.currentTarget.contains(event.target as Node);
+    if (isInPopover) return;
     event.preventDefault();
     if (!event.repeat) props.onSend();
   };
@@ -230,6 +232,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
           label="Message body"
           placeholder="Write something"
           written={props.written}
+          accountId={props.fromAccountId}
           isDisabled={props.isSending}
           onChange={(written) => {
             const { text: body, written: kept } = toDraftText(written);

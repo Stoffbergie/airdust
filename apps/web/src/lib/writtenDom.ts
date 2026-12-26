@@ -1,6 +1,8 @@
 import type { WrittenLine, WrittenSpan, WrittenText } from "@airdust/contracts";
 import { groupWritten, readPlainText, trimWritten } from "@airdust/shared/writtenText";
 
+import { ownEmojiUrl } from "./ownEmoji.ts";
+
 type Style = Omit<WrittenSpan, "text">;
 type LineKind = WrittenLine["kind"];
 
@@ -14,6 +16,7 @@ interface Place {
 interface ReadOptions {
   /** Text from elsewhere, where spaces and line ends in the HTML do not count. */
   readonly isPasted?: boolean;
+  readonly accountId?: string | undefined;
 }
 
 const LINK_RE = /^(?:https?|mailto):/i;
@@ -68,7 +71,9 @@ function readKeepsSpace({ tagName, style }: HTMLElement, outer: boolean): boolea
 }
 
 function isSameStyle(a: Style, b: Style): boolean {
-  return (["bold", "italic", "underline", "href"] as const).every((key) => a[key] === b[key]);
+  return (["bold", "italic", "underline", "href", "emoji"] as const).every(
+    (key) => a[key] === b[key],
+  );
 }
 
 /** Collects the lines of a text box or of pasted HTML in reading order. */
@@ -79,9 +84,11 @@ class LineReader {
   private endsInSpace = false;
   private number: { readonly text: string; readonly place: Place } | undefined;
   private readonly isPasted: boolean;
+  private readonly accountId: string | undefined;
 
   constructor(options: ReadOptions) {
     this.isPasted = options.isPasted === true;
+    this.accountId = options.accountId;
   }
 
   private current(kind: LineKind) {
@@ -129,6 +136,21 @@ class LineReader {
     if (number !== undefined) this.append(number.text, number.place);
   }
 
+  /** Copied text may go to another app, where the emoji does not exist. */
+  addPicture({ dataset }: HTMLElement, place: Place): void {
+    const { emoji, accountId } = dataset;
+    if (emoji === undefined) return;
+    const text = `:${emoji}:`;
+    const isSameAccount = accountId !== undefined && accountId === this.accountId;
+    if (this.isPasted && !isSameAccount) {
+      this.addText(text, place);
+      return;
+    }
+    this.placeNumber();
+    this.endsInSpace = false;
+    this.current(place.kind).spans.push({ ...place.style, text, emoji });
+  }
+
   startLine(): void {
     this.isOpen = false;
   }
@@ -170,6 +192,7 @@ class LineReader {
   readNodes(parent: Node, place: Place): void {
     for (const node of parent.childNodes) {
       if (node instanceof Text) this.addText(node.data, place);
+      else if (node instanceof HTMLImageElement) this.addPicture(node, place);
       else if (node instanceof HTMLElement) this.readElement(node, place);
     }
   }
@@ -197,9 +220,10 @@ export function readWrittenDom(box: Node, options: ReadOptions = {}): WrittenTex
 }
 
 /** Reads copied HTML, keeping only the formatting a message can have. */
-function readPastedHtml(html: string): WrittenText {
+function readPastedHtml(html: string, accountId?: string): WrittenText {
   return readWrittenDom(new DOMParser().parseFromString(html, "text/html").body, {
     isPasted: true,
+    accountId,
   });
 }
 
@@ -209,7 +233,19 @@ function wrapIn(tagName: "strong" | "em" | "u", child: Node): Node {
   return element;
 }
 
-function renderSpan({ text, bold, italic, underline, href }: WrittenSpan): Node {
+function renderEmoji(name: string, accountId: string | undefined): Node {
+  const picture = document.createElement("img");
+  picture.dataset["emoji"] = name;
+  if (accountId !== undefined) picture.dataset["accountId"] = accountId;
+  picture.alt = `:${name}:`;
+  picture.title = picture.alt;
+  picture.src = ownEmojiUrl(accountId, name);
+  return picture;
+}
+
+function renderSpan(span: WrittenSpan, accountId: string | undefined): Node {
+  const { text, bold, italic, underline, href, emoji } = span;
+  if (emoji !== undefined) return renderEmoji(emoji, accountId);
   let node: Node = document.createTextNode(text);
   if (href !== undefined && LINK_RE.test(href)) {
     const link = document.createElement("a");
@@ -222,34 +258,37 @@ function renderSpan({ text, bold, italic, underline, href }: WrittenSpan): Node 
   return bold === true ? wrapIn("strong", node) : node;
 }
 
-function renderLine(tagName: "div" | "li", spans: ReadonlyArray<WrittenSpan>): HTMLElement {
+function renderLine(tagName: "div" | "li", nodes: ReadonlyArray<Node>): HTMLElement {
   const line = document.createElement(tagName);
-  const nodes = spans.filter(({ text }) => text.length > 0).map(renderSpan);
   line.append(...(nodes.length > 0 ? nodes : [document.createElement("br")]));
   return line;
 }
 
-/** Writes a message as the elements a text box holds. */
-export function renderWritten(written: WrittenText): DocumentFragment {
+/** Writes a message as the elements a text box holds. The account is where its emoji are from. */
+export function renderWritten(written: WrittenText, accountId?: string): DocumentFragment {
   const fragment = document.createDocumentFragment();
+  const renderSpans = (spans: ReadonlyArray<WrittenSpan>) =>
+    spans.filter(({ text }) => text.length > 0).map((span) => renderSpan(span, accountId));
   for (const { kind, lines } of groupWritten(written)) {
     if (kind === "text") {
-      fragment.append(...lines.map((spans) => renderLine("div", spans)));
+      fragment.append(...lines.map((spans) => renderLine("div", renderSpans(spans))));
       continue;
     }
     const group = document.createElement(kind === "item" ? "ul" : "blockquote");
-    group.append(...lines.map((spans) => renderLine(kind === "item" ? "li" : "div", spans)));
+    const tagName = kind === "item" ? "li" : "div";
+    group.append(...lines.map((spans) => renderLine(tagName, renderSpans(spans))));
     fragment.append(group);
   }
   return fragment;
 }
 
 /** Writes a message as HTML, to insert where the cursor is. */
-export function writtenToHtml(written: WrittenText): string {
+export function writtenToHtml(written: WrittenText, accountId: string | undefined): string {
   const holder = document.createElement("div");
   const [only] = written;
-  if (written.length === 1 && only?.kind === "text") holder.append(...only.spans.map(renderSpan));
-  else holder.append(renderWritten(written));
+  if (written.length === 1 && only?.kind === "text") {
+    holder.append(...only.spans.map((span) => renderSpan(span, accountId)));
+  } else holder.append(renderWritten(written, accountId));
   return holder.innerHTML;
 }
 
@@ -257,10 +296,10 @@ export function writtenToHtml(written: WrittenText): string {
  * Reads what was copied or dragged, with its formatting when it has any. The empty lines around
  * copied HTML mean nothing, so its plain text tells whether a line end was copied with it.
  */
-export function readTransfer(transfer: DataTransfer): WrittenText {
+export function readTransfer(transfer: DataTransfer, accountId?: string): WrittenText {
   const html = transfer.getData("text/html");
   const text = transfer.getData("text/plain");
-  const written = html.length > 0 ? trimWritten(readPastedHtml(html)) : [];
+  const written = html.length > 0 ? trimWritten(readPastedHtml(html, accountId)) : [];
   if (written.length === 0) return text.length === 0 ? [] : readPlainText(text);
   return /[\r\n]$/.test(text) ? [...written, { kind: "text", spans: [] }] : written;
 }

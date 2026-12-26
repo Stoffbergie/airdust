@@ -1,10 +1,11 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Link } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, type RefObject, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type RefObject, useState } from "react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
 import { readLinkTarget } from "../lib/linkTarget.ts";
-import { insertWritten, keepSelection, linkSelection } from "../lib/writtenEditing.ts";
+import { useKeptSelection } from "../lib/useKeptSelection.ts";
+import { linkSelection } from "../lib/writtenEditing.ts";
 import { ComposerTool } from "./ComposerTool.tsx";
 
 const FIELD =
@@ -63,26 +64,20 @@ function handleSendKey(event: KeyboardEvent<HTMLElement>): void {
 
 /** Adds a link where the cursor is, or to the selected words. */
 export function ComposerLinkTool(props: { readonly boxRef: RefObject<HTMLElement | null> }) {
-  const { boxRef } = props;
   const [isOpen, setIsOpen] = useState(false);
   const [selectedText, setSelectedText] = useState("");
-  const selectionRef = useRef<ReturnType<typeof keepSelection>>(undefined);
+  const { keep, returnToText, write } = useKeptSelection(props.boxRef);
   const handleOpenChange = (next: boolean) => {
-    if (next) {
-      selectionRef.current = keepSelection(boxRef.current);
-      setSelectedText(selectionRef.current.text);
-    }
+    if (next) setSelectedText(keep());
     setIsOpen(next);
   };
-  const returnToText = () => {
-    selectionRef.current?.restore();
-    return boxRef.current;
-  };
   const handleAdd = (text: string, href: string) => {
-    selectionRef.current?.restore();
-    if (text !== "" && text === selectedText.trim()) linkSelection(href);
-    else insertWritten(boxRef.current, [{ kind: "text", spans: [{ text, href }] }]);
-    selectionRef.current = undefined;
+    if (text !== "" && text === selectedText.trim()) {
+      returnToText();
+      linkSelection(href);
+    } else {
+      write({ text, href });
+    }
     setIsOpen(false);
   };
   return (

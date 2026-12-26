@@ -1,0 +1,42 @@
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
+import type { ReactElement } from "react";
+
+import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
+import type { EmojiChoice } from "../lib/emojiChoices.ts";
+import { rememberEmoji } from "../lib/recentEmoji.ts";
+import { EmojiPanel } from "./EmojiPanel.tsx";
+
+/** Opens all emoji from a button, for a message or for a reaction, and closes after a pick. */
+export function EmojiPicker(props: {
+  readonly trigger: ReactElement;
+  readonly isOpen: boolean;
+  readonly onOpenChange: (isOpen: boolean) => void;
+  /** The account it is for. One of a Slack workspace also has its own emoji. */
+  readonly accountId: string | undefined;
+  readonly onPick: (choice: EmojiChoice) => void;
+  /** What gets the keyboard back. The button does when this is left out. */
+  readonly returnTo?: () => HTMLElement | null;
+}) {
+  const handlePick = (choice: EmojiChoice) => {
+    rememberEmoji(choice);
+    props.onPick(choice);
+    props.onOpenChange(false);
+  };
+  return (
+    <Popover open={props.isOpen} onOpenChange={props.onOpenChange}>
+      <PopoverTrigger render={props.trigger} />
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={8}
+        collisionPadding={12}
+        aria-label="Emoji"
+        finalFocus={props.returnTo ?? "auto"}
+        onPaste={(event) => event.stopPropagation()}
+        className={`flex h-[428px] max-h-(--available-height) w-[372px] flex-col overflow-hidden ${COMPOSER_POPOVER}`}
+      >
+        <EmojiPanel accountId={props.accountId} onPick={handlePick} />
+      </PopoverContent>
+    </Popover>
+  );
+}
