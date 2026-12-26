@@ -64,7 +64,8 @@ function MeetingMoreMenu(props: {
         aria-expanded={corner !== null}
         onClick={(event) => {
           const button = event.currentTarget.getBoundingClientRect();
-          setCorner({ x: button.right - 208, y: button.bottom + 6 });
+          const below = { x: button.right - 208, y: button.bottom + 6 };
+          setCorner((shown) => (shown === null ? below : null));
         }}
         className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
       >

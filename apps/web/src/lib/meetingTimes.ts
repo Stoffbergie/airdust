@@ -59,6 +59,12 @@ export function formatHourOfDay(hour: number): string {
   return `${clockHours}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
+/** Reads the hour a stretch of the day such as `10:15 – 11:00` starts at. */
+export function readStartHour(timeRange: string): number {
+  const [hour, minutes] = timeRange.slice(0, 5).split(":");
+  return Number(hour) + Number(minutes) / 60;
+}
+
 /** Says what a meeting runs into, or what that costs once it is too late to move it. */
 export function describeClash(
   clash: NonNullable<RsvpHorizonView["clash"]>,

@@ -5,7 +5,6 @@ import type { CalendarEventView, RsvpHorizonView } from "@airdust/contracts";
 import {
   findOpenSlotHour,
   findOverlappingEvents,
-  isAllDayLike,
   isAttended,
   isSameOccurrence,
   layoutCalendarDayEvents,
@@ -20,6 +19,8 @@ import { toPlainDescription } from "./eventDescription.ts";
 import { formatHour, sqlGet } from "./queryRows.ts";
 
 const WINDOW_HOURS = 5;
+const MAX_WINDOW_HOURS = 10;
+const HOUR_MS = 3_600_000;
 
 function describeClash(
   target: CalendarEventView,
@@ -37,18 +38,29 @@ function describeClash(
   };
 }
 
-/** The meeting and everything else the reader goes to in the hours around it. */
+/** The meeting and everything else the reader goes to in the hours around it, a row for each clash. */
 function buildHorizonLaneBlocks(
   dayEvents: ReadonlyArray<CalendarEventView>,
   target: CalendarEventView,
   window: { readonly startHour: number; readonly endHour: number },
 ): RsvpHorizonView["laneBlocks"] {
   const isShown = (ev: CalendarEventView) =>
-    !isAllDayLike(ev) &&
+    !ev.isAllDay &&
     ev.startHour + ev.durationMinutes / 60 > window.startHour &&
     ev.startHour < window.endHour;
-  const others = dayEvents.filter((ev) => ev.id !== target.id && isAttended(ev));
-  return [...layoutCalendarDayEvents(others), target].filter(isShown).map((ev) => ({
+  const toMs = (hour: number) => target.startAt + (hour - target.startHour) * HOUR_MS;
+  const shownParts = dayEvents
+    .filter((ev) => ev.id !== target.id && isAttended(ev) && isShown(ev))
+    .map((ev) => ({
+      ...ev,
+      startAt: Math.max(ev.startAt, toMs(window.startHour)),
+      endAt: Math.min(ev.endAt, toMs(window.endHour)),
+    }));
+  const blocks = [
+    ...layoutCalendarDayEvents(shownParts),
+    ...[target].filter(isShown).map((ev) => ({ ...ev, conflictColumn: 0, conflictColumns: 1 })),
+  ];
+  return blocks.map((ev) => ({
     id: ev.id,
     title: ev.title,
     accountId: ev.accountId,
@@ -57,8 +69,8 @@ function buildHorizonLaneBlocks(
     calendarId: ev.calendarId,
     owningAccounts: ev.owningAccounts,
     isTarget: ev.id === target.id,
-    row: ev.id === target.id ? 0 : ev.conflictColumn,
-    rowCount: ev.id === target.id ? 1 : ev.conflictColumns,
+    row: ev.conflictColumn,
+    rowCount: ev.conflictColumns,
   }));
 }
 
@@ -142,6 +154,7 @@ function buildHorizonContext(
   );
   const windowEndHour = Math.min(
     24,
+    windowStartHour + MAX_WINDOW_HOURS,
     Math.max(
       windowStartHour + WINDOW_HOURS,
       Math.ceil(target.startHour + target.durationMinutes / 60),
@@ -166,6 +179,7 @@ function buildHorizonContext(
     description: toPlainDescription(target.description),
     rsvpStatus: target.rsvpStatus,
     rsvpCapability: target.rsvpCapability,
+    proposedSlotLabel: target.proposedSlotLabel,
     organizerName: target.organizerName,
     organizerEmail: target.organizerEmail,
     linkedThreadId: target.linkedThreadId,

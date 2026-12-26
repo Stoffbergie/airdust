@@ -232,6 +232,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         item={selectedItem}
         calendars={props.calendars}
         horizon={props.rsvpHorizon}
+        onRetry={props.onRetryMailDetail}
         fixedNowMs={props.fixedNowMs}
         rsvpStatus={props.rsvpById[selectedItem.id] ?? "pending"}
         onChangeRsvp={(status, proposedSlotLabel) =>

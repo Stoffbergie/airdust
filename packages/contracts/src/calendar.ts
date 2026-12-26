@@ -78,6 +78,8 @@ export const RsvpHorizonView = Schema.Struct({
   description: Schema.String,
   rsvpStatus: RsvpStatus,
   rsvpCapability: Schema.Literals(["teams_native", "imip_reply", "calendar_handoff", "none"]),
+  /** The time the reader proposed, which stays the same when the free time changes. */
+  proposedSlotLabel: Schema.optional(Schema.String),
   organizerName: Schema.optional(Schema.String),
   organizerEmail: Schema.optional(Schema.String),
   joinUrl: Schema.optional(Schema.String),

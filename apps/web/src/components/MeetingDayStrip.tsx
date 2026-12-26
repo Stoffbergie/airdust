@@ -21,7 +21,7 @@ function placeSpan(scale: StripScale, startHour: number, endHour: number): CSSPr
   const until = Math.min(endHour, scale.end);
   return {
     left: `${String(((from - scale.start) / hours) * 100)}%`,
-    width: `calc(${String((Math.max(0, until - from) / hours) * 100)}% - 3px)`,
+    width: `max(4px, calc(${String((Math.max(0, until - from) / hours) * 100)}% - 3px))`,
   };
 }
 

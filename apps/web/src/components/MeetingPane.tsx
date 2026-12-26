@@ -1,12 +1,18 @@
 import { formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
-import { describeClash, describeCountdown, findMeetingPhase } from "../lib/meetingTimes.ts";
+import {
+  describeClash,
+  describeCountdown,
+  findMeetingPhase,
+  readStartHour,
+} from "../lib/meetingTimes.ts";
 import { type Clock, useClock } from "../lib/useClock.ts";
 import type { InboxItem, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { MeetingDayStrip } from "./MeetingDayStrip.tsx";
 import { MeetingHeader, type MeetingTriage } from "./MeetingHeader.tsx";
 import { MeetingPeople } from "./MeetingPeople.tsx";
+import { ActionButton } from "./ui/action-button.tsx";
 import { ClashLine } from "./ui/clash-line.tsx";
 
 type ChangeRsvp = (status: RsvpStatus, proposedSlotLabel?: string) => void;
@@ -22,6 +28,8 @@ interface MeetingBodyProps {
 interface MeetingPaneProps extends MeetingBodyProps, MeetingTriage {
   readonly horizon: RsvpHorizonView | null;
   readonly fixedNowMs: number | undefined;
+  /** Set once the calendar could not be read. */
+  readonly onRetry: (() => void) | undefined;
   readonly onOpenCalendar: () => void;
 }
 
@@ -77,52 +85,105 @@ function MeetingAnswers(props: {
   );
 }
 
-/** Only sample events can be moved here. */
-function findWayOut(horizon: RsvpHorizonView, rsvpStatus: RsvpStatus, onChangeRsvp: ChangeRsvp) {
-  const slot = horizon.suggestedSlot?.label;
-  if (horizon.rsvpCapability !== "teams_native" || slot === undefined) return undefined;
-  if (rsvpStatus === "proposed") return { label: "Undo", onClick: () => onChangeRsvp("pending") };
-  return { label: `Propose ${slot}`, onClick: () => onChangeRsvp("proposed", slot) };
+type MeetingDayProps = MeetingBodyProps & {
+  readonly horizon: RsvpHorizonView;
+  readonly nowMs: number;
+};
+
+type LaneBlock = RsvpHorizonView["laneBlocks"][number];
+
+/** The free time to propose, while the meeting can still be moved there. */
+function findFreeSlot({ horizon, rsvpStatus, nowMs }: MeetingDayProps, target: LaneBlock) {
+  const { suggestedSlot } = horizon;
+  const nowHour = target.startHour + (nowMs - horizon.startAt) / 3_600_000;
+  const isAnswered = rsvpStatus === "declined" || rsvpStatus === "proposed";
+  if (isAnswered || findMeetingPhase(horizon, nowMs) !== "ahead") return undefined;
+  return suggestedSlot !== undefined && suggestedSlot.startHour >= nowHour
+    ? suggestedSlot
+    : undefined;
 }
 
-function MeetingDay(props: MeetingBodyProps & { horizon: RsvpHorizonView; nowMs: number }) {
-  const { horizon, rsvpStatus, nowMs } = props;
-  const target = horizon.laneBlocks.find((block) => block.isTarget);
-  if (target === undefined) return null;
-  const phase = findMeetingPhase(horizon, nowMs);
-  const { clash, suggestedSlot } = horizon;
-  const isProposed = rsvpStatus === "proposed" && suggestedSlot !== undefined;
-  const isDeclined = rsvpStatus === "declined";
-  const nowHour = target.startHour + (nowMs - horizon.startAt) / 3_600_000;
-  const isSlotAhead =
-    phase === "ahead" && suggestedSlot !== undefined && suggestedSlot.startHour >= nowHour;
+/** The line under the strip: what was proposed, or else what the meeting runs into. */
+function DayLine(
+  props: MeetingDayProps & {
+    readonly target: LaneBlock;
+    readonly freeSlot: RsvpHorizonView["suggestedSlot"];
+  },
+) {
+  const { horizon, target, freeSlot, rsvpStatus, onChangeRsvp } = props;
+  const phase = findMeetingPhase(horizon, props.nowMs);
+  if (rsvpStatus === "proposed") {
+    return (
+      <ClashLine
+        label={`Proposed ${horizon.proposedSlotLabel ?? "another time"}`}
+        wayOut={{ label: "Undo", onClick: () => onChangeRsvp("pending") }}
+      />
+    );
+  }
+  const { clash } = horizon;
+  if (clash === undefined || phase === "over" || rsvpStatus === "declined") return null;
   const meeting = {
     startHour: target.startHour,
     endHour: target.startHour + target.durationMinutes / 60,
   };
+  const canPropose = horizon.rsvpCapability === "teams_native" && freeSlot !== undefined;
+  return (
+    <ClashLine
+      color={findEventColor(clash, props.calendars)}
+      {...describeClash(clash, meeting, phase)}
+      wayOut={
+        canPropose
+          ? {
+              label: `Propose ${freeSlot.label}`,
+              onClick: () => onChangeRsvp("proposed", freeSlot.label),
+            }
+          : undefined
+      }
+    />
+  );
+}
+
+function MeetingDay(props: MeetingDayProps) {
+  const { horizon, rsvpStatus } = props;
+  const target = horizon.laneBlocks.find((block) => block.isTarget);
+  if (target === undefined) return null;
+  const freeSlot = findFreeSlot(props, target);
+  const proposed = rsvpStatus === "proposed" ? horizon.proposedSlotLabel : undefined;
   return (
     <>
       <MeetingDayStrip
         horizon={horizon}
         calendars={props.calendars}
-        nowMs={nowMs}
-        startHour={isProposed ? suggestedSlot.startHour : target.startHour}
-        clash={isProposed ? undefined : clash}
-        isDeclined={isDeclined}
-        freeSlot={isDeclined || !isSlotAhead ? undefined : suggestedSlot}
+        nowMs={props.nowMs}
+        startHour={proposed === undefined ? target.startHour : readStartHour(proposed)}
+        clash={rsvpStatus === "proposed" ? undefined : horizon.clash}
+        isDeclined={rsvpStatus === "declined"}
+        freeSlot={freeSlot}
       />
-      {clash !== undefined && phase !== "over" && !isDeclined && (
-        <div className="mt-2.5">
-          <ClashLine
-            color={isProposed ? undefined : findEventColor(clash, props.calendars)}
-            {...(isProposed
-              ? { label: `Proposed ${suggestedSlot.label}` }
-              : describeClash(clash, meeting, phase))}
-            wayOut={isSlotAhead ? findWayOut(horizon, rsvpStatus, props.onChangeRsvp) : undefined}
-          />
-        </div>
-      )}
+      <div className="mt-2.5 empty:hidden">
+        <DayLine {...props} target={target} freeSlot={freeSlot} />
+      </div>
     </>
+  );
+}
+
+/** What the inbox row knows about a meeting, for when the calendar cannot be read. */
+function UnreadMeeting(props: { readonly item: InboxItem; readonly onRetry: () => void }) {
+  const { sender, title, snippet } = props.item;
+  return (
+    <div className="flex-1 overflow-y-auto px-6 pt-[30px] pb-10 text-[15px] leading-6 [overflow-wrap:anywhere] text-ink">
+      <h1 className="font-display text-[28px] leading-[34px] font-bold tracking-[-0.02em]">
+        {sender}
+      </h1>
+      <p className="mt-1.5 text-ink-muted">{title}</p>
+      <p className="mt-6 max-w-[68ch] whitespace-pre-wrap empty:hidden">{snippet}</p>
+      <div className="mt-8 flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[14.5px]">
+        <span role="status">The rest of this meeting could not be read.</span>
+        <ActionButton tone="secondary" onClick={props.onRetry}>
+          Try again
+        </ActionButton>
+      </div>
+    </div>
   );
 }
 
@@ -177,6 +238,9 @@ export function MeetingPane(props: MeetingPaneProps) {
         onOpenCalendar={props.onOpenCalendar}
       />
       {horizon !== null && <MeetingBody key={item.id} {...props} horizon={horizon} clock={clock} />}
+      {horizon === null && props.onRetry !== undefined && (
+        <UnreadMeeting item={item} onRetry={props.onRetry} />
+      )}
     </main>
   );
 }
