@@ -14,6 +14,7 @@ import { readPersonPresence } from "./peoplePresence.ts";
 import { type FindPictureUrl, readPersonPictureUrl, readPictureUrls } from "./personPictures.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
+import { QUIET_CHAT_SOURCES_SQL, SWITCHED_OFF_CHATS_SQL } from "./SourceSwitches.ts";
 
 interface InboxRowSql {
   readonly id: string;
@@ -144,6 +145,16 @@ const NOT_A_HIDDEN_CHAT_SQL = `((i.channel_id IS NULL AND i.kind != 'channel') O
   SELECT 1 FROM containers c
   WHERE c.id = i.channel_id AND c.account_id = i.account_id AND c.is_included = 1))`;
 
+const IS_EVERYTHING_CHANNEL_SQL = `EXISTS (
+  SELECT 1 FROM containers c WHERE c.id = i.channel_id AND c.kind = 'channel'
+    AND IIF(i.arrived_at <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
+      c.meta_json ->> '$.notify.before.reach',
+      c.meta_json ->> '$.notify.reach') = 'everything'
+)`;
+
+const NOT_SWITCHED_OFF_SQL = `(IFNULL(i.channel_id, '') NOT IN (${SWITCHED_OFF_CHATS_SQL})
+  AND (i.kind != 'channel' OR i.source NOT IN (${QUIET_CHAT_SOURCES_SQL}) OR ${IS_EVERYTHING_CHANNEL_SQL}))`;
+
 const NOT_A_REPEATED_CHAT_SQL = `IFNULL(i.channel_id, '') NOT IN (${REPEATED_CHATS_SQL})`;
 
 interface InboxListOptions {
@@ -160,7 +171,7 @@ function readNewestRows(
   options: InboxListOptions,
   limit: number,
 ): Array<ListedRowSql> {
-  const whereParts: Array<string> = [];
+  const whereParts: Array<string> = [NOT_SWITCHED_OFF_SQL];
   const params: Array<string> = [];
   if (options.includeSettled !== true) {
     whereParts.push("i.state = 'open'");
@@ -178,11 +189,10 @@ function readNewestRows(
   if (options.skipRepeatedChats === true) {
     whereParts.push(NOT_A_REPEATED_CHAT_SQL);
   }
-  const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : "";
   return sqlAll<ListedRowSql>(
     db,
     `SELECT *, ${CAME_AT_SQL} AS came_at
-     FROM (${INBOX_SELECT} ${whereClause})
+     FROM (${INBOX_SELECT} WHERE ${whereParts.join(" AND ")})
      ORDER BY came_at DESC
      LIMIT ?`,
     ...params,
@@ -242,6 +252,7 @@ export function queryInboxItemsByStates(
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
      WHERE i.state IN (${states.map(() => "?").join(", ")})${accountClause}
        AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
+       AND ${NOT_SWITCHED_OFF_SQL}
      ORDER BY CASE WHEN i.state = 'snoozed' THEN t.snoozed_until END ASC, i.arrived_at DESC
      LIMIT ?`,
     ...params,
@@ -263,7 +274,8 @@ export function queryPutAwayCounts(db: DatabaseSync): {
        FROM inbox_items i
        JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
        WHERE i.state = 'snoozed'
-         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}`,
+         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
+       AND ${NOT_SWITCHED_OFF_SQL}`,
     )?.c ?? 0;
   const settledCount =
     sqlGet<{ readonly c: number }>(
@@ -272,7 +284,8 @@ export function queryPutAwayCounts(db: DatabaseSync): {
        FROM inbox_items i
        JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
        WHERE i.state IN ('settled', 'archived')
-         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}`,
+         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
+       AND ${NOT_SWITCHED_OFF_SQL}`,
     )?.c ?? 0;
   return { snoozedCount, settledCount };
 }
@@ -289,7 +302,8 @@ export function queryInboxItemById(
     db,
     `${INBOX_SELECT}
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-     WHERE i.id = ? OR i.thread_id = (SELECT thread_id FROM items WHERE id = ?)`,
+     WHERE (i.id = ? OR i.thread_id = (SELECT thread_id FROM items WHERE id = ?))
+       AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_SWITCHED_OFF_SQL}`,
     options.id,
     options.id,
   );

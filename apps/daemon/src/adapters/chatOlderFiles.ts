@@ -3,10 +3,10 @@ import {
   noteFilesLookedFor,
   noteThreadFilesLookedFor,
 } from "../store/chatFiles.ts";
-import { isAccountOn } from "../store/chatPeople.ts";
 import { findChatThreadRoot } from "../store/chatThreadRoot.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readChatContainerMeta } from "./chatContainerMeta.ts";
+import { isChatContainerActive } from "./chatContainerStore.ts";
 import { storeChatPage, storeChatThread } from "./chatConversationSync.ts";
 import type { ChatMessagePage, ChatTimeStretch } from "./chatDriver.ts";
 import {
@@ -48,10 +48,13 @@ async function readFilesOfThread(
 ): Promise<OlderFilesSearch> {
   const { accountId } = driver;
   const { containerId, threadId, sentMs } = file;
+  if (!isChatContainerActive(store, accountId, containerId)) return NOTHING_TO_READ;
   const root = findChatThreadRoot(store, { channelId: containerId, accountId, parentId: threadId });
   if (!root) return NOTHING_TO_READ;
   const page = await driver.fetchThread?.(toConversationRef(listed), root, sentMs);
-  if (page === undefined || !isAccountOn(store.db, accountId)) return NOTHING_TO_READ;
+  if (page === undefined || !isChatContainerActive(store, accountId, containerId)) {
+    return NOTHING_TO_READ;
+  }
   storeChatThread(store, driver, { listed, page });
   const times = listCheckedTimes(page);
   for (const time of times) noteThreadFilesLookedFor(store.db, threadId, time);
@@ -65,10 +68,11 @@ async function readFilesOfPage(
   { driver, listed }: ReachableChatConversation,
   { containerId, sentMs }: { readonly containerId: string; readonly sentMs: number },
 ): Promise<OlderFilesSearch> {
+  if (!isChatContainerActive(store, driver.accountId, containerId)) return NOTHING_TO_READ;
   if (!isStoredBackTo(store, containerId, sentMs)) return NOT_REACHED;
   const olderThanMs = sentMs + 1;
   const page = await driver.fetchOlderMessages(toConversationRef(listed), { ms: olderThanMs });
-  if (!isAccountOn(store.db, driver.accountId)) return NOTHING_TO_READ;
+  if (!isChatContainerActive(store, driver.accountId, containerId)) return NOTHING_TO_READ;
   storeChatPage(store, driver, { listed, page, olderThanMs });
   if (!isStoredBackTo(store, containerId, sentMs)) return NOT_REACHED;
   const hasReplies = driver.fetchThread === undefined;

@@ -20,7 +20,6 @@ import type {
   MailFolderSummary,
   MailThreadDetail,
   NoteSummaryView,
-  OutboxEntryView,
   ReminderSummaryView,
   RsvpHorizonView,
   RsvpStatus,
@@ -51,7 +50,6 @@ export type {
   MailFolderSummary,
   MailThreadDetail,
   NoteSummaryView,
-  OutboxEntryView,
   ReminderSummaryView,
   RsvpHorizonView,
   RsvpStatus,
@@ -75,7 +73,10 @@ export type AppIconTheme = "cobalt" | "carbon" | "stone";
 
 export type CalendarViewMode = "day" | "work-week" | "week";
 
-export type SetupOrigin = "onboarding" | "settings" | "agents";
+export type SetupOrigin = "onboarding" | "agents";
+
+/** A page of Settings. Each source has its own page under Sources. */
+export type SettingsPage = "look" | "sources" | "mac" | "safety" | ConfiguredSourceId;
 
 export type NavSection = "inbox" | "chats" | "calendar" | "notes" | "reminders" | "agents";
 

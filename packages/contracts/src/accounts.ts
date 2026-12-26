@@ -82,14 +82,39 @@ export const SourceStatusSummary = Schema.Struct({
   name: Schema.String,
   summary: Schema.String,
   configured: Schema.Boolean,
+  /** Off was chosen in Settings. Signed out means there is no sign-in to read with. */
+  state: Schema.Literals(["on", "off", "signed_out"]),
   freshness: AdapterFreshness,
   notice: Schema.optional(Schema.String),
 });
 export type SourceStatusSummary = typeof SourceStatusSummary.Type;
 
+/** A channel, notes folder or list of reminders that can be switched on or off by itself. */
+export const SourcePartView = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  /** The team of a channel when there are several, or how much is in a folder or list. */
+  note: Schema.optional(Schema.String),
+  isOn: Schema.Boolean,
+});
+export type SourcePartView = typeof SourcePartView.Type;
+
+const SOURCE_SWITCHES = {
+  /** Whether the whole source was switched off in Settings, even before any account was found. */
+  isOff: Schema.optional(Schema.Boolean),
+  /** The accounts that come back when a source that is switched off is switched on again. */
+  offAccountIds: Schema.optional(Schema.Array(Schema.String)),
+  /** The account that was on last, once every account was switched off one by one. */
+  lastOnAccountId: Schema.optional(Schema.String),
+};
+
+/** What was chosen for a channel, folder or list, by its id. */
+const PART_CHOICES = Schema.optional(Schema.Record(Schema.String, Schema.Boolean));
+
 /** Persisted per-source configuration synchronized between UI and daemon. */
 export const SourceConfigMap = Schema.Struct({
   mail: Schema.Struct({
+    ...SOURCE_SWITCHES,
     workEnabled: Schema.Boolean,
     personalEnabled: Schema.Boolean,
     workLabel: Schema.String,
@@ -99,6 +124,8 @@ export const SourceConfigMap = Schema.Struct({
     silenceBanners: Schema.Boolean,
   }),
   teams: Schema.Struct({
+    ...SOURCE_SWITCHES,
+    choices: PART_CHOICES,
     channels: Schema.Struct({
       dms: Schema.Boolean,
       launch: Schema.Boolean,
@@ -110,6 +137,7 @@ export const SourceConfigMap = Schema.Struct({
     silenceBanners: Schema.Boolean,
   }),
   calendar: Schema.Struct({
+    ...SOURCE_SWITCHES,
     granted: Schema.Boolean,
     cals: Schema.Struct({
       work: Schema.Boolean,
@@ -119,6 +147,8 @@ export const SourceConfigMap = Schema.Struct({
     mirrorBusy: Schema.Boolean,
   }),
   notes: Schema.Struct({
+    ...SOURCE_SWITCHES,
+    choices: PART_CHOICES,
     folders: Schema.Struct({
       work: Schema.Boolean,
       meetings: Schema.Boolean,
@@ -127,6 +157,8 @@ export const SourceConfigMap = Schema.Struct({
     placement: Schema.Literals(["search", "sidebar"]),
   }),
   reminders: Schema.Struct({
+    ...SOURCE_SWITCHES,
+    choices: PART_CHOICES,
     granted: Schema.Boolean,
     lists: Schema.Struct({
       work: Schema.Boolean,
@@ -136,6 +168,8 @@ export const SourceConfigMap = Schema.Struct({
     surfaceInInbox: Schema.Boolean,
   }),
   slack: Schema.Struct({
+    ...SOURCE_SWITCHES,
+    choices: PART_CHOICES,
     connected: Schema.Boolean,
     channels: Schema.Struct({
       dms: Schema.Boolean,
@@ -148,3 +182,10 @@ export const SourceConfigMap = Schema.Struct({
   }),
 });
 export type SourceConfigMap = typeof SourceConfigMap.Type;
+
+/** The settings of a source to change. What is left out stays as it is. */
+export type SourceConfigPatch<K extends keyof SourceConfigMap> = {
+  readonly [Field in keyof SourceConfigMap[K]]?: SourceConfigMap[K][Field] extends object
+    ? Partial<SourceConfigMap[K][Field]>
+    : SourceConfigMap[K][Field];
+};

@@ -15,6 +15,7 @@ export async function fetchNewMessages(
   store: StoreDb,
   driver: ChatDriver,
   listed: ListedChatConversation,
+  isStillOn?: () => boolean,
 ): Promise<ChatMessagePage | undefined> {
   const { workspaceTeamId } = listed;
   const { accountId, externalId } = listed.container;
@@ -26,6 +27,7 @@ export async function fetchNewMessages(
   let fromMs = newest.completeFromMs;
   const hasGap = () => Number.isFinite(fromMs) && fromMs > (completeToMs ?? fromMs);
   while (hasGap() && pages.length < MAX_CATCH_UP_PAGES) {
+    if (isStillOn?.() === false) break;
     if (areChatRequestsPaused()) return undefined;
     const page = await driver.fetchOlderMessages(conversation, { ms: fromMs });
     pages.push(page);

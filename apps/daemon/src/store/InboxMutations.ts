@@ -82,7 +82,8 @@ export function setAbsentInboxItemState(
   const updated = store.db
     .prepare(
       `UPDATE local_triage_intent SET state = ?, snoozed_until = ?, snooze_label = ?, updated_at = ?
-       WHERE inbox_id = ? AND inbox_id IN (SELECT inbox_id FROM mail_moved_conversations)`,
+       WHERE inbox_id = ? AND (inbox_id IN (SELECT inbox_id FROM mail_moved_conversations)
+         OR (inbox_id LIKE 'reminder:%' AND seen_arrived_at IS NOT NULL))`,
     )
     .run(
       options.state,

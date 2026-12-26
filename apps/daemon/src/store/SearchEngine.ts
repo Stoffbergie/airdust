@@ -150,6 +150,40 @@ function pickBestHits(
   return mergeFoundCopies(best, ctx.repeatedChats, (hit) => hit.channelId).slice(0, limit);
 }
 
+function buildSearchContext(
+  db: DatabaseSync,
+  terms: ReadonlyArray<SearchTerm>,
+  accountIds: ReadonlyArray<string>,
+  isConnectionSearch: boolean,
+): SearchContext {
+  return {
+    db,
+    nowMs: Date.now(),
+    terms,
+    foldedTerms: terms.map((term) => foldText(term.text)),
+    isConnectionSearch,
+    sharedTeamNames: accountIds.length > 0 ? readSharedTeamNames(db, accountIds) : new Set(),
+    repeatedChats: readRepeatedChats(db),
+    findPicture: readPictureUrls(db),
+  };
+}
+
+function readEntityExtras(
+  ctx: SearchContext,
+  accountIds: ReadonlyArray<string>,
+  options: Pick<ScopedSearchOptions, "includesUnstoredMail">,
+  isSuperseded: () => boolean,
+) {
+  if (accountIds.length === 0) return { unstored: [], channels: [], attachments: [] };
+  const unstored =
+    options.includesUnstoredMail === true ? searchUnstoredMail(ctx, accountIds, isSuperseded) : [];
+  return {
+    unstored,
+    channels: searchChannels(ctx, accountIds),
+    attachments: searchAttachments(ctx, accountIds),
+  };
+}
+
 /** Runs an isolated per-account cross-source search with zero cross-account BM25 leakage. */
 export function runScopedSearch(
   db: DatabaseSync,
@@ -168,29 +202,22 @@ export function runScopedSearch(
     attachments: [],
   };
   const terms = parseSearchTerms(options.query);
-  if (terms.length === 0 || accountIds.length === 0) return emptyResponse;
-  const foldedTerms = terms.map((term) => foldText(term.text));
-  const ctx: SearchContext = {
-    db,
-    nowMs: Date.now(),
-    terms,
-    foldedTerms,
-    isConnectionSearch: options.isConnectionSearch === true,
-    sharedTeamNames: readSharedTeamNames(db, accountIds),
-    repeatedChats: readRepeatedChats(db),
-    findPicture: readPictureUrls(db),
-  };
+  const isConnectionSearch = options.isConnectionSearch === true;
+  if (terms.length === 0 || (accountIds.length === 0 && isConnectionSearch)) return emptyResponse;
+  const ctx = buildSearchContext(db, terms, accountIds, isConnectionSearch);
   const hits = searchCalendarMatches(ctx, accountIds);
   for (const account of options.allowedAccounts) {
     if (isSuperseded()) return emptyResponse;
     hits.push(...searchSinglePartition(ctx, account, terms));
   }
   if (isSuperseded()) return emptyResponse;
-  if (options.includesUnstoredMail === true) {
-    hits.push(...searchUnstoredMail(ctx, accountIds, isSuperseded));
-  }
-  const channels = searchChannels(ctx, accountIds);
-  const attachments = searchAttachments(ctx, accountIds);
+  const { unstored, channels, attachments } = readEntityExtras(
+    ctx,
+    accountIds,
+    options,
+    isSuperseded,
+  );
+  hits.push(...unstored);
   const hasNoMatch = hits.length + channels.length + attachments.length === 0;
   const corrected =
     hasNoMatch && !ctx.isConnectionSearch

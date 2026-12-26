@@ -7,7 +7,9 @@ export {
   ConfiguredSourceId,
   SendPolicy,
   SourceConfigMap,
+  type SourceConfigPatch,
   SourceKind,
+  SourcePartView,
   SourceStatusSummary,
 } from "./accounts.ts";
 export {

@@ -4,6 +4,7 @@ import { SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { syncChatConversation } from "./chatAccountSync.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
+import { isChatContainerActive } from "./chatContainerStore.ts";
 import { refreshChatUnread, storeChatPage, storeChatThread } from "./chatConversationSync.ts";
 import type {
   ChatConversationRef,
@@ -74,10 +75,12 @@ async function downloadThread(
   fetchThread: NonNullable<ChatDriver["fetchThread"]>,
 ): Promise<ChatRefresh> {
   const { accountId } = driver;
+  if (!isChatContainerActive(store, accountId, channelId)) return NOT_REFRESHED;
   const root = findChatThreadRoot(store, { channelId, accountId, parentId });
   if (root === undefined) return NOT_REFRESHED;
   if (root.length === 0) return WHOLE_THREAD;
   const page = await fetchThread(toConversationRef(listed), root);
+  if (!isChatContainerActive(store, accountId, channelId)) return NOT_REFRESHED;
   const changed = storeChatThread(store, driver, { listed, page });
   if (changed) store.bumpRevision();
   return { changed, completeFromMs: page.completeFromMs };
@@ -157,10 +160,12 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
     throw new Error("Earlier messages are only available while Airdust is connected.");
   }
   const { driver, listed } = conversation;
+  if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
   const fromMs = readChatContainerMeta(store, containerId).completeFromMs;
   if (fromMs === undefined) return (await refreshOpenedChat(store, containerId)).changed;
   if (fromMs === 0) return false;
   const page = await driver.fetchOlderMessages(toConversationRef(listed), { ms: fromMs });
+  if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
   const changed = storeChatPage(store, driver, { listed, page, olderThanMs: fromMs });
   if (changed) store.bumpRevision();
   return changed;

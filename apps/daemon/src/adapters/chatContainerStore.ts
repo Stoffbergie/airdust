@@ -1,6 +1,7 @@
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
-import { sqlGet } from "../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../store/queryRows.ts";
+import { forgetChatChoices, SWITCHED_OFF_CHATS_SQL } from "../store/SourceSwitches.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
 /** One synced Teams or Slack conversation ready to be stored as a `containers` row. */
@@ -127,12 +128,68 @@ export function readStoredChatName(store: StoreDb, containerId: string): string 
   )?.name;
 }
 
-/** Shows a conversation the provider lists again, and returns whether it was hidden. */
+/**
+ * Shows a conversation the provider lists again, unless it is switched off in Settings. Returns
+ * whether it was hidden.
+ */
 export function showListedChatContainer(store: StoreDb, containerId: string): boolean {
   const result = store.db
-    .prepare(`UPDATE containers SET is_included = 1 WHERE id = ? AND is_included = 0`)
+    .prepare(
+      `UPDATE containers SET is_included = 1
+       WHERE id = ? AND is_included = 0 AND id NOT IN (${SWITCHED_OFF_CHATS_SQL})`,
+    )
     .run(containerId);
   return Number(result.changes) > 0;
+}
+
+/** Whether a conversation is still switched on in Settings. */
+export function isChatContainerIncluded(store: StoreDb, containerId: string): boolean {
+  return (
+    sqlGet<{ readonly is_included: number }>(
+      store.db,
+      `SELECT is_included FROM containers WHERE id = ?`,
+      containerId,
+    )?.is_included === 1
+  );
+}
+
+/** Whether both the account and conversation are still switched on in Settings. */
+export function isChatContainerActive(
+  store: StoreDb,
+  accountId: string,
+  containerId: string,
+): boolean {
+  return (
+    sqlGet<{ readonly ok: number }>(
+      store.db,
+      `SELECT 1 AS ok FROM containers c JOIN accounts a ON a.id = c.account_id
+       WHERE c.id = ? AND c.account_id = ? AND c.is_included = 1 AND a.enabled = 1`,
+      containerId,
+      accountId,
+    )?.ok === 1
+  );
+}
+
+/** Drops conversations that failed last pass or are switched off in Settings. */
+export function filterEligibleChats<
+  T extends { readonly container: { readonly accountId: string; readonly externalId: string } },
+>(
+  store: StoreDb,
+  accountId: string,
+  conversations: ReadonlyArray<T>,
+  failedLastPass: Set<string>,
+): Array<T> {
+  const excluded = new Set(
+    sqlAll<{ readonly id: string }>(
+      store.db,
+      `SELECT id FROM containers WHERE account_id = ? AND is_included = 0`,
+      accountId,
+    ).map((row) => row.id),
+  );
+  return conversations.filter((listed) => {
+    const id = buildChatContainerId(listed.container.accountId, listed.container.externalId);
+    return !failedLastPass.delete(id) && !excluded.has(id);
+  });
 }
 
 /** Hides conversations the person has left, and returns whether any were showing. */
@@ -141,12 +198,21 @@ export function hideLeftChatContainers(
   accountId: string,
   listedExternalIds: ReadonlyArray<string>,
 ): boolean {
+  const jsonIds = JSON.stringify(listedExternalIds);
+  const leftIds = sqlAll<{ readonly id: string }>(
+    store.db,
+    `SELECT id FROM containers
+     WHERE account_id = ? AND external_id NOT IN (SELECT value FROM json_each(?))`,
+    accountId,
+    jsonIds,
+  ).map((row) => row.id);
+  const forgot = forgetChatChoices(store, leftIds);
   const result = store.db
     .prepare(
       `UPDATE containers SET is_included = 0
        WHERE account_id = ? AND is_included = 1
          AND external_id NOT IN (SELECT value FROM json_each(?))`,
     )
-    .run(accountId, JSON.stringify(listedExternalIds));
-  return Number(result.changes) > 0;
+    .run(accountId, jsonIds);
+  return forgot || Number(result.changes) > 0;
 }

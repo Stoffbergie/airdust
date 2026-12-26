@@ -1,15 +1,9 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodePath from "node:path";
 
-import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
-
-import { applyChatStartMode } from "../adapters/chatStartMode.ts";
-import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
-import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import {
   connectNewAgent,
   removeAgent,
-  saveSourceConfig,
   setAgentAccounts,
   setAgentDrafting,
   setAgentRevoked,
@@ -20,7 +14,8 @@ import { retryAgentKey, startAgentsOver } from "./agentKey.ts";
 import { describeAgentSetup } from "./agentSetup.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { OUTBOX_RPC_HANDLERS } from "./outboxRpcHandlers.ts";
-import { optStr, parseSourceConfigPatch, readStringList, str } from "./rpcHelpers.ts";
+import { readStringList, str } from "./rpcHelpers.ts";
+import { SOURCE_RPC_HANDLERS } from "./sourceRpcHandlers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -29,8 +24,9 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
   return result;
 }
 
-/** Agent, account, source, and safety RPC handlers registered on `DaemonRpcHandlers`. */
+/** Agent, source, safety, and outbox RPC handlers registered on `DaemonRpcHandlers`. */
 export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
+  ...SOURCE_RPC_HANDLERS,
   "agents.setAccounts": (ctx, p) => {
     setAgentAccounts(ctx.store, {
       agentId: str(p, "agentId"),
@@ -70,34 +66,6 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
       ...describeAgentSetup(NodePath.dirname(ctx.store.dbPath)),
     });
   },
-  "sources.saveConfig": (ctx, p) => {
-    const { sourceId, patch } = parseSourceConfigPatch(p);
-    const previous = querySourceConfigs(ctx.store.db);
-    saveSourceConfig(
-      ctx.store,
-      sourceId as ConfiguredSourceId,
-      patch as SourceConfigMap[ConfiguredSourceId],
-      ctx.mode,
-    );
-    const next = querySourceConfigs(ctx.store.db);
-    if (sourceId === "teams" || sourceId === "slack") {
-      const { startMode } = next[sourceId];
-      if (startMode !== previous[sourceId].startMode) {
-        applyChatStartMode(ctx.store, sourceId, startMode);
-      }
-    }
-    ctx.onSourcesChanged?.(next.mail.startMode !== previous.mail.startMode);
-    return mutate(ctx);
-  },
-  "accounts.update": (ctx, p) => {
-    updateAccountSettings(ctx.store, {
-      accountId: str(p, "accountId"),
-      enabled: typeof p["enabled"] === "boolean" ? p["enabled"] : undefined,
-      label: optStr(p, "label"),
-      icon: optStr(p, "icon"),
-    });
-    return mutate(ctx);
-  },
   "system.completeOnboarding": (ctx) => {
     markOnboardingCompleted(ctx.store);
     return mutate(ctx);
@@ -105,15 +73,5 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   "system.setSafetyMode": (ctx, p) => {
     return mutate(ctx, updateSafetyPolicy(ctx.store, ctx.mode, p));
   },
-  "sources.unlockTeamsSession": (ctx) =>
-    ctx.onConnectChat?.("teams") ?? {
-      ok: false,
-      error: "Teams session unlock is unavailable.",
-    },
-  "sources.unlockSlackSession": (ctx) =>
-    ctx.onConnectChat?.("slack") ?? {
-      ok: false,
-      error: "Slack session unlock is unavailable.",
-    },
   ...OUTBOX_RPC_HANDLERS,
 };
