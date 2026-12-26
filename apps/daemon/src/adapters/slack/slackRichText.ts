@@ -1,0 +1,127 @@
+import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
+
+import { ChatBodyBuilder } from "../chatBody.ts";
+import { slackShortcodeToEmoji } from "./slackEmoji.ts";
+import { asRecord, asString } from "./slackHttp.ts";
+import type { SlackNames } from "./slackMarkup.ts";
+
+type Fields = Record<string, unknown>;
+type SpanReader = (element: Fields, names: SlackNames) => ChatTextSpan;
+
+const LINK_RE = /^(?:https?|mailto):/i;
+const BULLETS = ["•", "◦", "▪"];
+const LIST_INDENT = "    ";
+
+/** Reads text with the spaces at its edges, which stand between it and the text beside it. */
+function readText(element: Fields): string {
+  return typeof element["text"] === "string" ? element["text"] : "";
+}
+
+const SPAN_READERS: Record<string, SpanReader> = {
+  text: (element) => ({ text: readText(element) }),
+  link: (element) => {
+    const url = asString(element["url"]);
+    const text = readText(element) || url;
+    return LINK_RE.test(url) ? { text, href: url } : { text };
+  },
+  emoji: (element) => ({ text: slackShortcodeToEmoji(asString(element["name"])) }),
+  user: (element, names) => {
+    const id = asString(element["user_id"]);
+    return { text: `@${names.userName(id) ?? id}`, mention: true };
+  },
+  channel: (element, names) => ({
+    text: `#${names.channelName(asString(element["channel_id"])) ?? "channel"}`,
+    mention: true,
+  }),
+  broadcast: (element) => ({ text: `@${asString(element["range"])}`, mention: true }),
+};
+
+function readRecords(value: unknown): ReadonlyArray<Fields> {
+  return Array.isArray(value) ? value.map(asRecord) : [];
+}
+
+function readStyle(value: unknown): Omit<ChatTextSpan, "text"> {
+  const style = asRecord(value);
+  return {
+    ...(style["bold"] === true && { bold: true }),
+    ...(style["italic"] === true && { italic: true }),
+    ...(style["underline"] === true && { underline: true }),
+    ...(style["strike"] === true && { strike: true }),
+    ...(style["code"] === true && { code: true }),
+  };
+}
+
+/** Whether every element is one that is read here, so that nothing of the message goes missing. */
+function isKnown(part: Fields): boolean {
+  const elements = readRecords(part["elements"]);
+  switch (part["type"]) {
+    case "rich_text":
+    case "rich_text_list":
+      return elements.every(isKnown);
+    case "rich_text_section":
+    case "rich_text_quote":
+    case "rich_text_preformatted":
+      return elements.every(({ type }) => Object.hasOwn(SPAN_READERS, asString(type)));
+    default:
+      return false;
+  }
+}
+
+function appendSpans(
+  body: ChatBodyBuilder,
+  kind: ChatBodyBlock["kind"],
+  part: Fields,
+  names: SlackNames,
+): void {
+  for (const element of readRecords(part["elements"])) {
+    const span = SPAN_READERS[asString(element["type"])]?.(element, names);
+    if (span === undefined) continue;
+    const { text, ...own } = span;
+    body.append(kind, text, kind === "code" ? {} : { ...readStyle(element["style"]), ...own });
+  }
+}
+
+function appendList(body: ChatBodyBuilder, list: Fields, names: SlackNames): void {
+  const indent = Number(list["indent"] ?? 0) || 0;
+  const firstNumber = (Number(list["offset"] ?? 0) || 0) + 1;
+  readRecords(list["elements"]).forEach((entry, index) => {
+    const isNumbered = list["style"] === "ordered";
+    const marker = isNumbered ? `${String(firstNumber + index)}.` : BULLETS[indent % 3];
+    body.append("text", `${LIST_INDENT.repeat(indent)}${marker ?? ""} `);
+    appendSpans(body, "text", entry, names);
+    body.append("text", "\n");
+  });
+}
+
+function appendPart(body: ChatBodyBuilder, part: Fields, names: SlackNames): void {
+  if (part["type"] === "rich_text_list") {
+    appendList(body, part, names);
+    return;
+  }
+  if (part["type"] === "rich_text_preformatted") {
+    appendSpans(body, "code", part, names);
+    return;
+  }
+  const kind = part["type"] === "rich_text_quote" ? "quote" : "text";
+  appendSpans(body, kind, part, names);
+  body.append(kind, "\n");
+}
+
+/**
+ * Reads the formatting Slack keeps beside a message's text. In that text a typed `*` looks the same
+ * as the start of bold, and an underline is missing. Returns nothing for a message that has no such
+ * formatting, or has parts that are not known here.
+ */
+export function parseSlackRichText(
+  value: unknown,
+  names: SlackNames,
+): ReadonlyArray<ChatBodyBlock> | undefined {
+  const richTexts = readRecords(value);
+  if (richTexts.length === 0 || !richTexts.every(isKnown)) return undefined;
+  const body = new ChatBodyBuilder();
+  for (const richText of richTexts) {
+    for (const part of readRecords(richText["elements"])) appendPart(body, part, names);
+  }
+  const blocks = body.build();
+  return blocks.length > 0 ? blocks : undefined;
+}

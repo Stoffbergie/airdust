@@ -1,0 +1,155 @@
+import type { ChatBodyBlock, ChatTextSpan, WrittenSpan, WrittenText } from "@airdust/contracts";
+
+import { splitWebLinks } from "./webLinks.ts";
+
+type LineKind = WrittenText[number]["kind"];
+
+const MARKERS: Record<LineKind, string> = { text: "", item: "- ", quote: "> " };
+
+/** Consecutive lines of the same kind: some prose, one list or one quote. */
+export interface WrittenRun {
+  readonly kind: LineKind;
+  readonly lines: ReadonlyArray<ReadonlyArray<WrittenSpan>>;
+}
+
+/** Reads text as it is, so that a typed `*` or `-` stays one. */
+export function readPlainText(text: string): WrittenText {
+  return text.split(/\r\n?|\n/).map((line) => ({
+    kind: "text",
+    spans: line.length === 0 ? [] : [{ text: line }],
+  }));
+}
+
+export function isStyledSpan(span: WrittenSpan): boolean {
+  const { text: _text, ...style } = span;
+  return Object.values(style).some((value) => value !== undefined && value !== false);
+}
+
+/** Whether plain text says everything there is in it. */
+export function isPlainWritten(written: WrittenText): boolean {
+  return written.every(({ kind, spans }) => kind === "text" && !spans.some(isStyledSpan));
+}
+
+/** Where a link or a mention leads. The id of a person in a chat is no address. */
+function addressOf(span: WrittenSpan | undefined): string | undefined {
+  const { href, mentionId } = span ?? {};
+  return mentionId?.includes("@") === true ? mentionId : href?.replace(/^mailto:/i, "");
+}
+
+/** Shows the address behind each link once, unless its words are the address already. */
+function toWordsWithAddresses(spans: ReadonlyArray<WrittenSpan>): string {
+  let words = "";
+  let linkStart = 0;
+  spans.forEach((span, index) => {
+    const address = addressOf(span);
+    if (address !== addressOf(spans[index - 1])) linkStart = words.length;
+    words += span.text;
+    const isLinkEnd = address !== undefined && address !== addressOf(spans[index + 1]);
+    if (isLinkEnd && words.slice(linkStart).trim() !== address) words += ` <${address}>`;
+  });
+  return words;
+}
+
+/** The words of a message, with the addresses of its links when nothing else carries those. */
+export function toPlainText(
+  written: WrittenText,
+  options: { readonly withAddresses?: boolean } = {},
+): string {
+  return written
+    .map(({ kind, spans }) => {
+      const words =
+        options.withAddresses === true
+          ? toWordsWithAddresses(spans)
+          : spans.map(({ text }) => text).join("");
+      return `${MARKERS[kind]}${words}`;
+    })
+    .join("\n");
+}
+
+function isBlankLine({ spans }: WrittenText[number]): boolean {
+  return spans.every((span) => span.text.trim().length === 0);
+}
+
+/** Leaves out empty lines before and after a message. */
+export function trimWritten(written: WrittenText): WrittenText {
+  const start = written.findIndex((line) => !isBlankLine(line));
+  if (start === -1) return [];
+  return written.slice(start, written.findLastIndex((line) => !isBlankLine(line)) + 1);
+}
+
+export function groupWritten(written: WrittenText): ReadonlyArray<WrittenRun> {
+  const runs: Array<{ kind: LineKind; lines: Array<ReadonlyArray<WrittenSpan>> }> = [];
+  for (const { kind, spans } of written) {
+    const last = runs.at(-1);
+    if (last?.kind === kind) last.lines.push(spans);
+    else runs.push({ kind, lines: [spans] });
+  }
+  return runs;
+}
+
+/** Finds addresses in the joined text, since formatting may change halfway through one. */
+function linkRun(run: ReadonlyArray<WrittenSpan>): ReadonlyArray<WrittenSpan> {
+  const pieces = splitWebLinks(run.map(({ text }) => text).join(""));
+  let start = 0;
+  return run.flatMap((span) => {
+    const end = start + span.text.length;
+    const parts = pieces.map((piece) => ({
+      ...span,
+      ...(piece.href !== undefined && { href: piece.href }),
+      text: piece.text.slice(Math.max(0, start - piece.start), Math.max(0, end - piece.start)),
+    }));
+    start = end;
+    return parts.filter(({ text }) => text.length > 0);
+  });
+}
+
+function linkLine(spans: ReadonlyArray<WrittenSpan>): ReadonlyArray<WrittenSpan> {
+  const linked: Array<ReadonlyArray<WrittenSpan>> = [];
+  let run: Array<WrittenSpan> = [];
+  for (const span of spans) {
+    if (span.href === undefined && span.mentionId === undefined) {
+      run.push(span);
+      continue;
+    }
+    linked.push(linkRun(run), [span]);
+    run = [];
+  }
+  return [...linked, linkRun(run)].flat();
+}
+
+/** Makes typed web addresses links, for apps that only do so in their own text box. */
+export function linkAddresses(written: WrittenText): WrittenText {
+  return written.map((line) => ({ ...line, spans: linkLine(line.spans) }));
+}
+
+/** Joins a mention whose formatting changes halfway, since it names one person once. */
+export function joinMentions(written: WrittenText): WrittenText {
+  return written.map((line) => {
+    const spans: Array<WrittenSpan> = [];
+    for (const span of line.spans) {
+      const last = spans.at(-1);
+      if (last?.mentionId !== undefined && last.mentionId === span.mentionId) {
+        spans[spans.length - 1] = { ...last, text: last.text + span.text };
+      } else spans.push(span);
+    }
+    return { ...line, spans };
+  });
+}
+
+function toChatSpan({ mentionId, ...span }: WrittenSpan): ChatTextSpan {
+  return mentionId === undefined ? span : { ...span, mention: true };
+}
+
+/** The message the way a conversation shows it, for as long as Teams or Slack does not have it. */
+export function toChatBlocks(written: WrittenText): ReadonlyArray<ChatBodyBlock> {
+  const blocks: Array<{ kind: "text" | "quote"; spans: Array<ChatTextSpan> }> = [];
+  for (const { kind, spans } of linkAddresses(joinMentions(written))) {
+    const blockKind = kind === "quote" ? "quote" : "text";
+    const marker = kind === "item" ? [{ text: "• " }] : [];
+    const own = [...marker, ...spans.map(toChatSpan)];
+    const last = blocks.at(-1);
+    if (last?.kind === blockKind) last.spans.push({ text: "\n" }, ...own);
+    else blocks.push({ kind: blockKind, spans: own });
+  }
+  return blocks;
+}

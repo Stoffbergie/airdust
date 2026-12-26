@@ -11,7 +11,10 @@
     "./eventNotes": "./src/eventNotes.ts",
     "./inboxTime": "./src/inboxTime.ts",
     "./mailMessageId": "./src/mailMessageId.ts",
-    "./mailRecipients": "./src/mailRecipients.ts"
+    "./mailRecipients": "./src/mailRecipients.ts",
+    "./webLinks": "./src/webLinks.ts",
+    "./writtenMarkdown": "./src/writtenMarkdown.ts",
+    "./writtenText": "./src/writtenText.ts"
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit"

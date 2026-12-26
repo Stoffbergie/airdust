@@ -10,6 +10,7 @@ import {
 } from "../outbox/mailAddresses.ts";
 import type { SignedMail } from "../outbox/mailSignature.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
+import type { MessageText } from "../outbox/writtenContent.ts";
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -178,21 +179,21 @@ function requireSomeone(...lists: ReadonlyArray<ReadonlyArray<MailAddress>>): vo
 /** Stages a mail reply into the durable `outbox` (strictly no-send when `allowSend = false`). */
 export function stageMailReply(
   store: StoreDb,
-  options: SignedMail & {
-    readonly inboxId: string;
-    readonly accountId: string;
-    readonly accountAddress: string;
-    readonly body: string;
-    readonly to: string;
-    readonly cc: string;
-    readonly subject: string;
-    readonly inReplyTo?: string | undefined;
-    readonly references: string;
-    readonly replyMode?: string | undefined;
-    readonly answeredItemId?: string | undefined;
-    readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
-    readonly original?: OutgoingFile | undefined;
-  },
+  options: SignedMail &
+    MessageText & {
+      readonly inboxId: string;
+      readonly accountId: string;
+      readonly accountAddress: string;
+      readonly to: string;
+      readonly cc: string;
+      readonly subject: string;
+      readonly inReplyTo?: string | undefined;
+      readonly references: string;
+      readonly replyMode?: string | undefined;
+      readonly answeredItemId?: string | undefined;
+      readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
+      readonly original?: OutgoingFile | undefined;
+    },
 ): { readonly outboxId: string; readonly state: string } {
   const to = requireMailAddresses(options.to);
   requireSomeone(to);
@@ -221,17 +222,17 @@ export function stageMailReply(
 /** Stages a brand-new composed email into the durable `outbox` without touching open mail detail. */
 export function stageNewMail(
   store: StoreDb,
-  options: SignedMail & {
-    readonly accountId: string;
-    readonly accountAddress: string;
-    readonly to: string;
-    readonly cc?: string | undefined;
-    readonly bcc?: string | undefined;
-    readonly subject: string;
-    readonly body: string;
-    readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
-    readonly original?: OutgoingFile | undefined;
-  },
+  options: SignedMail &
+    MessageText & {
+      readonly accountId: string;
+      readonly accountAddress: string;
+      readonly to: string;
+      readonly cc?: string | undefined;
+      readonly bcc?: string | undefined;
+      readonly subject: string;
+      readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
+      readonly original?: OutgoingFile | undefined;
+    },
 ): { readonly outboxId: string; readonly state: string } {
   const to = requireMailAddresses(options.to);
   const cc = requireMailAddresses(options.cc ?? "");

@@ -6,9 +6,9 @@ import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
 import { contentIdKey } from "../adapters/mail/mimeDecoding.ts";
 import { sanitizeMailHtml } from "../adapters/mail/sanitizeMailHtml.ts";
 import { readSignatureFile } from "../adapters/mail/signatureFiles.ts";
-import { renderPlainText } from "./markdownMailHtml.ts";
 import { type InlineImage, type OriginalMail, saveOriginalMail } from "./originalMail.ts";
 import type { OutgoingFile } from "./outgoingFiles.ts";
+import { renderPlainText } from "./writtenMailHtml.ts";
 
 /** How PNG, JPEG, GIF and WebP pictures start, the kinds that every mail app shows. */
 const PICTURE_BASE64_RE = /^(?:iVBORw0KGgo|\/9j\/|R0lGOD|UklGR)/;

@@ -1,7 +1,10 @@
+import type { WrittenText } from "@airdust/contracts";
+
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { requireMailAddresses } from "./mailAddresses.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "./outgoingFiles.ts";
+import { readWritten } from "./writtenContent.ts";
 
 /** Claimed outbox row handed to a transport outside the `BEGIN IMMEDIATE` transaction. */
 export interface ClaimedOutboxRow {
@@ -27,6 +30,7 @@ export interface NormalizedMailPayload {
   readonly bcc?: ReadonlyArray<string> | undefined;
   readonly subject: string;
   readonly bodyText: string;
+  readonly written?: WrittenText | undefined;
   readonly messageId: string;
   readonly inReplyTo?: string | undefined;
   readonly references?: string | undefined;
@@ -258,6 +262,7 @@ export function buildMailRequestFromOutbox(
       bcc: payloadAddresses(row, "bcc"),
       subject: payloadText(row, "subject"),
       bodyText: payloadText(row, "body"),
+      written: readWritten(row.payload["written"]),
       messageId,
       attachments: parseOutgoingFiles(row.payload["attachments"]),
       original: parseOutgoingFiles([row.payload["original"]])[0],
@@ -270,6 +275,7 @@ export function buildMailRequestFromOutbox(
       from,
       ...buildMailReplyPayload(store, row),
       bodyText: payloadText(row, "body"),
+      written: readWritten(row.payload["written"]),
       messageId,
       attachments: parseOutgoingFiles(row.payload["attachments"]),
       quote: parseOutgoingFiles([row.payload["original"]])[0],
