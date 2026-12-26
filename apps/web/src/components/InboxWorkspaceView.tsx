@@ -26,7 +26,7 @@ import { AgentDraftPane } from "./AgentDraftPane.tsx";
 import { InboxChatPane } from "./InboxChatPane.tsx";
 import type { OpenMailFolder } from "./InboxFeedEmpty.tsx";
 import { InboxFeedPane } from "./InboxFeedPane.tsx";
-import { InboxZeroPane, type NextUpcomingEvent } from "./InboxZeroPane.tsx";
+import { type InboxZeroFacts, InboxZeroPane } from "./InboxZeroPane.tsx";
 import { KnowledgeDetailPane } from "./KnowledgeDetailPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
 import type { AskActions } from "./MeetingDayLine.tsx";
@@ -54,9 +54,7 @@ interface InboxWorkspaceViewProps {
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly chatMessages: ReadonlyArray<ChatEntry>;
   readonly revision: number;
-  readonly hasAccounts?: boolean | undefined;
-  readonly readingFirstTime: boolean;
-  readonly nextUpcomingEvent?: NextUpcomingEvent;
+  readonly zeroFacts: InboxZeroFacts;
   readonly allowSend: boolean;
   readonly isOffline: boolean;
   readonly hasMoreMailAccounts: boolean;
@@ -95,7 +93,6 @@ interface InboxWorkspaceViewProps {
   readonly onSendHeldMail: (outboxId: string, inboxId: string) => void;
   readonly onEditHeldMail: (outboxId: string, inboxId: string) => void;
   readonly onEnableSend: () => void;
-  readonly onOpenSources?: (() => void) | undefined;
   readonly onOpenChannel: (channelId: string, threadParentId?: string) => void;
   readonly onOpenCalendar: (eventId?: string) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
@@ -148,13 +145,11 @@ function NothingSelectedPane(props: InboxWorkspaceViewProps) {
   }
   return (
     <InboxZeroPane
-      accountFilter={props.accountFilter}
+      {...props.zeroFacts}
+      accountFilter={props.accountFilter ?? null}
       folderLabel={props.folderLabel}
-      hasAccounts={props.hasAccounts}
-      readingFirstTime={props.readingFirstTime}
-      nextUpcomingEvent={props.nextUpcomingEvent}
+      fixedNowMs={props.fixedNowMs}
       onClearFilter={props.onClearFilter}
-      onOpenSources={props.onOpenSources}
     />
   );
 }
@@ -257,7 +252,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         title={props.folderLabel ?? "Inbox"}
         items={props.items}
         folder={props.mailFolder}
-        readingFirstTime={props.readingFirstTime}
+        readingFirstTime={props.zeroFacts.readingFirstTime}
         selectedId={props.selectedItem?.id ?? null}
         rsvpById={props.rsvpById}
         accountFilterLabel={props.accountFilter}

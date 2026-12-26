@@ -55,9 +55,16 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       directMessages={ws.directMessages}
       chatMessages={ws.chatMessages}
       revision={ws.revision}
-      hasAccounts={ws.accounts.length > 0}
-      readingFirstTime={readingFirstTime}
-      nextUpcomingEvent={ws.snapshot?.nextUpcomingEvent}
+      zeroFacts={{
+        appIcon: ws.appIcon,
+        hasAccounts: ws.accounts.length > 0,
+        readingFirstTime,
+        nextUpcomingEvent: ws.snapshot?.nextUpcomingEvent,
+        onOpenSources: () => {
+          ws.setSetupOrigin("onboarding");
+          ws.setSetupStep("choose");
+        },
+      }}
       allowSend={ws.snapshot?.allowSend ?? false}
       isOffline={ws.snapshot?.network?.state === "offline"}
       hasMoreMailAccounts={ws.accounts.filter((a) => a.source === "mail" && a.enabled).length > 1}
@@ -108,10 +115,6 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       }
       onEditHeldMail={(outboxId, inboxId) => void ws.editHeldMail(outboxId, inboxId)}
       onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
-      onOpenSources={() => {
-        ws.setSetupOrigin("onboarding");
-        ws.setSetupStep("choose");
-      }}
       onOpenChannel={(channelId, threadParentId) => {
         ws.setActiveChannelId(channelId);
         ws.setActiveThreadParentId(threadParentId ?? null);
