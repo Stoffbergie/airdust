@@ -1,0 +1,55 @@
+import type { ReminderOriginView } from "@airdust/contracts";
+
+import { toSentText } from "../lib/draftText.ts";
+import { readFirstName } from "../lib/firstName.ts";
+import type { ReminderReplyActions } from "../lib/reminderTools.ts";
+import { LockedComposerBar } from "./LockedComposerBar.tsx";
+import { ReminderMailReply } from "./ReminderMailReply.tsx";
+
+const COLUMN = "px-6 pt-2 pb-5";
+
+interface ReminderReplyProps {
+  readonly origin: ReminderOriginView;
+  readonly draftKey: string;
+  readonly revision: number;
+  readonly actions: ReminderReplyActions;
+  readonly onSent: () => void;
+}
+
+function ReplyHeading({ name, place }: { readonly name: string; readonly place: string }) {
+  return (
+    <p className="flex items-baseline gap-2 px-4 pt-2.5 text-[13px] leading-[18px]">
+      <b className="max-w-[60%] shrink-0 truncate font-semibold text-ink">Tell {name}</b>
+      <span className="truncate text-ink-muted">{place}</span>
+    </p>
+  );
+}
+
+/** Tells who asked for something that it is done, in the place where they asked. */
+export function ReminderReply(props: ReminderReplyProps) {
+  const { origin, draftKey, actions, onSent } = props;
+  const { channelId, isDirectMessage, placeName, senderName, targetId } = origin;
+  const name = readFirstName(senderName);
+  const heading = <ReplyHeading name={name} place={placeName === senderName ? "" : placeName} />;
+  if (origin.source === "mail") {
+    return <ReminderMailReply {...props} column={COLUMN} heading={heading} />;
+  }
+  if (channelId === undefined) return null;
+  const parentId = origin.threadParentId ?? (isDirectMessage ? undefined : targetId);
+  return (
+    <LockedComposerBar
+      isChat
+      column={COLUMN}
+      draftKey={draftKey}
+      label={`Tell ${name}`}
+      notice={heading}
+      allowSend={actions.allowSend}
+      onEnableSend={actions.onEnableSend}
+      onSend={(text, _recipients, _files, sendId) => {
+        onSent();
+        const message = { sendId, channelId, parentId, ...toSentText(text, "plain") };
+        return actions.onSendChat(message, draftKey);
+      }}
+    />
+  );
+}

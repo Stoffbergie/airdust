@@ -3,12 +3,20 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { UnsentMailView } from "@airdust/contracts";
 
+import {
+  forgetMailDraftKey,
+  isReminderCompleted,
+  parseReminderDraftKey,
+  resolveEditReminderTarget,
+  resolveMailDraftKey,
+} from "./reminderDraftKey.ts";
+import { openUnsentReminderReply, relocateMailIfOrphaned } from "./reminderHeldMail.ts";
 import { endReplyUndo, keepReplyUndo } from "./replyUndo.ts";
+import { restoreCancelledMail } from "./restoreDraft.ts";
 import {
   type CancelledMail,
   removeSavedEmail,
   removeSavedReply,
-  restoreCancelledMail,
   type SavedEmail,
   saveEmail,
 } from "./savedDrafts.ts";
@@ -102,10 +110,10 @@ async function editOnce(id: string, edit: () => Promise<void>): Promise<void> {
   }
 }
 
-function restoreMail(mail: CancelledMail): SavedEmail | undefined {
+function restoreMail(mail: CancelledMail, draftKey?: string): SavedEmail | undefined {
   const missingFiles = mail.kind === "new" ? (mail.missingFiles ?? []) : [];
   if (missingFiles.length > 0) toast(`Not saved, attach again: ${missingFiles.join(", ")}`);
-  return restoreCancelledMail(mail);
+  return restoreCancelledMail(mail, draftKey);
 }
 
 /**
@@ -116,17 +124,38 @@ export async function putBackMail(
   mail: CancelledMail | undefined,
   inboxId: string | undefined,
   outboxId: string,
+  draftKey?: string,
 ): Promise<SavedEmail | undefined> {
-  if (mail !== undefined) return restoreMail(mail);
-  await callDaemonRpc("inbox.undo", { id: inboxId, outboxId });
+  if (mail === undefined) {
+    forgetMailDraftKey(outboxId);
+    await callDaemonRpc("inbox.undo", { id: inboxId, outboxId });
+    return undefined;
+  }
+  const storedKey = draftKey ?? resolveMailDraftKey(outboxId);
+  forgetMailDraftKey(outboxId);
+  const parsed = storedKey === undefined ? undefined : parseReminderDraftKey(storedKey);
+  if (storedKey === undefined || parsed === undefined || mail.kind !== "reply") {
+    return restoreMail(mail, storedKey);
+  }
+  if (!isReminderCompleted(parsed.reminderId)) return restoreMail(mail);
+  restoreMail(mail, storedKey);
+  await relocateMailIfOrphaned(parsed.reminderId, storedKey, mail.inboxId);
   return undefined;
 }
+
+type TakenOutMail =
+  | { readonly kind: "email"; readonly email: SavedEmail }
+  | { readonly kind: "reminder"; readonly reminderId: string }
+  | { readonly kind: "mail" };
 
 /**
  * Saves a held mail as a draft before it leaves the outbox, so that it is always in one of them.
  * The daemon does both at once for a drafted mail, which it returns nothing for.
  */
-async function takeOutToEdit(outboxId: string): Promise<SavedEmail | undefined> {
+async function takeOutToEdit(
+  outboxId: string,
+  options?: { readonly useRememberedBox?: boolean },
+): Promise<TakenOutMail | undefined> {
   const { mail, mayHaveBeenSent } = await callDaemonRpc<{
     readonly mail?: CancelledMail;
     readonly mayHaveBeenSent: boolean;
@@ -135,9 +164,17 @@ async function takeOutToEdit(outboxId: string): Promise<SavedEmail | undefined> 
     if (mayHaveBeenSent) toast(MAY_HAVE_BEEN_SENT);
     return undefined;
   }
-  const email = restoreMail(mail);
+  const reminderTarget =
+    options?.useRememberedBox === true
+      ? await resolveEditReminderTarget(outboxId, mail.kind === "reply")
+      : undefined;
+  const email = restoreMail(mail, reminderTarget?.draftKey);
   await callDaemonRpc("outbox.discard", { outboxId });
-  return email;
+  forgetMailDraftKey(outboxId);
+  if (reminderTarget !== undefined) {
+    return { kind: "reminder", reminderId: reminderTarget.reminderId };
+  }
+  return email === undefined ? { kind: "mail" } : { kind: "email", email };
 }
 
 async function removeUnsent(mail: UnsentMail): Promise<() => Promise<unknown> | void> {
@@ -147,12 +184,31 @@ async function removeUnsent(mail: UnsentMail): Promise<() => Promise<unknown> | 
     return () => saveEmail(email);
   }
   if (mail.held === undefined) {
-    const reply = removeSavedReply(mail.inboxId ?? "");
-    return () => void restoreCancelledMail(reply);
+    const reply = removeSavedReply(mail.inboxId ?? "", mail.draftKey);
+    return () => void restoreCancelledMail(reply, mail.draftKey);
   }
   const { id: outboxId } = mail.held;
   await callDaemonRpc("outbox.discard", { outboxId });
   return () => callDaemonRpc("outbox.restore", { outboxId });
+}
+
+async function openEditedUnsent(ctx: WorkspaceActionContext, mail: UnsentMail): Promise<void> {
+  const { held } = mail;
+  const taken = held && (await takeOutToEdit(held.id, { useRememberedBox: true }));
+  if (taken?.kind === "email") {
+    ctx.openCompose(taken.email);
+    return;
+  }
+  if (taken?.kind === "reminder") {
+    if (!ctx.openReminderDraft(taken.reminderId) && mail.inboxId !== undefined) {
+      ctx.openMail(mail.inboxId);
+    }
+    return;
+  }
+  if (mail.email !== undefined) ctx.openCompose(mail.email);
+  else if (held === undefined && mail.reminderId !== undefined) {
+    await openUnsentReminderReply(ctx, mail);
+  } else if (mail.inboxId !== undefined) ctx.openMail(mail.inboxId);
 }
 
 function createUnsentMailActions(ctx: WorkspaceActionContext) {
@@ -160,11 +216,7 @@ function createUnsentMailActions(ctx: WorkspaceActionContext) {
     editUnsentMail: (mail: UnsentMail): Promise<void> =>
       editOnce(mail.id, async () => {
         try {
-          const { held } = mail;
-          const taken = held && (await takeOutToEdit(held.id));
-          const email = taken ?? mail.email;
-          if (email !== undefined) ctx.openCompose(email);
-          else if (mail.inboxId !== undefined) ctx.openMail(mail.inboxId);
+          await openEditedUnsent(ctx, mail);
         } catch (err) {
           toastRpcError(err, "Could not open this message");
         }
@@ -233,8 +285,8 @@ export function createHeldMailActions(
     editHeldMail: (outboxId: string, inboxId?: string): Promise<void> =>
       editOnce(outboxId, async () => {
         try {
-          const email = await takeOutToEdit(outboxId);
-          if (email !== undefined) ctx.openCompose(email);
+          const taken = await takeOutToEdit(outboxId);
+          if (taken?.kind === "email") ctx.openCompose(taken.email);
         } catch (err) {
           toastRpcError(err, "Could not open this message");
         }

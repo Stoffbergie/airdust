@@ -8,6 +8,11 @@ export function rowIdOfShownMessage(shownId: string): string {
   return shownId.replace(MESSAGE_MARK_RE, "");
 }
 
+/** The stable 16-hex mark of a shown message, or the id itself when unhashed. */
+export function messageMarkOf(shownId: string): string {
+  return MESSAGE_MARK_RE.exec(shownId)?.[0]?.slice(1) ?? shownId;
+}
+
 /** Whether two ids name the same message, also when it was in another row at the time. */
 export function isSameShownMessage(a: string, b: string): boolean {
   const mark = MESSAGE_MARK_RE.exec(a)?.[0];

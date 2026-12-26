@@ -49,19 +49,50 @@ function useIsMounted() {
   return ref;
 }
 
+function nextIdState(current: string | null, id: string, isOn: boolean): string | null {
+  if (isOn) return id;
+  return current === id ? null : current;
+}
+
+function useTickedIds(selectedId: string | null) {
+  const [heldId, setHeldId] = useState<string | null>(null);
+  const [justDoneId, setJustDoneId] = useState<string | null>(null);
+  if (heldId !== null && selectedId !== null && selectedId !== heldId) setHeldId(null);
+  if (justDoneId !== null && selectedId !== null && selectedId !== justDoneId) setJustDoneId(null);
+  const clearAll = () => {
+    setHeldId(null);
+    setJustDoneId(null);
+  };
+  const clearId = (id: string) => {
+    setHeldId((current) => (current === id ? null : current));
+    setJustDoneId((current) => (current === id ? null : current));
+  };
+  return {
+    heldId,
+    justDoneId,
+    setHeld: (id: string, isHeld: boolean) => setHeldId((cur) => nextIdState(cur, id, isHeld)),
+    setJustDone: (id: string, isDone: boolean) =>
+      setJustDoneId((cur) => nextIdState(cur, id, isDone)),
+    clearAll,
+    clearId,
+  };
+}
+
 /** Apple Reminders: what there is to do, and the open one with its steps and its message. */
 export function RemindersView(props: RemindersViewProps) {
   const { onSelectReminder: select, onChangePlace, selectedReminderId } = props;
-  const [justDoneId, setJustDoneId] = useState<string | null>(null);
+  const ticked = useTickedIds(selectedReminderId);
   const isMountedRef = useIsMounted();
   const { reminders, change, remove } = useReminderChanges({
     reminders: props.reminders,
     tools: props.tools,
     prepareRemove: (id) => {
-      if (opened?.id !== id) return () => undefined;
+      const clearTicked = () => ticked.clearId(id);
+      if (opened?.id !== id) return clearTicked;
       const neighbourId = findNeighbourId(rows, id);
       const before = selectedReminderId;
       return () => {
+        clearTicked();
         select((current) => (current === before ? neighbourId : current));
       };
     },
@@ -73,21 +104,16 @@ export function RemindersView(props: RemindersViewProps) {
         select((current) => (current === before ? id : current));
       };
     },
-    onCompleted: (id, isCompleted) => {
-      setJustDoneId((current) => {
-        if (isCompleted) return id;
-        return current === id ? null : current;
-      });
-    },
+    onHoldInPlace: ticked.setHeld,
+    onCompleted: ticked.setJustDone,
   });
-  const list = useReminderRows(
-    { ...props, reminders },
-    justDoneId === selectedReminderId ? justDoneId : null,
-  );
+  const keepInToDo = ticked.heldId ?? ticked.justDoneId;
+  const keptId = keepInToDo === selectedReminderId ? keepInToDo : null;
+  const list = useReminderRows({ ...props, reminders }, keptId);
   const { rows, opened, isDoneShown } = list;
 
   const open = (id: string) => {
-    if (id !== selectedReminderId) setJustDoneId(null);
+    if (id !== selectedReminderId) ticked.clearAll();
     select(id);
   };
   const changeAndOpen = (reminder: ReminderSummaryView, asked: ReminderChange) => {
@@ -99,7 +125,7 @@ export function RemindersView(props: RemindersViewProps) {
     void change(reminder, asked);
   };
   const toggleDone = () => {
-    if (isDoneShown && opened?.completed && opened.id !== justDoneId) select(null);
+    if (isDoneShown && opened?.completed && opened.id !== keptId) select(null);
     onChangePlace({ showCompleted: !isDoneShown });
   };
   const step = (distance: number) => () => {
@@ -125,7 +151,7 @@ export function RemindersView(props: RemindersViewProps) {
         openId={opened?.id}
         clock={props.tools.clock}
         onPickList={(name) => {
-          setJustDoneId(null);
+          ticked.clearAll();
           onChangePlace({ list: name });
         }}
         onToggleDone={toggleDone}
@@ -141,6 +167,7 @@ export function RemindersView(props: RemindersViewProps) {
           reminder={opened}
           listName={list.lists.length > 2 ? opened.listName : undefined}
           tools={props.tools}
+          isJustDone={opened.id === ticked.justDoneId}
           onChange={changeAndOpen}
           onDelete={(reminder) => void remove(reminder)}
         />

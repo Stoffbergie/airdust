@@ -3,7 +3,9 @@ import type { ReminderOriginView } from "@airdust/contracts";
 import type { ShownClock } from "./reminderLabels.ts";
 import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
 import type { PersonCalendars } from "./useDayEvents.ts";
-import type { ReminderSummaryView } from "./workspaceTypes.ts";
+import type { StageMailReplyInput } from "./workspaceActions.ts";
+import type { StageChatMessageInput } from "./workspaceChatActions.ts";
+import type { ContactSuggestionView, ReminderSummaryView } from "./workspaceTypes.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -16,12 +18,22 @@ export interface ReminderStepActions {
   readonly whenCurrent: () => Promise<void>;
 }
 
+/** Sends an answer to the message of a reminder. `draftKey` names the box it is written in. */
+export interface ReminderReplyActions {
+  readonly allowSend: boolean;
+  readonly contacts: ReadonlyArray<ContactSuggestionView>;
+  readonly onEnableSend: () => void;
+  readonly onSendChat: (input: StageChatMessageInput, draftKey: string) => Promise<boolean>;
+  readonly onSendMail: (input: StageMailReplyInput, draftKey: string) => Promise<boolean>;
+}
+
 /** What the workspace offers for every reminder, wherever it is shown. */
 export interface ReminderTools extends ReminderStepActions {
   readonly clock: ShownClock;
   /** Goes up whenever the workspace has loaded something newer. */
   readonly revision: number;
   readonly calendars: PersonCalendars;
+  readonly replies: ReminderReplyActions;
   readonly isChangeAllowed: boolean;
   readonly onAllowChanges: () => Promise<boolean>;
   readonly onRefresh: () => Promise<void>;
@@ -55,6 +67,13 @@ export function toReminderTools(ws: Workspace): ReminderTools {
       hiddenAccountIds: ws.calendarVisibility.hiddenAccountIds,
       visibleCals: ws.calendarVisibility.visibleCals,
       revision: ws.revision,
+    },
+    replies: {
+      allowSend: ws.snapshot?.allowSend ?? false,
+      contacts: ws.contacts,
+      onEnableSend: () => void ws.setSafetyMode({ allowSend: true }),
+      onSendChat: ws.stageChatMessage,
+      onSendMail: ws.stageMailReply,
     },
     isChangeAllowed: ws.snapshot?.allowReminderChanges === true,
     onAllowChanges: () => ws.setSafetyMode({ allowReminderChanges: true }),

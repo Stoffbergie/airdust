@@ -35,6 +35,8 @@ const MAIL_LAYOUT = "mx-auto w-full max-w-[740px] px-6 pt-2 pb-5";
 
 interface LockedComposerBarProps {
   readonly isChat?: boolean | undefined;
+  /** Where the box stands, when that is not the column of a conversation. */
+  readonly column?: string | undefined;
   readonly draftKey: string;
   /** Names the box for screen readers, such as "Message Annelie". */
   readonly label: string;
@@ -193,8 +195,10 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     onChange: (next) => updateReply({ attachments: next }),
   };
 
+  const column = props.column ?? (isChat ? CHAT_LAYOUT : MAIL_LAYOUT);
+
   return (
-    <div className={`airdust-message-box ${isChat ? CHAT_LAYOUT : MAIL_LAYOUT}`}>
+    <div className={`airdust-message-box ${column}`}>
       <MessageComposer
         boxRef={boxRef}
         messageKey={`${draftKey}:${String(sentCount)}`}

@@ -45,8 +45,8 @@ interface OriginRow extends StoredMailIdentity, ChatSenderRow {
   readonly snippet: string;
 }
 
-function isOwnAddress(db: DatabaseSync, accountId: string, address: string): boolean {
-  return queryOwnMailAddresses(db, accountId).has(address.toLowerCase());
+function isOwnAddress(db: DatabaseSync, address: string): boolean {
+  return queryOwnMailAddresses(db).has(address.toLowerCase());
 }
 
 function readStoredOrigin(db: DatabaseSync, itemId: string): ReminderOriginView | undefined {
@@ -64,13 +64,15 @@ function readStoredOrigin(db: DatabaseSync, itemId: string): ReminderOriginView 
   );
   if (row === undefined) return undefined;
   const isChat = row.source === "teams" || row.source === "slack";
-  const isOwnMail = row.source === "mail" && isOwnAddress(db, row.account_id, row.sender_email);
+  const isOwnMail = row.source === "mail" && isOwnAddress(db, row.sender_email);
+  const targetId = resolveSearchTargetId(row);
   return {
-    targetId: resolveSearchTargetId(row),
+    targetId,
     source: row.source as SourceKind,
     accountId: row.account_id,
     placeName: (isChat ? row.container_name : null) ?? row.subject,
     isDirectMessage: row.container_kind === "dm",
+    inboxId: row.source === "mail" ? (row.inbox_id ?? targetId) : undefined,
     channelId: isChat ? (row.container_id ?? undefined) : undefined,
     threadParentId: row.parent_item_id ?? undefined,
     isOwn: row.is_self === 1 || isOwnMail,
@@ -95,7 +97,8 @@ function toFolderOrigin(db: DatabaseSync, env: MailEnvelopeRecord): ReminderOrig
     accountId: env.accountId,
     placeName: env.subject,
     isDirectMessage: false,
-    isOwn: env.inSent || isOwnAddress(db, env.accountId, env.senderEmail),
+    inboxId: targetId,
+    isOwn: env.inSent || isOwnAddress(db, env.senderEmail),
     senderName: env.senderName,
     senderEmail: env.senderEmail,
     initials,

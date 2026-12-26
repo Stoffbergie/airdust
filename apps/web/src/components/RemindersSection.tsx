@@ -1,4 +1,5 @@
 import { AlarmClock } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import { readListNames } from "../lib/reminderRows.ts";
 import { toReminderTools } from "../lib/reminderTools.ts";
@@ -44,11 +45,49 @@ function OpenedReminderPane({
   readonly opened: OpenedReminder;
 }) {
   const tools = toReminderTools(ws);
+  const { setInspectedHistoryId } = ws;
   const hasLists = readListNames(ws.reminders).length > 1;
   const readList = ({ listName }: ReminderSummaryView) => (hasLists ? listName : undefined);
+  const pinnedByTickRef = useRef<string | null>(null);
+  const isListed = "inboxItem" in opened;
+  const listedReminderId = isListed ? opened.inboxItem.id.replace(/^rem-/, "") : undefined;
+  const openedId = listedReminderId ?? ("reminder" in opened ? opened.reminder.id : undefined);
+  const keepOpen = (id: string, isHeld: boolean) => {
+    if (isHeld) {
+      if (!isListed) return;
+      pinnedByTickRef.current = id;
+      setInspectedHistoryId(id);
+      return;
+    }
+    if (!isListed || pinnedByTickRef.current !== id) return;
+    pinnedByTickRef.current = null;
+    setInspectedHistoryId((prev) => (prev === id ? null : prev));
+  };
+  const clearPinned = (id: string) => {
+    if (pinnedByTickRef.current === id) pinnedByTickRef.current = null;
+    setInspectedHistoryId((prev) => (prev === id ? null : prev));
+  };
+  useEffect(() => {
+    if (pinnedByTickRef.current !== openedId) pinnedByTickRef.current = null;
+  }, [openedId]);
+  useEffect(() => {
+    if (listedReminderId !== undefined) {
+      if (pinnedByTickRef.current === listedReminderId) pinnedByTickRef.current = null;
+      setInspectedHistoryId((prev) => (prev === listedReminderId ? null : prev));
+    }
+  }, [listedReminderId, setInspectedHistoryId]);
   if ("reminder" in opened) {
     const { reminder } = opened;
-    return <InboxReminderPane reminder={reminder} listName={readList(reminder)} tools={tools} />;
+    return (
+      <InboxReminderPane
+        key={reminder.id}
+        reminder={reminder}
+        listName={readList(reminder)}
+        tools={tools}
+        onKeepOpen={keepOpen}
+        onRemoved={clearPinned}
+      />
+    );
   }
   const { inboxItem } = opened;
   const reminderId = inboxItem.id.replace(/^rem-/, "");
@@ -56,9 +95,12 @@ function OpenedReminderPane({
   if (reminder === undefined) return <main className="airdust-sheet-canvas" />;
   return (
     <InboxReminderPane
+      key={reminder.id}
       reminder={reminder}
       listName={readList(reminder)}
       tools={tools}
+      onKeepOpen={keepOpen}
+      onRemoved={clearPinned}
       triage={
         <>
           {inboxItem.triageState === "snoozed" && (

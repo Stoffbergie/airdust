@@ -13,6 +13,8 @@ interface ReminderPaneProps {
   /** The name of its list, when there is more than one. */
   readonly listName?: string | undefined;
   readonly tools: ReminderTools;
+  /** Whether it was ticked here and is still open since. */
+  readonly isJustDone: boolean;
   readonly triage?: ReactNode;
   readonly onChange: (reminder: ReminderSummaryView, change: ReminderChange) => void;
   readonly onDelete: (reminder: ReminderSummaryView) => void;
@@ -49,6 +51,7 @@ export function ReminderPane({ reminder, tools, ...props }: ReminderPaneProps) {
             reminder={reminder}
             listName={props.listName}
             tools={tools}
+            isJustDone={props.isJustDone}
           />
           <ReminderDay
             key={`day-${reminder.id}`}

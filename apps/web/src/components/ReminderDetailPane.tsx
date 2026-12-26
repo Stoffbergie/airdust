@@ -2,10 +2,12 @@ import { splitWebLinks } from "@airdust/shared/webLinks";
 
 import { formatDue, type ShownClock } from "../lib/reminderLabels.ts";
 import type { ReminderTools } from "../lib/reminderTools.ts";
+import { useReadyReply } from "../lib/useReadyReply.ts";
 import { useReminderOrigin } from "../lib/useReminderOrigin.ts";
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
 import { ExternalLink } from "./ExternalLink.tsx";
 import { ReminderOrigin } from "./ReminderOrigin.tsx";
+import { ReminderReply } from "./ReminderReply.tsx";
 import { ReminderSteps } from "./ReminderSteps.tsx";
 
 interface ReminderDetailPaneProps {
@@ -13,6 +15,8 @@ interface ReminderDetailPaneProps {
   /** The name of its list, when there is more than one. */
   readonly listName: string | undefined;
   readonly tools: ReminderTools;
+  /** Whether it was ticked here and is still open since. */
+  readonly isJustDone: boolean;
 }
 
 function ReminderFacts(props: {
@@ -57,13 +61,27 @@ export function ReminderDetailPane(props: ReminderDetailPaneProps) {
   const { reminder, tools } = props;
   const { clock } = tools;
   const origin = useReminderOrigin(reminder.id, tools.revision);
+  const reply = useReadyReply(reminder, origin, props.isJustDone);
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 pt-[26px] pb-5">
-      <ReminderFacts reminder={reminder} listName={props.listName} clock={clock} />
-      {reminder.notes.length > 0 && <ReminderNotes notes={reminder.notes} />}
-      <ReminderSteps reminder={reminder} actions={tools} />
-      {origin !== undefined && (
-        <ReminderOrigin origin={origin} clock={clock} onOpen={() => tools.onOpenOrigin(origin)} />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-[26px] pb-5">
+        <ReminderFacts reminder={reminder} listName={props.listName} clock={clock} />
+        {reminder.notes.length > 0 && <ReminderNotes notes={reminder.notes} />}
+        <ReminderSteps reminder={reminder} actions={tools} />
+        {origin !== undefined && (
+          <ReminderOrigin origin={origin} clock={clock} onOpen={() => tools.onOpenOrigin(origin)} />
+        )}
+      </div>
+      {origin !== undefined && reply.isShown && (
+        <div className="max-h-full min-h-0 shrink overflow-y-auto">
+          <ReminderReply
+            origin={origin}
+            draftKey={reply.draftKey}
+            revision={tools.revision}
+            actions={tools.replies}
+            onSent={reply.onSent}
+          />
+        </div>
       )}
     </div>
   );

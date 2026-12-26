@@ -7,10 +7,12 @@ import {
 } from "@airdust/client-runtime/daemonClient";
 import type { WorkspaceSnapshot, WorkspaceSnapshotUpdate } from "@airdust/contracts";
 
+import { pruneChatOutboxKeys } from "./chatDelivery.ts";
 import { keepUnchanged } from "./keepUnchanged.ts";
 import { setOfflineState } from "./networkContext.ts";
 import { useReturnedNotes } from "./notes/returnedNotes.ts";
 import { useAbandonedNotes } from "./notes/useAbandonedNotes.ts";
+import { pruneMailOutboxKeys, syncCompletedReminders } from "./reminderDraftKey.ts";
 import { useNetworkWatch } from "./useNetworkWatch.ts";
 
 const DISCONNECT_NOTICE_DELAY_MS = 2000;
@@ -201,6 +203,18 @@ export function useDaemonSnapshot() {
   }, [connected]);
   useAbandonedNotes(connected && snapshot !== null);
   useReturnedNotes(snapshot?.notes);
+
+  useEffect(() => {
+    if (snapshot === null) return;
+    syncCompletedReminders(snapshot.reminders);
+    const liveOutboxIds = new Set([
+      ...snapshot.outbox.map(({ id }) => id),
+      ...(snapshot.unsentMail ?? []).map(({ id }) => id),
+      ...(snapshot.outboxItems ?? []).map(({ id }) => id),
+    ]);
+    pruneMailOutboxKeys(liveOutboxIds);
+    pruneChatOutboxKeys(liveOutboxIds);
+  }, [snapshot]);
 
   return {
     snapshot,

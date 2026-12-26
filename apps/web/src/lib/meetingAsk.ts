@@ -3,6 +3,7 @@ import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { formatLocalGmtOffset, parseDateKey, toDateKey } from "./calendarDates.ts";
 import { isRepeatedWallTime, toInstant } from "./dayTime.ts";
+import { readFirstName } from "./firstName.ts";
 import { formatHourOfDay } from "./meetingTimes.ts";
 import type { Clock } from "./useClock.ts";
 import type { RsvpHorizonView } from "./workspaceTypes.ts";
@@ -15,9 +16,7 @@ type LaneBlock = RsvpHorizonView["laneBlocks"][number];
 
 /** The name to call the organiser by. */
 export function nameOrganizer({ organizerName, organizerEmail }: RsvpHorizonView): string {
-  const fullName = organizerName ?? organizerEmail ?? "";
-  const [lastName = "", firstNames = lastName] = fullName.split(",");
-  return firstNames.trim().split(/[\s@]/)[0] ?? fullName;
+  return readFirstName(organizerName ?? organizerEmail ?? "");
 }
 
 /** What a question goes out as. */

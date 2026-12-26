@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
@@ -47,18 +47,23 @@ function ReplyNotice(props: {
  * opened from search has left the thread it answers nobody until asked to.
  */
 export function MailReplyBar(props: {
-  readonly item: InboxItem;
+  readonly item: Pick<InboxItem, "id" | "accountId">;
+  /** Names the box, when it is not the one of the thread. */
+  readonly draftKey?: string | undefined;
+  readonly column?: string | undefined;
+  /** Shown on top of the box. */
+  readonly heading?: ReactNode;
   readonly messages: ReadonlyArray<MailThreadMessage>;
   readonly messageToAnswerId: string | undefined;
   readonly isOpenedGone: boolean;
   readonly accountAddress: string;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly allowSend: boolean;
-  readonly inputRef: RefObject<HTMLDivElement | null>;
+  readonly inputRef?: RefObject<HTMLDivElement | null> | undefined;
   readonly onEnableSend: () => void;
   readonly onSendReply: (text: DraftText, target: MailReplyTarget) => Promise<boolean>;
 }) {
-  const draftKey = `mail:${props.item.id}`;
+  const draftKey = props.draftKey ?? `mail:${props.item.id}`;
   const { update, ...reply } = useSavedReply(draftKey);
   const { answeredItemId, withSignature } = reply;
   const isSending = useIsSending(draftKey);
@@ -70,6 +75,7 @@ export function MailReplyBar(props: {
   return (
     <LockedComposerBar
       draftKey={draftKey}
+      column={props.column}
       inputRef={props.inputRef}
       label="Write a reply"
       accountId={props.item.accountId}
@@ -84,6 +90,7 @@ export function MailReplyBar(props: {
       sendBlocked={opened.message === undefined || !isSignatureKnown(signature, withSignature)}
       notice={
         <>
+          {props.heading}
           {answered === undefined && newest !== undefined && (
             <ReplyNotice
               text="The message you were answering is no longer here."

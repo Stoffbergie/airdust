@@ -158,11 +158,13 @@ function NothingSelectedPane(props: InboxWorkspaceViewProps) {
 function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
   const { selectedItem, selectedKnowledgeItem = null } = props;
   if (selectedKnowledgeItem !== null) {
+    if (selectedKnowledgeItem.kind === "reminder") {
+      return props.renderReminder({ reminder: selectedKnowledgeItem.reminder });
+    }
     return (
       <KnowledgeDetailPane
         item={selectedKnowledgeItem}
-        revision={props.conversationActions.revision}
-        renderReminder={props.renderReminder}
+        revision={props.revision}
         onOpenNote={(noteId) => props.onNavigateCitation("inbox", noteId)}
       />
     );
