@@ -137,7 +137,8 @@ export function joinMentions(written: WrittenText): WrittenText {
 }
 
 function toChatSpan({ mentionId, ...span }: WrittenSpan): ChatTextSpan {
-  return mentionId === undefined ? span : { ...span, mention: true };
+  if (mentionId === undefined) return span;
+  return { ...span, mention: true, personId: mentionId.toLowerCase() };
 }
 
 /** The message the way a conversation shows it, for as long as Teams or Slack does not have it. */

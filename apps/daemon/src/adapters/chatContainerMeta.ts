@@ -12,12 +12,16 @@ export interface ChatContainerMeta {
   readonly undownloadedMs?: number | undefined;
   /** How far the person has read in Teams or Slack itself. */
   readonly providerReadMs?: number | undefined;
+  /** When they read it there, if the provider says. */
+  readonly providerLookedAtMs?: number | undefined;
   /** Where the person's own read mark stands, when `providerReadMs` can move on without them. */
   readonly readMarkMs?: number | undefined;
   /** How far Airdust last asked Teams or Slack to mark it read. */
   readonly sentReadMs?: number | undefined;
   /** How far the person has read in Airdust. */
   readonly localReadMs?: number | undefined;
+  /** When the person last had it open in Airdust. */
+  readonly localLookedAtMs?: number | undefined;
   /** Taken as read while neither place says: everything from before the account was first synced. */
   readonly assumedReadMs?: number | undefined;
   /** Moment of the last message whose inbox row was read or put away before a newer one came. */
@@ -148,4 +152,16 @@ export function isChatInboxKeptUnread(meta: ChatContainerMeta): boolean {
 export function chatReadUpToMs(meta: ChatContainerMeta): number | undefined {
   const known = [meta.providerReadMs, meta.localReadMs].filter((ms) => ms !== undefined);
   return known.length > 0 ? Math.max(...known) : meta.assumedReadMs;
+}
+
+/**
+ * When the person last looked at the conversation, in either place. Nothing when they read on where
+ * the provider does not say when.
+ */
+export function chatLookedAtMs(meta: ChatContainerMeta): number | undefined {
+  const { providerLookedAtMs, localLookedAtMs, localReadMs = 0 } = meta;
+  const seenHereMs = Math.max(localReadMs, localLookedAtMs ?? 0);
+  if (providerLookedAtMs === undefined && readMarkMsOf(meta) > seenHereMs) return undefined;
+  const known = [providerLookedAtMs, localLookedAtMs].filter((ms) => ms !== undefined);
+  return known.length > 0 ? Math.max(...known) : undefined;
 }

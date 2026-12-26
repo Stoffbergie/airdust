@@ -99,10 +99,17 @@ function isMentioned(properties: Record<string, unknown>, selfMri: string): bool
   });
 }
 
+function readMentionedPeople(raw: Record<string, unknown>): ReadonlyMap<string, string> {
+  const mentions = asRecords(asRecord(raw["properties"])["mentions"])
+    .map((mention) => [String(mention["itemid"]), asString(mention["mri"])] as const)
+    .filter(([, mri]) => mri.startsWith("8:"));
+  return new Map(mentions);
+}
+
 /** Reads what a Teams message says, which is HTML unless it was sent as plain text. */
 export function readTeamsBlocks(raw: Record<string, unknown>): ReadonlyArray<ChatBodyBlock> {
   const content = asString(raw["content"]);
-  if (!isPlainText(raw)) return parseTeamsHtml(content);
+  if (!isPlainText(raw)) return parseTeamsHtml(content, readMentionedPeople(raw));
   return content.length > 0 ? [{ kind: "text", spans: [{ text: content }] }] : [];
 }
 

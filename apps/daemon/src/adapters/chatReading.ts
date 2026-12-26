@@ -137,9 +137,10 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
 }
 
 /** Marks a conversation read here, and returns whether it or a mention in it was unread. */
-export function markChatRead(store: StoreDb, containerId: string): boolean {
+export function markChatRead(store: StoreDb, containerId: string, nowMs: number): boolean {
   const newest = readNewestMessage(store, containerId);
   if (newest === undefined) return false;
+  updateChatContainerMeta(store, containerId, { localLookedAtMs: nowMs });
   const { localReadMs = 0, keptUnreadAtMs } = readChatContainerMeta(store, containerId);
   if (newest.ms > localReadMs || keptUnreadAtMs !== undefined) {
     const readMs = Math.max(newest.ms, localReadMs);

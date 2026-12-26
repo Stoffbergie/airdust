@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
+import { FROM_APP_FLAG } from "../store/chatAuthorId.ts";
 import { hasOutdatedReactions } from "../store/chatReactions.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -134,7 +135,8 @@ function buildFlags(message: ParsedChatMessage, isSelf: boolean): number {
   const mention = message.isMention ? MENTION_FLAG : 0;
   const alsoInChannel = message.isAlsoInChannel === true ? ALSO_IN_CHANNEL_FLAG : 0;
   const unnamed = message.unnamedSource === undefined ? 0 : UNNAMED_FLAG;
-  return mention | alsoInChannel | unnamed | (isSelf ? SELF_FLAG : 0);
+  const fromApp = message.isFromApp === true ? FROM_APP_FLAG : 0;
+  return mention | alsoInChannel | unnamed | fromApp | (isSelf ? SELF_FLAG : 0);
 }
 
 function storeChatMessage(

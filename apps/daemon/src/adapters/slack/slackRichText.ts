@@ -27,7 +27,8 @@ const SPAN_READERS: Record<string, SpanReader> = {
   emoji: (element) => ({ text: slackShortcodeToEmoji(asString(element["name"])) }),
   user: (element, names) => {
     const id = asString(element["user_id"]);
-    return { text: `@${names.userName(id) ?? id}`, mention: true };
+    const text = `@${names.userName(id) ?? id}`;
+    return { text, mention: true, personId: id.toLowerCase() };
   },
   channel: (element, names) => ({
     text: `#${names.channelName(asString(element["channel_id"])) ?? "channel"}`,

@@ -10,6 +10,8 @@ type Element = DefaultTreeAdapterMap["element"];
 interface Context {
   readonly kind: ChatBodyBlock["kind"];
   readonly style: Omit<ChatTextSpan, "text">;
+  /** Who each mention names, by the number it has in the message. */
+  readonly people: ReadonlyMap<string, string>;
 }
 
 /** Far deeper than anyone writes, and far from what would exhaust the stack. */
@@ -45,16 +47,20 @@ function readSafeLink(element: Element): string | undefined {
 }
 
 function resolveContext(element: Element, outer: Context): Context {
-  if (["pre", "codeblock"].includes(element.tagName)) return { kind: "code", style: {} };
+  if (["pre", "codeblock"].includes(element.tagName)) {
+    return { ...outer, kind: "code", style: {} };
+  }
   if (outer.kind === "code") return outer;
+  const { people } = outer;
   const kind = element.tagName === "blockquote" ? "quote" : outer.kind;
   if (element.tagName === "a") {
-    return { kind, style: { ...outer.style, href: readSafeLink(element) } };
+    return { people, kind, style: { ...outer.style, href: readSafeLink(element) } };
   }
   if (readAttribute(element, "itemtype") === MENTION_TYPE) {
-    return { kind, style: { ...outer.style, mention: true } };
+    const personId = people.get(readAttribute(element, "itemid"))?.toLowerCase();
+    return { people, kind, style: { ...outer.style, mention: true, personId } };
   }
-  return { kind, style: { ...outer.style, ...STYLE_BY_TAG[element.tagName] } };
+  return { people, kind, style: { ...outer.style, ...STYLE_BY_TAG[element.tagName] } };
 }
 
 function startLine(body: ChatBodyBuilder, kind: Context["kind"]): void {
@@ -133,9 +139,12 @@ function appendNodes(
 }
 
 /** Reads Teams message HTML into styled blocks. */
-export function parseTeamsHtml(html: string): ReadonlyArray<ChatBodyBlock> {
+export function parseTeamsHtml(
+  html: string,
+  people: ReadonlyMap<string, string>,
+): ReadonlyArray<ChatBodyBlock> {
   const body = new ChatBodyBuilder();
-  appendNodes(body, parseFragment(html).childNodes, { kind: "text", style: {} });
+  appendNodes(body, parseFragment(html).childNodes, { kind: "text", style: {}, people });
   return body.build();
 }
 

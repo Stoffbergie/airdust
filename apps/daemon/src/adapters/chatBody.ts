@@ -9,7 +9,16 @@ interface DraftBlock {
 
 /** Blank lines, and spaces at the start of a line unless they indent an entry of a list. */
 const BLANK_START_RE = /^(?:\s*\n)?(?:[^\S\n]+(?!\s|(?:[•◦▪]|\d+\.) ))?/;
-const STYLE_KEYS = ["bold", "italic", "underline", "strike", "code", "mention", "href"] as const;
+const STYLE_KEYS = [
+  "bold",
+  "italic",
+  "underline",
+  "strike",
+  "code",
+  "mention",
+  "personId",
+  "href",
+] as const;
 
 function hasSameStyle(a: SpanStyle, b: SpanStyle): boolean {
   return STYLE_KEYS.every((key) => a[key] === b[key]);

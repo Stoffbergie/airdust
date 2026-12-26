@@ -100,6 +100,7 @@ function listConversation(
     activityKey: conv.activityKey,
     latestMs: conv.lastMessageMs,
     readUpToMs: conv.readUpToMs,
+    lookedAtMs: conv.lookedAtMs,
   };
 }
 
