@@ -29,6 +29,7 @@ export {
   RsvpHorizonView,
 } from "./calendar.ts";
 export { EventClashView } from "./clash.ts";
+export { MeetingAskRoute, MeetingAskView } from "./meetingAsk.ts";
 export {
   ChannelDetailsView,
   ChannelMemberView,

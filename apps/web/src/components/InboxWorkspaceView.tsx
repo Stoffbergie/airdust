@@ -25,6 +25,7 @@ import { InboxFeedPane } from "./InboxFeedPane.tsx";
 import { InboxZeroPane, type NextUpcomingEvent } from "./InboxZeroPane.tsx";
 import { KnowledgeDetailPane } from "./KnowledgeDetailPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
+import type { AskActions } from "./MeetingDay.tsx";
 import { MeetingPane } from "./MeetingPane.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
@@ -71,7 +72,9 @@ interface InboxWorkspaceViewProps {
   }) => Promise<boolean>;
   readonly onToggleFlag: (id: string) => void;
   readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
-  readonly onChangeRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => void;
+  readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
+  readonly onAskOrganizer: AskActions["onAsk"];
+  readonly onTakeBackAsk: AskActions["onTakeBackAsk"];
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
   readonly onToggleReaction: (messageId: string, emoji: string) => void;
   readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
@@ -235,9 +238,12 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         onRetry={props.onRetryMailDetail}
         fixedNowMs={props.fixedNowMs}
         rsvpStatus={props.rsvpById[selectedItem.id] ?? "pending"}
-        onChangeRsvp={(status, proposedSlotLabel) =>
-          props.onChangeRsvp(selectedItem.id, status, proposedSlotLabel)
-        }
+        onChangeRsvp={(status) => props.onChangeRsvp(selectedItem.id, status)}
+        askActions={{
+          allowSend: props.allowSend,
+          onAsk: props.onAskOrganizer,
+          onTakeBackAsk: props.onTakeBackAsk,
+        }}
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
         onOpenSnooze={props.onOpenSnooze}

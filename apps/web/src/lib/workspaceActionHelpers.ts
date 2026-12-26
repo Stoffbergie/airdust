@@ -50,26 +50,60 @@ function recheckPermissions(ctx: WorkspaceActionContext): Promise<void> {
   return runningRecheck;
 }
 
+/** A question to the organiser of a meeting for another time, as the person wrote it. */
+export interface MeetingQuestion {
+  /** Stays the same when it is tried again, so that it goes out once. */
+  readonly sendId: string;
+  readonly inviteId: string;
+  /** The way it goes out that the person was shown. */
+  readonly routeId: string;
+  readonly startAt: number;
+  readonly subject: string;
+  readonly body: string;
+}
+
+async function reloadHorizon(ctx: WorkspaceActionContext, inviteId: string): Promise<void> {
+  ctx.setRsvpHorizon(
+    await callDaemonRpc<RsvpHorizonView | null>("calendar.getHorizon", { inviteId }),
+  );
+}
+
+async function changeAsk(
+  ctx: WorkspaceActionContext,
+  inviteId: string,
+  method: string,
+  params: Record<string, unknown>,
+): Promise<boolean> {
+  try {
+    await callDaemonRpc(method, params);
+    await reloadHorizon(ctx, inviteId);
+    return true;
+  } catch (err) {
+    toastRpcError(err, "That did not work. Try again");
+    return false;
+  }
+}
+
 export function createCalendarActions(ctx: WorkspaceActionContext) {
   return {
-    setInviteRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => {
+    setInviteRsvp: (inviteId: string, status: RsvpStatus) => {
       void (async () => {
         try {
           await runRpcWithToast(ctx, {
             method: "calendar.setRsvp",
-            params: { inviteId, status, proposedSlotLabel },
-            toastText:
-              status === "proposed" && proposedSlotLabel !== undefined
-                ? `Proposed ${proposedSlotLabel} (no-send)`
-                : `RSVP "${status}" staged locally (no-send)`,
+            params: { inviteId, status },
+            toastText: `RSVP "${status}" staged locally (no-send)`,
           });
-          ctx.setRsvpHorizon(
-            await callDaemonRpc<RsvpHorizonView | null>("calendar.getHorizon", { inviteId }),
-          );
+          await reloadHorizon(ctx, inviteId);
         } catch (err) {
           toastRpcError(err, "Failed to stage RSVP");
         }
       })();
+    },
+    askOrganizer: (question: MeetingQuestion): Promise<boolean> =>
+      changeAsk(ctx, question.inviteId, "calendar.askOrganizer", { ...question }),
+    takeBackAsk: async (inviteId: string, outboxId: string): Promise<void> => {
+      await changeAsk(ctx, inviteId, "calendar.takeBackAsk", { outboxId });
     },
     openEventInCalendar: async (eventId: string): Promise<void> => {
       try {

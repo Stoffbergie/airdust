@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { EventClashView } from "./clash.ts";
 import { AvatarTint, RsvpStatus } from "./inbox.ts";
+import { MeetingAskRoute, MeetingAskView } from "./meetingAsk.ts";
 
 /** Visual calendar source bucket preserving authentic Apple Calendar palette roles. */
 export const CalendarTone = Schema.Literals(["work", "personal", "teams"]);
@@ -141,6 +142,9 @@ export const RsvpHorizonView = Schema.Struct({
     }),
   ),
   attendees: Schema.Array(CalendarAttendeeView),
+  /** How the reader can ask the organiser for another time. Not set when there is no safe way. */
+  askRoute: Schema.optional(MeetingAskRoute),
+  ask: Schema.optional(MeetingAskView),
 });
 export type RsvpHorizonView = typeof RsvpHorizonView.Type;
 
