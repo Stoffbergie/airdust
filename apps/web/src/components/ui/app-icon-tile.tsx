@@ -6,9 +6,9 @@ interface AppIconTileProps {
 }
 
 const ICON_SRC: Record<AppIconTheme, string> = {
-  cobalt: "/icons/airdust-cobalt.jpg",
-  carbon: "/icons/airdust-carbon.jpg",
-  stone: "/icons/airdust-stone.jpg",
+  cobalt: "/icons/airdust-cobalt.svg",
+  carbon: "/icons/airdust-carbon.svg",
+  stone: "/icons/airdust-stone.svg",
 };
 
 const SIZE_CLASSES: Record<"sm" | "md" | "lg", string> = {
@@ -25,7 +25,7 @@ export function AppIconTile({ theme, size = "md" }: AppIconTileProps) {
       <img
         src={ICON_SRC[theme]}
         alt={`Airdust ${theme} app icon`}
-        className="block h-full w-full scale-[1.92] object-cover object-[50%_52.5%]"
+        className="block h-full w-full object-cover"
       />
     </span>
   );

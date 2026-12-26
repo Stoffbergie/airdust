@@ -138,6 +138,15 @@ async function saveLaunchAtLogin(next: boolean): Promise<boolean> {
   return saved;
 }
 
+function applyFavicon(theme: AppIconTheme): void {
+  for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')) {
+    const ext = link.type === "image/png" ? "png" : "svg";
+    const next = link.cloneNode(false) as HTMLLinkElement;
+    next.href = `/icons/airdust-${theme}.${ext}`;
+    link.replaceWith(next);
+  }
+}
+
 /** Manages local shell appearance preferences and global keyboard shortcuts. */
 export function usePreferencesState(
   availableShortcuts: AvailableShortcuts,
@@ -155,6 +164,9 @@ export function usePreferencesState(
   );
   useGlobalShortcuts(availableShortcuts, onOpenModal);
   useHydrateDesktopPrefs({ setAppIconState, setUnloadState, setLaunchState });
+  useEffect(() => {
+    applyFavicon(appIcon);
+  }, [appIcon]);
 
   return {
     look,
