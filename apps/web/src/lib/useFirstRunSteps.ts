@@ -9,43 +9,62 @@ import {
 } from "./firstRun.ts";
 import type { SystemPermissionsState } from "./workspaceTypes.ts";
 
-const STEP_BEFORE: Readonly<Partial<Record<FirstRunStep, FirstRunStep>>> = {
-  mac: "welcome",
-  switch: "mac",
-  calendar: "mac",
-};
+function resolveForwardStep(
+  requested: FirstRunStep,
+  canRead: boolean,
+  canAskCalendar: boolean,
+): FirstRunStep {
+  if (requested === "mac" && canRead) return canAskCalendar ? "calendar" : "found";
+  if (requested === "calendar" && !canAskCalendar) return "found";
+  return requested;
+}
+
+function resolveBackStep(
+  step: FirstRunStep,
+  canRead: boolean,
+  canAskCalendar: boolean,
+): FirstRunStep | undefined {
+  if (step === "welcome") return undefined;
+  if (step === "mac") return "welcome";
+  if (step === "switch") return canRead ? "welcome" : "mac";
+  if (step === "calendar") return canRead ? "welcome" : "mac";
+  if (canAskCalendar) return "calendar";
+  return canRead ? "welcome" : "mac";
+}
 
 /** Walks through the welcome and passes over what macOS already allows, or no longer asks about. */
 export function useFirstRunSteps(source: {
   readonly permissions: SystemPermissionsState;
   readonly recheckPermissions: () => Promise<void>;
-  readonly onDone: () => void;
 }) {
   const [chosenStep, setChosenStep] = useState(readFirstRunStep);
   const canRead = canReadMac(source.permissions);
-  const isPastCalendar =
-    chosenStep === "done" || (chosenStep === "calendar" && !canAskForCalendar(source.permissions));
+  const canAskCalendar = canAskForCalendar(source.permissions);
 
   const checkOnce = useEffectEvent(() => void source.recheckPermissions());
   useEffect(() => checkOnce(), []);
-  const leave = useEffectEvent(source.onDone);
-  useEffect(() => {
-    if (isPastCalendar) leave();
-  }, [isPastCalendar]);
 
-  const go = (step: FirstRunStep) => {
-    const next = step === "mac" && canRead ? "calendar" : step;
+  const go = (requested: FirstRunStep) => {
+    const next = resolveForwardStep(requested, canRead, canAskCalendar);
     saveFirstRunStep(next);
     setChosenStep(next);
   };
-  const step = chosenStep === "mac" && canRead ? "switch" : chosenStep;
-  const stepBefore = STEP_BEFORE[step];
-  const previousStep = canRead && stepBefore !== undefined ? "welcome" : stepBefore;
+
+  let step = chosenStep;
+  if (chosenStep === "mac" && canRead) step = "switch";
+  else if (chosenStep === "calendar" && !canAskCalendar) step = "found";
+
+  const previousStep = resolveBackStep(step, canRead, canAskCalendar);
   return {
-    /** Nothing while the last step is left. */
-    step: isPastCalendar ? undefined : step,
+    step,
     go,
     canRead,
-    goBack: previousStep === undefined ? undefined : () => go(previousStep),
+    goBack:
+      previousStep === undefined
+        ? undefined
+        : () => {
+            saveFirstRunStep(previousStep);
+            setChosenStep(previousStep);
+          },
   };
 }

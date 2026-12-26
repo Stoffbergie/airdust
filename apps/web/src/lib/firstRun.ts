@@ -3,9 +3,9 @@ import type { SystemPermissionsState } from "./workspaceTypes.ts";
 const STEP_KEY = "airdust.firstRunStep";
 
 /** The steps of the welcome that a new Mac goes through. */
-export type FirstRunStep = "welcome" | "mac" | "switch" | "calendar" | "done";
+export type FirstRunStep = "welcome" | "mac" | "switch" | "calendar" | "found";
 
-const STEPS: ReadonlyArray<FirstRunStep> = ["welcome", "mac", "switch", "calendar", "done"];
+const STEPS: ReadonlyArray<FirstRunStep> = ["welcome", "mac", "switch", "calendar", "found"];
 
 /** Reads where the welcome was, as macOS may close Airdust before its switch counts. */
 export function readFirstRunStep(): FirstRunStep {
