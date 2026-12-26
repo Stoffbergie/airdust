@@ -31,7 +31,7 @@ export function listOthers(event: CalendarEventItem): ReadonlyArray<CalendarAtte
       isOrganizer(person) ||
       (organizerName !== "" && person.name.trim().toLowerCase() === organizerName.toLowerCase()),
   );
-  const isOrganizerSelf = organizerName.toLowerCase() === "you";
+  const isOrganizerSelf = organizerName.toLowerCase() === "you" || event.canEdit;
   const extraOrganizer: ReadonlyArray<CalendarAttendeeView> =
     !hasOrganizerInList && !isOrganizerSelf && (organizerName !== "" || organizerEmail !== "")
       ? [

@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarEventView, CalendarTone } from "@airdust/contracts";
 import { isSameOccurrence } from "@airdust/shared/calendarLayout";
+import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { queryCalendarEvent, queryCalendarEvents } from "./CalendarQueries.ts";
@@ -73,10 +74,11 @@ export function queryCalendarEventById(
     rangeEndMs: Math.max(event.startAt + 1, event.endAt),
   });
   const shown = sameDays.filter((candidate) => isSameOccurrence(candidate, event));
+  const copy = shown.find((day) => !day.isCancelled);
   const overlapping = shown.find((day) => day.overlapSummary !== undefined);
   return {
     ...event,
-    joinUrl: event.joinUrl ?? shown.find((day) => !day.isCancelled)?.joinUrl,
+    joinUrl: event.joinUrl ?? (copy && findVideoCallUrl(copy)),
     overlapSummary: event.isCancelled ? undefined : overlapping?.overlapSummary,
   };
 }
