@@ -207,6 +207,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
       <MeetingPane
         item={selectedItem}
         calendars={props.calendars}
+        revision={props.revision}
         horizon={props.rsvpHorizon}
         onRetry={props.onRetryMailDetail}
         fixedNowMs={props.fixedNowMs}

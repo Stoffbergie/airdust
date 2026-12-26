@@ -19,6 +19,7 @@ type ChangeRsvp = (status: RsvpStatus) => void;
 interface MeetingBodyProps {
   readonly item: InboxItem;
   readonly calendars: ShownCalendars;
+  readonly revision: number;
   readonly rsvpStatus: RsvpStatus;
   readonly onChangeRsvp: ChangeRsvp;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
@@ -153,7 +154,11 @@ function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock
               {horizon.description}
             </p>
           )}
-          <MeetingRelated inviteId={horizon.inviteId} onJumpTo={props.onJumpTo} />
+          <MeetingRelated
+            inviteId={horizon.inviteId}
+            revision={props.revision}
+            onJumpTo={props.onJumpTo}
+          />
         </div>
         <MeetingPeople horizon={horizon} ownAddress={props.item.account} />
       </div>

@@ -147,11 +147,18 @@ export class SearchLane {
     return (await this.postTask(this.worker, clientKey, task)) as GlobalSearchResponse;
   }
 
-  /** Finds what is worth a look before a meeting. Only the last meeting asked for is looked up. */
-  async findRelatedAsync(look: RelatedLook): Promise<ReadonlyArray<RelatedItemView>> {
+  /** Finds what is worth a look before a meeting. Only the last meeting of one client runs. */
+  async findRelatedAsync(
+    look: RelatedLook,
+    clientKey?: string,
+  ): Promise<ReadonlyArray<RelatedItemView>> {
     if (this.worker === undefined) return queryRelatedItems(this.store.db, look);
     const task: SearchLaneTask = { kind: "related", look };
-    return (await this.postTask(this.worker, "related", task)) as ReadonlyArray<RelatedItemView>;
+    const slotKey =
+      clientKey === undefined
+        ? `related:anon-${String(this.nextReqId % 32)}`
+        : `related:${clientKey}`;
+    return (await this.postTask(this.worker, slotKey, task)) as ReadonlyArray<RelatedItemView>;
   }
 
   close(): void {
