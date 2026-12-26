@@ -22,6 +22,9 @@ const NEWEST_MENTION_SQL = `SELECT i.rowid AS row, i.created_at FROM items i
 const NEWEST_UNSENT_SQL = `${WITH_UNSENT_SQL} SELECT unsent.row, unsent.created_at FROM unsent
   WHERE unsent.container_id = c.id ORDER BY unsent.created_at DESC, unsent.row DESC LIMIT 1`;
 
+const LAST_OWN_MS_SQL = `(SELECT max(i.created_at) FROM items i
+  WHERE i.container_id = c.id AND (i.flags_mask & 8) != 0 AND i.id NOT LIKE 'msg-local-%')`;
+
 /** Moment up to which a conversation was read, as `chatReadUpToMs` tells it. */
 const READ_UP_TO_SQL = `COALESCE(
   MAX(IFNULL(c.meta_json ->> '$.providerReadMs', c.meta_json ->> '$.localReadMs'),
@@ -122,12 +125,14 @@ export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<Cha
       readonly unread_count: number;
       readonly member_count: number;
       readonly unread_mentions: number;
+      readonly last_own_ms: number | null;
     }
   >(
     db,
     `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic, c.unread_count,
             c.member_count, ${CHAT_FLAGS_SQL},
-            ${UNREAD_MENTIONS_SQL} AS unread_mentions, ${LAST_MESSAGE_COLUMNS_SQL}
+            ${UNREAD_MENTIONS_SQL} AS unread_mentions, ${LAST_OWN_MS_SQL} AS last_own_ms,
+            ${LAST_MESSAGE_COLUMNS_SQL}
      FROM containers c
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
      LEFT JOIN items m ON m.rowid = (
@@ -154,6 +159,7 @@ export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<Cha
             time: formatChatActivityTime(r.last_ms, clock),
             preview: describeLastMessage(r, true),
           },
+    lastOwnAtMs: r.last_own_ms ?? undefined,
     ...readChatFlags(r),
     memberCount: r.member_count,
   }));

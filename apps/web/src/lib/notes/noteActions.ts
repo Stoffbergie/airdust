@@ -2,18 +2,24 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { NoteDocument } from "@airdust/contracts";
 
 import { toastRpcError } from "../workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "../workspaceActions.ts";
+import type { NoteText } from "./noteMerge.ts";
 import { runWhileHeld } from "./noteSaver.ts";
+import { mailNote } from "./noteSharing.ts";
 import { forgetDeleted, rememberDeleted } from "./returnedNotes.ts";
 
 /** The note that no answer came for. Asking for a new one again gives that one, if it was made. */
 let unansweredId: string | undefined;
 
-/** Makes an empty note and opens it. */
+/** Makes an empty note and opens it, and sends a note as a mail. */
 export function createNoteActions(
-  ctx: Pick<WorkspaceActionContext, "openNote" | "refreshSnapshot" | "watchOpenings">,
+  ctx: Pick<
+    WorkspaceActionContext,
+    "accounts" | "openNote" | "openCompose" | "refreshSnapshot" | "watchOpenings"
+  >,
 ) {
   return {
     startNote: async (): Promise<void> => {
@@ -29,6 +35,8 @@ export function createNoteActions(
         toastRpcError(error, "The note could not be made.");
       }
     },
+    mailNote: (noteId: string, note: NoteText) =>
+      mailNote(noteId, note, ctx.openCompose, ctx.accounts),
   };
 }
 
@@ -58,6 +66,21 @@ export function flagNote(noteId: string, isFlagged: boolean): void {
   callDaemonRpc("notes.setFlag", { id: noteId, isFlagged }).catch((error: unknown) => {
     toastRpcError(error, "The flag could not be changed.");
   });
+}
+
+/** Reads a note to share it, or says why that cannot be done now. */
+export async function readNote(
+  noteId: string,
+  options?: { readonly silent?: boolean },
+): Promise<NoteText | undefined> {
+  try {
+    const note = await callDaemonRpc<NoteDocument | null>("notes.get", { id: noteId });
+    if (note !== null && (note.isMissing !== true || note.blocks.length > 0)) return note;
+    if (options?.silent !== true) toast("The text of this note is not on this Mac yet.");
+  } catch (error) {
+    if (options?.silent !== true) toastRpcError(error, "This note could not be read.");
+  }
+  return undefined;
 }
 
 /** Opens an Apple note in Apple Notes. */

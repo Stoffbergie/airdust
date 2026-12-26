@@ -65,31 +65,44 @@ function describeFailure(providerRef: string | null): string {
   return FAILURE_REASONS[code] ?? `It was refused (${code || "no reason given"}).`;
 }
 
+function readDeliveryFlags(row: {
+  readonly outbox_has_uploads?: number | null | undefined;
+  readonly outbox_is_shared?: number | null | undefined;
+}) {
+  return {
+    ...(row.outbox_has_uploads === 1 && { hasUploadedFiles: true as const }),
+    ...(row.outbox_is_shared === 1 && { isShared: true as const }),
+  };
+}
+
 /** Tells how far a message written here has come, or nothing once it was delivered. */
 export function describeChatDelivery(row: {
   readonly outbox_id: string | null;
   readonly outbox_state: string | null;
   readonly outbox_ref: string | null;
   readonly outbox_has_uploads?: number | null | undefined;
+  readonly outbox_is_shared?: number | null | undefined;
+  readonly outbox_may_be_sent?: number | null | undefined;
 }): ChatDeliveryView | undefined {
   const outboxId = row.outbox_id;
   if (outboxId === null) return undefined;
-  const uploads = row.outbox_has_uploads === 1 ? { hasUploadedFiles: true } : {};
+  const extra = readDeliveryFlags(row);
   switch (row.outbox_state) {
     case "pending_undo":
       return {
         outboxId,
         state: WAITING_REASONS.has(row.outbox_ref) ? "waiting" : "sending",
-        ...uploads,
+        ...(row.outbox_may_be_sent === 1 && { isUncertainRetry: true as const }),
+        ...extra,
       };
     case "dispatching":
-      return { outboxId, state: "sending" };
+      return { outboxId, state: "sending", ...extra };
     case "staged_no_send":
-      return { outboxId, state: "held", reason: HELD_REASONS[row.outbox_ref ?? ""], ...uploads };
+      return { outboxId, state: "held", reason: HELD_REASONS[row.outbox_ref ?? ""], ...extra };
     case "failed":
-      return { outboxId, state: "failed", reason: describeFailure(row.outbox_ref), ...uploads };
+      return { outboxId, state: "failed", reason: describeFailure(row.outbox_ref), ...extra };
     case "uncertain":
-      return { outboxId, state: "uncertain", ...uploads };
+      return { outboxId, state: "uncertain", ...extra };
     case null:
     default:
       return undefined;

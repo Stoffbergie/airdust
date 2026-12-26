@@ -95,7 +95,10 @@ class LineReader {
 
   addText(raw: string, place: Place): void {
     if (this.isPasted) this.addPasted(raw, place);
-    else this.append(raw.replaceAll("\u200b", "").replaceAll("\n", " "), place);
+    else {
+      const cleaned = raw.replaceAll("\u200b", "");
+      this.append(place.kind === "item" ? cleaned : cleaned.replaceAll("\n", " "), place);
+    }
   }
 
   private addPasted(raw: string, place: Place): void {

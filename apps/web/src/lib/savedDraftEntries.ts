@@ -5,7 +5,14 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
-import { isDraftOpen, isDraftSending, readUploads } from "./draftActivity.ts";
+import {
+  forgetDiscardedDraft,
+  holdDiscardedDraft,
+  isDraftOpen,
+  isDraftSending,
+  readUploads,
+  withDiscardedFiles,
+} from "./draftActivity.ts";
 import { isFolderRow } from "./inboxItems.ts";
 import { restoreCancelledMail } from "./restoreDraft.ts";
 import {
@@ -185,8 +192,10 @@ export function discardLocalDraftWithUndo(draft: LocalDraftEntry): void {
   if (draft.email !== undefined) {
     const saved = draft.email;
     removeSavedEmail(saved.id);
+    holdDiscardedDraft(saved.id, saved.attachments);
     toast("Draft discarded", {
-      action: { label: "Undo", onAction: () => saveEmail(saved) },
+      action: { label: "Undo", onAction: () => saveEmail(withDiscardedFiles(saved)) },
+      onDismiss: () => forgetDiscardedDraft(saved.id),
     });
     return;
   }

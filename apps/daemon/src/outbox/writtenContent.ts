@@ -28,7 +28,10 @@ export function readMessageText(params: Record<string, unknown>): MessageText {
   const lines = given.map((line) => ({
     ...line,
     spans: line.spans.map(({ href, ...span }) => {
-      const text = span.text.replaceAll(/[\r\n]+/g, " ");
+      const text =
+        line.kind === "item"
+          ? span.text.replaceAll(/\r\n?/g, "\n")
+          : span.text.replaceAll(/[\r\n]+/g, " ");
       return href !== undefined && LINK_RE.test(href) ? { ...span, text, href } : { ...span, text };
     }),
   }));

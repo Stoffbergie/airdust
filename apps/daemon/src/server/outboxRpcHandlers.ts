@@ -64,8 +64,11 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
     return readKeptDataView(ctx.store, ctx.dataDir, ctx.mode);
   },
   "chat.cancelMessage": (ctx, p) => {
-    const result = cancelStagedChatMessage(ctx.store, { outboxId: str(p, "outboxId") });
-    if (result.cancelled) ctx.onSendNow?.();
+    const result = cancelStagedChatMessage(ctx.store, {
+      outboxId: str(p, "outboxId"),
+      onlyPendingUndo: p["onlyPendingUndo"] === true ? true : undefined,
+    });
+    if (result.cancelled && result.keptUncertain !== true) ctx.onSendNow?.();
     return mutate(ctx, result);
   },
   "outbox.cancel": (ctx, p) => mutate(ctx, cancelOutboxMail(ctx.store, str(p, "outboxId"))),

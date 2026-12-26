@@ -67,15 +67,17 @@ function hasUncertainUploads(queued: QueuedChatRow): boolean {
 function matchHeldChat(
   store: StoreDb,
   queued: QueuedChatRow,
-  isSame: boolean,
+  flags: { readonly isSame: boolean; readonly isShared: boolean },
   cancel: CancelStagedChat,
 ): QueuedChatMatch {
-  if (queued.isChanged === 1) return isSame ? queued : "edited";
-  if (isSame) {
+  if (queued.isChanged === 1) return flags.isSame ? queued : "edited";
+  if (flags.isSame) {
     const result = cancel(store, queued);
     if (!result.cancelled && result.mayHaveBeenSent === true) return queued;
   } else if (hasUncertainUploads(queued)) {
     return "replaced";
+  } else if (flags.isShared) {
+    cancel(store, queued);
   }
   forgetSendId(store, queued.outboxId);
   return "continue";
@@ -84,17 +86,17 @@ function matchHeldChat(
 function matchQueuedChat(
   store: StoreDb,
   queued: QueuedChatRow,
-  isSame: boolean,
+  flags: { readonly isSame: boolean; readonly isShared: boolean },
   cancel: CancelStagedChat,
 ): QueuedChatMatch {
   if (queued.state === "cancelled") {
     forgetSendId(store, queued.outboxId);
-    return isSame ? "discarded" : "continue";
+    return flags.isSame ? "discarded" : "continue";
   }
   if (queued.state === "staged_no_send" || queued.state === "failed") {
-    return matchHeldChat(store, queued, isSame, cancel);
+    return matchHeldChat(store, queued, flags, cancel);
   }
-  if (isSame) return queued;
+  if (flags.isSame) return queued;
   if (queued.state === "pending_undo") {
     if (queued.isChanged === 1) return "edited";
     if (queued.mayHaveBeenSent !== 1) {
@@ -117,6 +119,7 @@ export function findQueuedChatMessage(
   options: MessageText & {
     readonly channelId: string;
     readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
+    readonly isShared?: boolean | undefined;
     readonly meetingAsk?: MeetingAskDetails | undefined;
   },
   cancel: CancelStagedChat,
@@ -149,7 +152,12 @@ export function findQueuedChatMessage(
       (queued.fileIds ?? "") === fileIds &&
       queued.channelId === options.channelId &&
       queued.meetingAsk === meetingAsk;
-    const match = matchQueuedChat(store, queued, isSame, cancel);
+    const match = matchQueuedChat(
+      store,
+      queued,
+      { isSame, isShared: options.isShared === true },
+      cancel,
+    );
     if (match !== "continue") return match;
   }
   return undefined;

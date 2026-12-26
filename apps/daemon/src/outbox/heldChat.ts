@@ -39,7 +39,11 @@ async function checkWhetherItArrived(store: StoreDb, held: ChatOutboxRow): Promi
     (refresh) => refresh.completeFromMs,
     () => Number.POSITIVE_INFINITY,
   );
-  if (checkedFromMs > held.created_at) {
+  const originalAt =
+    typeof payload["originalCreatedAt"] === "number"
+      ? payload["originalCreatedAt"]
+      : held.created_at;
+  if (checkedFromMs > originalAt) {
     throw new Error("Airdust cannot check yet whether this message arrived. Try again later.");
   }
 }
@@ -48,17 +52,22 @@ async function checkWhetherItArrived(store: StoreDb, held: ChatOutboxRow): Promi
 export async function sendHeldChat(
   store: StoreDb,
   outboxId: string,
-): Promise<{ readonly state: string }> {
+): Promise<{ readonly state: string; readonly isShared?: boolean }> {
   if (!store.allowSend) throw new Error("Turn on sending first");
   const held = readOutboxRow(store, outboxId);
   if (held?.is_held !== 1) throw new Error("This message is already being sent or has been sent");
+  const payload = parseJsonSafe<Record<string, unknown>>(held.payload_json, {});
+  const shared = payload["isShared"] === true ? { isShared: true as const } : {};
   if (held.state === "uncertain") {
     await checkWhetherItArrived(store, held);
     const state = readOutboxRow(store, outboxId)?.state ?? "cancelled";
-    if (state !== "uncertain") return { state };
+    if (state !== "uncertain") return { state, ...shared };
     if (!store.allowSend) throw new Error("Turn on sending first");
   }
-  const marked = held.state === "uncertain" ? SENT_AGAIN_SQL : SENT_BY_PERSON_SQL;
+  const marked =
+    held.state === "uncertain"
+      ? `json_insert(${SENT_AGAIN_SQL}, '$.originalCreatedAt', created_at)`
+      : SENT_BY_PERSON_SQL;
   const now = Date.now();
   store.transaction(() => {
     store.db
@@ -74,7 +83,7 @@ export async function sendHeldChat(
       .run(now, outboxId);
   });
   store.bumpRevision();
-  return { state: "pending_undo" };
+  return { state: "pending_undo", ...shared };
 }
 
 /** Stages a chat message or thread reply with its validated outgoing attachments. */
@@ -93,6 +102,7 @@ export function stageChatOutboxMessage(
     channelId: input.channelId,
     parentId: input.parentId,
     ...readMessageText(input.params),
+    isShared: input.params["isShared"] === true ? true : undefined,
     attachments: parseOutgoingFiles(input.params["attachments"]),
     verifyAttachments: (sentIds) => {
       const raw = input.params["attachments"];

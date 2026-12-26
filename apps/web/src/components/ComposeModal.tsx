@@ -8,7 +8,14 @@ import {
   type ForwardedOriginal,
   INITIAL_EMAIL_DRAFT,
 } from "../lib/composeHelpers.ts";
-import { sendDraft, useIsAttaching, useIsSending } from "../lib/draftActivity.ts";
+import {
+  forgetDiscardedDraft,
+  holdDiscardedDraft,
+  sendDraft,
+  useIsAttaching,
+  useIsSending,
+  withDiscardedFiles,
+} from "../lib/draftActivity.ts";
 import { hasWords, readDraftText, toSentText } from "../lib/draftText.ts";
 import { focusWithRing } from "../lib/focusRings.ts";
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
@@ -150,8 +157,10 @@ export function ComposeModal(props: ComposeModalProps) {
     removeSavedEmail(draft.id);
     props.onClose();
     if (isEmptyEmail(draft)) return;
+    holdDiscardedDraft(draft.id, draft.attachments);
     toast("Draft discarded", {
-      action: { label: "Undo", onAction: () => saveEmail(draft) },
+      action: { label: "Undo", onAction: () => saveEmail(withDiscardedFiles(draft)) },
+      onDismiss: () => forgetDiscardedDraft(draft.id),
     });
   };
 

@@ -24,6 +24,7 @@ export function useNoteWriting(
   const writingRef = useRef<NoteWriting | null>(null);
   const [title, setTitle] = useState(document.title);
   const [problem, setProblem] = useState<SaveProblem>();
+  const [filesRevision, setFilesRevision] = useState(0);
   const latestDocument = useRef(document);
   useLayoutEffect(() => {
     latestDocument.current = document;
@@ -39,6 +40,7 @@ export function useNoteWriting(
       onProblem: setProblem,
       onSelect,
       onOpenItem: (place) => openItem.current(place),
+      onFilesChange: () => setFilesRevision((count) => count + 1),
     });
     writingRef.current = writing;
     return () => {
@@ -49,6 +51,7 @@ export function useNoteWriting(
   return {
     title,
     problem,
+    filesRevision,
     changeTitle: (next: string) => {
       setTitle(next);
       writingRef.current?.changeTitle(next);
