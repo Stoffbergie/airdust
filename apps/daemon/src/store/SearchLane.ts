@@ -41,6 +41,7 @@ export type SearchLaneReply =
   | { readonly id: number; readonly error: string };
 
 interface PendingRequest {
+  readonly slot: number;
   readonly resolve: (response: SearchLaneResponse) => void;
   readonly reject: (err: Error) => void;
 }
@@ -112,15 +113,33 @@ export class SearchLane {
 
   private resolveRelatedSlot(clientKey: string): number {
     const existing = this.relatedSlots.get(clientKey);
-    if (existing !== undefined) return existing;
-    const next = (this.nextRelatedSlot % 31) + 1;
-    this.nextRelatedSlot += 1;
-    if (this.relatedSlots.size >= 31) {
-      const [oldest] = this.relatedSlots.keys();
-      if (oldest !== undefined) this.relatedSlots.delete(oldest);
+    if (existing !== undefined) {
+      this.relatedSlots.delete(clientKey);
+      this.relatedSlots.set(clientKey, existing);
+      return existing;
     }
-    this.relatedSlots.set(clientKey, next);
-    return next;
+    const busy = new Set(Array.from(this.pending.values(), (entry) => entry.slot));
+    const used = new Set(this.relatedSlots.values());
+    let slot: number | undefined;
+    for (let step = 0; step < 31; step += 1) {
+      const candidate = ((this.nextRelatedSlot + step) % 31) + 1;
+      if (!used.has(candidate) && !busy.has(candidate)) {
+        slot = candidate;
+        break;
+      }
+    }
+    if (slot === undefined) {
+      const idleEntry = [...this.relatedSlots.entries()].find(([, s]) => !busy.has(s));
+      if (idleEntry !== undefined) {
+        this.relatedSlots.delete(idleEntry[0]);
+        slot = idleEntry[1];
+      } else {
+        slot = (this.nextRelatedSlot % 31) + 1;
+      }
+    }
+    this.nextRelatedSlot += 1;
+    this.relatedSlots.set(clientKey, slot);
+    return slot;
   }
 
   private resolveClientSlot(clientKey: string): number {
@@ -144,7 +163,7 @@ export class SearchLane {
     const id = this.nextReqId;
     this.nextReqId += 1;
     return new Promise<SearchLaneResponse>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      this.pending.set(id, { slot, resolve, reject });
       const request: SearchLaneRequest = { id, slot, seq, task };
       // oxlint-disable-next-line unicorn/require-post-message-target-origin
       worker.postMessage(request);

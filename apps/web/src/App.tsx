@@ -16,13 +16,18 @@ import { canOpenActivity } from "./lib/workspaceSlices.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
-function InboxSectionView({ ws }: { readonly ws: Workspace }) {
+function resolveFilterLabel(ws: Workspace): string | null {
   const filterAccount =
     ws.accountFilter !== null
       ? ws.accounts.find((a) => a.id === ws.accountFilter || a.address === ws.accountFilter)
       : undefined;
-  const filterLabel =
-    filterAccount !== undefined ? filterAccount.label || filterAccount.address : ws.accountFilter;
+  return filterAccount !== undefined
+    ? filterAccount.label || filterAccount.address
+    : ws.accountFilter;
+}
+
+function InboxSectionView({ ws }: { readonly ws: Workspace }) {
+  const filterLabel = resolveFilterLabel(ws);
   const readingFirstTime =
     ws.snapshot?.firstSyncPending === true && !ws.accounts.some((a) => a.source === "mail");
   return (

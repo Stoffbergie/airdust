@@ -23,9 +23,8 @@ const COMMON_WORDS = new Set(
 );
 const SHORT_STOP_WORDS = new Set(
   `may mon tue wed thu fri sat sun jan feb mar apr jun jul aug sep oct nov dec
-   utc gmt est edt pst pdt cet cest bst gst
-   re fw fwd fyi tbd tba new all the and for not day one two off out via vs
-   on in at to by of or as is it no up am pm`.split(/\s+/),
+   utc gmt re fw fwd fyi tbd tba new all the and for not day one two off out via vs
+   on in at to by of or as is no up`.split(/\s+/),
 );
 
 function listScriptPhrases(title: string, names: ReadonlySet<string>): Array<SearchTerm> {
@@ -60,7 +59,7 @@ function pickTopicWords(
     .split(" ")
     .filter((word) => word.length >= MIN_WORD_LENGTH && !COMMON_WORDS.has(word) && !names.has(word))
     .map((word) => (word.length > MIN_WORD_LENGTH ? word.replace(/s$/, "") : word))
-    .filter((word) => !COMMON_WORDS.has(word) && !YEAR_RE.test(word))
+    .filter((word) => !COMMON_WORDS.has(word) && !YEAR_RE.test(word) && !TIME_MARKER_RE.test(word))
     .map((text): SearchTerm => ({ text, isPhrase: false }));
   const seen = new Set<string>();
   const unique = [...listScriptPhrases(title, names), ...regular].filter((term) => {
