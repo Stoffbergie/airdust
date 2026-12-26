@@ -37,18 +37,25 @@ function readFile(db: DatabaseSync, itemId: string | undefined) {
 }
 
 function readMailPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
-  const latest = sqlGet<{ readonly id: string }>(
-    db,
-    `SELECT id FROM items WHERE thread_id = ? AND account_id = ?
-     ORDER BY created_at DESC, rowid DESC LIMIT 1`,
-    row.thread_id,
-    row.account_id,
-  );
+  const shown =
+    sqlGet<{ readonly id: string }>(
+      db,
+      `SELECT id FROM items WHERE id = ? AND account_id = ?`,
+      row.target_id,
+      row.account_id,
+    ) ??
+    sqlGet<{ readonly id: string }>(
+      db,
+      `SELECT id FROM items WHERE thread_id = ? AND account_id = ? AND (flags_mask & 8) = 0
+       ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+      row.thread_id,
+      row.account_id,
+    );
   return {
     kind: "mail",
     title: row.title,
     text: row.snippet,
-    file: readFile(db, latest?.id),
+    file: readFile(db, shown?.id),
   };
 }
 

@@ -4,18 +4,42 @@ const GREETING =
   "hi|hey|hello|dear|good (?:morning|afternoon|evening)|hoi|hallo|beste|geachte|goede(?:morgen|middag|navond)";
 const TITLE = "\\b(?:dr|drs|ir|ing|mr|mrs|ms|prof|st|dhr|mevr|mw)";
 const GREETING_RE = new RegExp(
-  `^(?:${GREETING})\\b(?:(?<=${TITLE})\\.|[^,.!?:]){0,40}(?:(?<!${TITLE})\\.|[,!])\\s+(?=\\S)`,
+  `^(?:${GREETING})\\b((?:(?<=${TITLE})\\.|[^,.!?:]){0,40})[,!]\\s+(?=\\S)`,
   "iu",
 );
+const GROUP_ADDRESSEE = /^(?:all|everyone|team|folks|there|allemaal|iedereen)$/i;
+const TITLE_WORD = /^(?:dr|drs|ir|ing|mr|mrs|ms|prof|st|dhr|mevr|mw)\.?$/i;
+const NAME_LINK = /^(?:van|de|den|der|ter|ten|&|and|en)$/;
+const NAME_WORD = /^\p{Lu}[\p{L}'’-]*$/u;
 /** A full stop after a title, a single letter or a number does not end a sentence. */
 const SENTENCE_RE = new RegExp(
   `^(.+?(?:[!?…]|(?<!${TITLE}|\\b\\p{L}|\\b\\d+)\\.)["”’)]*)\\s+(.*)$`,
   "isu",
 );
 
+function isAddressee(text: string): boolean {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  if (words.length === 1 && GROUP_ADDRESSEE.test(words[0] ?? "")) return true;
+  if (words.length > 3) return false;
+  return words.every((word, index) => {
+    if (TITLE_WORD.test(word) || NAME_WORD.test(word)) return true;
+    return index > 0 && index < words.length - 1 && NAME_LINK.test(word);
+  });
+}
+
+function stripGreeting(text: string): string {
+  const match = GREETING_RE.exec(text.slice(0, 80));
+  if (match === null || !isAddressee(match[1] ?? "")) return text;
+  return text.slice(match[0].length);
+}
+
 function takeSentence(text: string): { readonly sentence: string; readonly rest: string } {
-  const [, sentence = text, rest = ""] = SENTENCE_RE.exec(text) ?? [];
-  return { sentence, rest };
+  const head = text.slice(0, LONGEST_LEAD + 80);
+  const tail = text.slice(head.length);
+  const match = SENTENCE_RE.exec(head);
+  if (match === null) return { sentence: text, rest: "" };
+  return { sentence: match[1] ?? text, rest: `${match[2] ?? ""}${tail}` };
 }
 
 /**
@@ -27,8 +51,12 @@ export function splitLead(
   text: string,
 ): { readonly lead: string; readonly rest: string } {
   const plain = text.replaceAll(/\s+/g, " ").trim();
-  let { sentence, rest } = takeSentence(plain.replace(GREETING_RE, ""));
-  while (rest !== "" && sentence.split(" ").length < FEWEST_WORDS) {
+  let { sentence, rest } = takeSentence(stripGreeting(plain));
+  while (
+    rest !== "" &&
+    sentence.length <= LONGEST_LEAD &&
+    sentence.split(" ").length < FEWEST_WORDS
+  ) {
     const next = takeSentence(rest);
     sentence = `${sentence} ${next.sentence}`;
     rest = next.rest;
