@@ -1,4 +1,7 @@
+import type { NoteSpan } from "@airdust/contracts";
+
 import { gunzipIfNeeded } from "./noteContent.ts";
+import { joinSpans, readStyledLines } from "./noteRuns.ts";
 import {
   decodeProtobufText,
   type ProtobufField,
@@ -94,12 +97,14 @@ function readPositions(graph: TableGraph, objectIndex: number): Map<string, numb
   return positions;
 }
 
-function readCell(graph: TableGraph, objectIndex: number): string {
+function readCell(graph: TableGraph, objectIndex: number): Array<NoteSpan> {
   const cell = graph.objects[objectIndex];
-  if (cell?.field !== OBJECT_KINDS.text) return "";
-  return decodeProtobufText(readNestedMessage(cell.bytes, 2))
-    .trim()
-    .replaceAll(/\s*\n\s*/g, " ");
+  if (cell?.field !== OBJECT_KINDS.text) return [];
+  const spans = (readStyledLines(cell.bytes) ?? []).flatMap((line, index) => [
+    ...(index === 0 ? [] : [{ text: "\n" }]),
+    ...line.pieces.map((piece) => ("span" in piece ? piece.span : { text: "[attachment]" })),
+  ]);
+  return joinSpans(spans);
 }
 
 function readDictionaryObject(graph: TableGraph, objectIndex: number): Array<TableReference> {
@@ -107,12 +112,17 @@ function readDictionaryObject(graph: TableGraph, objectIndex: number): Array<Tab
   return object?.field === OBJECT_KINDS.dictionary ? readDictionary(object.bytes) : [];
 }
 
-function fillCells(graph: TableGraph, table: ReadonlyMap<string, number>): Array<Array<string>> {
+function fillCells(
+  graph: TableGraph,
+  table: ReadonlyMap<string, number>,
+): Array<Array<Array<NoteSpan>>> {
   const rowPositions = readPositions(graph, table.get("crRows") ?? -1);
   const columnPositions = readPositions(graph, table.get("crColumns") ?? -1);
   const rowCount = Math.max(-1, ...rowPositions.values()) + 1;
   const columnCount = Math.max(-1, ...columnPositions.values()) + 1;
-  const cells = Array.from({ length: rowCount }, () => Array<string>(columnCount).fill(""));
+  const cells = Array.from({ length: rowCount }, () =>
+    Array.from({ length: columnCount }, (): Array<NoteSpan> => []),
+  );
   for (const column of readDictionaryObject(graph, table.get("cellColumns") ?? -1)) {
     const columnPosition = columnPositions.get(readUuid(graph, column.key) ?? "");
     if (columnPosition === undefined) continue;
@@ -130,15 +140,13 @@ function isTableRecord(graph: TableGraph, object: ProtobufField | undefined): bo
   return graph.typeNames[type?.value ?? -1] === TABLE_TYPE;
 }
 
-/** Reads a table inside a note as text, one line per row. */
-export function decodeNoteTable(data: Uint8Array): string {
+/** Reads the cells of a table inside a note, row by row. */
+export function decodeNoteTable(data: Uint8Array): Array<Array<Array<NoteSpan>>> {
   const graph = readTableGraph(data);
   const table = graph.objects.find((object) => isTableRecord(graph, object));
-  if (table === undefined) return "";
+  if (table === undefined) return [];
   const parts = readRecord(table.bytes).map(
     ({ key, value }) => [graph.keyNames[key] ?? "", readReference(value)] as const,
   );
-  return fillCells(graph, new Map(parts))
-    .map((row) => row.join(" | "))
-    .join("\n");
+  return fillCells(graph, new Map(parts));
 }

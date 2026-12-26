@@ -1,4 +1,4 @@
-import type { MailTargetFolder, MailWritebackAction } from "../../store/MailWritebackQueue.ts";
+import type { MailChange, MailWritebackAction } from "../../store/MailWritebackQueue.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
@@ -78,24 +78,20 @@ function buildActionCommand(
   }
 }
 
-interface MailChange {
-  readonly action: MailWritebackAction;
-  readonly folder?: MailTargetFolder | undefined;
-}
-
 /** What the change needs in the script: the lines before the messages, and the one for each. */
 function planCommands(
-  { action, folder }: MailChange,
+  change: MailChange,
   mailbox: ScriptMailbox,
 ): { readonly before: ReadonlyArray<string>; readonly toCommand: (msgExpr: string) => string } {
-  if (action === "folder") {
-    if (folder === undefined) throw new Error("A move to a folder needs the folder");
+  if (change.action === "folder") {
+    const { folder } = change;
     const target = { accountId: mailbox.accountId, path: folder.path, isLocal: false };
     return {
       before: folder.isNew ? buildNewFolderLines(target) : [],
       toCommand: (msgExpr) => `move (${msgExpr}) to ${mailboxSpecifier(target)}`,
     };
   }
+  const { action } = change;
   const needsArchive = action === "archive" && !mailbox.isLocal;
   return {
     before: needsArchive ? buildArchiveLookupLines(mailbox.accountId) : [],

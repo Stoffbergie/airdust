@@ -164,6 +164,7 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
       "apps/daemon/src/adapters/mail/mailWordIndex.ts",
       "apps/daemon/src/adapters/teams/tokenStore.ts",
       "apps/daemon/src/adapters/slack/slackProfile.ts",
+      "apps/daemon/src/adapters/notes/noteAttachments.ts",
       "apps/daemon/src/adapters/notes/noteStoreReader.ts",
       "apps/daemon/src/adapters/reminders/reminddReader.ts",
       "apps/daemon/src/adapters/devFixtures/**/*.ts",

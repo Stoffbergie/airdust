@@ -1,77 +1,56 @@
-import { FileText, Lock } from "lucide-react";
-import { useEffect, useState } from "react";
+import { toast } from "@ui-sdk/react/toast";
+import { SquareArrowOutUpRight } from "lucide-react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
 import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
+import { NoteReader } from "./NoteReader.tsx";
+import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
-/** Lazily loads the complete untruncated body of an unlocked Apple Note, refreshing on live updates. */
-function useFullNoteBody(note: NoteSummaryView | undefined): string | null {
-  const [loaded, setLoaded] = useState<{ readonly id: string; readonly text: string } | null>(null);
-  const openNote = note?.locked ? undefined : note;
-  useEffect(() => {
-    if (openNote === undefined) return;
-    let active = true;
-    void callDaemonRpc<{ readonly bodyText: string } | null>("notes.getBody", { id: openNote.id })
-      .then((res) => {
-        if (active && res !== null) setLoaded({ id: openNote.id, text: res.bodyText });
-      })
-      .catch(() => {
-        void 0;
-      });
-    return () => {
-      active = false;
-    };
-  }, [openNote]);
-  return openNote !== undefined && loaded?.id === openNote.id ? loaded.text : null;
+function openInNotes(noteId: string): void {
+  callDaemonRpc("notes.openInNotes", { id: noteId }).catch((error: unknown) => {
+    toast(error instanceof Error ? error.message : "Apple Notes could not be opened.");
+  });
 }
 
-/** Reads one note with its folder, date and full text. */
-export function NoteDetailPane({ note }: { readonly note: NoteSummaryView | undefined }) {
-  const fullBody = useFullNoteBody(note);
+/** Reads one note in full, with a way to open it in Apple Notes. */
+export function NoteDetailPane({
+  note,
+  revision,
+}: {
+  readonly note: NoteSummaryView | undefined;
+  readonly revision: number;
+}) {
   if (note === undefined) {
     return (
-      <main className="airdust-sheet-canvas flex min-w-0 flex-col items-center justify-center px-8 text-center">
-        <FileText size={24} className="text-ink-muted" />
-        <div className="mt-2 text-[14px] font-semibold text-ink">Select a note</div>
-        <p className="mt-1 max-w-[36ch] text-[12.5px] text-ink-muted">
-          Notes indexed read-only from Apple Notes appear here and in global search.
-        </p>
+      <main className="airdust-sheet-canvas flex min-w-0 items-center justify-center px-8 text-[13px] text-ink-muted">
+        Select a note
       </main>
     );
   }
-  const body = fullBody !== null && fullBody.length > 0 ? fullBody : note.bodyText || note.snippet;
   return (
-    <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto">
-      <div className="mx-auto w-full max-w-[740px] px-10 py-8">
-        <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-ink-muted">
-          <span>Apple Notes</span>
-          <span>·</span>
-          <span>{note.folderName}</span>
-          <span>·</span>
-          <span className="tabular-nums">{note.updatedTime}</span>
-          {note.checklistTotal > 0 && (
-            <>
-              <span>·</span>
-              <span className="tabular-nums">
-                {String(note.checklistDone)} of {String(note.checklistTotal)} done
-              </span>
-            </>
-          )}
-        </div>
-        <h1 className="mt-2 text-[24px] leading-8 font-[650] tracking-[-0.025em] text-ink">
+    <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
+      <header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-[18px] pl-6">
+        <IconTooltip label={note.folderName}>
+          <SourceBrandIcon kind="notes" size={18} />
+        </IconTooltip>
+        <h2 className="min-w-0 flex-1 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink">
           {note.title}
-        </h1>
-        {note.locked ? (
-          <div className="mt-5 inline-flex items-center gap-2 rounded-[9px] border border-hairline bg-surface-subtle px-3.5 py-2.5 text-[13px] text-ink-secondary">
-            <Lock size={14} className="text-ink-muted" />
-            <span>Locked note. Contents stay private in Apple Notes.</span>
-          </div>
-        ) : (
-          <div className="mt-5 max-w-[68ch] text-[14.5px] leading-[1.65] [overflow-wrap:anywhere] break-words whitespace-pre-wrap text-ink-secondary">
-            {body}
-          </div>
-        )}
+        </h2>
+        <IconTooltip label="Open in Notes">
+          <button
+            type="button"
+            aria-label="Open in Notes"
+            onClick={() => openInNotes(note.id)}
+            className="airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-ink-muted hover:bg-[color-mix(in_oklab,var(--ink)_7%,transparent)] hover:text-ink"
+          >
+            <SquareArrowOutUpRight size={16} strokeWidth={1.7} />
+          </button>
+        </IconTooltip>
+      </header>
+      <div key={note.id} className="min-h-0 flex-1 overflow-y-auto">
+        <NoteReader note={note} revision={revision} />
       </div>
     </main>
   );

@@ -54,13 +54,16 @@ function ensureSystemAccount(
 
 const NOTES_ACCOUNT_ID = "notes:icloud";
 
+type NoteBody = Pick<
+  DecodedAppleNote,
+  "blocksJson" | "bodyText" | "snippet" | "checklistDone" | "checklistTotal"
+>;
+
 /** Shows the text stored earlier while Notes cannot provide the current one. */
 function withStoredBody(store: StoreDb, note: DecodedAppleNote): DecodedAppleNote {
-  const stored = sqlGet<
-    Pick<DecodedAppleNote, "bodyText" | "snippet" | "checklistDone" | "checklistTotal">
-  >(
+  const stored = sqlGet<NoteBody>(
     store.db,
-    `SELECT body_text AS bodyText, snippet, checklist_done AS checklistDone,
+    `SELECT blocks_json AS blocksJson, body_text AS bodyText, snippet, checklist_done AS checklistDone,
             checklist_total AS checklistTotal
      FROM notes_index WHERE id = ? AND locked = 0`,
     note.id,
@@ -74,8 +77,8 @@ function indexNoteRow(store: StoreDb, readNote: DecodedAppleNote): void {
     .prepare(
       `INSERT OR REPLACE INTO notes_index(
          id, account_id, folder_key, folder_name, title, snippet, body_text, updated_at,
-         updated_time, locked, checklist_done, checklist_total
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`,
+         updated_time, locked, checklist_done, checklist_total, blocks_json
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?)`,
     )
     .run(
       note.id,
@@ -89,6 +92,7 @@ function indexNoteRow(store: StoreDb, readNote: DecodedAppleNote): void {
       note.locked ? 1 : 0,
       note.checklistDone,
       note.checklistTotal,
+      note.blocksJson,
     );
   store.deleteItem(`item-${note.id}`);
   store.upsertItem({
@@ -115,25 +119,31 @@ function indexNoteRow(store: StoreDb, readNote: DecodedAppleNote): void {
 
 interface IndexedNote extends AppleNoteSummary {
   readonly isIncomplete: boolean;
+  /** Whether all words were found, also by a version that did not keep how they look. */
+  readonly hasAllText: boolean;
 }
 
 function loadIndexedNotes(store: StoreDb): Map<string, IndexedNote> {
   const rows = sqlAll<
-    Omit<IndexedNote, "locked" | "isIncomplete"> & {
+    Omit<IndexedNote, "locked" | "isIncomplete" | "hasAllText"> & {
       readonly locked: number;
-      readonly isIncomplete: number;
+      readonly hasAllText: number;
+      readonly hasBlocks: number;
     }
   >(
     store.db,
     `SELECT n.id, n.folder_key AS folderKey, n.folder_name AS folderName, n.title,
-            n.updated_at AS updatedAtMs, n.locked, coalesce(i.body_state, 0) = 0 AS isIncomplete
+            n.updated_at AS updatedAtMs, n.locked,
+            coalesce(i.body_state, 0) = 1 AS hasAllText,
+            n.locked = 1 OR n.blocks_json <> '' AS hasBlocks
      FROM notes_index n LEFT JOIN items i ON i.id = 'item-' || n.id`,
   );
   return new Map(
-    rows.map((row) => [
-      row.id,
-      { ...row, locked: row.locked === 1, isIncomplete: row.isIncomplete === 1 },
-    ]),
+    rows.map(({ hasBlocks, ...row }) => {
+      const hasAllText = row.hasAllText === 1;
+      const isIncomplete = !hasAllText || hasBlocks === 0;
+      return [row.id, { ...row, locked: row.locked === 1, hasAllText, isIncomplete }];
+    }),
   );
 }
 
@@ -149,9 +159,14 @@ function isSameNoteVersion(note: AppleNoteSummary, indexed: AppleNoteSummary | u
 }
 
 /** Whether a note read again, because something in it was missing, now has more than is stored. */
-function hasMoreText(store: StoreDb, note: DecodedAppleNote): boolean {
+function hasMoreText(
+  store: StoreDb,
+  note: DecodedAppleNote,
+  indexed: IndexedNote | undefined,
+): boolean {
   if (note.isBodyMissing) return false;
-  return !note.isAttachmentMissing || withStoredBody(store, note).bodyText !== note.bodyText;
+  if (note.isAttachmentMissing && indexed?.hasAllText === true) return false;
+  return !note.isAttachmentMissing || withStoredBody(store, note).blocksJson !== note.blocksJson;
 }
 
 const REMINDERS_ACCOUNT_ID = "reminders:icloud";
@@ -240,7 +255,9 @@ export function syncNotesFromDisk(
     (note) => isIncluded(note) && (!isCurrent(note) || indexed.get(note.id)?.isIncomplete === true),
     notesDbPath,
   );
-  const changed = readNotes.filter((note) => !isCurrent(note) || hasMoreText(store, note));
+  const changed = readNotes.filter(
+    (note) => !isCurrent(note) || hasMoreText(store, note, indexed.get(note.id)),
+  );
   const currentIds = new Set(notes.filter(isIncluded).map((note) => note.id));
   const removedIds = [...indexed.keys()].filter((id) => !currentIds.has(id));
   if (changed.length === 0 && removedIds.length === 0) return;

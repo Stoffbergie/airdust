@@ -192,7 +192,7 @@ function NothingSelectedPane(props: InboxWorkspaceViewProps) {
 function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
   const { selectedItem, selectedKnowledgeItem = null } = props;
   if (selectedKnowledgeItem !== null) {
-    return <KnowledgeDetailPane item={selectedKnowledgeItem} />;
+    return <KnowledgeDetailPane item={selectedKnowledgeItem} revision={props.revision} />;
   }
   if (selectedItem === null) return <NothingSelectedPane {...props} />;
   if (selectedItem.kind === "mail") {

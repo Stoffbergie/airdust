@@ -3,17 +3,18 @@ import type { DatabaseSync } from "node:sqlite";
 import type {
   AvatarTint,
   ContactSuggestionView,
+  NoteBlock,
+  NoteDocument,
   NoteSummaryView,
   OutboxEntryView,
   ReminderSummaryView,
 } from "@airdust/contracts";
 
 import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
+import { formatChatActivityTime } from "./chatTimeLabels.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { formatDueLong, resolveDueTime } from "./reminderDue.ts";
 import { queryReminderSteps } from "./ReminderExtras.ts";
-import { formatSearchRecencyTime } from "./searchScoring.ts";
-import { foldKeepingSymbols } from "./searchText.ts";
 
 /** Whether the account of a note, a reminder or a contact is switched on. */
 export const IS_SWITCHED_ON_SQL = `account_id IN (SELECT id FROM accounts WHERE enabled = 1)`;
@@ -41,7 +42,7 @@ export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteS
     title: n.title,
     snippet: n.snippet,
     updatedAt: n.updated_at,
-    updatedTime: formatSearchRecencyTime(n.updated_at, nowMs),
+    updatedTime: formatChatActivityTime(n.updated_at, { nowMs, useUtc: false }),
     locked: n.locked === 1,
     checklistDone: n.checklist_done,
     checklistTotal: n.checklist_total,
@@ -111,29 +112,30 @@ export function queryNoteBody(
   return { id: row.id, bodyText: row.locked === 1 ? "" : row.body_text, locked: row.locked === 1 };
 }
 
-/** Searches full note title, folder, and unlocked body text ignoring case and accents. */
-export function searchNoteIds(db: DatabaseSync, query: string): Array<string> {
-  const needle = foldKeepingSymbols(query.trim());
-  if (needle.length === 0) return [];
-  const rows = sqlAll<{
-    readonly id: string;
+/** Loads the lines of one unlocked note, or its plain text while Notes has not provided the lines. */
+export function queryNoteDocument(db: DatabaseSync, noteId: string): NoteDocument | undefined {
+  const row = sqlGet<{
     readonly title: string;
-    readonly folder_name: string;
     readonly body_text: string;
-    readonly locked: number;
+    readonly blocks_json: string;
   }>(
     db,
-    `SELECT id, title, folder_name, body_text, locked
-     FROM notes_index WHERE ${IS_SWITCHED_ON_SQL} ORDER BY updated_at DESC`,
+    `SELECT title, body_text, blocks_json FROM notes_index
+     WHERE id = ? AND locked = 0 AND ${IS_SWITCHED_ON_SQL}`,
+    noteId,
   );
-  return rows
-    .filter(
-      (r) =>
-        foldKeepingSymbols(r.title).includes(needle) ||
-        foldKeepingSymbols(r.folder_name).includes(needle) ||
-        (r.locked === 0 && foldKeepingSymbols(r.body_text).includes(needle)),
-    )
-    .map((r) => r.id);
+  if (row === undefined) return undefined;
+  const { title } = row;
+  if (row.blocks_json !== "") {
+    return { id: noteId, title, blocks: parseJsonSafe<Array<NoteBlock>>(row.blocks_json, []) };
+  }
+  const lines = row.body_text === "" ? [] : row.body_text.split("\n");
+  const blocks = lines.map((text, index): NoteBlock => ({
+    id: String(index),
+    kind: "text",
+    spans: [{ text }],
+  }));
+  return { id: noteId, title, blocks, isMissing: true };
 }
 
 /** Lists everyone an email address is known of, for suggestions while writing a mail. */

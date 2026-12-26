@@ -12,6 +12,7 @@
     "./inboxTime": "./src/inboxTime.ts",
     "./mailMessageId": "./src/mailMessageId.ts",
     "./mailRecipients": "./src/mailRecipients.ts",
+    "./noteText": "./src/noteText.ts",
     "./webLinks": "./src/webLinks.ts",
     "./writtenMarkdown": "./src/writtenMarkdown.ts",
     "./writtenText": "./src/writtenText.ts"

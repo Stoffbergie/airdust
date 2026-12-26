@@ -50,6 +50,7 @@ const ADDED_COLUMNS = [
   { table: "local_triage_intent", column: "seen_arrived_at", type: "INTEGER" },
   { table: "local_triage_intent", column: "woke_at", type: "INTEGER" },
   { table: "mail_writeback", column: "folder_json", type: "TEXT" },
+  { table: "notes_index", column: "blocks_json", type: "TEXT NOT NULL DEFAULT ''" },
   { table: "outbox", column: "send_at", type: "INTEGER" },
   { table: "reminders_index", column: "is_all_day", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "reminders_index", column: "notes", type: "TEXT NOT NULL DEFAULT ''" },
