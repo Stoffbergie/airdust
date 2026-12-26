@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { editCopy, openInNotes } from "../lib/notes/noteActions.ts";
 import { useNoteDocument } from "../lib/notes/useNoteDocument.ts";
-import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
+import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { NoteHeader } from "./NoteHeader.tsx";
 import { NoteReader } from "./NoteReader.tsx";
 import { NoteWriter } from "./NoteWriter.tsx";
@@ -15,13 +15,23 @@ interface NoteDetailPaneProps {
   readonly revision: number;
   readonly onOpenNote: (noteId: string) => void;
   readonly onDeleted?: ((noteId: string) => void) | undefined;
+  /** Opens the mail, chat or event that a note links to. */
+  readonly onJumpTo: JumpTo;
 }
+
+const ITEM_SECTIONS = {
+  mail: "inbox",
+  teams: "chats",
+  slack: "chats",
+  calendar: "calendar",
+} as const;
 
 function OwnNote({
   note,
   revision,
   onOpenNote,
   onDeleted = () => undefined,
+  onJumpTo,
 }: NoteDetailPaneProps & { readonly note: NoteSummaryView }) {
   const [session, setSession] = useState(0);
   const [isDeleted, setIsDeleted] = useState(false);
@@ -53,6 +63,9 @@ function OwnNote({
         setSession((count) => count + 1);
         setIsDeleted(false);
       }}
+      onOpenItem={({ source, targetId, channelId, threadParentId }) =>
+        onJumpTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId)
+      }
     />
   );
 }

@@ -1,6 +1,7 @@
 import type { NoteBlock, NoteBlockKind, NoteFile } from "@airdust/contracts";
 
 import { deleteSelected } from "./noteDeletion.ts";
+import { isItemSpan } from "./noteItemLinks.ts";
 import { turnInto } from "./noteKinds.ts";
 import { insertBlocks } from "./notePieces.ts";
 import {
@@ -20,7 +21,7 @@ import {
 import { readCharacters, sliceSpans } from "./spanEdits.ts";
 
 const TABLE_SIZE = 3;
-const REQUEST_PATTERN = /(?:^|\s)\/((?:[\p{L}\p{N}][\p{L}\p{N} ]{0,20})?)$/u;
+const REQUEST_PATTERN = /(?:^|\s)\/((?:[\p{L}\p{N}][\p{L}\p{N} .,&'@_-]{0,40})?)$/u;
 
 /** A slash with the words typed after it, which asks to add something. */
 export interface AddRequest {
@@ -38,6 +39,7 @@ export function readAddRequest({ blocks, selection }: NoteState): AddRequest | u
   const words = REQUEST_PATTERN.exec(before)?.[1];
   if (words === undefined) return undefined;
   const offset = focus.offset - words.length - 1;
+  if (sliceSpans(block.spans, offset, focus.offset).some(isItemSpan)) return undefined;
   return { words, selection: { anchor: { ...focus, offset }, focus } };
 }
 

@@ -3,7 +3,7 @@ import { numberItems } from "@airdust/shared/noteText";
 
 import { createBlockElement } from "./noteBlocks.ts";
 import { isSameLine } from "./noteMerge.ts";
-import { isWholeBlock } from "./noteState.ts";
+import { isCollapsed, isWholeBlock, type NoteState, readRange } from "./noteState.ts";
 
 interface ShownLine {
   readonly block: NoteBlock;
@@ -18,6 +18,12 @@ function createLine(noteId: string, block: NoteBlock, itemNumber: number): Shown
     : element.querySelectorAll<HTMLElement>(".note-tick");
   for (const part of fixedParts) (part as HTMLElement).contentEditable = "false";
   return { block, itemNumber, element };
+}
+
+/** Reads the lines from the start to the end of the selection. */
+function readLines(state: NoteState): ReadonlyArray<NoteBlock> {
+  const range = readRange(state);
+  return range === undefined ? [] : state.blocks.slice(range.first, range.last + 1);
 }
 
 /** The lines of an edited note on the page. Lines that did not change stay the same elements. */
@@ -65,7 +71,12 @@ export class NoteLines {
   }
 
   /** Marks the empty line the caret is in, and the pictures that are selected. */
-  mark(currentId: string | undefined, selected: ReadonlySet<string>): void {
+  mark(state: NoteState): void {
+    const lines = readLines(state);
+    const isCaret = isCollapsed(state.selection);
+    const isEmptyLine = lines[0]?.kind === "text" && lines[0].spans.length === 0;
+    const currentId = isCaret && isEmptyLine ? lines[0]?.id : undefined;
+    const selected = isCaret ? [] : lines.filter(isWholeBlock);
     for (const element of this.root.querySelectorAll("[data-current], [data-selected]")) {
       element.removeAttribute("data-current");
       element.removeAttribute("data-selected");
@@ -73,7 +84,8 @@ export class NoteLines {
     if (currentId !== undefined) {
       this.shown.get(currentId)?.element.toggleAttribute("data-current", true);
     }
-    for (const id of selected) this.shown.get(id)?.element.toggleAttribute("data-selected", true);
+    for (const { id } of selected)
+      this.shown.get(id)?.element.toggleAttribute("data-selected", true);
   }
 
   /** Takes in a line whose words someone typed on the page, which shows them already. */

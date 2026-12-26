@@ -1,4 +1,5 @@
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
+import type { JumpTo } from "../lib/workspaceTypes.ts";
 import { NoteDetailPane } from "./NoteDetailPane.tsx";
 
 type NonReminderKnowledgeItem = Exclude<
@@ -11,10 +12,12 @@ export function KnowledgeDetailPane({
   item,
   revision,
   onOpenNote,
+  onJumpTo,
 }: {
   readonly item: NonReminderKnowledgeItem;
   readonly revision: number;
   readonly onOpenNote: (noteId: string) => void;
+  readonly onJumpTo: JumpTo;
 }) {
   if (item.kind === "loading") return <main className="airdust-sheet-canvas" />;
   if (item.kind === "missing") {
@@ -24,5 +27,12 @@ export function KnowledgeDetailPane({
       </main>
     );
   }
-  return <NoteDetailPane note={item.note} revision={revision} onOpenNote={onOpenNote} />;
+  return (
+    <NoteDetailPane
+      note={item.note}
+      revision={revision}
+      onOpenNote={onOpenNote}
+      onJumpTo={onJumpTo}
+    />
+  );
 }

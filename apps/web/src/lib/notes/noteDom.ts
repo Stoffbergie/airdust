@@ -1,6 +1,13 @@
 import type { NoteBlock, NoteSpan } from "@airdust/contracts";
 
-import { endOf, isWholeBlock, type NotePoint, type NoteSelection, startOf } from "./noteState.ts";
+import {
+  endOf,
+  isWholeBlock,
+  type NotePoint,
+  type NoteSelection,
+  startOf,
+  writeSpansAt,
+} from "./noteState.ts";
 import { joinSpans, type SpanFormat } from "./spanEdits.ts";
 
 const TAG_FORMATS: Readonly<Record<string, SpanFormat>> = {
@@ -23,6 +30,19 @@ function isTick(node: Node): boolean {
   return node instanceof HTMLElement && node.classList.contains("note-tick");
 }
 
+function isItem(node: Node): node is HTMLElement {
+  return node instanceof HTMLElement && node.classList.contains("note-item");
+}
+
+/** Finds the place beside a linked item for a place inside it, as nothing is typed in there. */
+function leaveItem({ node, offset }: DomPlace): DomPlace {
+  const element = node instanceof Element ? node : node.parentElement;
+  const item = element?.closest(".note-item");
+  if (item === undefined || item === null || item.parentNode === null) return { node, offset };
+  const index = [...item.parentNode.childNodes].indexOf(item);
+  return { node: item.parentNode, offset: offset === 0 ? index : index + 1 };
+}
+
 /** Reads how the words inside an element with this tag name look. */
 export function readTagNameFormat(tagName: string): Partial<NoteSpan> {
   const format = TAG_FORMATS[tagName];
@@ -35,13 +55,13 @@ function readTagFormat(element: Element): Partial<NoteSpan> {
 }
 
 /** Reads the words of a line or cell back from the page after someone typed in it. */
-export function readSpansFromPage(container: Element): Array<NoteSpan> {
+function readSpansFromPage(container: Element): Array<NoteSpan> {
   const spans: Array<NoteSpan> = [];
   const visit = (node: Node, format: Partial<NoteSpan>) => {
     if (node instanceof Text) spans.push({ ...format, text: node.data });
     if (!(node instanceof HTMLElement) || isTick(node)) return;
     if (node.tagName === "BR") spans.push({ text: "\n" });
-    const href = node.tagName === "A" ? { href: node.title } : {};
+    const href = node.tagName === "A" ? { href: node.dataset["href"] ?? node.title } : {};
     const childFormat = { ...format, ...readTagFormat(node), ...href };
     for (const child of node.childNodes) visit(child, childFormat);
   };
@@ -53,13 +73,14 @@ export function readSpansFromPage(container: Element): Array<NoteSpan> {
 
 function lengthOf(node: Node): number {
   if (node instanceof Text) return node.length;
-  if (isTick(node)) return 0;
+  if (isTick(node) || !(node instanceof HTMLElement)) return 0;
   if (node instanceof HTMLBRElement) return 1;
   return [...node.childNodes].reduce((sum, child) => sum + lengthOf(child), 0);
 }
 
 /** Counts the characters of a line or cell that stand before a place on the page. */
-function countBefore(container: Node, { node, offset }: DomPlace): number {
+function countBefore(container: Node, place: DomPlace): number {
+  const { node, offset } = leaveItem(place);
   let count = 0;
   let current = node;
   if (node instanceof Text) count = offset;
@@ -73,17 +94,27 @@ function countBefore(container: Node, { node, offset }: DomPlace): number {
   return count;
 }
 
+/** Picks the parts of a line that hold words: text, and linked items as a whole. */
+function acceptPart(node: Node): number {
+  if (isItem(node)) return NodeFilter.FILTER_ACCEPT;
+  const isInItem = node.parentElement?.closest(".note-item") !== null;
+  if (isInItem) return NodeFilter.FILTER_REJECT;
+  return node instanceof Text ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+}
+
 /** Finds the place on the page after a number of characters of a line or cell. */
 function findPlace(container: Node, offset: number): DomPlace {
   let left = offset;
-  const texts = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-  let last: Text | undefined;
-  for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
-    last = node as Text;
-    if (left <= last.length) return { node: last, offset: left };
-    left -= last.length;
+  const parts = document.createTreeWalker(container, NodeFilter.SHOW_ALL, acceptPart);
+  let last: DomPlace | undefined;
+  for (let node = parts.nextNode(); node !== null; node = parts.nextNode()) {
+    const length = lengthOf(node);
+    if (isItem(node) && left < length) return leaveItem({ node, offset: left });
+    last = isItem(node) ? leaveItem({ node, offset: length }) : { node, offset: length };
+    if (left <= length) return isItem(node) ? last : { node, offset: left };
+    left -= length;
   }
-  if (last !== undefined) return { node: last, offset: last.length };
+  if (last !== undefined) return last;
   const tick = [...container.childNodes].findIndex(isTick);
   return { node: container, offset: tick + 1 };
 }
@@ -163,7 +194,7 @@ function toDomPlace(root: Element, point: NotePoint): DomPlace | undefined {
 }
 
 /** Finds the element whose words change when someone types at a place. */
-export function findTextHolder(root: Element, point: NotePoint): Element | undefined {
+function findTextHolder(root: Element, point: NotePoint): Element | undefined {
   const place = toDomPlace(root, point);
   if (place === undefined) return undefined;
   const line = findLine(root, place.node);
@@ -211,6 +242,25 @@ export function readDomSelection(
     showSelection(root, { anchor, focus });
   }
   return { anchor, focus };
+}
+
+/** Reads the block and caret position after the browser typed directly into the page. */
+export function readTypedBlock(
+  root: HTMLElement,
+  blocks: ReadonlyArray<NoteBlock>,
+): { readonly block: NoteBlock; readonly typed: NoteBlock; readonly point: NotePoint } | undefined {
+  const selected = document.getSelection();
+  if (selected === null || selected.focusNode === null || !root.contains(selected.focusNode)) {
+    return undefined;
+  }
+  const point = toNotePoint(root, blocks, {
+    node: selected.focusNode,
+    offset: selected.focusOffset,
+  });
+  const holder = point === undefined ? undefined : findTextHolder(root, point);
+  const block = blocks.find((candidate) => candidate.id === point?.blockId);
+  if (point === undefined || holder === undefined || block === undefined) return undefined;
+  return { block, typed: writeSpansAt(block, point, readSpansFromPage(holder)), point };
 }
 
 /** Selects a part of the text on the page and brings it into view. */

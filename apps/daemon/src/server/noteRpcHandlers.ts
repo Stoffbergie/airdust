@@ -6,6 +6,7 @@ import { copyAppleNote } from "../adapters/notes/copyAppleNote.ts";
 import { findNoteFilePlaces } from "../adapters/notes/noteFilePlaces.ts";
 import { openAppleNote } from "../adapters/notes/openAppleNote.ts";
 import { markNoteFilesUsed } from "../adapters/notes/ownNoteFiles.ts";
+import { queryMatchingDirectChats, queryRecentLinkTargets } from "../store/noteLinkTargets.ts";
 import {
   deleteOwnNote,
   type NoteEdit,
@@ -79,6 +80,13 @@ export const NOTE_RPC_HANDLERS: Record<string, RpcHandler> = {
     });
     ctx.onMutate();
     return copy;
+  },
+  "notes.listLinkTargets": (ctx, p) => {
+    const query = typeof p["query"] === "string" ? p["query"].trim() : "";
+    const context = { mode: ctx.mode, nowMs: ctx.nowMs() };
+    return query === ""
+      ? queryRecentLinkTargets(ctx.store.db, context)
+      : queryMatchingDirectChats(ctx.store.db, context, query);
   },
   "notes.setFlag": (ctx, p) => {
     requireNote(ctx, str(p, "id"));

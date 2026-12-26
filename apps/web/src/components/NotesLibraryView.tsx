@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
+import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { NoteDetailPane } from "./NoteDetailPane.tsx";
 import { NoteList } from "./NoteList.tsx";
@@ -14,6 +14,7 @@ interface NotesLibraryViewProps {
   readonly onOpenNote: (noteId: string | null) => void;
   readonly onOpenSearch: () => void;
   readonly onNewNote: () => void;
+  readonly onJumpTo: JumpTo;
 }
 
 /** The notes next to the one that is open. */
@@ -60,6 +61,7 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
         revision={props.revision}
         onOpenNote={props.onOpenNote}
         onDeleted={openNextNote}
+        onJumpTo={props.onJumpTo}
       />
     </>
   );

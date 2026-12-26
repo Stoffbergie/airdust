@@ -1,6 +1,7 @@
 import type { NoteBlockKind } from "@airdust/contracts";
 
 import { changeSelectedSpans, readSelectedWords } from "./noteFormatting.ts";
+import { isItemSpan } from "./noteItemLinks.ts";
 import { readOpenableAddress } from "./noteSpans.ts";
 import { isCollapsed, isTextLine, type NoteState, readSelectedLines } from "./noteState.ts";
 import { countCharacters, readCharacters, type SpanFormat } from "./spanEdits.ts";
@@ -14,7 +15,7 @@ const ADDRESS_PATTERN = /^[^\s/@]+@[^\s/@]+$/;
 export interface SelectedLook {
   readonly kind: NoteBlockKind;
   readonly formats: ReadonlySet<SpanFormat>;
-  /** The link on the first selected word. */
+  /** The link on the first selected word that is not the name of a mail, chat or event. */
   readonly href: string | undefined;
   readonly canFormat: boolean;
 }
@@ -33,7 +34,7 @@ export function describeLook(state: NoteState): SelectedLook | undefined {
   return {
     kind,
     formats: new Set(formats),
-    href: canFormat ? words[0]?.href : undefined,
+    href: canFormat ? words.find((span) => !isItemSpan(span))?.href : undefined,
     canFormat,
   };
 }
@@ -63,12 +64,23 @@ export function completeLink(address: string): string | undefined {
   return isValidUrl(candidate) ? candidate : undefined;
 }
 
-/** Puts a link on the selected words. An empty address takes the link away. */
+/**
+ * Puts a link on the selected words. An empty address takes the link away. A mail, chat or event
+ * between them keeps its own.
+ */
 export function linkSelected(state: NoteState, address: string): NoteState {
   const href = address.trim();
   if (countCharacters(readSelectedWords(state)) === 0) return state;
-  if (href === "") return changeSelectedSpans(state, ({ href: _href, ...span }) => span);
+  if (href === "") {
+    return changeSelectedSpans(state, (linked) => {
+      if (isItemSpan(linked)) return linked;
+      const { href: _href, ...span } = linked;
+      return span;
+    });
+  }
   const completed = completeLink(href);
   if (completed === undefined) return state;
-  return changeSelectedSpans(state, (span) => ({ ...span, href: completed }));
+  return changeSelectedSpans(state, (linked) =>
+    isItemSpan(linked) ? linked : { ...linked, href: completed },
+  );
 }
