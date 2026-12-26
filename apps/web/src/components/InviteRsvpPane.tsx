@@ -160,6 +160,15 @@ function InviteActionRow(props: {
           View in Calendar
         </button>
       )}
+      {props.rsvpStatus !== "pending" && (
+        <button
+          type="button"
+          onClick={() => props.onChangeRsvp("pending")}
+          className={`${baseBtn} border border-hairline-strong bg-[var(--sheet-canvas)] font-medium text-ink hover:bg-surface-hover`}
+        >
+          Undo
+        </button>
+      )}
       {(["accepted", "maybe", "declined"] as const).map((choice) => {
         const selected = props.rsvpStatus === choice;
         return (
@@ -188,8 +197,7 @@ function findWayOut(
   onChangeRsvp: InviteRsvpPaneProps["onChangeRsvp"],
 ) {
   const slot = horizon.suggestedSlot?.label;
-  if (horizon.rsvpCapability !== "teams_native") return undefined;
-  if (rsvpStatus !== "pending") return { label: "Undo", onClick: () => onChangeRsvp("pending") };
+  if (horizon.rsvpCapability !== "teams_native" || rsvpStatus !== "pending") return undefined;
   if (slot === undefined) return undefined;
   return { label: `Propose ${slot}`, onClick: () => onChangeRsvp("proposed", slot) };
 }
@@ -235,9 +243,16 @@ export function InviteRsvpPane({
                   horizon.clash.accountId,
                   horizon.clash.calendarTone,
                 )}
-                label={`Runs into ${horizon.clash.title} by ${String(horizon.clash.minutes)} min`}
+                label="Runs into"
+                name={horizon.clash.title}
+                detail={`by ${String(horizon.clash.minutes)} min`}
                 wayOut={findWayOut(horizon, rsvpStatus, onChangeRsvp)}
               />
+              {!isTeams && horizon.suggestedSlot !== undefined && (
+                <p className="text-[14.5px] text-ink-muted">
+                  You are free {horizon.suggestedSlot.label}
+                </p>
+              )}
             </div>
           )}
 

@@ -90,7 +90,6 @@ export const RsvpHorizonView = Schema.Struct({
       title: Schema.String,
       accountId: Schema.String,
       calendarTone: CalendarTone,
-      startHour: Schema.Number,
       minutes: Schema.Number,
     }),
   ),

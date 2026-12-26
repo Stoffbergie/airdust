@@ -27,7 +27,6 @@ function describeClash(
       title: other.title,
       accountId: other.accountId,
       calendarTone: other.calendarId,
-      startHour: other.startHour,
       minutes: Math.round(sharedMs / 60_000),
     },
     overlapRange: {
