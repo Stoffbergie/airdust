@@ -11,6 +11,7 @@ import {
   type MeetingView,
 } from "@airdust/contracts";
 
+import { CAN_SEND_SERIES } from "../adapters/teams/teamsSeries.ts";
 import { WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
 import {
   AnswerPayload,
@@ -249,6 +250,7 @@ export function queryMeetingCalendars(db: DatabaseSync): Array<MeetingCalendarVi
       calendarAccountId: accountId,
       teamsAccountId: account.id,
       address: account.address,
+      canRepeat: CAN_SEND_SERIES,
     });
   }
   return [...found.values()];

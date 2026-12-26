@@ -230,7 +230,7 @@ function describeNewMeeting(
     start_at: meeting.startAt,
     end_at: meeting.endAt,
     is_all_day: meeting.isAllDay ? 1 : 0,
-    is_recurring: 0,
+    is_recurring: meeting.repeats === undefined ? 0 : 1,
     is_cancelled: 0,
     can_edit: 0,
     only_in_airdust: 0,
@@ -246,7 +246,7 @@ function describeNewMeeting(
     join_url: made?.joinUrl ?? null,
     linked_thread_id: null,
     reminder_minutes: meeting.reminderMinutes,
-    repeats: null,
+    repeats: meeting.repeats ?? null,
     changed_at: null,
     attendees_json: describePeople(meeting.people),
   };

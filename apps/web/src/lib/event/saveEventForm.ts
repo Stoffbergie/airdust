@@ -56,6 +56,7 @@ function buildMeeting(form: EventForm, options: SaveOptions): NewMeetingInput {
     locationName: describePlace(form.place),
     description: form.notes,
     reminderMinutes: form.reminderMinutes,
+    ...(form.repeats !== undefined && { repeats: form.repeats }),
     people: listPeople(form),
     withCall: options.withCall,
     ...(options.isNew &&
