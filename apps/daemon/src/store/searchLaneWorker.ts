@@ -1,8 +1,14 @@
 // @effect-diagnostics globalTimers:off
 import * as NodeWorkerThreads from "node:worker_threads";
 
+import { queryRelatedItems } from "./RelatedItemsQuery.ts";
 import { runScopedSearch } from "./SearchEngine.ts";
-import type { SearchLaneReply, SearchLaneRequest, SearchLaneWorkerData } from "./SearchLane.ts";
+import type {
+  SearchLaneReply,
+  SearchLaneRequest,
+  SearchLaneResponse,
+  SearchLaneWorkerData,
+} from "./SearchLane.ts";
 import { prepareMailSearch } from "./SearchMailQuery.ts";
 import { StoreConnection } from "./StoreConnection.ts";
 
@@ -13,15 +19,16 @@ const latestSeqBySlot = new Int32Array(genSab);
 const db = new StoreConnection(dbPath, { readOnly: true, timeout: 100 });
 db.exec("PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000; PRAGMA mmap_size = 0;");
 
+function run({ task, seq, slot }: SearchLaneRequest): SearchLaneResponse {
+  const isSuperseded = () => seq < Atomics.load(latestSeqBySlot, slot);
+  if (task.kind === "related") return queryRelatedItems(db, task.look, isSuperseded);
+  const { query, allowedAccounts } = task;
+  return runScopedSearch(db, { query, allowedAccounts, includesUnstoredMail: true, isSuperseded });
+}
+
 function answer(request: SearchLaneRequest): SearchLaneReply {
   try {
-    const response = runScopedSearch(db, {
-      query: request.query,
-      allowedAccounts: request.allowedAccounts,
-      includesUnstoredMail: true,
-      isSuperseded: () => request.seq < Atomics.load(latestSeqBySlot, request.slot),
-    });
-    return { id: request.id, response };
+    return { id: request.id, response: run(request) };
   } catch (error) {
     return { id: request.id, error: error instanceof Error ? error.message : String(error) };
   }
