@@ -2,9 +2,10 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { HoverPeekView } from "@airdust/contracts";
 
+import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
 import { DM_UNREAD_SQL } from "./ChatListQuery.ts";
 import { queryInvitePeek } from "./InvitePeekQuery.ts";
-import { formatBytesLabel, parseJsonSafe, sqlGet } from "./queryRows.ts";
+import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { describeDue } from "./reminderDue.ts";
 
 interface PeekInboxRow {
@@ -33,7 +34,11 @@ function readFile(db: DatabaseSync, itemId: string | undefined) {
      ORDER BY rowid LIMIT 1`,
     itemId,
   );
-  return file && { name: file.filename, sizeLabel: formatBytesLabel(file.size_bytes) };
+  if (file === undefined) return undefined;
+  return {
+    name: file.filename,
+    sizeLabel: file.size_bytes > 0 ? formatBytesLabel(file.size_bytes) : undefined,
+  };
 }
 
 function readMailPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
@@ -80,7 +85,8 @@ function readMessage(
   }
   return sqlGet<PeekMessage>(
     db,
-    `${messages} AND container_id = ? AND parent_item_id IS NULL ORDER BY created_at DESC LIMIT 1`,
+    `${messages} AND container_id = ? AND parent_item_id IS NULL
+     ORDER BY (flags_mask & 16) != 0 DESC, created_at DESC LIMIT 1`,
     row.account_id,
     channelId,
   );
@@ -93,15 +99,21 @@ function readChannelPeek(
 ): HoverPeekView | undefined {
   const message = readMessage(db, row, channelId);
   if (message === undefined) return undefined;
-  const channel = sqlGet<{ readonly unread_count: number }>(
+  const channel = sqlGet<{
+    readonly kind: string;
+    readonly name: string;
+    readonly unread_count: number;
+  }>(
     db,
-    `SELECT IIF(c.kind = 'dm', ${DM_UNREAD_SQL}, c.unread_count) AS unread_count
+    `SELECT c.kind, c.name, IIF(c.kind = 'dm', ${DM_UNREAD_SQL}, c.unread_count) AS unread_count
      FROM containers c LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id WHERE c.id = ?`,
     channelId,
   );
+  const title =
+    channel?.kind === "channel" ? `#${channel.name}` : channel?.name || row.title || row.sender;
   return {
     kind: "channel",
-    title: row.sender,
+    title,
     author: message.is_self === 1 ? "You" : message.sender_name,
     text: message.snippet,
     file: readFile(db, message.id),
@@ -110,26 +122,59 @@ function readChannelPeek(
   };
 }
 
+function stripKnownCitations(paragraph: string, knownIndexes: ReadonlySet<number>): string {
+  if (knownIndexes.size === 0) return paragraph;
+  return paragraph.replace(/\s*\[(\d+)\]/g, (match, digits: string) =>
+    knownIndexes.has(Number(digits)) ? "" : match,
+  );
+}
+
+function findDraftBlocker(
+  draft: { readonly kind: string; readonly is_agent_revoked: number },
+  people: ReadonlyArray<{ readonly email?: string }>,
+): string | undefined {
+  if (draft.is_agent_revoked === 1) return "The connection that wrote this was revoked";
+  const hasRecipient = people.some(({ email }) => (email ?? "").trim().length > 0);
+  return draft.kind === "chat" || hasRecipient ? undefined : "Add a recipient first";
+}
+
 function readDraftPeek(db: DatabaseSync, inboxId: string): HoverPeekView | undefined {
   const draft = sqlGet<{
+    readonly id: string;
+    readonly kind: string;
     readonly to_json: string;
     readonly body_paragraphs_json: string;
     readonly closing_text: string;
     readonly claims_json: string;
+    readonly is_agent_revoked: number;
   }>(
     db,
-    `SELECT to_json, body_paragraphs_json, closing_text, claims_json FROM drafts WHERE inbox_id = ?`,
+    `SELECT d.id, d.kind, d.to_json, d.body_paragraphs_json, d.closing_text, d.claims_json,
+       ${IS_WRITER_REVOKED} AS is_agent_revoked
+     FROM drafts d WHERE d.inbox_id = ?`,
     inboxId,
   );
   if (draft === undefined) return undefined;
-  const paragraphs = parseJsonSafe<Array<string>>(draft.body_paragraphs_json, []);
-  const people = parseJsonSafe<Array<{ readonly name: string }>>(draft.to_json, []);
+  const citations = sqlAll<{ readonly citation_index: number }>(
+    db,
+    `SELECT citation_index FROM draft_citations WHERE draft_id = ?`,
+    draft.id,
+  );
+  const knownIndexes = new Set(citations.map(({ citation_index }) => citation_index));
+  const paragraphs = parseJsonSafe<Array<string>>(draft.body_paragraphs_json, []).map((text) =>
+    stripKnownCitations(text, knownIndexes),
+  );
+  const people = parseJsonSafe<Array<{ readonly name: string; readonly email?: string }>>(
+    draft.to_json,
+    [],
+  );
   const claims = parseJsonSafe<Array<{ readonly removed: boolean }>>(draft.claims_json, []);
   return {
     kind: "agent",
-    text: [...paragraphs, draft.closing_text].join(" ").replace(/\s*\[\d+\]/g, ""),
+    text: [...paragraphs, draft.closing_text].filter((part) => part !== "").join(" "),
     recipients: people.map(({ name }) => name),
     openClaimCount: claims.filter(({ removed }) => !removed).length,
+    blockedReason: findDraftBlocker(draft, people),
   };
 }
 

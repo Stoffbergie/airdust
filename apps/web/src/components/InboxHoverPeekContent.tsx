@@ -38,7 +38,7 @@ function PeekText(props: {
         <p className="mt-[11px] flex min-w-0 items-center gap-[7px] text-[12px] leading-[17px] text-ink-muted">
           <File size={13} aria-hidden="true" className="shrink-0" />
           <FileName name={file.name} className="font-medium text-ink" />
-          <span className="shrink-0">{file.sizeLabel}</span>
+          {file.sizeLabel !== undefined && <span className="shrink-0">{file.sizeLabel}</span>}
         </p>
       )}
       {quiet !== undefined && (
@@ -64,11 +64,13 @@ function ChannelPeek({ peek }: { readonly peek: PeekOf<"channel"> }) {
 }
 
 function DraftPeek({ peek }: { readonly peek: PeekOf<"agent"> }) {
-  const { openClaimCount, recipients } = peek;
+  const { openClaimCount, recipients, blockedReason } = peek;
   const claims = `${String(openClaimCount)} claim${openClaimCount === 1 ? "" : "s"} to check first`;
+  const lead = blockedReason ?? (openClaimCount === 0 ? "Ready to approve" : claims);
   return (
     <PeekText
-      lead={openClaimCount === 0 ? "Ready to approve" : claims}
+      lead={lead}
+      isWarning={blockedReason !== undefined}
       body={peek.text}
       quiet={recipients.length === 0 ? undefined : `To ${recipients.join(", ")}`}
     />
@@ -77,10 +79,11 @@ function DraftPeek({ peek }: { readonly peek: PeekOf<"agent"> }) {
 
 function ReminderPeek({ peek }: { readonly peek: PeekOf<"reminder"> }) {
   const { title, note, listName, dueLabel } = peek;
-  return dueLabel === undefined ? (
-    <PeekText lead={title} body={note} quiet={listName} />
-  ) : (
-    <PeekText lead={dueLabel} body={title} quiet={[listName, note].filter(Boolean).join(" · ")} />
+  if (dueLabel === undefined) return <PeekText lead={title} body={note} quiet={listName} />;
+  return (
+    <PeekText lead={dueLabel} body={note} quiet={listName}>
+      <p className="mt-1.5 text-[13.5px] leading-5 font-medium text-ink">{title}</p>
+    </PeekText>
   );
 }
 
@@ -90,17 +93,22 @@ function InvitePeek(props: {
 }) {
   const { peek } = props;
   const { title, timeRange, span, clash, freeSlot, isDeclined } = peek;
-  if (span === undefined) return <PeekText lead={title} body={timeRange} />;
   if (isDeclined) return <PeekText lead="You can’t make it" body={`${title}, ${timeRange}`} />;
+  const clashLead =
+    clash === undefined ? undefined : `Overlaps ${clash.title} by ${String(clash.minutes)} min`;
+  if (span === undefined) {
+    return clashLead === undefined ? (
+      <PeekText lead={title} body={timeRange} />
+    ) : (
+      <PeekText lead={clashLead} isWarning body={title} quiet={timeRange} />
+    );
+  }
   const freeUntil = freeSlot && freeSlot.startHour + freeSlot.durationMinutes / 60;
   return (
     <PeekText
-      lead={
-        clash === undefined
-          ? "You’re free then"
-          : `Overlaps ${clash.title} by ${String(clash.minutes)} min`
-      }
+      lead={clashLead ?? "You’re free then"}
       isWarning={clash !== undefined}
+      quiet={timeRange}
     >
       <PeekDay peek={peek} span={span} calendars={props.calendars} />
       {freeSlot !== undefined && freeUntil !== undefined && (

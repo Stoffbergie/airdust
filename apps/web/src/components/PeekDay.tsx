@@ -28,11 +28,15 @@ export function PeekDay(props: {
   const color = clash === undefined ? "var(--ink)" : findEventColor(clash, props.calendars);
   return (
     <div className={`relative mt-3 mb-2.5 ${clash === undefined ? "h-[46px]" : "h-[72px]"}`}>
-      {clash !== undefined && (
+      {clash !== undefined && clashSpan !== undefined && (
         <span
           style={place(
-            Math.max(span.startHour, clash.startHour),
-            Math.max(span.startHour, clash.startHour) + clash.minutes / 60,
+            Math.max(span.startHour, clashSpan.startHour),
+            Math.min(
+              endOf(span),
+              endOf(clashSpan),
+              Math.max(span.startHour, clashSpan.startHour) + clash.minutes / 60,
+            ),
           )}
           className="absolute -top-[3px] h-[54px] rounded-[5px] bg-[color-mix(in_srgb,var(--overlap)_20%,transparent)]"
         />

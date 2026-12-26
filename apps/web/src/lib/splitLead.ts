@@ -11,9 +11,12 @@ const GROUP_ADDRESSEE = /^(?:all|everyone|team|folks|there|allemaal|iedereen)$/i
 const TITLE_WORD = /^(?:dr|drs|ir|ing|mr|mrs|ms|prof|st|dhr|mevr|mw)\.?$/i;
 const NAME_LINK = /^(?:van|de|den|der|ter|ten|&|and|en)$/;
 const NAME_WORD = /^\p{Lu}[\p{L}'’-]*$/u;
-/** A full stop after a title, a single letter or a number does not end a sentence. */
+/**
+ * A full stop after a title, an dotted initial like `e.g.`, or a leading list number does not end a
+ * sentence.
+ */
 const SENTENCE_RE = new RegExp(
-  `^(.+?(?:[!?…]|(?<!${TITLE}|\\b\\p{L}|\\b\\d+)\\.)["”’)]*)\\s+(.*)$`,
+  `^(.+?(?:[!?…]|(?<!${TITLE}|\\.\\p{L}|^\\d+)\\.)["”’)]*)\\s+(.*)$`,
   "isu",
 );
 

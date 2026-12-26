@@ -247,7 +247,10 @@ export const MailThreadDetail = Schema.Struct({
 });
 export type MailThreadDetail = typeof MailThreadDetail.Type;
 
-const PeekFile = Schema.Struct({ name: Schema.String, sizeLabel: Schema.String });
+const PeekFile = Schema.Struct({
+  name: Schema.String,
+  sizeLabel: Schema.optional(Schema.String),
+});
 
 /** A stretch of the day of an invite, on the clock of the reader. */
 const PeekSpan = Schema.Struct({
@@ -279,6 +282,8 @@ export const HoverPeekView = Schema.Union([
     recipients: Schema.Array(Schema.String),
     /** Claims without a source, which hold back the approval. */
     openClaimCount: Schema.Number,
+    /** Set when approval is blocked even without open claims. */
+    blockedReason: Schema.optional(Schema.String),
   }),
   Schema.Struct({
     kind: Schema.Literal("reminder"),

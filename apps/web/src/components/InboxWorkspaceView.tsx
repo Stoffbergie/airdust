@@ -253,6 +253,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
     <>
       <InboxFeedPane
         calendars={props.calendars}
+        revision={props.revision}
         title={props.folderLabel ?? "Inbox"}
         items={props.items}
         folder={props.mailFolder}

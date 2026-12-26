@@ -13,6 +13,7 @@ import { MailFolderFailure } from "./MailFolderFailure.tsx";
 
 interface InboxFeedPaneProps {
   readonly calendars: ShownCalendars;
+  readonly revision: number;
   readonly title?: string | undefined;
   readonly items: ReadonlyArray<InboxItem>;
   readonly folder?: OpenMailFolder | undefined;
@@ -36,7 +37,7 @@ interface InboxFeedPaneProps {
 /** Unified Inbox list column with shared morphing Hover Peek card and right-click triage menu. */
 export function InboxFeedPane(props: InboxFeedPaneProps) {
   const { title = "Inbox", items, accountFilterLabel = null } = props;
-  const hoverPeek = useHoverPeek(items, props.selectedId);
+  const hoverPeek = useHoverPeek(items, props.selectedId, props.revision);
   const [contextMenu, setContextMenu] = useState<{
     readonly item: InboxItem;
     readonly x: number;
