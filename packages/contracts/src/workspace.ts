@@ -10,6 +10,7 @@ import {
   MailFolderSummary,
   RsvpStatus,
 } from "./inbox.ts";
+import { OutboxItemView } from "./outbox.ts";
 import { ContactSuggestionView } from "./search.ts";
 
 /** A note in the list, read from Apple Notes or made in Airdust. */
@@ -173,6 +174,7 @@ export const WorkspaceSnapshot = Schema.Struct({
   contacts: Schema.Array(ContactSuggestionView),
   outbox: Schema.Array(OutboxEntryView),
   unsentMail: Schema.optional(Schema.Array(UnsentMailView)),
+  outboxItems: Schema.optional(Schema.Array(OutboxItemView)),
   nextUpcomingEvent: Schema.optional(
     Schema.Struct({
       title: Schema.String,

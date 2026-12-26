@@ -23,12 +23,26 @@ export const WAITS_FOR_NETWORK_SQL = `(state = 'pending_undo'
 /**
  * SQL for what is kept of a message the person sends from the outbox. Sending a reply that is being
  * checked, or that was held by that check, also decides that it needs none. Trying again after
- * something else went wrong does not.
+ * something else went wrong does not. It also remembers when the message was written, because its
+ * place in the outbox starts over.
  */
 export const SENT_BY_PERSON_SQL = `json_set(json_remove(payload_json, '$.newestSeenAt'),
   '$.sendAnyway', CASE
     WHEN state = 'pending_undo' OR provider_ref IN ('${ANSWERED_MEANWHILE}', '${NOT_LOOKED_AT}') THEN 1
-    ELSE json_extract(payload_json, '$.sendAnyway') END)`;
+    ELSE json_extract(payload_json, '$.sendAnyway') END,
+  '$.writtenAt', coalesce(json_extract(payload_json, '$.writtenAt'), created_at))`;
+
+/** The same for one that may have gone out, which says so until that is known. */
+export const SENT_AGAIN_SQL = `json_set(${SENT_BY_PERSON_SQL}, '$.mayHaveBeenSent', 1)`;
+
+/** Why a message is not on its way. One held by the person says nothing, they know. */
+export function readUnsentReason(row: {
+  readonly state: string;
+  readonly provider_ref: string | null;
+}): string | undefined {
+  const saysWhy = row.state !== "staged_no_send" || HELD_BY_AIRDUST.has(row.provider_ref);
+  return saysWhy ? (row.provider_ref ?? undefined) : undefined;
+}
 
 /** SQL for a queued reply that is looked at first, and that the person can send without that. */
 export const IS_LOOKING_SQL = `(state = 'pending_undo' AND provider_ref = '${LOOKING_FOR_ANSWERS}')`;

@@ -19,6 +19,7 @@ import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 import { queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
 import { queryInboxItems, queryPutAwayCounts } from "./InboxQueries.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
+import { readUnsentItems } from "./OutboxItemsQuery.ts";
 import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 import { describeAllPresence } from "./peoplePresence.ts";
 import { DAY_MS, sqlAll } from "./queryRows.ts";
@@ -31,7 +32,6 @@ import {
 import type { SnapshotParts } from "./SnapshotParts.ts";
 import { summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 import type { StoreDb } from "./StoreDb.ts";
-import { queryUnsentMail } from "./UnsentMailQuery.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -168,7 +168,7 @@ function readContactsAndDrafts(db: DatabaseSync, { nowMs, parts }: SnapshotOptio
     contacts: parts.read("contacts", nowMs, { inputs: [], read: () => queryContacts(db) }),
     drafts: parts.read("drafts", nowMs, { inputs: [], read: () => queryDrafts(db) }),
     outbox: queryRecentOutbox(db),
-    unsentMail: queryUnsentMail(db),
+    ...readUnsentItems(db, parts, nowMs),
   };
 }
 

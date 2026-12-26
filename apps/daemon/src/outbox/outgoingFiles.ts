@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { IS_DISCARDED_SQL } from "../store/outboxMarks.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
@@ -27,11 +28,17 @@ function outgoingDir(dataDir: string): string {
   return NodePath.join(dataDir, "outgoing-files");
 }
 
-/** Deletes the files of sent mail, and those no unsent mail has used for 60 days. */
+/** Deletes the files of sent mail, and those no unsent or restorable mail has used for 60 days. */
 export function removeUnusedFiles(store: StoreDb, dataDir: string): void {
+  const cutoff = Date.now() - KEEP_UNUSED_MS;
+  store.db
+    .prepare(
+      `UPDATE outbox SET payload_json = json_remove(payload_json, '$.heldAs')
+       WHERE ${IS_DISCARDED_SQL} AND updated_at < ?`,
+    )
+    .run(cutoff);
   const directory = outgoingDir(dataDir);
   if (!NodeFS.existsSync(directory)) return;
-  const cutoff = Date.now() - KEEP_UNUSED_MS;
   for (const id of NodeFS.readdirSync(directory).filter((name) => FILE_ID_RE.test(name))) {
     const path = NodePath.join(directory, id);
     const mail = sqlGet<{
@@ -40,7 +47,7 @@ export function removeUnusedFiles(store: StoreDb, dataDir: string): void {
       readonly used_at: number | null;
     }>(
       store.db,
-      `SELECT MAX(state NOT IN ('confirmed', 'cancelled')) AS waiting,
+      `SELECT MAX(state NOT IN ('confirmed', 'cancelled') OR ${IS_DISCARDED_SQL}) AS waiting,
          MAX(state = 'confirmed') AS sent, MAX(updated_at) AS used_at
        FROM outbox WHERE instr(payload_json, ?) > 0`,
       id,

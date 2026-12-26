@@ -2,7 +2,7 @@
 import { refreshOpenedChat, refreshOpenedThread } from "../adapters/chatReading.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { IS_LOOKING_SQL, SENT_BY_PERSON_SQL } from "./waitReasons.ts";
+import { IS_LOOKING_SQL, SENT_AGAIN_SQL, SENT_BY_PERSON_SQL } from "./waitReasons.ts";
 
 const HELD_CHAT_FILTER = `(state IN ('staged_no_send', 'failed', 'uncertain') OR ${IS_LOOKING_SQL})
   AND kind IN ('chat_message', 'chat_thread_reply')`;
@@ -55,13 +55,14 @@ export async function sendHeldChat(
     if (state !== "uncertain") return { state };
     if (!store.allowSend) throw new Error("Turn on sending first");
   }
+  const marked = held.state === "uncertain" ? SENT_AGAIN_SQL : SENT_BY_PERSON_SQL;
   const now = Date.now();
   store.transaction(() => {
     store.db
       .prepare(
         `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, send_at = NULL,
            created_at = ?, updated_at = ?,
-           payload_json = ${SENT_BY_PERSON_SQL}
+           payload_json = ${marked}
          WHERE id = ? AND ${HELD_CHAT_FILTER}`,
       )
       .run(now, now, outboxId);

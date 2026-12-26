@@ -1,0 +1,129 @@
+// @effect-diagnostics globalDate:off
+import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
+import { heldStateSql } from "../store/heldState.ts";
+import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
+import { hideQueuedChatMessage, showQueuedChatMessage } from "../store/queuedChatMessage.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
+import { rememberWhatIsAnswered } from "./answeredMeanwhile.ts";
+import { sendHeldChat } from "./heldChat.ts";
+import { type SentCopyCheck, sendHeldMail } from "./heldMail.ts";
+import { isMail } from "./waitingMail.ts";
+import { LOOKING_FOR_ANSWERS } from "./waitReasons.ts";
+import type { MessageText } from "./writtenContent.ts";
+
+const CHAT_KINDS = new Set(["chat_message", "chat_thread_reply"]);
+
+interface QueuedRow {
+  readonly account_id: string;
+  readonly kind: string;
+  readonly state: string;
+  readonly provider_ref: string | null;
+  readonly payload: Record<string, unknown>;
+}
+
+function readRow(store: StoreDb, outboxId: string): QueuedRow {
+  const row = sqlGet<Omit<QueuedRow, "payload"> & { readonly payload_json: string }>(
+    store.db,
+    `SELECT account_id, kind, state, provider_ref, payload_json FROM outbox WHERE id = ?`,
+    outboxId,
+  );
+  if (row === undefined) throw new Error("This message is no longer in Airdust");
+  return { ...row, payload: parseJsonSafe<Record<string, unknown>>(row.payload_json, {}) };
+}
+
+/**
+ * Changes the text of a message that has not gone out, in its place in the outbox. One that may
+ * have gone out is refused, because two versions of it could arrive. The text it was sent with is
+ * kept, to know it by when the app sends that again.
+ */
+export function changeOutboxText(store: StoreDb, outboxId: string, { body, written }: MessageText) {
+  return store.transaction(() => {
+    const { kind, account_id: accountId } = readRow(store, outboxId);
+    const isChat = CHAT_KINDS.has(kind);
+    if (isChat && body.trim().length === 0) throw new Error("Write something first");
+    if (accountId.startsWith("slack:") && written !== undefined) requireSlackLength(written);
+    const changed = store.db
+      .prepare(
+        `UPDATE outbox SET updated_at = ?,
+           payload_json = json_patch(
+             json_insert(payload_json, '$.firstText', json_object(
+               'body', json_extract(payload_json, '$.body'),
+               'written', json_extract(payload_json, '$.written'))),
+             json_object('body', ?, 'written', json(?)))
+         WHERE id = ? AND state IN ('pending_undo', 'staged_no_send', 'failed')
+           AND kind IN ('mail_new', 'mail_reply', 'chat_message', 'chat_thread_reply')
+           AND json_extract(payload_json, '$.mayHaveBeenSent') IS NOT 1`,
+      )
+      .run(Date.now(), body, JSON.stringify(written ?? null), outboxId);
+    if (changed.changes === 0) throw new Error("This message can no longer be changed");
+    if (isChat) showQueuedChatMessage(store, outboxId);
+    store.bumpRevision();
+    return { ok: true } as const;
+  });
+}
+
+/**
+ * Takes a message out of the outbox. It is kept, so that it can be brought back. A reply is looked
+ * at again then, because its conversation goes on meanwhile.
+ */
+export function discardOutboxItem(store: StoreDb, outboxId: string) {
+  return store.transaction(() => {
+    const { kind } = readRow(store, outboxId);
+    rememberWhatIsAnswered(store, { outboxId });
+    const discarded = store.db
+      .prepare(
+        `UPDATE outbox SET state = 'cancelled', updated_at = ?,
+           payload_json = json_set(payload_json, '$.heldAs',
+             CASE WHEN json_extract(payload_json, '$.mayHaveBeenSent') = 1 THEN 'uncertain' ELSE state END)
+         WHERE id = ? AND state IN ('pending_undo', 'staged_no_send', 'failed', 'uncertain')`,
+      )
+      .run(Date.now(), outboxId);
+    if (discarded.changes === 0) {
+      throw new Error("This message is already being sent or has been sent");
+    }
+    if (CHAT_KINDS.has(kind)) hideQueuedChatMessage(store, outboxId);
+    store.bumpRevision();
+    return { cancelled: true } as const;
+  });
+}
+
+/** Puts a discarded message back the way it was, or holds it when sending was turned off since. */
+export function restoreOutboxItem(store: StoreDb, outboxId: string) {
+  return store.transaction(() => {
+    const { kind, payload } = readRow(store, outboxId);
+    const isHeldNow = payload["heldAs"] === "pending_undo" && !store.allowSend;
+    const state = isHeldNow
+      ? heldStateSql("staged_no_send")
+      : `json_extract(payload_json, '$.heldAs')`;
+    const restored = store.db
+      .prepare(
+        `UPDATE outbox SET state = ${state}, updated_at = ?,
+           payload_json = json_remove(payload_json, '$.heldAs')
+         WHERE id = ? AND state = 'cancelled' AND json_extract(payload_json, '$.heldAs') IS NOT NULL`,
+      )
+      .run(Date.now(), outboxId);
+    if (restored.changes === 0) throw new Error("This message can no longer be brought back");
+    if (CHAT_KINDS.has(kind)) showQueuedChatMessage(store, outboxId);
+    store.bumpRevision();
+    return { ok: true } as const;
+  });
+}
+
+/**
+ * Queues a held message again, or sends one without looking for an answer first. Any other that is
+ * queued already only has to wait for its turn.
+ */
+export async function sendOutboxItem(
+  store: StoreDb,
+  outboxId: string,
+  hasSentCopy: SentCopyCheck,
+): Promise<{ readonly state: string }> {
+  const { kind, state, provider_ref: reason, payload } = readRow(store, outboxId);
+  if (state === "pending_undo" && reason !== LOOKING_FOR_ANSWERS) return { state };
+  if (state === "uncertain" && kind === "agent_draft_approve" && !isMail(kind, payload)) {
+    throw new Error("Airdust cannot tell whether this was sent. Look in the conversation first");
+  }
+  return CHAT_KINDS.has(kind)
+    ? sendHeldChat(store, outboxId)
+    : sendHeldMail(store, outboxId, hasSentCopy);
+}

@@ -4,15 +4,6 @@ import * as NodePath from "node:path";
 import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 
 import { applyChatStartMode } from "../adapters/chatStartMode.ts";
-import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
-import { cancelOutboxMail } from "../outbox/cancelOutboxMail.ts";
-import {
-  discardHeldMail,
-  restoreHeldMail,
-  sendHeldMail,
-  takeHeldMailToEdit,
-} from "../outbox/heldMail.ts";
-import { readSendsAt, sendQueuedMailNow } from "../outbox/sendGrace.ts";
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import {
@@ -23,12 +14,12 @@ import {
   setAgentDrafting,
   setAgentRevoked,
 } from "../store/AgentSourceMutations.ts";
-import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
 import { markOnboardingCompleted } from "../store/OnboardingState.ts";
 import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { retryAgentKey, startAgentsOver } from "./agentKey.ts";
 import { describeAgentSetup } from "./agentSetup.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { OUTBOX_RPC_HANDLERS } from "./outboxRpcHandlers.ts";
 import { optStr, parseSourceConfigPatch, readStringList, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
@@ -38,7 +29,7 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
   return result;
 }
 
-/** Agent, account, source, safety, and outbox RPC handlers registered on `DaemonRpcHandlers`. */
+/** Agent, account, source, and safety RPC handlers registered on `DaemonRpcHandlers`. */
 export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   "agents.setAccounts": (ctx, p) => {
     setAgentAccounts(ctx.store, {
@@ -114,15 +105,6 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   "system.setSafetyMode": (ctx, p) => {
     return mutate(ctx, updateSafetyPolicy(ctx.store, ctx.mode, p));
   },
-  "network.check": async (ctx) => {
-    await ctx.connectivity.check();
-    return ctx.connectivity.view();
-  },
-  "network.stayOffline": async (ctx, p) => {
-    ctx.connectivity.stayOffline(p["isStayingOffline"] === true);
-    await ctx.connectivity.check();
-    return ctx.connectivity.view();
-  },
   "sources.unlockTeamsSession": (ctx) =>
     ctx.onConnectChat?.("teams") ?? {
       ok: false,
@@ -133,22 +115,5 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
       ok: false,
       error: "Slack session unlock is unavailable.",
     },
-  "chat.cancelMessage": (ctx, p) =>
-    mutate(ctx, cancelStagedChatMessage(ctx.store, { outboxId: str(p, "outboxId") })),
-  "outbox.cancel": (ctx, p) => mutate(ctx, cancelOutboxMail(ctx.store, str(p, "outboxId"))),
-  "outbox.send": (ctx, p) => {
-    const outboxId = str(p, "outboxId");
-    const result = sendHeldMail(ctx.store, outboxId, hasSentCopy);
-    ctx.onOutboxStaged?.();
-    return mutate(ctx, { ...result, sendsAt: readSendsAt(ctx.store, outboxId) });
-  },
-  "outbox.sendNow": (ctx, p) => {
-    const result = sendQueuedMailNow(ctx.store, str(p, "outboxId"));
-    ctx.onSendNow?.();
-    return mutate(ctx, result);
-  },
-  "outbox.edit": (ctx, p) =>
-    mutate(ctx, takeHeldMailToEdit(ctx.store, str(p, "outboxId"), hasSentCopy)),
-  "outbox.restore": (ctx, p) => mutate(ctx, restoreHeldMail(ctx.store, str(p, "outboxId"))),
-  "outbox.discard": (ctx, p) => mutate(ctx, discardHeldMail(ctx.store, str(p, "outboxId"))),
+  ...OUTBOX_RPC_HANDLERS,
 };

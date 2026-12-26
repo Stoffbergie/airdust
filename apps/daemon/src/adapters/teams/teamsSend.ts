@@ -40,10 +40,15 @@ function resolveChatBody(row: ClaimedOutboxRow): string {
 }
 
 function hasChatAttachments(payload: Record<string, unknown>): boolean {
-  return (
+  const hasNamed =
     Array.isArray(payload["attachmentNames"]) &&
-    payload["attachmentNames"].some((n) => typeof n === "string" && n.trim().length > 0)
-  );
+    payload["attachmentNames"].some((n) => typeof n === "string" && n.trim().length > 0);
+  if (hasNamed) return true;
+  const draftFiles =
+    typeof payload["attachmentsJson"] === "string"
+      ? parseJsonSafe<Array<unknown>>(payload["attachmentsJson"], [])
+      : [];
+  return draftFiles.length > 0;
 }
 
 function validateTeamsTarget(

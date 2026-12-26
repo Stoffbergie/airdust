@@ -92,14 +92,7 @@ export function updateSafetyPolicy(
          DO UPDATE SET cursor_value = excluded.cursor_value, updated_at = excluded.updated_at`,
       )
       .run(SAFETY_ACCOUNT_ID, SAFETY_CONTAINER_ID, JSON.stringify(next), now);
-    if (!next.allowSend) {
-      store.db
-        .prepare(
-          `UPDATE outbox SET state = ${heldStateSql("staged_no_send")}, updated_at = ?
-           WHERE state = 'pending_undo'`,
-        )
-        .run(now);
-    }
+    if (!next.allowSend) holdQueuedMessages(store.db);
     if (!next.allowMailChanges) discardWaitingMailWriteback(store);
   });
   store.setSafetyPolicy(next);
@@ -107,10 +100,16 @@ export function updateSafetyPolicy(
   return next;
 }
 
-/** Holds the messages that were about to go, for when sending is switched off. */
+/** Holds the messages that were about to go, including discarded ones, when sending is off. */
 export function holdQueuedMessages(db: DatabaseSync): void {
+  const now = Date.now();
   db.prepare(
     `UPDATE outbox SET state = ${heldStateSql("staged_no_send")}, updated_at = ?
      WHERE state = 'pending_undo'`,
-  ).run(Date.now());
+  ).run(now);
+  db.prepare(
+    `UPDATE outbox SET payload_json = json_set(payload_json, '$.heldAs', 'staged_no_send'),
+       updated_at = ?
+     WHERE state = 'cancelled' AND json_extract(payload_json, '$.heldAs') = 'pending_undo'`,
+  ).run(now);
 }
