@@ -1,6 +1,7 @@
 import type { NoteBlock, NoteBlockKind, NoteSpan } from "@airdust/contracts";
 
 import { deleteSelected, indentLines } from "./noteDeletion.ts";
+import { isItemSpan } from "./noteItemLinks.ts";
 import {
   caretAt,
   changeKind,
@@ -158,7 +159,9 @@ export function applyLineShortcut(state: NoteState): NoteState | undefined {
   const block = range === undefined ? undefined : state.blocks[range.first];
   if (range === undefined || block?.kind !== "text") return undefined;
   const { offset } = range.from;
-  const typed = readCharacters(sliceSpans(block.spans, 0, offset)).replaceAll("\u00a0", " ");
+  const beforeSpans = sliceSpans(block.spans, 0, offset);
+  if (beforeSpans.some(isItemSpan)) return undefined;
+  const typed = readCharacters(beforeSpans).replaceAll("\u00a0", " ");
   const kind = LINE_SHORTCUTS.get(typed.trimEnd());
   if (kind === undefined) return undefined;
   const line = changeKind({ ...block, spans: sliceSpans(block.spans, offset) }, kind);

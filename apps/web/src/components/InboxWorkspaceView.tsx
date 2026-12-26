@@ -161,6 +161,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         item={selectedKnowledgeItem}
         revision={props.revision}
         onOpenNote={(noteId) => props.onNavigateCitation("inbox", noteId)}
+        onJumpTo={props.onNavigateCitation}
       />
     );
   }

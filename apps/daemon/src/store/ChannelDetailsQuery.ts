@@ -83,8 +83,10 @@ export function queryChannelDetails(
     readonly meta_json: string;
   }>(
     db,
-    `SELECT id, kind, workspace_name, name, topic, member_count, meta_json
-     FROM containers WHERE id = ?`,
+    `SELECT c.id, c.kind, c.workspace_name, c.name, c.topic, c.member_count, c.meta_json
+     FROM containers c
+     JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
+     WHERE c.id = ? AND c.is_included = 1`,
     channelId,
   );
   if (ch === undefined) {

@@ -4,6 +4,7 @@ import { type KeyboardEvent, useRef, useState } from "react";
 import type { NoteDocument } from "@airdust/contracts";
 
 import { deleteNote } from "../lib/notes/noteActions.ts";
+import type { NoteItemPlace } from "../lib/notes/noteItemLinks.ts";
 import type { SaveProblem } from "../lib/notes/noteSaver.ts";
 import { useLineDragging } from "../lib/notes/useLineDragging.ts";
 import { useNoteTools } from "../lib/notes/useNoteTools.ts";
@@ -11,6 +12,7 @@ import { useNoteWriting } from "../lib/notes/useNoteWriting.ts";
 import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { NoteGrip } from "./NoteGrip.tsx";
 import { NoteHeader } from "./NoteHeader.tsx";
+import { NoteItemIcons } from "./NoteItemIcons.tsx";
 import { NoteTextTools } from "./NoteTextTools.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 
@@ -25,13 +27,15 @@ interface NoteWriterProps {
   readonly onOpenNote: (noteId: string) => void;
   readonly onDeleted: () => void;
   readonly onRestored?: (() => void) | undefined;
+  readonly onOpenItem: (place: NoteItemPlace) => void;
 }
 
 /** A note made in Airdust, open for writing. */
-export function NoteWriter({ note, document, onOpenNote, onDeleted, onRestored }: NoteWriterProps) {
+export function NoteWriter(props: NoteWriterProps) {
+  const { note, document, onOpenNote, onDeleted, onRestored, onOpenItem } = props;
   const rootRef = useRef<HTMLDivElement>(null);
-  const { tools, follow, close } = useNoteTools(rootRef);
-  const writing = useNoteWriting(rootRef, document, follow);
+  const { tools, follow, close, askForItem } = useNoteTools(rootRef);
+  const writing = useNoteWriting(rootRef, document, { onSelect: follow, onOpenItem });
   const dragging = useLineDragging(rootRef, writing.writingRef);
   const { title, problem, changeTitle, focusText, save } = writing;
   const [isDeleting, setIsDeleting] = useState(false);
@@ -101,9 +105,15 @@ export function NoteWriter({ note, document, onOpenNote, onDeleted, onRestored }
           spellCheck={false}
           className="note-body flex-1 cursor-text outline-none"
         />
+        <NoteItemIcons />
         <NoteGrip dragging={dragging} />
         {tools !== undefined && (
-          <NoteTextTools tools={tools} writingRef={writing.writingRef} onClose={close} />
+          <NoteTextTools
+            tools={tools}
+            writingRef={writing.writingRef}
+            onAskForItem={askForItem}
+            onClose={close}
+          />
         )}
       </div>
     </>

@@ -140,7 +140,7 @@ const INBOX_SELECT = `
   FROM inbox_items i LEFT JOIN local_triage_intent t ON t.inbox_id = i.id
   LEFT JOIN items it ON it.id = i.target_id AND it.account_id = i.account_id`;
 
-const NOT_A_HIDDEN_CHAT_SQL = `((i.channel_id IS NULL AND i.kind != 'channel') OR EXISTS (
+const NOT_A_HIDDEN_CHAT_SQL = `((i.channel_id IS NULL AND i.kind != 'channel') OR i.kind = 'agent' OR EXISTS (
   SELECT 1 FROM containers c
   WHERE c.id = i.channel_id AND c.account_id = i.account_id AND c.is_included = 1))`;
 

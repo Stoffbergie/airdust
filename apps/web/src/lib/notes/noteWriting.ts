@@ -6,6 +6,7 @@ import type { NoteDocument, NoteFile } from "@airdust/contracts";
 import { toastRpcError } from "../workspaceActionHelpers.ts";
 import { addPicturesAt, capturePictureTarget, type PictureTarget } from "./noteAdding.ts";
 import { NoteEditor } from "./noteEditor.ts";
+import type { NoteItemPlace } from "./noteItemLinks.ts";
 import type { MergedText } from "./noteMerge.ts";
 import { uploadPicture } from "./notePictures.ts";
 import { NoteSaver, type SaveProblem } from "./noteSaver.ts";
@@ -18,6 +19,7 @@ interface NoteWritingListeners {
   readonly onTitleChange: (title: string) => void;
   readonly onProblem: (problem: SaveProblem | undefined) => void;
   readonly onSelect: (state: NoteState | undefined) => void;
+  readonly onOpenItem: (place: NoteItemPlace) => void;
 }
 
 /** One note made in Airdust while it is open: its title, its text, and saving both. */
@@ -52,6 +54,7 @@ export class NoteWriting {
         },
         onSelect: listeners.onSelect,
         onFiles: (files) => void this.addPictures(files),
+        onOpenItem: listeners.onOpenItem,
       },
     );
     this.saver.attach({
@@ -122,6 +125,13 @@ export class NoteWriting {
         }
       } catch (error) {
         toastRpcError(error, "The picture could not be saved to the note.");
+        return;
+      }
+      const reopenedNow = openWritings.get(this.id);
+      if (reopenedNow !== undefined) {
+        reopenedNow.editor.afterComposing(() =>
+          reopenedNow.editor.edit((state) => addPicturesAt(state, uploaded, target)),
+        );
         return;
       }
       if (this.saver.isUnfinished) {

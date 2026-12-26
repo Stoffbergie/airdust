@@ -71,3 +71,16 @@ export const NoteSaveResult = Schema.Struct({
   conflict: Schema.optional(NoteDocument),
 });
 export type NoteSaveResult = typeof NoteSaveResult.Type;
+
+/** A mail, chat or event that a note can link to, with what is needed to open it. */
+export const NoteLinkTarget = Schema.Struct({
+  source: Schema.Literals(["mail", "teams", "slack", "calendar"]),
+  name: Schema.String,
+  /** Who a mail is from, or when an event starts. */
+  hint: Schema.String,
+  /** The mail, chat message or event. A chat as a whole has none. */
+  targetId: Schema.optional(Schema.String),
+  channelId: Schema.optional(Schema.String),
+  threadParentId: Schema.optional(Schema.String),
+});
+export type NoteLinkTarget = typeof NoteLinkTarget.Type;
