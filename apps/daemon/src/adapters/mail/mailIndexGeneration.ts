@@ -51,7 +51,7 @@ export interface IndexGeneration {
  * index that has not given out all of those numbers yet is a new one Mail is still filling. Nothing
  * is returned when that sync showed no mail to compare.
  */
-function isNumberedAnew(store: StoreDb, indexPath: string): boolean | undefined {
+function isNumberedAnew(store: Pick<StoreDb, "db">, indexPath: string): boolean | undefined {
   const shown = sqlAll<{
     readonly rowId: number;
     readonly account_id: string;
@@ -86,11 +86,11 @@ function isNumberedAnew(store: StoreDb, indexPath: string): boolean | undefined 
  * user did to one conversation can end up on another.
  */
 export function resolveIndexGeneration(
-  store: StoreDb,
+  store: Pick<StoreDb, "db">,
   found: { readonly versionRoot: string; readonly indexPath: string },
   isFixture: boolean,
 ): IndexGeneration {
-  const number = Number(readMailCursor(store, "index_generation") ?? "0");
+  const number = readIndexGeneration(store);
   const identity = readIndexIdentity(found);
   const knownIdentity = readMailCursor(store, "index_identity");
   const isChanged =
@@ -116,8 +116,30 @@ export function readInboxIdNaming(
 ): (env: MailEnvelopeRecord) => string | undefined {
   const found = findEnvelopeIndex();
   if (found === undefined || !isIndexOfLastSync(store, found)) return () => undefined;
-  const generation = Number(readMailCursor(store, "index_generation") ?? "0");
+  const generation = readIndexGeneration(store);
   return (env) => makeThreadAndInboxIds(inGeneration(env, generation), false).inboxId;
+}
+
+/** Which generation the conversation numbers of the last sync belong to. */
+function readIndexGeneration(store: Pick<StoreDb, "db">): number {
+  return Number(readMailCursor(store, "index_generation") ?? "0");
+}
+
+/**
+ * Which generation the numbers in Apple Mail's index belong to now. After a rebuild that is the one
+ * the next sync is about to write.
+ */
+export function readCurrentGeneration(store: Pick<StoreDb, "db">): number {
+  const found = findEnvelopeIndex();
+  return found === undefined
+    ? readIndexGeneration(store)
+    : resolveIndexGeneration(store, found, false).number;
+}
+
+/** Whether a conversation id was given out before Apple Mail last rebuilt its index. */
+export function isOfEarlierIndex(store: Pick<StoreDb, "db">, threadId: string): boolean {
+  const numbers = /^mail:.*:conv-(?:(\d+)\.)?\d+$/.exec(threadId);
+  return numbers !== null && Number(numbers[1] ?? "0") < readIndexGeneration(store);
 }
 
 /** Marks a message's conversation as belonging to a generation after the first. */

@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { WAITING_FOR_NETWORK } from "./waitingForNetwork.ts";
+import { WAITS_FOR_NETWORK_SQL } from "./waitReasons.ts";
 
 const MAIL_GRACE_MS = 8_000;
 const CHAT_GRACE_MS = 5_000;
@@ -16,7 +16,7 @@ const SENDS_AT_SQL = `coalesce(send_at, created_at + CASE
 
 /** SQL for that moment, which nobody knows while the message waits for a connection. */
 export const KNOWN_SENDS_AT_SQL = `CASE
-  WHEN state = 'pending_undo' AND provider_ref IS NOT '${WAITING_FOR_NETWORK}'
+  WHEN state = 'pending_undo' AND ${WAITS_FOR_NETWORK_SQL} IS NOT TRUE
   THEN ${SENDS_AT_SQL} END`;
 
 /** The same moment, unless one fixed time to undo is asked for. */
@@ -49,9 +49,8 @@ export function readSendsAt(store: StoreDb, outboxId: string): number | undefine
 export function sendQueuedMailNow(store: StoreDb, outboxId: string): { readonly ok: true } {
   const waiting = sqlGet(
     store.db,
-    `SELECT 1 FROM outbox WHERE id = ? AND state = 'pending_undo' AND provider_ref = ?`,
+    `SELECT 1 FROM outbox WHERE id = ? AND ${WAITS_FOR_NETWORK_SQL}`,
     outboxId,
-    WAITING_FOR_NETWORK,
   );
   if (waiting !== undefined) throw new Error("This mail goes out when you’re online");
   const now = Date.now();

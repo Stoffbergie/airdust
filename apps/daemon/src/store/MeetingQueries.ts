@@ -11,7 +11,7 @@ import {
   type MeetingView,
 } from "@airdust/contracts";
 
-import { WAITING_FOR_NETWORK } from "../outbox/waitingForNetwork.ts";
+import { WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
 import {
   AnswerPayload,
   isChangedOccurrence,

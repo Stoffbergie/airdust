@@ -5,7 +5,7 @@ import type { InboxItemView, UnsentMailView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { isDraftSending, readUploads } from "./draftActivity.ts";
-import { describeHeldMail } from "./heldMailActions.ts";
+import { describeHeldMail, LOOKING_FOR_ANSWERS } from "./heldMailActions.ts";
 import { isFolderRow } from "./inboxItems.ts";
 import {
   isStarted,
@@ -31,6 +31,8 @@ export interface UnsentMail {
   readonly held?: UnsentMailView | undefined;
   readonly email?: SavedEmail | undefined;
 }
+
+const WAITS_BY_ITSELF = new Set<string | undefined>(["waiting_for_network", LOOKING_FOR_ANSWERS]);
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -123,7 +125,7 @@ function describeHeld(
     recipients: held.recipients,
     preview: held.preview,
     status: describeStatus(held, isOffline),
-    isProblem: held.state !== "staged_no_send" && held.reason !== "waiting_for_network",
+    isProblem: held.state !== "staged_no_send" && !WAITS_BY_ITSELF.has(held.reason),
     canEdit: held.kind === "new" || item !== undefined,
     inboxId: held.inboxId,
     held,

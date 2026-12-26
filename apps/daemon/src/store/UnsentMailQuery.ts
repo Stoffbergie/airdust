@@ -4,8 +4,8 @@ import type { UnsentMailView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { listFileNames } from "../outbox/outgoingFiles.ts";
-import { WAITING_FOR_NETWORK } from "../outbox/waitingForNetwork.ts";
 import { WAITING_FOR_MAIL } from "../outbox/waitingMail.ts";
+import { HELD_BY_AIRDUST, IS_LOOKING_SQL, WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 
 const MAX_UNSENT = 200;
@@ -36,6 +36,7 @@ function draftAddresses(raw: string): string {
 function mapUnsentRow(row: UnsentRow): UnsentMailView {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   const text = (key: string) => (typeof payload[key] === "string" ? payload[key] : "");
+  const saysWhy = row.state !== "staged_no_send" || HELD_BY_AIRDUST.has(row.provider_ref);
   const isAgentDraft = row.kind === "agent_draft_approve";
   const recipients = isAgentDraft
     ? { to: draftAddresses(text("toJson")), cc: draftAddresses(text("ccJson")) }
@@ -49,7 +50,7 @@ function mapUnsentRow(row: UnsentRow): UnsentMailView {
     id: row.id,
     kind: UNSENT_KINDS[row.kind] ?? "new",
     state: row.state === "pending_undo" ? "waiting" : row.state,
-    reason: row.state === "staged_no_send" ? undefined : (row.provider_ref ?? undefined),
+    reason: saysWhy ? (row.provider_ref ?? undefined) : undefined,
     inboxId: text("inboxId") || undefined,
     accountAddress: row.account_address,
     recipients: labelRecipients(recipients),
@@ -67,7 +68,8 @@ export function queryUnsentMail(db: DatabaseSync): Array<UnsentMailView> {
     db,
     `SELECT id, kind, account_address, state, provider_ref, payload_json FROM outbox
      WHERE (state IN ('staged_no_send', 'failed', 'uncertain')
-         OR state = 'pending_undo' AND provider_ref IN ('${WAITING_FOR_MAIL}', '${WAITING_FOR_NETWORK}'))
+         OR state = 'pending_undo' AND provider_ref IN ('${WAITING_FOR_MAIL}', '${WAITING_FOR_NETWORK}')
+         OR ${IS_LOOKING_SQL})
        AND (kind IN ('mail_new', 'mail_reply')
          OR (kind = 'agent_draft_approve' AND json_extract(payload_json, '$.kind') = 'mail'))
      ORDER BY created_at DESC LIMIT ?`,

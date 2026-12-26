@@ -37,6 +37,7 @@ export function stageReplyToThread(
   const threading = queryReplyThreading(store, answered.id, thread.subject);
   return stageMailReply(store, {
     ...reply,
+    threadId: thread.threadId,
     accountId: thread.accountId,
     accountAddress: thread.accountAddress,
     to: input.to ?? queryReplyTargets(store, answered)?.reply ?? "",

@@ -1,7 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 import { X } from "lucide-react";
 
-import { SEND_LABELS } from "../lib/heldMailActions.ts";
+import { LOOKING_FOR_ANSWERS, SEND_LABELS } from "../lib/heldMailActions.ts";
 import { type UnsentMail, useUnsentMail } from "../lib/unsentMail.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -22,13 +22,24 @@ function UnsentButtons({ ws, mail }: { readonly ws: Workspace; readonly mail: Un
   const { held } = mail;
   if (held?.state === "waiting") {
     return (
-      <ActionButton
-        tone="secondary"
-        size="sm"
-        onClick={() => void ws.cancelOutboxItem(held.id, held.inboxId)}
-      >
-        Cancel
-      </ActionButton>
+      <>
+        <ActionButton
+          tone="secondary"
+          size="sm"
+          onClick={() => void ws.cancelOutboxItem(held.id, held.inboxId)}
+        >
+          Cancel
+        </ActionButton>
+        {held.reason === LOOKING_FOR_ANSWERS && (
+          <ActionButton
+            tone="secondary"
+            size="sm"
+            onClick={() => void ws.sendHeldMail(held.id, held.inboxId)}
+          >
+            Send anyway
+          </ActionButton>
+        )}
+      </>
     );
   }
   return (

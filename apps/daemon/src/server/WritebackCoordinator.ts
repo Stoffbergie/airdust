@@ -5,6 +5,7 @@ import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelo
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import { UncertainMeetingCheck } from "../adapters/teams/teamsMeetingCheck.ts";
 import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
+import { ConversationLooks } from "../outbox/ConversationLooks.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
 import { nextSendAt } from "../outbox/sendGrace.ts";
@@ -26,6 +27,7 @@ export class WritebackCoordinator {
   });
   private readonly meetingCheck = new UncertainMeetingCheck();
   readonly mailTriage: MailTriageWriteback;
+  private readonly looks: ConversationLooks;
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
   private outboxInFlight = false;
   private outboxAskedAgain = false;
@@ -57,6 +59,21 @@ export class WritebackCoordinator {
       runner: this.mailRunner,
       onNotify: args.onNotify,
     });
+    this.looks = new ConversationLooks({
+      store: args.store,
+      isOffline: () => args.connectivity.isOffline(),
+      checkMail: this.mailAnswerCheck.check,
+      isMailCaughtUp: () => args.connectivity.isMailCaughtUp(this.mailAnswerCheck.answeredSinceMs),
+      onChanged: () => {
+        args.onNotify();
+        void this.runOutboxTick();
+      },
+    });
+  }
+
+  /** Mail may have been closed during a time offline, and only fetches mail while it is open. */
+  askMailAgain(): void {
+    this.mailAnswerCheck.askAgain();
   }
 
   async runOutboxTick(): Promise<void> {
@@ -71,6 +88,7 @@ export class WritebackCoordinator {
       this.connectivity.checkLink();
       const before = this.store.revision;
       reconcileUncertainMailOutbox(this.store, hasSentCopyByMessageId);
+      this.looks.start();
       if (this.store.allowSend) {
         const { hasMore } = await dispatchPendingOutbox(this.store, {
           mode: this.mode,
@@ -139,6 +157,7 @@ export class WritebackCoordinator {
 
   dispose(): void {
     this.closed = true;
+    this.looks.stop();
     this.mailTriage.dispose();
     if (this.outboxTimer !== undefined) {
       clearTimeout(this.outboxTimer);

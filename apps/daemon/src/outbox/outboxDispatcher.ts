@@ -6,8 +6,13 @@ import { sendTeamsMeeting } from "../adapters/teams/teamsSendMeeting.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import {
+  IS_LOOKED_AT_SQL,
+  listWaitingConversations,
+  waitWithConversation,
+} from "./answeredMeanwhile.ts";
 import { type HeldChats, reconcileChatOutboxItem, withoutHeld } from "./chatOutboxReconcile.ts";
-import type { SentCopyCheck } from "./heldMail.ts";
+import { checkEarlierSend, type SentCopyCheck } from "./heldMail.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
 import {
   buildMailRequestFromOutbox,
@@ -38,8 +43,8 @@ export interface OutboxDispatchOptions {
   readonly chatSender?: OutboxChatSender | undefined;
   readonly hasSentCopy?: SentCopyCheck | undefined;
   readonly heldChatSources?: HeldChats | undefined;
-  readonly checkMail?: MailAnswer | undefined;
   readonly isOffline?: (() => boolean) | undefined;
+  readonly checkMail?: MailAnswer | undefined;
 }
 
 interface RawOutboxRow {
@@ -99,19 +104,21 @@ function failPreClaimRow(
 function tryClaimCandidate(
   store: StoreDb,
   row: RawOutboxRow,
-  nowMs: number,
-  checkMail: MailAnswer | undefined,
+  options: OutboxDispatchOptions,
+  waiting: ReturnType<typeof listWaitingConversations>,
 ): ClaimedOutboxRow | undefined {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
+  if (waitWithConversation(store, { ...row, payload }, waiting)) return undefined;
   const refusal = findRefusal(store, { accountId: row.account_id, kind: row.kind, payload });
   if (refusal !== undefined) return failPreClaimRow(store, row, payload, refusal);
-  if (isMail(row.kind, payload) && holdUnansweredMail(store, row.id, checkMail)) return undefined;
+  if (isMail(row.kind, payload) && holdUnansweredMail(store, row.id, options.checkMail))
+    return undefined;
   const updated = store.db
     .prepare(
       `UPDATE outbox SET state = 'dispatching', provider_ref = NULL, updated_at = ?
        WHERE id = ? AND state = 'pending_undo'`,
     )
-    .run(nowMs, row.id);
+    .run(options.nowMs ?? Date.now(), row.id);
   if (updated.changes === 0) {
     return undefined;
   }
@@ -124,7 +131,7 @@ function tryClaimCandidate(
   };
 }
 
-/** Claims the oldest message that may go out, leaving out accounts that could not be reached. */
+/** Claims the oldest message that may go out. */
 function claimNextEligibleRow(
   store: StoreDb,
   options: OutboxDispatchOptions,
@@ -140,13 +147,14 @@ function claimNextEligibleRow(
       `SELECT id, account_id, account_address, kind, payload_json, created_at
        FROM outbox
        WHERE state = 'pending_undo' AND ${sendsAtSql(options.undoGraceMs)} <= ? ${withoutHeld(options.heldChatSources)}
-         AND account_id NOT IN (SELECT value FROM json_each(?))
+         AND account_id NOT IN (SELECT value FROM json_each(?)) AND ${IS_LOOKED_AT_SQL}
        ORDER BY created_at ASC, rowid ASC`,
       nowMs,
       JSON.stringify([...unreachedAccountIds]),
     );
+    const waiting = listWaitingConversations(store);
     for (const row of candidates) {
-      const next = tryClaimCandidate(store, row, nowMs, options.checkMail);
+      const next = tryClaimCandidate(store, row, options, waiting);
       if (next !== undefined) {
         store.bumpRevision();
         return next;
@@ -176,18 +184,6 @@ function buildRequestOrError(
   } catch (error) {
     return { error: error instanceof Error ? error.message : "error:invalid_message" };
   }
-}
-
-/** Looks in Sent once more before a mail that may have been sent before goes out again. */
-function checkEarlierSend(
-  row: ClaimedOutboxRow,
-  hasSentCopy: OutboxDispatchOptions["hasSentCopy"],
-): OutboxDeliveryOutcome | undefined {
-  const messageId = row.payload["messageId"];
-  if (row.payload["mayHaveBeenSent"] !== 1 || typeof messageId !== "string") return undefined;
-  const isFound = hasSentCopy?.(messageId, row.accountId);
-  if (isFound === undefined) return { status: "uncertain", reason: "sent_not_readable" };
-  return isFound ? { status: "confirmed", providerRef: messageId } : undefined;
 }
 
 async function deliverSingleClaimedRow(

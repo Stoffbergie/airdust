@@ -12,12 +12,15 @@ import {
   forgetTriedAccounts,
   holdForNetwork,
   listUntriedAccounts,
+  lookForAnswers,
 } from "../outbox/waitingForNetwork.ts";
 import { readNetworkState, writeNetworkState } from "../store/networkState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
 const ASK_AGAIN_MS = 60_000;
 const SAVE_AGAIN_MS = 60_000;
+/** How long Mail gets to fetch what came in, once there is a connection and Mail is open. */
+const MAIL_FETCH_MS = 20_000;
 
 interface ConnectivityOptions {
   readonly store: StoreDb;
@@ -41,8 +44,10 @@ export class Connectivity {
   private hasInternet = true;
   private hasNetworkAnswered = false;
   private askedAtMs = 0;
-  private catchingUpSinceMs: number | undefined;
+  private isCatchingUp = false;
   private isStayingOffline: boolean;
+  private onlineSinceMs = performance.now();
+  private mailReadFromMs = 0;
   private lastSyncedAt: number | undefined;
   private savedAtMs = 0;
 
@@ -54,14 +59,25 @@ export class Connectivity {
     if (options.mode === "live") this.follow(readNetworkLink());
     this.followPause();
     if (this.isOffline()) holdForNetwork(options.store);
+    else lookForAnswers(options.store);
   }
 
   isOffline(): boolean {
     return this.isStayingOffline || this.link === "none" || !this.hasInternet;
   }
 
+  /** Everything Apple Mail had at that moment was read. */
+  noteMailRead(startedAtMs: number): void {
+    this.mailReadFromMs = startedAtMs;
+  }
+
+  /** Whether what came in during a time offline was read. Mail fetches it once it is open. */
+  isMailCaughtUp(mailOpenSinceMs: number): boolean {
+    return this.mailReadFromMs >= Math.max(this.onlineSinceMs, mailOpenSinceMs) + MAIL_FETCH_MS;
+  }
+
   view(): NetworkView {
-    const reached = this.catchingUpSinceMs !== undefined ? "syncing" : "online";
+    const reached = this.isCatchingUp ? "syncing" : "online";
     return {
       state: this.isOffline() ? "offline" : reached,
       isStayingOffline: this.isStayingOffline,
@@ -96,14 +112,12 @@ export class Connectivity {
   /** A pass is done. Ends catching up once everything that waited was tried as well. */
   noteSynced(startedAtMs: number): void {
     if (this.isOffline()) return;
-    const sinceMs = this.catchingUpSinceMs;
-    if (sinceMs !== undefined) {
-      if (startedAtMs < sinceMs || this.isStillSending()) return;
-      this.catchingUpSinceMs = undefined;
-    }
+    const { isCatchingUp, onlineSinceMs } = this;
+    if (isCatchingUp && (startedAtMs < onlineSinceMs || this.isStillSending())) return;
+    this.isCatchingUp = false;
     this.lastSyncedAt = Date.now();
     if (Date.now() - this.savedAtMs >= SAVE_AGAIN_MS) this.save();
-    if (sinceMs !== undefined) this.options.onChanged();
+    if (isCatchingUp) this.options.onChanged();
   }
 
   /** What waits for a chat account that does not answer can wait longer than catching up takes. */
@@ -146,11 +160,12 @@ export class Connectivity {
     this.followPause();
     const isBack = wasOffline && !this.isOffline();
     if (isBack) {
+      this.isCatchingUp = this.options.mode === "live";
+      this.onlineSinceMs = performance.now();
       forgetTriedAccounts();
-      if (this.options.mode === "live") this.catchingUpSinceMs = performance.now();
+      lookForAnswers(this.options.store);
     }
     if (!wasOffline && this.isOffline()) {
-      this.catchingUpSinceMs = undefined;
       holdForNetwork(this.options.store);
       this.save();
     }
