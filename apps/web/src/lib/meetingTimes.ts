@@ -47,8 +47,8 @@ export function describeCountdown(
   const phase = findMeetingPhase(meeting, clock.nowMs);
   if (phase === "over") return "This is over";
   if (phase !== "running") return describeStart(meeting, clock);
-  if (meeting.isAllDay) return "Now";
   const minutes = Math.floor((clock.nowMs - meeting.startAt) / MINUTE_MS);
+  if (meeting.isAllDay || minutes >= DAY_MS / MINUTE_MS) return "Now";
   return minutes === 0 ? "Starting now" : `Started ${spellMinutes(minutes)} ago`;
 }
 

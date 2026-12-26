@@ -161,7 +161,7 @@ function buildHorizonContext(
     subtitle: `${target.dayLabel}, ${String(target.dayOfMonth)} ${monthLabel} · ${target.timeRange} · ${target.calendarLabel}${target.isRecurring ? " · Repeats" : ""} · Organized by ${target.organizerName ?? "Organizer"}`,
     startAt: target.startAt,
     endAt: target.endAt,
-    isAllDay: isAllDayLike(target),
+    isAllDay: target.isAllDay,
     timeRange: target.timeRange,
     description: toPlainDescription(target.description),
     rsvpStatus: target.rsvpStatus,
