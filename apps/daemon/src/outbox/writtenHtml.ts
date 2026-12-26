@@ -27,16 +27,29 @@ function renderText(spans: ReadonlyArray<WrittenSpan>, index: number): string {
   return index === 0 ? spaced.replace(/^ /, "&nbsp;") : spaced;
 }
 
+function addStyle({ underline, italic, bold }: WrittenSpan, html: string): string {
+  let styled = html;
+  if (underline === true) styled = `<u>${styled}</u>`;
+  if (italic === true) styled = `<em>${styled}</em>`;
+  return bold === true ? `<strong>${styled}</strong>` : styled;
+}
+
+/** Keeps the words of one link in one link, also when only some of them are bold. */
 function renderLine(spans: ReadonlyArray<WrittenSpan>, flavor: HtmlFlavor): string {
-  return spans
-    .map((span, index) => {
-      let html = flavor.renderTarget(span, renderText(spans, index));
-      if (span.underline === true) html = `<u>${html}</u>`;
-      if (span.italic === true) html = `<em>${html}</em>`;
-      if (span.bold === true) html = `<strong>${html}</strong>`;
-      return html;
-    })
-    .join("");
+  let line = "";
+  let linkWords = "";
+  spans.forEach((span, index) => {
+    const text = renderText(spans, index);
+    if (span.href === undefined || span.mentionId !== undefined) {
+      line += addStyle(span, flavor.renderTarget(span, text));
+      return;
+    }
+    linkWords += addStyle(span, text);
+    if (span.href === spans[index + 1]?.href) return;
+    line += flavor.renderTarget(span, linkWords);
+    linkWords = "";
+  });
+  return line;
 }
 
 function closeTag(openTag: string): string {

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import type { ChatTextSpan } from "@airdust/contracts";
 
-import { splitChatText, type ChatTextPart } from "../lib/chatTextParts.ts";
+import { type ChatTextPart, groupLinks, splitChatText } from "../lib/chatTextParts.ts";
 import { ExternalLink, MESSAGE_LINK } from "./ExternalLink.tsx";
 
 /** Four spaces in front of a marker are one level deeper. */
@@ -25,8 +25,10 @@ function spanClassName(span: ChatTextSpan): string {
   const names: Array<string> = [];
   if (span.bold === true) names.push("font-semibold");
   if (span.italic === true) names.push("italic");
-  if (span.underline === true) names.push("underline underline-offset-2");
-  if (span.strike === true) names.push("line-through");
+  if (span.underline === true && span.strike === true) {
+    names.push("[text-decoration-line:underline_line-through] underline-offset-2");
+  } else if (span.underline === true) names.push("underline underline-offset-2");
+  else if (span.strike === true) names.push("line-through");
   if (span.code === true) {
     names.push("mx-px rounded-[4px] bg-ink/7 px-[3px] py-px font-mono text-[0.88em]");
   }
@@ -41,8 +43,8 @@ function ChatSpan(props: {
   readonly onOpenChannel: (channelId: string) => void;
 }) {
   const { span, onOpenChannel } = props;
-  const { channelId, href } = span;
-  if (channelId !== undefined && href === undefined) {
+  const { channelId } = span;
+  if (channelId !== undefined) {
     return (
       <button
         type="button"
@@ -53,21 +55,30 @@ function ChatSpan(props: {
       </button>
     );
   }
-  const className = spanClassName(span);
-  if (href === undefined) return <span className={className}>{span.text}</span>;
-  const shape = BARE_LINK.test(span.text)
-    ? "inline-block max-w-[min(100%,46ch)] truncate align-bottom"
-    : "";
+  return <span className={spanClassName(span)}>{span.text}</span>;
+}
+
+/** One link, of which only some words may be bold. */
+function ChatLink(props: { readonly href: string; readonly spans: ReadonlyArray<ChatTextSpan> }) {
+  const isBare = BARE_LINK.test(props.spans.map(({ text }) => text).join(""));
+  const shape = isBare ? "inline-block max-w-[min(100%,46ch)] truncate align-bottom" : "";
   return (
-    <ExternalLink href={href} className={`${shape} ${className}`}>
-      {span.text}
+    <ExternalLink href={props.href} className={shape}>
+      {keyByOffset(props.spans, ({ text }) => text.length).map(({ key, part }) => (
+        <span key={key} className={spanClassName(part)}>
+          {part.text}
+        </span>
+      ))}
     </ExternalLink>
   );
 }
 
-function partLength(part: ChatTextPart): number {
-  const spans = part.kind === "list" ? part.items.flatMap((item) => item.spans) : part.spans;
+function textLength(spans: ReadonlyArray<ChatTextSpan>): number {
   return spans.reduce((total, span) => total + span.text.length + 1, 0);
+}
+
+function partLength(part: ChatTextPart): number {
+  return textLength(part.kind === "list" ? part.items.flatMap((item) => item.spans) : part.spans);
 }
 
 type ChatListItem = Extract<ChatTextPart, { kind: "list" }>["items"][number];
@@ -107,9 +118,12 @@ export function ChatText(props: {
 }) {
   const parts = splitChatText(props.spans);
   const renderSpans = (spans: ReadonlyArray<ChatTextSpan>) =>
-    keyByOffset(spans, (span) => span.text.length).map(({ key, part }) => (
-      <ChatSpan key={key} span={part} onOpenChannel={props.onOpenChannel} />
-    ));
+    keyByOffset(groupLinks(spans), textLength).map(({ key, part }) => {
+      const [first] = part;
+      if (first === undefined) return null;
+      if (first.href !== undefined) return <ChatLink key={key} href={first.href} spans={part} />;
+      return <ChatSpan key={key} span={first} onOpenChannel={props.onOpenChannel} />;
+    });
   return keyByOffset(parts, partLength).map(({ key, part }) => {
     const suffix = part === parts.at(-1) ? props.suffix : null;
     const spacing = part.isSpaced ? "mt-2.5" : "mt-0.5 first:mt-0";

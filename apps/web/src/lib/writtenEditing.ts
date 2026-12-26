@@ -1,0 +1,146 @@
+import type { WrittenText } from "@airdust/contracts";
+
+import { writtenToHtml } from "./writtenDom.ts";
+
+export type TextFormat = "bold" | "italic" | "underline" | "list";
+
+const COMMANDS: Record<TextFormat, string> = {
+  bold: "bold",
+  italic: "italic",
+  underline: "underline",
+  list: "insertUnorderedList",
+};
+
+export const TEXT_FORMATS = Object.keys(COMMANDS) as ReadonlyArray<TextFormat>;
+
+/**
+ * Changes the text box the way typing does. No other way of changing it can be undone with the undo
+ * key, and every browser keeps this one for that reason.
+ */
+function change(command: string, value?: string): boolean {
+  return document.execCommand(command, false, value);
+}
+
+function rangeIn(box: HTMLElement): Range | undefined {
+  const selection = window.getSelection();
+  const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
+  return range !== undefined && box.contains(range.commonAncestorContainer) ? range : undefined;
+}
+
+/** Puts the cursor behind the last letter. */
+export function moveCursorToEnd(box: HTMLElement): void {
+  const selection = window.getSelection();
+  selection?.selectAllChildren(box);
+  selection?.collapseToEnd();
+}
+
+function selectRange(range: Range): void {
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
+/**
+ * Gives a text box the keyboard, with the cursor where it was or at the end of the text. One that
+ * has it is left alone: selecting again would turn off a format chosen for what is typed next.
+ */
+function focusTextBox(box: HTMLElement | null): void {
+  if (box === null || box === document.activeElement) return;
+  const range = rangeIn(box)?.cloneRange();
+  box.focus();
+  if (range === undefined) moveCursorToEnd(box);
+  else selectRange(range);
+}
+
+/** The formats the text at the cursor has. The line under a link does not count as one. */
+export function readActiveFormats(box: HTMLElement | null): ReadonlyArray<TextFormat> {
+  const range = box === null ? undefined : rangeIn(box);
+  if (range === undefined) return [];
+  const { startContainer: node } = range;
+  const element = node instanceof Element ? node : node.parentElement;
+  const isPlainLink =
+    element !== null && element.closest("a") !== null && element.closest("u") === null;
+  return TEXT_FORMATS.filter(
+    (format) =>
+      document.queryCommandState(COMMANDS[format]) && !(format === "underline" && isPlainLink),
+  );
+}
+
+export function toggleFormat(box: HTMLElement | null, format: TextFormat): void {
+  if (box === null) return;
+  focusTextBox(box);
+  change("styleWithCSS", "false");
+  change(COMMANDS[format]);
+}
+
+/** Starts the next line, or the next entry of a list. */
+export function insertLine(): void {
+  change("insertParagraph");
+}
+
+function insertLines(count: number): void {
+  for (let line = 0; line < count; line += 1) insertLine();
+}
+
+function insertFilled(written: WrittenText): void {
+  const [only] = written;
+  const isOneRun = written.length === 1 && only?.kind === "text" && only.spans.length === 1;
+  const span = isOneRun ? only.spans[0] : undefined;
+  if (span !== undefined && Object.keys(span).length === 1) change("insertText", span.text);
+  else change("insertHTML", writtenToHtml(written));
+}
+
+/**
+ * Puts a message where the cursor is, in place of what is selected. The browser drops or doubles
+ * empty lines at its edges, so those are added the way the Enter key does.
+ */
+export function insertWritten(box: HTMLElement | null, written: WrittenText): void {
+  if (box === null || written.length === 0) return;
+  focusTextBox(box);
+  const isFilled = ({ spans }: WrittenText[number]) => spans.some(({ text }) => text.length > 0);
+  const start = written.findIndex(isFilled);
+  if (start === -1) {
+    insertLines(written.length - 1);
+    return;
+  }
+  const end = written.findLastIndex(isFilled) + 1;
+  insertLines(start);
+  insertFilled(written.slice(start, end));
+  insertLines(written.length - end);
+}
+
+/** Makes the selected words a link, and leaves their formatting and lines as they are. */
+export function linkSelection(href: string): void {
+  change("createLink", href);
+}
+
+/** Remembers the selected text, for a field that takes the keyboard for a while. */
+export function keepSelection(box: HTMLElement | null): {
+  readonly text: string;
+  readonly restore: () => void;
+} {
+  const range = box === null ? undefined : rangeIn(box)?.cloneRange();
+  return {
+    text: range?.toString() ?? "",
+    restore: () => {
+      focusTextBox(box);
+      if (range !== undefined) selectRange(range);
+    },
+  };
+}
+
+/** Turns a dash typed at the start of a line into a list. */
+export function startListAfterDash(box: HTMLElement): boolean {
+  const range = rangeIn(box);
+  const node = range?.startContainer;
+  if (range?.collapsed !== true || !(node instanceof Text) || node.data !== "-") return false;
+  const line = node.parentElement?.closest("div, li, blockquote");
+  const isOwnLine = line === box || (line?.tagName === "DIV" && line.parentElement === box);
+  if (!isOwnLine) return false;
+  const before = range.cloneRange();
+  before.setStart(line, 0);
+  if (before.toString() !== "-") return false;
+  change("delete");
+  change("insertUnorderedList");
+  return true;
+}

@@ -1,4 +1,4 @@
-import type { CalendarEventMutationInput } from "@airdust/contracts";
+import type { CalendarEventMutationInput, WrittenText } from "@airdust/contracts";
 
 import type { ForwardedOriginal } from "../lib/composeHelpers.ts";
 import { useKeepSavedFiles } from "../lib/savedDrafts.ts";
@@ -20,6 +20,7 @@ function stageComposedEmail(
     readonly bcc: string;
     readonly subject: string;
     readonly body: string;
+    readonly written?: WrittenText | undefined;
     readonly attachments: ReadonlyArray<AttachedFileItem>;
     readonly original?: ForwardedOriginal | undefined;
     readonly withSignature?: boolean | undefined;
@@ -33,6 +34,7 @@ function stageComposedEmail(
     bcc: input.bcc,
     subject: input.subject,
     body: input.body,
+    written: input.written,
     attachments: input.attachments,
     original: input.original,
     withSignature: input.withSignature,

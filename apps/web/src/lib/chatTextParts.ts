@@ -30,6 +30,17 @@ function linkAddresses(span: ChatTextSpan): Line {
   );
 }
 
+/** Keeps the pieces of one link together when its formatting changes halfway. */
+export function groupLinks(spans: Line): ReadonlyArray<Line> {
+  const groups: Array<Array<ChatTextSpan>> = [];
+  for (const span of spans) {
+    const last = groups.at(-1);
+    if (span.href !== undefined && last?.[0]?.href === span.href) last.push(span);
+    else groups.push([span]);
+  }
+  return groups;
+}
+
 function splitLines(spans: Line): ReadonlyArray<Line> {
   const lines: Array<Array<ChatTextSpan>> = [[]];
   for (const span of spans) {

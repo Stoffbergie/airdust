@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import { CHAT_COLUMN } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
+import { toSentText } from "../lib/draftText.ts";
 import { useConversationReading, useOpenedThread } from "../lib/useConversationReading.ts";
 import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
@@ -23,7 +24,7 @@ interface ChatThreadDrawerProps {
   readonly revision: number;
   readonly allowSend: boolean;
   readonly actions: ChatMessageActions;
-  readonly messageBoxRef: RefObject<HTMLTextAreaElement | null>;
+  readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   readonly onEnableSend: () => void;
   readonly onSendReply: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onClose: () => void;
@@ -69,12 +70,8 @@ function describeMissingReplies(
 }
 
 function useFocusedInput() {
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const input = inputRef.current;
-    input?.focus();
-    input?.setSelectionRange(input.value.length, input.value.length);
-  }, []);
+  const inputRef = useRef<HTMLDivElement>(null);
+  useEffect(() => inputRef.current?.focus(), []);
   return inputRef;
 }
 
@@ -126,12 +123,11 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         isChat
         draftKey={chatDraftKey(channelId, parentId)}
         inputRef={inputRef}
-        placeholder="Reply in thread..."
-        lockedAccount=""
+        label="Reply in thread"
         allowSend={props.allowSend}
         onEnableSend={props.onEnableSend}
-        onSend={(body, _recipients, _files, sendId) =>
-          props.onSendReply({ sendId, channelId, parentId, body })
+        onSend={(text, _recipients, _files, sendId) =>
+          props.onSendReply({ sendId, channelId, parentId, ...toSentText(text, "plain") })
         }
       />
     </ChatSidePane>

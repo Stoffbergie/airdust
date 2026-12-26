@@ -1,14 +1,15 @@
 import { toast } from "@ui-sdk/react/toast";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import type { WrittenText } from "@airdust/contracts";
 
 import {
   EMPTY_EMAIL_DRAFT,
   type ForwardedOriginal,
   INITIAL_EMAIL_DRAFT,
-  wrapSelection,
-  type FormatKind,
 } from "../lib/composeHelpers.ts";
 import { sendDraft, useIsAttaching, useIsSending } from "../lib/draftActivity.ts";
+import { hasWords, readDraftText, toSentText } from "../lib/draftText.ts";
 import { focusWithRing } from "../lib/focusRings.ts";
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
 import { attachFiles } from "../lib/outgoingFiles.ts";
@@ -35,6 +36,7 @@ import { OverlayShell } from "./ui/overlay-shell.tsx";
 interface ComposeModalProps {
   readonly daemonMode: "live" | "local-fixtures";
   readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly allowSend: boolean;
   /** The account whose mail is on screen, which a new email starts from. */
   readonly accountId: string | null;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
@@ -47,6 +49,7 @@ interface ComposeModalProps {
     readonly bcc: string;
     readonly subject: string;
     readonly body: string;
+    readonly written?: WrittenText | undefined;
     readonly attachments: ReadonlyArray<AttachedFileItem>;
     readonly original?: ForwardedOriginal | undefined;
     readonly withSignature?: boolean | undefined;
@@ -136,17 +139,21 @@ export function ComposeModal(props: ComposeModalProps) {
   const isSending = useIsSending(draft.id);
   const isShown = useIsShown();
   const isAttaching = useIsAttaching(draft.id);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const fromRef = useRef<HTMLButtonElement>(null);
   const targetRef = useRef<HTMLInputElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const { body, written: savedText } = draft;
+  const written = useMemo(
+    () => readDraftText({ text: body, written: savedText }, "markdown"),
+    [body, savedText],
+  );
   const canSend =
     !isSending &&
     !isAttaching &&
     (sender === undefined || isSignatureKnown(signature, draft.withSignature)) &&
     mailAccounts.length > 0 &&
     `${draft.target}${draft.cc}${draft.bcc}`.trim().length > 0 &&
-    (draft.body.trim().length > 0 || draft.attachments.length > 0 || draft.original !== undefined);
+    (hasWords(written) || draft.attachments.length > 0 || draft.original !== undefined);
 
   const handleDiscard = () => {
     removeSavedEmail(draft.id);
@@ -154,21 +161,6 @@ export function ComposeModal(props: ComposeModalProps) {
     if (isEmptyEmail(draft)) return;
     toast("Draft discarded", {
       action: { label: "Undo", onAction: () => saveEmail(draft) },
-    });
-  };
-
-  const handleFormat = (kind: FormatKind) => {
-    const el = textareaRef.current;
-    const { nextBody, nextPos } = wrapSelection(
-      draft.body,
-      el?.selectionStart ?? draft.body.length,
-      el?.selectionEnd ?? draft.body.length,
-      kind,
-    );
-    updateDraft({ body: nextBody });
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(nextPos, nextPos);
     });
   };
 
@@ -183,7 +175,7 @@ export function ComposeModal(props: ComposeModalProps) {
         cc: draft.cc.trim(),
         bcc: draft.bcc.trim(),
         subject: draft.subject.trim(),
-        body: draft.body.trim(),
+        ...toSentText({ text: body, written: savedText }, "markdown"),
         attachments: draft.attachments,
         original: draft.original,
         withSignature: chooseSignature(signature, draft.withSignature),
@@ -200,7 +192,7 @@ export function ComposeModal(props: ComposeModalProps) {
       onClose={props.onClose}
       title="New email"
       widthClass="w-[600px]"
-      initialFocus={() => (draft.target === "" ? targetRef : textareaRef).current}
+      initialFocus={() => (draft.target === "" ? targetRef : boxRef).current}
     >
       <fieldset disabled={isSending} className="contents">
         <ComposeFormView
@@ -213,11 +205,12 @@ export function ComposeModal(props: ComposeModalProps) {
           canSend={canSend}
           fromRef={fromRef}
           targetRef={targetRef}
-          textareaRef={textareaRef}
-          fileInputRef={fileInputRef}
+          boxRef={boxRef}
+          written={written}
+          allowSend={props.allowSend}
+          isSending={isSending}
           onChangeFrom={(accountId) => updateDraft({ fromAccountId: accountId })}
           onUpdateCurrent={updateDraft}
-          onFormat={handleFormat}
           isAttaching={isAttaching}
           onAttachFiles={attach}
           onSend={handleSend}

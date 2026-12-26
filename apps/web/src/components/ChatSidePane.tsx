@@ -8,7 +8,7 @@ export function ChatSidePane(props: {
   readonly title: string;
   readonly note?: string | undefined;
   readonly closeLabel: string;
-  readonly messageBoxRef: RefObject<HTMLTextAreaElement | null>;
+  readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   readonly onClose: () => void;
   readonly children: ReactNode;
 }) {

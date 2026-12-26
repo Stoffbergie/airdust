@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 import type { MailThreadMessage } from "@airdust/contracts";
 
 import { useIsSending } from "../lib/draftActivity.ts";
+import type { DraftText } from "../lib/draftText.ts";
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
 import { useFollowedMessage } from "../lib/openedMessage.ts";
 import { isStarted, type ReplyMode, useSavedReply } from "../lib/savedDrafts.ts";
@@ -49,9 +50,9 @@ export function MailReplyBar(props: {
   readonly isOpenedGone: boolean;
   readonly accountAddress: string;
   readonly allowSend: boolean;
-  readonly inputRef: RefObject<HTMLTextAreaElement | null>;
+  readonly inputRef: RefObject<HTMLDivElement | null>;
   readonly onEnableSend: () => void;
-  readonly onSendReply: (body: string, target: MailReplyTarget) => Promise<boolean>;
+  readonly onSendReply: (text: DraftText, target: MailReplyTarget) => Promise<boolean>;
 }) {
   const draftKey = `mail:${props.item.id}`;
   const { update, ...reply } = useSavedReply(draftKey);
@@ -65,13 +66,10 @@ export function MailReplyBar(props: {
   return (
     <LockedComposerBar
       draftKey={draftKey}
-      sendWithModifier
-      acceptsFiles
       inputRef={props.inputRef}
-      placeholder="Write a reply..."
+      label="Write a reply"
       lockedAccount={props.accountAddress}
       allowSend={props.allowSend}
-      showFormatting
       replyTargets={opened.message?.replyTargets}
       answeredItemId={answered?.id}
       sendBlocked={opened.message === undefined || !isSignatureKnown(signature, withSignature)}
@@ -105,8 +103,8 @@ export function MailReplyBar(props: {
         )
       }
       onEnableSend={props.onEnableSend}
-      onSend={(body, recipients, attachments, sendId) =>
-        props.onSendReply(body, {
+      onSend={(text, recipients, attachments, sendId) =>
+        props.onSendReply(text, {
           ...recipients,
           attachments,
           sendId,

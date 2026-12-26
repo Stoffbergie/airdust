@@ -1,8 +1,9 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { WrittenText } from "@airdust/contracts";
 
-import { restoreReplyText } from "./savedDrafts.ts";
+import { restoreChatText } from "./savedDrafts.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 
 /** Names the text box a message was written in. */
@@ -13,15 +14,17 @@ export function chatDraftKey(channelId: string, parentId?: string): string {
 /** Takes back an undelivered message and puts its text back where it was written. */
 export async function takeBackChatMessage(outboxId: string, draftKey: string): Promise<void> {
   try {
-    const res = await callDaemonRpc<{ readonly cancelled: boolean; readonly body?: string }>(
-      "chat.cancelMessage",
-      { outboxId },
-    );
+    const res = await callDaemonRpc<{
+      readonly cancelled: boolean;
+      readonly body?: string;
+      readonly written?: WrittenText;
+    }>("chat.cancelMessage", { outboxId });
     if (!res.cancelled) {
       toast("This message was already sent");
       return;
     }
-    if (res.body !== undefined) restoreReplyText(draftKey, res.body);
+    const { body, written } = res;
+    if (body !== undefined) restoreChatText(draftKey, { text: body, written });
   } catch (err) {
     toastRpcError(err, "Could not take the message back");
   }

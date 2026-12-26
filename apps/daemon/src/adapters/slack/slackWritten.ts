@@ -1,6 +1,7 @@
 import type { WrittenSpan, WrittenText } from "@airdust/contracts";
 import {
   groupWritten,
+  isPlainWritten,
   joinMentions,
   linkAddresses,
   toPlainText,
@@ -100,21 +101,26 @@ function toMarkup(span: WrittenSpan): string {
   return span.bold === true ? mark(text, "*") : text;
 }
 
-/** Writes a message as Slack blocks, with the text that notifications and older apps show. */
+/**
+ * Writes a message as Slack blocks, with the text that notifications and older apps show. A long
+ * one without formatting goes as that text alone, which may be longer than blocks.
+ */
 export function toSlackContent(written: WrittenText): SlackContent {
   const linked = linkAddresses(joinMentions(written));
+  const text = linked
+    .map(({ kind, spans }) => `${LIST_MARKS[kind]}${spans.map(toMarkup).join("")}`)
+    .join("\n");
+  if (isPlainWritten(written) && toPlainText(written).length > MAX_BLOCK_TEXT) return { text };
   return {
-    text: linked
-      .map(({ kind, spans }) => `${LIST_MARKS[kind]}${spans.map(toMarkup).join("")}`)
-      .join("\n"),
+    text,
     blocks: [{ type: "rich_text", elements: groupWritten(linked).map(toRichTextPart) }],
   };
 }
 
-/** Refuses a message Slack would refuse, while its text is still in the box it was written in. */
+/** Refuses formatting Slack would refuse, while its text is still in the box it was written in. */
 export function requireSlackLength(written: WrittenText): void {
   const { length } = toPlainText(written);
-  if (length <= MAX_BLOCK_TEXT) return;
+  if (length <= MAX_BLOCK_TEXT || isPlainWritten(written)) return;
   const [most, given] = [MAX_BLOCK_TEXT, length].map((count) => count.toLocaleString("en-US"));
   throw new Error(`Slack takes ${most} characters in one message. This one has ${given}.`);
 }

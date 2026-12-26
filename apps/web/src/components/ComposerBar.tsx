@@ -1,0 +1,110 @@
+import { ArrowUp, Bold, Italic, List, type LucideIcon, Plus, Underline } from "lucide-react";
+import { type RefObject, useRef } from "react";
+
+import { useActiveFormats } from "../lib/useActiveFormats.ts";
+import { type TextFormat, toggleFormat } from "../lib/writtenEditing.ts";
+import { ComposerLinkTool } from "./ComposerLinkTool.tsx";
+import { ComposerTool } from "./ComposerTool.tsx";
+
+const FORMAT_TOOLS: ReadonlyArray<{
+  readonly format: TextFormat;
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly shortcut?: string;
+}> = [
+  { format: "bold", label: "Bold", icon: Bold, shortcut: "⌘B" },
+  { format: "italic", label: "Italic", icon: Italic, shortcut: "⌘I" },
+  { format: "underline", label: "Underline", icon: Underline, shortcut: "⌘U" },
+  { format: "list", label: "List", icon: List },
+];
+
+export interface ComposerBarProps {
+  /** The text box the buttons work on. */
+  readonly boxRef: RefObject<HTMLElement | null>;
+  readonly allowSend: boolean;
+  readonly canSend: boolean;
+  readonly onAttachFiles?: ((files: ReadonlyArray<File>) => void) | undefined;
+  readonly onEnableSend?: (() => void) | undefined;
+  readonly onSend: () => void;
+}
+
+function AttachTool({ onFiles }: { readonly onFiles: (files: ReadonlyArray<File>) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <ComposerTool
+        label="Attach"
+        icon={Plus}
+        isActive={false}
+        onClick={() => inputRef.current?.click()}
+      />
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(event) => {
+          onFiles([...(event.target.files ?? [])]);
+          event.target.value = "";
+        }}
+      />
+    </>
+  );
+}
+
+function SendButton(props: Pick<ComposerBarProps, "allowSend" | "canSend" | "onSend">) {
+  return (
+    <button
+      type="button"
+      disabled={!props.canSend}
+      onClick={props.onSend}
+      aria-label={props.allowSend ? "Send" : "Keep without sending"}
+      className="airdust-press inline-flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-fg enabled:hover:bg-accent-deep disabled:cursor-default disabled:bg-ink/9 disabled:text-ink-muted"
+    >
+      <ArrowUp size={17} strokeWidth={2.3} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** The bar under every message: files, formatting, links and send. Its box is a size container. */
+export function ComposerBar(props: ComposerBarProps) {
+  const { boxRef, onAttachFiles, onEnableSend } = props;
+  const active = useActiveFormats(boxRef);
+  const hasInsertTools = onAttachFiles !== undefined;
+  return (
+    <div
+      role="toolbar"
+      aria-label="Message tools"
+      className="flex flex-wrap items-center gap-0.5 px-2 pb-2"
+    >
+      {onAttachFiles !== undefined && <AttachTool onFiles={onAttachFiles} />}
+      {hasInsertTools && (
+        <span aria-hidden="true" className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong" />
+      )}
+      {FORMAT_TOOLS.map(({ format, label, icon, shortcut }) => (
+        <ComposerTool
+          key={format}
+          label={label}
+          shortcut={shortcut}
+          icon={icon}
+          isActive={active[format]}
+          aria-pressed={active[format]}
+          onClick={() => toggleFormat(boxRef.current, format)}
+        />
+      ))}
+      <ComposerLinkTool boxRef={boxRef} />
+      <span className="flex-1" />
+      {!props.allowSend && onEnableSend !== undefined && (
+        <button
+          type="button"
+          onClick={onEnableSend}
+          title="Sending is off"
+          className="mr-2 shrink-0 cursor-pointer text-[13px] font-medium text-ink-secondary hover:text-ink hover:underline @max-[420px]:order-first @max-[420px]:mb-1.5 @max-[420px]:w-full @max-[420px]:pl-2 @max-[420px]:text-left"
+        >
+          Turn on sending
+        </button>
+      )}
+      <SendButton {...props} />
+    </div>
+  );
+}

@@ -1,5 +1,6 @@
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { findChatHeading } from "../lib/chatHeading.ts";
+import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
 import { showNewerFirst } from "../lib/showNewerFirst.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
@@ -164,10 +165,10 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
       onToggleFlag={props.onToggleFlag}
       onForward={props.onForwardMail}
       onOpenSnooze={props.onOpenSnooze}
-      onSendReply={(body, target) =>
+      onSendReply={(text, target) =>
         props.onSendMailReply({
           inboxId: item.id,
-          body,
+          ...toSentText(text, "markdown"),
           ...target,
         })
       }
@@ -218,12 +219,12 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         onEnableSend={props.onEnableSend}
         onOpenChannelStream={props.onOpenChannel}
         onToggleReaction={props.onToggleReaction}
-        onSendMessage={(body, sendId) =>
+        onSendMessage={(text, sendId) =>
           props.onSendChatMessage({
             sendId,
             channelId,
             parentId: selectedItem.threadParentId,
-            body,
+            ...toSentText(text, "plain"),
           })
         }
       />

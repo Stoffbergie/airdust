@@ -7,6 +7,7 @@ import type {
   AgentConnectResult,
   MailThreadDetail,
   RsvpHorizonView,
+  WrittenText,
 } from "@airdust/contracts";
 
 import type { ForwardedOriginal } from "./composeHelpers.ts";
@@ -89,6 +90,7 @@ export interface StageMailReplyInput {
   readonly sendId?: string | undefined;
   readonly inboxId: string;
   readonly body: string;
+  readonly written?: WrittenText | undefined;
   readonly to?: string | undefined;
   readonly cc?: string | undefined;
   readonly replyToItemId?: string | undefined;
@@ -106,6 +108,7 @@ export interface StageNewMailInput {
   readonly bcc: string;
   readonly subject: string;
   readonly body: string;
+  readonly written?: WrittenText | undefined;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
   readonly original?: ForwardedOriginal | undefined;
   readonly withSignature?: boolean | undefined;

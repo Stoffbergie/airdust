@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import type { ChatHeading } from "../lib/chatHeading.ts";
+import type { DraftText } from "../lib/draftText.ts";
 import { useOpenedConversation, useOpenedThread } from "../lib/useConversationReading.ts";
 import type { OpenedMention } from "../lib/useOpenInboxThread.ts";
 import type { ChatEntry, InboxItem } from "../lib/workspaceTypes.ts";
@@ -27,7 +28,7 @@ interface InboxChatPaneProps {
   readonly onEnableSend: () => void;
   readonly onOpenChannelStream: (channelId: string, threadParentId?: string) => void;
   readonly onToggleReaction: (messageId: string, emoji: string) => void;
-  readonly onSendMessage: (body: string, sendId: string | undefined) => Promise<boolean>;
+  readonly onSendMessage: (text: DraftText, sendId: string | undefined) => Promise<boolean>;
 }
 
 /** For a conversation that is not in the chat list. Only the name of a channel starts with a `#`. */
@@ -154,11 +155,10 @@ export function InboxChatPane({
         key={item.id}
         isChat
         draftKey={chatDraftKey(channelId, threadParentId)}
-        placeholder={isThread ? "Reply in thread..." : `Message ${item.title}...`}
-        lockedAccount=""
+        label={isThread ? "Reply in thread" : `Message ${item.title}`}
         allowSend={allowSend}
         onEnableSend={onEnableSend}
-        onSend={(body, _recipients, _files, sendId) => onSendMessage(body, sendId)}
+        onSend={(text, _recipients, _files, sendId) => onSendMessage(text, sendId)}
       />
     </main>
   );

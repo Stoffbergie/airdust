@@ -3,11 +3,13 @@ import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { WrittenText } from "@airdust/contracts";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import type { EmailDraft, ForwardedOriginal } from "./composeHelpers.ts";
 import { isAttaching, isDraftSending } from "./draftActivity.ts";
 import { listSavedKeys, parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
+import { type DraftText, isSameDraftText, joinDraftTexts } from "./draftText.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const EMAILS_KEY = "emails";
@@ -17,10 +19,9 @@ const LAST_FROM_KEY = "last-from";
 export type ReplyMode = "all" | "single";
 
 /** An unfinished reply, or the text typed in a chat. */
-export interface SavedReply {
+export interface SavedReply extends DraftText {
   /** Names the reply, for files that arrive late and for sending it once. */
   readonly id?: string | undefined;
-  readonly text: string;
   readonly replyMode: ReplyMode;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
   readonly mayHaveBeenSent?: boolean | undefined;
@@ -55,6 +56,7 @@ export interface PreparedEmail {
   readonly bcc: string;
   readonly subject: string;
   readonly body: string;
+  readonly written?: WrittenText | undefined;
   readonly mayHaveBeenSent?: boolean | undefined;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
   readonly missingFiles?: ReadonlyArray<string> | undefined;
@@ -160,13 +162,13 @@ export function useSavedReply(key: string, openItemId?: string) {
     },
     addFiles: (id: string, files: ReadonlyArray<AttachedFileItem>) =>
       saveReply(key, addFilesToReply(readReply(key), id, files)),
-    clearSent: (sent: Pick<SavedReply, "text" | "attachments">) => {
+    clearSent: (sent: SavedReply) => {
       const current = readReply(key);
       const sentIds = new Set(sent.attachments.map((file) => file.id));
-      const text = current.text === sent.text ? "" : current.text;
+      const { text, written } = isSameDraftText(current, sent) ? EMPTY_REPLY : current;
       const attachments = current.attachments.filter((file) => !sentIds.has(file.id));
       const ofSentReply = { id: undefined, withSignature: undefined, ...NOT_FROM_OUTBOX };
-      const rest = { ...current, ...ofSentReply, text, attachments };
+      const rest = { ...current, ...ofSentReply, text, written, attachments };
       saveReply(key, isStarted(rest) ? rest : (current.setAside ?? EMPTY_REPLY));
     },
   };
@@ -239,6 +241,7 @@ export function toEmailDraft(mail: PreparedEmail): SavedEmail {
     bcc: mail.bcc,
     subject: mail.subject,
     body: mail.body,
+    written: mail.written,
     attachments: mail.attachments,
     original: mail.original,
     withSignature: mail.withSignature,
@@ -316,10 +319,10 @@ function restoreEmail(mail: PreparedEmail): SavedEmail {
  * Puts text back in the box it was written in, in front of any text typed since. The id it had
  * keeps it from being posted twice when the answer to sending it got lost.
  */
-export function restoreReplyText(key: string, text: string, id?: string): void {
+export function restoreChatText(key: string, text: DraftText, id?: string): void {
   const current = readReply(key);
-  const parts = [text, current.text].filter((part) => part.length > 0);
-  saveReply(key, { ...current, id: id ?? current.id, text: parts.join("\n\n") });
+  const joined = joinDraftTexts([text, current], "plain");
+  saveReply(key, { ...current, ...joined, id: id ?? current.id });
 }
 
 /**
@@ -345,7 +348,7 @@ export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefine
     saveReply(key, {
       withSignature: cancelled.withSignature,
       ...current,
-      text: [cancelled.text, current.text].filter((part) => part.length > 0).join("\n\n"),
+      ...joinDraftTexts([cancelled, current], "markdown"),
       attachments: [...cancelled.attachments, ...current.attachments],
       outboxIds: [...(cancelled.outboxIds ?? []), ...(current.outboxIds ?? [])],
       mayHaveBeenSent: cancelled.mayHaveBeenSent === true || current.mayHaveBeenSent,

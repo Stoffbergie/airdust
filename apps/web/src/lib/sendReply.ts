@@ -1,5 +1,6 @@
 import { sendDraft } from "./draftActivity.ts";
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
+import { type DraftText, joinDraftTexts } from "./draftText.ts";
 import {
   EMPTY_REPLY,
   isStarted,
@@ -8,7 +9,7 @@ import {
   readStartedReply,
   type ReplyMode,
   restoreCancelledMail,
-  restoreReplyText,
+  restoreChatText,
   type SavedReply,
   saveReply,
   type useSavedReply,
@@ -22,15 +23,14 @@ export interface ComposerRecipients {
 }
 
 export type SendReply = (
-  text: string,
+  text: DraftText,
   recipients?: ComposerRecipients,
   attachments?: ReadonlyArray<AttachedFileItem>,
   sendId?: string,
 ) => Promise<boolean> | void;
 
-interface WaitingText {
+interface WaitingText extends DraftText {
   readonly id: string | undefined;
-  readonly text: string;
 }
 
 const handingOver = new Set<string>();
@@ -49,13 +49,13 @@ export function restoreWaitingTexts(draftKey: string): void {
   const waiting = readWaiting(draftKey);
   if (waiting.length === 0 || handingOver.has(draftKey)) return;
   saveWaiting(draftKey, []);
-  restoreReplyText(draftKey, waiting.map(({ text }) => text).join("\n\n"), waiting[0]?.id);
+  restoreChatText(draftKey, joinDraftTexts(waiting, "plain"), waiting[0]?.id);
 }
 
 async function handOverWaiting(draftKey: string, onSend: SendReply): Promise<void> {
   let next = readWaiting(draftKey)[0];
   while (next !== undefined) {
-    const ok = await onSend(next.text.trim(), undefined, undefined, next.id);
+    const ok = await onSend(next, undefined, undefined, next.id);
     if (ok === false) return;
     saveWaiting(draftKey, readWaiting(draftKey).slice(1));
     next = readWaiting(draftKey)[0];
@@ -68,9 +68,9 @@ export async function sendChatText(
   saved: ReturnType<typeof useSavedReply>,
   onSend: SendReply,
 ): Promise<void> {
-  const { id, text, attachments } = saved;
-  saveWaiting(draftKey, [...readWaiting(draftKey), { id, text }]);
-  saved.clearSent({ text, attachments });
+  const { id, text, written } = saved;
+  saveWaiting(draftKey, [...readWaiting(draftKey), { id, text, written }]);
+  saved.clearSent(saved);
   if (handingOver.has(draftKey)) return;
   handingOver.add(draftKey);
   try {
@@ -108,11 +108,11 @@ export async function sendMailReply(
   },
 ): Promise<void> {
   const { id = newDraftId("reply"), setAside, ...reply } = readStartedReply(draftKey);
-  const { text, replyMode, attachments, answeredItemId, recipients } = reply;
+  const { replyMode, attachments, answeredItemId, recipients } = reply;
   const sent = { ...reply, id, setAside };
   saveReply(draftKey, { ...EMPTY_REPLY, replyMode, answeredItemId, recipients, setAside: sent });
   const ok = await sendDraft(draftKey, async () =>
-    mail.onSend(text.trim(), mail.recipients, attachments, id),
+    mail.onSend(reply, mail.recipients, attachments, id),
   );
   const hasTypedOn = readStartedReply(draftKey).id !== id;
   const rest = readReplyWithout(draftKey, id);

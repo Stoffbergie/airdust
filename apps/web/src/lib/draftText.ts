@@ -1,0 +1,73 @@
+import type { WrittenText } from "@airdust/contracts";
+import { readMarkdown } from "@airdust/shared/writtenMarkdown";
+import { joinWritten, readPlainText, toPlainText } from "@airdust/shared/writtenText";
+
+/** The text of an unfinished message. */
+export interface DraftText {
+  readonly text: string;
+  /** How it is formatted. A draft from an older version has only its text. */
+  readonly written?: WrittenText | undefined;
+}
+
+/** What an older version of the text means: mail was written with Markdown, chats were not. */
+export type OldTextFormat = "markdown" | "plain";
+
+/** Whether there is a word, sign or emoji in it, rather than only empty lines. */
+export function hasWords(written: WrittenText): boolean {
+  return written.some(({ spans }) => spans.some(({ text }) => text.trim().length > 0));
+}
+
+export function toDraftText(written: WrittenText): DraftText {
+  return written.length < 2 && !hasWords(written)
+    ? { text: "", written: undefined }
+    : { text: toPlainText(written), written };
+}
+
+export function readDraftText(draft: DraftText, oldFormat: OldTextFormat): WrittenText {
+  if (draft.written !== undefined) return draft.written;
+  if (draft.text.length === 0) return [];
+  return oldFormat === "markdown" ? readMarkdown(draft.text) : readPlainText(draft.text);
+}
+
+/** Puts one text above another, keeping how both are formatted. */
+export function joinDraftTexts(
+  parts: ReadonlyArray<DraftText>,
+  oldFormat: OldTextFormat,
+): DraftText {
+  const filled = parts.filter(({ text }) => text.length > 0);
+  const [first] = filled;
+  if (filled.length < 2) return { text: first?.text ?? "", written: first?.written };
+  return toDraftText(joinWritten(filled.map((part) => readDraftText(part, oldFormat))));
+}
+
+/** Lists what a text says and how it looks, whatever order its parts were stored in. */
+function describeWritten(written: WrittenText | undefined): string {
+  const lines = written?.map(({ kind, spans }) => [
+    kind,
+    spans.map(({ text, bold, italic, underline, href, mentionId }) => [
+      text,
+      bold === true,
+      italic === true,
+      underline === true,
+      href,
+      mentionId,
+    ]),
+  ]);
+  return JSON.stringify(lines ?? null);
+}
+
+export function isSameDraftText(a: DraftText, b: DraftText): boolean {
+  return a.text === b.text && describeWritten(a.written) === describeWritten(b.written);
+}
+
+/** The text of a draft the way the daemon takes it, read the way its box shows it. */
+export function toSentText(
+  draft: DraftText,
+  oldFormat: OldTextFormat,
+): {
+  readonly body: string;
+  readonly written: WrittenText | undefined;
+} {
+  const written = draft.text.length === 0 ? undefined : readDraftText(draft, oldFormat);
+  return { body: draft.text.trim(), written };
+}

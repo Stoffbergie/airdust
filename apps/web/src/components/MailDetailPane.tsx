@@ -1,6 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 import { useCallback, useEffect, useRef } from "react";
 
+import type { DraftText } from "../lib/draftText.ts";
 import { useOpenedMessage } from "../lib/openedMessage.ts";
 import { formatReceivedAt } from "../lib/pastTime.ts";
 import { useMailMessage } from "../lib/useMailMessage.ts";
@@ -31,7 +32,7 @@ interface MailDetailPaneProps {
   readonly onForward: (id: string, itemId?: string) => void;
   readonly onOpenSnooze: () => void;
   readonly replyActions: StagedReplyActions;
-  readonly onSendReply: (body: string, target: MailReplyTarget) => Promise<boolean>;
+  readonly onSendReply: (text: DraftText, target: MailReplyTarget) => Promise<boolean>;
 }
 
 interface FullMailMessageProps {
@@ -157,7 +158,7 @@ export function MailDetailPane({
   replyActions,
   onSendReply,
 }: MailDetailPaneProps) {
-  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
   const detailLoaded = detail !== null && detail.inboxId === item.id;
   const messages = detailLoaded ? detail.messages : [];
   const { opened, folded, firstInFull, newerInFull, scrollToOpened } = useOpenedMessage(
