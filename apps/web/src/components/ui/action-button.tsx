@@ -16,11 +16,12 @@ interface ActionButtonProps {
 }
 
 const TONE_CLASSES: Record<ActionButtonTone, string> = {
-  primary: "bg-accent text-accent-fg font-semibold hover:opacity-92",
+  primary: "bg-accent text-accent-fg font-semibold enabled:hover:bg-accent-deep",
   secondary:
     "border border-hairline-strong bg-[var(--sheet-canvas)] text-ink font-medium hover:bg-surface-hover",
   ghost: "bg-transparent text-ink-secondary font-medium hover:bg-surface-hover hover:text-ink",
-  danger: "bg-[var(--danger-bg)] text-white font-semibold hover:opacity-92",
+  danger:
+    "bg-[var(--danger-bg)] text-white font-semibold enabled:hover:bg-[color-mix(in_oklab,var(--danger-bg)_90%,black)]",
 };
 
 const SIZE_CLASSES: Record<ActionButtonSize, string> = {

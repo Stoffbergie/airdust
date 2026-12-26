@@ -48,12 +48,15 @@ function lockDownWindow(win: Electron.BrowserWindow, appUrl: URL): void {
   );
 }
 
+function windowBackground(): string {
+  return Electron.nativeTheme.shouldUseDarkColors ? "#0b0b0b" : "#fcfcfc";
+}
+
 /** Creates the native macOS `hiddenInset` Airdust window with locked-down renderer security. */
 export function createMainWindow(options: {
   readonly appUrl: URL;
   readonly preloadPath: string;
 }): Electron.BrowserWindow {
-  const isDark = Electron.nativeTheme.shouldUseDarkColors;
   const win = new Electron.BrowserWindow({
     width: 1280,
     height: 820,
@@ -61,7 +64,7 @@ export function createMainWindow(options: {
     minHeight: 560,
     show: false,
     title: "Airdust",
-    backgroundColor: isDark ? "#191918" : "#F3F2EF",
+    backgroundColor: windowBackground(),
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 16, y: 20 },
     webPreferences: {
@@ -76,6 +79,9 @@ export function createMainWindow(options: {
     },
   });
   lockDownWindow(win, options.appUrl);
+  const matchBackground = () => win.setBackgroundColor(windowBackground());
+  Electron.nativeTheme.on("updated", matchBackground);
+  win.once("closed", () => Electron.nativeTheme.off("updated", matchBackground));
   win.once("ready-to-show", () => {
     win.show();
     win.focus();

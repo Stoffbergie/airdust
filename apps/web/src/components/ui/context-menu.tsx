@@ -155,8 +155,6 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
     }
   };
 
-  const activeTheme =
-    document.querySelector<HTMLElement>("[data-theme]")?.getAttribute("data-theme") ?? undefined;
   const tallestHeight = items.length * MAX_ROW_HEIGHT + 16;
   const clampedX = Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH - 8));
   const clampedY = Math.max(8, Math.min(y, window.innerHeight - tallestHeight - 8));
@@ -164,7 +162,6 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
   return createPortal(
     <div
       ref={menuRef}
-      data-theme={activeTheme}
       role="menu"
       tabIndex={-1}
       aria-label={ariaLabel}

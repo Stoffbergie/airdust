@@ -69,7 +69,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
       <WorkspaceModals
         activeModal={ws.activeModal}
         composedEmail={ws.composedEmail}
-        theme={ws.theme}
+        look={ws.look}
         appIcon={ws.appIcon}
         unloadOnClose={ws.unloadOnClose}
         launchAtLogin={ws.launchAtLogin}
@@ -93,7 +93,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         snoozeContext={ws.snoozeContext}
         onSearch={ws.searchGlobal}
         onClose={() => ws.setActiveModal(null)}
-        onChangeTheme={ws.setTheme}
+        onChangeLook={ws.setLook}
         onChangeAppIcon={ws.setAppIcon}
         onChangeUnloadOnClose={ws.setUnloadOnClose}
         onChangeLaunchAtLogin={ws.setLaunchAtLogin}

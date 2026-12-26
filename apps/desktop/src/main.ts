@@ -10,8 +10,11 @@ import { DaemonConnection } from "./DaemonConnection.ts";
 import { type DaemonEndpoint, requestAuthenticatedDaemonShutdown } from "./daemonProcess.ts";
 import { createMainWindow } from "./mainWindow.ts";
 import {
+  applyDesktopAppearance,
   applyDesktopDockIcon,
+  DEFAULT_PREFS,
   type DesktopShellPrefs,
+  isDesktopAppearance,
   loadDesktopShellPrefs,
   saveDesktopShellPrefs,
 } from "./shellPrefs.ts";
@@ -146,6 +149,13 @@ function registerDesktopIpcHandlers(args: {
     return applyDesktopDockIcon(args.iconsDir, theme);
   });
 
+  Electron.ipcMain.handle("airdust:set-appearance", (_event, appearance: unknown) => {
+    if (!isDesktopAppearance(appearance)) return false;
+    args.updatePrefs({ appearance });
+    applyDesktopAppearance(appearance);
+    return true;
+  });
+
   Electron.ipcMain.handle("airdust:set-launch-at-login", (_event, enabled: unknown) => {
     if (typeof enabled !== "boolean") return false;
     Electron.app.setLoginItemSettings({ openAtLogin: enabled });
@@ -167,11 +177,7 @@ const isOnlyInstance = Electron.app.requestSingleInstanceLock();
 let mainWindow: Electron.BrowserWindow | null = null;
 let targetUrl: URL | null = null;
 let userActivated = false;
-let shellPrefs: DesktopShellPrefs = {
-  appIcon: "cobalt",
-  unloadOnClose: true,
-  launchAtLogin: false,
-};
+let shellPrefs: DesktopShellPrefs = DEFAULT_PREFS;
 
 function isBackgroundLaunch(): boolean {
   return (
@@ -237,6 +243,7 @@ if (!isOnlyInstance) {
     .then(async () => {
       clearAttachmentTempDir();
       shellPrefs = loadDesktopShellPrefs();
+      applyDesktopAppearance(shellPrefs.appearance);
       applyDesktopDockIcon(paths.iconsDir, shellPrefs.appIcon);
       const devUrl = process.env["VITE_DEV_SERVER_URL"]?.trim();
       const opening = connection.open();

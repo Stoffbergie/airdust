@@ -12,8 +12,10 @@ Airdust carries forward the visual craft and keyboard-first discipline refined i
 
 ## Ground & Themes
 
-- All colours live as semantic `light-dark()` tokens in `apps/web/src/index.css`, painted from T3-compatible theme files (`~/.config/airdust/themes/*.json` or Application Support).
-- Default neutral ground ships with dark/light parity and fractal-noise grain; Teamdust's warm stone and Maildust's cold carbon + optional reader texture are both available as first-class built-in themes, all enforcing >= 4.5:1 WCAG AA text contrast.
+- All colours live as semantic `light-dark()` tokens in `apps/web/src/index.css`. One block per theme holds both its light and its dark values, so a component names a token and never a theme.
+- Five themes: Plain (the default), Clear sky, Garden, Dusk and Deep water. Each is light, dark, or follows the Mac. `data-theme` and `data-appearance` on `<html>` choose them, and `lib/look.ts` is the only place that sets them.
+- The page draws nothing before its look is known, and a switch repaints everything in one frame.
+- Body text keeps at least 4.5:1 contrast on its ground.
 - Typography: Hanken Grotesk (`@fontsource-variable/hanken-grotesk`) for UI and body, system monospace for code, `tabular-nums` for times and counts.
 
 ## The Four First-Party Layout Archetypes

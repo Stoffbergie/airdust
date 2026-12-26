@@ -41,7 +41,7 @@ function AccountRenameInput(props: {
             }
             props.onDone();
           }}
-          className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none select-text focus-visible:outline-none"
+          className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--sidebar-ink-active)] outline-none select-text focus-visible:outline-none"
         />
       </span>
       {props.count > 0 && (
