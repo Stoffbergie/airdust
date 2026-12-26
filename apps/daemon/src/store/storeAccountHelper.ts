@@ -21,11 +21,7 @@ export interface UpsertAccountFields {
  * label that is the display name without its "(address)" ending was given by default, so it follows
  * the workspace. Any other label was chosen by the owner and stays.
  */
-export function upsertAccountRecord(
-  db: DatabaseSync,
-  seqByAccount: Map<string, number>,
-  input: UpsertAccountFields,
-): number {
+function writeAccount(db: DatabaseSync, input: UpsertAccountFields): number {
   const prev = sqlGet<{ readonly label: string }>(
     db,
     `SELECT label FROM accounts WHERE id = ?`,
@@ -72,7 +68,28 @@ export function upsertAccountRecord(
       `UPDATE inbox_items SET account_label = ? WHERE account_id = ? AND account_label = ?`,
     ).run(updated.label, input.id, prev.label);
   }
-  seqByAccount.set(input.id, updated.seq);
   ensureAccountPartitions(db, updated.seq);
   return updated.seq;
+}
+
+/** Adds or updates an account with its search tables. When that fails, nothing of it is left. */
+export function upsertAccountRecord(
+  db: DatabaseSync,
+  seqByAccount: Map<string, number>,
+  input: UpsertAccountFields,
+): number {
+  db.exec("SAVEPOINT upsert_account");
+  try {
+    const seq = writeAccount(db, input);
+    db.exec("RELEASE upsert_account");
+    seqByAccount.set(input.id, seq);
+    return seq;
+  } catch (error) {
+    try {
+      if (db.isTransaction) db.exec("ROLLBACK TO upsert_account; RELEASE upsert_account");
+    } catch {
+      throw error;
+    }
+    throw error;
+  }
 }

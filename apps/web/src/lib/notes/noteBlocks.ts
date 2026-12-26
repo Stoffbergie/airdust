@@ -1,6 +1,7 @@
 import type { NoteBlock, NoteBlockKind, NoteFile } from "@airdust/contracts";
 import { numberItems } from "@airdust/shared/noteText";
 
+import { createSaveButton, noteFileUrl } from "./noteFileSaving.ts";
 import { fillWithSpans } from "./noteSpans.ts";
 
 const BLOCK_TAGS: Readonly<Record<NoteBlockKind, string>> = {
@@ -40,7 +41,7 @@ function fillTable(element: HTMLElement, rows: NonNullable<NoteBlock["rows"]>): 
   element.append(body);
 }
 
-function createMissingFile(file: NoteFile): HTMLElement {
+function createFileName(file: NoteFile): HTMLElement {
   const element = document.createElement("span");
   element.className = "note-file";
   element.textContent = file.name;
@@ -49,15 +50,20 @@ function createMissingFile(file: NoteFile): HTMLElement {
 
 function fillPicture(element: HTMLElement, noteId: string, file: NoteFile): void {
   const picture = document.createElement("img");
-  picture.src = `/api/note-files/${encodeURIComponent(noteId)}/${encodeURIComponent(file.id)}`;
+  picture.src = noteFileUrl(noteId, file.id);
   picture.alt = file.name;
   picture.loading = "lazy";
   picture.draggable = false;
-  picture.addEventListener("error", () => picture.replaceWith(createMissingFile(file)));
-  element.append(picture);
+  picture.addEventListener("error", () => picture.replaceWith(createFileName(file)));
+  element.append(picture, createSaveButton(noteId, file));
 }
 
-function createBlockElement(noteId: string, block: NoteBlock, itemNumber: number): HTMLElement {
+/** Makes the element that shows one line. */
+export function createBlockElement(
+  noteId: string,
+  block: NoteBlock,
+  itemNumber: number,
+): HTMLElement {
   const element = document.createElement(BLOCK_TAGS[block.kind]);
   element.dataset["id"] = block.id;
   element.dataset["kind"] = block.kind;
@@ -67,7 +73,7 @@ function createBlockElement(noteId: string, block: NoteBlock, itemNumber: number
   } else if (block.kind === "picture" && block.file !== undefined) {
     fillPicture(element, noteId, block.file);
   } else if (block.kind === "file" && block.file !== undefined) {
-    element.append(createMissingFile(block.file));
+    element.append(createFileName(block.file), createSaveButton(noteId, block.file));
   } else {
     fillWithSpans(element, block.spans);
   }

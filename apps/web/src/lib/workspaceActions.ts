@@ -26,6 +26,7 @@ import {
   restoreInboxItem,
   undoInboxMove,
 } from "./inboxMoves.ts";
+import { createNoteActions } from "./notes/noteActions.ts";
 import { createReminderActions } from "./reminderActions.ts";
 import { endReplyUndo, keepReplyUndo, offerReplyUndo } from "./replyUndo.ts";
 import type { CancelledMail, ReplyMode, SavedEmail } from "./savedDrafts.ts";
@@ -84,6 +85,7 @@ export interface WorkspaceActionContext {
   readonly setSelectedAgentId: (id: string) => void;
   readonly openCalendarEvent: (eventId: string) => void;
   readonly openReminder: (reminderId: string) => void;
+  readonly openNote: (noteId: string) => void;
   readonly setActiveChannelId: (id: string) => void;
   readonly focusChatMessage: (messageId: string, threadParentId: string | null) => void;
   readonly setLastConnectedToken: (info: AgentConnectResult | null) => void;
@@ -311,5 +313,6 @@ export function createWorkspaceActions(ctx: WorkspaceActionContext) {
       (mail) => cancelStagedReply(ctx, mail),
     ),
     ...createAgentAndSourceActions(ctx),
+    ...createNoteActions(ctx),
   };
 }

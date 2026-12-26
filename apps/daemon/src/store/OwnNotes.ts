@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { NoteBlock, NoteDocument, NoteSaveResult } from "@airdust/contracts";
-import { blocksToText, summarizeBlocks } from "@airdust/shared/noteText";
+import { blocksToText, boundIndent, summarizeBlocks } from "@airdust/shared/noteText";
 
 import { removeNoteIndex, writeNoteIndex } from "./noteIndex.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -17,6 +17,7 @@ interface OwnNoteRow {
   readonly blocks_json: string;
   readonly revision: number;
   readonly deleted_at: number | null;
+  readonly save_id: string | null;
 }
 
 /** What a window wants to keep, and the revision its text was based on. */
@@ -24,6 +25,8 @@ export interface NoteEdit {
   readonly id: string;
   /** 0 for a note that is new. */
   readonly baseRevision: number;
+  /** Names this save, so that a window whose answer got lost knows its own text again. */
+  readonly saveId?: string | undefined;
   readonly title: string;
   readonly blocks: ReadonlyArray<NoteBlock>;
 }
@@ -31,17 +34,22 @@ export interface NoteEdit {
 function readRow(db: DatabaseSync, noteId: string): OwnNoteRow | undefined {
   return sqlGet<OwnNoteRow>(
     db,
-    `SELECT title, blocks_json, revision, deleted_at FROM own_notes WHERE id = ?`,
+    `SELECT title, blocks_json, revision, deleted_at, save_id FROM own_notes WHERE id = ?`,
     noteId,
   );
 }
 
 function toDocument(noteId: string, row: OwnNoteRow): NoteDocument {
+  const stored = parseJsonSafe<Array<NoteBlock>>(row.blocks_json, []);
+  const blocks = stored.map((block) =>
+    block.indent === undefined ? block : { ...block, indent: boundIndent(block.indent) },
+  );
   return {
     id: noteId,
     title: row.title,
-    blocks: parseJsonSafe<Array<NoteBlock>>(row.blocks_json, []),
+    blocks,
     revision: row.revision,
+    ...(row.save_id === null ? {} : { saveId: row.save_id }),
   };
 }
 
@@ -51,10 +59,6 @@ export function readOwnNote(db: DatabaseSync, noteId: string): NoteDocument | un
   return row === undefined || row.deleted_at !== null ? undefined : toDocument(noteId, row);
 }
 
-/**
- * Adds the account of these notes. This is never part of saving a note, because a save that is
- * rolled back would take the account with it while the store goes on using it.
- */
 function ensureOwnNotesAccount(store: StoreDb): void {
   if (store.getAccountSeq(OWN_NOTES_ACCOUNT_ID) !== undefined) return;
   store.upsertAccount({
@@ -87,7 +91,8 @@ function indexOwnNote(store: StoreDb, note: NoteDocument, updatedAtMs: number): 
 
 /**
  * Keeps an edited note. When another window saved since, nothing is written and the answer holds
- * the text of that window, to be joined with this one. Typing in a deleted note brings it back.
+ * the text of that window, to be joined with this one. New words in a note that was deleted in the
+ * meantime bring it back, so they are not lost. The same words sent again do not.
  */
 export function saveOwnNote(store: StoreDb, edit: NoteEdit, nowMs: number): NoteSaveResult {
   if (!OWN_NOTE_ID_PATTERN.test(edit.id)) throw new Error("This note cannot be changed here.");
@@ -96,33 +101,43 @@ export function saveOwnNote(store: StoreDb, edit: NoteEdit, nowMs: number): Note
   return store.transaction(() => {
     const row = readRow(store.db, edit.id);
     const isSame = row?.title === edit.title && row.blocks_json === blocksJson;
-    if (isSame && row.deleted_at === null) {
-      return { revision: row.revision };
-    }
+    if (isSame) return { revision: row.revision };
     if (row !== undefined && row.revision !== edit.baseRevision) {
       return { revision: row.revision, conflict: toDocument(edit.id, row) };
     }
     const revision = edit.baseRevision + 1;
     store.db
       .prepare(
-        `INSERT INTO own_notes(id, title, blocks_json, revision, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO own_notes(id, title, blocks_json, revision, created_at, updated_at, save_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET title = excluded.title, blocks_json = excluded.blocks_json,
-           revision = excluded.revision, updated_at = excluded.updated_at, deleted_at = NULL`,
+           revision = excluded.revision, updated_at = excluded.updated_at, deleted_at = NULL,
+           save_id = excluded.save_id`,
       )
-      .run(edit.id, edit.title, blocksJson, revision, nowMs, nowMs);
+      .run(edit.id, edit.title, blocksJson, revision, nowMs, nowMs, edit.saveId ?? null);
     indexOwnNote(store, edit, nowMs);
     store.bumpRevision();
     return { revision };
   });
 }
 
-/** Deletes a note made in Airdust. It can be brought back for 30 days. */
-export function deleteOwnNote(store: StoreDb, noteId: string, nowMs: number): void {
+/**
+ * Deletes a note made in Airdust. It can be brought back for 30 days. With `onlyIfEmpty` a note
+ * that another window wrote in meanwhile stays.
+ */
+export function deleteOwnNote(
+  store: StoreDb,
+  noteId: string,
+  { nowMs, onlyIfEmpty }: { readonly nowMs: number; readonly onlyIfEmpty: boolean },
+): void {
   store.transaction(() => {
     const { changes } = store.db
-      .prepare(`UPDATE own_notes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`)
-      .run(nowMs, noteId);
+      .prepare(
+        `UPDATE own_notes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL
+         AND (? = 0 OR (title = '' AND blocks_json = '[]'
+           AND NOT EXISTS (SELECT 1 FROM flagged_notes WHERE note_id = own_notes.id)))`,
+      )
+      .run(nowMs, noteId, onlyIfEmpty ? 1 : 0);
     if (changes === 0) return;
     removeNoteIndex(store, noteId);
     store.bumpRevision();
@@ -135,7 +150,7 @@ export function restoreOwnNote(store: StoreDb, noteId: string): void {
   store.transaction(() => {
     const row = sqlGet<OwnNoteRow & { readonly updated_at: number }>(
       store.db,
-      `SELECT title, blocks_json, revision, deleted_at, updated_at FROM own_notes
+      `SELECT title, blocks_json, revision, deleted_at, save_id, updated_at FROM own_notes
        WHERE id = ? AND deleted_at IS NOT NULL`,
       noteId,
     );
@@ -164,6 +179,12 @@ export function setNoteFlag(
     }
     store.bumpRevision();
   });
+}
+
+/** Tells whether any note made in Airdust has a file, also one that was deleted. */
+export function isFileInOwnNotes(db: DatabaseSync, fileId: string): boolean {
+  const row = sqlGet(db, `SELECT 1 FROM own_notes WHERE instr(blocks_json, ?) > 0 LIMIT 1`, fileId);
+  return row !== undefined;
 }
 
 /** Removes notes deleted over 30 days ago, and lists the files that the other notes still use. */

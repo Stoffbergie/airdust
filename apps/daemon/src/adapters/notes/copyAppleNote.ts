@@ -9,9 +9,9 @@ import { queryNoteDocument } from "../../store/SnapshotExtrasQuery.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { NoteFilePlaces } from "./noteFilePlaces.ts";
 import {
-  readAppleNoteOriginal,
-  readAppleNotePreview,
   ifReachable,
+  readAppleNoteOriginalFile,
+  readAppleNotePreview,
   readRasterPicture,
 } from "./noteFiles.ts";
 import { findNoteMediaIds } from "./noteStoreReader.ts";
@@ -20,28 +20,47 @@ import { saveOwnNoteFile } from "./ownNoteFiles.ts";
 /** The originals of the files in a note, or nothing when Apple Notes cannot be asked now. */
 type MediaIds = ReadonlyMap<string, string> | undefined;
 
+const SAFE_EXTENSION_PATTERN = /^\.[a-z0-9]{1,10}$/i;
+
+function withStoredExtension(name: string, extension: string): string {
+  if (!SAFE_EXTENSION_PATTERN.test(extension)) return name;
+  const lower = name.toLowerCase();
+  const ext = extension.toLowerCase();
+  if (lower.endsWith(ext) || (ext === ".jpeg" && lower.endsWith(".jpg"))) return name;
+  return `${name}${extension}`;
+}
+
+function readOriginalFile(notesDbPath: string, mediaId: string | undefined) {
+  return mediaId === undefined
+    ? undefined
+    : ifReachable(() => readAppleNoteOriginalFile(notesDbPath, mediaId));
+}
+
 /** Copies a file with every byte of the original, and what to show when that is not a picture. */
 function copyFile(
   { notesDbPath, dataDir }: NoteFilePlaces,
   mediaIds: MediaIds,
   { kind, file }: { readonly kind: NoteBlockKind; readonly file: NoteFile },
-): { readonly id: string | undefined; readonly missing: ReadonlyArray<string> } {
+): {
+  readonly id: string | undefined;
+  readonly name: string;
+  readonly missing: ReadonlyArray<string>;
+} {
   const mediaId = mediaIds?.get(file.id);
-  const original =
-    mediaId === undefined
-      ? undefined
-      : ifReachable(() => readAppleNoteOriginal(notesDbPath, mediaId));
+  const originalFile = readOriginalFile(notesDbPath, mediaId);
+  const original = originalFile?.bytes;
   const isShown = original !== undefined && readRasterPicture(original) !== undefined;
   const preview =
     kind === "picture" && !isShown
       ? ifReachable(() => readAppleNotePreview(notesDbPath, file.id))
       : undefined;
   const bytes = original ?? preview?.bytes;
-  if (bytes === undefined) return { id: undefined, missing: [file.name] };
+  if (bytes === undefined) return { id: undefined, name: file.name, missing: [file.name] };
   const id = saveOwnNoteFile(dataDir, bytes, original && preview?.bytes);
+  const name = withStoredExtension(file.name, originalFile?.extension ?? "");
   const hasNoOriginal = mediaIds !== undefined && mediaId === undefined;
   const isWhole = original !== undefined || hasNoOriginal || preview?.isDrawing === true;
-  return { id, missing: isWhole ? [] : [`${file.name} in full size`] };
+  return { id, name, missing: isWhole ? [] : [`${file.name} in full size`] };
 }
 
 /** A new note in Airdust, and what is not on this Mac in full and so not in it. */
@@ -69,7 +88,10 @@ export function copyAppleNote(
     if (block.file === undefined) return line;
     const copy = copyFile(places, mediaIds, { kind: block.kind, file: block.file });
     missingFiles.push(...copy.missing);
-    return { ...line, file: { ...block.file, id: copy.id ?? NodeCrypto.randomUUID() } };
+    return {
+      ...line,
+      file: { ...block.file, id: copy.id ?? NodeCrypto.randomUUID(), name: copy.name },
+    };
   });
   saveOwnNote(store, { id, baseRevision: 0, title: note.title, blocks }, nowMs);
   return { id, missingFiles };

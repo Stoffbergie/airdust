@@ -9,6 +9,7 @@ import type {
   OutboxEntryView,
   ReminderSummaryView,
 } from "@airdust/contracts";
+import { boundIndent } from "@airdust/shared/noteText";
 
 import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
 import { formatChatActivityTime } from "./chatTimeLabels.ts";
@@ -139,7 +140,11 @@ export function queryNoteDocument(db: DatabaseSync, noteId: string): NoteDocumen
   if (ownNote !== undefined) return ownNote;
   const { title } = row;
   if (row.blocks_json !== "") {
-    return { id: noteId, title, blocks: parseJsonSafe<Array<NoteBlock>>(row.blocks_json, []) };
+    const stored = parseJsonSafe<Array<NoteBlock>>(row.blocks_json, []);
+    const blocks = stored.map((block) =>
+      block.indent === undefined ? block : { ...block, indent: boundIndent(block.indent) },
+    );
+    return { id: noteId, title, blocks };
   }
   const lines = row.body_text === "" ? [] : row.body_text.split("\n");
   const blocks = lines.map((text, index): NoteBlock => ({

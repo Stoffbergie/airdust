@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { NoteDetailPane } from "./NoteDetailPane.tsx";
@@ -9,22 +11,38 @@ interface NotesLibraryViewProps {
   /** Goes up when something in the workspace changed. */
   readonly revision: number;
   readonly shortcutsDisabled: boolean;
-  readonly onOpenNote: (noteId: string) => void;
+  readonly onOpenNote: (noteId: string | null) => void;
   readonly onOpenSearch: () => void;
-  readonly onOpenCompose: () => void;
+  readonly onNewNote: () => void;
 }
 
-/** Every note next to the one that is open, shown when Notes is in the sidebar. */
+/** The notes next to the one that is open. */
 export function NotesLibraryView(props: NotesLibraryViewProps) {
-  const { notes } = props;
-  const openNote = notes.find((note) => note.id === props.openNoteId) ?? notes[0];
+  const { notes, openNoteId } = props;
+  const [shownId, setShownId] = useState<string>();
+  const findIndex = (noteId: string | null | undefined) =>
+    notes.findIndex((note) => note.id === noteId);
+  const pickedIndex = findIndex(openNoteId);
+  const openIndex = Math.max(0, pickedIndex === -1 ? findIndex(shownId) : pickedIndex);
+  const openNote = notes[openIndex];
+  if (openNote !== undefined && openNote.id !== shownId) setShownId(openNote.id);
+  const openNextNote = (deletedId: string) => {
+    if (openNoteId !== null && openNoteId !== deletedId) return;
+    if (openNote !== undefined && openNote.id !== deletedId) {
+      props.onOpenNote(openNote.id);
+      return;
+    }
+    const next = notes[openIndex + 1] ?? notes[openIndex - 1];
+    props.onOpenNote(next?.id ?? null);
+  };
   return (
     <>
       <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
         <ListHeaderBar
           title="Notes"
           onOpenSearch={props.onOpenSearch}
-          onOpenCompose={props.onOpenCompose}
+          composeLabel="New note"
+          onOpenCompose={props.onNewNote}
         />
         {notes.length === 0 ? (
           <p className="px-5 py-[13px] text-[13.5px] text-ink-muted">No notes yet</p>
@@ -37,7 +55,12 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
           />
         )}
       </section>
-      <NoteDetailPane note={openNote} revision={props.revision} />
+      <NoteDetailPane
+        note={openNote}
+        revision={props.revision}
+        onOpenNote={props.onOpenNote}
+        onDeleted={openNextNote}
+      />
     </>
   );
 }

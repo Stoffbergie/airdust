@@ -196,13 +196,13 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   if (ws.section === "notes") {
     return (
       <NotesLibraryView
-        notes={ws.notes}
+        notes={ws.libraryNotes}
         openNoteId={ws.openNoteId}
         revision={ws.revision}
         shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
         onOpenNote={ws.setOpenNoteId}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
-        onOpenCompose={() => ws.setActiveModal("compose")}
+        onNewNote={() => void ws.startNote()}
       />
     );
   }

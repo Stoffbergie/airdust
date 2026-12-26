@@ -97,7 +97,7 @@ function loadIndexedNotes(store: StoreDb): Map<string, IndexedNote> {
     `SELECT n.id, n.folder_key AS folderKey, n.folder_name AS folderName, n.title,
             n.updated_at AS updatedAtMs, n.locked,
             coalesce(i.body_state, 0) = 1 AS hasAllText,
-            n.locked = 1 OR n.blocks_json <> '' AS hasBlocks
+            n.locked = 1 OR (n.blocks_json <> '' AND NOT (n.title = '' AND n.blocks_json = '[]')) AS hasBlocks
      FROM notes_index n LEFT JOIN items i ON i.id = 'item-' || n.id
      WHERE n.account_id = ?`,
     APPLE_NOTES_ACCOUNT_ID,
@@ -130,6 +130,9 @@ function hasMoreText(
 ): boolean {
   if (note.isBodyMissing) return false;
   if (note.isAttachmentMissing && indexed?.hasAllText === true) return false;
+  if (indexed?.hasAllText === true && withStoredBody(store, note).blocksJson === note.blocksJson) {
+    return false;
+  }
   return !note.isAttachmentMissing || withStoredBody(store, note).blocksJson !== note.blocksJson;
 }
 

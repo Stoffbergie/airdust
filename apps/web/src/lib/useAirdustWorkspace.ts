@@ -105,6 +105,7 @@ function buildActionsForWorkspace(args: {
     openCalendarEvent: (eventId) =>
       void openEventById(ui, eventId, slices.daemonMode === "local-fixtures"),
     openReminder: ui.openReminder,
+    openNote: ui.setOpenNoteId,
     setActiveChannelId: (id) => {
       ui.setActiveChannelId(id);
       ui.setActiveThreadParentId(null);
@@ -157,6 +158,16 @@ function resolveShortcuts(
   return snapshot === null ? "settings-only" : "all";
 }
 
+function createModalOpener(
+  ui: ReturnType<typeof useWorkspaceUiState>,
+  startNote: () => Promise<unknown>,
+): ReturnType<typeof useWorkspaceUiState>["setActiveModal"] {
+  return (modal) => {
+    if (modal === "compose" && ui.section === "notes") void startNote();
+    else ui.setActiveModal(modal);
+  };
+}
+
 function searchGlobal(query: string): Promise<GlobalSearchResponse> {
   return callDaemonRpc<GlobalSearchResponse>("search.query", { query });
 }
@@ -182,7 +193,6 @@ export function useAirdustWorkspace() {
   if (isShownAccountOff(snapshot, ui)) ui.showEveryAccount();
   const slices = deriveSnapshotSlices(snapshot, ui.accountFilter);
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
-  const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), ui.setActiveModal);
   const chatLoad = useChatLoader({
     section: ui.section,
     activeChannelId: resolveActiveChatId(snapshot, ui),
@@ -207,6 +217,8 @@ export function useAirdustWorkspace() {
     refreshSnapshot,
     inboxLoad,
   });
+  const openModal = createModalOpener(ui, actions.startNote);
+  const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), openModal);
   const chatMessages = ui.section === "chats" ? chatLoad.chatMessages : inboxLoad.inboxChatMessages;
   return {
     ...ui,

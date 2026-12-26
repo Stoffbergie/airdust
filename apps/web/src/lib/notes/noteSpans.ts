@@ -1,6 +1,6 @@
 import type { NoteSpan } from "@airdust/contracts";
 
-const OPENABLE_LINK_PATTERN = /^(https?|mailto):/i;
+const OPENABLE_SCHEMES = ["https:", "http:", "mailto:"];
 const FORMAT_TAGS = [
   ["bold", "b"],
   ["italic", "i"],
@@ -9,10 +9,18 @@ const FORMAT_TAGS = [
   ["highlight", "mark"],
 ] as const;
 
+/** Gives the address of a link that may be opened, or nothing for any other kind of link. */
+export function readOpenableAddress(href: string): string | undefined {
+  const trimmed = href.trim();
+  const scheme = OPENABLE_SCHEMES.find((known) => trimmed.toLowerCase().startsWith(known));
+  return scheme === undefined ? undefined : scheme + trimmed.slice(scheme.length);
+}
+
 function createLinkElement(href: string): HTMLElement {
   const element = document.createElement("a");
-  if (OPENABLE_LINK_PATTERN.test(href)) {
-    element.href = href;
+  const address = readOpenableAddress(href);
+  if (address !== undefined) {
+    element.href = address;
     element.target = "_blank";
     element.rel = "noopener noreferrer";
   }

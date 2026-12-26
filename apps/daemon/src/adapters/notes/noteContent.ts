@@ -1,7 +1,7 @@
 import * as NodeZlib from "node:zlib";
 
 import type { NoteBlock, NoteBlockKind, NoteSpan } from "@airdust/contracts";
-import { blocksToText, spansToText, summarizeBlocks } from "@airdust/shared/noteText";
+import { blocksToText, boundIndent, spansToText, summarizeBlocks } from "@airdust/shared/noteText";
 
 import {
   joinSpans,
@@ -44,7 +44,8 @@ export function gunzipIfNeeded(data: Uint8Array): Uint8Array {
 }
 
 function describeStyle(style: NoteParagraphStyle): Omit<NewBlock, "spans"> {
-  const indent = style.indent > 0 ? { indent: style.indent } : {};
+  const depth = boundIndent(style.indent);
+  const indent = depth > 0 ? { indent: depth } : {};
   if (style.checklistItem !== undefined) {
     return { kind: "check", isDone: style.checklistItem.isDone, ...indent };
   }
@@ -65,7 +66,7 @@ function keepOneMarker(
   const hasMarker = first?.kind === item.kind;
   const { isDone } = item;
   const below = {
-    indent: (item.indent ?? 0) + 1,
+    indent: boundIndent((item.indent ?? 0) + 1),
     ...(isDone === undefined ? {} : { isDone }),
   };
   const rest = blocks
@@ -126,12 +127,14 @@ function isBlank(block: NewBlock | undefined): boolean {
 
 /**
  * Leaves out the title, which is the first line of the text, and empty lines around the rest. A
- * title that is a list item stays, as it can be a task or have a number.
+ * title that is a list item stays, as it can be a task or have a number. So does a picture or table
+ * at the start of a note without a title.
  */
 function removeTitle(blocks: ReadonlyArray<NewBlock>, title: string): ReadonlyArray<NewBlock> {
   const [first] = blocks;
   const isTitle =
     first !== undefined &&
+    title.trim() !== "" &&
     !LIST_KINDS.has(first.kind) &&
     spansToText(first.spans).trim() === title.trim();
   const rest = isTitle ? blocks.slice(1) : blocks;

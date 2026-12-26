@@ -41,6 +41,7 @@ const EMPTY_SNAPSHOT_SLICES = {
   snoozedCount: 0,
   settledCount: 0,
   notes: [] as WorkspaceSnapshot["notes"],
+  libraryNotes: [] as WorkspaceSnapshot["notes"],
   reminders: [] as WorkspaceSnapshot["reminders"],
   contacts: [] as WorkspaceSnapshot["contacts"],
   outbox: [] as WorkspaceSnapshot["outbox"],
@@ -63,6 +64,12 @@ function findKnowledgeHit(
     return { kind: "reminder", reminder };
   }
   return null;
+}
+
+/** The notes to list under Notes. Apple notes are only there when someone chose to see them there. */
+function listLibraryNotes({ notes, sourceConfigs }: WorkspaceSnapshot): WorkspaceSnapshot["notes"] {
+  if (sourceConfigs?.notes.placement === "sidebar") return notes;
+  return notes.filter((note) => note.isOwn);
 }
 
 /**
@@ -132,6 +139,7 @@ export function deriveSnapshotSlices(
     snoozedCount: snapshot.snoozedCount,
     settledCount: snapshot.settledCount,
     notes: snapshot.notes,
+    libraryNotes: listLibraryNotes(snapshot),
     reminders: snapshot.reminders,
     contacts: snapshot.contacts,
     outbox: snapshot.outbox,

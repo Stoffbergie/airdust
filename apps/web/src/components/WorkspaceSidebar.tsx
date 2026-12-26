@@ -16,7 +16,6 @@ function countPendingInvites({ inboxItems, rsvpById }: Workspace): number {
 /** Renders either the expanded `SidebarRail` or the `CollapsedSidebarRail` bound to workspace state. */
 export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   const problem = findSourceProblem(ws);
-  const showNotesSection = ws.sourceConfigs?.notes.placement === "sidebar";
   const showRemindersSection = ws.reminders.length > 0;
   const mailByAccount: Record<string, number> = {};
   for (const item of ws.inboxItems) {
@@ -63,7 +62,6 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         mailByAccount={mailByAccount}
         snoozedCount={ws.snoozedCount}
         settledCount={ws.settledCount}
-        showNotesSection={showNotesSection}
         showRemindersSection={showRemindersSection}
         onExpand={() => ws.setSidebarOpen(true)}
         onSelectSection={selectSection}
@@ -86,7 +84,6 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       activeSection={ws.section}
       activeAccountFilter={ws.accountFilter}
       activeMailFolder={ws.activeMailFolder}
-      showNotesSection={showNotesSection}
       showRemindersSection={showRemindersSection}
       accounts={ws.accounts}
       mailFolders={ws.mailFolders}
@@ -94,7 +91,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         inbox: ws.inboxItems.length,
         chats: unreadChats,
         calendarPending: countPendingInvites(ws),
-        notes: ws.notes.length,
+        notes: ws.libraryNotes.length,
         remindersOpen: ws.reminders.filter((r) => !r.completed).length,
         snoozed: ws.snoozedCount,
         settled: ws.settledCount,

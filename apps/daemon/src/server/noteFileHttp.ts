@@ -3,11 +3,16 @@ import type * as NodeHttp from "node:http";
 
 import { findNoteFilePlaces } from "../adapters/notes/noteFilePlaces.ts";
 import {
+  ifReachable,
   type NotePicture,
+  readAppleNoteOriginalFile,
   readAppleNotePicture,
+  readAppleNotePreview,
   readRasterPicture,
 } from "../adapters/notes/noteFiles.ts";
+import { findNoteMediaIds } from "../adapters/notes/noteStoreReader.ts";
 import { readOwnNoteFile, saveOwnNoteFile } from "../adapters/notes/ownNoteFiles.ts";
+import { isFileInOwnNotes } from "../store/OwnNotes.ts";
 import { queryNoteDocument } from "../store/SnapshotExtrasQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readRequestBytes, sendJson } from "./httpHelpers.ts";
@@ -27,13 +32,45 @@ function readNotePicture(
   noteId: string,
   fileId: string,
 ): NotePicture | undefined {
-  const ownFile = readOwnNoteFile(source.dataDir, fileId);
+  const ownFile = readOwnNoteFile(source.dataDir, fileId, "shown");
   if (ownFile !== undefined) return readRasterPicture(ownFile);
-  const isInNote = queryNoteDocument(source.store.db, noteId)?.blocks.some(
+  const note = queryNoteDocument(source.store.db, noteId);
+  if (note === undefined || note.revision !== undefined) return undefined;
+  const isInNote = note.blocks.some(
     (block) => block.kind === "picture" && block.file?.id === fileId,
   );
-  if (isInNote !== true) return undefined;
+  if (!isInNote) return undefined;
   return readAppleNotePicture(findNoteFilePlaces(source).notesDbPath, fileId);
+}
+
+/**
+ * Reads a file in a note as it was put there. Of a drawing there is only a picture. A picture that
+ * was just added is in no note until this one is saved.
+ */
+const SAFE_EXTENSION_PATTERN = /^\.[a-z0-9]{1,10}$/i;
+
+function readNoteOriginal(
+  source: NoteFileSource,
+  noteId: string,
+  fileId: string,
+): { readonly bytes: Buffer; readonly extension: string } | undefined {
+  const note = queryNoteDocument(source.store.db, noteId);
+  if (note === undefined) return undefined;
+  const isInNote = note.blocks.some((block) => block.file?.id === fileId);
+  if (!isInNote && isFileInOwnNotes(source.store.db, fileId)) return undefined;
+  if (note.revision !== undefined) {
+    const ownFile = readOwnNoteFile(source.dataDir, fileId, "original");
+    return ownFile === undefined ? undefined : { bytes: ownFile, extension: "" };
+  }
+  if (!isInNote) return undefined;
+  const { notesDbPath } = findNoteFilePlaces(source);
+  const original = ifReachable(() => {
+    const mediaId = findNoteMediaIds(notesDbPath, [fileId]).get(fileId);
+    return mediaId === undefined ? undefined : readAppleNoteOriginalFile(notesDbPath, mediaId);
+  });
+  if (original !== undefined) return original;
+  const preview = readAppleNotePreview(notesDbPath, fileId);
+  return preview?.isDrawing === true ? { bytes: preview.bytes, extension: "" } : undefined;
 }
 
 /** Keeps a picture for a note made in Airdust and answers with its reference. */
@@ -63,7 +100,22 @@ export async function receiveNotePicture(
   }
 }
 
-/** Serves a picture in a note the window may read. */
+function sendNoteFile(
+  res: NodeHttp.ServerResponse,
+  bytes: Buffer,
+  headers: NodeHttp.OutgoingHttpHeaders,
+): void {
+  res.writeHead(200, {
+    ...headers,
+    "content-length": String(bytes.length),
+    "content-security-policy": "default-src 'none'; sandbox",
+    "x-content-type-options": "nosniff",
+    "cache-control": "no-store",
+  });
+  res.end(bytes);
+}
+
+/** Serves a picture in a note the window may read, or with `original` any file in it to save. */
 export function serveNoteFileHttpRequest(
   source: NoteFileSource,
   parsedUrl: URL,
@@ -74,19 +126,25 @@ export function serveNoteFileHttpRequest(
       .slice("/api/note-files/".length)
       .split("/")
       .map(decodeURIComponent);
+    if (parsedUrl.searchParams.has("original")) {
+      const original = readNoteOriginal(source, noteId, fileId);
+      if (original === undefined) sendJson(res, 404, { ok: false, error: "File not available" });
+      else {
+        const suffix = SAFE_EXTENSION_PATTERN.test(original.extension) ? original.extension : "";
+        const disposition = suffix === "" ? "attachment" : `attachment; filename="file${suffix}"`;
+        sendNoteFile(res, original.bytes, {
+          "content-type": readRasterPicture(original.bytes)?.mimeType ?? "application/octet-stream",
+          "content-disposition": disposition,
+        });
+      }
+      return;
+    }
     const picture = readNotePicture(source, noteId, fileId);
     if (picture === undefined) {
       sendJson(res, 404, { ok: false, error: "Picture not available" });
       return;
     }
-    res.writeHead(200, {
-      "content-type": picture.mimeType,
-      "content-length": String(picture.bytes.length),
-      "content-security-policy": "default-src 'none'; sandbox",
-      "x-content-type-options": "nosniff",
-      "cache-control": "no-store",
-    });
-    res.end(picture.bytes);
+    sendNoteFile(res, picture.bytes, { "content-type": picture.mimeType });
   } catch {
     if (!res.headersSent) sendJson(res, 500, { ok: false, error: "Picture read failed" });
   }

@@ -1,5 +1,5 @@
 import { ListboxItem } from "@ui-sdk/react/listbox";
-import { Lock, SquareCheck } from "lucide-react";
+import { Flag, Lock, SquareCheck } from "lucide-react";
 import { memo } from "react";
 
 import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
@@ -12,7 +12,8 @@ export const NoteListRow = memo(function NoteListRow({
   readonly note: NoteSummaryView;
   readonly index: number;
 }) {
-  const { title, snippet, checklistDone, checklistTotal } = note;
+  const { snippet, checklistDone, checklistTotal } = note;
+  const title = note.title || "New note";
   return (
     <ListboxItem
       value={note.id}
@@ -23,6 +24,14 @@ export const NoteListRow = memo(function NoteListRow({
     >
       <span className="flex items-center gap-2 text-[13.5px] leading-[19px] font-medium text-ink">
         <span className="min-w-0 flex-1 truncate">{title}</span>
+        {note.isFlagged && (
+          <Flag
+            size={14}
+            strokeWidth={2}
+            aria-label="Flagged"
+            className="shrink-0 fill-current text-flag"
+          />
+        )}
         <span className="shrink-0 text-[12px] font-normal text-ink-muted tabular-nums">
           {note.updatedTime}
         </span>

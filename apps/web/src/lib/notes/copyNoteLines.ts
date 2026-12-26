@@ -1,5 +1,5 @@
 import type { NoteBlock } from "@airdust/contracts";
-import { blockToText, numberItems } from "@airdust/shared/noteText";
+import { blockToText, cellToLine, numberItems } from "@airdust/shared/noteText";
 
 /**
  * Reads the selected words of a line or cell. Returns undefined when the selection only touches its
@@ -28,13 +28,14 @@ function readSelectedRows(selected: Range, table: Element): string | undefined {
   ).filter((cells) => cells.length > 0);
   return rows.length === 0
     ? undefined
-    : rows.map((cells) => cells.map((text) => text.trim()).join(" | ")).join("\n");
+    : rows.map((cells) => cells.map(cellToLine).join(" | ")).join("\n");
 }
 
 /** Copies the page as it looks, with line breaks that other apps keep. */
 function copyPage(selected: Range): string {
   const page = document.createElement("div");
   page.append(selected.cloneContents());
+  for (const button of page.querySelectorAll("button")) button.remove();
   page.style.whiteSpace = "pre-wrap";
   return page.outerHTML;
 }
