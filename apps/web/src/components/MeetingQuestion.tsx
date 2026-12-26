@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+
+import { formatClock } from "@airdust/shared/inboxTime";
 
 import { findEventColor } from "../lib/calendarColors.ts";
-import { findClashAt, measureMinutes, toStartAt } from "../lib/meetingAsk.ts";
-import type { MeetingDraft } from "../lib/meetingDraft.ts";
+import { findClashAt, toEndHour, toHour } from "../lib/meetingAsk.ts";
+import { describeOldWords, type MeetingDraft } from "../lib/meetingDraft.ts";
 import { describeClash, formatHourOfDay } from "../lib/meetingTimes.ts";
 import type { RsvpHorizonView } from "../lib/workspaceTypes.ts";
 import { AskOrganizerCard } from "./AskOrganizerCard.tsx";
@@ -10,10 +12,11 @@ import type { MeetingDayProps } from "./MeetingDayLine.tsx";
 import { ClashLine } from "./ui/clash-line.tsx";
 
 interface MeetingQuestionProps extends MeetingDayProps {
-  readonly target: RsvpHorizonView["laneBlocks"][number];
   readonly route: NonNullable<RsvpHorizonView["askRoute"]>;
   readonly draft: MeetingDraft;
-  /** The time to ask for instead, once the meeting itself has another time. */
+  /** Whether the strip can still be used to pick another time. */
+  readonly canPickAgain: boolean;
+  /** The time to ask for instead, once the meeting moved or the picked time has passed. */
   readonly nextHour: number | undefined;
   readonly takesFocus: boolean;
   readonly onUpdate: (
@@ -25,25 +28,42 @@ interface MeetingQuestionProps extends MeetingDayProps {
   readonly onCancel: () => void;
 }
 
+/** Says why another time is needed, and offers one in the same words. */
+function PickAgainLine(props: MeetingQuestionProps & { readonly reason: string }) {
+  const { reason, canPickAgain, nextHour, onPickAgain } = props;
+  const wayOut =
+    nextHour === undefined
+      ? undefined
+      : { label: `Ask for ${formatHourOfDay(nextHour)}`, onClick: () => onPickAgain(nextHour) };
+  return (
+    <ClashLine
+      size="sm"
+      color="var(--overlap)"
+      label={canPickAgain ? `${reason}. Pick a time again` : reason}
+      wayOut={wayOut}
+    />
+  );
+}
+
 /** Says what must be settled before the question can go out, when that is something. */
-function findBlocker(props: MeetingQuestionProps, startAt: number): ReactNode {
-  const { horizon, clock, draft, route, nextHour } = props;
+function findBlocker(props: MeetingQuestionProps): ReactNode {
+  const { horizon, clock, draft, route } = props;
   if (horizon.startAt <= clock.nowMs) {
     return <ClashLine size="sm" color="var(--overlap)" label="The meeting has started" />;
   }
   if (draft.meetingStartAt !== horizon.startAt) {
-    const wayOut = nextHour !== undefined && {
-      label: `Ask for ${formatHourOfDay(nextHour)}`,
-      onClick: () => props.onPickAgain(nextHour),
-    };
-    return (
-      <ClashLine
-        size="sm"
-        color="var(--overlap)"
-        label="The meeting moved. Pick a time again"
-        wayOut={wayOut || undefined}
-      />
-    );
+    return <PickAgainLine {...props} reason="The meeting moved" />;
+  }
+  if (draft.startAt <= 0) {
+    return <PickAgainLine {...props} reason="This question has no saved time" />;
+  }
+  if (draft.startAt <= clock.nowMs) {
+    const time = formatClock(draft.startAt, clock.useUtc);
+    return <PickAgainLine {...props} reason={`${time} has passed`} />;
+  }
+  const draftHour = toHour(horizon, draft.startAt, clock.useUtc);
+  if (draftHour < horizon.windowStartHour || draftHour >= horizon.windowEndHour) {
+    return <PickAgainLine {...props} reason="The time zone changed" />;
   }
   if (draft.routeId !== route.id) {
     return (
@@ -62,17 +82,15 @@ function findBlocker(props: MeetingQuestionProps, startAt: number): ReactNode {
       />
     );
   }
-  if (startAt > clock.nowMs) return undefined;
-  const label = `${formatHourOfDay(draft.hour)} has passed`;
-  return <ClashLine size="sm" color="var(--overlap)" label={label} />;
+  return undefined;
 }
 
 /** Says when the reader is no longer free at the time that was picked. */
-function PickedTimeClash({ horizon, calendars, draft }: MeetingQuestionProps) {
-  const { hour } = draft;
-  const clash = findClashAt(horizon, hour);
+function PickedTimeClash({ horizon, clock, calendars, draft }: MeetingQuestionProps) {
+  const hour = toHour(horizon, draft.startAt, clock.useUtc);
+  const clash = findClashAt(horizon, hour, clock);
   if (clash === undefined) return null;
-  const endHour = hour + measureMinutes(horizon) / 60;
+  const endHour = toEndHour(horizon, hour, clock);
   return (
     <ClashLine
       size="sm"
@@ -84,23 +102,29 @@ function PickedTimeClash({ horizon, calendars, draft }: MeetingQuestionProps) {
 
 /** The question for the time that was picked, and what became of the meeting since. */
 export function MeetingQuestion(props: MeetingQuestionProps) {
-  const { horizon, target, route, draft, askActions } = props;
-  const startAt = toStartAt(horizon, target.startHour, draft.hour);
-  const blocker = findBlocker(props, startAt);
+  const { horizon, route, draft, askActions } = props;
+  const [isSending, setIsSending] = useState(false);
+  const blocker = isSending ? undefined : findBlocker(props);
+  const oldWords = describeOldWords(draft);
   const send = async (withSignature: boolean | undefined) => {
-    const wasTaken = await askActions.onAsk({
-      sendId: draft.sendId,
-      inviteId: horizon.inviteId,
-      routeId: route.id,
-      meetingStartAt: horizon.startAt,
-      organizerEmail: horizon.organizerEmail,
-      startAt,
-      subject: `Another time for ${horizon.title}?`,
-      body: draft.text,
-      withSignature,
-    });
-    if (wasTaken) props.onSent();
-    else props.onRefused();
+    setIsSending(true);
+    try {
+      const wasTaken = await askActions.onAsk({
+        sendId: draft.sendId,
+        inviteId: horizon.inviteId,
+        routeId: route.id,
+        meetingStartAt: horizon.startAt,
+        organizerEmail: horizon.organizerEmail,
+        startAt: draft.startAt,
+        subject: `Another time for ${horizon.title}?`,
+        body: draft.text,
+        withSignature,
+      });
+      if (wasTaken) props.onSent();
+      else props.onRefused();
+    } finally {
+      setIsSending(false);
+    }
   };
   return (
     <AskOrganizerCard
@@ -110,7 +134,18 @@ export function MeetingQuestion(props: MeetingQuestionProps) {
       takesFocus={props.takesFocus}
       allowSend={askActions.allowSend}
       isBlocked={blocker !== undefined}
-      notice={blocker ?? <PickedTimeClash {...props} />}
+      notice={
+        isSending
+          ? undefined
+          : (blocker ?? (
+              <>
+                {oldWords !== undefined && (
+                  <ClashLine size="sm" color="var(--overlap)" label={oldWords} />
+                )}
+                <PickedTimeClash {...props} />
+              </>
+            ))
+      }
       onUpdate={props.onUpdate}
       onSend={send}
       onCancel={props.onCancel}

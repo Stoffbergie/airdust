@@ -3,9 +3,11 @@ import {
   describeAsk,
   findClashAt,
   isAskUnderWay,
-  measureMinutes,
   nameAskedTime,
   nameOrganizer,
+  toEndHour,
+  toHour,
+  toStartAt,
 } from "../lib/meetingAsk.ts";
 import { describeClash, formatHourOfDay, type MeetingPhase } from "../lib/meetingTimes.ts";
 import type { Clock } from "../lib/useClock.ts";
@@ -65,13 +67,17 @@ interface MeetingDayLineProps extends MeetingDayProps {
 /** The one line under the strip: how the picked time fits, what was asked, or what clashes. */
 export function MeetingDayLine(props: MeetingDayLineProps) {
   const { horizon, target, movedTo, freeHour, askActions } = props;
-  const askFor = (hour: number | undefined) =>
-    hour === undefined || hour <= props.nowHour || horizon.askRoute === undefined
-      ? undefined
-      : {
-          label: `Ask ${nameOrganizer(horizon)} for ${formatHourOfDay(hour)}`,
-          onClick: () => props.onStartAsking(hour),
-        };
+  const askFor = (hour: number | undefined) => {
+    if (hour === undefined || horizon.askRoute === undefined) return undefined;
+    const startAt = toStartAt(horizon, hour, props.clock);
+    if (startAt <= props.clock.nowMs) return undefined;
+    const shown = toHour(horizon, startAt, props.clock.useUtc);
+    if (Math.round(shown * 60) === Math.round(target.startHour * 60)) return undefined;
+    return {
+      label: `Ask ${nameOrganizer(horizon)} for ${formatHourOfDay(shown)}`,
+      onClick: () => props.onStartAsking(shown),
+    };
+  };
   const { ask } = horizon;
   if (movedTo === undefined && ask !== undefined) {
     return (
@@ -101,16 +107,20 @@ export function MeetingDayLine(props: MeetingDayLineProps) {
     );
   }
   const startHour = movedTo ?? target.startHour;
-  const clash = movedTo === undefined ? horizon.clash : findClashAt(horizon, movedTo);
+  const clash = movedTo === undefined ? horizon.clash : findClashAt(horizon, movedTo, props.clock);
   if (clash === undefined) {
     if (movedTo === undefined) return null;
     return <ClashLine label="You’re free then" wayOut={askFor(movedTo)} />;
   }
-  const endHour = startHour + measureMinutes(horizon) / 60;
+  const endHour = toEndHour(horizon, startHour, props.clock);
   return (
     <ClashLine
       color={findEventColor(clash, props.calendars)}
-      {...describeClash(clash, { startHour, endHour }, props.phase)}
+      {...describeClash(
+        clash,
+        { startHour, endHour },
+        movedTo === undefined ? props.phase : "ahead",
+      )}
       wayOut={askFor(freeHour)}
     />
   );
