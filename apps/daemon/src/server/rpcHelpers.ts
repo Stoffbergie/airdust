@@ -9,6 +9,7 @@ import {
 
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
 import { queryCalendarEvent } from "../store/CalendarQueries.ts";
+import type { ChatClock } from "../store/chatTimeLabels.ts";
 import { reopenUnsentDraft } from "../store/draftApprovals.ts";
 import { setAbsentInboxItemState, type setInboxItemState } from "../store/InboxMutations.ts";
 import { queryInboxItemsByStates } from "../store/InboxQueries.ts";
@@ -40,6 +41,11 @@ export function parseSourceConfigPatch(p: Record<string, unknown>): {
 
 export function str(p: Record<string, unknown>, key: string, fallback = ""): string {
   return typeof p[key] === "string" ? p[key] : fallback;
+}
+
+/** The time that chat labels are relative to. */
+export function chatClock(ctx: DaemonRpcContext): ChatClock {
+  return { nowMs: ctx.nowMs(), useUtc: ctx.mode === "local-fixtures" };
 }
 
 export function optStr(p: Record<string, unknown>, key: string): string | undefined {

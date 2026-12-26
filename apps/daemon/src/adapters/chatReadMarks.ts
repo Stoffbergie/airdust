@@ -1,3 +1,4 @@
+import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { READ_FLAG, SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
@@ -17,7 +18,9 @@ function markRead(
       `UPDATE items AS i SET flags_mask = i.flags_mask | ${String(READ_FLAG)}
        FROM containers c WHERE c.id = ? AND i.container_id = c.id
          AND (i.flags_mask & ${String(READ_FLAG | 8)}) = 0
-         AND (c.kind = 'dm' OR (i.flags_mask & 16) != 0) AND ${matchSql}`,
+         AND (c.kind = 'dm' OR (i.flags_mask & 16) != 0 OR ${COMES_TO_INBOX_SQL}
+           OR i.id = (SELECT target_id FROM inbox_items WHERE id = 'chat-inbox:' || c.id))
+         AND ${matchSql}`,
     )
     .run(containerId, ...params);
   return Number(result.changes) > 0;

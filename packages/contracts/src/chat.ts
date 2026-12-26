@@ -204,6 +204,14 @@ export const ChatPersonView = Schema.Struct({
 });
 export type ChatPersonView = typeof ChatPersonView.Type;
 
+/** What of a conversation comes into the inbox. */
+export const ChatNotifyView = Schema.Struct({
+  reach: Schema.Literals(["everything", "mentions", "nothing"]),
+  /** How long nothing comes in. */
+  quietFor: Schema.optional(Schema.Literals(["hour", "tomorrow", "always"])),
+});
+export type ChatNotifyView = typeof ChatNotifyView.Type;
+
 /** Right-hand Channel Details inspector payload. */
 export const ChannelDetailsView = Schema.Struct({
   channelId: Schema.String,
@@ -212,6 +220,7 @@ export const ChannelDetailsView = Schema.Struct({
   topic: Schema.String,
   /** Zero when the provider does not say. */
   memberCount: Schema.Number,
+  notify: ChatNotifyView,
   sharedFiles: Schema.Array(
     Schema.Struct({
       ...AttachmentView.fields,

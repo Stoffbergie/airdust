@@ -208,13 +208,18 @@ function listArrivingReplies(
   target: ChatMessageTarget,
   messages: ReadonlyArray<ParsedChatMessage>,
 ): ReadonlyArray<string> {
+  const { notify } = readChatContainerMeta(store, target.containerId);
+  const bringsEverything = notify?.reach === "everything";
   const ids = messages
-    .filter((message) => message.parentExternalId !== undefined && message.isMention)
+    .filter((message) => message.parentExternalId !== undefined)
+    .filter((message) => message.isMention || bringsEverything)
     .map((message) => buildChatMessageId(target, message.externalId));
   if (ids.length === 0) return ids;
   const known = sqlAll<{ readonly id: string }>(
     store.db,
-    `SELECT id FROM items WHERE (flags_mask & 16) != 0 AND id IN (SELECT value FROM json_each(?))`,
+    `SELECT id FROM items
+     WHERE (? OR (flags_mask & 16) != 0) AND id IN (SELECT value FROM json_each(?))`,
+    bringsEverything ? 1 : 0,
     JSON.stringify(ids),
   ).map((row) => row.id);
   return ids.filter((id) => !known.includes(id));

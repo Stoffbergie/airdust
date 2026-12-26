@@ -1,7 +1,6 @@
 import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
 import { readOlderFiles } from "../adapters/chatOlderFiles.ts";
 import { isChatConversationAwaited } from "../adapters/chatOpenedConversations.ts";
-import { refreshChatMembers, refreshChatPerson } from "../adapters/chatPeople.ts";
 import { toggleProviderReaction } from "../adapters/chatReactions.ts";
 import {
   findUsableConversation,
@@ -16,14 +15,12 @@ import {
 import { sendHeldChat } from "../outbox/heldChat.ts";
 import { readMessageText } from "../outbox/writtenContent.ts";
 import { stageChatMessage } from "../store/ChatCalendarMutations.ts";
-import { queryChatMembers } from "../store/ChatMembersQuery.ts";
-import { queryChatPerson } from "../store/ChatPersonQuery.ts";
-import { queryChannelDetails, queryChatMessages } from "../store/ChatQueries.ts";
+import { queryChatMessages } from "../store/ChatQueries.ts";
 import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
-import type { ChatClock } from "../store/chatTimeLabels.ts";
 import { hasStoredReplies } from "../store/storedReplies.ts";
+import { CHAT_DETAILS_RPC_HANDLERS } from "./chatDetailsRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { optStr, str } from "./rpcHelpers.ts";
+import { chatClock, optStr, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -53,12 +50,9 @@ async function loadOpenedThread(
   return true;
 }
 
-function chatClock(ctx: DaemonRpcContext): ChatClock {
-  return { nowMs: ctx.nowMs(), useUtc: ctx.mode === "local-fixtures" };
-}
-
 /** Teams and Slack conversation RPC handlers registered on `DaemonRpcHandlers`. */
 export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
+  ...CHAT_DETAILS_RPC_HANDLERS,
   "chat.getStream": (ctx, p) =>
     queryChatMessages(ctx.store.db, {
       channelId: str(p, "channelId"),
@@ -74,22 +68,6 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
       includeParent: p["includeParent"] === true,
       clock: chatClock(ctx),
     }),
-  "chat.getDetails": (ctx, p) =>
-    queryChannelDetails(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
-  "chat.getMembers": (ctx, p) => queryChatMembers(ctx.store.db, str(p, "channelId")) ?? null,
-  "chat.openMembers": async (ctx, p) => {
-    await refreshChatMembers(ctx.store, str(p, "channelId"), ctx.onMutate);
-    return { ok: true };
-  },
-  "chat.getPerson": (ctx, p) => {
-    const person = { channelId: str(p, "channelId"), personId: str(p, "personId") };
-    return queryChatPerson(ctx.store.db, person, chatClock(ctx)) ?? null;
-  },
-  "chat.openPerson": async (ctx, p) => {
-    const person = { channelId: str(p, "channelId"), personId: str(p, "personId") };
-    await refreshChatPerson(ctx.store, person.channelId, person.personId, ctx.onMutate);
-    return queryChatPerson(ctx.store.db, person, chatClock(ctx)) ?? null;
-  },
   "chat.open": async (ctx, p) => {
     const { changed } = await refreshOpenedChat(ctx.store, str(p, "channelId"));
     return changed ? mutate(ctx) : { ok: true };

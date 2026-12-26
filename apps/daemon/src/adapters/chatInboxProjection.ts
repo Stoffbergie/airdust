@@ -1,11 +1,14 @@
 // @effect-diagnostics globalDate:off
-import type { AvatarTint } from "@airdust/contracts";
-
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { IS_THREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { noteInboxRowLeft, updateChatContainerMeta } from "./chatContainerMeta.ts";
+import {
+  noteInboxRowLeft,
+  readChatContainerMeta,
+  updateChatContainerMeta,
+} from "./chatContainerMeta.ts";
+import { type ChatInboxCandidate, pickInboxMessage } from "./chatInboxCandidates.ts";
 import { markThreadRepliesRead } from "./chatReadMarks.ts";
 
 const SNIPPET_LENGTH = 180;
@@ -48,20 +51,6 @@ function formatInboxTimeLabel(
   return { timeLabel: dateLabel, groupLabel: "Earlier" };
 }
 
-/** Input message candidate for Unified Inbox chat projection. */
-export interface ChatInboxCandidate {
-  readonly itemId: string;
-  readonly threadId: string;
-  readonly senderName: string;
-  readonly senderInitials: string;
-  readonly senderTint: AvatarTint;
-  readonly createdAtMs: number;
-  readonly bodyText: string;
-  readonly isMention: boolean;
-  readonly isSelf: boolean;
-  readonly isUnread: boolean;
-}
-
 /**
  * Reads when a source or one of its accounts was first synced. For an account an older version
  * synced, that is its newest stored message; for one never synced it is now.
@@ -101,22 +90,6 @@ export function readAssumedReadMs(store: StoreDb, accountId: string, containerId
   );
   const connectedAtMs = readConnectedAtMs(store, accountId);
   return Math.min(connectedAtMs, (unreadRow?.arrived_at ?? Infinity) - 1);
-}
-
-function pickLatestQualifying(
-  candidates: ReadonlyArray<ChatInboxCandidate>,
-  containerKind: "channel" | "dm",
-  start: { readonly connectedAtMs: number; readonly bringUnread: boolean },
-): ChatInboxCandidate | undefined {
-  let latest: ChatInboxCandidate | undefined;
-  for (const cand of candidates) {
-    if (cand.isSelf) continue;
-    if (containerKind !== "dm" && !cand.isMention) continue;
-    const isBacklog = cand.createdAtMs <= start.connectedAtMs;
-    if (isBacklog && !(start.bringUnread && cand.isUnread)) continue;
-    if (latest === undefined || cand.createdAtMs > latest.createdAtMs) latest = cand;
-  }
-  return latest;
 }
 
 function insertChatInboxRow(
@@ -283,7 +256,7 @@ export function settleChatBacklog(store: StoreDb, source: "teams" | "slack"): vo
   store.bumpRevision();
 }
 
-/** Projects the latest incoming DM or `@mention` in a synced chat container into `inbox_items`. */
+/** Brings the latest message the person wants to see of a conversation into the inbox. */
 export function projectChatConversationToInbox(
   store: StoreDb,
   args: {
@@ -301,9 +274,10 @@ export function projectChatConversationToInbox(
     readonly target_id: string;
     readonly arrived_at: number;
   }>(store.db, `SELECT target_id, arrived_at FROM inbox_items WHERE id = ?`, inboxId);
-  const latest = pickLatestQualifying(args.candidates, args.containerKind, {
+  const latest = pickInboxMessage(args.candidates, args.containerKind, {
     connectedAtMs: readConnectedAtMs(store, args.source),
     bringUnread: querySourceConfigs(store.db)[args.source].startMode === "unread",
+    notify: readChatContainerMeta(store, args.containerId).notify,
   });
   const hasNewer = latest !== undefined && latest.createdAtMs > (existing?.arrived_at ?? 0);
   if (existing !== undefined && (!hasNewer || latest.itemId === existing.target_id)) {

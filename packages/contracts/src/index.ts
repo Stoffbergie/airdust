@@ -39,6 +39,7 @@ export {
   ChatDeliveryView,
   ChatLinkView,
   ChatMembersView,
+  ChatNotifyView,
   ChatMessageView,
   ChatPersonView,
   ChatReactionView,

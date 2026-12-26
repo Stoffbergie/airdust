@@ -1,11 +1,8 @@
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
-import {
-  type ChatInboxCandidate,
-  projectChatConversationToInbox,
-  settleChatBacklog,
-} from "./chatInboxProjection.ts";
+import type { ChatInboxCandidate } from "./chatInboxCandidates.ts";
+import { projectChatConversationToInbox, settleChatBacklog } from "./chatInboxProjection.ts";
 
 interface StoredConversation {
   readonly id: string;
