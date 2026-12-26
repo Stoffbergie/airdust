@@ -51,7 +51,7 @@ function CalmPane(props: {
       <h1 className="mt-3.5 font-display text-[36px] leading-10 font-bold tracking-[-0.025em] text-ink">
         {props.title}
       </h1>
-      <p className="mt-2 line-clamp-2 w-full max-w-[52ch] text-[14px] leading-5 [overflow-wrap:anywhere] text-ink-muted">
+      <p className="mt-2 w-full max-w-[52ch] text-[14px] leading-5 [overflow-wrap:anywhere] text-ink-muted">
         {props.children}
       </p>
       <div className="mt-5 empty:hidden">{props.action}</div>
@@ -84,11 +84,19 @@ function useLiveNow(event: NextEvent | undefined, fixedNowMs: number | undefined
   return fixedNowMs ?? liveNowMs;
 }
 
-function describeStartTime(startAt: number, nowMs: number, useUtc: boolean): string {
+function describeStartTime(
+  startAt: number,
+  nowMs: number,
+  useUtc: boolean,
+  hasStarted: boolean,
+): string {
   const clock = formatClock(startAt, useUtc);
+  if (hasStarted) return clock;
   const day = formatDayLabel(startAt, nowMs, useUtc);
   if (day === "Today") return clock;
-  return day === "Tomorrow" ? `${clock} tomorrow` : `${clock} on ${day}`;
+  if (day === "Tomorrow") return `${clock} tomorrow`;
+  if (day === "Yesterday") return `${clock} yesterday`;
+  return `${clock} on ${day}`;
 }
 
 /** Says how soon a call starts, or how long it runs, while that is a matter of minutes. */
@@ -128,7 +136,7 @@ function ClearPane(props: {
   }
   const { eventId, title, startAt, joinUrl } = event;
   const hasStarted = phase === "running";
-  const timeText = describeStartTime(startAt, nowMs, useUtc);
+  const timeText = describeStartTime(startAt, nowMs, useUtc, hasStarted);
   return (
     <CalmPane
       appIcon={appIcon}
@@ -143,7 +151,15 @@ function ClearPane(props: {
         )
       }
     >
-      {hasStarted ? `${title} started at ${timeText}` : `Next up is ${title} at ${timeText}`}
+      <span className="inline-flex max-w-full flex-wrap justify-center gap-x-[0.27em]">
+        {!hasStarted && <span>Next up is</span>}
+        <span className="max-w-full truncate" title={title}>
+          {title}
+        </span>
+        <span>
+          {hasStarted ? "started at" : "at"} {timeText}
+        </span>
+      </span>
     </CalmPane>
   );
 }
