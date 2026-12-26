@@ -11,6 +11,7 @@ import {
   type SavedEmail,
   saveEmail,
 } from "./savedDrafts.ts";
+import { undoTime } from "./undoTime.ts";
 import type { UnsentMail } from "./unsentMail.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -172,10 +173,14 @@ export function createHeldMailActions(
     ...createUnsentMailActions(ctx),
     sendHeldMail: async (outboxId: string, inboxId?: string): Promise<void> => {
       try {
-        const res = await callDaemonRpc<{ readonly state: string }>("outbox.send", { outboxId });
+        const res = await callDaemonRpc<{
+          readonly state: string;
+          readonly sendsAt?: number;
+        }>("outbox.send", { outboxId });
         if (res.state === "confirmed") toast("This was already sent");
         else {
           toast("Queued to send", {
+            ...undoTime(res.sendsAt),
             action: { label: "Cancel", onAction: () => void cancelQueued(inboxId, outboxId) },
           });
         }

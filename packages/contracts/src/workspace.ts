@@ -61,6 +61,8 @@ export const OutboxEntryView = Schema.Struct({
     "uncertain",
   ]),
   createdAt: Schema.Number,
+  /** When it goes out by itself, as long as it can still be undone. */
+  sendsAt: Schema.optional(Schema.Number),
 });
 export type OutboxEntryView = typeof OutboxEntryView.Type;
 

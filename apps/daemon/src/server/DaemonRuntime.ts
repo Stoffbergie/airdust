@@ -205,6 +205,7 @@ export class DaemonRuntime {
         calendarWriteback: this.calendarWriteback,
         reminderWriteback: this.reminderWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
+        onSendNow: () => void this.writeback.runOutboxTick(),
         onMutate: () => {
           this.notifyListeners();
         },
