@@ -2,10 +2,14 @@ import { useSyncExternalStore } from "react";
 
 import { notify, subscribe } from "./draftStorage.ts";
 import type { PickedFile } from "./outgoingFiles.ts";
+import type { AttachedFileItem } from "./workspaceTypes.ts";
 
+const MAX_UNDO_DISCARDS = 20;
 const sending = new Set<string>();
 const uploads = new Map<string, ReadonlyArray<PickedFile>>();
 const openDrafts = new Map<string, number>();
+const preparing = new Map<string, number>();
+const discardedFiles = new Map<string, Array<AttachedFileItem>>();
 
 /** Marks a draft box as currently open on screen so Unsent hides it only while it is visible. */
 export function markDraftOpen(draftKey: string): () => void {
@@ -35,6 +39,20 @@ export async function sendDraft<T>(id: string, send: () => Promise<T>): Promise<
   }
 }
 
+/** Marks a draft as busy preparing attachments (e.g., downloading note files) before upload starts. */
+export async function trackAttachmentWork<T>(id: string, work: () => Promise<T>): Promise<T> {
+  preparing.set(id, (preparing.get(id) ?? 0) + 1);
+  notify();
+  try {
+    return await work();
+  } finally {
+    const left = (preparing.get(id) ?? 1) - 1;
+    if (left <= 0) preparing.delete(id);
+    else preparing.set(id, left);
+    notify();
+  }
+}
+
 export function isDraftSending(id: string): boolean {
   return sending.has(id);
 }
@@ -56,10 +74,48 @@ export function setUploads(id: string, files: ReadonlyArray<PickedFile>): void {
 }
 
 export function isAttaching(id: string): boolean {
-  return uploads.has(id);
+  return uploads.has(id) || preparing.has(id);
 }
 
 /** Whether files are still being attached to a draft. */
 export function useIsAttaching(id: string): boolean {
-  return useSyncExternalStore(subscribe, () => uploads.has(id));
+  return useSyncExternalStore(subscribe, () => isAttaching(id));
+}
+
+/** Keeps a discarded draft's attachments and any files that finish uploading before Undo. */
+export function holdDiscardedDraft(
+  id: string,
+  attachments: ReadonlyArray<AttachedFileItem> = [],
+): void {
+  discardedFiles.delete(id);
+  discardedFiles.set(id, [...attachments]);
+  if (discardedFiles.size > MAX_UNDO_DISCARDS) {
+    const oldest = discardedFiles.keys().next().value;
+    if (oldest !== undefined) discardedFiles.delete(oldest);
+  }
+}
+
+/** Drops the Undo slot once its toast closes, so late downloads stop uploading. */
+export function forgetDiscardedDraft(id: string): void {
+  discardedFiles.delete(id);
+}
+
+/** Reads the attachments of a discarded draft that can still be restored by Undo. */
+export function readDiscardedAttachments(id: string): ReadonlyArray<AttachedFileItem> | undefined {
+  return discardedFiles.get(id);
+}
+
+export function queueDiscardedFiles(id: string, files: ReadonlyArray<AttachedFileItem>): void {
+  discardedFiles.get(id)?.push(...files);
+}
+
+/** Attaches any files that finished uploading while a discarded draft was waiting for Undo. */
+export function withDiscardedFiles<
+  T extends { readonly id: string; readonly attachments: ReadonlyArray<AttachedFileItem> },
+>(email: T): T {
+  const late = discardedFiles.get(email.id) ?? [];
+  discardedFiles.delete(email.id);
+  const known = new Set(email.attachments.map((file) => file.id));
+  const extra = late.filter((file) => !known.has(file.id));
+  return extra.length === 0 ? email : { ...email, attachments: [...email.attachments, ...extra] };
 }

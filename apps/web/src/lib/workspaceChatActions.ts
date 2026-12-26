@@ -3,7 +3,12 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
 
-import { announceChatSend, chatDraftKey, rememberChatDraftKey } from "./chatDelivery.ts";
+import {
+  announceChatSend,
+  chatDraftKey,
+  markSharedChatSend,
+  rememberChatDraftKey,
+} from "./chatDelivery.ts";
 import { WAITING_FOR_NETWORK } from "./heldMailActions.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -16,6 +21,8 @@ export interface StageChatMessageInput {
   readonly parentId?: string | undefined;
   readonly body: string;
   readonly written?: WrittenText | undefined;
+  /** True for text that was not written in the box of the chat, so that Undo leaves the box alone. */
+  readonly isShared?: boolean | undefined;
 }
 
 async function runChatSessionUnlock(
@@ -46,35 +53,68 @@ async function runChatSessionUnlock(
   }
 }
 
+const STAGED_STATE_MESSAGES: Readonly<Record<string, string>> = {
+  staged_no_send: "Sending is off, so this message was not sent",
+  uncertain: "This message may not have arrived. Check it in the conversation",
+};
+
+function trackStagedBox(
+  res: { readonly outboxId?: string; readonly state?: string },
+  options: { readonly isShared: boolean; readonly defaultKey: string; readonly boxKey: string },
+): void {
+  if (res.outboxId === undefined) return;
+  if (options.isShared) markSharedChatSend(res.outboxId);
+  else if (res.state !== "confirmed" && options.boxKey !== options.defaultKey) {
+    rememberChatDraftKey(res.outboxId, options.boxKey);
+  }
+}
+
+function announceStagedChat(
+  res: { readonly outboxId?: string; readonly state?: string },
+  options: {
+    readonly isShared: boolean;
+    readonly defaultKey: string;
+    readonly boxKey: string;
+    readonly isThread: boolean;
+    readonly isOffline: boolean;
+  },
+): void {
+  const { isShared, defaultKey, boxKey, isThread, isOffline } = options;
+  const { outboxId, state } = res;
+  trackStagedBox(res, options);
+  if (state === "pending_undo" && outboxId !== undefined) {
+    const sending = isThread ? "Sending thread reply…" : "Sending message…";
+    const label = isOffline ? WAITING_FOR_NETWORK : sending;
+    announceChatSend(outboxId, isShared ? undefined : defaultKey, label, {
+      useRememberedBox: !isShared && boxKey !== defaultKey,
+    });
+    return;
+  }
+  toast(
+    STAGED_STATE_MESSAGES[state ?? ""] ?? "This message is already being sent or has been sent",
+  );
+}
+
 /** Chat message staging, reaction toggle, and explicit Teams/Slack session unlock actions. */
 export function createChatActions(ctx: WorkspaceActionContext) {
   return {
     /** Sends a message. `draftKey` names the box it was written in, when that is not the chat's. */
     stageChatMessage: async (input: StageChatMessageInput, draftKey?: string): Promise<boolean> => {
-      const { channelId, parentId } = input;
-      const defaultKey = chatDraftKey(channelId, parentId);
+      const { isShared = false, ...message } = input;
+      const defaultKey = chatDraftKey(message.channelId, message.parentId);
       const boxKey = draftKey ?? defaultKey;
       try {
         const res = await callDaemonRpc<{
           readonly outboxId?: string;
           readonly state?: string;
-        }>("chat.stageMessage", { ...input });
-        if (res.outboxId !== undefined && res.state !== "confirmed" && boxKey !== defaultKey) {
-          rememberChatDraftKey(res.outboxId, boxKey);
-        }
-        if (res.state === "pending_undo" && res.outboxId !== undefined) {
-          const sending = parentId !== undefined ? "Sending thread reply…" : "Sending message…";
-          const label = ctx.isOffline ? WAITING_FOR_NETWORK : sending;
-          announceChatSend(res.outboxId, defaultKey, label, {
-            useRememberedBox: boxKey !== defaultKey,
-          });
-        } else if (res.state === "staged_no_send") {
-          toast("Sending is off, so this message was not sent");
-        } else if (res.state === "uncertain") {
-          toast("This message may not have arrived. Check it in the conversation");
-        } else {
-          toast("This message is already being sent or has been sent");
-        }
+        }>("chat.stageMessage", message);
+        announceStagedChat(res, {
+          isShared,
+          defaultKey,
+          boxKey,
+          isThread: message.parentId !== undefined,
+          isOffline: ctx.isOffline,
+        });
         void ctx.refreshSnapshot();
         return true;
       } catch (err) {

@@ -38,17 +38,21 @@ function withEnding(name: string, content: Blob, response: Response): string {
   return `${name}${headerEnding}`;
 }
 
+/** Gets a file in a note as it was put there, or nothing when it is not on this Mac. */
+export async function fetchNoteFile(noteId: string, file: NoteFile): Promise<File | undefined> {
+  await flushOpenNote(noteId);
+  const response = await fetch(`${noteFileUrl(noteId, file.id)}?original`);
+  if (response.status === 404) return undefined;
+  if (!response.ok) throw new Error(`File download failed: ${String(response.status)}`);
+  const content = await response.blob();
+  return new File([content], withEnding(file.name, content, response), { type: content.type });
+}
+
 async function saveNoteFile(noteId: string, file: NoteFile): Promise<void> {
   try {
-    await flushOpenNote(noteId);
-    const response = await fetch(`${noteFileUrl(noteId, file.id)}?original`);
-    if (!response.ok) {
-      const isMissing = response.status === 404;
-      toast(isMissing ? "This file is not on this Mac." : "The file could not be saved.");
-      return;
-    }
-    const content = await response.blob();
-    saveAsDownload(content, withEnding(file.name, content, response));
+    const original = await fetchNoteFile(noteId, file);
+    if (original === undefined) toast("This file is not on this Mac.");
+    else saveAsDownload(original, original.name);
   } catch {
     toast("The file could not be saved.");
   }

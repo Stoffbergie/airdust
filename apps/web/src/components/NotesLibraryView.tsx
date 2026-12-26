@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { NoteDetailPane } from "./NoteDetailPane.tsx";
@@ -15,6 +16,7 @@ interface NotesLibraryViewProps {
   readonly onOpenSearch: () => void;
   readonly onNewNote: () => void;
   readonly onJumpTo: JumpTo;
+  readonly sharing: NoteSharing;
 }
 
 /** The notes next to the one that is open. */
@@ -62,6 +64,7 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
         onOpenNote={props.onOpenNote}
         onDeleted={openNextNote}
         onJumpTo={props.onJumpTo}
+        sharing={props.sharing}
       />
     </>
   );

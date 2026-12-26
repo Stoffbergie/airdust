@@ -8,7 +8,14 @@ import {
   type ForwardedOriginal,
   INITIAL_EMAIL_DRAFT,
 } from "../lib/composeHelpers.ts";
-import { sendDraft, useIsAttaching, useIsSending } from "../lib/draftActivity.ts";
+import {
+  forgetDiscardedDraft,
+  holdDiscardedDraft,
+  sendDraft,
+  useIsAttaching,
+  useIsSending,
+  withDiscardedFiles,
+} from "../lib/draftActivity.ts";
 import { hasWords, readDraftText, toSentText } from "../lib/draftText.ts";
 import { focusWithRing } from "../lib/focusRings.ts";
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
@@ -72,9 +79,14 @@ function createEmailDraft(
 function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<AccountSummary>) {
   const createDraft = (mode: ComposeModalProps["daemonMode"]) =>
     createEmailDraft(mode, mailAccounts, props.accountId);
-  const [written, setWritten] = useState(
-    () => props.openedEmail ?? latestSavedEmail() ?? createDraft(props.daemonMode),
-  );
+  const [written, setWritten] = useState(() => {
+    const { openedEmail } = props;
+    if (openedEmail === undefined) return latestSavedEmail() ?? createDraft(props.daemonMode);
+    if (openedEmail.fromAccountId !== undefined || openedEmail.fromAddress !== undefined) {
+      return openedEmail;
+    }
+    return { ...openedEmail, fromAccountId: chooseFirstSender(mailAccounts, props.accountId)?.id };
+  });
   const { id } = written;
   const saved = useSavedEmail(id);
   const [isReopened, setIsReopened] = useState(saved !== undefined);
@@ -150,8 +162,10 @@ export function ComposeModal(props: ComposeModalProps) {
     removeSavedEmail(draft.id);
     props.onClose();
     if (isEmptyEmail(draft)) return;
+    holdDiscardedDraft(draft.id, draft.attachments);
     toast("Draft discarded", {
-      action: { label: "Undo", onAction: () => saveEmail(draft) },
+      action: { label: "Undo", onAction: () => saveEmail(withDiscardedFiles(draft)) },
+      onDismiss: () => forgetDiscardedDraft(draft.id),
     });
   };
 

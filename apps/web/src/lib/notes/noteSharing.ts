@@ -1,0 +1,130 @@
+// @effect-diagnostics cryptoRandomUUID:off
+import { toast } from "@ui-sdk/react/toast";
+
+import type { AccountSummary, WrittenText } from "@airdust/contracts";
+import { blocksToText } from "@airdust/shared/noteText";
+import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
+
+import { EMPTY_EMAIL_DRAFT } from "../composeHelpers.ts";
+import { readDiscardedAttachments, trackAttachmentWork } from "../draftActivity.ts";
+import { attachFiles } from "../outgoingFiles.ts";
+import {
+  addFilesToEmail,
+  chooseFirstSender,
+  newDraftId,
+  readEmails,
+  saveEmail,
+} from "../savedDrafts.ts";
+import type { WorkspaceActionContext } from "../workspaceActions.ts";
+import type { StageChatMessageInput } from "../workspaceChatActions.ts";
+import type { ChatChannel, DirectMessageThread } from "../workspaceTypes.ts";
+import { fetchNoteFile } from "./noteFileSaving.ts";
+import type { NoteText } from "./noteMerge.ts";
+import { writeAsMessage } from "./noteWritten.ts";
+
+const MOST_CHATS = 12;
+const EMPTY_LINE = { kind: "text", spans: [] } as const;
+
+/** Whom a note can be given to, and how. */
+export interface NoteSharing {
+  readonly channels: ReadonlyArray<ChatChannel>;
+  readonly directMessages: ReadonlyArray<DirectMessageThread>;
+  readonly onSendToChat: (input: StageChatMessageInput) => Promise<boolean>;
+  readonly onSendAsMail: (noteId: string, note: NoteText) => Promise<void>;
+}
+
+/** Finds the people, groups and channels someone was last in touch with, the newest first. */
+export function pickRecentChats({
+  channels,
+  directMessages,
+}: NoteSharing): ReadonlyArray<ChatChannel | DirectMessageThread> {
+  const people = directMessages.map((chat) => ({ chat, atMs: chat.lastMessage.atMs }));
+  const rooms = channels.flatMap((chat) =>
+    chat.lastForUser === undefined ? [] : [{ chat, atMs: chat.lastForUser.atMs }],
+  );
+  return [...people, ...rooms]
+    .filter(({ chat }) => !chat.isRepeated)
+    .toSorted((a, b) => b.atMs - a.atMs)
+    .slice(0, MOST_CHATS)
+    .map(({ chat }) => chat);
+}
+
+/** Writes a note as plain text, with its name on top. */
+export function toSharedText({ title, blocks }: NoteText): string {
+  const text = blocksToText(blocks);
+  return title === "" ? text : `${title}\n\n${text}`;
+}
+
+/** Writes a note as one chat message, below what someone says with it. */
+export function writeChatMessage(
+  { title, blocks }: NoteText,
+  words: string,
+): Pick<StageChatMessageInput, "body" | "written"> {
+  const intro = words.trim() === "" ? [] : [...readPlainText(words.trim()), EMPTY_LINE];
+  const name: WrittenText =
+    title === "" ? [] : [{ kind: "text", spans: [{ text: title, bold: true }] }];
+  const written = [...intro, ...name, ...writeAsMessage(blocks)];
+  return { body: toPlainText(written), written };
+}
+
+function pickMailSenderId(accounts: ReadonlyArray<AccountSummary>): string | undefined {
+  const mailAccounts = accounts.filter((account) => account.source === "mail" && account.enabled);
+  return chooseFirstSender(mailAccounts, null)?.id;
+}
+
+/** Opens a new mail with a note in it, and the pictures and files of the note attached. */
+export async function mailNote(
+  noteId: string,
+  { title, blocks }: NoteText,
+  openCompose: WorkspaceActionContext["openCompose"],
+  accounts: ReadonlyArray<AccountSummary>,
+): Promise<void> {
+  const written = writeAsMessage(blocks);
+  const body = toPlainText(written);
+  const fromAccountId = pickMailSenderId(accounts);
+  const email = {
+    ...EMPTY_EMAIL_DRAFT,
+    id: newDraftId("email"),
+    ...(fromAccountId === undefined ? {} : { fromAccountId }),
+    subject: title,
+    body,
+    written,
+  };
+  saveEmail(email);
+  openCompose(email);
+  const inNote = blocks.flatMap(({ file }) => file ?? []);
+  if (inNote.length === 0) return;
+  await trackAttachmentWork(email.id, async () => {
+    const fetched = await Promise.all(
+      inNote.map(async (file) => {
+        try {
+          const original = await fetchNoteFile(noteId, file);
+          return original === undefined
+            ? ({ status: "missing", name: file.name } as const)
+            : ({ status: "ok", file: original } as const);
+        } catch {
+          return { status: "failed", name: file.name } as const;
+        }
+      }),
+    );
+    const missing = fetched.filter((item) => item.status === "missing").map(({ name }) => name);
+    const failed = fetched.filter((item) => item.status === "failed").map(({ name }) => name);
+    if (missing.length > 0) {
+      toast(`Not attached, as it is not on this Mac: ${missing.join(", ")}`);
+    }
+    if (failed.length > 0) {
+      toast(`Could not attach: ${failed.join(", ")}`);
+    }
+    const files = fetched.flatMap((item) => (item.status === "ok" ? [item.file] : []));
+    if (files.length === 0) return;
+    const current = readEmails().find((entry) => entry.id === email.id);
+    const discardedAttachments =
+      current === undefined ? readDiscardedAttachments(email.id) : undefined;
+    if (current === undefined && discardedAttachments === undefined) return;
+    const target = current ?? { ...email, attachments: discardedAttachments ?? email.attachments };
+    await attachFiles(target, files, {
+      keepDraft: () => undefined,
+      addFiles: (added) => addFilesToEmail(email.id, added),
+    });
+  });
+}

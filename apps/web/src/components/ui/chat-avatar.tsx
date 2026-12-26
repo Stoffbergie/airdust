@@ -11,11 +11,17 @@ type ChatFace = Pick<
   "initials" | "tint" | "avatarUrl" | "presence" | "groupAvatars" | "isGroup"
 >;
 
-type ChatAvatarSize = "sm" | "md";
+type ChatAvatarSize = "sm" | "md" | "tile";
 
-const GROUP_BOX: Record<ChatAvatarSize, string> = { sm: "h-6 w-6", md: "h-7 w-7" };
+const GROUP_BOX: Record<ChatAvatarSize, string> = {
+  sm: "h-6 w-6",
+  md: "h-7 w-7",
+  tile: "h-[46px] w-[46px]",
+};
 
-const MEMBER_SIZE = { sm: "2xs", md: "xs" } as const;
+const MEMBER_SIZE = { sm: "2xs", md: "xs", tile: "md" } as const;
+
+const GROUP_ICON: Record<ChatAvatarSize, number> = { sm: 13, md: 15, tile: 22 };
 
 const UNKNOWN_MEMBER = { initials: "" };
 
@@ -31,7 +37,7 @@ function GroupPicture(props: {
       <span
         className={`inline-flex shrink-0 items-center justify-center rounded-full bg-avatar-blank text-ink-secondary ${GROUP_BOX[size]}`}
       >
-        <UsersRound size={size === "sm" ? 13 : 15} strokeWidth={2.2} aria-hidden="true" />
+        <UsersRound size={GROUP_ICON[size]} strokeWidth={2.2} aria-hidden="true" />
       </span>
     );
   }
@@ -56,7 +62,7 @@ function ChatFaceAvatar(props: {
   const { face, app, size = "md" } = props;
   if (face.isGroup) {
     return (
-      <AvatarMarks app={app}>
+      <AvatarMarks app={app} isLarge={size === "tile"}>
         <GroupPicture faces={face.groupAvatars ?? []} size={size} />
       </AvatarMarks>
     );

@@ -1,3 +1,4 @@
+import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import type { JumpTo } from "../lib/workspaceTypes.ts";
 import { NoteDetailPane } from "./NoteDetailPane.tsx";
@@ -13,11 +14,13 @@ export function KnowledgeDetailPane({
   revision,
   onOpenNote,
   onJumpTo,
+  sharing,
 }: {
   readonly item: NonReminderKnowledgeItem;
   readonly revision: number;
   readonly onOpenNote: (noteId: string) => void;
   readonly onJumpTo: JumpTo;
+  readonly sharing: NoteSharing;
 }) {
   if (item.kind === "loading") return <main className="airdust-sheet-canvas" />;
   if (item.kind === "missing") {
@@ -33,6 +36,7 @@ export function KnowledgeDetailPane({
       revision={revision}
       onOpenNote={onOpenNote}
       onJumpTo={onJumpTo}
+      sharing={sharing}
     />
   );
 }
