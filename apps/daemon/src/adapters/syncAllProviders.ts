@@ -1,5 +1,4 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
 
 import type { ConfiguredSourceId } from "@airdust/contracts";
@@ -52,10 +51,7 @@ export function syncFixtureProviders(
   options: { readonly dataDir: string; readonly nowMs: number },
 ): void {
   const { nowMs } = options;
-  const fixtures = ensureLocalProviderFixtures(
-    NodePath.join(options.dataDir, "local-fixtures"),
-    nowMs,
-  );
+  const fixtures = ensureLocalProviderFixtures(options.dataDir, nowMs);
   runSafely("fixture-mail", () =>
     syncMailFromDisk(store, { mailRoot: fixtures.mailRoot, nowMs, isFixture: true }),
   );

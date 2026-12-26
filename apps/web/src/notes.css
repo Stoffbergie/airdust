@@ -1,0 +1,167 @@
+.note-body {
+  padding: 26px 24px 90px;
+  font-size: 15px;
+  line-height: 24px;
+  letter-spacing: -0.003em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.note-body > * {
+  white-space: pre-wrap;
+}
+.note-body > :first-child {
+  margin-top: 0;
+}
+.note-body > h2 {
+  margin: 22px 0 6px;
+  font-size: 18.5px;
+  line-height: 26px;
+  font-weight: 650;
+  letter-spacing: -0.014em;
+}
+.note-body > h3 {
+  margin: 16px 0 4px;
+  font-size: 15.5px;
+  font-weight: 650;
+}
+.note-body > p {
+  margin: 4px 0 4px calc(var(--indent, 0) * 24px);
+}
+.note-body b {
+  font-weight: 600;
+}
+.note-body > :is([data-kind="check"], [data-kind="bullet"], [data-kind="number"]) {
+  position: relative;
+  margin-left: calc(var(--indent, 0) * 24px);
+  padding: 2px 0 2px 24px;
+}
+.note-body > [data-kind="check"] {
+  padding: 3px 0 3px 30px;
+}
+.note-body > [data-kind="bullet"]::before,
+.note-body > [data-kind="number"]::before {
+  position: absolute;
+  left: 0;
+  color: var(--ink-muted);
+  user-select: none;
+}
+.note-body > [data-kind="bullet"]::before {
+  content: "";
+  top: 11px;
+  left: 8px;
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+.note-body > [data-kind="number"]::before {
+  content: attr(data-number);
+  right: calc(100% - 18px);
+  white-space: nowrap;
+  left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.note-body > :not([data-kind="check"]) + [data-kind="check"],
+.note-body > :not([data-kind="bullet"]) + [data-kind="bullet"],
+.note-body > :not([data-kind="number"]) + [data-kind="number"] {
+  margin-top: 4px;
+}
+.note-tick {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1.5px var(--ink-muted);
+  user-select: none;
+}
+.note-body > [data-done] {
+  color: var(--ink-muted);
+}
+.note-body > [data-done] .note-tick {
+  background: var(--accent);
+  box-shadow: none;
+}
+.note-body > [data-done] .note-tick::after {
+  content: "";
+  position: absolute;
+  top: 2.5px;
+  left: 6.5px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--accent-fg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.note-body > blockquote {
+  margin: 12px 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--hairline-strong);
+  color: var(--ink-secondary);
+}
+.note-body > pre {
+  margin: 10px 0;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--ink) 4%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 21px;
+  tab-size: 2;
+}
+.note-body > table {
+  width: calc(100% - var(--indent, 0) * 24px);
+  margin: 6px 0 10px calc(var(--indent, 0) * 24px);
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.note-body td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+}
+.note-body tr:first-child td {
+  padding-top: 4px;
+  font-size: 13.5px;
+  color: var(--ink-muted);
+}
+.note-body td:first-child:not(:nth-last-child(-n + 2)) {
+  width: 44%;
+}
+.note-body > figure {
+  margin: 12px 0 12px calc(var(--indent, 0) * 24px);
+}
+.note-body img {
+  max-width: 100%;
+  height: 230px;
+  border-radius: 12px;
+  object-fit: contain;
+  object-position: left;
+}
+.note-file {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.note-body mark {
+  padding: 1px 0;
+  border-radius: 3px;
+  background: var(--text-highlight);
+  color: inherit;
+}
+.note-body a {
+  text-decoration: underline;
+  text-decoration-color: var(--ink-muted);
+  text-underline-offset: 3px;
+}
+.note-body ::selection {
+  background: var(--text-selection);
+}

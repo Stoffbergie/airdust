@@ -18,7 +18,6 @@ export const NoteSummaryView = Schema.Struct({
   folderName: Schema.String,
   title: Schema.String,
   snippet: Schema.String,
-  bodyText: Schema.optional(Schema.String),
   updatedAt: Schema.Number,
   updatedTime: Schema.String,
   locked: Schema.Boolean,
