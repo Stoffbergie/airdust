@@ -78,7 +78,14 @@ export {
   MeetingView,
   NewMeetingInput,
 } from "./meetings.ts";
-export { NoteBlock, NoteBlockKind, NoteDocument, NoteFile, NoteSpan } from "./notes.ts";
+export {
+  NoteBlock,
+  NoteBlockKind,
+  NoteDocument,
+  NoteFile,
+  NoteSaveResult,
+  NoteSpan,
+} from "./notes.ts";
 export { ContactSuggestionView, GlobalSearchResponse, SearchHitView } from "./search.ts";
 export {
   DaemonPushEvent,

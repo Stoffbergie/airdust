@@ -12,6 +12,7 @@ import type {
 
 import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
 import { formatChatActivityTime } from "./chatTimeLabels.ts";
+import { OWN_NOTES_ACCOUNT_ID, readOwnNote } from "./OwnNotes.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { formatDueLong, resolveDueTime } from "./reminderDue.ts";
 import { queryReminderSteps } from "./ReminderExtras.ts";
@@ -32,10 +33,14 @@ export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteS
     readonly locked: number;
     readonly checklist_done: number;
     readonly checklist_total: number;
+    readonly account_id: string;
+    readonly flagged_at: number | null;
   }>(
     db,
-    `SELECT id, folder_name, title, snippet, updated_at, locked, checklist_done, checklist_total
-     FROM notes_index WHERE ${IS_SWITCHED_ON_SQL} ORDER BY updated_at DESC`,
+    `SELECT n.id, n.folder_name, n.title, n.snippet, n.updated_at, n.locked, n.checklist_done,
+            n.checklist_total, n.account_id, f.flagged_at
+     FROM notes_index n LEFT JOIN flagged_notes f ON f.note_id = n.id
+     WHERE ${IS_SWITCHED_ON_SQL} ORDER BY n.updated_at DESC`,
   ).map((n) => ({
     id: n.id,
     folderName: n.folder_name,
@@ -46,6 +51,8 @@ export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteS
     locked: n.locked === 1,
     checklistDone: n.checklist_done,
     checklistTotal: n.checklist_total,
+    isFlagged: n.flagged_at !== null,
+    isOwn: n.account_id === OWN_NOTES_ACCOUNT_ID,
   }));
 }
 
@@ -112,7 +119,10 @@ export function queryNoteBody(
   return { id: row.id, bodyText: row.locked === 1 ? "" : row.body_text, locked: row.locked === 1 };
 }
 
-/** Loads the lines of one unlocked note, or its plain text while Notes has not provided the lines. */
+/**
+ * Loads the lines of a note made in Airdust or of an unlocked Apple note, or only its plain text
+ * while Notes has not provided the lines.
+ */
 export function queryNoteDocument(db: DatabaseSync, noteId: string): NoteDocument | undefined {
   const row = sqlGet<{
     readonly title: string;
@@ -125,6 +135,8 @@ export function queryNoteDocument(db: DatabaseSync, noteId: string): NoteDocumen
     noteId,
   );
   if (row === undefined) return undefined;
+  const ownNote = readOwnNote(db, noteId);
+  if (ownNote !== undefined) return ownNote;
   const { title } = row;
   if (row.blocks_json !== "") {
     return { id: noteId, title, blocks: parseJsonSafe<Array<NoteBlock>>(row.blocks_json, []) };

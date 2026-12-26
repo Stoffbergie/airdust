@@ -4,15 +4,18 @@ import type * as NodeHttp from "node:http";
 
 const MAX_BODY_BYTES = 1_048_576;
 
-/** Parses a JSON request body bounded to 1 MB. */
-export function readJsonBody(req: NodeHttp.IncomingMessage): Promise<Record<string, unknown>> {
+/** Parses a JSON request body, which can be 1 MB unless the caller allows more. */
+export function readJsonBody(
+  req: NodeHttp.IncomingMessage,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     const chunks: Array<Buffer> = [];
     let total = 0;
     req.on("data", (chunk: Buffer) => {
       total += chunk.length;
-      if (total > MAX_BODY_BYTES) {
-        reject(new Error("Request body exceeds 1 MB limit"));
+      if (total > maxBytes) {
+        reject(new Error("Request body is too large"));
         return;
       }
       chunks.push(chunk);
@@ -30,6 +33,20 @@ export function readJsonBody(req: NodeHttp.IncomingMessage): Promise<Record<stri
     });
     req.on("error", reject);
   });
+}
+
+/** Reads a raw request body, or returns undefined when it is larger than allowed. */
+export async function readRequestBytes(
+  req: NodeHttp.IncomingMessage,
+  maxBytes: number,
+): Promise<Buffer | undefined> {
+  const chunks: Array<Buffer> = [];
+  let totalBytes = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    totalBytes += chunk.length;
+    if (totalBytes <= maxBytes) chunks.push(chunk);
+  }
+  return totalBytes > maxBytes ? undefined : Buffer.concat(chunks);
 }
 
 /** Parses the address of a request, or returns null when it is malformed. */

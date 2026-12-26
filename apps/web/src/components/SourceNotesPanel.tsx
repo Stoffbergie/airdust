@@ -31,7 +31,7 @@ function summarizeLiveFolders(
   notes: ReadonlyArray<NoteSummaryView>,
 ): Array<{ readonly name: string; readonly count: number }> {
   const counts = new Map<string, number>();
-  for (const note of notes) {
+  for (const note of notes.filter(({ isOwn }) => !isOwn)) {
     counts.set(note.folderName, (counts.get(note.folderName) ?? 0) + 1);
   }
   return Array.from(counts.entries())
