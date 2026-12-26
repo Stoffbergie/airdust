@@ -61,7 +61,7 @@ export async function sendHeldChat(
       .prepare(
         `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, send_at = NULL,
            created_at = ?, updated_at = ?,
-           payload_json = json_remove(payload_json, '$.newestSeenAt')
+           payload_json = json_set(json_remove(payload_json, '$.newestSeenAt'), '$.sendAnyway', 1)
          WHERE id = ? AND ${HELD_CHAT_FILTER}`,
       )
       .run(now, now, outboxId);

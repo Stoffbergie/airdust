@@ -1,12 +1,8 @@
 // @effect-diagnostics globalDate:off
-import { classifyChatProblem } from "../adapters/chatProblem.ts";
-import { hasChatAccountAnswered, isChatAccountPaused } from "../adapters/chatReach.ts";
-import { findUsableConversation, readChatAgain } from "../adapters/chatReading.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { queryOwnMailAddresses } from "../store/ownMail.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { holdUnansweredMail, type MailAnswer, WAITING_FOR_MAIL } from "./waitingMail.ts";
 import {
   ANSWERED_MEANWHILE,
   LOOKING_FOR_ANSWERS,
@@ -17,34 +13,41 @@ import {
 /** Leaves out what waited for a connection, until its conversation was looked at again. */
 export const IS_LOOKED_AT_SQL = `json_extract(payload_json, '$.newestSeenAt') IS NULL`;
 
-const LOST_SIGN_IN = new Set(["reconnect_required", "permission_required"]);
-
-interface WaitedRow {
+export interface WaitedRow {
   readonly id: string;
   readonly account_id: string;
   readonly kind: string;
   readonly payload_json: string;
+  readonly created_at: number;
+  readonly updated_at: number;
 }
+
+const WAITED_COLUMNS_SQL = `id, account_id, kind, payload_json, created_at, updated_at`;
 
 type Payload = Readonly<Record<string, unknown>>;
 
-/** Names the conversation a queued message is for. Its messages go out one after the other. */
-export function conversationOf(payload: Payload): string | undefined {
-  const { channelId, inboxId } = payload;
+/**
+ * Names the conversation a queued message is for. Its messages go out one after the other. A reply
+ * from a mail folder has no inbox row, but knows the conversation it is in.
+ */
+function conversationOf(store: StoreDb, { channelId, inboxId, threadId }: Payload): string {
   if (typeof channelId === "string") return channelId;
-  return typeof inboxId === "string" ? inboxId : undefined;
+  if (typeof inboxId !== "string") return "";
+  const thread = sqlGet<{ readonly thread_id: string }>(
+    store.db,
+    `SELECT thread_id FROM inbox_items WHERE id = ?`,
+    inboxId,
+  );
+  return thread?.thread_id ?? (typeof threadId === "string" ? threadId : inboxId);
 }
 
-/** A reply from a mail folder has no inbox row, but knows the conversation it is in. */
-function readNewestMail(store: StoreDb, row: WaitedRow, { inboxId, threadId }: Payload): number {
+function readNewestMail(store: StoreDb, row: WaitedRow, payload: Payload): number {
   const own = [...queryOwnMailAddresses(store.db, row.account_id)];
   const newest = sqlGet<{ readonly at: number | null }>(
     store.db,
     `SELECT MAX(created_at) AS at FROM items
-     WHERE thread_id = coalesce((SELECT thread_id FROM inbox_items WHERE id = ?), ?)
-       AND lower(sender_email) NOT IN (SELECT value FROM json_each(?))`,
-    String(inboxId),
-    typeof threadId === "string" ? threadId : null,
+     WHERE thread_id = ? AND lower(sender_email) NOT IN (SELECT value FROM json_each(?))`,
+    conversationOf(store, payload),
     JSON.stringify(own),
   );
   return newest?.at ?? 0;
@@ -79,12 +82,16 @@ function readNewestFromOthers(store: StoreDb, row: WaitedRow): number | undefine
   return isChat ? readNewestChat(store, payload) : undefined;
 }
 
-/** Remembers how far each waiting reply was a reply to, to notice what is written after it. */
-export function rememberWhatIsAnswered(store: StoreDb): void {
+/**
+ * Remembers how far each waiting reply was a reply to, to notice what is written after it. Does so
+ * for one of them when its id is given.
+ */
+export function rememberWhatIsAnswered(store: StoreDb, outboxId?: string): void {
   const rows = sqlAll<WaitedRow>(
     store.db,
-    `SELECT id, account_id, kind, payload_json FROM outbox
-     WHERE state = 'pending_undo' AND ${IS_LOOKED_AT_SQL}`,
+    `SELECT ${WAITED_COLUMNS_SQL} FROM outbox
+     WHERE state = 'pending_undo' AND ${IS_LOOKED_AT_SQL} AND id = coalesce(?, id)`,
+    outboxId ?? null,
   );
   const remember = store.db.prepare(
     `UPDATE outbox SET payload_json = json_set(payload_json, '$.newestSeenAt', ?) WHERE id = ?`,
@@ -95,108 +102,70 @@ export function rememberWhatIsAnswered(store: StoreDb): void {
   }
 }
 
-/** Whether a message to this account is refused anyway, with a reason that says more. */
-function isRefusedAnyway(store: StoreDb, accountId: string): boolean {
-  const account = sqlGet<{ readonly enabled: number; readonly freshness: string }>(
+/** Lists the replies whose conversation has to be looked at before they go out, oldest first. */
+export function listNotLookedAt(store: StoreDb): Array<WaitedRow> {
+  return sqlAll<WaitedRow>(
     store.db,
-    `SELECT enabled, freshness FROM accounts WHERE id = ?`,
-    accountId,
+    `SELECT ${WAITED_COLUMNS_SQL} FROM outbox
+     WHERE state = 'pending_undo' AND NOT ${IS_LOOKED_AT_SQL} ORDER BY created_at, rowid`,
   );
-  return account?.enabled !== 1 || LOST_SIGN_IN.has(account.freshness);
 }
 
-type Look = "read" | "refused" | "later";
-
-async function readAgain(store: StoreDb, row: WaitedRow, payload: Payload): Promise<Look> {
-  const { parentId } = payload;
-  const thread = typeof parentId === "string" ? parentId : undefined;
-  if (thread?.startsWith("msg-local-") === true) return "read";
-  const channelId = String(payload["channelId"]);
-  if (findUsableConversation(channelId) === undefined) {
-    if (isRefusedAnyway(store, row.account_id)) return "read";
-    const isMissing =
-      hasChatAccountAnswered(row.account_id) && !isChatAccountPaused(row.account_id);
-    return isMissing ? "refused" : "later";
+/** Since when each conversation has a reply in it that has to be looked at first. */
+export function listWaitingConversations(store: StoreDb): ReadonlyMap<string, number> {
+  const waiting = new Map<string, number>();
+  for (const row of listNotLookedAt(store)) {
+    const conversation = conversationOf(store, parseJsonSafe<Payload>(row.payload_json, {}));
+    if (!waiting.has(conversation)) waiting.set(conversation, row.created_at);
   }
-  try {
-    const { completeFromMs } = await readChatAgain(store, channelId, thread);
-    return Number.isFinite(completeFromMs) ? "read" : "refused";
-  } catch (err) {
-    return classifyChatProblem(err) === "refused" ? "refused" : "later";
-  }
+  return waiting;
 }
 
-/** What has to be known about Mail before a reply that waited can go out with it. */
-export interface MailLook {
-  readonly checkMail?: MailAnswer | undefined;
-  /** Whether Mail had the time to fetch what came in, and that was read. */
-  readonly isMailCaughtUp?: (() => boolean) | undefined;
-}
-
-function lookAtMail(store: StoreDb, row: WaitedRow, options: MailLook): Look {
-  if (isRefusedAnyway(store, row.account_id)) return "read";
-  if (holdUnansweredMail(store, row.id, options.checkMail)) return "later";
-  if (options.isMailCaughtUp?.() !== false) return "read";
+/**
+ * Has a message wait with an earlier one of its conversation that was not looked at yet, unless the
+ * person chose to send it. Returns whether it waits.
+ */
+export function waitWithConversation(
+  store: StoreDb,
+  row: Pick<WaitedRow, "id" | "created_at"> & { readonly payload: Payload },
+  waiting: ReadonlyMap<string, number>,
+): boolean {
+  const waitingSince = waiting.get(conversationOf(store, row.payload)) ?? Infinity;
+  if (waitingSince > row.created_at || row.payload["sendAnyway"] === 1) return false;
   const said = store.db
-    .prepare(`UPDATE outbox SET provider_ref = ? WHERE id = ? AND provider_ref = ?`)
-    .run(LOOKING_FOR_ANSWERS, row.id, WAITING_FOR_MAIL);
+    .prepare(`UPDATE outbox SET provider_ref = ?1 WHERE id = ?2 AND provider_ref IS NOT ?1`)
+    .run(LOOKING_FOR_ANSWERS, row.id);
   if (said.changes > 0) store.bumpRevision();
-  return "later";
+  rememberWhatIsAnswered(store, row.id);
+  return true;
 }
 
 /** A conversation that had messages and has none any more was not found again. */
-function findReasonToHold(store: StoreDb, row: WaitedRow, look: Look): string | undefined {
-  if (look === "refused") return NOT_LOOKED_AT;
+function findReasonToHold(store: StoreDb, row: WaitedRow, isRead: boolean): string | undefined {
   const { newestSeenAt = 0 } = parseJsonSafe<{ readonly newestSeenAt?: number }>(
     row.payload_json,
     {},
   );
   const newest = readNewestFromOthers(store, row) ?? 0;
   if (newest > newestSeenAt) return ANSWERED_MEANWHILE;
-  return newest === 0 && newestSeenAt > 0 ? NOT_LOOKED_AT : undefined;
-}
-
-function releaseOrHold(store: StoreDb, row: WaitedRow, look: Look): void {
-  const reason = findReasonToHold(store, row, look);
-  const state = reason === undefined ? "state" : heldStateSql("staged_no_send");
-  store.db
-    .prepare(
-      `UPDATE outbox SET state = ${state}, provider_ref = ?, updated_at = ?,
-         payload_json = json_remove(payload_json, '$.newestSeenAt')
-       WHERE id = ? AND state = 'pending_undo'`,
-    )
-    .run(reason ?? WAITING_FOR_NETWORK, Date.now(), row.id);
-  store.bumpRevision();
+  const isMissing = newest === 0 && newestSeenAt > 0;
+  return isMissing || !isRead ? NOT_LOOKED_AT : undefined;
 }
 
 /**
- * Looks at the conversation of each reply that waited for a connection before it goes out, and
- * holds the reply when somebody wrote there in the meantime or when nobody can tell. Returns the
- * conversations that could not be looked at yet.
+ * Lets a reply go out after its conversation was read, or holds it when somebody wrote there or
+ * when nobody can tell. Changes nothing when the connection was lost during the look or when the
+ * person sent, changed or took back the reply, because all of these touch the row.
  */
-export async function lookAtConversationsAgain(
-  store: StoreDb,
-  options: MailLook,
-): Promise<ReadonlySet<string>> {
-  const rows = sqlAll<WaitedRow>(
-    store.db,
-    `SELECT id, account_id, kind, payload_json FROM outbox
-     WHERE state = 'pending_undo' AND NOT ${IS_LOOKED_AT_SQL} ORDER BY created_at, rowid`,
-  );
-  const looks = new Map<string, Look>();
-  const unread = new Set<string>();
-  for (const row of rows) {
-    const payload = parseJsonSafe<Payload>(row.payload_json, {});
-    const conversation = conversationOf(payload) ?? "";
-    const place = `${conversation} ${String(payload["parentId"])}`;
-    const look =
-      looks.get(place) ??
-      (row.kind === "mail_reply"
-        ? lookAtMail(store, row, options)
-        : await readAgain(store, row, payload));
-    if (row.kind !== "mail_reply") looks.set(place, look);
-    if (look === "later") unread.add(conversation);
-    else releaseOrHold(store, row, look);
-  }
-  return unread;
+export function releaseOrHold(store: StoreDb, row: WaitedRow, isRead: boolean): void {
+  const reason = findReasonToHold(store, row, isRead);
+  const state = reason === undefined ? "state" : heldStateSql("staged_no_send");
+  const decided = store.db
+    .prepare(
+      `UPDATE outbox SET state = ${state}, provider_ref = ?, updated_at = ?,
+         payload_json = json_remove(payload_json, '$.newestSeenAt')
+       WHERE id = ? AND state = 'pending_undo' AND NOT ${IS_LOOKED_AT_SQL} AND updated_at = ?`,
+    )
+    .run(reason ?? WAITING_FOR_NETWORK, Date.now(), row.id, row.updated_at);
+  if (decided.changes > 0) store.bumpRevision();
 }

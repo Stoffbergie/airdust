@@ -78,7 +78,7 @@ export function sendHeldMail(
       "Airdust cannot tell whether this was sent. Look in Sent, and use Edit to send it again",
     );
   }
-  const payload = `json_remove(payload_json, '$.newestSeenAt')`;
+  const payload = `json_set(json_remove(payload_json, '$.newestSeenAt'), '$.sendAnyway', 1)`;
   const marked =
     row.state === "uncertain" ? `json_set(${payload}, '$.mayHaveBeenSent', 1)` : payload;
   const now = Date.now();

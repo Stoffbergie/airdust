@@ -4,7 +4,7 @@ import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { IS_LOOKED_AT_SQL, rememberWhatIsAnswered } from "./answeredMeanwhile.ts";
 import type { ClaimedOutboxRow } from "./outboxPolicy.ts";
-import { LOOKING_FOR_ANSWERS, WAITING_FOR_NETWORK } from "./waitReasons.ts";
+import { LOOKING_FOR_ANSWERS, WAITING_FOR_NETWORK, WAITS_FOR_NETWORK_SQL } from "./waitReasons.ts";
 
 /** What a send adapter answers when no connection was made, so nothing can have been delivered. */
 export const NEVER_CONNECTED = "error:offline";
@@ -33,8 +33,7 @@ export function holdForNetwork(store: StoreDb): void {
 export function listUntriedAccounts(store: StoreDb): Array<string> {
   return sqlAll<{ readonly account_id: string }>(
     store.db,
-    `SELECT DISTINCT account_id FROM outbox WHERE state = 'pending_undo' AND provider_ref = ?`,
-    WAITING_FOR_NETWORK,
+    `SELECT DISTINCT account_id FROM outbox WHERE ${WAITS_FOR_NETWORK_SQL}`,
   )
     .map((row) => row.account_id)
     .filter((id) => !triedInVain.has(id));

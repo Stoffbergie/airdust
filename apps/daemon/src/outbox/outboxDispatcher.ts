@@ -6,10 +6,9 @@ import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
-  conversationOf,
   IS_LOOKED_AT_SQL,
-  lookAtConversationsAgain,
-  type MailLook,
+  listWaitingConversations,
+  waitWithConversation,
 } from "./answeredMeanwhile.ts";
 import { type HeldChats, reconcileChatOutboxItem, withoutHeld } from "./chatOutboxReconcile.ts";
 import { checkEarlierSend, type SentCopyCheck } from "./heldMail.ts";
@@ -22,7 +21,7 @@ import {
 import { sendsAtSql } from "./sendGrace.ts";
 import { findRefusal, watchPermission } from "./sendPermission.ts";
 import { NEVER_CONNECTED, returnToQueue } from "./waitingForNetwork.ts";
-import { holdUnansweredMail, isMail } from "./waitingMail.ts";
+import { holdUnansweredMail, isMail, type MailAnswer } from "./waitingMail.ts";
 
 export { type ClaimedOutboxRow };
 
@@ -32,7 +31,7 @@ const MAX_BATCH_PER_TICK = 5;
 export type OutboxChatSender = (row: ClaimedOutboxRow) => Promise<OutboxDeliveryOutcome>;
 
 /** Options controlling one bounded outbox dispatch pass. */
-export interface OutboxDispatchOptions extends MailLook {
+export interface OutboxDispatchOptions {
   readonly mode: "live" | "local-fixtures";
   readonly dataDir: string;
   readonly runner: MailScriptRunner;
@@ -43,12 +42,7 @@ export interface OutboxDispatchOptions extends MailLook {
   readonly hasSentCopy?: SentCopyCheck | undefined;
   readonly heldChatSources?: HeldChats | undefined;
   readonly isOffline?: (() => boolean) | undefined;
-}
-
-/** What has to stay in the queue during one pass. */
-interface LeftForLater {
-  readonly accountIds: Set<string>;
-  readonly conversations: ReadonlySet<string>;
+  readonly checkMail?: MailAnswer | undefined;
 }
 
 interface RawOutboxRow {
@@ -109,10 +103,10 @@ function tryClaimCandidate(
   store: StoreDb,
   row: RawOutboxRow,
   options: OutboxDispatchOptions,
-  later: LeftForLater,
+  waiting: ReturnType<typeof listWaitingConversations>,
 ): ClaimedOutboxRow | undefined {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
-  if (later.conversations.has(conversationOf(payload) ?? "")) return undefined;
+  if (waitWithConversation(store, { ...row, payload }, waiting)) return undefined;
   const refusal = findRefusal(store, { accountId: row.account_id, kind: row.kind, payload });
   if (refusal !== undefined) return failPreClaimRow(store, row, payload, refusal);
   if (isMail(row.kind, payload) && holdUnansweredMail(store, row.id, options.checkMail))
@@ -139,7 +133,7 @@ function tryClaimCandidate(
 function claimNextEligibleRow(
   store: StoreDb,
   options: OutboxDispatchOptions,
-  later: LeftForLater,
+  unreachedAccountIds: ReadonlySet<string>,
 ): ClaimedOutboxRow | undefined {
   const nowMs = options.nowMs ?? Date.now();
   return store.transaction(() => {
@@ -154,10 +148,11 @@ function claimNextEligibleRow(
          AND account_id NOT IN (SELECT value FROM json_each(?)) AND ${IS_LOOKED_AT_SQL}
        ORDER BY created_at ASC, rowid ASC`,
       nowMs,
-      JSON.stringify([...later.accountIds]),
+      JSON.stringify([...unreachedAccountIds]),
     );
+    const waiting = listWaitingConversations(store);
     for (const row of candidates) {
-      const next = tryClaimCandidate(store, row, options, later);
+      const next = tryClaimCandidate(store, row, options, waiting);
       if (next !== undefined) {
         store.bumpRevision();
         return next;
@@ -274,14 +269,10 @@ export async function dispatchPendingOutbox(
   let confirmed = 0;
   let failed = 0;
   let uncertain = 0;
-  const canSend = store.allowSend && options.isOffline?.() !== true;
-  const later: LeftForLater = {
-    accountIds: new Set(),
-    conversations: canSend ? await lookAtConversationsAgain(store, options) : new Set(),
-  };
+  const unreachedAccountIds = new Set<string>();
 
   for (let i = 0; i < MAX_BATCH_PER_TICK; i += 1) {
-    const row = claimNextEligibleRow(store, options, later);
+    const row = claimNextEligibleRow(store, options, unreachedAccountIds);
     if (row === undefined) {
       break;
     }
@@ -290,7 +281,7 @@ export async function dispatchPendingOutbox(
     const outcome = await deliverOrDoubt(store, row, options);
     if (outcome.status === "failed" && outcome.reason === NEVER_CONNECTED) {
       returnToQueue(store, row, sendingStops);
-      later.accountIds.add(row.accountId);
+      unreachedAccountIds.add(row.accountId);
       continue;
     }
     const status = persistDeliveryOutcome(store, row, outcome);
@@ -298,7 +289,7 @@ export async function dispatchPendingOutbox(
     else if (status === "failed") failed += 1;
     else uncertain += 1;
   }
-  const hasMore = claimed === MAX_BATCH_PER_TICK && claimed > later.accountIds.size;
+  const hasMore = claimed === MAX_BATCH_PER_TICK && claimed > unreachedAccountIds.size;
   return { claimed, confirmed, failed, uncertain, hasMore };
 }
 

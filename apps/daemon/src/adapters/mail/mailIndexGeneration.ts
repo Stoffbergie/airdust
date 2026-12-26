@@ -90,7 +90,7 @@ export function resolveIndexGeneration(
   found: { readonly versionRoot: string; readonly indexPath: string },
   isFixture: boolean,
 ): IndexGeneration {
-  const number = Number(readMailCursor(store, "index_generation") ?? "0");
+  const number = readIndexGeneration(store);
   const identity = readIndexIdentity(found);
   const knownIdentity = readMailCursor(store, "index_identity");
   const isChanged =
@@ -116,8 +116,13 @@ export function readInboxIdNaming(
 ): (env: MailEnvelopeRecord) => string | undefined {
   const found = findEnvelopeIndex();
   if (found === undefined || !isIndexOfLastSync(store, found)) return () => undefined;
-  const generation = Number(readMailCursor(store, "index_generation") ?? "0");
+  const generation = readIndexGeneration(store);
   return (env) => makeThreadAndInboxIds(inGeneration(env, generation), false).inboxId;
+}
+
+/** Which generation the conversation numbers of the last sync belong to. */
+export function readIndexGeneration(store: Pick<StoreDb, "db">): number {
+  return Number(readMailCursor(store, "index_generation") ?? "0");
 }
 
 /** Marks a message's conversation as belonging to a generation after the first. */
