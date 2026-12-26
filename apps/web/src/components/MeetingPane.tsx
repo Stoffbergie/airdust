@@ -6,7 +6,10 @@ import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { describeCountdown, findMeetingPhase } from "../lib/meetingTimes.ts";
 import type { JumpTo } from "../lib/paletteActions.ts";
 import { type Clock, useClock } from "../lib/useClock.ts";
+import { useMeetingAnswer } from "../lib/useMeetingAnswer.ts";
 import type { InboxItem, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
+import { MeetingAnswers } from "./MeetingAnswers.tsx";
+import { MeetingAnswerStatus } from "./MeetingAnswerStatus.tsx";
 import { MeetingDay } from "./MeetingDay.tsx";
 import type { AskActions } from "./MeetingDayLine.tsx";
 import { MeetingHeader, type MeetingTriage } from "./MeetingHeader.tsx";
@@ -20,6 +23,9 @@ interface MeetingBodyProps {
   readonly item: InboxItem;
   readonly calendars: ShownCalendars;
   readonly revision: number;
+  readonly isLive: boolean;
+  readonly allowSend: boolean;
+  readonly allowCalendarChanges: boolean;
   readonly rsvpStatus: RsvpStatus;
   readonly onChangeRsvp: ChangeRsvp;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
@@ -33,58 +39,6 @@ interface MeetingPaneProps extends MeetingBodyProps, MeetingTriage {
   /** Set once the calendar could not be read. */
   readonly onRetry: (() => void) | undefined;
   readonly onOpenCalendar: () => void;
-}
-
-const CHOICES = [
-  { status: "accepted", label: "I’m going" },
-  { status: "maybe", label: "Maybe" },
-  { status: "declined", label: "Can’t" },
-] as const;
-
-const ANSWER_CLASS =
-  "airdust-press h-9 cursor-pointer rounded-[10px] px-[13px] text-[14px] font-medium whitespace-nowrap";
-
-function MeetingAnswers(props: {
-  readonly horizon: RsvpHorizonView;
-  readonly rsvpStatus: RsvpStatus;
-  readonly onChangeRsvp: ChangeRsvp;
-  readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
-}) {
-  const { horizon, rsvpStatus } = props;
-  if (horizon.rsvpCapability === "calendar_handoff") {
-    return (
-      <button
-        type="button"
-        onClick={() => void props.onAnswerInCalendar(horizon.eventId)}
-        className={`${ANSWER_CLASS} bg-ink/7 text-ink hover:bg-ink/12`}
-      >
-        Answer in Calendar
-      </button>
-    );
-  }
-  if (horizon.rsvpCapability !== "teams_native") return null;
-  return (
-    <div role="group" aria-label="Your answer" className="flex shrink-0 gap-1">
-      {CHOICES.map((choice) => {
-        const isChosen = rsvpStatus === choice.status;
-        return (
-          <button
-            key={choice.status}
-            type="button"
-            aria-pressed={isChosen}
-            onClick={() => props.onChangeRsvp(isChosen ? "pending" : choice.status)}
-            className={`${ANSWER_CLASS} ${
-              isChosen
-                ? "bg-ink/7 font-semibold text-ink"
-                : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
-            }`}
-          >
-            {choice.label}
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 /** What the inbox row knows about a meeting, for when the calendar cannot be read. */
@@ -119,8 +73,11 @@ function UnreadMeeting(props: {
 }
 
 function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock: Clock }) {
-  const { horizon, clock } = props;
+  const { horizon, clock, isLive } = props;
   const { nowMs, useUtc } = clock;
+  const currentRsvp = isLive ? horizon.rsvpStatus : props.rsvpStatus;
+  const switchesKey = `${props.allowSend}:${props.allowCalendarChanges}`;
+  const answerControl = useMeetingAnswer(horizon.eventId, props.revision, isLive, switchesKey);
   return (
     <div className="@container flex-1 overflow-y-auto px-6 pt-[30px] pb-10">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -134,16 +91,24 @@ function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock
         </div>
         <MeetingAnswers
           horizon={horizon}
-          rsvpStatus={props.rsvpStatus}
+          isLive={isLive}
+          rsvpStatus={currentRsvp}
+          control={answerControl}
           onChangeRsvp={props.onChangeRsvp}
           onAnswerInCalendar={props.onAnswerInCalendar}
         />
       </div>
+      <MeetingAnswerStatus
+        eventId={horizon.eventId}
+        isLive={isLive}
+        control={answerControl}
+        onAnswerInCalendar={props.onAnswerInCalendar}
+      />
       <MeetingDay
         horizon={horizon}
         clock={clock}
         calendars={props.calendars}
-        rsvpStatus={props.rsvpStatus}
+        rsvpStatus={currentRsvp}
         onChangeRsvp={props.onChangeRsvp}
         askActions={props.askActions}
       />
