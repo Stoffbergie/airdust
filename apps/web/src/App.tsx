@@ -26,10 +26,23 @@ function resolveFilterLabel(ws: Workspace): string | null {
     : ws.accountFilter;
 }
 
+function buildZeroFacts(ws: Workspace) {
+  return {
+    appIcon: ws.appIcon,
+    hasAccounts: ws.accounts.length > 0,
+    readingFirstTime:
+      ws.snapshot?.firstSyncPending === true && !ws.accounts.some((a) => a.source === "mail"),
+    nextUpcomingEvent: ws.snapshot?.nextUpcomingEvent,
+    onOpenSources: () => {
+      ws.setSetupOrigin("onboarding");
+      ws.setSetupStep("choose");
+    },
+    onRefreshSnapshot: () => void ws.refreshSnapshot(),
+  };
+}
+
 function InboxSectionView({ ws }: { readonly ws: Workspace }) {
   const filterLabel = resolveFilterLabel(ws);
-  const readingFirstTime =
-    ws.snapshot?.firstSyncPending === true && !ws.accounts.some((a) => a.source === "mail");
   return (
     <InboxWorkspaceView
       folderLabel={ws.activeMailFolder?.label ?? null}
@@ -55,16 +68,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       directMessages={ws.directMessages}
       chatMessages={ws.chatMessages}
       revision={ws.revision}
-      zeroFacts={{
-        appIcon: ws.appIcon,
-        hasAccounts: ws.accounts.length > 0,
-        readingFirstTime,
-        nextUpcomingEvent: ws.snapshot?.nextUpcomingEvent,
-        onOpenSources: () => {
-          ws.setSetupOrigin("onboarding");
-          ws.setSetupStep("choose");
-        },
-      }}
+      zeroFacts={buildZeroFacts(ws)}
       allowSend={ws.snapshot?.allowSend ?? false}
       isOffline={ws.snapshot?.network?.state === "offline"}
       hasMoreMailAccounts={ws.accounts.filter((a) => a.source === "mail" && a.enabled).length > 1}
