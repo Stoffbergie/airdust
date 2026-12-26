@@ -24,7 +24,7 @@ interface NoteWritingListeners {
 
 /** One note made in Airdust while it is open: its title, its text, and saving both. */
 export class NoteWriting {
-  private readonly id: string;
+  readonly id: string;
   private readonly saver: NoteSaver;
   readonly editor: NoteEditor;
   private readonly stopListening: () => void;
@@ -32,7 +32,7 @@ export class NoteWriting {
   private closing: Promise<void> | undefined;
   private hasSavedUploads = false;
   private title: string;
-  private isClosed = false;
+  isClosed = false;
   isComposing = false;
 
   constructor(root: HTMLElement, document: NoteDocument, listeners: NoteWritingListeners) {
@@ -68,6 +68,11 @@ export class NoteWriting {
       stopEditor();
       window.removeEventListener("pagehide", keep);
     };
+  }
+
+  /** Finds the currently open editor for a note in this window, if any. */
+  static findOpen(noteId: string): NoteWriting | undefined {
+    return openWritings.get(noteId);
   }
 
   /** The note as it is on the page now, also when that is not saved yet. */

@@ -1,12 +1,14 @@
 import type { NoteBlock, NoteLinkTarget, NoteSpan } from "@airdust/contracts";
 
-const ITEM_LINK_PATTERN = /^airdust:\/\/(mail|teams|slack|calendar)\/\?(.*)$/;
+const ITEM_LINK_PATTERN = /^airdust:\/\/(mail|teams|slack|calendar|reminders)\/\?(.*)$/;
 
 /** Marks the icon of each app on the page, which the text takes a copy of. */
 export const NOTE_ICON_ATTRIBUTE = "data-note-icon";
 
-/** Where a mail, chat or event is opened from a note. */
-export type NoteItemPlace = Omit<NoteLinkTarget, "name" | "hint">;
+/** Where a mail, chat, event or reminder is opened from a note. */
+export interface NoteItemPlace extends Omit<NoteLinkTarget, "name" | "hint" | "source"> {
+  readonly source: NoteLinkTarget["source"] | "reminders";
+}
 
 /** Writes the link that a note keeps for a mail, chat or event. */
 export function writeItemLink(place: NoteItemPlace): string {

@@ -10,6 +10,7 @@ import { turnInto } from "../lib/notes/noteKinds.ts";
 import { linkSelected } from "../lib/notes/noteLook.ts";
 import { NOTE_TOOLS_ATTRIBUTE, noticeLeavingTools } from "../lib/notes/noteMouse.ts";
 import { choosePictures } from "../lib/notes/notePictures.ts";
+import { type NoteReminders, toggleReminder } from "../lib/notes/noteReminders.ts";
 import type { NoteState } from "../lib/notes/noteState.ts";
 import type { NoteWriting } from "../lib/notes/noteWriting.ts";
 import type { NoteTools } from "../lib/notes/useNoteTools.ts";
@@ -20,13 +21,15 @@ import { NoteToolbar } from "./NoteToolbar.tsx";
 interface NoteTextToolsProps {
   readonly tools: NoteTools;
   readonly writingRef: RefObject<NoteWriting | null>;
+  readonly reminders: NoteReminders;
   /** Offers mail, chats and events for the slash that is open. */
   readonly onAskForItem: () => void;
   readonly onClose: () => void;
 }
 
 /** What is offered next to the text: a bar above selected words, or a list after a slash. */
-export function NoteTextTools({ tools, writingRef, onAskForItem, onClose }: NoteTextToolsProps) {
+export function NoteTextTools({ tools, writingRef, ...rest }: NoteTextToolsProps) {
+  const { reminders, onAskForItem, onClose } = rest;
   const edit = (change: (state: NoteState) => NoteState) => {
     writingRef.current?.editor.focus();
     writingRef.current?.editor.edit(change);
@@ -46,6 +49,10 @@ export function NoteTextTools({ tools, writingRef, onAskForItem, onClose }: Note
       if (files.length > 0) void writing?.addPictures(files, { target });
     });
   };
+  const remind = () => {
+    writingRef.current?.editor.focus();
+    if (writingRef.current !== null) toggleReminder(writingRef.current, reminders);
+  };
   const words = tools.type === "add" ? tools.words : undefined;
   const choices = useMemo(() => filterChoices(ADD_CHOICES, words ?? ""), [words]);
   useSelectionMark(tools.range);
@@ -62,6 +69,7 @@ export function NoteTextTools({ tools, writingRef, onAskForItem, onClose }: Note
           onFormat={(format) => edit((state) => toggleSelectedFormat(state, format))}
           onTurn={(kind) => edit((state) => turnInto(state, kind))}
           onLink={(address) => edit((state) => linkSelected(state, address))}
+          onRemind={remind}
           onLeave={() => writingRef.current?.editor.focus()}
         />
       )}
