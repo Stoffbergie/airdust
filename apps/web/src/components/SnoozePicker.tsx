@@ -78,7 +78,7 @@ function MonthPart(props: {
           shownDateKey={shownDateKey}
           selectedDateKey={props.selectedDateKey}
           todayDateKey={today}
-          eventCounts={countEventsPerDate(typeof events === "string" ? [] : events)}
+          eventCounts={countEventsPerDate(typeof events === "string" ? [] : events.events)}
           onSelect={props.onSelectDay}
         />
       </div>
@@ -179,16 +179,19 @@ export function SnoozePicker(props: SnoozePickerProps) {
   /** A date in the month that is looked at, once that is not the month of the chosen day. */
   const [browsedDateKey, setBrowsedDateKey] = useState<string>();
   const typed = readTypedMoment(text, clock, settled);
-  const moment = typed ?? settled;
+  const baseMoment = typed ?? settled;
+  const draftMinutes = timeDraft === undefined ? undefined : readTypedClock(timeDraft);
+  const moment =
+    draftMinutes === undefined || draftMinutes === baseMoment.minutes
+      ? baseMoment
+      : toShownTime(onDay(baseMoment.dateKey, draftMinutes), clock);
   const isUnclear = text.trim() !== "" && typed === undefined;
   const canChoose = !isUnclear && !isNoTime(timeDraft) && !isPast(moment, clock);
 
   const shownDateKey = browsedDateKey ?? moment.dateKey;
   const isDayShown = shownDateKey.slice(0, 7) === moment.dateKey.slice(0, 7);
   const shownEvents = useMonthEvents(shownDateKey, revision);
-  const otherEvents = useMonthEvents(isDayShown ? undefined : moment.dateKey, revision, {
-    isBehind: true,
-  });
+  const otherEvents = useMonthEvents(isDayShown ? undefined : moment.dateKey, revision);
 
   function settle(next: DayTime): void {
     setSettled(toShownTime(next, clock));
@@ -203,14 +206,15 @@ export function SnoozePicker(props: SnoozePickerProps) {
   }
 
   function typeTime(draft: string | undefined): void {
-    const minutes = draft === undefined ? undefined : readTypedClock(draft);
-    if (minutes !== undefined) settle(onDay(moment.dateKey, minutes));
-    setTimeDraft(draft);
+    if (draft === undefined) settle(moment);
+    else setTimeDraft(draft);
   }
 
   function selectDay(dateKey: string): void {
-    const next = { ...moment, dateKey };
-    settle(isPast(next, clock) ? findNextHalfHour(now) : next);
+    const next: DayTime =
+      dateKey === moment.dateKey ? moment : { dateKey, minutes: moment.minutes };
+    const laterToday = toShownTime(findNextHalfHour(now), clock);
+    settle(isPast(next, clock) && laterToday.dateKey === dateKey ? laterToday : next);
     setBrowsedDateKey(undefined);
   }
 

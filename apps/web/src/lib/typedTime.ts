@@ -238,6 +238,18 @@ export function readTypedClock(text: string): number | undefined {
   return time === "impossible" ? undefined : time;
 }
 
+function mergeMoment(base: DayTime, said: Partial<DayTime>): DayTime {
+  const keepSecond =
+    base.isSecondTime === true &&
+    said.minutes === undefined &&
+    (said.dateKey === undefined || said.dateKey === base.dateKey);
+  return {
+    dateKey: said.dateKey ?? base.dateKey,
+    minutes: said.minutes ?? base.minutes,
+    ...(keepSecond ? { isSecondTime: true } : {}),
+  };
+}
+
 /**
  * Reads a line that is only about when, such as `friday 3` or `day after tomorrow at 9`. A word it
  * does not know, or a day that cannot be, means no answer. What is not said comes from `base`, and
@@ -250,11 +262,14 @@ export function readTypedMoment(text: string, clock: Clock, base: DayTime): DayT
   const now = toDayTime(clock.nowMs, clock.useUtc);
   const said = readDayAndTime(words, now.dateKey);
   if (said === undefined) return undefined;
-  const moment = { ...base, ...said };
+  const moment = mergeMoment(base, said);
   const isOverToday = moment.dateKey === now.dateKey && isPast(moment, clock);
   if (isOverToday && said.dateKey === undefined) {
     return toShownTime(addMinutes(moment, MINUTES_PER_DAY), clock);
   }
-  if (isOverToday && said.minutes === undefined) return findNextHalfHour(now);
+  if (isOverToday && said.minutes === undefined) {
+    const laterToday = toShownTime(findNextHalfHour(now), clock);
+    if (laterToday.dateKey === now.dateKey) return laterToday;
+  }
   return toShownTime(moment, clock);
 }

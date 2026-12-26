@@ -45,10 +45,11 @@ export function findEarliest(dateKey: string, now: DayTime): number {
 export function readSnoozeDay(moment: DayTime, events: MonthEvents, around: SnoozeSurroundings) {
   const { clock, calendars } = around;
   const isKnown = typeof events !== "string";
-  const blocks = isKnown ? listDayBlocks(events, moment.dateKey) : [];
+  const blocks = isKnown ? listDayBlocks(events.events, moment.dateKey) : [];
+  const isDayRead = isKnown && events.isRead && around.isCalendarRead;
   const earlyStatus = findStatusBeforeCalendar(moment, events, clock);
   const clash = earlyStatus === undefined ? findBlockAt(blocks, moment.minutes) : undefined;
-  const isFreeKnown = clash !== undefined || around.isCalendarRead;
+  const isFreeKnown = clash !== undefined || isDayRead;
   return {
     blocks,
     clash,
@@ -61,10 +62,7 @@ export function readSnoozeDay(moment: DayTime, events: MonthEvents, around: Snoo
     })),
     /** Set when nothing can be said about the calendar at that time. */
     status: earlyStatus ?? (isFreeKnown ? undefined : NOTHING_TO_SAY),
-    freeFrom:
-      clash === undefined || !around.isCalendarRead
-        ? undefined
-        : findFreeFrom(blocks, moment.minutes),
+    freeFrom: clash === undefined || !isDayRead ? undefined : findFreeFrom(blocks, moment.minutes),
   };
 }
 
