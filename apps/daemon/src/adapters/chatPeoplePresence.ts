@@ -7,7 +7,7 @@ import {
 } from "../store/peoplePresence.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import type { ChatDriver } from "./chatDriver.ts";
+import type { ChatDriver, PresenceQuestion } from "./chatDriver.ts";
 import { classifyChatProblem, isSignInGone, readRetryAfterMs } from "./chatProblem.ts";
 import { isChatAccountPaused } from "./chatReach.ts";
 import { isChatAccountOn } from "./chatSourceSync.ts";
@@ -16,11 +16,18 @@ const REFUSED_PAUSE_MS = 30 * 60_000;
 
 /** Teams answers for everyone at once, Slack for one person at a time and about 50 a minute. */
 const PACE = {
-  teams: { everyMs: 60_000, maxPeople: 200 },
-  slack: { everyMs: 120_000, maxPeople: 20 },
+  teams: { everyMs: 60_000, maxPeople: 200, maxPeoplePerMinute: 1000 },
+  slack: { everyMs: 120_000, maxPeople: 20, maxPeoplePerMinute: 40 },
 };
+const MINUTE_MS = 60_000;
 
 const nextReadMs = new Map<string, number>();
+const pausedUntilMs = new Map<string, number>();
+/** How many people were asked about in an account and when, in the last minute. */
+const recentlyAsked = new Map<
+  string,
+  ReadonlyArray<{ readonly atMs: number; readonly count: number }>
+>();
 
 /** Lists the others in the one-to-one chats of an account, latest chat first. */
 function listPeople(store: StoreDb, { accountId, source, isSelf }: ChatDriver) {
@@ -45,7 +52,42 @@ function pauseAfterProblem(accountId: string, err: unknown): void {
   const problem = classifyChatProblem(err);
   if (problem === "unreachable" || isSignInGone(err)) return;
   const pauseMs = problem === "rate_limited" ? readRetryAfterMs(err) : REFUSED_PAUSE_MS;
-  nextReadMs.set(accountId, Math.max(nextReadMs.get(accountId) ?? 0, Date.now() + pauseMs));
+  pausedUntilMs.set(accountId, Math.max(pausedUntilMs.get(accountId) ?? 0, Date.now() + pauseMs));
+}
+
+/** Keeps as many people as may be asked about now, and counts them for the whole account. */
+function takeWithinPace(
+  { accountId, source }: ChatDriver,
+  people: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const nowMs = Date.now();
+  const recent = (recentlyAsked.get(accountId) ?? []).filter(
+    ({ atMs }) => nowMs - atMs < MINUTE_MS,
+  );
+  const used = recent.reduce((total, { count }) => total + count, 0);
+  const { maxPeople, maxPeoplePerMinute } = PACE[source];
+  const left = Math.max(0, Math.min(maxPeople, maxPeoplePerMinute - used));
+  const allowed = people.slice(0, left);
+  recentlyAsked.set(accountId, [...recent, { atMs: nowMs, count: allowed.length }]);
+  return allowed;
+}
+
+/**
+ * Asks whether people are there, as many as the account may ask about now. All questions share one
+ * pace and one pause. A state nobody asked about stays unknown until the next time.
+ */
+export async function askPeoplePresence(
+  driver: ChatDriver,
+  people: ReadonlyArray<string>,
+  question: PresenceQuestion,
+): Promise<void> {
+  const { accountId } = driver;
+  if (Date.now() < (pausedUntilMs.get(accountId) ?? 0)) return;
+  const allowed = takeWithinPace(driver, people);
+  if (allowed.length === 0) return;
+  await driver
+    .fetchPresence(allowed, question)
+    .catch((err: unknown) => pauseAfterProblem(accountId, err));
 }
 
 /**
@@ -59,7 +101,8 @@ export async function refreshPeoplePresence(
   isWanted: () => boolean = () => true,
 ): Promise<boolean> {
   const { accountId, source } = driver;
-  const isTooSoon = Date.now() < (nextReadMs.get(accountId) ?? 0);
+  const waitUntilMs = Math.max(nextReadMs.get(accountId) ?? 0, pausedUntilMs.get(accountId) ?? 0);
+  const isTooSoon = Date.now() < waitUntilMs;
   if (isTooSoon || isChatAccountPaused(accountId)) return false;
   const chats = listPeople(store, driver);
   if (chats.length === 0) return false;
@@ -70,9 +113,7 @@ export async function refreshPeoplePresence(
   const isStillWanted = () => isWanted() && isChatAccountOn(store, accountId);
   const seen = new Map<string, PersonPresence>();
   const onSeen = (person: string, presence: PersonPresence) => void seen.set(person, presence);
-  await driver
-    .fetchPresence(people, { isWanted: isStillWanted, onSeen })
-    .catch((err: unknown) => pauseAfterProblem(accountId, err));
+  await askPeoplePresence(driver, people, { isWanted: isStillWanted, onSeen });
   for (const { containerId, person } of chats) {
     const presence = seen.get(person);
     if (presence !== undefined) rememberPersonPresence(containerId, presence);

@@ -1,0 +1,89 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import { toPersonKey } from "./personPictures.ts";
+import { sqlAll } from "./queryRows.ts";
+
+/** Someone in Teams or Slack as last read. */
+export interface StoredChatPerson {
+  readonly personId: string;
+  readonly name: string;
+  readonly role: string;
+  readonly email: string;
+  readonly isSelf: boolean;
+  readonly isBot: boolean;
+}
+
+/** Lists which of these people were read since a moment. */
+export function listPeopleReadSince(
+  db: DatabaseSync,
+  accountId: string,
+  sinceMs: number,
+): ReadonlySet<string> {
+  const rows = sqlAll<{ readonly person_key: string }>(
+    db,
+    `SELECT person_key FROM chat_people WHERE account_id = ? AND read_at > ?`,
+    accountId,
+    sinceMs,
+  );
+  return new Set(rows.map((row) => row.person_key));
+}
+
+/** Stores who people are, and returns whether anything about them is new. */
+export function saveChatPeople(
+  db: DatabaseSync,
+  accountId: string,
+  people: ReadonlyArray<StoredChatPerson>,
+  nowMs: number,
+): boolean {
+  const known = db.prepare(
+    `SELECT 1 FROM chat_people
+     WHERE account_id = ? AND person_key = ? AND name = ? AND role = ? AND email = ? AND is_bot = ?`,
+  );
+  const save = db.prepare(
+    `INSERT OR REPLACE INTO chat_people(
+       account_id, person_key, name, role, email, is_self, is_bot, read_at
+     ) SELECT id, ?, ?, ?, ?, ?, ?, ? FROM accounts WHERE id = ?`,
+  );
+  let isChanged = false;
+  for (const { personId, name, role, email, isSelf, isBot } of people) {
+    const key = toPersonKey(personId);
+    const bot = isBot ? 1 : 0;
+    if (known.get(accountId, key, name, role, email, bot) === undefined) isChanged = true;
+    save.run(key, name, role, email, isSelf ? 1 : 0, bot, nowMs, accountId);
+  }
+  return isChanged;
+}
+
+/**
+ * Stores who is in a conversation, and returns whether that changed. Nobody is taken out by a list
+ * that was cut short.
+ */
+export function saveChatMembers(
+  db: DatabaseSync,
+  containerId: string,
+  {
+    personIds,
+    isComplete,
+  }: { readonly personIds: ReadonlyArray<string>; readonly isComplete: boolean },
+): boolean {
+  const keys = JSON.stringify([...new Set(personIds.map(toPersonKey))]);
+  const left = db
+    .prepare(
+      `DELETE FROM chat_members
+       WHERE container_id = ? AND ? = 1 AND person_key NOT IN (SELECT value FROM json_each(?))`,
+    )
+    .run(containerId, isComplete ? 1 : 0, keys);
+  const joined = db
+    .prepare(`INSERT OR IGNORE INTO chat_members SELECT ?, value FROM json_each(?)`)
+    .run(containerId, keys);
+  return Number(left.changes) + Number(joined.changes) > 0;
+}
+
+/** Lists who is in a conversation as last read. */
+export function listChatMemberKeys(db: DatabaseSync, containerId: string): ReadonlyArray<string> {
+  return sqlAll<{ readonly person_key: string }>(
+    db,
+    `SELECT person_key FROM chat_members WHERE container_id = ?`,
+    containerId,
+  ).map((row) => row.person_key);
+}

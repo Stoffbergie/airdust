@@ -35,6 +35,7 @@ import {
 import { slackEmojiToShortcode } from "./slackEmoji.ts";
 import { isEnterpriseOrgSession, slackPostForWorkspace } from "./slackHttp.ts";
 import { fillMissingSlackNames } from "./slackMissingNames.ts";
+import { fetchSlackMemberIds, fetchSlackPeople } from "./slackPeople.ts";
 import { fetchSlackPicture } from "./slackPicture.ts";
 import { fetchSlackPresence } from "./slackPresence.ts";
 import { setSlackReaction } from "./slackReactions.ts";
@@ -272,13 +273,15 @@ export function createSlackDriver(
     source: "slack",
     accountId: session.accountId,
     selfId: session.userId,
-    isSelf: (senderSubjectId) => senderSubjectId === session.userId,
+    isSelf: (senderSubjectId) => senderSubjectId.toLowerCase() === session.userId.toLowerCase(),
     listConversations: () => listConversations(store, session, deps),
     fetchMessages: (channel) => fetchPage({ store, session, channel, deps }),
     fetchOlderMessages: (channel, before) => fetchPage({ store, session, channel, deps }, before),
     fetchThread: (channel, rootExternalId) =>
       fetchThread({ store, session, channel, deps }, rootExternalId),
     fetchPresence: (userIds, question) => fetchSlackPresence(session, userIds, question, deps),
+    fetchMemberIds: (channel) => fetchSlackMemberIds(session, channel, deps),
+    fetchPeople: (userIds, question) => fetchSlackPeople(session, userIds, question, deps),
     fetchPicture: (userId, workspaceTeamId) =>
       fetchSlackPicture(session, userId, deps, workspaceTeamId),
     markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),

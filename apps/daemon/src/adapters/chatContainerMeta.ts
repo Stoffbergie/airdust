@@ -39,6 +39,9 @@ export interface ChatContainerMeta {
   readonly completeToMs?: number | undefined;
   /** Moment back to which unread messages were looked for beyond the first page. */
   readonly unreadSearchedFromMs?: number | undefined;
+  /** When its members were last read, and whether that was all of them. */
+  readonly membersReadAtMs?: number | undefined;
+  readonly hasAllMembers?: boolean | undefined;
   /** When no changed thread was left to read. */
   readonly threadsReadAtMs?: number | undefined;
 }

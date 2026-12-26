@@ -21,7 +21,13 @@ import {
   markTeamsConversationRead,
   setTeamsReaction,
 } from "./teamsHistory.ts";
-import { isTeamsPersonAwaited, lookUpTeamsPeople, readTeamsPersonName } from "./teamsPeople.ts";
+import {
+  fetchTeamsMemberIds,
+  fetchTeamsPeople,
+  isTeamsPersonAwaited,
+  lookUpTeamsPeople,
+  readTeamsPersonName,
+} from "./teamsPeople.ts";
 import { fetchTeamsPicture } from "./teamsPicture.ts";
 import { fetchTeamsPresence } from "./teamsPresence.ts";
 import { teamsEmojiToReactionKey } from "./teamsReactions.ts";
@@ -146,6 +152,10 @@ function createTeamsDriver(
     },
     fetchPresence: async (mris, { onSeen }) =>
       fetchTeamsPresence(await openSession(), mris, onSeen, deps),
+    fetchMemberIds: async ({ externalId }) =>
+      fetchTeamsMemberIds(await openSession(), externalId, deps),
+    fetchPeople: async (mris, { onFound }) =>
+      fetchTeamsPeople(await openSession(), mris, onFound, deps),
     fetchPicture: async (person) => fetchTeamsPicture(await openSession(), person, deps),
     markRead: async (conversation, upTo) => {
       const session = await openSession();
