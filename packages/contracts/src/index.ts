@@ -63,6 +63,19 @@ export {
   SnoozeContextView,
   SnoozePresetView,
 } from "./inbox.ts";
+export {
+  MeetingAnswer,
+  MeetingAnswerInput,
+  MeetingCalendarView,
+  MeetingCancelInput,
+  MeetingChangeInput,
+  MeetingPerson,
+  MeetingProblem,
+  MeetingSendState,
+  MeetingSendView,
+  MeetingView,
+  NewMeetingInput,
+} from "./meetings.ts";
 export { NoteBlock, NoteBlockKind, NoteDocument, NoteFile, NoteSpan } from "./notes.ts";
 export { ContactSuggestionView, GlobalSearchResponse, SearchHitView } from "./search.ts";
 export {

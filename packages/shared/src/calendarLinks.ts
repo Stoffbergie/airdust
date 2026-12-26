@@ -10,6 +10,7 @@ const TEAMS_SAFE_LINKS_RE =
 
 const TEAMS_HOST_RE =
   /^(?:teams\.(?:microsoft\.com|live\.com|cloud\.microsoft)|(?:gov|dod)\.teams\.microsoft\.us)$/;
+const TEAMS_NAME_RE = /microsoft(?:\s|&nbsp;)+teams/i;
 const TEAMS_CALL_RE = /(?:\/|%2f)(?:l(?:\/|%2f)meetup-join|meet)(?:\/|%2f)/i;
 
 /** Which paths of a service join a call. The rest are its help, settings or messages. */
@@ -61,6 +62,49 @@ function listLinks(text: string): Array<string> {
  */
 export function removeLinks(text: string): string {
   return text.replaceAll(LINK_IN_WORDS_RE, "").replaceAll(/<\s*>|\(\s*\)|\[\s*\]/g, "");
+}
+
+/** What tells the invite of Teams from own words about Teams, the surest sign first. */
+const INVITE_SIGNS = [
+  new RegExp(`${TEAMS_CALL_RE.source}|\\b\\d{3} \\d{3} \\d{3}`, "i"),
+  /\bjoin\b/i,
+];
+
+/**
+ * Finds what Teams wrote in the notes of an event: from one line of underscores up to and including
+ * the next one of that length. A shorter one inside it starts how to dial in. Everything around it
+ * is the person's own.
+ */
+export function findJoinText(
+  notes: string,
+  divider = /_{20,}/g,
+): { readonly start: number; readonly end: number } | undefined {
+  const lines = [...notes.matchAll(divider)].map((line) => ({
+    start: line.index,
+    end: line.index + line[0].length,
+    length: line[0].replaceAll(/[^_]/g, "").length,
+  }));
+  const sections = lines.map((line, index) => {
+    const later = lines.slice(index + 1);
+    const closing = later.find(({ length }) => length === line.length) ?? later[0];
+    const text = notes.slice(line.end, closing?.start);
+    return { start: line.start, end: closing?.end ?? notes.length, text };
+  });
+  const invites = sections.filter(({ text }) => TEAMS_NAME_RE.test(text));
+  for (const sign of INVITE_SIGNS) {
+    const found = invites.findLast(({ text }) => sign.test(text));
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/** Leaves out what Teams wrote in the notes of an event. */
+export function removeJoinText(notes: string): string {
+  const joinText = findJoinText(notes);
+  if (joinText === undefined) return notes;
+  const above = notes.slice(0, joinText.start).trimEnd();
+  const below = notes.slice(joinText.end).trim();
+  return [above, below].filter((part) => part !== "").join("\n");
 }
 
 /** Finds the first call link. A wrapped one stays wrapped, so the mail filter still checks it. */

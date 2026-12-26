@@ -60,6 +60,8 @@ export const CalendarEventView = Schema.Struct({
   isCancelled: Schema.Boolean,
   canEdit: Schema.Boolean,
   onlyInAirdust: Schema.Boolean,
+  /** A new meeting that Teams has not taken yet, so nobody was invited. */
+  isUnsent: Schema.optional(Schema.Boolean),
   past: Schema.Boolean,
   pending: Schema.Boolean,
   rsvpStatus: RsvpStatus,
