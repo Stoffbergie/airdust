@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS local_triage_intent (
   snooze_event_ref TEXT,
   updated_at INTEGER NOT NULL,
   seen_arrived_at INTEGER,
+  seen_due_at INTEGER,
   woke_at INTEGER
 );
 

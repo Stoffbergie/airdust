@@ -30,6 +30,7 @@ export function readUnsentState(isWaiting: number | null): UnsentState | undefin
 
 const FAILURE_REASONS: Record<string, string> = {
   account_disabled: "This account is turned off in Settings.",
+  channel_disabled: "This channel is turned off in Settings.",
   attachments_unsupported: "Files cannot be sent from here yet.",
   http_413: "The message is too long.",
   is_archived: "This channel is archived.",

@@ -1,3 +1,4 @@
+import { isChatContainerActive } from "../adapters/chatContainerStore.ts";
 import {
   hasChatAccountAnswered,
   isChatAccountPaused,
@@ -20,7 +21,7 @@ const LOOK_LIMIT_MS = 180_000;
 
 const LOST_SIGN_IN = new Set(["reconnect_required", "permission_required"]);
 
-type Look = "read" | "refused" | "later";
+type Look = "read" | "refused" | "later" | "paused";
 
 interface ConversationLooksOptions {
   readonly store: StoreDb;
@@ -50,7 +51,7 @@ async function readConversation(
   accountId: string,
   { channelId, thread }: { readonly channelId: string; readonly thread: string | undefined },
 ): Promise<number | undefined> {
-  if (findUsableConversation(channelId) === undefined) {
+  if (findUsableConversation(channelId, store) === undefined) {
     const isMissing = hasChatAccountAnswered(accountId) && !isChatAccountPaused(accountId);
     return isMissing ? Infinity : undefined;
   }
@@ -124,6 +125,10 @@ export class ConversationLooks {
       const before = store.revision;
       const look = isMail ? this.lookAtMail(row) : await this.lookAtChat(row, reads);
       if (!this.canGoOn()) break;
+      if (look === "paused") {
+        this.failing.delete(row.id);
+        continue;
+      }
       if (look !== "later" || this.hasFailedTooLong(row)) {
         releaseOrHold(store, row, look === "read");
       }
@@ -137,8 +142,11 @@ export class ConversationLooks {
     const { channelId, parentId } = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
     const thread = typeof parentId === "string" ? parentId : undefined;
     if (thread?.startsWith("msg-local-") === true) return "read";
-    sayLooking(store, row);
     const place = { channelId: String(channelId), thread };
+    if (!isChatContainerActive(store, row.account_id, place.channelId)) {
+      return isRefusedAnyway(store, row.account_id) ? "read" : "paused";
+    }
+    sayLooking(store, row);
     const key = JSON.stringify(place);
     if (!reads.has(key)) reads.set(key, await readConversation(store, row.account_id, place));
     if (!this.canGoOn()) return "later";

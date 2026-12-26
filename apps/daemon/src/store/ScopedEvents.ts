@@ -1,8 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { CalendarAttendeeView } from "@airdust/contracts";
+import type { CalendarAttendeeView, CalendarTone } from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
+import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import {
   type AccountFilter,
@@ -64,18 +65,44 @@ export interface ScopedEventList {
   readonly hasMoreEvents: boolean;
 }
 
+const CALENDAR_TONES = ["work", "personal", "teams"] as const satisfies ReadonlyArray<CalendarTone>;
+
+function readScopedCalendarFilter(db: DatabaseSync): {
+  readonly isOff: boolean;
+  readonly allowedTones: ReadonlyArray<CalendarTone> | undefined;
+} {
+  const calendar = querySourceConfigs(db).calendar;
+  if (calendar.isOff === true) return { isOff: true, allowedTones: undefined };
+  const hasSampleCalendars =
+    sqlGet(
+      db,
+      `SELECT 1 FROM accounts WHERE id IN ('calendar:work', 'calendar:personal') LIMIT 1`,
+    ) !== undefined;
+  if (!hasSampleCalendars) return { isOff: false, allowedTones: undefined };
+  return { isOff: false, allowedTones: CALENDAR_TONES.filter((tone) => calendar.cals[tone]) };
+}
+
 /** Lists events overlapping a time range in the allowed calendars, earliest first. */
 export function listScopedEvents(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   range: { readonly fromMs: number; readonly toMs: number },
 ): ScopedEventList {
+  const filter = readScopedCalendarFilter(db);
+  if (filter.isOff || filter.allowedTones?.length === 0) {
+    return { events: [], hasMoreEvents: false };
+  }
   const accounts = filterAccounts(accountIds);
+  const toneClause =
+    filter.allowedTones === undefined
+      ? ""
+      : ` AND calendar_id IN (${filter.allowedTones.map(() => "?").join(", ")})`;
   const rows = sqlAll<EventRow>(
     db,
-    `SELECT * FROM calendar_events WHERE ${accounts.sql} AND start_at < ? AND end_at > ?
+    `SELECT * FROM calendar_events WHERE ${accounts.sql}${toneClause} AND start_at < ? AND end_at > ?
      ORDER BY start_at ASC LIMIT ${String(EVENT_LIMIT + 1)}`,
     ...accounts.ids,
+    ...(filter.allowedTones ?? []),
     range.toMs,
     range.fromMs,
   );
@@ -91,11 +118,18 @@ export function findEvent(
   accounts: AccountFilter,
   id: string,
 ): ScopedItem | undefined {
+  const filter = readScopedCalendarFilter(db);
+  if (filter.isOff || filter.allowedTones?.length === 0) return undefined;
+  const toneClause =
+    filter.allowedTones === undefined
+      ? ""
+      : ` AND calendar_id IN (${filter.allowedTones.map(() => "?").join(", ")})`;
   const row = sqlGet<EventRow>(
     db,
-    `SELECT * FROM calendar_events WHERE id = ? AND ${accounts.sql}`,
+    `SELECT * FROM calendar_events WHERE id = ? AND ${accounts.sql}${toneClause}`,
     id,
     ...accounts.ids,
+    ...(filter.allowedTones ?? []),
   );
   return row === undefined ? undefined : mapEvent(row);
 }

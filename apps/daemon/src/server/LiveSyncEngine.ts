@@ -4,6 +4,7 @@ import { areChatRequestsPaused } from "../adapters/chatReach.ts";
 import {
   type ChatConnectResult,
   connectChatSource,
+  forgetUnusedChatSignIns,
   lockAllChatSessions,
   refreshChatPeople,
   syncChatProviders,
@@ -107,6 +108,12 @@ export class LiveSyncEngine {
 
   connectChat(source: "teams" | "slack"): Promise<ChatConnectResult> {
     return connectChatSource(this.options.store, source, this.notifyUnlessStopped);
+  }
+
+  /** Applies chat account switch changes right away, locking unused sign-ins even offline. */
+  requestChatSync(disabledChatSource?: ChatSourceId): void {
+    forgetUnusedChatSignIns(this.options.store, disabledChatSource);
+    if (!this.stopped && !areChatRequestsPaused()) void this.refreshChat();
   }
 
   private readonly notifyUnlessStopped = (): void => {

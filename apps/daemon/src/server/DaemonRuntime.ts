@@ -198,9 +198,13 @@ export class DaemonRuntime {
         liveSyncState: () => this.liveSync?.state(),
         isCalendarRead: (window) => this.liveSync?.calendar.hasRead(window),
         onCalendarViewed: (window) => this.liveSync?.calendar.noteViewed(window),
-        onSourcesChanged: (mailStartModeChanged) => {
+        onSourcesChanged: (mailStartModeChanged, disabledChatSource) => {
           if (this.liveSync === undefined) this.syncFixtures();
-          else void this.liveSync.requestProviderSync({ reingestMail: mailStartModeChanged });
+          else {
+            void this.liveSync.requestProviderSync({ reingestMail: mailStartModeChanged });
+            this.liveSync.calendar.refreshInvites();
+            this.liveSync.requestChatSync(disabledChatSource);
+          }
         },
         onRecheckPermissions: async () => {
           await Promise.all([

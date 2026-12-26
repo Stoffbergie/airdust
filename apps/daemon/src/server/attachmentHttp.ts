@@ -47,6 +47,7 @@ export function serveAttachmentHttpRequest(
     }
     if (isChatItem(store.db, parsed.itemId)) {
       void serveChatFile(findChatFile(store, parsed), {
+        store,
         parsedUrl,
         req,
         res,

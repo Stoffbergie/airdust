@@ -39,10 +39,7 @@ function createSidebarHandlers(ws: Workspace) {
       ws.setAccountFilter(selection?.accountId ?? null);
       ws.setActiveMailFolder(selection);
     },
-    openMailSettings: () => {
-      ws.setSetupOrigin("settings");
-      ws.setSetupStep("mail");
-    },
+    openMailSettings: () => ws.openSettings("mail"),
     selectSection: (next: Parameters<typeof ws.setSection>[0]) => {
       ws.setSection(next);
       if (next === "inbox") {
@@ -62,7 +59,7 @@ function renderNetworkSign(ws: Workspace) {
       collapsed={!ws.sidebarOpen}
       onTryAgain={ws.checkNetwork}
       onStayOffline={ws.setStayOffline}
-      onOpenWhatToKeep={() => ws.setActiveModal("settings")}
+      onOpenWhatToKeep={() => ws.openSettings("mac")}
       onOpenBackOnline={hasBackOnline ? () => ws.setSection("back-online") : undefined}
     />
   );
@@ -129,7 +126,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       onSelectAccount={handlers.selectAccount}
       onSelectAccountInbox={handlers.selectAccountInbox}
       onSelectMailFolder={handlers.selectMailFolder}
-      onRenameAccount={(accountId, label) => ws.updateAccount({ accountId, label })}
+      onRenameAccount={(accountId, label) => void ws.updateAccount({ accountId, label })}
       onOpenMailSettings={handlers.openMailSettings}
       onOpenSettings={() => ws.setActiveModal("settings")}
       onToggleCollapse={() => ws.setSidebarOpen(false)}

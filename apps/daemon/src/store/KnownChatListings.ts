@@ -44,6 +44,11 @@ export class KnownChatListings {
     this.db.exec(`DELETE FROM changed_chats`);
   }
 
+  /** Forgets specific conversations, even when their container row did not change. */
+  forget(containerIds: ReadonlyArray<string>): void {
+    for (const id of containerIds) this.known.delete(id);
+  }
+
   forgetAll(): void {
     this.known.clear();
   }

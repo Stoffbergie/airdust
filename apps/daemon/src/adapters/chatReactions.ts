@@ -1,6 +1,7 @@
 import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { isChatContainerActive } from "./chatContainerStore.ts";
 import { findReachableChatConversation } from "./chatOpenedConversations.ts";
 import { type ChatProblemKind, classifyChatProblem } from "./chatProblem.ts";
 import { findUsableConversation, toConversationRef } from "./chatReading.ts";
@@ -17,6 +18,7 @@ const FAILURES: Record<ChatProblemKind, string> = {
 };
 
 const SENDING_IS_OFF = "Turn on sending to react to messages.";
+const CHANNEL_IS_OFF = "The reaction was not saved. This chat is turned off in Settings.";
 const MAY_NOT_BE_SAVED = "The reaction may not have been saved. The connection was lost.";
 
 /** Tells a reaction that was certainly not saved from one whose answer got lost. */
@@ -73,18 +75,24 @@ async function sendInOrder(changeKey: string, change: ReactionChange): Promise<v
   }
 }
 
-/** Finds where a message can be reacted to, as long as sending and its account are on. */
+/** Finds where a message can be reacted to, as long as sending, its account, and channel are on. */
 function findReactionTarget(store: StoreDb, itemId: string) {
   if (!store.allowSend) throw new Error(SENDING_IS_OFF);
-  const message = sqlGet<{ readonly container_id: string; readonly external_id: string }>(
+  const message = sqlGet<{
+    readonly account_id: string;
+    readonly container_id: string;
+    readonly external_id: string;
+  }>(
     store.db,
-    `SELECT i.container_id, i.external_id FROM items i
-     JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-     WHERE i.id = ? AND i.id NOT LIKE 'msg-local-%'`,
+    `SELECT account_id, container_id, external_id FROM items
+     WHERE id = ? AND id NOT LIKE 'msg-local-%'`,
     itemId,
   );
   if (message === undefined) throw new Error(FAILURES.unreachable);
-  const conversation = findUsableConversation(message.container_id);
+  if (!isChatContainerActive(store, message.account_id, message.container_id)) {
+    throw new Error(CHANNEL_IS_OFF);
+  }
+  const conversation = findUsableConversation(message.container_id, store);
   if (conversation === undefined) {
     throw new Error(describeUnreachableConversation(message.container_id));
   }
@@ -122,6 +130,7 @@ export async function toggleProviderReaction(
     });
   } catch (err) {
     if (!store.allowSend) throw new Error(SENDING_IS_OFF, { cause: err });
+    if (err instanceof Error && err.message === CHANNEL_IS_OFF) throw err;
     throw new Error(describeReactionFailure(err), { cause: err });
   }
 }

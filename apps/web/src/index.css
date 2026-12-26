@@ -101,6 +101,7 @@
   --accent-deep: light-dark(#000000, #ffffff);
   --accent-fg: light-dark(#ffffff, #0b0b0b);
   --accent-soft: light-dark(#ededed, #1d1d1d);
+  --toast-tint: var(--accent-fg);
   --composer-bg: light-dark(#fcfcfc, #0b0b0b);
   --composer-strip: light-dark(#f6f6f6, #141414);
   --composer-border: light-dark(#d6d6d6, #313131);
@@ -226,6 +227,12 @@
   --flag: light-dark(#eda100, #ffbe3d);
   --ok: light-dark(#12875a, #5fd6a0);
   --cal-grid: light-dark(#f5e4dd, #352234);
+}
+
+[data-theme="sky"],
+[data-theme="garden"],
+[data-theme="dusk"] {
+  --toast-tint: light-dark(#000000, var(--accent-fg));
 }
 
 [data-theme="deep"] {
@@ -707,6 +714,15 @@
 
 .airdust-drag-region {
   -webkit-app-region: drag;
+}
+
+.airdust-source-off {
+  --ink: var(--ink-muted);
+  --ink-secondary: var(--ink-muted);
+}
+
+.airdust-source-off [role="switch"] {
+  opacity: 0.45;
 }
 
 .airdust-no-drag {

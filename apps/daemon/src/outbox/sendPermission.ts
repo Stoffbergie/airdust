@@ -3,7 +3,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { type ClaimedOutboxRow, verifyAgentDraftPolicy } from "./outboxPolicy.ts";
 import { NEVER_CONNECTED } from "./waitingForNetwork.ts";
 
-/** Says why a message may not go out: its account is off, or its agent has lost permission. */
+/** Says why a message may not go out: its account or channel is off, or its agent lost permission. */
 export function findRefusal(
   store: StoreDb,
   message: Pick<ClaimedOutboxRow, "accountId" | "kind" | "payload">,
@@ -14,6 +14,17 @@ export function findRefusal(
     message.accountId,
   );
   if (account?.enabled !== 1) return "error:account_disabled";
+  const channelId =
+    typeof message.payload["channelId"] === "string" ? message.payload["channelId"] : "";
+  if (channelId !== "") {
+    const container = sqlGet<{ readonly is_included: number }>(
+      store.db,
+      `SELECT is_included FROM containers WHERE id = ? AND account_id = ?`,
+      channelId,
+      message.accountId,
+    );
+    if (container?.is_included === 0) return "error:channel_disabled";
+  }
   if (message.kind !== "agent_draft_approve") return undefined;
   const policyCheck = verifyAgentDraftPolicy(store, message.payload);
   return policyCheck.ok ? undefined : (policyCheck.reason ?? "error:send_policy_denied");

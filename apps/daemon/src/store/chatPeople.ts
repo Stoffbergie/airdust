@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { toPersonKey } from "./personPictures.ts";
-import { sqlAll, sqlGet } from "./queryRows.ts";
+import { sqlAll } from "./queryRows.ts";
 
 /** Someone in Teams or Slack as last read. */
 export interface StoredChatPerson {
@@ -11,11 +11,6 @@ export interface StoredChatPerson {
   readonly email: string;
   readonly isSelf: boolean;
   readonly isBot: boolean;
-}
-
-/** Tells whether an account is still there and switched on. */
-export function isAccountOn(db: DatabaseSync, accountId: string): boolean {
-  return sqlGet(db, `SELECT 1 FROM accounts WHERE id = ? AND enabled = 1`, accountId) !== undefined;
 }
 
 /** Lists which of these people were read since a moment. */

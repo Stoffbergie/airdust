@@ -11,6 +11,7 @@ import { CallLobby } from "./CallLobby.tsx";
 import { FirstRun } from "./first-run/FirstRun.tsx";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { SearchWindow } from "./search/SearchWindow.tsx";
+import { SettingsModal } from "./SettingsModal.tsx";
 import { OverlayScrim } from "./ui/overlay-scrim.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
 
@@ -115,18 +116,13 @@ function SetupOverlays({ ws }: { readonly ws: Workspace }) {
       channels={ws.channels}
       sourceConfigs={ws.sourceConfigs}
       onChangeStep={ws.setSetupStep}
-      onSaveSourceConfig={ws.saveSourceConfig}
-      onUpdateAccount={ws.updateAccount}
+      onSaveSourceConfig={(sourceId, patch) => void ws.saveSourceConfig(sourceId, patch)}
+      onUpdateAccount={(patch) => void ws.updateAccount(patch)}
       onRecheckPermissions={ws.recheckPermissions}
       onAskForCalendar={() => ws.askForCalendarAccess().then(() => undefined)}
       onUnlockTeamsSession={ws.unlockTeamsSession}
       onUnlockSlackSession={ws.unlockSlackSession}
       onConnectAgent={(request) => connectOnboardingAgent(ws, request)}
-      onReturnToSettings={() => {
-        ws.setOnboardingDismissed(true);
-        ws.setSetupStep(null);
-        ws.setActiveModal("settings");
-      }}
       onCloseToAgents={() => {
         ws.setSetupStep(null);
         ws.setSection("agents");
@@ -148,22 +144,12 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
       <WorkspaceModals
         activeModal={ws.activeModal}
         composedEmail={ws.composedEmail}
-        look={ws.look}
-        appIcon={ws.appIcon}
-        unloadOnClose={ws.unloadOnClose}
-        launchAtLogin={ws.launchAtLogin}
-        isStayingOffline={ws.snapshot?.network?.isStayingOffline ?? false}
-        workspaceLoaded={ws.snapshot !== null}
-        daemonVersion={ws.snapshot?.daemonVersion ?? "0.2.2"}
         daemonMode={ws.snapshot?.mode ?? "local-fixtures"}
         safety={ws.snapshot}
         accounts={ws.accounts}
         accountId={findOpenAccount(ws)}
         contacts={ws.contacts}
         sources={ws.sources}
-        notes={ws.notes}
-        reminders={ws.reminders}
-        outbox={ws.outbox}
         calendarEventId={ws.selectedEventId}
         calendarVisibility={ws.calendarVisibility}
         calendarEvent={ws.openedCalendarEvent}
@@ -171,11 +157,6 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         revision={ws.revision}
         hiddenAccountIds={ws.calendarVisibility.hiddenAccountIds}
         onClose={() => ws.setActiveModal(null)}
-        onChangeLook={ws.setLook}
-        onChangeAppIcon={ws.setAppIcon}
-        onChangeUnloadOnClose={ws.setUnloadOnClose}
-        onChangeLaunchAtLogin={ws.setLaunchAtLogin}
-        onStayOffline={ws.setStayOffline}
         onChangeSafetyMode={ws.setSafetyMode}
         onSaveCalendarEvent={ws.saveCalendarEvent}
         onSelectCalendarEvent={ws.setSelectedEventId}
@@ -185,11 +166,6 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         onJumpTo={ws.navigateTo}
         onWriteEmail={ws.openCompose}
         onStageEmail={(input) => stageComposedEmail(ws, input)}
-        onOpenSourceSetup={(src) => {
-          ws.setActiveModal(null);
-          ws.setSetupOrigin(src === "choose" ? "onboarding" : "settings");
-          ws.setSetupStep(src);
-        }}
         onSnoozeCurrent={(label, wakeAt) => {
           const targetId = ws.snoozeTargetId ?? ws.selectedInboxItem?.id ?? null;
           if (targetId !== null) ws.snoozeItem(targetId, label, wakeAt);
@@ -202,6 +178,9 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
           initialAccountId={findOpenAccount(ws) ?? undefined}
           onClose={() => ws.setActiveModal(null)}
         />
+      )}
+      {ws.activeModal === "settings" && (
+        <SettingsModal ws={ws} onClose={() => ws.setActiveModal(null)} />
       )}
       <SetupOverlays ws={ws} />
     </>

@@ -29,7 +29,7 @@ import {
   queryReminderSummaries,
 } from "./SnapshotExtrasQuery.ts";
 import type { SnapshotParts } from "./SnapshotParts.ts";
-import { summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
+import { summarizeFolderCounts, summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 const MINUTE_MS = 60_000;
@@ -163,6 +163,20 @@ function listMailFolders(
   return discoverMailFolders(undefined, new Set(mailAccounts.map((a) => a.id)));
 }
 
+function readNextUpcomingEvent(db: DatabaseSync, options: SnapshotOptions) {
+  const { nowMs, parts } = options;
+  return parts.read("nextUpcomingEvent", nowMs, {
+    inputs: [describeDay(options)],
+    read: () => queryNextEvent(db, options),
+    changesAtMs: (next) => {
+      const marks = [nextMinuteMs(nowMs), next?.startAt, next?.endAt].filter(
+        (ms): ms is number => ms !== undefined && ms > nowMs,
+      );
+      return Math.min(...marks);
+    },
+  });
+}
+
 /** Reads complete workspace snapshot served by `airdustd` to `apps/web`. */
 export function queryWorkspaceSnapshot(
   store: StoreDb,
@@ -174,6 +188,7 @@ export function queryWorkspaceSnapshot(
   const sourceConfigs = querySourceConfigs(db);
   const permissions = buildPermissionsState(db, mode, accounts, liveSync);
   const { notes, reminders } = readNotesAndReminders(db, options);
+  const chats = readChatLists(db, options);
   return {
     daemonVersion: options.daemonVersion,
     mode,
@@ -195,8 +210,16 @@ export function queryWorkspaceSnapshot(
       permissions,
       calendarStatus: liveSync?.eventKitStatus ?? "unknown",
       failingSources: liveSync?.failingSources ?? [],
-      liveNoteFolders: new Set(notes.filter((n) => !n.isOwn).map((n) => n.folderName)).size,
-      liveReminderLists: new Set(reminders.map((r) => r.listName)).size,
+      ...summarizeFolderCounts(db, {
+        configs: sourceConfigs,
+        isFixture: mode === "local-fixtures",
+        notes,
+        reminders,
+      }),
+      channelCounts: {
+        teams: chats.channels.filter((channel) => channel.source === "teams").length,
+        slack: chats.channels.filter((channel) => channel.source === "slack").length,
+      },
     }),
     sourceConfigs,
     rsvpById: parts.read("rsvpById", nowMs, { inputs: [], read: () => queryRsvpById(db) }),
@@ -204,18 +227,9 @@ export function queryWorkspaceSnapshot(
     agentKeyProblem: store.macKeyProblem,
     notes,
     reminders,
-    ...readChatLists(db, options),
+    ...chats,
     ...readInbox(db, accounts, options),
     ...readContactsAndDrafts(db, options),
-    nextUpcomingEvent: parts.read("nextUpcomingEvent", nowMs, {
-      inputs: [describeDay(options)],
-      read: () => queryNextEvent(db, options),
-      changesAtMs: (next) => {
-        const marks = [nextMinuteMs(nowMs), next?.startAt, next?.endAt].filter(
-          (ms): ms is number => ms !== undefined && ms > nowMs,
-        );
-        return Math.min(...marks);
-      },
-    }),
+    nextUpcomingEvent: readNextUpcomingEvent(db, options),
   };
 }

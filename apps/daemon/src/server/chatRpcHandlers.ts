@@ -35,7 +35,7 @@ async function loadOpenedThread(
   channelId: string,
   parentId: string,
 ): Promise<boolean> {
-  const isReached = findUsableConversation(channelId) !== undefined;
+  const isReached = findUsableConversation(channelId, ctx.store) !== undefined;
   const thread = await refreshOpenedThread(ctx.store, channelId, parentId);
   if (thread.changed) ctx.onMutate();
   if (!isReached) return false;

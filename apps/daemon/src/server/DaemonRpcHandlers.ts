@@ -36,7 +36,9 @@ export interface DaemonRpcContext {
   /** Whether Apple Calendar was asked about these days. Without a live calendar they are known. */
   readonly isCalendarRead?: ((window: CalendarWindow) => boolean | undefined) | undefined;
   readonly onCalendarViewed?: ((window: CalendarWindow) => void) | undefined;
-  readonly onSourcesChanged?: ((mailStartModeChanged: boolean) => void) | undefined;
+  readonly onSourcesChanged?:
+    | ((mailStartModeChanged: boolean, disabledChatSource?: "teams" | "slack") => void)
+    | undefined;
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
   readonly onConnectChat?:
     | ((source: "teams" | "slack") => Promise<ChatConnectResult> | undefined)

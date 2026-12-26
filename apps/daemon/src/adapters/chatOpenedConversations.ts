@@ -52,9 +52,15 @@ export function findReachableChatConversation(
   return reachable.get(containerId);
 }
 
-/** Forgets every conversation, once the sign-ins behind them are gone. */
-export function forgetReachableChatConversations(): void {
-  reachable.clear();
+/** Forgets conversations whose sign-ins are gone, either for one source or all. */
+export function forgetReachableChatConversations(source?: "teams" | "slack"): void {
+  if (source === undefined) {
+    reachable.clear();
+    return;
+  }
+  for (const [id, entry] of reachable) {
+    if (entry.listed.container.source === source) reachable.delete(id);
+  }
 }
 
 /** Remembers which conversation is on screen, so the sync keeps it fresh. */

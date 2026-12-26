@@ -18,7 +18,6 @@ interface SourceRemindersPanelProps {
   readonly permissions: SystemPermissionsState;
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
   readonly initialConfig: RemindersSourceConfig;
-  readonly fromSettings: boolean;
   readonly onBack: () => void;
   readonly onSave: (config: RemindersSourceConfig) => void;
 }
@@ -113,7 +112,6 @@ export function SourceRemindersPanel({
   permissions,
   reminders,
   initialConfig,
-  fromSettings,
   onBack,
   onSave,
 }: SourceRemindersPanelProps) {
@@ -129,7 +127,7 @@ export function SourceRemindersPanel({
   };
 
   return (
-    <SourceSetupShell stepIndex={fromSettings ? undefined : 1} onClose={onBack}>
+    <SourceSetupShell stepIndex={1} onClose={onBack}>
       <SourceSetupTitle source="reminders">Configure Apple Reminders</SourceSetupTitle>
       <p className="mb-5 text-[13.5px] leading-5 text-ink-secondary">
         Keep due tasks searchable and optionally surface them in your Unified Inbox.

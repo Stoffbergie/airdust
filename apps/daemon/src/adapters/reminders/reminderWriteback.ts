@@ -182,7 +182,7 @@ export class ReminderWriteback {
     const removal = cancelReminderRemoval(this.store, reminderId);
     if (removal === undefined) return false;
     this.showAgain(removal.copy);
-    return this.readRevision(reminderId) !== undefined;
+    return true;
   }
 
   /** Lets macOS ask the person for access, after they chose to allow changes here. */
