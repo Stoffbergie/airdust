@@ -5,6 +5,7 @@ import { packEventRowid, toPartitionTableName } from "@airdust/shared/accountKey
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
+import { FROM_APP_FLAG } from "./chatAuthorId.ts";
 import { type ChatSenderRow, findSenderAvatarUrl } from "./chatAvatars.ts";
 import { type FindPictureUrl, readPictureUrls, toPersonKey } from "./personPictures.ts";
 import { DAY_MS, sqlAll } from "./queryRows.ts";
@@ -112,10 +113,12 @@ function queryMessages(
        ) AS has_calendar_file,
        ${words.map(() => hasWord).join(" + ")} AS match_count
      FROM items i
+     LEFT JOIN containers c ON c.id = i.container_id
      LEFT JOIN identity_endpoints ie
        ON ie.account_id = i.account_id AND ie.source = i.source AND ie.subject_id = i.sender_subject_id
      WHERE i.account_id = ? AND i.created_at > ? AND i.source IN ('mail', 'teams', 'slack')
-       AND (i.flags_mask & 8) = 0
+       AND (i.flags_mask & ${String(8 | FROM_APP_FLAG)}) = 0
+       AND (i.source = 'mail' OR i.created_at >= IFNULL(json_extract(c.meta_json, '$.completeFromMs'), 0))
        AND i.rowid IN (SELECT rowid FROM ${table} WHERE ${table} MATCH ? AND rowid >= ?)
        AND ${buildVisibleItemCondition("i")}`,
     ...termExprs.flatMap((expr) => [expr, minRowid]),
