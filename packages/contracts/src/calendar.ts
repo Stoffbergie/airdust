@@ -93,6 +93,8 @@ export const CalendarPlaceView = Schema.Struct({
   name: Schema.String,
   address: Schema.optional(Schema.String),
   isRoom: Schema.Boolean,
+  /** The address a room is invited with. */
+  email: Schema.optional(Schema.String),
   timesUsed: Schema.Number,
 });
 export type CalendarPlaceView = typeof CalendarPlaceView.Type;

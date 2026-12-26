@@ -18,7 +18,7 @@ import {
   MEETING_KINDS,
   type MeetingTarget,
   NEW_MEETING_PREFIX,
-  toSeriesUid,
+  readSeriesUid,
 } from "./meetingPayload.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -119,12 +119,14 @@ export function findLastSend(db: DatabaseSync, eventId: string): MeetingOutboxRo
  */
 export function isAnswerForSeries(
   db: DatabaseSync,
-  event: Pick<MeetingTarget, "eventId" | "icalUid" | "isRecurring" | "rsvpStatus">,
+  event: Pick<MeetingTarget, "eventId" | "icalUid" | "seriesUid" | "isRecurring" | "rsvpStatus">,
   answerId?: string,
 ): boolean {
   const isOpen = event.isRecurring && event.rsvpStatus === "pending";
   if (!isOpen || isChangedOccurrence(event.icalUid)) return false;
-  const seriesMark = `${toSeriesUid(event.icalUid)}/rid=`;
+  const seriesUid = readSeriesUid(event);
+  if (seriesUid === "") return false;
+  const seriesMark = `${seriesUid}/rid=`;
   const answeredDate = sqlGet(
     db,
     `SELECT 1 FROM calendar_events
@@ -136,7 +138,8 @@ export function isAnswerForSeries(
        AND json_extract(payload_json, '$.target.eventId') <> ?
        AND json_extract(payload_json, '$.target.calendarAccountId') =
          (SELECT account_id FROM calendar_events WHERE id = ?)
-       AND instr(lower(json_extract(payload_json, '$.target.icalUid')) || '/rid=', ?) = 1
+       AND instr(lower(coalesce(json_extract(payload_json, '$.target.seriesUid'),
+         json_extract(payload_json, '$.target.icalUid'))) || '/rid=', ?) = 1
        AND (? IS NULL OR (created_at, rowid) < (SELECT created_at, rowid FROM outbox WHERE id = ?))
      LIMIT 1`,
     event.eventId,
@@ -152,11 +155,23 @@ export function isAnswerForSeries(
   return answeredDate === undefined;
 }
 
+/** Apple Calendar names no organiser while nobody else is invited. It is the person's own then. */
+export function readCalendarAddress(
+  db: DatabaseSync,
+  event: CalendarEventView,
+): string | undefined {
+  if (!event.canEdit || event.attendees.some(({ role }) => role !== "You")) return undefined;
+  return queryMeetingCalendars(db).find(
+    ({ calendarAccountId }) => calendarAccountId === event.accountId,
+  )?.address;
+}
+
 /** What can be done with an event through Teams, and what became of the last thing that was sent. */
 export function queryMeeting(db: DatabaseSync, event: CalendarEventView): MeetingView {
-  const own = readOwnAddress(event);
+  const organizer = event.organizerEmail ?? readCalendarAddress(db, event) ?? "";
+  const own = readOwnAddress({ ...event, organizerEmail: organizer });
   const account = findTeamsAccount(listTeamsAccounts(db), own);
-  const isOrganizer = normalize(event.organizerEmail ?? "") === own;
+  const isOrganizer = normalize(organizer) === own;
   const lastSend = findLastSend(db, event.id);
   const canSend = account !== undefined && !event.isCancelled && event.isUnsent !== true;
   const canAnswer = canSend && !isOrganizer && !event.past;
@@ -164,35 +179,37 @@ export function queryMeeting(db: DatabaseSync, event: CalendarEventView): Meetin
     teamsAccountId: account?.id,
     canAnswer,
     isAnswerForSeries: canAnswer && isAnswerForSeries(db, { ...event, eventId: event.id }),
-    canChange: canSend && isOrganizer && event.organizerEmail !== undefined,
+    canChange: canSend && isOrganizer,
     lastSend: lastSend && describeSend(lastSend),
   };
 }
 
 /**
  * Lists the calendar of each Teams account. Invites always arrive in a mailbox's own calendar, so
- * that is the one where the account's address was invited most. Without any invite it is the one
- * that carries the address itself.
+ * that is the one where the account's address was invited or organised most. What a calendar is
+ * called says nothing, because anyone can give it the name of someone else.
  */
 export function queryMeetingCalendars(db: DatabaseSync): Array<MeetingCalendarView> {
-  const invited = sqlAll<{ readonly accountId: string; readonly address: string }>(
+  const known = sqlAll<{ readonly accountId: string; readonly address: string }>(
     db,
-    `SELECT e.account_id AS accountId, lower(json_extract(person.value, '$.email')) AS address
-     FROM calendar_events e JOIN accounts a ON a.id = e.account_id, json_each(e.attendees_json) person
-     WHERE a.enabled = 1 AND json_extract(a.meta_json, '$.readOnly') IS NOT 1
-       AND json_extract(person.value, '$.role') = 'You'
-     GROUP BY 1, 2 ORDER BY count(*) DESC`,
-  );
-  const named = sqlAll<{ readonly accountId: string; readonly address: string }>(
-    db,
-    `SELECT a.id AS accountId, name.value AS address
-     FROM accounts a, json_each(json_array(a.address, a.display_name)) name
+    `SELECT own.account_id AS accountId, lower(own.address) AS address
+     FROM (
+       SELECT account_id, json_extract(person.value, '$.email') AS address, 1 AS is_invite
+       FROM calendar_events, json_each(attendees_json) person
+       WHERE json_extract(person.value, '$.role') = 'You'
+       UNION ALL
+       SELECT account_id, organizer_email, 0 AS is_invite FROM calendar_events
+       WHERE can_edit = 1 AND organizer_email <> ''
+     ) own JOIN accounts a ON a.id = own.account_id
      WHERE a.source = 'calendar' AND a.enabled = 1
-       AND json_extract(a.meta_json, '$.readOnly') IS NOT 1`,
+       AND json_extract(a.meta_json, '$.readOnly') IS NOT 1
+     GROUP BY 1, 2
+     HAVING sum(own.is_invite) > 0 OR max(a.is_personal) = 0
+     ORDER BY sum(own.is_invite) DESC, count(*) DESC`,
   );
   const accounts = listTeamsAccounts(db);
   const found = new Map<string, MeetingCalendarView>();
-  for (const { accountId, address } of [...invited, ...named]) {
+  for (const { accountId, address } of known) {
     const account = findTeamsAccount(accounts, normalize(address));
     if (account === undefined || found.has(account.id)) continue;
     found.set(account.id, {

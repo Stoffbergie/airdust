@@ -5,6 +5,7 @@ import type { MeetingAnswer } from "@airdust/contracts";
 
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
 import { moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
+import { deleteLocalCalendarEvent } from "../../store/CalendarMutations.ts";
 import {
   AnswerPayload,
   CancelPayload,
@@ -177,6 +178,9 @@ async function sendNewMeeting(send: MeetingSend, payload: CreatePayload): Promis
   const made = describeMade(event, event.joinUrl || joinUrl);
   remember(send, "made", made);
   if (made.icalUid) moveAttachedItems(send.store.db, payload.target.eventId, made.icalUid);
+  if (meeting.replacesEventId?.startsWith("ev-local-")) {
+    deleteLocalCalendarEvent(send.store, meeting.replacesEventId);
+  }
   return event.objectId;
 }
 

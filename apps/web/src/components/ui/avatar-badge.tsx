@@ -18,7 +18,8 @@ const TINT_CLASSES: Record<AvatarTint, string> = {
 
 const UNKNOWN_CLASS = "bg-avatar-blank text-ink-secondary";
 
-type AvatarSize = "2xs" | "xs" | "reply" | "sm" | "md" | "lg" | "card" | "xl";
+/** `fill` takes the size of what it stands in. */
+type AvatarSize = "2xs" | "xs" | "reply" | "sm" | "md" | "lg" | "card" | "xl" | "fill";
 
 interface AvatarBadgeProps {
   readonly kind?: InboxItemKind | undefined;
@@ -42,6 +43,7 @@ const SIZE_CLASSES: Record<AvatarSize, string> = {
   lg: "h-9 w-9 text-[12.5px]",
   card: "h-[42px] w-[42px] text-[13.5px]",
   xl: "h-[104px] w-[104px] text-[34px]",
+  fill: "h-full w-full text-[10px]",
 };
 
 const CALENDAR_PX: Record<AvatarSize, number> = {
@@ -53,6 +55,7 @@ const CALENDAR_PX: Record<AvatarSize, number> = {
   lg: 32,
   card: 36,
   xl: 104,
+  fill: 26,
 };
 
 const BLANK_PX: Record<AvatarSize, number> = {
@@ -64,6 +67,7 @@ const BLANK_PX: Record<AvatarSize, number> = {
   lg: 15,
   card: 18,
   xl: 44,
+  fill: 15,
 };
 
 /** A person in a circle: their picture, the icon of their company, or their initials. */

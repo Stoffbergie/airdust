@@ -1,5 +1,6 @@
 import type { SafetySwitches } from "@airdust/contracts";
 
+import type { useCalendarVisibility } from "../lib/calendarVisibility.ts";
 import { useCallLobby } from "../lib/callLobby.ts";
 import type { Look } from "../lib/look.ts";
 import type { JumpTo } from "../lib/paletteActions.ts";
@@ -50,6 +51,7 @@ interface WorkspaceModalsProps {
   readonly outbox: ReadonlyArray<OutboxEntryView>;
   readonly recentItems: ReadonlyArray<InboxItem>;
   readonly calendarEventId: string;
+  readonly calendarVisibility: ReturnType<typeof useCalendarVisibility>;
   readonly calendarEvent: CalendarEventItem | null | undefined;
   readonly nowMs: number;
   readonly hiddenAccountIds: ReadonlySet<string>;
@@ -168,12 +170,22 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
           isOpen={props.activeModal === "calendar-event"}
           eventId={props.calendarEventId}
           event={props.calendarEvent}
-          accounts={props.accounts}
-          useUtc={props.daemonMode === "local-fixtures"}
+          formContext={{
+            accounts: props.accounts,
+            contacts: props.contacts,
+            visibility: props.calendarVisibility,
+            allowSend: props.safety?.allowSend === true,
+            nowMs: props.nowMs,
+            useUtc: props.daemonMode === "local-fixtures",
+            revision: props.revision,
+          }}
           canWrite={
             props.safety?.allowCalendarChanges === true || props.daemonMode === "local-fixtures"
           }
           onAllowWriteback={() => props.onChangeSafetyMode({ allowCalendarChanges: true })}
+          onShowCalendar={(accountId) => {
+            props.calendarVisibility.setAccountsVisible([accountId], true);
+          }}
           onChangeRsvp={props.onChangeRsvp}
           onSaveEvent={props.onSaveCalendarEvent}
           onDeleteEvent={props.onDeleteCalendarEvent}

@@ -60,7 +60,10 @@ export function PaneDialog(props: {
           )}
         </fieldset>
         {hasSide && (
-          <section className="flex min-h-0 min-w-0 flex-col border-l border-hairline bg-pane">
+          <section
+            inert={props.isBusy === true}
+            className="flex min-h-0 min-w-0 flex-col border-l border-hairline bg-pane"
+          >
             {props.side}
           </section>
         )}

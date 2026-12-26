@@ -42,41 +42,100 @@ function splitPlaces(locationName: string): Array<UsedPlace> {
   return names.map((name) => ({ name, address }));
 }
 
+interface EventPlaceEntry {
+  readonly key: string;
+  readonly name: string;
+  readonly address?: string | undefined;
+  readonly isRoom: boolean;
+  readonly email?: string | undefined;
+}
+
+function listRoomEntries(
+  rooms: ReadonlyArray<CalendarAttendeeView>,
+  addressByKey: ReadonlyMap<string, UsedPlace>,
+): Array<EventPlaceEntry> {
+  const byKey = Map.groupBy(rooms, toKey);
+  const results: Array<EventPlaceEntry> = [];
+  for (const [key, list] of byKey) {
+    const byEmail = Map.groupBy(list, (room) => room.email.toLowerCase());
+    const hasAnyEmail = [...byEmail.keys()].some((email) => email !== "");
+    const activeEntries = [...byEmail.entries()].filter(
+      ([email, copies]) =>
+        (email !== "" || !hasAnyEmail) &&
+        copies.every(({ responseStatus }) => responseStatus !== "declined"),
+    );
+    const hasDistinctEmails = activeEntries.filter(([email]) => email !== "").length > 1;
+    const sharedAddress = hasDistinctEmails ? undefined : addressByKey.get(key)?.address;
+    for (const [email, [room]] of activeEntries) {
+      if (room === undefined) continue;
+      results.push({
+        key,
+        name: room.name,
+        address: sharedAddress,
+        isRoom: email !== "",
+        email: email || undefined,
+      });
+    }
+  }
+  return results;
+}
+
 /** Where one event was, read from its copy in every calendar. A room that declined is left out. */
-function listPlaces(copies: ReadonlyArray<PastEvent>) {
+function listPlaces(copies: ReadonlyArray<PastEvent>): Array<EventPlaceEntry> {
   const rooms = copies
     .flatMap((copy) => parseJsonSafe<Array<CalendarAttendeeView>>(copy.attendees_json, []))
     .filter(({ role, name }) => role === "Room" && isPlaceName(name));
   const roomKeys = new Set(rooms.map(toKey));
-  const declinedKeys = new Set(
-    rooms.filter(({ responseStatus }) => responseStatus === "declined").map(toKey),
-  );
-  const named = copies.flatMap((copy) =>
-    splitPlaces(copy.location_name ?? "").map(({ name, address }) => ({
-      name,
-      address: address ?? (copy.location_address || undefined),
-    })),
-  );
   const places = new Map<string, UsedPlace>();
-  for (const place of [...named, ...rooms.map(({ name }): UsedPlace => ({ name }))]) {
-    const known = places.get(toKey(place));
-    const saysMore = known?.address === undefined && place.address !== undefined;
-    if (known === undefined || saysMore) places.set(toKey(place), place);
+  for (const copy of copies) {
+    for (const part of splitPlaces(copy.location_name ?? "")) {
+      const place = {
+        name: part.name,
+        address: part.address ?? (copy.location_address || undefined),
+      };
+      const known = places.get(toKey(place));
+      if (known === undefined || (known.address === undefined && place.address !== undefined)) {
+        places.set(toKey(place), place);
+      }
+    }
   }
-  return [...places]
-    .filter(([key]) => !declinedKeys.has(key))
-    .map(([key, place]) => ({ key, ...place, isRoom: roomKeys.has(key) }));
+  const plain: Array<EventPlaceEntry> = [...places]
+    .filter(([key]) => !roomKeys.has(key))
+    .map(([key, place]) => ({ key, ...place, isRoom: false, email: undefined }));
+  return [...plain, ...listRoomEntries(rooms, places)];
+}
+
+function mergeRoomAndAddress(
+  entries: ReadonlyArray<CalendarPlaceView>,
+  bare: CalendarPlaceView | undefined,
+): CalendarPlaceView | undefined {
+  const rooms = entries.filter((place) => place.email !== undefined);
+  const addressed = entries.filter((place) => place.email === undefined);
+  if (rooms.length !== 1 || addressed.length !== 1) return undefined;
+  const [room] = rooms;
+  const [addr] = addressed;
+  if (room === undefined || addr === undefined) return undefined;
+  const hasConflict =
+    room.address !== undefined &&
+    addr.address !== undefined &&
+    room.address.toLowerCase() !== addr.address.toLowerCase();
+  if (hasConflict) return undefined;
+  const timesUsed = room.timesUsed + addr.timesUsed + (bare?.timesUsed ?? 0);
+  return { ...room, address: room.address ?? addr.address, timesUsed };
 }
 
 /** A name without an address belongs to the one address known for it, and to none of several. */
 function joinBareName(sameName: ReadonlyMap<string, CalendarPlaceView>): Array<CalendarPlaceView> {
   const bare = sameName.get("");
-  const addressed = [...sameName.values()].filter((place) => place !== bare);
-  const [only] = addressed;
-  if (bare === undefined || addressed.length > 1) return addressed;
+  const entries = [...sameName.values()].filter((place) => place !== bare);
+  const merged = mergeRoomAndAddress(entries, bare);
+  if (merged !== undefined) return [merged];
+  const [only] = entries;
+  if (bare === undefined || entries.length > 1) return entries;
   if (only === undefined) return [bare];
   const timesUsed = only.timesUsed + bare.timesUsed;
-  return [{ ...only, isRoom: only.isRoom || bare.isRoom, timesUsed }];
+  const isRoom = only.isRoom || bare.isRoom;
+  return [{ ...only, isRoom, email: only.email ?? bare.email, timesUsed }];
 }
 
 /**
@@ -97,13 +156,15 @@ export function queryCalendarPlaces(db: DatabaseSync, nowMs: number): Array<Cale
   );
   const events = Map.groupBy(rows, (row) => `${row.ical_uid}\n${row.occurrence_key}`);
   const byName = new Map<string, Map<string, CalendarPlaceView>>();
-  for (const { key, name, address, isRoom } of [...events.values()].flatMap(listPlaces)) {
+  for (const { key, name, address, isRoom, email } of [...events.values()].flatMap(listPlaces)) {
     const sameName = byName.get(key) ?? new Map<string, CalendarPlaceView>();
-    const known = sameName.get(address ?? "");
-    sameName.set(address ?? "", {
+    const identity = email?.toLowerCase() ?? address ?? "";
+    const known = sameName.get(identity);
+    sameName.set(identity, {
       name: known?.name ?? name,
-      address,
+      address: known?.address ?? address,
       isRoom: isRoom || known?.isRoom === true,
+      email: known?.email ?? email,
       timesUsed: (known?.timesUsed ?? 0) + 1,
     });
     byName.set(key, sameName);

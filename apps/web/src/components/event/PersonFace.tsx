@@ -1,0 +1,12 @@
+import type { EventPerson } from "../../lib/event/eventForm.ts";
+import { AvatarBadge } from "../ui/avatar-badge.tsx";
+
+/** The picture of a person, or their initials. */
+export function PersonFace(props: { readonly person: EventPerson; readonly className: string }) {
+  const { initials, tint, avatarUrl } = props.person;
+  return (
+    <span className={`inline-flex shrink-0 ${props.className}`}>
+      <AvatarBadge size="fill" initials={initials} tint={tint} avatarUrl={avatarUrl} />
+    </span>
+  );
+}

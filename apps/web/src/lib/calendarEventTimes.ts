@@ -5,14 +5,6 @@ import type { CalendarEventItem } from "./workspaceTypes.ts";
 const LAST_SECOND_MS = 1_000;
 const DAY_MS = 86_400_000;
 
-/** Date and clock values shown in the event editor. */
-interface EventTimeFields {
-  readonly startDateKey: string;
-  readonly startTime: string;
-  readonly endDateKey: string;
-  readonly endTime: string;
-}
-
 /** When an event starts and ends. */
 export type EventSpan = Pick<CalendarEventItem, "startAt" | "endAt" | "isAllDay">;
 
@@ -54,16 +46,6 @@ export function toEditedTimes(ev: EventSpan, useUtc: boolean): EventSpan {
     startAt: toTimestamp(toDateKey(startAt, useUtc), "09:00", { useUtc }),
     endAt: toTimestamp(lastDateKey(ev, useUtc), "10:00", { useUtc }),
     isAllDay,
-  };
-}
-
-/** What the editor shows for these times. An all-day event shows the last day it covers. */
-export function toEventTimeFields(times: EventSpan, useUtc: boolean): EventTimeFields {
-  return {
-    startDateKey: toDateKey(times.startAt, useUtc),
-    startTime: toClock(times.startAt, useUtc),
-    endDateKey: times.isAllDay ? lastDateKey(times, useUtc) : toDateKey(times.endAt, useUtc),
-    endTime: toClock(times.endAt, useUtc),
   };
 }
 

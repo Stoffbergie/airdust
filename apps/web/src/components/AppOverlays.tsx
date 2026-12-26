@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import type { CalendarEventMutationInput, WrittenText } from "@airdust/contracts";
+import type { WrittenText } from "@airdust/contracts";
 
 import type { ForwardedOriginal } from "../lib/composeHelpers.ts";
 import { saveFirstRunStep } from "../lib/firstRun.ts";
@@ -44,15 +44,6 @@ function stageComposedEmail(
     original: input.original,
     withSignature: input.withSignature,
   });
-}
-
-/** Saves an event and switches on the calendar chosen for it, so the event does not vanish. */
-async function saveEventAndShow(ws: Workspace, input: CalendarEventMutationInput) {
-  const isSaved = await ws.saveCalendarEvent(input);
-  if (isSaved && input.accountId !== undefined) {
-    ws.calendarVisibility.setAccountsVisible([input.accountId], true);
-  }
-  return isSaved;
 }
 
 function openChannel(ws: Workspace, channelId: string): void {
@@ -181,6 +172,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         outbox={ws.outbox}
         recentItems={ws.inboxItems}
         calendarEventId={ws.selectedEventId}
+        calendarVisibility={ws.calendarVisibility}
         calendarEvent={ws.openedCalendarEvent}
         nowMs={ws.nowMs}
         hiddenAccountIds={ws.calendarVisibility.hiddenAccountIds}
@@ -192,7 +184,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         onChangeLaunchAtLogin={ws.setLaunchAtLogin}
         onChangeSafetyMode={ws.setSafetyMode}
         onChangeRsvp={ws.setInviteRsvp}
-        onSaveCalendarEvent={(input) => saveEventAndShow(ws, input)}
+        onSaveCalendarEvent={ws.saveCalendarEvent}
         onDeleteCalendarEvent={ws.deleteCalendarEvent}
         onDiscardKeptEdit={ws.discardKeptEdit}
         onAnswerInCalendar={ws.openEventInCalendar}

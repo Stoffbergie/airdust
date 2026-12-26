@@ -212,7 +212,9 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
           ws.snapshot?.allowCalendarChanges === true || ws.snapshot?.mode === "local-fixtures"
         }
         onAllowWriteback={() => ws.setSafetyMode({ allowCalendarChanges: true })}
-        onSaveEvent={ws.saveCalendarEvent}
+        contacts={ws.contacts}
+        allowSend={ws.snapshot?.allowSend === true}
+        revision={ws.revision}
         onOpenEventModal={(eventId) => {
           ws.setSelectedEventId(eventId);
           ws.setActiveModal("calendar-event");

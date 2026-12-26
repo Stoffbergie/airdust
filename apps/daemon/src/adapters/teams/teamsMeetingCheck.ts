@@ -2,6 +2,7 @@
 import * as Schema from "effect/Schema";
 
 import { moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
+import { deleteLocalCalendarEvent } from "../../store/CalendarMutations.ts";
 import {
   AnswerPayload,
   CancelPayload,
@@ -13,14 +14,22 @@ import {
 import { DAY_MS, parseJsonSafe, sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { asRecord, asString } from "../jsonValue.ts";
-import { ensureTeamsSession, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
+import {
+  ensureTeamsSession,
+  requestTeams,
+  type TeamsApiDeps,
+  type TeamsAuthSession,
+} from "./teamsApi.ts";
 import {
   describeMade,
   findTeamsEvent,
   isOtherCall,
   isSameStart,
   listTeamsEvents,
+  parseTeamsEvent,
   readCallKey,
+  type TeamsCalendarEvent,
+  toMidnight,
 } from "./teamsCalendar.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked } from "./tokenStore.ts";
@@ -53,6 +62,52 @@ interface Arrival {
 const isSameSecond = (a: number, b: number) => Math.trunc(a / 1000) === Math.trunc(b / 1000);
 const isSameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+function isSameEnd(event: TeamsCalendarEvent, meeting: CreatePayload["meeting"]): boolean {
+  if (meeting.isAllDay) {
+    const end = meeting.endAt % 60_000 === 59_000 ? meeting.endAt + 1000 : meeting.endAt;
+    return event.raw["isAllDayEvent"] === true && toMidnight(event.endAt) === end;
+  }
+  return event.raw["isAllDayEvent"] !== true && Math.abs(event.endAt - meeting.endAt) < 60_000;
+}
+
+function matchesAttendees(
+  event: TeamsCalendarEvent,
+  people: CreatePayload["meeting"]["people"],
+): boolean | undefined {
+  if (!Array.isArray(event.raw["attendees"])) return undefined;
+  const actual = new Set(
+    event.raw["attendees"]
+      .map(asRecord)
+      .filter((row) => asString(row["type"]).toLowerCase() !== "organizer")
+      .map((row) => asString(row["address"]).toLowerCase())
+      .filter(Boolean),
+  );
+  const expected = new Set(people.map(({ email }) => email.toLowerCase()));
+  return actual.size === expected.size && [...expected].every((email) => actual.has(email));
+}
+
+async function verifyDetailAttendees(
+  session: TeamsAuthSession,
+  event: TeamsCalendarEvent,
+  people: CreatePayload["meeting"]["people"],
+  deps?: TeamsApiDeps,
+): Promise<boolean> {
+  if (people.length === 0 || matchesAttendees(event, people) !== undefined) return true;
+  try {
+    const url = `${session.middleTier}/v2.0/me/calendars/events/${encodeURIComponent(event.objectId)}`;
+    const response = await requestTeams(
+      session,
+      { operation: "meeting", url, signIn: "people" },
+      deps,
+    );
+    const raw = asRecord(await response.json());
+    const detail = parseTeamsEvent(raw["value"] ?? raw);
+    return matchesAttendees(detail, people) === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Another call makes it another meeting. One that only has the same name around that time could be
  * it, and so could each of two that fit, so then the calendar cannot tell.
@@ -75,11 +130,20 @@ async function checkNewMeeting(
     (event) =>
       event.title === meeting.title &&
       isSameStart(event, meeting) &&
-      !isOtherCall(event.joinUrl, joinUrl),
+      isSameEnd(event, meeting) &&
+      !isOtherCall(event.joinUrl, joinUrl) &&
+      (meeting.withCall || readCallKey(event.joinUrl) === undefined) &&
+      matchesAttendees(event, meeting.people) !== false,
   );
-  const [found, ...others] = sameCall.length > 0 ? sameCall : sameTime;
+  const matchedByCall = sameCall.length > 0;
+  const [found, ...others] = matchedByCall ? sameCall : sameTime;
   if (others.length > 0) return undefined;
-  if (found !== undefined) return { hasArrived: true, made: describeMade(found) };
+  if (found !== undefined) {
+    if (!matchedByCall && !(await verifyDetailAttendees(session, found, meeting.people, deps))) {
+      return undefined;
+    }
+    return { hasArrived: true, made: describeMade(found) };
+  }
   const isUnclear = own.some(
     (event) =>
       isSameName(event.title, meeting.title) &&
@@ -95,7 +159,8 @@ async function checkChange(
   deps?: TeamsApiDeps,
 ): Promise<Arrival | undefined> {
   const { title = target.title, startAt = target.startAt, endAt = target.endAt } = change;
-  const hidden = [change.people, change.description, change.reminderMinutes, change.isAllDay];
+  const { people, releasedRooms, description, reminderMinutes, isAllDay } = change;
+  const hidden = [people, releasedRooms, description, reminderMinutes, isAllDay];
   const isMoved = startAt !== target.startAt || endAt !== target.endAt;
   if (hidden.some((value) => value !== undefined) || (target.isAllDay && isMoved)) return undefined;
   const event =
@@ -145,6 +210,15 @@ function check(
   return Promise.resolve(undefined);
 }
 
+function finishConfirmedCreate(store: StoreDb, payload: unknown, arrival: Arrival): void {
+  if (!isCreate(payload) || !arrival.hasArrived) return;
+  const { icalUid } = arrival.made ?? {};
+  if (icalUid) moveAttachedItems(store.db, payload.target.eventId, icalUid);
+  if (payload.meeting.replacesEventId?.startsWith("ev-local-")) {
+    deleteLocalCalendarEvent(store, payload.meeting.replacesEventId);
+  }
+}
+
 async function settle(store: StoreDb, row: UncertainRow, deps?: TeamsApiDeps): Promise<void> {
   const identity = parseTeamsAccountId(row.account_id);
   if (identity === undefined) return;
@@ -153,7 +227,7 @@ async function settle(store: StoreDb, row: UncertainRow, deps?: TeamsApiDeps): P
   const arrival = await check(session, payload, deps);
   const isTooEarly = Date.now() - row.updated_at < SETTLE_AFTER_MS;
   if (arrival === undefined || (!arrival.hasArrived && isTooEarly)) return;
-  store.db
+  const result = store.db
     .prepare(
       `UPDATE outbox SET state = ?, provider_ref = ?, updated_at = ?,
          payload_json = json_patch(payload_json, ?)
@@ -167,8 +241,8 @@ async function settle(store: StoreDb, row: UncertainRow, deps?: TeamsApiDeps): P
       row.id,
       row.updated_at,
     );
-  const { icalUid } = arrival.made ?? {};
-  if (isCreate(payload) && icalUid) moveAttachedItems(store.db, payload.target.eventId, icalUid);
+  if (result.changes === 0) return;
+  finishConfirmedCreate(store, payload, arrival);
   store.bumpRevision();
 }
 

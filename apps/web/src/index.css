@@ -29,6 +29,8 @@
   --ev-personal-border: light-dark(#f9dfba, rgba(251, 191, 36, 0.3));
   --ev-personal-dot: #e08a00;
   --ev-teams-dot: #5856d6;
+  --today-accent: light-dark(#1f57e7, #7fa8ff);
+  --event-ink-on-light: #09090b;
   --ev-past-bg: var(--surface-subtle);
   --ev-past-fg: var(--ink-muted);
   --ev-past-border: var(--hairline);

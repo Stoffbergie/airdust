@@ -1,14 +1,14 @@
 import type { ComponentProps } from "react";
 
 interface SoftChoiceProps extends Omit<ComponentProps<"button">, "className"> {
-  readonly isOn: boolean;
+  readonly isOn?: boolean | undefined;
   readonly dotColor?: string | undefined;
 }
 
 /**
- * A choice that stands in the open and is on or off by itself, with a soft fill when on. When only
- * one of them can hold, use `SoftChoices`. For a button that opens a picker, use `ActionButton`
- * with the tone `soft`.
+ * A choice that stands in the open and is on or off by itself, with a soft fill when on. Without
+ * `isOn` it is a quiet thing to do. When only one of them can hold, use `SoftChoices`. For a button
+ * that opens a picker, use `ActionButton` with the tone `soft`.
  */
 export function SoftChoice({ isOn, dotColor, children, ...button }: SoftChoiceProps) {
   return (

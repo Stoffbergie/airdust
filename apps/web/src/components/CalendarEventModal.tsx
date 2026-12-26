@@ -1,8 +1,9 @@
 import { Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { formatEventWhen } from "../lib/calendarEventTimes.ts";
+import type { EventFormTarget } from "../lib/event/eventForm.ts";
+import type { EventFormContext } from "../lib/event/useEventForm.ts";
 import {
   MAX_DRAWER_WIDTH,
   MIN_DRAWER_WIDTH,
@@ -10,15 +11,14 @@ import {
 } from "../lib/useResizableDrawerWidth.ts";
 import { useShownEvent } from "../lib/useShownEvent.ts";
 import type {
-  AccountSummary,
   CalendarEventItem,
   CalendarEventMutationInput,
   RsvpStatus,
 } from "../lib/workspaceTypes.ts";
 import { CalendarEventChanges, type EventChangeRequest } from "./CalendarEventChanges.tsx";
 import { CalendarEventDetailBody } from "./CalendarEventDetailBody.tsx";
-import { CalendarEventEditor, type EventEditorTarget } from "./CalendarEventEditor.tsx";
 import { CalendarInviteAnswer } from "./CalendarInviteAnswer.tsx";
+import { EventForm } from "./event/EventForm.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { DrawerResizeHandle } from "./ui/drawer-resize-handle.tsx";
 import { SideDrawer } from "./ui/side-drawer.tsx";
@@ -27,13 +27,13 @@ interface CalendarEventModalProps {
   readonly isOpen: boolean;
   readonly eventId: string;
   readonly event: CalendarEventItem | null | undefined;
-  readonly accounts: ReadonlyArray<AccountSummary>;
-  readonly useUtc: boolean;
+  readonly formContext: EventFormContext;
   readonly canWrite: boolean;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly onSaveEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
   readonly onAllowWriteback: () => Promise<boolean>;
+  readonly onShowCalendar: (accountId: string) => void;
   readonly onDeleteEvent: (eventId: string) => Promise<boolean>;
   readonly onDiscardKeptEdit: (eventId: string) => Promise<boolean>;
   readonly onClose: () => void;
@@ -134,14 +134,9 @@ function isInNoCalendar(ev: CalendarEventItem): boolean {
   return ev.onlyInAirdust && ev.id.startsWith("ev-local-");
 }
 
-function toEditorTarget(
-  event: CalendarEventItem,
-  accounts: ReadonlyArray<AccountSummary>,
-): EventEditorTarget {
+function toFormTarget(event: CalendarEventItem): EventFormTarget {
   if (!isInNoCalendar(event)) return { kind: "existing", event };
-  const { startAt, endAt, isAllDay, accountId } = event;
-  const calendars = accounts.filter(isWritableCalendar);
-  return { kind: "new", event, startAt, endAt, isAllDay, accountId, calendars };
+  return { kind: "new", event, times: event, accountId: event.accountId };
 }
 
 /** Leaves an Escape alone that already closed something in front, like the editor. */
@@ -192,7 +187,7 @@ function EventBody(props: {
       <div inert={!props.isCurrent} className="flex-1 overflow-y-auto p-5">
         <h2 className="text-[19px] leading-6 font-[650] tracking-[-0.02em] text-ink">{ev.title}</h2>
         <div className="mt-1 text-[13px] text-ink-secondary tabular-nums">
-          {formatEventWhen(ev, view.useUtc)}
+          {formatEventWhen(ev, view.formContext.useUtc)}
         </div>
         <CalendarEventChanges
           event={ev}
@@ -278,12 +273,16 @@ function EventDetails(props: {
         />
       )}
       {editorEvent !== null && (
-        <CalendarEventEditor
-          target={toEditorTarget(editorEvent, view.accounts)}
-          useUtc={view.useUtc}
-          onSave={view.onSaveEvent}
-          onCancel={() => setRequest(null)}
-          onSaved={closeIfOpen}
+        <EventForm
+          target={toFormTarget(editorEvent)}
+          context={view.formContext}
+          canWrite={view.canWrite}
+          onAllowWriteback={view.onAllowWriteback}
+          onClose={() => setRequest(null)}
+          onSaved={({ accountId }) => {
+            if (toFormTarget(editorEvent).kind === "new") view.onShowCalendar(accountId);
+            closeIfOpen();
+          }}
         />
       )}
     </>

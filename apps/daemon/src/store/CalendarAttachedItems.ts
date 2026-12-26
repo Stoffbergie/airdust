@@ -15,6 +15,23 @@ import type { StoreDb } from "./StoreDb.ts";
 const MAX_ITEMS = 20;
 const isAttachedItem = Schema.is(CalendarAttachedItem);
 
+const toAttachedKey = (item: CalendarAttachedItem) =>
+  [
+    item.kind,
+    item.source,
+    item.accountId,
+    item.targetSection,
+    item.targetId,
+    item.channelId ?? "",
+    item.threadParentId ?? "",
+    item.attachmentId ?? "",
+  ].join("\0");
+
+function rowKey(itemJson: string): string {
+  const parsed = parseJsonSafe<unknown>(itemJson, undefined);
+  return isAttachedItem(parsed) ? toAttachedKey(parsed) : itemJson;
+}
+
 interface KeptRow {
   readonly account_id: string;
   readonly item_json: string;
@@ -120,9 +137,11 @@ export function setAttachedItems(
       `INSERT INTO calendar_attached_items(event_uid, position, account_id, item_json)
        VALUES (?, ?, ?, ?)`,
     );
+    const submitted = new Set(items.map(toAttachedKey));
+    const keptHidden = hidden.filter((row) => !submitted.has(rowKey(row.item_json)));
     const rows = [
       ...items.map((item) => ({ account_id: item.accountId, item_json: JSON.stringify(item) })),
-      ...hidden,
+      ...keptHidden,
     ];
     for (const [position, row] of rows.entries()) {
       insert.run(uid, position, row.account_id, row.item_json);
@@ -141,6 +160,41 @@ export function moveAttachedItems(db: DatabaseSync, fromUid: string, toUid: stri
        SELECT COALESCE(MAX(position) + 1, 0) FROM calendar_attached_items WHERE event_uid = ?)
      WHERE event_uid = ?`,
   ).run(to, to, from);
+}
+
+/** Copies kept items that are currently hidden from a replaced local event onto a staged event. */
+export function copyHiddenAttachedItems(
+  db: DatabaseSync,
+  fromEventId: string,
+  toUid: string,
+): void {
+  const row = sqlGet<{ readonly ical_uid: string }>(
+    db,
+    `SELECT ical_uid FROM calendar_events WHERE id = ?`,
+    fromEventId,
+  );
+  if (row === undefined) return;
+  const from = toSeriesUid(row.ical_uid);
+  const to = toSeriesUid(toUid);
+  if (from === to) return;
+  const hidden = listKeptRows(db, from).filter((item) => item.is_shown !== 1);
+  if (hidden.length === 0) return;
+  const existing = new Set(listKeptRows(db, to).map((item) => rowKey(item.item_json)));
+  const missing = hidden.filter((item) => !existing.has(rowKey(item.item_json)));
+  if (missing.length === 0) return;
+  const start =
+    sqlGet<{ readonly next: number }>(
+      db,
+      `SELECT COALESCE(MAX(position) + 1, 0) AS next FROM calendar_attached_items WHERE event_uid = ?`,
+      to,
+    )?.next ?? 0;
+  const insert = db.prepare(
+    `INSERT INTO calendar_attached_items(event_uid, position, account_id, item_json)
+     VALUES (?, ?, ?, ?)`,
+  );
+  for (const [index, item] of missing.entries()) {
+    insert.run(to, start + index, item.account_id, item.item_json);
+  }
 }
 
 /**

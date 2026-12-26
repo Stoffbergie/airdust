@@ -16,6 +16,8 @@ export const MeetingTarget = Schema.Struct({
   /** The calendar it is in. Two people of this Mac can have the same invite in their own. */
   calendarAccountId: Schema.optional(Schema.String),
   icalUid: Schema.String,
+  /** What its series is told apart by here, also when Teams would not know the id. */
+  seriesUid: Schema.optional(Schema.String),
   title: Schema.String,
   startAt: Schema.Number,
   endAt: Schema.Number,
@@ -75,6 +77,11 @@ const CHANGED_OCCURRENCE_MARK = "/RID=";
 
 export function toSeriesUid(icalUid: string): string {
   return (icalUid.split(CHANGED_OCCURRENCE_MARK)[0] ?? icalUid).toLowerCase();
+}
+
+/** Older rows only have the id that Teams knows, which can be empty. */
+export function readSeriesUid(target: Pick<MeetingTarget, "icalUid" | "seriesUid">): string {
+  return target.seriesUid ?? toSeriesUid(target.icalUid);
 }
 
 export function isChangedOccurrence(icalUid: string): boolean {

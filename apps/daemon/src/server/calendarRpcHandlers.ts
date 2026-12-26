@@ -16,6 +16,7 @@ import {
   setCalendarRsvp,
   upsertLocalCalendarEvent,
 } from "../store/ChatCalendarMutations.ts";
+import { cancelPendingCreateBySendId, replacePendingLocalCreate } from "../store/meetingQueue.ts";
 import { askOrganizer, takeBackAsk } from "./askOrganizer.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { findRelated } from "./findRelated.ts";
@@ -105,6 +106,9 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "calendar.upsertEvent": async (ctx, p) => {
     const change = buildCalendarMutation(p);
+    const cancelSendId = optStr(p, "cancelSendId");
+    if (cancelSendId !== undefined) cancelPendingCreateBySendId(ctx.store, cancelSendId);
+    if (change.id?.startsWith("ev-local-")) replacePendingLocalCreate(ctx.store, change.id);
     const eventId =
       ctx.calendarWriteback === undefined
         ? upsertLocalCalendarEvent(ctx.store, change)
@@ -113,6 +117,7 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "calendar.deleteEvent": async (ctx, p) => {
     const eventId = str(p, "eventId");
+    if (eventId.startsWith("ev-local-")) replacePendingLocalCreate(ctx.store, eventId);
     if (ctx.calendarWriteback === undefined) deleteLocalCalendarEvent(ctx.store, eventId);
     else await ctx.calendarWriteback.remove(eventId);
     return mutate(ctx);
