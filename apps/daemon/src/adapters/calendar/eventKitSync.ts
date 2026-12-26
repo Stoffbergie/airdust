@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeCrypto from "node:crypto";
 
+import { rememberArrivedMeetings } from "../../store/MeetingOverlay.ts";
 import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { storeAccountsWithNames } from "../returningAccountNames.ts";
@@ -311,6 +312,7 @@ export function applyEventKitRead(
   if (!calendarsChanged && changed.length === 0 && removedIds.size === 0) return NOTHING_APPLIED;
 
   store.transaction(() => {
+    rememberArrivedMeetings(store.db);
     if (calendarsChanged) replaceCalendars(store, read);
     const insert = store.db.prepare(EVENTKIT_UPSERT_SQL);
     for (const id of removedIds) deleteEventRow(store, id);

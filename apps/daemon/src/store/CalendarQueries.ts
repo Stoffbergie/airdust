@@ -15,9 +15,11 @@ import {
 } from "@airdust/shared/calendarLayout";
 
 import { formatEventTimeRange, sliceEventByDay, toWallClock } from "./calendarDaySlices.ts";
+import { loadMeetingOverlay } from "./MeetingOverlay.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
-interface CalendarRowSql {
+/** One stored event. */
+export interface CalendarRowSql {
   readonly id: string;
   readonly account_id: string;
   readonly calendar_id: string;
@@ -34,6 +36,7 @@ interface CalendarRowSql {
   readonly is_cancelled: number;
   readonly can_edit: number;
   readonly only_in_airdust: number;
+  readonly is_unsent?: number | undefined;
   readonly organizer_name: string;
   readonly organizer_email: string;
   readonly rsvp_status: string;
@@ -95,6 +98,7 @@ function mapCalendarRow(row: CalendarRowSql, nowMs: number, useUtc: boolean): Ca
     isCancelled: row.is_cancelled === 1,
     canEdit: row.can_edit === 1,
     onlyInAirdust: !useUtc && row.only_in_airdust === 1,
+    isUnsent: row.is_unsent === 1,
     past: row.end_at < nowMs,
     pending: row.rsvp_status === "pending",
     rsvpStatus: row.rsvp_status as RsvpStatus,
@@ -135,6 +139,11 @@ const CAL_SELECT = `SELECT id, account_id, calendar_id, calendar_label, provider
     SELECT 1 FROM local_calendar_overrides kept WHERE kept.event_id = id AND kept.title IS NOT NULL
   )) AS only_in_airdust FROM calendar_events`;
 
+/** Reads one event exactly as Apple Calendar last gave it. */
+export function findStoredEvent(db: DatabaseSync, id: string): CalendarRowSql | undefined {
+  return sqlGet<CalendarRowSql>(db, `${CAL_SELECT} WHERE id = ?`, id);
+}
+
 /** Finds an event a connection read before it was moved, which changed its id. */
 function findMovedEvent(db: DatabaseSync, oldId: string): CalendarRowSql | undefined {
   const rows = sqlAll<CalendarRowSql>(
@@ -154,10 +163,40 @@ export function queryCalendarEvent(
   db: DatabaseSync,
   options: { readonly id: string; readonly nowMs: number; readonly useUtc: boolean },
 ): CalendarEventView | undefined {
+  const overlay = loadMeetingOverlay(db);
+  const stored = findStoredEvent(db, options.id) ?? findMovedEvent(db, options.id);
   const row =
-    sqlGet<CalendarRowSql>(db, `${CAL_SELECT} WHERE id = ?`, options.id) ??
-    findMovedEvent(db, options.id);
+    stored === undefined
+      ? overlay.newMeetings.find((meeting) => meeting.id === options.id)
+      : overlay.apply(stored);
   return row === undefined ? undefined : mapCalendarRow(row, options.nowMs, options.useUtc);
+}
+
+/** Reads the events of a stretch of time the way they are now, also when Apple Calendar lags behind. */
+function listEventRows(
+  db: DatabaseSync,
+  range: { readonly rangeStartMs: number; readonly rangeEndMs: number },
+): Array<CalendarRowSql> {
+  const overlay = loadMeetingOverlay(db);
+  const stored = sqlAll<CalendarRowSql>(
+    db,
+    `${CAL_SELECT} WHERE is_long = 0 AND start_at >= ? AND start_at < ? AND end_at > ?
+     UNION ALL
+     ${CAL_SELECT} WHERE is_long = 1 AND start_at < ? AND end_at > ?
+     UNION ALL
+     ${CAL_SELECT} WHERE id IN (SELECT value FROM json_each(?))`,
+    range.rangeStartMs - DAY_MS,
+    range.rangeEndMs,
+    range.rangeStartMs,
+    range.rangeEndMs,
+    range.rangeStartMs,
+    JSON.stringify(overlay.movedIds),
+  );
+  const storedOnce = new Map(stored.map((row) => [row.id, row])).values();
+  const current = [...storedOnce].flatMap((row) => overlay.apply(row) ?? []);
+  return [...current, ...overlay.newMeetings].filter(
+    (row) => row.start_at < range.rangeEndMs && row.end_at > range.rangeStartMs,
+  );
 }
 
 /** Queries calendar events using the Two-Tier partial B-Tree index, deduplicating visually. */
@@ -173,17 +212,7 @@ export function queryCalendarEvents(
   },
 ): Array<CalendarEventView> {
   const useUtc = options.useUtc ?? true;
-  const rows = sqlAll<CalendarRowSql>(
-    db,
-    `${CAL_SELECT} WHERE is_long = 0 AND start_at >= ? AND start_at < ? AND end_at > ?
-     UNION ALL
-     ${CAL_SELECT} WHERE is_long = 1 AND start_at < ? AND end_at > ?`,
-    options.rangeStartMs - DAY_MS,
-    options.rangeEndMs,
-    options.rangeStartMs,
-    options.rangeEndMs,
-    options.rangeStartMs,
-  );
+  const rows = listEventRows(db, options);
   const mapped = rows
     .map((row) => mapCalendarRow(row, options.nowMs, useUtc))
     .filter((event) => {

@@ -2,6 +2,7 @@
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
 import { sendSlackOutboxRow } from "../adapters/slack/slackSend.ts";
 import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
+import { sendTeamsMeeting } from "../adapters/teams/teamsSendMeeting.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -21,6 +22,7 @@ import { holdUnansweredMail, isMail, type MailAnswer } from "./waitingMail.ts";
 export { type ClaimedOutboxRow };
 
 const MAX_BATCH_PER_TICK = 5;
+const CHAT_KINDS = new Set(["agent_draft_approve", "chat_message", "chat_thread_reply"]);
 
 /** Injectable chat send adapter plugged into the single outbox dispatcher. */
 export type OutboxChatSender = (row: ClaimedOutboxRow) => Promise<OutboxDeliveryOutcome>;
@@ -208,10 +210,8 @@ async function deliverSingleClaimedRow(
         }));
     return sender(req);
   }
-  const isChat =
-    row.kind === "chat_message" ||
-    row.kind === "chat_thread_reply" ||
-    (row.kind === "agent_draft_approve" && row.payload["kind"] !== "mail");
+  if (row.kind.startsWith("teams_meeting_")) return sendTeamsMeeting(store, row);
+  const isChat = CHAT_KINDS.has(row.kind);
   return isChat
     ? deliverChatRow(store, row, options)
     : { status: "failed", reason: "error:transport_unavailable" };

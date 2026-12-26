@@ -93,9 +93,11 @@ export function layoutCalendarDayEvents(
   return result;
 }
 
-/** Whether the event goes on and the reader has not declined it. */
-export function isAttended(ev: Pick<CalendarEventView, "isCancelled" | "rsvpStatus">): boolean {
-  return !ev.isCancelled && ev.rsvpStatus !== "declined";
+/** Whether the event goes on and the reader has not declined it. One still to be sent does not yet. */
+export function isAttended(
+  ev: Pick<CalendarEventView, "isCancelled" | "isUnsent" | "rsvpStatus">,
+): boolean {
+  return !ev.isCancelled && ev.isUnsent !== true && ev.rsvpStatus !== "declined";
 }
 
 /** Finds all events strictly overlapping `[startAt, endAt)` (boundary touches do not overlap). */
