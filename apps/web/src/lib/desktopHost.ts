@@ -56,6 +56,23 @@ export interface DesktopConfirmationResult {
   readonly error?: string | undefined;
 }
 
+export interface DesktopPrinter {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface DesktopPrintJob {
+  readonly html: string;
+  /** What the job is called in the list of the printer. */
+  readonly name: string;
+  readonly printerId: string;
+  readonly copies: number;
+  readonly isTwoSided: boolean;
+  readonly isColour: boolean;
+  /** Files printed after the page, as they are. */
+  readonly attachments: ReadonlyArray<{ readonly itemId: string; readonly partId: string }>;
+}
+
 interface DesktopBridgeApi extends DesktopFilesApi {
   readonly openSystemSettings: (pane: DesktopSystemSettingsPane) => Promise<boolean>;
   readonly relaunchApp: () => Promise<boolean>;
@@ -71,6 +88,10 @@ interface DesktopBridgeApi extends DesktopFilesApi {
       }) => Promise<DesktopConfirmationResult>)
     | undefined;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
+  readonly listPrinters: () => Promise<ReadonlyArray<DesktopPrinter>>;
+  readonly print: (
+    job: DesktopPrintJob,
+  ) => Promise<{ ok: boolean; error?: string | undefined; isUncertain?: boolean | undefined }>;
 }
 
 declare global {
@@ -175,4 +196,18 @@ export function saveAsDownload(content: Blob, filename: string): void {
 /** What the desktop app can do with the file of a mail or chat message. */
 export function desktopFiles(): DesktopFilesApi | undefined {
   return desktopBridge();
+}
+
+/** Lists the printers of this Mac, the usual one first. Empty outside the desktop app. */
+export async function listDesktopPrinters(): Promise<ReadonlyArray<DesktopPrinter>> {
+  return (await desktopBridge()?.listPrinters()) ?? [];
+}
+
+/** Prints a page and files on a printer of this Mac. Returns a warning when submission timed out. */
+export async function printOnDesktop(job: DesktopPrintJob): Promise<string | undefined> {
+  const result = await desktopBridge()?.print(job);
+  if (result?.ok === true) return undefined;
+  const message = result?.error ?? "Printing needs the Mac app";
+  if (result?.isUncertain === true) return message;
+  throw new Error(message);
 }

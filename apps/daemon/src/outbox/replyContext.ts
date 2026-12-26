@@ -12,7 +12,7 @@ import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
 import {
   type AuthoredMailThread,
   queryMailThreadDetail,
-  queryMailThreadMessage,
+  queryMailThreadMessages,
 } from "../store/MailDetailQuery.ts";
 import type { AuthoredMailMessage } from "../store/MailThreadMessages.ts";
 import { type MailAuthor, queryOwnMailAddresses } from "../store/ownMail.ts";
@@ -128,15 +128,16 @@ export function queryMailThreadWithReplyTargets(
   return { ...detail, messages };
 }
 
-/** Loads one message the thread left out, with the recipients of a reply to it. */
-export function queryMailMessageWithReplyTargets(
+/** Loads messages the thread left out, with the recipients of a reply to each. */
+export function queryMailMessagesWithReplyTargets(
   store: StoreDb,
   inboxId: string,
-  messageId: string,
+  messageIds: ReadonlySet<string>,
   nowMs: number,
-): MailThreadMessage | undefined {
-  const message = queryMailThreadMessage(store.db, inboxId, messageId, nowMs);
-  return message && withReplyTargets(store, message);
+): Array<MailThreadMessage> {
+  return queryMailThreadMessages(store.db, inboxId, messageIds, nowMs).map((message) =>
+    withReplyTargets(store, message),
+  );
 }
 
 /** Returns the message with this id, or the one to answer when none was asked for. */

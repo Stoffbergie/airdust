@@ -19,22 +19,42 @@ function shortName({ name, email }: MailPerson): string {
   return isGroup ? name : given;
 }
 
-function listNames(people: ReadonlyArray<MailPerson>): string {
+function listNames(
+  people: ReadonlyArray<MailPerson>,
+  nameOf: (person: MailPerson) => string,
+): string {
   const isMany = people.length > NAMED_AT_MOST;
   const named = isMany ? people.slice(0, NAMED_OF_MANY) : people;
-  const names = named.map((person) => (person.isMe ? "you" : shortName(person)));
+  const names = named.map(nameOf);
   if (isMany) return `${names.join(", ")} and ${String(people.length - named.length)} others`;
   const last = names.pop() ?? "";
   return names.length === 0 ? last : `${names.join(", ")} and ${last}`;
 }
 
-/** Says in a few words who a mail went to, as in "to you and Sanne, cc Joris". */
-export function describeRecipients({ to, cc }: Pick<MailThreadMessage, "to" | "cc">): string {
+function describeLists(
+  { to, cc }: Pick<MailThreadMessage, "to" | "cc">,
+  nameOf: (person: MailPerson) => string,
+): string {
   const parts = [
-    to.length > 0 ? `to ${listNames(to)}` : "",
-    cc.length > 0 ? `cc ${listNames(cc)}` : "",
+    to.length > 0 ? `to ${listNames(to, nameOf)}` : "",
+    cc.length > 0 ? `cc ${listNames(cc, nameOf)}` : "",
   ];
-  return parts.filter((part) => part !== "").join(", ") || "Details";
+  return parts.filter((part) => part !== "").join(", ");
+}
+
+function nameInThread(person: MailPerson): string {
+  return person.isMe ? "you" : shortName(person);
+}
+
+/** Says in a few words who a mail went to, as in "to you and Sanne, cc Joris". */
+export function describeRecipients(message: Pick<MailThreadMessage, "to" | "cc">): string {
+  return describeLists(message, nameInThread) || "Details";
+}
+
+/** Says who wrote a mail to whom by their full names, for a reader who may not be the user. */
+export function describeWhoToWhom(message: MailThreadMessage): string {
+  const sender = message.senderName || message.senderEmail;
+  return `${sender} ${describeLists(message, ({ name }) => name)}`.trim();
 }
 
 /** Says the same of recipients as they were typed, as in `Sanne Hoekstra <sanne@tidewell.co>`. */
@@ -47,7 +67,7 @@ export function describeTypedRecipients(recipients: string): string {
     const name = unquoted.replaceAll(/\\(.)/g, "$1") || email;
     return { name, email, initials: "", isMe: false };
   });
-  return `to ${listNames(people)}`;
+  return `to ${listNames(people, nameInThread)}`;
 }
 
 function splitWords(text: string): string {

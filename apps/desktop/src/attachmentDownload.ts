@@ -87,6 +87,18 @@ function createTempPath(filename: string): string {
   return NodePath.join(subDir, filename);
 }
 
+/** Writes a private temporary file that is cleared when the app starts again. */
+export function writeExclusiveTempFile(filename: string, bytes: Buffer): string {
+  const filePath = createTempPath(filename);
+  try {
+    NodeFS.writeFileSync(filePath, bytes, { flag: "wx", mode: 0o600 });
+    return filePath;
+  } catch (err) {
+    discardDownload(filePath);
+    throw err;
+  }
+}
+
 /** Removes a downloaded copy with the folder that was made for it. */
 export function discardDownload(filePath: string): void {
   NodeFS.rmSync(NodePath.dirname(filePath), { recursive: true, force: true });
