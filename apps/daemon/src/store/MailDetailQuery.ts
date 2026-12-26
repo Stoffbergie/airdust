@@ -77,6 +77,7 @@ function queryStagedMailReplies(
       readonly bcc?: string;
       readonly subject?: string;
       readonly attachments?: unknown;
+      readonly mayHaveBeenSent?: number | boolean;
     }>(r.payload_json, {});
     const { to = parsed.recipients ?? "", cc = "", bcc = "" } = parsed;
     const acc = sqlGet<{ readonly label: string; readonly display_name: string }>(
@@ -99,6 +100,8 @@ function queryStagedMailReplies(
       outboxState: r.state,
       reason: readUnsentReason(r),
       sendsAt: r.sends_at ?? undefined,
+      mayHaveBeenSent:
+        parsed.mayHaveBeenSent === 1 || parsed.mayHaveBeenSent === true ? true : undefined,
     };
   });
 }

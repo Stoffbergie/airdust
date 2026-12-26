@@ -26,6 +26,7 @@ import {
   restoreInboxItem,
   undoInboxMove,
 } from "./inboxMoves.ts";
+import { createNetworkActions } from "./networkActions.ts";
 import { createNoteActions } from "./notes/noteActions.ts";
 import { createReminderActions } from "./reminderActions.ts";
 import { endReplyUndo, keepReplyUndo, offerReplyUndo } from "./replyUndo.ts";
@@ -314,5 +315,6 @@ export function createWorkspaceActions(ctx: WorkspaceActionContext) {
     ),
     ...createAgentAndSourceActions(ctx),
     ...createNoteActions(ctx),
+    ...createNetworkActions(ctx.refreshSnapshot),
   };
 }

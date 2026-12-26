@@ -1,12 +1,14 @@
 import { ArrowUp, Bold, Italic, List, type LucideIcon, Underline } from "lucide-react";
 import type { RefObject } from "react";
 
+import { useIsOffline } from "../lib/networkContext.ts";
 import type { PickedFile } from "../lib/outgoingFiles.ts";
 import { useActiveFormats } from "../lib/useActiveFormats.ts";
 import { type TextFormat, toggleFormat } from "../lib/writtenEditing.ts";
 import { ComposerAttachMenu } from "./ComposerAttachMenu.tsx";
 import { ComposerLinkTool } from "./ComposerLinkTool.tsx";
 import { ComposerTool } from "./ComposerTool.tsx";
+import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 const FORMAT_TOOLS: ReadonlyArray<{
   readonly format: TextFormat;
@@ -32,17 +34,25 @@ export interface ComposerBarProps {
   readonly onSend: () => void;
 }
 
+function sendButtonLabel(allowSend: boolean, isOffline: boolean): string {
+  if (!allowSend) return "Keep without sending";
+  return isOffline ? "Send when online" : "Send";
+}
 function SendButton(props: Pick<ComposerBarProps, "allowSend" | "canSend" | "onSend">) {
+  const isOffline = useIsOffline();
+  const label = sendButtonLabel(props.allowSend, isOffline);
   return (
-    <button
-      type="button"
-      disabled={!props.canSend}
-      onClick={props.onSend}
-      aria-label={props.allowSend ? "Send" : "Keep without sending"}
-      className="airdust-press inline-flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-fg enabled:hover:bg-accent-deep disabled:cursor-default disabled:bg-ink/9 disabled:text-ink-muted"
-    >
-      <ArrowUp size={17} strokeWidth={2.3} aria-hidden="true" />
-    </button>
+    <IconTooltip label={label}>
+      <button
+        type="button"
+        disabled={!props.canSend}
+        onClick={props.onSend}
+        aria-label={label}
+        className="airdust-press inline-flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-fg enabled:hover:bg-accent-deep disabled:cursor-default disabled:bg-ink/9 disabled:text-ink-muted"
+      >
+        <ArrowUp size={17} strokeWidth={2.3} aria-hidden="true" />
+      </button>
+    </IconTooltip>
   );
 }
 

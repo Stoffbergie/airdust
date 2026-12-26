@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
@@ -7,9 +7,9 @@ import {
   type HeldState,
   LOOKING_FOR_ANSWERS,
   SEND_LABELS,
-  WAITING_FOR_NETWORK,
 } from "../lib/heldMailActions.ts";
 import { describeTypedRecipients } from "../lib/mailPeople.ts";
+import { discardOutboxWithUndo } from "../lib/networkActions.ts";
 import { markReplyOnScreen } from "../lib/replyUndo.ts";
 import { useSecondsLeft } from "../lib/useSecondsLeft.ts";
 import type { MailThreadDetail } from "../lib/workspaceTypes.ts";
@@ -61,11 +61,8 @@ function useDeparture(reply: StagedReply): Departure {
 function describeProgress(reply: StagedReply, departure: Departure, isOffline: boolean): string {
   if (reply.outboxState !== "pending_undo") return reply.time;
   if (reply.reason === LOOKING_FOR_ANSWERS) return "";
-  if (departure === "waits-for-network") {
-    return isOffline || reply.reason === "waiting_for_network"
-      ? WAITING_FOR_NETWORK
-      : "Queued to send";
-  }
+  if (isOffline || reply.reason === "waiting_for_network") return "Waiting to send";
+  if (departure === "waits-for-network") return "Queued to send";
   const { secondsLeft } = departure;
   if (secondsLeft === 0) return reply.reason === "waiting_for_mail" ? "" : "Sending…";
   return `Sending in ${String(secondsLeft)} ${secondsLeft === 1 ? "second" : "seconds"}`;
@@ -99,12 +96,24 @@ function useVisibleReplyUndo(
   }, [isUndoable, replyId, targetRef, viewportRef]);
 }
 
-function ReplyButton(props: { readonly onClick: () => void; readonly children: ReactNode }) {
+function ReplyButton(props: {
+  readonly onClick: () => void;
+  readonly busy?: boolean | undefined;
+  readonly children: ReactNode;
+}) {
+  const isBusy = props.busy === true;
   return (
     <button
       type="button"
-      onClick={props.onClick}
-      className="airdust-press h-8 cursor-pointer rounded-[9px] px-3.5 text-[14px] font-medium text-ink-secondary hover:bg-surface-selected hover:text-ink"
+      aria-disabled={isBusy || undefined}
+      onClick={() => {
+        if (!isBusy) props.onClick();
+      }}
+      className={`airdust-press h-8 rounded-[9px] px-3.5 text-[14px] font-medium ${
+        isBusy
+          ? "cursor-default text-ink-muted"
+          : "cursor-pointer text-ink-secondary hover:bg-surface-selected hover:text-ink"
+      }`}
     >
       {props.children}
     </button>
@@ -117,18 +126,47 @@ function StagedReplyButtons({
   actions,
   departure,
 }: Omit<StagedReplyProps, "viewportRef"> & { readonly departure: Departure }) {
+  const [busy, setBusy] = useState(false);
+  const runDiscard = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await discardOutboxWithUndo(reply.id);
+    } finally {
+      setBusy(false);
+    }
+  };
   if (reply.outboxState === "pending_undo") {
-    const canHurry = departure !== "waits-for-network" && departure.secondsLeft > 0;
+    const waitsForNetwork =
+      departure === "waits-for-network" ||
+      actions.isOffline ||
+      reply.reason === "waiting_for_network";
+    const canHurry = !waitsForNetwork && departure.secondsLeft > 0;
     return (
       <>
-        <ReplyButton onClick={() => actions.onCancelOutbox(reply.id, inboxId)}>Undo</ReplyButton>
+        {waitsForNetwork && reply.mayHaveBeenSent !== true ? (
+          <>
+            <ReplyButton busy={busy} onClick={() => actions.onCancelOutbox(reply.id, inboxId)}>
+              Edit
+            </ReplyButton>
+            <ReplyButton busy={busy} onClick={() => void runDiscard()}>
+              Cancel
+            </ReplyButton>
+          </>
+        ) : (
+          <ReplyButton busy={busy} onClick={() => actions.onCancelOutbox(reply.id, inboxId)}>
+            Undo
+          </ReplyButton>
+        )}
         {reply.reason === LOOKING_FOR_ANSWERS && (
-          <ReplyButton onClick={() => actions.onSendHeldMail(reply.id, inboxId)}>
+          <ReplyButton busy={busy} onClick={() => actions.onSendHeldMail(reply.id, inboxId)}>
             Send anyway
           </ReplyButton>
         )}
         {canHurry && (
-          <ReplyButton onClick={() => actions.onSendNow(reply.id, inboxId)}>Send now</ReplyButton>
+          <ReplyButton busy={busy} onClick={() => actions.onSendNow(reply.id, inboxId)}>
+            Send now
+          </ReplyButton>
         )}
       </>
     );
@@ -174,7 +212,8 @@ function StagedReplyEntry(props: StagedReplyProps) {
   const actionsRef = useRef<HTMLDivElement>(null);
   useVisibleReplyUndo(reply.id, reply.outboxState === "pending_undo", actionsRef, viewportRef);
   const problem =
-    reply.reason === "waiting_for_network"
+    reply.outboxState === "pending_undo" &&
+    (actions.isOffline || reply.reason === "waiting_for_network")
       ? undefined
       : describeHeldMail(reply.outboxState, reply.reason);
   return (

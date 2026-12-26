@@ -8,6 +8,7 @@ import {
 import type { WorkspaceSnapshot, WorkspaceSnapshotUpdate } from "@airdust/contracts";
 
 import { keepUnchanged } from "./keepUnchanged.ts";
+import { setOfflineState } from "./networkContext.ts";
 import { useReturnedNotes } from "./notes/returnedNotes.ts";
 import { useAbandonedNotes } from "./notes/useAbandonedNotes.ts";
 import { useNetworkWatch } from "./useNetworkWatch.ts";
@@ -143,6 +144,7 @@ function useSnapshotLoader() {
   const [loader] = useState(() =>
     createSnapshotLoader({
       onLoaded: (snapshot) => {
+        setOfflineState(snapshot.network?.state === "offline");
         setLoaded((prev) => ({ snapshot, loadCount: prev.loadCount + 1 }));
         setLoadError(null);
       },

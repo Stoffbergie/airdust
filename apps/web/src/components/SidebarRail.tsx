@@ -26,6 +26,7 @@ interface SidebarCounts {
 interface SidebarRailProps {
   readonly unsentEntry: ReactNode;
   readonly problem: SourceProblem | null;
+  readonly networkSign?: ReactNode;
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly activeMailFolder: MailFolderSelection | null;
@@ -161,6 +162,9 @@ export function SidebarRail(props: SidebarRailProps) {
           onOpenAccountMenu={(account, x, y) => setMenu({ kind: "account", account, x, y })}
         />
       </div>
+      {props.networkSign !== undefined && (
+        <div className="shrink-0 pt-2 empty:hidden">{props.networkSign}</div>
+      )}
       {menu !== null && (
         <SidebarContextMenu
           menu={menu}

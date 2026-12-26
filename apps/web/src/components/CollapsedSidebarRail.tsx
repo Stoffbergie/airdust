@@ -119,6 +119,7 @@ function CollapsedNavButtons(props: {
 export function CollapsedSidebarRail(props: {
   readonly unsentEntry: ReactNode;
   readonly problem: SourceProblem | null;
+  readonly networkSign?: ReactNode;
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly activeMailFolder: MailFolderSelection | null;
@@ -185,6 +186,7 @@ export function CollapsedSidebarRail(props: {
         />
       </div>
       <div className="airdust-no-drag flex shrink-0 flex-col items-center gap-1 pt-2">
+        {props.networkSign}
         <SidebarSettingsButton
           problem={props.problem}
           sizeClass="h-8 w-8"
