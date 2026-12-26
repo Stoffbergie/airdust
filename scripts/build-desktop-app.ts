@@ -163,6 +163,10 @@ function buildElectronBuilderConfig(options: {
           "Airdust reads your local Apple Calendars to show meetings and RSVP conflicts.",
         NSCalendarsFullAccessUsageDescription:
           "Airdust reads and updates your local Apple Calendars to keep your schedule in sync.",
+        NSRemindersUsageDescription:
+          "Airdust ticks off, moves and deletes reminders when you do so in Airdust.",
+        NSRemindersFullAccessUsageDescription:
+          "Airdust ticks off, moves and deletes reminders when you do so in Airdust.",
       },
     },
   };

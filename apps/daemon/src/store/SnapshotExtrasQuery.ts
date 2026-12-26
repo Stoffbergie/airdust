@@ -59,11 +59,12 @@ export function queryReminderSummaries(
     readonly notes: string;
     readonly flagged: number;
     readonly completed: number;
+    readonly completed_at: number | null;
     readonly tags_json: string;
     readonly section_name: string | null;
   }>(
     db,
-    `SELECT id, list_name, title, notes, due_at, is_all_day, flagged, completed, tags_json, section_name
+    `SELECT id, list_name, title, notes, due_at, is_all_day, flagged, completed, completed_at, tags_json, section_name
      FROM reminders_index WHERE ${IS_SWITCHED_ON_SQL} ORDER BY id ASC`,
   ).map((r) => {
     const due = r.due_at === null ? undefined : { dueAt: r.due_at, isAllDay: r.is_all_day === 1 };
@@ -74,8 +75,10 @@ export function queryReminderSummaries(
       notes: r.notes,
       dueAt: due === undefined ? undefined : resolveDueTime(due),
       dueLabel: due === undefined ? undefined : formatDueLong(due, nowMs, r.completed === 1),
+      isAllDay: r.is_all_day === 1,
       flagged: r.flagged === 1,
       completed: r.completed === 1,
+      completedAt: r.completed_at ?? undefined,
       tags: parseJsonSafe<Array<string>>(r.tags_json, []),
       sectionName: r.section_name ?? undefined,
     };

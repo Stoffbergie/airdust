@@ -2,6 +2,7 @@
 import * as NodePath from "node:path";
 
 import { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
+import { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { heldStateSql } from "../store/heldState.ts";
@@ -47,6 +48,7 @@ export class DaemonRuntime {
   private readonly writeback: WritebackCoordinator;
   private readonly liveSync: LiveSyncEngine | undefined;
   private readonly calendarWriteback: CalendarWriteback | undefined;
+  private readonly reminderWriteback: ReminderWriteback | undefined;
 
   constructor(options: DaemonRuntimeOptions) {
     this.dataDir = options.dataDir;
@@ -95,6 +97,10 @@ export class DaemonRuntime {
       this.calendarWriteback = new CalendarWriteback({
         store: this.store,
         readBack: (eventId, spans) => liveSync.calendar.readAfterWrite(eventId, spans),
+      });
+      this.reminderWriteback = new ReminderWriteback({
+        store: this.store,
+        onNotify: () => this.notifyListeners(),
       });
     } else {
       this.syncFixtures();
@@ -197,6 +203,7 @@ export class DaemonRuntime {
           this.liveSync?.connectChat(source).finally(() => this.announceChatConnected()),
         mailTriage: this.writeback.mailTriage,
         calendarWriteback: this.calendarWriteback,
+        reminderWriteback: this.reminderWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
         onMutate: () => {
           this.notifyListeners();
@@ -220,6 +227,7 @@ export class DaemonRuntime {
     this.forgetWaitingChatNews();
     this.agentCalls.dispose();
     this.writeback.dispose();
+    this.reminderWriteback?.dispose();
     this.searchLane.close();
     this.store.close();
   }

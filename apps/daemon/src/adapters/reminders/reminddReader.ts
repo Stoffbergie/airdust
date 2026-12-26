@@ -21,6 +21,7 @@ export interface ReminddRecord {
   readonly createdAtMs: number;
   readonly flagged: boolean;
   readonly completed: boolean;
+  readonly completedAtMs: number | undefined;
 }
 
 /** Reminders of every store that could be read. */
@@ -45,6 +46,7 @@ interface ReminderRow {
   readonly isAllDay: number;
   readonly flagged: number;
   readonly completed: number;
+  readonly completedSec: number | null;
 }
 
 interface SectionMembership {
@@ -77,6 +79,13 @@ function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
   );
 }
 
+const MADE_UP_ID_RE = /\.sqlite:\d+$/;
+
+/** Whether Apple gave a reminder no id, so that Airdust made one up and cannot find it by that. */
+export function isMadeUpReminderId(reminderId: string): boolean {
+  return MADE_UP_ID_RE.test(reminderId);
+}
+
 /** Lists reminders the way the Reminders app does, without those of deleted lists or accounts. */
 function listReminderRows(db: DatabaseSync, storeName: string): Array<ReminderRow> {
   return sqlAll<ReminderRow>(
@@ -92,7 +101,8 @@ function listReminderRows(db: DatabaseSync, storeName: string): Array<ReminderRo
             coalesce(r.ZCREATIONDATE, 0) AS createdSec,
             coalesce(r.ZALLDAY, 0) AS isAllDay,
             coalesce(r.ZFLAGGED, 0) AS flagged,
-            coalesce(r.ZCOMPLETED, 0) AS completed
+            coalesce(r.ZCOMPLETED, 0) AS completed,
+            r.ZCOMPLETIONDATE AS completedSec
      FROM ZREMCDREMINDER r
      JOIN ZREMCDBASELIST l ON l.Z_PK = r.ZLIST AND coalesce(l.ZMARKEDFORDELETION, 0) = 0
      WHERE coalesce(r.ZMARKEDFORDELETION, 0) = 0 AND r.ZACCOUNT IS NOT NULL
@@ -200,6 +210,7 @@ function readReminddStore(filePath: string): {
       createdAtMs: fromCoreDataSeconds(row.createdSec),
       flagged: row.flagged === 1,
       completed: row.completed === 1,
+      completedAtMs: row.completedSec === null ? undefined : fromCoreDataSeconds(row.completedSec),
     }));
     return { reminders, listKeys: loadListKeys(db, storeName) };
   } finally {

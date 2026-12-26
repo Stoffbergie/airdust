@@ -159,6 +159,7 @@ const SAFETY_PROMPTS: Readonly<Record<keyof SafetySwitches, string>> = {
   allowCalendarChanges: "turn on changes to Apple Calendar",
   allowMailChanges: "turn on changes to Apple Mail",
   allowChatReadMarks: "turn on marking chats read in Teams and Slack",
+  allowReminderChanges: "turn on changes to Apple Reminders",
 };
 
 function evaluateStartOverConfirmation(store: StoreDb): ConfirmationRequirement {
