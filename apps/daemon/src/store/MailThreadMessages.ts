@@ -86,8 +86,13 @@ function resolveAttachments(
   const storedById = new Map(stored.map((att) => [att.id, att]));
   return parsed.map((att) => {
     const known = storedById.get(`att-${row.external_id}-${att.id}`);
-    if (known?.previewPages === undefined) return att;
-    return { ...known, isDownloaded: att.isDownloaded };
+    if (known === undefined) return att;
+    return {
+      ...att,
+      id: known.id,
+      previewPages: known.previewPages ?? att.previewPages,
+      previewTitle: known.previewTitle ?? att.previewTitle,
+    };
   });
 }
 

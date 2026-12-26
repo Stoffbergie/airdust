@@ -9,16 +9,19 @@ import {
   type FileRef,
 } from "./desktopHost.ts";
 
-/** A file on its way, once that takes long enough to notice, or one that did not come. */
+/** A file on its way, recently saved, or one that did not come. */
 export type FileTransfer =
-  | ({ readonly state: "running" } & FileProgress)
+  | ({ readonly state: "running"; readonly action: "open" | "save" } & FileProgress)
+  | { readonly state: "saved"; readonly isConfirmed: boolean }
   | { readonly state: "failed"; readonly action: "open" | "save" };
 
 /** A file that comes at once never shows as being on its way. */
 const NOTICED_AFTER_MS = 400;
+const SAVED_SHOWS_MS = 2_000;
 
 const transfers = new Map<string, FileTransfer>();
-const inFlight = new Set<string>();
+const savedTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const inFlight = new Map<string, "open" | "save">();
 const browserAborts = new Map<string, AbortController>();
 const listeners = new Set<() => void>();
 let isListeningToDesktop = false;
@@ -27,10 +30,27 @@ function toKey({ itemId, partId }: FileRef): string {
   return JSON.stringify([itemId, partId]);
 }
 
+function clearSavedTimer(key: string): void {
+  const existing = savedTimers.get(key);
+  if (existing === undefined) return;
+  clearTimeout(existing);
+  savedTimers.delete(key);
+}
+
 function setTransfer(file: FileRef, transfer: FileTransfer | undefined): void {
   const key = toKey(file);
+  clearSavedTimer(key);
   if (transfer === undefined) transfers.delete(key);
   else transfers.set(key, transfer);
+  if (transfer?.state === "saved") {
+    savedTimers.set(
+      key,
+      setTimeout(() => {
+        savedTimers.delete(key);
+        if (transfers.get(key)?.state === "saved") setTransfer(file, undefined);
+      }, SAVED_SHOWS_MS),
+    );
+  }
   listeners.forEach((listener) => listener());
 }
 
@@ -40,40 +60,63 @@ function listenToDesktop(): void {
   isListeningToDesktop = true;
   desktop.onAttachmentProgress(({ itemId, partId, ...progress }) => {
     const ref = { itemId, partId };
-    if (inFlight.has(toKey(ref))) setTransfer(ref, { state: "running", ...progress });
+    const action = inFlight.get(toKey(ref));
+    if (action !== undefined) setTransfer(ref, { state: "running", action, ...progress });
   });
 }
 
-async function askBrowser(file: FileRef): Promise<DesktopAttachmentResult> {
+async function askBrowser(
+  file: FileRef,
+  action: "open" | "save",
+): Promise<DesktopAttachmentResult> {
   const abort = new AbortController();
   browserAborts.set(toKey(file), abort);
   const result = await downloadInBrowser(file, {
     signal: abort.signal,
-    onProgress: (progress) => setTransfer(file, { state: "running", ...progress }),
+    onProgress: (progress) => setTransfer(file, { state: "running", action, ...progress }),
   });
   browserAborts.delete(toKey(file));
   return result;
+}
+
+function nextTransferState(
+  action: "open" | "save",
+  result: DesktopAttachmentResult,
+  isConfirmed: boolean,
+): FileTransfer | undefined {
+  if (!result.ok && result.isCancelled !== true) return { state: "failed", action };
+  return result.ok && action === "save" ? { state: "saved", isConfirmed } : undefined;
 }
 
 async function track(
   file: FileRef,
   action: "open" | "save",
   start: () => Promise<DesktopAttachmentResult>,
+  isConfirmed: boolean,
 ): Promise<DesktopAttachmentResult> {
   const key = toKey(file);
-  if (inFlight.has(key)) return { ok: false, isCancelled: true };
-  inFlight.add(key);
+  const runningAction = inFlight.get(key);
+  if (runningAction !== undefined) {
+    if (runningAction === action) return { ok: false, isCancelled: true };
+    return {
+      ok: false,
+      error:
+        runningAction === "save"
+          ? "Wait for the download to finish before opening"
+          : "This file is already opening",
+    };
+  }
+  inFlight.set(key, action);
   setTransfer(file, undefined);
   const timer = setTimeout(() => {
-    if (!transfers.has(key)) setTransfer(file, { state: "running", receivedBytes: 0 });
+    if (!transfers.has(key)) setTransfer(file, { state: "running", action, receivedBytes: 0 });
   }, NOTICED_AFTER_MS);
   try {
     const result: DesktopAttachmentResult = await start().catch(() => ({
       ok: false,
       error: "Could not download the file",
     }));
-    const hasFailed = !result.ok && result.isCancelled !== true;
-    setTransfer(file, hasFailed ? { state: "failed", action } : undefined);
+    setTransfer(file, nextTransferState(action, result, isConfirmed));
     return result;
   } finally {
     clearTimeout(timer);
@@ -90,14 +133,21 @@ export function openFile(
   return track(
     file,
     "open",
-    () => desktopFiles()?.openAttachment({ ...file, mode }) ?? askBrowser(file),
+    () => desktopFiles()?.openAttachment({ ...file, mode }) ?? askBrowser(file, "open"),
+    false,
   );
 }
 
 /** Saves a file to Downloads and shows it in Finder. */
 export function saveFile(file: FileRef): Promise<DesktopAttachmentResult> {
   listenToDesktop();
-  return track(file, "save", () => desktopFiles()?.saveAttachment(file) ?? askBrowser(file));
+  const desktop = desktopFiles();
+  return track(
+    file,
+    "save",
+    () => desktop?.saveAttachment(file) ?? askBrowser(file, "save"),
+    desktop !== undefined,
+  );
 }
 
 /** Stops a file that is on its way. Nothing of it is kept. */

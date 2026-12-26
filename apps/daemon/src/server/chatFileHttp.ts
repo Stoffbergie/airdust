@@ -16,13 +16,11 @@ import { findStoredChatFile } from "../store/chatFiles.ts";
 import { findLinkPicture } from "../store/chatMessageBody.ts";
 import { readKeptFlags } from "../store/keepRange.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { buildFileHeaders } from "./fileHeaders.ts";
+import { buildFileHeaders, isShownByWindow } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
 
 const ANSWER_TIMEOUT_MS = 20_000;
 const SILENCE_TIMEOUT_MS = 30_000;
-/** What the window can show or play by itself. A drawing in text is not among them. */
-const SHOWN_TYPES = /^(?:image\/(?:png|jpeg|gif|webp|avif)|video\/[\w.-]+|audio\/[\w.-]+)$/;
 const PASSED_ON_HEADERS = ["content-length", "content-range", "accept-ranges"];
 
 const runningFiles = new Set<AbortController>();
@@ -118,7 +116,7 @@ async function tryServeFromCache(
   const hit = await openCachedChatFile(cache.dataDir, cacheKey);
   if (hit === undefined) return false;
   const isInline = parsedUrl.searchParams.get("inline") === "1";
-  if (isInline && !SHOWN_TYPES.test(hit.mimeType)) {
+  if (isInline && !isShownByWindow(hit.mimeType)) {
     await hit.handle.close().catch(() => undefined);
     sendJson(res, 415, { ok: false, error: "This file cannot be shown here" });
     return true;
@@ -186,7 +184,7 @@ async function passOn(
     res.writeHead(416, length === null ? {} : { "content-range": length }).end();
     return;
   }
-  if (response.body === null || (isInline && !SHOWN_TYPES.test(mimeType))) {
+  if (response.body === null || (isInline && !isShownByWindow(mimeType))) {
     await response.body?.cancel();
     sendJson(res, 415, { ok: false, error: "This file cannot be shown here" });
     return;
