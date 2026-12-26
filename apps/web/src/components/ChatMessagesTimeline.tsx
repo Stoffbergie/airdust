@@ -15,6 +15,7 @@ interface ChatMessagesTimelineProps {
   readonly revision: number;
   /** False until the conversation was read from the store once. */
   readonly isLoaded: boolean;
+  readonly isOpened: boolean;
   readonly isCovered: boolean;
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly readUpToMs: number | undefined;
@@ -69,6 +70,7 @@ function VisitedTimeline(props: ChatMessagesTimelineProps) {
   return (
     <ChatScrollArea
       channelId={props.channelId}
+      isOpened={props.isOpened}
       isCovered={props.isCovered}
       messages={messages}
       hasOlderMessages={props.hasOlderMessages}
@@ -78,7 +80,7 @@ function VisitedTimeline(props: ChatMessagesTimelineProps) {
       <ChatMessageList
         messages={messages}
         unreadStart={unreadStart}
-        focusedMessageId={focusedMessage?.messageId}
+        focusedMessage={focusedMessage}
         litCount={lit.count}
         actions={props.actions}
       />

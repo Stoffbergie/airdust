@@ -16,6 +16,8 @@ interface ChatScrollAreaProps {
   readonly isOpened?: boolean | undefined;
   /** True while a pane lies over it. What comes in then has not been read. */
   readonly isCovered?: boolean | undefined;
+  /** True once an opened thread confirmed it currently has no replies yet. */
+  readonly isLoadedEmpty?: boolean | undefined;
   readonly hasOlderMessages?: boolean | undefined;
   readonly onLoadOlder?: (() => Promise<void>) | undefined;
   readonly openedMessage?: FocusedChatMessage | null | undefined;
@@ -29,6 +31,7 @@ export function ChatScrollArea({
   messages,
   isOpened = true,
   isCovered = false,
+  isLoadedEmpty = false,
   hasOlderMessages = false,
   onLoadOlder,
   openedMessage = null,
@@ -37,6 +40,10 @@ export function ChatScrollArea({
   const newestMessageId = messages.at(-1)?.id ?? "";
   const isLoadingRef = useRef(false);
   const [seenMessageId, setSeenMessageId] = useState(newestMessageId);
+  const [wasEmpty, setWasEmpty] = useState(false);
+  if (isLoadedEmpty && newestMessageId.length === 0 && !wasEmpty) {
+    setWasEmpty(true);
+  }
   const loadOlder = () => {
     if (!hasOlderMessages || isLoadingRef.current) return;
     isLoadingRef.current = true;
@@ -57,7 +64,8 @@ export function ChatScrollArea({
     newestMessageId,
     isNewestVisible: isOpened && !isCovered && scroll.isNewestVisible,
   });
-  if (scroll.isNewestVisible && seenMessageId !== newestMessageId) {
+  const hasSeenAll = scroll.isNewestVisible || (seenMessageId.length === 0 && !wasEmpty);
+  if (hasSeenAll && seenMessageId !== newestMessageId) {
     setSeenMessageId(newestMessageId);
   }
 

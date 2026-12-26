@@ -1,45 +1,31 @@
-import { Hash } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { CHAT_COLUMN_START } from "../lib/chatColumn.ts";
 import type { ChatHeading } from "../lib/chatHeading.ts";
-import { ChatFaceAvatar } from "./ui/chat-avatar.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const APP_NAME = { teams: "Microsoft Teams", slack: "Slack" };
 
-/** Top line of a conversation. Its name stands on the same edge as the messages under it. */
+/** Top line of a conversation: the app it is in, its name, and what can be done with it. */
 export function ChatHeaderBar(props: {
   readonly heading: ChatHeading | undefined;
   /** Buttons on the right. */
   readonly children: ReactNode;
 }) {
   const { heading } = props;
+  const place = heading && `${APP_NAME[heading.source]}, ${heading.workspaceName}`;
   return (
-    <header
-      className={`flex h-[54px] shrink-0 items-center justify-between gap-4 border-b border-hairline pr-4 ${CHAT_COLUMN_START}`}
-    >
+    <header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-[18px] pl-6">
       {heading !== undefined && (
-        <div className="grid min-w-0 flex-1 grid-cols-[48px_repeat(2,minmax(0,max-content))] items-center">
-          <span className="flex items-center">
-            <span className="relative inline-flex h-7 w-7 items-center justify-center">
-              {heading.face === undefined ? (
-                <Hash size={17} strokeWidth={2.2} aria-hidden="true" className="text-ink-muted" />
-              ) : (
-                <ChatFaceAvatar face={heading.face} />
-              )}
-            </span>
+        <>
+          <span role="img" aria-label={place} title={place} className="shrink-0">
+            <SourceBrandIcon kind={heading.source} size={18} />
           </span>
-          <h2 className="truncate text-[15px] font-semibold text-ink">{heading.name}</h2>
-          <span className="ml-3 flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-muted">
-            <span role="img" aria-label={APP_NAME[heading.source]} title={APP_NAME[heading.source]}>
-              <SourceBrandIcon kind={heading.source} size={17} />
-            </span>
-            <span className="truncate">{heading.workspaceName}</span>
-          </span>
-        </div>
+          <h2 className="min-w-0 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink">
+            {heading.name}
+          </h2>
+        </>
       )}
-      <div className="ml-auto inline-flex shrink-0 items-center gap-1">{props.children}</div>
+      <div className="ml-auto inline-flex shrink-0 items-center gap-1.5 pl-2">{props.children}</div>
     </header>
   );
 }

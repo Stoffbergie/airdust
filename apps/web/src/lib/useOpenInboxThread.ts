@@ -9,6 +9,24 @@ export interface OpenedMention {
   readonly isNewerElsewhere: boolean;
 }
 
+interface PickedThread {
+  readonly rowKey: string;
+  readonly parentId: string | null;
+}
+
+/** The thread beside the conversation: the one the row is for, until another is picked or none. */
+function useRowThread(item: InboxItemView | null) {
+  const [picked, setPicked] = useState<PickedThread | null>(null);
+  const rowKey = `${item?.id ?? ""} ${item?.threadParentId ?? ""}`;
+  const isRowThreadPicked = picked?.rowKey === rowKey;
+  return {
+    rowThreadId: isRowThreadPicked ? picked.parentId : (item?.threadParentId ?? null),
+    isRowThreadPicked,
+    pickRowThread: (parentId: string | null) => setPicked({ rowKey, parentId }),
+    forgetPicked: () => setPicked(null),
+  };
+}
+
 /**
  * Keeps showing the thread a chat row had when it was picked. The row itself moves on to every
  * newer mention, which would otherwise swap the messages and the reply target under someone
@@ -39,5 +57,10 @@ export function useOpenInboxThread(selected: InboxItemView | null) {
     () => (selected !== null && isNewerElsewhere ? { ...selected, threadParentId } : selected),
     [selected, isNewerElsewhere, threadParentId],
   );
-  return { openItem, openedMention, showNewestThread: () => setOpened(null) };
+  const { forgetPicked, ...rowThread } = useRowThread(openItem);
+  const showNewestThread = () => {
+    setOpened(null);
+    forgetPicked();
+  };
+  return { openItem, openedMention, showNewestThread, ...rowThread };
 }

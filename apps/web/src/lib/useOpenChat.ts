@@ -1,0 +1,119 @@
+import { useEffect, useMemo } from "react";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { ChannelDetailsView } from "@airdust/contracts";
+
+import { type ChatVisit, useChatLoader } from "./useChatLoader.ts";
+import type { useInboxFeed } from "./useInboxFeed.ts";
+import type { ChatEntry, FocusedChatMessage, NavSection } from "./workspaceTypes.ts";
+
+interface OpenChatPlace {
+  readonly section: NavSection;
+  readonly activeChannelId: string;
+  readonly activeThreadParentId: string | null;
+  readonly focusedChatMessage: FocusedChatMessage | null;
+  readonly setActiveThreadParentId: (parentId: string | null) => void;
+  /** The chat row that was picked in the Inbox and is not marked read yet. */
+  readonly pickedRowId: string | null;
+  readonly setPickedRowId: (id: string | null) => void;
+}
+
+/** The conversation on screen, as far as it is loaded. */
+export interface OpenConversation {
+  readonly channelId: string;
+  /** False while it is only previewed, and once it was marked unread again. It stays unread then. */
+  readonly isOpened: boolean;
+  readonly messages: ReadonlyArray<ChatEntry>;
+  readonly threadParentId: string | null;
+  /** False for a thread that came along with the row it is in. */
+  readonly isThreadPicked: boolean;
+  /** The message the open thread hangs under, then its replies. */
+  readonly threadMessages: ReadonlyArray<ChatEntry>;
+  /** Absent until it was read from the store once. */
+  readonly details: ChannelDetailsView | null;
+  readonly focusedMessage: FocusedChatMessage | null;
+  readonly hasOlderMessages: boolean;
+  readonly loadOlderMessages: () => Promise<void>;
+  readonly selectThread: (parentId: string | null) => void;
+}
+
+type InboxFeed = Pick<
+  ReturnType<typeof useInboxFeed>,
+  "selectedInboxItem" | "openedMention" | "rowThreadId" | "isRowThreadPicked" | "pickRowThread"
+>;
+
+function describeVisit(place: OpenChatPlace, feed: InboxFeed): ChatVisit {
+  const item = feed.selectedInboxItem;
+  if (place.section === "chats") {
+    return {
+      id: place.activeChannelId.length > 0 ? `chats ${place.activeChannelId}` : "",
+      channelId: place.activeChannelId,
+      threadParentId: place.activeThreadParentId,
+      openedMessage: place.focusedChatMessage,
+    };
+  }
+  const isChatRow = place.section === "inbox" && item?.kind === "channel";
+  return {
+    id: isChatRow ? `inbox ${item.id}` : "",
+    channelId: isChatRow ? (item.channelId ?? item.sender) : "",
+    threadParentId: isChatRow ? feed.rowThreadId : null,
+    openedMessage: null,
+    reachesBackToMs: isChatRow ? feed.openedMention.at : undefined,
+  };
+}
+
+/** The message an Inbox row was opened for. It is scrolled to, and not marked like a search result. */
+function useRowMessage(
+  visit: ChatVisit,
+  loaded: Pick<OpenConversation, "messages" | "threadMessages">,
+): FocusedChatMessage | null {
+  const isOfRow = (message: ChatEntry) => message.createdAt === visit.reachesBackToMs;
+  const inThread = loaded.threadMessages.find(isOfRow);
+  const messageId = (inThread ?? loaded.messages.find(isOfRow))?.id;
+  const threadParentId = inThread !== undefined ? visit.threadParentId : null;
+  return useMemo(
+    () => (messageId === undefined ? null : { messageId, threadParentId, isUnmarked: true }),
+    [messageId, threadParentId],
+  );
+}
+
+/**
+ * Marks the row that was picked read once its conversation is loaded, so the conversation can still
+ * tell what was unread.
+ */
+function usePickedRowReading(place: OpenChatPlace, visit: ChatVisit, isLoaded: boolean): void {
+  const { pickedRowId, setPickedRowId } = place;
+  const isShown = pickedRowId !== null && visit.id === `inbox ${pickedRowId}` && isLoaded;
+  useEffect(() => {
+    if (!isShown) return;
+    void callDaemonRpc("inbox.markRead", { id: pickedRowId }).catch(() => undefined);
+    setPickedRowId(null);
+  }, [isShown, pickedRowId, setPickedRowId]);
+}
+
+/** Keeps the conversation that is open in Chats or in the Inbox loaded. */
+export function useOpenChat(
+  place: OpenChatPlace,
+  options: { readonly feed: InboxFeed; readonly revision: number },
+): OpenConversation {
+  const { feed, revision } = options;
+  const visit = describeVisit(place, feed);
+  const loaded = useChatLoader(visit, revision);
+  const rowMessage = useRowMessage(visit, loaded);
+  usePickedRowReading(
+    place,
+    visit,
+    loaded.isCurrentVisitLoaded && !feed.openedMention.isNewerElsewhere,
+  );
+  const isInChats = place.section === "chats";
+  const isUnread = feed.selectedInboxItem?.unread === true;
+  return {
+    ...loaded,
+    channelId: visit.channelId,
+    isOpened: isInChats || (!isUnread && !feed.openedMention.isNewerElsewhere),
+    threadParentId: visit.threadParentId,
+    isThreadPicked: isInChats || feed.isRowThreadPicked,
+    focusedMessage: isInChats ? place.focusedChatMessage : rowMessage,
+    selectThread: isInChats ? place.setActiveThreadParentId : feed.pickRowThread,
+  };
+}

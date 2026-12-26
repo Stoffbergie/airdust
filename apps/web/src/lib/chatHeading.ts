@@ -1,19 +1,11 @@
-import type { ChatChannel, DirectMessageThread } from "./workspaceTypes.ts";
-
-/** What is needed to draw the person or the people a conversation is with. */
-export type ChatFace = Pick<
-  DirectMessageThread,
-  "initials" | "tint" | "avatarUrl" | "presence" | "groupAvatars"
-> &
-  Partial<Pick<DirectMessageThread, "isGroup">>;
+import type { ChatChannel, DirectMessageThread, InboxItem } from "./workspaceTypes.ts";
 
 /** Who or what a conversation is with, and the app and workspace it is in. */
 export interface ChatHeading {
   readonly name: string;
   readonly source: "teams" | "slack";
   readonly workspaceName: string;
-  /** Absent for a channel. */
-  readonly face?: ChatFace | undefined;
+  readonly isDirectMessage: boolean;
 }
 
 /** The heading of a conversation in the chat list. Absent when it is not there. */
@@ -26,5 +18,16 @@ export function findChatHeading(
 ): ChatHeading | undefined {
   const directMessage = chats.directMessages.find((dm) => dm.id === channelId);
   const chat = directMessage ?? chats.channels.find((channel) => channel.id === channelId);
-  return chat === undefined ? undefined : { ...chat, face: directMessage };
+  return chat && { ...chat, isDirectMessage: directMessage !== undefined };
+}
+
+/** For a conversation that is not in the chat list. Only the name of a channel starts with a `#`. */
+export function describeUnlistedChat(item: InboxItem): ChatHeading {
+  const isChannel = item.title.startsWith("#");
+  return {
+    name: isChannel ? item.title.slice(1) : item.title,
+    source: item.source === "slack" ? "slack" : "teams",
+    workspaceName: item.account,
+    isDirectMessage: !isChannel,
+  };
 }

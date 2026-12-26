@@ -2,6 +2,7 @@ import { AgentsView } from "./components/AgentsView.tsx";
 import { AppOverlays } from "./components/AppOverlays.tsx";
 import { CalendarAgendaView } from "./components/CalendarAgendaView.tsx";
 import { ChatStreamView } from "./components/ChatStreamView.tsx";
+import type { ConversationActions } from "./components/ConversationPane.tsx";
 import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
 import { RemindersSection } from "./components/RemindersSection.tsx";
@@ -15,6 +16,17 @@ import { describeConnectionProblem } from "./lib/workspaceProblem.ts";
 import { canOpenActivity } from "./lib/workspaceSlices.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
+
+function describeConversationActions(ws: Workspace): ConversationActions {
+  return {
+    allowSend: ws.snapshot?.allowSend ?? false,
+    revision: ws.revision,
+    onSendChatMessage: ws.stageChatMessage,
+    onToggleReaction: ws.toggleChatReaction,
+    onOpenSearch: () => ws.setActiveModal("command-palette"),
+    onEnableSend: () => void ws.setSafetyMode({ allowSend: true }),
+  };
+}
 
 function resolveFilterLabel(ws: Workspace): string | null {
   const filterAccount =
@@ -66,7 +78,8 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       drafts={ws.drafts}
       channels={ws.channels}
       directMessages={ws.directMessages}
-      chatMessages={ws.chatMessages}
+      conversation={ws.conversation}
+      conversationActions={describeConversationActions(ws)}
       revision={ws.revision}
       isLive={ws.snapshot !== null && ws.snapshot.mode !== "local-fixtures"}
       zeroFacts={buildZeroFacts(ws)}
@@ -97,8 +110,6 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
         onTakeBackAsk: ws.takeBackAsk,
       }}
       onSendMailReply={ws.stageMailReply}
-      onToggleReaction={ws.toggleChatReaction}
-      onSendChatMessage={ws.stageChatMessage}
       onOpenSearch={() => ws.setActiveModal("command-palette")}
       onOpenCompose={() => ws.setActiveModal("compose")}
       onOpenSnooze={() => {
@@ -121,6 +132,10 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       }
       onEditHeldMail={(outboxId, inboxId) => void ws.editHeldMail(outboxId, inboxId)}
       onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
+      onOpenSources={() => {
+        ws.setSetupOrigin("onboarding");
+        ws.setSetupStep("choose");
+      }}
       onOpenChannel={(channelId, threadParentId) => {
         ws.setActiveChannelId(channelId);
         ws.setActiveThreadParentId(threadParentId ?? null);
@@ -134,32 +149,35 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
 }
 
 function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
+  const { channelId } = ws.conversation;
   return (
     <ChatStreamView
       channels={ws.channels}
       directMessages={ws.directMessages}
       accounts={ws.accounts}
-      activeChannelId={ws.activeChannelId}
       openCount={ws.chatOpenCount}
-      activeThreadParentId={ws.activeThreadParentId}
-      focusedMessage={ws.focusedChatMessage}
-      messages={ws.chatMessages}
-      threadMessages={ws.threadMessages}
-      channelDetails={ws.channelDetails}
-      hasOlderMessages={ws.hasOlderMessages}
-      onLoadOlderMessages={ws.loadOlderMessages}
-      allowSend={ws.snapshot?.allowSend ?? false}
-      revision={ws.revision}
+      conversation={ws.conversation}
+      conversationActions={describeConversationActions(ws)}
+      inboxItem={ws.inboxItems.find(
+        (item) => item.kind === "channel" && item.channelId === channelId,
+      )}
+      triage={{
+        onSettle: ws.settleItem,
+        onRestoreToInbox: ws.restoreToInbox,
+        onOpenSnoozeFor: (id) => {
+          ws.setSnoozeTargetId(id);
+          ws.setActiveModal("snooze");
+        },
+        onToggleFlag: ws.toggleFlag,
+        onSetUnread: ws.setUnread,
+        onArchive: ws.archiveItem,
+        onDelete: ws.deleteItem,
+      }}
       shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
       onSelectChannel={(id) => {
         ws.setActiveChannelId(id);
         ws.setActiveThreadParentId(null);
       }}
-      onSelectThreadParent={ws.setActiveThreadParentId}
-      onSendChatMessage={ws.stageChatMessage}
-      onToggleReaction={ws.toggleChatReaction}
-      onOpenSearch={() => ws.setActiveModal("command-palette")}
-      onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
       onOpenSources={() => {
         ws.setSetupOrigin("settings");
         ws.setSetupStep("teams");

@@ -1,21 +1,13 @@
 import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type {
-  ChatMessageView,
-  InboxItemView,
-  MailThreadDetail,
-  RsvpHorizonView,
-} from "@airdust/contracts";
+import type { InboxItemView, MailThreadDetail, RsvpHorizonView } from "@airdust/contracts";
 
 interface InboxItemDetailState {
   readonly revision: number;
   readonly mailDetail: MailThreadDetail | null;
   readonly failedMail: { readonly id: string; readonly attempt: number } | null;
   readonly rsvpHorizon: RsvpHorizonView | null;
-  readonly chatInboxId: string;
-  readonly chatThreadParentId?: string | undefined;
-  readonly chatMessages: ReadonlyArray<ChatMessageView>;
 }
 
 const EMPTY_INBOX_DETAIL: InboxItemDetailState = {
@@ -23,8 +15,6 @@ const EMPTY_INBOX_DETAIL: InboxItemDetailState = {
   mailDetail: null,
   failedMail: null,
   rsvpHorizon: null,
-  chatInboxId: "",
-  chatMessages: [],
 };
 
 const mailDetailCache = new Map<string, MailThreadDetail>();
@@ -62,14 +52,6 @@ async function fetchInboxDetail(item: InboxItemView): Promise<Partial<InboxItemD
       inviteId: item.id,
     });
     return { rsvpHorizon };
-  }
-  if (item.kind === "channel" && item.channelId !== undefined) {
-    const { channelId, threadParentId: parentId } = item;
-    const chatMessages = await callDaemonRpc<ReadonlyArray<ChatMessageView>>(
-      parentId === undefined ? "chat.getStream" : "chat.getThread",
-      { channelId, parentId, includeParent: true, reachesBackToMs: item.arrivedAt },
-    );
-    return { chatInboxId: item.id, chatThreadParentId: parentId, chatMessages };
   }
   return {};
 }
@@ -132,10 +114,5 @@ export function useInboxItemLoader(
       setState((prev) =>
         prev.rsvpHorizon?.inviteId === inviteId ? { ...prev, rsvpHorizon } : prev,
       ),
-    inboxChatMessages:
-      selectedInboxItem?.id === state.chatInboxId &&
-      selectedInboxItem.threadParentId === state.chatThreadParentId
-        ? state.chatMessages
-        : [],
   };
 }
