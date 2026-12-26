@@ -5,6 +5,7 @@ import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { calendarEventCardStyle, isTentative } from "../lib/calendarColors.ts";
 import { openCallLobby } from "../lib/callLobby.ts";
+import type { BlockGrip } from "../lib/event/useOpenEventDrag.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
 
 export const CALENDAR_HOUR_HEIGHT = 84;
@@ -126,6 +127,21 @@ function EventStatusTrailing({
   );
 }
 
+function cursorClass(grip: BlockGrip | undefined): string {
+  if (grip === undefined) return "cursor-pointer";
+  return `touch-none select-none ${grip.isDragging ? "cursor-grabbing" : "cursor-grab"}`;
+}
+
+function describeGrip(grip: BlockGrip | undefined, dateKey: string) {
+  if (grip === undefined) return undefined;
+  return {
+    "data-open-event": dateKey,
+    "aria-keyshortcuts": "ArrowUp ArrowDown ArrowLeft ArrowRight",
+    onPointerDown: grip.onPointerDown,
+    onKeyDown: grip.onKeyDown,
+  };
+}
+
 /**
  * Positioned calendar event block colored by its calendar account, opening the right drawer on
  * click.
@@ -135,12 +151,15 @@ export function CalendarEventBlock({
   calendarColor,
   hourHeight = CALENDAR_HOUR_HEIGHT,
   compact = false,
+  grip,
   onClick,
 }: {
   readonly ev: CalendarEventItem;
   readonly calendarColor: string;
   readonly hourHeight?: number | undefined;
   readonly compact?: boolean | undefined;
+  /** Given for the open event where it can be dragged. */
+  readonly grip?: BlockGrip | undefined;
   readonly onClick: () => void;
 }) {
   const st = computeEventBlockState(ev, { hourHeight, compact });
@@ -163,9 +182,10 @@ export function CalendarEventBlock({
       <button
         type="button"
         onClick={onClick}
+        {...describeGrip(grip, ev.dateKey)}
         title={`${ev.title} (${st.timeText})`}
         style={cardStyle}
-        className={`h-full w-full cursor-pointer overflow-hidden rounded-[7px] text-left transition-all duration-150 hover:brightness-[0.96] ${st.borderClass} ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "@min-[120px]:pr-9"}`}
+        className={`h-full w-full overflow-hidden ${cursorClass(grip)} rounded-[7px] text-left transition-all duration-150 hover:brightness-[0.96] ${st.borderClass} ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "@min-[120px]:pr-9"}`}
       >
         <div
           className={`flex items-center justify-between gap-1.5 ${st.isShort ? "min-w-0" : "w-full"}`}

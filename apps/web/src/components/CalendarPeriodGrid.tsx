@@ -18,6 +18,7 @@ import {
   partitionPeriodEvents,
   recomputeVisibleOverlapColumns,
 } from "../lib/calendarGridLayout.ts";
+import { type BlockGrip, useOpenEventDrag } from "../lib/event/useOpenEventDrag.ts";
 import { useCalendarScroll } from "../lib/useCalendarScroll.ts";
 import type { AccountSummary, CalendarEventItem, CalendarViewMode } from "../lib/workspaceTypes.ts";
 import { CALENDAR_WEEK_HOUR_HEIGHT, CalendarEventBlock } from "./CalendarEventBlock.tsx";
@@ -168,6 +169,7 @@ function PeriodDayColumn(props: {
   readonly showNowLine: boolean;
   readonly nowTopPx: number;
   readonly events: ReadonlyArray<CalendarEventItem>;
+  readonly grip: BlockGrip | undefined;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
   readonly hiddenAccountIds: ReadonlySet<string>;
   readonly onOpenEventModal: (eventId: string) => void;
@@ -206,6 +208,7 @@ function PeriodDayColumn(props: {
             )}
             hourHeight={CALENDAR_WEEK_HOUR_HEIGHT}
             compact
+            grip={props.grip?.eventId === ev.id ? props.grip : undefined}
             onClick={() => props.onOpenEventModal(ev.id)}
           />
         ))}
@@ -234,6 +237,11 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
     openingHour * CALENDAR_WEEK_HOUR_HEIGHT,
     cols.some((col) => props.datesWithEvents.has(col.dateKey)),
   );
+  const { columnsRef, grip } = useOpenEventDrag({
+    dateKeys: cols.map((col) => col.dateKey),
+    hourHeight: CALENDAR_WEEK_HOUR_HEIGHT,
+    useUtc: props.useUtc,
+  });
   const totalHeight = HOURS_PER_DAY * CALENDAR_WEEK_HOUR_HEIGHT + 4;
   const showNowLine = cols.some((col) => col.today);
   const nowTopPx = now.hour * CALENDAR_WEEK_HOUR_HEIGHT;
@@ -264,6 +272,7 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
         >
           <PeriodTimeGutter showNowPill={showNowLine} nowTopPx={nowTopPx} nowLabel={now.label} />
           <div
+            ref={columnsRef}
             className={`relative grid ${gridColsClass} divide-x divide-hairline border-l border-hairline`}
           >
             {cols.map((col) => (
@@ -273,6 +282,7 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
                 showNowLine={showNowLine}
                 nowTopPx={nowTopPx}
                 events={timedByDate.get(col.dateKey) ?? []}
+                grip={grip}
                 accountsById={props.accountsById}
                 hiddenAccountIds={props.hiddenAccountIds}
                 onOpenEventModal={props.onOpenEventModal}

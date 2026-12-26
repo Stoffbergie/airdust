@@ -1,6 +1,7 @@
 import type { CalendarAttachedItem } from "@airdust/contracts";
 
 import { listGuests } from "../../lib/event/eventGuests.ts";
+import { useShowInCalendar } from "../../lib/event/openEvent.ts";
 import { describeMoment } from "../../lib/event/panelText.ts";
 import type { EventFormContext } from "../../lib/event/useEventForm.ts";
 import { type EventPanelView, useEventPanel } from "../../lib/event/useEventPanel.ts";
@@ -16,9 +17,9 @@ import { EventSendTrouble } from "./EventSendTrouble.tsx";
 interface EventPanelProps {
   readonly event: CalendarEventItem;
   readonly context: EventFormContext;
+  /** Whether the panel is open and about the event that was chosen last. */
+  readonly isCurrent: boolean;
   readonly canWrite: boolean;
-  /** False while another event is loading; keeps Close clickable while locking actions. */
-  readonly isCurrent?: boolean | undefined;
   /** Whether an older version kept the event in Airdust alone, so it has yet to get a calendar. */
   readonly isInNoCalendar: boolean;
   readonly onAllowWriteback: () => Promise<boolean>;
@@ -93,8 +94,9 @@ function listChoices({ event, context, isInNoCalendar }: EventPanelProps, view: 
 
 /** The event that was clicked, in the rows of the form. What is changed here is saved below. */
 export function EventPanel(props: EventPanelProps) {
-  const { event, context, isCurrent = true } = props;
+  const { event, context, isCurrent } = props;
   const view = useEventPanel(event, context, props.isInNoCalendar);
+  useShowInCalendar(event, view, isCurrent, context.useUtc);
   const steps = usePanelSteps(event, view, {
     canWrite: props.canWrite,
     isInNoCalendar: props.isInNoCalendar,
