@@ -51,13 +51,19 @@ function recheckPermissions(ctx: WorkspaceActionContext): Promise<void> {
   return runningRecheck;
 }
 
-let runningCalendarAsk: Promise<void> | undefined;
+let runningCalendarAsk: Promise<boolean> | undefined;
 
 /** Lets macOS ask for access to the calendar. Only for somebody who chose to allow it. */
-function askForCalendarAccess(ctx: WorkspaceActionContext): Promise<void> {
+function askForCalendarAccess(ctx: WorkspaceActionContext): Promise<boolean> {
   runningCalendarAsk ??= callDaemonRpc("calendar.askForAccess", {})
-    .then(() => ctx.refreshSnapshot())
-    .catch((err: unknown) => toastRpcError(err, "macOS could not ask for your calendar"))
+    .then(async () => {
+      await ctx.refreshSnapshot();
+      return true;
+    })
+    .catch((err: unknown) => {
+      toastRpcError(err, "macOS could not ask for your calendar");
+      return false;
+    })
     .finally(() => {
       runningCalendarAsk = undefined;
     });
@@ -183,9 +189,8 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
     },
     recheckPermissions: () => recheckPermissions(ctx),
     askForCalendarAccess: () => askForCalendarAccess(ctx),
-    completeOnboarding: () => {
-      void runRpcWithToast(ctx, { method: "system.completeOnboarding", params: {} });
-    },
+    completeOnboarding: (): Promise<boolean> =>
+      runRpcWithToast(ctx, { method: "system.completeOnboarding", params: {} }),
     navigateTo: (
       targetSection: NavSection,
       targetId?: string,
