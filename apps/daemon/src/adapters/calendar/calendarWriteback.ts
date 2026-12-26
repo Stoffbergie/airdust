@@ -93,7 +93,9 @@ function toPayload(input: CalendarEventMutationInput): EventKitWritePayload {
     startMs: input.startAt,
     endMs: input.endAt,
     isAllDay: input.isAllDay,
-    reminderMinutes: input.reminderMinutes,
+    reminderMinutes: input.reminderMinutes ?? undefined,
+    noReminder: input.reminderMinutes === null || undefined,
+    repeats: input.repeats,
   };
 }
 
@@ -164,7 +166,8 @@ export class CalendarWriteback {
       ...fields,
       endAt: fields.isAllDay ? Math.max(fields.startAt, fields.endAt - 1000) : fields.endAt,
       locationName: fields.locationName ?? "",
-      reminderMinutes: undefined,
+      reminderMinutes: input.reminderMinutes,
+      repeats: input.repeats,
     };
     const spanNow = { fromMs: fields.startAt, toMs: fields.endAt };
     if (input.id === undefined || input.id.startsWith(LOCAL_EVENT_PREFIX)) {

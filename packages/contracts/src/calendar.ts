@@ -7,6 +7,21 @@ import { AvatarTint, RsvpStatus } from "./inbox.ts";
 export const CalendarTone = Schema.Literals(["work", "personal", "teams"]);
 export type CalendarTone = typeof CalendarTone.Type;
 
+/** How a new event can be made to repeat. */
+export const NewCalendarRepeat = Schema.Literals(["weekly", "biweekly", "monthly"]);
+export type NewCalendarRepeat = typeof NewCalendarRepeat.Type;
+
+/** How an event repeats. `other` is a pattern Airdust can show but not describe. */
+export const CalendarRepeat = Schema.Literals([
+  "daily",
+  "weekly",
+  "biweekly",
+  "monthly",
+  "yearly",
+  "other",
+]);
+export type CalendarRepeat = typeof CalendarRepeat.Type;
+
 /** Attendee chip shown on invites and calendar detail drawers. */
 export const CalendarAttendeeView = Schema.Struct({
   name: Schema.String,
@@ -56,7 +71,11 @@ export const CalendarEventView = Schema.Struct({
   locationAddress: Schema.optional(Schema.String),
   joinUrl: Schema.optional(Schema.String),
   linkedThreadId: Schema.optional(Schema.String),
+  /** Minutes before the start. Negative when it comes after it, on an all-day event. */
   reminderMinutes: Schema.optional(Schema.Number),
+  repeats: Schema.optional(CalendarRepeat),
+  /** When the event was last changed in its calendar. */
+  changedAt: Schema.optional(Schema.Number),
   rsvpCapability: Schema.Literals(["teams_native", "imip_reply", "calendar_handoff", "none"]),
   conflictColumn: Schema.Number,
   conflictColumns: Schema.Number,
@@ -127,7 +146,9 @@ export const CalendarEventMutationInput = Schema.Struct({
   endAt: Schema.optional(Schema.Number),
   isAllDay: Schema.optional(Schema.Boolean),
   locationName: Schema.optional(Schema.String),
-  reminderMinutes: Schema.optional(Schema.Number),
+  /** Minutes before the start, or null for no reminder. */
+  reminderMinutes: Schema.optional(Schema.NullOr(Schema.Number)),
+  repeats: Schema.optional(NewCalendarRepeat),
   description: Schema.optional(Schema.String),
 });
 export type CalendarEventMutationInput = typeof CalendarEventMutationInput.Type;

@@ -4,6 +4,8 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
+import type { CalendarRepeat, NewCalendarRepeat } from "@airdust/contracts";
+
 const READ_TIMEOUT_MS = 15_000;
 const WRITE_TIMEOUT_MS = 15_000;
 const MAX_READ_BYTES = 128 * 1024 * 1024;
@@ -44,6 +46,10 @@ export interface EventKitExportedEvent {
   readonly rsvpStatus: "pending" | "accepted" | "maybe" | "declined";
   readonly location?: string | undefined;
   readonly url?: string | undefined;
+  /** How long before the start it reminds. Negative when that is after it, on an all-day event. */
+  readonly reminderMinutes?: number | undefined;
+  readonly repeats?: CalendarRepeat | undefined;
+  readonly changedMs?: number | undefined;
   readonly attendees: ReadonlyArray<{
     readonly name: string;
     readonly email: string;
@@ -170,6 +176,8 @@ export interface EventKitWritePayload {
   readonly endMs?: number | undefined;
   readonly isAllDay?: boolean | undefined;
   readonly reminderMinutes?: number | undefined;
+  readonly noReminder?: boolean | undefined;
+  readonly repeats?: NewCalendarRepeat | undefined;
 }
 
 interface HelperFailure {
