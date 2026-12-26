@@ -18,7 +18,6 @@ import type {
   OutboxEntryView,
   ReminderSummaryView,
   RsvpStatus,
-  SnoozeContextView,
   SourceSetupId,
   SourceStatusSummary,
 } from "../lib/workspaceTypes.ts";
@@ -52,7 +51,7 @@ interface WorkspaceModalsProps {
   readonly calendarEventId: string;
   readonly calendarEvent: CalendarEventItem | null | undefined;
   readonly nowMs: number;
-  readonly snoozeContext: SnoozeContextView | null;
+  readonly hiddenAccountIds: ReadonlySet<string>;
   readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
   readonly onClose: () => void;
   readonly onChangeLook: (patch: Partial<Look>) => void;
@@ -142,7 +141,12 @@ function OpenModal(props: WorkspaceModalsProps) {
     case "snooze":
       return (
         <SnoozeModal
-          context={props.snoozeContext}
+          fixedNowMs={props.daemonMode === "local-fixtures" ? props.nowMs : undefined}
+          revision={props.revision}
+          calendars={{ accounts: props.accounts, hiddenAccountIds: props.hiddenAccountIds }}
+          isCalendarRead={props.sources.some(
+            ({ id, configured }) => id === "calendar" && configured,
+          )}
           onClose={props.onClose}
           onPick={(label, wakeAt) => {
             props.onSnoozeCurrent(label, wakeAt);

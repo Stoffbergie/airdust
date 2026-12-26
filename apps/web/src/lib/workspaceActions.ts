@@ -61,6 +61,8 @@ function describeStagedMail({ state, sendsAt }: StagedMail): string {
 export interface WorkspaceActionContext {
   readonly allowSend: boolean;
   readonly isOffline: boolean;
+  /** Sample data stands still at this time. */
+  readonly fixedNowMs: number | undefined;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly agents: ReadonlyArray<AgentConnectionView>;
   readonly refreshSnapshot: () => Promise<void>;
@@ -222,7 +224,7 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
     snoozeItem: (id: string, label: string, wakeAt: number) =>
       runMove(id, {
         method: "inbox.snooze",
-        doneText: `Snoozed until ${describeWakeTime(wakeAt)}`,
+        doneText: `Snoozed until ${describeWakeTime(wakeAt, ctx.fixedNowMs)}`,
         params: { label, wakeAt },
       }),
     stageMailReply: (input: StageMailReplyInput): Promise<boolean> => runStageMailReply(ctx, input),

@@ -14,7 +14,6 @@ import { useInboxFeed } from "./useInboxFeed.ts";
 import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
 import { useReadState } from "./useReadState.ts";
 import { useRefusedChangeNotices } from "./useRefusedChangeNotices.ts";
-import { useSnoozeContext } from "./useSnoozeContext.ts";
 import { useInboxItemLoader } from "./useWorkspaceLoaders.ts";
 import { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
@@ -88,6 +87,7 @@ function buildActionsForWorkspace(args: {
   return createWorkspaceActions({
     allowSend: args.allowSend,
     isOffline: args.isOffline,
+    fixedNowMs: slices.daemonMode === "local-fixtures" ? slices.nowMs : undefined,
     accounts: slices.accounts,
     agents: slices.agents,
     refreshSnapshot,
@@ -183,7 +183,6 @@ export function useAirdustWorkspace() {
   const { setUnread } = useReadState(isItemOnScreen ? feed.selectedInboxItem : null);
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
-  const snoozeContext = useSnoozeContext(ui.activeModal === "snooze");
   const calendar = useCalendarData(ui, slices, revision, snapshot !== null);
   const actions = buildActionsForWorkspace({
     allowSend: snapshot?.allowSend ?? false,
@@ -217,6 +216,5 @@ export function useAirdustWorkspace() {
     rsvpHorizon: inboxLoad.rsvpHorizon,
     ...chatLoad,
     chatMessages,
-    snoozeContext,
   };
 }

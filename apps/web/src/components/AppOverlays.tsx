@@ -92,7 +92,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         calendarEventId={ws.selectedEventId}
         calendarEvent={ws.openedCalendarEvent}
         nowMs={ws.nowMs}
-        snoozeContext={ws.snoozeContext}
+        hiddenAccountIds={ws.calendarVisibility.hiddenAccountIds}
         onSearch={ws.searchGlobal}
         onClose={() => ws.setActiveModal(null)}
         onChangeLook={ws.setLook}

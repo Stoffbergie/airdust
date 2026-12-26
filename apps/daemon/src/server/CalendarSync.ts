@@ -16,6 +16,13 @@ const WIDE_READ_EVERY_MS = 30 * 60_000;
 const WIDE_READ_RETRY_MS = 5 * 60_000;
 const VIEWED_WINDOW_KEPT_MS = 2 * 60_000;
 const VIEWED_WINDOW_FRESH_MS = 10_000;
+const MAX_VIEWED_WINDOWS = 2;
+
+interface ViewedWindow {
+  readonly window: CalendarWindow;
+  seenAtMs: number;
+  readAtMs: number;
+}
 
 function windowAroundToday(days: { readonly back: number; readonly ahead: number }) {
   const nowMs = Date.now();
@@ -45,9 +52,9 @@ export class CalendarSync {
   private readonly applied = new Map<string, string>();
   private chain: Promise<void> = Promise.resolve();
   private queuedRefresh: Promise<void> | undefined;
-  private viewed:
-    | { readonly window: CalendarWindow; seenAtMs: number; readAtMs: number }
-    | undefined;
+  private viewed: Array<ViewedWindow> = [];
+  private readWindows: ReadonlyArray<CalendarWindow> = [];
+  private knownCalendars = new Set<string>();
   private nextWideReadAtMs = 0;
   private writesFinished = 0;
   private access: "unknown" | "granted" | "denied" = "unknown";
@@ -91,11 +98,24 @@ export class CalendarSync {
     this.nextWideReadAtMs = 0;
   }
 
+  /** Whether the days in a window are known, so that one without events is really free. */
+  hasRead(window: CalendarWindow): boolean {
+    return this.readWindows.some((known) => covers(known, window));
+  }
+
   noteViewed(window: CalendarWindow): void {
     const nowMs = Date.now();
-    const same = this.viewed?.window.fromMs === window.fromMs;
-    this.viewed = { window, seenAtMs: nowMs, readAtMs: same ? (this.viewed?.readAtMs ?? 0) : 0 };
-    if (this.viewedWindowDue(nowMs) !== undefined) void this.refresh();
+    if (covers(windowAroundToday(NEAR_DAYS), window)) return;
+    const existing = this.viewed.find(
+      (entry) => entry.window.fromMs === window.fromMs && entry.window.toMs === window.toMs,
+    );
+    const next = existing ?? { window, seenAtMs: nowMs, readAtMs: 0 };
+    next.seenAtMs = nowMs;
+    this.viewed = [next, ...this.viewed.filter((entry) => entry !== existing)].slice(
+      0,
+      MAX_VIEWED_WINDOWS,
+    );
+    if (this.viewedWindowsDue(nowMs).length > 0) void this.refresh();
   }
 
   stop(): void {
@@ -113,20 +133,18 @@ export class CalendarSync {
     return this.chain;
   }
 
-  private viewedWindowDue(nowMs: number): CalendarWindow | undefined {
-    const viewed = this.viewed;
-    if (viewed === undefined || nowMs - viewed.seenAtMs > VIEWED_WINDOW_KEPT_MS) return undefined;
-    if (nowMs - viewed.readAtMs < VIEWED_WINDOW_FRESH_MS) return undefined;
-    return covers(windowAroundToday(NEAR_DAYS), viewed.window) ? undefined : viewed.window;
+  private viewedWindowsDue(nowMs: number): ReadonlyArray<ViewedWindow> {
+    const near = windowAroundToday(NEAR_DAYS);
+    this.viewed = this.viewed.filter(
+      (entry) => nowMs - entry.seenAtMs <= VIEWED_WINDOW_KEPT_MS && !covers(near, entry.window),
+    );
+    return this.viewed.filter((entry) => nowMs - entry.readAtMs >= VIEWED_WINDOW_FRESH_MS);
   }
 
   private async readDueWindows(): Promise<void> {
-    const viewedWindow = this.viewedWindowDue(Date.now());
-    if (viewedWindow !== undefined) {
-      const read = await this.readWindow(viewedWindow);
-      if (read?.ok === true && this.viewed?.window === viewedWindow) {
-        this.viewed.readAtMs = Date.now();
-      }
+    for (const entry of this.viewedWindowsDue(Date.now())) {
+      const read = await this.readWindow(entry.window);
+      if (read?.ok === true) entry.readAtMs = Date.now();
     }
     const near = await this.readWindow(windowAroundToday(NEAR_DAYS));
     if (near?.ok === true && Date.now() >= this.nextWideReadAtMs) {
@@ -151,6 +169,25 @@ export class CalendarSync {
     this.options.health.recordSuccess("calendar");
   }
 
+  private noteCalendars(calendars: EventKitReadResult["calendars"]): void {
+    const hasNewCalendar =
+      this.readWindows.length > 0 &&
+      calendars.some((calendar) => !this.knownCalendars.has(calendar.accountId));
+    this.knownCalendars = new Set(calendars.map((calendar) => calendar.accountId));
+    if (!hasNewCalendar) return;
+    this.readWindows = [];
+    this.nextWideReadAtMs = 0;
+    for (const entry of this.viewed) entry.readAtMs = 0;
+    if (this.viewedWindowsDue(Date.now()).length > 0) void this.refresh();
+  }
+
+  private recordReadWindow(window: CalendarWindow): boolean {
+    if (this.hasRead(window)) return false;
+    const others = this.readWindows.filter((known) => !covers(window, known));
+    this.readWindows = [...others, window];
+    return true;
+  }
+
   /** Reads and stores one stretch of time. Returns nothing when the answer came too late to use. */
   private async readWindow(window: CalendarWindow): Promise<EventKitReadResult | undefined> {
     if (this.stopped) return undefined;
@@ -164,9 +201,11 @@ export class CalendarSync {
     if (read.ok) this.access = "granted";
     else if (read.permissionDenied === true) this.access = "denied";
     if (!read.ok) return read;
+    this.noteCalendars(read.calendars);
     const applied = applyEventKitRead(this.options.store, read, { window, applied: this.applied });
     if (applied.mayReachFurther) this.nextWideReadAtMs = 0;
-    if (applied.changed) this.options.onChanged();
+    const isNews = this.recordReadWindow(window);
+    if (applied.changed || isNews) this.options.onChanged();
     return read;
   }
 }

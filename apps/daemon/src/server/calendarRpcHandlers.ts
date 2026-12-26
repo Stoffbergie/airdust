@@ -29,15 +29,20 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
   return result;
 }
 
+function readWindow(ctx: DaemonRpcContext, p: Record<string, unknown>) {
+  return resolveDayWindow({
+    fromDateKey: str(p, "fromDateKey"),
+    dayCount: typeof p["dayCount"] === "number" ? p["dayCount"] : 1,
+    useUtc: ctx.mode === "local-fixtures",
+  });
+}
+
 /** Calendar RPC handlers registered on `DaemonRpcHandlers`. */
 export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
   ...MEETING_RPC_HANDLERS,
+  "calendar.areDaysRead": (ctx, p) => ctx.isCalendarRead?.(readWindow(ctx, p)) ?? true,
   "calendar.listDays": (ctx, p) => {
-    const window = resolveDayWindow({
-      fromDateKey: str(p, "fromDateKey"),
-      dayCount: typeof p["dayCount"] === "number" ? p["dayCount"] : 1,
-      useUtc: ctx.mode === "local-fixtures",
-    });
+    const window = readWindow(ctx, p);
     if (p["isAhead"] !== true) ctx.onCalendarViewed?.(window);
     return queryVisibleCalendarEvents(ctx.store.db, {
       rangeStartMs: window.fromMs,

@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
-import type { CalendarEventView, SnoozeContextView, SnoozePresetView } from "@airdust/contracts";
+import type { CalendarEventView, SnoozePresetView } from "@airdust/contracts";
 import { findOpenSlotHour, isAllDayLike, isAttended } from "@airdust/shared/calendarLayout";
 import { formatClock, formatDayLabel, timeOnDay } from "@airdust/shared/inboxTime";
 
@@ -10,12 +10,10 @@ import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const LOOKAHEAD_DAYS = 4;
-const STRIP_START_HOUR = 10;
-const STRIP_END_HOUR = 16;
+const WORKDAY_START_HOUR = 10;
 const WORKDAY_END_HOUR = 17;
 const MIN_SNOOZE_MS = 30 * MINUTE_MS;
 const LEAD_BEFORE_EVENT_MS = 15 * MINUTE_MS;
-const LEAD_BEFORE_LATER_EVENT_MS = 150 * MINUTE_MS;
 
 interface SnoozeClock {
   readonly nowMs: number;
@@ -40,7 +38,7 @@ function findNextFreeAt(
   const hour = findOpenSlotHour({
     busy: todayEvents,
     durationMinutes: 30,
-    windowStartHour: Math.max(STRIP_START_HOUR, earliestHour),
+    windowStartHour: Math.max(WORKDAY_START_HOUR, earliestHour),
     windowEndHour: WORKDAY_END_HOUR,
   });
   if (hour === undefined) return undefined;
@@ -100,7 +98,7 @@ function buildCandidates(
     (event) =>
       event.calendarId === "work" &&
       event.startAt >= tomorrowStart &&
-      event.startAt - LEAD_BEFORE_LATER_EVENT_MS > nowMs,
+      event.startAt - LEAD_BEFORE_EVENT_MS > nowMs,
   );
   const candidates = buildTodayCandidates(today, nextFreeAt, clock);
   candidates.push({
@@ -112,11 +110,13 @@ function buildCandidates(
     candidates.push({
       id: "before-upcoming",
       label: `Before ${later.title}`,
-      wakeAt: later.startAt - LEAD_BEFORE_LATER_EVENT_MS,
+      wakeAt: later.startAt - LEAD_BEFORE_EVENT_MS,
       eventRef: later.id,
     });
   }
-  return candidates.filter((candidate) => candidate.wakeAt > nowMs);
+  return candidates
+    .filter((candidate) => candidate.wakeAt > nowMs)
+    .sort((a, b) => a.wakeAt - b.wakeAt);
 }
 
 function describeWakeAt(
@@ -128,8 +128,11 @@ function describeWakeAt(
   return day === "Today" || label.startsWith(day) ? clock : `${day} ${clock}`;
 }
 
-/** Computes today's availability strip and the calendar-aware times an item can be snoozed to. */
-export function querySnoozeContext(db: DatabaseSync, clock: SnoozeClock): SnoozeContextView {
+/** Finds the times an item can be snoozed to that fit the coming days, the first one first. */
+export function querySnoozePresets(
+  db: DatabaseSync,
+  clock: SnoozeClock,
+): ReadonlyArray<SnoozePresetView> {
   const { nowMs, useUtc } = clock;
   const events = queryVisibleCalendarEvents(db, {
     rangeStartMs: timeOnDay(nowMs, {}, useUtc),
@@ -139,27 +142,8 @@ export function querySnoozeContext(db: DatabaseSync, clock: SnoozeClock): Snooze
   }).filter(isAttended);
   const todayDay = useUtc ? new Date(nowMs).getUTCDate() : new Date(nowMs).getDate();
   const todayEvents = events.filter((event) => event.dayOfMonth === todayDay && !event.isAllDay);
-  const nextFreeAt = findNextFreeAt(todayEvents, clock);
-  return {
-    nextFreeLabel:
-      nextFreeAt === undefined ? undefined : `Free at ${formatClock(nextFreeAt, useUtc)}`,
-    windowStartHour: STRIP_START_HOUR,
-    windowEndHour: STRIP_END_HOUR,
-    busyBlocks: todayEvents
-      .filter(
-        (event) =>
-          event.startHour + event.durationMinutes / 60 > STRIP_START_HOUR &&
-          event.startHour < STRIP_END_HOUR,
-      )
-      .map((event) => ({
-        title: event.title,
-        startHour: event.startHour,
-        durationMinutes: event.durationMinutes,
-        calendarTone: event.calendarId,
-      })),
-    presets: buildCandidates(events, nextFreeAt, clock).map((candidate) => ({
-      ...candidate,
-      detail: describeWakeAt(candidate, clock),
-    })),
-  };
+  return buildCandidates(events, findNextFreeAt(todayEvents, clock), clock).map((candidate) => ({
+    ...candidate,
+    detail: describeWakeAt(candidate, clock),
+  }));
 }

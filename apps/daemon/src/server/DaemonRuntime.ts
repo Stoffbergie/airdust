@@ -196,6 +196,7 @@ export class DaemonRuntime {
         mode: this.mode,
         nowMs: () => this.nowMs(),
         liveSyncState: () => this.liveSync?.state(),
+        isCalendarRead: (window) => this.liveSync?.calendar.hasRead(window),
         onCalendarViewed: (window) => this.liveSync?.calendar.noteViewed(window),
         onSourcesChanged: (mailStartModeChanged) => {
           if (this.liveSync === undefined) this.syncFixtures();
