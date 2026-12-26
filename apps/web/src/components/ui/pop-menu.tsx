@@ -13,7 +13,13 @@ import type { ReactElement } from "react";
 
 import { type MenuEntry, MenuItemContent, menuRowClass } from "./menu-entry.tsx";
 
-function PopMenuRow({ entry }: { readonly entry: MenuEntry }) {
+function PopMenuRow({
+  entry,
+  reselect,
+}: {
+  readonly entry: MenuEntry;
+  readonly reselect: boolean;
+}) {
   if (entry.type === "separator") {
     return <MenuSeparator className="mx-2.5 my-1.5 h-px bg-hairline" />;
   }
@@ -26,8 +32,22 @@ function PopMenuRow({ entry }: { readonly entry: MenuEntry }) {
   }
   const className = `gap-3 rounded-[9px] px-2.5 py-2 text-[14px] leading-[19px] ${menuRowClass(entry)}`;
   if (entry.isChosen !== undefined) {
+    const reselectChosen = reselect && entry.isChosen;
     return (
-      <MenuRadioItem value={entry.id} label={entry.label} closeOnSelect className={className}>
+      <MenuRadioItem
+        value={entry.id}
+        label={entry.label}
+        closeOnSelect
+        onClick={reselectChosen ? entry.onSelect : undefined}
+        onKeyDown={
+          reselectChosen
+            ? (event) => {
+                if (event.key === "Enter" || event.key === " ") entry.onSelect();
+              }
+            : undefined
+        }
+        className={className}
+      >
         <MenuItemContent entry={entry} />
       </MenuRadioItem>
     );
@@ -51,10 +71,20 @@ function groupByLabel(items: ReadonlyArray<MenuEntry>): Array<Array<MenuEntry>> 
 }
 
 /** A label with the entries under it. The choices among them are one set, where one holds. */
-function PopMenuGroup({ entries }: { readonly entries: ReadonlyArray<MenuEntry> }) {
+function PopMenuGroup({
+  entries,
+  reselect,
+}: {
+  readonly entries: ReadonlyArray<MenuEntry>;
+  readonly reselect: boolean;
+}) {
   const items = entries.filter((entry) => entry.type === "item");
-  const rows = entries.map((entry) => <PopMenuRow key={entry.id} entry={entry} />);
-  if (items.every((item) => item.isChosen === undefined)) return <MenuGroup>{rows}</MenuGroup>;
+  const rows = entries.map((entry) => (
+    <PopMenuRow key={entry.id} entry={entry} reselect={reselect} />
+  ));
+  if (items.every((item) => item.isChosen === undefined)) {
+    return <MenuGroup>{rows}</MenuGroup>;
+  }
   return (
     <MenuRadioGroup
       value={items.find((item) => item.isChosen)?.id ?? null}
@@ -74,8 +104,10 @@ export function PopMenu(props: {
   readonly side?: "top" | "bottom";
   readonly align?: "start" | "end";
   readonly widthClass?: string;
+  /** When true, picking an already-chosen item still runs `onSelect`. */
+  readonly reselect?: boolean;
 }) {
-  const { side = "bottom", align = "end", widthClass = "w-[236px]" } = props;
+  const { side = "bottom", align = "end", widthClass = "w-[236px]", reselect = false } = props;
   return (
     <Menu modal={false}>
       <MenuTrigger render={props.trigger} />
@@ -88,7 +120,7 @@ export function PopMenu(props: {
         className={`airdust-no-drag airdust-popover-enter airdust-pop z-[70] overflow-y-auto p-1.5 outline-none ${widthClass}`}
       >
         {groupByLabel(props.items).map((group) => (
-          <PopMenuGroup key={group[0]?.id} entries={group} />
+          <PopMenuGroup key={group[0]?.id} entries={group} reselect={reselect} />
         ))}
       </MenuContent>
     </Menu>

@@ -4,7 +4,7 @@ import { isAttended } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { calendarEventCardStyle, isTentative } from "../lib/calendarColors.ts";
-import { openExternalLink } from "../lib/desktopHost.ts";
+import { openCallLobby } from "../lib/callLobby.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
 
 export const CALENDAR_HOUR_HEIGHT = 84;
@@ -213,7 +213,7 @@ export function CalendarEventBlock({
         <button
           type="button"
           aria-label={`Join ${ev.title}`}
-          onClick={() => openExternalLink(joinUrl)}
+          onClick={() => openCallLobby({ eventId: ev.id, title: ev.title, joinUrl })}
           className={`absolute right-1.5 ${st.isShort ? "inset-y-0 my-auto" : "top-[5px]"} hidden h-[18px] w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink opacity-65 hover:bg-surface-selected hover:opacity-100 @min-[120px]:inline-flex`}
         >
           <Video size={12} strokeWidth={2} />

@@ -87,8 +87,9 @@ export function MeetingHeader({
   triage,
   onOpenCalendar,
 }: MeetingHeaderProps) {
-  const joinUrl = horizon?.joinUrl;
+  const { eventId = "", joinUrl } = horizon ?? {};
   const title = horizon?.title ?? item.sender;
+  const call = joinUrl === undefined ? undefined : { eventId, title, joinUrl };
   return (
     <header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline px-6">
       <SourceBrandIcon
@@ -100,9 +101,9 @@ export function MeetingHeader({
       <span className="min-w-0 flex-1 truncate text-[15px] font-[650] text-ink" title={title}>
         {title}
       </span>
-      {joinUrl !== undefined && phase !== "over" && (
+      {call !== undefined && phase !== "over" && (
         <>
-          <JoinCallButton joinUrl={joinUrl} label={JOIN_LABELS[phase]} isDue={phase !== "ahead"} />
+          <JoinCallButton call={call} label={JOIN_LABELS[phase]} isDue={phase !== "ahead"} />
           <span aria-hidden="true" className="mx-1.5 h-5 w-px shrink-0 bg-hairline-strong" />
         </>
       )}

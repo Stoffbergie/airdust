@@ -247,11 +247,13 @@ export function App() {
       className="airdust-window relative grid h-screen w-screen overflow-hidden outline-none"
     >
       <WorkspaceSidebar ws={ws} />
-      {ws.snapshot === null ? (
-        <main className="airdust-sheet-canvas col-span-2" />
-      ) : (
-        <ActiveWorkspacePane ws={ws} />
-      )}
+      <div className="contents" inert={ws.lobbyCall !== null}>
+        {ws.snapshot === null ? (
+          <main className="airdust-sheet-canvas col-span-2" />
+        ) : (
+          <ActiveWorkspacePane ws={ws} />
+        )}
+      </div>
       <WorkspaceNotice message={describeConnectionProblem(ws)} />
       <AppOverlays ws={ws} />
       {ws.activeModal === "unsent" && <UnsentMailModal ws={ws} />}

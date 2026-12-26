@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, ExternalLink, Link, MapPin, Video } from "lucide-react";
+import { ChevronDown, ChevronRight, Link, MapPin, Video } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -9,6 +9,7 @@ import {
 } from "@airdust/shared/calendarLinks";
 import { dropMeetNotice } from "@airdust/shared/eventNotes";
 
+import { openCallLobby } from "../lib/callLobby.ts";
 import { openExternalLink } from "../lib/desktopHost.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
@@ -69,12 +70,11 @@ export function CalendarEventDetailBody({ ev }: { readonly ev: CalendarEventItem
       {joinUrl !== undefined && (
         <button
           type="button"
-          onClick={() => openExternalLink(joinUrl)}
+          onClick={() => openCallLobby({ eventId: ev.id, title: ev.title, joinUrl })}
           className="inline-flex cursor-pointer items-center gap-1.5 text-[12.5px] font-medium text-ink underline-offset-2 hover:underline"
         >
           <Video size={13.5} className="shrink-0 text-ink-muted" />
           <span>Join video call</span>
-          <ExternalLink size={11.5} className="shrink-0 text-ink-muted" />
         </button>
       )}
       {pageUrl !== undefined && (

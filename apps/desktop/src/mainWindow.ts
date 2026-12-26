@@ -1,6 +1,7 @@
 import * as Electron from "electron";
 
 const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write"]);
+const CALL_DEVICE_PERMISSIONS = new Set(["media", "speaker-selection"]);
 const ALLOWED_EXTERNAL_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
 function isAppUrl(target: string, appUrl: URL): boolean {
@@ -23,6 +24,24 @@ function openExternalIfAllowed(url: string): void {
   }
 }
 
+/**
+ * Gives the app itself the camera or microphone it asks for. This is the only place where macOS may
+ * ask the person, and the app only gets here when they turn one of the two on.
+ */
+async function allowCallDevices(
+  details: Electron.MediaAccessPermissionRequest,
+  appUrl: URL,
+): Promise<boolean> {
+  const { mediaTypes = [], isMainFrame, requestingUrl } = details;
+  if (!isMainFrame || !isAppUrl(requestingUrl, appUrl) || mediaTypes.length === 0) return false;
+  if (process.platform !== "darwin") return true;
+  for (const mediaType of mediaTypes) {
+    const device = mediaType === "video" ? "camera" : "microphone";
+    if (!(await Electron.systemPreferences.askForMediaAccess(device))) return false;
+  }
+  return true;
+}
+
 function lockDownWindow(win: Electron.BrowserWindow, appUrl: URL): void {
   const contents = win.webContents;
   contents.setWindowOpenHandler(({ url }) => {
@@ -40,12 +59,18 @@ function lockDownWindow(win: Electron.BrowserWindow, appUrl: URL): void {
     }
   });
   contents.on("will-attach-webview", (event) => event.preventDefault());
-  contents.session.setPermissionRequestHandler((_contents, permission, callback) =>
-    callback(ALLOWED_PERMISSIONS.has(permission)),
-  );
-  contents.session.setPermissionCheckHandler((_contents, permission) =>
-    ALLOWED_PERMISSIONS.has(permission),
-  );
+  contents.session.setPermissionRequestHandler((_contents, permission, callback, details) => {
+    if (permission !== "media") {
+      callback(ALLOWED_PERMISSIONS.has(permission));
+      return;
+    }
+    void allowCallDevices(details, appUrl).then(callback, () => callback(false));
+  });
+  contents.session.setPermissionCheckHandler((_contents, permission, origin, details) => {
+    const isForCall = CALL_DEVICE_PERMISSIONS.has(permission);
+    if (isForCall) return details.isMainFrame && isAppUrl(details.requestingUrl ?? origin, appUrl);
+    return ALLOWED_PERMISSIONS.has(permission);
+  });
 }
 
 function windowBackground(): string {

@@ -1,5 +1,6 @@
 import type { SafetySwitches } from "@airdust/contracts";
 
+import { useCallLobby } from "../lib/callLobby.ts";
 import type { Look } from "../lib/look.ts";
 import type { JumpTo } from "../lib/paletteActions.ts";
 import type { SavedEmail } from "../lib/savedDrafts.ts";
@@ -159,25 +160,28 @@ function OpenModal(props: WorkspaceModalsProps) {
 
 /** Modal host connecting all overlays to live `airdustd` RPC queries and mutations. */
 export function WorkspaceModals(props: WorkspaceModalsProps) {
+  const isJoining = useCallLobby() !== null;
   return (
     <>
-      <CalendarEventModal
-        isOpen={props.activeModal === "calendar-event"}
-        eventId={props.calendarEventId}
-        event={props.calendarEvent}
-        accounts={props.accounts}
-        useUtc={props.daemonMode === "local-fixtures"}
-        canWrite={
-          props.safety?.allowCalendarChanges === true || props.daemonMode === "local-fixtures"
-        }
-        onAllowWriteback={() => props.onChangeSafetyMode({ allowCalendarChanges: true })}
-        onChangeRsvp={props.onChangeRsvp}
-        onSaveEvent={props.onSaveCalendarEvent}
-        onDeleteEvent={props.onDeleteCalendarEvent}
-        onDiscardKeptEdit={props.onDiscardKeptEdit}
-        onAnswerInCalendar={props.onAnswerInCalendar}
-        onClose={props.onClose}
-      />
+      <div className="contents" inert={isJoining}>
+        <CalendarEventModal
+          isOpen={props.activeModal === "calendar-event"}
+          eventId={props.calendarEventId}
+          event={props.calendarEvent}
+          accounts={props.accounts}
+          useUtc={props.daemonMode === "local-fixtures"}
+          canWrite={
+            props.safety?.allowCalendarChanges === true || props.daemonMode === "local-fixtures"
+          }
+          onAllowWriteback={() => props.onChangeSafetyMode({ allowCalendarChanges: true })}
+          onChangeRsvp={props.onChangeRsvp}
+          onSaveEvent={props.onSaveCalendarEvent}
+          onDeleteEvent={props.onDeleteCalendarEvent}
+          onDiscardKeptEdit={props.onDiscardKeptEdit}
+          onAnswerInCalendar={props.onAnswerInCalendar}
+          onClose={props.onClose}
+        />
+      </div>
       <OpenModal {...props} />
     </>
   );

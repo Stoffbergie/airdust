@@ -1,20 +1,20 @@
 import { Video } from "lucide-react";
 
-import { openExternalLink } from "../../lib/desktopHost.ts";
+import { type LobbyCall, openCallLobby } from "../../lib/callLobby.ts";
 
 interface JoinCallButtonProps {
-  readonly joinUrl: string;
+  readonly call: LobbyCall;
   readonly label?: string | undefined;
   /** Filled once the call is about to start or runs. */
   readonly isDue?: boolean | undefined;
 }
 
-/** Opens the video call of a meeting outside the app. */
-export function JoinCallButton({ joinUrl, label = "Join", isDue = false }: JoinCallButtonProps) {
+/** Opens the last look before the video call of a meeting. */
+export function JoinCallButton({ call, label = "Join", isDue = false }: JoinCallButtonProps) {
   return (
     <button
       type="button"
-      onClick={() => openExternalLink(joinUrl)}
+      onClick={() => openCallLobby(call)}
       className={`airdust-press inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-[14px] font-semibold whitespace-nowrap ${
         isDue
           ? "bg-accent text-accent-fg hover:opacity-90"
