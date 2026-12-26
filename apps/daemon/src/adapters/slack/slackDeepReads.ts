@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { readKeptFlags } from "../../store/keepRange.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "../chatContainerMeta.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
@@ -15,6 +16,7 @@ const caughtUpSinceStart = new Set<string>();
  */
 export function planChannelRead(store: StoreDb, containerId: string, isOlderPage: boolean) {
   const now = Date.now();
+  const { keepChats } = readKeptFlags(store);
   const { completeToMs, threadsReadAtMs = completeToMs ?? now } = readChatContainerMeta(
     store,
     containerId,
@@ -24,7 +26,10 @@ export function planChannelRead(store: StoreDb, containerId: string, isOlderPage
   const isDeep = isDue && !isOlderPage && completeToMs !== undefined;
   const newRepliesFromMs = threadsReadAtMs - DEEP_READ_INTERVAL_MS;
   return {
+    keepChats,
     pageSize: isDeep ? DEEP_PAGE_SIZE : PAGE_SIZE,
+    shouldKeepRoot: (root: ParsedChatMessage, index: number) =>
+      keepChats || isOlderPage || index < PAGE_SIZE || (root.latestReplyMs ?? 0) > newRepliesFromMs,
     mayHaveNewReplies: (root: ParsedChatMessage, index: number) =>
       index < PAGE_SIZE || (root.latestReplyMs ?? 0) > newRepliesFromMs,
     noteThreadsRead: (isCaughtUp: boolean) => {

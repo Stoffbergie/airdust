@@ -16,6 +16,7 @@ import {
   formatChatMessageTime,
 } from "./chatTimeLabels.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
+import { FLAGGED_CHAT_FLAG } from "./shownInChannel.ts";
 
 export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
 
@@ -124,6 +125,11 @@ function hydrateChatMessageRow(
   };
 }
 
+function isTimelineRowVisibleSql(alias: string): string {
+  return `(${alias}.created_at >= ?2 OR (${alias}.flags_mask & ${String(FLAGGED_CHAT_FLAG)}) != 0 OR ${alias}.id = ?5
+    OR EXISTS (SELECT 1 FROM inbox_items n WHERE n.flagged = 1 AND (n.target_id = ${alias}.id OR n.thread_id = ${alias}.id)))`;
+}
+
 /**
  * Leaves out stored messages older than a gap, until the messages in between are downloaded.
  * Replies join the timeline when they were also sent to it or when their thread is not shown.
@@ -139,10 +145,11 @@ function queryNewestTimelineRows(
       `SELECT json_extract(meta_json, '$.completeFromMs') AS from_ms FROM containers WHERE id = ?`,
       channelId,
     )?.from_ms ?? 0;
-  return sqlAll<RawChatItemRow>(
+  const rows = sqlAll<RawChatItemRow>(
     db,
     `${CHAT_ITEM_SELECT}
-     WHERE i.container_id = ?1 AND i.created_at >= ?2
+     WHERE i.container_id = ?1
+       AND ${isTimelineRowVisibleSql("i")}
        AND (i.parent_item_id IS NULL OR (i.flags_mask & ${String(ALSO_IN_CHANNEL_FLAG)}) != 0
          OR NOT EXISTS (SELECT 1 FROM items p WHERE p.id = i.parent_item_id AND p.created_at >= ?2))
      ORDER BY i.created_at DESC, i.external_id DESC
@@ -150,13 +157,22 @@ function queryNewestTimelineRows(
        MIN(${String(LONGEST_REACH_BACK)},
          (SELECT count(*) FROM items WHERE container_id = ?1 AND created_at >= ?4)),
        1 + (SELECT count(*) FROM items WHERE container_id = ?1 AND created_at >=
-         (SELECT created_at FROM items WHERE id = ?5 AND container_id = ?1 AND created_at >= ?2)))`,
+         (SELECT created_at FROM items WHERE id = ?5 AND container_id = ?1)))`,
     channelId,
     fromMs,
     reach.limit,
     reach.backToMs,
     reach.messageId,
-  ).toReversed();
+  );
+  const returnedIds = new Set(rows.map((row) => row.id));
+  return rows
+    .filter(
+      (row) =>
+        row.parent_item_id === null ||
+        (row.flags_mask & ALSO_IN_CHANNEL_FLAG) !== 0 ||
+        !returnedIds.has(row.parent_item_id),
+    )
+    .toReversed();
 }
 
 /** Two people can share a name, and the bots of a workspace can share an id. */

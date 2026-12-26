@@ -33,11 +33,12 @@ function parseAttachmentRoute(
 
 /** Sends one attachment of a mail or a chat message with non-executable headers. */
 export function serveAttachmentHttpRequest(
-  store: StoreDb,
+  source: { readonly store: StoreDb; readonly dataDir?: string | undefined },
   parsedUrl: URL,
   res: NodeHttp.ServerResponse,
   req: NodeHttp.IncomingMessage,
 ): void {
+  const { store, dataDir } = source;
   try {
     const parsed = parseAttachmentRoute(parsedUrl.pathname);
     if ("error" in parsed) {
@@ -45,7 +46,12 @@ export function serveAttachmentHttpRequest(
       return;
     }
     if (isChatItem(store.db, parsed.itemId)) {
-      void serveChatFile(findChatFile(store, parsed), { parsedUrl, req, res });
+      void serveChatFile(findChatFile(store, parsed), {
+        parsedUrl,
+        req,
+        res,
+        cache: dataDir === undefined ? undefined : { store, dataDir, ...parsed },
+      });
       return;
     }
     const attachment = readMailAttachmentBytes(store, parsed.itemId, parsed.partId);

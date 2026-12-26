@@ -218,6 +218,7 @@ export class DaemonRuntime {
         reminderWriteback: this.reminderWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
         onSendNow: () => void this.writeback.runOutboxTick(),
+        onKeptDataChanged: () => this.liveSync?.restartTrimming(),
         onMutate: () => {
           this.notifyListeners();
         },

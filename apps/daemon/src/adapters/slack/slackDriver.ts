@@ -223,18 +223,28 @@ async function fetchPage(
   );
   const roots = messages.filter(plan.mayHaveNewReplies);
   const threads = await fetchStaleThreads(reader, roots);
-  const withoutReplies = toEmptyThreadPages(messages);
+  const keptMessages =
+    plan.keepChats || before !== undefined ? messages : messages.filter(plan.shouldKeepRoot);
+  const withoutReplies = toEmptyThreadPages(keptMessages);
   const pages: ReadonlyArray<FetchedSlackPage> = [
-    { ...history, messages },
+    { ...history, messages: keptMessages },
     ...threads.pages,
     ...withoutReplies,
   ];
+  const deletionPages: ReadonlyArray<FetchedSlackPage> =
+    keptMessages.length === messages.length
+      ? pages
+      : [{ ...history, messages }, ...threads.pages, ...toEmptyThreadPages(messages)];
+  const keptCompleteFromMs =
+    plan.keepChats || before !== undefined || keptMessages.length === messages.length
+      ? history.completeFromMs
+      : Math.min(...keptMessages.slice(0, 50).map((message) => message.createdAtMs));
   return {
     messages: pages.flatMap((page) => page.messages),
-    completeFromMs: history.completeFromMs,
+    completeFromMs: keptCompleteFromMs,
     checkedTimes: [{ fromMs: history.checkedFromMs, beforeMs: Infinity }],
     hasMoreThreads: !threads.isCaughtUp,
-    findDeleted: (target) => findDeletedMessages(store, target, pages, checkedUntilMs),
+    findDeleted: (target) => findDeletedMessages(store, target, deletionPages, checkedUntilMs),
     onStored: (target) => {
       noteStoredThreads(reader, target, threads.pages);
       plan.noteThreadsRead(threads.isCaughtUp);

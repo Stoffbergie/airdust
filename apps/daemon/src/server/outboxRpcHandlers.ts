@@ -11,6 +11,8 @@ import { readSendsAt, sendQueuedMailNow } from "../outbox/sendGrace.ts";
 import { readMessageText } from "../outbox/writtenContent.ts";
 import { queryBackOnline } from "../store/BackOnlineQuery.ts";
 import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
+import { writeKeepChats, writeKeepFiles, writeKeepRange } from "../store/keepRange.ts";
+import { clearCachedChatFiles, readKeptDataView } from "../store/keptDataSizes.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { str } from "./rpcHelpers.ts";
 
@@ -37,6 +39,26 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
     const backAt = typeof p["backAt"] === "number" ? p["backAt"] : undefined;
     ctx.connectivity.forgetTimeAway(backAt);
     return ctx.connectivity.view();
+  },
+  "keptData.get": (ctx) => readKeptDataView(ctx.store, ctx.dataDir, ctx.mode),
+  "keptData.setRange": (ctx, p) => {
+    writeKeepRange(ctx.store, p["range"]);
+    ctx.onKeptDataChanged?.();
+    ctx.onMutate();
+    return readKeptDataView(ctx.store, ctx.dataDir, ctx.mode);
+  },
+  "keptData.setKeepChats": (ctx, p) => {
+    writeKeepChats(ctx.store, p["keepChats"] === true);
+    ctx.onKeptDataChanged?.();
+    ctx.onMutate();
+    return readKeptDataView(ctx.store, ctx.dataDir, ctx.mode);
+  },
+  "keptData.setKeepFiles": async (ctx, p) => {
+    const keepFiles = p["keepFiles"] === true;
+    writeKeepFiles(ctx.store, keepFiles);
+    if (!keepFiles) await clearCachedChatFiles(ctx.dataDir);
+    ctx.onMutate();
+    return readKeptDataView(ctx.store, ctx.dataDir, ctx.mode);
   },
   "chat.cancelMessage": (ctx, p) =>
     mutate(ctx, cancelStagedChatMessage(ctx.store, { outboxId: str(p, "outboxId") })),

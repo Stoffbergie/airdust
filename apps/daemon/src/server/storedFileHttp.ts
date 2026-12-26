@@ -18,8 +18,7 @@ type FileRoute = (
 /** Finds who serves a file or picture the window asks for. The caller checks who is asking. */
 export function findFileRoute(pathname: string): FileRoute | undefined {
   if (pathname.startsWith("/api/attachments/")) {
-    return ({ store }, parsedUrl, res, req) =>
-      serveAttachmentHttpRequest(store, parsedUrl, res, req);
+    return (source, parsedUrl, res, req) => serveAttachmentHttpRequest(source, parsedUrl, res, req);
   }
   if (pathname.startsWith("/api/note-files/")) return serveNoteFileHttpRequest;
   if (pathname === "/api/sender-icon") {

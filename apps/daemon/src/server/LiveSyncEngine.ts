@@ -8,6 +8,7 @@ import {
   refreshChatPeople,
   syncChatProviders,
 } from "../adapters/chatSyncCoordinator.ts";
+import { ChatTrimmer } from "../adapters/chatTrim.ts";
 import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
 import { reportSyncError, runLiveSyncPass } from "../adapters/syncAllProviders.ts";
 import { SyncHealth } from "../adapters/SyncHealth.ts";
@@ -36,6 +37,7 @@ export class LiveSyncEngine {
   readonly calendar: CalendarSync;
   private readonly options: LiveSyncEngineOptions;
   private readonly health = new SyncHealth();
+  private readonly trimmer = new ChatTrimmer();
   private notifiedProblems = "";
   private readonly timeZone = new SystemTimeZone();
   private firstSyncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -111,6 +113,19 @@ export class LiveSyncEngine {
     if (!this.stopped) this.options.onChatChanged();
   };
 
+  /** Resets chat trimming and kicks off a check after retention settings change. */
+  restartTrimming(): void {
+    this.trimmer.restart();
+    if (!this.stopped && !areChatRequestsPaused() && !this.options.connectivity.isOffline()) {
+      void this.trimmer
+        .step(this.options.store)
+        .then(() => {
+          if (!this.stopped) this.options.onChanged();
+        })
+        .catch(() => undefined);
+    }
+  }
+
   /** Reads everything again and sends what waits, right after a connection came back. */
   catchUp(): void {
     if (this.options.intervalMs > 0 && !this.stopped) void this.tick();
@@ -139,6 +154,13 @@ export class LiveSyncEngine {
     if (!this.stopped) await this.options.runOutboxTick();
     await chatRefresh;
     if (this.stopped) return;
+    if (!connectivity.isOffline()) {
+      const beforeTrim = this.options.store.revision;
+      await this.trimmer.step(this.options.store, () => connectivity.isOffline());
+      if (this.options.store.revision !== beforeTrim && !this.stopped) {
+        this.options.onChanged();
+      }
+    }
     await connectivity.check();
     await calendarRefresh;
     const isComplete =

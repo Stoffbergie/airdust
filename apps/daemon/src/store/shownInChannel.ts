@@ -1,4 +1,6 @@
 const ALSO_IN_CHANNEL_FLAG = 128;
+/** Set on a chat message when its conversation inbox item is flagged, so trimming keeps it. */
+export const FLAGGED_CHAT_FLAG = 4;
 /** Set on a message for the person that was read in its thread, in the channel or in the inbox. */
 export const READ_FLAG = 512;
 

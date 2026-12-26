@@ -13,6 +13,7 @@ import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import type { MessageText } from "../outbox/writtenContent.ts";
 import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
 import { sqlGet } from "./queryRows.ts";
+import { FLAGGED_CHAT_FLAG } from "./shownInChannel.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 function readInboxPlace(store: StoreDb, id: string): InboxPlace | undefined {
@@ -145,6 +146,39 @@ export function setInboxItemUnread(store: StoreDb, id: string, unread: boolean):
   return changed;
 }
 
+function syncFlaggedChatItems(store: StoreDb, id: string): void {
+  const row = sqlGet<{
+    readonly kind: string;
+    readonly flagged: number;
+    readonly target_id: string | null;
+    readonly thread_id: string | null;
+    readonly channel_id: string | null;
+  }>(
+    store.db,
+    `SELECT kind, flagged, target_id, thread_id, channel_id FROM inbox_items WHERE id = ?`,
+    id,
+  );
+  if (row?.kind !== "channel") return;
+  if (row.flagged === 1) {
+    const ids = [row.target_id, row.thread_id].filter((v): v is string => v !== null);
+    if (ids.length === 0) return;
+    store.db
+      .prepare(
+        `UPDATE items SET flags_mask = flags_mask | ${String(FLAGGED_CHAT_FLAG)}
+         WHERE id IN (SELECT value FROM json_each(?))`,
+      )
+      .run(JSON.stringify(ids));
+    return;
+  }
+  if (row.channel_id === null) return;
+  store.db
+    .prepare(
+      `UPDATE items SET flags_mask = flags_mask & ~${String(FLAGGED_CHAT_FLAG)}
+       WHERE container_id = ?`,
+    )
+    .run(row.channel_id);
+}
+
 /** Toggles the local flag on an inbox item and persists the override across syncs. */
 export function toggleInboxItemFlag(store: StoreDb, id: string): void {
   const now = Date.now();
@@ -154,6 +188,7 @@ export function toggleInboxItemFlag(store: StoreDb, id: string): void {
         `UPDATE inbox_items SET flagged = CASE WHEN flagged = 1 THEN 0 ELSE 1 END, rev = rev + 1 WHERE id = ?`,
       )
       .run(id);
+    syncFlaggedChatItems(store, id);
     store.db
       .prepare(
         `INSERT INTO local_triage_intent(inbox_id, state, flagged_override, updated_at, seen_arrived_at)
