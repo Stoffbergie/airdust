@@ -1,54 +1,38 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
-import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
+import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
 import { toSentText } from "../lib/draftText.ts";
-import { useConversationReading, useOpenedThread } from "../lib/useConversationReading.ts";
+import { useOpenedThread } from "../lib/useConversationReading.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
-import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
+import { ChatScrollArea } from "./ChatScrollArea.tsx";
 import { ChatSidePane } from "./ChatSidePane.tsx";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 
 interface ChatThreadDrawerProps {
   readonly channelId: string;
-  readonly channelName: string;
   readonly parentId: string;
   /** Absent when only its replies were downloaded. */
   readonly parentMessage: ChatEntry | undefined;
   readonly replies: ReadonlyArray<ChatEntry>;
   readonly focusedMessage: FocusedChatMessage | null;
+  /** False while it is only previewed. It stays unread then. */
+  readonly isOpened: boolean;
+  /** False for one that came along with its conversation, so the keys keep moving through the list. */
+  readonly takesFocus: boolean;
   readonly revision: number;
   readonly allowSend: boolean;
+  readonly notice?: ReactNode;
   readonly actions: ChatMessageActions;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   readonly onEnableSend: () => void;
   readonly onSendReply: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onClose: () => void;
-}
-
-/** Holds the reading place in a thread and marks its mention read once the end is on screen. */
-function useThreadScroll(props: ChatThreadDrawerProps) {
-  const { channelId, parentId, replies, focusedMessage } = props;
-  const newestReply = replies.at(-1);
-  const newestMessageId = newestReply?.id ?? "";
-  const scroll = useTimelineScroll({
-    oldestMessageId: parentId,
-    newestMessageId,
-    openedMessage: focusedMessage,
-    isNewestSending: newestReply?.delivery?.state === "sending",
-  });
-  useConversationReading({
-    channelId,
-    threadParentId: parentId,
-    newestMessageId,
-    isNewestVisible: scroll.isNewestVisible,
-  });
-  return scroll;
 }
 
 const LOADING_NOTE = "Loading replies…";
@@ -70,9 +54,11 @@ function describeMissingReplies(
     : undefined;
 }
 
-function useFocusedInput() {
+function useFocusedInput(takesFocus: boolean) {
   const inputRef = useRef<HTMLDivElement>(null);
-  useEffect(() => inputRef.current?.focus(), []);
+  useEffect(() => {
+    if (takesFocus) inputRef.current?.focus();
+  }, [takesFocus]);
   return inputRef;
 }
 
@@ -80,9 +66,8 @@ function useFocusedInput() {
 export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const { channelId, parentId, parentMessage, replies } = props;
   const loadStatus = useOpenedThread(channelId, parentId, props.revision);
-  const scroll = useThreadScroll(props);
+  const inputRef = useFocusedInput(props.takesFocus);
   useOlderFiles(channelId, parentMessage ? [parentMessage, ...replies] : replies, props.revision);
-  const inputRef = useFocusedInput();
   const missingNote = describeMissingReplies(props, loadStatus);
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
   const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount);
@@ -91,36 +76,37 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   return (
     <ChatSidePane
       title="Thread"
-      note={props.channelName}
       closeLabel="Close thread"
       messageBoxRef={props.messageBoxRef}
       onClose={props.onClose}
     >
-      <div
-        ref={scroll.viewportRef}
-        onScroll={scroll.onScroll}
-        className="flex-1 overflow-y-auto [overflow-anchor:none]"
+      <ChatScrollArea
+        channelId={channelId}
+        threadParentId={parentId}
+        isOpened={props.isOpened}
+        isLoadedEmpty={loadStatus === "empty"}
+        messages={replies}
+        openedMessage={props.focusedMessage}
       >
-        <div ref={scroll.contentRef} className={`pt-[7px] pb-[9px] ${CHAT_COLUMN}`}>
-          {parentMessage !== undefined && (
-            <ChatMessageList messages={[parentMessage]} actions={threadActions} />
-          )}
-          {replyTotal > 0 && <ChatDividerLine label={formatReplyCount(replyTotal)} />}
-          {missingNote !== undefined && (
-            <p
-              className={`py-[11px] text-[13px] ${CHAT_TEXT_EDGE} text-ink-muted ${missingNote === LOADING_NOTE ? "airdust-late" : ""}`}
-            >
-              {missingNote}
-            </p>
-          )}
-          <ChatMessageList
-            messages={replies}
-            shownDay={parentMessage?.dayLabel}
-            focusedMessageId={props.focusedMessage?.messageId}
-            actions={threadActions}
-          />
-        </div>
-      </div>
+        {parentMessage !== undefined && (
+          <ChatMessageList messages={[parentMessage]} actions={threadActions} />
+        )}
+        {replyTotal > 0 && <ChatDividerLine label={formatReplyCount(replyTotal)} />}
+        {missingNote !== undefined && (
+          <p
+            className={`py-[11px] text-[13px] ${CHAT_TEXT_EDGE} text-ink-muted ${missingNote === LOADING_NOTE ? "airdust-late" : ""}`}
+          >
+            {missingNote}
+          </p>
+        )}
+        <ChatMessageList
+          messages={replies}
+          shownDay={parentMessage?.dayLabel}
+          focusedMessage={props.focusedMessage}
+          actions={threadActions}
+        />
+      </ChatScrollArea>
+      {props.notice}
       <LockedComposerBar
         isChat
         draftKey={chatDraftKey(channelId, parentId)}

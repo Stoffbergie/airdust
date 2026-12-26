@@ -1,20 +1,18 @@
 import type { ReactNode } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
-import { findChatHeading } from "../lib/chatHeading.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
 import type { JumpTo } from "../lib/paletteActions.ts";
 import { showNewerFirst } from "../lib/showNewerFirst.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
+import type { OpenConversation } from "../lib/useOpenChat.ts";
 import type { OpenedMention } from "../lib/useOpenInboxThread.ts";
 import type { StageMailReplyInput } from "../lib/workspaceActions.ts";
-import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import type {
   AgentDraftDetailView,
   ChatChannel,
-  ChatEntry,
   ContactSuggestionView,
   DirectMessageThread,
   InboxItem,
@@ -23,6 +21,7 @@ import type {
   RsvpStatus,
 } from "../lib/workspaceTypes.ts";
 import { AgentDraftPane } from "./AgentDraftPane.tsx";
+import type { ConversationActions } from "./ConversationPane.tsx";
 import { InboxChatPane } from "./InboxChatPane.tsx";
 import type { OpenMailFolder } from "./InboxFeedEmpty.tsx";
 import { InboxFeedPane } from "./InboxFeedPane.tsx";
@@ -52,7 +51,8 @@ interface InboxWorkspaceViewProps {
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
-  readonly chatMessages: ReadonlyArray<ChatEntry>;
+  readonly conversation: OpenConversation;
+  readonly conversationActions: ConversationActions;
   readonly revision: number;
   readonly isLive: boolean;
   readonly zeroFacts: InboxZeroFacts;
@@ -83,8 +83,6 @@ interface InboxWorkspaceViewProps {
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly askActions: AskActions;
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
-  readonly onToggleReaction: (messageId: string, emoji: string) => void;
-  readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
   readonly onOpenSnooze: () => void;
@@ -95,6 +93,7 @@ interface InboxWorkspaceViewProps {
   readonly onSendHeldMail: (outboxId: string, inboxId: string) => void;
   readonly onEditHeldMail: (outboxId: string, inboxId: string) => void;
   readonly onEnableSend: () => void;
+  readonly onOpenSources?: (() => void) | undefined;
   readonly onOpenChannel: (channelId: string, threadParentId?: string) => void;
   readonly onOpenCalendar: (eventId?: string) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
@@ -162,7 +161,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
     return (
       <KnowledgeDetailPane
         item={selectedKnowledgeItem}
-        revision={props.revision}
+        revision={props.conversationActions.revision}
         renderReminder={props.renderReminder}
         onOpenNote={(noteId) => props.onNavigateCitation("inbox", noteId)}
       />
@@ -173,30 +172,17 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
     return <InboxMailPane {...props} item={selectedItem} />;
   }
   if (selectedItem.kind === "channel") {
-    const channelId = selectedItem.channelId ?? selectedItem.sender;
     return (
       <InboxChatPane
         item={selectedItem}
-        listedHeading={findChatHeading(props, channelId)}
+        channels={props.channels}
+        directMessages={props.directMessages}
+        conversation={props.conversation}
+        conversationActions={props.conversationActions}
         openedMention={props.openedMention}
+        triage={props}
         onShowNewerMention={() => props.onSelectItem(selectedItem.id, { markRead: true })}
-        messages={props.chatMessages}
-        revision={props.revision}
-        allowSend={props.allowSend}
-        onSettle={props.onSettle}
-        onRestoreToInbox={props.onRestoreToInbox}
-        onOpenSnooze={props.onOpenSnooze}
-        onEnableSend={props.onEnableSend}
-        onOpenChannelStream={props.onOpenChannel}
-        onToggleReaction={props.onToggleReaction}
-        onSendMessage={(text, sendId) =>
-          props.onSendChatMessage({
-            sendId,
-            channelId,
-            parentId: selectedItem.threadParentId,
-            ...toSentText(text, "plain"),
-          })
-        }
+        onOpenChat={props.onOpenChannel}
       />
     );
   }
@@ -254,7 +240,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
     <>
       <InboxFeedPane
         calendars={props.calendars}
-        revision={props.revision}
+        revision={props.conversationActions.revision}
         title={props.folderLabel ?? "Inbox"}
         items={props.items}
         folder={props.mailFolder}

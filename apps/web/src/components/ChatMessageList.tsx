@@ -1,5 +1,5 @@
 import type { UnreadStart } from "../lib/useFirstUnread.ts";
-import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
 import { ChatMessageRow } from "./ChatMessageRow.tsx";
 
@@ -12,7 +12,7 @@ export interface ChatMessageActions {
 
 interface ChatMessageListProps {
   readonly messages: ReadonlyArray<ChatEntry>;
-  readonly focusedMessageId?: string | undefined;
+  readonly focusedMessage?: FocusedChatMessage | null | undefined;
   readonly litCount?: number | undefined;
   readonly unreadStart?: UnreadStart | undefined;
   /** The day of what stands above the first message already. */
@@ -39,7 +39,8 @@ function describeStart(props: ChatMessageListProps, index: number) {
  * first day has no line, so its messages say the day beside their time.
  */
 export function ChatMessageList(props: ChatMessageListProps) {
-  const { messages, unreadStart, shownDay } = props;
+  const { messages, focusedMessage, unreadStart, shownDay } = props;
+  const litId = focusedMessage?.isUnmarked === true ? undefined : focusedMessage?.messageId;
   const firstDay = shownDay ?? messages[0]?.dayLabel;
   const lastLooked = unreadStart?.lastLooked;
   return messages.map((msg, index) => {
@@ -60,7 +61,7 @@ export function ChatMessageList(props: ChatMessageListProps) {
             time={needsDay && msg.dayLabel !== "Today" ? `${msg.dayLabel}, ${msg.time}` : msg.time}
             isGroupStart={start.isGroupStart}
             isGroupEnd={describeStart(props, index + 1).isGroupStart}
-            litKey={msg.id === props.focusedMessageId ? (props.litCount ?? 0) : undefined}
+            litKey={msg.id === litId ? (props.litCount ?? 0) : undefined}
             actions={props.actions}
           />
         </div>

@@ -148,7 +148,7 @@ function queryNewestTimelineRows(
      ORDER BY i.created_at DESC, i.external_id DESC
      LIMIT MAX(?3,
        MIN(${String(LONGEST_REACH_BACK)},
-         (SELECT count(*) FROM items WHERE container_id = ?1 AND created_at >= ?4)),
+         1 + (SELECT count(*) FROM items WHERE container_id = ?1 AND created_at >= ?4)),
        1 + (SELECT count(*) FROM items WHERE container_id = ?1 AND created_at >=
          (SELECT created_at FROM items WHERE id = ?5 AND container_id = ?1 AND created_at >= ?2)))`,
     channelId,

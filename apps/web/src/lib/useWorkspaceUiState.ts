@@ -29,6 +29,7 @@ function useOpenPlace(countOpening: () => void) {
   const sectionRef = useRef<NavSection>("inbox");
   const [focusedChatMessage, setFocusedChatMessage] = useState<FocusedChatMessage | null>(null);
   const [activeThreadParentId, setActiveThreadParentId] = useState<string | null>(null);
+  const [pickedRowId, setPickedRowId] = useState<string | null>(null);
   const setSection = useCallback(
     (next: NavSection) => {
       closeCallLobby();
@@ -73,6 +74,8 @@ function useOpenPlace(countOpening: () => void) {
     setFocusedChatMessage,
     activeThreadParentId,
     setActiveThreadParentId,
+    pickedRowId,
+    setPickedRowId,
   };
 }
 

@@ -5,6 +5,7 @@ interface OpenItemActions {
   readonly onDelete: (id: string) => void;
   readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
   readonly onOpenSnooze: () => void;
+  readonly onOpenSnoozeFor: (id: string) => void;
 }
 
 /** Makes every action show the row's newer mention first, so none is put away before it was seen. */
@@ -18,5 +19,6 @@ export function showNewerFirst(showNewer: () => void): OpenItemActions {
       return false;
     },
     onOpenSnooze: showNewer,
+    onOpenSnoozeFor: showNewer,
   };
 }

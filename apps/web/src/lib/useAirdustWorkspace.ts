@@ -8,9 +8,9 @@ import type {
 
 import { toDateKey } from "./calendarDates.ts";
 import { useCalendarData } from "./useCalendarLoaders.ts";
-import { useChatLoader } from "./useChatLoader.ts";
 import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
 import { useInboxFeed } from "./useInboxFeed.ts";
+import { type OpenConversation, useOpenChat } from "./useOpenChat.ts";
 import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
 import { useReadState } from "./useReadState.ts";
 import { useRefusedChangeNotices } from "./useRefusedChangeNotices.ts";
@@ -137,15 +137,16 @@ function createSelectionHelpers(
 ) {
   return {
     selectInboxItem: (id: string, { markRead }: { readonly markRead: boolean }) => {
+      ui.setPickedRowId(null);
       ui.countOpening();
       showNewestThread();
       ui.setInspectedHistoryId(null);
       ui.setSelectedInboxId(id);
       if (!markRead) return;
-      const alreadyRead = visibleInboxItems.find((item) => item.id === id)?.unread === false;
-      if (!alreadyRead && !id.startsWith("folder-row-")) {
-        void callDaemonRpc("inbox.markRead", { id }).catch(() => undefined);
-      }
+      const item = visibleInboxItems.find((entry) => entry.id === id);
+      if (item?.unread === false || id.startsWith("folder-row-")) return;
+      if (item?.kind === "channel") ui.setPickedRowId(id);
+      else void callDaemonRpc("inbox.markRead", { id }).catch(() => undefined);
     },
   };
 }
@@ -185,6 +186,22 @@ function resolveActiveChatId(
   return "";
 }
 
+function isChatMentionReady(
+  item: InboxItemView | null,
+  conversation: OpenConversation,
+  openedMention: { readonly hasNewer: boolean; readonly isNewerElsewhere: boolean },
+): boolean {
+  if (item?.kind !== "channel") return true;
+  if (openedMention.isNewerElsewhere) return false;
+  if (!openedMention.hasNewer) return true;
+  const mentionThreadId = item.threadParentId ?? null;
+  if (mentionThreadId !== null && conversation.threadParentId !== mentionThreadId) {
+    return false;
+  }
+  const shown = mentionThreadId === null ? conversation.messages : conversation.threadMessages;
+  return shown.some((message) => message.createdAt >= item.arrivedAt);
+}
+
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
 export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
@@ -193,16 +210,14 @@ export function useAirdustWorkspace() {
   if (isShownAccountOff(snapshot, ui)) ui.showEveryAccount();
   const slices = deriveSnapshotSlices(snapshot, ui.accountFilter);
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
-  const chatLoad = useChatLoader({
-    section: ui.section,
-    activeChannelId: resolveActiveChatId(snapshot, ui),
-    activeThreadParentId: ui.activeThreadParentId,
-    openedMessage: ui.focusedChatMessage,
-    revision,
-  });
   const { isListed, leaveList, showNewestThread, ...feed } = useInboxFeed(ui, slices, revision);
+  const conversation = useOpenChat(
+    { ...ui, activeChannelId: resolveActiveChatId(snapshot, ui) },
+    { feed, revision },
+  );
   const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
-  const isItemOnScreen = isInboxOnScreen && !feed.openedMention.hasNewer;
+  const isItemOnScreen =
+    isInboxOnScreen && isChatMentionReady(feed.selectedInboxItem, conversation, feed.openedMention);
   const { setUnread } = useReadState(isItemOnScreen ? feed.selectedInboxItem : null);
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
@@ -219,7 +234,6 @@ export function useAirdustWorkspace() {
   });
   const openModal = createModalOpener(ui, actions.startNote);
   const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), openModal);
-  const chatMessages = ui.section === "chats" ? chatLoad.chatMessages : inboxLoad.inboxChatMessages;
   return {
     ...ui,
     ...prefs,
@@ -239,7 +253,6 @@ export function useAirdustWorkspace() {
     mailDetail: inboxLoad.mailDetail,
     retryMailDetail: inboxLoad.retryMailDetail,
     rsvpHorizon: inboxLoad.rsvpHorizon,
-    ...chatLoad,
-    chatMessages,
+    conversation,
   };
 }

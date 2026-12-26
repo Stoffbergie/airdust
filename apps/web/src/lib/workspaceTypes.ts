@@ -94,6 +94,8 @@ export type ActiveModal =
 export interface FocusedChatMessage {
   readonly messageId: string;
   readonly threadParentId: string | null;
+  /** True for one that is only scrolled to. */
+  readonly isUnmarked?: boolean | undefined;
 }
 
 export interface MailFolderSelection {
