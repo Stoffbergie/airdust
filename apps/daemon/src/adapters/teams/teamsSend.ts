@@ -22,6 +22,8 @@ import { toTeamsContent } from "./teamsWritten.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked } from "./tokenStore.ts";
 
+const SQLITE_BUSY_OR_LOCKED = new Set([5, 6]);
+
 function resolveChatBody(row: ClaimedOutboxRow): string {
   if (typeof row.payload["body"] === "string") {
     return row.payload["body"].trim();
@@ -133,7 +135,8 @@ async function postTeamsMessageDirect(
 
 /** Teams is writing its sign-ins at this moment, so they can be read a little later. */
 function isDatabaseBusy(err: unknown): boolean {
-  return err instanceof Error && "errcode" in err;
+  if (!(err instanceof Error) || !("errcode" in err)) return false;
+  return SQLITE_BUSY_OR_LOCKED.has(Number(err.errcode) & 0xff);
 }
 
 function describeSignInFailure(err: unknown): OutboxDeliveryOutcome {

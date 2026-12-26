@@ -1,22 +1,27 @@
 import type { OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
 
-/**
- * Errors raised before a request is sent, so nothing can have been delivered. A certificate that is
- * not from Teams or Slack is what the sign-in page of a Wi-Fi network shows.
- */
-const NEVER_CONNECTED_CODES = new Set([
+/** A certificate Airdust does not trust, as on a company network that inspects secure connections. */
+const UNTRUSTED_CERTIFICATE_CODES = new Set([
   "CERT_HAS_EXPIRED",
   "CERT_NOT_YET_VALID",
   "CERT_UNTRUSTED",
   "DEPTH_ZERO_SELF_SIGNED_CERT",
-  "EAI_AGAIN",
-  "ECONNREFUSED",
-  "ENOTFOUND",
-  "ERR_TLS_CERT_ALTNAME_INVALID",
   "SELF_SIGNED_CERT_IN_CHAIN",
   "UNABLE_TO_GET_ISSUER_CERT",
   "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
   "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+]);
+
+/**
+ * Errors raised before a request is sent, so nothing can have been delivered. A certificate with
+ * another name is what the sign-in page of a Wi-Fi network shows.
+ */
+const NEVER_CONNECTED_CODES = new Set([
+  ...UNTRUSTED_CERTIFICATE_CODES,
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
   "UND_ERR_CONNECT_TIMEOUT",
 ]);
 
@@ -24,8 +29,19 @@ const NEVER_CONNECTED_CODES = new Set([
 const NETWORK_LOST_CODES = new Set(["EHOSTUNREACH", "ENETDOWN", "ENETUNREACH"]);
 const CONNECTING_CALLS = new Set<unknown>(["connect", "getaddrinfo"]);
 
+function readCause(err: unknown): unknown {
+  return err instanceof Error ? err.cause : undefined;
+}
+
+/** Whether something did answer, with a certificate that other apps on this Mac may well trust. */
+export function isCertificateUntrusted(err: unknown): boolean {
+  const cause = readCause(err);
+  if (typeof cause !== "object" || cause === null || !("code" in cause)) return false;
+  return UNTRUSTED_CERTIFICATE_CODES.has(String(cause.code));
+}
+
 function wasNeverConnected(err: unknown): boolean {
-  const cause = err instanceof Error ? err.cause : undefined;
+  const cause = readCause(err);
   if (typeof cause !== "object" || cause === null || !("code" in cause)) return false;
   const code = String(cause.code);
   if (NEVER_CONNECTED_CODES.has(code)) return true;

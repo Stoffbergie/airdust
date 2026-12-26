@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalFetch:off
 import * as NodeOS from "node:os";
 
+import { isCertificateUntrusted } from "./chatSendFailure.ts";
+
 /** Networks that exist only inside this Mac or on top of another one, up without any connection. */
 const INNER_NETWORK =
   /^(?:lo|utun|ipsec|awdl|llw|anpi|vmnet|vnic|feth|gif|stf|docker|br-|veth|tailscale)/;
@@ -13,21 +15,30 @@ const ANSWER_MS = 5000;
 /** What this Mac is on. Whether a bridge leads anywhere can only be found out by asking. */
 export type NetworkLink = "network" | "bridge" | "none";
 
-/** Reads whether this Mac is on any network. Only asks macOS, so it costs nothing to ask often. */
-export function readNetworkLink(): NetworkLink {
-  const names = Object.entries(NodeOS.networkInterfaces())
+interface JoinedNetworks {
+  readonly link: NetworkLink;
+  /** Differs from one network to the next. IPv6 is left out, as macOS changes those by itself. */
+  readonly addresses: string;
+}
+
+/** Reads which networks this Mac is on. Only asks macOS, so it costs nothing to ask often. */
+export function readNetworkLink(): JoinedNetworks {
+  const joined = Object.entries(NodeOS.networkInterfaces())
     .filter(([name]) => !INNER_NETWORK.test(name))
-    .filter(([, addresses = []]) =>
-      addresses.some(({ internal, address }) => !internal && !SELF_ASSIGNED_ADDRESS.test(address)),
-    )
-    .map(([name]) => name);
-  if (names.some((name) => !BRIDGE.test(name))) return "network";
-  return names.length > 0 ? "bridge" : "none";
+    .flatMap(([name, addresses = []]) => addresses.map((entry) => ({ name, ...entry })))
+    .filter(({ internal, address }) => !internal && !SELF_ASSIGNED_ADDRESS.test(address));
+  const addresses = joined
+    .filter(({ address }) => !address.includes(":"))
+    .map(({ name, address }) => `${name} ${address}`)
+    .join();
+  if (joined.some(({ name }) => !BRIDGE.test(name))) return { link: "network", addresses };
+  return { link: joined.length > 0 ? "bridge" : "none", addresses };
 }
 
 /**
  * Whether the network leads to the internet. Asks for a page over a secure connection, as the
- * sign-in page of a Wi-Fi network answers everything else.
+ * sign-in page of a Wi-Fi network answers everything else. Apple Mail trusts the certificate of a
+ * company network that Airdust does not know, so that one leads somewhere.
  */
 export async function doesNetworkAnswer(): Promise<boolean> {
   try {
@@ -37,7 +48,7 @@ export async function doesNetworkAnswer(): Promise<boolean> {
       signal: AbortSignal.timeout(ANSWER_MS),
     });
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    return isCertificateUntrusted(err);
   }
 }

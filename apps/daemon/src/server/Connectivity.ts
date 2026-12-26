@@ -8,7 +8,11 @@ import {
   readChatReach,
 } from "../adapters/chatReach.ts";
 import { doesNetworkAnswer, type NetworkLink, readNetworkLink } from "../adapters/networkLink.ts";
-import { holdForNetwork, listWaitingAccounts } from "../outbox/waitingForNetwork.ts";
+import {
+  forgetTriedAccounts,
+  holdForNetwork,
+  listUntriedAccounts,
+} from "../outbox/waitingForNetwork.ts";
 import { readNetworkState, writeNetworkState } from "../store/networkState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
@@ -32,6 +36,7 @@ interface ConnectivityOptions {
 export class Connectivity {
   private readonly options: ConnectivityOptions;
   private link: NetworkLink = "network";
+  private addresses = "";
   private linkChanges = 0;
   private hasInternet = true;
   private hasNetworkAnswered = false;
@@ -64,11 +69,12 @@ export class Connectivity {
     };
   }
 
-  /** Notices at once when this Mac joined or left a network. */
+  /** Notices at once when this Mac joined, left or changed networks. */
   checkLink(): void {
     if (this.options.mode !== "live") return;
-    const link = readNetworkLink();
-    if (link !== this.link) this.change(() => this.follow(link));
+    const joined = readNetworkLink();
+    const isSame = joined.link === this.link && joined.addresses === this.addresses;
+    if (!isSame) this.change(() => this.follow(joined));
   }
 
   /** Also finds out whether the network leads anywhere, when nothing answered on it. */
@@ -102,7 +108,7 @@ export class Connectivity {
 
   /** What waits for a chat account that does not answer can wait longer than catching up takes. */
   private isStillSending(): boolean {
-    return listWaitingAccounts(this.options.store).some(
+    return listUntriedAccounts(this.options.store).some(
       (id) => id.startsWith("mail:") || hasChatAccountAnswered(id),
     );
   }
@@ -124,8 +130,9 @@ export class Connectivity {
     return reach === "silent" || !this.hasInternet || this.hasNetworkAnswered;
   }
 
-  private follow(link: NetworkLink): void {
+  private follow({ link, addresses }: ReturnType<typeof readNetworkLink>): void {
     this.link = link;
+    this.addresses = addresses;
     this.linkChanges += 1;
     forgetChatReach();
     this.hasInternet = link !== "bridge";
@@ -138,7 +145,10 @@ export class Connectivity {
     apply();
     this.followPause();
     const isBack = wasOffline && !this.isOffline();
-    if (isBack && this.options.mode === "live") this.catchingUpSinceMs = Date.now();
+    if (isBack) {
+      forgetTriedAccounts();
+      if (this.options.mode === "live") this.catchingUpSinceMs = performance.now();
+    }
     if (!wasOffline && this.isOffline()) {
       this.catchingUpSinceMs = undefined;
       holdForNetwork(this.options.store);

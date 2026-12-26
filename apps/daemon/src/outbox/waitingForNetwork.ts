@@ -2,12 +2,21 @@
 import { heldStateSql } from "../store/heldState.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { ClaimedOutboxRow } from "./outboxPolicy.ts";
 
 /** Why a queued message has not left yet: there is no connection. */
 export const WAITING_FOR_NETWORK = "waiting_for_network";
 
 /** What a send adapter answers when no connection was made, so nothing can have been delivered. */
 export const NEVER_CONNECTED = "error:offline";
+
+/** Accounts that could not be reached with a message since the connection came back. */
+const triedInVain = new Set<string>();
+
+/** Has everything that waits count as not tried yet, as there is a connection again. */
+export function forgetTriedAccounts(): void {
+  triedInVain.clear();
+}
 
 /** Says of everything queued that it waits for a connection, which it does until it is sent. */
 export function holdForNetwork(store: StoreDb): void {
@@ -20,13 +29,15 @@ export function holdForNetwork(store: StoreDb): void {
   if (held.changes > 0) store.bumpRevision();
 }
 
-/** Lists the accounts something still waits for. */
-export function listWaitingAccounts(store: StoreDb): Array<string> {
+/** Lists the accounts something waits for that was not tried since the connection came back. */
+export function listUntriedAccounts(store: StoreDb): Array<string> {
   return sqlAll<{ readonly account_id: string }>(
     store.db,
     `SELECT DISTINCT account_id FROM outbox WHERE state = 'pending_undo' AND provider_ref = ?`,
     WAITING_FOR_NETWORK,
-  ).map((row) => row.account_id);
+  )
+    .map((row) => row.account_id)
+    .filter((id) => !triedInVain.has(id));
 }
 
 /**
@@ -34,7 +45,11 @@ export function listWaitingAccounts(store: StoreDb): Array<string> {
  * instead when sending was turned off in the meantime, also if it is on again. Everything else for
  * the same account waits with it.
  */
-export function returnToQueue(store: StoreDb, outboxId: string, sendingStopsAtClaim: number): void {
+export function returnToQueue(
+  store: StoreDb,
+  row: ClaimedOutboxRow,
+  sendingStopsAtClaim: number,
+): void {
   const state =
     store.sendingStops === sendingStopsAtClaim ? `'pending_undo'` : heldStateSql("staged_no_send");
   store.db
@@ -42,12 +57,13 @@ export function returnToQueue(store: StoreDb, outboxId: string, sendingStopsAtCl
       `UPDATE outbox SET state = ${state}, provider_ref = ?, updated_at = ?
        WHERE id = ? AND state = 'dispatching'`,
     )
-    .run(WAITING_FOR_NETWORK, Date.now(), outboxId);
+    .run(WAITING_FOR_NETWORK, Date.now(), row.id);
   store.db
     .prepare(
       `UPDATE outbox SET provider_ref = ? WHERE state = 'pending_undo' AND provider_ref IS NULL
-         AND account_id = (SELECT account_id FROM outbox WHERE id = ?)`,
+         AND account_id = ?`,
     )
-    .run(WAITING_FOR_NETWORK, outboxId);
+    .run(WAITING_FOR_NETWORK, row.accountId);
+  triedInVain.add(row.accountId);
   store.bumpRevision();
 }

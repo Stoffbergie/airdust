@@ -283,7 +283,7 @@ export async function dispatchPendingOutbox(
     const { sendingStops } = store;
     const outcome = await deliverOrDoubt(store, row, options);
     if (outcome.status === "failed" && outcome.reason === NEVER_CONNECTED) {
-      returnToQueue(store, row.id, sendingStops);
+      returnToQueue(store, row, sendingStops);
       unreachedAccountIds.add(row.accountId);
       continue;
     }

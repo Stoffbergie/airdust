@@ -118,7 +118,7 @@ export class LiveSyncEngine {
   private async tick(): Promise<void> {
     const { connectivity } = this.options;
     connectivity.checkLink();
-    const startedAtMs = Date.now();
+    const startedAtMs = performance.now();
     if (this.timeZone.followChange()) this.calendar.reapplyEverything();
     const calendarRefresh = this.calendar.refresh();
     const chatRefresh = areChatRequestsPaused() ? Promise.resolve() : this.refreshChat();
