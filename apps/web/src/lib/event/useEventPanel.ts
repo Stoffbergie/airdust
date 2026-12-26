@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { CalendarAttachedItem, MeetingView } from "@airdust/contracts";
@@ -137,13 +137,14 @@ function usePanelDraft(
   if (isPendingStale(pending, event.id, isMeeting, meeting)) {
     setPending(undefined);
   }
+  const change = useCallback((next: PanelDraft) => {
+    setDraft((current) => ({ ...current, ...next }));
+  }, []);
   const pendingValues = pending?.eventId === event.id ? pending.values : undefined;
   return {
     draft,
     pending: pendingValues,
-    change: (next: PanelDraft) => {
-      setDraft((current) => ({ ...current, ...next }));
-    },
+    change,
     undo: (submitted?: PanelDraft) =>
       setDraft((current) =>
         submitted === undefined ? {} : clearMatchingDraft(current, submitted),

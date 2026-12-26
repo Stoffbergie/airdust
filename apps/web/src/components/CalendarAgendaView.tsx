@@ -7,6 +7,7 @@ import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
 import { filterVisibleEvents, type useCalendarVisibility } from "../lib/calendarVisibility.ts";
 import { rememberCalendar, startNewEvent } from "../lib/event/newEvent.ts";
+import { useEventsAsPicked } from "../lib/event/openEvent.ts";
 import type {
   AccountSummary,
   CalendarEventItem,
@@ -26,7 +27,7 @@ interface CalendarAgendaViewProps {
   readonly selectedDateKey: string;
   readonly events: ReadonlyArray<CalendarEventItem>;
   readonly hasFailed: boolean;
-  readonly accounts?: ReadonlyArray<AccountSummary> | undefined;
+  readonly accounts: ReadonlyArray<AccountSummary>;
   readonly viewMode: CalendarViewMode;
   readonly visibility: ReturnType<typeof useCalendarVisibility>;
   readonly onSelectDate: (dateKey: string) => void;
@@ -100,8 +101,9 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
   const writableCalendars = accountList.filter(isWritableCalendar);
   const accountsById = new Map(accountList.map((acc) => [acc.id, acc]));
 
-  const filteredEvents = filterVisibleEvents(events, accountList, props.visibility);
-  const datesWithEvents = new Set(events.map((ev) => ev.dateKey));
+  const pickedEvents = useEventsAsPicked(events, props);
+  const filteredEvents = filterVisibleEvents(pickedEvents, accounts, props.visibility);
+  const datesWithEvents = new Set(pickedEvents.map((ev) => ev.dateKey));
   const dayEvents = layoutDay(filteredEvents.filter((ev) => ev.dateKey === selectedDateKey));
 
   return (

@@ -8,6 +8,7 @@ import {
 } from "../lib/calendarColors.ts";
 import { formatLocalGmtOffset, getNowMarker } from "../lib/calendarDates.ts";
 import { findOpeningHour, GRID_HOURS, HOURS_PER_DAY } from "../lib/calendarGridLayout.ts";
+import { useOpenEventDrag } from "../lib/event/useOpenEventDrag.ts";
 import { useCalendarScroll } from "../lib/useCalendarScroll.ts";
 import type { AccountSummary, CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { CALENDAR_HOUR_HEIGHT, CalendarEventBlock } from "./CalendarEventBlock.tsx";
@@ -96,6 +97,11 @@ export function CalendarDayGrid({
     findOpeningHour(timedEvents, useUtc) * CALENDAR_HOUR_HEIGHT,
     datesWithEvents.has(selectedDateKey),
   );
+  const { columnsRef, grip } = useOpenEventDrag({
+    dateKeys: [selectedDateKey],
+    hourHeight: CALENDAR_HOUR_HEIGHT,
+    useUtc,
+  });
   const totalHeight = HOURS_PER_DAY * CALENDAR_HOUR_HEIGHT + 4;
   const nowTopPx = now.hour * CALENDAR_HOUR_HEIGHT;
   const showNowLine = selectedDateKey === todayDateKey;
@@ -145,12 +151,13 @@ export function CalendarDayGrid({
             </div>
           )}
 
-          <div className="absolute inset-y-0 right-0 left-[66px]">
+          <div ref={columnsRef} className="absolute inset-y-0 right-0 left-[66px]">
             {timedEvents.map((ev) => (
               <CalendarEventBlock
                 key={ev.id}
                 ev={ev}
                 calendarColor={resolveEventCalendarColor(ev, accountsById, hiddenAccountIds)}
+                grip={grip?.eventId === ev.id ? grip : undefined}
                 onClick={() => onOpenEventModal(ev.id)}
               />
             ))}
