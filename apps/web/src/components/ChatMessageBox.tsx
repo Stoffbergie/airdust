@@ -26,7 +26,7 @@ function StrandedEdit(props: {
   const edit = useStrandedEdit(props.boxKey, props.messages);
   if (edit === undefined) return null;
   return (
-    <div className="flex items-start gap-3 px-4 pt-2.5 text-[13px] leading-5">
+    <div className="airdust-late flex items-start gap-3 px-4 pt-2.5 text-[13px] leading-5">
       <p className="max-h-40 min-w-0 flex-1 overflow-y-auto break-words whitespace-pre-wrap text-ink">
         <span className="block text-ink-muted">Your edit was not saved</span>
         {toDraftText(edit.written).text}

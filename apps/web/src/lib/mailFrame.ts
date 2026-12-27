@@ -12,8 +12,12 @@ import { type HostLook, setMailInTheme } from "./mailTheme.ts";
 const SMALLEST = 0.7;
 const SETTLE_MS = 150;
 
-/** Notes how wide a mail lets its pictures be, which would be lost when it wraps. */
+/** Notes how wide a mail lets its body and pictures be, which would be lost when it wraps. */
 function noteWidest(doc: Document): void {
+  const { body, documentElement: root } = doc;
+  const { maxWidth: bodyWidest } = getComputedStyle(body);
+  const isBodyInPane = body.getBoundingClientRect().right <= root.clientWidth;
+  body.style.setProperty(WIDEST, isBodyInPane && bodyWidest !== "none" ? bodyWidest : "stretch");
   for (const image of doc.images) {
     const { maxWidth } = getComputedStyle(image);
     image.style.setProperty(WIDEST, /^[\d.]+(?:px|%)$/.test(maxWidth) ? maxWidth : "100%");
