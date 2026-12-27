@@ -93,8 +93,8 @@ export class ChatBodyBuilder {
     block.spans.push({ ...style, text });
   }
 
-  /** Starts a quote that repeats another message, apart from any quote before it. */
-  startQuote(quotedExternalId: string): void {
+  /** Starts a quote, apart from any before it. It may lead to the message it repeats. */
+  startQuote(quotedExternalId?: string): void {
     this.blocks.push({ kind: "quote", spans: [], quotedExternalId });
   }
 
@@ -129,7 +129,7 @@ export class ChatBodyBuilder {
 
   /** Adds a block that was read elsewhere. Prose goes on with the prose before it. */
   appendBlock(block: ChatBodyBlock): void {
-    if (block.kind === "table") {
+    if (block.kind === "table" || block.kind === "quote") {
       this.blocks.push({ ...block, spans: [...block.spans] });
       return;
     }
@@ -143,7 +143,8 @@ export class ChatBodyBuilder {
     for (const { kind, spans } of blocks) {
       for (const { text, ...style } of spans) {
         const lines = text.replaceAll("\t", " · ").replaceAll(CELL_LINE_BREAK, " ");
-        this.append("quote", kind === "table" ? lines : text, style);
+        const look = kind === "code" ? { ...style, code: true } : style;
+        this.append("quote", kind === "table" ? lines : text, look);
       }
       this.append("quote", "\n");
     }

@@ -1,7 +1,7 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
 import { ChatBodyBuilder } from "../chatBody.ts";
-import { parseSlackAttachments } from "./slackAttachments.ts";
+import { isSlackShared, parseSlackAttachments } from "./slackAttachments.ts";
 import { appendSlackBlocks, parseSlackBlocks } from "./slackBlockKit.ts";
 import { asRecord, asRecords, asString } from "./slackHttp.ts";
 import { parseSlackMarkup, type SlackNames } from "./slackMarkup.ts";
@@ -31,14 +31,7 @@ function readBlockKitText(block: Fields): string {
     .join("\n");
 }
 
-/** Finds something to show for a message that has no text and nothing else that can be read. */
-function readFallbackText(msg: Fields): string {
-  const lines = [
-    ...asRecords(msg["blocks"]).map(readBlockKitText),
-    ...asRecords(msg["attachments"]).map(
-      (attachment) => asString(attachment["fallback"]) || asString(attachment["title"]),
-    ),
-  ];
+function joinLines(lines: ReadonlyArray<string>): string {
   return lines.filter((line) => line.length > 0).join("\n");
 }
 
@@ -57,13 +50,20 @@ export function readSlackBody(
   return body.build();
 }
 
-/** Picks what a message is read from. */
+/** Picks what a message is read from. One without text is searched for something to show. */
 export function readSlackSource(msg: Fields): SlackBodySource {
   const { blocks: richText, attachments } = msg;
   const text = asString(msg["text"]);
   const source = { text, richText, attachments };
-  if (text.length > 0 || readSlackBody(source, NO_NAMES).length > 0) return source;
-  return { ...source, text: readFallbackText(msg) };
+  if (text.length > 0) return source;
+  const isRead = parseSlackBlocks(richText, NO_NAMES) !== undefined;
+  const ownText = isRead ? "" : joinLines(asRecords(richText).map(readBlockKitText));
+  const own = { ...source, text: ownText };
+  if (readSlackBody(own, NO_NAMES).length > 0) return own;
+  const summaries = asRecords(attachments).map(
+    (attachment) => asString(attachment["fallback"]) || asString(attachment["title"]),
+  );
+  return { ...source, text: joinLines(summaries) };
 }
 
 function listNamed(read: (names: SlackNames) => unknown): ReadonlyArray<string> {
@@ -83,16 +83,16 @@ function listNamed(read: (names: SlackNames) => unknown): ReadonlyArray<string> 
 }
 
 /**
- * The people and groups a message mentions where it is read from. What an app put under a message
- * only counts when that is all there is.
+ * The people and groups a message mentions, in its blocks or in the text beside them. What an app
+ * put under a message only counts when that is all there is, and a message passed on never does.
  */
 export function listSlackMentioned(source: SlackBodySource): ReadonlyArray<string> {
   const { text, richText, attachments } = source;
-  if (parseSlackBlocks(richText, NO_NAMES) !== undefined) {
-    return listNamed((names) => parseSlackBlocks(richText, names));
+  if (text.length > 0 || parseSlackBlocks(richText, NO_NAMES) !== undefined) {
+    return listNamed((names) => [parseSlackBlocks(richText, names), parseSlackMarkup(text, names)]);
   }
-  if (text.length > 0) return listNamed((names) => parseSlackMarkup(text, names));
-  return listNamed((names) => parseSlackAttachments(attachments, names));
+  const added = asRecords(attachments).filter((attachment) => !isSlackShared(attachment));
+  return listNamed((names) => parseSlackAttachments(added, names));
 }
 
 /** Everyone whose name is needed to show a message. */

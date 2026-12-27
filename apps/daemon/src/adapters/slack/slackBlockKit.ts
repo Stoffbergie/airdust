@@ -99,8 +99,11 @@ const BLOCK_READERS: Readonly<Record<string, BlockReader>> = {
   },
   image: (body, block) => {
     const title = asString(asRecord(block["title"])["text"]);
-    if (readSlackPictureUrl(block) !== undefined) body.append("text", readPlainText(title));
-    else appendSlackLink(body, title || asString(block["alt_text"]), block["image_url"]);
+    const isShown = readSlackPictureUrl(block) !== undefined;
+    const words = isShown ? title : title || asString(block["alt_text"]);
+    if (isShown || !appendSlackLink(body, words, block["image_url"])) {
+      body.append("text", readPlainText(words));
+    }
   },
   table: (body, block, names) => {
     const rows = readTableRows(block);

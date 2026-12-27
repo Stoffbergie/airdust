@@ -9,33 +9,49 @@ import {
   isKnownSlackBlock,
   parseSlackBlocks,
 } from "./slackBlockKit.ts";
-import { hasSlackLinkCard, listSlackSharedBlocks, readSlackFiles } from "./slackFiles.ts";
+import {
+  hasSlackLinkCard,
+  listSlackSharedBlocks,
+  readSlackFiles,
+  readSlackPictureUrl,
+} from "./slackFiles.ts";
 import { asRecords, asString } from "./slackHttp.ts";
 import { parseSlackMarkup, type SlackNames } from "./slackMarkup.ts";
 
 type Fields = Record<string, unknown>;
 
-/** Reads what a message someone passed on says. That of an app often has only blocks. */
-function readSharedText(attachment: Fields, names: SlackNames): ReadonlyArray<ChatBodyBlock> {
-  const text = asString(attachment["text"]);
-  if (text.length > 0) return parseSlackMarkup(text, names);
-  const read = parseSlackBlocks(listSlackSharedBlocks(attachment), names);
-  if (read !== undefined || readSlackFiles(attachment).length > 0) return read ?? [];
-  return parseSlackMarkup(asString(attachment["fallback"]), names);
+const NO_FALLBACK = "[no preview available]";
+
+/** Reads what an app says for where its attachment cannot be shown, unless Slack filled that in. */
+function readFallback(attachment: Fields): string {
+  const fallback = asString(attachment["fallback"]);
+  return fallback === NO_FALLBACK ? "" : fallback;
 }
 
-/** Adds the blocks of an attachment that are known here, or else what the app says instead. */
+/** Reads what a message someone passed on says. Its text is often only a summary of its blocks. */
+function readSharedText(attachment: Fields, names: SlackNames): ReadonlyArray<ChatBodyBlock> {
+  const blocks = listSlackSharedBlocks(attachment);
+  const read = parseSlackBlocks(blocks, names);
+  if (read !== undefined) return read;
+  const text = asString(attachment["text"]);
+  const isOnlyFile = blocks.length === 0 && readSlackFiles(attachment).length > 0;
+  if (text.length > 0 || isOnlyFile) return parseSlackMarkup(text, names);
+  return parseSlackMarkup(readFallback(attachment), names);
+}
+
+/** Adds the blocks of an attachment that are known here, and what the app says for the others. */
 function appendOwnBlocks(body: ChatBodyBuilder, attachment: Fields, names: SlackNames): void {
   const blocks = asRecords(attachment["blocks"]);
   const known = blocks.filter(isKnownSlackBlock);
-  const read = parseSlackBlocks(known, names);
-  const fallback = known.length < blocks.length ? asString(attachment["fallback"]) : "";
-  appendSlackBlocks(body, read ?? parseSlackMarkup(fallback, names));
+  appendSlackBlocks(body, parseSlackBlocks(known, names) ?? []);
+  if (known.length === blocks.length) return;
+  appendSlackBlocks(body, parseSlackMarkup(readFallback(attachment), names));
 }
 
 /** Shows a message someone passed on as a quote of who wrote it. */
 function appendSharedMessage(body: ChatBodyBuilder, attachment: Fields, names: SlackNames): void {
   const author = asString(attachment["author_name"]) || asString(attachment["author_subname"]);
+  body.startQuote();
   if (author.length > 0) body.append("quote", `${author}\n`, { bold: true });
   body.appendQuoted(readSharedText(attachment, names));
 }
@@ -72,8 +88,18 @@ function appendAppAttachment(body: ChatBodyBuilder, attachment: Fields, names: S
   addMarkup("footer");
 }
 
-function isShared(attachment: Fields): boolean {
+/** Whether an attachment is a message someone passed on. */
+export function isSlackShared(attachment: Fields): boolean {
   return attachment["is_share"] === true || attachment["is_msg_unfurl"] === true;
+}
+
+/** Reads what an app put under a message, or its fallback when there is nothing else to show. */
+function readAppAttachment(attachment: Fields, names: SlackNames): ReadonlyArray<ChatBodyBlock> {
+  const body = new ChatBodyBuilder();
+  appendAppAttachment(body, attachment, names);
+  const read = body.build();
+  const isShown = read.length > 0 || readSlackPictureUrl(attachment) !== undefined;
+  return isShown ? read : parseSlackMarkup(readFallback(attachment), names);
 }
 
 /** Reads what stands under a message: what an app put there, and messages passed on. */
@@ -83,9 +109,10 @@ export function parseSlackAttachments(
 ): ReadonlyArray<ChatBodyBlock> {
   const body = new ChatBodyBuilder();
   for (const attachment of asRecords(value)) {
-    if (isShared(attachment)) appendSharedMessage(body, attachment, names);
-    else if (asString(attachment["from_url"]).length === 0) {
-      appendAppAttachment(body, attachment, names);
+    const isPreview = asString(attachment["from_url"]).length > 0;
+    if (isSlackShared(attachment)) appendSharedMessage(body, attachment, names);
+    else if (!isPreview || !hasSlackLinkCard(attachment)) {
+      appendSlackBlocks(body, readAppAttachment(attachment, names));
     }
     body.append("text", "\n\n");
   }

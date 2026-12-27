@@ -1,4 +1,6 @@
-// @effect-diagnostics globalFetch:off
+// @effect-diagnostics globalFetch:off nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+
 import type { ChatFileRequest } from "../chatDriver.ts";
 import type { ChatFilePlace, ParsedChatFile, ParsedChatLink } from "../chatMessage.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
@@ -64,7 +66,9 @@ function toPictureUrl(pictureUrl: string): string | undefined {
 /** Finds where to read the picture an app put in a message, or nothing for one that cannot be. */
 export function readSlackPictureUrl(picture: Record<string, unknown>): string | undefined {
   const { image_url: url, thumb_url: smallUrl, slack_file: file } = picture;
-  return toPictureUrl(asString(url) || asString(smallUrl) || asString(asRecord(file)["url"]));
+  return [url, smallUrl, asRecord(file)["url"]]
+    .map((candidate) => toPictureUrl(asString(candidate)))
+    .find((candidate) => candidate !== undefined);
 }
 
 /** Whether a link is shown as a card, and not in the text an app put under a message. */
@@ -102,11 +106,16 @@ function listBlockPictures(blocks: unknown): ReadonlyArray<Record<string, unknow
     .filter(({ type }) => type === "image");
 }
 
+/** Tells pictures apart, so one that takes the place of another is read again. */
+function hashText(text: string): string {
+  return NodeCrypto.createHash("sha256").update(text).digest("hex").slice(0, 12);
+}
+
 function toPictureFile(picture: Record<string, unknown>, index: number): ParsedChatFile {
   const url = readSlackPictureUrl(picture);
   const title = asRecord(picture["title"])["text"] ?? picture["title"];
   return {
-    externalId: `card-img-${String(index)}`,
+    externalId: `card-img-${String(index)}-${hashText(url ?? "")}`,
     name: asString(picture["alt_text"]) || asString(title) || "Image",
     mimeType: "image/*",
     sizeBytes: 0,
