@@ -1,7 +1,12 @@
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
+import { sqlAll } from "../store/queryRows.ts";
 import { READ_FLAG, SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
+
+const IS_UNREAD_FOR_PERSON_SQL = `(i.flags_mask & ${String(READ_FLAG | 8)}) = 0
+  AND (c.kind = 'dm' OR (i.flags_mask & 16) != 0 OR ${COMES_TO_INBOX_SQL}
+    OR i.id = (SELECT target_id FROM inbox_items WHERE id = 'chat-inbox:' || c.id))`;
 
 /**
  * Marks the messages `i` that are for the person and match as read, and returns whether any was
@@ -17,10 +22,7 @@ function markRead(
     .prepare(
       `UPDATE items AS i SET flags_mask = i.flags_mask | ${String(READ_FLAG)}
        FROM containers c WHERE c.id = ? AND i.container_id = c.id
-         AND (i.flags_mask & ${String(READ_FLAG | 8)}) = 0
-         AND (c.kind = 'dm' OR (i.flags_mask & 16) != 0 OR ${COMES_TO_INBOX_SQL}
-           OR i.id = (SELECT target_id FROM inbox_items WHERE id = 'chat-inbox:' || c.id))
-         AND ${matchSql}`,
+         AND ${IS_UNREAD_FOR_PERSON_SQL} AND ${matchSql}`,
     )
     .run(containerId, ...params);
   return Number(result.changes) > 0;
@@ -62,6 +64,19 @@ export function markArrivedRepliesRead(
     JSON.stringify(ids),
     readUpToMs,
   );
+}
+
+/** Marks the replies of every thread in a conversation read, and returns the threads that had any. */
+export function markAllRepliesRead(store: StoreDb, containerId: string): ReadonlyArray<string> {
+  const threads = sqlAll<{ readonly id: string }>(
+    store.db,
+    `SELECT i.parent_item_id AS id FROM items i JOIN containers c ON c.id = i.container_id
+     WHERE c.id = ? AND i.parent_item_id IS NOT NULL AND ${IS_UNREAD_FOR_PERSON_SQL}
+     GROUP BY i.parent_item_id ORDER BY MAX(i.created_at) DESC`,
+    containerId,
+  );
+  if (threads.length > 0) markRead(store, containerId, `i.parent_item_id IS NOT NULL`);
+  return threads.map(({ id }) => id);
 }
 
 /** Marks every stored reply in a thread read, and returns whether one was not read yet. */

@@ -188,6 +188,12 @@ export interface ChatDriver {
   }>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
+  /** Tells how far they read in one thread. Absent when the provider does not keep that apart. */
+  readonly markThreadRead?: (
+    conversation: ChatConversationRef,
+    rootExternalId: string,
+    upTo: ChatPosition,
+  ) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */
   readonly reactionKeyOf: (emoji: string) => string | undefined;
   readonly setReaction: (

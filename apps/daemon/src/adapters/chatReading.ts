@@ -18,8 +18,11 @@ import {
   noteChatConversationOpened,
   type ReachableChatConversation,
 } from "./chatOpenedConversations.ts";
+import { classifyChatProblem } from "./chatProblem.ts";
 import { isChatAccountPaused, noteChatProblem } from "./chatReach.ts";
-import { markShownRepliesRead } from "./chatReadMarks.ts";
+import { markAllRepliesRead, markShownRepliesRead } from "./chatReadMarks.ts";
+
+const MAX_THREADS_MARKED = 10;
 
 /** Names a listed conversation to its provider. */
 export function toConversationRef(listed: ListedChatConversation): ChatConversationRef {
@@ -54,6 +57,17 @@ function readNewestMessage(store: StoreDb, containerId: string): ChatPosition | 
        AND i.id NOT LIKE 'msg-local-%'
      ORDER BY i.created_at DESC, i.external_id DESC LIMIT 1`,
     containerId,
+  );
+  return row === undefined ? undefined : { externalId: row.external_id, ms: row.created_at };
+}
+
+function readNewestReply(store: StoreDb, parentId: string): ChatPosition | undefined {
+  const row = sqlGet<{ readonly external_id: string; readonly created_at: number }>(
+    store.db,
+    `SELECT external_id, created_at FROM items
+     WHERE parent_item_id = ? AND id NOT LIKE 'msg-local-%'
+     ORDER BY created_at DESC, external_id DESC LIMIT 1`,
+    parentId,
   );
   return row === undefined ? undefined : { externalId: row.external_id, ms: row.created_at };
 }
@@ -181,20 +195,36 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
   return changed;
 }
 
-/** Marks a conversation read here, and returns whether it or a mention in it was unread. */
-export function markChatRead(store: StoreDb, containerId: string, nowMs: number): boolean {
+/** What marking a conversation read changed. */
+interface ChatReadHere {
+  readonly isChanged: boolean;
+  /** The threads that were asked for and had something unread for the person, newest first. */
+  readonly threadIds: ReadonlyArray<string>;
+}
+
+/**
+ * Marks a conversation read here. A reply that only its thread shows stays unread, unless the
+ * threads are included.
+ */
+export function markChatRead(
+  store: StoreDb,
+  containerId: string,
+  { nowMs, includeThreads }: { readonly nowMs: number; readonly includeThreads: boolean },
+): ChatReadHere {
   const newest = readNewestMessage(store, containerId);
-  if (newest === undefined) return false;
+  if (newest === undefined) return { isChanged: false, threadIds: [] };
   updateChatContainerMeta(store, containerId, { localLookedAtMs: nowMs });
   const { localReadMs = 0, keptUnreadAtMs } = readChatContainerMeta(store, containerId);
   if (newest.ms > localReadMs || keptUnreadAtMs !== undefined) {
     const readMs = Math.max(newest.ms, localReadMs);
     updateChatContainerMeta(store, containerId, { localReadMs: readMs, keptUnreadAtMs: undefined });
   }
+  const threadIds = includeThreads ? markAllRepliesRead(store, containerId) : [];
   const repliesChanged = markShownRepliesRead(store, containerId, newest.ms);
-  const changed = refreshChatUnread(store, containerId, false) || repliesChanged;
-  if (changed) store.bumpRevision();
-  return changed;
+  const isChanged =
+    refreshChatUnread(store, containerId, false) || repliesChanged || threadIds.length > 0;
+  if (isChanged) store.bumpRevision();
+  return { isChanged, threadIds };
 }
 
 /** Marks a conversation read in Teams or Slack too, unless it already is. */
@@ -213,4 +243,26 @@ export async function markProviderChatRead(store: StoreDb, containerId: string):
     throw err;
   }
   updateChatContainerMeta(store, containerId, { providerReadMs: newest.ms });
+}
+
+/** Marks the newest of these threads read at the provider too, when it keeps track of that. */
+export async function markProviderThreadsRead(
+  store: StoreDb,
+  channelId: string,
+  threadIds: ReadonlyArray<string>,
+): Promise<void> {
+  const conversation = findUsableConversation(channelId, store);
+  const markThreadRead = conversation?.driver.markThreadRead;
+  if (conversation === undefined || markThreadRead === undefined) return;
+  const { accountId } = conversation.driver;
+  for (const parentId of threadIds.slice(0, MAX_THREADS_MARKED)) {
+    const root = findChatThreadRoot(store, { channelId, accountId, parentId });
+    const newest = readNewestReply(store, parentId);
+    if (root === undefined || newest === undefined) continue;
+    try {
+      await markThreadRead(toConversationRef(conversation.listed), root, newest);
+    } catch (err) {
+      if (classifyChatProblem(err) !== "refused") throw err;
+    }
+  }
 }

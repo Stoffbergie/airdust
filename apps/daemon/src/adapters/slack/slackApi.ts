@@ -28,6 +28,7 @@ import { parseSlackMessage, slackTsToMs } from "./slackMessage.ts";
 export {
   clearSlackApiCaches,
   clearSlackDirectory,
+  isEnterpriseOrgSession,
   isTrustedSlackUrl,
   type ParsedSlackConversation,
   readSlackDirectory,
