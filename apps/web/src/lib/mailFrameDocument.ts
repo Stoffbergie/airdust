@@ -5,7 +5,7 @@ const FRAME_CSP =
 const MEASURING_HEIGHT = "60px";
 /** On a mail whose wide parts have to wrap. */
 export const WRAPS = "airdust-mail-wraps";
-/** How wide a mail lets a picture be, on each one that it limits. */
+/** How wide a mail lets its body or a picture be, on each of them. */
 export const WIDEST = "--airdust-widest";
 
 /** Hides an image whose network or data load failed. */
@@ -62,7 +62,7 @@ export function buildFrameDocument(html: string, font: string): string {
     max-width: 100% !important;
     text-wrap-mode: wrap !important;
   }
-  body.${WRAPS} { max-width: stretch !important; }
+  body.${WRAPS}, body.${WRAPS} > div { max-width: var(${WIDEST}) !important; }
   .${WRAPS} img { max-width: min(100%, var(${WIDEST}, 100%)) !important; }
   .${WRAPS} :is(table, td, th) { width: auto !important; }
 </style>

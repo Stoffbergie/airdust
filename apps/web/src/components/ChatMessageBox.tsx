@@ -26,7 +26,7 @@ function StrandedEdit(props: {
   const edit = useStrandedEdit(props.boxKey, props.messages);
   if (edit === undefined) return null;
   return (
-    <div className="flex items-start gap-3 px-4 pt-2.5 text-[13px] leading-5">
+    <div className="airdust-late flex items-start gap-3 px-4 pt-2.5 text-[13px] leading-5">
       <p className="max-h-40 min-w-0 flex-1 overflow-y-auto break-words whitespace-pre-wrap text-ink">
         <span className="block text-ink-muted">Your edit was not saved</span>
         {toDraftText(edit.written).text}
@@ -49,6 +49,8 @@ export function ChatMessageBox(props: {
   readonly parentId?: string | undefined;
   /** The messages above it. Arrow up in the empty box edits the last own one. */
   readonly messages: ReadonlyArray<ChatEntry>;
+  /** While true, an edited message may be missing only because it is not here yet. */
+  readonly isLoading?: boolean;
   readonly accountId: string | undefined;
   readonly label: string;
   readonly boxRef: RefObject<HTMLDivElement | null>;
@@ -69,7 +71,7 @@ export function ChatMessageBox(props: {
       label={props.label}
       allowSend={props.allowSend}
       onEnableSend={props.onEnableSend}
-      notice={<StrandedEdit boxKey={boxKey} messages={props.messages} />}
+      notice={!props.isLoading && <StrandedEdit boxKey={boxKey} messages={props.messages} />}
       onEditLast={props.allowSend ? () => startLastEdit(boxKey, props.messages) : undefined}
       onSend={(text, options) =>
         props.onSend({
