@@ -432,17 +432,6 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
       );
       expect(rootRow?.snippet.length).toBeGreaterThan(220);
       expect(rootRow?.reply_count).toBe(1);
-      expect(
-        sqlGet(store.db, `SELECT id FROM inbox_items WHERE id = ?`, "chat-inbox:slack:T100:U1:C10"),
-      ).toBeUndefined();
-      store.db
-        .prepare(
-          `INSERT INTO source_settings(id, config_json, updated_at)
-           VALUES ('default', '{"slack":{"startMode":"unread"}}', ?)
-           ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json`,
-        )
-        .run(Date.now());
-      await syncLiveSlackAsync(store, undefined, { fetchImpl: mockFetch });
       const inboxRow = sqlGet<{
         readonly id: string;
         readonly kind: string;
@@ -457,6 +446,18 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
         kind: "channel",
         channel_id: "slack:T100:U1:C10",
       });
+      store.db
+        .prepare(
+          `INSERT INTO source_settings(id, config_json, updated_at)
+           VALUES ('default', '{"slack":{"startMode":"zero"}}', ?)
+           ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json`,
+        )
+        .run(Date.now());
+      store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run("chat-inbox:slack:T100:U1:C10");
+      await syncLiveSlackAsync(store, undefined, { fetchImpl: mockFetch });
+      expect(
+        sqlGet(store.db, `SELECT id FROM inbox_items WHERE id = ?`, "chat-inbox:slack:T100:U1:C10"),
+      ).toBeUndefined();
 
       const dbBytes = NodeFS.readFileSync(dbPath).toString("latin1");
       expect(dbBytes.includes(xoxc1)).toBe(false);

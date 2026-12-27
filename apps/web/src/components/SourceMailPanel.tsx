@@ -43,14 +43,14 @@ interface SourceMailPanelProps {
 
 const START_OPTIONS = [
   {
+    id: "unread" as const,
+    title: "Bring unread mail",
+    desc: "Already-read mail starts in Settled; unread messages open in Inbox.",
+  },
+  {
     id: "zero" as const,
     title: "Start from zero",
     desc: "Only new mail lands in Inbox; older indexed messages stay searchable locally.",
-  },
-  {
-    id: "unread" as const,
-    title: "Bring unread mail",
-    desc: "Show your current unread messages right away.",
   },
 ];
 
