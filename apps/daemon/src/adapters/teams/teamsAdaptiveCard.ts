@@ -103,7 +103,9 @@ const ADAPTIVE_HANDLERS = new Map<string, ElementHandler>([
     "CodeBlock",
     (body, el) => {
       const snippet = typeof el["codeSnippet"] === "string" ? el["codeSnippet"] : "";
-      if (snippet.trim().length > 0) body.append("code", snippet);
+      if (snippet.trim().length === 0) return;
+      if (!body.isAtLineStart("code")) body.append("code", "\n");
+      body.append("code", snippet);
     },
   ],
   [
@@ -231,6 +233,17 @@ function collectElementChildren(
   return [];
 }
 
+function collectFallbackImages(
+  el: Record<string, unknown>,
+  out: Array<CardImageRef>,
+  depth: number,
+): void {
+  const fallback = el["fallback"];
+  if (typeof fallback === "object" && fallback !== null && !Array.isArray(fallback)) {
+    collectAdaptiveElementImages([asRecord(fallback)], out, depth + 1);
+  }
+}
+
 function collectAdaptiveSingleElementImage(
   el: Record<string, unknown>,
   out: Array<CardImageRef>,
@@ -240,23 +253,24 @@ function collectAdaptiveSingleElementImage(
   const type = asString(el["type"]);
   if (type === "Image") {
     const url = asString(el["url"]).trim();
-    if (url.length > 0) out.push({ url, alt: asString(el["altText"]).trim() });
-    return;
-  }
-  if (type === "ActionSet") {
+    if (isRenderableImageUrl(url)) {
+      out.push({ url, alt: asString(el["altText"]).trim() });
+      return;
+    }
+  } else if (type === "ActionSet") {
     collectActionCardImages(asCardRecords(el["actions"]), out, depth + 1);
     return;
+  } else {
+    const children = collectElementChildren(el);
+    if (children.length > 0) {
+      const before = out.length;
+      collectAdaptiveElementImages(children, out, depth + 1);
+      if (type !== "ImageSet" || out.length > before) return;
+    } else if (ADAPTIVE_HANDLERS.has(type) || type.startsWith("Input.")) {
+      return;
+    }
   }
-  const children = collectElementChildren(el);
-  if (children.length > 0) {
-    collectAdaptiveElementImages(children, out, depth + 1);
-    return;
-  }
-  if (ADAPTIVE_HANDLERS.has(type) || type.startsWith("Input.")) return;
-  const fallback = el["fallback"];
-  if (typeof fallback === "object" && fallback !== null && !Array.isArray(fallback)) {
-    collectAdaptiveElementImages([asRecord(fallback)], out, depth + 1);
-  }
+  collectFallbackImages(el, out, depth);
 }
 
 function collectAdaptiveElementImages(

@@ -16,10 +16,10 @@ import { parseTeamsHtml } from "./teamsHtml.ts";
 import { isKeptByTeams, isPublicPicture } from "./teamsMedia.ts";
 
 const SWIFT_B64_RE = /<swift\b[^>]*\bb64=["']([^"']+)["'][^>]*\/?>/gi;
-const SWIFT_TAG_RE = /<swift\b[^>]*>[\s\S]*?<\/swift>|<swift\b[^>]*\/?>/gi;
+const SWIFT_TAG_RE = /<swift\b[^>]*\/>|<swift\b[^>]*>[\s\S]*?<\/swift>|<swift\b[^>]*>/gi;
 const URI_OBJECT_RE = /<uriobject\b[\s\S]*?<\/uriobject>/gi;
 const INLINE_CARD_SEGMENT_RE =
-  /<uriobject\b[\s\S]*?<\/uriobject>|<swift\b[^>]*>[\s\S]*?<\/swift>|<swift\b[^>]*\/?>/gi;
+  /<uriobject\b[\s\S]*?<\/uriobject>|<swift\b[^>]*\/>|<swift\b[^>]*>[\s\S]*?<\/swift>|<swift\b[^>]*>/gi;
 const CARDS_UNSUPPORTED_RE =
   /Card\s*-\s*access it on\s+(?:<a\b[^>]*href=["']https?:\/\/go\.skype\.com\/cards\.unsupported\.?["'][^>]*>[\s\S]*?<\/a>|https?:\/\/go\.skype\.com\/cards\.unsupported\.?)\.?/gi;
 const HTML_TAG_RE =
@@ -132,6 +132,12 @@ function pickConnectorTargetUrl(action: Record<string, unknown>): string {
   return asString((desktop ?? targets[0])?.["uri"]);
 }
 
+function appendConnectorActions(body: ChatBodyBuilder, raw: unknown): void {
+  for (const action of asCardRecords(raw)) {
+    appendCardLinkLine(body, asString(action["name"]), pickConnectorTargetUrl(action));
+  }
+}
+
 function appendConnectorCard(body: ChatBodyBuilder, card: Record<string, unknown>): void {
   appendCardLine(body, asString(card["title"]), { bold: true });
   appendRichOrMarkdown(body, asString(card["text"]));
@@ -142,10 +148,9 @@ function appendConnectorCard(body: ChatBodyBuilder, card: Record<string, unknown
     appendRichOrMarkdown(body, asString(section["activityText"]));
     appendRichOrMarkdown(body, asString(section["text"]));
     appendCardFactSet(body, asCardRecords(section["facts"]));
+    appendConnectorActions(body, section["potentialAction"]);
   }
-  for (const action of asCardRecords(card["potentialAction"])) {
-    appendCardLinkLine(body, asString(action["name"]), pickConnectorTargetUrl(action));
-  }
+  appendConnectorActions(body, card["potentialAction"]);
 }
 
 function appendLegacyCard(body: ChatBodyBuilder, card: Record<string, unknown>): void {
@@ -159,6 +164,15 @@ function appendLegacyCard(body: ChatBodyBuilder, card: Record<string, unknown>):
   }
 }
 
+function pushCardImage(
+  out: Array<{ readonly url: string; readonly alt: string }>,
+  rawUrl: unknown,
+  rawAlt: unknown,
+): void {
+  const url = asString(rawUrl).trim();
+  if (url.length > 0) out.push({ url, alt: asString(rawAlt).trim() });
+}
+
 function collectAttachmentImages(
   attachment: CardAttachment,
 ): ReadonlyArray<{ readonly url: string; readonly alt: string }> {
@@ -166,17 +180,14 @@ function collectAttachmentImages(
   const found: Array<{ readonly url: string; readonly alt: string }> = [];
   collectAdaptiveCardRootImages(content, found);
   for (const img of asCardRecords(content["images"])) {
-    const url = asString(img["url"] ?? img["image"]).trim();
-    if (url.length > 0) found.push({ url, alt: asString(img["alt"] ?? img["title"]).trim() });
+    pushCardImage(found, img["url"] ?? img["image"], img["alt"] ?? img["title"]);
   }
   for (const section of asCardRecords(content["sections"])) {
-    const activityImage = asString(section["activityImage"]).trim();
-    if (activityImage.length > 0) {
-      found.push({ url: activityImage, alt: asString(section["activityTitle"]).trim() });
-    }
+    const hero = asRecord(section["heroImage"]);
+    pushCardImage(found, hero["image"] ?? hero["url"], hero["title"]);
+    pushCardImage(found, section["activityImage"], section["activityTitle"]);
     for (const img of asCardRecords(section["images"])) {
-      const url = asString(img["image"] ?? img["url"]).trim();
-      if (url.length > 0) found.push({ url, alt: asString(img["title"] ?? img["alt"]).trim() });
+      pushCardImage(found, img["image"] ?? img["url"], img["title"] ?? img["alt"]);
     }
   }
   return found;
@@ -260,11 +271,10 @@ export function parseTeamsMessageCards(
   const content = asString(raw["content"]);
   const blocks: Array<ChatBodyBlock> = [];
   const files: Array<ParsedChatFile> = [];
+  const inlineKeys = new Set<string>();
   const propAttachments = extractPropertyCards(raw);
-  const propBlocks = buildExtractedBlocks({ text: "", summary: "", attachments: propAttachments });
-  const propFiles = buildFilesFromAttachments(propAttachments, 0);
-  const hasPropCards = propBlocks.length > 0 || propFiles.length > 0;
-  let hasRenderedCard = hasPropCards;
+  const hasAnyPropCard = propAttachments.length > 0;
+  let hasRenderedCard = false;
   let lastIndex = 0;
 
   for (const match of content.matchAll(INLINE_CARD_SEGMENT_RE)) {
@@ -276,21 +286,24 @@ export function parseTeamsMessageCards(
     const segFiles = buildFilesFromAttachments(extracted.attachments, files.length);
     if (segBlocks.length > 0 || segFiles.length > 0) {
       hasRenderedCard = true;
+      for (const att of extracted.attachments) inlineKeys.add(JSON.stringify(att));
       blocks.push(...segBlocks);
       files.push(...segFiles);
     } else {
-      const fallbackHtml = hasPropCards ? stripFallbackText(match[0]) : match[0];
+      const fallbackHtml = hasAnyPropCard ? stripFallbackText(match[0]) : match[0];
       if (fallbackHtml.length > 0) blocks.push(...parseTeamsHtml(fallbackHtml, people));
     }
     lastIndex = start + match[0].length;
   }
 
-  const tail = content.slice(lastIndex);
-  if (!hasRenderedCard) return undefined;
+  const extraProps = propAttachments.filter((att) => !inlineKeys.has(JSON.stringify(att)));
+  const propBlocks = buildExtractedBlocks({ text: "", summary: "", attachments: extraProps });
+  const propFiles = buildFilesFromAttachments(extraProps, files.length);
+  if (!hasRenderedCard && propBlocks.length === 0 && propFiles.length === 0) return undefined;
 
-  const cleanTail = stripFallbackText(tail);
+  const cleanTail = stripFallbackText(content.slice(lastIndex));
   if (cleanTail.length > 0) blocks.push(...parseTeamsHtml(cleanTail, people));
   blocks.push(...propBlocks);
-  files.push(...buildFilesFromAttachments(propAttachments, files.length));
+  files.push(...propFiles);
   return { blocks, files };
 }
