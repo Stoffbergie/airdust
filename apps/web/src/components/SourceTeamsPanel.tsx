@@ -37,7 +37,7 @@ const START_OPTIONS = [
   {
     id: "unread" as const,
     title: "Bring unread chats",
-    desc: "Already-read chats start settled; active unread threads open in Inbox",
+    desc: "Already-read chats stay out of Inbox; active unread threads open in Inbox",
   },
   {
     id: "zero" as const,

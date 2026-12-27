@@ -155,7 +155,7 @@ function projectToInbox(
   },
 ): void {
   const { container, target } = args;
-  const readThreadsUpToMs = Math.min(args.readUpToMs, readConnectedAtMs(store, container.source));
+  const readThreadsUpToMs = Math.max(args.readUpToMs, readConnectedAtMs(store, container.source));
   const isOnlyInThread = (message: ParsedChatMessage) =>
     message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
   projectChatConversationToInbox(store, {
@@ -278,7 +278,17 @@ export function storeChatPage(
     updateChatContainerMeta(store, target.containerId, extendCompleteRange(meta, page));
     markOldRepliesRead(store, target.containerId, newReplies);
     markArrivedRepliesRead(store, target.containerId, meta.providerReadMs ?? 0, newReplies);
-    if (olderThanMs !== Infinity) return messagesChanged || recounted;
+    if (olderThanMs !== Infinity) {
+      if (page.messages.some((message) => message.isMention)) {
+        projectToInbox(store, {
+          container,
+          target,
+          messages: page.messages,
+          readUpToMs: chatReadUpToMs(meta) ?? 0,
+        });
+      }
+      return messagesChanged || recounted;
+    }
     if (listed.activityKey !== undefined) {
       updateChatContainerMeta(store, target.containerId, { activityKey: listed.activityKey });
     }

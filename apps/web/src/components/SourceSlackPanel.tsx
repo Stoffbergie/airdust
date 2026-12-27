@@ -33,7 +33,7 @@ const FIXTURE_SLACK_CHANNELS = [
 ];
 
 const START_OPTIONS = [
-  { id: "unread" as const, title: "Bring unread", desc: "Already-read chats start settled" },
+  { id: "unread" as const, title: "Bring unread", desc: "Already-read chats stay out of Inbox" },
   { id: "zero" as const, title: "Start from zero", desc: "Only new messages land in Inbox" },
 ];
 
