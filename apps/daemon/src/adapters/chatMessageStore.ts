@@ -9,7 +9,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { chatBodyToSearchText } from "./chatBody.ts";
 import { markProjectedChatMessageDeleted } from "./chatDeletedInboxRow.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
-import { readKeptFlags, readStoredMessage } from "./chatStoredMessage.ts";
+import { readKeptMention, readStoredMessage, settleReplyRead } from "./chatStoredMessage.ts";
 
 const SELF_FLAG = 8;
 const ALSO_IN_CHANNEL_FLAG = 128;
@@ -148,6 +148,7 @@ function storeChatMessage(
       : undefined;
   const threadId = parentId ?? target.containerId;
   const isSelf = target.isSelf(message.senderSubjectId);
+  if (stored !== undefined) settleReplyRead(store, itemId, message, stored);
   store.upsertItem({
     id: itemId,
     accountId: target.accountId,
@@ -167,7 +168,7 @@ function storeChatMessage(
     subject: target.containerName,
     snippet: message.bodyText,
     bodyText: chatBodyToSearchText(message.blocks),
-    flagsMask: buildFlags(message, isSelf) | readKeptFlags(message, stored),
+    flagsMask: buildFlags(message, isSelf) | readKeptMention(message, stored),
     bodyState: 1,
     richIr: { text: message.bodyText, blocks: message.blocks, links: message.links },
     sourceRaw: message.unnamedSource,

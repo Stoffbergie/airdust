@@ -5,6 +5,8 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { MENTION_FLAG, UNNAMED_FLAG } from "../../store/shownInChannel.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { isChatContainerActive } from "../chatContainerStore.ts";
+import { refreshChatInboxRow } from "../chatInboxProjection.ts";
 import { projectLateMention } from "../chatLateMention.ts";
 import { type ChatMessageTarget, storeChatMessages } from "../chatMessageStore.ts";
 import { readRetryAfterMs } from "../chatProblem.ts";
@@ -36,7 +38,9 @@ const readAgainPausedUntilMs = new Map<string, number>();
 function toKnownEmoji(block: ChatBodyBlock): ChatBodyBlock {
   if (block.kind === "code") return block;
   const spans = block.spans.map((span) =>
-    span.code === true ? span : { ...span, text: replaceSlackShortcodes(span.text) },
+    span.code === true || span.href !== undefined
+      ? span
+      : { ...span, text: replaceSlackShortcodes(span.text) },
   );
   return { ...block, spans };
 }
@@ -129,6 +133,7 @@ async function readMessageAgain(
   deps?: SlackApiDeps,
 ): Promise<boolean> {
   const { accountId, containerId, subject } = row;
+  if (!isChatContainerActive(store, accountId, containerId)) return false;
   const containerExternalId = containerId.split(":").at(-1) ?? "";
   const workspaceTeamId = row.teamId ?? undefined;
   const { method, params } = askForMessage(row);
@@ -142,7 +147,8 @@ async function readMessageAgain(
   const found = Array.isArray(data["messages"]) ? data["messages"] : [];
   const raw = found.find((message) => message.ts === row.externalId);
   const message = await parseSlackMessage({ session, raw, workspaceTeamId, deps });
-  if (message === undefined) return false;
+  const isStillOn = isChatContainerActive(store, accountId, containerId);
+  if (message === undefined || !isStillOn) return false;
   const target: ChatMessageTarget = {
     source: "slack",
     accountId,
@@ -153,6 +159,7 @@ async function readMessageAgain(
   };
   return store.transaction(() => {
     const hasChanged = storeChatMessages(store, target, [{ ...message, cameWithChannel: true }]);
+    refreshChatInboxRow(store, containerId);
     if ((row.flagsMask & MENTION_FLAG) === 0) projectLateMention(store, row.id);
     return hasChanged;
   });

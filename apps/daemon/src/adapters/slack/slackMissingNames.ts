@@ -22,6 +22,7 @@ import {
   type SlackBodySource,
 } from "./slackMessage.ts";
 import {
+  readStoredSlackBody,
   saveStoredSlackBody,
   STORED_SLACK_MESSAGE_SQL,
   type StoredSlackMessage,
@@ -42,12 +43,12 @@ function readSource(row: StoredSlackMessage): SlackBodySource {
   return { text: asString(text), richText };
 }
 
-/** Puts names in one message once everyone in it is known, and returns who is not. */
+/** Puts the names that are known in one message. Returns who is not, and whether it changed. */
 function nameMessage(
   store: StoreDb,
   session: SlackWorkspaceSession,
   row: StoredSlackMessage,
-): ReadonlyArray<string> {
+): { readonly unknown: ReadonlyArray<string>; readonly hasChanged: boolean } {
   const { accountId, teamId } = session;
   const source = readSource(row);
   const userName = (id: string) => readSlackUserName(teamId, id);
@@ -56,20 +57,29 @@ function nameMessage(
   const userGroup = (id: string) => readSlackUserGroup(accountId, id);
   const mentioned = [...unnamedSender, ...listSlackMentioned(source)];
   const unknown = mentioned.filter((id) => (userName(id) ?? userGroup(id)) === undefined);
-  if (unknown.length > 0) return unknown;
-  const channelName = (id: string) => readSlackChannelName(teamId, id);
-  const blocks = readSlackBody(source, { userName, channelName, userGroup });
+  const blocks = readSlackBody(source, {
+    userName: (id) => userName(id) ?? UNNAMED_PERSON,
+    channelName: (id) => readSlackChannelName(teamId, id),
+    userGroup,
+  });
   const resolvedName = isSenderUnnamed ? userName(row.senderSubjectId) : undefined;
   const senderName = resolvedName ?? row.senderName;
+  const isComplete = unknown.length === 0;
+  const hasNewText = JSON.stringify(blocks) !== JSON.stringify(readStoredSlackBody(row)["blocks"]);
+  if (!isComplete && !hasNewText && senderName === row.senderName) {
+    return { unknown, hasChanged: false };
+  }
   const mentionFlag = isSlackMentionOf(source, session) ? MENTION_FLAG : 0;
-  const flagsMask = (row.flagsMask & ~(UNNAMED_FLAG | MENTION_FLAG)) | mentionFlag;
+  const keptFlags = isComplete ? row.flagsMask & ~(UNNAMED_FLAG | MENTION_FLAG) : row.flagsMask;
+  const flagsMask = keptFlags | mentionFlag;
+  const sourceRaw = isComplete ? undefined : source;
   const { initials, tint } = buildSenderVisual(senderName);
   store.db
     .prepare(`UPDATE items SET sender_name = ?, sender_initials = ?, sender_tint = ? WHERE id = ?`)
     .run(senderName, initials, tint, row.id);
-  saveStoredSlackBody(store, { ...row, senderName, flagsMask }, blocks);
+  saveStoredSlackBody(store, { ...row, senderName, flagsMask, sourceRaw }, blocks);
   if ((row.flagsMask & MENTION_FLAG) === 0) projectLateMention(store, row.id);
-  return [];
+  return { unknown, hasChanged: true };
 }
 
 /**
@@ -89,9 +99,9 @@ export async function fillMissingSlackNames(
       UNNAMED_MESSAGES_SQL,
       session.accountId,
     )) {
-      const ids = nameMessage(store, session, row);
-      if (ids.length === 0) hasNewNames = true;
-      ids.forEach((id) => unknown.set(id, row.teamId ?? undefined));
+      const named = nameMessage(store, session, row);
+      hasNewNames ||= named.hasChanged;
+      named.unknown.forEach((id) => unknown.set(id, row.teamId ?? undefined));
     }
   });
   for (const [id, teamId] of [...unknown].slice(0, MAX_LOOKUPS_PER_PASS)) {

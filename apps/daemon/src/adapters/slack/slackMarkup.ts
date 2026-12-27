@@ -130,12 +130,6 @@ function readCodeText(raw: string): string {
   );
 }
 
-/** Lists the people and groups a Slack message mentions by id. */
-export function listSlackMentionIds(text: string): ReadonlyArray<string> {
-  const mentions = text.matchAll(/<@([UW][A-Z0-9]+)>|<!subteam\^(S[A-Z0-9]+)/g);
-  return [...new Set([...mentions].map(([, person, group]) => person ?? group ?? ""))];
-}
-
 /** Reads Slack message markup into styled blocks. */
 export function parseSlackMarkup(text: string, names: SlackNames): ReadonlyArray<ChatBodyBlock> {
   const body = new ChatBodyBuilder();

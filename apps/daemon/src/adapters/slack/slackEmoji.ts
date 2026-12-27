@@ -38,10 +38,16 @@ export function slackShortcodeToEmoji(shortcode: string): string {
   return tone === undefined ? emoji : withSkinTone(emoji, Number(tone) - 1);
 }
 
-/** Shows the emoji in a text where they are still written as `:name:`. */
+const STORED_SHORTCODE =
+  /(?<![\p{L}\p{N}_]):([a-z0-9_+'-]+):(?!\d)|(?<!\d):([a-z0-9_+'-]+):(?![\p{L}\p{N}_])/gu;
+
+/**
+ * Shows the emoji in a text where they are still written as `:name:`. Between two letters, as in
+ * `a:name:b`, it was typed that way.
+ */
 export function replaceSlackShortcodes(text: string): string {
-  return text.replaceAll(/(?<!\d):([a-z0-9_+'-]+):(?!\d)/g, (_, name: string) =>
-    slackShortcodeToEmoji(name),
+  return text.replaceAll(STORED_SHORTCODE, (_, name?: string, atEnd = "") =>
+    slackShortcodeToEmoji(name ?? atEnd),
   );
 }
 

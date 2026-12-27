@@ -14,7 +14,7 @@ import {
   type SlackApiDeps,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
-import { listSlackMentionIds, parseSlackMarkup, type SlackNames } from "./slackMarkup.ts";
+import { parseSlackMarkup, type SlackNames } from "./slackMarkup.ts";
 import { parseSlackRichText } from "./slackRichText.ts";
 import { readSlackUserGroup } from "./slackUserGroupCache.ts";
 import { isSlackUserGroupId, resolveSlackUserGroup } from "./slackUserGroups.ts";
@@ -78,8 +78,8 @@ function readMessageText(msg: Record<string, unknown>): string {
   return lines.filter((line) => line.length > 0).join("\n");
 }
 
-/** The people and groups a message names where it is read from: its formatting, or else its text. */
-export function listSlackMentioned({ text, richText }: SlackBodySource): ReadonlyArray<string> {
+/** The people and groups a message names, which in code is only text. */
+export function listSlackMentioned(source: SlackBodySource): ReadonlyArray<string> {
   const ids = new Set<string>();
   const userName = (id: string) => {
     ids.add(id);
@@ -89,9 +89,8 @@ export function listSlackMentioned({ text, richText }: SlackBodySource): Readonl
     ids.add(id);
     return undefined;
   };
-  const names = { userName, userGroup, channelName: () => "" };
-  const isRead = parseSlackRichText(richText, names) !== undefined;
-  return isRead ? [...ids] : listSlackMentionIds(text);
+  readSlackBody(source, { userName, userGroup, channelName: () => "" });
+  return [...ids];
 }
 
 /** Whether a message names someone, or a group they are in. */

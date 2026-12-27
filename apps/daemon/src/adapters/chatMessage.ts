@@ -67,3 +67,8 @@ export function chatMessagePreview(message: ParsedChatMessage): string {
   if (message.bodyText.length > 0) return message.bodyText;
   return message.files.map((file) => file.name).join(", ");
 }
+
+/** Whether a message is a reply that was not also sent to its channel. */
+export function isOnlyInThread(message: ParsedChatMessage): boolean {
+  return message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
+}
