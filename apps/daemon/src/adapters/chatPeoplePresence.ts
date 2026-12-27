@@ -34,12 +34,11 @@ const recentlyAsked = new Map<
 /** Lists the others in the one-to-one chats of an account, latest chat first, excluding bots. */
 function listPeople(store: StoreDb, { accountId, source, isSelf }: ChatDriver) {
   const rows = sqlAll<{
-    readonly containerId: string;
     readonly person: string;
     readonly isBot: number;
   }>(
     store.db,
-    `SELECT c.id AS containerId, e.value_norm AS person,
+    `SELECT e.value_norm AS person,
             EXISTS (
               SELECT 1 FROM chat_people p
               WHERE p.account_id = c.account_id AND p.person_key = lower(e.value_norm)
@@ -54,13 +53,13 @@ function listPeople(store: StoreDb, { accountId, source, isSelf }: ChatDriver) {
                   COALESCE(json_extract(c.meta_json, '$.latestMs'), 0)) DESC`,
     accountId,
   );
-  const people: Array<{ readonly containerId: string; readonly person: string }> = [];
+  const people: Array<string> = [];
   for (const row of rows) {
     if (row.isBot === 1 || isBotPersonKey(row.person)) {
-      forgetPersonPresence(row.containerId);
+      forgetPersonPresence(accountId, row.person);
       continue;
     }
-    if (!isSelf(row.person)) people.push(row);
+    if (!isSelf(row.person)) people.push(row.person);
   }
   return people.slice(0, PACE[source].maxPeople);
 }
@@ -122,22 +121,17 @@ export async function refreshPeoplePresence(
   const waitUntilMs = Math.max(nextReadMs.get(accountId) ?? 0, pausedUntilMs.get(accountId) ?? 0);
   const isTooSoon = Date.now() < waitUntilMs;
   if (isTooSoon || isChatAccountPaused(accountId)) return false;
-  const chats = listPeople(store, driver);
-  if (chats.length === 0) return false;
+  const people = listPeople(store, driver);
+  if (people.length === 0) return false;
   nextReadMs.set(accountId, Date.now() + PACE[source].everyMs);
-  const hasRunOut = chats.map(({ containerId }) => forgetOldPresence(containerId)).includes(true);
-  const before = chats.map(({ containerId }) => readPersonPresence(containerId));
-  const people = chats.map(({ person }) => person);
+  const hasRunOut = people.map((person) => forgetOldPresence(accountId, person)).includes(true);
+  const before = people.map((person) => readPersonPresence(accountId, person));
   const isStillWanted = () => isWanted() && isChatAccountOn(store, accountId);
-  const seen = new Map<string, PersonPresence>();
-  const onSeen = (person: string, presence: PersonPresence) => void seen.set(person, presence);
+  const onSeen = (person: string, presence: PersonPresence) =>
+    rememberPersonPresence(accountId, person, presence);
   await askPeoplePresence(driver, people, { isWanted: isStillWanted, onSeen });
-  for (const { containerId, person } of chats) {
-    const presence = seen.get(person);
-    if (presence !== undefined) rememberPersonPresence(containerId, presence);
-  }
-  const isChanged = chats.some(
-    ({ containerId }, index) => readPersonPresence(containerId) !== before[index],
+  const isChanged = people.some(
+    (person, index) => readPersonPresence(accountId, person) !== before[index],
   );
   return isChanged || hasRunOut;
 }

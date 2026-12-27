@@ -4,7 +4,7 @@ import type { ChatMembersView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
-import { readLatestPresence } from "./peoplePresence.ts";
+import { readPersonPresence } from "./peoplePresence.ts";
 import { readPictureUrls, SELF_PERSON } from "./personPictures.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -39,7 +39,7 @@ function toMemberView(
 ): ChatMembersView["members"][number] {
   const isSelf = row.is_self === 1;
   const dmId = directMessages.get(row.person_key);
-  const livePresence = readLatestPresence({ accountId, personId: row.person_key }, dmId);
+  const livePresence = readPersonPresence(accountId, row.person_key);
   const presence =
     livePresence ?? ((row.presence ?? "unknown") as ChatMembersView["members"][number]["presence"]);
   return {

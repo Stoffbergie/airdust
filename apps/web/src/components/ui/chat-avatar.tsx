@@ -1,15 +1,10 @@
 import { UsersRound } from "lucide-react";
 
+import type { ChatFace } from "../../lib/chatHeading.ts";
 import type { ChatChannel, DirectMessageThread } from "../../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./avatar-badge.tsx";
 import { type AvatarApp, AvatarMarks } from "./avatar-marks.tsx";
 import { ChannelEmblem } from "./channel-emblem.tsx";
-
-/** What is needed to draw the person or the people a conversation is with. */
-type ChatFace = Pick<
-  DirectMessageThread,
-  "initials" | "tint" | "avatarUrl" | "presence" | "groupAvatars" | "isGroup"
->;
 
 type ChatAvatarSize = "sm" | "md" | "tile";
 
@@ -54,7 +49,7 @@ function GroupPicture(props: {
 }
 
 /** The person or group a conversation is with: their pictures, or initials without one. */
-function ChatFaceAvatar(props: {
+export function ChatFaceAvatar(props: {
   readonly face: ChatFace;
   readonly app?: AvatarApp | undefined;
   readonly size?: ChatAvatarSize;

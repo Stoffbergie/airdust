@@ -8,8 +8,8 @@ import {
 } from "../store/chatPeople.ts";
 import {
   type PersonPresence,
-  readMemberPresence,
-  rememberMemberPresence,
+  readPresenceObservation,
+  rememberPersonPresence,
 } from "../store/peoplePresence.ts";
 import { toPersonKey } from "../store/personPictures.ts";
 import { DAY_MS, sqlAll } from "../store/queryRows.ts";
@@ -27,6 +27,8 @@ const MEMBERS_READ_AGAIN_AFTER_MS = 10 * 60_000;
 /** How long an answer about a person is good for, in a list of members and on a card of their own. */
 const PERSON_READ_AGAIN_AFTER_MS = { list: DAY_MS, card: 60 * 60_000 };
 const ASK_AGAIN_AFTER_MS = 10 * 60_000;
+/** Only for a card. A long list would use up the questions the one-to-one chats need. */
+const CARD_PRESENCE_ASK_AGAIN_AFTER_MS = 30_000;
 /** Few enough that a person whose card opens next still gets a turn within the same minute. */
 const MAX_PRESENCE_READS = { teams: 200, slack: 15 };
 
@@ -61,20 +63,25 @@ async function readPresence(
   store: StoreDb,
   driver: ChatDriver,
   containerId: string,
-  personIds: ReadonlyArray<string>,
+  question: { readonly personIds: ReadonlyArray<string>; readonly shownIn: "list" | "card" },
 ): Promise<boolean> {
+  const { personIds, shownIn } = question;
   const { accountId, isSelf, source } = driver;
   const botKeys = listKnownBotKeys(store, accountId);
-  const isUnknown = (id: string) => readMemberPresence(accountId, id) === undefined;
+  const isDue = (id: string) => {
+    const seen = readPresenceObservation(accountId, id);
+    if (seen === undefined) return true;
+    return shownIn === "card" && Date.now() - seen.atMs >= CARD_PRESENCE_ASK_AGAIN_AFTER_MS;
+  };
   const isBot = (id: string) => isBotPersonKey(id) || botKeys.has(toPersonKey(id));
   const wanted = personIds
-    .filter((id) => !isSelf(id) && !isBot(id) && isUnknown(id))
+    .filter((id) => !isSelf(id) && !isBot(id) && isDue(id))
     .slice(0, MAX_PRESENCE_READS[source]);
   let hasAnswer = false;
   const isWanted = () => isChatContainerActive(store, accountId, containerId);
   const onSeen = (person: string, presence: PersonPresence) => {
     if (!isWanted()) return;
-    rememberMemberPresence(accountId, person, presence);
+    rememberPersonPresence(accountId, person, presence);
     hasAnswer = true;
   };
   await askPeoplePresence(driver, wanted, { isWanted, onSeen });
@@ -172,7 +179,8 @@ async function readConversationPeople(
     const personIds = listChatMemberKeys(store.db, containerId);
     await readPeople(store, conversation, { containerId, personIds, shownIn: "list", onChanged });
     if (!isChatContainerActive(store, driver.accountId, containerId)) return;
-    if (await readPresence(store, driver, containerId, personIds)) onChanged();
+    const question = { personIds, shownIn: "list" } as const;
+    if (await readPresence(store, driver, containerId, question)) onChanged();
   } catch (err) {
     noteChatProblem(driver.accountId, err);
   }
@@ -200,7 +208,8 @@ async function readPerson(
     const personIds = [personId];
     await readPeople(store, conversation, { containerId, personIds, shownIn: "card", onChanged });
     if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
-    if (await readPresence(store, driver, containerId, personIds)) onChanged();
+    const question = { personIds, shownIn: "card" } as const;
+    if (await readPresence(store, driver, containerId, question)) onChanged();
   } catch (err) {
     noteChatProblem(driver.accountId, err);
   }

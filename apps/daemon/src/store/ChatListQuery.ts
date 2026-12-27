@@ -186,9 +186,8 @@ type DirectMessageSqlRow = ListedChatRow & {
 
 function readDmPresence(row: DirectMessageSqlRow): DirectMessageView["presence"] {
   if (row.is_bot === 1 || isBotPersonKey(row.value_norm ?? "")) return "unknown";
-  return (
-    readPersonPresence(row.id) ?? ((row.presence ?? "unknown") as DirectMessageView["presence"])
-  );
+  const livePresence = readPersonPresence(row.account_id, row.value_norm);
+  return livePresence ?? ((row.presence ?? "unknown") as DirectMessageView["presence"]);
 }
 
 function toDirectMessageView(

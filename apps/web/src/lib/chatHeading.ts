@@ -1,5 +1,11 @@
 import type { ChatChannel, DirectMessageThread, InboxItem } from "./workspaceTypes.ts";
 
+/** What is needed to draw the person or the people a conversation is with. */
+export type ChatFace = Pick<
+  DirectMessageThread,
+  "initials" | "tint" | "avatarUrl" | "presence" | "groupAvatars" | "isGroup"
+>;
+
 /** Who or what a conversation is with, and the app and workspace it is in. */
 export interface ChatHeading {
   readonly accountId: string;
@@ -7,6 +13,8 @@ export interface ChatHeading {
   readonly source: "teams" | "slack";
   readonly workspaceName: string;
   readonly isDirectMessage: boolean;
+  /** The person or group. Absent for a channel, and for a conversation not in the chat list. */
+  readonly face?: ChatFace | undefined;
 }
 
 /** The heading of a conversation in the chat list. Absent when it is not there. */
@@ -19,7 +27,7 @@ export function findChatHeading(
 ): ChatHeading | undefined {
   const directMessage = chats.directMessages.find((dm) => dm.id === channelId);
   const chat = directMessage ?? chats.channels.find((channel) => channel.id === channelId);
-  return chat && { ...chat, isDirectMessage: directMessage !== undefined };
+  return chat && { ...chat, isDirectMessage: directMessage !== undefined, face: directMessage };
 }
 
 /** For a conversation that is not in the chat list. Only the name of a channel starts with a `#`. */
