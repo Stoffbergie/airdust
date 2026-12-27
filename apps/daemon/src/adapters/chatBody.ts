@@ -7,12 +7,16 @@ interface DraftBlock {
   readonly spans: Array<ChatTextSpan>;
   /** The provider's id of the message a quote repeats. */
   readonly quotedExternalId?: string | undefined;
+  readonly language?: string | undefined;
 }
+
+type TableCell = ReadonlyArray<ChatBodyBlock>;
 
 /** Blank lines, and spaces at the start of a line unless they indent an entry of a list. */
 const BLANK_START_RE = /^(?:\s*\n)?(?:[^\S\n]+(?!\s|(?:[•◦▪]|\d+\.) ))?/;
 /** The same after another block, where four spaces go on with an entry above it. */
 const LATER_BLANK_START_RE = /^(?:\s*\n)?(?:(?! {4})[^\S\n]+(?!\s|(?:[•◦▪]|\d+\.) ))?/;
+const CELL_LINE_BREAK = "\u2028";
 const BULLETS = ["•", "◦", "▪"];
 const LIST_INDENT = "    ";
 const STYLE_KEYS = [
@@ -47,10 +51,11 @@ function dropBlankEdge(spans: Array<ChatTextSpan>, edge: "start" | "end", leadin
 
 function trimBlock(block: DraftBlock, index: number): ChatBodyBlock {
   const proseStart = index === 0 ? BLANK_START_RE : LATER_BLANK_START_RE;
-  const leading = block.kind === "code" ? /^\n+/ : proseStart;
+  const keepsSpaces = block.kind === "code" || block.kind === "table";
+  const leading = keepsSpaces ? /^\n+/ : proseStart;
   const spans = block.spans.map((span) => ({
     ...span,
-    text: block.kind === "code" ? span.text : span.text.replace(/\n{3,}/g, "\n\n"),
+    text: keepsSpaces ? span.text : span.text.replace(/\n{3,}/g, "\n\n"),
   }));
   dropBlankEdge(spans, "start", leading);
   dropBlankEdge(spans, "end", leading);
@@ -93,6 +98,46 @@ export class ChatBodyBuilder {
     this.blocks.push({ kind: "quote", spans: [], quotedExternalId });
   }
 
+  /** Starts a code block. Code in no language in particular goes on with such code before it. */
+  startCode(language?: string): void {
+    const last = this.blocks.at(-1);
+    const isSame = last?.kind === "code" && last.language === undefined && language === undefined;
+    if (!isSame) this.blocks.push({ kind: "code", spans: [], language });
+  }
+
+  /** Adds a table, given as the blocks in each cell of each row. */
+  appendTable(rows: ReadonlyArray<ReadonlyArray<TableCell>>, hasHeader = false): void {
+    this.blocks.push({ kind: "table", spans: [] });
+    rows.forEach((cells, row) => {
+      if (row > 0) this.append("table", "\n");
+      cells.forEach((cell, column) => {
+        if (column > 0) this.append("table", "\t");
+        this.appendCell(cell, hasHeader && row === 0 ? { bold: true } : {});
+      });
+    });
+  }
+
+  private appendCell(cell: TableCell, look: SpanStyle): void {
+    cell.forEach((block, index) => {
+      if (index > 0) this.append("table", CELL_LINE_BREAK);
+      for (const { text, ...style } of block.spans) {
+        const line = text.replaceAll("\t", " ").replaceAll("\n", CELL_LINE_BREAK);
+        this.append("table", line, { ...style, ...look });
+      }
+    });
+  }
+
+  /** Adds a block that was read elsewhere. Prose goes on with the prose before it. */
+  appendBlock(block: ChatBodyBlock): void {
+    if (block.kind === "table") {
+      this.blocks.push({ ...block, spans: [...block.spans] });
+      return;
+    }
+    if (block.kind === "code") this.startCode(block.language);
+    if (!this.isAtLineStart(block.kind)) this.append(block.kind, "\n");
+    for (const { text, ...style } of block.spans) this.append(block.kind, text, style);
+  }
+
   /** Reports whether the next text of this kind starts on a fresh line. */
   isAtLineStart(kind: ChatBodyBlock["kind"]): boolean {
     const block = this.blocks.at(-1);
@@ -110,7 +155,8 @@ export class ChatBodyBuilder {
 }
 
 function blockText(block: ChatBodyBlock): string {
-  return block.spans.map((span) => span.text).join("");
+  const text = block.spans.map((span) => span.text).join("");
+  return block.kind === "table" ? text.replaceAll(CELL_LINE_BREAK, " ") : text;
 }
 
 /** Plain text of a message for previews, without the message it quotes. */

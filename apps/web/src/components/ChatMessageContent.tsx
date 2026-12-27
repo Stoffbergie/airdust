@@ -8,6 +8,7 @@ import { isOnlyEmoji } from "../lib/emojiOnly.ts";
 import { useOwnEmojiCatalog } from "../lib/ownEmoji.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatQuote } from "./ChatQuote.tsx";
+import { ChatTable } from "./ChatTable.tsx";
 import { ChatText } from "./ChatText.tsx";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { LinkPreview } from "./LinkPreview.tsx";
@@ -28,10 +29,11 @@ function ChatBlock(props: {
   readonly onOpenQuoted: OpenQuoted;
 }) {
   const { onOpenQuoted } = props;
-  const { kind, spans, quotedMessageId } = props.block;
+  const { kind, spans, quotedMessageId, language } = props.block;
   if (kind === "code") {
-    return <CodeBlock code={spans.map((span) => span.text).join("")} />;
+    return <CodeBlock code={spans.map((span) => span.text).join("")} language={language} />;
   }
+  if (kind === "table") return <ChatTable spans={spans} onOpenChannel={props.onOpenChannel} />;
   if (kind === "quote") {
     return (
       <ChatQuote

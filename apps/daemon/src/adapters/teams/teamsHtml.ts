@@ -3,6 +3,7 @@ import { type DefaultTreeAdapterMap, parseFragment } from "parse5";
 import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 
 import { ChatBodyBuilder, chatListContinuation, chatListMarker } from "../chatBody.ts";
+import { listTableCells, MAX_DEPTH } from "./teamsTable.ts";
 
 type ChildNode = DefaultTreeAdapterMap["childNode"];
 type Element = DefaultTreeAdapterMap["element"];
@@ -16,8 +17,6 @@ interface Context {
   readonly listDepth: number;
 }
 
-/** Far deeper than anyone writes, and far from what would exhaust the stack. */
-const MAX_DEPTH = 200;
 const MENTION_TYPE = "http://schema.skype.com/Mention";
 const REPLY_TYPE = "http://schema.skype.com/Reply";
 const MESSAGE_ID = /^\d{10,}$/;
@@ -29,6 +28,7 @@ const LINE_TAGS = new Set(
 const STYLE_BY_TAG: Readonly<Record<string, Context["style"]>> = {
   b: { bold: true },
   strong: { bold: true },
+  th: { bold: true },
   h1: { bold: true, heading: 1 },
   h2: { bold: true, heading: 2 },
   h3: { bold: true, heading: 3 },
@@ -78,8 +78,19 @@ function startLine(body: ChatBodyBuilder, kind: Context["kind"]): void {
   if (!body.isAtLineStart(kind)) body.append(kind, "\n");
 }
 
-/** Notes which message a quote repeats, when Teams says so. */
-function startReplyQuote(body: ChatBodyBuilder, element: Element): void {
+function readCodeLanguage(element: Element): string | undefined {
+  const inner = element.childNodes.find((node) => node.nodeName === "code");
+  const classes = [element, inner].map((node) =>
+    node !== undefined && "attrs" in node ? readAttribute(node, "class") : "",
+  );
+  const named = /(?:^|\s)language-(\S+)/.exec(classes.join(" "))?.[1];
+  return named ?? (element.tagName === "codeblock" ? classes[0] || undefined : undefined);
+}
+
+/** Notes which message a quote repeats, when Teams says so, and what code is written in. */
+function startOwnBlock(body: ChatBodyBuilder, element: Element, outer: Context): void {
+  if (outer.kind === "code") return;
+  if (["pre", "codeblock"].includes(element.tagName)) body.startCode(readCodeLanguage(element));
   if (element.tagName !== "blockquote" || readAttribute(element, "itemtype") !== REPLY_TYPE) return;
   const messageId = readAttribute(element, "itemid");
   if (MESSAGE_ID.test(messageId)) body.startQuote(messageId);
@@ -117,31 +128,66 @@ function appendText(body: ChatBodyBuilder, raw: string, context: Context): void 
   body.append(context.kind, text.replaceAll("\u00a0", " "), context.style);
 }
 
+/** Adds a table as one, and returns whether it is one. */
+function appendTable(
+  body: ChatBodyBuilder,
+  table: Element,
+  context: Context,
+  depth: number,
+): boolean {
+  const rows = context.kind === "text" ? listTableCells(table) : undefined;
+  if (rows === undefined) return false;
+  const readCell = (cell: Element | undefined) => {
+    const cellBody = new ChatBodyBuilder();
+    if (cell !== undefined) {
+      const cellContext = { ...resolveContext(cell, context), listDepth: 0 };
+      appendNodes(cellBody, cell.childNodes, cellContext, depth + 1);
+    }
+    return cellBody.build();
+  };
+  body.appendTable(rows.map((cells) => cells.map(readCell)));
+  return true;
+}
+
+/** Adds an element that stands on its own, and returns whether it is one. */
+function appendWhole(
+  body: ChatBodyBuilder,
+  element: Element,
+  outer: Context,
+  depth: number,
+): boolean {
+  switch (element.tagName) {
+    case "br":
+      body.append(outer.kind, "\n", outer.kind === "code" ? {} : outer.style);
+      return true;
+    case "img": {
+      const isEmoji = readAttribute(element, "itemtype") === EMOJI_TYPE;
+      if (isEmoji) body.append(outer.kind, readAttribute(element, "alt"), outer.style);
+      return true;
+    }
+    case "table":
+      return appendTable(body, element, outer, depth);
+    default:
+      return SKIPPED_TAGS.has(element.tagName);
+  }
+}
+
 function appendElement(
   body: ChatBodyBuilder,
   element: Element,
   outer: Context,
   depth: number,
 ): void {
-  if (SKIPPED_TAGS.has(element.tagName)) return;
-  if (element.tagName === "br") {
-    body.append(outer.kind, "\n", outer.kind === "code" ? {} : outer.style);
-    return;
-  }
-  if (element.tagName === "img") {
-    const isEmoji = readAttribute(element, "itemtype") === EMOJI_TYPE;
-    if (isEmoji) body.append(outer.kind, readAttribute(element, "alt"), outer.style);
-    return;
-  }
+  if (appendWhole(body, element, outer, depth)) return;
   const context = resolveContext(element, outer);
-  startReplyQuote(body, element);
+  startOwnBlock(body, element, outer);
   const ownsLine = LINE_TAGS.has(element.tagName);
   if (ownsLine) startLine(body, context.kind);
   if (element.tagName === "li") {
     const depth = Math.max(context.listDepth - 1, 0);
     body.append(context.kind, chatListMarker(depth, readListNumber(element)));
   }
-  if (element.tagName === "td") body.append(context.kind, " ");
+  if (element.tagName === "td" && !body.isAtLineStart(context.kind)) body.append(context.kind, " ");
   const isQuoteAuthor = readAttribute(element, "itemprop") === "mri";
   for (const nodes of splitListItem(element)) {
     appendNodes(body, nodes, context, depth + 1);

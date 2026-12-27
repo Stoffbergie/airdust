@@ -1,8 +1,8 @@
 import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 
-import { ChatBodyBuilder, chatListContinuation, chatListMarker } from "../chatBody.ts";
+import { type ChatBodyBuilder, chatListContinuation, chatListMarker } from "../chatBody.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
-import { asRecord, asString } from "./slackHttp.ts";
+import { asRecord, asRecords, asString } from "./slackHttp.ts";
 import { readUserGroupMention, type SlackNames } from "./slackMarkup.ts";
 
 type Fields = Record<string, unknown>;
@@ -40,10 +40,6 @@ const SPAN_READERS: Record<string, SpanReader> = {
   broadcast: (element) => ({ text: `@${asString(element["range"])}`, mention: true }),
 };
 
-function readRecords(value: unknown): ReadonlyArray<Fields> {
-  return Array.isArray(value) ? value.map(asRecord) : [];
-}
-
 function readStyle(value: unknown): Omit<ChatTextSpan, "text"> {
   const style = asRecord(value);
   return {
@@ -56,12 +52,12 @@ function readStyle(value: unknown): Omit<ChatTextSpan, "text"> {
 }
 
 /** Whether every element is one that is read here, so that nothing of the message goes missing. */
-function isKnown(part: Fields): boolean {
-  const elements = readRecords(part["elements"]);
+export function isKnownSlackRichText(part: Fields): boolean {
+  const elements = asRecords(part["elements"]);
   switch (part["type"]) {
     case "rich_text":
     case "rich_text_list":
-      return elements.every(isKnown);
+      return elements.every(isKnownSlackRichText);
     case "rich_text_section":
     case "rich_text_quote":
     case "rich_text_preformatted":
@@ -80,7 +76,7 @@ interface SpanTarget {
 
 function appendSpans(target: SpanTarget, part: Fields, names: SlackNames): void {
   const { body, kind, lineIndent = "" } = target;
-  for (const element of readRecords(part["elements"])) {
+  for (const element of asRecords(part["elements"])) {
     const span = SPAN_READERS[asString(element["type"])]?.(element, names);
     if (span === undefined) continue;
     const { text: rawText, ...own } = span;
@@ -92,7 +88,7 @@ function appendSpans(target: SpanTarget, part: Fields, names: SlackNames): void 
 function appendList(body: ChatBodyBuilder, list: Fields, names: SlackNames): void {
   const indent = Number(list["indent"] ?? 0) || 0;
   const firstNumber = (Number(list["offset"] ?? 0) || 0) + 1;
-  readRecords(list["elements"]).forEach((entry, index) => {
+  asRecords(list["elements"]).forEach((entry, index) => {
     const isNumbered = list["style"] === "ordered";
     body.append("text", chatListMarker(indent, isNumbered ? firstNumber + index : undefined));
     appendSpans({ body, kind: "text", lineIndent: chatListContinuation(indent) }, entry, names);
@@ -106,6 +102,7 @@ function appendPart(body: ChatBodyBuilder, part: Fields, names: SlackNames): voi
     return;
   }
   if (part["type"] === "rich_text_preformatted") {
+    body.startCode(asString(part["language"]) || undefined);
     appendSpans({ body, kind: "code" }, part, names);
     return;
   }
@@ -114,21 +111,11 @@ function appendPart(body: ChatBodyBuilder, part: Fields, names: SlackNames): voi
   body.append(kind, "\n");
 }
 
-/**
- * Reads the formatting Slack keeps beside a message's text. In that text a typed `*` looks the same
- * as the start of bold, and an underline is missing. Returns nothing for a message that has no such
- * formatting, or has parts that are not known here.
- */
-export function parseSlackRichText(
-  value: unknown,
+/** Adds the formatted text of a message. */
+export function appendSlackRichText(
+  body: ChatBodyBuilder,
+  richText: Fields,
   names: SlackNames,
-): ReadonlyArray<ChatBodyBlock> | undefined {
-  const richTexts = readRecords(value);
-  if (richTexts.length === 0 || !richTexts.every(isKnown)) return undefined;
-  const body = new ChatBodyBuilder();
-  for (const richText of richTexts) {
-    for (const part of readRecords(richText["elements"])) appendPart(body, part, names);
-  }
-  const blocks = body.build();
-  return blocks.length > 0 ? blocks : undefined;
+): void {
+  for (const part of asRecords(richText["elements"])) appendPart(body, part, names);
 }

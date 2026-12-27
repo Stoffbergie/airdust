@@ -4,11 +4,11 @@ import * as Schema from "effect/Schema";
 import { UNNAMED_CHAT } from "../../store/unnamedChat.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
-import { asRecord, asString } from "../jsonValue.ts";
+import { asRecord, asRecords, asString } from "../jsonValue.ts";
 import { slackPictureUrls } from "./slackPictureUrls.ts";
 import { slackUserGroupCache } from "./slackUserGroupCache.ts";
 
-export { asRecord, asString };
+export { asRecord, asRecords, asString };
 
 const SLACK_API_BASE = "https://slack.com/api";
 const REQUEST_TIMEOUT_MS = 15_000;
