@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { isBotPersonKey } from "../store/chatAuthorId.ts";
+import { isBotPersonKey, isSlackAppId } from "../store/chatAuthorId.ts";
 import {
   listChatMemberKeys,
   listPeopleReadSince,
@@ -202,7 +202,9 @@ async function readPerson(
   const { driver, listed } = conversation;
   try {
     const personIds = [personId];
-    await readPeople(store, conversation, { containerId, personIds, shownIn: "card", onChanged });
+    if (!isSlackAppId(personId)) {
+      await readPeople(store, conversation, { containerId, personIds, shownIn: "card", onChanged });
+    }
     if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
     const question = { personIds, shownIn: "card" } as const;
     if (await readPresence(store, driver, containerId, question)) onChanged();

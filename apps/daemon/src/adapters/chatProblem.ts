@@ -51,9 +51,12 @@ export function isNotFound(err: unknown): boolean {
   return isTeamsApiError(err) && err.status === 404;
 }
 
-/** Whether Slack does not know someone, which it also says when asked in the wrong workspace. */
+/**
+ * Whether Slack does not know a person or app, which it also says when asked in the wrong
+ * workspace.
+ */
 export function isUnknownToSlack(err: unknown): boolean {
-  return isSlackApiError(err) && err.code === "user_not_found";
+  return isSlackApiError(err) && (err.code === "user_not_found" || err.code === "bot_not_found");
 }
 
 /** Whether Teams or Slack answered at all, as opposed to a lost connection. */

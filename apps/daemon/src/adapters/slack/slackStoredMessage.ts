@@ -32,8 +32,14 @@ export interface StoredSlackMessage extends UpsertItemInput {
 }
 
 /** Reads the styled text of a stored message, with what is kept beside it. */
-export function readStoredSlackBody(row: StoredSlackMessage): Record<string, unknown> {
+function readStoredSlackBody(row: StoredSlackMessage): Record<string, unknown> {
   return asRecord(decodeLosslessBlob(row.bodyCodec, row.body));
+}
+
+/** Reads the paragraphs, quotes and code of a stored message. */
+export function readStoredSlackBlocks(row: StoredSlackMessage): ReadonlyArray<ChatBodyBlock> {
+  const { blocks } = readStoredSlackBody(row);
+  return Array.isArray(blocks) ? blocks : [];
 }
 
 /** Gives a stored message another text, everywhere it is shown and found by. */
