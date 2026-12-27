@@ -16,10 +16,31 @@ interface CachedOwnEmojiNames {
 const EMPTY_CATALOG: OwnEmojiCatalog = { names: new Set(), version: undefined };
 const cachedNamesByAccount = new Map<string, CachedOwnEmojiNames>();
 const pendingNameReads = new Map<string, Promise<void>>();
+const wantedRevisionByAccount = new Map<string, number>();
 const listenersByAccount = new Map<string, Set<() => void>>();
 
 function notifyAccount(accountId: string): void {
   for (const listener of listenersByAccount.get(accountId) ?? []) listener();
+}
+
+function loadOwnEmojiCatalog(key: string, revision: number): void {
+  wantedRevisionByAccount.set(key, Math.max(revision, wantedRevisionByAccount.get(key) ?? -1));
+  if (cachedNamesByAccount.get(key)?.revision === revision || pendingNameReads.has(key)) return;
+  const run = callDaemonRpc<OwnEmojiList>("chat.listOwnEmoji", { accountId: key, refresh: false })
+    .then((list) => {
+      cachedNamesByAccount.set(key, {
+        catalog: { names: new Set(list.names), version: list.version },
+        revision,
+      });
+      notifyAccount(key);
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      pendingNameReads.delete(key);
+      const wanted = wantedRevisionByAccount.get(key);
+      if (wanted !== undefined && wanted > revision) loadOwnEmojiCatalog(key, wanted);
+    });
+  pendingNameReads.set(key, run);
 }
 
 function subscribeOwnEmojiNames(accountId: string, listener: () => void): () => void {
@@ -59,21 +80,7 @@ export function useOwnEmojiCatalog(
   );
   useEffect(() => {
     if (key.length === 0 || revision < 0) return;
-    if (cachedNamesByAccount.get(key)?.revision === revision) return;
-    if (pendingNameReads.has(key)) return;
-    const run = callDaemonRpc<OwnEmojiList>("chat.listOwnEmoji", { accountId: key, refresh: false })
-      .then((list) => {
-        cachedNamesByAccount.set(key, {
-          catalog: { names: new Set(list.names), version: list.version },
-          revision,
-        });
-        notifyAccount(key);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        pendingNameReads.delete(key);
-      });
-    pendingNameReads.set(key, run);
+    loadOwnEmojiCatalog(key, revision);
   }, [key, revision]);
   return catalog;
 }
