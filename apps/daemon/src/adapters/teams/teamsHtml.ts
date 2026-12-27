@@ -17,6 +17,8 @@ interface Context {
 /** Far deeper than anyone writes, and far from what would exhaust the stack. */
 const MAX_DEPTH = 200;
 const MENTION_TYPE = "http://schema.skype.com/Mention";
+const REPLY_TYPE = "http://schema.skype.com/Reply";
+const MESSAGE_ID = /^\d{10,}$/;
 const EMOJI_TYPE = "http://schema.skype.com/Emoji";
 const SKIPPED_TAGS = new Set(["script", "style", "title", "attachment"]);
 const LINE_TAGS = new Set(
@@ -67,6 +69,13 @@ function startLine(body: ChatBodyBuilder, kind: Context["kind"]): void {
   if (!body.isAtLineStart(kind)) body.append(kind, "\n");
 }
 
+/** Notes which message a quote repeats, when Teams says so. */
+function startReplyQuote(body: ChatBodyBuilder, element: Element): void {
+  if (element.tagName !== "blockquote" || readAttribute(element, "itemtype") !== REPLY_TYPE) return;
+  const messageId = readAttribute(element, "itemid");
+  if (MESSAGE_ID.test(messageId)) body.startQuote(messageId);
+}
+
 function listMarker(element: Element): string {
   const parent = element.parentNode;
   if (parent === null || !("tagName" in parent) || parent.tagName !== "ol") return "• ";
@@ -111,6 +120,7 @@ function appendElement(
     return;
   }
   const context = resolveContext(element, outer);
+  startReplyQuote(body, element);
   const ownsLine = LINE_TAGS.has(element.tagName);
   if (ownsLine) startLine(body, context.kind);
   if (element.tagName === "li") body.append(context.kind, listMarker(element));

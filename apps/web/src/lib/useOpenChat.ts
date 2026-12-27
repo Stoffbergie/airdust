@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView } from "@airdust/contracts";
 
+import { openQuotedMessage } from "./quotedMessage.ts";
 import { type ChatVisit, useChatLoader } from "./useChatLoader.ts";
 import type { useInboxFeed } from "./useInboxFeed.ts";
 import type { ChatEntry, FocusedChatMessage, NavSection } from "./workspaceTypes.ts";
@@ -38,6 +39,8 @@ export interface OpenConversation {
   readonly selectThread: (parentId: string | null) => void;
   /** Goes to one of its messages and lights it up. */
   readonly showMessage: (message: FocusedChatMessage) => void;
+  /** Goes to a message that is quoted, also when it was not downloaded yet. */
+  readonly openQuoted: (messageId: string) => Promise<void>;
 }
 
 type InboxFeed = Pick<
@@ -137,6 +140,10 @@ export function useOpenChat(
   const isInChats = place.section === "chats";
   const isUnread = feed.selectedInboxItem?.unread === true;
   const selectThread = isInChats ? place.setActiveThreadParentId : feed.pickRowThread;
+  const showMessage = (message: FocusedChatMessage) => {
+    pickMessage(message);
+    if (message.threadParentId !== null) selectThread(message.threadParentId);
+  };
   return {
     ...loaded,
     channelId: visit.channelId,
@@ -145,9 +152,8 @@ export function useOpenChat(
     isThreadPicked: isInChats || feed.isRowThreadPicked,
     focusedMessage: visit.openedMessage ?? rowMessage,
     selectThread,
-    showMessage: (message) => {
-      pickMessage(message);
-      if (message.threadParentId !== null) selectThread(message.threadParentId);
-    },
+    showMessage,
+    openQuoted: (messageId) =>
+      openQuotedMessage({ channelId: visit.channelId, messageId }, showMessage),
   };
 }

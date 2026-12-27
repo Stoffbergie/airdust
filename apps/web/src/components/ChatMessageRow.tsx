@@ -181,7 +181,11 @@ export function ChatMessageRow(props: {
         <div
           className={`text-[15px] leading-[22px] tracking-[-0.003em] [text-wrap:pretty] ${isSending ? "text-ink-muted" : "text-ink"}`}
         >
-          <ChatMessageContent msg={msg} onOpenChannel={actions.onOpenChannel} />
+          <ChatMessageContent
+            msg={msg}
+            onOpenChannel={actions.onOpenChannel}
+            onOpenQuoted={actions.onOpenQuoted}
+          />
         </div>
         <ChatDeliveryNote msg={msg} />
         <ChatReactionsBar reactions={msg.reactions} onToggleReaction={react} />
