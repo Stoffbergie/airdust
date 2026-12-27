@@ -21,12 +21,18 @@ const COLUMNS = `a.id, a.item_id, a.filename, a.mime_type, a.size_bytes, a.stora
   (SELECT json_extract(meta_json, '$.fileHosts') FROM accounts WHERE id = a.account_id)
     AS file_hosts`;
 const RECENT_FILES_LIMIT = 8;
+/** A picture there is a small one of, which SharePoint makes of any picture it hands out. */
+const IS_PHOTO_SQL = `(a.mime_type LIKE 'image/%'
+    AND (json_extract(a.storage_ref, '$.previewUrl') IS NOT NULL
+      OR (json_extract(a.storage_ref, '$.url') IS NULL AND EXISTS (
+        SELECT 1 FROM accounts acc, json_each(acc.meta_json, '$.fileHosts') host
+        WHERE acc.id = a.account_id
+          AND json_extract(a.storage_ref, '$.webUrl') LIKE 'https://' || host.value || '/%'))))`;
 /** Which files a list is about. A pasted picture has no name to list it by. */
 const KIND_SQL = {
-  photos: `a.mime_type LIKE 'image/%' AND json_extract(a.storage_ref, '$.previewUrl') IS NOT NULL`,
+  photos: IS_PHOTO_SQL,
   files: `(a.mime_type != 'image/*' OR json_extract(a.storage_ref, '$.webUrl') IS NOT NULL)
-    AND NOT (a.mime_type LIKE 'image/%'
-    AND json_extract(a.storage_ref, '$.previewUrl') IS NOT NULL)`,
+    AND NOT ${IS_PHOTO_SQL}`,
 };
 
 /** Whether a file elsewhere can be read, because its account is signed in there. */

@@ -4,10 +4,11 @@ import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
 
 import { waitForFirstChatListing } from "../adapters/chatOpenedConversations.ts";
-import { didProviderAnswer } from "../adapters/chatProblem.ts";
+import { didProviderAnswer, isFileRefusedError } from "../adapters/chatProblem.ts";
 import { noteChatProblem } from "../adapters/chatReach.ts";
 import { findUsableConversation } from "../adapters/chatReading.ts";
 import {
+  dropKeptFile,
   keepFile,
   type KeptFilePlace,
   type KeptFilesSource,
@@ -18,7 +19,7 @@ import {
   readKeptFilesClearCount,
 } from "../store/keptFiles.ts";
 import { isWholeFile, readSentPart } from "./byteRange.ts";
-import { type ChatFileSource, findType, nameFile } from "./chatFileSource.ts";
+import { type ChatFileSource, findChatFile, findType, nameFile } from "./chatFileSource.ts";
 import { buildFileHeaders, canShowInline, isReadByWindow, isShownByWindow } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
 
@@ -26,6 +27,7 @@ const ANSWER_TIMEOUT_MS = 20_000;
 const SILENCE_TIMEOUT_MS = 30_000;
 /** How long a document is taken as it was before it is asked for again. */
 const UNCHANGED_FOR_MS = 10 * 60_000;
+const SIZES = ["whole", "preview", "pdf"] as const;
 const PASSED_ON_HEADERS = ["content-length", "content-range", "accept-ranges"];
 
 const runningFiles = new Set<AbortController>();
@@ -248,6 +250,21 @@ function startExchange(exchange: FileExchange): RunningExchange {
   return { ...exchange, abort };
 }
 
+function toPlace(
+  { source, itemId, partId }: FileExchange,
+  { accountId, url = "" }: ChatFileSource,
+): KeptFilePlace {
+  return { source, owner: accountId, name: [itemId, partId, url].join("\0") };
+}
+
+/** Lets go of every copy of a file that is no longer handed out, small pictures included. */
+async function dropCopies(exchange: FileExchange): Promise<void> {
+  for (const size of SIZES) {
+    const file = findChatFile(exchange.source.store, exchange, size);
+    if (file !== undefined) await dropKeptFile(toPlace(exchange, file));
+  }
+}
+
 /** Sends an older kept file when no answer came. A refusal is passed on, so the link opens. */
 async function answerFailure(
   err: unknown,
@@ -256,12 +273,14 @@ async function answerFailure(
   place: KeptFilePlace,
 ): Promise<void> {
   const { res } = exchange;
+  const isRefused = isFileRefusedError(err);
+  if (isRefused) await dropCopies(exchange);
   if (res.headersSent || res.closed) {
     res.destroy();
     return;
   }
   if (!didProviderAnswer(err) && (await tryServeKept(file, startExchange(exchange), place))) return;
-  sendJson(res, 502, { ok: false, error: "The file could not be read" });
+  sendJson(res, isRefused ? 403 : 502, { ok: false, error: "The file could not be read" });
 }
 
 /** Asks Teams or Slack for a file and passes it on as it comes in, unless it is kept on this Mac. */
@@ -269,7 +288,7 @@ export async function serveChatFile(
   file: ChatFileSource | undefined,
   exchange: FileExchange,
 ): Promise<void> {
-  const { source, itemId, partId, parsedUrl, req, res } = exchange;
+  const { source, parsedUrl, req, res } = exchange;
   if (file?.url === undefined) {
     sendJson(res, 404, { ok: false, error: "This file cannot be read here" });
     return;
@@ -277,8 +296,7 @@ export async function serveChatFile(
   const { url } = file;
   const running = startExchange(exchange);
   const { abort } = running;
-  const name = [itemId, partId, url].join("\0");
-  const place = { source, owner: file.accountId, name };
+  const place = toPlace(exchange, file);
   const keptSinceMs = file.mayChange === true ? Date.now() - UNCHANGED_FOR_MS : 0;
   if (await tryServeKept(file, running, place, keptSinceMs)) return;
   await waitForFirstChatListing(file.containerId, abort.signal);

@@ -16,7 +16,7 @@ const VAGUE_TYPES = new Set([
   "binary/octet-stream",
 ]);
 const OFFICE_TYPE =
-  /^application\/(?:msword|vnd\.(?:ms-(?:excel|powerpoint)|openxmlformats-officedocument\..+))$/;
+  /^application\/(?:msword|vnd\.(?:ms-(?:excel(?:\.sheet\.macroenabled\.12)?|powerpoint)|openxmlformats-officedocument\..+))$/;
 const TYPE_BY_EXTENSION = new Map([
   ["csv", "text/csv"],
   ["json", "application/json"],

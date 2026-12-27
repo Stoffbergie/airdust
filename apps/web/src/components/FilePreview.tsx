@@ -13,6 +13,7 @@ export function FilePreview(props: {
 }) {
   const kind = findShownKind(props.file);
   if (kind === "pdf") return <PdfPreview {...props} />;
+  if (kind === undefined) return undefined;
   return (
     <PreviewWindow {...props}>
       <TextPreview {...props} isTable={kind === "table"} />

@@ -153,12 +153,12 @@ export function saveFile(file: FileRef): Promise<DesktopAttachmentResult> {
   );
 }
 
-/** Opens a shared file where it was shared from, once opening or saving it here has failed. */
+/** Opens a shared file where it was shared from, when it was not handed out here. */
 export function openLinkInstead(
   { webUrl }: Pick<AttachmentView, "webUrl">,
   result: DesktopAttachmentResult,
 ): boolean {
-  if (result.ok || result.isCancelled === true || webUrl === undefined) return false;
+  if (result.isRefused !== true || webUrl === undefined) return false;
   openExternalLink(webUrl);
   return true;
 }

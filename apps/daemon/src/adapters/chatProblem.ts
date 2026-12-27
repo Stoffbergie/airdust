@@ -63,7 +63,8 @@ export class FileRefusedError extends Schema.TaggedError<FileRefusedError>()("Fi
   message: Schema.String,
 }) {}
 
-const isFileRefusedError = Schema.is(FileRefusedError);
+/** Whether a file was not handed out. That goes for a copy of it too. */
+export const isFileRefusedError = Schema.is(FileRefusedError);
 
 /** Whether Teams or Slack answered at all, as opposed to a lost connection. */
 export function didProviderAnswer(err: unknown): boolean {

@@ -50,7 +50,7 @@ export function PdfPreview(props: {
   const { itemId, file, onClose } = props;
   const isDesktop = isDesktopHost();
   const pageRef = useRef<number | undefined>(undefined);
-  const fileUrl = toFileUrl(itemId, file.id, isShownAsPdf(file) ? "preview" : "whole");
+  const fileUrl = toFileUrl(itemId, file.id, isShownAsPdf(file) ? "pdf" : "whole");
   const { address, themeKey } = usePdfAddress(fileUrl, pageRef, isDesktop);
   const shown = usePdfPage(onClose, isDesktop, themeKey);
   useEffect(() => {

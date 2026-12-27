@@ -19,6 +19,7 @@ export interface SharePointSignIn {
 
 /** The Teams account a sign-in has to belong to. */
 export interface SharePointOwner {
+  readonly accountId: string;
   readonly tenantId: string;
   readonly upn: string;
 }
@@ -32,13 +33,14 @@ function readSignIn(
   row: ChromiumCookieRow,
   keys: ChromiumCookieKeys,
 ): SharePointSignIn | undefined {
-  if (row.name !== COOKIE_NAME || !isSharePointHost(row.host_key)) return undefined;
+  const host = row.host_key.replace(/^\./, "");
+  if (row.name !== COOKIE_NAME || !isSharePointHost(host)) return undefined;
   try {
     const value = decryptChromiumCookieValue(Buffer.from(row.encrypted_value), keys);
     const [cookie] = COOKIE_VALUE.exec(value) ?? [];
     if (cookie === undefined) return undefined;
     const owner = Buffer.from(cookie, "base64").toString("utf8").toLowerCase();
-    return { host: row.host_key, cookie, owner };
+    return { host, cookie, owner };
   } catch {
     return undefined;
   }
@@ -52,8 +54,20 @@ export function extractSharePointSignIns(
   return rows.flatMap((row) => readSignIn(row, keys) ?? []);
 }
 
-/** Whether a sign-in is for this company or this person, and not for another account. */
-export function isSignInOf({ owner }: SharePointSignIn, account: SharePointOwner): boolean {
-  const isOfCompany = owner.includes(account.tenantId.toLowerCase());
-  return isOfCompany || owner.includes(`|${account.upn.toLowerCase()},`);
+/** Whether a sign-in names this person, who has a longer name as a guest of another company. */
+function isOfPerson({ owner }: SharePointSignIn, person: string): boolean {
+  return owner.includes(`|${person},`) || owner.includes(`|${person.replace("@", "_")}#ext#@`);
+}
+
+/** Finds the one account a sign-in belongs to, or nothing when that is not certain. */
+export function findSignInOwner(
+  signIn: SharePointSignIn,
+  accounts: ReadonlyArray<SharePointOwner>,
+): SharePointOwner | undefined {
+  const ofPerson = accounts.filter(({ upn }) => isOfPerson(signIn, upn.toLowerCase()));
+  const ofCompany = ofPerson.filter(({ tenantId }) =>
+    signIn.owner.includes(tenantId.toLowerCase()),
+  );
+  const [found, ...others] = ofCompany.length > 0 ? ofCompany : ofPerson;
+  return others.length === 0 ? found : undefined;
 }

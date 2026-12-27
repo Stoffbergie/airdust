@@ -208,6 +208,11 @@ export async function keepFile(
   }
 }
 
+/** Deletes a kept file its provider no longer hands out. */
+export async function dropKeptFile(place: KeptFilePlace): Promise<void> {
+  await NodeFS.promises.rm(toPath(place), { force: true }).catch(() => undefined);
+}
+
 /** Deletes every kept file. */
 export async function clearKeptFiles(dataDir: string): Promise<void> {
   clearCount += 1;

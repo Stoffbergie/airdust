@@ -55,18 +55,20 @@ export function listEnabledJobs(
 
 /**
  * Adds or refreshes the signed-in accounts. A new one is "unavailable" until it was read once.
- * Returns whether another connected account turned out to have no sign-in.
+ * Returns whether one of them changed, or another connected account turned out to have no sign-in.
  */
 export function storeSignedInAccounts(store: StoreDb, sourceJobs: ChatSourceJobs): boolean {
   const { source, jobs, missingProblem } = sourceJobs;
+  let hasChanged = false;
   for (const { account } of jobs) {
     const row = readAccountRow(store, account.id);
-    if (row !== undefined && row.meta_json !== account.metaJson) store.bumpRevision();
+    if (row !== undefined && row.meta_json !== account.metaJson) hasChanged = true;
     store.upsertAccount({ ...account, freshness: row?.freshness ?? "unavailable" });
   }
   if (jobs.length > 0) removeDetectedChatAccount(store, source);
   const signedInIds = jobs.map((job) => job.account.id);
-  return recordMissingChatSessions(store, source, { signedInIds, problem: missingProblem });
+  const session = { signedInIds, problem: missingProblem };
+  return recordMissingChatSessions(store, source, session) || hasChanged;
 }
 
 async function finishHealthyChatSync(

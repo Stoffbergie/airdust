@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { ArrowUpRight, Check, Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -95,7 +96,7 @@ function LightboxSaveButton(props: {
 export function MailImageLightbox(props: {
   readonly itemId: string;
   readonly src: string;
-  /** The small picture, for when the whole one cannot be read. */
+  /** The small picture, asked for anew when the whole one cannot be read. */
   readonly previewSrc?: string | undefined;
   readonly att: AttachmentView;
   readonly onSave?: (() => void) | undefined;
@@ -112,7 +113,9 @@ export function MailImageLightbox(props: {
     window.addEventListener(DISMISS_MENUS_EVENT, onDismiss);
     return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
   }, []);
-  const src = [props.src, props.previewSrc].find((it) => it !== undefined && !failedSrcs.has(it));
+  const [openedAtMs] = useState(() => Date.now());
+  const previewSrc = props.previewSrc && `${props.previewSrc}&asked=${String(openedAtMs)}`;
+  const src = [props.src, previewSrc].find((it) => it !== undefined && !failedSrcs.has(it));
   const isDownloading =
     useFileTransfer({ itemId: props.itemId, partId: props.att.id })?.state === "running";
   return (

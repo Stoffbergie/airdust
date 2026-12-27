@@ -21,6 +21,8 @@ export interface DesktopAttachmentResult {
   readonly action?: "quickLook" | "opened" | "revealed" | undefined;
   readonly error?: string | undefined;
   readonly isCancelled?: boolean | undefined;
+  /** Its provider did not hand it out, as opposed to anything that went wrong on this Mac. */
+  readonly isRefused?: boolean | undefined;
 }
 
 /** Names the file of a mail or chat message. */

@@ -1,6 +1,6 @@
-import { isOfficeType, readFileType } from "@airdust/shared/fileTypes";
+import { readFileType } from "@airdust/shared/fileTypes";
 
-import { isSharePointFile, toSharePointPlace } from "../adapters/teams/sharePointFiles.ts";
+import { isSharePointFile, toSharePointPlaces } from "../adapters/teams/sharePointFiles.ts";
 import { findStoredChatFile, type StoredChatFile } from "../store/chatFiles.ts";
 import { findLinkPicture } from "../store/chatMessageBody.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -17,34 +17,35 @@ export interface ChatFileSource {
   readonly mayChange?: boolean | undefined;
 }
 
-function findWhole({ place, ...file }: StoredChatFile): ChatFileSource {
-  if (place.url !== undefined || place.webUrl === undefined) return { ...file, url: place.url };
-  const url = toSharePointPlace(place.webUrl, file.mimeType)?.url;
-  return { ...file, url, mayChange: !file.mimeType.startsWith("image/") };
-}
+/** A file as it is, a small picture of it, or a PDF SharePoint makes of a document. */
+export type ChatFileSize = "whole" | "preview" | "pdf";
 
-function findPreview(stored: StoredChatFile): ChatFileSource {
-  const { place, ...file } = stored;
-  if (place.previewUrl !== undefined) return { ...file, url: place.previewUrl };
-  const whole = findWhole(stored);
-  if (place.url !== undefined || place.webUrl === undefined) return whole;
-  const url = toSharePointPlace(place.webUrl, file.mimeType)?.previewUrl;
-  if (!isOfficeType(file.mimeType)) return { ...whole, url };
-  return { ...whole, url, name: `${file.name}.pdf`, mimeType: "application/pdf" };
+function chooseUrl({ place, mimeType }: StoredChatFile, size: ChatFileSize): string | undefined {
+  const isShared = place.url === undefined && place.webUrl !== undefined;
+  const shared = isShared ? toSharePointPlaces(place.webUrl) : undefined;
+  if (size === "pdf") return shared?.pdf;
+  const whole = place.url ?? shared?.whole;
+  if (size === "whole") return whole;
+  return place.previewUrl ?? (mimeType.startsWith("image/") ? shared?.picture : undefined) ?? whole;
 }
 
 /** Finds a file or picture in a chat message, or nothing when it may not be read. */
 export function findChatFile(
   { db }: StoreDb,
   { itemId, partId }: { readonly itemId: string; readonly partId: string },
-  size: "whole" | "preview",
+  size: ChatFileSize,
 ): ChatFileSource | undefined {
   const picture = findLinkPicture(db, itemId, partId);
   if (picture !== undefined) return { name: "Preview", mimeType: "image/*", ...picture };
   const found = findStoredChatFile(db, itemId, partId);
   if (found === undefined) return undefined;
-  const stored = { ...found, mimeType: readFileType(found) };
-  return size === "preview" ? findPreview(stored) : findWhole(stored);
+  const { place: _place, ...file } = { ...found, mimeType: readFileType(found) };
+  const url = chooseUrl(found, size);
+  if (size === "pdf") {
+    return { ...file, url, name: `${file.name}.pdf`, mimeType: "application/pdf", mayChange: true };
+  }
+  const isShared = url !== undefined && isSharePointFile(url);
+  return { ...file, url, mayChange: isShared && !file.mimeType.startsWith("image/") };
 }
 
 /**

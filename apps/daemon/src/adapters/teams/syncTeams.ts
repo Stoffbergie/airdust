@@ -206,7 +206,7 @@ function createTeamsDriver(
     fetchPeople: async (mris, { onFound }) =>
       fetchTeamsPeople(await openSession(), mris, onFound, deps),
     fetchPicture: async (person) => fetchTeamsPicture(await openSession(), person, deps),
-    fetchFile: (url, request) => fetchTeamsFile(openSession, url, request, deps),
+    fetchFile: (url, request) => fetchTeamsFile({ ...account, openSession }, url, request, deps),
     openConversation: async (personIds, _workspaceTeamId, beforeAttempt) =>
       openTeamsConversation(await openSession(), personIds, {
         accountId: account.accountId,
