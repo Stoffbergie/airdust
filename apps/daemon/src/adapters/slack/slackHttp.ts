@@ -5,6 +5,7 @@ import { UNNAMED_CHAT } from "../../store/unnamedChat.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { asRecord, asString } from "../jsonValue.ts";
+import { slackUserGroupCache } from "./slackUserGroupCache.ts";
 
 export { asRecord, asString };
 
@@ -12,7 +13,7 @@ const SLACK_API_BASE = "https://slack.com/api";
 const REQUEST_TIMEOUT_MS = 15_000;
 const LIMITED_PAUSE_MS = 30_000;
 const FAILED_PERSON_PAUSE_MS = 5 * 60_000;
-/** Slack's answers that say nothing about the person asked for. */
+/** Slack's answers that say nothing about what was asked for. */
 const NO_ANSWER_CODES =
   /^(?:ratelimited|http_|fatal_error|internal_error|request_timeout|service_unavailable|team_added_to_org|account_inactive|invalid_auth|not_authed|token_)/;
 
@@ -47,12 +48,13 @@ const pictureUrls = new Map<string, string>();
 /** Until when a whole workspace or one person is not looked up again. */
 const namingPausedUntilMs = new Map<string, number>();
 
-/** Clears cached Slack user, group and channel names. */
+/** Clears cached Slack user, group and channel names, and the groups people are in. */
 export function clearSlackApiCaches(): void {
   userNameCache.clear();
   groupNameCache.clear();
   channelNameCache.clear();
   pictureUrls.clear();
+  Object.values(slackUserGroupCache).forEach((known) => known.clear());
 }
 
 /** Stores a resolved Slack user display name in the in-memory cache. */
@@ -109,6 +111,11 @@ export class SlackApiError extends Schema.TaggedError<SlackApiError>()("SlackApi
 
 /** Hoisted schema guard for `SlackApiError`. */
 export const isSlackApiError = Schema.is(SlackApiError);
+
+/** Whether a failed request says nothing about what was asked, so that asking later can help. */
+export function isWithoutSlackAnswer(err: unknown): boolean {
+  return !isSlackApiError(err) || NO_ANSWER_CODES.test(err.code);
+}
 
 /**
  * Slack API error codes where retrying an Enterprise Grid `team_id`-scoped request unscoped is
@@ -295,7 +302,7 @@ export async function resolveSlackUserName(
     return name;
   } catch (err) {
     const stored = deps?.storedUserName?.(userId);
-    if (!isSlackApiError(err) || NO_ANSWER_CODES.test(err.code)) {
+    if (isWithoutSlackAnswer(err)) {
       pauseNaming(session, err, key);
       return stored;
     }
