@@ -225,18 +225,18 @@ export async function serveChatFile(
     sendJson(res, 404, { ok: false, error: "This file cannot be read here" });
     return;
   }
-  const cacheKey =
-    cache === undefined ? undefined : chatFileCacheKey(cache.itemId, cache.partId, isPreview, url);
-  if (await tryServeFromCache(exchange, cacheKey)) return;
   const abort = new AbortController();
   runningFiles.add(abort);
   res.on("close", () => {
     runningFiles.delete(abort);
     abort.abort();
   });
+  const cacheKey =
+    cache === undefined ? undefined : chatFileCacheKey(cache.itemId, cache.partId, isPreview, url);
+  if (await tryServeFromCache(exchange, cacheKey)) return;
   await waitForFirstChatListing(file.containerId, abort.signal);
   const conversation = findUsableConversation(file.containerId, store);
-  if (conversation === undefined) {
+  if (conversation === undefined || abort.signal.aborted) {
     sendJson(res, 503, { ok: false, error: "Not connected" });
     return;
   }

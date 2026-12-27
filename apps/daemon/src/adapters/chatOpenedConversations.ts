@@ -3,9 +3,10 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 import { buildChatContainerId } from "./chatContainerStore.ts";
 import type { ChatDriver, ListedChatConversation } from "./chatDriver.ts";
+import { areChatRequestsPaused } from "./chatReach.ts";
 
 const JUST_OPENED_MS = 10 * 60_000;
-const FIRST_LISTING_MS = 30_000;
+const FIRST_LISTING_MS = 20_000;
 const LOOK_AGAIN_MS = 200;
 
 /** A conversation together with the signed-in account that can read it. */
@@ -68,7 +69,10 @@ export async function waitForFirstChatListing(
   signal: AbortSignal,
 ): Promise<void> {
   const isAwaited = () =>
-    !reachable.has(containerId) && !signal.aborted && performance.now() < firstListingUntilMs;
+    !reachable.has(containerId) &&
+    !signal.aborted &&
+    !areChatRequestsPaused() &&
+    performance.now() < firstListingUntilMs;
   while (isAwaited()) await NodeTimersPromises.setTimeout(LOOK_AGAIN_MS);
 }
 
