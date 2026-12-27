@@ -1,39 +1,82 @@
-import { MessageCircle, ThumbsUp } from "lucide-react";
+import { MessageCircle, SmilePlus } from "lucide-react";
+import { useContext, useState } from "react";
+
+import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { useMostUsedEmoji } from "../lib/mostUsedEmoji.ts";
+import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { EmojiPicker } from "./EmojiPicker.tsx";
+import { ReactionEmoji } from "./ReactionEmoji.tsx";
 
 const ACTION_BUTTON =
-  "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-ink/7 hover:text-ink";
+  "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-ink/7 hover:text-ink aria-pressed:bg-ink/9 aria-expanded:bg-ink/9 aria-expanded:text-ink";
+const SHOWN_ON_HOVER =
+  "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100";
+
+function QuickReactions(props: {
+  readonly reactions: ChatEntry["reactions"];
+  readonly onReact: (emoji: string) => void;
+}) {
+  const own = new Set(
+    props.reactions.filter(({ meReacted }) => meReacted).map(({ emoji }) => emoji),
+  );
+  return useMostUsedEmoji().map((emoji) => (
+    <button
+      key={emoji}
+      type="button"
+      aria-label={`React with ${emoji}`}
+      aria-pressed={own.has(emoji)}
+      onClick={() => props.onReact(emoji)}
+      className={ACTION_BUTTON}
+    >
+      <ReactionEmoji emoji={emoji} />
+    </button>
+  ));
+}
 
 /** What can be done with a message, over its top right corner while the pointer or focus is on it. */
 export function ChatMessageToolbar(props: {
   readonly onOpenThread: (() => void) | undefined;
-  readonly onLike: (() => void) | undefined;
-  readonly isLiked: boolean;
+  readonly onReact: ((emoji: string) => void) | undefined;
+  readonly reactions: ChatEntry["reactions"];
   /** Without a name on its first line, a row has words where the buttons would be. */
   readonly isAboveRow: boolean;
 }) {
-  if (props.onOpenThread === undefined && props.onLike === undefined) return null;
+  const { onOpenThread, onReact } = props;
+  const { accountId } = useContext(ChatPersonContext);
+  const [isPicking, setIsPicking] = useState(false);
+  if (onOpenThread === undefined && onReact === undefined) return null;
   return (
     <div
-      className={`airdust-raised pointer-events-none absolute right-3 z-10 inline-flex rounded-[11px] p-0.5 opacity-0 shadow-[var(--shadow-small)] group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 ${props.isAboveRow ? "-top-[27px]" : "-top-2"}`}
+      className={`airdust-raised absolute right-3 z-10 inline-flex rounded-[11px] p-0.5 shadow-[var(--shadow-small)] ${isPicking ? "" : SHOWN_ON_HOVER} ${props.isAboveRow ? "-top-[27px]" : "-top-2"}`}
     >
-      {props.onLike !== undefined && (
-        <button
-          type="button"
-          aria-label="Like"
-          title="Like"
-          aria-pressed={props.isLiked}
-          onClick={props.onLike}
-          className={ACTION_BUTTON}
-        >
-          <ThumbsUp size={17} strokeWidth={1.6} />
-        </button>
+      {onReact !== undefined && (
+        <>
+          <QuickReactions reactions={props.reactions} onReact={onReact} />
+          <EmojiPicker
+            trigger={
+              <button
+                type="button"
+                aria-label="Add a reaction"
+                title="Add a reaction"
+                className={ACTION_BUTTON}
+              >
+                <SmilePlus size={17} strokeWidth={1.6} />
+              </button>
+            }
+            isOpen={isPicking}
+            onOpenChange={setIsPicking}
+            accountId={accountId}
+            isForReaction
+            onPick={({ text }) => onReact(text)}
+          />
+        </>
       )}
-      {props.onOpenThread !== undefined && (
+      {onOpenThread !== undefined && (
         <button
           type="button"
           aria-label="Reply in thread"
           title="Reply in thread"
-          onClick={props.onOpenThread}
+          onClick={onOpenThread}
           className={ACTION_BUTTON}
         >
           <MessageCircle size={17} strokeWidth={1.6} />

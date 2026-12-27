@@ -16,6 +16,7 @@ import {
 import { sendHeldChat, stageChatOutboxMessage } from "../outbox/heldChat.ts";
 import { queryChatMessages } from "../store/ChatQueries.ts";
 import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
+import { forgetEmojiCount } from "../store/mostUsedEmoji.ts";
 import { hasStoredReplies } from "../store/storedReplies.ts";
 import { CHAT_DETAILS_RPC_HANDLERS } from "./chatDetailsRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -132,11 +133,14 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     const itemId = str(p, "itemId");
     const emoji = str(p, "emoji", "👍");
     if (ctx.mode === "live") {
-      await toggleProviderReaction(ctx.store, { itemId, emoji }, ctx.onMutate);
+      await toggleProviderReaction(ctx.store, { itemId, emoji }, ctx.onMutate).finally(() =>
+        forgetEmojiCount(ctx.store.db, itemId),
+      );
       return { ok: true };
     }
     const own = readChatReactions(ctx.store, itemId).find((reaction) => reaction.emoji === emoji);
     setOwnChatReaction(ctx.store, itemId, { emoji, isOn: own?.meReacted !== true });
+    forgetEmojiCount(ctx.store.db, itemId);
     return mutate(ctx);
   },
 };
