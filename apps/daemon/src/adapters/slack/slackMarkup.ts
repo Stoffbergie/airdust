@@ -33,7 +33,8 @@ const ITALIC = `(?<!\\w)_(?=\\S)(?<italic>(?:${LINK_OR_CODE}|[^_<\`\\n])+?)(?<=\
 const STRIKE = `(?<![\\w~])~(?=\\S)(?<strike>(?:${LINK_OR_CODE}|[^~<\`\\n])+?)(?<=\\S)~(?![\\w~])`;
 const INLINE = new RegExp([ANGLE, CODE, EMOJI, BOLD, ITALIC, STRIKE].join("|"), "g");
 
-function decodeEntities(text: string): string {
+/** Reads the signs Slack writes in another way, as they would start its markup. */
+export function decodeEntities(text: string): string {
   return text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 }
 

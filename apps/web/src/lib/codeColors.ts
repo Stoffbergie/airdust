@@ -15,9 +15,20 @@ const COLORED = new RegExp(
 /** Pasted sentences and logs have the same words in them, but not these. */
 const LOOKS_LIKE_CODE = /[;{}]|=>|\w\(.*\)|^\s*(?:def|class|import|from|const|let|var)\s/m;
 
+const PLAIN_TEXT = /^(?:none|plain|plain ?text|text|txt)$/i;
+const SHORT_NAME = /^(?:css|html|json|php|sql|xml|yaml)$/i;
+
+/** Names what code is written in, or nothing when nobody said or it is plain text. */
+export function nameCodeLanguage(language: string | undefined): string | undefined {
+  if (language === undefined || PLAIN_TEXT.test(language)) return undefined;
+  if (SHORT_NAME.test(language)) return language.toUpperCase();
+  return `${language.charAt(0).toUpperCase()}${language.slice(1)}`;
+}
+
 /** Finds the texts in quotes and the words of the language in code of any common language. */
-export function colorCode(code: string): ReadonlyArray<CodePart> {
-  if (!LOOKS_LIKE_CODE.test(code)) return [{ start: 0, text: code }];
+export function colorCode(code: string, language?: string): ReadonlyArray<CodePart> {
+  const isPlain = language !== undefined && PLAIN_TEXT.test(language);
+  if (isPlain || !LOOKS_LIKE_CODE.test(code)) return [{ start: 0, text: code }];
   const parts: Array<CodePart> = [];
   let end = 0;
   for (const found of code.matchAll(COLORED)) {

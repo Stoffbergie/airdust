@@ -1,6 +1,6 @@
 import { ChatOutline, describeLink, HARD_SPACE } from "../chatOutline.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
-import { asRecord, asString } from "./slackHttp.ts";
+import { asRecord, asRecords, asString } from "./slackHttp.ts";
 
 type Fields = Record<string, unknown>;
 
@@ -8,10 +8,6 @@ type Fields = Record<string, unknown>;
 interface Spot {
   readonly place: string;
   readonly part: number;
-}
-
-function readRecords(value: unknown): ReadonlyArray<Fields> {
-  return Array.isArray(value) ? value.map(asRecord) : [];
 }
 
 /** The settings of a part that change how it looks. The rest is its content. */
@@ -72,10 +68,10 @@ function addPart(outline: ChatOutline, part: Fields): void {
   const isList = part["type"] === "rich_text_list";
   const isSection = part["type"] === "rich_text_section";
   const place = isSection ? "" : describeSettings(part);
-  for (const section of isList ? readRecords(part["elements"]) : [part]) {
+  for (const section of isList ? asRecords(part["elements"]) : [part]) {
     const spot = { place, part: isSection ? 0 : outline.startPart() };
     outline.startLine(spot.place, spot.part);
-    for (const element of readRecords(section["elements"])) addElement(outline, element, spot);
+    for (const element of asRecords(section["elements"])) addElement(outline, element, spot);
     if (isList) outline.endEntry(spot.place, spot.part);
   }
 }
@@ -83,9 +79,9 @@ function addPart(outline: ChatOutline, part: Fields): void {
 /** Lists what the blocks of a Slack message say, to compare them with those of another one. */
 export function outlineSlackBlocks(blocks: unknown): string {
   const outline = new ChatOutline();
-  for (const block of readRecords(blocks)) {
+  for (const block of asRecords(blocks)) {
     if (block["type"] === "rich_text") {
-      for (const part of readRecords(block["elements"])) addPart(outline, part);
+      for (const part of asRecords(block["elements"])) addPart(outline, part);
     } else {
       outline.startLine("other", outline.startPart());
       outline.addText(JSON.stringify(block));
@@ -96,7 +92,7 @@ export function outlineSlackBlocks(blocks: unknown): string {
 
 /** Lists the own emoji of a workspace in the blocks of a message, each as `:name:`. */
 export function listOwnSlackEmoji(blocks: unknown): ReadonlyArray<string> {
-  return readRecords(blocks).flatMap((block) => {
+  return asRecords(blocks).flatMap((block) => {
     const own = readOwnEmoji(block);
     return [...(own === undefined ? [] : [own]), ...listOwnSlackEmoji(block["elements"])];
   });

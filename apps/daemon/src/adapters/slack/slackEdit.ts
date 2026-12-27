@@ -9,6 +9,7 @@ import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { readSlackFiles } from "./slackFiles.ts";
 import {
   asRecord,
+  asRecords,
   asString,
   type SlackApiDeps,
   slackPostForWorkspace,
@@ -24,10 +25,6 @@ interface SlackMessageRef extends ChatMessageRef {
 }
 
 const TYPED_EMOJI_RE = /(?<![\p{L}\p{N}_]):([a-z0-9_+'-]*[a-z+][a-z0-9_+'-]*):(?![\p{L}\p{N}_])/gu;
-
-function readRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
-  return Array.isArray(value) ? value.map(asRecord) : [];
-}
 
 /** Reads one message, and nothing else of the conversation it is in. */
 async function fetchRawMessage(
@@ -49,7 +46,7 @@ async function fetchRawMessage(
     workspaceTeamId: channel.workspaceTeamId,
     deps,
   });
-  const raw = readRecords(data["messages"]).find(({ ts }) => ts === externalId);
+  const raw = asRecords(data["messages"]).find(({ ts }) => ts === externalId);
   if (raw === undefined) {
     throw new ChatEditRefusal({ message: "It is not in Slack any more." });
   }
@@ -71,7 +68,7 @@ function nameOwnEmoji(written: WrittenText, ownEmoji: ReadonlyArray<string>): Wr
 }
 
 function hasBlocks(raw: Record<string, unknown>): boolean {
-  return readRecords(raw["blocks"]).length > 0;
+  return asRecords(raw["blocks"]).length > 0;
 }
 
 function listOwnEmoji(raw: Record<string, unknown>): ReadonlyArray<string> {

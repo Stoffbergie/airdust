@@ -14,7 +14,9 @@ const MAX_PICTURE_HEIGHT = 96;
 const openNothing = () => undefined;
 
 function readSpans({ kind, spans }: ChatBodyBlock): ChatBodyBlock["spans"] {
-  return kind === "code" ? spans.map((span) => ({ ...span, code: true })) : spans;
+  if (kind === "code") return spans.map((span) => ({ ...span, code: true }));
+  if (kind !== "table") return spans;
+  return spans.map((span) => ({ ...span, text: span.text.replaceAll("\t", " · ") }));
 }
 
 function PeekAttachment(props: {

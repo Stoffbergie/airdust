@@ -5,10 +5,12 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 import { type ChatBodyOptions, chatBodyToText } from "../chatBody.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { readSlackSender } from "./slackAppSender.ts";
+import { parseSlackBlocks } from "./slackBlockKit.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { readSlackFiles, readSlackLinks } from "./slackFiles.ts";
 import {
   asRecord,
+  asRecords,
   asString,
   readSlackChannelName,
   resolveSlackUserName,
@@ -16,7 +18,6 @@ import {
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
 import { parseSlackMarkup, type SlackNames } from "./slackMarkup.ts";
-import { parseSlackRichText } from "./slackRichText.ts";
 import { readSlackUserGroup } from "./slackUserGroupCache.ts";
 import { isSlackUserGroupId, resolveSlackUserGroup } from "./slackUserGroups.ts";
 
@@ -51,10 +52,6 @@ const HOUSEKEEPING_SUBTYPES = new Set([
   "reminder_add",
   "unpinned_item",
 ]);
-
-function asRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
-  return Array.isArray(value) ? value.map(asRecord) : [];
-}
 
 function readAttachmentText(attachment: Record<string, unknown>): string {
   const title = asString(attachment["title"]);
@@ -143,7 +140,7 @@ export function readSlackBody(
   names: SlackNames,
   options?: ChatBodyOptions,
 ) {
-  return parseSlackRichText(richText, names, options) ?? parseSlackMarkup(text, names, options);
+  return parseSlackBlocks(richText, names, options) ?? parseSlackMarkup(text, names, options);
 }
 
 function readReactions(
@@ -228,7 +225,6 @@ export async function parseSlackMessage(args: {
   if (!(createdAtMs > 0) || HOUSEKEEPING_SUBTYPES.has(asString(msg["subtype"]))) return undefined;
   const text = readMessageText(msg);
   const files = readSlackFiles(msg);
-  if (text.length === 0 && files.length === 0) return undefined;
   const { userId, app, mayBeFrom, pictureUrl } = await readSlackSender({ ...args, msg });
   const source: SlackBodySource = { text, richText: msg["blocks"], mayBeFrom };
   const { senderName, userName, unnamedSource } = await resolveNames({
@@ -243,6 +239,7 @@ export async function parseSlackMessage(args: {
     userGroup: (id) => readSlackUserGroup(args.session.accountId, id),
   };
   const blocks = readSlackBody(source, names, args.body);
+  if (blocks.length === 0 && files.length === 0) return undefined;
   const visual = buildSenderVisual(senderName);
   return {
     externalId: ts,

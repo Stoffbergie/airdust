@@ -1,7 +1,7 @@
 import type { ChatTextSpan } from "@airdust/contracts";
 
 import { parseJsonSafe } from "../../store/queryRows.ts";
-import type { ChatBodyBuilder } from "../chatBody.ts";
+import { ChatBodyBuilder } from "../chatBody.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { appendCardLine, appendCardMarkdown } from "./teamsCardMarkdown.ts";
 import { isKeptByTeams, isPublicPicture } from "./teamsMedia.ts";
@@ -104,6 +104,7 @@ const ADAPTIVE_HANDLERS = new Map<string, ElementHandler>([
     (body, el) => {
       const snippet = typeof el["codeSnippet"] === "string" ? el["codeSnippet"] : "";
       if (snippet.trim().length === 0) return;
+      body.startCode(asString(el["language"]) || undefined);
       if (!body.isAtLineStart("code")) body.append("code", "\n");
       body.append("code", snippet);
     },
@@ -128,14 +129,25 @@ const ADAPTIVE_HANDLERS = new Map<string, ElementHandler>([
   [
     "Table",
     (body, el, depth) => {
-      for (const row of asCardRecords(el["rows"])) {
-        if (row["isVisible"] === false) continue;
-        for (const cell of asCardRecords(row["cells"])) {
-          if (cell["isVisible"] === false) continue;
-          for (const child of asCardRecords(cell["items"])) {
-            appendAdaptiveElement(body, child, depth + 1);
-          }
-        }
+      const allRows = asCardRecords(el["rows"]);
+      const hasHeader = el["firstRowAsHeader"] !== false && allRows[0]?.["isVisible"] !== false;
+      const rows = allRows
+        .filter((row) => row["isVisible"] !== false)
+        .map((row) =>
+          asCardRecords(row["cells"]).map((cell) => {
+            const cellBody = new ChatBodyBuilder();
+            const items = cell["isVisible"] === false ? [] : asCardRecords(cell["items"]);
+            for (const child of items) appendAdaptiveElement(cellBody, child, depth + 1);
+            return cellBody.build();
+          }),
+        );
+      const columnCount = asCardRecords(el["columns"]).length;
+      if (columnCount > 1 || rows.some((cells) => cells.length > 1)) {
+        const [first = [], ...others] = rows;
+        const missing = Array.from({ length: Math.max(columnCount - first.length, 0) }, () => []);
+        body.appendTable([[...first, ...missing], ...others], hasHeader);
+      } else {
+        for (const block of rows.flat(2)) body.appendBlock(block);
       }
     },
   ],

@@ -99,12 +99,7 @@ function extractPropertyCards(raw: Record<string, unknown>): ReadonlyArray<CardA
 }
 
 function appendBlocks(body: ChatBodyBuilder, blocks: ReadonlyArray<ChatBodyBlock>): void {
-  for (const block of blocks) {
-    if (!body.isAtLineStart(block.kind)) body.append(block.kind, "\n");
-    for (const { text: spanText, ...style } of block.spans) {
-      body.append(block.kind, spanText, style);
-    }
-  }
+  for (const block of blocks) body.appendBlock(block);
 }
 
 function normalizeMixedHtml(html: string): string {
