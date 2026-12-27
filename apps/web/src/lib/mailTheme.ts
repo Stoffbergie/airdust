@@ -32,7 +32,9 @@ interface Sent {
   readonly hasPicture: boolean;
   /** The size its picture is repeated at, where the mail says so. */
   readonly tile: Size | undefined;
+  /** What its words are drawn in, which a fill can make another colour than `color`. */
   readonly colour: string;
+  readonly hasTextFill: boolean;
   /** How faint its own words are, where they can still be read as sent. */
   readonly opacity: number;
   readonly font: string;
@@ -141,7 +143,8 @@ function readSent(element: HTMLElement, style: CSSStyleDeclaration): Sent {
     fill: readSolid(gradientColour ?? style.backgroundColor),
     hasPicture: picture !== "none" && gradientColour === undefined,
     tile: readTile(style),
-    colour: style.color,
+    colour: style.webkitTextFillColor,
+    hasTextFill: style.webkitTextFillColor !== style.color,
     opacity: isFaded ? opacity : 1,
     font: style.fontFamily,
     borders: readBorders(style),
@@ -272,6 +275,11 @@ function chooseText(sent: Sent, behind: Surface, palette: Palette): string {
   return writeColour(makeReadable(ink, behind.shown, READABLE));
 }
 
+function paintText(element: HTMLElement, sent: Sent, colour: string): void {
+  paint(element, "color", colour);
+  if (sent.hasTextFill) paint(element, "-webkit-text-fill-color", colour);
+}
+
 /** What stays as sent also keeps the ground it was seen on, where it is see-through. */
 function paintFill(element: HTMLElement, sent: Sent, behind: Surface, parent: Surface): void {
   if (behind.isKept) {
@@ -309,7 +317,7 @@ function paintElement(element: HTMLElement, around: Behind, page: Page): void {
   const { parent } = around;
   const behind = chooseSurface(element, sent, around, page);
   if (page.sizes.has(element)) paintFill(element, sent, behind, parent);
-  if (sent.hasText) paint(element, "color", chooseText(sent, behind, page.palette));
+  if (sent.hasText) paintText(element, sent, chooseText(sent, behind, page.palette));
   if (sent.opacity < 1 && !behind.isKept) paint(element, "opacity", "1");
   paintBorders(element, sent, { behind, parent }, page.palette);
   if (element.tagName === "IMG" && isDark(behind.sent) !== isDark(behind.shown)) {
