@@ -261,10 +261,7 @@ export function settleChatBacklog(store: StoreDb, source: "teams" | "slack"): vo
   store.bumpRevision();
 }
 
-/**
- * Brings the latest message the person wants to see of a conversation into the inbox. An unread one
- * there only gives way to another unread one.
- */
+/** Brings the latest message the person wants to see of a conversation into the inbox. */
 export function projectChatConversationToInbox(
   store: StoreDb,
   args: {
@@ -281,18 +278,9 @@ export function projectChatConversationToInbox(
   const existing = sqlGet<{
     readonly target_id: string;
     readonly arrived_at: number;
-    readonly is_unread: number;
-  }>(
-    store.db,
-    `SELECT target_id, arrived_at, unread = 1 AND state IN ('open', 'snoozed') AS is_unread
-     FROM inbox_items WHERE id = ?`,
-    inboxId,
-  );
+  }>(store.db, `SELECT target_id, arrived_at FROM inbox_items WHERE id = ?`, inboxId);
   const meta = readChatContainerMeta(store, args.containerId);
-  const candidates = dropDoneMessages(store, args.candidates, meta.inboxDoneMs ?? 0).filter(
-    ({ isUnread }) => isUnread || existing?.is_unread !== 1,
-  );
-  const latest = pickInboxMessage(candidates, {
+  const latest = pickInboxMessage(dropDoneMessages(store, args), {
     connectedAtMs: readConnectedAtMs(store, args.source),
     bringUnread: querySourceConfigs(store.db)[args.source].startMode === "unread",
     notify: meta.notify,
