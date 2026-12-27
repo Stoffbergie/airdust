@@ -4,17 +4,12 @@ import type { CalendarAttachedItem } from "@airdust/contracts";
 
 import type { EventFormTarget } from "../lib/event/eventForm.ts";
 import type { EventFormContext } from "../lib/event/useEventForm.ts";
-import {
-  MAX_DRAWER_WIDTH,
-  MIN_DRAWER_WIDTH,
-  useResizableDrawerWidth,
-} from "../lib/useResizableDrawerWidth.ts";
 import { useShownEvent } from "../lib/useShownEvent.ts";
 import type { CalendarEventItem, CalendarEventMutationInput } from "../lib/workspaceTypes.ts";
 import { EventForm } from "./event/EventForm.tsx";
 import { EventPanel } from "./event/EventPanel.tsx";
 import { EventPanelHeader } from "./event/EventPanelHeader.tsx";
-import { DrawerResizeHandle } from "./ui/drawer-resize-handle.tsx";
+import { PaneDivider } from "./ui/pane-divider.tsx";
 import { SideDrawer } from "./ui/side-drawer.tsx";
 
 interface CalendarEventModalProps {
@@ -145,10 +140,9 @@ function EventDetails(props: {
 /** The opened event at the right. It stays mounted, so another event takes its place at once. */
 export function CalendarEventModal(props: CalendarEventModalProps) {
   const { isOpen, event, contentKey } = useShownEvent(props.isOpen, props.eventId, props.event);
-  const { widthPx, startResize, stepResize } = useResizableDrawerWidth(isOpen);
   useCloseOnEscape(props.isOpen && !isOpen, props.onClose);
   return (
-    <SideDrawer isOpen={isOpen} label={event?.title ?? "Event not found"} widthPx={widthPx}>
+    <SideDrawer isOpen={isOpen} label={event?.title ?? "Event not found"}>
       {event !== undefined && (
         <EventDetails
           key={contentKey}
@@ -158,13 +152,7 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
           isCurrent={isOpen && props.event !== undefined}
         />
       )}
-      <DrawerResizeHandle
-        widthPx={widthPx}
-        minWidth={MIN_DRAWER_WIDTH}
-        maxWidth={MAX_DRAWER_WIDTH}
-        onStartResize={startResize}
-        onStepResize={stepResize}
-      />
+      <PaneDivider pane="event" label="Resize event" edge="left" />
     </SideDrawer>
   );
 }
