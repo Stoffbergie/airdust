@@ -204,7 +204,7 @@ export function OutboxView(props: OutboxViewProps) {
   });
 
   return (
-    <main className="airdust-sheet-canvas bg-surface col-span-2 flex min-h-0 min-w-0 overflow-hidden">
+    <main className="col-span-2 flex min-h-0 min-w-0 overflow-hidden bg-[var(--sheet-canvas)]">
       <section className="flex min-h-0 min-w-0 flex-1 flex-col px-5 pt-6 pb-4 lg:px-8">
         <header className="shrink-0 pb-5">
           <h2 className="text-[26px] leading-8 font-[650] tracking-[-0.025em] text-ink">Outbox</h2>
