@@ -78,46 +78,69 @@ type ElementHandler = (
   depth: number,
 ) => void;
 
-const ADAPTIVE_HANDLERS: Readonly<Record<string, ElementHandler>> = {
-  TextBlock: (body, el) => {
-    const isBold =
-      asString(el["weight"]).toLowerCase() === "bolder" ||
-      asString(el["style"]).toLowerCase() === "heading";
-    appendCardLine(body, asString(el["text"]), isBold ? { bold: true } : {});
-  },
-  RichTextBlock: (body, el) => {
-    const inlines = Array.isArray(el["inlines"]) ? el["inlines"] : [];
-    if (inlines.length === 0) return;
-    if (!body.isAtLineStart("text")) body.append("text", "\n");
-    for (const inline of inlines) appendTextRun(body, inline);
-  },
-  FactSet: (body, el) => appendCardFactSet(body, asCardRecords(el["facts"])),
-  CodeBlock: (body, el) => {
-    const snippet = asString(el["codeSnippet"]);
-    if (snippet.length > 0) body.append("code", snippet);
-  },
-  Container: (body, el, depth) => {
-    for (const child of asCardRecords(el["items"])) appendAdaptiveElement(body, child, depth + 1);
-  },
-  ColumnSet: (body, el, depth) => {
-    for (const col of asCardRecords(el["columns"])) {
-      for (const child of asCardRecords(col["items"])) {
-        appendAdaptiveElement(body, child, depth + 1);
-      }
-    }
-  },
-  Table: (body, el, depth) => {
-    for (const row of asCardRecords(el["rows"])) {
-      for (const cell of asCardRecords(row["cells"])) {
-        for (const child of asCardRecords(cell["items"])) {
+const ADAPTIVE_HANDLERS = new Map<string, ElementHandler>([
+  [
+    "TextBlock",
+    (body, el) => {
+      const isBold =
+        asString(el["weight"]).toLowerCase() === "bolder" ||
+        asString(el["style"]).toLowerCase() === "heading";
+      appendCardLine(body, asString(el["text"]), isBold ? { bold: true } : {});
+    },
+  ],
+  [
+    "RichTextBlock",
+    (body, el) => {
+      const inlines = Array.isArray(el["inlines"]) ? el["inlines"] : [];
+      if (inlines.length === 0) return;
+      if (!body.isAtLineStart("text")) body.append("text", "\n");
+      for (const inline of inlines) appendTextRun(body, inline);
+    },
+  ],
+  ["FactSet", (body, el) => appendCardFactSet(body, asCardRecords(el["facts"]))],
+  [
+    "CodeBlock",
+    (body, el) => {
+      const snippet = typeof el["codeSnippet"] === "string" ? el["codeSnippet"] : "";
+      if (snippet.trim().length > 0) body.append("code", snippet);
+    },
+  ],
+  [
+    "Container",
+    (body, el, depth) => {
+      for (const child of asCardRecords(el["items"])) appendAdaptiveElement(body, child, depth + 1);
+    },
+  ],
+  [
+    "ColumnSet",
+    (body, el, depth) => {
+      for (const col of asCardRecords(el["columns"])) {
+        if (col["isVisible"] === false) continue;
+        for (const child of asCardRecords(col["items"])) {
           appendAdaptiveElement(body, child, depth + 1);
         }
       }
-    }
-  },
-  ActionSet: (body, el, depth) =>
-    appendAdaptiveActions(body, asCardRecords(el["actions"]), depth + 1),
-};
+    },
+  ],
+  [
+    "Table",
+    (body, el, depth) => {
+      for (const row of asCardRecords(el["rows"])) {
+        if (row["isVisible"] === false) continue;
+        for (const cell of asCardRecords(row["cells"])) {
+          if (cell["isVisible"] === false) continue;
+          for (const child of asCardRecords(cell["items"])) {
+            appendAdaptiveElement(body, child, depth + 1);
+          }
+        }
+      }
+    },
+  ],
+  [
+    "ActionSet",
+    (body, el, depth) => appendAdaptiveActions(body, asCardRecords(el["actions"]), depth + 1),
+  ],
+]);
 
 function appendAdaptiveElement(
   body: ChatBodyBuilder,
@@ -126,12 +149,19 @@ function appendAdaptiveElement(
 ): void {
   if (depth > MAX_CARD_DEPTH || element["isVisible"] === false) return;
   const type = asString(element["type"]);
-  const handler = ADAPTIVE_HANDLERS[type];
+  const handler = ADAPTIVE_HANDLERS.get(type);
   if (handler !== undefined) {
     handler(body, element, depth);
     return;
   }
-  if (type.startsWith("Input.")) appendCardLine(body, asString(element["label"]));
+  if (type.startsWith("Input.")) {
+    appendCardLine(body, asString(element["label"]));
+    return;
+  }
+  const fallback = element["fallback"];
+  if (typeof fallback === "object" && fallback !== null && !Array.isArray(fallback)) {
+    appendAdaptiveElement(body, asRecord(fallback), depth + 1);
+  }
 }
 
 /** Appends an Adaptive Card's body elements and actions into a chat body builder. */
@@ -147,24 +177,81 @@ export function appendAdaptiveCard(
   appendAdaptiveActions(body, asCardRecords(card["actions"]), depth + 1);
 }
 
-/** Collects image entries embedded inside an Adaptive Card's body tree. */
-export function collectAdaptiveCardImages(
+interface CardImageRef {
+  readonly url: string;
+  readonly alt: string;
+}
+
+function collectActionCardImages(
+  actions: ReadonlyArray<Record<string, unknown>>,
+  out: Array<CardImageRef>,
+  depth: number,
+): void {
+  for (const action of actions) {
+    if (asString(action["type"]) === "Action.ShowCard") {
+      collectAdaptiveCardRootImages(asRecord(action["card"]), out, depth + 1);
+    }
+  }
+}
+
+function collectElementChildren(
+  el: Record<string, unknown>,
+): ReadonlyArray<Record<string, unknown>> {
+  const type = asString(el["type"]);
+  if (type === "Container") return asCardRecords(el["items"]);
+  if (type === "ImageSet") return asCardRecords(el["images"]);
+  if (type === "ColumnSet") {
+    return asCardRecords(el["columns"])
+      .filter((col) => col["isVisible"] !== false)
+      .flatMap((col) => asCardRecords(col["items"]));
+  }
+  if (type === "Table") {
+    return asCardRecords(el["rows"])
+      .filter((row) => row["isVisible"] !== false)
+      .flatMap((row) => asCardRecords(row["cells"]))
+      .filter((cell) => cell["isVisible"] !== false)
+      .flatMap((cell) => asCardRecords(cell["items"]));
+  }
+  return [];
+}
+
+function collectAdaptiveElementImages(
   elements: ReadonlyArray<Record<string, unknown>>,
-  out: Array<{ readonly url: string; readonly alt: string }>,
-  depth = 0,
+  out: Array<CardImageRef>,
+  depth: number,
 ): void {
   if (depth > MAX_CARD_DEPTH) return;
   for (const el of elements) {
+    if (el["isVisible"] === false) continue;
     const type = asString(el["type"]);
     if (type === "Image") {
       const url = asString(el["url"]).trim();
       if (url.length > 0) out.push({ url, alt: asString(el["altText"]).trim() });
-    } else if (type === "Container") {
-      collectAdaptiveCardImages(asCardRecords(el["items"]), out, depth + 1);
-    } else if (type === "ColumnSet") {
-      for (const col of asCardRecords(el["columns"])) {
-        collectAdaptiveCardImages(asCardRecords(col["items"]), out, depth + 1);
-      }
+      continue;
+    }
+    if (type === "ActionSet") {
+      collectActionCardImages(asCardRecords(el["actions"]), out, depth + 1);
+      continue;
+    }
+    const children = collectElementChildren(el);
+    if (children.length > 0) {
+      collectAdaptiveElementImages(children, out, depth + 1);
+      continue;
+    }
+    const fallback = el["fallback"];
+    if (typeof fallback === "object" && fallback !== null && !Array.isArray(fallback)) {
+      collectAdaptiveElementImages([asRecord(fallback)], out, depth + 1);
     }
   }
+}
+
+/** Collects visible image entries embedded inside an Adaptive Card's body and ShowCard actions. */
+export function collectAdaptiveCardRootImages(
+  card: Record<string, unknown>,
+  out: Array<CardImageRef>,
+  depth = 0,
+): void {
+  if (depth > MAX_CARD_DEPTH) return;
+  collectAdaptiveElementImages(asCardRecords(card["body"]), out, depth + 1);
+  collectActionCardImages(asCardRecords(card["actions"]), out, depth + 1);
 }

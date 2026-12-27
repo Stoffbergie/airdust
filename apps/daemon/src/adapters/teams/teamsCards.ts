@@ -1,7 +1,6 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
-import { parseJsonSafe, sqlAll } from "../../store/queryRows.ts";
-import type { StoreDb } from "../../store/StoreDb.ts";
+import { parseJsonSafe } from "../../store/queryRows.ts";
 import { ChatBodyBuilder } from "../chatBody.ts";
 import type { ParsedChatFile } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
@@ -10,7 +9,7 @@ import {
   appendCardFactSet,
   appendCardLinkLine,
   asCardRecords,
-  collectAdaptiveCardImages,
+  collectAdaptiveCardRootImages,
 } from "./teamsAdaptiveCard.ts";
 import { appendCardLine } from "./teamsCardMarkdown.ts";
 import { parseTeamsHtml } from "./teamsHtml.ts";
@@ -19,17 +18,20 @@ import { isKeptByTeams, isPublicPicture } from "./teamsMedia.ts";
 const SWIFT_B64_RE = /<swift\b[^>]*\bb64=["']([^"']+)["'][^>]*\/?>/gi;
 const SWIFT_TAG_RE = /<swift\b[^>]*>[\s\S]*?<\/swift>|<swift\b[^>]*\/?>/gi;
 const URI_OBJECT_RE = /<uriobject\b[\s\S]*?<\/uriobject>/gi;
+const INLINE_CARD_SEGMENT_RE =
+  /<uriobject\b[\s\S]*?<\/uriobject>|<swift\b[^>]*>[\s\S]*?<\/swift>|<swift\b[^>]*\/?>/gi;
 const CARDS_UNSUPPORTED_RE =
-  /Card\s*-\s*access it on\s+(?:<a\b[^>]*>)?https?:\/\/go\.skype\.com\/cards\.unsupported\.?(?:<\/a>)?\.?/gi;
+  /Card\s*-\s*access it on\s+(?:<a\b[^>]*href=["']https?:\/\/go\.skype\.com\/cards\.unsupported\.?["'][^>]*>[\s\S]*?<\/a>|https?:\/\/go\.skype\.com\/cards\.unsupported\.?)\.?/gi;
 const HTML_TAG_RE =
   /<\/?(?:p|div|br|span|a|b|strong|i|em|u|s|del|ul|ol|li|h[1-6]|pre|code|blockquote|table|tr|td|th|img)\b[^>]*>/i;
+const AUTOLINK_RE = /<(https?:\/\/[^>\s]+)>/g;
+const AT_MENTION_RE = /<at>([^<]+)<\/at>/gi;
 const AUDIO_CARD_TYPE = "application/vnd.microsoft.card.audio";
 const ADAPTIVE_CARD_TYPE = "application/vnd.microsoft.card.adaptive";
 const CONNECTOR_CARD_TYPE = "application/vnd.microsoft.teams.card.o365connector";
 
 /** Parsed text blocks and embedded images from any Teams cards in a message. */
 export interface ParsedTeamsCards {
-  readonly hasCards: boolean;
   readonly blocks: ReadonlyArray<ChatBodyBlock>;
   readonly files: ReadonlyArray<ParsedChatFile>;
 }
@@ -66,12 +68,11 @@ function decodeSwiftPayload(encoded: string): Record<string, unknown> {
   }
 }
 
-function extractCards(raw: Record<string, unknown>): ExtractedCards {
-  const content = asString(raw["content"]);
+function extractSwiftCards(html: string): ExtractedCards {
   const attachments: Array<CardAttachment> = [];
   const texts: Array<string> = [];
   const summaries: Array<string> = [];
-  for (const match of content.matchAll(SWIFT_B64_RE)) {
+  for (const match of html.matchAll(SWIFT_B64_RE)) {
     const encoded = match[1];
     if (encoded === undefined) continue;
     const payload = decodeSwiftPayload(encoded);
@@ -84,12 +85,17 @@ function extractCards(raw: Record<string, unknown>): ExtractedCards {
       if (attachment !== undefined) attachments.push(attachment);
     }
   }
+  return { text: texts.join("\n"), summary: summaries.join("\n"), attachments };
+}
+
+function extractPropertyCards(raw: Record<string, unknown>): ReadonlyArray<CardAttachment> {
   const properties = asRecord(raw["properties"]);
+  const attachments: Array<CardAttachment> = [];
   for (const item of asCardRecords(properties["cards"])) {
     const attachment = toAttachment(item);
     if (attachment !== undefined) attachments.push(attachment);
   }
-  return { text: texts.join("\n"), summary: summaries.join("\n"), attachments };
+  return attachments;
 }
 
 function appendBlocks(body: ChatBodyBuilder, blocks: ReadonlyArray<ChatBodyBlock>): void {
@@ -101,14 +107,29 @@ function appendBlocks(body: ChatBodyBuilder, blocks: ReadonlyArray<ChatBodyBlock
   }
 }
 
+function normalizeMixedHtml(html: string): string {
+  return html
+    .replace(AUTOLINK_RE, (_, url: string) => `<a href="${url}">${url}</a>`)
+    .replace(
+      AT_MENTION_RE,
+      (_, name: string) => `<span itemtype="http://schema.skype.com/Mention">${name}</span>`,
+    );
+}
+
 function appendRichOrMarkdown(body: ChatBodyBuilder, text: string): void {
   const trimmed = text.trim();
   if (trimmed.length === 0) return;
   if (HTML_TAG_RE.test(trimmed)) {
-    appendBlocks(body, parseTeamsHtml(trimmed, new Map()));
+    appendBlocks(body, parseTeamsHtml(normalizeMixedHtml(trimmed), new Map()));
     return;
   }
   appendCardLine(body, trimmed);
+}
+
+function pickConnectorTargetUrl(action: Record<string, unknown>): string {
+  const targets = asCardRecords(action["targets"]);
+  const desktop = targets.find((target) => asString(target["os"]).toLowerCase() === "default");
+  return asString((desktop ?? targets[0])?.["uri"]);
 }
 
 function appendConnectorCard(body: ChatBodyBuilder, card: Record<string, unknown>): void {
@@ -123,8 +144,7 @@ function appendConnectorCard(body: ChatBodyBuilder, card: Record<string, unknown
     appendCardFactSet(body, asCardRecords(section["facts"]));
   }
   for (const action of asCardRecords(card["potentialAction"])) {
-    const url = asString(asCardRecords(action["targets"])[0]?.["uri"]);
-    appendCardLinkLine(body, asString(action["name"]), url);
+    appendCardLinkLine(body, asString(action["name"]), pickConnectorTargetUrl(action));
   }
 }
 
@@ -139,14 +159,55 @@ function appendLegacyCard(body: ChatBodyBuilder, card: Record<string, unknown>):
   }
 }
 
+function collectAttachmentImages(
+  attachment: CardAttachment,
+): ReadonlyArray<{ readonly url: string; readonly alt: string }> {
+  const { content } = attachment;
+  const found: Array<{ readonly url: string; readonly alt: string }> = [];
+  collectAdaptiveCardRootImages(content, found);
+  for (const img of asCardRecords(content["images"])) {
+    const url = asString(img["url"] ?? img["image"]).trim();
+    if (url.length > 0) found.push({ url, alt: asString(img["alt"] ?? img["title"]).trim() });
+  }
+  for (const section of asCardRecords(content["sections"])) {
+    const activityImage = asString(section["activityImage"]).trim();
+    if (activityImage.length > 0) {
+      found.push({ url: activityImage, alt: asString(section["activityTitle"]).trim() });
+    }
+    for (const img of asCardRecords(section["images"])) {
+      const url = asString(img["image"] ?? img["url"]).trim();
+      if (url.length > 0) found.push({ url, alt: asString(img["title"] ?? img["alt"]).trim() });
+    }
+  }
+  return found;
+}
+
+function toCardFile(
+  entry: { readonly url: string; readonly alt: string },
+  index: number,
+): ParsedChatFile | undefined {
+  const isDirect = isKeptByTeams(entry.url) || isPublicPicture(entry.url);
+  if (!isDirect && !entry.url.startsWith("https://")) return undefined;
+  return {
+    externalId: `card-img-${String(index)}`,
+    name: entry.alt.length > 0 ? entry.alt : "Image",
+    mimeType: "image/*",
+    sizeBytes: 0,
+    place: isDirect ? { url: entry.url, previewUrl: entry.url } : { webUrl: entry.url },
+  };
+}
+
 function appendAttachmentCard(body: ChatBodyBuilder, attachment: CardAttachment): void {
   const { contentType, content } = attachment;
   if (contentType === ADAPTIVE_CARD_TYPE || asString(content["type"]) === "AdaptiveCard") {
     const cardBody = new ChatBodyBuilder();
     appendAdaptiveCard(cardBody, content, 0);
     const blocks = cardBody.build();
+    const hasImages = collectAttachmentImages(attachment).some(
+      ({ url }) => isKeptByTeams(url) || isPublicPicture(url) || url.startsWith("https://"),
+    );
     if (blocks.length > 0) appendBlocks(body, blocks);
-    else appendCardLine(body, asString(content["fallbackText"]));
+    else if (!hasImages) appendCardLine(body, asString(content["fallbackText"]));
     return;
   }
   if (contentType === CONNECTOR_CARD_TYPE) {
@@ -156,16 +217,7 @@ function appendAttachmentCard(body: ChatBodyBuilder, attachment: CardAttachment)
   appendLegacyCard(body, content);
 }
 
-/** Strips Skype's legacy card wrapper and boilerplate fallback link from raw message HTML. */
-export function stripTeamsCardFallbackHtml(html: string): string {
-  return html
-    .replace(URI_OBJECT_RE, "")
-    .replace(SWIFT_TAG_RE, "")
-    .replace(CARDS_UNSUPPORTED_RE, "")
-    .trim();
-}
-
-function buildCardBlocks(extracted: ExtractedCards): ReadonlyArray<ChatBodyBlock> {
+function buildExtractedBlocks(extracted: ExtractedCards): ReadonlyArray<ChatBodyBlock> {
   const body = new ChatBodyBuilder();
   appendRichOrMarkdown(body, extracted.text);
   for (const attachment of extracted.attachments) appendAttachmentCard(body, attachment);
@@ -178,49 +230,66 @@ function buildCardBlocks(extracted: ExtractedCards): ReadonlyArray<ChatBodyBlock
   return [];
 }
 
-function buildCardFiles(extracted: ExtractedCards): ReadonlyArray<ParsedChatFile> {
-  const found: Array<{ readonly url: string; readonly alt: string }> = [];
-  for (const { content } of extracted.attachments) {
-    collectAdaptiveCardImages(asCardRecords(content["body"]), found);
-    for (const img of asCardRecords(content["images"])) {
-      const url = asString(img["url"]).trim();
-      if (url.length > 0) found.push({ url, alt: asString(img["alt"]).trim() });
+function buildFilesFromAttachments(
+  attachments: ReadonlyArray<CardAttachment>,
+  startIndex: number,
+): ReadonlyArray<ParsedChatFile> {
+  const files: Array<ParsedChatFile> = [];
+  for (const attachment of attachments) {
+    for (const entry of collectAttachmentImages(attachment)) {
+      const file = toCardFile(entry, startIndex + files.length);
+      if (file !== undefined) files.push(file);
     }
   }
-  return found
-    .filter(({ url }) => isKeptByTeams(url) || isPublicPicture(url))
-    .map(({ url, alt }, index) => ({
-      externalId: `card-img-${String(index)}`,
-      name: alt.length > 0 ? alt : "Image",
-      mimeType: "image/*",
-      sizeBytes: 0,
-      place: { url, previewUrl: url },
-    }));
+  return files;
 }
 
-/** Parses Adaptive, Hero, Thumbnail, Flex, and Connector cards and their images from a message. */
-export function parseTeamsCards(raw: Record<string, unknown>): ParsedTeamsCards {
-  const extracted = extractCards(raw);
-  const hasCards =
-    extracted.attachments.length > 0 || extracted.text.length > 0 || extracted.summary.length > 0;
-  if (!hasCards) return { hasCards: false, blocks: [], files: [] };
-  return {
-    hasCards: true,
-    blocks: buildCardBlocks(extracted),
-    files: buildCardFiles(extracted),
-  };
+function stripFallbackText(html: string): string {
+  return html
+    .replace(URI_OBJECT_RE, "")
+    .replace(SWIFT_TAG_RE, "")
+    .replace(CARDS_UNSUPPORTED_RE, "")
+    .trim();
 }
 
-/** Lists Teams containers that still hold legacy `cards.unsupported` fallback items to re-sync. */
-export function listStaleTeamsCardContainers(
-  store: StoreDb,
-  accountId: string,
-): ReadonlySet<string> {
-  const rows = sqlAll<{ readonly container_id: string }>(
-    store.db,
-    `SELECT DISTINCT container_id FROM items
-     WHERE account_id = ? AND source = 'teams' AND snippet LIKE '%go.skype.com/cards.unsupported%'`,
-    accountId,
-  );
-  return new Set(rows.map((row) => row.container_id));
+/** Parses inline `<Swift>` cards and `properties.cards` while preserving text ordering. */
+export function parseTeamsMessageCards(
+  raw: Record<string, unknown>,
+  people: ReadonlyMap<string, string>,
+): ParsedTeamsCards | undefined {
+  const content = asString(raw["content"]);
+  const blocks: Array<ChatBodyBlock> = [];
+  const files: Array<ParsedChatFile> = [];
+  let hasRenderedCard = false;
+  let lastIndex = 0;
+
+  for (const match of content.matchAll(INLINE_CARD_SEGMENT_RE)) {
+    const start = match.index;
+    const before = stripFallbackText(content.slice(lastIndex, start));
+    if (before.length > 0) blocks.push(...parseTeamsHtml(before, people));
+    const extracted = extractSwiftCards(match[0]);
+    const segBlocks = buildExtractedBlocks(extracted);
+    const segFiles = buildFilesFromAttachments(extracted.attachments, files.length);
+    if (segBlocks.length > 0 || segFiles.length > 0) {
+      hasRenderedCard = true;
+      blocks.push(...segBlocks);
+      files.push(...segFiles);
+    } else {
+      blocks.push(...parseTeamsHtml(match[0], people));
+    }
+    lastIndex = start + match[0].length;
+  }
+
+  const tail = content.slice(lastIndex);
+  const propAttachments = extractPropertyCards(raw);
+  const propBlocks = buildExtractedBlocks({ text: "", summary: "", attachments: propAttachments });
+  const propFiles = buildFilesFromAttachments(propAttachments, files.length);
+  if (propBlocks.length > 0 || propFiles.length > 0) hasRenderedCard = true;
+  if (!hasRenderedCard) return undefined;
+
+  const cleanTail = stripFallbackText(tail);
+  if (cleanTail.length > 0) blocks.push(...parseTeamsHtml(cleanTail, people));
+  blocks.push(...propBlocks);
+  files.push(...propFiles);
+  return { blocks, files };
 }

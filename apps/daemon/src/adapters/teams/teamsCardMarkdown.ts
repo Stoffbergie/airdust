@@ -5,7 +5,7 @@ import type { ChatBodyBuilder } from "../chatBody.ts";
 type SpanStyle = Omit<ChatTextSpan, "text">;
 
 const INLINE_TOKEN_RE =
-  /\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)|<(https?:\/\/[^>\s]+)>|\*\*([^*\n]+)\*\*|`([^`\n]+)`|(?<!\*)\*([^*\n]+)\*(?!\*)|<at>([^<]+)<\/at>/g;
+  /\\([*`[\]\\])|\[([^\]]+)\]\(((?:https?:\/\/|mailto:)(?:[^\s()]|\([^\s()]*\))+)\)|<(https?:\/\/[^>\s]+)>|\*\*([^*\n]+)\*\*|`([^`\n]+)`|(?<!\*)\*([^*\n]+)\*(?!\*)|<at>([^<]+)<\/at>/g;
 
 /** Appends Adaptive Card / Bot Framework inline markdown into styled chat body spans. */
 export function appendCardMarkdown(
@@ -20,8 +20,20 @@ export function appendCardMarkdown(
     if (start > lastIndex) {
       body.append("text", normalized.slice(lastIndex, start), baseStyle);
     }
-    const [, linkLabel, linkHref, autoHref, boldText, codeText, italicText, mentionText] = match;
-    if (linkLabel !== undefined && linkHref !== undefined) {
+    const [
+      ,
+      escapedChar,
+      linkLabel,
+      linkHref,
+      autoHref,
+      boldText,
+      codeText,
+      italicText,
+      mentionText,
+    ] = match;
+    if (escapedChar !== undefined) {
+      body.append("text", escapedChar, baseStyle);
+    } else if (linkLabel !== undefined && linkHref !== undefined) {
       body.append("text", linkLabel, { ...baseStyle, href: linkHref });
     } else if (autoHref !== undefined) {
       body.append("text", autoHref, { ...baseStyle, href: autoHref });

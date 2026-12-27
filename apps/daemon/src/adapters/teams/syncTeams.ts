@@ -12,7 +12,7 @@ import {
   fetchTeamsMessages,
   type TeamsApiDeps,
 } from "./teamsApi.ts";
-import { listStaleTeamsCardContainers } from "./teamsCards.ts";
+import { resetStaleTeamsCardContainers } from "./teamsCardsRepair.ts";
 import {
   type ParsedTeamsConversation,
   resolveTeamsConversationName,
@@ -110,12 +110,9 @@ function listConversation(
   store: StoreDb,
   account: DiscoveredTeamsAccount,
   conv: ParsedTeamsConversation,
-  staleCards: ReadonlySet<string>,
 ): ListedChatConversation {
   const { accountId } = account;
   const { unnamedMemberIds } = conv;
-  const containerId = buildChatContainerId(accountId, conv.externalId);
-  const activityKey = staleCards.has(containerId) ? `${conv.activityKey}:cards` : conv.activityKey;
   return {
     container: {
       accountId,
@@ -139,7 +136,7 @@ function listConversation(
         : undefined,
     needsNameOf: (senderSubjectId) =>
       unnamedMemberIds?.some((id) => senderSubjectId.toLowerCase().endsWith(id)) ?? true,
-    activityKey,
+    activityKey: conv.activityKey,
     latestMs: conv.lastMessageMs,
     readUpToMs: conv.readUpToMs,
     lookedAtMs: conv.lookedAtMs,
@@ -160,10 +157,10 @@ async function listTeamsConversations(
     const peerMri = resolveStoredBotPeerMri(store, account.accountId, containerId, conv.peerMri);
     return peerMri === conv.peerMri ? conv : { ...conv, peerMri };
   });
-  const staleCards = listStaleTeamsCardContainers(store, account.accountId);
+  resetStaleTeamsCardContainers(store, account.accountId);
   const unnamedPeople = conversations.flatMap(listUnnamedPeople);
   return {
-    conversations: conversations.map((conv) => listConversation(store, account, conv, staleCards)),
+    conversations: conversations.map((conv) => listConversation(store, account, conv)),
     isComplete: listing.isComplete,
     protectedExternalIds: readProtectedTeamsExternalIds(
       account.accountId,
