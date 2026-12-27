@@ -35,14 +35,14 @@ const FIXTURE_TEAM_ITEMS = [
 
 const START_OPTIONS = [
   {
+    id: "unread" as const,
+    title: "Bring unread chats",
+    desc: "Already-read chats start settled; active unread threads open in Inbox",
+  },
+  {
     id: "zero" as const,
     title: "Start from zero",
     desc: "Only new chats and mentions land in Inbox",
-  },
-  {
-    id: "unread" as const,
-    title: "Bring unread chats",
-    desc: "Include active unread threads right away",
   },
 ];
 

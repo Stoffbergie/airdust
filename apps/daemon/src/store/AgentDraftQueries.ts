@@ -24,13 +24,13 @@ const DEFAULT_SOURCE_CONFIGS: SourceConfigMap = {
     personalEnabled: true,
     workLabel: "Work",
     personalLabel: "Personal",
-    startMode: "zero",
+    startMode: "unread",
     hideDock: true,
     silenceBanners: true,
   },
   teams: {
     channels: { dms: true, launch: true, arch: true, crit: true, ops: false },
-    startMode: "zero",
+    startMode: "unread",
     silenceBanners: true,
   },
   calendar: {
@@ -50,7 +50,7 @@ const DEFAULT_SOURCE_CONFIGS: SourceConfigMap = {
   slack: {
     connected: true,
     channels: { dms: true, engineering: true, design: true, general: false },
-    startMode: "zero",
+    startMode: "unread",
     silenceBanners: true,
   },
 };
