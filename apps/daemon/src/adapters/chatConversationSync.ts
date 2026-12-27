@@ -159,10 +159,10 @@ function isOnlyInThread(message: ParsedChatMessage): boolean {
   return message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
 }
 
-function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): void {
+function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
   const { container, target } = args;
   const readThreadsUpToMs = readConnectedAtMs(store, container.source);
-  projectChatConversationToInbox(store, {
+  return projectChatConversationToInbox(store, {
     source: container.source,
     accountId: container.accountId,
     accountLabel: container.workspaceName,
@@ -244,8 +244,8 @@ export function storeChatThread(
     markOldRepliesRead(store, target.containerId, newReplies);
     const recounted = refreshReplyCounts(store, target, messages);
     const readUpToMs = chatReadUpToMs(readChatContainerMeta(store, target.containerId)) ?? 0;
-    projectToInbox(store, { container, target, messages, readUpToMs });
-    return messagesChanged || recounted;
+    const projected = projectToInbox(store, { container, target, messages, readUpToMs });
+    return messagesChanged || recounted || projected;
   });
   args.page.onStored?.(target);
   return isChanged;
@@ -305,14 +305,14 @@ export function storeChatPage(
     if (listed.activityKey !== undefined) {
       updateChatContainerMeta(store, target.containerId, { activityKey: listed.activityKey });
     }
-    projectToInbox(store, {
+    const projected = projectToInbox(store, {
       container,
       target,
       messages: page.messages,
       readUpToMs: chatReadUpToMs(meta) ?? 0,
     });
     const unreadChanged = refreshChatUnread(store, target.containerId, false);
-    return messagesChanged || recounted || renamed || unreadChanged;
+    return [messagesChanged, recounted, renamed, projected, unreadChanged].some(Boolean);
   });
   page.onStored?.(target);
   return isChanged;

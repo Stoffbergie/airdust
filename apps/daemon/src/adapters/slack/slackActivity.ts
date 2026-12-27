@@ -27,14 +27,15 @@ function readActivity(raw: unknown): SlackConversationActivity {
   const latestMs = slackTsToMs(latestTs) || 0;
   const lastReadMs = slackTsToMs(asString(row["last_read"])) || 0;
   const isRead = row["has_unreads"] !== true;
-  const isMuted = row["is_muted"] === true || row["muted"] === true;
+  const rawMuted = row["is_muted"] ?? row["muted"];
+  const isMuted = typeof rawMuted === "boolean" ? rawMuted : undefined;
   return {
     latestTs,
     latestMs,
     readUpToMs: isRead ? Math.max(lastReadMs, latestMs) : lastReadMs,
     readMarkMs: lastReadMs,
     mayHaveUnreadMention: row["mention_count"] !== 0,
-    ...(isMuted ? { isMuted: true } : {}),
+    ...(isMuted !== undefined ? { isMuted } : {}),
   };
 }
 
@@ -60,12 +61,9 @@ export async function fetchSlackActivity(
   }
 }
 
-/**
- * Reads the comma-separated `muted_channels` preference for a Slack workspace, or undefined on
- * failure.
- */
-export async function fetchSlackMutedChannelIds(
+async function fetchMutedForTeam(
   session: SlackWorkspaceSession,
+  workspaceTeamId: string | undefined,
   deps?: SlackApiDeps,
 ): Promise<ReadonlySet<string> | undefined> {
   try {
@@ -73,6 +71,7 @@ export async function fetchSlackMutedChannelIds(
       method: "users.prefs.get",
       session,
       params: {},
+      workspaceTeamId,
       deps,
     });
     const raw = asString(asRecord(data["prefs"])["muted_channels"]);
@@ -84,4 +83,21 @@ export async function fetchSlackMutedChannelIds(
   } catch {
     return undefined;
   }
+}
+
+/** Reads `muted_channels` preferences for every workspace team present in a Slack listing. */
+export async function fetchSlackMutedByTeam(
+  session: SlackWorkspaceSession,
+  teamIds: ReadonlyArray<string>,
+  deps?: SlackApiDeps,
+): Promise<ReadonlyMap<string, ReadonlySet<string> | undefined>> {
+  const unique = [...new Set(teamIds.filter((id) => id.length > 0))];
+  const targets = unique.length > 0 ? unique : [session.teamId];
+  const pairs = await Promise.all(
+    targets.map(async (teamId) => {
+      const workspaceTeamId = isSlackWorkspaceId(teamId) ? teamId : undefined;
+      return [teamId, await fetchMutedForTeam(session, workspaceTeamId, deps)] as const;
+    }),
+  );
+  return new Map(pairs);
 }

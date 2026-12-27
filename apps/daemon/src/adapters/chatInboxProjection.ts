@@ -257,6 +257,14 @@ export function settleChatBacklog(store: StoreDb, source: "teams" | "slack"): vo
   store.bumpRevision();
 }
 
+function canReplaceSettledRow(
+  settled: boolean,
+  latest: ChatInboxCandidate | undefined,
+  existingTargetId: string,
+): boolean {
+  return settled && latest !== undefined && latest.itemId !== existingTargetId;
+}
+
 /** Brings the latest message the person wants to see of a conversation into the inbox. */
 export function projectChatConversationToInbox(
   store: StoreDb,
@@ -269,7 +277,7 @@ export function projectChatConversationToInbox(
     readonly containerName: string;
     readonly candidates: ReadonlyArray<ChatInboxCandidate>;
   },
-): void {
+): boolean {
   const inboxId = buildChatInboxId(args.containerId);
   const existing = sqlGet<{
     readonly target_id: string;
@@ -285,10 +293,10 @@ export function projectChatConversationToInbox(
   const hasNewer = latest !== undefined && latest.createdAtMs > (existing?.arrived_at ?? 0);
   if (existing !== undefined && (!hasNewer || latest.itemId === existing.target_id)) {
     refreshChatInboxRow(store, args.containerId);
-    settleUnqualifiedChatInboxRow(store, args.containerId);
-    return;
+    const settled = settleUnqualifiedChatInboxRow(store, args.containerId);
+    if (!canReplaceSettledRow(settled, latest, existing.target_id)) return settled;
   }
-  if (latest === undefined) return;
+  if (latest === undefined) return false;
   const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, Date.now());
   const title = args.containerKind === "dm" ? args.containerName : `#${args.containerName}`;
   const snippet = latest.bodyText.slice(0, SNIPPET_LENGTH);
@@ -305,9 +313,10 @@ export function projectChatConversationToInbox(
       groupLabel,
       latest,
     });
-    return;
+    return true;
   }
   const isKeptUnread = noteInboxRowLeft(store, args.containerId, inboxId);
   const next = { ...latest, isUnread: latest.isUnread || isKeptUnread };
   updateChatInboxRow(store, { inboxId, title, snippet, timeLabel, groupLabel, latest: next });
+  return true;
 }
