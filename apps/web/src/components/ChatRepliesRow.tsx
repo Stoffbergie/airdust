@@ -13,7 +13,7 @@ export function ChatRepliesRow(props: { readonly msg: ChatEntry; readonly onOpen
       type="button"
       title={lastReply}
       onClick={props.onOpen}
-      className="group/replies mt-2 -ml-2 flex max-w-full cursor-pointer items-center gap-[9px] rounded-[9px] py-[5px] pr-3 pl-2 text-[13px] leading-[22px] font-semibold text-ink-secondary transition-colors duration-[180ms] ease-out hover:bg-ink/5 focus-visible:bg-ink/5"
+      className="group/replies mt-1 -ml-2 flex max-w-full cursor-pointer items-center gap-[9px] rounded-[9px] py-[3px] pr-3 pl-2 text-[13px] leading-[22px] font-semibold text-ink-secondary transition-colors duration-[180ms] ease-out hover:bg-ink/5 focus-visible:bg-ink/5"
     >
       {msg.replierAvatars.length > 0 && (
         <span className="flex shrink-0 -space-x-1.5">

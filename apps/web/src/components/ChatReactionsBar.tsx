@@ -65,7 +65,7 @@ export function ChatReactionsBar(props: {
   const ownEmoji = useOwnEmojiCatalog(accountId, revision);
   if (reactions.length === 0) return null;
   return (
-    <div className="mt-1.5 -ml-1 flex flex-wrap items-center gap-1">
+    <div className="mt-1 -ml-1 flex flex-wrap items-center gap-1">
       {reactions.map((reaction) => (
         <button
           key={reaction.key ?? reaction.emoji}
@@ -73,7 +73,7 @@ export function ChatReactionsBar(props: {
           disabled={onToggleReaction === undefined}
           aria-pressed={reaction.meReacted}
           onClick={() => onToggleReaction?.(reaction.emoji)}
-          className={`inline-flex h-[26px] items-center gap-[5px] rounded-[13px] pr-[9px] pl-1.5 text-[12px] font-semibold text-ink enabled:cursor-pointer ${
+          className={`inline-flex h-6 items-center gap-[5px] rounded-full pr-[9px] pl-1.5 text-[12px] font-semibold text-ink enabled:cursor-pointer ${
             reaction.meReacted ? "bg-ink/12" : "bg-ink/4 enabled:hover:bg-ink/8"
           }`}
         >
