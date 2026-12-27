@@ -2,6 +2,7 @@ import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
 import { reachChatMessage } from "../adapters/chatMessageReach.ts";
 import { readOlderFiles } from "../adapters/chatOlderFiles.ts";
 import { isChatConversationAwaited } from "../adapters/chatOpenedConversations.ts";
+import { deleteOwnChatMessage, deleteOwnSampleMessage } from "../adapters/chatOwnMessages.ts";
 import { toggleProviderReaction } from "../adapters/chatReactions.ts";
 import {
   findUsableConversation,
@@ -100,9 +101,11 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     return changed ? mutate(ctx) : { ok: true };
   },
   "chat.reachMessage": async (ctx, p) => {
-    const reached = await reachChatMessage(ctx.store, str(p, "channelId"), str(p, "messageId"));
-    ctx.onMutate();
-    return reached;
+    try {
+      return await reachChatMessage(ctx.store, str(p, "channelId"), str(p, "messageId"));
+    } finally {
+      ctx.onMutate();
+    }
   },
   "chat.markRead": async (ctx, p) => {
     const channelId = str(p, "channelId");
@@ -147,6 +150,12 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     const own = readChatReactions(ctx.store, itemId).find((reaction) => reaction.emoji === emoji);
     setOwnChatReaction(ctx.store, itemId, { emoji, isOn: own?.meReacted !== true });
     forgetEmojiCount(ctx.store.db, itemId);
+    return mutate(ctx);
+  },
+  "chat.deleteMessage": async (ctx, p) => {
+    const itemId = str(p, "itemId");
+    if (ctx.mode === "live") await deleteOwnChatMessage(ctx.store, itemId);
+    else deleteOwnSampleMessage(ctx.store, itemId);
     return mutate(ctx);
   },
 };

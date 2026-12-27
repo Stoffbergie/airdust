@@ -2,8 +2,12 @@ import { X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type RefObject, useRef } from "react";
 
 import { useReturnedFocus } from "../lib/useReturnedFocus.ts";
+import { PaneDivider } from "./ui/pane-divider.tsx";
 
-/** Pane beside a conversation. It lies over the conversation where both do not fit. */
+/**
+ * Pane beside a conversation. It lies over the conversation where both do not fit, and else leaves
+ * it the 360px that the header of a muted chat with all its buttons needs.
+ */
 export function ChatSidePane(props: {
   readonly title: string;
   readonly closeLabel: string;
@@ -23,7 +27,7 @@ export function ChatSidePane(props: {
     <aside
       ref={paneRef}
       onKeyDown={closeOnEscape}
-      className="@container flex w-[392px] max-w-[46%] shrink-0 flex-col border-l border-hairline bg-[var(--sheet-canvas)] @max-[700px]/chat:absolute @max-[700px]/chat:inset-x-0 @max-[700px]/chat:inset-y-0 @max-[700px]/chat:z-10 @max-[700px]/chat:w-full @max-[700px]/chat:max-w-none @max-[700px]/chat:border-l-0"
+      className="airdust-side-pane @container relative flex w-[var(--chosen-side,min(392px,46%))] max-w-[min(60%,100%-360px)] shrink-0 flex-col border-l border-hairline bg-[var(--sheet-canvas)] @max-[700px]/chat:absolute @max-[700px]/chat:inset-x-0 @max-[700px]/chat:inset-y-0 @max-[700px]/chat:z-10 @max-[700px]/chat:w-full @max-[700px]/chat:max-w-none @max-[700px]/chat:border-l-0"
     >
       <header className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-hairline pr-[18px] pl-6">
         <h3 className="min-w-0 truncate text-[15px] font-[650] text-ink">{props.title}</h3>
@@ -38,6 +42,12 @@ export function ChatSidePane(props: {
         </button>
       </header>
       {props.children}
+      <PaneDivider
+        pane="side"
+        label={`Resize ${props.title.toLowerCase()}`}
+        edge="left"
+        className="@max-[700px]/chat:hidden"
+      />
     </aside>
   );
 }

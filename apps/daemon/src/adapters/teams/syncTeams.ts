@@ -22,8 +22,8 @@ import {
   fetchOlderTeamsMessages,
   fetchTeamsThread,
   markTeamsConversationRead,
-  setTeamsReaction,
 } from "./teamsHistory.ts";
+import { createTeamsMessageChanger } from "./teamsMessageChanges.ts";
 import { openTeamsConversation, readProtectedTeamsExternalIds } from "./teamsOpenChat.ts";
 import {
   fetchTeamsMemberIds,
@@ -34,11 +34,11 @@ import {
 } from "./teamsPeople.ts";
 import { fetchTeamsPicture } from "./teamsPicture.ts";
 import { fetchTeamsPresence } from "./teamsPresence.ts";
-import { teamsEmojiToReactionKey } from "./teamsReactions.ts";
 import {
   type DiscoveredTeamsAccount,
   discoverUnlockedTeamsAccounts,
   isTeamsSessionUnlocked,
+  listSharePointSignIns,
 } from "./tokenStore.ts";
 
 /** Lists the people a chat could be named after whose name Teams did not send along. */
@@ -205,7 +205,7 @@ function createTeamsDriver(
     fetchPeople: async (mris, { onFound }) =>
       fetchTeamsPeople(await openSession(), mris, onFound, deps),
     fetchPicture: async (person) => fetchTeamsPicture(await openSession(), person, deps),
-    fetchFile: (url, request) => fetchTeamsFile(openSession, url, request, deps),
+    fetchFile: (url, request) => fetchTeamsFile({ ...account, openSession }, url, request, deps),
     openConversation: async (personIds, _workspaceTeamId, beforeAttempt) =>
       openTeamsConversation(await openSession(), personIds, {
         accountId: account.accountId,
@@ -217,12 +217,7 @@ function createTeamsDriver(
       if (!store.safety.allowChatReadMarks) throw new Error("Marking chats read was turned off.");
       await markTeamsConversationRead(session, conversation.externalId, upTo, deps);
     },
-    reactionKeyOf: teamsEmojiToReactionKey,
-    setReaction: async ({ externalId: conversationId }, externalId, reaction) => {
-      const session = await openSession();
-      if (!store.allowSend) throw new Error("Sending was turned off.");
-      await setTeamsReaction(session, { conversationId, externalId }, reaction, deps);
-    },
+    ...createTeamsMessageChanger(store, openSession, deps),
   };
 }
 
@@ -240,7 +235,11 @@ function toAccountJob(
       address: account.upn,
       isPersonal: false,
       enabled: true,
-      metaJson: JSON.stringify({ tenantId: account.tenantId, oid: account.oid }),
+      metaJson: JSON.stringify({
+        tenantId: account.tenantId,
+        oid: account.oid,
+        fileHosts: listSharePointSignIns(account, deps?.tokenStoreDeps).map(({ host }) => host),
+      }),
     },
     driver: createTeamsDriver(store, account, deps),
   };

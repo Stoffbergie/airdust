@@ -11,16 +11,22 @@ function unifyLineEnds(text: string): string {
   return text.replace(/\r+\n?/g, (ends) => (ends.endsWith("\n") ? "\n" : "\n".repeat(ends.length)));
 }
 
-/** Reads the text of a file, or nothing when it cannot be shown. */
+interface ReadFileText {
+  readonly text?: string;
+  readonly isRefused: boolean;
+}
+
+/** Reads the text of a file, or says whether it was refused when there is none. */
 export async function readFileText(
   itemId: string,
   partId: string,
   signal: AbortSignal,
-): Promise<string | null> {
+): Promise<ReadFileText> {
   const response = await fetch(toFileUrl(itemId, partId, "whole"), { signal });
-  if (!response.ok) return null;
+  if (!response.ok) return { isRefused: response.status === 403 };
   const [, charset] = /charset=([\w-]+)/.exec(response.headers.get("content-type") ?? "") ?? [];
-  return new TextDecoder(charset).decode(await response.arrayBuffer());
+  const text = new TextDecoder(charset).decode(await response.arrayBuffer());
+  return { text, isRefused: false };
 }
 
 /** Leaves out the end of a text too long to show. */

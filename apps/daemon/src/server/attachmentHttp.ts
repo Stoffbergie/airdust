@@ -7,7 +7,8 @@ import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
 import { isChatItem } from "../store/chatFiles.ts";
 import type { KeptFilesSource } from "../store/keptFiles.ts";
 import { readSentPart } from "./byteRange.ts";
-import { findChatFile, serveChatFile } from "./chatFileHttp.ts";
+import { serveChatFile } from "./chatFileHttp.ts";
+import { type ChatFileSize, findChatFile } from "./chatFileSource.ts";
 import { buildFileHeaders, canShowInline } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
 
@@ -39,6 +40,11 @@ function sendBytes(
   res.end(bytes.subarray(part.start, part.end + 1));
 }
 
+function readSize({ searchParams }: URL): ChatFileSize {
+  const size = searchParams.get("size");
+  return size === "preview" || size === "pdf" ? size : "whole";
+}
+
 /** Sends one attachment of a mail or a chat message with non-executable headers. */
 export function serveAttachmentHttpRequest(
   source: KeptFilesSource,
@@ -54,7 +60,7 @@ export function serveAttachmentHttpRequest(
       return;
     }
     if (isChatItem(store.db, parsed.itemId)) {
-      void serveChatFile(findChatFile(store, parsed), {
+      void serveChatFile(findChatFile(store, parsed, readSize(parsedUrl)), {
         source,
         ...parsed,
         parsedUrl,

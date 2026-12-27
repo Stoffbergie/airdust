@@ -6,6 +6,7 @@ import { useDismissOnCover } from "../lib/dismissMenus.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import { ComposerTool } from "./ComposerTool.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 
 function scrollToActive(row: HTMLElement | null): void {
   row?.scrollIntoView({ block: "nearest" });
@@ -23,7 +24,8 @@ function MentionList({ mentions }: { readonly mentions: Mentions }) {
     nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
   }
   return (
-    <div id={listId} role="listbox" aria-label="People to mention">
+    <div id={listId} role="listbox" aria-label="People to mention" className="relative isolate">
+      <HoverGlide follows="active" className="rounded-[9px] bg-soft" />
       {people.map((person, index) => {
         const isDuplicate = (nameCounts.get(person.name.trim().toLowerCase()) ?? 0) > 1;
         const emailDetail = isDuplicate && person.id.includes("@") ? person.id : undefined;
@@ -40,9 +42,7 @@ function MentionList({ mentions }: { readonly mentions: Mentions }) {
             onMouseDown={(event) => event.preventDefault()}
             onMouseMove={() => onPoint(index)}
             onClick={() => onChoose(person)}
-            className={`flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-[11px] py-1.5 text-left text-[14px] font-medium text-ink ${
-              index === activeIndex ? "bg-soft" : ""
-            }`}
+            className="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-[11px] py-1.5 text-left text-[14px] font-medium text-ink"
           >
             <AvatarBadge
               size="sm"

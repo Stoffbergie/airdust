@@ -109,6 +109,8 @@ export const ChatBodyBlock = Schema.Struct({
   spans: Schema.Array(ChatTextSpan),
   /** What a code block is written in, as its author chose it. */
   language: Schema.optional(Schema.String),
+  /** The first row of a table names its columns. */
+  hasHeader: Schema.optional(Schema.Boolean),
   /** The message a quote repeats, when it is here or can still be downloaded. */
   quotedMessageId: Schema.optional(Schema.String),
 });

@@ -5,7 +5,7 @@ type Element = DefaultTreeAdapterMap["element"];
 
 const CELL_TAGS = new Set(["td", "th"]);
 const ROW_GROUPS = new Set(["thead", "tbody", "tfoot"]);
-const MAX_COLUMN_SPAN = 21;
+const MAX_COLUMN_SPAN = 100;
 /** Far deeper than anyone writes, and far from what would exhaust the stack. */
 export const MAX_DEPTH = 200;
 
@@ -20,9 +20,14 @@ function hasTableInside(element: Element, depth = 0): boolean {
   );
 }
 
+function readAttribute(element: Element, name: string): string | undefined {
+  return element.attrs.find((attribute) => attribute.name === name)?.value;
+}
+
 function readSpan(cell: Element, name: "colspan" | "rowspan"): number {
-  const span = Number(cell.attrs.find((attribute) => attribute.name === name)?.value ?? 1) || 1;
-  return Math.max(span, 1);
+  const value = readAttribute(cell, name);
+  if (name === "rowspan" && value === "0") return Infinity;
+  return Math.max(Number(value) || 1, 1);
 }
 
 /** Lists the cells of some rows, with nothing where a wide or a tall one goes on. */
@@ -54,14 +59,16 @@ function listCells(rowGroup: Element): ReadonlyArray<ReadonlyArray<Element | und
 
 /**
  * Lists the cells of a table by row. Nothing for one that only places things on a page: with a
- * single column, or with another table in it.
+ * single column that has no header, with another table in it, or when it says so.
  */
 export function listTableCells(
   table: Element,
 ): ReadonlyArray<ReadonlyArray<Element | undefined>> | undefined {
-  if (hasTableInside(table)) return undefined;
+  const isLayout = ["presentation", "none"].includes(readAttribute(table, "role") ?? "");
+  if (isLayout || hasTableInside(table)) return undefined;
   const rows = listElements(table.childNodes)
     .filter((child) => ROW_GROUPS.has(child.tagName))
     .flatMap(listCells);
-  return rows.some((cells) => cells.length > 1) ? rows : undefined;
+  const isTable = rows.some((cells) => cells.length > 1 || cells[0]?.tagName === "th");
+  return isTable ? rows : undefined;
 }

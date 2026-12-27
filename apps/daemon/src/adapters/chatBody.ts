@@ -5,6 +5,7 @@ type SpanStyle = Omit<ChatTextSpan, "text">;
 interface DraftBlock {
   readonly kind: ChatBodyBlock["kind"];
   readonly spans: Array<ChatTextSpan>;
+  readonly hasHeader?: boolean | undefined;
   /** The provider's id of the message a quote repeats. */
   readonly quotedExternalId?: string | undefined;
   readonly language?: string | undefined;
@@ -13,10 +14,13 @@ interface DraftBlock {
 type TableCell = ReadonlyArray<ChatBodyBlock>;
 
 /** Blank lines, and spaces at the start of a line unless they indent an entry of a list. */
-const BLANK_START_RE = /^(?:\s*\n)?(?:[^\S\n]+(?!\s|(?:[•◦▪]|\d+\.) ))?/;
+const BLANK_START_RE = /^(?:\s*\n)?(?:[^\S\n]+(?!\s|(?:[•◦▪]|-?\d+\.) ))?/;
 /** The same after another block, where four spaces go on with an entry above it. */
-const LATER_BLANK_START_RE = /^(?:\s*\n)?(?:(?! {4})[^\S\n]+(?!\s|(?:[•◦▪]|\d+\.) ))?/;
+const LATER_BLANK_START_RE = /^(?:\s*\n)?(?:(?! {4})[^\S\n]+(?!\s|(?:[•◦▪]|-?\d+\.) ))?/;
 const CELL_LINE_BREAK = "\u2028";
+const BLANK_END_RE = /\s+$/;
+/** The same before a table, which may be all there is in an entry of a list. */
+const BLANK_END_BEFORE_TABLE_RE = /(?<!(?:^|\n) *(?:[•◦▪]|-?\d+\.))\s+$/;
 const BULLETS = ["•", "◦", "▪"];
 const LIST_INDENT = "    ";
 const STYLE_KEYS = [
@@ -36,10 +40,10 @@ function hasSameStyle(a: SpanStyle, b: SpanStyle): boolean {
   return STYLE_KEYS.every((key) => a[key] === b[key]);
 }
 
-function dropBlankEdge(spans: Array<ChatTextSpan>, edge: "start" | "end", leading: RegExp): void {
+function dropBlankEdge(spans: Array<ChatTextSpan>, edge: "start" | "end", blank: RegExp): void {
   const index = edge === "start" ? 0 : -1;
   for (let span = spans.at(index); span !== undefined; span = spans.at(index)) {
-    const text = edge === "start" ? span.text.replace(leading, "") : span.text.trimEnd();
+    const text = span.text.replace(blank, "");
     if (text.length > 0) {
       spans[edge === "start" ? 0 : spans.length - 1] = { ...span, text };
       return;
@@ -49,16 +53,21 @@ function dropBlankEdge(spans: Array<ChatTextSpan>, edge: "start" | "end", leadin
   }
 }
 
-function trimBlock(block: DraftBlock, index: number): ChatBodyBlock {
+function trimBlock(
+  block: DraftBlock,
+  index: number,
+  blocks: ReadonlyArray<DraftBlock>,
+): ChatBodyBlock {
   const proseStart = index === 0 ? BLANK_START_RE : LATER_BLANK_START_RE;
-  const keepsSpaces = block.kind === "code" || block.kind === "table";
-  const leading = keepsSpaces ? /^\n+/ : proseStart;
+  if (block.kind === "table") return block;
+  const leading = block.kind === "code" ? /^\n+/ : proseStart;
   const spans = block.spans.map((span) => ({
     ...span,
-    text: keepsSpaces ? span.text : span.text.replace(/\n{3,}/g, "\n\n"),
+    text: block.kind === "code" ? span.text : span.text.replace(/\n{3,}/g, "\n\n"),
   }));
   dropBlankEdge(spans, "start", leading);
-  dropBlankEdge(spans, "end", leading);
+  const isBeforeTable = blocks[index + 1]?.kind === "table";
+  dropBlankEdge(spans, "end", isBeforeTable ? BLANK_END_BEFORE_TABLE_RE : BLANK_END_RE);
   return { ...block, spans };
 }
 
@@ -107,7 +116,7 @@ export class ChatBodyBuilder {
 
   /** Adds a table, given as the blocks in each cell of each row. */
   appendTable(rows: ReadonlyArray<ReadonlyArray<TableCell>>, hasHeader = false): void {
-    this.blocks.push({ kind: "table", spans: [] });
+    this.blocks.push({ kind: "table", spans: [], hasHeader: hasHeader || undefined });
     rows.forEach((cells, row) => {
       if (row > 0) this.append("table", "\n");
       cells.forEach((cell, column) => {
@@ -120,9 +129,11 @@ export class ChatBodyBuilder {
   private appendCell(cell: TableCell, look: SpanStyle): void {
     cell.forEach((block, index) => {
       if (index > 0) this.append("table", CELL_LINE_BREAK);
+      const isCode = block.kind === "code";
       for (const { text, ...style } of block.spans) {
-        const line = text.replaceAll("\t", " ").replaceAll("\n", CELL_LINE_BREAK);
-        this.append("table", line, { ...style, ...look });
+        const line = text.replaceAll("\t", isCode ? LIST_INDENT : " ");
+        const words = line.replaceAll("\n", CELL_LINE_BREAK);
+        this.append("table", words, { ...style, ...look, ...(isCode && { code: true }) });
       }
     });
   }
@@ -162,7 +173,9 @@ export class ChatBodyBuilder {
 
   /** Returns the finished blocks without blank edges or empty blocks. */
   build(): ReadonlyArray<ChatBodyBlock> {
-    return this.blocks.map(trimBlock).filter((block) => block.spans.length > 0);
+    return this.blocks
+      .map(trimBlock)
+      .filter((block) => block.spans.some((span) => span.text.trim().length > 0));
   }
 }
 

@@ -23,7 +23,7 @@ const MESSAGE_ID = /^\d{10,}$/;
 const EMOJI_TYPE = "http://schema.skype.com/Emoji";
 const SKIPPED_TAGS = new Set(["script", "style", "title", "attachment"]);
 const LINE_TAGS = new Set(
-  "p div li ul ol h1 h2 h3 h4 h5 h6 tr table blockquote pre codeblock".split(" "),
+  "p div li ul ol h1 h2 h3 h4 h5 h6 tr table caption blockquote pre codeblock".split(" "),
 );
 const STYLE_BY_TAG: Readonly<Record<string, Context["style"]>> = {
   b: { bold: true },
@@ -114,6 +114,12 @@ function splitListItem(element: Element): ReadonlyArray<ReadonlyArray<ChildNode>
   return "childNodes" in first ? [first.childNodes, rest] : [element.childNodes];
 }
 
+/** Sets a further line of a list item in under its marker. */
+function setInLine(body: ChatBodyBuilder, { kind, listDepth }: Context): void {
+  if (kind === "code" || listDepth === 0 || !body.isAtLineStart(kind)) return;
+  body.append(kind, chatListContinuation(listDepth - 1));
+}
+
 function appendText(body: ChatBodyBuilder, raw: string, context: Context): void {
   if (context.kind === "code") {
     body.append("code", raw);
@@ -122,9 +128,7 @@ function appendText(body: ChatBodyBuilder, raw: string, context: Context): void 
   const collapsed = raw.replace(/[ \t\r\n]+/g, " ");
   const startsLine = body.isAtLineStart(context.kind);
   const text = startsLine ? collapsed.replace(/^ /, "") : collapsed;
-  if (startsLine && context.listDepth > 0 && text.length > 0) {
-    body.append(context.kind, chatListContinuation(context.listDepth - 1));
-  }
+  if (text.length > 0) setInLine(body, context);
   body.append(context.kind, text.replaceAll("\u00a0", " "), context.style);
 }
 
@@ -145,7 +149,14 @@ function appendTable(
     }
     return cellBody.build();
   };
-  body.appendTable(rows.map((cells) => cells.map(readCell)));
+  for (const caption of table.childNodes.filter((node) => node.nodeName === "caption")) {
+    appendNodes(body, [caption], context, depth + 1);
+  }
+  const hasHeader = rows[0]?.every((cell) => cell === undefined || cell.tagName === "th");
+  body.appendTable(
+    rows.map((cells) => cells.map(readCell)),
+    hasHeader,
+  );
   return true;
 }
 
@@ -161,8 +172,9 @@ function appendWhole(
       body.append(outer.kind, "\n", outer.kind === "code" ? {} : outer.style);
       return true;
     case "img": {
-      const isEmoji = readAttribute(element, "itemtype") === EMOJI_TYPE;
-      if (isEmoji) body.append(outer.kind, readAttribute(element, "alt"), outer.style);
+      if (readAttribute(element, "itemtype") !== EMOJI_TYPE) return true;
+      setInLine(body, outer);
+      body.append(outer.kind, readAttribute(element, "alt"), outer.style);
       return true;
     }
     case "table":
