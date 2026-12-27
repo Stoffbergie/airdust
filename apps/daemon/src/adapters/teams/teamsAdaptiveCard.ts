@@ -129,7 +129,9 @@ const ADAPTIVE_HANDLERS = new Map<string, ElementHandler>([
   [
     "Table",
     (body, el, depth) => {
-      const rows = asCardRecords(el["rows"])
+      const allRows = asCardRecords(el["rows"]);
+      const hasHeader = el["firstRowAsHeader"] !== false && allRows[0]?.["isVisible"] !== false;
+      const rows = allRows
         .filter((row) => row["isVisible"] !== false)
         .map((row) =>
           asCardRecords(row["cells"]).map((cell) => {
@@ -143,7 +145,7 @@ const ADAPTIVE_HANDLERS = new Map<string, ElementHandler>([
       if (columnCount > 1 || rows.some((cells) => cells.length > 1)) {
         const [first = [], ...others] = rows;
         const missing = Array.from({ length: Math.max(columnCount - first.length, 0) }, () => []);
-        body.appendTable([[...first, ...missing], ...others], el["firstRowAsHeader"] !== false);
+        body.appendTable([[...first, ...missing], ...others], hasHeader);
       } else {
         for (const block of rows.flat(2)) body.appendBlock(block);
       }

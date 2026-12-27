@@ -18,10 +18,17 @@ function readTableRows(block: Fields): ReadonlyArray<ReadonlyArray<Fields>> {
   return Array.isArray(block["rows"]) ? block["rows"].map(asRecords) : [];
 }
 
+/** Reads a cell without formatting. One with a number may come without the text to show for it. */
+function readRawCell(cell: Fields): string {
+  const text = readPlainText(cell["text"]);
+  const { value } = cell;
+  return text.length === 0 && typeof value === "number" ? String(value) : text;
+}
+
 function readCell(cell: Fields, names: SlackNames): Blocks {
   const body = new ChatBodyBuilder();
   if (cell["type"] === "rich_text") appendSlackRichText(body, cell, names);
-  else body.append("text", readPlainText(cell["text"]));
+  else body.append("text", readRawCell(cell));
   return body.build();
 }
 
