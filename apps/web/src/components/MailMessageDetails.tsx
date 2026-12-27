@@ -74,7 +74,7 @@ export function MailMessageDetails(props: {
         sideOffset={2}
         collisionPadding={12}
         aria-label="Who got this mail"
-        className="airdust-no-drag airdust-popover-enter z-[70] max-h-[var(--available-height)] w-[390px] overflow-y-auto overscroll-contain rounded-[14px] border border-hairline bg-[var(--sheet-canvas)] py-2.5 pr-2 pl-4 text-[14px] leading-5 text-ink shadow-[var(--shadow-popover)] outline-none"
+        className="airdust-no-drag airdust-popover-enter airdust-pop z-[70] max-h-[var(--available-height)] w-[390px] overflow-y-auto overscroll-contain py-2.5 pr-2 pl-4 text-[14px] leading-5 outline-none"
       >
         <dl className="grid grid-cols-[62px_minmax(0,1fr)]">
           <DetailRow label="From">

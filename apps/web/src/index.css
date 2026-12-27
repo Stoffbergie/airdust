@@ -62,8 +62,16 @@
   --deck-bar-accent: #f5c87a;
   --backdrop-scrim: light-dark(rgba(20, 20, 20, 0.28), rgba(0, 0, 0, 0.6));
   --shadow-chip: 0 1px 3px light-dark(rgba(20, 20, 20, 0.12), rgba(0, 0, 0, 0.3));
-  --shadow-popover: 0 22px 54px -14px light-dark(rgba(20, 20, 20, 0.3), rgba(0, 0, 0, 0.6));
-  --shadow-modal: 0 24px 60px -20px light-dark(rgba(20, 20, 20, 0.3), rgba(0, 0, 0, 0.7));
+  --shadow-small:
+    0 1px 3px light-dark(rgba(20, 20, 20, 0.12), rgba(0, 0, 0, 0.3)),
+    0 10px 26px -8px light-dark(rgba(20, 20, 20, 0.24), rgba(0, 0, 0, 0.5));
+  --shadow-popover:
+    0 1px 3px light-dark(rgba(20, 20, 20, 0.1), rgba(0, 0, 0, 0.3)),
+    0 6px 18px -4px light-dark(rgba(20, 20, 20, 0.1), rgba(0, 0, 0, 0.3)),
+    0 22px 54px -14px light-dark(rgba(20, 20, 20, 0.3), rgba(0, 0, 0, 0.6));
+  --shadow-modal:
+    0 2px 8px light-dark(rgba(20, 20, 20, 0.08), rgba(0, 0, 0, 0.3)),
+    0 24px 60px -20px light-dark(rgba(20, 20, 20, 0.34), rgba(0, 0, 0, 0.7));
   --shadow-toast: 0 20px 44px -16px light-dark(rgba(20, 20, 20, 0.55), rgba(0, 0, 0, 0.8));
   --av-a-bg: light-dark(#ffe1e6, #4a1f2b);
   --av-a-fg: light-dark(#7a1f33, #ffc7d2);
@@ -301,6 +309,50 @@
   --focus-ring: light-dark(#d5e2f5, #cfdef5);
 }
 
+:root {
+  --raised-sheet-canvas: light-dark(
+    #ffffff,
+    color-mix(in oklab, var(--ink) 9%, var(--sheet-canvas))
+  );
+  --raised-surface-subtle: light-dark(
+    var(--surface-subtle),
+    color-mix(in oklab, var(--ink) 7%, var(--surface-subtle))
+  );
+  --raised-surface-sunk: light-dark(
+    var(--surface-sunk),
+    color-mix(in oklab, var(--ink) 9%, var(--surface-sunk))
+  );
+  --raised-surface-hover: light-dark(
+    var(--surface-hover),
+    color-mix(in oklab, var(--ink) 7%, var(--surface-hover))
+  );
+  --raised-surface-selected: light-dark(
+    var(--surface-selected),
+    color-mix(in oklab, var(--ink) 6%, var(--surface-selected))
+  );
+  --raised-hairline: light-dark(
+    var(--hairline),
+    color-mix(in oklab, var(--ink) 7%, var(--hairline))
+  );
+  --raised-hairline-strong: light-dark(
+    var(--hairline-strong),
+    color-mix(in oklab, var(--ink) 9%, var(--hairline-strong))
+  );
+  --raised-ink-muted: light-dark(
+    var(--ink-muted),
+    color-mix(in oklab, var(--ink) 18%, var(--ink-muted))
+  );
+  --raised-ink-faint: light-dark(
+    var(--ink-faint),
+    color-mix(in oklab, var(--ink) 18%, var(--ink-faint))
+  );
+  --raised-toolbar-icon: light-dark(
+    var(--toolbar-icon),
+    color-mix(in oklab, var(--ink) 18%, var(--toolbar-icon))
+  );
+  --raised-danger: light-dark(var(--danger), color-mix(in oklab, var(--ink) 18%, var(--danger)));
+}
+
 @theme inline {
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hanken Grotesk Variable", sans-serif;
@@ -410,12 +462,28 @@
     --sidebar-width: 76px;
   }
 
+  .airdust-raised,
   .airdust-pop {
-    border: 1px solid var(--hairline-strong);
-    border-radius: 14px;
-    background: var(--sheet-canvas);
+    --sheet-canvas: var(--raised-sheet-canvas);
+    --surface-subtle: var(--raised-surface-subtle);
+    --surface-sunk: var(--raised-surface-sunk);
+    --surface-hover: var(--raised-surface-hover);
+    --surface-selected: var(--raised-surface-selected);
+    --hairline: var(--raised-hairline);
+    --hairline-strong: var(--raised-hairline-strong);
+    --ink-muted: var(--raised-ink-muted);
+    --ink-faint: var(--raised-ink-faint);
+    --toolbar-icon: var(--raised-toolbar-icon);
+    --danger: var(--raised-danger);
+    --color-pane: color-mix(in oklab, var(--ink) 3%, var(--raised-sheet-canvas));
+    --avatar-ground: var(--raised-sheet-canvas);
+    background: var(--raised-sheet-canvas);
     color: var(--ink);
     box-shadow: var(--shadow-popover);
+  }
+
+  .airdust-pop {
+    border-radius: 14px;
   }
 
   .airdust-message-box {
