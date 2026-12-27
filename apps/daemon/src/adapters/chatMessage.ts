@@ -60,6 +60,8 @@ export interface ParsedChatMessage {
   readonly reactions: ReadonlyArray<ChatReactionView>;
   readonly files: ReadonlyArray<ParsedChatFile>;
   readonly links: ReadonlyArray<ParsedChatLink>;
+  /** True for what stays in the place of a deleted message. */
+  readonly isDeleted?: boolean | undefined;
   /** What the provider sent, kept while someone in the message still has to be named. */
   readonly unnamedSource?: unknown;
 }

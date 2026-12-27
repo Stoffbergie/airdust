@@ -50,6 +50,7 @@ export {
   ChatReactionView,
   ChatTextSpan,
   DirectMessageView,
+  MessageToEdit,
   NewChatChannelOption,
   NewChatDirectoryView,
   NewChatPersonOption,

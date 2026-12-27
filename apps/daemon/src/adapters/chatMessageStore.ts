@@ -4,7 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../store/chatAuthorId.ts";
 import { hasOutdatedReactions } from "../store/chatReactions.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
-import { MENTION_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
+import { DELETED_FLAG, MENTION_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatBodyToSearchText } from "./chatBody.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
@@ -130,7 +130,8 @@ function buildFlags(message: ParsedChatMessage, isSelf: boolean): number {
   const fromApp = message.app === undefined ? 0 : FROM_APP_FLAG;
   const fromWorkflow = message.app === "workflow" ? FROM_WORKFLOW_FLAG : 0;
   const self = isSelf ? SELF_FLAG : 0;
-  return mention | alsoInChannel | unnamed | fromApp | fromWorkflow | self;
+  const deleted = message.isDeleted === true ? DELETED_FLAG : 0;
+  return mention | alsoInChannel | unnamed | fromApp | fromWorkflow | self | deleted;
 }
 
 function storeChatMessage(

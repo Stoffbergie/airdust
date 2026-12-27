@@ -69,6 +69,8 @@ interface LockedComposerBarProps {
   readonly signature?: ReactNode;
   readonly inputRef?: RefObject<HTMLDivElement | null> | undefined;
   readonly onEnableSend?: (() => void) | undefined;
+  /** Arrow up while the box is empty. */
+  readonly onEditLast?: (() => void) | undefined;
   readonly onSend: SendReply;
   /** Called with a promise that resolves once the send succeeds or finishes restoring on failure. */
   readonly onSendStarted?: ((sending: Promise<boolean>) => void) | undefined;
@@ -263,6 +265,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
         canSend={canSubmit}
         onSend={handleSubmit}
         onEnableSend={props.onEnableSend}
+        onEditLast={hasContent ? undefined : props.onEditLast}
         files={files}
         top={
           <>

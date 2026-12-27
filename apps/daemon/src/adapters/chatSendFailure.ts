@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 
 import type { OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
 import { classifyChatProblem, didProviderAnswer, isConnectionLost } from "./chatProblem.ts";
 
 /** A certificate Airdust does not trust, as on a company network that inspects secure connections. */
@@ -32,6 +33,11 @@ const NEVER_CONNECTED_CODES = new Set([
 const NETWORK_LOST_CODES = new Set(["EHOSTUNREACH", "ENETDOWN", "ENETUNREACH"]);
 const CONNECTING_CALLS = new Set<unknown>(["connect", "getaddrinfo"]);
 const SQLITE_BUSY_OR_LOCKED = new Set([5, 6]);
+
+/** Refuses a change while sending is off, also when it was turned off a moment ago. */
+export function requireSendingOn(store: StoreDb): void {
+  if (!store.allowSend) throw new Error("Sending was turned off.");
+}
 
 function readCause(err: unknown): unknown {
   return err instanceof Error ? err.cause : undefined;

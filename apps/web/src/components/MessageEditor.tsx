@@ -1,0 +1,104 @@
+import { Check, X } from "lucide-react";
+import { type KeyboardEvent, useContext, useEffect, useRef } from "react";
+
+import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { hasWords } from "../lib/draftText.ts";
+import {
+  changeEdit,
+  endEdit,
+  type MessageEdit,
+  noteShownEdit,
+  saveEdit,
+} from "../lib/messageEdits.ts";
+import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
+import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { moveCursorToEnd } from "../lib/writtenEditing.ts";
+import { ChatMessageContent } from "./ChatMessageContent.tsx";
+import { ComposerTool } from "./ComposerTool.tsx";
+import { MessageComposer } from "./MessageComposer.tsx";
+
+/** Puts the keyboard in the box when it opens, and when another message is asked for instead. */
+function useEditorFocus({ boxKey, itemId }: MessageEdit) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (box === null) return;
+    focusUnlessTyping(box);
+    if (document.activeElement === box) moveCursorToEnd(box);
+    return noteShownEdit({ boxKey, itemId }, box);
+  }, [boxKey, itemId]);
+  return boxRef;
+}
+
+/** A message of the person with its text in a box, between what stays as it is. */
+export function MessageEditor(props: {
+  readonly msg: ChatEntry;
+  readonly edit: MessageEdit;
+  readonly onOpenChannel: (channelId: string) => void;
+}) {
+  const { msg, edit } = props;
+  const { isSaving, problem } = edit;
+  const { accountId, channelId } = useContext(ChatPersonContext);
+  const boxRef = useEditorFocus(edit);
+  const above = { ...msg, blocks: edit.answered, links: [], attachments: [], edited: false };
+  const below = { ...msg, blocks: [], edited: false };
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const isInside = event.target instanceof Node && event.currentTarget.contains(event.target);
+    if (event.key !== "Escape" || !isInside || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!isSaving) endEdit(edit);
+  };
+  return (
+    <div data-editing="" className="flex flex-col gap-2.5 py-1" onKeyDown={handleKeyDown}>
+      {edit.answered.length > 0 && (
+        <ChatMessageContent msg={above} onOpenChannel={props.onOpenChannel} />
+      )}
+      <MessageComposer
+        boxRef={boxRef}
+        messageKey={msg.id}
+        label="Edit message"
+        placeholder="Write a message"
+        written={edit.written}
+        onChange={(written) => changeEdit(edit, written)}
+        accountId={accountId}
+        mentionable={{ channelId }}
+        sendKey="enter"
+        allowSend
+        canSend={!isSaving}
+        isDisabled={isSaving}
+        onSend={() => void saveEdit(edit)}
+        actions={
+          <div className="ml-auto flex items-center gap-0.5">
+            <span
+              aria-hidden="true"
+              className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong @max-[420px]:hidden"
+            />
+            <ComposerTool
+              label="Cancel"
+              icon={X}
+              isActive={false}
+              disabled={isSaving}
+              onClick={() => endEdit(edit)}
+            />
+            <ComposerTool
+              label="Save"
+              icon={Check}
+              isActive={false}
+              disabled={isSaving || !hasWords(edit.written)}
+              onClick={() => void saveEdit(edit)}
+            />
+          </div>
+        }
+      />
+      {problem !== undefined && (
+        <p role="alert" className="text-[12.5px] leading-5 text-danger">
+          {problem}
+        </p>
+      )}
+      {(msg.links.length > 0 || msg.attachments.length > 0) && (
+        <ChatMessageContent msg={below} onOpenChannel={props.onOpenChannel} />
+      )}
+    </div>
+  );
+}

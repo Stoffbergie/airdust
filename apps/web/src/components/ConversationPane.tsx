@@ -5,7 +5,6 @@ import { chatDraftKey } from "../lib/chatDelivery.ts";
 import type { ChatHeading } from "../lib/chatHeading.ts";
 import { ChatPersonContext, resolveSelfPersonId } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
-import { toSentText } from "../lib/draftText.ts";
 import { prefetchChatPerson } from "../lib/useChatPerson.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { isConversationCovered, useIsCovered } from "../lib/useIsCovered.ts";
@@ -13,10 +12,10 @@ import type { OpenConversation } from "../lib/useOpenChat.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
+import { ChatMessageBox } from "./ChatMessageBox.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
 import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
-import { LockedComposerBar } from "./LockedComposerBar.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 
 /** What a conversation needs from the app, the same wherever it is shown. */
@@ -188,6 +187,7 @@ export function ConversationPane(props: ConversationPaneProps) {
         isCovered: () => isConversationCovered(conversationRef.current),
       }),
     allowSend: props.allowSend,
+    boxKey: chatDraftKey(channelId),
   };
 
   return (
@@ -234,25 +234,16 @@ export function ConversationPane(props: ConversationPaneProps) {
           </ChatSpotlightContext>
           {props.notice}
           {heading !== undefined && (
-            <LockedComposerBar
+            <ChatMessageBox
               key={channelId}
-              isChat
               channelId={channelId}
-              draftKey={chatDraftKey(channelId)}
-              inputRef={messageBoxRef}
+              messages={conversation.messages}
+              boxRef={messageBoxRef}
               accountId={heading.accountId}
               label={`Message ${heading.name}`}
               allowSend={props.allowSend}
               onEnableSend={props.onEnableSend}
-              onSend={(text, options) =>
-                props.onSendChatMessage({
-                  sendId: options?.sendId,
-                  channelId,
-                  attachments: options?.attachments,
-                  keepSeparate: options?.keepSeparate,
-                  ...toSentText(text, "plain"),
-                })
-              }
+              onSend={props.onSendChatMessage}
             />
           )}
         </div>
