@@ -54,18 +54,21 @@ export const INBOX_PEER_COLUMNS_SQL = `
 
 /** Reads presence for an inbox chat row, always omitting bots. */
 export function readPersonPresenceForRow(row: {
+  readonly account_id: string;
   readonly channel_id: string | null;
   readonly peer_value: string | null;
   readonly peer_is_bot: number;
 }): PersonPresence | undefined {
   if (row.peer_is_bot === 1 || isBotPersonKey(row.peer_value ?? "")) return undefined;
-  return readPersonPresence(row.channel_id ?? "");
+  const person = { accountId: row.account_id, personId: row.peer_value ?? undefined };
+  return readLatestPresence(person, row.channel_id ?? undefined);
 }
 
 /** Everyone's state as text, which differs as soon as one of them does. */
 export function describeAllPresence(): string {
-  const chats = [...seenByChat.keys()];
-  return chats.map((chat) => `${chat} ${readPersonPresence(chat) ?? ""}`).join("\n");
+  return [...seenByChat, ...seenByMember]
+    .map(([key, seen]) => `${key} ${readFresh(seen) ?? ""}`)
+    .join("\n");
 }
 
 /** Remembers how the person in a one-to-one chat was seen just now. */
@@ -104,7 +107,7 @@ export function readLatestPresenceObservation(
 
 /** Reads how someone was seen last, in their one-to-one chat or in a conversation, or nothing. */
 export function readLatestPresence(
-  person: { readonly accountId: string; readonly personId: string },
+  person: { readonly accountId: string; readonly personId: string | undefined },
   dmId: string | undefined,
 ): PersonPresence | undefined {
   return readLatestPresenceObservation(person, dmId)?.presence;
