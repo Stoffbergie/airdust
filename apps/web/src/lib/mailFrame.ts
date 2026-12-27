@@ -2,6 +2,7 @@ import {
   attachFrameListeners,
   buildFrameDocument,
   measureContentHeight,
+  WIDEST,
   WRAPS,
 } from "./mailFrameDocument.ts";
 import { readMailLayout } from "./mailMedia.ts";
@@ -11,12 +12,11 @@ import { type HostLook, setMailInTheme } from "./mailTheme.ts";
 const SMALLEST = 0.7;
 const SETTLE_MS = 150;
 
-/** Keeps how wide a mail lets its pictures be, which would be lost when it wraps. */
-function capPictures(doc: Document): void {
+/** Notes how wide a mail lets its pictures be, which would be lost when it wraps. */
+function noteWidest(doc: Document): void {
   for (const image of doc.images) {
     const { maxWidth } = getComputedStyle(image);
-    if (!maxWidth.endsWith("px")) continue;
-    image.style.setProperty("max-width", `min(100%, ${maxWidth})`, "important");
+    image.style.setProperty(WIDEST, maxWidth === "none" ? "100%" : maxWidth);
   }
 }
 
@@ -31,7 +31,7 @@ function fitWidth(doc: Document): void {
   body.classList.remove(WRAPS);
   body.style.zoom = "";
   if (!isTooWide()) return;
-  capPictures(doc);
+  noteWidest(doc);
   body.classList.add(WRAPS);
   let scale = 1;
   while (scale > SMALLEST && isTooWide()) {
