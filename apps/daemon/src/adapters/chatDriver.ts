@@ -90,7 +90,8 @@ export interface ChatReactionChange {
 /** What goes with the question whether people are there. */
 export interface PresenceQuestion {
   readonly isWanted: () => boolean;
-  readonly onSeen: (person: string, presence: PersonPresence) => void;
+  /** `lastActiveMs` is when they were last active, if the provider says. */
+  readonly onSeen: (person: string, presence: PersonPresence, lastActiveMs?: number) => void;
 }
 
 /** What the provider says about someone. A role or address it does not give is empty. */

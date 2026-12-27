@@ -182,6 +182,15 @@ function resolvePersonIdentity(person: ChatPersonView | null, fallback: ChatPers
   };
 }
 
+function describePresence(
+  presence: ChatPersonView["presence"],
+  awaySince: string | undefined,
+): string | undefined {
+  const label = presenceLabel(presence);
+  if (label === undefined || awaySince === undefined) return label;
+  return `${label} since ${awaySince}`;
+}
+
 function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFallback) {
   const isSelf =
     person?.isSelf === true || (person?.name === undefined && fallback.isSelf === true);
@@ -189,7 +198,7 @@ function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFa
   return {
     ...resolvePersonIdentity(person, fallback),
     presence,
-    statusText: isSelf ? person?.ownDay : presenceLabel(presence),
+    statusText: isSelf ? person?.ownDay : describePresence(presence, person?.awaySince),
     nextEvent: person?.nextEvent,
     dmId: isSelf ? undefined : person?.dmId,
     callUrl: isSelf ? undefined : person?.callUrl,

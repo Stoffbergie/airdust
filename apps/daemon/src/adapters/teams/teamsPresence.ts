@@ -46,8 +46,14 @@ export async function fetchTeamsPresence(
   );
   const data: unknown = await response.json();
   for (const person of Array.isArray(data) ? data.map(asRecord) : []) {
-    const { availability, activity } = asRecord(person["presence"]);
+    const { availability, activity, lastActiveTime } = asRecord(person["presence"]);
     const presence = toPersonPresence(asString(availability), asString(activity));
-    if (presence !== undefined) onSeen(asString(person["mri"]).toLowerCase(), presence);
+    const lastActiveMs = Date.parse(asString(lastActiveTime));
+    if (presence === undefined) continue;
+    onSeen(
+      asString(person["mri"]).toLowerCase(),
+      presence,
+      lastActiveMs > 0 ? lastActiveMs : undefined,
+    );
   }
 }

@@ -3,7 +3,6 @@ import { isBotPersonKey } from "../store/chatAuthorId.ts";
 import {
   forgetOldPresence,
   forgetPersonPresence,
-  type PersonPresence,
   readPersonPresence,
   rememberPersonPresence,
 } from "../store/peoplePresence.ts";
@@ -127,8 +126,8 @@ export async function refreshPeoplePresence(
   const hasRunOut = people.map((person) => forgetOldPresence(accountId, person)).includes(true);
   const before = people.map((person) => readPersonPresence(accountId, person));
   const isStillWanted = () => isWanted() && isChatAccountOn(store, accountId);
-  const onSeen = (person: string, presence: PersonPresence) =>
-    rememberPersonPresence(accountId, person, presence);
+  const onSeen: PresenceQuestion["onSeen"] = (person, presence, lastActiveMs) =>
+    rememberPersonPresence(accountId, person, presence, lastActiveMs);
   await askPeoplePresence(driver, people, { isWanted: isStillWanted, onSeen });
   const isChanged = people.some(
     (person, index) => readPersonPresence(accountId, person) !== before[index],
