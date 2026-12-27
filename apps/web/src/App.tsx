@@ -168,7 +168,7 @@ export function App() {
       data-sidebar-collapsed={!ws.sidebarOpen}
       data-desktop-host={isDesktopHost()}
       data-wide-list={ws.section === "inbox" && ws.look.inboxLines === "one"}
-      className="airdust-window relative grid h-screen w-screen overflow-hidden outline-none"
+      className="airdust-window relative grid h-screen w-screen overflow-clip outline-none"
     >
       <WorkspaceSidebar ws={ws} />
       <div className="contents" inert={ws.lobbyCall !== null}>
