@@ -4,6 +4,8 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import type { MailProvider } from "@airdust/contracts";
+
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import {
   decodeAccountsPlistValue,
@@ -12,6 +14,7 @@ import {
 } from "./appleAccountsPlist.ts";
 import { hasTable, readMailboxCatalog } from "./envelopeReader.ts";
 import { decodeUrlSegment } from "./mailPaths.ts";
+import { findProviderByMailbox, findProviderByType } from "./mailProvider.ts";
 
 /** One discovered Apple Mail account resolved against macOS `Accounts4.sqlite`. */
 export interface ResolvedAppleMailAccount {
@@ -24,6 +27,7 @@ export interface ResolvedAppleMailAccount {
   readonly aliases: ReadonlyArray<string> | undefined;
   readonly displayName: string;
   readonly isPersonal: boolean | undefined;
+  readonly provider: MailProvider | undefined;
 }
 
 interface Accounts4Row {
@@ -43,7 +47,7 @@ interface Accounts4Entry {
   readonly aliases: ReadonlyArray<string>;
   readonly names: ReadonlyArray<string>;
   readonly login: string | undefined;
-  readonly isIcloud: boolean;
+  readonly provider: MailProvider | undefined;
 }
 
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -96,10 +100,8 @@ function toAccounts4Entry(
 ): { readonly key: string; readonly entry: Accounts4Entry } | null {
   const id = row.identifier?.trim();
   if (!id) return null;
-  const isIcloud =
-    row.parentType === "com.apple.account.AppleAccount" ||
-    row.type === "com.apple.account.AppleAccount";
-  const { email, aliases } = readAccountAddresses(db, row, isIcloud);
+  const provider = findProviderByType(row.parentType) ?? findProviderByType(row.type);
+  const { email, aliases } = readAccountAddresses(db, row, provider === "icloud");
   const [name = "", parentName = "", ownLogin = "", parentLogin = ""] = [
     row.description,
     row.parentDescription,
@@ -110,7 +112,7 @@ function toAccounts4Entry(
   const names = [name, isLogin ? "" : parentName].filter(isUsableName);
   const login = [ownLogin, parentLogin].find(isUsableName);
   if (email === undefined && names.length === 0 && login === undefined) return null;
-  return { key: id.toUpperCase(), entry: { email, aliases, names, login, isIcloud } };
+  return { key: id.toUpperCase(), entry: { email, aliases, names, login, provider } };
 }
 
 function readAccounts4Map(accountsDbPath: string): Map<string, Accounts4Entry> {
@@ -220,7 +222,8 @@ function buildDiscoveredAccount(
     isEmailGuessed: inferred?.isGuessed === true,
     aliases: resolved?.aliases,
     displayName: chosenName ?? email,
-    isPersonal: resolved?.isIcloud === true ? true : undefined,
+    isPersonal: resolved?.provider === "icloud" ? true : undefined,
+    provider: resolved?.provider,
   };
 }
 
@@ -239,6 +242,7 @@ export function discoverAppleMailAccounts(
     db,
     `SELECT DISTINCT url FROM mailboxes WHERE url IS NOT NULL`,
   );
+  const catalog = readMailboxCatalog(db);
   for (const row of rows) {
     const match = /^([a-z0-9+.-]+):\/\/([^/]+)\//i.exec(row.url);
     if (match?.[1] === undefined || match[2] === undefined) continue;
@@ -248,7 +252,15 @@ export function discoverAppleMailAccounts(
       ? `mail:${rawSegment.toLowerCase()}`
       : `mail:uuid:${rawSegment}`;
     if (result.has(accountId)) continue;
-    result.set(accountId, buildDiscoveredAccount(db, rawSegment, accounts4));
+    const account = buildDiscoveredAccount(db, rawSegment, accounts4);
+    const provider =
+      account.provider ??
+      findProviderByMailbox({
+        mailboxes: catalog.filter((mailbox) => mailbox.accountId === accountId),
+        scheme: match[1].toLowerCase(),
+        ownAddress: account.isEmailGuessed ? undefined : account.email,
+      });
+    result.set(accountId, { ...account, provider });
   }
   return result;
 }

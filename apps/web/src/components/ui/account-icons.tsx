@@ -11,7 +11,14 @@ const QUIET_ICON = "shrink-0 text-ink-muted";
 export function AccountGroupIcon({ group }: { readonly group: AccountGroup }) {
   const [first] = group.accounts;
   if (first?.source === "mail") {
-    return <AccountGlyph icon={first.icon} size={18} className={QUIET_ICON} />;
+    return (
+      <AccountGlyph
+        icon={first.icon}
+        provider={first.mailProvider}
+        size={18}
+        className={QUIET_ICON}
+      />
+    );
   }
   if (first?.source === "teams" || first?.source === "slack") {
     return <SourceBrandIcon kind={first.source} size={20} />;

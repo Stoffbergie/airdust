@@ -5,6 +5,7 @@ export {
   ActionGroup,
   AdapterFreshness,
   ConfiguredSourceId,
+  MailProvider,
   SendPolicy,
   SourceConfigMap,
   type SourceConfigPatch,

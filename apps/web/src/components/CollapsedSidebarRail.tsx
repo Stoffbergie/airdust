@@ -58,7 +58,12 @@ function CollapsedAccountsList(props: {
                     : "text-[var(--sidebar-ink)]"
                 }`}
               >
-                <AccountGlyph icon={acc.icon} size={14.5} className="shrink-0" />
+                <AccountGlyph
+                  icon={acc.icon}
+                  provider={acc.mailProvider}
+                  size={14.5}
+                  className="shrink-0"
+                />
                 {count > 0 && (
                   <span
                     className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-accent"

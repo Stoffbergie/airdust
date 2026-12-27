@@ -110,6 +110,7 @@ function DynamicMailAccountsCard(props: {
           >
             <AccountIconPicker
               value={state.icon}
+              provider={acc.mailProvider}
               accountAddress={acc.address}
               onChange={(icon) => props.onChangeEdit(acc.id, { icon })}
             />

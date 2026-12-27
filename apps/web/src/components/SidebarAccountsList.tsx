@@ -46,7 +46,7 @@ function AccountRenameInput(
 
   return (
     <div className="flex h-[29px] items-center gap-2 rounded-[7px] bg-[var(--sidebar-hover)] px-2.5 text-[13px] font-medium tracking-[-0.01em] text-[var(--sidebar-ink-active)]">
-      <AccountGlyph icon={props.account.icon} />
+      <AccountGlyph icon={props.account.icon} provider={props.account.mailProvider} />
       <input
         ref={inputRef}
         defaultValue={props.name}
@@ -108,7 +108,7 @@ function SidebarAccountRow(
           : "font-medium text-[var(--sidebar-ink)]"
       } ${props.isMenuOpen ? "bg-[var(--sidebar-hover)]" : ""}`}
     >
-      <AccountGlyph icon={props.account.icon} />
+      <AccountGlyph icon={props.account.icon} provider={props.account.mailProvider} />
       <span className="truncate">{props.name}</span>
       <ChevronRight
         size={12}

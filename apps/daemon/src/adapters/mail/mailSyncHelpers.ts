@@ -1,3 +1,5 @@
+import type { MailProvider } from "@airdust/contracts";
+
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { storeAccountsWithNames } from "../returningAccountNames.ts";
@@ -210,7 +212,8 @@ export function readMailAccounts(store: StoreDb): string {
     sqlAll(
       store.db,
       `SELECT id, label, address, json_extract(meta_json, '$.aliases') AS aliases,
-              json_extract(meta_json, '$.isAddressGuessed') AS is_address_guessed
+              json_extract(meta_json, '$.isAddressGuessed') AS is_address_guessed,
+              json_extract(meta_json, '$.mailProvider') AS mail_provider
        FROM accounts WHERE source = 'mail' ORDER BY id`,
     ),
   );
@@ -225,6 +228,7 @@ function ensureMailAccount(
     readonly aliases: ReadonlyArray<string> | undefined;
     readonly displayName?: string | undefined;
     readonly isPersonalHint?: boolean | undefined;
+    readonly provider: MailProvider | undefined;
     readonly isFixture: boolean;
   },
 ): string {
@@ -234,9 +238,11 @@ function ensureMailAccount(
     : (options.isPersonalHint ?? isLikelyPersonalMailAddress(accountAddress));
   let displayName = options.displayName ?? accountAddress;
   let label = options.displayName ?? accountAddress;
+  let provider = options.provider;
   if (isFixture) {
     displayName = isPersonal ? "Personal mail" : "Work mail";
     label = isPersonal ? "Personal" : "Work";
+    provider = isPersonal ? "icloud" : "google";
   }
   store.upsertAccount({
     id: accountId,
@@ -259,6 +265,13 @@ function ensureMailAccount(
         `UPDATE accounts SET meta_json = json_set(meta_json, '$.aliases', json(?)) WHERE id = ?`,
       )
       .run(JSON.stringify(options.aliases), accountId);
+  }
+  if (provider !== undefined) {
+    store.db
+      .prepare(
+        `UPDATE accounts SET meta_json = json_set(meta_json, '$.mailProvider', ?) WHERE id = ?`,
+      )
+      .run(provider, accountId);
   }
   return accountId;
 }
@@ -288,6 +301,7 @@ export function storeMailAccounts(
         aliases: account.aliases,
         displayName: account.displayName,
         isPersonalHint: account.isPersonal,
+        provider: account.provider,
         isFixture,
       });
     }

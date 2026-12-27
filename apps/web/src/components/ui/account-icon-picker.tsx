@@ -1,11 +1,14 @@
 import { useState } from "react";
 
+import type { MailProvider } from "@airdust/contracts";
+
 import { PopPanel } from "./pop-panel.tsx";
 import { ACCOUNT_ICON_OPTIONS, AccountGlyph } from "./source-icons.tsx";
 
-/** Top-layer popover picker for selecting an independent account icon inside modals and lists. */
+/** Picks the icon of an account. The first choice is the logo of its provider, if known. */
 export function AccountIconPicker(props: {
   readonly value: string;
+  readonly provider: MailProvider | undefined;
   readonly accountAddress: string;
   readonly onChange: (icon: string) => void;
 }) {
@@ -24,7 +27,12 @@ export function AccountIconPicker(props: {
           title="Choose account icon"
           className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-ink-secondary transition-colors hover:bg-soft hover:text-ink"
         >
-          <AccountGlyph icon={props.value} size={16} className="shrink-0" />
+          <AccountGlyph
+            icon={props.value}
+            provider={props.provider}
+            size={16}
+            className="shrink-0"
+          />
         </button>
       }
     >
@@ -44,7 +52,7 @@ export function AccountIconPicker(props: {
               : "text-ink-muted hover:bg-surface-hover hover:text-ink"
           }`}
         >
-          <AccountGlyph icon={opt.id} size={14} className="shrink-0" />
+          <AccountGlyph icon={opt.id} provider={props.provider} size={14} className="shrink-0" />
         </button>
       ))}
     </PopPanel>
