@@ -2,7 +2,7 @@
 import type { ChatFileRequest } from "../chatDriver.ts";
 import type { ChatFilePlace, ParsedChatFile, ParsedChatLink } from "../chatMessage.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
-import { asRecords, asString } from "../jsonValue.ts";
+import { asRecord, asRecords, asString } from "../jsonValue.ts";
 import { type SlackApiDeps, SlackApiError, type SlackWorkspaceSession } from "./slackHttp.ts";
 
 const FILE_HOST = "files.slack.com";
@@ -55,22 +55,82 @@ export function readSlackFiles(msg: Record<string, unknown>): ReadonlyArray<Pars
     .map(readFile);
 }
 
-function toProxyUrl(pictureUrl: string): string | undefined {
+function toPictureUrl(pictureUrl: string): string | undefined {
+  if (isKeptBySlack(pictureUrl)) return pictureUrl;
   if (!pictureUrl.startsWith("https://")) return undefined;
   return `${PICTURE_PROXY}?c=1&o1=ro&url=${encodeURIComponent(pictureUrl)}`;
+}
+
+/** Finds where to read the picture an app put in a message, or nothing for one that cannot be. */
+export function readSlackPictureUrl(picture: Record<string, unknown>): string | undefined {
+  const { image_url: url, thumb_url: smallUrl, slack_file: file } = picture;
+  return toPictureUrl(asString(url) || asString(smallUrl) || asString(asRecord(file)["url"]));
+}
+
+/** Whether a link is shown as a card, and not in the text an app put under a message. */
+export function hasSlackLinkCard(attachment: Record<string, unknown>): boolean {
+  const isPreview = asString(attachment["from_url"]).length > 0;
+  const hasPicture = readSlackPictureUrl(attachment) !== undefined;
+  const url = asString(attachment["from_url"]) || asString(attachment["title_link"]);
+  const hasTitle = asString(attachment["title"]).length > 0;
+  return (isPreview || hasPicture) && hasTitle && /^https?:/.test(url);
 }
 
 /** Reads what Slack says about the links in a message. */
 export function readSlackLinks(msg: Record<string, unknown>): ReadonlyArray<ParsedChatLink> {
   return asRecords(msg["attachments"])
+    .filter(hasSlackLinkCard)
     .map((attachment) => ({
       url: asString(attachment["from_url"]) || asString(attachment["title_link"]),
       title: asString(attachment["title"]),
-      pictureUrl: toProxyUrl(
-        asString(attachment["thumb_url"]) || asString(attachment["image_url"]),
-      ),
-    }))
-    .filter(({ url, title }) => /^https?:/.test(url) && title.length > 0);
+      pictureUrl: readSlackPictureUrl(attachment),
+    }));
+}
+
+/** Lists the blocks of a message someone passed on. */
+export function listSlackSharedBlocks(
+  attachment: Record<string, unknown>,
+): ReadonlyArray<Record<string, unknown>> {
+  return asRecords(attachment["message_blocks"]).flatMap(({ message }) =>
+    asRecords(asRecord(message)["blocks"]),
+  );
+}
+
+function listBlockPictures(blocks: unknown): ReadonlyArray<Record<string, unknown>> {
+  return asRecords(blocks)
+    .map((block) => (block["type"] === "section" ? asRecord(block["accessory"]) : block))
+    .filter(({ type }) => type === "image");
+}
+
+function toPictureFile(picture: Record<string, unknown>, index: number): ParsedChatFile {
+  const url = readSlackPictureUrl(picture);
+  const title = asRecord(picture["title"])["text"] ?? picture["title"];
+  return {
+    externalId: `card-img-${String(index)}`,
+    name: asString(picture["alt_text"]) || asString(title) || "Image",
+    mimeType: "image/*",
+    sizeBytes: 0,
+    place: {
+      url,
+      previewUrl: url,
+      width: readNumber(picture["image_width"]) ?? readNumber(picture["thumb_width"]),
+      height: readNumber(picture["image_height"]) ?? readNumber(picture["thumb_height"]),
+    },
+  };
+}
+
+/** Reads the files of messages someone passed on, and the pictures apps put in a message. */
+export function readSlackCardFiles(msg: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
+  const attachments = asRecords(msg["attachments"]);
+  const pictures = [
+    ...listBlockPictures(msg["blocks"]),
+    ...attachments.flatMap((attachment) => [
+      ...(hasSlackLinkCard(attachment) ? [] : [attachment]),
+      ...listBlockPictures(attachment["blocks"]),
+      ...listBlockPictures(listSlackSharedBlocks(attachment)),
+    ]),
+  ].filter((picture) => readSlackPictureUrl(picture) !== undefined);
+  return [...attachments.flatMap(readSlackFiles), ...pictures.map(toPictureFile)];
 }
 
 /** Only Slack itself speaks for the account. A limit of the picture proxy says nothing about it. */

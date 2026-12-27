@@ -138,6 +138,17 @@ export class ChatBodyBuilder {
     for (const { text, ...style } of block.spans) this.append(block.kind, text, style);
   }
 
+  /** Adds blocks that were read elsewhere as part of a quote, where a row of a table is a line. */
+  appendQuoted(blocks: ReadonlyArray<ChatBodyBlock>): void {
+    for (const { kind, spans } of blocks) {
+      for (const { text, ...style } of spans) {
+        const lines = text.replaceAll("\t", " · ").replaceAll(CELL_LINE_BREAK, " ");
+        this.append("quote", kind === "table" ? lines : text, style);
+      }
+      this.append("quote", "\n");
+    }
+  }
+
   /** Reports whether the next text of this kind starts on a fresh line. */
   isAtLineStart(kind: ChatBodyBlock["kind"]): boolean {
     const block = this.blocks.at(-1);
