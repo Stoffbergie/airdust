@@ -38,7 +38,8 @@ function findSeenLeavingMs(before: SeenPresence | undefined): number | undefined
 
 /**
  * Remembers how someone was seen just now, in whichever chat that was, and since when they are
- * away: when the provider says they were last active, or else when they were seen leaving.
+ * away: when the provider says they were last active, unless that is yet to come, or else when they
+ * were seen leaving.
  */
 export function rememberPersonPresence(
   accountId: string,
@@ -47,9 +48,9 @@ export function rememberPersonPresence(
   lastActiveMs?: number,
 ): void {
   const key = toSeenKey(accountId, personId);
-  const awaySinceMs = isAway(presence)
-    ? (lastActiveMs ?? findSeenLeavingMs(seenByPerson.get(key)))
-    : undefined;
+  const isKnown = lastActiveMs !== undefined && lastActiveMs <= Date.now();
+  const leftMs = isKnown ? lastActiveMs : findSeenLeavingMs(seenByPerson.get(key));
+  const awaySinceMs = isAway(presence) ? leftMs : undefined;
   seenByPerson.set(key, { presence, atMs: Date.now(), awaySinceMs });
 }
 
