@@ -1,6 +1,13 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 
-import { choosePaneWidth, PANE_SIZES, type PaneId, resetPaneWidth } from "../../lib/paneWidths.ts";
+import {
+  choosePaneWidth,
+  measurePaneLimits,
+  PANE_SIZES,
+  type PaneId,
+  type PaneLimits,
+  resetPaneWidth,
+} from "../../lib/paneWidths.ts";
 
 const STEP_PX = 24;
 
@@ -16,10 +23,10 @@ export function PaneDivider(props: {
   readonly className?: string;
 }) {
   const { pane, edge, className = "" } = props;
-  const { least, most } = PANE_SIZES[pane];
   const dividerRef = useRef<HTMLDivElement>(null);
   const grip = useRef<{ readonly x: number; readonly width: number } | null>(null);
-  const [width, setWidth] = useState(least);
+  const [limits, setLimits] = useState<PaneLimits>(PANE_SIZES[pane]);
+  const [width, setWidth] = useState(limits.least);
   const direction = edge === "right" ? 1 : -1;
 
   useEffect(() => {
@@ -34,6 +41,7 @@ export function PaneDivider(props: {
     const element = event.currentTarget.parentElement;
     if (event.button !== 0 || element === null) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    setLimits(measurePaneLimits(pane, element));
     grip.current = { x: event.clientX, width: element.offsetWidth };
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -42,21 +50,23 @@ export function PaneDivider(props: {
     const isPaneClosed = element.closest("[inert]") !== null;
     const next = grip.current.width + direction * (event.clientX - grip.current.x);
     if (isPaneClosed) event.currentTarget.releasePointerCapture(event.pointerId);
-    else if (next !== element.offsetWidth) choosePaneWidth(pane, next, element);
+    else choosePaneWidth(pane, next, limits, element);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const element = event.currentTarget.parentElement;
     if (element === null) return;
+    const now = measurePaneLimits(pane, element);
     const next = {
       ArrowLeft: element.offsetWidth - direction * STEP_PX,
       ArrowRight: element.offsetWidth + direction * STEP_PX,
-      Home: least,
-      End: most,
+      Home: now.least,
+      End: now.most,
     }[event.key];
     if (next === undefined) return;
     event.preventDefault();
     event.stopPropagation();
-    choosePaneWidth(pane, next, element);
+    setLimits(now);
+    choosePaneWidth(pane, next, now, element);
   };
   return (
     <div
@@ -65,9 +75,13 @@ export function PaneDivider(props: {
       tabIndex={0}
       aria-orientation="vertical"
       aria-label={props.label}
-      aria-valuemin={least}
-      aria-valuemax={most}
+      aria-valuemin={Math.min(limits.least, width)}
+      aria-valuemax={Math.max(limits.most, width)}
       aria-valuenow={width}
+      onFocus={(event) => {
+        const element = event.currentTarget.parentElement;
+        if (element !== null) setLimits(measurePaneLimits(pane, element));
+      }}
       onMouseDown={(event) => event.preventDefault()}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

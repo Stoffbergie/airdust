@@ -1,13 +1,16 @@
 import { readStoredText, storeText } from "./storedPreference.ts";
 
-interface PaneSize {
+export interface PaneLimits {
+  readonly least: number;
+  readonly most: number;
+}
+
+interface PaneSize extends PaneLimits {
   readonly storageKey: string;
   /** The only element that is styled again while the pane is dragged. */
   readonly selector: string;
   /** Holds the chosen width for the styles, which have the usual one and the room in the window. */
   readonly property: string;
-  readonly least: number;
-  readonly most: number;
 }
 
 export type PaneId = "sidebar" | "list" | "side" | "event" | "day" | "settings";
@@ -66,18 +69,38 @@ function findRule(pane: PaneId): CSSStyleRule | undefined {
   return rule instanceof CSSStyleRule ? rule : undefined;
 }
 
-function setPaneWidth(pane: PaneId, width: number): void {
-  const { property, least, most } = PANE_SIZES[pane];
-  const next = Math.max(least, Math.min(most, Math.round(width)));
-  findRule(pane)?.style.setProperty(property, `${String(next)}px`);
+function keepWithin({ least, most }: PaneLimits, width: number): number {
+  return Math.max(least, Math.min(most, Math.round(width)));
 }
 
-/** Gives a pane another width, as far as it and the window allow, and remembers what it became. */
-export function choosePaneWidth(pane: PaneId, width: number, element: HTMLElement): void {
-  setPaneWidth(pane, width);
-  const shown = element.offsetWidth;
-  setPaneWidth(pane, shown);
-  storeText(PANE_SIZES[pane].storageKey, String(shown));
+function setPaneWidth(pane: PaneId, width: number): void {
+  findRule(pane)?.style.setProperty(PANE_SIZES[pane].property, `${String(width)}px`);
+}
+
+/** How small and how wide the window lets a pane be right now. The styles hold those limits. */
+export function measurePaneLimits(pane: PaneId, element: HTMLElement): PaneLimits {
+  const { property, least, most } = PANE_SIZES[pane];
+  const style = findRule(pane)?.style;
+  const chosen = style?.getPropertyValue(property) ?? "";
+  setPaneWidth(pane, least);
+  const leastShown = element.offsetWidth;
+  setPaneWidth(pane, most);
+  const mostShown = element.offsetWidth;
+  style?.setProperty(property, chosen);
+  return { least: leastShown, most: mostShown };
+}
+
+/** Gives a pane another width within its limits, and remembers it when the pane moved. */
+export function choosePaneWidth(
+  pane: PaneId,
+  width: number,
+  limits: PaneLimits,
+  element: HTMLElement,
+): void {
+  const next = keepWithin(limits, width);
+  if (next === element.offsetWidth) return;
+  setPaneWidth(pane, next);
+  storeText(PANE_SIZES[pane].storageKey, String(next));
 }
 
 /** Goes back to the usual width. */
@@ -93,6 +116,8 @@ export function restorePaneWidths(): void {
   for (const pane of PANES) {
     chosenWidths.insertRule(`${PANE_SIZES[pane].selector} {}`, chosenWidths.cssRules.length);
     const width = Number(readStoredText(PANE_SIZES[pane].storageKey) ?? "");
-    if (Number.isFinite(width) && width > 0) setPaneWidth(pane, width);
+    if (Number.isFinite(width) && width > 0) {
+      setPaneWidth(pane, keepWithin(PANE_SIZES[pane], width));
+    }
   }
 }

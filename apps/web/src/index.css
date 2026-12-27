@@ -477,7 +477,12 @@
   .airdust-window {
     --usual-sidebar: 212px;
     --usual-list: 312px;
-    --sidebar-width: round(down, min(var(--chosen-sidebar, var(--usual-sidebar)), 22vw), 1px);
+    --room-for-sidebar: 22vw;
+    --sidebar-width: round(
+      down,
+      min(var(--chosen-sidebar, var(--usual-sidebar)), var(--room-for-sidebar)),
+      1px
+    );
     --room-for-list: 34vw;
     --list-width: round(
       down,
@@ -496,9 +501,19 @@
     }
   }
 
-  /** Leaves the conversation the 700px it needs to stand beside its side pane. */
-  @media (min-width: 1224px) {
+  /**
+   * Leaves the conversation the 700px it needs to stand beside its side pane, in every window that
+   * has them next to the smallest sidebar (168px, or 76px folded) and the smallest list (240px).
+   */
+  @media (min-width: 1108px) {
     .airdust-window:has(aside.airdust-side-pane) {
+      --room-for-sidebar: min(22vw, 100vw - 940px);
+      --room-for-list: min(34vw, 100vw - var(--sidebar-width) - 700px);
+    }
+  }
+
+  @media (min-width: 1016px) {
+    .airdust-window[data-sidebar-collapsed="true"]:has(aside.airdust-side-pane) {
       --room-for-list: min(34vw, 100vw - var(--sidebar-width) - 700px);
     }
   }
