@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { findClientLogo } from "../lib/agentAccess.ts";
+import { focusOnShow } from "../lib/focusOnShow.ts";
 import type { AgentConnection } from "../lib/workspaceTypes.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
@@ -10,10 +11,6 @@ interface AgentHeaderProps {
   readonly onRevoke: () => Promise<boolean>;
   readonly onRestore: () => Promise<boolean>;
   readonly onRemove: () => Promise<boolean>;
-}
-
-function focusOnShow(button: HTMLElement | null): void {
-  button?.focus();
 }
 
 /** Asks once more in the same place. Escape and Cancel go back to the button it came from. */
