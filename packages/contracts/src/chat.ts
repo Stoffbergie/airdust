@@ -89,6 +89,8 @@ export const ChatTextSpan = Schema.Struct({
   mention: Schema.optional(Schema.Boolean),
   /** The person a mention names, in the form of `ChatMessageView.authorId`. */
   personId: Schema.optional(Schema.String),
+  /** The mention names a group the signed-in person is in. */
+  isForMe: Schema.optional(Schema.Boolean),
   href: Schema.optional(Schema.String),
   /** The channel this text names, to open it in Airdust. */
   channelId: Schema.optional(Schema.String),

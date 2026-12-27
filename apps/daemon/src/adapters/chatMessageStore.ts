@@ -4,16 +4,15 @@ import * as NodeCrypto from "node:crypto";
 import { FROM_APP_FLAG } from "../store/chatAuthorId.ts";
 import { hasOutdatedReactions } from "../store/chatReactions.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
+import { MENTION_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatBodyToSearchText } from "./chatBody.ts";
 import { markProjectedChatMessageDeleted } from "./chatDeletedInboxRow.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
+import { readKeptMention, readStoredMessage, settleReplyRead } from "./chatStoredMessage.ts";
 
 const SELF_FLAG = 8;
-const MENTION_FLAG = 16;
 const ALSO_IN_CHANNEL_FLAG = 128;
-/** Set on a message with someone in it who still has to be named. */
-export const UNNAMED_FLAG = 256;
 
 const NOT_DOWNLOADED_REV = "1";
 const CAME_WITH_CHANNEL = "channel:";
@@ -48,14 +47,6 @@ function fingerprintMessage(target: ChatMessageTarget, message: ParsedChatMessag
     .update(JSON.stringify([target.containerName, { ...message, cameWithChannel: undefined }]))
     .digest("hex")
     .slice(0, 16);
-}
-
-function readStoredRevision(store: StoreDb, itemId: string): string | undefined {
-  return sqlGet<{ readonly provider_rev: string }>(
-    store.db,
-    `SELECT b.provider_rev FROM items i JOIN item_blobs b ON b.item_rowid = i.rowid WHERE i.id = ?`,
-    itemId,
-  )?.provider_rev;
 }
 
 function buildRevision(
@@ -147,9 +138,9 @@ function storeChatMessage(
   message: ParsedChatMessage,
 ): boolean {
   const itemId = buildChatMessageId(target, message.externalId);
-  const storedRevision = readStoredRevision(store, itemId);
-  const revision = buildRevision(target, message, storedRevision);
-  const isUnchanged = storedRevision === revision;
+  const stored = readStoredMessage(store, itemId);
+  const revision = buildRevision(target, message, stored?.revision);
+  const isUnchanged = stored?.revision === revision;
   if (isUnchanged && !hasOutdatedReactions(store, itemId, message.reactions)) return false;
   const parentId =
     message.parentExternalId !== undefined
@@ -157,6 +148,7 @@ function storeChatMessage(
       : undefined;
   const threadId = parentId ?? target.containerId;
   const isSelf = target.isSelf(message.senderSubjectId);
+  if (stored !== undefined) settleReplyRead(store, itemId, message, stored);
   store.upsertItem({
     id: itemId,
     accountId: target.accountId,
@@ -176,7 +168,7 @@ function storeChatMessage(
     subject: target.containerName,
     snippet: message.bodyText,
     bodyText: chatBodyToSearchText(message.blocks),
-    flagsMask: buildFlags(message, isSelf),
+    flagsMask: buildFlags(message, isSelf) | readKeptMention(message, stored),
     bodyState: 1,
     richIr: { text: message.bodyText, blocks: message.blocks, links: message.links },
     sourceRaw: message.unnamedSource,
