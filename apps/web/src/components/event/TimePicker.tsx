@@ -49,10 +49,9 @@ export function TimePicker(props: {
   const scrollRow = exactRow >= 0 ? exactRow : picks.findIndex((pick) => pick.minute > baseMinute);
 
   useEffect(() => {
-    const row = list.current?.children.item(scrollRow >= 0 ? scrollRow : picks.length - 1);
-    if (row instanceof HTMLElement && list.current !== null) {
-      list.current.scrollTop = row.offsetTop - ROWS_ABOVE_PX;
-    }
+    const rows = list.current?.querySelectorAll<HTMLElement>("[role=option]");
+    const row = rows?.item(scrollRow >= 0 ? scrollRow : picks.length - 1);
+    if (row && list.current !== null) list.current.scrollTop = row.offsetTop - ROWS_ABOVE_PX;
   }, [scrollRow, picks.length]);
 
   const move = (step: number) => {

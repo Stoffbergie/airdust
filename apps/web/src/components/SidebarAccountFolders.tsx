@@ -85,7 +85,7 @@ interface MailboxRowsProps {
 const MailboxRows = memo(function MailboxRows(props: MailboxRowsProps) {
   const { account, isCurrent, currentFolder } = props;
   return (
-    <div className="flex min-h-0 flex-col overflow-hidden">
+    <div className="relative flex min-h-0 flex-col overflow-hidden">
       <FolderRow
         kind="inbox"
         name="Inbox"
