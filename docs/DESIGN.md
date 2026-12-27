@@ -15,6 +15,7 @@ Airdust carries forward the visual craft and keyboard-first discipline refined i
 
 - All colours live as semantic `light-dark()` tokens in `apps/web/src/index.css`. One block per theme holds both its light and its dark values, so a component names a token and never a theme.
 - Five themes: Plain (the default), Clear sky, Garden, Dusk and Deep water. Each is light, dark, or follows the Mac. `data-theme` and `data-appearance` on `<html>` choose them, and `lib/look.ts` is the only place that sets them.
+- Plain has a texture of faint dots behind the reading pane, one still picture for light and one for dark, calmer in the middle where the text is. It lies on the pane itself, which never scrolls, so scrolling does not draw it again. Lists and the sidebar stay even, and the other themes have none.
 - The page draws nothing before its look is known, and a switch repaints everything in one frame.
 - Body text keeps at least 4.5:1 contrast on its ground.
 - Typography: Hanken Grotesk (`@fontsource-variable/hanken-grotesk`) for UI and body, system monospace for code, `tabular-nums` for times and counts.
