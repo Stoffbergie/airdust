@@ -60,6 +60,7 @@ export function MailDetailPane({
   onSendReply,
 }: MailDetailPaneProps) {
   const composerRef = useRef<HTMLDivElement>(null);
+  const subjectRef = useRef<HTMLHeadingElement>(null);
   const detailLoaded = detail !== null && detail.inboxId === item.id;
   const messages = detailLoaded ? detail.messages : [];
   const opened = useFollowedMessage(messages, openedMessageId);
@@ -83,6 +84,7 @@ export function MailDetailPane({
       <MailActionHeader
         item={item}
         title={subject}
+        subjectRef={subjectRef}
         isFolderRow={isFolderRow}
         isSettledOrSnoozed={isSettledOrSnoozed}
         onForward={handleForward}
@@ -98,6 +100,7 @@ export function MailDetailPane({
       <MailConversation
         item={item}
         subject={subject}
+        subjectRef={subjectRef}
         detail={detailLoaded ? detail : undefined}
         opened={opened}
         pick={`${item.id}:${openedMessageId ?? ""}:${String(pickCount)}`}

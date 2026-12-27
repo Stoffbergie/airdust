@@ -12,7 +12,7 @@ const ACCENT_SPREAD = 60;
 
 /**
  * The share of a picture that is see-through, and of the rest that is as dark or light as can be,
- * or has a hue.
+ * and that has a hue.
  */
 interface Tone {
   readonly clear: number;
@@ -38,9 +38,12 @@ function readTone(image: HTMLImageElement): Tone | undefined {
   for (let at = 0; at < data.length; at += 4) {
     const [red = 0, green = 0, blue = 0, alpha = 0] = data.subarray(at, at + 4);
     const [darkest, lightest] = [Math.min(red, green, blue), Math.max(red, green, blue)];
-    if (alpha < 128) clear += 1;
-    else if (lightest - darkest > ACCENT_SPREAD) coloured += 1;
-    else if (lightest < 90) dark += 1;
+    if (alpha < 128) {
+      clear += 1;
+      continue;
+    }
+    if (lightest - darkest > ACCENT_SPREAD) coloured += 1;
+    if (lightest < 90) dark += 1;
     else if (darkest > 200) light += 1;
   }
   const drawn = Math.max(1, SAMPLE * SAMPLE - clear);

@@ -33,7 +33,7 @@ interface Sent {
   /** The size its picture is repeated at, where the mail says so. */
   readonly tile: Size | undefined;
   readonly colour: string;
-  /** How faint its own words are. */
+  /** How faint its own words are, where they can still be read as sent. */
   readonly opacity: number;
   readonly font: string;
   readonly borders: ReadonlyArray<readonly [side: string, colour: Colour]>;
@@ -76,6 +76,7 @@ const PAPER_SHARE = 0.5;
 const PATTERN_REPEATS = 3;
 const PAPER_WIDTH = 320;
 const RULE_THICKNESS = 3;
+const FAINTEST_WORDS = 0.3;
 const SIDES = ["top", "right", "bottom", "left"];
 const CLEAR: Colour = { ...WHITE, alpha: 0 };
 const OWN_FONT = /mono|courier|menlo|consolas|(?<!sans-)serif/i;
@@ -134,12 +135,14 @@ function readSent(element: HTMLElement, style: CSSStyleDeclaration): Sent {
   const picture = style.backgroundImage;
   const gradientColour = readGradientColour(picture);
   const hasText = hasOwnText(element);
+  const opacity = Number(style.opacity);
+  const isFaded = hasText && element.childElementCount === 0 && opacity >= FAINTEST_WORDS;
   return {
     fill: readSolid(gradientColour ?? style.backgroundColor),
     hasPicture: picture !== "none" && gradientColour === undefined,
     tile: readTile(style),
     colour: style.color,
-    opacity: hasText && element.childElementCount === 0 ? Number(style.opacity) : 1,
+    opacity: isFaded ? opacity : 1,
     font: style.fontFamily,
     borders: readBorders(style),
     hasText,

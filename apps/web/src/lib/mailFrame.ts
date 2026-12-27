@@ -11,9 +11,13 @@ import { type HostLook, setMailInTheme } from "./mailTheme.ts";
 const SMALLEST = 0.7;
 const SETTLE_MS = 150;
 
-/** Makes a mail that is wider than the pane fit in it, as far as its text stays readable. */
+/**
+ * Makes a mail that is wider than the pane fit in it, as far as its text stays readable. A hidden
+ * one has no width to fit in.
+ */
 function fitWidth(doc: Document): void {
   const { body, documentElement: root } = doc;
+  if (root.clientWidth === 0) return;
   const isTooWide = () => root.scrollWidth > root.clientWidth;
   body.classList.remove(WRAPS);
   body.style.zoom = "";
@@ -30,19 +34,17 @@ function fitWidth(doc: Document): void {
  * Runs once the frame has kept a new width for a moment, so not at every step of a drag, and at
  * once when it comes into view.
  */
-function watchWidth(iframe: HTMLIFrameElement, onSettled: (wasHidden: boolean) => void) {
+function watchWidth(iframe: HTMLIFrameElement, onSettled: () => void) {
   let settledWidth = iframe.clientWidth;
   let timer = 0;
   const settle = () => {
-    const width = iframe.clientWidth;
-    if (width === 0 || width === settledWidth) return;
-    const wasHidden = settledWidth === 0;
-    settledWidth = width;
-    onSettled(wasHidden);
+    if (iframe.clientWidth === settledWidth) return;
+    settledWidth = iframe.clientWidth;
+    if (settledWidth > 0) onSettled();
   };
   const observer = new ResizeObserver(() => {
     window.clearTimeout(timer);
-    if (settledWidth === 0) settle();
+    if (settledWidth === 0 || iframe.clientWidth === 0) settle();
     else timer = window.setTimeout(settle, SETTLE_MS);
   });
   observer.observe(iframe);
@@ -69,6 +71,7 @@ export function showMailInFrame(
 ): () => void {
   const doc = iframe.contentDocument;
   if (doc === null) return () => undefined;
+  const wasHidden = iframe.clientWidth === 0;
   doc.open();
   doc.write(buildFrameDocument(html, look.fontFamily));
   doc.close();
@@ -82,7 +85,7 @@ export function showMailInFrame(
   const observer = new ResizeObserver(measure);
   observer.observe(doc.body);
   const layout = readMailLayout(doc);
-  const stopWatching = watchWidth(iframe, (wasHidden) => {
+  const stopWatching = watchWidth(iframe, () => {
     if (wasHidden || readMailLayout(doc) !== layout) {
       callbacks.onOutdated();
       return;

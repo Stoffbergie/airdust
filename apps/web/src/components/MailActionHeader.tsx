@@ -10,6 +10,7 @@ import {
   MoreVertical,
   Trash2,
 } from "lucide-react";
+import { type RefObject, useEffect, useState } from "react";
 
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -23,6 +24,8 @@ const TOOLBAR_BTN =
 interface MailActionHeaderProps {
   readonly item: InboxItem;
   readonly title: string;
+  /** The subject above the conversation, which the title stands in for. */
+  readonly subjectRef: RefObject<HTMLElement | null>;
   readonly isFolderRow?: boolean | undefined;
   readonly isSettledOrSnoozed?: boolean | undefined;
   readonly onForward: () => void;
@@ -33,6 +36,19 @@ interface MailActionHeaderProps {
   readonly onRestoreToInbox?: (() => void) | undefined;
   readonly onToggleFlag: () => void;
   readonly onOpenSnooze: () => void;
+}
+
+function useIsScrolledAway(ref: RefObject<HTMLElement | null>): boolean {
+  const [isAway, setIsAway] = useState(false);
+  useEffect(() => {
+    if (ref.current === null) return;
+    const observer = new IntersectionObserver((entries) =>
+      setIsAway(entries.at(-1)?.isIntersecting === false),
+    );
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return isAway;
 }
 
 function MailOverflowMenu(props: {
@@ -119,12 +135,19 @@ function TriageButtons(props: MailActionHeaderProps) {
   );
 }
 
-/** What can be done with the open conversation, and its subject once that is scrolled away. */
+/**
+ * What can be done with the open conversation, and its subject once that is scrolled away. Until
+ * then the window can be dragged by the place of the title.
+ */
 export function MailActionHeader(props: MailActionHeaderProps) {
   const { item } = props;
+  const isTitleShown = useIsScrolledAway(props.subjectRef);
   return (
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 pr-[18px] pl-6">
-      <div aria-hidden="true" className="airdust-mail-title flex min-w-0 items-center gap-2.5">
+      <div
+        aria-hidden="true"
+        className={`airdust-mail-title flex min-w-0 items-center gap-2.5 ${isTitleShown ? "" : "pointer-events-none"}`}
+      >
         <AvatarBadge
           initials={item.initials}
           tint={item.tint}
@@ -132,7 +155,7 @@ export function MailActionHeader(props: MailActionHeaderProps) {
           senderEmail={item.senderEmail}
         />
         <span
-          title={props.title}
+          title={isTitleShown ? props.title : undefined}
           className="truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink"
         >
           {props.title}
