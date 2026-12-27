@@ -1,5 +1,11 @@
+import { useContext } from "react";
+
 import type { ChatBodyBlock, ChatLinkView } from "@airdust/contracts";
 
+import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
+import { isOnlyEmoji } from "../lib/emojiOnly.ts";
+import { useOwnEmojiCatalog } from "../lib/ownEmoji.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatQuote } from "./ChatQuote.tsx";
 import { ChatText } from "./ChatText.tsx";
@@ -17,6 +23,7 @@ function EditedLabel() {
 function ChatBlock(props: {
   readonly block: ChatBodyBlock;
   readonly isEdited: boolean;
+  readonly markerLength: number | undefined;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenQuoted: OpenQuoted;
 }) {
@@ -34,7 +41,11 @@ function ChatBlock(props: {
             : (isClick) => onOpenQuoted(quotedMessageId, isClick)
         }
       >
-        <ChatText spans={spans} onOpenChannel={props.onOpenChannel} />
+        <ChatText
+          spans={spans}
+          markerLength={props.markerLength}
+          onOpenChannel={props.onOpenChannel}
+        />
       </ChatQuote>
     );
   }
@@ -42,6 +53,7 @@ function ChatBlock(props: {
     <div>
       <ChatText
         spans={spans}
+        markerLength={props.markerLength}
         suffix={props.isEdited ? <EditedLabel /> : null}
         onOpenChannel={props.onOpenChannel}
       />
@@ -67,15 +79,19 @@ export function ChatMessageContent(props: {
 }) {
   const { msg } = props;
   const isEdited = msg.edited === true;
+  const { accountId, revision } = useContext(ChatPersonContext);
+  const ownEmoji = useOwnEmojiCatalog(accountId, revision);
+  const size = isOnlyEmoji(msg.blocks, ownEmoji.names) ? "text-[30px] leading-[1.3]" : "";
   const lastBlock = msg.blocks.at(-1);
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
-    <div className="flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere]">
+    <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>
       {msg.blocks.map((block, index) => (
         <ChatBlock
           key={`${msg.id}-${String(index)}`}
           block={block}
           isEdited={block === editedText}
+          markerLength={readMarkerLengthBefore(msg.blocks, index)}
           onOpenChannel={props.onOpenChannel}
           onOpenQuoted={props.onOpenQuoted}
         />

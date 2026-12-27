@@ -86,6 +86,8 @@ export const ChatTextSpan = Schema.Struct({
   underline: Schema.optional(Schema.Boolean),
   strike: Schema.optional(Schema.Boolean),
   code: Schema.optional(Schema.Boolean),
+  /** Text of a heading, with 1 as the largest. */
+  heading: Schema.optional(Schema.Literals([1, 2, 3])),
   mention: Schema.optional(Schema.Boolean),
   /** The person a mention names, in the form of `ChatMessageView.authorId`. */
   personId: Schema.optional(Schema.String),
