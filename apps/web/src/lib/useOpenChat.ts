@@ -23,6 +23,7 @@ export interface OpenConversation {
   readonly channelId: string;
   /** False while it is only previewed, and once it was marked unread again. It stays unread then. */
   readonly isOpened: boolean;
+  readonly isCurrentVisitLoaded: boolean;
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly threadParentId: string | null;
   /** False for a thread that came along with the row it is in. */

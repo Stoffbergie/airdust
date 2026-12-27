@@ -13,21 +13,9 @@ import { ChatReactionsBar } from "./ChatReactionsBar.tsx";
 import { ChatRepliesRow } from "./ChatRepliesRow.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
-const LIKE = "👍";
-const TOOLBAR_PADDING = [
-  "",
-  "group-hover:pr-10 group-focus-within:pr-10",
-  "group-hover:pr-16 group-focus-within:pr-16",
-] as const;
-
-function describeHeadingPadding(args: {
-  readonly isDelivered: boolean;
-  readonly hasLike: boolean;
-  readonly hasThread: boolean;
-}): string {
-  if (!args.isDelivered) return "";
-  return TOOLBAR_PADDING[Number(args.hasLike) + Number(args.hasThread)] ?? "";
-}
+/** Keeps a long name clear of the actions over the corner of its message. */
+const BESIDE_TOOLBAR =
+  "group-hover:pr-44 group-has-focus-visible:pr-44 group-has-aria-expanded:pr-44";
 
 /** Shown on a message that comes into the inbox, while that is being chosen. */
 function InboxMark({ msg }: { readonly msg: ChatEntry }) {
@@ -155,11 +143,6 @@ export function ChatMessageRow(props: {
     onToggleReaction === undefined || !isDelivered
       ? undefined
       : (emoji: string) => onToggleReaction(msg.id, emoji);
-  const toolbarPadding = describeHeadingPadding({
-    isDelivered,
-    hasLike: react !== undefined,
-    hasThread: openThread !== undefined,
-  });
   return (
     <div
       className={`group relative -mx-3 flex gap-3 rounded-[12px] px-3 hover:bg-ink/[0.035] ${describeRowSpace(props)}`}
@@ -192,7 +175,7 @@ export function ChatMessageRow(props: {
             msg={msg}
             time={props.time}
             isSending={isSending}
-            toolbarPadding={toolbarPadding}
+            toolbarPadding={isDelivered ? BESIDE_TOOLBAR : ""}
           />
         )}
         <div
@@ -208,8 +191,8 @@ export function ChatMessageRow(props: {
         <ChatMessageToolbar
           onOpenThread={openThread}
           isAboveRow={!isGroupStart}
-          isLiked={msg.reactions.some((reaction) => reaction.emoji === LIKE && reaction.meReacted)}
-          onLike={react === undefined ? undefined : () => react(LIKE)}
+          onReact={react}
+          reactions={msg.reactions}
         />
       )}
     </div>

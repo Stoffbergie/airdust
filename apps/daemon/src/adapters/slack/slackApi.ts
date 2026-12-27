@@ -23,7 +23,7 @@ import {
   slackPostForWorkspace,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
-import { parseSlackMessage, slackTsToMs } from "./slackMessage.ts";
+import { parseSlackMessage, slackTsToMs, toSlackTs } from "./slackMessage.ts";
 
 export {
   clearSlackApiCaches,
@@ -34,8 +34,8 @@ export {
   readSlackDirectory,
   type SlackApiDeps,
   type SlackDirectory,
-  slackPostForWorkspace,
   type SlackWorkspaceSession,
+  toSlackTs,
 };
 
 const MAX_REPLY_PAGES = 10;

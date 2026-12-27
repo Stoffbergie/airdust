@@ -7,6 +7,7 @@ import {
   loadOlderChatMessages,
   markChatRead,
   markProviderChatRead,
+  markProviderThreadsRead,
   refreshOpenedChat,
   refreshOpenedThread,
   refreshThreadStart,
@@ -15,6 +16,7 @@ import {
 import { sendHeldChat, stageChatOutboxMessage } from "../outbox/heldChat.ts";
 import { queryChatMessages } from "../store/ChatQueries.ts";
 import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
+import { forgetEmojiCount } from "../store/mostUsedEmoji.ts";
 import { hasStoredReplies } from "../store/storedReplies.ts";
 import { CHAT_DETAILS_RPC_HANDLERS } from "./chatDetailsRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -98,8 +100,14 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "chat.markRead": async (ctx, p) => {
     const channelId = str(p, "channelId");
-    if (markChatRead(ctx.store, channelId, ctx.nowMs())) ctx.onMutate();
-    if (ctx.store.safety.allowChatReadMarks) await markProviderChatRead(ctx.store, channelId);
+    const { isChanged, threads } = markChatRead(ctx.store, channelId, {
+      nowMs: ctx.nowMs(),
+      includeThreads: p["includeThreads"] === true,
+    });
+    if (isChanged) ctx.onMutate();
+    if (!ctx.store.safety.allowChatReadMarks) return { ok: true };
+    await markProviderChatRead(ctx.store, channelId);
+    await markProviderThreadsRead(ctx.store, channelId, threads);
     return { ok: true };
   },
   "chat.markThreadRead": (ctx, p) => {
@@ -125,11 +133,14 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     const itemId = str(p, "itemId");
     const emoji = str(p, "emoji", "👍");
     if (ctx.mode === "live") {
-      await toggleProviderReaction(ctx.store, { itemId, emoji }, ctx.onMutate);
+      await toggleProviderReaction(ctx.store, { itemId, emoji }, ctx.onMutate).finally(() =>
+        forgetEmojiCount(ctx.store.db, itemId),
+      );
       return { ok: true };
     }
     const own = readChatReactions(ctx.store, itemId).find((reaction) => reaction.emoji === emoji);
     setOwnChatReaction(ctx.store, itemId, { emoji, isOn: own?.meReacted !== true });
+    forgetEmojiCount(ctx.store.db, itemId);
     return mutate(ctx);
   },
 };
