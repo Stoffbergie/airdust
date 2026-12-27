@@ -20,6 +20,7 @@ const REFRESH_TTL_MS = 60_000;
 
 const personCache = new Map<string, CachedPersonEntry>();
 const pendingReads = new Map<string, Promise<void>>();
+const wantedReadRevision = new Map<string, number>();
 const pendingRefreshes = new Map<string, Promise<void>>();
 const listenersByKey = new Map<string, Set<() => void>>();
 
@@ -57,12 +58,15 @@ function readCachedPerson(key: string): ChatPersonView | null {
 
 function fetchStoredPerson(channelId: string, personId: string, revision: number): void {
   const key = cacheKey(channelId, personId);
+  wantedReadRevision.set(key, Math.max(revision, wantedReadRevision.get(key) ?? -1));
   const cached = personCache.get(key);
-  if (cached !== undefined && cached.revision === revision) return;
+  if (cached !== undefined && cached.revision >= revision) return;
   if (pendingReads.has(key)) return;
+  const startedAt = cached?.refreshedAtMs ?? 0;
   const run = callDaemonRpc<ChatPersonView | null>("chat.getPerson", { channelId, personId })
     .then((person) => {
       const current = personCache.get(key);
+      if ((current?.refreshedAtMs ?? 0) > startedAt || (current?.revision ?? -1) > revision) return;
       writeCache(key, {
         person: person ?? current?.person ?? null,
         revision,
@@ -72,6 +76,8 @@ function fetchStoredPerson(channelId: string, personId: string, revision: number
     .catch(() => undefined)
     .finally(() => {
       pendingReads.delete(key);
+      const wanted = wantedReadRevision.get(key);
+      if (wanted !== undefined && wanted > revision) fetchStoredPerson(channelId, personId, wanted);
     });
   pendingReads.set(key, run);
 }
