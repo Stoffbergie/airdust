@@ -9,19 +9,48 @@ type Fields = Record<string, unknown>;
 type SpanReader = (element: Fields, names: SlackNames) => ChatTextSpan;
 
 const LINK_RE = /^(?:https?|mailto):/i;
+const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
+const TIMES: ReadonlyMap<string, Intl.DateTimeFormatOptions> = new Map([
+  ["time", { timeStyle: "short" }],
+  ["time_secs", { timeStyle: "medium" }],
+]);
+const DATE_TOKEN_RE = /\{(\w+)\}/g;
 
 /** Reads text with the spaces at its edges, which stand between it and the text beside it. */
-function readText(element: Fields): string {
-  return typeof element["text"] === "string" ? element["text"] : "";
+function readText(element: Fields, key = "text"): string {
+  const text = element[key];
+  return typeof text === "string" ? text : "";
+}
+
+function linkText(text: string, url: string): ChatTextSpan {
+  return LINK_RE.test(url) ? { text, href: url } : { text };
+}
+
+/**
+ * Writes a date the way its app asks for. Every way to write a day looks the same here, and how
+ * long ago it was would not stay true.
+ */
+function readDate(element: Fields): string {
+  const { timestamp } = element;
+  const fallback = readText(element, "fallback");
+  const format = readText(element, "format");
+  const isRelative = format.includes("{ago}") && fallback.length > 0;
+  if (typeof timestamp !== "number" || isRelative) return fallback;
+  const timeZone = asString(element["timezone"]) || undefined;
+  return format.replace(DATE_TOKEN_RE, (_, token: string) => {
+    const look = TIMES.get(token) ?? DAY;
+    return new Intl.DateTimeFormat("en-GB", { ...look, timeZone }).format(timestamp * 1000);
+  });
 }
 
 const SPAN_READERS: Record<string, SpanReader> = {
   text: (element) => ({ text: readText(element) }),
   link: (element) => {
     const url = asString(element["url"]);
-    const text = readText(element) || url;
-    return LINK_RE.test(url) ? { text, href: url } : { text };
+    return linkText(readText(element) || url, url);
   },
+  date: (element) => linkText(readDate(element), asString(element["url"])),
+  color: (element) => ({ text: asString(element["value"]) }),
   emoji: (element) => {
     const tone = Number(element["skin_tone"] ?? 0);
     const suffix = tone > 0 ? `::skin-tone-${String(tone)}` : "";
