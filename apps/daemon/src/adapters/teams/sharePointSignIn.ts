@@ -4,7 +4,8 @@ import {
   decryptChromiumCookieValue,
 } from "./tokenCrypto.ts";
 
-const COOKIE_NAME = "FedAuth";
+/** SharePoint gives the first to browsers and the second to its own apps. The first is preferred. */
+const SIGN_IN_NAMES = ["FedAuth", "SPOIDCRL"];
 const SHAREPOINT_HOST = /^[a-z0-9-]+\.sharepoint\.com$/;
 /** It always starts with the same bytes. Chromium puts a hash of the host before it. */
 const COOKIE_VALUE = /77u\/PD94[A-Za-z0-9+/]+={0,2}$/;
@@ -12,6 +13,7 @@ const COOKIE_VALUE = /77u\/PD94[A-Za-z0-9+/]+={0,2}$/;
 /** A sign-in SharePoint gave the Teams app for one of its hosts (kept strictly in memory). */
 export interface SharePointSignIn {
   readonly host: string;
+  readonly name: string;
   readonly cookie: string;
   /** What SharePoint wrote down in it about whose it is. */
   readonly owner: string;
@@ -34,24 +36,25 @@ function readSignIn(
   keys: ChromiumCookieKeys,
 ): SharePointSignIn | undefined {
   const host = row.host_key.replace(/^\./, "");
-  if (row.name !== COOKIE_NAME || !isSharePointHost(host)) return undefined;
+  if (!SIGN_IN_NAMES.includes(row.name) || !isSharePointHost(host)) return undefined;
   try {
     const value = decryptChromiumCookieValue(Buffer.from(row.encrypted_value), keys);
     const [cookie] = COOKIE_VALUE.exec(value) ?? [];
     if (cookie === undefined) return undefined;
     const owner = Buffer.from(cookie, "base64").toString("utf8").toLowerCase();
-    return { host, cookie, owner };
+    return { host, name: row.name, cookie, owner };
   } catch {
     return undefined;
   }
 }
 
-/** Reads the SharePoint sign-ins among the cookies of the Teams app. */
+/** Reads the SharePoint sign-ins among the cookies of the Teams app, the preferred ones first. */
 export function extractSharePointSignIns(
   rows: ReadonlyArray<ChromiumCookieRow>,
   keys: ChromiumCookieKeys,
 ): ReadonlyArray<SharePointSignIn> {
-  return rows.flatMap((row) => readSignIn(row, keys) ?? []);
+  const signIns = rows.flatMap((row) => readSignIn(row, keys) ?? []);
+  return SIGN_IN_NAMES.flatMap((name) => signIns.filter((signIn) => signIn.name === name));
 }
 
 /** Whether a sign-in names this person, who has a longer name as a guest of another company. */
