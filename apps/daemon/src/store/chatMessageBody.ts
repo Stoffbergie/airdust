@@ -50,11 +50,11 @@ export function findLinkPicture(
   db: DatabaseSync,
   itemId: string,
   pictureId: string,
-): { readonly url: string; readonly containerId: string } | undefined {
+): { readonly url: string; readonly accountId: string; readonly containerId: string } | undefined {
   if (!pictureId.startsWith(LINK_PICTURE_PREFIX)) return undefined;
-  const row = sqlGet<BodyRow & { readonly container_id: string }>(
+  const row = sqlGet<BodyRow & { readonly account_id: string; readonly container_id: string }>(
     db,
-    `SELECT i.container_id, b.rich_codec, b.rich_ir_blob
+    `SELECT i.account_id, i.container_id, b.rich_codec, b.rich_ir_blob
      FROM items i JOIN item_blobs b ON b.item_rowid = i.rowid
      JOIN accounts acc ON acc.id = i.account_id AND acc.enabled = 1
      JOIN containers c ON c.id = i.container_id AND c.is_included = 1
@@ -64,5 +64,6 @@ export function findLinkPicture(
   if (row === undefined) return undefined;
   const link = decodeBody(row).links?.[Number(pictureId.slice(LINK_PICTURE_PREFIX.length))];
   const url = link?.pictureUrl;
-  return url === undefined ? undefined : { url, containerId: row.container_id };
+  if (url === undefined) return undefined;
+  return { url, accountId: row.account_id, containerId: row.container_id };
 }

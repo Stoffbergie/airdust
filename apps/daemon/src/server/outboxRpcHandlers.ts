@@ -12,7 +12,8 @@ import { readMessageText } from "../outbox/writtenContent.ts";
 import { queryBackOnline } from "../store/BackOnlineQuery.ts";
 import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
 import { writeKeepChats, writeKeepFiles, writeKeepRange } from "../store/keepRange.ts";
-import { clearCachedChatFiles, readKeptDataView } from "../store/keptDataSizes.ts";
+import { readKeptDataView } from "../store/keptDataSizes.ts";
+import { clearKeptFiles } from "../store/keptFiles.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { str } from "./rpcHelpers.ts";
 
@@ -57,7 +58,7 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
     const keepFiles = p["keepFiles"] === true;
     writeKeepFiles(ctx.store, keepFiles);
     if (!keepFiles) {
-      await clearCachedChatFiles(ctx.dataDir);
+      await clearKeptFiles(ctx.dataDir);
       ctx.store.bumpRevision();
     }
     ctx.onMutate();

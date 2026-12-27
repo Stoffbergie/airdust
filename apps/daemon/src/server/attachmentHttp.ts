@@ -3,7 +3,8 @@ import type * as NodeHttp from "node:http";
 
 import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
 import { isChatItem } from "../store/chatFiles.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
+import type { KeptFilesSource } from "../store/keptFiles.ts";
+import { readSentPart } from "./byteRange.ts";
 import { findChatFile, serveChatFile } from "./chatFileHttp.ts";
 import { buildFileHeaders, isPdfMimeType, isShownByWindow } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
@@ -38,51 +39,28 @@ function parseAttachmentRoute(
   }
 }
 
-/** The part a player asks for when somebody jumps ahead, or nothing when it wants it all. */
-function readRange(
-  header: string | undefined,
-  size: number,
-): { readonly start: number; readonly end: number } | "invalid" | undefined {
-  if (header === undefined || !header.startsWith("bytes=")) return undefined;
-  const [, from = "", to = ""] = /^bytes=(\d*)-(\d*)$/.exec(header) ?? [];
-  if (from === "" && to === "") return undefined;
-  if (size === 0) return "invalid";
-  const start = from === "" ? Math.max(0, size - Number(to)) : Number(from);
-  const end = from === "" || to === "" ? size - 1 : Math.min(Number(to), size - 1);
-  return start <= end && start < size ? { start, end } : "invalid";
-}
-
 function sendBytes(
   bytes: Buffer,
   headers: Record<string, string>,
   { req, res }: { readonly req: NodeHttp.IncomingMessage; readonly res: NodeHttp.ServerResponse },
 ): void {
-  const range = readRange(req.headers.range, bytes.length);
-  if (range === "invalid") {
+  const part = readSentPart(req.headers.range, bytes.length);
+  if (part === "invalid") {
     res.writeHead(416, { "content-range": `bytes */${String(bytes.length)}` }).end();
     return;
   }
-  const sent = range === undefined ? bytes : bytes.subarray(range.start, range.end + 1);
-  const partHeaders = range && {
-    "content-range": `bytes ${String(range.start)}-${String(range.end)}/${String(bytes.length)}`,
-  };
-  res.writeHead(range === undefined ? 200 : 206, {
-    ...headers,
-    ...partHeaders,
-    "accept-ranges": "bytes",
-    "content-length": String(sent.length),
-  });
-  res.end(sent);
+  res.writeHead(part.status, { ...headers, ...part.headers });
+  res.end(bytes.subarray(part.start, part.end + 1));
 }
 
 /** Sends one attachment of a mail or a chat message with non-executable headers. */
 export function serveAttachmentHttpRequest(
-  source: { readonly store: StoreDb; readonly dataDir?: string | undefined },
+  source: KeptFilesSource,
   parsedUrl: URL,
   res: NodeHttp.ServerResponse,
   req: NodeHttp.IncomingMessage,
 ): void {
-  const { store, dataDir } = source;
+  const { store } = source;
   try {
     const parsed = parseAttachmentRoute(parsedUrl.pathname);
     if ("error" in parsed) {
@@ -91,11 +69,11 @@ export function serveAttachmentHttpRequest(
     }
     if (isChatItem(store.db, parsed.itemId)) {
       void serveChatFile(findChatFile(store, parsed), {
-        store,
+        source,
+        ...parsed,
         parsedUrl,
         req,
         res,
-        cache: dataDir === undefined ? undefined : { store, dataDir, ...parsed },
       });
       return;
     }
