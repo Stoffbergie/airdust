@@ -198,9 +198,8 @@ export function ChatPersonCard(props: {
   readonly personId: string;
   readonly fallback: ChatPersonFallback;
   readonly trigger: ReactElement;
-  readonly openOnHover?: boolean | undefined;
 }) {
-  const { personId, fallback, openOnHover = false } = props;
+  const { personId, fallback } = props;
   const ctx = useContext(ChatPersonContext);
   const [isOpen, setIsOpen] = useState(false);
   const prefetch = () => prefetchChatPerson(ctx.channelId, personId, ctx.revision);
@@ -239,7 +238,7 @@ export function ChatPersonCard(props: {
       trigger={props.trigger}
       isOpen={isOpen}
       onOpenChange={setIsOpen}
-      openOnHover={openOnHover}
+      openOnHover
       onTriggerPointerEnter={prefetch}
       onTriggerFocus={prefetch}
       side="bottom"
