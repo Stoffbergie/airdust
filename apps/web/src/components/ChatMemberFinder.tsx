@@ -7,6 +7,7 @@ import { findPeople } from "../lib/chatSearch.ts";
 import { useRowsInView } from "../lib/useRowsInView.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { FieldInput } from "./ui/field-row.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 import { WindowedRows } from "./ui/windowed-rows.tsx";
 
 const MEMBER_ROW_HEIGHT = 42;
@@ -52,7 +53,7 @@ function MemberRow(props: {
       aria-label={`Message ${person.name}`}
       onClick={() => onOpenChat(dmId)}
       onFocus={props.onFocused}
-      className={`${row.className} cursor-pointer hover:bg-soft`}
+      className={`${row.className} cursor-pointer`}
     >
       {face}
       <MessageCircle
@@ -131,7 +132,8 @@ export function ChatMemberFinder(props: {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      <div ref={attachList} className="-mx-2.5 basis-full">
+      <div ref={attachList} className="relative isolate -mx-2.5 basis-full">
+        <HoverGlide rows="button" className="rounded-[10px] bg-soft" />
         <WindowedRows
           count={found.length}
           rowHeight={MEMBER_ROW_HEIGHT}

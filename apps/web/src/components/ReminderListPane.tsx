@@ -8,6 +8,7 @@ import { useSteadyCallback } from "../lib/useSteadyCallback.ts";
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { REMINDER_ROW_HEIGHT, ReminderRow } from "./ReminderRow.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 import { ROW_GAP, WindowedRows } from "./ui/windowed-rows.tsx";
 
 interface ReminderListPaneProps {
@@ -140,8 +141,9 @@ export function ReminderListPane(props: ReminderListPaneProps) {
         ref={attachList}
         onFocus={(event) => setFocused(readRowFocus(event.target))}
         onBlur={() => setFocused(undefined)}
-        className="flex flex-1 flex-col overflow-y-auto px-2 py-1"
+        className="relative isolate flex flex-1 flex-col overflow-y-auto px-2 py-1"
       >
+        <HoverGlide rows="[data-row-id]" className="rounded-[9px] bg-surface-hover" />
         {renderRows(toDo, LIST_PADDING)}
         {toDo.length === 0 && (
           <p className="px-3 py-[9px] text-[13px] leading-[19px] text-ink-muted">Nothing to do</p>

@@ -26,6 +26,7 @@ import { type RowsInView, useRowsInView } from "../lib/useRowsInView.ts";
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { InboxFeedLine } from "./InboxFeedLine.tsx";
 import { InboxFeedRow } from "./InboxFeedRow.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 import { WindowedRows } from "./ui/windowed-rows.tsx";
 
 const LOAD_MORE_DISTANCE = 600;
@@ -235,8 +236,12 @@ export function InboxFeedList(props: {
         if (scrollHeight - scrollTop - clientHeight < LOAD_MORE_DISTANCE) props.onReachEnd?.();
       }}
       style={{ gap: sizes.rowGap, paddingTop: sizes.padding }}
-      className="flex flex-1 flex-col overflow-y-auto px-2 pb-2 outline-none select-none focus-visible:outline-none"
+      className="relative isolate flex flex-1 flex-col overflow-y-auto px-2 pb-2 outline-none select-none focus-visible:outline-none"
     >
+      <HoverGlide
+        rows=".airdust-row, .airdust-line"
+        className={`bg-surface-hover ${lines === "one" ? "rounded-[7px]" : "rounded-[8px]"}`}
+      />
       {near.map((place, order) => (
         <Fragment key={groups[place]!.name}>
           <GroupSpace
