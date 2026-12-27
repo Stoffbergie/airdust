@@ -49,6 +49,11 @@ WHERE NOT EXISTS (SELECT 1 FROM source_settings WHERE id = 'default')
     OR EXISTS (SELECT 1 FROM sync_cursors WHERE account_id = 'mail:config' AND container_id = 'start_cutoff')
     OR EXISTS (SELECT 1 FROM source_settings WHERE id LIKE 'chat_zero_watermark:%')
   );
+INSERT INTO source_settings(id, config_json, updated_at)
+SELECT 'default',
+       '{"mail":{"startMode":"unread"},"teams":{"startMode":"unread"},"slack":{"startMode":"unread"}}',
+       CAST(unixepoch('now') * 1000 AS INTEGER)
+WHERE NOT EXISTS (SELECT 1 FROM source_settings WHERE id = 'default');
 `;
 
 const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${CALENDAR_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}\n${APPROVED_DRAFT_MIGRATION_SQL}\n${TEAMS_LABEL_MIGRATION_SQL}\n${LEGACY_START_MODE_MIGRATION_SQL}`;

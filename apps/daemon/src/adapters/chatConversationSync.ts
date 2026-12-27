@@ -145,19 +145,20 @@ export function storeListedConversation(
   return containerChanged || repliesChanged || unreadChanged;
 }
 
-function projectToInbox(
-  store: StoreDb,
-  args: {
-    readonly container: SyncedChatContainer;
-    readonly target: ChatMessageTarget;
-    readonly messages: ReadonlyArray<ParsedChatMessage>;
-    readonly readUpToMs: number;
-  },
-): void {
+interface ProjectToInboxArgs {
+  readonly container: SyncedChatContainer;
+  readonly target: ChatMessageTarget;
+  readonly messages: ReadonlyArray<ParsedChatMessage>;
+  readonly readUpToMs: number;
+}
+
+function isOnlyInThread(message: ParsedChatMessage): boolean {
+  return message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
+}
+
+function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): void {
   const { container, target } = args;
-  const readThreadsUpToMs = Math.max(args.readUpToMs, readConnectedAtMs(store, container.source));
-  const isOnlyInThread = (message: ParsedChatMessage) =>
-    message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
+  const readThreadsUpToMs = readConnectedAtMs(store, container.source);
   projectChatConversationToInbox(store, {
     source: container.source,
     accountId: container.accountId,
@@ -247,6 +248,16 @@ export function storeChatThread(
   return isChanged;
 }
 
+function projectOlderUnreadMentions(store: StoreDb, args: ProjectToInboxArgs): boolean {
+  const readThreadsUpToMs = readConnectedAtMs(store, args.container.source);
+  const unreadMentions = args.messages.filter(
+    (m) => m.isMention && m.createdAtMs > (isOnlyInThread(m) ? readThreadsUpToMs : args.readUpToMs),
+  );
+  if (unreadMentions.length === 0) return false;
+  projectToInbox(store, { ...args, messages: unreadMentions });
+  return refreshChatUnread(store, args.target.containerId, false);
+}
+
 /**
  * Stores one download of a conversation in a single transaction, and returns whether it changed.
  * Leaves out an older page once messages after it are missing, because it would hide that gap.
@@ -279,15 +290,14 @@ export function storeChatPage(
     markOldRepliesRead(store, target.containerId, newReplies);
     markArrivedRepliesRead(store, target.containerId, meta.providerReadMs ?? 0, newReplies);
     if (olderThanMs !== Infinity) {
-      if (page.messages.some((message) => message.isMention)) {
-        projectToInbox(store, {
-          container,
-          target,
-          messages: page.messages,
-          readUpToMs: chatReadUpToMs(meta) ?? 0,
-        });
-      }
-      return messagesChanged || recounted;
+      const args = {
+        container,
+        target,
+        messages: page.messages,
+        readUpToMs: chatReadUpToMs(meta) ?? 0,
+      };
+      const unreadChanged = projectOlderUnreadMentions(store, args);
+      return messagesChanged || recounted || unreadChanged;
     }
     if (listed.activityKey !== undefined) {
       updateChatContainerMeta(store, target.containerId, { activityKey: listed.activityKey });
