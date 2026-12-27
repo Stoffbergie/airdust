@@ -49,13 +49,16 @@ async function lookUp(
   const data: unknown = await response.json();
   const people = Array.isArray(data) ? data : asRecord(data)["value"];
   const facts = (Array.isArray(people) ? people.map(asRecord) : [])
-    .map((person) => ({
-      personId: asString(person["mri"]).toLowerCase(),
-      name: asString(person["displayName"]).trim(),
-      role: asString(person["jobTitle"]).trim(),
-      email: readEmail(person),
-      isBot: false,
-    }))
+    .map((person) => {
+      const personId = asString(person["mri"]).toLowerCase();
+      return {
+        personId,
+        name: asString(person["displayName"]).trim(),
+        role: asString(person["jobTitle"]).trim(),
+        email: readEmail(person),
+        isBot: personId.startsWith("28:"),
+      };
+    })
     .filter(({ name }) => name.length > 0);
   for (const { personId, name } of facts) {
     knownNames.set(personKey(session.tenantId, personId), name);

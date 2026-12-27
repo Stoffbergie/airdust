@@ -10,7 +10,7 @@ import type {
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
-import { readPersonPresence } from "./peoplePresence.ts";
+import { INBOX_PEER_COLUMNS_SQL, readPersonPresenceForRow } from "./peoplePresence.ts";
 import { type FindPictureUrl, readPersonPictureUrl, readPictureUrls } from "./personPictures.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
@@ -41,6 +41,8 @@ interface InboxRowSql {
   readonly tint: string | null;
   readonly sender_avatar_url: string | null;
   readonly sender_subject_id: string;
+  readonly peer_value: string | null;
+  readonly peer_is_bot: number;
   readonly is_self: number;
   readonly unread: number;
   readonly flagged: number;
@@ -112,7 +114,7 @@ function mapInboxRow(
     initials: row.initials ?? undefined,
     tint: (row.tint ?? undefined) as AvatarTint | undefined,
     avatarUrl: findSenderAvatarUrl(findPicture, row),
-    presence: readPersonPresence(row.channel_id ?? ""),
+    presence: readPersonPresenceForRow(row),
     channelId: row.channel_id ?? undefined,
     threadParentId: readThreadParentId(row),
     calendarDay: row.calendar_day ?? undefined,
@@ -134,6 +136,7 @@ const INBOX_SELECT = `
   SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id, i.thread_id,
          i.channel_id, i.calendar_day, i.calendar_day_num, i.draft_ref, i.agent_client, i.sender,
          it.sender_email, COALESCE(it.sender_subject_id, '') AS sender_subject_id,
+         ${INBOX_PEER_COLUMNS_SQL},
          COALESCE(it.flags_mask & 8, 0) != 0 AS is_self,
          i.title, i.snippet, i.time_label, i.group_label, i.arrived_at, i.event_start_at,
          i.initials, i.tint, i.avatar_url AS sender_avatar_url, i.unread, i.flagged, i.overlap_cue, i.rev, i.state,

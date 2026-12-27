@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { DirectMessageView } from "@airdust/contracts";
 
+import { isBotPersonKey } from "./chatAuthorId.ts";
 import { toPersonKey } from "./personPictures.ts";
 
 /** Whether the person on the other side of a one-to-one chat is there. */
@@ -31,9 +32,34 @@ export function forgetOldPresence(containerId: string): boolean {
   return isTooOld(seenByChat.get(containerId)) && seenByChat.delete(containerId);
 }
 
+/** Clears cached presence for one conversation, e.g. once it is recognised as a bot. */
+export function forgetPersonPresence(containerId: string): boolean {
+  return seenByChat.delete(containerId);
+}
+
 /** Reads how the person in a one-to-one chat was seen a moment ago, or nothing. */
 export function readPersonPresence(containerId: string): PersonPresence | undefined {
   return readFresh(seenByChat.get(containerId));
+}
+
+/** Extra columns selected on inbox rows so bot DMs never show a presence dot. */
+export const INBOX_PEER_COLUMNS_SQL = `
+  (SELECT e.value_norm FROM identity_endpoints e
+   WHERE e.dm_id = i.channel_id AND e.account_id = i.account_id LIMIT 1) AS peer_value,
+  EXISTS (
+    SELECT 1 FROM identity_endpoints e
+    JOIN chat_people p ON p.account_id = e.account_id AND p.person_key = lower(e.value_norm)
+    WHERE e.dm_id = i.channel_id AND e.account_id = i.account_id AND p.is_bot = 1
+  ) AS peer_is_bot`;
+
+/** Reads presence for an inbox chat row, always omitting bots. */
+export function readPersonPresenceForRow(row: {
+  readonly channel_id: string | null;
+  readonly peer_value: string | null;
+  readonly peer_is_bot: number;
+}): PersonPresence | undefined {
+  if (row.peer_is_bot === 1 || isBotPersonKey(row.peer_value ?? "")) return undefined;
+  return readPersonPresence(row.channel_id ?? "");
 }
 
 /** Everyone's state as text, which differs as soon as one of them does. */

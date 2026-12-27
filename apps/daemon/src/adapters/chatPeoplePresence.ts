@@ -1,6 +1,8 @@
 // @effect-diagnostics globalDate:off
+import { isBotPersonKey } from "../store/chatAuthorId.ts";
 import {
   forgetOldPresence,
+  forgetPersonPresence,
   type PersonPresence,
   readPersonPresence,
   rememberPersonPresence,
@@ -29,11 +31,20 @@ const recentlyAsked = new Map<
   ReadonlyArray<{ readonly atMs: number; readonly count: number }>
 >();
 
-/** Lists the others in the one-to-one chats of an account, latest chat first. */
+/** Lists the others in the one-to-one chats of an account, latest chat first, excluding bots. */
 function listPeople(store: StoreDb, { accountId, source, isSelf }: ChatDriver) {
-  return sqlAll<{ readonly containerId: string; readonly person: string }>(
+  const rows = sqlAll<{
+    readonly containerId: string;
+    readonly person: string;
+    readonly isBot: number;
+  }>(
     store.db,
-    `SELECT c.id AS containerId, e.value_norm AS person
+    `SELECT c.id AS containerId, e.value_norm AS person,
+            EXISTS (
+              SELECT 1 FROM chat_people p
+              WHERE p.account_id = c.account_id AND p.person_key = lower(e.value_norm)
+                AND p.is_bot = 1
+            ) AS isBot
      FROM containers c
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
      JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
@@ -42,9 +53,16 @@ function listPeople(store: StoreDb, { accountId, source, isSelf }: ChatDriver) {
                             WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0), 0),
                   COALESCE(json_extract(c.meta_json, '$.latestMs'), 0)) DESC`,
     accountId,
-  )
-    .filter(({ person }) => !isSelf(person))
-    .slice(0, PACE[source].maxPeople);
+  );
+  const people: Array<{ readonly containerId: string; readonly person: string }> = [];
+  for (const row of rows) {
+    if (row.isBot === 1 || isBotPersonKey(row.person)) {
+      forgetPersonPresence(row.containerId);
+      continue;
+    }
+    if (!isSelf(row.person)) people.push(row);
+  }
+  return people.slice(0, PACE[source].maxPeople);
 }
 
 /** Waits longer when that was asked for or the question is not allowed, never shorter. */

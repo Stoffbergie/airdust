@@ -31,13 +31,15 @@ export async function fetchTeamsPresence(
   onSeen: PresenceQuestion["onSeen"],
   deps?: TeamsApiDeps,
 ): Promise<void> {
+  const peopleMris = mris.filter((mri) => mri.startsWith("8:"));
+  if (peopleMris.length === 0) return;
   const response = await requestTeams(
     session,
     {
       operation: "presence",
       url: `${session.presenceService}/v1/presence/getpresence/`,
       method: "POST",
-      body: mris.map((mri) => ({ mri })),
+      body: peopleMris.map((mri) => ({ mri })),
       signIn: "people",
     },
     deps,

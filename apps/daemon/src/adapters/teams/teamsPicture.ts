@@ -2,8 +2,10 @@ import type { PersonPicture } from "../../store/personPictures.ts";
 import { classifyChatProblem, isNotFound } from "../chatProblem.ts";
 import { readPictureResponse } from "../pictureResponse.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
+import { fetchTeamsBotPicture } from "./teamsBotPicture.ts";
 
 const PERSON_MRI = /^8:/;
+const BOT_MRI = /^28:/;
 /** Belongs to nobody, so Teams answers with the silhouette it sends for anyone without a picture. */
 const NOBODY_MRI = "8:orgid:00000000-0000-0000-0000-000000000000";
 
@@ -18,6 +20,7 @@ async function requestPicture(
   session: TeamsAuthSession,
   mri: string,
   deps?: TeamsApiDeps,
+  ignoreRefused = false,
 ): Promise<PersonPicture | undefined> {
   const path = `users/${encodeURIComponent(session.oid)}/profilepicturev2/${encodeURIComponent(mri)}`;
   const url = `${session.middleTier}/beta/${path}?size=HR96x96`;
@@ -25,7 +28,9 @@ async function requestPicture(
     const request = { operation: "picture", url, signIn: "picture" } as const;
     return await readPictureResponse(await requestTeams(session, request, deps));
   } catch (err) {
-    if (isNotFound(err)) return undefined;
+    if (isNotFound(err) || (ignoreRefused && classifyChatProblem(err) === "refused")) {
+      return undefined;
+    }
     throw err;
   }
 }
@@ -47,17 +52,23 @@ async function readSilhouette(
   }
 }
 
-/** Reads the small picture someone has in Teams. */
+/** Reads the small picture someone or a bot has in Teams. */
 export async function fetchTeamsPicture(
   session: TeamsAuthSession,
   person: string,
   deps?: TeamsApiDeps,
 ): Promise<PersonPicture | undefined> {
   const mri = person.slice(person.lastIndexOf("/") + 1);
-  if (!PERSON_MRI.test(mri)) return undefined;
+  const isBot = BOT_MRI.test(mri);
+  if (isBot) {
+    const botIcon = await fetchTeamsBotPicture(session, mri, deps);
+    if (botIcon !== undefined) return botIcon;
+  } else if (!PERSON_MRI.test(mri)) {
+    return undefined;
+  }
   const [silhouette, picture] = await Promise.all([
     readSilhouette(session, deps),
-    requestPicture(session, mri, deps),
+    requestPicture(session, mri, deps, isBot),
   ]);
   if (silhouette === undefined || picture === undefined) return picture;
   return Buffer.compare(silhouette.bytes, picture.bytes) === 0 ? undefined : picture;

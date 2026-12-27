@@ -86,12 +86,46 @@ function resolveTeamName(
   );
 }
 
-function resolvePeerMri(externalId: string, selfOid: string): string | undefined {
+function findPeerMemberMri(
+  rawMembers: ReadonlyArray<unknown>,
+  peerOid: string,
+): string | undefined {
+  const suffix = `:${peerOid}`;
+  for (const raw of rawMembers) {
+    const id = asString(asRecord(raw)["id"]).toLowerCase();
+    if (id.endsWith(suffix)) return id;
+  }
+  return undefined;
+}
+
+function isBotThreadProperties(threadProps: Record<string, unknown>): boolean {
+  if (asString(threadProps["botId"]).length > 0) return true;
+  if (asString(threadProps["productThreadType"]).toLowerCase() === "botchat") return true;
+  const flag = threadProps["isOneOnOneBotChat"];
+  return flag === true || asString(flag).toLowerCase() === "true";
+}
+
+function resolvePeerMri(args: {
+  readonly externalId: string;
+  readonly selfOid: string;
+  readonly rawMembers: ReadonlyArray<unknown>;
+  readonly lastMsg: Record<string, unknown>;
+  readonly threadProps: Record<string, unknown>;
+}): string | undefined {
+  const { externalId, selfOid, rawMembers, lastMsg, threadProps } = args;
   if (externalId === SELF_CHAT_ID) return `8:orgid:${selfOid.toLowerCase()}`;
   const match = ONE_TO_ONE_THREAD_RE.exec(externalId);
   if (match === null) return undefined;
-  const peerOid = [match[1], match[2]].find((oid) => oid?.toLowerCase() !== selfOid.toLowerCase());
-  return peerOid === undefined ? undefined : `8:orgid:${peerOid.toLowerCase()}`;
+  const oids = [match[1], match[2]].filter((oid): oid is string => oid !== undefined);
+  const peerOid = oids.find((oid) => oid.toLowerCase() !== selfOid.toLowerCase())?.toLowerCase();
+  if (peerOid === undefined) return undefined;
+  const fromMember = findPeerMemberMri(rawMembers, peerOid);
+  if (fromMember !== undefined) return fromMember;
+  const botMri = `28:${peerOid}`;
+  const lastFrom = asString(lastMsg["from"]).toLowerCase();
+  if (lastFrom === botMri || lastFrom.endsWith(`/${botMri}`)) return botMri;
+  if (isBotThreadProperties(threadProps)) return botMri;
+  return `8:orgid:${peerOid}`;
 }
 
 function readChatName(
@@ -172,7 +206,13 @@ function parseSingleTeamsConversation(
       memberCount,
     };
   }
-  const peerMri = resolvePeerMri(externalId, identity.oid);
+  const peerMri = resolvePeerMri({
+    externalId,
+    selfOid: identity.oid,
+    rawMembers: members,
+    lastMsg,
+    threadProps,
+  });
   const others = readOtherMembers(members, { selfOid: identity.oid, memberCount });
   return {
     ...shared,

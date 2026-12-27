@@ -5,6 +5,7 @@ import { formatClock, timeOnDay } from "@airdust/shared/inboxTime";
 
 import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
 import { type CalendarRowSql, listEventRows } from "./CalendarQueries.ts";
+import { isBotPersonKey } from "./chatAuthorId.ts";
 import { readDirectMessageIds } from "./ChatMembersQuery.ts";
 import { type ChatClock, formatChatMoment } from "./chatTimeLabels.ts";
 import { NEW_MEETING_PREFIX } from "./meetingPayload.ts";
@@ -25,6 +26,7 @@ interface PersonRow extends ContainerRow {
   readonly role: string | null;
   readonly email: string | null;
   readonly is_self: number | null;
+  readonly is_bot: number | null;
   readonly avatar_url: string | null;
   readonly presence: string | null;
 }
@@ -153,11 +155,13 @@ function describeOther(
     `SELECT external_id, meta_json FROM containers WHERE id = ?`,
     dmId ?? "",
   );
+  const isBot = row.is_bot === 1 || isBotPersonKey(personKey);
   return {
     avatarUrl: readPersonPictureUrl(db, accountId, personKey) ?? row.avatar_url ?? undefined,
-    presence:
-      readLatestPresence({ accountId, personId: personKey }, dmId) ??
-      ((row.presence ?? "unknown") as ChatPersonView["presence"]),
+    presence: isBot
+      ? "unknown"
+      : (readLatestPresence({ accountId, personId: personKey }, dmId) ??
+        ((row.presence ?? "unknown") as ChatPersonView["presence"])),
     nextEvent: findNextEventTogether(db, email, clock),
     dmId,
     callUrl: buildCallUrl(row, email, dm),
@@ -183,9 +187,10 @@ function readPersonRow(
     readonly role: string | null;
     readonly email: string | null;
     readonly is_self: number | null;
+    readonly is_bot: number | null;
   }>(
     db,
-    `SELECT name, role, email, is_self FROM chat_people
+    `SELECT name, role, email, is_self, is_bot FROM chat_people
      WHERE account_id = ?1 AND (person_key = ?2 OR (?3 = 1 AND is_self = 1))
      ORDER BY (person_key = ?2) DESC LIMIT 1`,
     container.account_id,
@@ -212,6 +217,7 @@ function readPersonRow(
     role: facts?.role ?? null,
     email: facts?.email ?? null,
     is_self: facts?.is_self ?? null,
+    is_bot: facts?.is_bot ?? null,
     avatar_url: endpoint?.avatar_url ?? null,
     presence: endpoint?.presence ?? null,
   };
