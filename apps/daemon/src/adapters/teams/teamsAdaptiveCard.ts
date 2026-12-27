@@ -146,7 +146,7 @@ const ADAPTIVE_HANDLERS = new Map<string, ElementHandler>([
 ]);
 
 function isRenderableImageUrl(url: string): boolean {
-  return url.length > 0 && (isKeptByTeams(url) || isPublicPicture(url));
+  return isKeptByTeams(url) || isPublicPicture(url) || url.startsWith("https://");
 }
 
 function hasRenderableImage(element: Record<string, unknown>, type: string): boolean {

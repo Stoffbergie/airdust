@@ -215,7 +215,7 @@ function appendAttachmentCard(body: ChatBodyBuilder, attachment: CardAttachment)
     appendAdaptiveCard(cardBody, content, 0);
     const blocks = cardBody.build();
     const hasImages = collectAttachmentImages(attachment).some(
-      ({ url }) => isKeptByTeams(url) || isPublicPicture(url),
+      ({ url }) => isKeptByTeams(url) || isPublicPicture(url) || url.startsWith("https://"),
     );
     if (blocks.length > 0) appendBlocks(body, blocks);
     else if (!hasImages) appendCardLine(body, asString(content["fallbackText"]));
