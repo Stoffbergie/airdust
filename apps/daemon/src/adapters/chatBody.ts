@@ -18,8 +18,9 @@ const BLANK_START_RE = /^(?:\s*\n)?(?:[^\S\n]+(?!\s|(?:[•◦▪]|-?\d+\.) ))?/
 /** The same after another block, where four spaces go on with an entry above it. */
 const LATER_BLANK_START_RE = /^(?:\s*\n)?(?:(?! {4})[^\S\n]+(?!\s|(?:[•◦▪]|-?\d+\.) ))?/;
 const CELL_LINE_BREAK = "\u2028";
-/** Spaces at the end, except the one behind a list marker that has no words. */
-const BLANK_END_RE = /(?<!(?:^|\n) *(?:[•◦▪]|-?\d+\.))\s+$/;
+const BLANK_END_RE = /\s+$/;
+/** The same before a table, which may be all there is in an entry of a list. */
+const BLANK_END_BEFORE_TABLE_RE = /(?<!(?:^|\n) *(?:[•◦▪]|-?\d+\.))\s+$/;
 const BULLETS = ["•", "◦", "▪"];
 const LIST_INDENT = "    ";
 const STYLE_KEYS = [
@@ -39,11 +40,10 @@ function hasSameStyle(a: SpanStyle, b: SpanStyle): boolean {
   return STYLE_KEYS.every((key) => a[key] === b[key]);
 }
 
-function dropBlankEdge(spans: Array<ChatTextSpan>, edge: "start" | "end", leading: RegExp): void {
+function dropBlankEdge(spans: Array<ChatTextSpan>, edge: "start" | "end", blank: RegExp): void {
   const index = edge === "start" ? 0 : -1;
   for (let span = spans.at(index); span !== undefined; span = spans.at(index)) {
-    const text =
-      edge === "start" ? span.text.replace(leading, "") : span.text.replace(BLANK_END_RE, "");
+    const text = span.text.replace(blank, "");
     if (text.length > 0) {
       spans[edge === "start" ? 0 : spans.length - 1] = { ...span, text };
       return;
@@ -53,7 +53,11 @@ function dropBlankEdge(spans: Array<ChatTextSpan>, edge: "start" | "end", leadin
   }
 }
 
-function trimBlock(block: DraftBlock, index: number): ChatBodyBlock {
+function trimBlock(
+  block: DraftBlock,
+  index: number,
+  blocks: ReadonlyArray<DraftBlock>,
+): ChatBodyBlock {
   const proseStart = index === 0 ? BLANK_START_RE : LATER_BLANK_START_RE;
   if (block.kind === "table") return block;
   const leading = block.kind === "code" ? /^\n+/ : proseStart;
@@ -62,7 +66,8 @@ function trimBlock(block: DraftBlock, index: number): ChatBodyBlock {
     text: block.kind === "code" ? span.text : span.text.replace(/\n{3,}/g, "\n\n"),
   }));
   dropBlankEdge(spans, "start", leading);
-  dropBlankEdge(spans, "end", leading);
+  const isBeforeTable = blocks[index + 1]?.kind === "table";
+  dropBlankEdge(spans, "end", isBeforeTable ? BLANK_END_BEFORE_TABLE_RE : BLANK_END_RE);
   return { ...block, spans };
 }
 

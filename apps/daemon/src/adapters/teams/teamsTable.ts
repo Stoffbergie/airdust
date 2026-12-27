@@ -5,7 +5,7 @@ type Element = DefaultTreeAdapterMap["element"];
 
 const CELL_TAGS = new Set(["td", "th"]);
 const ROW_GROUPS = new Set(["thead", "tbody", "tfoot"]);
-const MAX_COLUMN_SPAN = 21;
+const MAX_COLUMN_SPAN = 100;
 /** Far deeper than anyone writes, and far from what would exhaust the stack. */
 export const MAX_DEPTH = 200;
 

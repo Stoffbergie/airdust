@@ -141,7 +141,9 @@ const ADAPTIVE_HANDLERS = new Map<string, ElementHandler>([
         );
       const columnCount = asCardRecords(el["columns"]).length;
       if (columnCount > 1 || rows.some((cells) => cells.length > 1)) {
-        body.appendTable(rows, el["firstRowAsHeader"] !== false);
+        const [first = [], ...others] = rows;
+        const missing = Array.from({ length: Math.max(columnCount - first.length, 0) }, () => []);
+        body.appendTable([[...first, ...missing], ...others], el["firstRowAsHeader"] !== false);
       } else {
         for (const block of rows.flat(2)) body.appendBlock(block);
       }
