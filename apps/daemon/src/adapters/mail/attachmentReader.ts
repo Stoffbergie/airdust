@@ -17,6 +17,8 @@ import { locateStoredMailFile, readMessageFile, type StoredMailFile } from "./st
 /** Decoded mail attachment payload returned over loopback `/api/attachments`. */
 export interface DecodedMailAttachment {
   readonly filename: string;
+  /** The whole name it was sent with. `filename` is safe to save with, and may be shorter. */
+  readonly sentName: string;
   readonly mimeType: string;
   readonly bytes: Buffer;
 }
@@ -116,7 +118,8 @@ export function readMailAttachmentBytes(
     if (match === undefined || !match.isDownloaded) return undefined;
     const filename = sanitizeAttachmentFilename(match.filename);
     const bytes = decodeAttachmentBytes(match);
-    return { filename, mimeType: match.mimeType || "application/octet-stream", bytes };
+    const mimeType = match.mimeType || "application/octet-stream";
+    return { filename, sentName: match.filename, mimeType, bytes };
   } catch {
     return undefined;
   }

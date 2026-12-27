@@ -3,6 +3,8 @@ import type * as NodeHttp from "node:http";
 import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
 
+import { readFileType } from "@airdust/shared/fileTypes";
+
 import { waitForFirstChatListing } from "../adapters/chatOpenedConversations.ts";
 import { noteChatProblem } from "../adapters/chatReach.ts";
 import { findUsableConversation } from "../adapters/chatReading.ts";
@@ -15,11 +17,12 @@ import {
   MAX_KEPT_FILE_BYTES,
   mayKeepFiles,
   openKeptFile,
+  readKeptFile,
   readKeptFilesClearCount,
 } from "../store/keptFiles.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isWholeFile, readSentPart } from "./byteRange.ts";
-import { buildFileHeaders, isShownByWindow } from "./fileHeaders.ts";
+import { buildFileHeaders, canShowInline, isReadByWindow, isShownByWindow } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
 
 const ANSWER_TIMEOUT_MS = 20_000;
@@ -66,12 +69,13 @@ export function findChatFile(
     return { name: "Preview", mimeType: "image/*", ...picture };
   }
   const file = findStoredChatFile(db, itemId, partId);
-  return file && { ...file, ...file.place };
+  return file && { ...file, ...file.place, mimeType: readFileType(file) };
 }
 
-function readMimeType(response: Response): string {
-  const [mimeType = ""] = (response.headers.get("content-type") ?? "").split(";");
-  return mimeType.trim().toLowerCase();
+/** What a file is: by its message when the window reads it, else by its answer or kept copy. */
+function findType(file: ChatFileSource, saidType: string): string {
+  if (isReadByWindow(file.mimeType)) return file.mimeType;
+  return readFileType({ name: file.name, mimeType: saidType });
 }
 
 const IMAGE_EXTENSION_RE = /\.(?:png|jpe?g|gif|webp|bmp|svg|avif|heic|ico|tiff?)$/i;
@@ -96,23 +100,53 @@ async function* readWhileComing(
   const reader = body.getReader();
   const stopReading = () => void reader.cancel().catch(() => undefined);
   abort.signal.addEventListener("abort", stopReading, { once: true });
-  for (;;) {
-    const timer = setTimeout(() => abort.abort(), SILENCE_TIMEOUT_MS);
-    const { done, value } = await reader.read().finally(() => clearTimeout(timer));
-    if (done) return;
-    onChunk?.(value);
-    yield value;
+  try {
+    for (;;) {
+      const timer = setTimeout(() => abort.abort(), SILENCE_TIMEOUT_MS);
+      const { done, value } = await reader.read().finally(() => clearTimeout(timer));
+      if (done) return;
+      onChunk?.(value);
+      yield value;
+    }
+  } finally {
+    stopReading();
   }
 }
 
+/** Sends a file the window can only show as a whole, when it is what it says it is. */
+async function sendReadFile(
+  { res, abort }: RunningExchange,
+  file: { readonly filename: string; readonly mimeType: string; readonly bytes: Buffer },
+): Promise<void> {
+  const { filename, mimeType, bytes } = file;
+  if (!canShowInline(mimeType, bytes)) {
+    sendJson(res, 415, { ok: false, error: "This file cannot be shown here" });
+    return;
+  }
+  res.writeHead(200, {
+    ...buildFileHeaders({ filename, mimeType, isInline: true, bytes }),
+    "content-length": String(bytes.length),
+  });
+  await NodeStreamPromises.pipeline([bytes], res, { signal: abort.signal });
+}
+
 async function tryServeKept(
-  { parsedUrl, req, res, abort }: RunningExchange,
+  file: ChatFileSource,
+  exchange: RunningExchange,
   place: KeptFilePlace,
 ): Promise<boolean> {
+  const { parsedUrl, req, res, abort } = exchange;
   const kept = await openKeptFile(place);
   if (kept === undefined) return false;
-  const { handle, filename, mimeType, sizeBytes, startsAt } = kept;
+  const { handle, filename, sizeBytes, startsAt } = kept;
+  const mimeType = findType(file, kept.mimeType);
   const isInline = parsedUrl.searchParams.get("inline") === "1";
+  if (isReadWhole(file, parsedUrl)) {
+    const bytes = await readKeptFile(kept).catch(() => undefined);
+    if (bytes === undefined) return false;
+    await sendReadFile(exchange, { filename, mimeType, bytes }).catch(() => undefined);
+    return true;
+  }
   if (isInline && !isShownByWindow(mimeType)) {
     await handle.close().catch(() => undefined);
     sendJson(res, 415, { ok: false, error: "This file cannot be shown here" });
@@ -145,11 +179,59 @@ function createCollector(place: KeptFilePlace) {
       if (size <= MAX_KEPT_FILE_BYTES) chunks.push(chunk);
       else chunks.length = 0;
     },
+    isTooLarge: () => size > MAX_KEPT_FILE_BYTES,
+    readAll: () => Buffer.concat(chunks),
     save: async (filename: string, mimeType: string) => {
       if (size > MAX_KEPT_FILE_BYTES) return;
       await keepFile(place, { filename, mimeType, bytes: Buffer.concat(chunks) }, clearCount);
     },
   };
+}
+
+async function sayPastEnd(response: Response, res: NodeHttp.ServerResponse): Promise<void> {
+  await response.body?.cancel();
+  const length = response.headers.get("content-range");
+  res.writeHead(416, length === null ? {} : { "content-range": length }).end();
+}
+
+function isReadWhole({ mimeType }: ChatFileSource, parsedUrl: URL): boolean {
+  return parsedUrl.searchParams.get("inline") === "1" && isReadByWindow(mimeType);
+}
+
+/** Reads a whole file, or nothing of one that is too large to show. */
+async function readWithinLimit(
+  { body, headers }: Response,
+  collector: ReturnType<typeof createCollector>,
+  abort: AbortController,
+): Promise<Buffer | undefined> {
+  if (Number(headers.get("content-length")) > MAX_KEPT_FILE_BYTES) {
+    await body?.cancel();
+    return undefined;
+  }
+  if (body !== null) {
+    for await (const chunk of readWhileComing(body, abort)) {
+      collector.record(chunk);
+      if (collector.isTooLarge()) return undefined;
+    }
+  }
+  abort.signal.throwIfAborted();
+  return collector.readAll();
+}
+
+async function readThenSend(
+  response: Response,
+  { name: filename, mimeType }: ChatFileSource,
+  exchange: RunningExchange,
+  place: KeptFilePlace,
+): Promise<void> {
+  const collector = createCollector(place);
+  const bytes = await readWithinLimit(response, collector, exchange.abort);
+  if (bytes === undefined) {
+    sendJson(exchange.res, 415, { ok: false, error: "This file is too large" });
+    return;
+  }
+  await sendReadFile(exchange, { filename, mimeType, bytes });
+  await collector.save(filename, mimeType);
 }
 
 async function passOn(
@@ -159,14 +241,8 @@ async function passOn(
   place: KeptFilePlace,
 ): Promise<void> {
   const { parsedUrl, res, abort } = exchange;
-  const mimeType = readMimeType(response);
+  const mimeType = findType(file, response.headers.get("content-type") ?? "");
   const isInline = parsedUrl.searchParams.get("inline") === "1";
-  if (response.status === 416) {
-    await response.body?.cancel();
-    const length = response.headers.get("content-range");
-    res.writeHead(416, length === null ? {} : { "content-range": length }).end();
-    return;
-  }
   if (response.body === null || (isInline && !isShownByWindow(mimeType))) {
     await response.body?.cancel();
     sendJson(res, 415, { ok: false, error: "This file cannot be shown here" });
@@ -186,6 +262,17 @@ async function passOn(
   const source = NodeStream.Readable.from(readWhileComing(response.body, abort, collector?.record));
   await NodeStreamPromises.pipeline(source, res, { signal: abort.signal });
   await collector?.save(filename, mimeType);
+}
+
+async function sendAnswer(
+  response: Response,
+  file: ChatFileSource,
+  exchange: RunningExchange,
+  place: KeptFilePlace,
+): Promise<void> {
+  if (response.status === 416) return sayPastEnd(response, exchange.res);
+  if (isReadWhole(file, exchange.parsedUrl)) return readThenSend(response, file, exchange, place);
+  return passOn(response, file, exchange, place);
 }
 
 /** Asks Teams or Slack for a file and passes it on as it comes in, unless it is kept on this Mac. */
@@ -209,7 +296,7 @@ export async function serveChatFile(
   const running = { ...exchange, abort };
   const name = [itemId, partId, url].join("\0");
   const place = { source, owner: file.accountId, name };
-  if (await tryServeKept(running, place)) return;
+  if (await tryServeKept(file, running, place)) return;
   await waitForFirstChatListing(file.containerId, abort.signal);
   const conversation = findUsableConversation(file.containerId, source.store);
   if (conversation === undefined || abort.signal.aborted) {
@@ -219,12 +306,12 @@ export async function serveChatFile(
   const { driver } = conversation;
   const timer = setTimeout(() => abort.abort(), ANSWER_TIMEOUT_MS);
   try {
-    const { range } = req.headers;
+    const range = isReadWhole(file, parsedUrl) ? undefined : req.headers.range;
     const isWebPage = file.mimeType === "text/html";
     const request = { range, isWebPage, signal: abort.signal };
     const response = await driver.fetchFile(url, request);
     clearTimeout(timer);
-    await passOn(response, file, running, place);
+    await sendAnswer(response, file, running, place);
   } catch (err) {
     clearTimeout(timer);
     noteChatProblem(driver.accountId, err);

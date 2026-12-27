@@ -1,29 +1,15 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
+import { readFileType } from "@airdust/shared/fileTypes";
+
 import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
 import { isChatItem } from "../store/chatFiles.ts";
 import type { KeptFilesSource } from "../store/keptFiles.ts";
 import { readSentPart } from "./byteRange.ts";
 import { findChatFile, serveChatFile } from "./chatFileHttp.ts";
-import { buildFileHeaders, isPdfMimeType, isShownByWindow } from "./fileHeaders.ts";
+import { buildFileHeaders, canShowInline } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
-
-const PDF_START = "%PDF-";
-const PDF_END = "%%EOF";
-/** Readers accept a PDF header or trailer within 1 KB of the start or end of the file. */
-const PDF_MARKER_WINDOW = 1024;
-
-/** Whether the window may show a file itself: a picture, video or sound, or what really is a PDF. */
-function canShowInline(mimeType: string, bytes: Buffer): boolean {
-  if (isShownByWindow(mimeType)) return true;
-  if (!isPdfMimeType(mimeType)) return false;
-  const tailStart = Math.max(0, bytes.length - PDF_MARKER_WINDOW);
-  return (
-    bytes.subarray(0, PDF_MARKER_WINDOW).includes(PDF_START) &&
-    bytes.subarray(tailStart).includes(PDF_END)
-  );
-}
 
 function parseAttachmentRoute(
   pathname: string,
@@ -82,14 +68,14 @@ export function serveAttachmentHttpRequest(
       sendJson(res, 404, { ok: false, error: "Attachment not available" });
       return;
     }
-    const mimeLower = attachment.mimeType.toLowerCase();
+    const { filename, sentName, bytes } = attachment;
+    const mimeType = readFileType({ name: sentName, mimeType: attachment.mimeType });
     const isInline = parsedUrl.searchParams.get("inline") === "1";
-    if (isInline && !canShowInline(mimeLower, attachment.bytes)) {
+    if (isInline && !canShowInline(mimeType, bytes)) {
       sendJson(res, 415, { ok: false, error: "This file cannot be shown here" });
       return;
     }
-    const { filename, bytes } = attachment;
-    sendBytes(bytes, buildFileHeaders({ filename, mimeType: mimeLower, isInline }), { req, res });
+    sendBytes(bytes, buildFileHeaders({ filename, mimeType, isInline, bytes }), { req, res });
   } catch {
     if (!res.headersSent) {
       sendJson(res, 500, { ok: false, error: "Attachment read failed" });
