@@ -1,0 +1,99 @@
+// @effect-diagnostics globalDate:off
+import type { DatabaseSync } from "node:sqlite";
+
+import { parseChatReactions } from "./chatReactions.ts";
+import { listOwnEmoji } from "./ownEmoji.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
+
+/** How far back in an account is counted, so that counting stays quick and habits stay current. */
+const COUNTED_MESSAGES = 10_000;
+const COUNT_AGAIN_AFTER_MS = 600_000;
+const FAVOURITES = ["👍", "❤️", "😂"];
+const SHOWN = 3;
+const EMOJI = /\p{RGI_Emoji}/gv;
+const OWN_EMOJI = /^:([^:\s]+):$/;
+const WRITTEN_OWN_EMOJI = /:[^:\s]+:/g;
+
+interface EmojiCount {
+  readonly countedAtMs: number;
+  readonly byEmoji: ReadonlyMap<string, number>;
+}
+
+const countByAccount = new Map<string, EmojiCount>();
+
+/** Counts the emoji of the account a message is in again before they are next shown. */
+export function forgetEmojiCount(db: DatabaseSync, itemId: string): void {
+  const message = sqlGet<{ readonly account_id: string }>(
+    db,
+    `SELECT account_id FROM items WHERE id = ?`,
+    itemId,
+  );
+  if (message !== undefined) countByAccount.delete(message.account_id);
+}
+
+function listWrittenEmoji(text: string): ReadonlyArray<string> {
+  return [...(text.match(EMOJI) ?? []), ...(text.match(WRITTEN_OWN_EMOJI) ?? [])];
+}
+
+function listUsedEmoji(row: {
+  readonly isSelf: number;
+  readonly snippet: string;
+  readonly reactions: string;
+}): ReadonlySet<string> {
+  const given = parseChatReactions(row.reactions).filter(({ meReacted }) => meReacted);
+  const written = row.isSelf === 1 ? listWrittenEmoji(row.snippet) : [];
+  return new Set([...given.map(({ emoji }) => emoji), ...written]);
+}
+
+/** Counts in how many of its latest messages the person of an account used each emoji. */
+function countEmoji(db: DatabaseSync, accountId: string): ReadonlyMap<string, number> {
+  const known = countByAccount.get(accountId);
+  if (known !== undefined && Date.now() - known.countedAtMs < COUNT_AGAIN_AFTER_MS) {
+    return known.byEmoji;
+  }
+  const rows = sqlAll<{
+    readonly isSelf: number;
+    readonly snippet: string;
+    readonly reactions: string;
+  }>(
+    db,
+    `SELECT * FROM (
+       SELECT (flags_mask & 8) != 0 AS isSelf, snippet, reactions_json AS reactions
+       FROM items WHERE account_id = ? ORDER BY created_at DESC LIMIT ?
+     ) WHERE isSelf OR instr(reactions, '"meReacted":true') > 0`,
+    accountId,
+    COUNTED_MESSAGES,
+  );
+  const byEmoji = new Map<string, number>();
+  for (const emoji of rows.flatMap((row) => [...listUsedEmoji(row)])) {
+    byEmoji.set(emoji, (byEmoji.get(emoji) ?? 0) + 1);
+  }
+  countByAccount.set(accountId, { countedAtMs: Date.now(), byEmoji });
+  return byEmoji;
+}
+
+/**
+ * Lists the emoji the person uses most, most used first. Standard ones count over all chat
+ * accounts, and those a workspace made only in that workspace.
+ */
+export function listMostUsedEmoji(
+  db: DatabaseSync,
+  accountId: string,
+  canReactWith: (emoji: string) => boolean,
+): ReadonlyArray<string> {
+  const accounts = sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT id FROM accounts WHERE enabled = 1 AND source IN ('teams', 'slack')`,
+  );
+  const ownNames = new Set(listOwnEmoji(db, accountId).names);
+  const total = new Map<string, number>();
+  for (const { id } of accounts) {
+    for (const [emoji, count] of countEmoji(db, id)) {
+      const ownName = OWN_EMOJI.exec(emoji)?.[1];
+      const isUsableHere = ownName === undefined || (id === accountId && ownNames.has(ownName));
+      if (isUsableHere) total.set(emoji, (total.get(emoji) ?? 0) + count);
+    }
+  }
+  const mostUsed = [...total].toSorted(([, a], [, b]) => b - a).map(([emoji]) => emoji);
+  return [...new Set([...mostUsed, ...FAVOURITES])].filter(canReactWith).slice(0, SHOWN);
+}

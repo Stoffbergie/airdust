@@ -1,6 +1,7 @@
 import { openOrCreateChat } from "../adapters/chatOpenOrCreate.ts";
 import { findChatDriver } from "../adapters/chatSyncCoordinator.ts";
 import { refreshOwnEmoji } from "../adapters/ownEmoji.ts";
+import { listMostUsedEmoji } from "../store/mostUsedEmoji.ts";
 import { queryNewChatDirectory } from "../store/NewChatQuery.ts";
 import { queryNewMessageHints } from "../store/NewMessageHintsQuery.ts";
 import { listOwnEmoji } from "../store/ownEmoji.ts";
@@ -18,6 +19,15 @@ export const COMPOSER_RPC_HANDLERS: Record<string, RpcHandler> = {
       if (await refreshOwnEmoji(ctx.store, driver)) ctx.store.bumpRevision();
     }
     return { ...listOwnEmoji(ctx.store.db, accountId), addUrl: driver?.addEmojiUrl };
+  },
+  "chat.listMostUsedEmoji": (ctx, p) => {
+    const accountId = str(p, "accountId");
+    const driver = findChatDriver(ctx.store, accountId);
+    return listMostUsedEmoji(
+      ctx.store.db,
+      accountId,
+      (emoji) => driver === undefined || driver.reactionKeyOf(emoji) !== undefined,
+    );
   },
   "chat.listNewChatOptions": (ctx) => queryNewChatDirectory(ctx.store.db),
   "chat.openOrCreate": (ctx, p) =>
