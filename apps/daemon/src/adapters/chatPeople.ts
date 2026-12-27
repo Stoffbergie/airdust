@@ -8,8 +8,8 @@ import {
 } from "../store/chatPeople.ts";
 import {
   type PersonPresence,
-  readMemberPresence,
-  rememberMemberPresence,
+  readPersonPresence,
+  rememberPersonPresence,
 } from "../store/peoplePresence.ts";
 import { toPersonKey } from "../store/personPictures.ts";
 import { DAY_MS, sqlAll } from "../store/queryRows.ts";
@@ -65,7 +65,7 @@ async function readPresence(
 ): Promise<boolean> {
   const { accountId, isSelf, source } = driver;
   const botKeys = listKnownBotKeys(store, accountId);
-  const isUnknown = (id: string) => readMemberPresence(accountId, id) === undefined;
+  const isUnknown = (id: string) => readPersonPresence(accountId, id) === undefined;
   const isBot = (id: string) => isBotPersonKey(id) || botKeys.has(toPersonKey(id));
   const wanted = personIds
     .filter((id) => !isSelf(id) && !isBot(id) && isUnknown(id))
@@ -74,7 +74,7 @@ async function readPresence(
   const isWanted = () => isChatContainerActive(store, accountId, containerId);
   const onSeen = (person: string, presence: PersonPresence) => {
     if (!isWanted()) return;
-    rememberMemberPresence(accountId, person, presence);
+    rememberPersonPresence(accountId, person, presence);
     hasAnswer = true;
   };
   await askPeoplePresence(driver, wanted, { isWanted, onSeen });

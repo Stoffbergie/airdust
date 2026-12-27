@@ -13,7 +13,7 @@ import {
   type TimedPresence,
 } from "./newChatPeople.ts";
 import { type ChatAccountRow, mergeSenderPeople, normalizeEmail } from "./newChatSenders.ts";
-import { readLatestPresenceObservation } from "./peoplePresence.ts";
+import { readPresenceObservation } from "./peoplePresence.ts";
 import { readPictureUrls, toPersonKey } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
@@ -84,7 +84,7 @@ function addKnownAccountPeople(
   for (const row of rows) {
     const key = toPersonKey(row.person_key);
     const visual = buildSenderVisual(row.name);
-    const seen = readLatestPresenceObservation({ accountId: account.id, personId: key }, undefined);
+    const seen = readPresenceObservation(account.id, key);
     byKey.set(key, {
       accountId: account.id,
       source: account.source,
@@ -117,7 +117,7 @@ function resolveDmPresence(
   row: DirectMessagePersonRow,
   existing: AccountPerson | undefined,
 ): TimedPresence {
-  const seen = readLatestPresenceObservation({ accountId, personId }, row.dm_id);
+  const seen = readPresenceObservation(accountId, personId);
   const next: TimedPresence =
     seen !== undefined
       ? { presence: seen.presence, presenceAtMs: seen.atMs }

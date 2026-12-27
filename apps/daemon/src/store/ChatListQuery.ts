@@ -6,7 +6,7 @@ import { isBotPersonKey } from "./chatAuthorId.ts";
 import { queryGroupAvatars } from "./chatAvatars.ts";
 import { readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
-import { readLatestPresence } from "./peoplePresence.ts";
+import { readPersonPresence } from "./peoplePresence.ts";
 import { readPictureUrls } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
@@ -186,8 +186,7 @@ type DirectMessageSqlRow = ListedChatRow & {
 
 function readDmPresence(row: DirectMessageSqlRow): DirectMessageView["presence"] {
   if (row.is_bot === 1 || isBotPersonKey(row.value_norm ?? "")) return "unknown";
-  const person = { accountId: row.account_id, personId: row.value_norm ?? undefined };
-  const livePresence = readLatestPresence(person, row.id);
+  const livePresence = readPersonPresence(row.account_id, row.value_norm);
   return livePresence ?? ((row.presence ?? "unknown") as DirectMessageView["presence"]);
 }
 

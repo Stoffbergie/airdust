@@ -9,7 +9,7 @@ import { isBotPersonKey } from "./chatAuthorId.ts";
 import { readDirectMessageIds } from "./ChatMembersQuery.ts";
 import { type ChatClock, formatChatMoment } from "./chatTimeLabels.ts";
 import { NEW_MEETING_PREFIX } from "./meetingPayload.ts";
-import { readLatestPresence } from "./peoplePresence.ts";
+import { readPersonPresence } from "./peoplePresence.ts";
 import { readPersonPictureUrl, SELF_PERSON, toPersonKey } from "./personPictures.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -160,7 +160,7 @@ function describeOther(
     avatarUrl: readPersonPictureUrl(db, accountId, personKey) ?? row.avatar_url ?? undefined,
     presence: isBot
       ? "unknown"
-      : (readLatestPresence({ accountId, personId: personKey }, dmId) ??
+      : (readPersonPresence(accountId, personKey) ??
         ((row.presence ?? "unknown") as ChatPersonView["presence"])),
     nextEvent: findNextEventTogether(db, email, clock),
     dmId,

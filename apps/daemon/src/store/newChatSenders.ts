@@ -5,7 +5,7 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { FROM_APP_FLAG, readAuthorId } from "./chatAuthorId.ts";
 import { type AccountPerson, pickNewerPresence } from "./newChatPeople.ts";
-import { readLatestPresenceObservation } from "./peoplePresence.ts";
+import { readPresenceObservation } from "./peoplePresence.ts";
 import { toPersonKey } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 
@@ -52,7 +52,7 @@ function buildSenderPerson(
   email: string | undefined,
 ): AccountPerson {
   const visual = buildSenderVisual(row.sender_name);
-  const seen = readLatestPresenceObservation({ accountId: account.id, personId }, undefined);
+  const seen = readPresenceObservation(account.id, personId);
   return {
     accountId: account.id,
     source: account.source,
@@ -92,10 +92,7 @@ function mergeSenderRow(
   if (matched !== undefined) {
     const current = byKey.get(matched);
     if (current === undefined) return;
-    const seen = readLatestPresenceObservation(
-      { accountId: account.id, personId: current.personId },
-      current.dmId,
-    );
+    const seen = readPresenceObservation(account.id, current.personId);
     const resolved =
       seen === undefined
         ? current
