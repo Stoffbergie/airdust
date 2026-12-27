@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView } from "@airdust/contracts";
 
+import { useQuotedMessage } from "./quotedMessage.ts";
 import { type ChatVisit, useChatLoader } from "./useChatLoader.ts";
 import type { useInboxFeed } from "./useInboxFeed.ts";
 import type { ChatEntry, FocusedChatMessage, NavSection } from "./workspaceTypes.ts";
@@ -38,6 +39,14 @@ export interface OpenConversation {
   readonly selectThread: (parentId: string | null) => void;
   /** Goes to one of its messages and lights it up. */
   readonly showMessage: (message: FocusedChatMessage) => void;
+  /**
+   * Goes to a message that is quoted, also when it was not downloaded yet. A thread that covers the
+   * conversation is closed when the message is not in it.
+   */
+  readonly openQuoted: (
+    messageId: string,
+    press: { readonly isClick: boolean; readonly isCovered: () => boolean },
+  ) => Promise<void>;
 }
 
 type InboxFeed = Pick<
@@ -134,9 +143,20 @@ export function useOpenChat(
     visit,
     !isPaused && loaded.isCurrentVisitLoaded && !feed.openedMention.isNewerElsewhere,
   );
+  const { openQuoted, forgetPress } = useQuotedMessage(visit);
   const isInChats = place.section === "chats";
   const isUnread = feed.selectedInboxItem?.unread === true;
   const selectThread = isInChats ? place.setActiveThreadParentId : feed.pickRowThread;
+  const showMessage = (message: FocusedChatMessage) => {
+    pickMessage(message);
+    if (message.threadParentId !== null) selectThread(message.threadParentId);
+  };
+  const showQuoted = (message: FocusedChatMessage, isCovered: () => boolean) => {
+    showMessage(message);
+    const isInThread =
+      message.threadParentId !== null || message.messageId === visit.threadParentId;
+    if (isCovered() && !isInThread) selectThread(null);
+  };
   return {
     ...loaded,
     channelId: visit.channelId,
@@ -144,10 +164,15 @@ export function useOpenChat(
     threadParentId: visit.threadParentId,
     isThreadPicked: isInChats || feed.isRowThreadPicked,
     focusedMessage: visit.openedMessage ?? rowMessage,
-    selectThread,
-    showMessage: (message) => {
-      pickMessage(message);
-      if (message.threadParentId !== null) selectThread(message.threadParentId);
+    selectThread: (parentId) => {
+      if (parentId !== null) forgetPress();
+      selectThread(parentId);
     },
+    showMessage,
+    openQuoted: (messageId, { isClick, isCovered }) =>
+      openQuoted(messageId, {
+        isClick,
+        showMessage: (message) => showQuoted(message, isCovered),
+      }),
   };
 }

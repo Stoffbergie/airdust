@@ -1,8 +1,8 @@
 import { MessageSquare } from "lucide-react";
-import { useState } from "react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { useFirstUnread } from "../lib/useFirstUnread.ts";
+import { useLitCount } from "../lib/useLitCount.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
@@ -62,10 +62,7 @@ function VisitedTimeline(props: ChatMessagesTimelineProps) {
   const { messages, focusedMessage } = props;
   const unreadStart = useFirstUnread(props);
   useOlderFiles(props.channelId, messages, props.revision);
-  const [lit, setLit] = useState({ target: focusedMessage, count: 0 });
-  if (lit.target !== focusedMessage) {
-    setLit({ target: focusedMessage, count: lit.count + 1 });
-  }
+  const litCount = useLitCount(focusedMessage);
   if (messages.length === 0) return <TimelineNote text="No messages yet." />;
   return (
     <ChatScrollArea
@@ -81,7 +78,7 @@ function VisitedTimeline(props: ChatMessagesTimelineProps) {
         messages={messages}
         unreadStart={unreadStart}
         focusedMessage={focusedMessage}
-        litCount={lit.count}
+        litCount={litCount}
         actions={props.actions}
       />
     </ChatScrollArea>
