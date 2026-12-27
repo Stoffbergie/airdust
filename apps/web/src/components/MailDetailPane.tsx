@@ -60,6 +60,7 @@ export function MailDetailPane({
   onSendReply,
 }: MailDetailPaneProps) {
   const composerRef = useRef<HTMLDivElement>(null);
+  const subjectRef = useRef<HTMLHeadingElement>(null);
   const detailLoaded = detail !== null && detail.inboxId === item.id;
   const messages = detailLoaded ? detail.messages : [];
   const opened = useFollowedMessage(messages, openedMessageId);
@@ -67,6 +68,7 @@ export function MailDetailPane({
   const isOpenedKnown = opened !== undefined || [null, item.id].includes(openedMessageId);
   const handleForward = () => onForward(item.id, isOpenedKnown ? messageToAnswerId : undefined);
   const accountAddress = detailLoaded ? detail.accountAddress : item.account;
+  const subject = detailLoaded ? detail.subject : item.title;
   const isFolderRow = item.id.startsWith("folder-row-");
 
   const handleCopyRef = () => copyRef(detailLoaded ? detail.handle : `airdust:mail/${item.id}`);
@@ -78,10 +80,11 @@ export function MailDetailPane({
   });
 
   return (
-    <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
+    <main className="airdust-sheet-canvas airdust-mail flex min-w-0 flex-col overflow-hidden">
       <MailActionHeader
         item={item}
-        title={detailLoaded ? detail.subject : item.title}
+        title={subject}
+        subjectRef={subjectRef}
         isFolderRow={isFolderRow}
         isSettledOrSnoozed={isSettledOrSnoozed}
         onForward={handleForward}
@@ -96,6 +99,8 @@ export function MailDetailPane({
 
       <MailConversation
         item={item}
+        subject={subject}
+        subjectRef={subjectRef}
         detail={detailLoaded ? detail : undefined}
         opened={opened}
         pick={`${item.id}:${openedMessageId ?? ""}:${String(pickCount)}`}

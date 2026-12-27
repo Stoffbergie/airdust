@@ -13,10 +13,14 @@ interface OwnEntry {
   readonly isCountingDown: boolean;
 }
 
-/** Where to scroll for an entry: to its start, or to its end when `isEndShown` and it is taller. */
+/**
+ * Where to scroll for an entry: to its start, which for the first is that of the conversation, or
+ * to its end when `isEndShown` and it is taller.
+ */
 function measureTop(viewport: HTMLElement, id: string, isEndShown: boolean): number | undefined {
   const entry = viewport.querySelector(`[${CONVERSATION_ENTRY}="${CSS.escape(id)}"]`);
   if (entry === null) return undefined;
+  if (!isEndShown && entry === viewport.querySelector(`[${CONVERSATION_ENTRY}]`)) return 0;
   const { top, height } = entry.getBoundingClientRect();
   const start = viewport.scrollTop + top - viewport.getBoundingClientRect().top - TOP_SPACE;
   const end = start + height + 2 * TOP_SPACE - viewport.clientHeight;

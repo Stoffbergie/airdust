@@ -222,19 +222,21 @@ function StagedReplyEntry(props: StagedReplyProps) {
       face={{ initials: initialsOf(reply.author), tint: "e", senderEmail: reply.account }}
       name="You"
       when={describeProgress(reply, departure, actions.isOffline)}
+      recipients={
+        route !== "" && (
+          <p
+            title={labelRecipients(reply)}
+            className="truncate text-[13px] leading-[22px] text-ink-muted"
+          >
+            {route}
+          </p>
+        )
+      }
     >
-      {route !== "" && (
-        <p
-          title={labelRecipients(reply)}
-          className="truncate text-[13px] leading-[22px] text-ink-muted"
-        >
-          {route}
-        </p>
-      )}
       {hasEditedSubject && (
-        <p className="mt-0.5 text-[13px] font-medium text-ink-secondary">{reply.subject}</p>
+        <p className="mb-0.5 text-[13px] font-medium text-ink-secondary">{reply.subject}</p>
       )}
-      <p className="mt-0.5 text-[15px] leading-6 tracking-[-0.003em] whitespace-pre-wrap text-ink">
+      <p className="text-[15px] leading-6 tracking-[-0.003em] whitespace-pre-wrap text-ink">
         {reply.body}
       </p>
       {problem !== undefined && (

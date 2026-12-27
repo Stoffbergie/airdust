@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type RefObject, useMemo } from "react";
 
 import type { MailThreadDetail, MailThreadMessage } from "@airdust/contracts";
 
@@ -14,6 +14,8 @@ const NO_REPLIES: MailThreadDetail["stagedReplies"] = [];
 export function MailConversation(props: {
   readonly item: InboxItem;
   readonly detail: MailThreadDetail | undefined;
+  readonly subject: string;
+  readonly subjectRef: RefObject<HTMLHeadingElement | null>;
   readonly opened: MailThreadMessage | undefined;
   /** Changes with every pick from a list, so that picking the same mail shows it again. */
   readonly pick: string;
@@ -40,7 +42,13 @@ export function MailConversation(props: {
   });
   return (
     <div ref={viewportRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
-      <div ref={contentRef} className="flex flex-col gap-[22px] px-6 pt-6 pb-5">
+      <div ref={contentRef} className="flex flex-col gap-7 px-6 pt-3 pb-8">
+        <h2
+          ref={props.subjectRef}
+          className="airdust-mail-subject -mb-1 text-[24px] leading-8 font-semibold tracking-[-0.015em] text-balance [overflow-wrap:anywhere] text-ink"
+        >
+          {props.subject}
+        </h2>
         {messages.length === 0 && (
           <OpeningMail item={item} isLoading={detail === undefined} onRetry={props.onRetryLoad} />
         )}
@@ -55,7 +63,7 @@ export function MailConversation(props: {
         ))}
         <MailStagedReplies
           inboxId={item.id}
-          threadSubject={detail?.subject ?? item.title}
+          threadSubject={props.subject}
           replies={replies}
           actions={props.replyActions}
           viewportRef={viewportRef}

@@ -21,12 +21,13 @@ export function OpeningMail(props: {
       }}
       name={item.sender}
       when={formatReceivedAt(item.arrivedAt)}
+      recipients={<div className="h-[22px]" />}
     >
       {props.onRetry === undefined ? (
         <p
           aria-busy={props.isLoading}
           aria-label={props.isLoading ? "Loading message" : undefined}
-          className="mt-6 text-[15px] leading-6 tracking-[-0.003em] text-ink"
+          className="text-[15px] leading-6 tracking-[-0.003em] text-ink"
         >
           {item.snippet}
         </p>

@@ -30,13 +30,14 @@ export function DraftConversationEntry(props: {
           }}
           name={parentContext.author}
           when={parentContext.time}
+          recipients={
+            draft.kind === "mail" &&
+            recipients !== "" && (
+              <p className="truncate text-[13px] leading-[22px] text-ink-muted">{recipients}</p>
+            )
+          }
         >
-          {draft.kind === "mail" && recipients !== "" && (
-            <p className="mb-0.5 truncate text-[13px] leading-[22px] text-ink-muted">
-              {recipients}
-            </p>
-          )}
-          <p className="mt-0.5 text-[15px] leading-6 tracking-[-0.003em] whitespace-pre-wrap text-ink">
+          <p className="text-[15px] leading-6 tracking-[-0.003em] whitespace-pre-wrap text-ink">
             {parentContext.excerpt}
             {parentContext.isExcerptCut === true && "…"}
           </p>
@@ -48,7 +49,7 @@ export function DraftConversationEntry(props: {
         </MailEntry>
       )}
       {citations.length > 0 && (
-        <div className="flex flex-col items-start gap-1.5 pl-12 text-[12.5px] text-ink-secondary">
+        <div className="flex flex-col items-start gap-1.5 text-[12.5px] text-ink-secondary">
           <div className="text-[11.5px] font-medium text-ink-muted">Sources</div>
           {citations.map((cite) => (
             <button
