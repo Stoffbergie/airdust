@@ -100,9 +100,14 @@ export function listSlackSharedBlocks(
   );
 }
 
+/** Lists the pictures of blocks. One beside the small words of a context block is only an icon. */
 function listBlockPictures(blocks: unknown): ReadonlyArray<Record<string, unknown>> {
   return asRecords(blocks)
-    .map((block) => (block["type"] === "section" ? asRecord(block["accessory"]) : block))
+    .flatMap((block) => {
+      if (block["type"] === "section") return [asRecord(block["accessory"])];
+      const elements = block["type"] === "context" ? asRecords(block["elements"]) : [block];
+      return elements.every(({ type }) => type === "image") ? elements : [];
+    })
     .filter(({ type }) => type === "image");
 }
 

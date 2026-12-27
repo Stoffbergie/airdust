@@ -1,6 +1,6 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
-import { ChatBodyBuilder } from "../chatBody.ts";
+import { ChatBodyBuilder, chatBodyToText } from "../chatBody.ts";
 import {
   appendSlackBlocks,
   appendSlackButton,
@@ -39,15 +39,6 @@ function readSharedText(attachment: Fields, names: SlackNames): ReadonlyArray<Ch
   return parseSlackMarkup(readFallback(attachment), names);
 }
 
-/** Adds the blocks of an attachment that are known here, and what the app says for the others. */
-function appendOwnBlocks(body: ChatBodyBuilder, attachment: Fields, names: SlackNames): void {
-  const blocks = asRecords(attachment["blocks"]);
-  const known = blocks.filter(isKnownSlackBlock);
-  appendSlackBlocks(body, parseSlackBlocks(known, names) ?? []);
-  if (known.length === blocks.length) return;
-  appendSlackBlocks(body, parseSlackMarkup(readFallback(attachment), names));
-}
-
 /** Shows a message someone passed on as a quote of who wrote it. */
 function appendSharedMessage(body: ChatBodyBuilder, attachment: Fields, names: SlackNames): void {
   const author = asString(attachment["author_name"]) || asString(attachment["author_subname"]);
@@ -76,7 +67,8 @@ function appendAppAttachment(body: ChatBodyBuilder, attachment: Fields, names: S
   addMarkup("author_name");
   appendTitle(body, attachment, names);
   addMarkup("text");
-  appendOwnBlocks(body, attachment, names);
+  const known = asRecords(attachment["blocks"]).filter(isKnownSlackBlock);
+  appendSlackBlocks(body, parseSlackBlocks(known, names) ?? []);
   appendSlackFacts(
     body,
     asRecords(attachment["fields"]).map((field): ReadonlyArray<ChatBodyBlock> => [
@@ -93,13 +85,18 @@ export function isSlackShared(attachment: Fields): boolean {
   return attachment["is_share"] === true || attachment["is_msg_unfurl"] === true;
 }
 
-/** Reads what an app put under a message, or its fallback when there is nothing else to show. */
+/**
+ * Reads what an app put under a message. Its fallback is added when a part of it cannot be shown,
+ * unless that says nothing new.
+ */
 function readAppAttachment(attachment: Fields, names: SlackNames): ReadonlyArray<ChatBodyBlock> {
   const body = new ChatBodyBuilder();
   appendAppAttachment(body, attachment, names);
   const read = body.build();
   const isShown = read.length > 0 || readSlackPictureUrl(attachment) !== undefined;
-  return isShown ? read : parseSlackMarkup(readFallback(attachment), names);
+  if (isShown && asRecords(attachment["blocks"]).every(isKnownSlackBlock)) return read;
+  const fallback = parseSlackMarkup(readFallback(attachment), names);
+  return chatBodyToText(read).includes(chatBodyToText(fallback)) ? read : [...read, ...fallback];
 }
 
 /** Reads what stands under a message: what an app put there, and messages passed on. */

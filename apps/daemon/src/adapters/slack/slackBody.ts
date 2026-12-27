@@ -50,13 +50,16 @@ export function readSlackBody(
   return body.build();
 }
 
-/** Picks what a message is read from. One without text is searched for something to show. */
+/**
+ * Picks what a message is read from. One without text is searched for something to show, and a text
+ * beside blocks that is not markup names nobody.
+ */
 export function readSlackSource(msg: Fields): SlackBodySource {
   const { blocks: richText, attachments } = msg;
-  const text = asString(msg["text"]);
+  const isRead = parseSlackBlocks(richText, NO_NAMES) !== undefined;
+  const text = isRead && msg["mrkdwn"] === false ? "" : asString(msg["text"]);
   const source = { text, richText, attachments };
   if (text.length > 0) return source;
-  const isRead = parseSlackBlocks(richText, NO_NAMES) !== undefined;
   const ownText = isRead ? "" : joinLines(asRecords(richText).map(readBlockKitText));
   const own = { ...source, text: ownText };
   if (readSlackBody(own, NO_NAMES).length > 0) return own;
