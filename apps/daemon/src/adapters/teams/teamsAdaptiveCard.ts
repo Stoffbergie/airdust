@@ -3,6 +3,7 @@ import type { ChatTextSpan } from "@airdust/contracts";
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import type { ChatBodyBuilder } from "../chatBody.ts";
 import { asRecord, asString } from "../jsonValue.ts";
+import { isKeptByTeams, isPublicPicture } from "./teamsMedia.ts";
 import { appendCardLine, appendCardMarkdown } from "./teamsCardMarkdown.ts";
 
 const MAX_CARD_DEPTH = 40;
@@ -142,6 +143,20 @@ const ADAPTIVE_HANDLERS = new Map<string, ElementHandler>([
   ],
 ]);
 
+function isRenderableImageUrl(url: string): boolean {
+  return url.length > 0 && (isKeptByTeams(url) || isPublicPicture(url));
+}
+
+function hasRenderableImage(element: Record<string, unknown>, type: string): boolean {
+  if (type === "Image") return isRenderableImageUrl(asString(element["url"]).trim());
+  if (type === "ImageSet") {
+    return asCardRecords(element["images"]).some((img) =>
+      isRenderableImageUrl(asString(img["url"]).trim()),
+    );
+  }
+  return false;
+}
+
 function appendAdaptiveElement(
   body: ChatBodyBuilder,
   element: Record<string, unknown>,
@@ -158,7 +173,7 @@ function appendAdaptiveElement(
     appendCardLine(body, asString(element["label"]));
     return;
   }
-  if (type === "Image" || type === "ImageSet") return;
+  if (hasRenderableImage(element, type)) return;
   const fallback = element["fallback"];
   if (typeof fallback === "object" && fallback !== null && !Array.isArray(fallback)) {
     appendAdaptiveElement(body, asRecord(fallback), depth + 1);

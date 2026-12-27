@@ -278,8 +278,9 @@ export function parseTeamsMessageCards(
       hasRenderedCard = true;
       blocks.push(...segBlocks);
       files.push(...segFiles);
-    } else if (!hasPropCards) {
-      blocks.push(...parseTeamsHtml(match[0], people));
+    } else {
+      const fallbackHtml = hasPropCards ? stripFallbackText(match[0]) : match[0];
+      if (fallbackHtml.length > 0) blocks.push(...parseTeamsHtml(fallbackHtml, people));
     }
     lastIndex = start + match[0].length;
   }
