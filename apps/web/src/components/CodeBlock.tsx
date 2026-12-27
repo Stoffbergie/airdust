@@ -26,7 +26,7 @@ export function CodeBlock(props: {
         <p className="pt-2 pr-11 pl-4 text-[12px] leading-[25px] text-ink-muted">{languageName}</p>
       )}
       <pre
-        className={`overflow-x-auto pb-[13px] pl-4 font-mono text-[13px] leading-5 [overflow-wrap:normal] ${languageName === undefined ? "mr-11 pt-[13px]" : "pt-0.5 pr-4"}`}
+        className={`overflow-x-auto pb-[13px] pl-4 font-mono text-[13px] leading-5 [overflow-wrap:normal] ${languageName === undefined ? "pt-[13px] pr-11 [mask:linear-gradient(#000_0_0)_right_top/44px_33px_no-repeat_exclude,linear-gradient(#000_0_0)]" : "pt-0.5 pr-4"}`}
       >
         {colorCode(code, language).map((part) => {
           if (part.kind === undefined) return part.text;
