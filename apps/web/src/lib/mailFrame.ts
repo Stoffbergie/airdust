@@ -16,7 +16,7 @@ const SETTLE_MS = 150;
 function noteWidest(doc: Document): void {
   for (const image of doc.images) {
     const { maxWidth } = getComputedStyle(image);
-    image.style.setProperty(WIDEST, maxWidth === "none" ? "100%" : maxWidth);
+    image.style.setProperty(WIDEST, /^[\d.]+(?:px|%)$/.test(maxWidth) ? maxWidth : "100%");
   }
 }
 

@@ -76,7 +76,7 @@ function lockDownWindow(win: Electron.BrowserWindow, appUrl: URL): void {
 }
 
 function windowBackground(): string {
-  return Electron.nativeTheme.shouldUseDarkColors ? "#0b0b0b" : "#fcfcfc";
+  return Electron.nativeTheme.shouldUseDarkColors ? "#0d0d0d" : "#fcfcfc";
 }
 
 /** Creates the native macOS `hiddenInset` Airdust window with locked-down renderer security. */

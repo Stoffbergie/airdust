@@ -97,44 +97,45 @@
 
 :root,
 [data-theme="plain"] {
-  --sidebar-bg: light-dark(#fcfcfc, #0b0b0b);
-  --sheet-list: light-dark(#fcfcfc, #0b0b0b);
-  --sheet-canvas: light-dark(#fcfcfc, #0b0b0b);
-  --surface-subtle: light-dark(#f6f6f6, #141414);
+  --sidebar-bg: light-dark(#fcfcfc, #0d0d0d);
+  --sheet-list: light-dark(#fcfcfc, #0d0d0d);
+  --sheet-canvas: light-dark(#fcfcfc, #0d0d0d);
+  --surface-subtle: light-dark(#f6f6f6, #121212);
   --surface-sunk: light-dark(#eeeeee, #050505);
-  --surface-hover: light-dark(#f4f4f4, #151515);
-  --surface-selected: light-dark(#ededed, #1d1d1d);
-  --sidebar-active: light-dark(#ededed, #1d1d1d);
-  --sidebar-hover: light-dark(#f4f4f4, #151515);
-  --ink: light-dark(#141414, #f5f5f5);
-  --ink-secondary: light-dark(#404040, #c6c6c6);
+  --surface-hover: light-dark(#f4f4f4, #121212);
+  --surface-selected: light-dark(#ededed, #171717);
+  --sidebar-active: light-dark(#ededed, #171717);
+  --sidebar-hover: light-dark(#f4f4f4, #121212);
+  --ink: light-dark(#141414, #eeeeee);
+  --ink-secondary: light-dark(#404040, #b6b6b6);
   --ink-muted: light-dark(#666666, #8f8f8f);
   --ink-faint: light-dark(#666666, #8f8f8f);
-  --sidebar-ink: light-dark(#404040, #c6c6c6);
-  --sidebar-ink-active: light-dark(#141414, #f5f5f5);
+  --sidebar-ink: light-dark(#404040, #b6b6b6);
+  --sidebar-ink-active: light-dark(#141414, #eeeeee);
   --sidebar-muted: light-dark(#666666, #8f8f8f);
-  --toolbar-icon: light-dark(#666666, #8f8f8f);
-  --hairline: light-dark(#ebebeb, #1e1e1e);
-  --hairline-strong: light-dark(#d6d6d6, #313131);
-  --focus-ring: light-dark(#404040, #c6c6c6);
-  --accent: light-dark(#141414, #f5f5f5);
+  --toolbar-icon: light-dark(#666666, #a3a3a3);
+  --hairline: light-dark(#ebebeb, #1a1a1a);
+  --hairline-strong: light-dark(#d6d6d6, #222222);
+  --focus-ring: light-dark(#404040, #b6b6b6);
+  --accent: light-dark(#141414, #eeeeee);
   --accent-deep: light-dark(#000000, #ffffff);
-  --accent-fg: light-dark(#ffffff, #0b0b0b);
-  --accent-soft: light-dark(#ededed, #1d1d1d);
+  --accent-fg: light-dark(#ffffff, #0d0d0d);
+  --accent-soft: light-dark(#ededed, #171717);
   --link: light-dark(#1463e0, #6ea8ff);
   --mention-fg: light-dark(#0e49a8, #93c0ff);
   --toast-tint: var(--accent-fg);
-  --composer-bg: light-dark(#fcfcfc, #0b0b0b);
-  --composer-strip: light-dark(#f6f6f6, #141414);
-  --composer-border: light-dark(#d6d6d6, #313131);
-  --composer-divider: light-dark(#ebebeb, #1e1e1e);
-  --composer-idle-send: light-dark(#e4e4e4, #2a2a2a);
+  --composer-bg: light-dark(#fcfcfc, #111111);
+  --composer-strip: light-dark(#f6f6f6, #171717);
+  --composer-border: light-dark(#d6d6d6, #222222);
+  --composer-divider: light-dark(#ebebeb, #1a1a1a);
+  --composer-idle-send: light-dark(#e4e4e4, #262626);
   --composer-seg-track: light-dark(#eeeeee, #050505);
   --composer-seg-active: light-dark(#ffffff, #262626);
   --overlap: light-dark(#a35804, #f5b04c);
-  --flag: light-dark(#c77700, #f5a623);
+  --flag: light-dark(#c77700, #f2a93b);
   --ok: light-dark(#1f8a50, #4fd394);
-  --cal-grid: light-dark(#ebebeb, #1e1e1e);
+  --cal-grid: light-dark(#ebebeb, #1a1a1a);
+  --texture-calm: light-dark(rgb(252 252 252 / 55%), rgb(0 0 0 / 55%));
 }
 
 [data-theme="sky"] {
@@ -608,6 +609,32 @@
 
   .airdust-sheet-canvas {
     background: var(--sheet-canvas);
+  }
+
+  [data-theme="plain"] .airdust-sheet-canvas {
+    --texture: url("./assets/texture-light.webp");
+    background-image:
+      linear-gradient(
+        90deg,
+        transparent,
+        var(--texture-calm) 30%,
+        var(--texture-calm) 70%,
+        transparent
+      ),
+      var(--texture);
+    background-position: center top;
+    background-size:
+      100% 100%,
+      1920px 1200px;
+    image-rendering: pixelated;
+  }
+
+  [data-theme="plain"][data-appearance="dark"] .airdust-sheet-canvas {
+    --texture: url("./assets/texture-dark.webp");
+  }
+
+  .airdust-sheet-canvas > * {
+    image-rendering: auto;
   }
 
   .airdust-press {
