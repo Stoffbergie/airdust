@@ -25,7 +25,7 @@ export function ListHeaderBar({
   const composeShortcut = useShortcutHint("mod+n");
 
   return (
-    <header className="flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-hairline pr-3 pl-[18px]">
+    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-hairline pr-3 pl-[18px]">
       <h1 className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[18px] font-[650] tracking-[-0.02em] text-ink">
         <span title={title} className="min-w-0 truncate">
           {title}

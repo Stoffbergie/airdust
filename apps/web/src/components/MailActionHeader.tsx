@@ -12,10 +12,10 @@ import {
 } from "lucide-react";
 
 import type { InboxItem } from "../lib/workspaceTypes.ts";
+import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { PopMenu } from "./ui/pop-menu.tsx";
-import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const TOOLBAR_BTN =
   "airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink";
@@ -121,16 +121,25 @@ function TriageButtons(props: MailActionHeaderProps) {
 
 /** What the open conversation is about, and what can be done with it. */
 export function MailActionHeader(props: MailActionHeaderProps) {
+  const { item } = props;
   return (
-    <header className="flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6">
-      <SourceBrandIcon kind="mail" size={18} />
+    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6">
+      <AvatarBadge
+        initials={item.initials}
+        tint={item.tint}
+        avatarUrl={item.avatarUrl}
+        senderEmail={item.senderEmail}
+      />
       <h2
         title={props.title}
-        className="min-w-0 flex-1 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink"
+        className="min-w-0 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink"
       >
         {props.title}
       </h2>
-      <Toolbar aria-label="Message actions" className="inline-flex shrink-0 items-center gap-1">
+      <Toolbar
+        aria-label="Message actions"
+        className="ml-auto inline-flex shrink-0 items-center gap-1"
+      >
         <IconTooltip label="Forward" shortcut="F">
           <ToolbarButton onClick={props.onForward} aria-label="Forward" className={TOOLBAR_BTN}>
             <Forward size={17} strokeWidth={1.6} aria-hidden="true" />

@@ -33,6 +33,8 @@ const PUBLIC_PROVIDERS = new Set([
   "ymail.com",
 ]);
 
+const SHARED_ENDINGS = new Set(["ac", "co", "com", "edu", "gov", "net", "org"]);
+
 const MAX_CACHE = 500;
 const NEGATIVE_TTL_MS = 30 * 60 * 1000;
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
@@ -51,16 +53,18 @@ function extractDomain(address: string): string | null {
   if (!DOMAIN_RE.test(host) || host.endsWith(".local") || host.endsWith(".internal")) {
     return null;
   }
-  const parts = host.split(".");
-  const registrable =
-    parts.length >= 3 && (parts[parts.length - 1]?.length ?? 0) === 2
-      ? parts.slice(-3).join(".")
-      : parts.slice(-2).join(".");
-  if (PUBLIC_PROVIDERS.has(host) || PUBLIC_PROVIDERS.has(registrable)) return null;
+  if (PUBLIC_PROVIDERS.has(host) || PUBLIC_PROVIDERS.has(toCompanyDomain(host))) return null;
   return host;
 }
 
-async function resolveDomainIcon(domain: string): Promise<CachedSenderIcon | null> {
+/** Leaves out the part that only sends mail, such as `email.` in `email.apple.com`. */
+function toCompanyDomain(host: string): string {
+  const parts = host.split(".");
+  const hasSharedEnding = parts.at(-1)?.length === 2 && SHARED_ENDINGS.has(parts.at(-2) ?? "");
+  return parts.slice(hasSharedEnding ? -3 : -2).join(".");
+}
+
+async function fetchDomainIcon(domain: string): Promise<CachedSenderIcon | null> {
   const direct = await fetchPinnedIconCandidate(`https://${domain}/apple-touch-icon.png`);
   if (direct !== null) return direct;
   const fallback = await fetchPinnedIconCandidate(
@@ -68,6 +72,12 @@ async function resolveDomainIcon(domain: string): Promise<CachedSenderIcon | nul
     true,
   );
   return fallback !== null && fallback.bytes.length >= 256 ? fallback : null;
+}
+
+async function resolveDomainIcon(domain: string): Promise<CachedSenderIcon | null> {
+  const icon = await fetchDomainIcon(domain);
+  const companyDomain = toCompanyDomain(domain);
+  return icon ?? (companyDomain === domain ? null : fetchDomainIcon(companyDomain));
 }
 
 function storeCache(domain: string, icon: CachedSenderIcon | null): void {

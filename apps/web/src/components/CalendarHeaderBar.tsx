@@ -32,7 +32,7 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
   });
 
   return (
-    <header className="@container shrink-0 border-b border-hairline">
+    <header className="airdust-drag-region @container shrink-0 border-b border-hairline">
       <div className="flex h-[53px] items-center justify-between gap-2 px-[26px] @max-[520px]:px-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <h2 className="truncate text-[17px] font-[650] tracking-[-0.02em] whitespace-nowrap text-ink @max-[520px]:hidden">

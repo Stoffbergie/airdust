@@ -2,7 +2,6 @@ import {
   type CalendarEventMutationInput,
   type CalendarEventView,
   type InboxItemView,
-  type InboxPlace,
   type MailFolderKind,
   NewCalendarRepeat,
 } from "@airdust/contracts";
@@ -174,46 +173,18 @@ export function listMailFolderRpc(
   });
 }
 
-const RESTORABLE_STATES = ["open", "settled", "archived", "deleted", "snoozed"] as const;
-
-function readFolder(place: object): InboxPlace["folder"] {
-  const folder = "folder" in place ? place.folder : undefined;
-  if (typeof folder !== "object" || folder === null) return undefined;
-  if (!("path" in folder) || !Array.isArray(folder.path)) return undefined;
-  return {
-    path: folder.path.filter((name) => typeof name === "string"),
-    isNew: "isNew" in folder && folder.isNew === true,
-  };
-}
-
-function readRestorePlace(value: unknown): InboxPlace {
-  const place = typeof value === "object" && value !== null ? value : {};
-  const requested = "state" in place ? place.state : undefined;
-  const state = RESTORABLE_STATES.find((known) => known === requested) ?? "open";
-  if (state === "archived") return { state, folder: readFolder(place) };
-  if (state !== "snoozed") return { state };
-  const wakeAt = "snoozedUntil" in place ? place.snoozedUntil : undefined;
-  const label = "snoozeLabel" in place ? place.snoozeLabel : undefined;
-  return {
-    state,
-    snoozedUntil: typeof wakeAt === "number" ? wakeAt : undefined,
-    snoozeLabel: typeof label === "string" ? label : undefined,
-  };
-}
-
 /**
- * Puts an item back where a move took it from, and returns that place. The mail of an approval is
- * stopped when its `outboxId` is given, and a draft whose mail is not sent waits again. With no
- * place or mail to go back to, the item counts as new, like one that woke from a snooze.
+ * Puts an item back in the inbox. The mail of an approval is stopped when its `outboxId` is given,
+ * and a draft whose mail is not sent waits again. Without such mail the item counts as new, like
+ * one that woke from a snooze.
  */
 export function applyInboxUndo(
   store: StoreDb,
   p: Record<string, unknown>,
   nowMs: number,
   setState: typeof setInboxItemState,
-): InboxPlace {
+): void {
   const id = str(p, "id");
-  const place = readRestorePlace(p["restore"]);
   const outboxId = optStr(p, "outboxId");
   store.transaction(() => {
     if (outboxId !== undefined) {
@@ -231,16 +202,15 @@ export function applyInboxUndo(
         throw new Error("Message is already being sent or has already been sent");
       }
     }
-    const target = { id, ...place };
+    const target = { id, state: "open" } as const;
     if (setState(store, target) === undefined && !setAbsentInboxItemState(store, target)) {
       throw new Error("That item is no longer in Airdust");
     }
     reopenUnsentDraft(store, id);
-    if (outboxId === undefined && p["restore"] === undefined) {
+    if (outboxId === undefined) {
       store.db
         .prepare(`UPDATE local_triage_intent SET woke_at = ? WHERE inbox_id = ?`)
         .run(nowMs, id);
     }
   });
-  return place;
 }

@@ -149,13 +149,6 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
   useCloseOnEscape(props.isOpen && !isOpen, props.onClose);
   return (
     <SideDrawer isOpen={isOpen} label={event?.title ?? "Event not found"} widthPx={widthPx}>
-      <DrawerResizeHandle
-        widthPx={widthPx}
-        minWidth={MIN_DRAWER_WIDTH}
-        maxWidth={MAX_DRAWER_WIDTH}
-        onStartResize={startResize}
-        onStepResize={stepResize}
-      />
       {event !== undefined && (
         <EventDetails
           key={contentKey}
@@ -165,6 +158,13 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
           isCurrent={isOpen && props.event !== undefined}
         />
       )}
+      <DrawerResizeHandle
+        widthPx={widthPx}
+        minWidth={MIN_DRAWER_WIDTH}
+        maxWidth={MAX_DRAWER_WIDTH}
+        onStartResize={startResize}
+        onStepResize={stepResize}
+      />
     </SideDrawer>
   );
 }

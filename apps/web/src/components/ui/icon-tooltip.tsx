@@ -18,7 +18,9 @@ export function IconTooltip({
 }: IconTooltipProps) {
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className="inline-flex" />}>{children}</TooltipTrigger>
+      <TooltipTrigger render={<span className="airdust-no-drag inline-flex" />}>
+        {children}
+      </TooltipTrigger>
       {!disabled && (
         <TooltipContent
           side={side}

@@ -66,7 +66,6 @@ export {
   InboxItemView,
   InboxPlace,
   InboxTriageResult,
-  InboxUndo,
   InboxTriageState,
   NewMessageHints,
   RefusedMailMove,

@@ -15,7 +15,7 @@ export function InboxRowPicture({ item }: { readonly item: InboxItem }) {
       avatarUrl={item.avatarUrl}
       presence={item.presence}
       senderEmail={item.senderEmail}
-      app={chatAppOf(item.source)}
+      app={item.kind === "mail" ? "mail" : chatAppOf(item.source)}
       calendarDay={calDay}
       calendarMonth={formatMonthLabel(item.eventStartAt)}
     />

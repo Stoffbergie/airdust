@@ -128,6 +128,7 @@ export function InboxSection({
       onRestoreToInbox={ws.restoreToInbox}
       onArchive={ws.archiveItem}
       onDelete={ws.deleteItem}
+      onDiscardDraft={ws.discardDraft}
       onApproveDraft={ws.approveDraft}
       onUpdateDraft={ws.updateDraft}
       onToggleFlag={ws.toggleFlag}

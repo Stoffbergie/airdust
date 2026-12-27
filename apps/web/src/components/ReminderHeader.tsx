@@ -41,38 +41,40 @@ export function ReminderHeader(props: {
   const { isFlagged } = props;
   const { title, completed } = props.reminder;
   return (
-    <header className="@container flex h-[54px] shrink-0 items-center gap-3 border-b border-hairline pr-[18px] pl-6">
+    <header className="airdust-drag-region @container flex h-[54px] shrink-0 items-center gap-3 border-b border-hairline pr-[18px] pl-6">
       <ReminderTick label="Done" isDone={completed} onChange={props.onTick} />
       <h2
         title={title}
-        className={`min-w-[112px] flex-1 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] ${
+        className={`min-w-[112px] truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] ${
           completed ? "text-ink-muted" : "text-ink"
         }`}
       >
         {title}
       </h2>
-      {props.triage}
-      <Toolbar aria-label="Reminder actions" className="inline-flex shrink-0 items-center gap-2">
-        <HeaderButton
-          label="Open in Reminders"
-          isDisabled={props.onOpenInReminders === undefined}
-          onClick={props.onOpenInReminders}
-        >
-          <ExternalLink size={16} strokeWidth={1.7} aria-hidden="true" />
-        </HeaderButton>
-        <span aria-hidden="true" className="mx-1 h-[18px] w-px bg-hairline-strong" />
-        <HeaderButton label="Flag" isPressed={isFlagged} onClick={props.onFlag}>
-          <Flag
-            size={16}
-            strokeWidth={1.7}
-            aria-hidden="true"
-            className={isFlagged ? "fill-flag text-flag" : ""}
-          />
-        </HeaderButton>
-        <HeaderButton label="Delete" onClick={props.onDelete}>
-          <Trash2 size={16} strokeWidth={1.7} aria-hidden="true" />
-        </HeaderButton>
-      </Toolbar>
+      <div className="ml-auto flex shrink-0 items-center gap-3">
+        {props.triage}
+        <Toolbar aria-label="Reminder actions" className="inline-flex shrink-0 items-center gap-2">
+          <HeaderButton
+            label="Open in Reminders"
+            isDisabled={props.onOpenInReminders === undefined}
+            onClick={props.onOpenInReminders}
+          >
+            <ExternalLink size={16} strokeWidth={1.7} aria-hidden="true" />
+          </HeaderButton>
+          <span aria-hidden="true" className="mx-1 h-[18px] w-px bg-hairline-strong" />
+          <HeaderButton label="Flag" isPressed={isFlagged} onClick={props.onFlag}>
+            <Flag
+              size={16}
+              strokeWidth={1.7}
+              aria-hidden="true"
+              className={isFlagged ? "fill-flag text-flag" : ""}
+            />
+          </HeaderButton>
+          <HeaderButton label="Delete" onClick={props.onDelete}>
+            <Trash2 size={16} strokeWidth={1.7} aria-hidden="true" />
+          </HeaderButton>
+        </Toolbar>
+      </div>
     </header>
   );
 }

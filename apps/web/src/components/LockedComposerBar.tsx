@@ -42,8 +42,7 @@ import { readWrittenDom } from "../lib/writtenDom.ts";
 import { type ComposerFiles, MessageComposer } from "./MessageComposer.tsx";
 import { ReplyPeople } from "./ReplyPeople.tsx";
 
-const CHAT_LAYOUT = `pt-2 pb-5 ${CHAT_COLUMN}`;
-const MAIL_LAYOUT = "mx-auto w-full max-w-[740px] px-6 pt-2 pb-5";
+const CONVERSATION_COLUMN = `pt-2 pb-5 ${CHAT_COLUMN}`;
 
 const NO_CONTACTS: ReadonlyArray<ContactSuggestionView> = [];
 
@@ -246,7 +245,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     onChange: (next) => updateReply({ attachments: next }),
   };
 
-  const column = props.column ?? (isChat ? CHAT_LAYOUT : MAIL_LAYOUT);
+  const column = props.column ?? CONVERSATION_COLUMN;
 
   return (
     <div className={`airdust-message-box ${column}`}>

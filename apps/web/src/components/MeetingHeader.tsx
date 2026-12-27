@@ -91,25 +91,29 @@ export function MeetingHeader({
   const title = horizon?.title ?? item.sender;
   const call = joinUrl === undefined ? undefined : { eventId, title, joinUrl };
   return (
-    <header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline px-6">
+    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline px-6">
       <SourceBrandIcon
         kind={findCallApp(joinUrl) ?? "calendar"}
         size={16}
         dayNum={item.calendarDayNum?.toString()}
         monthLabel={formatMonthLabel(item.eventStartAt)}
       />
-      <span className="min-w-0 flex-1 truncate text-[15px] font-[650] text-ink" title={title}>
+      <span className="min-w-0 truncate text-[15px] font-[650] text-ink" title={title}>
         {title}
       </span>
-      {call !== undefined && phase !== "over" && (
-        <>
-          <JoinCallButton call={call} label={JOIN_LABELS[phase]} isDue={phase !== "ahead"} />
-          <span aria-hidden="true" className="mx-1.5 h-5 w-px shrink-0 bg-hairline-strong" />
-        </>
-      )}
-      <div className="flex shrink-0 items-center gap-1">
-        <InboxTriageButtons item={item} {...triage} />
-        {horizon !== null && <MeetingMoreMenu joinUrl={joinUrl} onOpenCalendar={onOpenCalendar} />}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {call !== undefined && phase !== "over" && (
+          <>
+            <JoinCallButton call={call} label={JOIN_LABELS[phase]} isDue={phase !== "ahead"} />
+            <span aria-hidden="true" className="mx-1.5 h-5 w-px shrink-0 bg-hairline-strong" />
+          </>
+        )}
+        <div className="flex shrink-0 items-center gap-1">
+          <InboxTriageButtons item={item} {...triage} />
+          {horizon !== null && (
+            <MeetingMoreMenu joinUrl={joinUrl} onOpenCalendar={onOpenCalendar} />
+          )}
+        </div>
       </div>
     </header>
   );

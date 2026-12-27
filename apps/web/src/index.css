@@ -7,6 +7,8 @@
 @import "./first-run-finish.css";
 
 :root {
+  --slack-tile: light-dark(#ffffff, #1b1b1e);
+  --slack-tile-edge: light-dark(#e5e3dd, #3a3a3f);
   color-scheme: light;
   --overlap-soft: light-dark(#fdf4e8, rgba(245, 176, 76, 0.14));
   --danger: light-dark(#c8263e, #f87171);
@@ -862,6 +864,11 @@
   opacity: 0.45;
 }
 
-.airdust-no-drag {
+.airdust-no-drag,
+.airdust-pop,
+.airdust-toasts,
+[role="dialog"],
+[data-slot$="-backdrop"],
+.airdust-drag-region :is(button, a, input, [role="toolbar"], [contenteditable], [title]) {
   -webkit-app-region: no-drag;
 }

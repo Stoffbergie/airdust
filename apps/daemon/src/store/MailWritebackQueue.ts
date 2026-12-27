@@ -27,9 +27,6 @@ export type MailChange =
   | { readonly action: Exclude<MailWritebackAction, "folder"> }
   | { readonly action: "folder"; readonly folder: MailTargetFolder };
 
-/** A change that takes a thread out of the inbox of Apple Mail. */
-export type MailMoveAction = "archive" | "trash" | "folder";
-
 type WritebackAspect = "read" | "readOthers" | "flag" | "move";
 
 /** One Apple Mail change waiting to be made, naming the exact messages it was asked for. */
@@ -276,28 +273,6 @@ export function nextMailWritebackAt(store: StoreDb): number | undefined {
   return row?.run_at ?? undefined;
 }
 
-/** Reads the move of a thread that Apple Mail has not been given yet. */
-export function readWaitingMove(store: StoreDb, inboxId: string): MailMoveAction | undefined {
-  const row = sqlGet<{ readonly action: MailMoveAction }>(
-    store.db,
-    `SELECT action FROM mail_writeback
-     WHERE inbox_id = ? AND aspect = 'move' AND state = 'waiting'`,
-    inboxId,
-  );
-  return row?.action;
-}
-
-/** Reads the folder a thread is on its way to, until Apple Mail is given the move. */
-export function readWaitingFolder(store: StoreDb, inboxId: string): MailTargetFolder | undefined {
-  const row = sqlGet<{ readonly folder_json: string | null }>(
-    store.db,
-    `SELECT folder_json FROM mail_writeback
-     WHERE inbox_id = ? AND action = 'folder' AND state = 'waiting'`,
-    inboxId,
-  );
-  return parseJsonSafe<MailTargetFolder | undefined>(row?.folder_json, undefined);
-}
-
 /**
  * Cancels a move that has not happened, unless a reply has brought its thread back since. Returns
  * false when Apple Mail already has it.
@@ -319,18 +294,14 @@ export function cancelMailMove(store: StoreDb, inboxId: string): boolean {
   return remaining === undefined;
 }
 
-/** Forgets the move of a thread that Apple Mail has not been given yet, or only one of a kind. */
-export function dropWaitingMailMove(
-  store: StoreDb,
-  inboxId: string,
-  onlyAction?: MailMoveAction,
-): void {
+/** Forgets the move of a thread that Apple Mail has not been given yet. */
+export function dropWaitingMailMove(store: StoreDb, inboxId: string): void {
   store.db
     .prepare(
       `DELETE FROM mail_writeback
-       WHERE inbox_id = ? AND aspect = 'move' AND state = 'waiting' AND action = COALESCE(?, action)`,
+       WHERE inbox_id = ? AND aspect = 'move' AND state = 'waiting'`,
     )
-    .run(inboxId, onlyAction ?? null);
+    .run(inboxId);
 }
 
 /** Forgets a finished move once new mail has brought its thread back. */

@@ -25,7 +25,7 @@ export function ChatSidePane(props: {
       onKeyDown={closeOnEscape}
       className="@container flex w-[392px] max-w-[46%] shrink-0 flex-col border-l border-hairline bg-[var(--sheet-canvas)] @max-[700px]/chat:absolute @max-[700px]/chat:inset-x-0 @max-[700px]/chat:inset-y-0 @max-[700px]/chat:z-10 @max-[700px]/chat:w-full @max-[700px]/chat:max-w-none @max-[700px]/chat:border-l-0"
     >
-      <header className="flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-hairline pr-[18px] pl-6">
+      <header className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-hairline pr-[18px] pl-6">
         <h3 className="min-w-0 truncate text-[15px] font-[650] text-ink">{props.title}</h3>
         <button
           ref={closeButtonRef}
