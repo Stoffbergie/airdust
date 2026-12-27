@@ -68,20 +68,32 @@ function readWorkspaceName(store: StoreDb, session: SlackWorkspaceSession): stri
   return account?.label || session.teamName;
 }
 
+function resolveSlackMuted(
+  known: SlackConversationActivity | undefined,
+  mutedSet: ReadonlySet<string> | undefined,
+  externalId: string,
+): boolean | undefined {
+  if (known?.isMuted === true || mutedSet?.has(externalId) === true) return true;
+  if (known?.isMuted === false || mutedSet !== undefined) return false;
+  return undefined;
+}
+
 function listConversation(
   session: SlackWorkspaceSession,
   conv: ParsedSlackConversation,
   {
     names,
+    mutedByTeam,
     activity,
     workspaceName,
-  }: Pick<SlackDirectory, "names"> & {
+  }: Pick<SlackDirectory, "names" | "mutedByTeam"> & {
     readonly activity?: SlackActivityMap | undefined;
     readonly workspaceName: string;
   },
 ): ListedChatConversation {
   const identityValue = conv.dmUserId ?? conv.externalId;
   const known = activity?.get(conv.externalId);
+  const mutedSet = mutedByTeam.get(conv.workspaceTeamId ?? session.teamId);
   const mayBeLeftOut = activity === undefined || isEnterpriseOrgSession(session);
   return {
     container: {
@@ -101,6 +113,7 @@ function listConversation(
     readUpToMs: known?.readUpToMs,
     readMarkMs: known?.readMarkMs,
     mayHaveUnreadMention: known?.mayHaveUnreadMention,
+    isMuted: resolveSlackMuted(known, mutedSet, conv.externalId),
   };
 }
 
@@ -111,7 +124,7 @@ async function listConversations(
 ): Promise<ChatListing> {
   const activity = await fetchSlackActivity(session, deps);
   const directory = await readSlackDirectory(session, activity, deps);
-  const { conversations, names } = directory;
+  const { conversations, names, mutedByTeam } = directory;
   const hasNewNames = await fillMissingSlackNames(store, session, deps);
   const nameOf = (conv: ParsedSlackConversation) =>
     names.get(conv.externalId) ??
@@ -120,7 +133,7 @@ async function listConversations(
   const workspaceName = readWorkspaceName(store, session);
   return {
     conversations: conversations.map((conv) => ({
-      ...listConversation(session, conv, { names, activity, workspaceName }),
+      ...listConversation(session, conv, { names, mutedByTeam, activity, workspaceName }),
       nameFrom: conv.kind === "dm" ? () => nameOf(conv) : undefined,
     })),
     isComplete: !directory.isCut && directory.warnings.length === 0 && conversations.length > 0,

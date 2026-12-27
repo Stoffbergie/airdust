@@ -100,7 +100,7 @@ export function queryChannelDetails(
     sourceLabel: ch.workspace_name,
     topic: ch.topic,
     memberCount: ch.member_count,
-    notify: describeNotify(ch.kind, meta.notify, clock.nowMs),
+    notify: describeNotify(ch.kind, meta.notify, clock.nowMs, meta.providerMuted === true),
     sharedPhotos: queryRecentFiles(db, channelId, "photos"),
     sharedFiles: queryRecentFiles(db, channelId, "files"),
     recentWriters: queryRecentWriters(db, channelId),

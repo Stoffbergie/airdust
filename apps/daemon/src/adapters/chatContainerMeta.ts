@@ -45,6 +45,8 @@ export interface ChatContainerMeta {
   readonly hasAllMembers?: boolean | undefined;
   /** What the person chose to see of it in the inbox. */
   readonly notify?: ChatNotifyChoice | undefined;
+  /** True when muted in Teams or Slack itself. */
+  readonly providerMuted?: boolean | undefined;
   /** When no changed thread was left to read. */
   readonly threadsReadAtMs?: number | undefined;
 }

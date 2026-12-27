@@ -135,6 +135,7 @@ function listConversation(
     latestMs: conv.lastMessageMs,
     readUpToMs: conv.readUpToMs,
     lookedAtMs: conv.lookedAtMs,
+    isMuted: conv.isMuted,
   };
 }
 

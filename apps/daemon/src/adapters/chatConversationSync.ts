@@ -1,6 +1,7 @@
 import { settleArrivedChatMessages } from "../outbox/chatOutboxReconcile.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { settleUnqualifiedChatInboxRow } from "./chatBroadcastRepair.ts";
 import {
   chatReadUpToMs,
   type ChatContainerMeta,
@@ -100,6 +101,7 @@ function storeListedMeta(
     providerReadMs: readUpToMs ?? known.providerReadMs,
     providerLookedAtMs: readUpToMs === undefined ? known.providerLookedAtMs : lookedAtMs,
     readMarkMs: listed.readMarkMs ?? known.readMarkMs,
+    providerMuted: listed.isMuted === undefined ? known.providerMuted : listed.isMuted || undefined,
     assumedReadMs:
       known.assumedReadMs ?? readAssumedReadMs(store, listed.container.accountId, containerId),
   };
@@ -142,7 +144,8 @@ export function storeListedConversation(
   const repliesChanged = hasReadFurther && markShownRepliesRead(store, containerId, readUpToMs);
   const isBehind = listed.activityKey !== undefined && known.activityKey !== listed.activityKey;
   const unreadChanged = refreshChatUnread(store, containerId, isBehind);
-  return containerChanged || repliesChanged || unreadChanged;
+  const settledMuted = listed.isMuted === true && settleUnqualifiedChatInboxRow(store, containerId);
+  return containerChanged || repliesChanged || unreadChanged || settledMuted;
 }
 
 interface ProjectToInboxArgs {
@@ -156,10 +159,10 @@ function isOnlyInThread(message: ParsedChatMessage): boolean {
   return message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
 }
 
-function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): void {
+function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
   const { container, target } = args;
   const readThreadsUpToMs = readConnectedAtMs(store, container.source);
-  projectChatConversationToInbox(store, {
+  return projectChatConversationToInbox(store, {
     source: container.source,
     accountId: container.accountId,
     accountLabel: container.workspaceName,
@@ -241,8 +244,8 @@ export function storeChatThread(
     markOldRepliesRead(store, target.containerId, newReplies);
     const recounted = refreshReplyCounts(store, target, messages);
     const readUpToMs = chatReadUpToMs(readChatContainerMeta(store, target.containerId)) ?? 0;
-    projectToInbox(store, { container, target, messages, readUpToMs });
-    return messagesChanged || recounted;
+    const projected = projectToInbox(store, { container, target, messages, readUpToMs });
+    return messagesChanged || recounted || projected;
   });
   args.page.onStored?.(target);
   return isChanged;
@@ -302,14 +305,14 @@ export function storeChatPage(
     if (listed.activityKey !== undefined) {
       updateChatContainerMeta(store, target.containerId, { activityKey: listed.activityKey });
     }
-    projectToInbox(store, {
+    const projected = projectToInbox(store, {
       container,
       target,
       messages: page.messages,
       readUpToMs: chatReadUpToMs(meta) ?? 0,
     });
     const unreadChanged = refreshChatUnread(store, target.containerId, false);
-    return messagesChanged || recounted || renamed || unreadChanged;
+    return [messagesChanged, recounted, renamed, projected, unreadChanged].some(Boolean);
   });
   page.onStored?.(target);
   return isChanged;

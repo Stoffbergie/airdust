@@ -19,6 +19,7 @@ export interface ParsedTeamsConversation {
   readonly activityKey: string;
   readonly readUpToMs?: number | undefined;
   readonly lookedAtMs?: number | undefined;
+  readonly isMuted?: boolean | undefined;
   readonly memberCount: number;
   readonly lastMessageMs: number;
 }
@@ -164,10 +165,20 @@ function readOtherMembers(
   return { names, unnamedIds: listsEveryone ? unnamedIds : undefined };
 }
 
-function readConsumptionHorizon(properties: unknown) {
-  const horizon = asString(asRecord(properties)["consumptionhorizon"]);
+function isTeamsConversationMuted(props: Record<string, unknown>): boolean {
+  const alerts = props["alerts"];
+  if (alerts === false || (typeof alerts === "string" && alerts.toLowerCase() === "false")) {
+    return true;
+  }
+  const muted = props["isMuted"] ?? props["muted"];
+  return muted === true || (typeof muted === "string" && muted.toLowerCase() === "true");
+}
+
+function readConversationProperties(properties: unknown) {
+  const props = asRecord(properties);
+  const horizon = asString(props["consumptionhorizon"]);
   const [readUpToMs, lookedAtMs] = horizon.split(";").map((ms) => Number(ms) || undefined);
-  return { readUpToMs, lookedAtMs };
+  return { readUpToMs, lookedAtMs, isMuted: isTeamsConversationMuted(props) };
 }
 
 function parseSingleTeamsConversation(
@@ -191,7 +202,7 @@ function parseSingleTeamsConversation(
     externalId,
     lastMessageMs,
     activityKey: `${asString(lastMsg["id"])}:${asString(lastMsg["version"])}`,
-    ...readConsumptionHorizon(item["properties"]),
+    ...readConversationProperties(item["properties"]),
   };
   if (isChannelThread(externalId, threadType)) {
     const teamName = resolveTeamName(externalId, threadProps, teamNames);

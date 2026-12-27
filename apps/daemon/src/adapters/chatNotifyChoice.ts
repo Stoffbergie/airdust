@@ -54,7 +54,7 @@ function buildChoice(
     containerId,
   );
   if (conversation === undefined) throw new Error("This conversation is no longer there.");
-  const { notify: known } = readChatContainerMeta(store, containerId);
+  const { notify: known, providerMuted } = readChatContainerMeta(store, containerId);
   if (isSameActiveMute(known, view, clock.nowMs) && known !== undefined) return known;
   const chosenMs = conversation.newest_ms ?? clock.nowMs;
   const before = previousRule(known, conversation.newest_ms);
@@ -62,7 +62,9 @@ function buildChoice(
     return { reach, fromMs: chosenMs, chosenMs, before };
   }
   const isReachKept = known !== undefined && known.reach !== "nothing";
-  const reachAfter = isReachKept ? known.reach : defaultNotifyReach(conversation.kind);
+  const reachAfter = isReachKept
+    ? known.reach
+    : defaultNotifyReach(conversation.kind, providerMuted === true);
   return { reach: reachAfter, quietFor, fromMs: endOfQuiet(quietFor, clock), chosenMs, before };
 }
 

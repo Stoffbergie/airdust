@@ -46,7 +46,6 @@ const HOUSEKEEPING_SUBTYPES = new Set([
   "reminder_add",
   "unpinned_item",
 ]);
-const EVERYONE_MENTION = /<!(?:here|channel|everyone)(?:\|[^>]*)?>/;
 
 function asRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
   return Array.isArray(value) ? value.map(asRecord) : [];
@@ -219,7 +218,9 @@ export async function parseSlackMessage(args: {
     editedAtMs: slackTsToMs(asString(asRecord(msg["edited"])["ts"])) || undefined,
     bodyText: chatBodyToText(blocks),
     blocks,
-    isMention: text.includes(`<@${args.session.userId}>`) || EVERYONE_MENTION.test(text),
+    isMention:
+      text.includes(`<@${args.session.userId}>`) ||
+      listSlackPeople(source).includes(args.session.userId),
     replyCount: Number(msg["reply_count"] ?? 0) || 0,
     latestReplyMs: slackTsToMs(asString(msg["latest_reply"])) || undefined,
     reactions: readReactions(msg, args.session.userId),

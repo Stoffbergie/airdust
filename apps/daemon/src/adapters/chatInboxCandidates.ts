@@ -24,11 +24,14 @@ export function pickInboxMessage(
     readonly connectedAtMs: number;
     readonly bringUnread: boolean;
     readonly notify: ChatNotifyChoice | undefined;
+    readonly isProviderMuted?: boolean | undefined;
   },
 ): ChatInboxCandidate | undefined {
   let latest: ChatInboxCandidate | undefined;
   for (const cand of candidates) {
-    if (cand.isSelf || !comesToInbox(cand, containerKind, start.notify)) continue;
+    if (cand.isSelf || !comesToInbox(cand, containerKind, start.notify, start.isProviderMuted)) {
+      continue;
+    }
     const isBacklog = cand.createdAtMs <= start.connectedAtMs;
     if (isBacklog && !(start.bringUnread && cand.isUnread)) continue;
     if (latest === undefined || cand.createdAtMs > latest.createdAtMs) latest = cand;

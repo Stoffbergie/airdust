@@ -16,9 +16,12 @@ export interface ChatNotifyChoice extends NotifyRule {
 
 type ConversationKind = "channel" | "dm";
 
-/** Direct messages and groups bring everything into the inbox unless told otherwise. */
-export function defaultNotifyReach(kind: ConversationKind): "everything" | "mentions" {
-  return kind === "dm" ? "everything" : "mentions";
+/** Direct messages and groups bring everything into the inbox unless muted or told otherwise. */
+export function defaultNotifyReach(
+  kind: ConversationKind,
+  isProviderMuted = false,
+): "everything" | "mentions" {
+  return kind === "dm" && !isProviderMuted ? "everything" : "mentions";
 }
 
 /** Tells whether a message comes into the inbox. */
@@ -26,19 +29,22 @@ export function comesToInbox(
   message: { readonly isMention: boolean; readonly createdAtMs: number },
   kind: ConversationKind,
   choice: ChatNotifyChoice | undefined,
+  isProviderMuted = false,
 ): boolean {
   const rule =
     choice?.chosenMs !== undefined && message.createdAtMs <= choice.chosenMs
       ? choice.before
       : choice;
-  const { reach = defaultNotifyReach(kind), fromMs = 0 } = rule ?? {};
+  const { reach = defaultNotifyReach(kind, isProviderMuted), fromMs = 0 } = rule ?? {};
   if (message.createdAtMs <= fromMs || reach === "nothing") return false;
   return reach === "everything" || message.isMention;
 }
 
+const DEFAULT_REACH_SQL = `IIF(c.kind = 'dm' AND IFNULL(c.meta_json ->> '$.providerMuted', 0) = 0, 'everything', 'mentions')`;
+
 function buildReachSql(choice: "$.notify" | "$.notify.before"): string {
   return `(i.created_at > IFNULL(c.meta_json ->> '${choice}.fromMs', 0)
-    AND CASE IFNULL(c.meta_json ->> '${choice}.reach', IIF(c.kind = 'dm', 'everything', 'mentions'))
+    AND CASE IFNULL(c.meta_json ->> '${choice}.reach', ${DEFAULT_REACH_SQL})
           WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0 ELSE 0 END)`;
 }
 
@@ -55,8 +61,9 @@ export function describeNotify(
   kind: ConversationKind,
   choice: ChatNotifyChoice | undefined,
   nowMs: number,
+  isProviderMuted = false,
 ): ChatNotifyView {
-  const { reach = defaultNotifyReach(kind), fromMs = 0, quietFor } = choice ?? {};
+  const { reach = defaultNotifyReach(kind, isProviderMuted), fromMs = 0, quietFor } = choice ?? {};
   if (reach === "nothing") return { reach, quietFor: "always" };
   if (quietFor !== undefined && fromMs > nowMs) return { reach: "nothing", quietFor };
   return { reach };
