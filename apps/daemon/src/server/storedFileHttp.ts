@@ -70,7 +70,7 @@ export function findFileRoute(pathname: string): FileRoute | undefined {
   }
   if (pathname.startsWith("/api/note-files/")) return serveNoteFileHttpRequest;
   if (pathname === "/api/sender-icon") {
-    return (_source, parsedUrl, res) => void serveSenderIconHttpRequest(parsedUrl, res);
+    return (source, parsedUrl, res) => void serveSenderIconHttpRequest(source, parsedUrl, res);
   }
   if (pathname === "/api/person-picture") {
     return ({ store }, parsedUrl, res) => {

@@ -9,10 +9,16 @@ import type { StoreDb } from "./StoreDb.ts";
 const SETTLES_WITHIN_MS = 30_000;
 const setAtMsByItem = new Map<string, number>();
 
-/** Reads an emoji again that was stored as its bare Teams name, before Airdust knew that name. */
+/** What Airdust took some Teams names for before, as it may still be stored. */
+const FORMER_EMOJI_BY_KEY = new Map([
+  ["laugh", "😂"],
+  ["1f4c6_tearoffcalendar", "📆"],
+]);
+
+/** Reads an emoji again that was stored before Airdust knew what its Teams name stands for. */
 function withKnownEmoji(reaction: ChatReactionView): ChatReactionView {
   const { emoji, key } = reaction;
-  return key !== undefined && emoji === key
+  return key !== undefined && (emoji === key || emoji === FORMER_EMOJI_BY_KEY.get(key))
     ? { ...reaction, emoji: teamsReactionKeyToEmoji(key) }
     : reaction;
 }

@@ -1,7 +1,7 @@
 import type { OwnEmoji } from "../../store/ownEmoji.ts";
 import type { PersonPicture } from "../../store/personPictures.ts";
 import { readPictureResponse } from "../pictureResponse.ts";
-import { withSkinTone } from "../skinTone.ts";
+import { splitSkinTone, withSkinTone } from "../skinTone.ts";
 import { SLACK_EMOJI_NAMES } from "./slackEmojiNames.ts";
 import {
   asRecord,
@@ -51,9 +51,30 @@ export function replaceSlackShortcodes(text: string): string {
   );
 }
 
+/** The usual name of each emoji, which comes first in the list of names. */
+const SHORTCODES: ReadonlyMap<string, string> = new Map(
+  [...EMOJI_BY_SHORTCODE]
+    .toReversed()
+    .map(([shortcode, emoji]) => [splitSkinTone(emoji).base, shortcode]),
+);
+
+const COUNTRY_FLAG = /^[\u{1F1E6}-\u{1F1FF}]{2}$/u;
+
+function findShortcode(emoji: string): string | undefined {
+  const known = SHORTCODES.get(emoji);
+  if (known !== undefined || !COUNTRY_FLAG.test(emoji)) return known;
+  const letters = Array.from(emoji, (sign) => (sign.codePointAt(0) ?? 0) - FLAG_LETTER_OFFSET);
+  return `flag-${String.fromCodePoint(...letters)}`;
+}
+
 /** Finds the Slack shortcode of an emoji. */
 export function slackEmojiToShortcode(emoji: string): string | undefined {
-  return [...EMOJI_BY_SHORTCODE].find(([, known]) => known === emoji)?.[0];
+  const [, ownName] = /^:([^:\s]+):$/.exec(emoji) ?? [];
+  if (ownName !== undefined) return ownName;
+  const { base, tone } = splitSkinTone(emoji);
+  const shortcode = findShortcode(base);
+  if (shortcode === undefined || tone === undefined) return shortcode;
+  return `${shortcode}::skin-tone-${String(tone + 1)}`;
 }
 
 const ALIAS = "alias:";

@@ -76,6 +76,7 @@ export function queryRecentFiles(db: DatabaseSync, channelId: string, kind: keyo
 export interface StoredChatFile {
   readonly name: string;
   readonly mimeType: string;
+  readonly accountId: string;
   readonly containerId: string;
   readonly place: ChatFilePlace;
 }
@@ -96,9 +97,9 @@ export function findStoredChatFile(
   itemId: string,
   fileId: string,
 ): StoredChatFile | undefined {
-  const row = sqlGet<ChatFileRow & { readonly container_id: string }>(
+  const row = sqlGet<ChatFileRow & { readonly account_id: string; readonly container_id: string }>(
     db,
-    `SELECT ${COLUMNS}, a.container_id FROM attachments a
+    `SELECT ${COLUMNS}, a.account_id, a.container_id FROM attachments a
      JOIN accounts acc ON acc.id = a.account_id AND acc.enabled = 1
      JOIN containers c ON c.id = a.container_id AND c.is_included = 1
      WHERE a.id = ? AND a.item_id = ? AND a.source IN ('teams', 'slack')`,
@@ -109,6 +110,7 @@ export function findStoredChatFile(
   return {
     name: row.filename,
     mimeType: row.mime_type,
+    accountId: row.account_id,
     containerId: row.container_id,
     place: parseJsonSafe<ChatFilePlace>(row.storage_ref, {}),
   };
