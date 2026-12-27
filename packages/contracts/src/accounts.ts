@@ -47,6 +47,10 @@ export type ActionGroup = typeof ActionGroup.Type;
 export const SendPolicy = Schema.Literals(["draft-only", "known-only", "human-confirm", "any"]);
 export type SendPolicy = typeof SendPolicy.Type;
 
+/** Who runs a mail account, when that is one of the well-known ones. */
+export const MailProvider = Schema.Literals(["google", "icloud", "microsoft", "yahoo"]);
+export type MailProvider = typeof MailProvider.Type;
+
 /** Connection health state reported by each zero-auth local source adapter. */
 export const AdapterFreshness = Schema.Literals([
   "live",
@@ -73,6 +77,7 @@ export const AccountSummary = Schema.Struct({
   color: Schema.optional(Schema.String),
   readOnly: Schema.optional(Schema.Boolean),
   icon: Schema.optional(Schema.String),
+  mailProvider: Schema.optional(MailProvider),
 });
 export type AccountSummary = typeof AccountSummary.Type;
 

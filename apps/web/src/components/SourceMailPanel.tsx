@@ -101,7 +101,7 @@ function DynamicMailAccountsCard(props: {
         const state = props.edits[acc.id] ?? {
           enabled: acc.enabled,
           label: acc.label || acc.address,
-          icon: acc.icon ?? "mail",
+          icon: acc.icon ?? "",
         };
         return (
           <div
@@ -110,6 +110,7 @@ function DynamicMailAccountsCard(props: {
           >
             <AccountIconPicker
               value={state.icon}
+              provider={acc.mailProvider}
               accountAddress={acc.address}
               onChange={(icon) => props.onChangeEdit(acc.id, { icon })}
             />
@@ -176,7 +177,7 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
     Object.fromEntries(
       mailAccounts.map((acc) => [
         acc.id,
-        { enabled: acc.enabled, label: acc.label || acc.address, icon: acc.icon ?? "mail" },
+        { enabled: acc.enabled, label: acc.label || acc.address, icon: acc.icon ?? "" },
       ]),
     ),
   );
@@ -188,7 +189,7 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
       const base = prev[id] ?? {
         enabled: acc?.enabled ?? true,
         label: acc?.label || acc?.address || "",
-        icon: acc?.icon ?? "mail",
+        icon: acc?.icon ?? "",
       };
       return { ...prev, [id]: { ...base, ...patch } };
     });
@@ -201,7 +202,7 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
       if (
         next.enabled !== acc.enabled ||
         next.label !== (acc.label || acc.address) ||
-        next.icon !== (acc.icon ?? "mail")
+        next.icon !== (acc.icon ?? "")
       ) {
         props.onUpdateAccount({
           accountId: acc.id,

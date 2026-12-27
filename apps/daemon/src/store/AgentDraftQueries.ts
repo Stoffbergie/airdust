@@ -1,21 +1,26 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type {
-  AccountId,
-  AccountSummary,
-  AdapterFreshness,
-  AgentDraftDetailView,
-  AttachmentView,
-  AvatarTint,
-  DraftCitationView,
-  DraftClaimView,
-  SourceConfigMap,
-  SourceKind,
+import * as Schema from "effect/Schema";
+
+import {
+  type AccountId,
+  type AccountSummary,
+  type AdapterFreshness,
+  type AgentDraftDetailView,
+  type AttachmentView,
+  type AvatarTint,
+  type DraftCitationView,
+  type DraftClaimView,
+  MailProvider,
+  type SourceConfigMap,
+  type SourceKind,
 } from "@airdust/contracts";
 
 import { readWritten } from "../outbox/writtenContent.ts";
 import { isFirstChatRead } from "./firstChatReads.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+
+const isMailProvider = Schema.is(MailProvider);
 
 /** Default source config matching the Airdust onboarding/settings spec. */
 const DEFAULT_SOURCE_CONFIGS: SourceConfigMap = {
@@ -124,6 +129,7 @@ export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
     const meta = parseJsonSafe<Record<string, unknown>>(r.meta_json, {});
     const rawColor = meta["color"];
     const rawIcon = meta["icon"];
+    const rawProvider = meta["mailProvider"];
     const isBeingRead = r.enabled === 1 && r.freshness === "unavailable" && isFirstChatRead(r.id);
     return {
       seq: r.seq,
@@ -142,6 +148,7 @@ export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
           : undefined,
       readOnly: meta["readOnly"] === true ? true : undefined,
       icon: typeof rawIcon === "string" && rawIcon.length > 0 ? rawIcon : undefined,
+      mailProvider: isMailProvider(rawProvider) ? rawProvider : undefined,
     };
   });
 }

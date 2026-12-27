@@ -77,7 +77,8 @@ function MailAccountRow({
   return (
     <div className="flex min-h-[49px] items-center gap-3 border-b border-hairline last:border-b-0">
       <AccountIconPicker
-        value={account.icon ?? "mail"}
+        value={account.icon ?? ""}
+        provider={account.mailProvider}
         accountAddress={account.address}
         onChange={(icon) => void ws.updateAccount({ accountId, icon })}
       />

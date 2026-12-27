@@ -19,7 +19,10 @@ import {
   Upload,
 } from "lucide-react";
 
+import type { MailProvider } from "@airdust/contracts";
+
 import type { NavSection } from "../../lib/workspaceTypes.ts";
+import { MailProviderLogo } from "./mail-provider-logo.tsx";
 
 /** Selectable icon identifiers for user mail accounts. */
 export const ACCOUNT_ICON_OPTIONS: ReadonlyArray<{ readonly id: string; readonly label: string }> =
@@ -66,16 +69,19 @@ export function SectionNavIcon({
   }
 }
 
-/** Renders a user-chosen account glyph without assuming Work/Personal classification. */
+/** The icon picked for an account. Without one, the logo of its provider or an envelope. */
 export function AccountGlyph({
   icon,
+  provider,
   size = 14,
   className = "shrink-0 opacity-75",
 }: {
   readonly icon?: string | undefined;
+  readonly provider?: MailProvider | undefined;
   readonly size?: number | undefined;
   readonly className?: string | undefined;
 }) {
+  if (!icon && provider !== undefined) return <MailProviderLogo provider={provider} size={size} />;
   const props = { size, strokeWidth: 1.9, className };
   switch (icon ?? "mail") {
     case "briefcase":
