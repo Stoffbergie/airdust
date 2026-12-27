@@ -1,7 +1,11 @@
 import type { ChatNotifyView } from "@airdust/contracts";
 import { timeOnDay } from "@airdust/shared/inboxTime";
 
-import { type ChatNotifyChoice, readDefaultNotifyReach } from "../store/chatNotify.ts";
+import {
+  type ChatNotifyChoice,
+  readChosenReach,
+  readDefaultNotifyReach,
+} from "../store/chatNotify.ts";
 import type { ChatClock } from "../store/chatTimeLabels.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { listChatCopies } from "../store/repeatedChats.ts";
@@ -19,9 +23,12 @@ function endOfQuiet(quietFor: "hour" | "tomorrow", { nowMs, useUtc }: ChatClock)
 function previousRule(
   known: ChatNotifyChoice | undefined,
   newestMs: number | null,
+  defaultReach: ChatNotifyChoice["reach"],
 ): ChatNotifyChoice["before"] {
   if (known === undefined) return undefined;
-  if ((newestMs ?? 0) <= (known.chosenMs ?? 0)) return known.before;
+  if ((newestMs ?? 0) <= (known.chosenMs ?? 0)) {
+    return known.before ?? { reach: defaultReach, fromMs: 0 };
+  }
   return { reach: known.reach, fromMs: known.fromMs };
 }
 
@@ -51,15 +58,17 @@ function buildChoice(
     containerId,
   );
   if (conversation === undefined) throw new Error("This conversation is no longer there.");
-  const { notify: known } = readChatContainerMeta(store, containerId);
+  const { notify } = readChatContainerMeta(store, containerId);
+  const defaultReach = readDefaultNotifyReach(store.db, containerId);
+  const known = notify && { ...notify, reach: readChosenReach(notify, defaultReach) };
   if (isSameActiveMute(known, view, clock.nowMs) && known !== undefined) return known;
   const chosenMs = conversation.newest_ms ?? clock.nowMs;
-  const before = previousRule(known, conversation.newest_ms);
+  const before = previousRule(known, conversation.newest_ms, defaultReach);
   if (reach !== "nothing" || quietFor === undefined || quietFor === "always") {
     return { reach, fromMs: chosenMs, chosenMs, before };
   }
   const isReachKept = known !== undefined && known.reach !== "nothing";
-  const reachAfter = isReachKept ? known.reach : readDefaultNotifyReach(store.db, containerId);
+  const reachAfter = isReachKept ? known.reach : defaultReach;
   return { reach: reachAfter, quietFor, fromMs: endOfQuiet(quietFor, clock), chosenMs, before };
 }
 

@@ -9,7 +9,11 @@ import {
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
-import { type ChatInboxCandidate, pickInboxMessage } from "./chatInboxCandidates.ts";
+import {
+  type ChatInboxCandidate,
+  dropDoneMessages,
+  pickInboxMessage,
+} from "./chatInboxCandidates.ts";
 import { markThreadRepliesRead } from "./chatReadMarks.ts";
 
 const SNIPPET_LENGTH = 180;
@@ -276,16 +280,19 @@ export function projectChatConversationToInbox(
     readonly arrived_at: number;
   }>(store.db, `SELECT target_id, arrived_at FROM inbox_items WHERE id = ?`, inboxId);
   const meta = readChatContainerMeta(store, args.containerId);
-  const latest = pickInboxMessage(args.candidates, {
+  const candidates =
+    existing === undefined
+      ? dropDoneMessages(store, args.candidates, meta.inboxDoneMs ?? 0)
+      : args.candidates;
+  const latest = pickInboxMessage(candidates, {
     connectedAtMs: readConnectedAtMs(store, args.source),
     bringUnread: querySourceConfigs(store.db)[args.source].startMode === "unread",
     notify: meta.notify,
     defaultReach: readDefaultNotifyReach(store.db, args.containerId),
   });
-  const doneMs = existing?.arrived_at ?? meta.inboxDoneMs ?? 0;
   if (
     latest === undefined ||
-    latest.createdAtMs <= doneMs ||
+    latest.createdAtMs <= (existing?.arrived_at ?? 0) ||
     latest.itemId === existing?.target_id
   ) {
     refreshChatInboxRow(store, args.containerId);

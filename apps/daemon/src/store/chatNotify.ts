@@ -38,6 +38,20 @@ export function readDefaultNotifyReach(db: DatabaseSync, containerId: string): D
   return row?.reach ?? "mentions";
 }
 
+/**
+ * Tells how much a choice brings in. A quiet time with nothing chosen before it kept what came in
+ * by default then, which was everything from a group too, so that goes by the default of now.
+ */
+export function readChosenReach(
+  choice: Pick<ChatNotifyChoice, "reach" | "quietFor" | "before"> | undefined,
+  defaultReach: DefaultNotifyReach,
+): NotifyRule["reach"] {
+  if (choice === undefined) return defaultReach;
+  const { reach, quietFor, before } = choice;
+  const isOldDefault = reach === "everything" && quietFor !== undefined && before === undefined;
+  return isOldDefault ? defaultReach : reach;
+}
+
 /** Tells whether a message comes into the inbox. */
 export function comesToInbox(
   message: { readonly isMention: boolean; readonly createdAtMs: number },
@@ -48,14 +62,19 @@ export function comesToInbox(
     choice?.chosenMs !== undefined && message.createdAtMs <= choice.chosenMs
       ? choice.before
       : choice;
-  const { reach = defaultReach, fromMs = 0 } = rule ?? {};
+  const { fromMs = 0 } = rule ?? {};
+  const reach = readChosenReach(rule, defaultReach);
   if (message.createdAtMs <= fromMs || reach === "nothing") return false;
   return reach === "everything" || message.isMention;
 }
 
 function buildReachSql(choice: "$.notify" | "$.notify.before"): string {
+  const isOldDefault = `c.meta_json ->> '${choice}.reach' = 'everything'
+    AND c.meta_json ->> '${choice}.quietFor' IS NOT NULL
+    AND c.meta_json ->> '${choice}.before' IS NULL`;
   return `(i.created_at > IFNULL(c.meta_json ->> '${choice}.fromMs', 0)
-    AND CASE IFNULL(c.meta_json ->> '${choice}.reach', ${DEFAULT_REACH_SQL})
+    AND CASE IIF(${isOldDefault}, ${DEFAULT_REACH_SQL},
+                 IFNULL(c.meta_json ->> '${choice}.reach', ${DEFAULT_REACH_SQL}))
           WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0 ELSE 0 END)`;
 }
 
@@ -73,7 +92,8 @@ export function describeNotify(
   defaultReach: DefaultNotifyReach,
   nowMs: number,
 ): ChatNotifyView {
-  const { reach = defaultReach, fromMs = 0, quietFor } = choice ?? {};
+  const { fromMs = 0, quietFor } = choice ?? {};
+  const reach = readChosenReach(choice, defaultReach);
   if (reach === "nothing") return { reach, quietFor: "always" };
   if (quietFor !== undefined && fromMs > nowMs) return { reach: "nothing", quietFor };
   return { reach };

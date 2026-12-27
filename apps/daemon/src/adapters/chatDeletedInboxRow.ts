@@ -1,11 +1,12 @@
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlGet } from "../store/queryRows.ts";
-import { IS_THREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
+import { IS_THREAD_REPLY_SQL, IS_UNREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   chatReadUpToMs,
   isChatInboxKeptUnread,
+  noteInboxRowLeft,
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
@@ -32,13 +33,15 @@ function findNewestUnreadMessageId(
   const readUpToMs = chatReadUpToMs(meta) ?? 0;
   const bringUnread = querySourceConfigs(store.db)[source].startMode === "unread";
   const connectedAtMs = readConnectedAtMs(store, source);
-  const threadsReadUpToMs = Math.max(Math.min(readUpToMs, connectedAtMs), meta.inboxDoneMs ?? 0);
+  const threadsReadUpToMs = Math.min(readUpToMs, connectedAtMs);
   const afterMs = (readMs: number) => (bringUnread ? readMs : Math.max(readMs, connectedAtMs));
   return sqlGet<{ readonly id: string }>(
     store.db,
     `SELECT i.id FROM items i JOIN containers c ON c.id = i.container_id
-     WHERE c.id = ? AND (i.id = ? OR (i.flags_mask & ${String(READ_FLAG)}) = 0 AND i.created_at >
-         CASE WHEN ${IS_THREAD_REPLY_SQL} THEN ? ELSE MAX(?, ${INBOX_DONE_UP_TO_SQL}) END)
+     WHERE c.id = ? AND (i.id = ? OR IIF(${IS_THREAD_REPLY_SQL},
+         ${IS_UNREAD_REPLY_SQL} AND i.created_at > ?,
+         (i.flags_mask & ${String(READ_FLAG)}) = 0
+           AND i.created_at > MAX(?, ${INBOX_DONE_UP_TO_SQL})))
        AND (i.flags_mask & ${String(OWN_FLAG)}) = 0
        AND ${COMES_TO_INBOX_SQL}
      ORDER BY i.created_at DESC, i.external_id DESC LIMIT 1`,
@@ -53,7 +56,7 @@ function showMessageInInboxRow(store: StoreDb, containerId: string, itemId: stri
   store.db
     .prepare(
       `UPDATE inbox_items
-       SET target_id = i.id, thread_id = i.thread_id, arrived_at = i.created_at,
+       SET target_id = i.id, thread_id = i.thread_id, arrived_at = i.created_at, unread = 1,
            snippet = COALESCE(
              (SELECT group_concat(filename, ', ') FROM attachments WHERE item_id = i.id), ''
            )
@@ -65,9 +68,10 @@ function showMessageInInboxRow(store: StoreDb, containerId: string, itemId: stri
 }
 
 /**
- * Takes a message that does not belong in the inbox out of it, unless flagged. Its row moves to the
- * newest unread one that does, or else goes away. The conversation itself stays as unread as it
- * was, and an unread mention that is only downloaded later still comes in.
+ * Takes a message that does not belong in the inbox out of it, unless the person flagged it, marked
+ * it unread or had it come back later. Its row moves to the newest unread one that does belong
+ * there, or else goes away. The conversation itself stays as unread as it was, and an unread
+ * mention that is only downloaded later still comes in.
  */
 export function removeUnwantedInboxMessage(store: StoreDb, containerId: string): boolean {
   const inboxId = buildChatInboxId(containerId);
@@ -79,22 +83,25 @@ export function removeUnwantedInboxMessage(store: StoreDb, containerId: string):
     store.db,
     `SELECT n.source, n.unread, n.arrived_at FROM inbox_items n
      JOIN items i ON i.id = n.target_id JOIN containers c ON c.id = i.container_id
-     WHERE n.id = ? AND n.state = 'open' AND n.flagged = 0 AND NOT ${COMES_TO_INBOX_SQL}`,
+     LEFT JOIN local_triage_intent t ON t.inbox_id = n.id
+     WHERE n.id = ? AND n.state = 'open' AND n.flagged = 0
+       AND IFNULL(t.woke_at, 0) < n.arrived_at AND NOT ${COMES_TO_INBOX_SQL}`,
     inboxId,
   );
   if (row === undefined) return false;
-  const unreadId =
-    row.unread === 1 ? findNewestUnreadMessageId(store, row.source, containerId) : undefined;
+  const isKeptUnread = isChatInboxKeptUnread(readChatContainerMeta(store, containerId));
+  if (row.unread === 1 && isKeptUnread) return false;
+  noteInboxRowLeft(store, containerId, inboxId);
+  const unreadId = findNewestUnreadMessageId(store, row.source, containerId);
   if (unreadId !== undefined) {
     showMessageInInboxRow(store, containerId, unreadId);
     return true;
   }
   store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(inboxId);
-  const meta = readChatContainerMeta(store, containerId);
-  const readMs = row.unread === 1 ? (chatReadUpToMs(meta) ?? 0) : row.arrived_at;
-  updateChatContainerMeta(store, containerId, {
-    inboxDoneMs: Math.max(meta.inboxDoneMs ?? 0, Math.min(readMs, row.arrived_at)),
-  });
+  if (row.unread === 0) return true;
+  const { inboxDoneMs = 0, ...meta } = readChatContainerMeta(store, containerId);
+  const readMs = Math.min(chatReadUpToMs(meta) ?? 0, row.arrived_at);
+  updateChatContainerMeta(store, containerId, { inboxDoneMs: Math.max(inboxDoneMs, readMs) });
   return true;
 }
 

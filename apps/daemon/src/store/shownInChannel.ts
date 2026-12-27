@@ -9,6 +9,14 @@ export const IS_THREAD_REPLY_SQL = `(i.parent_item_id IS NOT NULL
   AND (i.flags_mask & ${String(ALSO_IN_CHANNEL_FLAG)}) = 0)`;
 
 /**
+ * SQL that is true for a reply `i` in conversation `c` that is only in its thread and was not read
+ * there or put away. How far the conversation itself was read says nothing about it.
+ */
+export const IS_UNREAD_REPLY_SQL = `(${IS_THREAD_REPLY_SQL}
+  AND (i.flags_mask & ${String(READ_FLAG)}) = 0
+  AND i.created_at > IFNULL(c.meta_json ->> '$.inboxPutAwayMs', 0))`;
+
+/**
  * SQL that is true for a message `i` that its conversation shows. Replies are only in their thread,
  * except one that was also sent to the channel and one whose first message is older than what is
  * stored of the conversation. A reply older than that itself is not shown either.
