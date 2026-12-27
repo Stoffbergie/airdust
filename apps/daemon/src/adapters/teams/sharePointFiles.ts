@@ -50,6 +50,13 @@ function mayFollow(next: URL, host: string): boolean {
   return next.protocol === "https:" && (next.host === host || next.host.endsWith(CONVERTER));
 }
 
+/** A web page is an answer only when one was asked for. Otherwise it says what went wrong. */
+function isAnswer(response: Response, { range, isWebPage }: ChatFileRequest): boolean {
+  if (range !== undefined && response.status === 416) return true;
+  const isPage = response.headers.get("content-type")?.startsWith("text/html") === true;
+  return response.ok && (!isPage || isWebPage === true);
+}
+
 async function refuse(response: Response, host: string, next: URL | undefined): Promise<never> {
   await response.body?.cancel();
   const [code] = /^\d+/.exec(response.headers.get(REFUSAL_HEADER) ?? "") ?? [];
@@ -66,15 +73,19 @@ async function refuse(response: Response, host: string, next: URL | undefined): 
 /**
  * Asks SharePoint for a file of a message. The sign-in of the Teams app goes to its own host only.
  * Where SharePoint passes on to is asked without it, because that address has its own permission.
+ * When SharePoint refuses the sign-in, the next one for the same host is tried, if there is one.
  */
 export async function fetchSharePointFile(
   person: SharePointOwner,
   url: string,
-  { range, isWebPage, signal }: ChatFileRequest,
+  request: ChatFileRequest,
   deps?: TeamsApiDeps,
 ): Promise<Response> {
+  const { range, signal } = request;
   const { host } = new URL(url);
-  const signIn = listSharePointSignIns(person, deps?.tokenStoreDeps).find((it) => it.host === host);
+  const findSignIn = () =>
+    listSharePointSignIns(person, deps?.tokenStoreDeps).find((it) => it.host === host);
+  const signIn = findSignIn();
   if (signIn === undefined)
     throw new FileRefusedError({
       message: "There is no sign-in for this SharePoint host.",
@@ -91,15 +102,15 @@ export async function fetchSharePointFile(
   const next = findNextPlace(response, url);
   if (isSignInRefused(response, next)) {
     forgetSharePointSignIn(signIn);
-    return refuse(response, host, next);
+    if (findSignIn() === undefined) return refuse(response, host, next);
+    await response.body?.cancel();
+    return fetchSharePointFile(person, url, request, deps);
   }
   if (next !== undefined) {
     if (!mayFollow(next, host)) return refuse(response, host, next);
     await response.body?.cancel();
     response = await fetchImpl(next.href, { headers, redirect: "manual", signal });
   }
-  const isPage = response.headers.get("content-type")?.startsWith("text/html") === true;
-  const isPastEnd = range !== undefined && response.status === 416;
-  if (isPastEnd || (response.ok && (!isPage || isWebPage === true))) return response;
+  if (isAnswer(response, request)) return response;
   return refuse(response, host, next);
 }
