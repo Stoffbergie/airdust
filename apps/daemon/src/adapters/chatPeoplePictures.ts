@@ -13,7 +13,7 @@ import type { ChatDriver } from "./chatDriver.ts";
 import { classifyChatProblem, isUnknownToSlack, readRetryAfterMs } from "./chatProblem.ts";
 import { isChatAccountPaused } from "./chatReach.ts";
 import { isChatAccountOn } from "./chatSourceSync.ts";
-import { TemporaryPictureError } from "./teams/teamsBotPicture.ts";
+import { isTemporaryPictureError } from "./teams/teamsBotPicture.ts";
 
 const MAX_PEOPLE_PER_PASS = 40;
 const REFUSED_PAUSE_MS = 30 * 60_000;
@@ -86,7 +86,7 @@ function pauseAfterProblem(accountId: string, personKey: string, err: unknown): 
 }
 
 function handlePictureFailure(accountId: string, personKey: string, err: unknown): boolean {
-  if (err instanceof TemporaryPictureError) {
+  if (isTemporaryPictureError(err)) {
     extendPause(`${accountId}:${personKey}`, Date.now() + FAILED_PERSON_PAUSE_MS);
     return true;
   }

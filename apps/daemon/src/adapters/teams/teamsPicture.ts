@@ -77,6 +77,6 @@ export async function fetchTeamsPicture(
     picture !== undefined &&
     Buffer.compare(silhouette.bytes, picture.bytes) === 0;
   const resolved = isSilhouette ? undefined : picture;
-  if (resolved === undefined && hasTransientBotFailure) throw new TemporaryPictureError();
+  if (resolved === undefined && hasTransientBotFailure) throw new TemporaryPictureError({});
   return resolved;
 }
