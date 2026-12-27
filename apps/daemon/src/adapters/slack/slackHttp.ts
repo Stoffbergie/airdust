@@ -5,6 +5,7 @@ import { UNNAMED_CHAT } from "../../store/unnamedChat.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { asRecord, asString } from "../jsonValue.ts";
+import { slackPictureUrls } from "./slackPictureUrls.ts";
 import { slackUserGroupCache } from "./slackUserGroupCache.ts";
 
 export { asRecord, asString };
@@ -38,13 +39,13 @@ export interface SlackApiDeps {
   readonly fetchImpl?: typeof fetch | undefined;
   /** The name last stored for someone, used while Slack cannot say. */
   readonly storedUserName?: ((userId: string) => string | undefined) | undefined;
+  /** The address of the picture an app gave a stored message, by the sender id made for it. */
+  readonly storedPictureUrl?: ((senderId: string) => string | undefined) | undefined;
 }
 
 const userNameCache = new Map<string, string>();
 const groupNameCache = new Map<string, string>();
 const channelNameCache = new Map<string, string>();
-/** Where the pictures are of everyone whose name was looked up, empty for someone without one. */
-const pictureUrls = new Map<string, string>();
 /** Until when a whole workspace or one person is not looked up again. */
 const namingPausedUntilMs = new Map<string, number>();
 
@@ -53,7 +54,7 @@ export function clearSlackApiCaches(): void {
   userNameCache.clear();
   groupNameCache.clear();
   channelNameCache.clear();
-  pictureUrls.clear();
+  slackPictureUrls.clear();
   Object.values(slackUserGroupCache).forEach((known) => known.clear());
 }
 
@@ -227,7 +228,12 @@ export function isSlackNamingPaused(session: SlackWorkspaceSession, personKey = 
   return Date.now() < Math.max(...untilMs);
 }
 
-function pauseNaming(session: SlackWorkspaceSession, err: unknown, personKey: string): void {
+/** Leaves one person alone for a while, or the whole workspace when Slack asked for that. */
+export function pauseSlackNaming(
+  session: SlackWorkspaceSession,
+  err: unknown,
+  personKey: string,
+): void {
   const isLimited = isSlackApiError(err) && err.code === "ratelimited";
   const waitMs = isLimited ? (err.retryAfterMs ?? LIMITED_PAUSE_MS) : FAILED_PERSON_PAUSE_MS;
   const key = isLimited ? session.teamId : personKey;
@@ -235,12 +241,11 @@ function pauseNaming(session: SlackWorkspaceSession, err: unknown, personKey: st
   namingPausedUntilMs.set(key, untilMs);
 }
 
-/** Hands out once where someone's picture was when their name was looked up. It can change later. */
-export function takeSlackPictureUrl(teamId: string, userId: string): string | undefined {
-  const key = `${teamId}:${userId}`;
-  const url = pictureUrls.get(key);
-  pictureUrls.delete(key);
-  return url;
+/** Reads where someone's picture is. Slack's standard ones only say something about an app. */
+function readPictureUrl(user: Record<string, unknown>): string {
+  const url = asString(asRecord(user["profile"])["image_72"]);
+  const isStandard = URL.parse(url)?.host === "a.slack-edge.com";
+  return isStandard && user["is_bot"] !== true ? "" : url;
 }
 
 /** Asks Slack who someone is and where their picture is. */
@@ -263,12 +268,12 @@ export async function requestSlackUser(
     deps,
   }).catch((err: unknown) => {
     if (isSlackApiError(err) && err.code === "ratelimited") {
-      pauseNaming(session, err, session.teamId);
+      pauseSlackNaming(session, err, session.teamId);
     }
     throw err;
   });
   const { user } = data;
-  const pictureUrl = asString(asRecord(asRecord(user)["profile"])["image_72"]);
+  const pictureUrl = readPictureUrl(asRecord(user));
   return { name: readSlackPersonName(user) || UNNAMED_PERSON, pictureUrl, user };
 }
 
@@ -298,12 +303,12 @@ export async function resolveSlackUserName(
   try {
     const { name, pictureUrl } = await requestSlackUser(session, userId, deps, workspaceTeamId);
     userNameCache.set(key, name);
-    pictureUrls.set(key, pictureUrl);
+    slackPictureUrls.set(key, pictureUrl);
     return name;
   } catch (err) {
     const stored = deps?.storedUserName?.(userId);
     if (isWithoutSlackAnswer(err)) {
-      pauseNaming(session, err, key);
+      pauseSlackNaming(session, err, key);
       return stored;
     }
     userNameCache.set(key, stored ?? UNNAMED_PERSON);
@@ -352,7 +357,7 @@ export async function resolveSlackGroupName(args: {
     groupNameCache.set(key, groupName);
     return groupName;
   } catch (err) {
-    pauseNaming(session, err, key);
+    pauseSlackNaming(session, err, key);
     return undefined;
   }
 }

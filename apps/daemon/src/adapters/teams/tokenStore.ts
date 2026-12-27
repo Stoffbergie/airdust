@@ -1,11 +1,17 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
-import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import type { ChatProblemKind } from "../chatProblem.ts";
+import {
+  extractSharePointSignIns,
+  findSignInOwner,
+  type SharePointOwner,
+  type SharePointSignIn,
+} from "./sharePointSignIn.ts";
+import { isTeamsAppRunningOnMac, readTeamsSafeStorageKeychain } from "./teamsApp.ts";
 import {
   type ChromiumCookieKeys,
   type ChromiumCookieRow,
@@ -34,22 +40,36 @@ const DEFAULT_TEAMS_COOKIES = NodePath.join(
   "Cookies",
 );
 
+/** Chromium counts microseconds from 1601. A cookie of the running session has no end. */
+const SECONDS_FROM_1601_TO_1970 = 11_644_473_600;
 const COOKIES_SQL = `SELECT host_key, name, encrypted_value
   FROM cookies
-  WHERE (host_key LIKE '%teams%' OR host_key LIKE '%skype%')
-    AND (name = 'authtoken' OR name = 'skypetoken_asm')
+  WHERE ((host_key LIKE '%teams%' OR host_key LIKE '%skype%')
+      AND (name = 'authtoken' OR name = 'skypetoken_asm'))
+    OR (host_key LIKE '%.sharepoint.com' AND name = 'FedAuth'
+      AND (expires_utc = 0
+        OR expires_utc > (unixepoch() + ${String(SECONDS_FROM_1601_TO_1970)}) * 1000000))
   ORDER BY expires_utc DESC`;
 
 const TOKEN_CACHE_TTL_MS = 60_000;
 const EMPTY_TOKEN_CACHE_TTL_MS = 5_000;
 
 let memoryCookieKeys: ChromiumCookieKeys | null = null;
-let memoryTokenCache: {
-  readonly dbPath: string;
-  readonly fingerprint: string;
-  readonly cachedAtMs: number;
+interface UnlockedCookies {
   readonly tokens: ReadonlyArray<ExtractedTeamsToken>;
-} | null = null;
+  readonly signIns: ReadonlyArray<SharePointSignIn>;
+}
+
+const NO_COOKIES: UnlockedCookies = { tokens: [], signIns: [] };
+let memoryTokenCache:
+  | (UnlockedCookies & {
+      readonly dbPath: string;
+      readonly fingerprint: string;
+      readonly cachedAtMs: number;
+    })
+  | null = null;
+/** Sign-ins SharePoint refused. Once Teams has a new one, that is not among these. */
+const refusedSharePointCookies = new Set<string>();
 
 /** Dependency overrides for testing Teams local cookie decryption without macOS Keychain. */
 export interface TeamsTokenStoreDeps {
@@ -76,41 +96,7 @@ export function lockTeamsSession(): void {
     memoryCookieKeys = null;
   }
   memoryTokenCache = null;
-}
-
-function readTeamsSafeStorageKeychain(): Promise<Buffer> {
-  return new Promise<Buffer>((resolve, reject) => {
-    NodeChildProcess.execFile(
-      "/usr/bin/security",
-      [
-        "find-generic-password",
-        "-w",
-        "-s",
-        "Microsoft Teams Safe Storage",
-        "-a",
-        "Microsoft Teams",
-      ],
-      { encoding: "utf8", timeout: 30_000 },
-      (err, stdout) => {
-        if (err !== null) {
-          reject(new Error("Keychain access for Microsoft Teams Safe Storage was denied."));
-          return;
-        }
-        resolve(Buffer.from(stdout.trimEnd(), "utf8"));
-      },
-    );
-  });
-}
-
-function isTeamsAppRunningOnMac(): Promise<boolean> {
-  if (process.platform !== "darwin") return Promise.resolve(false);
-  const uid = process.getuid?.();
-  const args = uid === undefined ? ["-x", "MSTeams"] : ["-u", String(uid), "-x", "MSTeams"];
-  return new Promise((resolve) => {
-    NodeChildProcess.execFile("/usr/bin/pgrep", args, { timeout: 2_000 }, (err) =>
-      resolve(err === null),
-    );
-  });
+  refusedSharePointCookies.clear();
 }
 
 async function describeMissingSessionError(deps?: TeamsTokenStoreDeps): Promise<string> {
@@ -177,29 +163,34 @@ function readCookieRowsFromDisk(dbPath: string): ReadonlyArray<ChromiumCookieRow
   }
 }
 
-function readCachedTokens(dbPath: string, fingerprint: string, nowMs: number) {
+function readCachedCookies(
+  dbPath: string,
+  fingerprint: string,
+  nowMs: number,
+): UnlockedCookies | undefined {
   const cache = memoryTokenCache;
   if (cache === null || cache.dbPath !== dbPath || cache.fingerprint !== fingerprint) return;
   const ageMs = nowMs - cache.cachedAtMs;
   if (ageMs < 0) return;
-  if (cache.tokens.length === 0) return ageMs < EMPTY_TOKEN_CACHE_TTL_MS ? [] : undefined;
+  if (cache.tokens.length === 0) return ageMs < EMPTY_TOKEN_CACHE_TTL_MS ? cache : undefined;
   if (ageMs >= TOKEN_CACHE_TTL_MS) return;
-  const active = cache.tokens.filter((t) => t.expiresAtMs > nowMs);
-  return active.length > 0 ? active : undefined;
+  const tokens = cache.tokens.filter((t) => t.expiresAtMs > nowMs);
+  return tokens.length > 0 ? { tokens, signIns: cache.signIns } : undefined;
 }
 
-function readUnlockedTokens(deps?: TeamsTokenStoreDeps): ReadonlyArray<ExtractedTeamsToken> {
-  if (memoryCookieKeys === null) return [];
+function readUnlockedCookies(deps?: TeamsTokenStoreDeps): UnlockedCookies {
+  if (memoryCookieKeys === null) return NO_COOKIES;
   const dbPath = deps?.cookiesPath ?? DEFAULT_TEAMS_COOKIES;
-  if (!NodeFS.existsSync(dbPath)) return [];
+  if (!NodeFS.existsSync(dbPath)) return NO_COOKIES;
   const nowMs = deps?.nowMs?.() ?? Date.now();
   const fingerprint = readCookiesFingerprint(dbPath);
-  const cached = readCachedTokens(dbPath, fingerprint, nowMs);
+  const cached = readCachedCookies(dbPath, fingerprint, nowMs);
   if (cached !== undefined) return cached;
   const rows = readCookieRowsFromDisk(dbPath);
   const { tokens } = extractTeamsTokensFromRows(rows, memoryCookieKeys, Math.floor(nowMs / 1000));
-  memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens };
-  return tokens;
+  const signIns = extractSharePointSignIns(rows, memoryCookieKeys);
+  memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens, signIns };
+  return memoryTokenCache;
 }
 
 async function deriveTeamsKeysFromKeychain(
@@ -279,7 +270,8 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<Te
   const { tokens } = extractTeamsTokensFromRows(rows, cookieKeys, Math.floor(nowMs / 1000));
   lockTeamsSession();
   memoryCookieKeys = cookieKeys;
-  memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens };
+  const signIns = extractSharePointSignIns(rows, cookieKeys);
+  memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens, signIns };
   if (tokens.length === 0) {
     const error = await describeMissingSessionError(deps);
     const accounts = tryDiscoverAccounts(deps);
@@ -293,7 +285,7 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<Te
 export function discoverUnlockedTeamsAccounts(
   deps?: TeamsTokenStoreDeps,
 ): ReadonlyArray<DiscoveredTeamsAccount> {
-  const tokens = readUnlockedTokens(deps);
+  const { tokens } = readUnlockedCookies(deps);
   const seen = new Set<string>();
   const accounts: Array<DiscoveredTeamsAccount> = [];
   for (const tok of tokens) {
@@ -320,8 +312,27 @@ export function getUnlockedTeamsAuthToken(
   oid: string,
   deps?: TeamsTokenStoreDeps,
 ): ExtractedTeamsToken | undefined {
-  const tokens = readUnlockedTokens(deps);
+  const { tokens } = readUnlockedCookies(deps);
   return tokens.find(
     (tok) => tok.name === "authtoken" && tok.tenantId === tenantId && tok.oid === oid,
   );
+}
+
+/** Lists where the Teams app is signed in to SharePoint as this account, one host at a time. */
+export function listSharePointSignIns(
+  account: SharePointOwner,
+  deps?: TeamsTokenStoreDeps,
+): ReadonlyArray<SharePointSignIn> {
+  const { accountId } = account;
+  const others = discoverUnlockedTeamsAccounts(deps).filter((it) => it.accountId !== accountId);
+  const accounts = [account, ...others];
+  return readUnlockedCookies(deps).signIns.filter(
+    (signIn) =>
+      findSignInOwner(signIn, accounts) === account && !refusedSharePointCookies.has(signIn.cookie),
+  );
+}
+
+/** Leaves out a sign-in SharePoint refused, until Teams has another one. */
+export function forgetSharePointSignIn({ cookie }: SharePointSignIn): void {
+  refusedSharePointCookies.add(cookie);
 }

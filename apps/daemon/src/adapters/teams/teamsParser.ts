@@ -145,7 +145,7 @@ export function parseTeamsMessage(
     clientMessageId: asString(raw["clientmessageid"]) || undefined,
     parentExternalId: resolveTeamsParentId(raw, externalId),
     senderSubjectId,
-    isFromApp: toPersonKey(from).startsWith("28:") ? true : undefined,
+    app: toPersonKey(from).startsWith("28:") ? "app" : undefined,
     senderName,
     senderInitials: visual.initials,
     senderTint: visual.tint,

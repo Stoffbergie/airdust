@@ -44,15 +44,11 @@ export interface OpenedKeptFile extends KeptFileMeta {
 }
 
 let clearCount = 0;
+const dropCounts = new Map<string, number>();
 /** Only says when to clean, and may be too high. A cleaning goes by what is really there. */
 let keptBytes = 0;
 let firstLook: Promise<void> | undefined;
 let cleaning: Promise<void> | undefined;
-
-/** Counts how often the files were cleared, so one that was on its way then is not kept. */
-export function readKeptFilesClearCount(): number {
-  return clearCount;
-}
 
 /** Whether files are kept at all, which the person decides in the settings. */
 export function mayKeepFiles({ store }: KeptFilesSource): boolean {
@@ -70,6 +66,11 @@ function toHash(text: string): string {
 
 function toPath({ source, owner, name }: KeptFilePlace): string {
   return NodePath.join(keptFilesFolder(source.dataDir), toHash(owner), toHash(name));
+}
+
+/** Counts how often a file was cleared or dropped, so one that was on its way then is not kept. */
+export function readKeptFileClearCount(place: KeptFilePlace): number {
+  return clearCount + (dropCounts.get(toPath(place)) ?? 0);
 }
 
 async function readStart(handle: NodeFS.promises.FileHandle): Promise<OpenedKeptFile> {
@@ -180,14 +181,15 @@ async function lookOnce({ store, dataDir }: KeptFilesSource): Promise<void> {
   return firstLook;
 }
 
-/** Keeps a file, unless the files were cleared since `clearCountBefore` or it is too large. */
+/** Keeps a file, unless it was cleared or dropped since `clearCountBefore` or it is too large. */
 export async function keepFile(
   place: KeptFilePlace,
   file: { readonly filename: string; readonly mimeType: string; readonly bytes: Uint8Array },
   clearCountBefore: number,
 ): Promise<void> {
   const { filename, mimeType, bytes } = file;
-  const isWanted = () => clearCountBefore === clearCount && mayKeepFiles(place.source);
+  const isWanted = () =>
+    clearCountBefore === readKeptFileClearCount(place) && mayKeepFiles(place.source);
   if (!isWanted() || bytes.byteLength === 0 || bytes.byteLength > MAX_KEPT_FILE_BYTES) return;
   const meta = Buffer.from(JSON.stringify({ filename, mimeType, keptAtMs: Date.now() }));
   const length = Buffer.alloc(META_LENGTH_BYTES);
@@ -206,6 +208,13 @@ export async function keepFile(
   } catch {
     await NodeFS.promises.rm(unfinishedPath, { force: true }).catch(() => undefined);
   }
+}
+
+/** Deletes a kept file its provider no longer hands out. */
+export async function dropKeptFile(place: KeptFilePlace): Promise<void> {
+  const path = toPath(place);
+  dropCounts.set(path, (dropCounts.get(path) ?? 0) + 1);
+  await NodeFS.promises.rm(path, { force: true }).catch(() => undefined);
 }
 
 /** Deletes every kept file. */

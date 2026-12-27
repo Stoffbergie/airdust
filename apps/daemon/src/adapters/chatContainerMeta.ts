@@ -2,6 +2,7 @@ import type { ChatNotifyChoice } from "../store/chatNotify.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import { READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { ChatMessagePage } from "./chatDriver.ts";
 
 /** What the sync remembers about one Teams or Slack conversation, kept in `containers.meta_json`. */
 export interface ChatContainerMeta {
@@ -172,4 +173,20 @@ export function chatLookedAtMs(meta: ChatContainerMeta): number | undefined {
   if (providerLookedAtMs === undefined && readMarkMsOf(meta) > seenHereMs) return undefined;
   const known = [providerLookedAtMs, localLookedAtMs].filter((ms) => ms !== undefined);
   return known.length > 0 ? Math.max(...known) : undefined;
+}
+
+/** Adds the times a download covers to those of the ones before it, when they meet. */
+export function extendCompleteRange(
+  meta: ChatContainerMeta,
+  page: ChatMessagePage,
+): ChatContainerMeta {
+  if (page.completeFromMs === Infinity) return meta;
+  const timeline = page.messages.filter((message) => message.parentExternalId === undefined);
+  const newestMs = Math.max(0, ...timeline.map((message) => message.createdAtMs));
+  const reachesStored = meta.completeToMs !== undefined && page.completeFromMs <= meta.completeToMs;
+  const storedFromMs = reachesStored ? meta.completeFromMs : undefined;
+  return {
+    completeFromMs: Math.min(page.completeFromMs, storedFromMs ?? page.completeFromMs),
+    completeToMs: Math.max(newestMs, meta.completeToMs ?? 0),
+  };
 }

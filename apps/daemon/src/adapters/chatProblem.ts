@@ -1,3 +1,5 @@
+import * as Schema from "effect/Schema";
+
 import { isSlackApiError } from "./slack/slackHttp.ts";
 import { isTeamsApiError } from "./teams/teamsHttp.ts";
 
@@ -51,14 +53,27 @@ export function isNotFound(err: unknown): boolean {
   return isTeamsApiError(err) && err.status === 404;
 }
 
-/** Whether Slack does not know someone, which it also says when asked in the wrong workspace. */
+/**
+ * Whether Slack does not know a person or app, which it also says when asked in the wrong
+ * workspace.
+ */
 export function isUnknownToSlack(err: unknown): boolean {
-  return isSlackApiError(err) && err.code === "user_not_found";
+  return isSlackApiError(err) && (err.code === "user_not_found" || err.code === "bot_not_found");
 }
+
+/** Thrown when a file is not handed out, or there is no sign-in to ask for it with. */
+export class FileRefusedError extends Schema.TaggedError<FileRefusedError>()("FileRefusedError", {
+  message: Schema.String,
+  /** False when only this address gave nothing, such as a picture nobody can make of the file. */
+  isAccessGone: Schema.Boolean,
+}) {}
+
+/** Whether a file was not handed out. That goes for a copy of it too. */
+export const isFileRefusedError = Schema.is(FileRefusedError);
 
 /** Whether Teams or Slack answered at all, as opposed to a lost connection. */
 export function didProviderAnswer(err: unknown): boolean {
-  return isSlackApiError(err) || isTeamsApiError(err);
+  return isSlackApiError(err) || isTeamsApiError(err) || isFileRefusedError(err);
 }
 
 /** Whether a request got no answer because of the connection, and not because of what came back. */

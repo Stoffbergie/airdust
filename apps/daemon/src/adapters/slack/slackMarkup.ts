@@ -2,7 +2,7 @@ import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 
 import { ChatBodyBuilder } from "../chatBody.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
-import type { SlackUserGroup } from "./slackUserGroupCache.ts";
+import { type SlackUserGroup, UNNAMED_GROUP } from "./slackUserGroupCache.ts";
 
 /** Looks up the names behind the ids Slack puts in message text. */
 export interface SlackNames {
@@ -50,7 +50,7 @@ export function readUserGroupMention(
   label = "",
 ): ChatTextSpan {
   const group = names.userGroup(id);
-  const text = label || `@${group?.handle ?? "group"}`;
+  const text = label || `@${group?.handle ?? UNNAMED_GROUP}`;
   return { text, mention: true, ...(group?.isOwn === true && { isForMe: true }) };
 }
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { AttachmentView } from "@airdust/contracts";
 
 import { isDesktopHost, openExternalLink } from "../lib/desktopHost.ts";
-import { openFile, saveFile } from "../lib/fileTransfers.ts";
+import { openFile, openLinkInstead, saveFile } from "../lib/fileTransfers.ts";
 import { canShowWholePhoto, toFileUrl, toPhotoUrl } from "../lib/messageFiles.ts";
 import { MailImageLightbox } from "./MailImageLightbox.tsx";
 
@@ -30,6 +30,7 @@ function countColumns(photoCount: number): number {
 
 async function saveOpenedPhoto(itemId: string, photo: AttachmentView): Promise<void> {
   const res = await saveFile({ itemId, partId: photo.id });
+  if (openLinkInstead(photo, res)) return;
   if (!res.ok && res.isCancelled !== true) {
     toast(res.error ?? "Could not save this photo");
   }
@@ -37,6 +38,7 @@ async function saveOpenedPhoto(itemId: string, photo: AttachmentView): Promise<v
 
 async function openOpenedPhoto(itemId: string, photo: AttachmentView): Promise<void> {
   const res = await openFile({ itemId, partId: photo.id }, "open");
+  if (openLinkInstead(photo, res)) return;
   if (!res.ok && res.isCancelled !== true) {
     toast(res.error ?? "Could not open this photo");
   }
@@ -61,6 +63,7 @@ export function PhotoGrid(props: {
   const [openedId, setOpenedId] = useState<string>();
   const [wholeIds, setWholeIds] = useState<ReadonlySet<string>>(new Set());
   const opened = photos.find((photo) => photo.id === openedId);
+  if (openedId !== undefined && opened === undefined) setOpenedId(undefined);
   const [first] = photos;
   const isAlone = photos.length === 1 && first !== undefined;
   const isSizeKnown = first?.width !== undefined && first.height !== undefined;
@@ -123,6 +126,9 @@ export function PhotoGrid(props: {
             wholeIds.has(opened.id)
               ? toFileUrl(itemId, opened.id, "whole")
               : toPhotoUrl(itemId, opened)
+          }
+          previewSrc={
+            opened.hasPreview === true ? toFileUrl(itemId, opened.id, "preview") : undefined
           }
           att={opened}
           onSave={opened.isDownloaded ? () => void saveOpenedPhoto(itemId, opened) : undefined}

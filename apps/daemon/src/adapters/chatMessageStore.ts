@@ -1,13 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
-import { FROM_APP_FLAG } from "../store/chatAuthorId.ts";
+import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../store/chatAuthorId.ts";
 import { hasOutdatedReactions } from "../store/chatReactions.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { MENTION_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatBodyToSearchText } from "./chatBody.ts";
-import { markProjectedChatMessageDeleted } from "./chatDeletedInboxRow.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
 import { readKeptMention, readStoredMessage, settleReplyRead } from "./chatStoredMessage.ts";
 
@@ -128,8 +127,10 @@ function buildFlags(message: ParsedChatMessage, isSelf: boolean): number {
   const mention = message.isMention ? MENTION_FLAG : 0;
   const alsoInChannel = message.isAlsoInChannel === true ? ALSO_IN_CHANNEL_FLAG : 0;
   const unnamed = message.unnamedSource === undefined ? 0 : UNNAMED_FLAG;
-  const fromApp = message.isFromApp === true ? FROM_APP_FLAG : 0;
-  return mention | alsoInChannel | unnamed | fromApp | (isSelf ? SELF_FLAG : 0);
+  const fromApp = message.app === undefined ? 0 : FROM_APP_FLAG;
+  const fromWorkflow = message.app === "workflow" ? FROM_WORKFLOW_FLAG : 0;
+  const self = isSelf ? SELF_FLAG : 0;
+  return mention | alsoInChannel | unnamed | fromApp | fromWorkflow | self;
 }
 
 function storeChatMessage(
@@ -170,7 +171,12 @@ function storeChatMessage(
     bodyText: chatBodyToSearchText(message.blocks),
     flagsMask: buildFlags(message, isSelf) | readKeptMention(message, stored),
     bodyState: 1,
-    richIr: { text: message.bodyText, blocks: message.blocks, links: message.links },
+    richIr: {
+      text: message.bodyText,
+      blocks: message.blocks,
+      links: message.links,
+      senderPictureUrl: message.senderPictureUrl,
+    },
     sourceRaw: message.unnamedSource,
   });
   applyProviderFields(store, message, { itemId, revision });
@@ -189,22 +195,6 @@ export function storeChatMessages(
     if (storeChatMessage(store, target, message)) changed = true;
   }
   return changed;
-}
-
-/** Removes messages their author deleted, and returns whether any were stored here. */
-export function removeChatMessages(
-  store: StoreDb,
-  target: ChatMessageTarget,
-  externalIds: ReadonlyArray<string>,
-): boolean {
-  let removed = false;
-  for (const externalId of externalIds) {
-    const itemId = buildChatMessageId(target, externalId);
-    if (!store.deleteItem(itemId)) continue;
-    markProjectedChatMessageDeleted(store, target.containerId, itemId);
-    removed = true;
-  }
-  return removed;
 }
 
 /**
@@ -266,6 +256,16 @@ export function refreshReplyCounts(
   );
   changes.push(recountRest.run(target.containerId));
   return changes.some((result) => Number(result.changes) > 0);
+}
+
+/** Counts one reply less, because Slack's own count is not asked for again after a deletion. */
+export function countDeletedReply(store: StoreDb, replyItemId: string): void {
+  store.db
+    .prepare(
+      `UPDATE items SET reply_count = reply_count - 1
+       WHERE id = (SELECT parent_item_id FROM items WHERE id = ?) AND reply_count > 0`,
+    )
+    .run(replyItemId);
 }
 
 /** Finds the name someone last wrote under in an account. Teams puts their id at the end of a link. */

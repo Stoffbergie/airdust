@@ -180,7 +180,7 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
       }}
       className="airdust-no-drag airdust-popover-enter airdust-pop fixed isolate z-50 overflow-y-auto p-[5px] outline-none"
     >
-      <HoverGlide rows='[role^="menuitem"]' className="rounded-[7px] bg-soft" followsFocus />
+      <HoverGlide rows='[role^="menuitem"]' className="rounded-[7px] bg-soft" follows="focus" />
       {items.map((entry) => (
         <ContextMenuRow
           key={entry.id}

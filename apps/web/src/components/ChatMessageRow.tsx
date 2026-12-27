@@ -1,5 +1,5 @@
 import { Bell } from "lucide-react";
-import { type ReactElement, useContext } from "react";
+import { type ReactElement, useContext, useRef, useState } from "react";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
@@ -11,11 +11,12 @@ import { ChatMessageToolbar } from "./ChatMessageToolbar.tsx";
 import { ChatPersonCard } from "./ChatPersonCard.tsx";
 import { ChatReactionsBar } from "./ChatReactionsBar.tsx";
 import { ChatRepliesRow } from "./ChatRepliesRow.tsx";
+import { DeleteMessageQuestion } from "./DeleteMessageQuestion.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 /** Keeps a long name clear of the actions over the corner of its message. */
 const BESIDE_TOOLBAR =
-  "group-hover:pr-44 group-has-focus-visible:pr-44 group-has-aria-expanded:pr-44";
+  "group-hover:pr-52 group-has-focus-visible:pr-52 group-has-[[data-message-bar]_[aria-expanded=true]]:pr-52";
 
 /** Shown on a message that comes into the inbox, while that is being chosen. */
 function InboxMark({ msg }: { readonly msg: ChatEntry }) {
@@ -40,15 +41,17 @@ function AuthorCard(props: {
 }) {
   const { msg } = props;
   const { channelId } = useContext(ChatPersonContext);
-  if (msg.authorId === undefined || channelId.length === 0) return props.plain;
+  const personId = msg.authorId ?? msg.app?.id;
+  if (personId === undefined || channelId.length === 0) return props.plain;
   return (
     <ChatPersonCard
-      personId={msg.authorId}
+      personId={personId}
       fallback={{
         name: msg.author,
         initials: msg.initials,
         tint: msg.tint,
         avatarUrl: msg.avatarUrl,
+        role: msg.app?.label,
         email: msg.authorEmail,
         isSelf: msg.isSelf,
       }}
@@ -103,6 +106,9 @@ function RowHeading(props: {
   return (
     <div className={`flex items-baseline gap-2 text-[14.5px] leading-5 ${props.toolbarPadding}`}>
       <AuthorName msg={msg} />
+      {msg.app !== undefined && (
+        <span className="shrink-0 text-[12.5px] text-ink-muted">{msg.app.label}</span>
+      )}
       <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">
         {props.isSending ? "Sending" : props.time}
       </span>
@@ -111,9 +117,48 @@ function RowHeading(props: {
   );
 }
 
+/** The face of whoever wrote it, or the time under the pointer when that is shown above. */
+function RowStart({
+  msg,
+  isGroupStart,
+}: {
+  readonly msg: ChatEntry;
+  readonly isGroupStart: boolean;
+}) {
+  return (
+    <div className="w-9 shrink-0">
+      {isGroupStart ? (
+        <AuthorFace msg={msg} />
+      ) : (
+        <span className="relative block text-center text-[11px] leading-[22px] text-ink-muted tabular-nums">
+          <span className="absolute inset-0 inline-flex items-center justify-center group-focus-within:opacity-0 group-hover:opacity-0">
+            <InboxMark msg={msg} />
+          </span>
+          <span className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+            {msg.time}
+          </span>
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Space above and below a row belongs to it, so the shade under the pointer never breaks. */
 function describeRowSpace(props: { readonly isGroupStart: boolean; readonly isGroupEnd: boolean }) {
   return `${props.isGroupStart ? "pt-2" : "pt-px"} ${props.isGroupEnd ? "pb-2" : "pb-px"}`;
+}
+
+/** What can be done with a message. One that is not delivered yet has no reactions to give. */
+function listRowActions(
+  msg: ChatEntry,
+  { onOpenThread, onToggleReaction, allowSend }: ChatMessageActions,
+) {
+  const canReact = onToggleReaction !== undefined && msg.delivery === undefined;
+  return {
+    openThread: onOpenThread && (() => onOpenThread(msg.parentId ?? msg.id)),
+    react: canReact ? (emoji: string) => onToggleReaction(msg.id, emoji) : undefined,
+    isChangeable: canReact && allowSend && msg.isSelf,
+  };
 }
 
 /** One message, the same in a conversation, a thread and the inbox. */
@@ -129,15 +174,15 @@ export function ChatMessageRow(props: {
   readonly actions: ChatMessageActions;
 }) {
   const { msg, isGroupStart, actions } = props;
-  const { onOpenThread, onToggleReaction } = actions;
+  const { openThread, react, isChangeable } = listRowActions(msg, actions);
+  const [isAskingToDelete, setIsAskingToDelete] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeQuestion = () => {
+    setIsAskingToDelete(false);
+    menuButtonRef.current?.focus();
+  };
   const isSending = msg.delivery?.state === "sending";
   const isDelivered = msg.delivery === undefined;
-  const openThread =
-    onOpenThread === undefined ? undefined : () => onOpenThread(msg.parentId ?? msg.id);
-  const react =
-    onToggleReaction === undefined || !isDelivered
-      ? undefined
-      : (emoji: string) => onToggleReaction(msg.id, emoji);
   return (
     <div
       className={`group relative -mx-3 flex gap-3 rounded-[12px] px-3 hover:bg-ink/[0.035] ${describeRowSpace(props)}`}
@@ -149,20 +194,7 @@ export function ChatMessageRow(props: {
           className="airdust-lit pointer-events-none absolute inset-0 rounded-[12px]"
         />
       )}
-      <div className="w-9 shrink-0">
-        {isGroupStart ? (
-          <AuthorFace msg={msg} />
-        ) : (
-          <span className="relative block text-center text-[11px] leading-[22px] text-ink-muted tabular-nums">
-            <span className="absolute inset-0 inline-flex items-center justify-center group-focus-within:opacity-0 group-hover:opacity-0">
-              <InboxMark msg={msg} />
-            </span>
-            <span className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
-              {msg.time}
-            </span>
-          </span>
-        )}
-      </div>
+      <RowStart msg={msg} isGroupStart={isGroupStart} />
       <div className="min-w-0 flex-1">
         {isSending && !isGroupStart && <span className="sr-only">Sending</span>}
         {isGroupStart && (
@@ -179,6 +211,9 @@ export function ChatMessageRow(props: {
           <ChatMessageContent msg={msg} onOpenChannel={actions.onOpenChannel} />
         </div>
         <ChatDeliveryNote msg={msg} />
+        {isChangeable && isAskingToDelete && (
+          <DeleteMessageQuestion itemId={msg.id} onClose={closeQuestion} />
+        )}
         <ChatReactionsBar reactions={msg.reactions} onToggleReaction={react} />
         {openThread !== undefined && <ChatRepliesRow msg={msg} onOpen={openThread} />}
       </div>
@@ -188,6 +223,11 @@ export function ChatMessageRow(props: {
           isAboveRow={!isGroupStart}
           onReact={react}
           reactions={msg.reactions}
+          ownMenu={
+            isChangeable
+              ? { buttonRef: menuButtonRef, onDelete: () => setIsAskingToDelete(true) }
+              : undefined
+          }
         />
       )}
     </div>

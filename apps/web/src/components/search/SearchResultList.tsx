@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 
 import type { SearchRow, SearchRowGroup } from "../../lib/search/searchRows.ts";
+import { HoverGlide } from "../ui/hover-glide.tsx";
 import { type SearchRowContext, SearchRowLine } from "./SearchRowLine.tsx";
 
 /** The element id of a line, for the field to point at the selected one. */
@@ -27,8 +28,9 @@ export function SearchResultList(props: {
       id={listId}
       role="listbox"
       aria-label="Results"
-      className="max-h-[484px] min-h-0 [scrollbar-width:none] space-y-1.5 overflow-y-auto px-2.5 pb-2.5"
+      className="relative isolate max-h-[484px] min-h-0 [scrollbar-width:none] space-y-1.5 overflow-y-auto px-2.5 pb-2.5"
     >
+      <HoverGlide follows="active" className="rounded-[10px] bg-soft" />
       {groups.map(({ heading, rows }, groupIndex) => (
         <div key={`${heading}-${String(groupIndex)}`} role="group" aria-label={heading}>
           <div className="px-3 pt-2 pb-1.5 text-[12.5px] leading-[18px] font-medium text-ink-muted">

@@ -19,7 +19,7 @@ import {
 } from "./slackHttp.ts";
 import { parseSlackMessage } from "./slackMessage.ts";
 import {
-  readStoredSlackBody,
+  readStoredSlackBlocks,
   saveStoredSlackBody,
   STORED_SLACK_MESSAGE_SQL,
   type StoredSlackMessage,
@@ -45,11 +45,6 @@ function toKnownEmoji(block: ChatBodyBlock): ChatBodyBlock {
   return { ...block, spans };
 }
 
-function readBlocks(row: StoredSlackMessage): ReadonlyArray<ChatBodyBlock> {
-  const { blocks } = readStoredSlackBody(row);
-  return Array.isArray(blocks) ? blocks : [];
-}
-
 /** Shows the emoji in the messages after a row, a few at a time. Returns the last row it saw. */
 function showNextEmoji(store: StoreDb, accountId: string, afterRowid: number) {
   const rows = sqlAll<StoredSlackMessage>(
@@ -62,7 +57,7 @@ function showNextEmoji(store: StoreDb, accountId: string, afterRowid: number) {
   );
   const hasChanged = store.transaction(() =>
     rows.filter((row) => {
-      const blocks = readBlocks(row);
+      const blocks = readStoredSlackBlocks(row);
       const known = blocks.map(toKnownEmoji);
       if (JSON.stringify(known) === JSON.stringify(blocks)) return false;
       saveStoredSlackBody(store, row, known);
@@ -112,7 +107,7 @@ function listUnnamedGroupMessages(store: StoreDb, accountId: string): Array<Stor
        (SELECT rowid FROM ${searchTable} WHERE ${searchTable} MATCH 'body:subteam')
      ORDER BY created_at DESC`,
     accountId,
-  ).filter((row) => JSON.stringify(readBlocks(row)).includes("@subteam"));
+  ).filter((row) => JSON.stringify(readStoredSlackBlocks(row)).includes("@subteam"));
   unnamedGroupMessages.set(accountId, rows);
   return rows;
 }

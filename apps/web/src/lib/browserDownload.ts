@@ -62,7 +62,10 @@ export async function downloadInBrowser(
   const url = `/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}`;
   try {
     const response = await fetch(url, { signal: options.signal });
-    if (!response.ok) return { ok: false, error: "Attachment not downloaded yet" };
+    if (!response.ok) {
+      const isRefused = response.status === 403;
+      return { ok: false, isRefused, error: "Attachment not downloaded yet" };
+    }
     const filename = readFilename(response);
     handToBrowser(await readBytes(response, options.onProgress), filename);
     return { ok: true, filename };
