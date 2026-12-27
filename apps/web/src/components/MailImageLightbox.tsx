@@ -11,6 +11,9 @@ import { DISMISS_MENUS_EVENT } from "./ui/menu-entry.tsx";
 const PILL_BUTTON =
   "ml-1 inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11.5px] font-medium hover:bg-white/25";
 
+/** What Teams and Slack call a pasted picture, which has no name of its own. */
+const PASTED_PICTURE_NAME = /^image(?:\.[a-z]+)?$/i;
+
 function describeLightboxSave(
   name: string,
   transfer: FileTransfer | undefined,
@@ -135,9 +138,13 @@ export function MailImageLightbox(props: {
               />
             </button>
           )}
-          <div className="flex items-center gap-2 rounded-full border border-white/15 bg-black/75 px-3.5 py-1.5 text-[12px] text-white backdrop-blur-md">
-            <FileName name={props.att.name} className="max-w-[280px] font-medium" />
-            <span className="text-white/65 tabular-nums">{props.att.sizeLabel}</span>
+          <div className="flex items-center gap-2 rounded-full bg-neutral-800/90 px-3.5 py-1.5 text-[12px] text-white shadow-[var(--shadow-modal)] backdrop-blur-md">
+            {!PASTED_PICTURE_NAME.test(props.att.name) && (
+              <FileName name={props.att.name} className="max-w-[280px] font-medium" />
+            )}
+            {props.att.sizeLabel !== "" && (
+              <span className="text-white/65 tabular-nums">{props.att.sizeLabel}</span>
+            )}
             {props.onSave !== undefined && (
               <LightboxSaveButton itemId={props.itemId} att={props.att} onSave={props.onSave} />
             )}
