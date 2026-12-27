@@ -9,7 +9,7 @@ import {
   mayKeepFiles,
   openKeptFile,
   readKeptFile,
-  readKeptFilesClearCount,
+  readKeptFileClearCount,
 } from "../store/keptFiles.ts";
 import { type CachedSenderIcon, fetchPinnedIconCandidate } from "./senderIconFetch.ts";
 
@@ -118,7 +118,7 @@ async function fetchAndKeepIcon(
   place: KeptFilePlace,
   domain: string,
 ): Promise<CachedSenderIcon | null> {
-  const clearCount = readKeptFilesClearCount();
+  const clearCount = readKeptFileClearCount(place);
   const icon = await resolveDomainIcon(domain);
   if (icon === null) return null;
   const { contentType: mimeType, bytes } = icon;

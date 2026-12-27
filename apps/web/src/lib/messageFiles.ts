@@ -7,9 +7,13 @@ type FileLook = "photo" | "video" | "sound" | "file";
 const SHOWN_PICTURE = /^image\/(?:png|jpe?g|gif|webp|avif)$/;
 
 /** Where the window reads a file from, whole or as the small picture of it. */
-export function toFileUrl(itemId: string, partId: string, size: "whole" | "preview"): string {
+export function toFileUrl(
+  itemId: string,
+  partId: string,
+  size: "whole" | "preview" | "pdf",
+): string {
   const base = `/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}?inline=1`;
-  return size === "preview" ? `${base}&size=preview` : base;
+  return size === "whole" ? base : `${base}&size=${size}`;
 }
 
 /** The best picture of a photo the window can show, which for some kinds is only the small one. */

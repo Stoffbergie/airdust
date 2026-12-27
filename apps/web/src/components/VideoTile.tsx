@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AttachmentView } from "@airdust/contracts";
 
 import { isDesktopHost } from "../lib/desktopHost.ts";
-import { openFile, useFileTransfer } from "../lib/fileTransfers.ts";
+import { openFile, openLinkInstead, useFileTransfer } from "../lib/fileTransfers.ts";
 import { toFileUrl } from "../lib/messageFiles.ts";
 import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "../lib/playingMedia.ts";
 import { IconButton } from "./ui/icon-button.tsx";
@@ -13,6 +13,7 @@ import { SaveFileButton } from "./ui/save-file-button.tsx";
 
 async function openVideoFile(itemId: string, video: AttachmentView): Promise<void> {
   const res = await openFile({ itemId, partId: video.id }, "open");
+  if (openLinkInstead(video, res)) return;
   if (!res.ok && res.isCancelled !== true) {
     toast(res.error ?? "Could not open this video");
   }

@@ -226,7 +226,10 @@ export function registerAttachmentIpcHandlers(args: {
             event.sender.send("airdust:attachment-progress", { itemId, partId, ...progress });
           },
         });
-        if (file === undefined) return { ok: false, error: "Attachment not downloaded yet" };
+        if (file === undefined || file === "refused") {
+          const isRefused = file === "refused";
+          return { ok: false, isRefused, error: "Attachment not downloaded yet" };
+        }
         stampMacQuarantine(file.filePath);
         if (abort.signal.aborted) {
           discardDownload(file.filePath);
