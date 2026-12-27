@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
@@ -68,7 +68,8 @@ export function useOpenedThread(
 
 /**
  * Marks a conversation that was clicked read, with every thread in it. Waits until it is loaded, so
- * the conversation can still tell what was unread.
+ * the conversation can still tell what was unread, and goes before the mark for being on screen,
+ * which leaves threads out. A click ends when another conversation is shown.
  */
 export function useClickedConversationReading({
   channelId,
@@ -76,8 +77,9 @@ export function useClickedConversationReading({
 }: Pick<OpenConversation, "channelId" | "isCurrentVisitLoaded">): (channelId: string) => void {
   const [click, setClick] = useState<{ readonly channelId: string } | null>(null);
   const sentClick = useRef<typeof click>(null);
+  if (click !== null && click.channelId !== channelId) setClick(null);
   const shownClick = click?.channelId === channelId && isCurrentVisitLoaded ? click : null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (shownClick === null || shownClick === sentClick.current) return;
     sentClick.current = shownClick;
     const clicked = { channelId: shownClick.channelId, includeThreads: true };

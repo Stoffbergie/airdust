@@ -1,3 +1,4 @@
+import { IS_UNREAD_SQL } from "../store/ChatListQuery.ts";
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import { READ_FLAG, SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
@@ -66,17 +67,22 @@ export function markArrivedRepliesRead(
   );
 }
 
-/** Marks the replies of every thread in a conversation read, and returns the threads that had any. */
-export function markAllRepliesRead(store: StoreDb, containerId: string): ReadonlyArray<string> {
-  const threads = sqlAll<{ readonly id: string }>(
+/** Lists the threads of a conversation with something unread for the person, newest first. */
+export function listUnreadThreads(store: StoreDb, containerId: string): ReadonlyArray<string> {
+  return sqlAll<{ readonly id: string }>(
     store.db,
     `SELECT i.parent_item_id AS id FROM items i JOIN containers c ON c.id = i.container_id
-     WHERE c.id = ? AND i.parent_item_id IS NOT NULL AND ${IS_UNREAD_FOR_PERSON_SQL}
+     LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
+     WHERE c.id = ? AND i.parent_item_id IS NOT NULL
+       AND ${IS_UNREAD_FOR_PERSON_SQL} AND ${IS_UNREAD_SQL}
      GROUP BY i.parent_item_id ORDER BY MAX(i.created_at) DESC`,
     containerId,
-  );
-  if (threads.length > 0) markRead(store, containerId, `i.parent_item_id IS NOT NULL`);
-  return threads.map(({ id }) => id);
+  ).map(({ id }) => id);
+}
+
+/** Marks the replies of every thread in a conversation read, and returns whether any was new. */
+export function markAllRepliesRead(store: StoreDb, containerId: string): boolean {
+  return markRead(store, containerId, `i.parent_item_id IS NOT NULL`);
 }
 
 /** Marks every stored reply in a thread read, and returns whether one was not read yet. */

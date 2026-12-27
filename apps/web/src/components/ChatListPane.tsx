@@ -1,5 +1,5 @@
 import { Listbox } from "@ui-sdk/react/listbox";
-import { type KeyboardEvent, type MouseEvent, type SyntheticEvent, useMemo, useState } from "react";
+import { type KeyboardEvent, type SyntheticEvent, useMemo, useState } from "react";
 
 import { chatRowLabel, type ChatRow, listChatRows } from "../lib/chatRows.ts";
 import { useRowsInView } from "../lib/useRowsInView.ts";
@@ -17,7 +17,8 @@ interface ChatListPaneProps {
   readonly activeChatId: string;
   readonly openCount: number;
   readonly shortcutsDisabled: boolean;
-  readonly onSelectChat: (id: string) => void;
+  /** A click is on the row itself, or Enter there. Going through the list with the keys is not. */
+  readonly onSelectChat: (id: string, how: { readonly isClick: boolean }) => void;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
 }
@@ -57,7 +58,7 @@ function ChatList(props: {
   readonly activeChatId: string;
   readonly openCount: number;
   readonly shortcutsDisabled: boolean;
-  readonly onSelectChat: (id: string) => void;
+  readonly onSelectChat: ChatListPaneProps["onSelectChat"];
 }) {
   const { activeChatId } = props;
   const { chats, listRef, startsAt, isPlaceKept, listProps } = useSteadyChats(
@@ -76,13 +77,13 @@ function ChatList(props: {
   const next = chats[activeIndex + 1];
   const previous = chats[activeIndex - 1];
   const openNext = () => {
-    if (next !== undefined) props.onSelectChat(next.row.id);
+    if (next !== undefined) props.onSelectChat(next.row.id, { isClick: false });
   };
   const openPrevious = () => {
-    if (previous !== undefined) props.onSelectChat(previous.row.id);
+    if (previous !== undefined) props.onSelectChat(previous.row.id, { isClick: false });
   };
-  const returnToOpenChat = (event: MouseEvent) => {
-    if (chatIdAt(event) === activeChatId) props.onSelectChat(activeChatId);
+  const returnToOpenChat = (event: SyntheticEvent) => {
+    if (chatIdAt(event) === activeChatId) props.onSelectChat(activeChatId, { isClick: true });
   };
   useSingleKeyShortcuts(!props.shortcutsDisabled, {
     j: openNext,
@@ -99,12 +100,15 @@ function ChatList(props: {
       keepInView={!isPlaceKept || focusedId !== null}
       items={items}
       value={activeIndex >= 0 ? activeChatId : null}
-      onValueChange={(id) => {
-        if (id !== null) props.onSelectChat(id);
+      onValueChange={(id, { reason }) => {
+        if (id !== null) props.onSelectChat(id, { isClick: reason === "item-press" });
       }}
       onHighlight={setFocusedId}
       onFocus={(event) => setFocusedId(chatIdAt(event))}
       onClick={returnToOpenChat}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") returnToOpenChat(event);
+      }}
       onKeyDownCapture={noteTypedName}
       className="flex-1 overflow-y-auto px-2 py-[8px] outline-none select-none [overflow-anchor:none]"
     >

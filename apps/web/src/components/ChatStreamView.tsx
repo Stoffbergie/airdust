@@ -65,10 +65,6 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     props.onSelectChannel(id);
   };
   const markClickedRead = useClickedConversationReading(conversation);
-  const clickConversation = (id: string) => {
-    selectConversation(id);
-    markClickedRead(id);
-  };
   const triage: ChatTriage = {
     ...props.triage,
     onSetUnread: async (id, unread) => {
@@ -107,7 +103,10 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         activeChatId={conversation.channelId}
         openCount={props.openCount}
         shortcutsDisabled={props.shortcutsDisabled}
-        onSelectChat={clickConversation}
+        onSelectChat={(id, { isClick }) => {
+          selectConversation(id);
+          if (isClick) markClickedRead(id);
+        }}
         onOpenSearch={props.conversationActions.onOpenSearch}
         onOpenCompose={handleNewChatMessage}
       />
