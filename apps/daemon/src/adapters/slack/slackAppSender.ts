@@ -40,6 +40,11 @@ export function isPublicSlackPicture(url: string): boolean {
   return host === "avatars.slack-edge.com" || host === "a.slack-edge.com";
 }
 
+/** Whether an app is told apart here by the picture it gave one message. */
+export function hasOwnSlackFace(senderId: string): boolean {
+  return senderId.includes(FACE_SEPARATOR);
+}
+
 /** Whether a name that posts through an app belongs to the app and not to a person. */
 const isBotUser = new Map<string, boolean>();
 
@@ -122,7 +127,7 @@ export async function requestSlackAppPictureUrl(
   deps?: SlackApiDeps,
   workspaceTeamId?: string,
 ): Promise<string> {
-  if (appId.includes(FACE_SEPARATOR)) return deps?.storedPictureUrl?.(appId) ?? "";
+  if (hasOwnSlackFace(appId)) return deps?.storedPictureUrl?.(appId) ?? "";
   const method = "bots.info";
   const params = { bot: appId };
   const { bot } = await slackPostForWorkspace({ method, session, params, workspaceTeamId, deps });

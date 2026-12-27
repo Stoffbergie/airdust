@@ -8,7 +8,7 @@ import { MENTION_FLAG, UNNAMED_FLAG } from "../../store/shownInChannel.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { projectLateMention } from "../chatLateMention.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
-import { readIsSlackPerson, resolveIsSlackPerson } from "./slackAppSender.ts";
+import { hasOwnSlackFace, readIsSlackPerson, resolveIsSlackPerson } from "./slackAppSender.ts";
 import {
   asRecord,
   asString,
@@ -47,10 +47,15 @@ function readSource(row: StoredSlackMessage): SlackBodySource {
   return { text: asString(text), richText, mayBeFrom: asString(mayBeFrom) || undefined };
 }
 
-/** Reads who wrote a message now. One an app posted is a person's after all when Slack says so. */
+/**
+ * Reads who wrote a message now. One an app posted is a person's after all when Slack says so, and
+ * else that of the app's own account, unless it has a picture of its own.
+ */
 function readSender(teamId: string, row: StoredSlackMessage, mayBeFrom?: string) {
-  const isFromPerson = mayBeFrom !== undefined && readIsSlackPerson(teamId, mayBeFrom) === true;
-  const senderSubjectId = isFromPerson ? mayBeFrom : row.senderSubjectId;
+  const isPerson = mayBeFrom === undefined ? undefined : readIsSlackPerson(teamId, mayBeFrom);
+  const isFromPerson = isPerson === true;
+  const keepsId = isPerson === undefined || (!isPerson && hasOwnSlackFace(row.senderSubjectId));
+  const senderSubjectId = keepsId ? row.senderSubjectId : (mayBeFrom ?? row.senderSubjectId);
   const isUnnamed = isFromPerson || row.senderName === UNNAMED_PERSON;
   const nameId = mayBeFrom ?? senderSubjectId;
   const name = isUnnamed ? readSlackUserName(teamId, nameId) : row.senderName;
