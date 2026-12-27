@@ -283,10 +283,10 @@ function chooseText(sent: Sent, behind: Surface, palette: Palette): string {
   return writeColour(makeReadable(ink, behind.shown, READABLE_ON_DOTS));
 }
 
-/** The fill is written too, because what is inside would keep the one that an element around it has. */
+/** The fill follows the colour, so that nothing keeps the fill that an element around it has. */
 function paintText(element: HTMLElement, sent: Sent, colour: string): void {
   paint(element, "color", colour);
-  if (!sent.hasClearFill) paint(element, "-webkit-text-fill-color", colour);
+  if (!sent.hasClearFill) paint(element, "-webkit-text-fill-color", "currentcolor");
 }
 
 /** What stays as sent also keeps the ground it was seen on, where it is see-through. */
