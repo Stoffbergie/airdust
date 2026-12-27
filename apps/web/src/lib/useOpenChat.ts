@@ -43,7 +43,10 @@ export interface OpenConversation {
    * Goes to a message that is quoted, also when it was not downloaded yet. A thread that covers the
    * conversation is closed when the message is not in it.
    */
-  readonly openQuoted: (messageId: string, isCovered: boolean) => Promise<void>;
+  readonly openQuoted: (
+    messageId: string,
+    press: { readonly isClick: boolean; readonly isCovered: () => boolean },
+  ) => Promise<void>;
 }
 
 type InboxFeed = Pick<
@@ -148,11 +151,11 @@ export function useOpenChat(
     pickMessage(message);
     if (message.threadParentId !== null) selectThread(message.threadParentId);
   };
-  const showQuoted = (message: FocusedChatMessage, isCovered: boolean) => {
+  const showQuoted = (message: FocusedChatMessage, isCovered: () => boolean) => {
     showMessage(message);
     const isInThread =
       message.threadParentId !== null || message.messageId === visit.threadParentId;
-    if (isCovered && !isInThread) selectThread(null);
+    if (isCovered() && !isInThread) selectThread(null);
   };
   return {
     ...loaded,
@@ -166,7 +169,10 @@ export function useOpenChat(
       selectThread(parentId);
     },
     showMessage,
-    openQuoted: (messageId, isCovered) =>
-      openQuoted(messageId, (message) => showQuoted(message, isCovered)),
+    openQuoted: (messageId, { isClick, isCovered }) =>
+      openQuoted(messageId, {
+        isClick,
+        showMessage: (message) => showQuoted(message, isCovered),
+      }),
   };
 }

@@ -7,9 +7,17 @@ import type { ChatVisit } from "./useChatLoader.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
 
+/** How long a second click may take, which selects a word instead. */
+const SECOND_CLICK_MS = 300;
+
 interface ReachedMessage {
   readonly state: "found" | "gone" | "further-back";
   readonly threadParentId: string | null;
+}
+
+interface QuoteOpening {
+  readonly isClick: boolean;
+  readonly showMessage: (message: FocusedChatMessage) => void;
 }
 
 interface QuotePress {
@@ -21,12 +29,12 @@ interface QuotePress {
 
 async function openQuotedMessage(
   place: { readonly channelId: string; readonly messageId: string },
-  options: {
-    readonly isWanted: () => boolean;
-    readonly showMessage: (message: FocusedChatMessage) => void;
-  },
+  { isClick, isWanted, showMessage }: QuoteOpening & { readonly isWanted: () => boolean },
 ): Promise<void> {
-  const { isWanted, showMessage } = options;
+  if (isClick) {
+    await new Promise((resolve) => window.setTimeout(resolve, SECOND_CLICK_MS));
+    if (!isWanted() || getSelection()?.isCollapsed === false) return;
+  }
   try {
     const reached = await callDaemonRpc<ReachedMessage>("chat.reachMessage", place);
     if (!isWanted()) return;
@@ -59,16 +67,13 @@ export function useQuotedMessage(visit: Pick<ChatVisit, "id" | "channelId" | "op
     const press = pressRef.current;
     if (press?.visitId !== id || press.openedMessage !== openedMessage) forgetPress();
   }, [id, openedMessage, forgetPress]);
-  const openQuoted = (
-    messageId: string,
-    showMessage: (message: FocusedChatMessage) => void,
-  ): Promise<void> => {
+  const openQuoted = (messageId: string, opening: QuoteOpening): Promise<void> => {
     forgetPress();
     const { promise: ended, resolve: end } = Promise.withResolvers<void>();
     const press = { visitId: id, openedMessage, end };
     pressRef.current = press;
     const isWanted = () => pressRef.current === press;
-    const opened = openQuotedMessage({ channelId, messageId }, { isWanted, showMessage });
+    const opened = openQuotedMessage({ channelId, messageId }, { ...opening, isWanted });
     return Promise.race([opened, ended]);
   };
   return { openQuoted, forgetPress };
