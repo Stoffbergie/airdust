@@ -13,23 +13,40 @@ export interface OwnEmoji {
   readonly pictureUrl: string;
 }
 
+function hashCatalog(
+  rows: ReadonlyArray<{ readonly name: string; readonly picture_url: string }>,
+): string {
+  let hash = 0x811c9dc5;
+  for (const { name, picture_url } of rows) {
+    const entry = `${name}=${picture_url}\n`;
+    for (let i = 0; i < entry.length; i += 1) {
+      hash = Math.imul(hash ^ entry.charCodeAt(i), 0x01000193);
+    }
+  }
+  return (hash >>> 0).toString(36);
+}
+
 /** Lists the emoji of one workspace. Nothing is left of them while its account is off. */
 export function listOwnEmoji(
   db: DatabaseSync,
   accountId: string,
-): Pick<OwnEmojiList, "workspace" | "names"> {
+): Pick<OwnEmojiList, "workspace" | "names" | "version"> {
   const account = sqlGet<{ readonly label: string }>(
     db,
     `SELECT label FROM accounts WHERE id = ? AND enabled = 1`,
     accountId,
   );
-  if (account === undefined) return { workspace: "", names: [] };
-  const rows = sqlAll<{ readonly name: string }>(
+  if (account === undefined) return { workspace: "", names: [], version: "0" };
+  const rows = sqlAll<{ readonly name: string; readonly picture_url: string }>(
     db,
-    `SELECT name FROM own_emoji WHERE account_id = ? ORDER BY name`,
+    `SELECT name, picture_url FROM own_emoji WHERE account_id = ? ORDER BY name`,
     accountId,
   );
-  return { workspace: account.label, names: rows.map(({ name }) => name) };
+  return {
+    workspace: account.label,
+    names: rows.map(({ name }) => name),
+    version: hashCatalog(rows),
+  };
 }
 
 /** Stores which emoji a workspace has now, and returns whether the catalog changed. */

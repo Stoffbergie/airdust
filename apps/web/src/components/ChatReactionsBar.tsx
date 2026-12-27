@@ -1,6 +1,7 @@
 import { useContext } from "react";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { type OwnEmojiCatalog, useOwnEmojiCatalog } from "../lib/ownEmoji.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { OwnEmoji } from "./ui/own-emoji.tsx";
 
@@ -9,20 +10,21 @@ const EMOJI_NAME = /^:?([\p{L}\p{N}_+' -]+):?$/u;
 function ReactionGlyph(props: {
   readonly emoji: string;
   readonly accountId: string | undefined;
-  readonly revision: number;
+  readonly ownEmoji: OwnEmojiCatalog;
 }) {
-  const { emoji, accountId, revision } = props;
+  const { emoji, accountId, ownEmoji } = props;
   const [, emojiName] = EMOJI_NAME.exec(emoji) ?? [];
   if (emojiName === undefined) {
     return <span className="text-[16px] leading-none">{emoji}</span>;
   }
-  if (accountId?.startsWith("slack:") === true) {
+  if (accountId?.startsWith("slack:") === true && ownEmoji.names.has(emojiName)) {
     return (
       <OwnEmoji
         accountId={accountId}
         name={emojiName}
+        version={ownEmoji.version}
+        alt={emojiName}
         title={emojiName}
-        retryKey={revision}
         className="size-4 shrink-0"
         fallbackClassName="max-w-[16ch] truncate"
       />
@@ -38,14 +40,14 @@ function ReactionGlyph(props: {
 function ReactionLabel(props: {
   readonly reaction: ChatEntry["reactions"][number];
   readonly accountId: string | undefined;
-  readonly revision: number;
+  readonly ownEmoji: OwnEmojiCatalog;
 }) {
   return (
     <>
       <ReactionGlyph
         emoji={props.reaction.emoji}
         accountId={props.accountId}
-        revision={props.revision}
+        ownEmoji={props.ownEmoji}
       />
       <span className="tabular-nums">{props.reaction.count}</span>
     </>
@@ -60,6 +62,7 @@ export function ChatReactionsBar(props: {
 }) {
   const { reactions, onToggleReaction } = props;
   const { accountId, revision } = useContext(ChatPersonContext);
+  const ownEmoji = useOwnEmojiCatalog(accountId, revision);
   if (reactions.length === 0) return null;
   return (
     <div className="mt-1.5 -ml-1 flex flex-wrap items-center gap-1">
@@ -74,7 +77,7 @@ export function ChatReactionsBar(props: {
             reaction.meReacted ? "bg-ink/12" : "bg-ink/4 enabled:hover:bg-ink/8"
           }`}
         >
-          <ReactionLabel reaction={reaction} accountId={accountId} revision={revision} />
+          <ReactionLabel reaction={reaction} accountId={accountId} ownEmoji={ownEmoji} />
         </button>
       ))}
     </div>

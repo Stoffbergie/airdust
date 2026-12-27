@@ -6,10 +6,11 @@ import { ownEmojiUrl } from "../../lib/ownEmoji.ts";
 export function OwnEmoji(props: {
   readonly accountId: string | undefined;
   readonly name: string;
+  readonly version?: string | undefined;
   readonly className: string;
+  readonly alt?: string | undefined;
   readonly title?: string | undefined;
   readonly fallbackClassName?: string | undefined;
-  readonly retryKey?: number | undefined;
 }) {
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -18,8 +19,8 @@ export function OwnEmoji(props: {
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, []);
-  const src = ownEmojiUrl(props.accountId, props.name);
-  const key = `${src}#${String(attempt)}#${String(props.retryKey ?? 0)}`;
+  const src = ownEmojiUrl(props.accountId, props.name, props.version);
+  const key = `${src}#${String(attempt)}`;
   if (failedKey === key) {
     return (
       <span
@@ -34,7 +35,7 @@ export function OwnEmoji(props: {
     <img
       key={attempt}
       src={src}
-      alt=""
+      alt={props.alt ?? ""}
       title={props.title}
       loading="lazy"
       onError={() => setFailedKey(key)}

@@ -70,13 +70,12 @@ export function storeSignedInAccounts(store: StoreDb, sourceJobs: ChatSourceJobs
 
 async function finishHealthyChatSync(
   store: StoreDb,
-  accountId: string,
-  driver: ChatDriver,
-  problem: ChatProblemKind | undefined,
-): Promise<boolean> {
-  if (problem !== undefined) return false;
-  endFirstChatRead(accountId);
-  return ensureOwnEmoji(store, driver);
+  { account, driver }: Pick<ChatAccountJob, "account" | "driver">,
+  isStillOn: () => boolean,
+  onStored: () => void,
+): Promise<void> {
+  endFirstChatRead(account.id);
+  if (isStillOn() && (await ensureOwnEmoji(store, driver))) onStored();
 }
 
 async function syncJob(
@@ -101,10 +100,12 @@ async function syncJob(
     if (changed) onStored();
     return;
   }
-  const emojiChanged = await finishHealthyChatSync(store, account.id, driver, problem);
   const healthChanged = recordChatAccountHealth(store, account.id, problem);
   if (problem === "signed_out") onSignedOut?.();
-  if (changed || emojiChanged || healthChanged) onStored();
+  if (changed || healthChanged) onStored();
+  if (problem === undefined) {
+    await finishHealthyChatSync(store, { account, driver }, isStillOn, onStored);
+  }
 }
 
 /**

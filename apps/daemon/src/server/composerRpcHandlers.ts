@@ -15,7 +15,7 @@ export const COMPOSER_RPC_HANDLERS: Record<string, RpcHandler> = {
     const accountId = str(p, "accountId");
     const driver = findChatDriver(ctx.store, accountId);
     if (p["refresh"] === true && driver !== undefined && !ctx.connectivity.isOffline()) {
-      await refreshOwnEmoji(ctx.store, driver);
+      if (await refreshOwnEmoji(ctx.store, driver)) ctx.store.bumpRevision();
     }
     return { ...listOwnEmoji(ctx.store.db, accountId), addUrl: driver?.addEmojiUrl };
   },
