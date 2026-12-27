@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import { findChatHeading } from "../lib/chatHeading.ts";
+import { useClickedConversationReading } from "../lib/useConversationReading.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
 import type {
   AccountSummary,
@@ -63,6 +64,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     setKeptUnread(null);
     props.onSelectChannel(id);
   };
+  const markClickedRead = useClickedConversationReading(conversation);
   const triage: ChatTriage = {
     ...props.triage,
     onSetUnread: async (id, unread) => {
@@ -101,7 +103,10 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         activeChatId={conversation.channelId}
         openCount={props.openCount}
         shortcutsDisabled={props.shortcutsDisabled}
-        onSelectChat={selectConversation}
+        onSelectChat={(id, { isClick }) => {
+          selectConversation(id);
+          if (isClick) markClickedRead(id);
+        }}
         onOpenSearch={props.conversationActions.onOpenSearch}
         onOpenCompose={handleNewChatMessage}
       />
