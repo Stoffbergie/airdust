@@ -19,7 +19,7 @@ const UNLISTED_NAMES =
   "starmser likewithfacemser pedestrian person_kneeling personinmotorizedwheelchair personinmanualwheelchair";
 /** Names of a drawing with a story of its own, such as a sad dog, that only looks like its emoji. */
 const THEMED_NAMES =
-  "saddog sadmonkey sadkoala shake mmm poke gottarun bike dracula lamb reindeer avocadolove snegovik 50th_mail";
+  "saddog sadmonkey sadkoala shake mmm lamb reindeer avocadolove snegovik 50th_mail";
 const NAMES_NOT_SENT = new Set(`${UNLISTED_NAMES} ${THEMED_NAMES}`.split(" "));
 
 const CODE_POINT_KEY = /^([0-9][0-9a-f]{3,4}(?:(?:-|_200d_)[0-9a-f]{4,5})*)_/i;
