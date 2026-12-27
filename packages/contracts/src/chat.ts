@@ -99,10 +99,18 @@ export const ChatTextSpan = Schema.Struct({
 });
 export type ChatTextSpan = typeof ChatTextSpan.Type;
 
-/** Part of a message shown as prose, as a quoted message, or as a code block. */
+/** Part of a message shown as prose, as a quoted message, as a code block, or as a table. */
 export const ChatBodyBlock = Schema.Struct({
-  kind: Schema.Literals(["text", "quote", "code"]),
+  kind: Schema.Literals(["text", "quote", "code", "table"]),
+  /**
+   * A table has a tab between cells, a line break between rows, and U+2028 between the lines of one
+   * cell.
+   */
   spans: Schema.Array(ChatTextSpan),
+  /** What a code block is written in, as its author chose it. */
+  language: Schema.optional(Schema.String),
+  /** The first row of a table names its columns. */
+  hasHeader: Schema.optional(Schema.Boolean),
   /** The message a quote repeats, when it is here or can still be downloaded. */
   quotedMessageId: Schema.optional(Schema.String),
 });

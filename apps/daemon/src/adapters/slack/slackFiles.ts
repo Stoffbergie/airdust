@@ -2,16 +2,12 @@
 import type { ChatFileRequest } from "../chatDriver.ts";
 import type { ChatFilePlace, ParsedChatFile, ParsedChatLink } from "../chatMessage.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
-import { asRecord, asString } from "../jsonValue.ts";
+import { asRecords, asString } from "../jsonValue.ts";
 import { type SlackApiDeps, SlackApiError, type SlackWorkspaceSession } from "./slackHttp.ts";
 
 const FILE_HOST = "files.slack.com";
 /** Fetches pictures from other sites, so those do not see who looks. Wants no sign-in. */
 const PICTURE_PROXY = "https://slack-imgs.com/";
-
-function asRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
-  return Array.isArray(value) ? value.map(asRecord) : [];
-}
 
 function readNumber(value: unknown): number | undefined {
   const number = Number(value ?? 0);
