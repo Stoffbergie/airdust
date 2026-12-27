@@ -16,7 +16,7 @@ export function HoverPeekCard({ trigger, content, side = "right" }: HoverPeekCar
         align="start"
         sideOffset={10}
         collisionPadding={12}
-        className="airdust-popover-enter z-40 w-[380px] rounded-[13px] border border-hairline-strong bg-[var(--sheet-canvas)] px-4 py-[15px] text-ink shadow-[var(--shadow-popover)] outline-none"
+        className="airdust-popover-enter airdust-raised z-40 w-[380px] rounded-[13px] px-4 py-[15px] outline-none"
       >
         {content}
       </HoverCardContent>

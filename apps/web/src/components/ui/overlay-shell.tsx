@@ -53,7 +53,7 @@ export function OverlayShell({
       )}
       <DialogContent
         {...(initialFocus !== undefined && { initialFocus })}
-        className={`airdust-dialog fixed z-50 flex max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[18px] border border-hairline bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-modal)] outline-none ${appearsAtOnce ? "" : enterClass} ${positionClass} ${widthClass} ${heightClass}`}
+        className={`airdust-dialog airdust-raised fixed z-50 flex max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[18px] p-0 shadow-[var(--shadow-modal)] outline-none ${appearsAtOnce ? "" : enterClass} ${positionClass} ${widthClass} ${heightClass}`}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         {children}

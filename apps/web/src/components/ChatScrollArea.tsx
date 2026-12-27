@@ -93,7 +93,7 @@ export function ChatScrollArea({
         <button
           type="button"
           onClick={scroll.showNewest}
-          className="airdust-press absolute bottom-3 left-1/2 -translate-x-1/2 cursor-pointer rounded-[8px] border border-hairline-strong bg-[var(--sheet-canvas)] px-3 py-1.5 text-[12.5px] font-medium text-ink shadow-[var(--shadow-popover)]"
+          className="airdust-press airdust-raised absolute bottom-3 left-1/2 -translate-x-1/2 cursor-pointer rounded-[8px] px-3 py-1.5 text-[12.5px] font-medium shadow-[var(--shadow-small)]"
         >
           New messages
         </button>

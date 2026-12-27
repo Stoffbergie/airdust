@@ -117,7 +117,7 @@ export function MailImageLightbox(props: {
         <DialogTitle className="sr-only">{props.att.name}</DialogTitle>
         <div className="relative flex max-h-full max-w-full flex-col items-center gap-3">
           {hasFailed ? (
-            <div className="rounded-[12px] bg-[var(--sheet-canvas)] px-6 py-8 text-[14px] text-ink-muted shadow-[var(--shadow-modal)]">
+            <div className="airdust-raised rounded-[12px] px-6 py-8 text-[14px] text-ink-muted shadow-[var(--shadow-modal)]">
               Could not load this image.
             </div>
           ) : (

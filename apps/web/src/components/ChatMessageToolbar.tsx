@@ -14,7 +14,7 @@ export function ChatMessageToolbar(props: {
   if (props.onOpenThread === undefined && props.onLike === undefined) return null;
   return (
     <div
-      className={`pointer-events-none absolute right-3 z-10 inline-flex rounded-[11px] bg-[var(--sheet-canvas)] p-0.5 opacity-0 shadow-[0_0_0_1px_var(--hairline-strong),var(--shadow-chip)] group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 ${props.isAboveRow ? "-top-[27px]" : "-top-px"}`}
+      className={`airdust-raised pointer-events-none absolute right-3 z-10 inline-flex rounded-[11px] p-0.5 opacity-0 shadow-[var(--shadow-small)] group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 ${props.isAboveRow ? "-top-[27px]" : "-top-px"}`}
     >
       {props.onLike !== undefined && (
         <button
