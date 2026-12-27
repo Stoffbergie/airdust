@@ -35,12 +35,12 @@ import {
 } from "./slackApi.ts";
 import { planChannelRead } from "./slackDeepReads.ts";
 import { describeUnnamedSlackDm, nameSlackDirectMessages } from "./slackDirectMessageNames.ts";
-import { fetchSlackOwnEmoji, slackEmojiToShortcode } from "./slackEmoji.ts";
+import { fetchSlackOwnEmoji } from "./slackEmoji.ts";
 import { fetchSlackFile } from "./slackFiles.ts";
 import { toSlackTs } from "./slackMessage.ts";
+import { createSlackMessageChanger } from "./slackMessageChanges.ts";
 import { fillMissingSlackNames } from "./slackMissingNames.ts";
 import { createSlackPeopleReader } from "./slackPeople.ts";
-import { setSlackReaction } from "./slackReactions.ts";
 import { markSlackRead, markSlackThreadRead } from "./slackReadMarks.ts";
 import {
   fetchStaleThreads,
@@ -291,8 +291,6 @@ export function createSlackDriver(
     markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),
     markThreadRead: (channel, rootTs, upTo) =>
       markSlackThreadRead(session, { channel, rootTs }, upTo, deps),
-    reactionKeyOf: slackEmojiToShortcode,
-    setReaction: (channel, ts, reaction) =>
-      setSlackReaction(session, { channel, ts }, reaction, deps),
+    ...createSlackMessageChanger(session, deps),
   };
 }

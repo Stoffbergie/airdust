@@ -22,8 +22,8 @@ import {
   fetchOlderTeamsMessages,
   fetchTeamsThread,
   markTeamsConversationRead,
-  setTeamsReaction,
 } from "./teamsHistory.ts";
+import { createTeamsMessageChanger } from "./teamsMessageChanges.ts";
 import { openTeamsConversation, readProtectedTeamsExternalIds } from "./teamsOpenChat.ts";
 import {
   fetchTeamsMemberIds,
@@ -34,7 +34,6 @@ import {
 } from "./teamsPeople.ts";
 import { fetchTeamsPicture } from "./teamsPicture.ts";
 import { fetchTeamsPresence } from "./teamsPresence.ts";
-import { teamsEmojiToReactionKey } from "./teamsReactions.ts";
 import {
   type DiscoveredTeamsAccount,
   discoverUnlockedTeamsAccounts,
@@ -217,12 +216,7 @@ function createTeamsDriver(
       if (!store.safety.allowChatReadMarks) throw new Error("Marking chats read was turned off.");
       await markTeamsConversationRead(session, conversation.externalId, upTo, deps);
     },
-    reactionKeyOf: teamsEmojiToReactionKey,
-    setReaction: async ({ externalId: conversationId }, externalId, reaction) => {
-      const session = await openSession();
-      if (!store.allowSend) throw new Error("Sending was turned off.");
-      await setTeamsReaction(session, { conversationId, externalId }, reaction, deps);
-    },
+    ...createTeamsMessageChanger(store, openSession, deps),
   };
 }
 

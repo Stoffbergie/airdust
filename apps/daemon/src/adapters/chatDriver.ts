@@ -205,4 +205,9 @@ export interface ChatDriver {
     messageExternalId: string,
     reaction: ChatReactionChange,
   ) => Promise<void>;
+  /** Deletes a message of the person for everybody. */
+  readonly deleteMessage: (
+    conversation: ChatConversationRef,
+    messageExternalId: string,
+  ) => Promise<void>;
 }

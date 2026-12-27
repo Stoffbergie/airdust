@@ -268,6 +268,16 @@ export function refreshReplyCounts(
   return changes.some((result) => Number(result.changes) > 0);
 }
 
+/** Counts one reply less, because Slack's own count is not asked for again after a deletion. */
+export function countDeletedReply(store: StoreDb, replyItemId: string): void {
+  store.db
+    .prepare(
+      `UPDATE items SET reply_count = reply_count - 1
+       WHERE id = (SELECT parent_item_id FROM items WHERE id = ?) AND reply_count > 0`,
+    )
+    .run(replyItemId);
+}
+
 /** Finds the name someone last wrote under in an account. Teams puts their id at the end of a link. */
 export function findStoredSenderName(
   store: StoreDb,
