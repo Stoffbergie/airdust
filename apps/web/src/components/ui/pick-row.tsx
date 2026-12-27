@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 
-/** One line in a picker: a picture or icon, a name, and a quiet note at the right. */
+/**
+ * One line in a picker: a picture or icon, a name, and a quiet note at the right. The list it is in
+ * has a `HoverGlide` for its ground, which finds the active line by `data-active`.
+ */
 export function PickRow(props: {
   readonly id?: string | undefined;
   readonly isOption?: boolean | undefined;
@@ -19,10 +22,11 @@ export function PickRow(props: {
       type="button"
       role={props.isOption === true ? "option" : undefined}
       aria-selected={props.isOption === true ? props.isActive : undefined}
+      data-active={props.isActive ? "" : undefined}
       tabIndex={-1}
       onMouseDown={(event) => event.preventDefault()}
       onClick={props.onPick}
-      className={`flex h-[38px] w-full cursor-pointer items-center gap-3 rounded-[9px] px-[11px] text-left text-[14px] font-medium hover:bg-soft ${props.isActive ? "bg-soft" : ""} ${
+      className={`flex h-[38px] w-full cursor-pointer items-center gap-3 rounded-[9px] px-[11px] text-left text-[14px] font-medium ${
         props.isQuiet === true ? "text-ink-muted" : "text-ink"
       }`}
     >

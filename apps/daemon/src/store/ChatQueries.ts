@@ -8,6 +8,7 @@ import { createChannelLinker } from "./chatChannelLinks.ts";
 import { describeChatDelivery, readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { queryMessageFiles } from "./chatFiles.ts";
 import { readMessageBody } from "./chatMessageBody.ts";
+import { createQuoteLinker } from "./chatQuotes.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import {
   type ChatClock,
@@ -277,6 +278,7 @@ export function queryChatMessages(
         });
 
   const linkChannels = createChannelLinker(db, options.channelId);
+  const linkQuotes = createQuoteLinker(db, options.channelId);
   let prevSender = "";
   let prevCreatedAt = 0;
   let prevDayLabel = "";
@@ -296,7 +298,7 @@ export function queryChatMessages(
     return {
       ...message,
       lastReply: row.parent_item_id === null ? readLastReply(db, row, options.clock) : undefined,
-      blocks: linkChannels(message.blocks),
+      blocks: linkQuotes(linkChannels(message.blocks)),
     };
   });
 }

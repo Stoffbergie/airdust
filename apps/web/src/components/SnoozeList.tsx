@@ -17,6 +17,7 @@ import { readTypedMoment } from "../lib/typedTime.ts";
 import { useMonthEvents } from "../lib/useSnoozeData.ts";
 import { ClashLine } from "./ui/clash-line.tsx";
 import { DayTimeBar } from "./ui/day-time-bar.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 
 const MORNING = 9 * 60;
 const OWN_TIME = "own";
@@ -95,9 +96,7 @@ function OptionRow(props: OptionRowProps) {
       disabled={props.isDisabled}
       onPointerMove={props.isActive ? undefined : props.onPoint}
       onClick={props.onChoose}
-      className={`flex h-[38px] w-full cursor-pointer items-center justify-between gap-3 rounded-[9px] px-[11px] text-left disabled:cursor-default ${
-        props.isActive ? "bg-surface-selected" : ""
-      }`}
+      className="flex h-[38px] w-full cursor-pointer items-center justify-between gap-3 rounded-[9px] px-[11px] text-left disabled:cursor-default"
     >
       {props.children}
     </button>
@@ -207,7 +206,8 @@ export function SnoozeList(props: SnoozeListProps) {
             {TYPING_HINT}
           </p>
         )}
-        <div id={listId} role="listbox" aria-label="Snooze until">
+        <div id={listId} role="listbox" aria-label="Snooze until" className="relative isolate">
+          <HoverGlide follows="active" className="rounded-[9px] bg-surface-selected" />
           {rows.map((row) => (
             <TimeRow
               key={row.id}

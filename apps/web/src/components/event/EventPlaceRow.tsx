@@ -17,6 +17,7 @@ import {
 import { Chip } from "../ui/chip.tsx";
 import { ClashLine } from "../ui/clash-line.tsx";
 import { FieldInput, FieldRow } from "../ui/field-row.tsx";
+import { HoverGlide } from "../ui/hover-glide.tsx";
 import { PickRow } from "../ui/pick-row.tsx";
 import { PopPanel } from "../ui/pop-panel.tsx";
 import { SoftChoice } from "../ui/soft-choice.tsx";
@@ -90,7 +91,9 @@ function PlaceSuggestions(props: {
         if (!next && document.activeElement !== props.field) props.onClose();
       }}
     >
-      <div id={props.listId} role="listbox" aria-label="Places">
+      <div id={props.listId} role="listbox" aria-label="Places" className="relative isolate">
+        <HoverGlide follows="active" className="rounded-[9px] bg-soft" />
+        <HoverGlide rows="button:not([data-active])" className="rounded-[9px] bg-soft" />
         {props.offered.map((option, index) => (
           <PickRow
             key={placeKey(option.place)}

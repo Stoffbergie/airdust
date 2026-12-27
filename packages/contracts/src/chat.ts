@@ -102,6 +102,8 @@ export type ChatTextSpan = typeof ChatTextSpan.Type;
 export const ChatBodyBlock = Schema.Struct({
   kind: Schema.Literals(["text", "quote", "code"]),
   spans: Schema.Array(ChatTextSpan),
+  /** The message a quote repeats, when it is here or can still be downloaded. */
+  quotedMessageId: Schema.optional(Schema.String),
 });
 export type ChatBodyBlock = typeof ChatBodyBlock.Type;
 

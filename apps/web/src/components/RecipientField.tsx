@@ -22,6 +22,7 @@ import {
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { RecipientPill, type RecipientSize } from "./RecipientPill.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 
 function pasteSeparated(event: React.ClipboardEvent<HTMLInputElement>): void {
   const text = event.clipboardData.getData("text/plain");
@@ -39,13 +40,14 @@ function SuggestedContacts(props: { readonly contacts: ReadonlyArray<ContactSugg
       collisionPadding={12}
       className={`w-[300px] p-[5px] ${COMPOSER_POPOVER}`}
     >
-      <AutocompleteList>
+      <AutocompleteList className="relative isolate">
+        <HoverGlide follows="active" className="rounded-[9px] bg-soft" />
         {props.contacts.map((contact) => (
           <AutocompleteItem
             key={contact.id}
             value={contact.id}
             label={contact.name}
-            className="flex h-11 cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 outline-none data-[highlighted]:bg-soft"
+            className="flex h-11 cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 outline-none"
           >
             <AvatarBadge
               initials={contact.initials}

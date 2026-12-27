@@ -153,7 +153,7 @@ function RowBody({
   readonly msg: ChatEntry;
   readonly actions: ChatMessageActions;
 }) {
-  const { boxKey, onOpenChannel } = actions;
+  const { boxKey, onOpenChannel, onOpenQuoted } = actions;
   const edit = useMessageEdit(boxKey, msg.id);
   if (edit !== undefined && boxKey !== undefined) {
     return <MessageEditor msg={msg} boxKey={boxKey} edit={edit} onOpenChannel={onOpenChannel} />;
@@ -161,7 +161,7 @@ function RowBody({
   const tone = msg.delivery?.state === "sending" ? "text-ink-muted" : "text-ink";
   return (
     <div className={`text-[15px] leading-[22px] tracking-[-0.003em] [text-wrap:pretty] ${tone}`}>
-      <ChatMessageContent msg={msg} onOpenChannel={onOpenChannel} />
+      <ChatMessageContent msg={msg} onOpenChannel={onOpenChannel} onOpenQuoted={onOpenQuoted} />
     </div>
   );
 }

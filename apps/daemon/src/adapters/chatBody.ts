@@ -5,6 +5,8 @@ type SpanStyle = Omit<ChatTextSpan, "text">;
 interface DraftBlock {
   readonly kind: ChatBodyBlock["kind"];
   readonly spans: Array<ChatTextSpan>;
+  /** The provider's id of the message a quote repeats. */
+  readonly quotedExternalId?: string | undefined;
 }
 
 /** Blank lines, and spaces at the start of a line unless they indent an entry of a list. */
@@ -46,7 +48,7 @@ function trimBlock(block: DraftBlock): ChatBodyBlock {
   }));
   dropBlankEdge(spans, "start", block.kind);
   dropBlankEdge(spans, "end", block.kind);
-  return { kind: block.kind, spans };
+  return { ...block, spans };
 }
 
 /** Collects styled text in reading order into the blocks a chat message is shown as. */
@@ -67,6 +69,11 @@ export class ChatBodyBuilder {
       return;
     }
     block.spans.push({ ...style, text });
+  }
+
+  /** Starts a quote that repeats another message, apart from any quote before it. */
+  startQuote(quotedExternalId: string): void {
+    this.blocks.push({ kind: "quote", spans: [], quotedExternalId });
   }
 
   /** Reports whether the next text of this kind starts on a fresh line. */

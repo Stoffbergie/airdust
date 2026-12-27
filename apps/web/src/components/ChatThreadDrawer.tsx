@@ -4,6 +4,7 @@ import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
 import { useOpenedThread } from "../lib/useConversationReading.ts";
+import { useLitCount } from "../lib/useLitCount.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
@@ -68,6 +69,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const loadStatus = useOpenedThread(channelId, parentId, props.revision);
   const inputRef = useFocusedInput(props.takesFocus);
   useOlderFiles(channelId, parentMessage ? [parentMessage, ...replies] : replies, props.revision);
+  const litCount = useLitCount(props.focusedMessage);
   const missingNote = describeMissingReplies(props, loadStatus);
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
   const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount);
@@ -93,7 +95,12 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         openedMessage={props.focusedMessage}
       >
         {parentMessage !== undefined && (
-          <ChatMessageList messages={[parentMessage]} actions={threadActions} />
+          <ChatMessageList
+            messages={[parentMessage]}
+            focusedMessage={props.focusedMessage}
+            litCount={litCount}
+            actions={threadActions}
+          />
         )}
         {replyTotal > 0 && <ChatDividerLine label={formatReplyCount(replyTotal)} />}
         {missingNote !== undefined && (
@@ -107,6 +114,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
           messages={replies}
           shownDay={parentMessage?.dayLabel}
           focusedMessage={props.focusedMessage}
+          litCount={litCount}
           actions={threadActions}
         />
       </ChatScrollArea>

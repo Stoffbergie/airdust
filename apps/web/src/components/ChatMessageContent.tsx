@@ -1,10 +1,14 @@
 import type { ChatBodyBlock, ChatLinkView } from "@airdust/contracts";
 
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { ChatQuote } from "./ChatQuote.tsx";
 import { ChatText } from "./ChatText.tsx";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { LinkPreview } from "./LinkPreview.tsx";
 import { MessageFiles } from "./MessageFiles.tsx";
+
+/** Goes to a message that is quoted. Absent where a conversation can only be read. */
+type OpenQuoted = ((messageId: string, isClick: boolean) => Promise<void>) | undefined;
 
 function EditedLabel() {
   return <span className="ml-1 text-[12px] text-ink-muted"> (edited)</span>;
@@ -14,16 +18,24 @@ function ChatBlock(props: {
   readonly block: ChatBodyBlock;
   readonly isEdited: boolean;
   readonly onOpenChannel: (channelId: string) => void;
+  readonly onOpenQuoted: OpenQuoted;
 }) {
-  const { kind, spans } = props.block;
+  const { onOpenQuoted } = props;
+  const { kind, spans, quotedMessageId } = props.block;
   if (kind === "code") {
     return <CodeBlock code={spans.map((span) => span.text).join("")} />;
   }
   if (kind === "quote") {
     return (
-      <blockquote className="border-l border-hairline-strong pl-3 text-[13px] leading-5 text-ink-secondary">
+      <ChatQuote
+        onOpen={
+          quotedMessageId === undefined || onOpenQuoted === undefined
+            ? undefined
+            : (isClick) => onOpenQuoted(quotedMessageId, isClick)
+        }
+      >
         <ChatText spans={spans} onOpenChannel={props.onOpenChannel} />
-      </blockquote>
+      </ChatQuote>
     );
   }
   return (
@@ -51,6 +63,7 @@ function keyedLinks(links: ReadonlyArray<ChatLinkView>) {
 export function ChatMessageContent(props: {
   readonly msg: ChatEntry;
   readonly onOpenChannel: (channelId: string) => void;
+  readonly onOpenQuoted?: OpenQuoted;
 }) {
   const { msg } = props;
   const isEdited = msg.edited === true;
@@ -64,6 +77,7 @@ export function ChatMessageContent(props: {
           block={block}
           isEdited={block === editedText}
           onOpenChannel={props.onOpenChannel}
+          onOpenQuoted={props.onOpenQuoted}
         />
       ))}
       {keyedLinks(msg.links).map(({ key, link }) => (
