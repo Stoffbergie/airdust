@@ -62,6 +62,7 @@ export function buildFrameDocument(html: string, font: string): string {
     max-width: 100% !important;
     text-wrap-mode: wrap !important;
   }
+  body.${WRAPS} { max-width: stretch !important; }
   .${WRAPS} img { max-width: min(100%, var(${WIDEST}, 100%)) !important; }
   .${WRAPS} :is(table, td, th) { width: auto !important; }
 </style>
