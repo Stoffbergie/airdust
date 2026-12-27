@@ -44,7 +44,6 @@ function buildSidebarCounts(ws: Workspace, mailByAccount: Record<string, number>
 
 function renderNetworkSign(ws: Workspace) {
   const network = ws.snapshot?.network;
-  const hasBackOnline = network?.backSince !== undefined || network?.state === "syncing";
   return (
     <SidebarNetworkSign
       network={network}
@@ -52,7 +51,7 @@ function renderNetworkSign(ws: Workspace) {
       onTryAgain={ws.checkNetwork}
       onStayOffline={ws.setStayOffline}
       onOpenWhatToKeep={() => ws.openSettings("mac")}
-      onOpenBackOnline={hasBackOnline ? () => ws.setSection("back-online") : undefined}
+      onOpenBackOnline={() => ws.setSection("back-online")}
     />
   );
 }

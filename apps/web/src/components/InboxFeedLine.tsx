@@ -80,8 +80,8 @@ export const InboxFeedLine = memo(function InboxFeedLine({
           <InboxRowPicture item={item} />
         </span>
         <span
-          className={`max-w-[136px] shrink-0 truncate text-ink ${
-            item.unread ? "font-bold" : "font-medium"
+          className={`max-w-[136px] shrink-0 truncate ${
+            item.unread ? "font-bold text-ink" : "font-normal text-ink-secondary"
           }`}
         >
           {item.sender}

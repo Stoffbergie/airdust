@@ -38,7 +38,7 @@ export function ChatHeaderBar(props: {
 }) {
   const { heading } = props;
   return (
-    <header className="flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6">
+    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6">
       {heading !== undefined && (
         <>
           <HeadingPicture heading={heading} />

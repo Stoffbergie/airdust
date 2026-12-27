@@ -12,7 +12,7 @@ export function EventPanelHeader(props: {
 }) {
   const { onEdit, onDelete } = props;
   return (
-    <header className="flex h-[54px] shrink-0 items-center justify-end gap-0.5 px-3.5">
+    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-end gap-0.5 px-3.5">
       {onEdit !== undefined && (
         <IconButton label="Edit event" onClick={onEdit}>
           <Pencil size={17} strokeWidth={1.7} aria-hidden="true" />

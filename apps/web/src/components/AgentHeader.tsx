@@ -121,7 +121,7 @@ function describePlace({ name, client, revoked }: AgentConnection): string {
 export function AgentHeader(props: AgentHeaderProps) {
   const { agent } = props;
   return (
-    <header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-[18px] pl-6">
+    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-[18px] pl-6">
       <SourceBrandIcon kind={findClientLogo(agent.client)} size={18} />
       <h2 className="min-w-0 truncate text-[16px] font-[650] tracking-[-0.01em] text-ink">
         {agent.name}

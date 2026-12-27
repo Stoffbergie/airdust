@@ -68,7 +68,10 @@ function PersonHeader(props: {
             {props.name}
           </span>
           {props.role !== undefined && (
-            <span className="min-w-0 text-[12.5px] leading-[18px] wrap-break-word text-ink-muted">
+            <span
+              title={props.role}
+              className="max-w-full min-w-0 truncate text-[12.5px] leading-[18px] text-ink-muted"
+            >
               {props.role}
             </span>
           )}

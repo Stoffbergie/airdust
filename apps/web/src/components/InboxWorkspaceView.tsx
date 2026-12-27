@@ -74,6 +74,7 @@ interface InboxWorkspaceViewProps {
   readonly onRestoreToInbox: (id: string) => void;
   readonly onArchive: (id: string) => void;
   readonly onDelete: (id: string) => void;
+  readonly onDiscardDraft: (id: string) => void;
   readonly onApproveDraft: (input: ApproveDraftInput) => Promise<boolean>;
   readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onToggleFlag: (id: string) => void;
@@ -239,7 +240,7 @@ function ActiveInboxDetailPane(
         allowSend={props.allowSend}
         onEnableSend={props.onEnableSend}
         onUpdateDraft={props.onUpdateDraft}
-        onDiscard={props.onDelete}
+        onDiscard={props.onDiscardDraft}
         onApproveDraft={props.onApproveDraft}
         onNavigateCitation={props.onNavigateCitation}
       />

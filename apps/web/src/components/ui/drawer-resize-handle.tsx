@@ -34,7 +34,7 @@ export function DrawerResizeHandle(props: {
           props.onStepResize(props.maxWidth);
         }
       }}
-      className="group absolute inset-y-0 left-0 z-10 w-2 -translate-x-1/2 cursor-col-resize focus-visible:outline-none"
+      className="airdust-no-drag group absolute inset-y-0 left-0 z-10 w-2 -translate-x-1/2 cursor-col-resize focus-visible:outline-none"
     >
       <div className="mx-auto h-full w-[2px] bg-transparent transition-colors group-hover:bg-hairline-strong group-focus-visible:bg-accent" />
     </div>

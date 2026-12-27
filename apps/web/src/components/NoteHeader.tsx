@@ -19,7 +19,7 @@ interface NoteHeaderProps {
 export function NoteHeader({ note, title, actions, deletion }: NoteHeaderProps) {
   const { isFlagged } = note;
   return (
-    <header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-[18px] pl-6">
+    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-[18px] pl-6">
       <IconTooltip label={note.folderName}>
         {note.isOwn ? (
           <FileText size={18} strokeWidth={1.6} className="text-ink-muted" />

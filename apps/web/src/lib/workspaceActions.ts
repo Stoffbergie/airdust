@@ -23,7 +23,7 @@ import {
   type QueuedMail,
   WAITING_FOR_NETWORK,
 } from "./heldMailActions.ts";
-import { describeWakeTime, type InboxMove, moveInboxItem, restoreInboxItem } from "./inboxMoves.ts";
+import { type InboxMove, moveInboxItem, restoreInboxItem } from "./inboxMoves.ts";
 import { createNetworkActions } from "./networkActions.ts";
 import { createNoteActions } from "./notes/noteActions.ts";
 import { createReminderActions } from "./reminderActions.ts";
@@ -236,9 +236,9 @@ async function runStageNewMail(
 function createInboxAndMailActions(ctx: WorkspaceActionContext) {
   const runMove = (id: string, move: InboxMove) => void moveInboxItem(ctx, id, move);
   return {
-    settleItem: (id: string) => runMove(id, { method: "inbox.settle", doneText: "Settled" }),
-    archiveItem: (id: string) => runMove(id, { method: "inbox.archive", doneText: "Archived" }),
-    deleteItem: (id: string) => runMove(id, { method: "inbox.delete", doneText: "Deleted" }),
+    settleItem: (id: string) => runMove(id, { method: "inbox.settle" }),
+    archiveItem: (id: string) => runMove(id, { method: "inbox.archive" }),
+    deleteItem: (id: string) => runMove(id, { method: "inbox.delete" }),
     restoreToInbox: (id: string) =>
       void (ctx.isListed(id)
         ? restoreInboxItem(ctx, id)
@@ -247,7 +247,6 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
     snoozeItem: (id: string, label: string, wakeAt: number) =>
       runMove(id, {
         method: "inbox.snooze",
-        doneText: `Snoozed until ${describeWakeTime(wakeAt, ctx.fixedNowMs)}`,
         params: { label, wakeAt },
       }),
     /** Sends a reply. `draftKey` names the box it was written in, when that is not the thread's. */

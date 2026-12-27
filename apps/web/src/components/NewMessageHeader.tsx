@@ -24,7 +24,7 @@ export function NewMessageHeader(props: {
     labelCounts.set(key, (labelCounts.get(key) ?? 0) + 1);
   }
   return (
-    <header className="flex min-h-[54px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline py-[9px] pr-[18px] pl-6">
+    <header className="airdust-drag-region flex min-h-[54px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline py-[9px] pr-[18px] pl-6">
       <h2 className="shrink-0 text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink">
         New message
       </h2>

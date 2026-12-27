@@ -20,7 +20,7 @@ import {
 } from "../store/MailWritebackQueue.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
-/** Longer than the undo toast stays up, so an undo the user can see always wins. */
+/** Time to move something back to the inbox before Apple Mail moves it. */
 const MOVE_DELAY_MS = 10_000;
 const RETRY_DELAY_MS = 15_000;
 const MAX_ATTEMPTS = 5;
@@ -51,7 +51,7 @@ export class MailTriageWriteback {
     this.schedule();
   }
 
-  /** Queues a change for Apple Mail. A move waits long enough for its undo. */
+  /** Queues a change for Apple Mail. A move waits a little, so that it can be taken back. */
   record(inboxId: string, change: MailChange): InboxTriageResult["mail"] {
     const { action } = change;
     const isMove = action === "trash" || action === "archive" || action === "folder";

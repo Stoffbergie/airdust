@@ -4,7 +4,7 @@ import { callDaemonRpc, DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runti
 import type { WrittenText } from "@airdust/contracts";
 
 import type { QueuedMail } from "./heldMailActions.ts";
-import { undoInboxMove } from "./inboxMoves.ts";
+import { moveInboxItem, undoInboxMove } from "./inboxMoves.ts";
 import { keepReplyUndo } from "./replyUndo.ts";
 import { describeApproval, undoTime } from "./undoTime.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
@@ -84,9 +84,18 @@ async function finishStandaloneApproval(
   leaving.finish();
 }
 
-/** Creates update and approval actions for pending agent drafts. */
+async function discardDraft(ctx: WorkspaceActionContext, inboxId: string): Promise<void> {
+  const isDiscarded = await moveInboxItem(ctx, inboxId, { method: "inbox.delete" });
+  if (!isDiscarded) return;
+  toast("Draft discarded", {
+    action: { label: "Undo", onAction: () => void undoInboxMove(ctx, { id: inboxId }) },
+  });
+}
+
+/** Creates update, approval and discard actions for pending agent drafts. */
 export function createDraftActions(ctx: WorkspaceActionContext, helpers: DraftApprovalHelpers) {
   return {
+    discardDraft: (inboxId: string) => void discardDraft(ctx, inboxId),
     /**
      * Changes a draft. Returns whether it is as asked, which it also is when an address to add is
      * refused: there is nothing left to save then.

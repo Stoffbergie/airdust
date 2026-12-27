@@ -153,18 +153,20 @@ export function CallLobby(props: {
       aria-label={`Before you join ${liveTitle}`}
       className="airdust-sheet-canvas airdust-backdrop-enter absolute inset-0 z-[45] col-[2/-1] row-start-1 m-0 flex h-auto max-h-none w-auto max-w-none min-w-0 flex-col border-0 p-0 text-ink"
     >
-      <header className="flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-4 pl-6">
+      <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-4 pl-6">
         <SourceBrandIcon kind={findCallApp(liveUrl ?? joinUrl) ?? "calendar"} size={18} />
-        <h2 className="min-w-0 flex-1 truncate text-[15px] font-[650] text-ink" title={liveTitle}>
+        <h2 className="min-w-0 truncate text-[15px] font-[650] text-ink" title={liveTitle}>
           {liveTitle}
         </h2>
-        <CloseButton
-          label="Close"
-          onClick={() => {
-            stopTestTone();
-            closeCallLobby();
-          }}
-        />
+        <span className="ml-auto inline-flex shrink-0">
+          <CloseButton
+            label="Close"
+            onClick={() => {
+              stopTestTone();
+              closeCallLobby();
+            }}
+          />
+        </span>
       </header>
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-[22px] overflow-y-auto px-8 pt-5 pb-9">
         <CallPreview

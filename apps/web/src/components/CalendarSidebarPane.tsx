@@ -153,7 +153,7 @@ export function CalendarSidebarPane({
 
   return (
     <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
-      <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline pr-3 pl-[18px]">
+      <header className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-between border-b border-hairline pr-3 pl-[18px]">
         <div className="flex items-baseline gap-2">
           <h1 className="text-[18px] font-[650] tracking-[-0.02em] text-ink">{month.monthName}</h1>
           <span className="text-[13px] text-ink-muted tabular-nums">{String(month.year)}</span>

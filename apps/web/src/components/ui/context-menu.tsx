@@ -169,6 +169,7 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
       tabIndex={-1}
       aria-label={ariaLabel}
       onKeyDown={handleMenuKeyDown}
+      onPointerLeave={(event) => event.currentTarget.focus({ preventScroll: true })}
       style={{
         left: `${String(clampedX)}px`,
         top: `${String(clampedY)}px`,
