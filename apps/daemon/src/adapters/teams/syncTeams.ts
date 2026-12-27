@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { isUnnamedChat } from "../../store/unnamedChat.ts";
 import { buildChatContainerId, readStoredChatName } from "../chatContainerStore.ts";
@@ -76,6 +77,34 @@ function nameConversation(
   return resolveTeamsConversationName(conv, knownName === undefined ? [] : [knownName]);
 }
 
+function resolveStoredBotPeerMri(
+  store: StoreDb,
+  accountId: string,
+  containerId: string,
+  peerMri: string | undefined,
+): string | undefined {
+  if (peerMri === undefined || !peerMri.startsWith("8:orgid:")) return peerMri;
+  const saved = sqlGet<{ readonly value_norm: string }>(
+    store.db,
+    `SELECT value_norm FROM identity_endpoints WHERE account_id = ? AND dm_id = ? LIMIT 1`,
+    accountId,
+    containerId,
+  );
+  if (saved?.value_norm.startsWith("28:") === true) return saved.value_norm;
+  const botMri = `28:${peerMri.slice("8:orgid:".length)}`;
+  const row = sqlGet<{ readonly ok: number }>(
+    store.db,
+    `SELECT 1 AS ok FROM (
+       SELECT sender_subject_id FROM items
+       WHERE container_id = ?
+       ORDER BY created_at DESC LIMIT 10
+     ) WHERE lower(sender_subject_id) LIKE ? LIMIT 1`,
+    containerId,
+    `%${botMri}`,
+  );
+  return row === undefined ? peerMri : botMri;
+}
+
 function listConversation(
   store: StoreDb,
   account: DiscoveredTeamsAccount,
@@ -122,13 +151,18 @@ async function listTeamsConversations(
   const fetchedAtMs = Date.now();
   const session = await openSession();
   const listing = await fetchTeamsConversations(session, deps);
-  const unnamedPeople = listing.conversations.flatMap(listUnnamedPeople);
+  const conversations = listing.conversations.map((conv) => {
+    const containerId = buildChatContainerId(account.accountId, conv.externalId);
+    const peerMri = resolveStoredBotPeerMri(store, account.accountId, containerId, conv.peerMri);
+    return peerMri === conv.peerMri ? conv : { ...conv, peerMri };
+  });
+  const unnamedPeople = conversations.flatMap(listUnnamedPeople);
   return {
-    conversations: listing.conversations.map((conv) => listConversation(store, account, conv)),
+    conversations: conversations.map((conv) => listConversation(store, account, conv)),
     isComplete: listing.isComplete,
     protectedExternalIds: readProtectedTeamsExternalIds(
       account.accountId,
-      listing.conversations,
+      conversations,
       fetchedAtMs,
     ),
     findNames: () => lookUpTeamsPeople(session, unnamedPeople, deps),

@@ -4,6 +4,13 @@ import { toPersonKey } from "./personPictures.ts";
 export const FROM_APP_FLAG = 1024;
 
 const PERSON_KEY = { teams: /^8:/, slack: /^[uw][a-z0-9]+$/ };
+const SLACK_BOT_KEY = /^b[a-z0-9]+$/;
+
+/** Reports whether a Teams or Slack sender/peer id belongs to a bot rather than a person. */
+export function isBotPersonKey(subjectId: string): boolean {
+  const key = toPersonKey(subjectId);
+  return key.startsWith("28:") || key === "uslackbot" || SLACK_BOT_KEY.test(key);
+}
 
 /**
  * Tells who wrote a message, in the form mentions use. Nothing for an app, or when the provider did

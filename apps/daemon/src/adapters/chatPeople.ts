@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { isBotPersonKey } from "../store/chatAuthorId.ts";
 import {
   listChatMemberKeys,
   listPeopleReadSince,
@@ -11,7 +12,7 @@ import {
   rememberMemberPresence,
 } from "../store/peoplePresence.ts";
 import { toPersonKey } from "../store/personPictures.ts";
-import { DAY_MS } from "../store/queryRows.ts";
+import { DAY_MS, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
 import { isChatContainerActive } from "./chatContainerStore.ts";
@@ -47,6 +48,15 @@ function saveWhileActive(
   return store.transaction(() => isChatContainerActive(store, accountId, containerId) && save());
 }
 
+function listKnownBotKeys(store: StoreDb, accountId: string): ReadonlySet<string> {
+  const rows = sqlAll<{ readonly person_key: string }>(
+    store.db,
+    `SELECT person_key FROM chat_people WHERE account_id = ? AND is_bot = 1`,
+    accountId,
+  );
+  return new Set(rows.map((row) => row.person_key));
+}
+
 async function readPresence(
   store: StoreDb,
   driver: ChatDriver,
@@ -54,9 +64,11 @@ async function readPresence(
   personIds: ReadonlyArray<string>,
 ): Promise<boolean> {
   const { accountId, isSelf, source } = driver;
+  const botKeys = listKnownBotKeys(store, accountId);
   const isUnknown = (id: string) => readMemberPresence(accountId, id) === undefined;
+  const isBot = (id: string) => isBotPersonKey(id) || botKeys.has(toPersonKey(id));
   const wanted = personIds
-    .filter((id) => !isSelf(id) && isUnknown(id))
+    .filter((id) => !isSelf(id) && !isBot(id) && isUnknown(id))
     .slice(0, MAX_PRESENCE_READS[source]);
   let hasAnswer = false;
   const isWanted = () => isChatContainerActive(store, accountId, containerId);

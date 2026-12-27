@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, ChatChannelView, DirectMessageView } from "@airdust/contracts";
 
+import { isBotPersonKey } from "./chatAuthorId.ts";
 import { queryGroupAvatars } from "./chatAvatars.ts";
 import { readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
@@ -165,29 +166,68 @@ export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<Cha
   }));
 }
 
+type DirectMessageSqlRow = ListedChatRow & {
+  readonly id: string;
+  readonly account_id: string;
+  readonly source: string;
+  readonly workspace_name: string;
+  readonly name: string;
+  readonly topic: string;
+  readonly unread_count: number;
+  readonly value_norm: string | null;
+  readonly initials: string | null;
+  readonly tint: string | null;
+  readonly avatar_url: string | null;
+  readonly presence: string | null;
+  readonly is_bot: number;
+  readonly last_activity_ms: number | null;
+  readonly is_group: number | null;
+};
+
+function readDmPresence(row: DirectMessageSqlRow): DirectMessageView["presence"] {
+  if (row.is_bot === 1 || isBotPersonKey(row.value_norm ?? "")) return "unknown";
+  return (
+    readPersonPresence(row.id) ?? ((row.presence ?? "unknown") as DirectMessageView["presence"])
+  );
+}
+
+function toDirectMessageView(
+  db: DatabaseSync,
+  clock: ChatClock,
+  findPicture: ReturnType<typeof readPictureUrls>,
+  row: DirectMessageSqlRow,
+): DirectMessageView {
+  const isGroup = row.is_group === 1;
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    source: row.source as "teams" | "slack",
+    workspaceName: row.workspace_name,
+    name: row.name,
+    isGroup,
+    email: row.value_norm ?? undefined,
+    initials: isUnnamedChat(row.name) ? "" : (row.initials ?? row.name.slice(0, 2).toUpperCase()),
+    tint: (row.tint ?? "a") as AvatarTint,
+    avatarUrl: row.avatar_url ?? findPicture(row.account_id, row.value_norm ?? ""),
+    groupAvatars: isGroup ? queryGroupAvatars(db, row.id, findPicture) : undefined,
+    lastMessage: {
+      atMs: row.last_activity_ms ?? 0,
+      time: formatChatActivityTime(row.last_activity_ms, clock),
+      preview: row.last_ms === null ? row.topic : describeLastMessage(row, isGroup),
+    },
+    unread: row.unread_count,
+    ...readChatFlags(row),
+    presence: readDmPresence(row),
+  };
+}
+
 /** Reads direct message conversations joined with account-scoped identity presence. */
 export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<DirectMessageView> {
-  const rows = sqlAll<
-    ListedChatRow & {
-      readonly id: string;
-      readonly account_id: string;
-      readonly source: string;
-      readonly workspace_name: string;
-      readonly name: string;
-      readonly topic: string;
-      readonly unread_count: number;
-      readonly value_norm: string | null;
-      readonly initials: string | null;
-      readonly tint: string | null;
-      readonly avatar_url: string | null;
-      readonly presence: string | null;
-      readonly last_activity_ms: number | null;
-      readonly is_group: number | null;
-    }
-  >(
+  const rows = sqlAll<DirectMessageSqlRow>(
     db,
     `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic,
             ${DM_UNREAD_SQL} AS unread_count, e.value_norm, e.initials, e.tint, e.avatar_url, e.presence,
+            COALESCE(p.is_bot, 0) AS is_bot,
             e.value_norm = c.external_id AND ${IS_GROUP_ID_SQL} AS is_group, ${LAST_MESSAGE_COLUMNS_SQL},
             COALESCE(m.created_at,
                      NULLIF(json_extract(c.meta_json, '$.latestMs'), 0)) AS last_activity_ms,
@@ -196,6 +236,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
      LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
      LEFT JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
+     LEFT JOIN chat_people p ON p.account_id = c.account_id AND p.person_key = lower(e.value_norm)
      LEFT JOIN items m ON m.rowid = (
        SELECT i.rowid FROM items i WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0
        ORDER BY i.created_at DESC LIMIT 1)
@@ -203,26 +244,5 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
      ORDER BY last_activity_ms DESC NULLS LAST, c.id ASC`,
   );
   const findPicture = readPictureUrls(db);
-  return rows.map((r) => ({
-    id: r.id,
-    accountId: r.account_id,
-    source: r.source as "teams" | "slack",
-    workspaceName: r.workspace_name,
-    name: r.name,
-    isGroup: r.is_group === 1,
-    email: r.value_norm ?? undefined,
-    initials: isUnnamedChat(r.name) ? "" : (r.initials ?? r.name.slice(0, 2).toUpperCase()),
-    tint: (r.tint ?? "a") as AvatarTint,
-    avatarUrl: r.avatar_url ?? findPicture(r.account_id, r.value_norm ?? ""),
-    groupAvatars: r.is_group === 1 ? queryGroupAvatars(db, r.id, findPicture) : undefined,
-    lastMessage: {
-      atMs: r.last_activity_ms ?? 0,
-      time: formatChatActivityTime(r.last_activity_ms, clock),
-      preview: r.last_ms === null ? r.topic : describeLastMessage(r, r.is_group === 1),
-    },
-    unread: r.unread_count,
-    ...readChatFlags(r),
-    presence:
-      readPersonPresence(r.id) ?? ((r.presence ?? "unknown") as DirectMessageView["presence"]),
-  }));
+  return rows.map((row) => toDirectMessageView(db, clock, findPicture, row));
 }

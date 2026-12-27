@@ -94,6 +94,30 @@ function dropOldAttachmentIndexes(db: DatabaseSync): void {
   for (const { name } of tables) db.exec(`DROP TABLE ${name}`);
 }
 
+const BOT_ICON_MIGRATION_KEY = "teams_bot_icons_v1";
+
+/**
+ * Older builds rejected Teams `28:` bot MRIs when fetching pictures and cached `picture_id = NULL`.
+ * Runs once per database so bots immediately re-fetch their real icons after upgrade.
+ */
+function resetNegativeBotPictureCache(db: DatabaseSync): void {
+  const done = sqlGet(
+    db,
+    `SELECT 1 FROM sync_cursors WHERE account_id = '_migration' AND container_id = ?`,
+    BOT_ICON_MIGRATION_KEY,
+  );
+  if (done !== undefined) return;
+  db.exec(`
+    DELETE FROM person_pictures WHERE person_key LIKE '28:%' AND picture_id IS NULL;
+    UPDATE identity_endpoints SET presence = 'unknown'
+    WHERE lower(value_norm) LIKE '28:%' AND presence != 'unknown';
+  `);
+  db.prepare(
+    `INSERT OR IGNORE INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
+     VALUES ('_migration', ?, '1', 0)`,
+  ).run(BOT_ICON_MIGRATION_KEY);
+}
+
 /**
  * Creates missing tables and columns, drops indexes that are no longer used, and queues items
  * indexed by older versions for a search rebuild.
@@ -102,6 +126,7 @@ export function applyStoreSchema(db: DatabaseSync): void {
   db.exec(CORE_SCHEMA_SQL);
   ensureAddedColumns(db);
   dropOldAttachmentIndexes(db);
+  resetNegativeBotPictureCache(db);
   const queue = sqlGet(db, `SELECT 1 FROM sqlite_master WHERE name = 'search_reindex_queue'`);
   if (queue === undefined) db.exec(SEARCH_REINDEX_MIGRATION_SQL);
 }

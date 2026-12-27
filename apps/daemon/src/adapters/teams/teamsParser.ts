@@ -2,6 +2,7 @@
 import type { ChatBodyBlock, ChatReactionView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import { toPersonKey } from "../../store/personPictures.ts";
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import { chatBodyToText } from "../chatBody.ts";
 import { type ParsedChatFile, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
@@ -115,12 +116,15 @@ export function parseTeamsMessage(
   const files = readFiles(raw);
   if (externalId.length === 0 || (blocks.length === 0 && files.length === 0)) return undefined;
   const senderName = asString(raw["imdisplayname"]) || UNNAMED_PERSON;
+  const from = asString(raw["from"]);
+  const senderSubjectId = from || senderName.toLowerCase();
   const visual = buildSenderVisual(senderName);
   return {
     externalId,
     clientMessageId: asString(raw["clientmessageid"]) || undefined,
     parentExternalId: resolveTeamsParentId(raw, externalId),
-    senderSubjectId: asString(raw["from"]) || senderName.toLowerCase(),
+    senderSubjectId,
+    isFromApp: toPersonKey(from).startsWith("28:") ? true : undefined,
     senderName,
     senderInitials: visual.initials,
     senderTint: visual.tint,
