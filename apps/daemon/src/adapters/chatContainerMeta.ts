@@ -117,7 +117,7 @@ export function noteInboxRowLeft(store: StoreDb, containerId: string, inboxId: s
   }
   if (isUnread) return isKeptUnread;
   updateChatContainerMeta(store, containerId, {
-    inboxDoneMs: row.arrived_at,
+    inboxDoneMs: Math.max(meta.inboxDoneMs ?? 0, row.arrived_at),
     keptUnreadAtMs: undefined,
   });
   if (row.is_put_away === 1) {
