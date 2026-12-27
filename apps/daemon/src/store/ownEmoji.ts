@@ -13,39 +13,58 @@ export interface OwnEmoji {
   readonly pictureUrl: string;
 }
 
+function hashCatalog(
+  rows: ReadonlyArray<{ readonly name: string; readonly picture_url: string }>,
+): string {
+  let hash = 0x811c9dc5;
+  for (const { name, picture_url } of rows) {
+    const entry = `${name}=${picture_url}\n`;
+    for (let i = 0; i < entry.length; i += 1) {
+      hash = Math.imul(hash ^ entry.charCodeAt(i), 0x01000193);
+    }
+  }
+  return (hash >>> 0).toString(36);
+}
+
 /** Lists the emoji of one workspace. Nothing is left of them while its account is off. */
 export function listOwnEmoji(
   db: DatabaseSync,
   accountId: string,
-): Pick<OwnEmojiList, "workspace" | "names"> {
+): Pick<OwnEmojiList, "workspace" | "names" | "version"> {
   const account = sqlGet<{ readonly label: string }>(
     db,
     `SELECT label FROM accounts WHERE id = ? AND enabled = 1`,
     accountId,
   );
-  if (account === undefined) return { workspace: "", names: [] };
-  const rows = sqlAll<{ readonly name: string }>(
+  if (account === undefined) return { workspace: "", names: [], version: "0" };
+  const rows = sqlAll<{ readonly name: string; readonly picture_url: string }>(
     db,
-    `SELECT name FROM own_emoji WHERE account_id = ? ORDER BY name`,
+    `SELECT name, picture_url FROM own_emoji WHERE account_id = ? ORDER BY name`,
     accountId,
   );
-  return { workspace: account.label, names: rows.map(({ name }) => name) };
+  return {
+    workspace: account.label,
+    names: rows.map(({ name }) => name),
+    version: hashCatalog(rows),
+  };
 }
 
-/** Stores which emoji a workspace has now, and keeps the pictures that are still the same. */
+/** Stores which emoji a workspace has now, and returns whether the catalog changed. */
 export function saveOwnEmoji(
   store: StoreDb,
   accountId: string,
   emoji: ReadonlyArray<OwnEmoji>,
-): void {
+): boolean {
+  let changed = false;
   store.transaction(() => {
     const names = JSON.stringify(emoji.map(({ name }) => name));
-    store.db
+    const removed = store.db
       .prepare(
         `DELETE FROM own_emoji
          WHERE account_id = ? AND name NOT IN (SELECT value FROM json_each(?))`,
       )
       .run(accountId, names);
+    if (Number(removed.changes) > 0) changed = true;
     const save = store.db.prepare(
       `INSERT INTO own_emoji(account_id, name, picture_url)
        SELECT id, ?, ? FROM accounts WHERE id = ?
@@ -53,8 +72,11 @@ export function saveOwnEmoji(
        SET picture_url = excluded.picture_url, content_type = NULL, bytes = NULL
        WHERE picture_url != excluded.picture_url`,
     );
-    for (const { name, pictureUrl } of emoji) save.run(name, pictureUrl, accountId);
+    for (const { name, pictureUrl } of emoji) {
+      if (Number(save.run(name, pictureUrl, accountId).changes) > 0) changed = true;
+    }
   });
+  return changed;
 }
 
 /** An emoji with its picture, once that was read. */

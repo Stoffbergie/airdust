@@ -116,6 +116,8 @@ export type ChatLinkView = typeof ChatLinkView.Type;
 export const OwnEmojiList = Schema.Struct({
   workspace: Schema.String,
   names: Schema.Array(Schema.String),
+  /** Changes whenever names or picture addresses in this workspace change. */
+  version: Schema.optional(Schema.String),
   /** Where to add one, while the workspace is signed in. */
   addUrl: Schema.optional(Schema.String),
 });

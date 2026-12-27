@@ -168,6 +168,7 @@ export function ConversationPane(props: ConversationPaneProps) {
     <ChatPersonContext
       value={{
         channelId,
+        accountId: heading?.accountId,
         revision: props.revision,
         onOpenChat: props.onOpenChat,
         onOpenCalendarEvent: props.onOpenCalendarEvent,
