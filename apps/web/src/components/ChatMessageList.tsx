@@ -11,6 +11,8 @@ export interface ChatMessageActions {
   readonly onOpenThread?: ((parentId: string) => void) | undefined;
   readonly onToggleReaction?: ((messageId: string, emoji: string) => void) | undefined;
   readonly onOpenChannel: (channelId: string) => void;
+  /** Whether own messages can be changed in Teams and Slack. */
+  readonly allowSend: boolean;
 }
 
 interface ChatMessageListProps {
