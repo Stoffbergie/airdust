@@ -24,6 +24,8 @@ const SUPPORTED_TEAMS_MESSAGE_TYPES = new Set([
   "RichText/Media_GenericFile",
 ]);
 
+const SHARED_MENTION_TYPES = new Set(["channel", "team", "everyone"]);
+
 function resolveTeamsParentId(
   raw: Record<string, unknown>,
   externalId: string,
@@ -71,7 +73,9 @@ function readReactions(
 function isMentioned(properties: Record<string, unknown>, selfMri: string): boolean {
   const wanted = selfMri.toLowerCase();
   return asRecords(properties["mentions"]).some(
-    (mention) => asString(mention["mri"]).toLowerCase() === wanted,
+    (mention) =>
+      asString(mention["mri"]).toLowerCase() === wanted ||
+      SHARED_MENTION_TYPES.has(asString(mention["mentionType"]).toLowerCase()),
   );
 }
 

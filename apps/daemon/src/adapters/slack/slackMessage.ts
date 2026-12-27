@@ -19,6 +19,8 @@ import { parseSlackRichText } from "./slackRichText.ts";
 import { readSlackUserGroup } from "./slackUserGroupCache.ts";
 import { isSlackUserGroupId, resolveSlackUserGroup } from "./slackUserGroups.ts";
 
+const EVERYONE_MENTION = /<!(?:here|channel|everyone)(?:\|[^>]*)?>/;
+
 /** What a message is read from, kept to read it again for as long as a name in it is missing. */
 export interface SlackBodySource {
   readonly text: string;
@@ -94,13 +96,14 @@ export function listSlackMentioned({ text, richText }: SlackBodySource): Readonl
   return isRead ? [...ids] : listSlackMentionIds(text);
 }
 
-/** Whether a message names someone, or a group they are in. */
+/** Whether a message names someone, a group they are in, or everyone. */
 export function isSlackMentionOf(
   source: SlackBodySource,
   { accountId, userId }: Pick<SlackWorkspaceSession, "accountId" | "userId">,
 ): boolean {
   return (
     source.text.includes(`<@${userId}>`) ||
+    EVERYONE_MENTION.test(source.text) ||
     listSlackMentioned(source).some(
       (id) => id === userId || readSlackUserGroup(accountId, id)?.isOwn === true,
     )
