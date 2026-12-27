@@ -18,7 +18,7 @@ function Table({ text }: { readonly text: string }) {
               <th
                 key={at}
                 scope="col"
-                className="sticky top-0 max-w-[420px] border-b border-hairline-strong bg-[var(--sheet-canvas)] px-3 py-2 text-left font-semibold first:pl-5"
+                className="sticky top-0 max-w-[420px] border-b border-hairline-strong bg-[var(--sheet-canvas)] px-3 py-2 text-left font-semibold whitespace-pre-wrap first:pl-5"
               >
                 {name}
               </th>
@@ -31,7 +31,7 @@ function Table({ text }: { readonly text: string }) {
               {cells.map(({ at, text: cell }) => (
                 <td
                   key={at}
-                  className="max-w-[420px] border-b border-hairline px-3 py-1.5 align-top [overflow-wrap:break-word] first:pl-5"
+                  className="max-w-[420px] border-b border-hairline px-3 py-1.5 align-top [overflow-wrap:break-word] whitespace-pre-wrap first:pl-5"
                 >
                   {cell}
                 </td>
@@ -40,7 +40,13 @@ function Table({ text }: { readonly text: string }) {
           ))}
         </tbody>
       </table>
-      {isCut && <p className={CUT_NOTE}>Only the first {rows.length} rows are shown here.</p>}
+      {isCut && (
+        <p className={CUT_NOTE}>
+          {body.length === 0
+            ? "Only the start of this file is shown here."
+            : `Only the first ${String(rows.length)} rows are shown here.`}
+        </p>
+      )}
     </>
   );
 }

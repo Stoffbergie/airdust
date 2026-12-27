@@ -6,26 +6,21 @@ const MAX_CELLS = 20_000;
 const MAX_TEXT_LENGTH = 500_000;
 const MAX_TABLE_LENGTH = 2_000_000;
 
-/** Reads UTF-16 and UTF-8, and else the letters Excel on Windows writes. */
-function decodeText(bytes: ArrayBuffer): string {
-  const [first, second] = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
-  if (first === 0xff && second === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder("windows-1252").decode(bytes);
-  }
-}
-
 /** Ends every line the same way. Old Mac files have only a carriage return there. */
 function unifyLineEnds(text: string): string {
   return text.replace(/\r+\n?/g, (ends) => (ends.endsWith("\n") ? "\n" : "\n".repeat(ends.length)));
 }
 
 /** Reads the text of a file, or nothing when it cannot be shown. */
-export async function readFileText(itemId: string, partId: string): Promise<string | null> {
-  const response = await fetch(toFileUrl(itemId, partId, "whole"));
-  return response.ok ? decodeText(await response.arrayBuffer()) : null;
+export async function readFileText(
+  itemId: string,
+  partId: string,
+  signal: AbortSignal,
+): Promise<string | null> {
+  const response = await fetch(toFileUrl(itemId, partId, "whole"), { signal });
+  if (!response.ok) return null;
+  const [, charset] = /charset=([\w-]+)/.exec(response.headers.get("content-type") ?? "") ?? [];
+  return new TextDecoder(charset).decode(await response.arrayBuffer());
 }
 
 /** Leaves out the end of a text too long to show. */
@@ -33,12 +28,15 @@ export function cutText(
   text: string,
   maxLength = MAX_TEXT_LENGTH,
 ): { readonly shown: string; readonly isCut: boolean } {
-  const shown = unifyLineEnds(text.slice(0, maxLength));
+  const start = text.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, "");
+  const shown = unifyLineEnds(start);
   return { shown, isCut: text.length > maxLength };
 }
 
+const QUOTED_CELL = /(?<=^|[,;\t\n])"[^"]*(?:""[^"]*)*"/g;
+
 function findSeparator(text: string): string {
-  const [firstLine = ""] = text.split("\n", 1);
+  const [firstLine = ""] = text.replace(QUOTED_CELL, "").split("\n", 1);
   const counted = [",", ";", "\t"].map((mark) => ({ mark, count: firstLine.split(mark).length }));
   return counted.reduce((most, next) => (next.count > most.count ? next : most)).mark;
 }
@@ -49,17 +47,27 @@ interface TableCell {
   readonly text: string;
 }
 
+function endLastLine(text: string): string {
+  return text === "" || text.endsWith("\n") ? text : `${text}\n`;
+}
+
+/** One cell and what ends it. In a cut text, a quoted cell without its end is not read at all. */
+function buildCellPattern(separator: string, isCut: boolean): RegExp {
+  const quoted = `"([^"]*(?:""[^"]*)*)"`;
+  const withoutEnd = isCut ? `(?!"[^"]*(?:""[^"]*)*$)` : "";
+  const plain = `${withoutEnd}([^${separator}\\n]*)`;
+  return new RegExp(`(?:${quoted}|${plain})(${separator}|\\n)`, "gy");
+}
+
 /** Splits comma, semicolon or tab separated text into its first rows. */
 export function readTable(fileText: string): {
   readonly rows: ReadonlyArray<ReadonlyArray<TableCell>>;
   readonly isCut: boolean;
 } {
-  const { shown: text, isCut } = cutText(fileText, MAX_TABLE_LENGTH);
+  const { shown, isCut } = cutText(fileText, MAX_TABLE_LENGTH);
+  const text = isCut ? shown : endLastLine(shown);
   const separator = findSeparator(text);
-  const part = new RegExp(
-    `(?:"([^"]*(?:""[^"]*)*)"|([^${separator}\\n]*))(${separator}|\\n|$)`,
-    "gy",
-  );
+  const part = buildCellPattern(separator, isCut);
   const rows: Array<Array<TableCell>> = [];
   let row: Array<TableCell> = [];
   let readTo = 0;
@@ -69,11 +77,11 @@ export function readTable(fileText: string): {
     if (match === null) break;
     readTo = part.lastIndex;
     row.push({ at: match.index, text: match[1]?.replaceAll('""', '"') ?? match[2] ?? "" });
+    cellCount += 1;
     if (match[3] === separator) continue;
     rows.push(row);
-    cellCount += row.length;
     row = [];
   }
-  if (row.length > 0) rows.push(row);
-  return { rows, isCut: isCut || readTo < text.length };
+  const isOnlyRow = rows.length === 0 && row.length > 0;
+  return { rows: isOnlyRow ? [row] : rows, isCut: isCut || readTo < text.length };
 }

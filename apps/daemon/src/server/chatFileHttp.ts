@@ -72,9 +72,10 @@ export function findChatFile(
   return file && { ...file, ...file.place, mimeType: readFileType(file) };
 }
 
-function readMimeType(response: Response): string {
-  const [mimeType = ""] = (response.headers.get("content-type") ?? "").split(";");
-  return mimeType.trim().toLowerCase();
+/** What a file is: by its message when the window reads it, else by its answer or kept copy. */
+function findType(file: ChatFileSource, saidType: string): string {
+  if (isReadByWindow(file.mimeType)) return file.mimeType;
+  return readFileType({ name: file.name, mimeType: saidType });
 }
 
 const IMAGE_EXTENSION_RE = /\.(?:png|jpe?g|gif|webp|bmp|svg|avif|heic|ico|tiff?)$/i;
@@ -99,12 +100,16 @@ async function* readWhileComing(
   const reader = body.getReader();
   const stopReading = () => void reader.cancel().catch(() => undefined);
   abort.signal.addEventListener("abort", stopReading, { once: true });
-  for (;;) {
-    const timer = setTimeout(() => abort.abort(), SILENCE_TIMEOUT_MS);
-    const { done, value } = await reader.read().finally(() => clearTimeout(timer));
-    if (done) return;
-    onChunk?.(value);
-    yield value;
+  try {
+    for (;;) {
+      const timer = setTimeout(() => abort.abort(), SILENCE_TIMEOUT_MS);
+      const { done, value } = await reader.read().finally(() => clearTimeout(timer));
+      if (done) return;
+      onChunk?.(value);
+      yield value;
+    }
+  } finally {
+    stopReading();
   }
 }
 
@@ -119,19 +124,24 @@ async function sendReadFile(
     return;
   }
   res.writeHead(200, {
-    ...buildFileHeaders({ filename, mimeType, isInline: true }),
+    ...buildFileHeaders({ filename, mimeType, isInline: true, bytes }),
     "content-length": String(bytes.length),
   });
   await NodeStreamPromises.pipeline([bytes], res, { signal: abort.signal });
 }
 
-async function tryServeKept(exchange: RunningExchange, place: KeptFilePlace): Promise<boolean> {
+async function tryServeKept(
+  file: ChatFileSource,
+  exchange: RunningExchange,
+  place: KeptFilePlace,
+): Promise<boolean> {
   const { parsedUrl, req, res, abort } = exchange;
   const kept = await openKeptFile(place);
   if (kept === undefined) return false;
-  const { handle, filename, mimeType, sizeBytes, startsAt } = kept;
+  const { handle, filename, sizeBytes, startsAt } = kept;
+  const mimeType = findType(file, kept.mimeType);
   const isInline = parsedUrl.searchParams.get("inline") === "1";
-  if (isInline && isReadByWindow(mimeType)) {
+  if (isReadWhole(file, parsedUrl)) {
     const bytes = await readKeptFile(kept).catch(() => undefined);
     if (bytes === undefined) return false;
     await sendReadFile(exchange, { filename, mimeType, bytes }).catch(() => undefined);
@@ -169,7 +179,8 @@ function createCollector(place: KeptFilePlace) {
       if (size <= MAX_KEPT_FILE_BYTES) chunks.push(chunk);
       else chunks.length = 0;
     },
-    readAll: () => (size <= MAX_KEPT_FILE_BYTES ? Buffer.concat(chunks) : undefined),
+    isTooLarge: () => size > MAX_KEPT_FILE_BYTES,
+    readAll: () => Buffer.concat(chunks),
     save: async (filename: string, mimeType: string) => {
       if (size > MAX_KEPT_FILE_BYTES) return;
       await keepFile(place, { filename, mimeType, bytes: Buffer.concat(chunks) }, clearCount);
@@ -187,21 +198,39 @@ function isReadWhole({ mimeType }: ChatFileSource, parsedUrl: URL): boolean {
   return parsedUrl.searchParams.get("inline") === "1" && isReadByWindow(mimeType);
 }
 
+/** Reads a whole file, or nothing of one that is too large to show. */
+async function readWithinLimit(
+  { body, headers }: Response,
+  collector: ReturnType<typeof createCollector>,
+  abort: AbortController,
+): Promise<Buffer | undefined> {
+  if (Number(headers.get("content-length")) > MAX_KEPT_FILE_BYTES) {
+    await body?.cancel();
+    return undefined;
+  }
+  if (body !== null) {
+    for await (const chunk of readWhileComing(body, abort)) {
+      collector.record(chunk);
+      if (collector.isTooLarge()) return undefined;
+    }
+  }
+  abort.signal.throwIfAborted();
+  return collector.readAll();
+}
+
 async function readThenSend(
-  { body }: Response,
+  response: Response,
   { name: filename, mimeType }: ChatFileSource,
   exchange: RunningExchange,
   place: KeptFilePlace,
 ): Promise<void> {
-  const { res, abort } = exchange;
   const collector = createCollector(place);
-  if (body !== null) {
-    for await (const chunk of readWhileComing(body, abort)) collector.record(chunk);
+  const bytes = await readWithinLimit(response, collector, exchange.abort);
+  if (bytes === undefined) {
+    sendJson(exchange.res, 415, { ok: false, error: "This file is too large" });
+    return;
   }
-  const bytes = collector.readAll();
-  abort.signal.throwIfAborted();
-  if (bytes === undefined) sendJson(res, 415, { ok: false, error: "This file is too large" });
-  else await sendReadFile(exchange, { filename, mimeType, bytes });
+  await sendReadFile(exchange, { filename, mimeType, bytes });
   await collector.save(filename, mimeType);
 }
 
@@ -212,7 +241,7 @@ async function passOn(
   place: KeptFilePlace,
 ): Promise<void> {
   const { parsedUrl, res, abort } = exchange;
-  const mimeType = isReadByWindow(file.mimeType) ? file.mimeType : readMimeType(response);
+  const mimeType = findType(file, response.headers.get("content-type") ?? "");
   const isInline = parsedUrl.searchParams.get("inline") === "1";
   if (response.body === null || (isInline && !isShownByWindow(mimeType))) {
     await response.body?.cancel();
@@ -267,7 +296,7 @@ export async function serveChatFile(
   const running = { ...exchange, abort };
   const name = [itemId, partId, url].join("\0");
   const place = { source, owner: file.accountId, name };
-  if (await tryServeKept(running, place)) return;
+  if (await tryServeKept(file, running, place)) return;
   await waitForFirstChatListing(file.containerId, abort.signal);
   const conversation = findUsableConversation(file.containerId, source.store);
   if (conversation === undefined || abort.signal.aborted) {

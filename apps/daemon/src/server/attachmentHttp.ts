@@ -68,14 +68,14 @@ export function serveAttachmentHttpRequest(
       sendJson(res, 404, { ok: false, error: "Attachment not available" });
       return;
     }
-    const { filename, bytes } = attachment;
-    const mimeType = readFileType({ name: filename, mimeType: attachment.mimeType });
+    const { filename, sentName, bytes } = attachment;
+    const mimeType = readFileType({ name: sentName, mimeType: attachment.mimeType });
     const isInline = parsedUrl.searchParams.get("inline") === "1";
     if (isInline && !canShowInline(mimeType, bytes)) {
       sendJson(res, 415, { ok: false, error: "This file cannot be shown here" });
       return;
     }
-    sendBytes(bytes, buildFileHeaders({ filename, mimeType, isInline }), { req, res });
+    sendBytes(bytes, buildFileHeaders({ filename, mimeType, isInline, bytes }), { req, res });
   } catch {
     if (!res.headersSent) {
       sendJson(res, 500, { ok: false, error: "Attachment read failed" });

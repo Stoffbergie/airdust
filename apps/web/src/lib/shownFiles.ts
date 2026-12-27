@@ -20,15 +20,13 @@ export function findShownKind(file: AttachmentView) {
 export function useFileText(itemId: string, partId: string): string | null | undefined {
   const [text, setText] = useState<string | null>();
   useEffect(() => {
-    let isCurrent = true;
+    const abort = new AbortController();
     const load = async () => {
-      const read = await readFileText(itemId, partId).catch(() => null);
-      if (isCurrent) setText(read);
+      const read = await readFileText(itemId, partId, abort.signal).catch(() => null);
+      if (!abort.signal.aborted) setText(read);
     };
     void load();
-    return () => {
-      isCurrent = false;
-    };
+    return () => abort.abort();
   }, [itemId, partId]);
   return text;
 }

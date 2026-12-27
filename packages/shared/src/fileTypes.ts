@@ -27,7 +27,8 @@ const TYPE_BY_EXTENSION = new Map([
 
 /** The type of a file in small letters, read from its name when the sender's type is vague. */
 export function readFileType(file: { readonly name: string; readonly mimeType: string }): string {
-  const type = file.mimeType.toLowerCase();
+  const [said = ""] = file.mimeType.split(";", 1);
+  const type = said.trim().toLowerCase();
   if (!VAGUE_TYPES.has(type)) return type;
   const extension = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase();
   return TYPE_BY_EXTENSION.get(extension) ?? type;
