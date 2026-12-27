@@ -20,8 +20,8 @@ export interface ChatInboxCandidate {
 }
 
 /**
- * Leaves out what is done with, for a conversation without an inbox row. A reply in a thread is
- * once it was read there, everything else up to the moment its last row was done.
+ * Leaves out what is done with. A reply in a thread is once it was read there, everything else up
+ * to the moment the last inbox row of the conversation was done.
  */
 export function dropDoneMessages(
   store: StoreDb,
