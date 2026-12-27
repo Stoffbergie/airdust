@@ -2,7 +2,7 @@ import { type DefaultTreeAdapterMap, parseFragment } from "parse5";
 
 import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 
-import { ChatBodyBuilder } from "../chatBody.ts";
+import { ChatBodyBuilder, type ChatBodyOptions } from "../chatBody.ts";
 
 type ChildNode = DefaultTreeAdapterMap["childNode"];
 type Element = DefaultTreeAdapterMap["element"];
@@ -152,8 +152,9 @@ function appendNodes(
 export function parseTeamsHtml(
   html: string,
   people: ReadonlyMap<string, string>,
+  options?: ChatBodyOptions,
 ): ReadonlyArray<ChatBodyBlock> {
-  const body = new ChatBodyBuilder();
+  const body = new ChatBodyBuilder(options);
   appendNodes(body, parseFragment(html).childNodes, { kind: "text", style: {}, people });
   return body.build();
 }

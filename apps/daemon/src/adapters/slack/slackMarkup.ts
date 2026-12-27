@@ -1,6 +1,6 @@
 import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 
-import { ChatBodyBuilder } from "../chatBody.ts";
+import { ChatBodyBuilder, type ChatBodyOptions } from "../chatBody.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { type SlackUserGroup, UNNAMED_GROUP } from "./slackUserGroupCache.ts";
 
@@ -131,8 +131,12 @@ function readCodeText(raw: string): string {
 }
 
 /** Reads Slack message markup into styled blocks. */
-export function parseSlackMarkup(text: string, names: SlackNames): ReadonlyArray<ChatBodyBlock> {
-  const body = new ChatBodyBuilder();
+export function parseSlackMarkup(
+  text: string,
+  names: SlackNames,
+  options?: ChatBodyOptions,
+): ReadonlyArray<ChatBodyBlock> {
+  const body = new ChatBodyBuilder(options);
   text.split(CODE_FENCE).forEach((part, index) => {
     if (index % 2 === 1) body.append("code", readCodeText(part));
     else appendProse(body, part, names);

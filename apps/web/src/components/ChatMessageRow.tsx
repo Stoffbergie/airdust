@@ -155,8 +155,8 @@ function RowBody({
 }) {
   const { boxKey, onOpenChannel, onOpenQuoted } = actions;
   const edit = useMessageEdit(boxKey, msg.id);
-  if (edit !== undefined && boxKey !== undefined) {
-    return <MessageEditor msg={msg} boxKey={boxKey} edit={edit} onOpenChannel={onOpenChannel} />;
+  if (edit !== undefined && msg.isDeleted !== true) {
+    return <MessageEditor msg={msg} edit={edit} onOpenChannel={onOpenChannel} />;
   }
   const tone = msg.delivery?.state === "sending" ? "text-ink-muted" : "text-ink";
   return (

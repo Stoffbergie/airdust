@@ -3,7 +3,12 @@ export function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 }
 
+/** Narrows an unknown JSON value to a string with the spaces around it. */
+export function asExactString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
 /** Narrows an unknown JSON value to a trimmed string. */
 export function asString(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
+  return asExactString(value).trim();
 }

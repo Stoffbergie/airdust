@@ -19,9 +19,9 @@ interface OutlineContext {
   readonly people: ReadonlyMap<string, string>;
 }
 
-const LINE_TAGS = new Set(["p", "div", "br"]);
+const LINE_TAGS = new Set(["p", "div"]);
 const PLACE_TAGS = new Set(["ul", "li", "blockquote"]);
-const PLAIN_TAGS = new Set([...LINE_TAGS, ...PLACE_TAGS, "span", "a"]);
+const PLAIN_TAGS = new Set([...LINE_TAGS, ...PLACE_TAGS, "br", "span", "a"]);
 const LOOK_BY_TAG: ReadonlyMap<string, string> = new Map([
   ["b", "bold"],
   ["strong", "bold"],
@@ -30,12 +30,21 @@ const LOOK_BY_TAG: ReadonlyMap<string, string> = new Map([
   ["u", "underline"],
 ]);
 
-/** Lists the styles that show. The space around a text is up to the app that shows it. */
+/** What is there without saying so, such as no space around a text. */
+const DEFAULT_STYLE = /^(?:(?:margin|padding)[a-z-]*:\s*(?:0(?:\.0+)?[a-z%]*\s*)+|.*:\s*inherit)$/;
+const DEFAULT_SIDES = new Set(["", "auto", "left", "ltr"]);
+
+/** Lists how an element makes its text look or where it puts it, apart from its tag. */
 function listStyles(element: Element): ReadonlyArray<string> {
-  return readAttribute(element, "style")
+  const styles = readAttribute(element, "style")
+    .toLowerCase()
     .split(";")
-    .map((style) => style.replace(/\s+/g, "").toLowerCase())
-    .filter((style) => style.length > 0 && !/^(?:margin|padding)|:inherit$/.test(style));
+    .map((style) => style.trim())
+    .filter((style) => style.length > 0 && !DEFAULT_STYLE.test(style));
+  const sides = ["align", "dir"]
+    .map((name) => readAttribute(element, name).toLowerCase())
+    .filter((side) => !DEFAULT_SIDES.has(side));
+  return [...styles, ...sides];
 }
 
 function readText(node: ChildNode): string {
@@ -57,13 +66,22 @@ function listLooks(element: Element, people: OutlineContext["people"]): Readonly
   return looks;
 }
 
+/** Adds an element without anything inside of it, and returns whether it was one. */
+function addLeaf(outline: ChatOutline, element: Element, { place, part, look }: Spot): boolean {
+  if (isTeamsEmoji(element)) {
+    outline.addText(readAttribute(element, "alt"), look);
+    return true;
+  }
+  if (element.tagName !== "br") return false;
+  outline.keepLine();
+  outline.startLine(place, part);
+  return true;
+}
+
 function addElement(context: OutlineContext, element: Element, outer: Spot): void {
   const { outline, people } = context;
   const { tagName } = element;
-  if (isTeamsEmoji(element)) {
-    outline.addText(readAttribute(element, "alt"), outer.look);
-    return;
-  }
+  if (addLeaf(outline, element, outer)) return;
   const isPlace = PLACE_TAGS.has(tagName);
   const isMedia = isTeamsMedia(element);
   const spot: Spot = {

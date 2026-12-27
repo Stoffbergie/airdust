@@ -1,6 +1,7 @@
 import { EllipsisVertical, Pencil, Trash2 } from "lucide-react";
 import { type RefObject, useRef } from "react";
 
+import { isInTextBox } from "../lib/textBoxFocus.ts";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 import { PopMenu } from "./ui/pop-menu.tsx";
 
@@ -18,18 +19,14 @@ export function OwnMessageMenu(
   },
 ) {
   const { buttonRef } = props;
-  const hasPickedRef = useRef(false);
-  const pick = (action: () => void) => () => {
-    hasPickedRef.current = true;
-    action();
-  };
+  const isDeletingRef = useRef(false);
   const items: ReadonlyArray<MenuEntry> = [
     {
       type: "item",
       id: "edit",
       label: "Edit",
       icon: <Pencil size={15} strokeWidth={1.7} />,
-      onSelect: pick(props.onEdit),
+      onSelect: props.onEdit,
     },
     {
       type: "item",
@@ -37,7 +34,10 @@ export function OwnMessageMenu(
       label: "Delete",
       icon: <Trash2 size={15} strokeWidth={1.7} />,
       danger: true,
-      onSelect: pick(props.onDelete),
+      onSelect: () => {
+        isDeletingRef.current = true;
+        props.onDelete();
+      },
     },
   ];
   return (
@@ -45,7 +45,7 @@ export function OwnMessageMenu(
       label="Your message"
       widthClass="w-[150px]"
       items={items}
-      finalFocus={() => (hasPickedRef.current ? null : buttonRef.current)}
+      finalFocus={() => (isDeletingRef.current || isInTextBox() ? null : buttonRef.current)}
       trigger={
         <button
           ref={buttonRef}
@@ -53,7 +53,7 @@ export function OwnMessageMenu(
           aria-label="More"
           title="More"
           onClick={() => {
-            hasPickedRef.current = false;
+            isDeletingRef.current = false;
           }}
           className={props.buttonClass}
         >

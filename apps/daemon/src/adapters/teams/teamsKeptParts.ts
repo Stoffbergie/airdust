@@ -22,10 +22,17 @@ function listTopNodes(nodes: ReadonlyArray<ChildNode>): ReadonlyArray<ChildNode>
   return isBoxed && "childNodes" in only ? listTopNodes(only.childNodes) : nodes;
 }
 
+function isMediaOnly(node: ChildNode): boolean {
+  if (isBlank(node)) return true;
+  if (!("tagName" in node)) return false;
+  return isTeamsMedia(node) || (BLANK_TAGS.has(node.tagName) && node.childNodes.every(isMediaOnly));
+}
+
+/** Counts the quotes at the start, with the empty lines below them. */
 function countQuoteNodes(nodes: ReadonlyArray<ChildNode>): number {
   const end = nodes.findIndex((node) => node.nodeName !== "blockquote" && !isBlank(node));
   const start = end === -1 ? nodes : nodes.slice(0, end);
-  return start.findLastIndex((node) => node.nodeName === "blockquote") + 1;
+  return start.some((node) => node.nodeName === "blockquote") ? start.length : 0;
 }
 
 function listMedia(nodes: ReadonlyArray<ChildNode>): ReadonlyArray<Element> {
@@ -41,12 +48,24 @@ function toHtml(nodes: ReadonlyArray<ChildNode>): string {
 
 /**
  * Splits off what an edited message keeps as Teams wrote it: the messages it answers, which come
- * first, and its pictures, videos and voice messages, which come last.
+ * first, and its pictures, videos and voice messages, which come last. Between them is its own
+ * text.
  */
-export function splitKeptParts(html: string): { readonly quote: string; readonly media: string } {
+export function splitKeptParts(html: string): {
+  readonly quote: string;
+  readonly own: string;
+  readonly media: string;
+} {
   const nodes = listTopNodes(parseFragment(html).childNodes);
   const quoteCount = countQuoteNodes(nodes);
   const quote = toHtml(nodes.slice(0, quoteCount));
   if (quote.includes(TEAMS_MENTION_TYPE)) throw refuseLossyEdit("Teams");
-  return { quote, media: toHtml(listMedia(nodes.slice(quoteCount))) };
+  const rest = nodes.slice(quoteCount);
+  const ownCount = rest.findLastIndex((node) => !isMediaOnly(node)) + 1;
+  const own = rest.slice(0, ownCount);
+  return {
+    quote,
+    own: toHtml(own),
+    media: toHtml([...listMedia(own), ...rest.slice(ownCount)]),
+  };
 }

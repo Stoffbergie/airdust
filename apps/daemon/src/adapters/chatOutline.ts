@@ -1,5 +1,8 @@
 import { splitWebLinks } from "@airdust/shared/webLinks";
 
+/** A space that shows wherever it is. */
+export const HARD_SPACE = "\u00a0";
+
 interface OutlineRun {
   readonly text: string;
   readonly look: string;
@@ -9,6 +12,8 @@ interface OutlineLine {
   readonly place: string;
   readonly part: number;
   readonly runs: Array<OutlineRun>;
+  /** Shows also when nothing is on it. */
+  isKept: boolean;
 }
 
 function mergeRuns(runs: ReadonlyArray<OutlineRun>): ReadonlyArray<OutlineRun> {
@@ -18,17 +23,19 @@ function mergeRuns(runs: ReadonlyArray<OutlineRun>): ReadonlyArray<OutlineRun> {
     if (last?.look === look) merged[merged.length - 1] = { look, text: last.text + text };
     else merged.push({ look, text });
   }
-  return merged.map(({ look, text }) => ({ look, text: text.replace(/\s+/g, " ") }));
+  return merged.map(({ look, text }) => ({ look, text: text.replace(/[ \t\r\n]+/g, " ") }));
 }
 
+/** Leaves out the spaces that do not show: all at the end, and those HTML drops at the start. */
 function trimRuns(runs: ReadonlyArray<OutlineRun>): ReadonlyArray<OutlineRun> {
-  const isFilled = ({ text }: OutlineRun) => text.trim().length > 0;
-  const start = runs.findIndex(isFilled);
-  if (start === -1) return [];
-  const filled = runs.slice(start, runs.findLastIndex(isFilled) + 1);
+  const start = runs.findIndex(({ text }) => text !== " ");
+  const end = runs.findLastIndex(({ text }) => text.trim().length > 0) + 1;
+  if (end === 0) return [];
+  const filled = runs.slice(start, end);
   return filled.map(({ look, text }, index) => {
-    const startTrimmed = index === 0 ? text.trimStart() : text;
-    return { look, text: index === filled.length - 1 ? startTrimmed.trimEnd() : startTrimmed };
+    const startTrimmed = index === 0 ? text.replace(/^ /, "") : text;
+    const shown = index === filled.length - 1 ? startTrimmed.trimEnd() : startTrimmed;
+    return { look, text: shown.replaceAll(HARD_SPACE, " ") };
   });
 }
 
@@ -39,7 +46,7 @@ export function describeLink(href: string, text: string): ReadonlyArray<string> 
 
 /**
  * Lists what a message says line by line, with how and where each part stands. Two messages with
- * the same outline say the same. Empty lines, and how many spaces there are, make no difference.
+ * the same outline say the same. Empty lines before and after it make no difference.
  */
 export class ChatOutline {
   private readonly lines: Array<OutlineLine> = [];
@@ -52,23 +59,33 @@ export class ChatOutline {
   }
 
   startLine(place = "", part = 0): void {
-    this.lines.push({ place, part, runs: [] });
+    this.lines.push({ place, part, runs: [], isKept: false });
+  }
+
+  /** Lets the current line show, also when it stays empty. */
+  keepLine(): void {
+    if (this.lines.length === 0) this.startLine();
+    const line = this.lines.at(-1);
+    if (line !== undefined) line.isKept = true;
   }
 
   addText(text: string, look: ReadonlyArray<string> = []): void {
     if (text.length === 0) return;
     if (this.lines.length === 0) this.startLine();
+    if (text.includes(HARD_SPACE)) this.keepLine();
     this.lines.at(-1)?.runs.push({ text, look: [...new Set(look)].toSorted().join("\n") });
   }
 
   toString(): string {
-    const filled = this.lines
+    const shown = this.lines
       .map((line) => ({ ...line, runs: trimRuns(mergeRuns(line.runs)) }))
-      .filter(({ runs }) => runs.length > 0);
+      .filter(({ runs, isKept }) => isKept || runs.length > 0);
+    const isFilled = ({ runs }: (typeof shown)[number]) => runs.length > 0;
+    const lines = shown.slice(shown.findIndex(isFilled), shown.findLastIndex(isFilled) + 1);
     return JSON.stringify(
-      filled.map(({ place, part, runs }, index) => [
+      lines.map(({ place, part, runs }, index) => [
         place,
-        part === filled[index - 1]?.part,
+        part === lines[index - 1]?.part,
         runs.map(({ look, text }) => [look, text]),
       ]),
     );

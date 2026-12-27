@@ -1,6 +1,6 @@
 import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 
-import { ChatBodyBuilder } from "../chatBody.ts";
+import { ChatBodyBuilder, type ChatBodyOptions } from "../chatBody.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { asRecord, asString } from "./slackHttp.ts";
 import { readUserGroupMention, type SlackNames } from "./slackMarkup.ts";
@@ -121,10 +121,11 @@ function appendPart(body: ChatBodyBuilder, part: Fields, names: SlackNames): voi
 export function parseSlackRichText(
   value: unknown,
   names: SlackNames,
+  options?: ChatBodyOptions,
 ): ReadonlyArray<ChatBodyBlock> | undefined {
   const richTexts = readRecords(value);
   if (richTexts.length === 0 || !richTexts.every(isKnown)) return undefined;
-  const body = new ChatBodyBuilder();
+  const body = new ChatBodyBuilder(options);
   for (const richText of richTexts) {
     for (const part of readRecords(richText["elements"])) appendPart(body, part, names);
   }

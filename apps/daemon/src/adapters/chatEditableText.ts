@@ -1,4 +1,5 @@
 import type { ChatBodyBlock, ChatTextSpan, WrittenLine, WrittenText } from "@airdust/contracts";
+import { trimWritten } from "@airdust/shared/writtenText";
 
 const BULLET = /^• /;
 
@@ -28,13 +29,17 @@ function toLines({ kind, spans }: ChatBodyBlock): WrittenText {
       if (text.length > 0) lines.at(-1)?.push({ ...span, text });
     });
   }
-  return lines.map((line) => toLine(kind === "quote" ? "quote" : "text", line));
+  const isEmpty = (line: ReadonlyArray<ChatTextSpan>) =>
+    line.every(({ text }) => text.trim().length === 0);
+  return lines
+    .map((line) => (isEmpty(line) ? [] : line))
+    .map((line) => toLine(kind === "quote" ? "quote" : "text", line));
 }
 
 /**
- * Turns a message into text for the message box, which knows fewer kinds of formatting. Whoever
- * uses it has to check that nothing of the message went missing.
+ * Turns a message into text for the message box, which knows fewer kinds of formatting, without the
+ * empty lines around it. Whoever uses it has to check that nothing of the message went missing.
  */
 export function toEditableText(blocks: ReadonlyArray<ChatBodyBlock>): WrittenText {
-  return blocks.flatMap(toLines);
+  return trimWritten(blocks.flatMap(toLines));
 }

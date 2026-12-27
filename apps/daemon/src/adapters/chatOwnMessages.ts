@@ -71,8 +71,7 @@ function describeWritten(written: WrittenText): string {
   return JSON.stringify(lines);
 }
 
-/** Gives a message of the person a new text in Teams or Slack, and then here. */
-export async function editOwnChatMessage(
+async function saveEdit(
   store: StoreDb,
   itemId: string,
   text: { readonly original: WrittenText; readonly written: WrittenText },
@@ -90,6 +89,25 @@ export async function editOwnChatMessage(
   if (message === undefined) return;
   const page = { messages: [message], completeFromMs: Infinity, findDeleted: () => [] };
   if (storeChatThread(store, driver, { listed, page })) store.bumpRevision();
+}
+
+/** The newest save of each message that Teams or Slack has not answered yet. */
+const newestSaves = new Map<string, Promise<void>>();
+
+/**
+ * Gives a message of the person a new text in Teams or Slack, and then here. Two saves of one
+ * message go after each other, so the second sees what the first changed.
+ */
+export async function editOwnChatMessage(...edit: Parameters<typeof saveEdit>): Promise<void> {
+  const [, itemId] = edit;
+  const earlier = newestSaves.get(itemId) ?? Promise.resolve();
+  const save = earlier.catch(() => undefined).then(() => saveEdit(...edit));
+  newestSaves.set(itemId, save);
+  try {
+    await save;
+  } finally {
+    if (newestSaves.get(itemId) === save) newestSaves.delete(itemId);
+  }
 }
 
 /** Deletes a message of the person in the sample data, which has no Teams or Slack behind it. */

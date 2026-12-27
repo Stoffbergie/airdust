@@ -1,4 +1,4 @@
-import { ChatOutline, describeLink } from "../chatOutline.ts";
+import { ChatOutline, describeLink, HARD_SPACE } from "../chatOutline.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { asRecord, asString } from "./slackHttp.ts";
 
@@ -45,7 +45,8 @@ function addElement(outline: ChatOutline, element: Fields, spot: Spot): void {
     case "text":
       text.split("\n").forEach((line, index) => {
         if (index > 0) outline.startLine(spot.place, spot.part);
-        outline.addText(line, styles);
+        outline.keepLine();
+        outline.addText(line.replaceAll(" ", HARD_SPACE), styles);
       });
       return;
     case "link": {

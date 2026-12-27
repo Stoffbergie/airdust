@@ -1,6 +1,6 @@
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ChatDriver } from "../chatDriver.ts";
-import { ChatUnsentError } from "../chatSendFailure.ts";
+import { ChatUnsentError, requireSendingOn } from "../chatSendFailure.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { openTeamsMessage, teamsMessageUrl } from "./teamsEdit.ts";
 import { setTeamsReaction } from "./teamsHistory.ts";
@@ -23,9 +23,7 @@ export function createTeamsMessageChanger(
   openSession: () => Promise<TeamsAuthSession>,
   deps?: TeamsApiDeps,
 ): Pick<ChatDriver, "reactionKeyOf" | "setReaction" | "openForEditing" | "deleteMessage"> {
-  const requireSending = () => {
-    if (!store.allowSend) throw new Error("Sending was turned off.");
-  };
+  const requireSending = () => requireSendingOn(store);
   const signIn = () =>
     openSession().catch((cause: unknown) => {
       throw new ChatUnsentError({ cause });

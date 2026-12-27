@@ -197,8 +197,11 @@ export async function slackPostForWorkspace(args: {
   readonly params: Record<string, string>;
   readonly workspaceTeamId?: string | undefined;
   readonly deps?: SlackApiDeps | undefined;
+  /** Throws when the request must not be sent any more. */
+  readonly beforeAttempt?: (() => void) | undefined;
 }): Promise<Record<string, unknown>> {
   const targetTeamId = resolveSlackTeamScope(args.session, args.workspaceTeamId);
+  args.beforeAttempt?.();
   if (targetTeamId === undefined) {
     return slackPostForm(args.method, args.session, args.params, args.deps);
   }
@@ -213,6 +216,7 @@ export async function slackPostForWorkspace(args: {
     if (!(isSlackApiError(err) && SLACK_TEAM_SCOPE_RETRY_CODES.has(err.code))) {
       throw err;
     }
+    args.beforeAttempt?.();
     return slackPostForm(args.method, args.session, args.params, args.deps);
   }
 }

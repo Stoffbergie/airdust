@@ -4,6 +4,9 @@ import type { WrittenSpan, WrittenText } from "@airdust/contracts";
 import type { ChatConversationRef, ChatMessageRef, OpenedChatMessage } from "../chatDriver.ts";
 import { toEditableText } from "../chatEditableText.ts";
 import { ChatEditRefusal, refuseLossyEdit } from "../chatEditRefusal.ts";
+import { asExactString } from "../jsonValue.ts";
+import { slackShortcodeToEmoji } from "./slackEmoji.ts";
+import { readSlackFiles } from "./slackFiles.ts";
 import {
   asRecord,
   asString,
@@ -15,6 +18,13 @@ import { parseSlackMessage, toSlackTs } from "./slackMessage.ts";
 import { listOwnSlackEmoji, outlineSlackBlocks } from "./slackOutline.ts";
 import { type SlackContent, toSlackContent } from "./slackWritten.ts";
 
+/** Names a message in a Slack conversation. */
+interface SlackMessageRef extends ChatMessageRef {
+  readonly channel: ChatConversationRef;
+}
+
+const TYPED_EMOJI_RE = /:([a-z0-9_+'-]*[a-z+][a-z0-9_+'-]*):/g;
+
 function readRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
   return Array.isArray(value) ? value.map(asRecord) : [];
 }
@@ -22,8 +32,7 @@ function readRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
 /** Reads one message, and nothing else of the conversation it is in. */
 async function fetchRawMessage(
   session: SlackWorkspaceSession,
-  channel: ChatConversationRef,
-  { externalId, rootExternalId = externalId }: ChatMessageRef,
+  { channel, externalId, rootExternalId = externalId }: SlackMessageRef,
   deps?: SlackApiDeps,
 ): Promise<Record<string, unknown>> {
   const data = await slackPostForWorkspace({
@@ -61,9 +70,19 @@ function nameOwnEmoji(written: WrittenText, ownEmoji: ReadonlyArray<string>): Wr
   return written.map((line) => ({ ...line, spans: line.spans.flatMap(nameIn) }));
 }
 
+function hasBlocks(raw: Record<string, unknown>): boolean {
+  return readRecords(raw["blocks"]).length > 0;
+}
+
+function listOwnEmoji(raw: Record<string, unknown>): ReadonlyArray<string> {
+  if (hasBlocks(raw)) return listOwnSlackEmoji(raw["blocks"]);
+  const typed = [...asString(raw["text"]).matchAll(TYPED_EMOJI_RE)];
+  return typed.flatMap(([text, name = ""]) => (slackShortcodeToEmoji(name) === text ? [text] : []));
+}
+
 function isSameMessage(raw: Record<string, unknown>, { text, blocks }: SlackContent): boolean {
-  const hasBlocks = readRecords(raw["blocks"]).length > 0;
-  if (!hasBlocks || blocks === undefined) return asString(raw["text"]) === text.trim();
+  if (!hasBlocks(raw) || blocks === undefined)
+    return asExactString(raw["text"]).trimEnd() === text.trimEnd();
   return outlineSlackBlocks(raw["blocks"]) === outlineSlackBlocks(blocks);
 }
 
@@ -73,22 +92,21 @@ function isSameMessage(raw: Record<string, unknown>, { text, blocks }: SlackCont
  */
 export async function openSlackMessage(
   session: SlackWorkspaceSession,
-  channel: ChatConversationRef,
-  message: ChatMessageRef,
+  message: SlackMessageRef,
+  beforeAttempt: () => void,
   deps?: SlackApiDeps,
 ): Promise<OpenedChatMessage> {
+  const { channel } = message;
   const { workspaceTeamId } = channel;
-  const raw = await fetchRawMessage(session, channel, message, deps);
-  const parsed = await parseSlackMessage({ session, raw, workspaceTeamId, deps });
-  const written = nameOwnEmoji(
-    toEditableText(parsed?.blocks ?? []),
-    listOwnSlackEmoji(raw["blocks"]),
-  );
+  const raw = await fetchRawMessage(session, message, deps);
+  const body = { keepsEmptyLines: true };
+  const parsed = await parseSlackMessage({ session, raw, workspaceTeamId, deps, body });
+  const written = nameOwnEmoji(toEditableText(parsed?.blocks ?? []), listOwnEmoji(raw));
   if (!isSameMessage(raw, toSlackContent(written))) throw refuseLossyEdit("Slack");
-  const fileIds = readRecords(raw["files"]).map(({ id }) => asString(id));
+  const fileIds = readSlackFiles(raw).map(({ externalId }) => externalId);
   const send = async (edited: WrittenText) => {
     const { text, blocks } = toSlackContent(edited);
-    await slackPostForWorkspace({
+    const answer = await slackPostForWorkspace({
       method: "chat.update",
       session,
       params: {
@@ -100,9 +118,10 @@ export async function openSlackMessage(
       },
       workspaceTeamId,
       deps,
+      beforeAttempt,
     });
     const editedNow = { user: session.userId, ts: toSlackTs(Date.now()) };
-    const changed = { ...raw, text, blocks, edited: editedNow };
+    const changed = { ...raw, text, blocks, edited: editedNow, ...asRecord(answer["message"]) };
     return parseSlackMessage({ session, raw: changed, workspaceTeamId, deps });
   };
   return { text: { written, answered: [] }, send };

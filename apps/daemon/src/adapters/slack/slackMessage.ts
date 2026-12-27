@@ -2,7 +2,7 @@
 import type { ChatReactionView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
-import { chatBodyToText } from "../chatBody.ts";
+import { type ChatBodyOptions, chatBodyToText } from "../chatBody.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { readSlackSender } from "./slackAppSender.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
@@ -138,8 +138,12 @@ async function resolveMentionNames(
 }
 
 /** Reads what a message says, from its formatting when Slack keeps that beside the text. */
-export function readSlackBody({ text, richText }: SlackBodySource, names: SlackNames) {
-  return parseSlackRichText(richText, names) ?? parseSlackMarkup(text, names);
+export function readSlackBody(
+  { text, richText }: SlackBodySource,
+  names: SlackNames,
+  options?: ChatBodyOptions,
+) {
+  return parseSlackRichText(richText, names, options) ?? parseSlackMarkup(text, names, options);
 }
 
 function readReactions(
@@ -216,6 +220,7 @@ export async function parseSlackMessage(args: {
   readonly raw: unknown;
   readonly workspaceTeamId?: string | undefined;
   readonly deps?: SlackApiDeps | undefined;
+  readonly body?: ChatBodyOptions | undefined;
 }): Promise<ParsedChatMessage | undefined> {
   const msg = asRecord(args.raw);
   const ts = asString(msg["ts"]);
@@ -232,11 +237,12 @@ export async function parseSlackMessage(args: {
     app,
     source,
   });
-  const blocks = readSlackBody(source, {
+  const names: SlackNames = {
     userName,
     channelName: (id) => readSlackChannelName(args.session.teamId, id),
     userGroup: (id) => readSlackUserGroup(args.session.accountId, id),
-  });
+  };
+  const blocks = readSlackBody(source, names, args.body);
   const visual = buildSenderVisual(senderName);
   return {
     externalId: ts,

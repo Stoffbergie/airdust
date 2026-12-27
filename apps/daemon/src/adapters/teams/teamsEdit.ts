@@ -5,7 +5,7 @@ import { escapeHtml } from "../../outbox/writtenHtml.ts";
 import type { ChatMessageRef, OpenedChatMessage } from "../chatDriver.ts";
 import { toEditableText } from "../chatEditableText.ts";
 import { ChatEditRefusal, refuseLossyEdit } from "../chatEditRefusal.ts";
-import { asRecord, asString } from "../jsonValue.ts";
+import { asExactString, asRecord, asString } from "../jsonValue.ts";
 import {
   fetchTeamsRows,
   requestTeams,
@@ -13,14 +13,10 @@ import {
   type TeamsAuthSession,
 } from "./teamsApi.ts";
 import { parseTeamsMessageCards } from "./teamsCards.ts";
+import { parseTeamsHtml } from "./teamsHtml.ts";
 import { splitKeptParts } from "./teamsKeptParts.ts";
 import { outlineTeamsHtml } from "./teamsOutline.ts";
-import {
-  parseTeamsMessage,
-  readMentionedPeople,
-  readTeamsBlocks,
-  readTeamsMessageId,
-} from "./teamsParser.ts";
+import { parseTeamsMessage, readMentionedPeople, readTeamsMessageId } from "./teamsParser.ts";
 import { toTeamsContent } from "./teamsWritten.ts";
 
 /** Names a message in a Teams conversation. */
@@ -77,9 +73,9 @@ function toEditedMessage(
 }
 
 function readHtml(raw: Record<string, unknown>): string {
-  const content = asString(raw["content"]);
+  const content = asExactString(raw["content"]);
   if (asString(raw["messagetype"]) !== "Text") return content;
-  return escapeHtml(content).replaceAll("\n", "<br>");
+  return escapeHtml(content).replaceAll(" ", "&nbsp;").replaceAll("\n", "<br>");
 }
 
 function isSameMessage(raw: Record<string, unknown>, other: Record<string, unknown>): boolean {
@@ -89,15 +85,14 @@ function isSameMessage(raw: Record<string, unknown>, other: Record<string, unkno
   return outline === otherOutline;
 }
 
-/** The own text of a message, without the messages it answers when those are kept as they are. */
-function toMessageToEdit(raw: Record<string, unknown>, hasQuote: boolean): MessageToEdit {
-  const blocks = readTeamsBlocks(raw);
-  const ownStart = blocks.findIndex(({ kind }) => kind !== "quote");
-  const answeredCount = ownStart === -1 ? blocks.length : ownStart;
-  const quoteCount = hasQuote ? answeredCount : 0;
+function toMessageToEdit(
+  raw: Record<string, unknown>,
+  { own, quote }: ReturnType<typeof splitKeptParts>,
+): MessageToEdit {
+  const people = readMentionedPeople(raw);
   return {
-    written: toEditableText(blocks.slice(quoteCount)),
-    answered: blocks.slice(0, quoteCount),
+    written: toEditableText(parseTeamsHtml(own, people, { keepsEmptyLines: true })),
+    answered: parseTeamsHtml(quote, people),
   };
 }
 
@@ -134,7 +129,7 @@ export async function openTeamsMessage(
   const hasCards = parseTeamsMessageCards(raw, new Map()) !== undefined;
   if (!EDITABLE_TYPES.has(asString(raw["messagetype"])) || hasCards) throw refuseLossyEdit("Teams");
   const kept = splitKeptParts(readHtml(raw));
-  const text = toMessageToEdit(raw, kept.quote.length > 0);
+  const text = toMessageToEdit(raw, kept);
   const unchanged = toEditedMessage(raw, kept, text.written);
   if (!isSameMessage(raw, { ...raw, ...unchanged })) throw refuseLossyEdit("Teams");
   const send = async (written: WrittenText) => {

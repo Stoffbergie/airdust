@@ -2,19 +2,20 @@ import { type RefObject, useEffect, useRef } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { toSentText } from "../lib/draftText.ts";
-import { startLastEdit, useHasEdit } from "../lib/messageEdits.ts";
+import { startLastEdit, useEditCount } from "../lib/messageEdits.ts";
+import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 
 /** Goes back to the message box when an edit above it is over. */
 function useFocusAfterEdit(boxKey: string, boxRef: RefObject<HTMLDivElement | null>): void {
-  const hasEdit = useHasEdit(boxKey);
-  const hadEditRef = useRef(hasEdit);
+  const editCount = useEditCount(boxKey);
+  const earlierCountRef = useRef(editCount);
   useEffect(() => {
-    if (hadEditRef.current && !hasEdit) boxRef.current?.focus();
-    hadEditRef.current = hasEdit;
-  }, [hasEdit, boxRef]);
+    if (editCount < earlierCountRef.current) focusUnlessTyping(boxRef.current);
+    earlierCountRef.current = editCount;
+  }, [editCount, boxRef]);
 }
 
 /** Where a message for a conversation or a thread is written. */
@@ -44,7 +45,7 @@ export function ChatMessageBox(props: {
       label={props.label}
       allowSend={props.allowSend}
       onEnableSend={props.onEnableSend}
-      onEditLast={() => startLastEdit(boxKey, props.messages)}
+      onEditLast={props.allowSend ? () => startLastEdit(boxKey, props.messages) : undefined}
       onSend={(text, options) =>
         props.onSend({
           sendId: options?.sendId,

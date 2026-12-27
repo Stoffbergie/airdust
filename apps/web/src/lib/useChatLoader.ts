@@ -1,9 +1,10 @@
 import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useState } from "react";
 
-import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import { callDaemonRpc, callDaemonRpcAtRevision } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView, ChatMessageView } from "@airdust/contracts";
 
+import { noteShownRevision } from "./messageEdits.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
 
@@ -12,6 +13,8 @@ const OLDER_MESSAGES_STEP = 50;
 
 interface LoadedChatBundle {
   readonly revision: number;
+  /** Everything the daemon stored up to this revision is in the messages. */
+  readonly storeRevision: number;
   readonly visitId: string;
   readonly openedMessage: FocusedChatMessage | null;
   readonly reachesBackToMs: number | undefined;
@@ -26,6 +29,7 @@ interface LoadedChatBundle {
 
 const EMPTY_CHAT: LoadedChatBundle = {
   revision: -1,
+  storeRevision: -1,
   visitId: "",
   openedMessage: null,
   reachesBackToMs: undefined,
@@ -45,6 +49,11 @@ export interface ChatVisit {
   readonly openedMessage: FocusedChatMessage | null;
   /** When a message was written that has to be among the first ones shown. */
   readonly reachesBackToMs?: number | undefined;
+}
+
+async function readMessages(method: string, params: Record<string, unknown>) {
+  const { result, revision } = await callDaemonRpcAtRevision(method, params);
+  return { messages: result as ReadonlyArray<ChatMessageView>, revision };
 }
 
 /** Keeps the newest messages up to a limit, or as many as it takes to include an opened one. */
@@ -69,7 +78,7 @@ async function fetchChat(
   const { channelId, threadParentId, openedMessage, reachesBackToMs } = visit;
   const reachesMessageId = openedMessage?.threadParentId ?? openedMessage?.messageId;
   const [stored, details, thread] = await Promise.all([
-    callDaemonRpc<ReadonlyArray<ChatMessageView>>("chat.getStream", {
+    readMessages("chat.getStream", {
       channelId,
       limit: limit + 1,
       reachesMessageId,
@@ -77,24 +86,25 @@ async function fetchChat(
     }),
     callDaemonRpc<ChannelDetailsView | null>("chat.getDetails", { channelId }),
     threadParentId === null
-      ? []
-      : callDaemonRpc<ReadonlyArray<ChatMessageView>>("chat.getThread", {
+      ? undefined
+      : readMessages("chat.getThread", {
           channelId,
           parentId: threadParentId,
           includeParent: true,
         }),
   ]);
   const reach = { messageId: reachesMessageId, backToMs: reachesBackToMs };
-  const newest = takeNewestMessages(stored, limit, reach);
+  const newest = takeNewestMessages(stored.messages, limit, reach);
   return {
     revision,
+    storeRevision: Math.min(stored.revision, thread?.revision ?? stored.revision),
     visitId: visit.id,
     openedMessage,
     reachesBackToMs,
     ...newest,
     threadParentId,
     details,
-    thread,
+    thread: thread?.messages ?? [],
   };
 }
 
@@ -168,6 +178,9 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
   const { id, channelId, threadParentId, openedMessage, reachesBackToMs } = visit;
   const [loaded, setLoaded] = useState<LoadedChatBundle>(EMPTY_CHAT);
   if (loaded !== EMPTY_CHAT && loaded.visitId !== id) setLoaded(EMPTY_CHAT);
+  useEffect(() => {
+    if (loaded !== EMPTY_CHAT) noteShownRevision(loaded.storeRevision);
+  }, [loaded]);
   const isUnreached = useUnreachedMessageNotice(loaded, openedMessage);
   const current = loaded.visitId === id ? loaded : EMPTY_CHAT;
   const { limit, showOlder } = useTimelineLimit(visit, current.messages.length);
