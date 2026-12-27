@@ -215,6 +215,8 @@ export const ChatPersonView = Schema.Struct({
   avatarUrl: Schema.optional(Schema.String),
   isSelf: Schema.Boolean,
   presence: ChatPresence,
+  /** Since when they are not there, as `14:20`, `yesterday` or `23 Dec`, when that is known. */
+  awaySince: Schema.optional(Schema.String),
   /** Until when the user is free or busy today. Only their own calendars are known. */
   ownDay: Schema.optional(Schema.String),
   /** The first event of the next two weeks that both are in, such as `Planning` with `at 10:30`. */
