@@ -64,11 +64,11 @@ function PersonHeader(props: {
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <span className="truncate text-[14.5px] leading-5 font-semibold text-ink">
+          <span className="min-w-0 text-[14.5px] leading-5 font-semibold wrap-break-word text-ink">
             {props.name}
           </span>
           {props.role !== undefined && (
-            <span className="truncate text-[12.5px] leading-[18px] text-ink-muted">
+            <span className="min-w-0 text-[12.5px] leading-[18px] wrap-break-word text-ink-muted">
               {props.role}
             </span>
           )}
