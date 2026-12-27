@@ -4,10 +4,12 @@ import {
   measureContentHeight,
   WRAPS,
 } from "./mailFrameDocument.ts";
+import { readMailLayout } from "./mailMedia.ts";
 import { showMailPicture } from "./mailPictures.ts";
 import { type HostLook, setMailInTheme } from "./mailTheme.ts";
 
 const SMALLEST = 0.7;
+const SETTLE_MS = 150;
 
 /** Makes a mail that is wider than the pane fit in it, as far as its text stays readable. */
 function fitWidth(doc: Document): void {
@@ -25,15 +27,45 @@ function fitWidth(doc: Document): void {
 }
 
 /**
+ * Runs once the frame has kept a new width for a moment, so not at every step of a drag, and at
+ * once when it comes into view.
+ */
+function watchWidth(iframe: HTMLIFrameElement, onSettled: (wasHidden: boolean) => void) {
+  let settledWidth = iframe.clientWidth;
+  let timer = 0;
+  const settle = () => {
+    const width = iframe.clientWidth;
+    if (width === 0 || width === settledWidth) return;
+    const wasHidden = settledWidth === 0;
+    settledWidth = width;
+    onSettled(wasHidden);
+  };
+  const observer = new ResizeObserver(() => {
+    window.clearTimeout(timer);
+    if (settledWidth === 0) settle();
+    else timer = window.setTimeout(settle, SETTLE_MS);
+  });
+  observer.observe(iframe);
+  return () => {
+    window.clearTimeout(timer);
+    observer.disconnect();
+  };
+}
+
+/**
  * Writes a mail into its sandboxed frame, in the look of the app, and keeps the frame as tall as
  * the mail. Links open outside or jump within the mail, and keys reach the app as if the mail were
- * part of the page.
+ * part of the page. A mail that was hidden, or that has another layout for the new width of the
+ * pane, has to be shown again.
  */
 export function showMailInFrame(
   iframe: HTMLIFrameElement,
   html: string,
   look: HostLook,
-  onHeight: (height: number) => void,
+  callbacks: {
+    readonly onHeight: (height: number) => void;
+    readonly onOutdated: () => void;
+  },
 ): () => void {
   const doc = iframe.contentDocument;
   if (doc === null) return () => undefined;
@@ -43,26 +75,32 @@ export function showMailInFrame(
   const madeFor = setMailInTheme(doc, look);
   for (const image of doc.images) if (image.complete) showMailPicture(image, madeFor.get(image));
 
-  let fittedWidth = 0;
-  const measure = () => {
-    if (iframe.clientWidth !== fittedWidth) fitWidth(doc);
-    fittedWidth = iframe.clientWidth;
-    onHeight(measureContentHeight(iframe, doc));
-  };
+  const measure = () => callbacks.onHeight(measureContentHeight(iframe, doc));
+  fitWidth(doc);
   measure();
   const settleCap = window.setTimeout(measure, 100);
   const observer = new ResizeObserver(measure);
   observer.observe(doc.body);
+  const layout = readMailLayout(doc);
+  const stopWatching = watchWidth(iframe, (wasHidden) => {
+    if (wasHidden || readMailLayout(doc) !== layout) {
+      callbacks.onOutdated();
+      return;
+    }
+    fitWidth(doc);
+    measure();
+  });
   const listeners = new AbortController();
   const onImageLoad = (image: HTMLImageElement) => {
     showMailPicture(image, madeFor.get(image));
-    fittedWidth = 0;
+    fitWidth(doc);
   };
   attachFrameListeners(iframe, doc, { measure, onImageLoad }, listeners.signal);
 
   return () => {
     window.clearTimeout(settleCap);
     observer.disconnect();
+    stopWatching();
     listeners.abort();
   };
 }

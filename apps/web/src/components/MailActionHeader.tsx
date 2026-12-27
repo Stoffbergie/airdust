@@ -131,7 +131,10 @@ export function MailActionHeader(props: MailActionHeaderProps) {
           avatarUrl={item.avatarUrl}
           senderEmail={item.senderEmail}
         />
-        <span className="truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink">
+        <span
+          title={props.title}
+          className="truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink"
+        >
           {props.title}
         </span>
       </div>

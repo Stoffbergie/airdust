@@ -51,6 +51,24 @@ function stripDarkMediaRules(group: CSSStyleSheet | CSSGroupingRule): void {
   }
 }
 
+function listMediaQueries(group: CSSStyleSheet | CSSGroupingRule): ReadonlyArray<string> {
+  return Array.from(group.cssRules)
+    .filter(isGroupingRule)
+    .flatMap((rule) => [
+      ...(isMediaRule(rule) ? [rule.media.mediaText] : []),
+      ...listMediaQueries(rule),
+    ]);
+}
+
+/** Tells apart the layouts that a mail has for different sizes of the pane. */
+export function readMailLayout(doc: Document): string {
+  const queries = Array.from(doc.styleSheets).flatMap((sheet) => [
+    sheet.media.mediaText,
+    ...listMediaQueries(sheet),
+  ]);
+  return queries.map((query) => doc.defaultView?.matchMedia(query).matches).join();
+}
+
 /** Disables dark-mode media queries while keeping light-mode and responsive branches intact. */
 export function disableDarkMediaQueries(doc: Document): void {
   for (const sheet of doc.styleSheets) {

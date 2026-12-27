@@ -33,6 +33,8 @@ interface Sent {
   /** The size its picture is repeated at, where the mail says so. */
   readonly tile: Size | undefined;
   readonly colour: string;
+  /** How faint its own words are. */
+  readonly opacity: number;
   readonly font: string;
   readonly borders: ReadonlyArray<readonly [side: string, colour: Colour]>;
   readonly hasText: boolean;
@@ -115,7 +117,7 @@ function readBorders(style: CSSStyleDeclaration): Sent["borders"] {
 
 /** Some mails write a colour as a gradient of only that colour, so that no app changes it. */
 function readGradientColour(picture: string): string | undefined {
-  if (!picture.startsWith("linear-gradient(")) return undefined;
+  if (!picture.startsWith("linear-gradient(") || picture.includes("url(")) return undefined;
   const colours = new Set(picture.match(/rgba?\([^)]*\)/g));
   return colours.size === 1 ? [...colours][0] : undefined;
 }
@@ -131,14 +133,16 @@ function readTile(style: CSSStyleDeclaration): Size | undefined {
 function readSent(element: HTMLElement, style: CSSStyleDeclaration): Sent {
   const picture = style.backgroundImage;
   const gradientColour = readGradientColour(picture);
+  const hasText = hasOwnText(element);
   return {
     fill: readSolid(gradientColour ?? style.backgroundColor),
     hasPicture: picture !== "none" && gradientColour === undefined,
     tile: readTile(style),
     colour: style.color,
+    opacity: hasText && element.childElementCount === 0 ? Number(style.opacity) : 1,
     font: style.fontFamily,
     borders: readBorders(style),
-    hasText: hasOwnText(element),
+    hasText,
   };
 }
 
@@ -184,7 +188,8 @@ function measure(doc: Document, sent: Page["sent"]): Pick<Page, "sizes" | "patte
 function readPage(doc: Document, palette: Palette): Page {
   const view = doc.defaultView ?? window;
   const sent = new Map<HTMLElement, Sent>();
-  for (const element of [doc.body, ...doc.body.querySelectorAll<HTMLElement>("*:not(br,style)")]) {
+  const inside = doc.body.querySelectorAll<HTMLElement>("*:not(br,style)");
+  for (const element of [doc.documentElement, doc.body, ...inside]) {
     sent.set(element, readSent(element, view.getComputedStyle(element)));
   }
   for (const [element, { font, hasText }] of sent) {
@@ -249,9 +254,10 @@ function chooseSurface(element: HTMLElement, sent: Sent, around: Behind, page: P
   return isPattern ? { ...surface, hadPicture: true } : surface;
 }
 
-function chooseText(sentColour: string, behind: Surface, palette: Palette): string {
-  if (behind.isKept) return sentColour;
-  const colour = layOver(readSolid(sentColour), behind.sent);
+function chooseText(sent: Sent, behind: Surface, palette: Palette): string {
+  if (behind.isKept) return sent.colour;
+  const full = readSolid(sent.colour);
+  const colour = layOver({ ...full, alpha: full.alpha * sent.opacity }, behind.sent);
   const stoodOut = behind.hadPicture ? STRONG : measureContrast(colour, behind.sent);
   if (stoodOut < HIDDEN) return writeColour(behind.shown);
   if (!isPlain(colour)) {
@@ -300,7 +306,8 @@ function paintElement(element: HTMLElement, around: Behind, page: Page): void {
   const { parent } = around;
   const behind = chooseSurface(element, sent, around, page);
   if (page.sizes.has(element)) paintFill(element, sent, behind, parent);
-  if (sent.hasText) paint(element, "color", chooseText(sent.colour, behind, page.palette));
+  if (sent.hasText) paint(element, "color", chooseText(sent, behind, page.palette));
+  if (sent.opacity < 1 && !behind.isKept) paint(element, "opacity", "1");
   paintBorders(element, sent, { behind, parent }, page.palette);
   if (element.tagName === "IMG" && isDark(behind.sent) !== isDark(behind.shown)) {
     page.pictures.set(element, behind.sent);
@@ -320,9 +327,7 @@ export function setMailInTheme(doc: Document, look: HostLook): ReadonlyMap<Eleme
   paint(root, "color-scheme", "light");
   disableDarkMediaQueries(doc);
   const page = readPage(doc, readPalette(look));
-  const sent = layOver(readSolid(getComputedStyle(root).backgroundColor), WHITE);
-  paint(root, "background", "transparent");
-  const ground = { sent, shown: page.palette.ground, isKept: false, hadPicture: false };
-  paintElement(doc.body, { parent: ground, themed: ground }, page);
+  const ground = { sent: WHITE, shown: page.palette.ground, isKept: false, hadPicture: false };
+  paintElement(root, { parent: ground, themed: ground }, page);
   return page.pictures;
 }

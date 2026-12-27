@@ -7,12 +7,18 @@ const SAMPLE = 32;
 const CLEAR_SHARE = 0.12;
 const MARK_SHARE = 0.75;
 const LOST_SHARE = 0.15;
+const ACCENT_SHARE = 0.02;
+const ACCENT_SPREAD = 60;
 
-/** The share of a picture that is see-through, and of the rest that is as dark or light as can be. */
+/**
+ * The share of a picture that is see-through, and of the rest that is as dark or light as can be,
+ * or has a hue.
+ */
 interface Tone {
   readonly clear: number;
   readonly dark: number;
   readonly light: number;
+  readonly coloured: number;
 }
 
 /** Only a picture that came with the mail can be read, and a photo is never see-through. */
@@ -28,14 +34,22 @@ function readTone(image: HTMLImageElement): Tone | undefined {
   let clear = 0;
   let dark = 0;
   let light = 0;
+  let coloured = 0;
   for (let at = 0; at < data.length; at += 4) {
     const [red = 0, green = 0, blue = 0, alpha = 0] = data.subarray(at, at + 4);
+    const [darkest, lightest] = [Math.min(red, green, blue), Math.max(red, green, blue)];
     if (alpha < 128) clear += 1;
-    else if (Math.max(red, green, blue) < 90) dark += 1;
-    else if (Math.min(red, green, blue) > 200) light += 1;
+    else if (lightest - darkest > ACCENT_SPREAD) coloured += 1;
+    else if (lightest < 90) dark += 1;
+    else if (darkest > 200) light += 1;
   }
   const drawn = Math.max(1, SAMPLE * SAMPLE - clear);
-  return { clear: clear / (SAMPLE * SAMPLE), dark: dark / drawn, light: light / drawn };
+  return {
+    clear: clear / (SAMPLE * SAMPLE),
+    dark: dark / drawn,
+    light: light / drawn,
+    coloured: coloured / drawn,
+  };
 }
 
 /**
@@ -58,8 +72,8 @@ export function showMailPicture(image: HTMLImageElement, madeFor: Colour | undef
   const tone = readTone(image);
   if (tone !== undefined) {
     const lost = isDark(madeFor) ? tone.light : tone.dark;
-    if (tone.clear < CLEAR_SHARE || lost < LOST_SHARE) return;
-    if (lost >= MARK_SHARE) {
+    if (tone.clear === 0 || lost < LOST_SHARE) return;
+    if (tone.clear >= CLEAR_SHARE && lost >= MARK_SHARE && tone.coloured < ACCENT_SHARE) {
       image.style.setProperty("filter", "invert(1)", "important");
       return;
     }

@@ -57,12 +57,17 @@ export function MailHtmlFrame({ html, title = "Email message" }: MailHtmlFramePr
   useLayoutEffect(() => {
     const [frame, holder] = [frameRef.current, holderRef.current];
     if (frame === null || holder === null) return;
-    const show = () => showMailInFrame(frame, html, readHostLook(holder), setHeight);
+    const show = () =>
+      showMailInFrame(frame, html, readHostLook(holder), {
+        onHeight: setHeight,
+        onOutdated: showAgain,
+      });
     let leave = show();
-    const stopWatching = watchLook(() => {
+    function showAgain(): void {
       leave();
       leave = show();
-    });
+    }
+    const stopWatching = watchLook(showAgain);
     return () => {
       stopWatching();
       leave();
