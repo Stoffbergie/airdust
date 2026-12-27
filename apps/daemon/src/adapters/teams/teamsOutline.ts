@@ -79,6 +79,11 @@ function addLeaf(outline: ChatOutline, element: Element, { place, part, look }: 
   return true;
 }
 
+function leaveLine(outline: ChatOutline, tagName: string, spot: Spot, outer: Spot): void {
+  if (tagName === "li") outline.endEntry(spot.place, spot.part);
+  outline.startLine(outer.place, outer.part);
+}
+
 function addElement(context: OutlineContext, element: Element, outer: Spot): void {
   const { outline, people } = context;
   const { tagName } = element;
@@ -98,7 +103,7 @@ function addElement(context: OutlineContext, element: Element, outer: Spot): voi
     if (!isKnown) outline.addText(`<${tagName}>`, spot.look);
     addNodes(context, element.childNodes, spot);
   }
-  if (ownsLine) outline.startLine(outer.place, outer.part);
+  if (ownsLine) leaveLine(outline, tagName, spot, outer);
 }
 
 function addNodes(context: OutlineContext, nodes: ReadonlyArray<ChildNode>, spot: Spot): void {

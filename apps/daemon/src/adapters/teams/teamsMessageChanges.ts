@@ -17,13 +17,12 @@ async function deleteTeamsMessage(
   await requestTeams(session, { operation: "delete", method: "DELETE", url, beforeAttempt }, deps);
 }
 
-/** Changes messages that are in Teams already, as long as sending is on right before the request. */
+/** Changes messages that are in Teams already. */
 export function createTeamsMessageChanger(
   store: StoreDb,
   openSession: () => Promise<TeamsAuthSession>,
   deps?: TeamsApiDeps,
 ): Pick<ChatDriver, "reactionKeyOf" | "setReaction" | "openForEditing" | "deleteMessage"> {
-  const requireSending = () => requireSendingOn(store);
   const signIn = () =>
     openSession().catch((cause: unknown) => {
       throw new ChatUnsentError({ cause });
@@ -32,16 +31,16 @@ export function createTeamsMessageChanger(
     reactionKeyOf: teamsEmojiToReactionKey,
     setReaction: async ({ externalId: conversationId }, externalId, reaction) => {
       const session = await signIn();
-      requireSending();
+      requireSendingOn(store);
       await setTeamsReaction(session, { conversationId, externalId }, reaction, deps);
     },
-    openForEditing: async ({ externalId: conversationId }, message) => {
+    openForEditing: async ({ externalId: conversationId }, message, beforeAttempt) => {
       const session = await signIn();
-      return openTeamsMessage(session, { ...message, conversationId }, requireSending, deps);
+      return openTeamsMessage(session, { ...message, conversationId }, beforeAttempt, deps);
     },
-    deleteMessage: async ({ externalId: conversationId }, externalId) => {
+    deleteMessage: async ({ externalId: conversationId }, externalId, beforeAttempt) => {
       const session = await signIn();
-      await deleteTeamsMessage(session, { conversationId, externalId }, requireSending, deps);
+      await deleteTeamsMessage(session, { conversationId, externalId }, beforeAttempt, deps);
     },
   };
 }

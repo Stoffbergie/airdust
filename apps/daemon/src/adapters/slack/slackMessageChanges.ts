@@ -1,6 +1,4 @@
-import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ChatConversationRef, ChatDriver } from "../chatDriver.ts";
-import { requireSendingOn } from "../chatSendFailure.ts";
 import { openSlackMessage } from "./slackEdit.ts";
 import { slackEmojiToShortcode } from "./slackEmoji.ts";
 import {
@@ -32,20 +30,18 @@ async function deleteSlackMessage(
   }
 }
 
-/** Changes messages that are in Slack already, as long as sending is on right before the request. */
+/** Changes messages that are in Slack already. */
 export function createSlackMessageChanger(
-  store: StoreDb,
   session: SlackWorkspaceSession,
   deps?: SlackApiDeps,
 ): Pick<ChatDriver, "reactionKeyOf" | "setReaction" | "openForEditing" | "deleteMessage"> {
-  const requireSending = () => requireSendingOn(store);
   return {
     reactionKeyOf: slackEmojiToShortcode,
     setReaction: (channel, ts, reaction) =>
       setSlackReaction(session, { channel, ts }, reaction, deps),
-    openForEditing: (channel, message) =>
-      openSlackMessage(session, { ...message, channel }, requireSending, deps),
-    deleteMessage: (channel, ts) =>
-      deleteSlackMessage(session, { channel, ts }, requireSending, deps),
+    openForEditing: (channel, message, beforeAttempt) =>
+      openSlackMessage(session, { ...message, channel }, beforeAttempt, deps),
+    deleteMessage: (channel, ts, beforeAttempt) =>
+      deleteSlackMessage(session, { channel, ts }, beforeAttempt, deps),
   };
 }

@@ -25,7 +25,7 @@ function useEditorFocus({ boxKey, itemId }: MessageEdit) {
     if (box === null) return;
     focusUnlessTyping(box);
     if (document.activeElement === box) moveCursorToEnd(box);
-    return noteShownEdit({ boxKey, itemId }, () => box.focus());
+    return noteShownEdit({ boxKey, itemId }, box);
   }, [boxKey, itemId]);
   return boxRef;
 }

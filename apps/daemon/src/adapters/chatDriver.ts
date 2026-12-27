@@ -226,10 +226,12 @@ export interface ChatDriver {
   readonly openForEditing: (
     conversation: ChatConversationRef,
     message: ChatMessageRef,
+    beforeAttempt: () => void,
   ) => Promise<OpenedChatMessage>;
   /** Deletes a message of the person for everybody. */
   readonly deleteMessage: (
     conversation: ChatConversationRef,
     messageExternalId: string,
+    beforeAttempt: () => void,
   ) => Promise<void>;
 }

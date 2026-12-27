@@ -1,8 +1,8 @@
 import { type RefObject, useEffect, useRef } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
-import { toSentText } from "../lib/draftText.ts";
-import { startLastEdit, useEditCount } from "../lib/messageEdits.ts";
+import { toDraftText, toSentText } from "../lib/draftText.ts";
+import { endEdit, startLastEdit, useEditCount, useStrandedEdit } from "../lib/messageEdits.ts";
 import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
@@ -16,6 +16,30 @@ function useFocusAfterEdit(boxKey: string, boxRef: RefObject<HTMLDivElement | nu
     if (editCount < earlierCountRef.current) focusUnlessTyping(boxRef.current);
     earlierCountRef.current = editCount;
   }, [editCount, boxRef]);
+}
+
+/** Keeps the words of an edit within reach when its message is not there to go on with. */
+function StrandedEdit(props: {
+  readonly boxKey: string;
+  readonly messages: ReadonlyArray<ChatEntry>;
+}) {
+  const edit = useStrandedEdit(props.boxKey, props.messages);
+  if (edit === undefined) return null;
+  return (
+    <div className="flex items-start gap-3 px-4 pt-2.5 text-[13px] leading-5">
+      <p className="max-h-40 min-w-0 flex-1 overflow-y-auto break-words whitespace-pre-wrap text-ink">
+        <span className="block text-ink-muted">Your edit was not saved</span>
+        {toDraftText(edit.written).text}
+      </p>
+      <button
+        type="button"
+        onClick={() => endEdit(edit)}
+        className="shrink-0 cursor-pointer font-semibold text-ink-secondary hover:text-ink"
+      >
+        Discard
+      </button>
+    </div>
+  );
 }
 
 /** Where a message for a conversation or a thread is written. */
@@ -45,6 +69,7 @@ export function ChatMessageBox(props: {
       label={props.label}
       allowSend={props.allowSend}
       onEnableSend={props.onEnableSend}
+      notice={<StrandedEdit boxKey={boxKey} messages={props.messages} />}
       onEditLast={props.allowSend ? () => startLastEdit(boxKey, props.messages) : undefined}
       onSend={(text, options) =>
         props.onSend({

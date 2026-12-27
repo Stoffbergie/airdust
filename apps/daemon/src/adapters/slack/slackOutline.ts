@@ -76,6 +76,7 @@ function addPart(outline: ChatOutline, part: Fields): void {
     const spot = { place, part: isSection ? 0 : outline.startPart() };
     outline.startLine(spot.place, spot.part);
     for (const element of readRecords(section["elements"])) addElement(outline, element, spot);
+    if (isList) outline.endEntry(spot.place, spot.part);
   }
 }
 

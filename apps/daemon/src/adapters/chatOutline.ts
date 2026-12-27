@@ -76,6 +76,14 @@ export class ChatOutline {
     this.lines.at(-1)?.runs.push({ text, look: [...new Set(look)].toSorted().join("\n") });
   }
 
+  /** Ends an entry of a list. One without anything in it still has its bullet. */
+  endEntry(place: string, part: number): void {
+    const start = this.lines.findIndex((line) => line.part === part);
+    if (this.lines.slice(start).some(({ runs }) => trimRuns(mergeRuns(runs)).length > 0)) return;
+    this.lines.splice(start, Infinity, { place, part, runs: [], isKept: true });
+    this.addText("•", ["empty"]);
+  }
+
   toString(): string {
     const shown = this.lines
       .map((line) => ({ ...line, runs: trimRuns(mergeRuns(line.runs)) }))

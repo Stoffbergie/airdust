@@ -32,10 +32,10 @@ const edits = new Map<string, MessageEdit>();
 const listeners = new Set<() => void>();
 /** The message asked for last in each box, for as long as Teams or Slack is reading it. */
 const asked = new Map<string, { readonly itemId: string }>();
-/** Puts the keyboard in each edit that is on the screen. */
-const focusShown = new Map<string, () => void>();
-/** The saved edits, by the store revision that has their new text. */
-const savedAt = new Map<string, number>();
+/** The box of each edit that is on the screen, or under another pane. */
+const shownBoxes = new Map<string, HTMLElement>();
+/** The saved edits, by the store revision that has their new text and when that was known. */
+const savedAt = new Map<string, { readonly revision: number; readonly atMs: number }>();
 let shownRevision = -1;
 
 function toKey({ boxKey, itemId }: EditKey): string {
@@ -62,12 +62,17 @@ export function endEdit(edit: EditKey): void {
 }
 
 /** Lets an edit on the screen be found again, and returns what ends that. */
-export function noteShownEdit(edit: EditKey, focus: () => void): () => void {
+export function noteShownEdit(edit: EditKey, box: HTMLElement): () => void {
   const key = toKey(edit);
-  focusShown.set(key, focus);
+  shownBoxes.set(key, box);
   return () => {
-    if (focusShown.get(key) === focus) focusShown.delete(key);
+    if (shownBoxes.get(key) === box) shownBoxes.delete(key);
   };
+}
+
+function isVisible(edit: EditKey): boolean {
+  const box = shownBoxes.get(toKey(edit));
+  return box !== undefined && getComputedStyle(box).visibility !== "hidden";
 }
 
 function hasChanges({ original, written }: MessageEdit): boolean {
@@ -76,7 +81,7 @@ function hasChanges({ original, written }: MessageEdit): boolean {
 
 function listShownEdits(boxKey: string): ReadonlyArray<MessageEdit> {
   return [...edits.values()].filter(
-    (edit) => edit.boxKey === boxKey && focusShown.has(toKey(edit)),
+    (edit) => edit.boxKey === boxKey && shownBoxes.has(toKey(edit)),
   );
 }
 
@@ -92,7 +97,8 @@ function findEditToKeep(boxKey: string, itemId: string): MessageEdit | undefined
 export async function startEdit(boxKey: string, itemId: string): Promise<void> {
   const kept = findEditToKeep(boxKey, itemId);
   if (kept !== undefined) {
-    focusShown.get(toKey(kept))?.();
+    asked.delete(boxKey);
+    shownBoxes.get(toKey(kept))?.focus();
     return;
   }
   if (asked.get(boxKey)?.itemId === itemId) return;
@@ -139,20 +145,23 @@ export async function saveEdit(edit: MessageEdit): Promise<void> {
   try {
     const params = { itemId, original, written };
     const { revision } = await callDaemonRpcAtRevision("chat.editMessage", params);
-    if (revision <= shownRevision || !focusShown.has(toKey(edit))) endEdit(edit);
-    else savedAt.set(toKey(edit), revision);
+    if (revision <= shownRevision || !shownBoxes.has(toKey(edit))) endEdit(edit);
+    else savedAt.set(toKey(edit), { revision, atMs: performance.now() });
   } catch (err) {
     const problem = err instanceof Error ? err.message : NOT_CHANGED;
     setEdit({ ...edit, isSaving: false, problem });
-    if (!focusShown.has(toKey(edit))) toastRpcError(err, NOT_CHANGED);
+    if (!isVisible(edit)) toastRpcError(err, NOT_CHANGED);
   }
 }
 
-/** Closes the saved edits whose new text is in the conversation that is shown now. */
-export function noteShownRevision(revision: number): void {
+/**
+ * Closes the saved edits whose new text is in the conversation that is shown now. The daemon counts
+ * from the start again after a restart, but what was asked for after a save always has its text.
+ */
+export function noteShownRevision(revision: number, askedAtMs: number): void {
   shownRevision = revision;
-  for (const [key, savedRevision] of savedAt) {
-    if (savedRevision > revision) continue;
+  for (const [key, saved] of savedAt) {
+    if (saved.revision > revision && saved.atMs > askedAtMs) continue;
     savedAt.delete(key);
     edits.delete(key);
   }
@@ -166,6 +175,22 @@ export function useMessageEdit(
 ): MessageEdit | undefined {
   return useSyncExternalStore(subscribe, () =>
     boxKey === undefined ? undefined : edits.get(toKey({ boxKey, itemId })),
+  );
+}
+
+/** An edit that is not saved, when its message was deleted or is not among those shown. */
+export function useStrandedEdit(
+  boxKey: string,
+  messages: ReadonlyArray<ChatEntry>,
+): MessageEdit | undefined {
+  const isShown = ({ itemId }: MessageEdit) =>
+    messages.some(({ id, isDeleted }) => id === itemId && isDeleted !== true);
+  return useSyncExternalStore(subscribe, () =>
+    messages.length === 0
+      ? undefined
+      : [...edits.values()].find(
+          (edit) => edit.boxKey === boxKey && !edit.isSaving && !isShown(edit) && hasChanges(edit),
+        ),
   );
 }
 

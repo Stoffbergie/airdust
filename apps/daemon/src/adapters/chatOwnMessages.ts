@@ -48,9 +48,12 @@ function findOwnMessage(store: StoreDb, itemId: string, words: ChatChangeWords) 
   return target;
 }
 
-async function openOwnMessage(store: StoreDb, target: ChatChangeTarget, words: ChatChangeWords) {
+async function openOwnMessage(store: StoreDb, itemId: string, words: ChatChangeWords) {
+  const target = findOwnMessage(store, itemId, words);
+  const requireEditable = () => void findOwnMessage(store, itemId, EDITING);
   try {
-    return await target.driver.openForEditing(toConversationRef(target.listed), target);
+    const conversation = toConversationRef(target.listed);
+    return await target.driver.openForEditing(conversation, target, requireEditable);
   } catch (err) {
     throw toChatChangeError(store, err, words);
   }
@@ -58,8 +61,7 @@ async function openOwnMessage(store: StoreDb, target: ChatChangeTarget, words: C
 
 /** Reads a message of the person from Teams or Slack to edit it. */
 export async function readOwnChatMessage(store: StoreDb, itemId: string): Promise<MessageToEdit> {
-  const target = findOwnMessage(store, itemId, OPENING);
-  return (await openOwnMessage(store, target, OPENING)).text;
+  return (await openOwnMessage(store, itemId, OPENING)).text;
 }
 
 /** Lists what a text says. The name of a person in it can come in late, and changes nothing. */
@@ -76,10 +78,9 @@ async function saveEdit(
   itemId: string,
   text: { readonly original: WrittenText; readonly written: WrittenText },
 ): Promise<void> {
-  const target = findOwnMessage(store, itemId, EDITING);
-  const { driver, listed } = target;
+  const { driver, listed } = findOwnMessage(store, itemId, EDITING);
   if (driver.source === "slack") requireSlackLength(text.written);
-  const opened = await openOwnMessage(store, target, READING_TO_SAVE);
+  const opened = await openOwnMessage(store, itemId, READING_TO_SAVE);
   if (describeWritten(opened.text.written) !== describeWritten(text.original)) {
     throw new Error(describeNotDone(EDITING, "It was changed somewhere else."));
   }
@@ -142,8 +143,9 @@ async function readWhatIsLeft(target: ChatChangeTarget): Promise<ChatMessagePage
 export async function deleteOwnChatMessage(store: StoreDb, itemId: string): Promise<void> {
   const target = findOwnMessage(store, itemId, DELETING);
   const { driver, listed, externalId } = target;
+  const requireDeletable = () => void findOwnMessage(store, itemId, DELETING);
   try {
-    await driver.deleteMessage(toConversationRef(listed), externalId);
+    await driver.deleteMessage(toConversationRef(listed), externalId, requireDeletable);
   } catch (err) {
     throw toChatChangeError(store, err, DELETING);
   }

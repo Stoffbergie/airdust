@@ -293,6 +293,6 @@ export function createSlackDriver(
     markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),
     markThreadRead: (channel, rootTs, upTo) =>
       markSlackThreadRead(session, { channel, rootTs }, upTo, deps),
-    ...createSlackMessageChanger(store, session, deps),
+    ...createSlackMessageChanger(session, deps),
   };
 }

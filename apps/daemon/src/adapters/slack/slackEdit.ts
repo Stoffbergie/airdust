@@ -23,7 +23,7 @@ interface SlackMessageRef extends ChatMessageRef {
   readonly channel: ChatConversationRef;
 }
 
-const TYPED_EMOJI_RE = /:([a-z0-9_+'-]*[a-z+][a-z0-9_+'-]*):/g;
+const TYPED_EMOJI_RE = /(?<![\p{L}\p{N}_]):([a-z0-9_+'-]*[a-z+][a-z0-9_+'-]*):(?![\p{L}\p{N}_])/gu;
 
 function readRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
   return Array.isArray(value) ? value.map(asRecord) : [];
@@ -81,9 +81,8 @@ function listOwnEmoji(raw: Record<string, unknown>): ReadonlyArray<string> {
 }
 
 function isSameMessage(raw: Record<string, unknown>, { text, blocks }: SlackContent): boolean {
-  if (!hasBlocks(raw) || blocks === undefined)
-    return asExactString(raw["text"]).trimEnd() === text.trimEnd();
-  return outlineSlackBlocks(raw["blocks"]) === outlineSlackBlocks(blocks);
+  if (!hasBlocks(raw)) return asExactString(raw["text"]).trimEnd() === text.trimEnd();
+  return blocks !== undefined && outlineSlackBlocks(raw["blocks"]) === outlineSlackBlocks(blocks);
 }
 
 /**

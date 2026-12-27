@@ -15,6 +15,7 @@ interface LoadedChatBundle {
   readonly revision: number;
   /** Everything the daemon stored up to this revision is in the messages. */
   readonly storeRevision: number;
+  readonly askedAtMs: number;
   readonly visitId: string;
   readonly openedMessage: FocusedChatMessage | null;
   readonly reachesBackToMs: number | undefined;
@@ -30,6 +31,7 @@ interface LoadedChatBundle {
 const EMPTY_CHAT: LoadedChatBundle = {
   revision: -1,
   storeRevision: -1,
+  askedAtMs: -1,
   visitId: "",
   openedMessage: null,
   reachesBackToMs: undefined,
@@ -76,6 +78,7 @@ async function fetchChat(
   { limit, revision }: { readonly limit: number; readonly revision: number },
 ): Promise<LoadedChatBundle> {
   const { channelId, threadParentId, openedMessage, reachesBackToMs } = visit;
+  const askedAtMs = performance.now();
   const reachesMessageId = openedMessage?.threadParentId ?? openedMessage?.messageId;
   const [stored, details, thread] = await Promise.all([
     readMessages("chat.getStream", {
@@ -98,6 +101,7 @@ async function fetchChat(
   return {
     revision,
     storeRevision: Math.min(stored.revision, thread?.revision ?? stored.revision),
+    askedAtMs,
     visitId: visit.id,
     openedMessage,
     reachesBackToMs,
@@ -179,7 +183,7 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
   const [loaded, setLoaded] = useState<LoadedChatBundle>(EMPTY_CHAT);
   if (loaded !== EMPTY_CHAT && loaded.visitId !== id) setLoaded(EMPTY_CHAT);
   useEffect(() => {
-    if (loaded !== EMPTY_CHAT) noteShownRevision(loaded.storeRevision);
+    if (loaded !== EMPTY_CHAT) noteShownRevision(loaded.storeRevision, loaded.askedAtMs);
   }, [loaded]);
   const isUnreached = useUnreachedMessageNotice(loaded, openedMessage);
   const current = loaded.visitId === id ? loaded : EMPTY_CHAT;
