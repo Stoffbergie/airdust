@@ -1,14 +1,59 @@
 import { File } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { formatHourOfDay } from "../lib/meetingTimes.ts";
+import { toFileUrl } from "../lib/messageFiles.ts";
 import { splitLead } from "../lib/splitLead.ts";
 import type { HoverPeekView, InboxItem } from "../lib/workspaceTypes.ts";
 import { PeekDay } from "./PeekDay.tsx";
 import { FileName } from "./ui/file-name.tsx";
 
 type PeekOf<TKind extends HoverPeekView["kind"]> = Extract<HoverPeekView, { readonly kind: TKind }>;
+type PeekAttachmentFile = NonNullable<PeekOf<"mail">["file"]>;
+
+function PeekFileRow({ file }: { readonly file: PeekAttachmentFile }) {
+  return (
+    <p className="mt-[11px] flex min-w-0 items-center gap-[7px] text-[12px] leading-[17px] text-ink-muted">
+      <File size={13} aria-hidden="true" className="shrink-0" />
+      <FileName name={file.name} className="font-medium text-ink" />
+      {file.sizeLabel !== undefined && <span className="shrink-0">{file.sizeLabel}</span>}
+    </p>
+  );
+}
+
+function PeekFilePreview({ file }: { readonly file: PeekAttachmentFile }) {
+  const { image } = file;
+  const key = image === undefined ? "" : `${image.itemId}:${image.partId}`;
+  const [load, setLoad] = useState<{
+    readonly key: string;
+    readonly state: "initial" | "whole" | "failed";
+  }>({ key, state: "initial" });
+  if (image === undefined) return <PeekFileRow file={file} />;
+  const state = load.key === key ? load.state : "initial";
+  if (state === "failed") return <PeekFileRow file={file} />;
+  const useWhole = state === "whole" || image.hasPreview !== true;
+  const src = toFileUrl(image.itemId, image.partId, useWhole ? "whole" : "preview");
+  const handleError = () => {
+    if (!useWhole && image.isDownloaded) {
+      setLoad({ key, state: "whole" });
+      return;
+    }
+    setLoad({ key, state: "failed" });
+  };
+  return (
+    <div className="mt-2.5 overflow-hidden rounded-[10px] bg-ink/6">
+      <img
+        src={src}
+        alt={file.name}
+        loading="lazy"
+        decoding="async"
+        onError={handleError}
+        className="max-h-[168px] w-full object-cover"
+      />
+    </div>
+  );
+}
 
 function PeekText(props: {
   readonly lead: string;
@@ -34,13 +79,7 @@ function PeekText(props: {
           {body}
         </p>
       )}
-      {file !== undefined && (
-        <p className="mt-[11px] flex min-w-0 items-center gap-[7px] text-[12px] leading-[17px] text-ink-muted">
-          <File size={13} aria-hidden="true" className="shrink-0" />
-          <FileName name={file.name} className="font-medium text-ink" />
-          {file.sizeLabel !== undefined && <span className="shrink-0">{file.sizeLabel}</span>}
-        </p>
-      )}
+      {file !== undefined && <PeekFilePreview file={file} />}
       {quiet !== undefined && (
         <p className="mt-2.5 truncate text-[12px] leading-[17px] text-ink-muted">{quiet}</p>
       )}
