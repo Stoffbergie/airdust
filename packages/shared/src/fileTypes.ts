@@ -15,6 +15,8 @@ const VAGUE_TYPES = new Set([
   "application/vnd.ms-excel",
   "binary/octet-stream",
 ]);
+const OFFICE_TYPE =
+  /^application\/(?:msword|vnd\.(?:ms-(?:excel|powerpoint)|openxmlformats-officedocument\..+))$/;
 const TYPE_BY_EXTENSION = new Map([
   ["csv", "text/csv"],
   ["json", "application/json"],
@@ -41,4 +43,9 @@ export function isPdfType(type: string): boolean {
 /** Text a person reads as it is. A calendar event or a contact is left to its own app. */
 export function isTextType(type: string): boolean {
   return TEXT_TYPES.has(type);
+}
+
+/** Word, Excel and PowerPoint files, which SharePoint can hand out as a PDF. */
+export function isOfficeType(type: string): boolean {
+  return OFFICE_TYPE.test(type);
 }

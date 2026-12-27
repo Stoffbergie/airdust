@@ -1,15 +1,12 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off
 import type * as NodeHttp from "node:http";
 import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
 
-import { readFileType } from "@airdust/shared/fileTypes";
-
 import { waitForFirstChatListing } from "../adapters/chatOpenedConversations.ts";
+import { didProviderAnswer } from "../adapters/chatProblem.ts";
 import { noteChatProblem } from "../adapters/chatReach.ts";
 import { findUsableConversation } from "../adapters/chatReading.ts";
-import { findStoredChatFile } from "../store/chatFiles.ts";
-import { findLinkPicture } from "../store/chatMessageBody.ts";
 import {
   keepFile,
   type KeptFilePlace,
@@ -20,13 +17,15 @@ import {
   readKeptFile,
   readKeptFilesClearCount,
 } from "../store/keptFiles.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
 import { isWholeFile, readSentPart } from "./byteRange.ts";
+import { type ChatFileSource, findType, nameFile } from "./chatFileSource.ts";
 import { buildFileHeaders, canShowInline, isReadByWindow, isShownByWindow } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
 
 const ANSWER_TIMEOUT_MS = 20_000;
 const SILENCE_TIMEOUT_MS = 30_000;
+/** How long a document is taken as it was before it is asked for again. */
+const UNCHANGED_FOR_MS = 10 * 60_000;
 const PASSED_ON_HEADERS = ["content-length", "content-range", "accept-ranges"];
 
 const runningFiles = new Set<AbortController>();
@@ -34,16 +33,6 @@ const runningFiles = new Set<AbortController>();
 /** Ends every file that is still coming in. */
 export function endChatFiles(): void {
   for (const running of runningFiles) running.abort();
-}
-
-/** A file or link picture of a chat message, before it is asked for. */
-interface ChatFileSource {
-  readonly name: string;
-  readonly mimeType: string;
-  readonly accountId: string;
-  readonly containerId: string;
-  readonly url?: string | undefined;
-  readonly previewUrl?: string | undefined;
 }
 
 interface FileExchange {
@@ -57,38 +46,6 @@ interface FileExchange {
 
 interface RunningExchange extends FileExchange {
   readonly abort: AbortController;
-}
-
-/** Finds a file or link picture in a chat message, or nothing when it may not be read. */
-export function findChatFile(
-  { db }: StoreDb,
-  { itemId, partId }: { readonly itemId: string; readonly partId: string },
-): ChatFileSource | undefined {
-  const picture = findLinkPicture(db, itemId, partId);
-  if (picture !== undefined) {
-    return { name: "Preview", mimeType: "image/*", ...picture };
-  }
-  const file = findStoredChatFile(db, itemId, partId);
-  return file && { ...file, ...file.place, mimeType: readFileType(file) };
-}
-
-/** What a file is: by its message when the window reads it, else by its answer or kept copy. */
-function findType(file: ChatFileSource, saidType: string): string {
-  if (isReadByWindow(file.mimeType)) return file.mimeType;
-  return readFileType({ name: file.name, mimeType: saidType });
-}
-
-const IMAGE_EXTENSION_RE = /\.(?:png|jpe?g|gif|webp|bmp|svg|avif|heic|ico|tiff?)$/i;
-
-/** Names a pasted picture after what it turned out to be, so it opens once it is saved. */
-function nameFile(file: ChatFileSource, mimeType: string): string {
-  if (file.mimeType !== "image/*" || !mimeType.startsWith("image/")) return file.name;
-  const extension = mimeType
-    .slice("image/".length)
-    .replace("jpeg", "jpg")
-    .replace("svg+xml", "svg");
-  const base = file.name.replace(IMAGE_EXTENSION_RE, "");
-  return `${base}.${extension}`;
 }
 
 /** Reads a file as it is wanted, and gives up when its provider sends nothing for a while. */
@@ -134,10 +91,15 @@ async function tryServeKept(
   file: ChatFileSource,
   exchange: RunningExchange,
   place: KeptFilePlace,
+  keptSinceMs = 0,
 ): Promise<boolean> {
   const { parsedUrl, req, res, abort } = exchange;
   const kept = await openKeptFile(place);
   if (kept === undefined) return false;
+  if (kept.keptAtMs < keptSinceMs) {
+    await kept.handle.close().catch(() => undefined);
+    return false;
+  }
   const { handle, filename, sizeBytes, startsAt } = kept;
   const mimeType = findType(file, kept.mimeType);
   const isInline = parsedUrl.searchParams.get("inline") === "1";
@@ -275,31 +237,54 @@ async function sendAnswer(
   return passOn(response, file, exchange, place);
 }
 
-/** Asks Teams or Slack for a file and passes it on as it comes in, unless it is kept on this Mac. */
-export async function serveChatFile(
-  file: ChatFileSource | undefined,
-  exchange: FileExchange,
-): Promise<void> {
-  const { source, itemId, partId, parsedUrl, req, res } = exchange;
-  const isPreview = parsedUrl.searchParams.get("size") === "preview";
-  const url = isPreview ? (file?.previewUrl ?? file?.url) : file?.url;
-  if (file === undefined || url === undefined) {
-    sendJson(res, 404, { ok: false, error: "This file cannot be read here" });
-    return;
-  }
+function startExchange(exchange: FileExchange): RunningExchange {
+  const { res } = exchange;
   const abort = new AbortController();
   runningFiles.add(abort);
   res.on("close", () => {
     runningFiles.delete(abort);
     if (!res.writableFinished) abort.abort();
   });
-  const running = { ...exchange, abort };
+  return { ...exchange, abort };
+}
+
+/** Sends an older kept file when no answer came. A refusal is passed on, so the link opens. */
+async function answerFailure(
+  err: unknown,
+  file: ChatFileSource,
+  exchange: FileExchange,
+  place: KeptFilePlace,
+): Promise<void> {
+  const { res } = exchange;
+  if (res.headersSent || res.closed) {
+    res.destroy();
+    return;
+  }
+  if (!didProviderAnswer(err) && (await tryServeKept(file, startExchange(exchange), place))) return;
+  sendJson(res, 502, { ok: false, error: "The file could not be read" });
+}
+
+/** Asks Teams or Slack for a file and passes it on as it comes in, unless it is kept on this Mac. */
+export async function serveChatFile(
+  file: ChatFileSource | undefined,
+  exchange: FileExchange,
+): Promise<void> {
+  const { source, itemId, partId, parsedUrl, req, res } = exchange;
+  if (file?.url === undefined) {
+    sendJson(res, 404, { ok: false, error: "This file cannot be read here" });
+    return;
+  }
+  const { url } = file;
+  const running = startExchange(exchange);
+  const { abort } = running;
   const name = [itemId, partId, url].join("\0");
   const place = { source, owner: file.accountId, name };
-  if (await tryServeKept(file, running, place)) return;
+  const keptSinceMs = file.mayChange === true ? Date.now() - UNCHANGED_FOR_MS : 0;
+  if (await tryServeKept(file, running, place, keptSinceMs)) return;
   await waitForFirstChatListing(file.containerId, abort.signal);
   const conversation = findUsableConversation(file.containerId, source.store);
   if (conversation === undefined || abort.signal.aborted) {
+    if (await tryServeKept(file, running, place)) return;
     sendJson(res, 503, { ok: false, error: "Not connected" });
     return;
   }
@@ -315,7 +300,6 @@ export async function serveChatFile(
   } catch (err) {
     clearTimeout(timer);
     noteChatProblem(driver.accountId, err);
-    if (res.headersSent) res.destroy();
-    else sendJson(res, 502, { ok: false, error: "The file could not be read" });
+    await answerFailure(err, file, exchange, place);
   }
 }

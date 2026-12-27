@@ -1,21 +1,26 @@
 // @effect-diagnostics globalFetch:off
 import type { ChatFileRequest } from "../chatDriver.ts";
+import { fetchSharePointFile, isSharePointFile } from "./sharePointFiles.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { isKeptByTeams, isPublicPicture } from "./teamsMedia.ts";
 
 /**
- * Asks Teams for a picture, video or voice message. A picture on a public site needs no session,
- * and that site refusing it says nothing about Teams itself.
+ * Asks Teams for a picture, video or voice message, and SharePoint for a shared file. A picture on
+ * a public site needs no session, and that site refusing it says nothing about Teams itself.
  */
 export async function fetchTeamsFile(
   openSession: () => Promise<TeamsAuthSession>,
   url: string,
-  { range, signal }: ChatFileRequest,
+  request: ChatFileRequest,
   deps?: TeamsApiDeps,
 ): Promise<Response> {
+  const { range, signal } = request;
   if (isKeptByTeams(url)) {
-    const request = { operation: "file", url, signIn: "file", range, signal } as const;
-    return requestTeams(await openSession(), request, deps);
+    const question = { operation: "file", url, signIn: "file", range, signal } as const;
+    return requestTeams(await openSession(), question, deps);
+  }
+  if (isSharePointFile(url)) {
+    return fetchSharePointFile(await openSession(), url, request, deps);
   }
   if (!isPublicPicture(url)) throw new Error("Refused a file outside Teams.");
   const response = await (deps?.fetchImpl ?? fetch)(url, {

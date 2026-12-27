@@ -8,6 +8,7 @@ import {
   cancelFile,
   type FileTransfer,
   openFile,
+  openLinkInstead,
   saveFile,
   useFileTransfer,
 } from "../../lib/fileTransfers.ts";
@@ -182,12 +183,12 @@ export function FileRow(props: {
   const canOpen = file.isDownloaded || webUrl !== undefined || props.retryUndownloaded === true;
 
   const save = () => {
-    void saveFile(ref);
+    void saveFile(ref).then((res) => openLinkInstead(file, res));
   };
   const open = () => {
     if (props.onView !== undefined) return props.onView();
     if (!file.isDownloaded && webUrl !== undefined) return openExternalLink(webUrl);
-    void openFile(ref, "open");
+    void openFile(ref, "open").then((res) => openLinkInstead(file, res));
   };
 
   return (

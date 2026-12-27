@@ -14,9 +14,12 @@ interface ChatFileRow {
   readonly mime_type: string;
   readonly size_bytes: number;
   readonly storage_ref: string | null;
+  readonly file_hosts: string | null;
 }
 
-const COLUMNS = `a.id, a.item_id, a.filename, a.mime_type, a.size_bytes, a.storage_ref`;
+const COLUMNS = `a.id, a.item_id, a.filename, a.mime_type, a.size_bytes, a.storage_ref,
+  (SELECT json_extract(meta_json, '$.fileHosts') FROM accounts WHERE id = a.account_id)
+    AS file_hosts`;
 const RECENT_FILES_LIMIT = 8;
 /** Which files a list is about. A pasted picture has no name to list it by. */
 const KIND_SQL = {
@@ -26,10 +29,19 @@ const KIND_SQL = {
     AND json_extract(a.storage_ref, '$.previewUrl') IS NOT NULL)`,
 };
 
+/** Whether a file elsewhere can be read, because its account is signed in there. */
+function isOnReadableHost(webUrl: string | undefined, fileHosts: string | null): boolean {
+  const host = webUrl === undefined ? undefined : URL.parse(webUrl)?.host;
+  const readable = parseJsonSafe<ReadonlyArray<string>>(fileHosts, []);
+  return host !== undefined && readable.includes(host);
+}
+
 function toAttachment(row: ChatFileRow): AttachmentView {
   const isOnItsWay = row.item_id.startsWith("msg-local-");
   const place = parseJsonSafe<ChatFilePlace>(row.storage_ref, {});
   const { width, height, durationMs, waveform, webUrl } = place;
+  const isShared = place.url === undefined && isOnReadableHost(webUrl, row.file_hosts);
+  const isSharedPicture = isShared && row.mime_type.startsWith("image/");
   return {
     id: row.id,
     name: row.filename,
@@ -37,9 +49,9 @@ function toAttachment(row: ChatFileRow): AttachmentView {
     sizeBytes: row.size_bytes,
     sizeLabel: row.size_bytes > 0 ? formatBytesLabel(row.size_bytes) : "",
     isInline: false,
-    isDownloaded: place.url !== undefined,
+    isDownloaded: place.url !== undefined || isShared,
     isPlaceMissing: row.storage_ref === null && !isOnItsWay ? true : undefined,
-    hasPreview: place.previewUrl === undefined ? undefined : true,
+    hasPreview: place.previewUrl !== undefined || isSharedPicture ? true : undefined,
     width,
     height,
     durationMs,

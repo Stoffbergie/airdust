@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import type { AttachmentView } from "@airdust/contracts";
 
 import { isDesktopHost } from "../lib/desktopHost.ts";
+import { toFileUrl } from "../lib/messageFiles.ts";
 import { usePdfAddress, usePdfPage } from "../lib/pdfViewer.ts";
+import { isShownAsPdf, useShowFailure } from "../lib/shownFiles.ts";
 import { PreviewWindow } from "./PreviewWindow.tsx";
 import { PreviewNote } from "./ui/preview-note.tsx";
 
@@ -48,25 +50,26 @@ export function PdfPreview(props: {
   const { itemId, file, onClose } = props;
   const isDesktop = isDesktopHost();
   const pageRef = useRef<number | undefined>(undefined);
-  const { address, themeKey } = usePdfAddress(itemId, file.id, pageRef, isDesktop);
+  const fileUrl = toFileUrl(itemId, file.id, isShownAsPdf(file) ? "preview" : "whole");
+  const { address, themeKey } = usePdfAddress(fileUrl, pageRef, isDesktop);
   const shown = usePdfPage(onClose, isDesktop, themeKey);
   useEffect(() => {
     if (shown !== undefined) pageRef.current = shown.page;
   }, [shown]);
-  const [hasFailed, setHasFailed] = useState(() => !navigator.pdfViewerEnabled);
+  const { hasFailed, fail } = useShowFailure(file, onClose);
   const pages = file.previewPages === undefined ? "" : `${String(file.previewPages)} pages`;
   const note = shown === undefined ? pages : `Page ${String(shown.page)} of ${String(shown.count)}`;
 
   return (
     <PreviewWindow itemId={itemId} file={file} note={note} onClose={onClose}>
-      {hasFailed ? (
+      {hasFailed || !navigator.pdfViewerEnabled ? (
         <PreviewNote state="failed" />
       ) : (
         <PdfFrame
           key={isDesktop ? themeKey : "browser"}
           name={file.name}
           address={address}
-          onFail={() => setHasFailed(true)}
+          onFail={fail}
         />
       )}
     </PreviewWindow>

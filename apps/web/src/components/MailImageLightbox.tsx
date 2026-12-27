@@ -95,12 +95,14 @@ function LightboxSaveButton(props: {
 export function MailImageLightbox(props: {
   readonly itemId: string;
   readonly src: string;
+  /** The small picture, for when the whole one cannot be read. */
+  readonly previewSrc?: string | undefined;
   readonly att: AttachmentView;
   readonly onSave?: (() => void) | undefined;
   readonly onOpenExternal?: (() => void) | undefined;
   readonly onClose: () => void;
 }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [failedSrcs, setFailedSrcs] = useState<ReadonlySet<string>>(new Set());
   const onCloseRef = useRef(props.onClose);
   useEffect(() => {
     onCloseRef.current = props.onClose;
@@ -110,7 +112,7 @@ export function MailImageLightbox(props: {
     window.addEventListener(DISMISS_MENUS_EVENT, onDismiss);
     return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
   }, []);
-  const hasFailed = failedSrc === props.src;
+  const src = [props.src, props.previewSrc].find((it) => it !== undefined && !failedSrcs.has(it));
   const isDownloading =
     useFileTransfer({ itemId: props.itemId, partId: props.att.id })?.state === "running";
   return (
@@ -119,7 +121,7 @@ export function MailImageLightbox(props: {
       <DialogContent className="airdust-no-drag pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-center p-10 outline-none">
         <DialogTitle className="sr-only">{props.att.name}</DialogTitle>
         <div className="relative flex max-h-full max-w-full flex-col items-center gap-3 *:pointer-events-auto">
-          {hasFailed ? (
+          {src === undefined ? (
             <div className="airdust-raised rounded-[12px] px-6 py-8 text-[14px] text-ink-muted shadow-[var(--shadow-modal)]">
               Could not load this image.
             </div>
@@ -131,9 +133,9 @@ export function MailImageLightbox(props: {
               className="cursor-zoom-out border-0 bg-transparent p-0"
             >
               <img
-                src={props.src}
+                src={src}
                 alt={props.att.name}
-                onError={() => setFailedSrc(props.src)}
+                onError={() => setFailedSrcs((failed) => new Set(failed).add(src))}
                 className="max-h-[82vh] max-w-[88vw] rounded-[10px] bg-[var(--sheet-canvas)] object-contain shadow-[var(--shadow-modal)]"
               />
             </button>

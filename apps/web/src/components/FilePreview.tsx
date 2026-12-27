@@ -11,12 +11,11 @@ export function FilePreview(props: {
   readonly file: AttachmentView;
   readonly onClose: () => void;
 }) {
-  const { itemId, file } = props;
-  const kind = findShownKind(file);
+  const kind = findShownKind(props.file);
   if (kind === "pdf") return <PdfPreview {...props} />;
   return (
     <PreviewWindow {...props}>
-      <TextPreview itemId={itemId} partId={file.id} isTable={kind === "table"} />
+      <TextPreview {...props} isTable={kind === "table"} />
     </PreviewWindow>
   );
 }

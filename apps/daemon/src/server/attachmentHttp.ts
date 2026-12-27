@@ -7,7 +7,8 @@ import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
 import { isChatItem } from "../store/chatFiles.ts";
 import type { KeptFilesSource } from "../store/keptFiles.ts";
 import { readSentPart } from "./byteRange.ts";
-import { findChatFile, serveChatFile } from "./chatFileHttp.ts";
+import { serveChatFile } from "./chatFileHttp.ts";
+import { findChatFile } from "./chatFileSource.ts";
 import { buildFileHeaders, canShowInline } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
 
@@ -54,7 +55,8 @@ export function serveAttachmentHttpRequest(
       return;
     }
     if (isChatItem(store.db, parsed.itemId)) {
-      void serveChatFile(findChatFile(store, parsed), {
+      const size = parsedUrl.searchParams.get("size") === "preview" ? "preview" : "whole";
+      void serveChatFile(findChatFile(store, parsed, size), {
         source,
         ...parsed,
         parsedUrl,

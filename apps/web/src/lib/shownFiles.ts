@@ -1,32 +1,58 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
-import { isPdfType, isTextType, readFileType } from "@airdust/shared/fileTypes";
+import { isOfficeType, isPdfType, isTextType, readFileType } from "@airdust/shared/fileTypes";
 
+import { openExternalLink } from "./desktopHost.ts";
 import { readFileText } from "./fileText.ts";
 
 const TABLE_NAME = /\.(?:csv|tsv)$/i;
 const TABLE_TYPES = new Set(["application/csv", "text/csv", "text/tab-separated-values"]);
 
+/** Whether SharePoint has a PDF of a Word, Excel or PowerPoint file to show for it. */
+export function isShownAsPdf(file: AttachmentView): boolean {
+  return file.isDownloaded && file.webUrl !== undefined && isOfficeType(readFileType(file));
+}
+
 /** How the window shows a file over itself, or nothing when only its own app can. */
 export function findShownKind(file: AttachmentView) {
   const type = readFileType(file);
-  if (isPdfType(type)) return "pdf";
+  if (isPdfType(type) || isShownAsPdf(file)) return "pdf";
   if (!isTextType(type)) return undefined;
   return TABLE_NAME.test(file.name) || TABLE_TYPES.has(type) ? "table" : "text";
 }
 
-/** Reads the text of a file. It is `null` when the file cannot be read. */
-export function useFileText(itemId: string, partId: string): string | null | undefined {
-  const [text, setText] = useState<string | null>();
+/** Reads the text of a file, and calls `onFail` when that does not work. */
+export function useFileText(
+  { itemId, partId }: { readonly itemId: string; readonly partId: string },
+  onFail: () => void,
+): string | undefined {
+  const [text, setText] = useState<string>();
+  const fail = useEffectEvent(onFail);
   useEffect(() => {
     const abort = new AbortController();
     const load = async () => {
       const read = await readFileText(itemId, partId, abort.signal).catch(() => null);
-      if (!abort.signal.aborted) setText(read);
+      if (abort.signal.aborted) return;
+      if (read === null) fail();
+      else setText(read);
     };
     void load();
     return () => abort.abort();
   }, [itemId, partId]);
   return text;
+}
+
+/** A shared file that cannot be shown opens where it was shared from. Others say so in place. */
+export function useShowFailure({ webUrl }: AttachmentView, onClose: () => void) {
+  const [hasFailed, setHasFailed] = useState(false);
+  const fail = () => {
+    if (webUrl === undefined) {
+      setHasFailed(true);
+      return;
+    }
+    openExternalLink(webUrl);
+    onClose();
+  };
+  return { hasFailed, fail };
 }

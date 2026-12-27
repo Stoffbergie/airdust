@@ -39,6 +39,7 @@ import {
   type DiscoveredTeamsAccount,
   discoverUnlockedTeamsAccounts,
   isTeamsSessionUnlocked,
+  listSharePointSignIns,
 } from "./tokenStore.ts";
 
 /** Lists the people a chat could be named after whose name Teams did not send along. */
@@ -240,7 +241,11 @@ function toAccountJob(
       address: account.upn,
       isPersonal: false,
       enabled: true,
-      metaJson: JSON.stringify({ tenantId: account.tenantId, oid: account.oid }),
+      metaJson: JSON.stringify({
+        tenantId: account.tenantId,
+        oid: account.oid,
+        fileHosts: listSharePointSignIns(account, deps?.tokenStoreDeps).map(({ host }) => host),
+      }),
     },
     driver: createTeamsDriver(store, account, deps),
   };

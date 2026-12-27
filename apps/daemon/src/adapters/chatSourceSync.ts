@@ -33,11 +33,11 @@ export interface ChatSourceJobs {
 const AWAITING_ANSWER = new Set(["unavailable", "reconnect_required", "permission_required"]);
 
 function readAccountRow(store: StoreDb, accountId: string) {
-  return sqlGet<{ readonly enabled: number; readonly freshness: string }>(
-    store.db,
-    `SELECT enabled, freshness FROM accounts WHERE id = ?`,
-    accountId,
-  );
+  return sqlGet<{
+    readonly enabled: number;
+    readonly freshness: string;
+    readonly meta_json: string;
+  }>(store.db, `SELECT enabled, freshness, meta_json FROM accounts WHERE id = ?`, accountId);
 }
 
 /** Whether an account is turned on, or was not stored yet. */
@@ -60,8 +60,9 @@ export function listEnabledJobs(
 export function storeSignedInAccounts(store: StoreDb, sourceJobs: ChatSourceJobs): boolean {
   const { source, jobs, missingProblem } = sourceJobs;
   for (const { account } of jobs) {
-    const freshness = readAccountRow(store, account.id)?.freshness ?? "unavailable";
-    store.upsertAccount({ ...account, freshness });
+    const row = readAccountRow(store, account.id);
+    if (row !== undefined && row.meta_json !== account.metaJson) store.bumpRevision();
+    store.upsertAccount({ ...account, freshness: row?.freshness ?? "unavailable" });
   }
   if (jobs.length > 0) removeDetectedChatAccount(store, source);
   const signedInIds = jobs.map((job) => job.account.id);
