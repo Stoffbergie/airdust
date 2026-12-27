@@ -1,5 +1,7 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+
+import { DISMISS_MENUS_EVENT } from "./menu-entry.tsx";
 
 /**
  * A small panel that opens from a button and holds anything but a plain list of actions. It stands
@@ -19,11 +21,25 @@ export function PopPanel(props: {
   readonly className?: string;
 }) {
   const { side = "bottom", align = "start", className = "w-[310px] p-1.5", anchor = null } = props;
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const openStateRef = useRef({ isOpen: props.isOpen, onOpenChange: props.onOpenChange });
+  useEffect(() => {
+    openStateRef.current = { isOpen: props.isOpen, onOpenChange: props.onOpenChange };
+  }, [props.isOpen, props.onOpenChange]);
+  useEffect(() => {
+    const onDismiss = () => {
+      setUncontrolledOpen(false);
+      if (openStateRef.current.isOpen === true) openStateRef.current.onOpenChange?.(false);
+    };
+    window.addEventListener(DISMISS_MENUS_EVENT, onDismiss);
+    return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
+  }, []);
+  const handleOpenChange = (next: boolean) => {
+    if (props.isOpen === undefined) setUncontrolledOpen(next);
+    props.onOpenChange?.(next);
+  };
   return (
-    <Popover
-      {...(props.isOpen !== undefined && { open: props.isOpen })}
-      {...(props.onOpenChange !== undefined && { onOpenChange: props.onOpenChange })}
-    >
+    <Popover open={props.isOpen ?? uncontrolledOpen} onOpenChange={handleOpenChange}>
       {props.trigger !== undefined && <PopoverTrigger render={props.trigger} />}
       <PopoverContent
         container={document.body}

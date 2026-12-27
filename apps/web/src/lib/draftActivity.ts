@@ -5,12 +5,47 @@ import type { PickedFile } from "./outgoingFiles.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const MAX_UNDO_DISCARDS = 20;
+const MAX_REMOVED_EMAILS = 100;
 const sending = new Set<string>();
 const uploads = new Map<string, ReadonlyArray<PickedFile>>();
 const openDrafts = new Map<string, number>();
 const movedDrafts = new Map<string, string>();
 const preparing = new Map<string, number>();
 const discardedFiles = new Map<string, Array<AttachedFileItem>>();
+const removedEmails = new Set<string>();
+const pinnedOpenEmails = new Map<string, number>();
+
+function pruneRemovedEmails(): void {
+  if (removedEmails.size <= MAX_REMOVED_EMAILS) return;
+  for (const candidate of removedEmails) {
+    if (pinnedOpenEmails.has(candidate)) continue;
+    removedEmails.delete(candidate);
+    if (removedEmails.size <= MAX_REMOVED_EMAILS) return;
+  }
+}
+
+/** Keeps an open compose session's draft id exempt from removed-email cache eviction. */
+export function markComposeEmailOpen(id: string | undefined): () => void {
+  if (id === undefined) return () => undefined;
+  pinnedOpenEmails.set(id, (pinnedOpenEmails.get(id) ?? 0) + 1);
+  return () => {
+    const left = (pinnedOpenEmails.get(id) ?? 1) - 1;
+    if (left <= 0) pinnedOpenEmails.delete(id);
+    else pinnedOpenEmails.set(id, left);
+    pruneRemovedEmails();
+  };
+}
+
+export function noteEmailSaved(id: string, isSaved: boolean): void {
+  removedEmails.delete(id);
+  if (isSaved) return;
+  removedEmails.add(id);
+  pruneRemovedEmails();
+}
+
+export function wasEmailRemoved(id: string): boolean {
+  return removedEmails.has(id);
+}
 
 /** Records that a draft id moved to another box so in-flight file uploads still land there. */
 export function noteMovedDraft(ids: ReadonlyArray<string | undefined>, targetKey: string): void {

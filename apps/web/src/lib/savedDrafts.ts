@@ -1,7 +1,6 @@
 // @effect-diagnostics cryptoRandomUUID:off
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
-import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
 
 import type { EmailDraft, ForwardedOriginal } from "./composeHelpers.ts";
@@ -9,22 +8,15 @@ import {
   applyToDraftOrMoved,
   isAttaching,
   isDraftSending,
+  noteEmailSaved,
   queueDiscardedFiles,
 } from "./draftActivity.ts";
-import {
-  listSavedKeys,
-  listWaitingFileIds,
-  parseSaved,
-  readRaw,
-  subscribe,
-  writeRaw,
-} from "./draftStorage.ts";
+import { listSavedKeys, parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
 import { type DraftText, isSameDraftText } from "./draftText.ts";
 import { parseReminderDraftKey } from "./reminderDraftKey.ts";
-import type { AccountSummary, AttachedFileItem } from "./workspaceTypes.ts";
+import type { AttachedFileItem } from "./workspaceTypes.ts";
 
-const EMAILS_KEY = "emails";
-const LAST_FROM_KEY = "last-from";
+export const EMAILS_KEY = "emails";
 
 /** Whether a reply goes to everyone, only to the sender, or to people chosen one by one. */
 export type ReplyMode = "all" | "single" | "chosen";
@@ -46,6 +38,8 @@ export interface SavedReply extends DraftText {
   readonly replyMode: ReplyMode;
   /** Who gets it when they were chosen one by one. */
   readonly people?: MailPeople | undefined;
+  /** True when the reply subject was edited away from the thread's default reply subject. */
+  readonly hasCustomSubject?: boolean | undefined;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
   readonly mayHaveBeenSent?: boolean | undefined;
   /** The mails this text was taken from, so that taking one out again does not add it twice. */
@@ -60,6 +54,8 @@ export interface SavedReply extends DraftText {
   readonly isSuggested?: boolean | undefined;
   /** False when the signature is left out of this reply. */
   readonly withSignature?: boolean | undefined;
+  /** True when moved from a new message with chosen recipients so Outbox keeps showing it. */
+  readonly movedFromNew?: boolean | undefined;
   /** An unfinished reply to another message or other people, which comes back after this one. */
   readonly setAside?: SavedReply | undefined;
 }
@@ -131,23 +127,37 @@ export function hasSavedReply(reply: SavedReply): boolean {
   return isStarted(reply) || (reply.setAside !== undefined && hasSavedReply(reply.setAside));
 }
 
-/** Whether a reply stays with its message. Newer mail would change who was chosen to get it. */
-export function isTied(reply: SavedReply): boolean {
-  return isStarted(reply) || reply.replyMode !== "all";
+function hasBlankChosenPeople({ replyMode, people, hasCustomSubject }: SavedReply): boolean {
+  return (
+    replyMode === "chosen" &&
+    hasCustomSubject !== true &&
+    people !== undefined &&
+    `${people.to}${people.cc}${people.bcc}`.trim() === ""
+  );
 }
 
-export function newDraftId(kind: "email" | "reply"): string {
+/** Whether a reply stays with its message. Newer mail would change who was chosen to get it. */
+export function isTied(reply: SavedReply): boolean {
+  return isStarted(reply) || (reply.replyMode !== "all" && !hasBlankChosenPeople(reply));
+}
+
+export function newDraftId(kind: "email" | "reply" | "compose"): string {
   return `${kind}-${crypto.randomUUID()}`;
 }
 
-export function saveReply(key: string, reply: SavedReply): void {
+export function saveReply(key: string, reply: SavedReply): boolean {
+  const normalized =
+    reply.movedFromNew === true &&
+    ((reply.replyMode === "all" && reply.people === undefined) || hasBlankChosenPeople(reply))
+      ? { ...reply, movedFromNew: undefined }
+      : reply;
   const isBlank =
-    !isTied(reply) &&
-    reply.id === undefined &&
-    reply.answeredItemId === undefined &&
-    reply.setAside === undefined;
-  const id = reply.id ?? newDraftId("reply");
-  writeRaw(key, isBlank ? "" : JSON.stringify({ ...reply, id }));
+    !isTied(normalized) &&
+    normalized.id === undefined &&
+    normalized.answeredItemId === undefined &&
+    normalized.setAside === undefined;
+  const id = normalized.id ?? newDraftId("reply");
+  return writeRaw(key, isBlank ? "" : JSON.stringify({ ...normalized, id }));
 }
 
 /** Adds files whose uploads ended to the reply they were meant for, also when it is set aside. */
@@ -165,7 +175,7 @@ function addFilesToReply(
 
 export function readStartedReply(key: string): SavedReply {
   const reply = readReply(key);
-  return isStarted(reply) ? reply : (reply.setAside ?? reply);
+  return isStarted(reply) || reply.movedFromNew === true ? reply : (reply.setAside ?? reply);
 }
 
 /**
@@ -231,6 +241,7 @@ export function useSavedReply(key: string, openItemId?: string) {
         id: undefined,
         previousIds: undefined,
         withSignature: undefined,
+        movedFromNew: undefined,
         ...NOT_FROM_OUTBOX,
       };
       const rest = { ...current, ...ofSentReply, text, written, attachments };
@@ -253,6 +264,10 @@ export function latestSavedEmail(): SavedEmail | undefined {
   return readEmails().findLast((email) => !isDraftSending(email.id));
 }
 
+export function readSavedEmail(id: string): SavedEmail | undefined {
+  return readEmails().find((email) => email.id === id);
+}
+
 /** Whether nothing is left in an email that would be worth keeping. */
 export function isEmptyEmail(email: SavedEmail): boolean {
   const written = `${email.target}${email.cc}${email.bcc}${email.subject}${email.body}`;
@@ -269,34 +284,25 @@ export function useSavedEmail(id: string): SavedEmail | undefined {
   );
 }
 
-/**
- * The mailbox a new email starts from: the one on screen or used last. With several and neither,
- * nobody is guessed. An earlier version kept the address of the one used last.
- */
-export function chooseFirstSender(
-  mailAccounts: ReadonlyArray<AccountSummary>,
-  shownAccountId: string | null,
-): AccountSummary | undefined {
-  const last = readRaw(LAST_FROM_KEY);
-  return (
-    mailAccounts.find((account) => account.id === shownAccountId) ??
-    mailAccounts.find((account) => account.id === last || account.address === last) ??
-    (mailAccounts.length === 1 ? mailAccounts[0] : undefined)
-  );
-}
-
-export function rememberSender(accountId: string): void {
-  writeRaw(LAST_FROM_KEY, accountId);
-}
-
 export function removeSavedEmail(id: string): void {
+  noteEmailSaved(id, false);
   writeEmails(readEmails().filter((email) => email.id !== id));
+}
+
+/** Removes an email draft if no text, files, or uploads remain after an upload settles. */
+export function pruneEmptyEmail(id: string): void {
+  const entry = parseSaved<ReadonlyArray<SavedEmail>>(readRaw(EMAILS_KEY), []).find(
+    (e) => e.id === id,
+  );
+  if (entry !== undefined && isEmptyEmail(entry)) removeSavedEmail(id);
 }
 
 /** Saves an unfinished email, or forgets it once nothing is left in it. */
 export function saveEmail(email: SavedEmail): void {
+  const isSaved = !isEmptyEmail(email);
+  noteEmailSaved(email.id, isSaved);
   const others = readEmails().filter((entry) => entry.id !== email.id);
-  writeEmails(isEmptyEmail(email) ? others : [...others, email]);
+  writeEmails(isSaved ? [...others, email] : others);
 }
 
 /** Adds files to an unfinished email whose uploads ended, unless it was sent or discarded. */
@@ -316,18 +322,14 @@ export function toEmailDraft(mail: PreparedEmail): SavedEmail {
   return { ...rest, fromAccountId: accountId, target: to };
 }
 
-function listReplyIds(): ReadonlyArray<string> {
-  return listSavedKeys("mail:")
-    .filter((key) => !isDraftSending(key))
-    .map((key) => key.slice("mail:".length));
-}
-
 function listReplyEntries(): ReadonlyArray<SavedReplyEntry> {
-  const mailEntries = listReplyIds().map((inboxId) => ({
-    ...readStartedReply(`mail:${inboxId}`),
-    draftKey: `mail:${inboxId}`,
-    inboxId,
-  }));
+  const mailEntries = listSavedKeys("mail:")
+    .filter((key) => !isDraftSending(key))
+    .map((draftKey) => ({
+      ...readStartedReply(draftKey),
+      draftKey,
+      inboxId: draftKey.slice("mail:".length),
+    }));
   const reminderEntries = listSavedKeys("reminder:")
     .filter((key) => !isDraftSending(key))
     .flatMap((key) => {
@@ -338,35 +340,15 @@ function listReplyEntries(): ReadonlyArray<SavedReplyEntry> {
       return [{ ...reply, draftKey: key, inboxId, reminderId: parsed.reminderId }];
     });
   return [...mailEntries, ...reminderEntries].filter(
-    (entry) => isStarted(entry) && entry.isSuggested !== true,
+    (entry) => (isStarted(entry) || entry.movedFromNew === true) && entry.isSuggested !== true,
   );
 }
 
 function listDrafts(): SavedDrafts {
-  listed ??= {
+  return (listed ??= {
     emails: readEmails().filter((email) => !isDraftSending(email.id)),
     replies: listReplyEntries(),
-  };
-  return listed;
-}
-
-function withSetAside(reply: SavedReply): ReadonlyArray<SavedReply> {
-  return reply.setAside === undefined ? [reply] : [reply, ...withSetAside(reply.setAside)];
-}
-
-/** Tells the daemon which files are still wanted, so that it does not clear them away as unused. */
-export function useKeepSavedFiles(isLoaded: boolean): void {
-  useEffect(() => {
-    if (!isLoaded) return;
-    const { emails } = listDrafts();
-    const mailKeys = listReplyIds().map((id) => `mail:${id}`);
-    const keys = [...mailKeys, ...listSavedKeys("chat:"), ...listSavedKeys("reminder:")];
-    const replies = keys.flatMap((key) => withSetAside(readReply(key)));
-    const files = [...emails, ...replies].flatMap(({ attachments }) => attachments);
-    const originals = emails.flatMap(({ original }) => original ?? []);
-    const ids = [...[...files, ...originals].map((file) => file.id), ...listWaitingFileIds()];
-    if (ids.length > 0) void callDaemonRpc("mail.keepFiles", { ids }).catch(() => undefined);
-  }, [isLoaded]);
+  });
 }
 
 /** Lists unfinished new emails and replies. */

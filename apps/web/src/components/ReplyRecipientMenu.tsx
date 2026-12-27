@@ -1,10 +1,12 @@
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Check, ChevronDown } from "lucide-react";
+import { useState } from "react";
 
 import type { MailReplyTargets } from "@airdust/contracts";
 import type { MailAddress } from "@airdust/shared/mailAddresses";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
+import { useDismissOnCover } from "../lib/dismissMenus.ts";
 import { describePerson, listPeople, shortNames } from "../lib/replyPeople.ts";
 import type { ReplyMode } from "../lib/savedDrafts.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
@@ -49,6 +51,8 @@ export function ReplyRecipientMenu(props: {
   readonly onChange: (mode: "all" | "single") => void;
 }) {
   const { targets, contacts } = props;
+  const [isOpen, setIsOpen] = useState(false);
+  useDismissOnCover(isOpen, () => setIsOpen(false));
   const everyone = listPeople(targets.replyAllTo, targets.replyAllCc);
   const sender = listPeople(targets.reply);
   const choices = [
@@ -56,7 +60,7 @@ export function ReplyRecipientMenu(props: {
     { mode: "single", label: `Just ${shortNames(sender).join(", ")}`, people: sender },
   ] as const;
   return (
-    <Menu>
+    <Menu open={isOpen} onOpenChange={setIsOpen}>
       <MenuTrigger
         aria-label={`Who gets this reply: ${props.label}`}
         className="airdust-press inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-ink/6 px-2.5 font-semibold text-ink outline-none hover:bg-ink/12 data-[open]:bg-ink/12"

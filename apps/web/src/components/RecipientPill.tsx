@@ -6,11 +6,18 @@ import { describePerson } from "../lib/replyPeople.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
-const PILL = "my-[3px] inline-flex h-[26px] max-w-full items-center rounded-full text-[13px]";
+/** The size of the people on a line: in the box of a reply, or on the page of a new message. */
+export type RecipientSize = "sm" | "lg";
+
+const PILLS = {
+  sm: "my-[3px] inline-flex h-[26px] max-w-full items-center rounded-full text-[13px]",
+  lg: "my-px inline-flex h-[34px] max-w-full items-center rounded-full pr-1 text-[13.5px]",
+};
 
 /** Somebody who gets the mail, or something typed that is not an address yet. */
 export function RecipientPill(props: {
   readonly recipient: TypedRecipient;
+  readonly size: RecipientSize;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   /** Those who share their name with somebody else on the mail, and are shown by address. */
   readonly namesakes: ReadonlySet<string>;
@@ -24,7 +31,7 @@ export function RecipientPill(props: {
   return (
     <span
       title={person === undefined ? "This is not an email address" : person.address}
-      className={`${PILL} ${person === undefined ? "bg-danger-soft pl-2.5 text-danger" : "bg-ink/7 pl-1 text-ink"}`}
+      className={`${PILLS[props.size]} ${person === undefined ? "bg-danger-soft pl-2.5 text-danger" : "bg-ink/7 pl-1 text-ink"}`}
     >
       {person === undefined ? (
         <button
@@ -38,7 +45,7 @@ export function RecipientPill(props: {
       ) : (
         <>
           <AvatarBadge
-            size="xs"
+            size={props.size === "lg" ? "sm" : "xs"}
             initials={face.initials}
             tint={face.tint}
             avatarUrl={face.avatarUrl}

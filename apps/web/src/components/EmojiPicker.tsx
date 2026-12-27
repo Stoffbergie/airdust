@@ -2,6 +2,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import type { ReactElement } from "react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
+import { useDismissOnCover } from "../lib/dismissMenus.ts";
 import type { EmojiChoice } from "../lib/emojiChoices.ts";
 import { rememberEmoji } from "../lib/recentEmoji.ts";
 import { EmojiPanel } from "./EmojiPanel.tsx";
@@ -17,6 +18,7 @@ export function EmojiPicker(props: {
   /** What gets the keyboard back. The button does when this is left out. */
   readonly returnTo?: () => HTMLElement | null;
 }) {
+  useDismissOnCover(props.isOpen, () => props.onOpenChange(false));
   const handlePick = (choice: EmojiChoice) => {
     rememberEmoji(choice);
     props.onPick(choice);

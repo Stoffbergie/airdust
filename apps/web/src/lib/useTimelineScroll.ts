@@ -96,6 +96,13 @@ function useResizeEffect(
   }, [onResize, viewportRef, contentRef]);
 }
 
+function isViewportVisible(
+  viewport: HTMLDivElement | null,
+  content: HTMLDivElement | null,
+): viewport is HTMLDivElement {
+  return viewport !== null && content !== null && viewport.clientHeight > 0;
+}
+
 /**
  * Opens a timeline at its newest message, or at one opened from elsewhere, and holds the reading
  * position while it grows.
@@ -119,7 +126,9 @@ export function useTimelineScroll(options: {
   const settle = useCallback(() => {
     const viewport = viewportRef.current;
     const content = contentRef.current;
-    if (viewport === null || content === null || newestMessageId.length === 0) return;
+    if (!isViewportVisible(viewport, content) || content === null || newestMessageId.length === 0) {
+      return;
+    }
     const openedRow = findOpenedRow(content, openedMessage, shownMessageRef.current);
     if (openedRow === null && !followingRef.current.isOn) {
       followHeldRow(viewport, content, heldRowRef.current);
@@ -154,7 +163,7 @@ export function useTimelineScroll(options: {
     onScroll: () => {
       const viewport = viewportRef.current;
       const content = contentRef.current;
-      if (viewport === null || content === null) return;
+      if (!isViewportVisible(viewport, content) || content === null) return;
       if (!followingRef.current.isOn) followHeldRow(viewport, content, heldRowRef.current);
       followingRef.current = readFollowing(viewport, newestMessageId);
       setIdAtEnd(followingRef.current.isOn ? newestMessageId : "");

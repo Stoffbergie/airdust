@@ -23,16 +23,33 @@ export function readRaw(key: string): string {
 }
 
 /** Stores a draft, also when the browser refuses to, for as long as the window is open. */
-export function writeRaw(key: string, raw: string): void {
+export function writeRaw(key: string, raw: string): boolean {
   memory.set(key, raw);
+  let persisted = true;
   try {
     if (raw.length === 0) window.localStorage.removeItem(STORAGE_PREFIX + key);
     else window.localStorage.setItem(STORAGE_PREFIX + key, raw);
     refused.delete(key);
   } catch {
     refused.add(key);
+    persisted = false;
   }
   notify();
+  return persisted;
+}
+
+/** Whether writing this draft to localStorage was refused (e.g. quota exceeded). */
+export function isStorageRefused(key: string): boolean {
+  return refused.has(key);
+}
+
+/** Whether a draft currently has a persisted copy in localStorage. */
+export function hasStoredRaw(key: string): boolean {
+  try {
+    return window.localStorage.getItem(STORAGE_PREFIX + key) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /** Tells everything on screen that drafts changed. */

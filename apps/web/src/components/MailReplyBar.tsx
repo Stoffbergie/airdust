@@ -62,6 +62,7 @@ export function MailReplyBar(props: {
   readonly inputRef?: RefObject<HTMLDivElement | null> | undefined;
   readonly onEnableSend: () => void;
   readonly onSendReply: (text: DraftText, target: MailReplyTarget) => Promise<boolean>;
+  readonly onSendStarted?: ((sending: Promise<boolean>) => void) | undefined;
 }) {
   const draftKey = props.draftKey ?? `mail:${props.item.id}`;
   const { update, ...reply } = useSavedReply(draftKey);
@@ -121,6 +122,7 @@ export function MailReplyBar(props: {
         )
       }
       onEnableSend={props.onEnableSend}
+      onSendStarted={props.onSendStarted}
       onSend={(text, recipients, attachments, sendId) =>
         props.onSendReply(text, {
           ...recipients,

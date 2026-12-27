@@ -45,6 +45,7 @@ function findNextMailId(
 
 function openMailById(ui: ReturnType<typeof useWorkspaceUiState>, inboxId: string): void {
   ui.setActiveModal(null);
+  ui.closeCompose();
   ui.setActiveMailFolder(null);
   ui.setAccountFilter(null);
   ui.setSection("inbox");
@@ -88,7 +89,10 @@ function buildActionsForWorkspace(args: {
     isListed,
     leaveList,
     setInspectedHistoryId: ui.setInspectedHistoryId,
-    countPick: ui.countPick,
+    countPick: () => {
+      ui.countPick();
+      ui.closeCompose();
+    },
     watchOpenings: ui.watchOpenings,
     setAccountFilter: ui.setAccountFilter,
     setSection: ui.setSection,
@@ -108,6 +112,7 @@ function buildActionsForWorkspace(args: {
     },
     setLastConnectedToken: ui.setLastConnectedToken,
     openCompose: ui.openCompose,
+    openComposeUnlessBusy: ui.openComposeUnlessBusy,
     openMail: (inboxId) => openMailById(ui, inboxId),
   });
 }
@@ -131,6 +136,7 @@ function createSelectionHelpers(
     selectInboxItem: (id: string, { markRead }: { readonly markRead: boolean }) => {
       ui.setPickedRowId(null);
       ui.countOpening();
+      ui.closeCompose();
       showNewestThread();
       ui.setInspectedHistoryId(null);
       ui.setSelectedInboxId(id);
@@ -151,13 +157,17 @@ function resolveShortcuts(
   return snapshot === null ? "settings-only" : "all";
 }
 
-function createModalOpener(
+function createShortcutTargets(
   ui: ReturnType<typeof useWorkspaceUiState>,
   startNote: () => Promise<unknown>,
-): ReturnType<typeof useWorkspaceUiState>["setActiveModal"] {
-  return (modal) => {
-    if (modal === "compose" && ui.section === "notes") void startNote();
-    else ui.setActiveModal(modal);
+) {
+  return {
+    setActiveModal: ui.setActiveModal,
+    openCompose: () => {
+      if (ui.activeModal === "calendar-event" || ui.newEventDraftId !== null) return;
+      if (ui.section === "notes") void startNote();
+      else ui.openCompose();
+    },
   };
 }
 function resolveActiveChatId(
@@ -187,6 +197,16 @@ function isChatMentionReady(
   const shown = mentionThreadId === null ? conversation.messages : conversation.threadMessages;
   return shown.some((message) => message.createdAt >= item.arrivedAt);
 }
+function isChatReadingPaused(
+  ui: Pick<ReturnType<typeof useWorkspaceUiState>, "section" | "isComposing" | "newEventDraftId">,
+  setupStep: SourceSetupId | null,
+): boolean {
+  return (
+    setupStep !== null ||
+    (ui.section === "inbox" && (ui.isComposing || ui.newEventDraftId !== null))
+  );
+}
+
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
 export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
@@ -198,12 +218,15 @@ export function useAirdustWorkspace() {
   const { isListed, leaveList, showNewestThread, ...feed } = useInboxFeed(ui, slices, revision);
   const conversation = useOpenChat(
     { ...ui, activeChannelId: resolveActiveChatId(snapshot, ui) },
-    { feed, revision },
+    { feed, revision, isPaused: isChatReadingPaused(ui, setupStep) },
   );
   const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
   const isItemOnScreen =
     isInboxOnScreen && isChatMentionReady(feed.selectedInboxItem, conversation, feed.openedMention);
-  const { setUnread } = useReadState(isItemOnScreen ? feed.selectedInboxItem : null);
+  const { setUnread } = useReadState(
+    isItemOnScreen ? feed.selectedInboxItem : null,
+    ui.isComposing,
+  );
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
   const calendar = useCalendarData(ui, slices, revision, snapshot !== null);
@@ -217,9 +240,11 @@ export function useAirdustWorkspace() {
     refreshSnapshot,
     inboxLoad,
   });
-  const openModal = createModalOpener(ui, actions.startNote);
   useOpenedNoteLinks({ ...ui, ...slices, ...actions, snapshot });
-  const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), openModal);
+  const prefs = usePreferencesState(
+    resolveShortcuts(snapshot, setupStep),
+    createShortcutTargets(ui, actions.startNote),
+  );
   return {
     ...ui,
     ...prefs,

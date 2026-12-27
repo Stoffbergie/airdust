@@ -21,6 +21,7 @@ export interface ReminderStepActions {
 /** Sends an answer to the message of a reminder. `draftKey` names the box it is written in. */
 export interface ReminderReplyActions {
   readonly allowSend: boolean;
+  readonly isHidden?: boolean | undefined;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly onEnableSend: () => void;
   readonly onSendChat: (input: StageChatMessageInput, draftKey: string) => Promise<boolean>;
@@ -70,6 +71,7 @@ export function toReminderTools(ws: Workspace): ReminderTools {
     },
     replies: {
       allowSend: ws.snapshot?.allowSend ?? false,
+      isHidden: ws.section === "inbox" && ws.isComposing,
       contacts: ws.contacts,
       onEnableSend: () => void ws.setSafetyMode({ allowSend: true }),
       onSendChat: ws.stageChatMessage,

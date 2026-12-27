@@ -39,9 +39,10 @@ export type SendReply = (
 interface WaitingText extends DraftText {
   readonly id: string | undefined;
   readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
+  readonly isSuggested?: boolean | undefined;
 }
 
-const handingOver = new Set<string>();
+const handingOver = new Map<string, Promise<boolean>>();
 
 /** Reads the texts sent from a chat box that were not accepted yet, oldest first. */
 function readWaiting(draftKey: string): ReadonlyArray<WaitingText> {
@@ -51,6 +52,12 @@ function readWaiting(draftKey: string): ReadonlyArray<WaitingText> {
 /** Whether a chat box still has texts waiting to be handed over, such as after a reload. */
 export function hasWaitingTexts(draftKey: string): boolean {
   return readWaiting(draftKey).length > 0;
+}
+
+/** Whether the only waiting text in a chat box is an untouched ready-reply suggestion. */
+export function hasOnlySuggestedWaiting(draftKey: string): boolean {
+  const waiting = readWaiting(draftKey);
+  return waiting.length === 1 && waiting[0]?.isSuggested === true;
 }
 
 /** Whether a chat box is currently handing a message over to the daemon. */
@@ -79,12 +86,10 @@ function toSetAsideChain(entries: ReadonlyArray<WaitingText>): SavedReply | unde
   return tail;
 }
 
-/** Puts texts that were sent but never accepted back in their box, also after a restart. */
-export function restoreWaitingTexts(draftKey: string): void {
-  const waiting = readWaiting(draftKey);
-  if (waiting.length === 0 || handingOver.has(draftKey)) return;
-  saveWaiting(draftKey, []);
-  const currentBytes = totalFileBytes(readReply(draftKey).attachments);
+function splitWaitingForRestore(
+  waiting: ReadonlyArray<WaitingText>,
+  currentBytes: number,
+): { readonly merged: ReadonlyArray<WaitingText>; readonly overflow: ReadonlyArray<WaitingText> } {
   const merged: Array<WaitingText> = [];
   let bytes = currentBytes;
   const firstHasFiles = (waiting[0]?.attachments?.length ?? 0) > 0;
@@ -96,23 +101,42 @@ export function restoreWaitingTexts(draftKey: string): void {
     merged.push(entry);
     bytes += entryBytes;
   }
-  const overflow = waiting.slice(merged.length);
+  return { merged, overflow: waiting.slice(merged.length) };
+}
+
+/** Puts texts that were sent but never accepted back in their box, also after a restart. */
+export function restoreWaitingTexts(
+  draftKey: string,
+  options?: { readonly keepSuggested?: boolean },
+): void {
+  const waiting = readWaiting(draftKey);
+  if (waiting.length === 0 || handingOver.has(draftKey)) return;
+  saveWaiting(draftKey, []);
+  const { merged, overflow } = splitWaitingForRestore(
+    waiting,
+    totalFileBytes(readReply(draftKey).attachments),
+  );
+  const first = merged[0];
+  const canKeepSuggested =
+    options?.keepSuggested === true && merged.length === 1 && overflow.length === 0;
   restoreChatText(draftKey, {
     ...joinDraftTexts(merged, "plain"),
-    id: merged[0]?.id,
+    id: first?.id,
     attachments: merged.flatMap(({ attachments = [] }) => attachments),
+    isSuggested: canKeepSuggested ? first?.isSuggested : undefined,
     setAside: toSetAsideChain(overflow),
   });
 }
 
-async function handOverWaiting(draftKey: string, onSend: SendReply): Promise<void> {
+async function handOverWaiting(draftKey: string, onSend: SendReply): Promise<boolean> {
   let next = readWaiting(draftKey)[0];
   while (next !== undefined) {
     const ok = await onSend(next, undefined, next.attachments, next.id);
-    if (ok === false) return;
+    if (ok === false) return false;
     saveWaiting(draftKey, readWaiting(draftKey).slice(1));
     next = readWaiting(draftKey)[0];
   }
+  return true;
 }
 
 /** Empties the box at once, and hands over its text once the ones before it were accepted. */
@@ -120,18 +144,25 @@ export async function sendChatText(
   draftKey: string,
   saved: ReturnType<typeof useSavedReply>,
   onSend: SendReply,
-): Promise<void> {
-  const { id, text, written, attachments } = saved;
-  saveWaiting(draftKey, [...readWaiting(draftKey), { id, text, written, attachments }]);
+): Promise<boolean> {
+  const { id, text, written, attachments, isSuggested } = saved;
+  saveWaiting(draftKey, [
+    ...readWaiting(draftKey),
+    { id, text, written, attachments, isSuggested },
+  ]);
   saved.clearSent(saved);
-  if (handingOver.has(draftKey)) return;
-  handingOver.add(draftKey);
-  try {
-    await handOverWaiting(draftKey, onSend);
-  } finally {
-    handingOver.delete(draftKey);
-    restoreWaitingTexts(draftKey);
-  }
+  const active = handingOver.get(draftKey);
+  if (active !== undefined) return active;
+  const run = (async () => {
+    try {
+      return await handOverWaiting(draftKey, onSend);
+    } finally {
+      handingOver.delete(draftKey);
+      restoreWaitingTexts(draftKey, { keepSuggested: true });
+    }
+  })();
+  handingOver.set(draftKey, run);
+  return run;
 }
 
 /** Takes out one reply, and keeps what is in front of it and behind it. */
@@ -162,7 +193,7 @@ export async function sendMailReply(
     /** Called with the text that is in the box now, unless something was typed since. */
     readonly onSent: (textInBox: string) => void;
   },
-): Promise<void> {
+): Promise<boolean> {
   const { id = newDraftId("reply"), setAside, ...reply } = readStartedReply(draftKey);
   const { attachments } = reply;
   const sent = { ...reply, id, setAside };
@@ -186,4 +217,5 @@ export async function sendMailReply(
   } else {
     saveReply(draftKey, { ...sent, setAside: isTied(rest) ? rest : undefined });
   }
+  return wasAccepted;
 }

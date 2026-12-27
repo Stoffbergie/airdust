@@ -81,28 +81,33 @@ function useLook() {
 /** Global shortcuts that may open something now; only Settings works without a workspace. */
 export type AvailableShortcuts = "all" | "settings-only" | "none";
 
+interface ShortcutTargets {
+  readonly setActiveModal: (modal: ActiveModal) => void;
+  readonly openCompose: () => void;
+}
+
 function useGlobalShortcuts(
   available: AvailableShortcuts,
-  onOpenModal: (modal: ActiveModal) => void,
+  { setActiveModal, openCompose }: ShortcutTargets,
 ): void {
   useShortcut(
     "mod+k",
     () => {
-      if (available === "all") onOpenModal("command-palette");
+      if (available === "all") setActiveModal("command-palette");
     },
     { description: "Search Airdust" },
   );
   useShortcut(
     "mod+n",
     () => {
-      if (available === "all") onOpenModal("compose");
+      if (available === "all") openCompose();
     },
     { description: "New message" },
   );
   useShortcut(
     "mod+,",
     () => {
-      if (available !== "none") onOpenModal("settings");
+      if (available !== "none") setActiveModal("settings");
     },
     { description: "Open Settings" },
   );
@@ -150,7 +155,7 @@ function applyFavicon(theme: AppIconTheme): void {
 /** Manages local shell appearance preferences and global keyboard shortcuts. */
 export function usePreferencesState(
   availableShortcuts: AvailableShortcuts,
-  onOpenModal: (modal: ActiveModal) => void,
+  shortcutTargets: ShortcutTargets,
 ) {
   const { look, setLook } = useLook();
   const [appIcon, setAppIconState] = useState<AppIconTheme>(() =>
@@ -162,7 +167,7 @@ export function usePreferencesState(
   const [launchAtLogin, setLaunchState] = useState(() =>
     readStoredBool("airdust.launchAtLogin", false),
   );
-  useGlobalShortcuts(availableShortcuts, onOpenModal);
+  useGlobalShortcuts(availableShortcuts, shortcutTargets);
   useHydrateDesktopPrefs({ setAppIconState, setUnloadState, setLaunchState });
   useEffect(() => {
     applyFavicon(appIcon);

@@ -1,7 +1,12 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
-import { type MenuEntry, MenuItemContent, menuRowClass } from "./menu-entry.tsx";
+import {
+  DISMISS_MENUS_EVENT,
+  type MenuEntry,
+  MenuItemContent,
+  menuRowClass,
+} from "./menu-entry.tsx";
 
 interface ContextMenuProps {
   readonly x: number;
@@ -124,13 +129,16 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
       }
       onCloseRef.current();
     };
+    const onDismiss = () => onCloseRef.current();
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("scroll", onScroll, true);
+    window.addEventListener(DISMISS_MENUS_EVENT, onDismiss);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
     };
   }, []);
 

@@ -1,8 +1,9 @@
 import { findChatDriver } from "../adapters/chatSyncCoordinator.ts";
 import { refreshOwnEmoji } from "../adapters/ownEmoji.ts";
+import { queryNewMessageHints } from "../store/NewMessageHintsQuery.ts";
 import { listOwnEmoji } from "../store/ownEmoji.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { str } from "./rpcHelpers.ts";
+import { readStringList, requireActiveAccountId, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -16,4 +17,10 @@ export const COMPOSER_RPC_HANDLERS: Record<string, RpcHandler> = {
     }
     return { ...listOwnEmoji(ctx.store.db, accountId), addUrl: driver?.addEmojiUrl };
   },
+  "mail.getNewMessageHints": (ctx, p) =>
+    queryNewMessageHints(ctx.store.db, {
+      accountId: requireActiveAccountId(ctx.store, p),
+      subject: str(p, "subject"),
+      chosen: readStringList(p, "chosen").map((address) => address.toLowerCase()),
+    }),
 };

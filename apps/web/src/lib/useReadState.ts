@@ -13,11 +13,12 @@ const DWELL_MS = 2_000;
  * Marks the open item read once it has been on screen in a focused window for a moment, unless it
  * was just marked unread on purpose.
  */
-export function useReadState(item: InboxItemView | null) {
+export function useReadState(item: InboxItemView | null, isPaused = false) {
   const [kept, setKept] = useState<Pick<InboxItemView, "id" | "arrivedAt"> | null>(null);
   const isKeptUnread = kept !== null && item?.id === kept.id && item.arrivedAt === kept.arrivedAt;
   if (kept !== null && !isKeptUnread) setKept(null);
-  const isWaiting = item !== null && item.unread && !isFolderRow(item) && !isKeptUnread;
+  const isWaiting =
+    !isPaused && item !== null && item.unread && !isFolderRow(item) && !isKeptUnread;
   const waitingId = isWaiting ? item.id : null;
   useEffect(() => {
     if (waitingId === null) return;

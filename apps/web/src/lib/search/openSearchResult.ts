@@ -1,9 +1,12 @@
+import { toast } from "@ui-sdk/react/toast";
+
 import type { SearchResultView } from "@airdust/contracts";
 
 import { isWritableCalendar } from "../calendarEventDraft.ts";
 import { EMPTY_EMAIL_DRAFT } from "../composeHelpers.ts";
-import { chooseFirstSender, newDraftId } from "../savedDrafts.ts";
+import { newDraftId } from "../savedDrafts.ts";
 import type { useAirdustWorkspace } from "../useAirdustWorkspace.ts";
+import { chooseFirstSender } from "../useEmailDraft.ts";
 import { formatRecipient, type SearchCommandActions } from "./searchCommands.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -29,7 +32,11 @@ export function createSearchActions(
   return {
     startEmail: hasMail
       ? (to) => {
-          if (to === undefined) ws.setActiveModal("compose");
+          if (ws.newEventDraftId !== null || ws.activeModal === "calendar-event") {
+            toast("Finish or close your new event first");
+            return;
+          }
+          if (to === undefined) ws.openCompose();
           else startEmailTo(ws, to, shownAccountId);
         }
       : undefined,

@@ -8,6 +8,7 @@ import {
   type CancelledMail,
   EMPTY_REPLY,
   isStarted,
+  isTied,
   type PreparedEmail,
   readEmails,
   readReply,
@@ -94,9 +95,10 @@ export function restoreChatText(
     readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
     readonly setAside?: SavedReply | undefined;
     readonly keepSeparate?: boolean | undefined;
+    readonly isSuggested?: boolean | undefined;
   },
 ): void {
-  const { keepSeparate: _keepSeparate, ...draft } = message;
+  const { keepSeparate: _keepSeparate, isSuggested: draftSuggested, ...draft } = message;
   const current = readReply(key);
   const nextId = draft.id ?? current.id;
   const mergedIds = [
@@ -119,14 +121,17 @@ export function restoreChatText(
     return;
   }
   const joined = joinDraftTexts([draft, current], "plain");
+  const setAside = appendSetAside(draft.setAside, current.setAside);
+  const isSuggested =
+    !isStarted(current) && setAside === undefined && draftSuggested === true ? true : undefined;
   saveReply(key, {
     ...current,
     ...joined,
     attachments: [...msgFiles, ...current.attachments],
     id: nextId,
     previousIds,
-    isSuggested: undefined,
-    setAside: appendSetAside(draft.setAside, current.setAside),
+    isSuggested,
+    setAside,
   });
 }
 
@@ -151,6 +156,10 @@ function withRestoredInboxId(
   return { ...reply, mailInboxId: reply.mailInboxId ?? inboxId };
 }
 
+function setAsideOnInactive(current: SavedReply, cancelled: SavedReply): SavedReply | undefined {
+  return isTied(current) && !isSameReply(current, cancelled) ? current : current.setAside;
+}
+
 /**
  * Puts a cancelled mail back where it was written, and returns it when it was a new email. A reply
  * goes in front of text typed since for the same message and people. Any other text is set aside. A
@@ -167,14 +176,15 @@ export function restoreCancelledMail(
   const cancelled = withRestoredInboxId(rawCancelled, inboxId, draftKey);
   releaseEmptyReply(key);
   const current = readReply(key);
+  const isActive = isStarted(current) || current.movedFromNew === true;
   const isStillThere = cancelled.id !== undefined && cancelled.id === current.id;
-  if (isStillThere && isStarted(current)) {
+  if (isStillThere && isActive) {
     const mayHaveBeenSent = cancelled.mayHaveBeenSent ?? current.mayHaveBeenSent;
     saveReply(key, { ...current, mayHaveBeenSent });
     return undefined;
   }
   if (hasTextOf(current, new Set(cancelled.outboxIds))) return undefined;
-  if (!isStarted(current)) saveReply(key, { ...cancelled, setAside: current.setAside });
+  if (!isActive) saveReply(key, { ...cancelled, setAside: setAsideOnInactive(current, cancelled) });
   else if (isSameReply(current, cancelled)) mergeSameReply(key, current, cancelled);
   else {
     saveReply(key, { ...cancelled, setAside: current });

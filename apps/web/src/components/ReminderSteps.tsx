@@ -1,5 +1,5 @@
 import { Plus, X } from "lucide-react";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useSyncExternalStore } from "react";
 
 import type { ReminderStepActions } from "../lib/reminderTools.ts";
 import { useAskedValues } from "../lib/useAskedValues.ts";
@@ -10,6 +10,44 @@ interface FailedStep {
   readonly id: number;
   readonly title: string;
   readonly isRetrying: boolean;
+}
+
+interface StepDraft {
+  readonly title: string;
+  readonly failed: ReadonlyArray<FailedStep>;
+}
+
+const MAX_STEP_DRAFTS = 50;
+const EMPTY_STEP_DRAFT: StepDraft = { title: "", failed: [] };
+const stepDrafts = new Map<string, StepDraft>();
+const stepDraftListeners = new Set<() => void>();
+let nextFailedStepId = 0;
+
+function subscribeStepDrafts(listener: () => void): () => void {
+  stepDraftListeners.add(listener);
+  return () => {
+    stepDraftListeners.delete(listener);
+  };
+}
+
+function notifyStepDrafts(): void {
+  for (const listener of stepDraftListeners) listener();
+}
+
+function readStepDraft(reminderId: string): StepDraft {
+  return stepDrafts.get(reminderId) ?? EMPTY_STEP_DRAFT;
+}
+
+function writeStepDraft(reminderId: string, draft: StepDraft): void {
+  stepDrafts.delete(reminderId);
+  if (draft.title.length > 0 || draft.failed.length > 0) {
+    stepDrafts.set(reminderId, draft);
+    if (stepDrafts.size > MAX_STEP_DRAFTS) {
+      const oldest = stepDrafts.keys().next().value;
+      if (oldest !== undefined) stepDrafts.delete(oldest);
+    }
+  }
+  notifyStepDrafts();
 }
 
 function FailedStepRow(props: {
@@ -43,40 +81,47 @@ function FailedStepRow(props: {
   );
 }
 
-function NewStep({ onAdd }: { readonly onAdd: (title: string) => Promise<boolean> }) {
-  const [title, setTitle] = useState("");
-  const [failed, setFailed] = useState<ReadonlyArray<FailedStep>>([]);
-  const titleRef = useRef("");
-  const nextId = useRef(0);
-  const updateTitle = (next: string) => {
-    titleRef.current = next;
-    setTitle(next);
+function NewStep({
+  reminderId,
+  onAdd,
+}: {
+  readonly reminderId: string;
+  readonly onAdd: (title: string) => Promise<boolean>;
+}) {
+  const draft = useSyncExternalStore(subscribeStepDrafts, () => readStepDraft(reminderId));
+  const changeDraft = (updater: (current: StepDraft) => StepDraft) => {
+    writeStepDraft(reminderId, updater(readStepDraft(reminderId)));
   };
+  const updateTitle = (title: string) => changeDraft((current) => ({ ...current, title }));
   const add = async () => {
-    const submitted = title;
+    const submitted = draft.title;
     updateTitle("");
     if (await onAdd(submitted)) return;
-    if (titleRef.current.length === 0) {
-      updateTitle(submitted);
-    } else {
-      nextId.current += 1;
-      setFailed((list) => [...list, { id: nextId.current, title: submitted, isRetrying: false }]);
-    }
+    changeDraft((current) => {
+      if (current.title.length === 0) return { ...current, title: submitted };
+      nextFailedStepId += 1;
+      const item: FailedStep = { id: nextFailedStepId, title: submitted, isRetrying: false };
+      return { ...current, failed: [...current.failed, item] };
+    });
   };
   const retry = async (item: FailedStep) => {
-    setFailed((list) =>
-      list.map((row) => (row.id === item.id ? { ...row, isRetrying: true } : row)),
-    );
+    changeDraft((current) => ({
+      ...current,
+      failed: current.failed.map((row) =>
+        row.id === item.id ? { ...row, isRetrying: true } : row,
+      ),
+    }));
     const isAdded = await onAdd(item.title);
-    setFailed((list) =>
-      isAdded
-        ? list.filter((row) => row.id !== item.id)
-        : list.map((row) => (row.id === item.id ? { ...row, isRetrying: false } : row)),
-    );
+    changeDraft((current) => ({
+      ...current,
+      failed: isAdded
+        ? current.failed.filter((row) => row.id !== item.id)
+        : current.failed.map((row) => (row.id === item.id ? { ...row, isRetrying: false } : row)),
+    }));
   };
   const handleKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === "Enter" && title.trim().length > 0) {
+    if (event.key === "Enter" && draft.title.trim().length > 0) {
       event.preventDefault();
       void add();
     }
@@ -88,18 +133,23 @@ function NewStep({ onAdd }: { readonly onAdd: (title: string) => Promise<boolean
   };
   return (
     <>
-      {failed.map((step) => (
+      {draft.failed.map((step) => (
         <FailedStepRow
           key={step.id}
           step={step}
           onRetry={() => void retry(step)}
-          onDismiss={() => setFailed((list) => list.filter((row) => row.id !== step.id))}
+          onDismiss={() =>
+            changeDraft((current) => ({
+              ...current,
+              failed: current.failed.filter((row) => row.id !== step.id),
+            }))
+          }
         />
       ))}
       <div className="flex items-center gap-3 py-[5px] text-ink-muted">
         <Plus size={18} strokeWidth={1.7} aria-hidden="true" className="shrink-0" />
         <input
-          value={title}
+          value={draft.title}
           maxLength={500}
           aria-label="Add a step"
           placeholder="Add a step"
@@ -158,7 +208,11 @@ export function ReminderSteps({
           </div>
         );
       })}
-      <NewStep key={reminder.id} onAdd={(title) => actions.onAddStep(reminder.id, title)} />
+      <NewStep
+        key={reminder.id}
+        reminderId={reminder.id}
+        onAdd={(title) => actions.onAddStep(reminder.id, title)}
+      />
     </div>
   );
 }

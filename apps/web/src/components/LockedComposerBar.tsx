@@ -71,6 +71,8 @@ interface LockedComposerBarProps {
   readonly inputRef?: RefObject<HTMLDivElement | null> | undefined;
   readonly onEnableSend?: (() => void) | undefined;
   readonly onSend: SendReply;
+  /** Called with a promise that resolves once the send succeeds or finishes restoring on failure. */
+  readonly onSendStarted?: ((sending: Promise<boolean>) => void) | undefined;
 }
 
 /** The unfinished reply in this box: its text, files and recipients, and whether it is on its way. */
@@ -171,6 +173,22 @@ function openLinesPatch(
   return { ...base, replyMode: "chosen", people: resolveReplyPeople(targets, saved) };
 }
 
+function sendLockedDraft(options: {
+  readonly isChat: boolean;
+  readonly draftKey: string;
+  readonly saved: ReturnType<typeof useSavedReply>;
+  readonly people: ReturnType<typeof resolveReplyPeople> | undefined;
+  readonly onSend: SendReply;
+  readonly onSent: (textInBox: string) => void;
+}): Promise<boolean> {
+  if (options.isChat) return sendChatText(options.draftKey, options.saved, options.onSend);
+  return sendMailReply(options.draftKey, {
+    recipients: options.people && toSubmittedRecipients(options.people, options.saved),
+    onSend: options.onSend,
+    onSent: options.onSent,
+  });
+}
+
 /**
  * The composer of one conversation, tied to its unfinished text. A mail reply always goes out from
  * the account its thread arrived in.
@@ -208,15 +226,15 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     boxRef.current?.focus();
     stay();
     setSentCount(sentCount + 1);
-    if (isChat) {
-      void sendChatText(draftKey, saved, onSend);
-      return true;
-    }
-    void sendMailReply(draftKey, {
-      recipients: people && toSubmittedRecipients(people, saved),
+    const sending = sendLockedDraft({
+      isChat,
+      draftKey,
+      saved,
+      people,
       onSend,
       onSent: (textInBox) => leaveSoon(boxRef, textInBox),
     });
+    props.onSendStarted?.(sending);
     return true;
   };
   const accepted = props.accountId?.startsWith("teams:") === true ? "pictures" : "any";

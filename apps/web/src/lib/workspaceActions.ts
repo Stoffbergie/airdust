@@ -93,8 +93,9 @@ export interface WorkspaceActionContext {
   readonly setLastConnectedToken: (info: AgentConnectResult | null) => void;
   readonly openCompose: (
     email: SavedEmail,
-    options?: { readonly onlyIfNothingIsOpen: boolean },
+    options?: { readonly keepActiveEvent?: boolean },
   ) => void;
+  readonly openComposeUnlessBusy: (email: SavedEmail) => void;
   readonly openMail: (inboxId: string) => void;
 }
 
@@ -145,6 +146,12 @@ function resolveCancelDraftKey(
   return isInView && inboxId !== undefined ? `mail:${inboxId}` : resolveMailDraftKey(outboxId);
 }
 
+function toastCancelOutcome(res: CancelledSend, isInView: boolean, isKeptUnsent: boolean): void {
+  if (isKeptUnsent) return;
+  const outcome = describeCancel(res, isInView);
+  if (outcome !== undefined) toast(outcome);
+}
+
 async function cancelStagedReply(
   ctx: WorkspaceActionContext,
   mail: QueuedMail,
@@ -161,14 +168,15 @@ async function cancelStagedReply(
       restored && res.reopenedDraftInboxId === undefined
         ? await putBackMail(res.mail, inboxId, outboxId, rememberedKey)
         : undefined;
+    const movedBeforeOpen = hasMovedOn();
     const alreadyOpened =
-      res.reopenedDraftInboxId !== undefined || openRestoredMail(ctx, placed, !isInView);
+      res.reopenedDraftInboxId !== undefined ||
+      openRestoredMail(ctx, placed, !isInView, () => movedBeforeOpen);
     await ctx.refreshSnapshot();
     if (res.reopenedDraftInboxId !== undefined) {
       if (!hasMovedOn()) ctx.openMail(res.reopenedDraftInboxId);
     } else if (inboxId !== undefined) await reloadMailDetail(ctx, inboxId);
-    const outcome = describeCancel(res, isInView);
-    if (outcome !== undefined) toast(outcome);
+    toastCancelOutcome(res, isInView, placed?.kind === "email" && movedBeforeOpen);
     return restored && !alreadyOpened && !hasMovedOn();
   } catch (err) {
     toastRpcError(err, "Failed to cancel staged message");

@@ -1,9 +1,10 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { ChevronDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
 
+import { useDismissOnCover } from "../lib/dismissMenus.ts";
 import { describeRecipients } from "../lib/mailPeople.ts";
 import { formatFullMoment } from "../lib/pastTime.ts";
 import { MailPeople } from "./MailPeople.tsx";
@@ -45,6 +46,8 @@ export function MailMessageDetails(props: {
   readonly isReady: boolean;
 }) {
   const { message } = props;
+  const [isOpen, setIsOpen] = useState(false);
+  useDismissOnCover(isOpen, () => setIsOpen(false));
   if (!props.isReady) {
     return (
       <span className={LABEL}>
@@ -59,7 +62,7 @@ export function MailMessageDetails(props: {
     isMe: message.isOwn,
   };
   return (
-    <Popover>
+    <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger
         className={`${LABEL} cursor-pointer hover:bg-surface-selected aria-expanded:bg-surface-selected`}
       >

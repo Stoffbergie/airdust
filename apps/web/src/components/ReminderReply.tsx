@@ -13,7 +13,7 @@ interface ReminderReplyProps {
   readonly draftKey: string;
   readonly revision: number;
   readonly actions: ReminderReplyActions;
-  readonly onSent: () => void;
+  readonly onSent: (sending: Promise<boolean>) => void;
 }
 
 function ReplyHeading({ name, place }: { readonly name: string; readonly place: string }) {
@@ -47,8 +47,8 @@ export function ReminderReply(props: ReminderReplyProps) {
       notice={heading}
       allowSend={actions.allowSend}
       onEnableSend={actions.onEnableSend}
+      onSendStarted={onSent}
       onSend={(text, _recipients, attachments, sendId) => {
-        onSent();
         const message = { sendId, channelId, parentId, ...toSentText(text, "plain"), attachments };
         return actions.onSendChat(message, draftKey);
       }}

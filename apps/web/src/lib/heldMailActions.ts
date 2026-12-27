@@ -206,7 +206,11 @@ export function openRestoredMail(
   hasMovedOn?: () => boolean,
 ): boolean {
   if (placed?.kind === "email") {
-    ctx.openCompose(placed.email);
+    if (hasMovedOn?.()) {
+      toast("Draft kept in Unsent");
+      return true;
+    }
+    ctx.openCompose(placed.email, { keepActiveEvent: true });
     return true;
   }
   if (placed?.kind === "draft") {
@@ -214,7 +218,10 @@ export function openRestoredMail(
     return true;
   }
   return (
-    allowReminderOpen && placed?.kind === "reminder" && ctx.openReminderDraft(placed.reminderId)
+    allowReminderOpen &&
+    placed?.kind === "reminder" &&
+    !hasMovedOn?.() &&
+    ctx.openReminderDraft(placed.reminderId)
   );
 }
 
