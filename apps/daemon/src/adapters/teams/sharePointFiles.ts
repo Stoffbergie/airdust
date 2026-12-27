@@ -54,7 +54,8 @@ async function refuse(response: Response, host: string, next: URL | undefined): 
   await response.body?.cancel();
   const [code] = /^\d+/.exec(response.headers.get(REFUSAL_HEADER) ?? "") ?? [];
   const answer = `HTTP ${String(response.status)}${code === undefined ? "" : `, error ${code}`}`;
-  process.stderr.write(`[airdustd] ${host} did not hand out a file (${answer})\n`);
+  const shortHost = `${host.slice(0, 2)}…(${String(host.length)})`;
+  process.stderr.write(`[airdustd] ${shortHost} did not hand out a file (${answer})\n`);
   const message = "SharePoint did not hand out this file.";
   const isForbidden = next === undefined && response.status === 403;
   const isAccessGone = isForbidden || isSignInRefused(response, next);
@@ -85,7 +86,7 @@ export async function fetchSharePointFile(
     "User-Agent": TEAMS_USER_AGENT,
     ...(range === undefined ? {} : { Range: range }),
   };
-  const signedIn = { ...headers, Cookie: `FedAuth=${signIn.cookie}` };
+  const signedIn = { ...headers, Cookie: `${signIn.name}=${signIn.cookie}` };
   let response = await fetchImpl(url, { headers: signedIn, redirect: "manual", signal });
   const next = findNextPlace(response, url);
   if (isSignInRefused(response, next)) {
