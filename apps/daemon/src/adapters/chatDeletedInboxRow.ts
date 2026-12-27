@@ -7,6 +7,7 @@ import {
   chatReadUpToMs,
   isChatInboxKeptUnread,
   readChatContainerMeta,
+  updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
 import {
   buildChatInboxId,
@@ -48,6 +49,55 @@ function findNewestUnreadMessageId(
   )?.id;
 }
 
+function showMessageInInboxRow(store: StoreDb, containerId: string, itemId: string): void {
+  store.db
+    .prepare(
+      `UPDATE inbox_items
+       SET target_id = i.id, thread_id = i.thread_id, arrived_at = i.created_at,
+           snippet = COALESCE(
+             (SELECT group_concat(filename, ', ') FROM attachments WHERE item_id = i.id), ''
+           )
+       FROM items i WHERE inbox_items.id = ? AND i.id = ?`,
+    )
+    .run(buildChatInboxId(containerId), itemId);
+  refreshChatInboxRow(store, containerId);
+  refreshChatInboxLabels(store);
+}
+
+/**
+ * Takes a message that does not belong in the inbox out of it, unless flagged. Its row moves to the
+ * newest unread one that does, or else goes away. The conversation itself stays as unread as it
+ * was, and an unread mention that is only downloaded later still comes in.
+ */
+export function removeUnwantedInboxMessage(store: StoreDb, containerId: string): boolean {
+  const inboxId = buildChatInboxId(containerId);
+  const row = sqlGet<{
+    readonly source: "teams" | "slack";
+    readonly unread: number;
+    readonly arrived_at: number;
+  }>(
+    store.db,
+    `SELECT n.source, n.unread, n.arrived_at FROM inbox_items n
+     JOIN items i ON i.id = n.target_id JOIN containers c ON c.id = i.container_id
+     WHERE n.id = ? AND n.state = 'open' AND n.flagged = 0 AND NOT ${COMES_TO_INBOX_SQL}`,
+    inboxId,
+  );
+  if (row === undefined) return false;
+  const unreadId =
+    row.unread === 1 ? findNewestUnreadMessageId(store, row.source, containerId) : undefined;
+  if (unreadId !== undefined) {
+    showMessageInInboxRow(store, containerId, unreadId);
+    return true;
+  }
+  store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(inboxId);
+  const meta = readChatContainerMeta(store, containerId);
+  const readMs = row.unread === 1 ? (chatReadUpToMs(meta) ?? 0) : row.arrived_at;
+  updateChatContainerMeta(store, containerId, {
+    inboxDoneMs: Math.max(meta.inboxDoneMs ?? 0, Math.min(readMs, row.arrived_at)),
+  });
+  return true;
+}
+
 /** Moves an inbox row off a message its author deleted, to the newest one that is still unread. */
 export function markProjectedChatMessageDeleted(
   store: StoreDb,
@@ -71,16 +121,5 @@ export function markProjectedChatMessageDeleted(
       .run(inboxId);
     return;
   }
-  store.db
-    .prepare(
-      `UPDATE inbox_items
-       SET target_id = i.id, thread_id = i.thread_id, arrived_at = i.created_at,
-           snippet = COALESCE(
-             (SELECT group_concat(filename, ', ') FROM attachments WHERE item_id = i.id), ''
-           )
-       FROM items i WHERE inbox_items.id = ? AND i.id = ?`,
-    )
-    .run(inboxId, unreadId);
-  refreshChatInboxRow(store, containerId);
-  refreshChatInboxLabels(store);
+  showMessageInInboxRow(store, containerId, unreadId);
 }
