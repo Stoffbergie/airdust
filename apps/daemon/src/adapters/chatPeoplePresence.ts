@@ -2,6 +2,7 @@
 import { isBotPersonKey } from "../store/chatAuthorId.ts";
 import {
   forgetOldPresence,
+  forgetPersonPresence,
   type PersonPresence,
   readPersonPresence,
   rememberPersonPresence,
@@ -54,8 +55,11 @@ function listPeople(store: StoreDb, { accountId, source, isSelf }: ChatDriver) {
   );
   const people: Array<string> = [];
   for (const row of rows) {
-    const isBot = row.isBot === 1 || isBotPersonKey(row.person);
-    if (!isBot && !isSelf(row.person)) people.push(row.person);
+    if (row.isBot === 1 || isBotPersonKey(row.person)) {
+      forgetPersonPresence(accountId, row.person);
+      continue;
+    }
+    if (!isSelf(row.person)) people.push(row.person);
   }
   return people.slice(0, PACE[source].maxPeople);
 }

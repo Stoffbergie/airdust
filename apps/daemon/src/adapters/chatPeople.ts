@@ -8,7 +8,7 @@ import {
 } from "../store/chatPeople.ts";
 import {
   type PersonPresence,
-  readPersonPresence,
+  readPresenceObservation,
   rememberPersonPresence,
 } from "../store/peoplePresence.ts";
 import { toPersonKey } from "../store/personPictures.ts";
@@ -27,6 +27,8 @@ const MEMBERS_READ_AGAIN_AFTER_MS = 10 * 60_000;
 /** How long an answer about a person is good for, in a list of members and on a card of their own. */
 const PERSON_READ_AGAIN_AFTER_MS = { list: DAY_MS, card: 60 * 60_000 };
 const ASK_AGAIN_AFTER_MS = 10 * 60_000;
+/** Short, so a card or member list that opens never shows a state from minutes ago. */
+const PRESENCE_ASK_AGAIN_AFTER_MS = 30_000;
 /** Few enough that a person whose card opens next still gets a turn within the same minute. */
 const MAX_PRESENCE_READS = { teams: 200, slack: 15 };
 
@@ -65,10 +67,12 @@ async function readPresence(
 ): Promise<boolean> {
   const { accountId, isSelf, source } = driver;
   const botKeys = listKnownBotKeys(store, accountId);
-  const isUnknown = (id: string) => readPersonPresence(accountId, id) === undefined;
+  const seenAtMs = (id: string) => readPresenceObservation(accountId, id)?.atMs ?? 0;
+  const isDue = (id: string) => Date.now() - seenAtMs(id) >= PRESENCE_ASK_AGAIN_AFTER_MS;
   const isBot = (id: string) => isBotPersonKey(id) || botKeys.has(toPersonKey(id));
   const wanted = personIds
-    .filter((id) => !isSelf(id) && !isBot(id) && isUnknown(id))
+    .filter((id) => !isSelf(id) && !isBot(id) && isDue(id))
+    .sort((a, b) => seenAtMs(a) - seenAtMs(b))
     .slice(0, MAX_PRESENCE_READS[source]);
   let hasAnswer = false;
   const isWanted = () => isChatContainerActive(store, accountId, containerId);

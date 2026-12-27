@@ -41,6 +41,11 @@ export function forgetOldPresence(accountId: string, personId: string): boolean 
   return seen !== undefined && isTooOld(seen) && seenByPerson.delete(key);
 }
 
+/** Clears how someone was seen, e.g. once they are recognised as a bot. */
+export function forgetPersonPresence(accountId: string, personId: string): void {
+  seenByPerson.delete(toSeenKey(accountId, personId));
+}
+
 /** Reads how someone was seen a moment ago and when that was, or nothing. */
 export function readPresenceObservation(
   accountId: string,
