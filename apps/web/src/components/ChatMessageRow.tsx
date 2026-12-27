@@ -76,13 +76,9 @@ function AuthorName({ msg }: { readonly msg: ChatEntry }) {
       msg={msg}
       plain={<span className="truncate font-semibold text-ink">{name}</span>}
       trigger={
-        <button
-          type="button"
-          tabIndex={-1}
-          className="cursor-pointer truncate font-semibold text-ink"
-        >
+        <span tabIndex={-1} className="cursor-pointer truncate font-semibold text-ink">
           {name}
-        </button>
+        </span>
       }
     />
   );

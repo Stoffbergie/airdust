@@ -17,6 +17,8 @@ export function PopPanel(props: {
   readonly isOpen?: boolean | undefined;
   readonly onOpenChange?: ((isOpen: boolean) => void) | undefined;
   readonly openOnHover?: boolean | undefined;
+  /** False when another panel takes over: the button would pull the focus away from that one. */
+  readonly returnsFocus?: boolean | undefined;
   readonly onTriggerPointerEnter?: (() => void) | undefined;
   readonly onTriggerFocus?: (() => void) | undefined;
   readonly side?: "top" | "bottom";
@@ -58,6 +60,7 @@ export function PopPanel(props: {
         container={document.body}
         aria-label={props.label}
         {...(anchor !== null && { anchor, initialFocus: "none" })}
+        {...(props.returnsFocus === false && { finalFocus: "none" })}
         side={side}
         align={align}
         sideOffset={8}
