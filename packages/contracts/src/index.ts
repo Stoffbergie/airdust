@@ -61,7 +61,6 @@ export {
 export {
   AttachmentView,
   AvatarTint,
-  HoverPeekView,
   InboxItemKind,
   InboxItemView,
   InboxPlace,
@@ -82,6 +81,7 @@ export {
   RsvpStatus,
   SnoozePresetView,
 } from "./inbox.ts";
+export { HoverPeekView } from "./peek.ts";
 export {
   BusyTimesView,
   MeetingAnswer,

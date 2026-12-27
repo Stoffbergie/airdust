@@ -1,11 +1,12 @@
 import { File } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { formatHourOfDay } from "../lib/meetingTimes.ts";
-import { toFileUrl } from "../lib/messageFiles.ts";
 import { splitLead } from "../lib/splitLead.ts";
+import { usePeekPicture } from "../lib/usePeekPicture.ts";
 import type { HoverPeekView, InboxItem } from "../lib/workspaceTypes.ts";
+import { InboxChatPeek } from "./InboxChatPeek.tsx";
 import { PeekDay } from "./PeekDay.tsx";
 import { FileName } from "./ui/file-name.tsx";
 
@@ -23,32 +24,16 @@ function PeekFileRow({ file }: { readonly file: PeekAttachmentFile }) {
 }
 
 function PeekFilePreview({ file }: { readonly file: PeekAttachmentFile }) {
-  const { image } = file;
-  const key = image === undefined ? "" : `${image.itemId}:${image.partId}`;
-  const [load, setLoad] = useState<{
-    readonly key: string;
-    readonly state: "initial" | "whole" | "failed";
-  }>({ key, state: "initial" });
-  if (image === undefined) return <PeekFileRow file={file} />;
-  const state = load.key === key ? load.state : "initial";
-  if (state === "failed") return <PeekFileRow file={file} />;
-  const useWhole = state === "whole" || image.hasPreview !== true;
-  const src = toFileUrl(image.itemId, image.partId, useWhole ? "whole" : "preview");
-  const handleError = () => {
-    if (!useWhole && image.isDownloaded) {
-      setLoad({ key, state: "whole" });
-      return;
-    }
-    setLoad({ key, state: "failed" });
-  };
+  const picture = usePeekPicture(file.image);
+  if (picture === undefined) return <PeekFileRow file={file} />;
   return (
     <div className="mt-2.5 overflow-hidden rounded-[10px] bg-ink/6">
       <img
-        src={src}
+        src={picture.src}
         alt={file.name}
         loading="lazy"
         decoding="async"
-        onError={handleError}
+        onError={picture.onError}
         className="max-h-[168px] w-full object-cover"
       />
     </div>
@@ -85,21 +70,6 @@ function PeekText(props: {
       )}
     </div>
   );
-}
-
-function count(amount: number, word: string): string | undefined {
-  if (amount === 0) return undefined;
-  return `${String(amount)} ${word}`;
-}
-
-function ChannelPeek({ peek }: { readonly peek: PeekOf<"channel"> }) {
-  const { lead, rest } = splitLead(peek.title, peek.text);
-  const facts = [
-    peek.author,
-    count(peek.replyCount, peek.replyCount === 1 ? "reply" : "replies"),
-    count(peek.unreadCount, "unread"),
-  ].filter((fact) => fact !== undefined);
-  return <PeekText lead={lead} body={rest} file={peek.file} quiet={facts.join(" · ")} />;
 }
 
 function DraftPeek({ peek }: { readonly peek: PeekOf<"agent"> }) {
@@ -172,7 +142,7 @@ export function InboxHoverPeekContent(props: {
   const { item, peek } = props;
   switch (peek?.kind) {
     case "channel":
-      return <ChannelPeek peek={peek} />;
+      return <InboxChatPeek accountId={item.accountId} messages={peek.messages} />;
     case "agent":
       return <DraftPeek peek={peek} />;
     case "reminder":

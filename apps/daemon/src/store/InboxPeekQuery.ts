@@ -1,11 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { HoverPeekView } from "@airdust/contracts";
+import type { ChatMessageView, HoverPeekView } from "@airdust/contracts";
 
 import { shownMessageId } from "../adapters/mail/mailIdentity.ts";
 import { isKeptByTeams } from "../adapters/teams/teamsMedia.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
-import { DM_UNREAD_SQL } from "./ChatListQuery.ts";
+import { queryChatMessages } from "./ChatQueries.ts";
 import { queryInvitePeek } from "./InvitePeekQuery.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { describeDue } from "./reminderDue.ts";
@@ -27,6 +27,7 @@ interface PeekClock {
   readonly useUtc: boolean;
 }
 
+const PEEK_MESSAGE_COUNT = 4;
 const SHOWN_IMAGE_MIME = /^image\/(?:png|jpe?g|gif|webp|avif)$/;
 const MAX_MAIL_PEEK_BYTES = 4 * 1024 * 1024;
 
@@ -136,62 +137,30 @@ function readMailPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
   };
 }
 
-interface PeekMessage {
-  readonly id: string;
-  readonly sender_name: string;
-  readonly snippet: string;
-  readonly is_self: number;
-  readonly reply_count: number;
-}
-
-/** The message that brought a conversation into the inbox, or the newest when it names none. */
-function readMessage(
-  db: DatabaseSync,
-  row: PeekInboxRow,
-  channelId: string,
-): PeekMessage | undefined {
-  const messages = `SELECT id, sender_name, snippet, (flags_mask & 8) != 0 AS is_self, reply_count
-    FROM items WHERE account_id = ?`;
-  if (row.target_id !== channelId) {
-    return sqlGet<PeekMessage>(db, `${messages} AND id = ?`, row.account_id, row.target_id);
-  }
-  return sqlGet<PeekMessage>(
-    db,
-    `${messages} AND container_id = ? AND parent_item_id IS NULL
-     ORDER BY (flags_mask & 16) != 0 DESC, created_at DESC LIMIT 1`,
-    row.account_id,
-    channelId,
-  );
-}
-
+/** The last few messages, or the ones up to the row's own when newer ones pushed it out. */
 function readChannelPeek(
   db: DatabaseSync,
   row: PeekInboxRow,
   channelId: string,
+  clock: PeekClock,
 ): HoverPeekView | undefined {
-  const message = readMessage(db, row, channelId);
-  if (message === undefined) return undefined;
-  const channel = sqlGet<{
-    readonly kind: string;
-    readonly name: string;
-    readonly unread_count: number;
-  }>(
-    db,
-    `SELECT c.kind, c.name, IIF(c.kind = 'dm', ${DM_UNREAD_SQL}, c.unread_count) AS unread_count
-     FROM containers c LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id WHERE c.id = ?`,
-    channelId,
-  );
-  const title =
-    channel?.kind === "channel" ? `#${channel.name}` : channel?.name || row.title || row.sender;
-  return {
-    kind: "channel",
-    title,
-    author: message.is_self === 1 ? "You" : message.sender_name,
-    text: message.snippet,
-    file: readFile(db, message.id),
-    replyCount: message.reply_count,
-    unreadCount: channel?.unread_count ?? 0,
-  };
+  const isInThread = row.id.startsWith("chat-inbox:") && row.thread_id !== channelId;
+  const readLast = (endsAtMessageId?: string) =>
+    queryChatMessages(db, {
+      channelId,
+      parentId: isInThread ? row.thread_id : undefined,
+      includeParent: true,
+      limit: PEEK_MESSAGE_COUNT,
+      endsAtMessageId,
+      clock,
+    });
+  const hasOwn = (messages: ReadonlyArray<ChatMessageView>) =>
+    messages.some((message) => message.id === row.target_id);
+  const newest = readLast();
+  if (newest.length === 0) return undefined;
+  if (hasOwn(newest)) return { kind: "channel", messages: newest };
+  const upToOwn = readLast(row.target_id);
+  return { kind: "channel", messages: hasOwn(upToOwn) ? upToOwn : newest };
 }
 
 function stripKnownCitations(paragraph: string, knownIndexes: ReadonlySet<number>): string {
@@ -282,7 +251,7 @@ export function queryHoverPeek(
   if (row.kind === "agent") return readDraftPeek(db, row.id);
   if (row.kind === "reminder") return readReminderPeek(db, row, clock.nowMs);
   if (row.kind === "channel" && row.channel_id !== null) {
-    return readChannelPeek(db, row, row.channel_id);
+    return readChannelPeek(db, row, row.channel_id, clock);
   }
   return readMailPeek(db, row);
 }
