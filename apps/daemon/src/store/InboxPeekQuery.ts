@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { HoverPeekView } from "@airdust/contracts";
 
 import { shownMessageId } from "../adapters/mail/mailIdentity.ts";
+import { isKeptByTeams } from "../adapters/teams/teamsMedia.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
 import { DM_UNREAD_SQL } from "./ChatListQuery.ts";
 import { queryInvitePeek } from "./InvitePeekQuery.ts";
@@ -27,6 +28,22 @@ interface PeekClock {
 }
 
 const SHOWN_IMAGE_MIME = /^image\/(?:png|jpe?g|gif|webp|avif)$/;
+const MAX_MAIL_PEEK_BYTES = 4 * 1024 * 1024;
+
+function isSafePeekChatUrl(source: string, url: string | undefined): url is string {
+  if (typeof url !== "string" || url.length === 0) return false;
+  return source === "teams" ? isKeptByTeams(url) : true;
+}
+
+function readSafeChatUrls(source: string, storageRef: string | null) {
+  const place = parseJsonSafe<{ readonly url?: string; readonly previewUrl?: string }>(
+    storageRef,
+    {},
+  );
+  const wholeUrl = isSafePeekChatUrl(source, place.url) ? place.url : undefined;
+  const previewUrl = isSafePeekChatUrl(source, place.previewUrl) ? place.previewUrl : undefined;
+  return { wholeUrl, hasPreview: previewUrl !== undefined && previewUrl !== wholeUrl };
+}
 
 function readPeekImage(
   shownId: string,
@@ -34,21 +51,17 @@ function readPeekImage(
     readonly id: string;
     readonly source: string;
     readonly mime_type: string;
+    readonly size_bytes: number;
     readonly is_downloaded: number;
     readonly storage_ref: string | null;
   },
 ) {
   const mime = file.mime_type.toLowerCase();
   if (!mime.startsWith("image/")) return undefined;
-  const place = parseJsonSafe<{ readonly url?: string; readonly previewUrl?: string }>(
-    file.storage_ref,
-    {},
-  );
-  const hasPreview = typeof place.previewUrl === "string" && place.previewUrl.length > 0;
   const isChat = file.source === "teams" || file.source === "slack";
-  const hasWholeFile = isChat
-    ? typeof place.url === "string" && place.url.length > 0
-    : file.is_downloaded === 1;
+  if (!isChat && file.size_bytes > MAX_MAIL_PEEK_BYTES) return undefined;
+  const { wholeUrl, hasPreview } = readSafeChatUrls(file.source, file.storage_ref);
+  const hasWholeFile = isChat ? wholeUrl !== undefined : file.is_downloaded === 1;
   const canShowWhole = hasWholeFile && (SHOWN_IMAGE_MIME.test(mime) || mime === "image/*");
   if (!hasPreview && !canShowWhole) return undefined;
   return {
