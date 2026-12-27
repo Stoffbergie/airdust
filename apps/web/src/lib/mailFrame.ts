@@ -12,12 +12,17 @@ import { type HostLook, setMailInTheme } from "./mailTheme.ts";
 const SMALLEST = 0.7;
 const SETTLE_MS = 150;
 
+/** Finds what a mail sets the width of its text on: its body, whose style is on a div in the frame. */
+function listBodyBoxes({ body }: Document): ReadonlyArray<HTMLElement> {
+  return [body, ...body.querySelectorAll<HTMLElement>(":scope > div")];
+}
+
 /** Notes how wide a mail lets its body and pictures be, which would be lost when it wraps. */
 function noteWidest(doc: Document): void {
-  const { body, documentElement: root } = doc;
-  const { maxWidth: bodyWidest } = getComputedStyle(body);
-  const isBodyInPane = body.getBoundingClientRect().right <= root.clientWidth;
-  body.style.setProperty(WIDEST, isBodyInPane && bodyWidest !== "none" ? bodyWidest : "stretch");
+  for (const box of listBodyBoxes(doc)) {
+    const { maxWidth } = getComputedStyle(box);
+    box.style.setProperty(WIDEST, maxWidth === "none" ? "stretch" : maxWidth);
+  }
   for (const image of doc.images) {
     const { maxWidth } = getComputedStyle(image);
     image.style.setProperty(WIDEST, /^[\d.]+(?:px|%)$/.test(maxWidth) ? maxWidth : "100%");
@@ -25,8 +30,9 @@ function noteWidest(doc: Document): void {
 }
 
 /**
- * Makes a mail that is wider than the pane fit in it, as far as its text stays readable. A hidden
- * one has no width to fit in.
+ * Makes a mail that is wider than the pane fit in it, as far as its text stays readable. The body
+ * takes the whole pane only when the mail does not fit otherwise. A hidden one has no width to fit
+ * in.
  */
 function fitWidth(doc: Document): void {
   const { body, documentElement: root } = doc;
@@ -37,6 +43,9 @@ function fitWidth(doc: Document): void {
   if (!isTooWide()) return;
   noteWidest(doc);
   body.classList.add(WRAPS);
+  if (isTooWide()) {
+    for (const box of listBodyBoxes(doc)) box.style.setProperty(WIDEST, "stretch");
+  }
   let scale = 1;
   while (scale > SMALLEST && isTooWide()) {
     scale = Math.max(SMALLEST, (scale * root.clientWidth) / root.scrollWidth);

@@ -123,6 +123,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         channelId={channelId}
         parentId={parentId}
         messages={parentMessage ? [parentMessage, ...replies] : replies}
+        isLoading={loadStatus === "loading" || missingNote === LOADING_NOTE}
         boxRef={inputRef}
         accountId={props.accountId}
         label="Reply in thread"

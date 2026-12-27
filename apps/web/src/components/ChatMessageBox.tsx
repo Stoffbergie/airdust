@@ -49,6 +49,8 @@ export function ChatMessageBox(props: {
   readonly parentId?: string | undefined;
   /** The messages above it. Arrow up in the empty box edits the last own one. */
   readonly messages: ReadonlyArray<ChatEntry>;
+  /** While true, an edited message may be missing only because it is not here yet. */
+  readonly isLoading?: boolean;
   readonly accountId: string | undefined;
   readonly label: string;
   readonly boxRef: RefObject<HTMLDivElement | null>;
@@ -69,7 +71,7 @@ export function ChatMessageBox(props: {
       label={props.label}
       allowSend={props.allowSend}
       onEnableSend={props.onEnableSend}
-      notice={<StrandedEdit boxKey={boxKey} messages={props.messages} />}
+      notice={!props.isLoading && <StrandedEdit boxKey={boxKey} messages={props.messages} />}
       onEditLast={props.allowSend ? () => startLastEdit(boxKey, props.messages) : undefined}
       onSend={(text, options) =>
         props.onSend({
