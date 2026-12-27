@@ -3,6 +3,7 @@ import type * as NodeHttp from "node:http";
 import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
 
+import { waitForFirstChatListing } from "../adapters/chatOpenedConversations.ts";
 import { noteChatProblem } from "../adapters/chatReach.ts";
 import { findUsableConversation } from "../adapters/chatReading.ts";
 import {
@@ -227,19 +228,20 @@ export async function serveChatFile(
   const cacheKey =
     cache === undefined ? undefined : chatFileCacheKey(cache.itemId, cache.partId, isPreview, url);
   if (await tryServeFromCache(exchange, cacheKey)) return;
+  const abort = new AbortController();
+  runningFiles.add(abort);
+  res.on("close", () => {
+    runningFiles.delete(abort);
+    abort.abort();
+  });
+  await waitForFirstChatListing(file.containerId, abort.signal);
   const conversation = findUsableConversation(file.containerId, store);
   if (conversation === undefined) {
     sendJson(res, 503, { ok: false, error: "Not connected" });
     return;
   }
   const { driver } = conversation;
-  const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), ANSWER_TIMEOUT_MS);
-  runningFiles.add(abort);
-  res.on("close", () => {
-    runningFiles.delete(abort);
-    abort.abort();
-  });
   try {
     const { range } = req.headers;
     const isWebPage = file.mimeType === "text/html";

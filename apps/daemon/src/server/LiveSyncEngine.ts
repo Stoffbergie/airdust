@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 import type { ChatSourceId } from "../adapters/chatAccountHealth.ts";
+import { expectFirstChatListing } from "../adapters/chatOpenedConversations.ts";
 import { areChatRequestsPaused } from "../adapters/chatReach.ts";
 import {
   type ChatConnectResult,
@@ -75,6 +76,7 @@ export class LiveSyncEngine {
   /** Starts syncing shortly after launch, leaving the window time to load what is stored already. */
   start(): void {
     if (this.options.intervalMs <= 0) return;
+    expectFirstChatListing();
     this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
     this.syncTimer = setInterval(() => void this.tick(), this.options.intervalMs);
     this.syncTimer.unref();

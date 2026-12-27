@@ -1,8 +1,12 @@
-// @effect-diagnostics globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import * as NodeTimersPromises from "node:timers/promises";
+
 import { buildChatContainerId } from "./chatContainerStore.ts";
 import type { ChatDriver, ListedChatConversation } from "./chatDriver.ts";
 
 const JUST_OPENED_MS = 10 * 60_000;
+const FIRST_LISTING_MS = 30_000;
+const LOOK_AGAIN_MS = 200;
 
 /** A conversation together with the signed-in account that can read it. */
 export interface ReachableChatConversation {
@@ -13,6 +17,7 @@ export interface ReachableChatConversation {
 const reachable = new Map<string, ReachableChatConversation>();
 const awaited = new Set<string>();
 let lastOpened = { containerId: "", atMs: 0 };
+let firstListingUntilMs = 0;
 
 /** Remembers how to reach the conversations an account just listed. */
 export function rememberChatListing(
@@ -50,6 +55,21 @@ export function findReachableChatConversation(
   containerId: string,
 ): ReachableChatConversation | undefined {
   return reachable.get(containerId);
+}
+
+/** Notes that Airdust just started, so its conversations are listed in a moment. */
+export function expectFirstChatListing(): void {
+  firstListingUntilMs = performance.now() + FIRST_LISTING_MS;
+}
+
+/** Waits for a conversation that is only missing because Airdust just started. */
+export async function waitForFirstChatListing(
+  containerId: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const isAwaited = () =>
+    !reachable.has(containerId) && !signal.aborted && performance.now() < firstListingUntilMs;
+  while (isAwaited()) await NodeTimersPromises.setTimeout(LOOK_AGAIN_MS);
 }
 
 /** Forgets conversations whose sign-ins are gone, either for one source or all. */
