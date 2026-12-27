@@ -631,7 +631,7 @@
   }
 
   .airdust-hover-glide[data-still] {
-    transition-property: opacity, display;
+    transition-property: opacity;
   }
 
   .airdust-hover-glide::after {
