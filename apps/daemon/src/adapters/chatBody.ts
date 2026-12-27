@@ -125,8 +125,8 @@ export class ChatBodyBuilder {
     block.spans.push({ ...style, text });
   }
 
-  /** Starts a quote that repeats another message, apart from any quote before it. */
-  startQuote(quotedExternalId: string): void {
+  /** Starts a quote, apart from any before it. It may lead to the message it repeats. */
+  startQuote(quotedExternalId?: string): void {
     this.blocks.push({ kind: "quote", spans: [], quotedExternalId });
   }
 
@@ -163,13 +163,25 @@ export class ChatBodyBuilder {
 
   /** Adds a block that was read elsewhere. Prose goes on with the prose before it. */
   appendBlock(block: ChatBodyBlock): void {
-    if (block.kind === "table") {
+    if (block.kind === "table" || block.kind === "quote") {
       this.blocks.push({ ...block, spans: [...block.spans] });
       return;
     }
     if (block.kind === "code") this.startCode(block.language);
     if (!this.isAtLineStart(block.kind)) this.append(block.kind, "\n");
     for (const { text, ...style } of block.spans) this.append(block.kind, text, style);
+  }
+
+  /** Adds blocks that were read elsewhere as part of a quote, where a row of a table is a line. */
+  appendQuoted(blocks: ReadonlyArray<ChatBodyBlock>): void {
+    for (const { kind, spans } of blocks) {
+      for (const { text, ...style } of spans) {
+        const lines = text.replaceAll("\t", " · ").replaceAll(CELL_LINE_BREAK, " ");
+        const look = kind === "code" ? { ...style, code: true } : style;
+        this.append("quote", kind === "table" ? lines : text, look);
+      }
+      this.append("quote", "\n");
+    }
   }
 
   /** Reports whether the next text of this kind starts on a fresh line. */
@@ -202,8 +214,12 @@ export function chatBodyToText(blocks: ReadonlyArray<ChatBodyBlock>): string {
   return (own.length > 0 ? own : blocks).map(blockText).join("\n");
 }
 
+/** Where the links of a message lead. */
+export function listChatLinks(blocks: ReadonlyArray<ChatBodyBlock>): ReadonlyArray<string> {
+  return blocks.flatMap((block) => block.spans.flatMap((span) => span.href ?? []));
+}
+
 /** What a message can be found by: its text, what it quotes, and where its links lead. */
 export function chatBodyToSearchText(blocks: ReadonlyArray<ChatBodyBlock>): string {
-  const links = blocks.flatMap((block) => block.spans.flatMap((span) => span.href ?? []));
-  return [...blocks.map(blockText), ...links].join("\n");
+  return [...blocks.map(blockText), ...listChatLinks(blocks)].join("\n");
 }

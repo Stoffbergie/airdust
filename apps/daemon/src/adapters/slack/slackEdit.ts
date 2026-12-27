@@ -83,8 +83,8 @@ function isSameMessage(raw: Record<string, unknown>, { text, blocks }: SlackCont
 }
 
 /**
- * Reads a message in Slack to edit it, as long as its unchanged text would come out the same. Link
- * previews stay as well.
+ * Reads a message in Slack to edit it, as long as its unchanged text would come out the same. What
+ * stands under it, such as link previews and messages passed on, is no part of that and stays.
  */
 export async function openSlackMessage(
   session: SlackWorkspaceSession,
@@ -96,9 +96,11 @@ export async function openSlackMessage(
   const { workspaceTeamId } = channel;
   const raw = await fetchRawMessage(session, message, deps);
   const body = { keepsEmptyLines: true };
-  const parsed = await parseSlackMessage({ session, raw, workspaceTeamId, deps, body });
+  const { attachments, ...own } = raw;
+  const parsed = await parseSlackMessage({ session, raw: own, workspaceTeamId, deps, body });
   const written = nameOwnEmoji(toEditableText(parsed?.blocks ?? []), listOwnEmoji(raw));
-  if (!isSameMessage(raw, toSlackContent(written))) throw refuseLossyEdit("Slack");
+  const hasNoOwnWords = written.length === 0 && asRecords(attachments).length > 0;
+  if (hasNoOwnWords || !isSameMessage(raw, toSlackContent(written))) throw refuseLossyEdit("Slack");
   const fileIds = readSlackFiles(raw).map(({ externalId }) => externalId);
   const send = async (edited: WrittenText) => {
     const { text, blocks } = toSlackContent(edited);

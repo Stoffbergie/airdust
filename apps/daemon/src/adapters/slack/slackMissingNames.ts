@@ -9,6 +9,7 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import { projectLateMention } from "../chatLateMention.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
 import { hasOwnSlackFace, readIsSlackPerson, resolveIsSlackPerson } from "./slackAppSender.ts";
+import { listSlackNamed, readSlackBody, type SlackBodySource } from "./slackBody.ts";
 import {
   asRecord,
   asString,
@@ -17,13 +18,7 @@ import {
   type SlackApiDeps,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
-import {
-  isSlackMentionOf,
-  listSlackMentioned,
-  readSlackBody,
-  resolveSlackMentionName,
-  type SlackBodySource,
-} from "./slackMessage.ts";
+import { isSlackMentionOf, resolveSlackMentionName } from "./slackMessage.ts";
 import {
   readStoredSlackBlocks,
   saveStoredSlackBody,
@@ -43,8 +38,9 @@ const UNNAMED_MESSAGES_SQL = `${STORED_SLACK_MESSAGE_SQL}
 function readSource(row: StoredSlackMessage): SlackBodySource {
   const stored = decodeLosslessBlob(row.sourceCodec, row.sourceBlob);
   if (typeof stored === "string") return { text: stored };
-  const { text, richText, mayBeFrom } = asRecord(stored);
-  return { text: asString(text), richText, mayBeFrom: asString(mayBeFrom) || undefined };
+  const { text, richText, attachments, mayBeFrom } = asRecord(stored);
+  const sender = asString(mayBeFrom) || undefined;
+  return { text: asString(text), richText, attachments, mayBeFrom: sender };
 }
 
 /**
@@ -110,7 +106,7 @@ function nameMessage(
   const { senderSubjectId, senderName, ...sender } = readSender(teamId, row, mayBeFrom);
   const userGroup = (id: string) => readSlackUserGroup(accountId, id);
   const isUnknown = (id: string) => (userName(id) ?? userGroup(id)) === undefined;
-  const unknown = [...sender.unknown, ...listSlackMentioned(source).filter(isUnknown)];
+  const unknown = [...sender.unknown, ...listSlackNamed(source).filter(isUnknown)];
   const storedBlocks = readStoredSlackBlocks(row);
   const readBlocks = readSlackBody(source, {
     userName: (id) => userName(id) ?? UNNAMED_PERSON,
