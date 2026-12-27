@@ -32,9 +32,9 @@ interface Sent {
   readonly hasPicture: boolean;
   /** The size its picture is repeated at, where the mail says so. */
   readonly tile: Size | undefined;
-  /** What its words are drawn in, which a fill can make another colour than `color`. */
+  /** What its words are drawn in: their fill, or their outline where that is see-through. */
   readonly colour: string;
-  readonly hasTextFill: boolean;
+  readonly hasClearFill: boolean;
   /** How faint its own words are, where they can still be read as sent. */
   readonly opacity: number;
   readonly font: string;
@@ -79,6 +79,7 @@ const PATTERN_REPEATS = 3;
 const PAPER_WIDTH = 320;
 const RULE_THICKNESS = 3;
 const FAINTEST_WORDS = 0.3;
+const MORE_THAN_WORDS = ":not(a,b,strong,i,em,u,span,font,small,br)";
 const SIDES = ["top", "right", "bottom", "left"];
 const CLEAR: Colour = { ...WHITE, alpha: 0 };
 const OWN_FONT = /mono|courier|menlo|consolas|(?<!sans-)serif/i;
@@ -133,22 +134,27 @@ function readTile(style: CSSStyleDeclaration): Size | undefined {
   return { width: Number(width), height: Number(height) };
 }
 
+function isFaded(element: HTMLElement, opacity: number): boolean {
+  if (opacity === 1 || opacity < FAINTEST_WORDS) return false;
+  return hasOwnText(element) && element.querySelector(MORE_THAN_WORDS) === null;
+}
+
 function readSent(element: HTMLElement, style: CSSStyleDeclaration): Sent {
   const picture = style.backgroundImage;
   const gradientColour = readGradientColour(picture);
-  const hasText = hasOwnText(element);
   const opacity = Number(style.opacity);
-  const isFaded = hasText && element.childElementCount === 0 && opacity >= FAINTEST_WORDS;
+  const { color, webkitTextFillColor: textFill } = style;
+  const hasClearFill = textFill !== color && readSolid(textFill).alpha === 0;
   return {
     fill: readSolid(gradientColour ?? style.backgroundColor),
     hasPicture: picture !== "none" && gradientColour === undefined,
     tile: readTile(style),
-    colour: style.webkitTextFillColor,
-    hasTextFill: style.webkitTextFillColor !== style.color,
-    opacity: isFaded ? opacity : 1,
+    colour: hasClearFill ? color : textFill,
+    hasClearFill,
+    opacity: isFaded(element, opacity) ? opacity : 1,
     font: style.fontFamily,
     borders: readBorders(style),
-    hasText,
+    hasText: hasOwnText(element),
   };
 }
 
@@ -275,9 +281,10 @@ function chooseText(sent: Sent, behind: Surface, palette: Palette): string {
   return writeColour(makeReadable(ink, behind.shown, READABLE));
 }
 
+/** The fill is written too, because what is inside would keep the one that an element around it has. */
 function paintText(element: HTMLElement, sent: Sent, colour: string): void {
   paint(element, "color", colour);
-  if (sent.hasTextFill) paint(element, "-webkit-text-fill-color", colour);
+  if (!sent.hasClearFill) paint(element, "-webkit-text-fill-color", colour);
 }
 
 /** What stays as sent also keeps the ground it was seen on, where it is see-through. */
