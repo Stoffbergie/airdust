@@ -52,12 +52,13 @@ function readSender(teamId: string, row: StoredSlackMessage, mayBeFrom?: string)
   const isFromPerson = mayBeFrom !== undefined && readIsSlackPerson(teamId, mayBeFrom) === true;
   const senderSubjectId = isFromPerson ? mayBeFrom : row.senderSubjectId;
   const isUnnamed = isFromPerson || row.senderName === UNNAMED_PERSON;
-  const name = isUnnamed ? readSlackUserName(teamId, senderSubjectId) : row.senderName;
+  const nameId = mayBeFrom ?? senderSubjectId;
+  const name = isUnnamed ? readSlackUserName(teamId, nameId) : row.senderName;
   return {
     senderSubjectId,
     senderName: name ?? row.senderName,
     flagsMask: isFromPerson ? row.flagsMask & ~(FROM_APP_FLAG | FROM_WORKFLOW_FLAG) : row.flagsMask,
-    unknown: name === undefined ? [senderSubjectId] : [],
+    unknown: name === undefined ? [nameId] : [],
   };
 }
 

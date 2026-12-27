@@ -172,7 +172,12 @@ function storeChatMessage(
     bodyText: chatBodyToSearchText(message.blocks),
     flagsMask: buildFlags(message, isSelf) | readKeptMention(message, stored),
     bodyState: 1,
-    richIr: { text: message.bodyText, blocks: message.blocks, links: message.links },
+    richIr: {
+      text: message.bodyText,
+      blocks: message.blocks,
+      links: message.links,
+      senderPictureUrl: message.senderPictureUrl,
+    },
     sourceRaw: message.unnamedSource,
   });
   applyProviderFields(store, message, { itemId, revision });

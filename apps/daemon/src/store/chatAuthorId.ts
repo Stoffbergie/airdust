@@ -10,10 +10,15 @@ export const FROM_WORKFLOW_FLAG = 2048;
 const PERSON_KEY = { teams: /^8:/, slack: /^[uw][a-z0-9]+$/ };
 const SLACK_BOT_KEY = /^b[a-z0-9]+(?:-[a-z0-9]+)?$/;
 
+/** Whether an id is that of a Slack app, and not of an account a person or a bot has. */
+export function isSlackAppId(subjectId: string): boolean {
+  return SLACK_BOT_KEY.test(toPersonKey(subjectId));
+}
+
 /** Reports whether a Teams or Slack sender/peer id belongs to a bot rather than a person. */
 export function isBotPersonKey(subjectId: string): boolean {
   const key = toPersonKey(subjectId);
-  return key.startsWith("28:") || key === "uslackbot" || SLACK_BOT_KEY.test(key);
+  return key.startsWith("28:") || key === "uslackbot" || isSlackAppId(key);
 }
 
 /**

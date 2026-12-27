@@ -90,6 +90,9 @@ function PeekMessage({
             <span className="truncate font-semibold text-ink">
               {msg.isSelf ? "You" : msg.author}
             </span>
+            {msg.app !== undefined && (
+              <span className="shrink-0 text-[11.5px] text-ink-muted">{msg.app.label}</span>
+            )}
             <span className="shrink-0 text-[11.5px] text-ink-muted tabular-nums">
               {msg.dayLabel === "Today" ? msg.time : `${msg.dayLabel}, ${msg.time}`}
             </span>

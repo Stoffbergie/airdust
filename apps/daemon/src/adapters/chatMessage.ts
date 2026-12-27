@@ -43,6 +43,8 @@ export interface ParsedChatMessage {
   /** True for a thread reply that was downloaded with the channel instead of with its thread. */
   readonly cameWithChannel?: boolean | undefined;
   readonly senderSubjectId: string;
+  /** Where the picture is that an app gave this message alone. */
+  readonly senderPictureUrl?: string | undefined;
   /** Set when an app wrote it, which can carry the id of a person. */
   readonly app?: "app" | "workflow" | undefined;
   readonly senderName: string;

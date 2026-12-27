@@ -160,17 +160,17 @@ function readReactions(
 async function resolveSenderName(args: {
   readonly session: SlackWorkspaceSession;
   readonly msg: Record<string, unknown>;
-  readonly userId: string;
   readonly app: ParsedChatMessage["app"];
   readonly workspaceTeamId?: string | undefined;
   readonly deps?: SlackApiDeps | undefined;
 }): Promise<string | undefined> {
   const { msg } = args;
   const botName = asString(msg["username"]) || asString(asRecord(msg["bot_profile"])["name"]);
-  const isPerson = args.app === undefined && asString(msg["user"]).length > 0;
+  const userId = asString(msg["user"]);
+  const isPerson = args.app === undefined && userId.length > 0;
   if (botName.length > 0 && !isPerson) return botName;
-  if (asString(msg["user"]).length === 0) return "Slack app";
-  return resolveSlackUserName(args.session, args.userId, args.deps, args.workspaceTeamId);
+  if (userId.length === 0) return "Slack app";
+  return resolveSlackUserName(args.session, userId, args.deps, args.workspaceTeamId);
 }
 
 async function resolveNames(
@@ -224,12 +224,11 @@ export async function parseSlackMessage(args: {
   const text = readMessageText(msg);
   const files = readSlackFiles(msg);
   if (text.length === 0 && files.length === 0) return undefined;
-  const { userId, app, mayBeFrom } = await readSlackSender({ ...args, msg });
+  const { userId, app, mayBeFrom, pictureUrl } = await readSlackSender({ ...args, msg });
   const source: SlackBodySource = { text, richText: msg["blocks"], mayBeFrom };
   const { senderName, userName, unnamedSource } = await resolveNames({
     ...args,
     msg,
-    userId,
     app,
     source,
   });
@@ -245,6 +244,7 @@ export async function parseSlackMessage(args: {
     parentExternalId: readParentTs(msg, ts),
     isAlsoInChannel: readIsAlsoInChannel(msg),
     senderSubjectId: userId,
+    senderPictureUrl: pictureUrl,
     app,
     senderName,
     senderInitials: visual.initials,

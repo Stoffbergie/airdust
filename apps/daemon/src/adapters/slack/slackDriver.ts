@@ -20,10 +20,12 @@ import {
   findMissingChatMessages,
   findStoredSenderName,
 } from "../chatMessageStore.ts";
+import { findStoredSenderPictureUrl } from "../chatStoredMessage.ts";
 import { fetchSlackActivity, type SlackConversationActivity } from "./slackActivity.ts";
 import {
   clearSlackDirectory,
   fetchSlackHistory,
+  isEnterpriseOrgSession,
   openSlackConversation,
   type ParsedSlackConversation,
   readProtectedSlackExternalIds,
@@ -31,13 +33,13 @@ import {
   type SlackApiDeps,
   type SlackDirectory,
   type SlackMessagePage,
+  slackPostForWorkspace,
   type SlackWorkspaceSession,
 } from "./slackApi.ts";
 import { planChannelRead } from "./slackDeepReads.ts";
 import { describeUnnamedSlackDm, nameSlackDirectMessages } from "./slackDirectMessageNames.ts";
 import { fetchSlackOwnEmoji, slackEmojiToShortcode } from "./slackEmoji.ts";
 import { fetchSlackFile } from "./slackFiles.ts";
-import { isEnterpriseOrgSession, slackPostForWorkspace } from "./slackHttp.ts";
 import { toSlackTs } from "./slackMessage.ts";
 import { fillMissingSlackNames } from "./slackMissingNames.ts";
 import { createSlackPeopleReader } from "./slackPeople.ts";
@@ -274,6 +276,7 @@ export function createSlackDriver(
   const deps: SlackApiDeps = {
     ...apiDeps,
     storedUserName: (userId) => findStoredSenderName(store, session.accountId, userId),
+    storedPictureUrl: (senderId) => findStoredSenderPictureUrl(store, session.accountId, senderId),
   };
   return {
     source: "slack",

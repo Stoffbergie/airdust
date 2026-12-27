@@ -39,6 +39,8 @@ export interface SlackApiDeps {
   readonly fetchImpl?: typeof fetch | undefined;
   /** The name last stored for someone, used while Slack cannot say. */
   readonly storedUserName?: ((userId: string) => string | undefined) | undefined;
+  /** The address of the picture an app gave a stored message, by the sender id made for it. */
+  readonly storedPictureUrl?: ((senderId: string) => string | undefined) | undefined;
 }
 
 const userNameCache = new Map<string, string>();

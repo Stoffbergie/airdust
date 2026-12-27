@@ -1,8 +1,9 @@
 // @effect-diagnostics globalFetch:off
+import { isSlackAppId } from "../../store/chatAuthorId.ts";
 import type { PersonPicture } from "../../store/personPictures.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { readPictureResponse } from "../pictureResponse.ts";
-import { isPublicSlackPicture, isSlackAppId, requestSlackAppPictureUrl } from "./slackAppSender.ts";
+import { isPublicSlackPicture, requestSlackAppPictureUrl } from "./slackAppSender.ts";
 import {
   requestSlackUser,
   type SlackApiDeps,
