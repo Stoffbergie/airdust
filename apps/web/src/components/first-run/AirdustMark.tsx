@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 export function AirdustMark({ side }: { readonly side: number }) {
   return (
     <span className="first-run-mark" style={{ "--side": side } as CSSProperties}>
-      <img src="/icons/airdust-cobalt.png" alt="" />
+      <img src="/icons/airdust-carbon.svg" alt="" />
     </span>
   );
 }
