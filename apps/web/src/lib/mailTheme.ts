@@ -70,6 +70,8 @@ interface Page {
 }
 
 const READABLE = 4.5;
+/** What is readable on the flat pane and stays so on the dots of its texture. */
+const READABLE_ON_DOTS = 5.3;
 const STRONG = 7;
 const HIDDEN = 1.2;
 const NEARLY_WHITE = 1.4;
@@ -267,12 +269,12 @@ function chooseText(sent: Sent, behind: Surface, palette: Palette): string {
   const stoodOut = behind.hadPicture ? STRONG : measureContrast(colour, behind.sent);
   if (stoodOut < HIDDEN) return writeColour(behind.shown);
   if (!isPlain(colour)) {
-    const wanted = Math.min(STRONG, Math.max(READABLE, stoodOut));
+    const wanted = Math.min(STRONG, Math.max(READABLE_ON_DOTS, stoodOut));
     return writeColour(makeReadable(colour, behind.shown, wanted));
   }
   const softer = stoodOut >= READABLE ? palette.secondary : palette.muted;
   const ink = stoodOut >= STRONG ? palette.ink : softer;
-  return writeColour(makeReadable(ink, behind.shown, READABLE));
+  return writeColour(makeReadable(ink, behind.shown, READABLE_ON_DOTS));
 }
 
 function paintText(element: HTMLElement, sent: Sent, colour: string): void {
