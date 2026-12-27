@@ -1,4 +1,7 @@
-// @effect-diagnostics globalFetch:off
+// @effect-diagnostics globalFetch:off nodeBuiltinImport:off
+import * as NodeDnsPromises from "node:dns/promises";
+import * as NodeNet from "node:net";
+
 import type { PersonPicture } from "../../store/personPictures.ts";
 import { classifyChatProblem, isNotFound } from "../chatProblem.ts";
 import { asRecord, asString } from "../jsonValue.ts";
@@ -13,31 +16,61 @@ const ICON_FETCH_TIMEOUT_MS = 10_000;
 const MAX_PUBLIC_REDIRECTS = 2;
 const PRIVATE_IPV4_RE =
   /^(?:0|10|127)\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
-const IPV4_LITERAL_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const ICON_URL_KEYS = ["imageUri", "smallImageUrl", "largeImageUrl", "iconUrl"] as const;
 
+/** Signals a transient icon fetch failure that should retry later without clearing cached icons. */
+export class TemporaryPictureError extends Error {
+  constructor(message = "Temporary bot icon failure") {
+    super(message);
+    this.name = "TemporaryPictureError";
+  }
+}
+
+export interface BotPictureResult {
+  readonly picture: PersonPicture | undefined;
+  readonly transientFailure: boolean;
+}
+
+function isPrivateIpAddress(address: string): boolean {
+  const lower = address.toLowerCase();
+  if (NodeNet.isIPv4(lower)) return PRIVATE_IPV4_RE.test(lower);
+  if (lower === "::" || lower === "::1") return true;
+  if (lower.startsWith("::ffff:")) return PRIVATE_IPV4_RE.test(lower.slice("::ffff:".length));
+  return /^(?:fc|fd|fe[89ab])/.test(lower);
+}
+
 function isPrivateHost(host: string): boolean {
-  const clean = host.replace(/\.+$/, "");
+  const clean = host.replace(/^\[|\]$/g, "").replace(/\.+$/, "");
   if (
     clean.length === 0 ||
     clean === "localhost" ||
     clean.endsWith(".localhost") ||
     clean.endsWith(".local") ||
     clean.endsWith(".internal") ||
-    clean.includes(":") ||
     /^\d+$/.test(clean)
   ) {
     return true;
   }
-  return IPV4_LITERAL_RE.test(clean) && PRIVATE_IPV4_RE.test(clean);
+  return NodeNet.isIP(clean) !== 0 ? isPrivateIpAddress(clean) : false;
 }
 
-function isSafePublicHttpsUrl(rawUrl: string): boolean {
+function parseSafePublicHttpsUrl(rawUrl: string): URL | undefined {
   const parsed = URL.parse(rawUrl);
-  if (parsed === null || parsed.protocol !== "https:") return false;
-  if (parsed.username.length > 0 || parsed.password.length > 0) return false;
-  if (parsed.port.length > 0 && parsed.port !== "443") return false;
-  return !isPrivateHost(parsed.hostname.toLowerCase());
+  if (parsed === null || parsed.protocol !== "https:") return undefined;
+  if (parsed.username.length > 0 || parsed.password.length > 0) return undefined;
+  if (parsed.port.length > 0 && parsed.port !== "443") return undefined;
+  return isPrivateHost(parsed.hostname.toLowerCase()) ? undefined : parsed;
+}
+
+async function resolvesOnlyPublicAddresses(hostname: string): Promise<boolean> {
+  const clean = hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  if (NodeNet.isIP(clean) !== 0) return !isPrivateIpAddress(clean);
+  try {
+    const records = await NodeDnsPromises.lookup(clean, { all: true });
+    return records.length > 0 && records.every((record) => !isPrivateIpAddress(record.address));
+  } catch {
+    return false;
+  }
 }
 
 function readIconUrlFromProfile(profile: Record<string, unknown>): string | undefined {
@@ -74,14 +107,21 @@ function readRedirectTarget(response: Response, current: string): string | undef
   return URL.parse(location, current)?.href;
 }
 
-async function fetchPublicIcon(
-  url: string,
-  fetchImpl: typeof fetch,
-): Promise<PersonPicture | undefined> {
+async function canFetchPublicTarget(url: string, checkDns: boolean): Promise<boolean> {
+  const parsed = parseSafePublicHttpsUrl(url);
+  if (parsed === undefined) return false;
+  return !checkDns || resolvesOnlyPublicAddresses(parsed.hostname);
+}
+
+async function fetchPublicIcon(url: string, deps?: TeamsApiDeps): Promise<BotPictureResult> {
+  const fetchImpl = deps?.fetchImpl ?? fetch;
+  const checkDns = deps?.fetchImpl === undefined;
   let current = url;
   try {
     for (let hop = 0; hop <= MAX_PUBLIC_REDIRECTS; hop += 1) {
-      if (!isSafePublicHttpsUrl(current)) return undefined;
+      if (!(await canFetchPublicTarget(current, checkDns))) {
+        return { picture: undefined, transientFailure: false };
+      }
       const response = await fetchImpl(current, {
         headers: { "Accept-Encoding": "identity" },
         redirect: "manual",
@@ -90,19 +130,22 @@ async function fetchPublicIcon(
       if (response.status >= 300 && response.status < 400) {
         const next = readRedirectTarget(response, current);
         await response.body?.cancel();
-        if (next === undefined || hop === MAX_PUBLIC_REDIRECTS) return undefined;
+        if (next === undefined || hop === MAX_PUBLIC_REDIRECTS) {
+          return { picture: undefined, transientFailure: false };
+        }
         current = next;
         continue;
       }
       if (!response.ok) {
         await response.body?.cancel();
-        return undefined;
+        const isTransient = response.status === 429 || response.status >= 500;
+        return { picture: undefined, transientFailure: isTransient };
       }
-      return await readPictureResponse(response);
+      return { picture: await readPictureResponse(response), transientFailure: false };
     }
-    return undefined;
+    return { picture: undefined, transientFailure: false };
   } catch {
-    return undefined;
+    return { picture: undefined, transientFailure: true };
   }
 }
 
@@ -110,16 +153,22 @@ async function downloadBotIcon(
   session: TeamsAuthSession,
   iconUrl: string,
   deps?: TeamsApiDeps,
-): Promise<PersonPicture | undefined> {
+): Promise<BotPictureResult> {
   if (isKeptByTeams(iconUrl)) {
     const request = { operation: "picture", url: iconUrl, signIn: "file" } as const;
-    return readPictureResponse(await requestTeams(session, request, deps));
+    return {
+      picture: await readPictureResponse(await requestTeams(session, request, deps)),
+      transientFailure: false,
+    };
   }
   if (isTrustedTeamsUrl(iconUrl)) {
     const request = { operation: "picture", url: iconUrl, signIn: "picture" } as const;
-    return readPictureResponse(await requestTeams(session, request, deps));
+    return {
+      picture: await readPictureResponse(await requestTeams(session, request, deps)),
+      transientFailure: false,
+    };
   }
-  return fetchPublicIcon(iconUrl, deps?.fetchImpl ?? fetch);
+  return fetchPublicIcon(iconUrl, deps);
 }
 
 /** Reads a Teams bot or app icon from its short profile (`28:` MRI), if Teams provides one. */
@@ -127,14 +176,17 @@ export async function fetchTeamsBotPicture(
   session: TeamsAuthSession,
   mri: string,
   deps?: TeamsApiDeps,
-): Promise<PersonPicture | undefined> {
+): Promise<BotPictureResult> {
   try {
     const iconUrl = await resolveBotIconUrl(session, mri, deps);
-    if (iconUrl === undefined) return undefined;
+    if (iconUrl === undefined) return { picture: undefined, transientFailure: false };
     return await downloadBotIcon(session, iconUrl, deps);
   } catch (err) {
     const problem = classifyChatProblem(err);
-    if (isNotFound(err) || problem === "refused") return undefined;
-    throw err;
+    if (isNotFound(err) || problem === "refused") {
+      return { picture: undefined, transientFailure: false };
+    }
+    if (problem === "signed_out" || problem === "rate_limited") throw err;
+    return { picture: undefined, transientFailure: true };
   }
 }

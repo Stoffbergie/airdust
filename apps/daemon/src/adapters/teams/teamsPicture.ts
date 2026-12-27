@@ -2,7 +2,7 @@ import type { PersonPicture } from "../../store/personPictures.ts";
 import { classifyChatProblem, isNotFound } from "../chatProblem.ts";
 import { readPictureResponse } from "../pictureResponse.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
-import { fetchTeamsBotPicture } from "./teamsBotPicture.ts";
+import { fetchTeamsBotPicture, TemporaryPictureError } from "./teamsBotPicture.ts";
 
 const PERSON_MRI = /^8:/;
 const BOT_MRI = /^28:/;
@@ -60,9 +60,11 @@ export async function fetchTeamsPicture(
 ): Promise<PersonPicture | undefined> {
   const mri = person.slice(person.lastIndexOf("/") + 1);
   const isBot = BOT_MRI.test(mri);
+  let hasTransientBotFailure = false;
   if (isBot) {
-    const botIcon = await fetchTeamsBotPicture(session, mri, deps);
-    if (botIcon !== undefined) return botIcon;
+    const botResult = await fetchTeamsBotPicture(session, mri, deps);
+    if (botResult.picture !== undefined) return botResult.picture;
+    hasTransientBotFailure = botResult.transientFailure;
   } else if (!PERSON_MRI.test(mri)) {
     return undefined;
   }
@@ -70,6 +72,11 @@ export async function fetchTeamsPicture(
     readSilhouette(session, deps),
     requestPicture(session, mri, deps, isBot),
   ]);
-  if (silhouette === undefined || picture === undefined) return picture;
-  return Buffer.compare(silhouette.bytes, picture.bytes) === 0 ? undefined : picture;
+  const isSilhouette =
+    silhouette !== undefined &&
+    picture !== undefined &&
+    Buffer.compare(silhouette.bytes, picture.bytes) === 0;
+  const resolved = isSilhouette ? undefined : picture;
+  if (resolved === undefined && hasTransientBotFailure) throw new TemporaryPictureError();
+  return resolved;
 }

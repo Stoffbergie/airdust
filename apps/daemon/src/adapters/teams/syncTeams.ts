@@ -79,16 +79,26 @@ function nameConversation(
 
 function resolveStoredBotPeerMri(
   store: StoreDb,
+  accountId: string,
   containerId: string,
   peerMri: string | undefined,
 ): string | undefined {
   if (peerMri === undefined || !peerMri.startsWith("8:orgid:")) return peerMri;
+  const saved = sqlGet<{ readonly value_norm: string }>(
+    store.db,
+    `SELECT value_norm FROM identity_endpoints WHERE account_id = ? AND dm_id = ? LIMIT 1`,
+    accountId,
+    containerId,
+  );
+  if (saved?.value_norm.startsWith("28:") === true) return saved.value_norm;
   const botMri = `28:${peerMri.slice("8:orgid:".length)}`;
   const row = sqlGet<{ readonly ok: number }>(
     store.db,
-    `SELECT 1 AS ok FROM items
-     WHERE container_id = ? AND lower(sender_subject_id) LIKE ?
-     LIMIT 1`,
+    `SELECT 1 AS ok FROM (
+       SELECT sender_subject_id FROM items
+       WHERE container_id = ?
+       ORDER BY created_at DESC LIMIT 10
+     ) WHERE lower(sender_subject_id) LIKE ? LIMIT 1`,
     containerId,
     `%${botMri}`,
   );
@@ -143,7 +153,7 @@ async function listTeamsConversations(
   const listing = await fetchTeamsConversations(session, deps);
   const conversations = listing.conversations.map((conv) => {
     const containerId = buildChatContainerId(account.accountId, conv.externalId);
-    const peerMri = resolveStoredBotPeerMri(store, containerId, conv.peerMri);
+    const peerMri = resolveStoredBotPeerMri(store, account.accountId, containerId, conv.peerMri);
     return peerMri === conv.peerMri ? conv : { ...conv, peerMri };
   });
   const unnamedPeople = conversations.flatMap(listUnnamedPeople);

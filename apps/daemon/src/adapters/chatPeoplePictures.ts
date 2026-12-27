@@ -13,6 +13,7 @@ import type { ChatDriver } from "./chatDriver.ts";
 import { classifyChatProblem, isUnknownToSlack, readRetryAfterMs } from "./chatProblem.ts";
 import { isChatAccountPaused } from "./chatReach.ts";
 import { isChatAccountOn } from "./chatSourceSync.ts";
+import { TemporaryPictureError } from "./teams/teamsBotPicture.ts";
 
 const MAX_PEOPLE_PER_PASS = 40;
 const REFUSED_PAUSE_MS = 30 * 60_000;
@@ -84,6 +85,19 @@ function pauseAfterProblem(accountId: string, personKey: string, err: unknown): 
   extendPause(`${accountId}:${personKey}`, nowMs + personPauseMs);
 }
 
+function handlePictureFailure(accountId: string, personKey: string, err: unknown): boolean {
+  if (err instanceof TemporaryPictureError) {
+    extendPause(`${accountId}:${personKey}`, Date.now() + FAILED_PERSON_PAUSE_MS);
+    return true;
+  }
+  if (isUnknownToSlack(err)) {
+    pausedUntilMs.set(`${accountId}:${personKey}`, Date.now() + DAY_MS);
+    return true;
+  }
+  pauseAfterProblem(accountId, personKey, err);
+  return false;
+}
+
 async function readMissingPictures(
   store: StoreDb,
   driver: ChatDriver,
@@ -102,12 +116,7 @@ async function readMissingPictures(
       if (!isWanted()) break;
       if (savePersonPicture(store.db, { accountId, personKey }, picture)) isChanged = true;
     } catch (err) {
-      if (isUnknownToSlack(err)) {
-        pausedUntilMs.set(`${accountId}:${personKey}`, Date.now() + DAY_MS);
-        continue;
-      }
-      pauseAfterProblem(accountId, personKey, err);
-      break;
+      if (!handlePictureFailure(accountId, personKey, err)) break;
     }
   }
   if (missing.length === 0 || !isWanted()) return isChanged;
