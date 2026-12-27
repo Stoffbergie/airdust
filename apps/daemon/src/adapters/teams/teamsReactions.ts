@@ -14,12 +14,13 @@ const EMOJI_BY_KEY = new Map([
   ["1f4c6_tearoffcalendar", "🗓️"],
 ]);
 
-/** Names found in messages that Microsoft does not list, so none of them is sent. */
-const UNLISTED_NAMES = new Set(
-  "starmser likewithfacemser pedestrian person_kneeling personinmotorizedwheelchair personinmanualwheelchair".split(
-    " ",
-  ),
-);
+/** Names found in messages that Microsoft does not list. */
+const UNLISTED_NAMES =
+  "starmser likewithfacemser pedestrian person_kneeling personinmotorizedwheelchair personinmanualwheelchair";
+/** Names of a drawing with a story of its own, such as a sad dog, that only looks like its emoji. */
+const THEMED_NAMES =
+  "saddog sadmonkey sadkoala shake mmm poke gottarun bike dracula lamb reindeer avocadolove snegovik 50th_mail";
+const NAMES_NOT_SENT = new Set(`${UNLISTED_NAMES} ${THEMED_NAMES}`.split(" "));
 
 const CODE_POINT_KEY = /^([0-9][0-9a-f]{3,4}(?:(?:-|_200d_)[0-9a-f]{4,5})*)_/i;
 /** A lone sign such as ☀, which is only drawn in colour when that is asked for. */
@@ -51,7 +52,7 @@ export function teamsReactionKeyToEmoji(key: string): string {
 
 /** The plain ones among names of which others show the same emoji on a dog, a robot or a hero. */
 const PLAIN_NAMES =
-  "smiledog koala boxingglove clappinghands selfiehand crossedfingers handsinair soccerball wing trex recycle ribbonred".split(
+  "smiledog koala boxingglove clappinghands selfiehand crossedfingers handsinair soccerball wing trex recycle reminderribbon headphone".split(
     " ",
   );
 
@@ -64,7 +65,7 @@ const NAMED_KEYS = [
 function toKeysByEmoji(keys: ReadonlyArray<string>): ReadonlyMap<string, string> {
   return new Map(
     keys
-      .filter((key) => !UNLISTED_NAMES.has(key))
+      .filter((key) => !NAMES_NOT_SENT.has(key))
       .map((key) => [splitSkinTone(teamsReactionKeyToEmoji(key)).base, key]),
   );
 }
