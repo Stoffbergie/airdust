@@ -8,6 +8,7 @@ import {
   type KeptFilesSource,
   mayKeepFiles,
   openKeptFile,
+  readKeptFile,
   readKeptFilesClearCount,
 } from "../store/keptFiles.ts";
 import { type CachedSenderIcon, fetchPinnedIconCandidate } from "./senderIconFetch.ts";
@@ -109,16 +110,8 @@ function storeCache(domain: string, icon: CachedSenderIcon | null): void {
 async function readKeptIcon(place: KeptFilePlace) {
   const kept = await openKeptFile(place);
   if (kept === undefined) return undefined;
-  const { handle, mimeType, sizeBytes, startsAt, keptAtMs } = kept;
-  try {
-    const bytes = Buffer.alloc(sizeBytes);
-    await handle.read(bytes, 0, sizeBytes, startsAt);
-    return { contentType: mimeType, bytes, keptAtMs };
-  } catch {
-    return undefined;
-  } finally {
-    await handle.close().catch(() => undefined);
-  }
+  const bytes = await readKeptFile(kept).catch(() => undefined);
+  return bytes && { contentType: kept.mimeType, bytes, keptAtMs: kept.keptAtMs };
 }
 
 async function fetchAndKeepIcon(

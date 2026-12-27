@@ -1,15 +1,35 @@
-const PDF_MIME_TYPE = "application/pdf";
-const PDF_MIME_TYPES = new Set([PDF_MIME_TYPE, "application/x-pdf"]);
-
-export function isPdfMimeType(mimeType: string): boolean {
-  return PDF_MIME_TYPES.has(mimeType.toLowerCase());
-}
+import { isPdfType, isTextType } from "@airdust/shared/fileTypes";
 
 /** What the window can show or play by itself. A drawing in text is not among them. */
 const SHOWN_TYPES = /^(?:image\/(?:png|jpe?g|gif|webp|avif)|video\/[\w.-]+|audio\/[\w.-]+)$/;
 
 export function isShownByWindow(mimeType: string): boolean {
   return SHOWN_TYPES.test(mimeType);
+}
+
+/** What the window can only show once all of it is here: a PDF, or text shown as nothing else. */
+export function isReadByWindow(mimeType: string): boolean {
+  return isPdfType(mimeType) || isTextType(mimeType);
+}
+
+const PDF_START = "%PDF-";
+const PDF_END = "%%EOF";
+/** Readers accept a PDF header or trailer within 1 KB of the start or end of the file. */
+const PDF_MARKER_WINDOW = 1024;
+
+/** Whether the window may show a file itself. What calls itself a PDF has to be one. */
+export function canShowInline(mimeType: string, bytes: Buffer): boolean {
+  if (!isPdfType(mimeType)) return isShownByWindow(mimeType) || isReadByWindow(mimeType);
+  const tailStart = Math.max(0, bytes.length - PDF_MARKER_WINDOW);
+  return (
+    bytes.subarray(0, PDF_MARKER_WINDOW).includes(PDF_START) &&
+    bytes.subarray(tailStart).includes(PDF_END)
+  );
+}
+
+function findShownType(mimeType: string): string {
+  if (isPdfType(mimeType)) return "application/pdf";
+  return isReadByWindow(mimeType) ? "text/plain; charset=utf-8" : mimeType;
 }
 
 /** The PDF viewer of the browser refuses a sandboxed file. It runs no scripts of a PDF itself. */
@@ -27,12 +47,11 @@ export function buildFileHeaders(file: {
   readonly isInline: boolean;
 }): Record<string, string> {
   const { filename, mimeType, isInline } = file;
-  const isShownPdf = isInline && isPdfMimeType(mimeType);
+  const isShownPdf = isInline && isPdfType(mimeType);
   const asciiFallback = filename.replace(/[^A-Za-z0-9._-]/g, "_") || "attachment";
   const encoded = encodeURIComponent(filename.toWellFormed());
-  const contentType = isShownPdf ? PDF_MIME_TYPE : mimeType;
   return {
-    "content-type": isInline ? contentType : "application/octet-stream",
+    "content-type": isInline ? findShownType(mimeType) : "application/octet-stream",
     "content-disposition": isInline
       ? `inline; filename="${asciiFallback}"`
       : `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`,

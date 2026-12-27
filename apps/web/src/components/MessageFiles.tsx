@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import type { AttachmentView } from "@airdust/contracts";
 
 import { groupFiles } from "../lib/messageFiles.ts";
+import { findShownKind } from "../lib/shownFiles.ts";
+import { FilePreview } from "./FilePreview.tsx";
 import { PhotoGrid } from "./PhotoGrid.tsx";
 import { FileRow } from "./ui/file-row.tsx";
 import { VideoTile } from "./VideoTile.tsx";
@@ -31,6 +33,8 @@ export function MessageFiles(props: {
     readonly ids: ReadonlySet<string>;
   }>(() => ({ of: filesKey, ids: EMPTY_IDS }));
   const notShownIds = notShown.of === filesKey ? notShown.ids : EMPTY_IDS;
+  const [viewedId, setViewedId] = useState<string>();
+  const viewed = files.find((file) => file.id === viewedId);
   useEffect(() => {
     const retry = () =>
       setNotShown((current) =>
@@ -64,9 +68,17 @@ export function MessageFiles(props: {
               itemId={itemId}
               file={file}
               retryUndownloaded={props.retryUndownloaded}
+              onView={
+                file.isDownloaded && findShownKind(file) !== undefined
+                  ? () => setViewedId(file.id)
+                  : undefined
+              }
             />
           ))}
         </div>
+      )}
+      {viewed !== undefined && (
+        <FilePreview itemId={itemId} file={viewed} onClose={() => setViewedId(undefined)} />
       )}
     </>
   );
