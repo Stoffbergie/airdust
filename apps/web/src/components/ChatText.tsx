@@ -3,13 +3,27 @@ import { type ReactNode, useContext } from "react";
 import type { ChatTextSpan } from "@airdust/contracts";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
-import { type ChatTextPart, groupLinks, splitChatText } from "../lib/chatTextParts.ts";
+import {
+  type ChatTextPart,
+  groupLinks,
+  readMarkerLength,
+  splitChatText,
+} from "../lib/chatTextParts.ts";
 import { ChatPersonCard } from "./ChatPersonCard.tsx";
 import { ExternalLink, MESSAGE_LINK } from "./ExternalLink.tsx";
 import { OwnEmojiText } from "./OwnEmojiText.tsx";
 
 /** Four spaces in front of a marker are one level deeper. */
 const INSET_PER_SPACE_PX = 5;
+const CONTINUED_SPACES = 4;
+const LIST_START_PX = 10;
+const BULLET_WIDTH_PX = 18;
+const DIGIT_WIDTH_PX = 9;
+const HEADING_LOOK: Readonly<Record<number, string>> = {
+  1: "mt-3 text-[1.3em] leading-[1.35] first:mt-0",
+  2: "mt-3 text-[1.15em] leading-[1.4] first:mt-0",
+  3: "mt-2.5 first:mt-0",
+};
 const BARE_LINK = /^https?:\/\/\S+$/i;
 
 function keyByOffset<T>(
@@ -119,24 +133,33 @@ function partLength(part: ChatTextPart): number {
 
 type ChatListItem = Extract<ChatTextPart, { kind: "list" }>["items"][number];
 
+/** The room for a marker and the space behind it, so that the words of all entries line up. */
+function markerWidth(length: number): number {
+  return length <= 2 ? BULLET_WIDTH_PX : LIST_START_PX + (length - 1) * DIGIT_WIDTH_PX;
+}
+
 /** Markers stand in the text, so that a copied list keeps each one on the line of its item. */
 function ChatTextList(props: {
   readonly items: ReadonlyArray<ChatListItem>;
   readonly className: string;
   readonly children: (item: ChatListItem) => ReactNode;
 }) {
-  const hasLongMarker = props.items.some((item) => item.marker.length > 2);
-  const inset = hasLongMarker ? "pl-7" : "pl-5";
-  const markerPlace = hasLongMarker ? "-ml-7 w-7" : "-ml-5 w-5";
+  const width = markerWidth(readMarkerLength(props.items));
   return (
-    <ul className={`flex flex-col gap-0.5 ${inset} ${props.className}`}>
+    <ul
+      className={`flex flex-col gap-0.5 ${props.className}`}
+      style={{ paddingLeft: LIST_START_PX + width }}
+    >
       {keyByOffset(props.items, (item) => item.spans.length).map(({ key, part: item }) => (
         <li
           key={key}
           className="whitespace-pre-wrap"
           style={{ marginLeft: item.indent * INSET_PER_SPACE_PX }}
         >
-          <span className={`inline-block text-ink-muted tabular-nums ${markerPlace}`}>
+          <span
+            className="inline-block text-ink-muted tabular-nums"
+            style={{ minWidth: width, marginLeft: -width }}
+          >
             {`${item.marker} `}
           </span>
           {props.children(item)}
@@ -150,9 +173,12 @@ function ChatTextList(props: {
 export function ChatText(props: {
   readonly spans: ReadonlyArray<ChatTextSpan>;
   readonly suffix?: ReactNode;
+  /** The longest marker of the list above, when the text may go on with its last entry. */
+  readonly markerLength?: number | undefined;
   readonly onOpenChannel: (channelId: string) => void;
 }) {
   const parts = splitChatText(props.spans);
+  const entryStart = LIST_START_PX + markerWidth(props.markerLength ?? 1);
   const renderSpans = (spans: ReadonlyArray<ChatTextSpan>) =>
     keyByOffset(groupLinks(spans), textLength).map(({ key, part }) => {
       const [first] = part;
@@ -164,8 +190,14 @@ export function ChatText(props: {
     const suffix = part === parts.at(-1) ? props.suffix : null;
     const spacing = part.isSpaced ? "mt-2.5" : "mt-0.5 first:mt-0";
     if (part.kind === "paragraph") {
+      const heading = HEADING_LOOK[part.spans[0]?.heading ?? 0];
+      const deeper = (part.inset - CONTINUED_SPACES) * INSET_PER_SPACE_PX;
       return (
-        <p key={key} className={`whitespace-pre-wrap ${spacing}`}>
+        <p
+          key={key}
+          className={`whitespace-pre-wrap ${heading ?? spacing}`}
+          style={{ paddingLeft: part.inset > 0 ? entryStart + deeper : 0 }}
+        >
           {renderSpans(part.spans)}
           {suffix}
         </p>
