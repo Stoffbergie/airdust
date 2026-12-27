@@ -1,10 +1,14 @@
+import type { ChatMessageView } from "@airdust/contracts";
+
 import { toPersonKey } from "./personPictures.ts";
 
 /** Set on a message an app wrote. */
 export const FROM_APP_FLAG = 1024;
+/** Also set when that app is a workflow. */
+export const FROM_WORKFLOW_FLAG = 2048;
 
 const PERSON_KEY = { teams: /^8:/, slack: /^[uw][a-z0-9]+$/ };
-const SLACK_BOT_KEY = /^b[a-z0-9]+$/;
+const SLACK_BOT_KEY = /^b[a-z0-9]+(?:-[a-z0-9]+)?$/;
 
 /** Reports whether a Teams or Slack sender/peer id belongs to a bot rather than a person. */
 export function isBotPersonKey(subjectId: string): boolean {
@@ -30,4 +34,18 @@ export function readAuthorId(message: {
   if (message.is_self === 1) return source === "teams" ? `8:orgid:${ownId}` : ownId;
   const key = toPersonKey(message.sender_subject_id);
   return PERSON_KEY[source].test(key) ? key : undefined;
+}
+
+/** Tells which app wrote a message. Nothing for a person, and for what the user sent through one. */
+export function readAuthorApp(message: {
+  readonly sender_subject_id: string;
+  readonly is_self: number;
+  readonly flags_mask: number;
+}): ChatMessageView["app"] {
+  if ((message.flags_mask & FROM_APP_FLAG) === 0 || message.is_self === 1) return undefined;
+  const isWorkflow = (message.flags_mask & FROM_WORKFLOW_FLAG) !== 0;
+  return {
+    id: toPersonKey(message.sender_subject_id),
+    label: isWorkflow ? "Workflow" : "App",
+  };
 }

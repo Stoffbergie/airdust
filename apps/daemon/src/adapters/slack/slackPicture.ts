@@ -2,21 +2,16 @@
 import type { PersonPicture } from "../../store/personPictures.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { readPictureResponse } from "../pictureResponse.ts";
+import { isPublicSlackPicture, isSlackAppId, requestSlackAppPictureUrl } from "./slackAppSender.ts";
 import {
   requestSlackUser,
   type SlackApiDeps,
   SlackApiError,
   type SlackWorkspaceSession,
-  takeSlackPictureUrl,
 } from "./slackHttp.ts";
+import { takeSlackPictureUrl } from "./slackPictureUrls.ts";
 
 const REQUEST_TIMEOUT_MS = 15_000;
-
-/** Tells an uploaded picture from Slack's standard ones and from those kept by other companies. */
-function isUploadedPicture(url: string): boolean {
-  const { protocol, host } = URL.parse(url) ?? {};
-  return protocol === "https:" && host === "avatars.slack-edge.com";
-}
 
 /** Reads a picture whose address is public, so nobody signs in. */
 export function requestSlackPicture(
@@ -31,7 +26,19 @@ export function requestSlackPicture(
   });
 }
 
-/** Reads the small picture someone uploaded to Slack. */
+async function requestPictureUrl(
+  session: SlackWorkspaceSession,
+  slackUserId: string,
+  deps?: SlackApiDeps,
+  workspaceTeamId?: string,
+): Promise<string> {
+  if (isSlackAppId(slackUserId)) {
+    return requestSlackAppPictureUrl(session, slackUserId, deps, workspaceTeamId);
+  }
+  return (await requestSlackUser(session, slackUserId, deps, workspaceTeamId)).pictureUrl;
+}
+
+/** Reads the small picture someone uploaded to Slack, or that of an app. */
 export async function fetchSlackPicture(
   session: SlackWorkspaceSession,
   userId: string,
@@ -41,9 +48,8 @@ export async function fetchSlackPicture(
   const slackUserId = userId.toUpperCase();
   if (slackUserId.length === 0) return undefined;
   const knownUrl = takeSlackPictureUrl(session.teamId, slackUserId);
-  const url =
-    knownUrl ?? (await requestSlackUser(session, slackUserId, deps, workspaceTeamId)).pictureUrl;
-  if (!isUploadedPicture(url)) return undefined;
+  const url = knownUrl ?? (await requestPictureUrl(session, slackUserId, deps, workspaceTeamId));
+  if (!isPublicSlackPicture(url)) return undefined;
   const response = await requestSlackPicture(url, deps);
   if (response.status === 404) {
     return knownUrl === undefined

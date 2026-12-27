@@ -4,6 +4,7 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { chatBodyToText } from "../chatBody.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
+import { readSlackSender } from "./slackAppSender.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { readSlackFiles, readSlackLinks } from "./slackFiles.ts";
 import {
@@ -23,6 +24,8 @@ import { isSlackUserGroupId, resolveSlackUserGroup } from "./slackUserGroups.ts"
 export interface SlackBodySource {
   readonly text: string;
   readonly richText?: unknown;
+  /** Who may have posted it through an app, while Slack cannot say whether that is a person. */
+  readonly mayBeFrom?: string | undefined;
 }
 
 const HOUSEKEEPING_SUBTYPES = new Set([
@@ -158,12 +161,14 @@ async function resolveSenderName(args: {
   readonly session: SlackWorkspaceSession;
   readonly msg: Record<string, unknown>;
   readonly userId: string;
+  readonly app: ParsedChatMessage["app"];
   readonly workspaceTeamId?: string | undefined;
   readonly deps?: SlackApiDeps | undefined;
 }): Promise<string | undefined> {
   const { msg } = args;
   const botName = asString(msg["username"]) || asString(asRecord(msg["bot_profile"])["name"]);
-  if (botName.length > 0) return botName;
+  const isPerson = args.app === undefined && asString(msg["user"]).length > 0;
+  if (botName.length > 0 && !isPerson) return botName;
   if (asString(msg["user"]).length === 0) return "Slack app";
   return resolveSlackUserName(args.session, args.userId, args.deps, args.workspaceTeamId);
 }
@@ -173,7 +178,8 @@ async function resolveNames(
 ) {
   const senderName = await resolveSenderName(args);
   const userNames = await resolveMentionNames(args.source, args);
-  const isUnnamed = [senderName, ...userNames.values()].includes(undefined);
+  const isUnsettled = args.source.mayBeFrom !== undefined;
+  const isUnnamed = isUnsettled || [senderName, ...userNames.values()].includes(undefined);
   return {
     senderName: senderName ?? UNNAMED_PERSON,
     userName: (id: string) => userNames.get(id) ?? UNNAMED_PERSON,
@@ -188,10 +194,6 @@ function readParentTs(msg: Record<string, unknown>, ts: string): string | undefi
 
 function readIsAlsoInChannel(msg: Record<string, unknown>): true | undefined {
   return msg["subtype"] === "thread_broadcast" ? true : undefined;
-}
-
-function readIsFromApp(msg: Record<string, unknown>): true | undefined {
-  return asString(msg["bot_id"]).length > 0 ? true : undefined;
 }
 
 function readClientMessageId(msg: Record<string, unknown>): string | undefined {
@@ -222,12 +224,13 @@ export async function parseSlackMessage(args: {
   const text = readMessageText(msg);
   const files = readSlackFiles(msg);
   if (text.length === 0 && files.length === 0) return undefined;
-  const userId = asString(msg["user"]) || asString(msg["bot_id"]) || "slack-bot";
-  const source: SlackBodySource = { text, richText: msg["blocks"] };
+  const { userId, app, mayBeFrom } = await readSlackSender({ ...args, msg });
+  const source: SlackBodySource = { text, richText: msg["blocks"], mayBeFrom };
   const { senderName, userName, unnamedSource } = await resolveNames({
     ...args,
     msg,
     userId,
+    app,
     source,
   });
   const blocks = readSlackBody(source, {
@@ -242,7 +245,7 @@ export async function parseSlackMessage(args: {
     parentExternalId: readParentTs(msg, ts),
     isAlsoInChannel: readIsAlsoInChannel(msg),
     senderSubjectId: userId,
-    isFromApp: readIsFromApp(msg),
+    app,
     senderName,
     senderInitials: visual.initials,
     senderTint: visual.tint,

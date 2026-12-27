@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, ChatMessageView } from "@airdust/contracts";
 
-import { readAuthorId } from "./chatAuthorId.ts";
+import { readAuthorApp, readAuthorId } from "./chatAuthorId.ts";
 import { type ChatSenderRow, queryReplierAvatars, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { createChannelLinker } from "./chatChannelLinks.ts";
 import { describeChatDelivery, readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
@@ -112,6 +112,7 @@ function hydrateChatMessageRow(
     parentId: row.parent_item_id ?? undefined,
     author: row.sender_name,
     authorId: readAuthorId(row),
+    app: readAuthorApp(row),
     isSelf: (row.flags_mask & 8) !== 0,
     authorEmail: row.sender_email || undefined,
     initials: row.sender_initials,
