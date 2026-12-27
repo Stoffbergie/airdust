@@ -144,12 +144,15 @@ function describeRowSpace(props: { readonly isGroupStart: boolean; readonly isGr
 }
 
 /** What can be done with a message. One that is not delivered yet has no reactions to give. */
-function listRowActions(msg: ChatEntry, { onOpenThread, onToggleReaction }: ChatMessageActions) {
+function listRowActions(
+  msg: ChatEntry,
+  { onOpenThread, onToggleReaction, allowSend }: ChatMessageActions,
+) {
   const canReact = onToggleReaction !== undefined && msg.delivery === undefined;
   return {
     openThread: onOpenThread && (() => onOpenThread(msg.parentId ?? msg.id)),
     react: canReact ? (emoji: string) => onToggleReaction(msg.id, emoji) : undefined,
-    isChangeable: canReact && msg.isSelf,
+    isChangeable: canReact && allowSend && msg.isSelf,
   };
 }
 

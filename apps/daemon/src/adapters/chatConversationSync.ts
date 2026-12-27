@@ -5,6 +5,7 @@ import { settleUnqualifiedChatInboxRow } from "./chatBroadcastRepair.ts";
 import {
   chatReadUpToMs,
   type ChatContainerMeta,
+  extendCompleteRange,
   isChatInboxKeptUnread,
   readChatContainerMeta,
   updateChatContainerMeta,
@@ -16,6 +17,7 @@ import {
   type SyncedChatContainer,
   upsertChatContainer,
 } from "./chatContainerStore.ts";
+import { dropDeletedMessages, removeDeletedMessages } from "./chatDeletedMessages.ts";
 import type { ChatDriver, ChatMessagePage, ListedChatConversation } from "./chatDriver.ts";
 import {
   markChatInboxRead,
@@ -31,7 +33,6 @@ import {
   countChatMessagesSince,
   listOtherSenderNames,
   refreshReplyCounts,
-  removeChatMessages,
   storeChatMessages,
 } from "./chatMessageStore.ts";
 import {
@@ -193,20 +194,8 @@ function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
   });
 }
 
-function extendCompleteRange(meta: ChatContainerMeta, page: ChatMessagePage): ChatContainerMeta {
-  if (page.completeFromMs === Infinity) return meta;
-  const timeline = page.messages.filter((message) => message.parentExternalId === undefined);
-  const newestMs = Math.max(0, ...timeline.map((message) => message.createdAtMs));
-  const reachesStored = meta.completeToMs !== undefined && page.completeFromMs <= meta.completeToMs;
-  const storedFromMs = reachesStored ? meta.completeFromMs : undefined;
-  return {
-    completeFromMs: Math.min(page.completeFromMs, storedFromMs ?? page.completeFromMs),
-    completeToMs: Math.max(newestMs, meta.completeToMs ?? 0),
-  };
-}
-
 function storeMessages(store: StoreDb, target: ChatMessageTarget, page: ChatMessagePage): boolean {
-  const removed = removeChatMessages(store, target, page.findDeleted(target));
+  const removed = removeDeletedMessages(store, target, page);
   const stored = storeChatMessages(store, target, page.messages);
   const settled = settleArrivedChatMessages(store, { ...target, messages: page.messages });
   return removed || stored || settled;
@@ -242,17 +231,18 @@ export function storeChatThread(
 ): boolean {
   const container = nameFromStoredMessages(store, driver, args.listed);
   const target = buildTarget(driver, container);
-  const { messages } = args.page;
+  const page = dropDeletedMessages(target, args.page);
+  const { messages } = page;
   const isChanged = store.transaction(() => {
     const newReplies = listArrivingReplies(store, target, messages);
-    const messagesChanged = storeMessages(store, target, args.page);
+    const messagesChanged = storeMessages(store, target, page);
     markOldRepliesRead(store, target.containerId, newReplies);
     const recounted = refreshReplyCounts(store, target, messages);
     const readUpToMs = chatReadUpToMs(readChatContainerMeta(store, target.containerId)) ?? 0;
     const projected = projectToInbox(store, { container, target, messages, readUpToMs });
     return messagesChanged || recounted || projected;
   });
-  args.page.onStored?.(target);
+  page.onStored?.(target);
   return isChanged;
 }
 
@@ -280,8 +270,9 @@ export function storeChatPage(
     readonly olderThanMs?: number | undefined;
   },
 ): boolean {
-  const { listed, page, olderThanMs = Infinity } = args;
+  const { listed, olderThanMs = Infinity } = args;
   const target = buildTarget(driver, nameFromStoredMessages(store, driver, listed));
+  const page = dropDeletedMessages(target, args.page);
   const known = readChatContainerMeta(store, target.containerId);
   if (olderThanMs < (known.completeFromMs ?? 0)) return false;
   const isChanged = store.transaction(() => {

@@ -1,8 +1,16 @@
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { type ChatChangeWords, findChatChangeTarget, toChatChangeError } from "./chatChange.ts";
+import {
+  type ChatChangeTarget,
+  type ChatChangeWords,
+  findChatChangeTarget,
+  toChatChangeError,
+} from "./chatChange.ts";
 import { storeChatThread } from "./chatConversationSync.ts";
+import { noteChatMessageDeleted } from "./chatDeletedMessages.ts";
+import type { ChatMessagePage } from "./chatDriver.ts";
 import { countDeletedReply } from "./chatMessageStore.ts";
+import { classifyChatProblem } from "./chatProblem.ts";
 import { toConversationRef } from "./chatReading.ts";
 
 const DELETING: ChatChangeWords = {
@@ -26,25 +34,35 @@ export function deleteOwnSampleMessage(store: StoreDb, itemId: string): void {
   store.deleteItem(itemId);
 }
 
+/** Reads what is left of a deleted message and its replies. */
+async function readWhatIsLeft(target: ChatChangeTarget): Promise<ChatMessagePage> {
+  const { driver, listed, externalId } = target;
+  const nothing = { messages: [], completeFromMs: Infinity, findDeleted: () => [externalId] };
+  if (target.isReply || driver.fetchThread === undefined) return nothing;
+  const onlyPlace = { ...nothing, findDeleted: () => [], deletedStartId: externalId };
+  try {
+    const thread = await driver.fetchThread(toConversationRef(listed), externalId);
+    const start = thread.messages.find((message) => message.externalId === externalId);
+    if (start !== undefined && !driver.isSelf(start.senderSubjectId)) return thread;
+    const messages = thread.messages.filter((message) => message !== start);
+    return messages.length > 0 ? { ...thread, messages, deletedStartId: externalId } : nothing;
+  } catch (err) {
+    return classifyChatProblem(err) === "refused" ? nothing : onlyPlace;
+  }
+}
+
 /** Deletes a message of the person in Teams or Slack, and then here. */
 export async function deleteOwnChatMessage(store: StoreDb, itemId: string): Promise<void> {
   const target = findChatChangeTarget(store, itemId, DELETING);
   if (!target.isOwn) throw toNotOwnError(DELETING);
   const { driver, listed, externalId } = target;
-  const conversation = toConversationRef(listed);
   try {
-    await driver.deleteMessage(conversation, externalId);
+    await driver.deleteMessage(toConversationRef(listed), externalId);
   } catch (err) {
     throw toChatChangeError(store, err, DELETING);
   }
-  const keptThread = target.hasReplies
-    ? await driver.fetchThread?.(conversation, externalId).catch(() => undefined)
-    : undefined;
+  noteChatMessageDeleted(itemId);
+  const page = await readWhatIsLeft(target);
   countDeletedReply(store, itemId);
-  const page = keptThread ?? {
-    messages: [],
-    completeFromMs: Infinity,
-    findDeleted: () => [externalId],
-  };
   if (storeChatThread(store, driver, { listed, page })) store.bumpRevision();
 }

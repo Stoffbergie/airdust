@@ -8,8 +8,9 @@ import {
   type ReachableChatConversation,
 } from "./chatOpenedConversations.ts";
 import { type ChatProblemKind, classifyChatProblem } from "./chatProblem.ts";
+import { areChatRequestsPaused } from "./chatReach.ts";
 import { findUsableConversation } from "./chatReading.ts";
-import { classifyChatSendError } from "./chatSendFailure.ts";
+import { classifyChatSendError, isChatUnsentError } from "./chatSendFailure.ts";
 import { isSlackSessionUnlocked } from "./slack/slackSessionReader.ts";
 import { isTeamsSessionUnlocked } from "./teams/tokenStore.ts";
 
@@ -37,6 +38,7 @@ class ChatChangeRefusal extends Schema.TaggedError<ChatChangeRefusal>()("ChatCha
 const isChatChangeRefusal = Schema.is(ChatChangeRefusal);
 
 function describeUnreachableConversation(containerId: string): string {
+  if (areChatRequestsPaused()) return REASONS.unreachable;
   if (findReachableChatConversation(containerId) !== undefined) return REASONS.rate_limited;
   const isUnlocked = containerId.startsWith("teams:")
     ? isTeamsSessionUnlocked()
@@ -47,8 +49,8 @@ function describeUnreachableConversation(containerId: string): string {
 /** A delivered message and where its provider has it. */
 export interface ChatChangeTarget extends ReachableChatConversation {
   readonly externalId: string;
+  readonly isReply: boolean;
   readonly isOwn: boolean;
-  readonly hasReplies: boolean;
 }
 
 /** Finds a message to change, as long as sending, its account, and channel are on. */
@@ -65,10 +67,11 @@ export function findChatChangeTarget(
     readonly container_id: string;
     readonly external_id: string;
     readonly is_own: number;
-    readonly reply_count: number;
+    readonly is_reply: number;
   }>(
     store.db,
-    `SELECT account_id, container_id, external_id, reply_count, (flags_mask & 8) != 0 AS is_own
+    `SELECT account_id, container_id, external_id, (flags_mask & 8) != 0 AS is_own,
+       parent_item_id IS NOT NULL AS is_reply
      FROM items WHERE id = ? AND id NOT LIKE 'msg-local-%'`,
     itemId,
   );
@@ -83,8 +86,8 @@ export function findChatChangeTarget(
   return {
     ...conversation,
     externalId: message.external_id,
+    isReply: message.is_reply === 1,
     isOwn: message.is_own === 1,
-    hasReplies: message.reply_count > 0,
   };
 }
 
@@ -97,8 +100,10 @@ export function toNotAllowedError(words: ChatChangeWords): Error {
 export function toChatChangeError(store: StoreDb, err: unknown, words: ChatChangeWords): Error {
   if (!store.allowSend) return new Error(words.sendingIsOff, { cause: err });
   if (isChatChangeRefusal(err)) return err;
-  const problem = classifyChatProblem(err);
-  const mayBeDone = problem === "unreachable" && classifyChatSendError(err).status === "uncertain";
+  const wasUnsent = isChatUnsentError(err);
+  const problem = classifyChatProblem(wasUnsent ? err.cause : err);
+  const mayBeSent = !wasUnsent && classifyChatSendError(err).status === "uncertain";
+  const mayBeDone = problem === "unreachable" && mayBeSent;
   const message = mayBeDone ? words.mayNotBeDone : `${words.notDone} ${REASONS[problem]}`;
   return new Error(message, { cause: err });
 }

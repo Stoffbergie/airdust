@@ -1,10 +1,14 @@
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ChatDriver } from "../chatDriver.ts";
+import { ChatUnsentError } from "../chatSendFailure.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { setTeamsReaction } from "./teamsHistory.ts";
 import { teamsEmojiToReactionKey } from "./teamsReactions.ts";
 
-/** Names a message in a Teams conversation. A reply in a channel is named by the channel too. */
+/**
+ * Names a message in a Teams conversation. Teams sends a reply to the address of its thread, but
+ * changes one at the address of the channel.
+ */
 interface TeamsMessageRef {
   readonly conversationId: string;
   readonly externalId: string;
@@ -35,15 +39,19 @@ export function createTeamsMessageChanger(
   const requireSending = () => {
     if (!store.allowSend) throw new Error("Sending was turned off.");
   };
+  const signIn = () =>
+    openSession().catch((cause: unknown) => {
+      throw new ChatUnsentError({ cause });
+    });
   return {
     reactionKeyOf: teamsEmojiToReactionKey,
     setReaction: async ({ externalId: conversationId }, externalId, reaction) => {
-      const session = await openSession();
+      const session = await signIn();
       requireSending();
       await setTeamsReaction(session, { conversationId, externalId }, reaction, deps);
     },
     deleteMessage: async ({ externalId: conversationId }, externalId) => {
-      const session = await openSession();
+      const session = await signIn();
       await deleteTeamsMessage(session, { conversationId, externalId }, requireSending, deps);
     },
   };

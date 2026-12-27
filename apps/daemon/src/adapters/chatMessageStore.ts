@@ -7,7 +7,6 @@ import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { MENTION_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatBodyToSearchText } from "./chatBody.ts";
-import { markProjectedChatMessageDeleted } from "./chatDeletedInboxRow.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
 import { readKeptMention, readStoredMessage, settleReplyRead } from "./chatStoredMessage.ts";
 
@@ -189,22 +188,6 @@ export function storeChatMessages(
     if (storeChatMessage(store, target, message)) changed = true;
   }
   return changed;
-}
-
-/** Removes messages their author deleted, and returns whether any were stored here. */
-export function removeChatMessages(
-  store: StoreDb,
-  target: ChatMessageTarget,
-  externalIds: ReadonlyArray<string>,
-): boolean {
-  let removed = false;
-  for (const externalId of externalIds) {
-    const itemId = buildChatMessageId(target, externalId);
-    if (!store.deleteItem(itemId)) continue;
-    markProjectedChatMessageDeleted(store, target.containerId, itemId);
-    removed = true;
-  }
-  return removed;
 }
 
 /**

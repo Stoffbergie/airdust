@@ -12,7 +12,7 @@ const NOTE_ACTION =
 const NOT_DELETED = "The message was not deleted.";
 
 /** Deletes the message, and says why it is still there in the question or, once that is gone, below. */
-function useDeleteMessage(itemId: string) {
+function useDeleteMessage(itemId: string, onDeleted: () => void) {
   const isShownRef = useIsShownRef();
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -21,6 +21,7 @@ function useDeleteMessage(itemId: string) {
     setProblem(undefined);
     try {
       await callDaemonRpc("chat.deleteMessage", { itemId });
+      onDeleted();
     } catch (err) {
       setIsBusy(false);
       if (isShownRef.current) setProblem(err instanceof Error ? err.message : NOT_DELETED);
@@ -36,7 +37,7 @@ export function DeleteMessageQuestion(props: {
   readonly onClose: () => void;
 }) {
   const { onClose } = props;
-  const { deleteMessage, isBusy, problem } = useDeleteMessage(props.itemId);
+  const { deleteMessage, isBusy, problem } = useDeleteMessage(props.itemId, onClose);
   return (
     <div
       role="group"
@@ -45,7 +46,7 @@ export function DeleteMessageQuestion(props: {
         if (event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        if (!isBusy) onClose();
       }}
       className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] leading-5 text-ink-muted"
     >
