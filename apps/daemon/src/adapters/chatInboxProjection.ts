@@ -11,6 +11,7 @@ import {
 } from "./chatContainerMeta.ts";
 import {
   type ChatInboxCandidate,
+  type ChatInboxRow,
   dropDoneMessages,
   pickInboxMessage,
 } from "./chatInboxCandidates.ts";
@@ -275,16 +276,13 @@ export function projectChatConversationToInbox(
   },
 ): boolean {
   const inboxId = buildChatInboxId(args.containerId);
-  const existing = sqlGet<{
-    readonly target_id: string;
-    readonly arrived_at: number;
-  }>(store.db, `SELECT target_id, arrived_at FROM inbox_items WHERE id = ?`, inboxId);
+  const existing = sqlGet<ChatInboxRow>(
+    store.db,
+    `SELECT target_id, arrived_at, unread, state FROM inbox_items WHERE id = ?`,
+    inboxId,
+  );
   const meta = readChatContainerMeta(store, args.containerId);
-  const candidates =
-    existing === undefined
-      ? dropDoneMessages(store, args.candidates, meta.inboxDoneMs ?? 0)
-      : args.candidates;
-  const latest = pickInboxMessage(candidates, {
+  const latest = pickInboxMessage(dropDoneMessages(store, args, { row: existing, meta }), {
     connectedAtMs: readConnectedAtMs(store, args.source),
     bringUnread: querySourceConfigs(store.db)[args.source].startMode === "unread",
     notify: meta.notify,
