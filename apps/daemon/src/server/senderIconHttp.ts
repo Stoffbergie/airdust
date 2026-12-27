@@ -33,7 +33,7 @@ const PUBLIC_PROVIDERS = new Set([
   "ymail.com",
 ]);
 
-const SHARED_ENDINGS = new Set(["ac", "co", "com", "edu", "gov", "net", "org"]);
+const SHARED_ENDINGS = new Set(["ac", "co", "com", "edu", "go", "gov", "ne", "net", "or", "org"]);
 
 const MAX_CACHE = 500;
 const NEGATIVE_TTL_MS = 30 * 60 * 1000;

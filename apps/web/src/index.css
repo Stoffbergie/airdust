@@ -869,6 +869,7 @@
 .airdust-toasts,
 [role="dialog"],
 [data-slot$="-backdrop"],
-.airdust-drag-region :is(button, a, input, [role="toolbar"], [contenteditable], [title]) {
+.airdust-drag-region
+  :is(button, a, input, [role="toolbar"], [contenteditable], [tabindex], [title]) {
   -webkit-app-region: no-drag;
 }
