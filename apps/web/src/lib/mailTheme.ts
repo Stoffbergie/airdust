@@ -281,10 +281,15 @@ function chooseText(sent: Sent, behind: Surface, palette: Palette): string {
   return writeColour(makeReadable(ink, behind.shown, READABLE));
 }
 
-/** The fill follows the colour, so that nothing keeps the fill that an element around it has. */
-function paintText(element: HTMLElement, sent: Sent, colour: string): void {
+/**
+ * The fill is written too, because what is inside would keep the one that an element around it has.
+ * On what stays as sent it follows the colour, so that a badge drawn by the mail keeps its own.
+ */
+function paintText(element: HTMLElement, sent: Sent, behind: Surface, palette: Palette): void {
+  const colour = chooseText(sent, behind, palette);
   paint(element, "color", colour);
-  if (!sent.hasClearFill) paint(element, "-webkit-text-fill-color", "currentcolor");
+  if (sent.hasClearFill) return;
+  paint(element, "-webkit-text-fill-color", behind.isKept ? "currentcolor" : colour);
 }
 
 /** What stays as sent also keeps the ground it was seen on, where it is see-through. */
@@ -324,7 +329,7 @@ function paintElement(element: HTMLElement, around: Behind, page: Page): void {
   const { parent } = around;
   const behind = chooseSurface(element, sent, around, page);
   if (page.sizes.has(element)) paintFill(element, sent, behind, parent);
-  if (sent.hasText) paintText(element, sent, chooseText(sent, behind, page.palette));
+  if (sent.hasText) paintText(element, sent, behind, page.palette);
   if (sent.opacity < 1 && !behind.isKept) paint(element, "opacity", "1");
   paintBorders(element, sent, { behind, parent }, page.palette);
   if (element.tagName === "IMG" && isDark(behind.sent) !== isDark(behind.shown)) {
