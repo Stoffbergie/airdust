@@ -8,6 +8,7 @@ import { LIST_PADDING, useSteadyChats } from "../lib/useSteadyChats.ts";
 import type { AccountSummary, ChatChannel, DirectMessageThread } from "../lib/workspaceTypes.ts";
 import { ChatListRow } from "./ChatListRow.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 import { WindowedRows } from "./ui/windowed-rows.tsx";
 
 interface ChatListPaneProps {
@@ -106,8 +107,9 @@ function ChatList(props: {
       onFocus={(event) => setFocusedId(chatIdAt(event))}
       onClick={returnToOpenChat}
       onKeyDownCapture={noteTypedName}
-      className="flex-1 overflow-y-auto px-2 py-[8px] outline-none select-none [overflow-anchor:none]"
+      className="relative isolate flex-1 overflow-y-auto px-2 py-[8px] outline-none select-none [overflow-anchor:none]"
     >
+      <HoverGlide rows=".airdust-row" className="rounded-[8px] bg-surface-hover" />
       <WindowedRows
         count={chats.length}
         top={LIST_PADDING}

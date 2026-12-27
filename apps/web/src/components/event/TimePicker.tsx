@@ -4,6 +4,7 @@ import { readTypedClock } from "@airdust/shared/timeInText";
 
 import { formatMinute } from "../../lib/event/formTimes.ts";
 import type { TimePick } from "../../lib/event/timePicks.ts";
+import { HoverGlide } from "../ui/hover-glide.tsx";
 
 const ARROW_STEPS: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 };
 const DAY_MINUTES = 24 * 60;
@@ -93,8 +94,9 @@ export function TimePicker(props: {
         id={listId}
         role="listbox"
         aria-label="Times"
-        className="relative mt-1 h-[222px] overflow-y-auto"
+        className="relative isolate mt-1 h-[222px] overflow-y-auto"
       >
+        <HoverGlide rows="button" className="rounded-[9px] bg-soft" />
         {picks.map((pick) => (
           <button
             key={pick.minute}
@@ -105,7 +107,7 @@ export function TimePicker(props: {
             aria-selected={pick.minute === minute}
             onClick={() => onPick(pick.minute)}
             className={`flex h-9 w-full cursor-pointer items-center rounded-[9px] px-[11px] text-[14px] font-medium tabular-nums ${
-              pick.minute === baseMinute ? "bg-accent text-accent-fg" : "text-ink hover:bg-soft"
+              pick.minute === baseMinute ? "bg-accent text-accent-fg" : "text-ink"
             }`}
           >
             {pick.label}

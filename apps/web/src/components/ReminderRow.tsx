@@ -22,7 +22,7 @@ export const ReminderRow = memo(function ReminderRow(props: {
       data-row-id={reminder.id}
       style={{ height: REMINDER_ROW_HEIGHT }}
       className={`relative flex shrink-0 scroll-my-1 items-start gap-[11px] rounded-[9px] px-3 py-[9px] ${
-        isOpen ? "bg-surface-selected" : "hover:bg-surface-hover"
+        isOpen ? "bg-surface-selected" : ""
       }`}
     >
       <ReminderTick

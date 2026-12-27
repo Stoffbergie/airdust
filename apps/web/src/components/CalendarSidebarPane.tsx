@@ -9,6 +9,7 @@ import {
 import type { AccountSummary, CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { CalendarSidebarGroups } from "./CalendarSidebarGroups.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 
 interface CalendarSidebarPaneProps {
   readonly todayDateKey: string;
@@ -107,7 +108,7 @@ function CalendarListContent(props: {
         {FIXTURE_CAL_TOGGLES.map((cal) => (
           <label
             key={cal.id}
-            className="flex cursor-pointer items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-[13px] text-ink hover:bg-surface-hover"
+            className="flex cursor-pointer items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-[13px] text-ink"
           >
             <CheckBox
               checked={props.visibleCals[cal.id]}
@@ -188,7 +189,11 @@ export function CalendarSidebarPane({
           />
         </div>
 
-        <div className="border-t border-hairline px-3.5 py-4">
+        <div className="relative isolate border-t border-hairline px-3.5 py-4">
+          <HoverGlide
+            rows="label, [data-calendar-group]"
+            className="rounded-[7px] bg-surface-hover"
+          />
           <div className="px-1.5 pb-1.5 text-[11.5px] font-medium text-ink-muted">Calendars</div>
           <CalendarListContent
             realCalAccounts={realCalAccounts}
