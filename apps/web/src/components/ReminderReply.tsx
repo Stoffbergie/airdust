@@ -48,8 +48,15 @@ export function ReminderReply(props: ReminderReplyProps) {
       allowSend={actions.allowSend}
       onEnableSend={actions.onEnableSend}
       onSendStarted={onSent}
-      onSend={(text, _recipients, attachments, sendId) => {
-        const message = { sendId, channelId, parentId, ...toSentText(text, "plain"), attachments };
+      onSend={(text, options) => {
+        const message = {
+          sendId: options?.sendId,
+          channelId,
+          parentId,
+          ...toSentText(text, "plain"),
+          attachments: options?.attachments,
+          keepSeparate: options?.keepSeparate,
+        };
         return actions.onSendChat(message, draftKey);
       }}
     />

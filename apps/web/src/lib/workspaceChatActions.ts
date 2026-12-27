@@ -25,6 +25,8 @@ export interface StageChatMessageInput {
   readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
   /** True for text that was not written in the box of the chat, so that Undo leaves the box alone. */
   readonly isShared?: boolean | undefined;
+  /** Keeps restored text separate from any unsent draft already in the chat box on Undo. */
+  readonly keepSeparate?: boolean | undefined;
   /** Called when the daemon definitively rejected the send (not a lost reply). */
   readonly onRefused?: (() => void) | undefined;
 }
@@ -99,13 +101,14 @@ function announceStagedChat(
   res: { readonly outboxId?: string; readonly state?: string },
   options: {
     readonly isShared: boolean;
+    readonly keepSeparate: boolean;
     readonly defaultKey: string;
     readonly boxKey: string;
     readonly isThread: boolean;
     readonly isOffline: boolean;
   },
 ): void {
-  const { isShared, defaultKey, boxKey, isThread, isOffline } = options;
+  const { isShared, keepSeparate, defaultKey, boxKey, isThread, isOffline } = options;
   const { outboxId, state } = res;
   trackStagedBox(res, options);
   if (state === "pending_undo" && outboxId !== undefined) {
@@ -113,6 +116,7 @@ function announceStagedChat(
     const label = isOffline ? WAITING_FOR_NETWORK : sending;
     announceChatSend(outboxId, isShared ? undefined : defaultKey, label, {
       useRememberedBox: !isShared && boxKey !== defaultKey,
+      keepSeparate,
     });
     return;
   }
@@ -126,16 +130,21 @@ export function createChatActions(ctx: WorkspaceActionContext) {
   return {
     /** Sends a message. `draftKey` names the box it was written in, when that is not the chat's. */
     stageChatMessage: async (input: StageChatMessageInput, draftKey?: string): Promise<boolean> => {
-      const { isShared = false, onRefused, ...message } = input;
+      const { isShared = false, keepSeparate = false, onRefused, ...message } = input;
       const defaultKey = chatDraftKey(message.channelId, message.parentId);
       const boxKey = draftKey ?? defaultKey;
       try {
         const res = await callDaemonRpc<{
           readonly outboxId?: string;
           readonly state?: string;
-        }>("chat.stageMessage", isShared ? { ...message, isShared: true } : message);
+        }>("chat.stageMessage", {
+          ...message,
+          ...(isShared && { isShared: true }),
+          ...(keepSeparate && { keepSeparate: true }),
+        });
         announceStagedChat(res, {
           isShared,
+          keepSeparate,
           defaultKey,
           boxKey,
           isThread: message.parentId !== undefined,

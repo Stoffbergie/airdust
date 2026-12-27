@@ -53,13 +53,26 @@ function seedTeamsMemberEndpoints(store: StoreDb, nowMs: number): void {
   store.db
     .prepare(
       `DELETE FROM identity_endpoints
-       WHERE account_id = ? AND source = 'teams' AND subject_id NOT LIKE '8:%'`,
+       WHERE account_id = ? AND source = 'teams'
+         AND subject_id NOT LIKE '8:%'
+         AND (dm_id IS NULL OR subject_id NOT LIKE 'group-%')`,
     )
     .run(TEAMS_ACCOUNT_ID);
   const insMember = store.db.prepare(
-    `INSERT OR REPLACE INTO identity_endpoints(
+    `INSERT INTO identity_endpoints(
        account_id, source, subject_id, kind, value_norm, display_name, initials, tint, avatar_url, is_self, presence, presence_observed_at, dm_id
-     ) VALUES (?, 'teams', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     ) VALUES (?, 'teams', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(account_id, source, subject_id) DO UPDATE SET
+       kind = excluded.kind,
+       value_norm = excluded.value_norm,
+       display_name = excluded.display_name,
+       initials = excluded.initials,
+       tint = excluded.tint,
+       avatar_url = excluded.avatar_url,
+       is_self = excluded.is_self,
+       presence = excluded.presence,
+       presence_observed_at = excluded.presence_observed_at,
+       dm_id = COALESCE(identity_endpoints.dm_id, excluded.dm_id)`,
   );
   const insDm = store.db.prepare(
     `INSERT INTO containers(id, account_id, source, kind, external_id, workspace_name, name, topic, unread_count, member_count, is_included)
@@ -104,9 +117,19 @@ function seedTeamsDemoPeople(store: StoreDb, nowMs: number): void {
 
 function seedSlackDemoPeople(store: StoreDb, nowMs: number): void {
   const insMember = store.db.prepare(
-    `INSERT OR REPLACE INTO identity_endpoints(
+    `INSERT INTO identity_endpoints(
        account_id, source, subject_id, kind, value_norm, display_name, initials, tint, avatar_url, is_self, presence, presence_observed_at, dm_id
-     ) VALUES (?, 'slack', ?, 'slack_user', ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+     ) VALUES (?, 'slack', ?, 'slack_user', ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+     ON CONFLICT(account_id, source, subject_id) DO UPDATE SET
+       value_norm = excluded.value_norm,
+       display_name = excluded.display_name,
+       initials = excluded.initials,
+       tint = excluded.tint,
+       avatar_url = excluded.avatar_url,
+       is_self = excluded.is_self,
+       presence = excluded.presence,
+       presence_observed_at = excluded.presence_observed_at,
+       dm_id = COALESCE(identity_endpoints.dm_id, excluded.dm_id)`,
   );
   const people = [];
   for (const [slackEmail, { sub, member }] of SLACK_MEMBER_BY_EMAIL) {

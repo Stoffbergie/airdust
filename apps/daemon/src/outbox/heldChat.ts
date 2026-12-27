@@ -103,6 +103,7 @@ export function stageChatOutboxMessage(
     parentId: input.parentId,
     ...readMessageText(input.params),
     isShared: input.params["isShared"] === true ? true : undefined,
+    keepSeparate: input.params["keepSeparate"] === true ? true : undefined,
     attachments: parseOutgoingFiles(input.params["attachments"]),
     verifyAttachments: (sentIds) => {
       const raw = input.params["attachments"];

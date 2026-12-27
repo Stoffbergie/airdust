@@ -72,7 +72,7 @@ function hasSameFields(store: StoreDb, conv: SyncedChatContainer, id: string): b
     row["name"] === conv.name &&
     row["topic"] === conv.topic &&
     row["member_count"] === conv.memberCount &&
-    (row["person"] === null || row["person"] === conv.identity.value)
+    (conv.kind !== "dm" || row["person"] === conv.identity.value)
   );
 }
 

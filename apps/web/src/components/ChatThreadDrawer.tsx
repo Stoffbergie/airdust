@@ -117,12 +117,13 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         label="Reply in thread"
         allowSend={props.allowSend}
         onEnableSend={props.onEnableSend}
-        onSend={(text, _recipients, attachments, sendId) =>
+        onSend={(text, options) =>
           props.onSendReply({
-            sendId,
+            sendId: options?.sendId,
             channelId,
             parentId,
-            attachments,
+            attachments: options?.attachments,
+            keepSeparate: options?.keepSeparate,
             ...toSentText(text, "plain"),
           })
         }

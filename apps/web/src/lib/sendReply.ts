@@ -29,16 +29,19 @@ export interface ComposerRecipients {
   readonly replyMode: ReplyMode;
 }
 
-export type SendReply = (
-  text: DraftText,
-  recipients?: ComposerRecipients,
-  attachments?: ReadonlyArray<AttachedFileItem>,
-  sendId?: string,
-) => Promise<boolean> | void;
+export interface SendReplyOptions {
+  readonly recipients?: ComposerRecipients | undefined;
+  readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
+  readonly sendId?: string | undefined;
+  readonly keepSeparate?: boolean | undefined;
+}
+
+export type SendReply = (text: DraftText, options?: SendReplyOptions) => Promise<boolean> | void;
 
 interface WaitingText extends DraftText {
   readonly id: string | undefined;
   readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
+  readonly keepSeparate?: boolean | undefined;
   readonly isSuggested?: boolean | undefined;
 }
 
@@ -80,6 +83,7 @@ function toSetAsideChain(entries: ReadonlyArray<WaitingText>): SavedReply | unde
       text: entry.text,
       written: entry.written,
       attachments: entry.attachments ?? [],
+      keepSeparate: entry.keepSeparate,
       setAside: tail,
     };
   }
@@ -92,11 +96,12 @@ function splitWaitingForRestore(
 ): { readonly merged: ReadonlyArray<WaitingText>; readonly overflow: ReadonlyArray<WaitingText> } {
   const merged: Array<WaitingText> = [];
   let bytes = currentBytes;
-  const firstHasFiles = (waiting[0]?.attachments?.length ?? 0) > 0;
+  const firstFixed =
+    (waiting[0]?.attachments?.length ?? 0) > 0 || waiting[0]?.keepSeparate === true;
   for (const entry of waiting) {
     const entryFiles = entry.attachments ?? [];
     const entryBytes = totalFileBytes(entryFiles);
-    const keepSeparate = firstHasFiles || entryFiles.length > 0;
+    const keepSeparate = firstFixed || entryFiles.length > 0 || entry.keepSeparate === true;
     if (merged.length > 0 && (keepSeparate || bytes + entryBytes > MAX_MERGED_BYTES)) break;
     merged.push(entry);
     bytes += entryBytes;
@@ -123,6 +128,7 @@ export function restoreWaitingTexts(
     ...joinDraftTexts(merged, "plain"),
     id: first?.id,
     attachments: merged.flatMap(({ attachments = [] }) => attachments),
+    keepSeparate: first?.keepSeparate,
     isSuggested: canKeepSuggested ? first?.isSuggested : undefined,
     setAside: toSetAsideChain(overflow),
   });
@@ -131,7 +137,11 @@ export function restoreWaitingTexts(
 async function handOverWaiting(draftKey: string, onSend: SendReply): Promise<boolean> {
   let next = readWaiting(draftKey)[0];
   while (next !== undefined) {
-    const ok = await onSend(next, undefined, next.attachments, next.id);
+    const ok = await onSend(next, {
+      attachments: next.attachments,
+      sendId: next.id,
+      keepSeparate: next.keepSeparate,
+    });
     if (ok === false) return false;
     saveWaiting(draftKey, readWaiting(draftKey).slice(1));
     next = readWaiting(draftKey)[0];
@@ -145,10 +155,10 @@ export async function sendChatText(
   saved: ReturnType<typeof useSavedReply>,
   onSend: SendReply,
 ): Promise<boolean> {
-  const { id, text, written, attachments, isSuggested } = saved;
+  const { id, text, written, attachments, keepSeparate, isSuggested } = saved;
   saveWaiting(draftKey, [
     ...readWaiting(draftKey),
-    { id, text, written, attachments, isSuggested },
+    { id, text, written, attachments, keepSeparate, isSuggested },
   ]);
   saved.clearSent(saved);
   const active = handingOver.get(draftKey);
@@ -199,7 +209,11 @@ export async function sendMailReply(
   const sent = { ...reply, id, setAside };
   saveReply(draftKey, { ...EMPTY_REPLY, setAside: sent });
   const { wasAccepted, hasTypedOn, rest } = await sendDraft(draftKey, async () => {
-    const ok = await mail.onSend(reply, mail.recipients, attachments, id);
+    const ok = await mail.onSend(reply, {
+      recipients: mail.recipients,
+      attachments,
+      sendId: id,
+    });
     const left = {
       wasAccepted: ok !== false,
       hasTypedOn: readStartedReply(draftKey).id !== id,

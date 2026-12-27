@@ -37,6 +37,8 @@ export interface ChatListing {
   readonly conversations: ReadonlyArray<ListedChatConversation>;
   /** True when a conversation missing here is one the person has left. */
   readonly isComplete: boolean;
+  /** External IDs of recently opened chats to keep visible until the provider lists them. */
+  readonly protectedExternalIds?: ReadonlyArray<string> | undefined;
   /** True when names that came in late were put into stored messages. */
   readonly hasNewNames?: boolean | undefined;
   /** Looks up people without a name, and returns whether `nameFrom` may now say more. */
@@ -173,6 +175,15 @@ export interface ChatDriver {
   readonly fetchOwnEmoji?: () => Promise<ReadonlyArray<OwnEmoji>>;
   /** The page where people add emoji to the workspace. */
   readonly addEmojiUrl?: string | undefined;
+  /** Opens an existing 1:1 or group chat with these people, or creates one. */
+  readonly openConversation?: (
+    personIds: ReadonlyArray<string>,
+    workspaceTeamId?: string,
+    beforeAttempt?: () => void,
+  ) => Promise<{
+    readonly externalId: string;
+    readonly workspaceTeamId?: string | undefined;
+  }>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */

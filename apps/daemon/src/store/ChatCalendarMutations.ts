@@ -48,6 +48,7 @@ interface StageChatMessageOptions extends MessageToSend {
   readonly channelId: string;
   readonly parentId?: string | undefined;
   readonly isShared?: boolean | undefined;
+  readonly keepSeparate?: boolean | undefined;
   readonly meetingAsk?: MeetingAskDetails | undefined;
   readonly beforeStage?: (() => void) | undefined;
   readonly verifyAttachments?: ((sentIds: ReadonlySet<string>) => Array<OutgoingFile>) | undefined;
@@ -178,6 +179,7 @@ function readCancelledPayload(payload: Record<string, unknown>, isUncertainRetry
   const written = readWritten(payload["written"]);
   const attachments = parseOutgoingFiles(payload["attachments"]);
   const isShared = payload["isShared"] === true ? true : undefined;
+  const keepSeparate = payload["keepSeparate"] === true ? true : undefined;
   return {
     itemId: typeof payload["itemId"] === "string" ? payload["itemId"] : "",
     result: {
@@ -186,6 +188,7 @@ function readCancelledPayload(payload: Record<string, unknown>, isUncertainRetry
       ...(written !== undefined && { written }),
       ...(attachments.length > 0 && { attachments }),
       ...(isShared !== undefined && { isShared }),
+      ...(keepSeparate !== undefined && { keepSeparate }),
       ...(isUncertainRetry && { keptUncertain: true }),
     },
   };
@@ -237,6 +240,7 @@ export function cancelStagedChatMessage(
   readonly written?: WrittenText | undefined;
   readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
   readonly isShared?: boolean | undefined;
+  readonly keepSeparate?: boolean | undefined;
   readonly keptUncertain?: boolean | undefined;
 } {
   return store.transaction(() => {

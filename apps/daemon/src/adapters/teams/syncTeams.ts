@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { isUnnamedChat } from "../../store/unnamedChat.ts";
 import { buildChatContainerId, readStoredChatName } from "../chatContainerStore.ts";
@@ -22,6 +23,7 @@ import {
   markTeamsConversationRead,
   setTeamsReaction,
 } from "./teamsHistory.ts";
+import { openTeamsConversation, readProtectedTeamsExternalIds } from "./teamsOpenChat.ts";
 import {
   fetchTeamsMemberIds,
   fetchTeamsPeople,
@@ -111,6 +113,28 @@ function listConversation(
   };
 }
 
+async function listTeamsConversations(
+  store: StoreDb,
+  account: DiscoveredTeamsAccount,
+  openSession: () => ReturnType<typeof ensureTeamsSession>,
+  deps?: TeamsApiDeps,
+) {
+  const fetchedAtMs = Date.now();
+  const session = await openSession();
+  const listing = await fetchTeamsConversations(session, deps);
+  const unnamedPeople = listing.conversations.flatMap(listUnnamedPeople);
+  return {
+    conversations: listing.conversations.map((conv) => listConversation(store, account, conv)),
+    isComplete: listing.isComplete,
+    protectedExternalIds: readProtectedTeamsExternalIds(
+      account.accountId,
+      listing.conversations,
+      fetchedAtMs,
+    ),
+    findNames: () => lookUpTeamsPeople(session, unnamedPeople, deps),
+  };
+}
+
 /** Reads one signed-in Teams tenant. */
 function createTeamsDriver(
   store: StoreDb,
@@ -123,16 +147,7 @@ function createTeamsDriver(
     accountId: account.accountId,
     selfId: `8:orgid:${account.oid}`,
     isSelf: (senderSubjectId) => senderSubjectId.toLowerCase().includes(account.oid.toLowerCase()),
-    listConversations: async () => {
-      const session = await openSession();
-      const listing = await fetchTeamsConversations(session, deps);
-      const unnamedPeople = listing.conversations.flatMap(listUnnamedPeople);
-      return {
-        conversations: listing.conversations.map((conv) => listConversation(store, account, conv)),
-        isComplete: listing.isComplete,
-        findNames: () => lookUpTeamsPeople(session, unnamedPeople, deps),
-      };
-    },
+    listConversations: () => listTeamsConversations(store, account, openSession, deps),
     fetchMessages: async (conversation) => {
       const page = await fetchTeamsMessages(await openSession(), conversation.externalId, deps);
       return { ...page, findDeleted: () => page.deletedExternalIds };
@@ -159,6 +174,12 @@ function createTeamsDriver(
       fetchTeamsPeople(await openSession(), mris, onFound, deps),
     fetchPicture: async (person) => fetchTeamsPicture(await openSession(), person, deps),
     fetchFile: (url, request) => fetchTeamsFile(openSession, url, request, deps),
+    openConversation: async (personIds, _workspaceTeamId, beforeAttempt) =>
+      openTeamsConversation(await openSession(), personIds, {
+        accountId: account.accountId,
+        deps,
+        beforeAttempt,
+      }),
     markRead: async (conversation, upTo) => {
       const session = await openSession();
       if (!store.safety.allowChatReadMarks) throw new Error("Marking chats read was turned off.");

@@ -25,7 +25,7 @@ function isNamed(store: StoreDb, listed: ListedChatConversation): boolean {
 function storeChatListing(
   store: StoreDb,
   driver: ChatDriver,
-  { conversations, isComplete }: ChatListing,
+  { conversations, isComplete, protectedExternalIds }: ChatListing,
 ): boolean {
   const { chatListings } = store;
   chatListings.forgetChanged();
@@ -34,7 +34,10 @@ function storeChatListing(
   );
   const isChanged = store.transaction(() => {
     const updated = unknown.filter((listed) => storeListedConversation(store, driver, listed));
-    const externalIds = conversations.map((listed) => listed.container.externalId);
+    const externalIds = [
+      ...conversations.map((listed) => listed.container.externalId),
+      ...(protectedExternalIds ?? []),
+    ];
     const left = isComplete && hideLeftChatContainers(store, driver.accountId, externalIds);
     return updated.length > 0 || left;
   });

@@ -1,0 +1,225 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import type { AvatarTint, NewChatDirectoryView } from "@airdust/contracts";
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
+
+import {
+  type AccountPerson,
+  mergePeopleAcrossAccounts,
+  type NewChatPresence,
+  pickNewerPresence,
+  readNewChatChannels,
+  resolveTeamsDmPersonKey,
+  type TimedPresence,
+} from "./newChatPeople.ts";
+import { type ChatAccountRow, mergeSenderPeople, normalizeEmail } from "./newChatSenders.ts";
+import { readLatestPresenceObservation } from "./peoplePresence.ts";
+import { readPictureUrls, toPersonKey } from "./personPictures.ts";
+import { sqlAll } from "./queryRows.ts";
+import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
+import { isUnnamedChat } from "./unnamedChat.ts";
+
+interface DirectMessagePersonRow {
+  readonly dm_id: string;
+  readonly person_key: string;
+  readonly name: string;
+  readonly initials: string | null;
+  readonly tint: string | null;
+  readonly avatar_url: string | null;
+  readonly presence: string | null;
+  readonly last_ms: number | null;
+}
+
+function readEnabledChatAccounts(db: DatabaseSync): ReadonlyArray<ChatAccountRow> {
+  return sqlAll<ChatAccountRow>(
+    db,
+    `SELECT id, source, label, display_name FROM accounts
+     WHERE source IN ('teams', 'slack') AND enabled = 1
+     ORDER BY CASE source WHEN 'teams' THEN 0 ELSE 1 END, id ASC`,
+  );
+}
+
+function isUnknownPersonName(name: string): boolean {
+  return name.trim().toLowerCase() === "unknown person";
+}
+
+function readAccountKeySets(
+  db: DatabaseSync,
+  account: ChatAccountRow,
+): { readonly selfKeys: ReadonlySet<string>; readonly excludedKeys: ReadonlySet<string> } {
+  const ownPart = account.id.toLowerCase().split(":").at(-1) ?? "";
+  const accountSelf = account.source === "teams" ? `8:orgid:${ownPart}` : ownPart;
+  const rows = sqlAll<{ readonly person_key: string; readonly is_self: number }>(
+    db,
+    `SELECT person_key, is_self FROM chat_people
+     WHERE account_id = ? AND (is_self = 1 OR (is_bot = 1 AND lower(person_key) != 'uslackbot'))`,
+    account.id,
+  );
+  const selfKeys = new Set([
+    accountSelf,
+    ...rows.filter((row) => row.is_self === 1).map((row) => toPersonKey(row.person_key)),
+  ]);
+  const excludedKeys = new Set([accountSelf, ...rows.map((row) => toPersonKey(row.person_key))]);
+  return { selfKeys, excludedKeys };
+}
+
+function addKnownAccountPeople(
+  db: DatabaseSync,
+  account: ChatAccountRow,
+  findPicture: (accountId: string, personId: string) => string | undefined,
+  byKey: Map<string, AccountPerson>,
+): void {
+  const workspaceName = account.label || account.display_name;
+  const rows = sqlAll<{
+    readonly person_key: string;
+    readonly name: string;
+    readonly email: string;
+  }>(
+    db,
+    `SELECT person_key, name, email FROM chat_people
+     WHERE account_id = ? AND is_self = 0 AND is_bot = 0
+       AND name != '' AND lower(name) != 'unknown person'`,
+    account.id,
+  );
+  for (const row of rows) {
+    const key = toPersonKey(row.person_key);
+    const visual = buildSenderVisual(row.name);
+    const seen = readLatestPresenceObservation({ accountId: account.id, personId: key }, undefined);
+    byKey.set(key, {
+      accountId: account.id,
+      source: account.source,
+      workspaceName,
+      personId: key,
+      name: row.name,
+      email: normalizeEmail(row.email),
+      initials: visual.initials,
+      tint: visual.tint,
+      avatarUrl: findPicture(account.id, key),
+      presence: seen?.presence ?? "unknown",
+      presenceAtMs: seen?.atMs ?? 0,
+      lastMs: 0,
+    });
+  }
+}
+
+function buildDmVisual(row: DirectMessagePersonRow, avatarUrl: string | undefined) {
+  const visual = buildSenderVisual(row.name);
+  return {
+    initials: row.initials || visual.initials,
+    tint: (row.tint as AvatarTint | null) ?? visual.tint,
+    avatarUrl: row.avatar_url ?? avatarUrl,
+  };
+}
+
+function resolveDmPresence(
+  accountId: string,
+  personId: string | undefined,
+  row: DirectMessagePersonRow,
+  existing: AccountPerson | undefined,
+): TimedPresence {
+  const seen = readLatestPresenceObservation({ accountId, personId }, row.dm_id);
+  const next: TimedPresence =
+    seen !== undefined
+      ? { presence: seen.presence, presenceAtMs: seen.atMs }
+      : { presence: (row.presence ?? "unknown") as NewChatPresence, presenceAtMs: 0 };
+  return existing === undefined ? next : pickNewerPresence(existing, next);
+}
+
+function buildDirectMessagePerson(args: {
+  readonly account: ChatAccountRow;
+  readonly row: DirectMessagePersonRow;
+  readonly personId: string | undefined;
+  readonly existing: AccountPerson | undefined;
+  readonly avatarUrl: string | undefined;
+}): AccountPerson {
+  const { account, row, personId, existing, avatarUrl } = args;
+  const resolvedPresence = resolveDmPresence(account.id, personId, row, existing);
+  const dmVisual = buildDmVisual(row, avatarUrl);
+  const fallbackEmail = normalizeEmail(personId);
+  return {
+    accountId: account.id,
+    source: account.source,
+    workspaceName: account.label || account.display_name,
+    personId,
+    name: existing?.name || row.name,
+    email: existing?.email ?? fallbackEmail,
+    initials: existing?.initials ?? dmVisual.initials,
+    tint: existing?.tint ?? dmVisual.tint,
+    avatarUrl: existing?.avatarUrl ?? dmVisual.avatarUrl,
+    presence: resolvedPresence.presence,
+    presenceAtMs: resolvedPresence.presenceAtMs,
+    dmId: row.dm_id,
+    lastMs: Math.max(existing?.lastMs ?? 0, row.last_ms ?? 0),
+  };
+}
+
+interface AccountReadContext {
+  readonly db: DatabaseSync;
+  readonly account: ChatAccountRow;
+  readonly selfKeys: ReadonlySet<string>;
+  readonly excludedKeys: ReadonlySet<string>;
+  readonly findPicture: (accountId: string, personId: string) => string | undefined;
+}
+
+function mergeDirectMessagePeople(
+  ctx: AccountReadContext,
+  byKey: Map<string, AccountPerson>,
+): void {
+  const { db, account, selfKeys, excludedKeys, findPicture } = ctx;
+  const rows = sqlAll<DirectMessagePersonRow>(
+    db,
+    `SELECT c.id AS dm_id, lower(e.value_norm) AS person_key,
+            COALESCE(NULLIF(e.display_name, ''), c.name) AS name,
+            e.initials, e.tint, e.avatar_url, e.presence,
+            COALESCE(
+              (SELECT MAX(i.created_at) FROM items i WHERE i.container_id = c.id),
+              NULLIF(json_extract(c.meta_json, '$.latestMs'), 0), 0
+            ) AS last_ms
+     FROM identity_endpoints e
+     JOIN containers c ON c.id = e.dm_id AND c.is_included = 1
+     WHERE e.account_id = ? AND e.is_self = 0 AND c.kind = 'dm'
+       AND c.external_id NOT LIKE '48:%' AND lower(e.value_norm) NOT LIKE '48:%'
+       AND c.id NOT IN (${REPEATED_CHATS_SQL})
+       AND (e.value_norm != c.external_id OR c.external_id LIKE '%@unq.gbl.spaces')`,
+    account.id,
+  );
+  for (const row of rows) {
+    if (row.name.length === 0 || isUnnamedChat(row.name) || isUnknownPersonName(row.name)) continue;
+    const rawKey = toPersonKey(row.person_key);
+    if (selfKeys.has(rawKey)) continue;
+    const isLegacyTeamsDm = account.source === "teams" && rawKey.startsWith("19:");
+    const personId = isLegacyTeamsDm
+      ? resolveTeamsDmPersonKey({ db, dmId: row.dm_id, excludedKeys })
+      : rawKey;
+    const mapKey = personId ?? `dm:${row.dm_id}`;
+    const avatarUrl = personId === undefined ? undefined : findPicture(account.id, personId);
+    byKey.set(
+      mapKey,
+      buildDirectMessagePerson({
+        account,
+        row,
+        personId,
+        existing: byKey.get(mapKey),
+        avatarUrl,
+      }),
+    );
+  }
+}
+
+/** Lists everyone and every channel or group chat that New chat can open or message. */
+export function queryNewChatDirectory(db: DatabaseSync): NewChatDirectoryView {
+  const findPicture = readPictureUrls(db);
+  const entries: Array<AccountPerson> = [];
+  for (const account of readEnabledChatAccounts(db)) {
+    const { selfKeys, excludedKeys } = readAccountKeySets(db, account);
+    const byKey = new Map<string, AccountPerson>();
+    addKnownAccountPeople(db, account, findPicture, byKey);
+    mergeDirectMessagePeople({ db, account, selfKeys, excludedKeys, findPicture }, byKey);
+    mergeSenderPeople(db, account, excludedKeys, byKey);
+    entries.push(...byKey.values());
+  }
+  return {
+    people: mergePeopleAcrossAccounts(entries),
+    channels: readNewChatChannels(db),
+  };
+}
