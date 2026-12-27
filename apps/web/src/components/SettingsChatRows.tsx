@@ -157,13 +157,13 @@ function ChatAccountRow(props: {
         {account.enabled && !isSigningInThis && (
           <ActionButton
             tone="soft"
-            aria-label={`Sign out of ${targetLabel}`}
+            aria-label={`Turn off ${targetLabel}`}
             onClick={(event) => {
               rememberActionFocus(event.currentTarget);
               props.onSignOut();
             }}
           >
-            Sign out
+            Turn off
           </ActionButton>
         )}
         <AccountSignInAction

@@ -54,6 +54,7 @@ let memoryTokenCache: {
 export interface TeamsTokenStoreDeps {
   readonly cookiesPath?: string | undefined;
   readonly readSafeStoragePassword?: (() => Promise<Buffer>) | undefined;
+  readonly isTeamsAppRunning?: (() => Promise<boolean>) | undefined;
   readonly nowMs?: (() => number) | undefined;
 }
 
@@ -98,6 +99,22 @@ function readTeamsSafeStorageKeychain(): Promise<Buffer> {
       },
     );
   });
+}
+
+function isTeamsAppRunningOnMac(): Promise<boolean> {
+  if (process.platform !== "darwin") return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    NodeChildProcess.execFile("/usr/bin/pgrep", ["-x", "MSTeams"], { timeout: 2_000 }, (err) => {
+      resolve(err === null);
+    });
+  });
+}
+
+async function describeMissingSessionError(deps?: TeamsTokenStoreDeps): Promise<string> {
+  const isRunning = await (deps?.isTeamsAppRunning ?? isTeamsAppRunningOnMac)();
+  return isRunning
+    ? "Microsoft Teams is open, but its sign-in isn't ready yet. If you just opened it, wait a moment and try again, or sign in inside Teams."
+    : "No active Microsoft Teams session was found. Open Microsoft Teams and sign in first.";
 }
 
 function statFileTag(filePath: string): string {
@@ -169,7 +186,8 @@ function readUnlockedTokens(deps?: TeamsTokenStoreDeps): ReadonlyArray<Extracted
     memoryTokenCache.fingerprint === fingerprint &&
     nowMs - memoryTokenCache.cachedAtMs < TOKEN_CACHE_TTL_MS
   ) {
-    return memoryTokenCache.tokens.filter((t) => t.expiresAtMs > nowMs);
+    const active = memoryTokenCache.tokens.filter((t) => t.expiresAtMs > nowMs);
+    if (active.length > 0) return active;
   }
   const rows = readCookieRowsFromDisk(dbPath);
   const { tokens } = extractTeamsTokensFromRows(rows, memoryCookieKeys, Math.floor(nowMs / 1000));
@@ -256,7 +274,7 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<Te
       ok: false,
       accounts: [],
       problem: "signed_out",
-      error: "No active Microsoft Teams session was found. Open Microsoft Teams and sign in first.",
+      error: await describeMissingSessionError(deps),
     };
   }
   return { ok: true, accounts: discoverUnlockedTeamsAccounts(deps) };
