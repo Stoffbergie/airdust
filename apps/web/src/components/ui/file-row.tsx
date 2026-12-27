@@ -44,19 +44,6 @@ function describeExternalHost(webUrl: string | undefined): string | undefined {
   return undefined;
 }
 
-function describeFileMeta(options: {
-  readonly file: AttachmentView;
-  readonly running: RunningTransfer | undefined;
-  readonly totalBytes: number;
-  readonly isExternalFile: boolean;
-}): string {
-  const { file, running, totalBytes, isExternalFile } = options;
-  if (running !== undefined) return formatFileProgress(running.receivedBytes, totalBytes);
-  if (!isExternalFile) return file.sizeLabel;
-  const hostLabel = describeExternalHost(file.webUrl) ?? "Opens in browser";
-  return file.sizeLabel.length > 0 ? `${file.sizeLabel} · ${hostLabel}` : hostLabel;
-}
-
 function ProgressLine(props: { readonly transfer: RunningTransfer; readonly totalBytes: number }) {
   const share = props.totalBytes > 0 ? props.transfer.receivedBytes / props.totalBytes : 0;
   return (
@@ -146,11 +133,32 @@ function FileRowSideAction(props: {
   );
 }
 
-function FileRowMeta(props: { readonly label: string; readonly isExternalFile: boolean }) {
-  if (props.label.length === 0) return null;
-  const layoutClass = props.isExternalFile ? "min-w-0 truncate" : "shrink-0";
+function FileRowMeta(props: {
+  readonly file: AttachmentView;
+  readonly running: RunningTransfer | undefined;
+  readonly totalBytes: number;
+  readonly isExternalFile: boolean;
+}) {
+  const { file, running, totalBytes, isExternalFile } = props;
+  if (running !== undefined) {
+    return (
+      <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">
+        {formatFileProgress(running.receivedBytes, totalBytes)}
+      </span>
+    );
+  }
+  if (!isExternalFile) {
+    if (file.sizeLabel.length === 0) return null;
+    return (
+      <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{file.sizeLabel}</span>
+    );
+  }
+  const hostLabel = describeExternalHost(file.webUrl) ?? "Opens in browser";
   return (
-    <span className={`text-[13px] text-ink-muted tabular-nums ${layoutClass}`}>{props.label}</span>
+    <span className="flex min-w-0 items-center gap-1 text-[13px] text-ink-muted tabular-nums">
+      {file.sizeLabel.length > 0 && <span className="shrink-0">{file.sizeLabel} ·</span>}
+      <span className="min-w-0 truncate">{hostLabel}</span>
+    </span>
   );
 }
 
@@ -167,7 +175,6 @@ export function FileRow(props: {
   const totalBytes = running?.totalBytes ?? file.sizeBytes;
   const { webUrl } = file;
   const isExternalFile = !file.isDownloaded && webUrl !== undefined;
-  const metaLabel = describeFileMeta({ file, running, totalBytes, isExternalFile });
   const canOpen = file.isDownloaded || webUrl !== undefined || props.retryUndownloaded === true;
 
   const save = () => {
@@ -195,9 +202,17 @@ export function FileRow(props: {
         }`}
       >
         <FileTypeIcon name={file.name} />
-        <FileName name={file.name} className="min-w-[6ch] font-medium text-ink" />
+        <FileName
+          name={file.name}
+          className={`${isExternalFile ? "min-w-[6ch]" : "min-w-0"} font-medium text-ink`}
+        />
         {transfer?.state !== "failed" && (
-          <FileRowMeta label={metaLabel} isExternalFile={isExternalFile} />
+          <FileRowMeta
+            file={file}
+            running={running}
+            totalBytes={totalBytes}
+            isExternalFile={isExternalFile}
+          />
         )}
       </button>
       {transfer?.state === "failed" && (
