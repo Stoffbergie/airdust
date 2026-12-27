@@ -46,7 +46,7 @@ const COOKIES_SQL = `SELECT host_key, name, encrypted_value
   FROM cookies
   WHERE ((host_key LIKE '%teams%' OR host_key LIKE '%skype%')
       AND (name = 'authtoken' OR name = 'skypetoken_asm'))
-    OR (host_key LIKE '%.sharepoint.com' AND name = 'FedAuth'
+    OR (host_key LIKE '%.sharepoint.com' AND name IN ('FedAuth', 'SPOIDCRL')
       AND (expires_utc = 0
         OR expires_utc > (unixepoch() + ${String(SECONDS_FROM_1601_TO_1970)}) * 1000000))
   ORDER BY expires_utc DESC`;

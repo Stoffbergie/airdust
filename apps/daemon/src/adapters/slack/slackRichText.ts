@@ -1,6 +1,11 @@
 import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 
-import { ChatBodyBuilder, type ChatBodyOptions } from "../chatBody.ts";
+import {
+  ChatBodyBuilder,
+  type ChatBodyOptions,
+  chatListContinuation,
+  chatListMarker,
+} from "../chatBody.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { asRecord, asString } from "./slackHttp.ts";
 import { readUserGroupMention, type SlackNames } from "./slackMarkup.ts";
@@ -9,8 +14,6 @@ type Fields = Record<string, unknown>;
 type SpanReader = (element: Fields, names: SlackNames) => ChatTextSpan;
 
 const LINK_RE = /^(?:https?|mailto):/i;
-const BULLETS = ["•", "◦", "▪"];
-const LIST_INDENT = "    ";
 
 /** Reads text with the spaces at its edges, which stand between it and the text beside it. */
 function readText(element: Fields): string {
@@ -73,16 +76,20 @@ function isKnown(part: Fields): boolean {
   }
 }
 
-function appendSpans(
-  body: ChatBodyBuilder,
-  kind: ChatBodyBlock["kind"],
-  part: Fields,
-  names: SlackNames,
-): void {
+interface SpanTarget {
+  readonly body: ChatBodyBuilder;
+  readonly kind: ChatBodyBlock["kind"];
+  /** What stands in front of each further line. */
+  readonly lineIndent?: string;
+}
+
+function appendSpans(target: SpanTarget, part: Fields, names: SlackNames): void {
+  const { body, kind, lineIndent = "" } = target;
   for (const element of readRecords(part["elements"])) {
     const span = SPAN_READERS[asString(element["type"])]?.(element, names);
     if (span === undefined) continue;
-    const { text, ...own } = span;
+    const { text: rawText, ...own } = span;
+    const text = rawText.replaceAll("\n", `\n${lineIndent}`);
     body.append(kind, text, kind === "code" ? {} : { ...readStyle(element["style"]), ...own });
   }
 }
@@ -92,9 +99,8 @@ function appendList(body: ChatBodyBuilder, list: Fields, names: SlackNames): voi
   const firstNumber = (Number(list["offset"] ?? 0) || 0) + 1;
   readRecords(list["elements"]).forEach((entry, index) => {
     const isNumbered = list["style"] === "ordered";
-    const marker = isNumbered ? `${String(firstNumber + index)}.` : BULLETS[indent % 3];
-    body.append("text", `${LIST_INDENT.repeat(indent)}${marker ?? ""} `);
-    appendSpans(body, "text", entry, names);
+    body.append("text", chatListMarker(indent, isNumbered ? firstNumber + index : undefined));
+    appendSpans({ body, kind: "text", lineIndent: chatListContinuation(indent) }, entry, names);
     body.append("text", "\n");
   });
 }
@@ -105,11 +111,11 @@ function appendPart(body: ChatBodyBuilder, part: Fields, names: SlackNames): voi
     return;
   }
   if (part["type"] === "rich_text_preformatted") {
-    appendSpans(body, "code", part, names);
+    appendSpans({ body, kind: "code" }, part, names);
     return;
   }
   const kind = part["type"] === "rich_text_quote" ? "quote" : "text";
-  appendSpans(body, kind, part, names);
+  appendSpans({ body, kind }, part, names);
   body.append(kind, "\n");
 }
 

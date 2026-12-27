@@ -2,7 +2,12 @@ import { type DefaultTreeAdapterMap, parseFragment } from "parse5";
 
 import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 
-import { ChatBodyBuilder, type ChatBodyOptions } from "../chatBody.ts";
+import {
+  ChatBodyBuilder,
+  type ChatBodyOptions,
+  chatListContinuation,
+  chatListMarker,
+} from "../chatBody.ts";
 
 type ChildNode = DefaultTreeAdapterMap["childNode"];
 type Element = DefaultTreeAdapterMap["element"];
@@ -12,6 +17,8 @@ interface Context {
   readonly style: Omit<ChatTextSpan, "text">;
   /** Who each mention names, by the number it has in the message. */
   readonly people: ReadonlyMap<string, string>;
+  /** How many lists it is in, inside the same quote. */
+  readonly listDepth: number;
 }
 
 /** Far deeper than anyone writes, and far from what would exhaust the stack. */
@@ -27,9 +34,12 @@ const LINE_TAGS = new Set(
 const STYLE_BY_TAG: Readonly<Record<string, Context["style"]>> = {
   b: { bold: true },
   strong: { bold: true },
-  h1: { bold: true },
-  h2: { bold: true },
-  h3: { bold: true },
+  h1: { bold: true, heading: 1 },
+  h2: { bold: true, heading: 2 },
+  h3: { bold: true, heading: 3 },
+  h4: { bold: true },
+  h5: { bold: true },
+  h6: { bold: true },
   i: { italic: true },
   em: { italic: true },
   u: { underline: true },
@@ -54,15 +64,19 @@ function resolveContext(element: Element, outer: Context): Context {
   }
   if (outer.kind === "code") return outer;
   const { people } = outer;
-  const kind = element.tagName === "blockquote" ? "quote" : outer.kind;
+  const isQuote = element.tagName === "blockquote";
+  const kind = isQuote ? "quote" : outer.kind;
+  const isList = ["ul", "ol"].includes(element.tagName);
+  const listDepth = (isQuote ? 0 : outer.listDepth) + (isList ? 1 : 0);
   if (element.tagName === "a") {
-    return { people, kind, style: { ...outer.style, href: readSafeLink(element) } };
+    return { people, kind, listDepth, style: { ...outer.style, href: readSafeLink(element) } };
   }
   if (readAttribute(element, "itemtype") === MENTION_TYPE) {
     const personId = people.get(readAttribute(element, "itemid"))?.toLowerCase();
-    return { people, kind, style: { ...outer.style, mention: true, personId } };
+    return { people, kind, listDepth, style: { ...outer.style, mention: true, personId } };
   }
-  return { people, kind, style: { ...outer.style, ...STYLE_BY_TAG[element.tagName] } };
+  const style = { ...outer.style, ...STYLE_BY_TAG[element.tagName] };
+  return { people, kind, listDepth, style };
 }
 
 function startLine(body: ChatBodyBuilder, kind: Context["kind"]): void {
@@ -76,11 +90,12 @@ function startReplyQuote(body: ChatBodyBuilder, element: Element): void {
   if (MESSAGE_ID.test(messageId)) body.startQuote(messageId);
 }
 
-function listMarker(element: Element): string {
+function readListNumber(element: Element): number | undefined {
   const parent = element.parentNode;
-  if (parent === null || !("tagName" in parent) || parent.tagName !== "ol") return "• ";
+  if (parent === null || !("tagName" in parent) || parent.tagName !== "ol") return undefined;
   const items = parent.childNodes.filter((node) => node.nodeName === "li");
-  return `${String(items.indexOf(element) + 1)}. `;
+  const start = Number.parseInt(readAttribute(parent, "start"), 10);
+  return (Number.isNaN(start) ? 1 : start) + items.indexOf(element);
 }
 
 /** Splits off the paragraph at the start of a list item, so its text stays next to the marker. */
@@ -93,13 +108,21 @@ function splitListItem(element: Element): ReadonlyArray<ReadonlyArray<ChildNode>
   return "childNodes" in first ? [first.childNodes, rest] : [element.childNodes];
 }
 
+/** Sets a further line of a list item in under its marker. */
+function setInLine(body: ChatBodyBuilder, { kind, listDepth }: Context): void {
+  if (kind === "code" || listDepth === 0 || !body.isAtLineStart(kind)) return;
+  body.append(kind, chatListContinuation(listDepth - 1));
+}
+
 function appendText(body: ChatBodyBuilder, raw: string, context: Context): void {
   if (context.kind === "code") {
     body.append("code", raw);
     return;
   }
   const collapsed = raw.replace(/[ \t\r\n]+/g, " ");
-  const text = body.isAtLineStart(context.kind) ? collapsed.replace(/^ /, "") : collapsed;
+  const startsLine = body.isAtLineStart(context.kind);
+  const text = startsLine ? collapsed.replace(/^ /, "") : collapsed;
+  if (text.length > 0) setInLine(body, context);
   body.append(context.kind, text.replaceAll("\u00a0", " "), context.style);
 }
 
@@ -115,15 +138,19 @@ function appendElement(
     return;
   }
   if (element.tagName === "img") {
-    const isEmoji = readAttribute(element, "itemtype") === EMOJI_TYPE;
-    if (isEmoji) body.append(outer.kind, readAttribute(element, "alt"), outer.style);
+    if (readAttribute(element, "itemtype") !== EMOJI_TYPE) return;
+    setInLine(body, outer);
+    body.append(outer.kind, readAttribute(element, "alt"), outer.style);
     return;
   }
   const context = resolveContext(element, outer);
   startReplyQuote(body, element);
   const ownsLine = LINE_TAGS.has(element.tagName);
   if (ownsLine) startLine(body, context.kind);
-  if (element.tagName === "li") body.append(context.kind, listMarker(element));
+  if (element.tagName === "li") {
+    const depth = Math.max(context.listDepth - 1, 0);
+    body.append(context.kind, chatListMarker(depth, readListNumber(element)));
+  }
   if (element.tagName === "td") body.append(context.kind, " ");
   const isQuoteAuthor = readAttribute(element, "itemprop") === "mri";
   for (const nodes of splitListItem(element)) {
@@ -155,6 +182,11 @@ export function parseTeamsHtml(
   options?: ChatBodyOptions,
 ): ReadonlyArray<ChatBodyBlock> {
   const body = new ChatBodyBuilder(options);
-  appendNodes(body, parseFragment(html).childNodes, { kind: "text", style: {}, people });
+  appendNodes(body, parseFragment(html).childNodes, {
+    kind: "text",
+    style: {},
+    people,
+    listDepth: 0,
+  });
   return body.build();
 }
