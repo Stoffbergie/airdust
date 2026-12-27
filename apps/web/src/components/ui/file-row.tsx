@@ -22,13 +22,23 @@ const SHOWN_ON_HOVER =
 
 type RunningTransfer = Extract<FileTransfer, { readonly state: "running" }>;
 
+function parseHostname(webUrl: string): string | undefined {
+  try {
+    return new URL(webUrl).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
 function describeExternalHost(webUrl: string | undefined): string | undefined {
   if (webUrl === undefined) return undefined;
-  const host = URL.parse(webUrl)?.hostname.toLowerCase() ?? "";
-  if (host === "sharepoint.com" || host.endsWith(".sharepoint.com")) return "SharePoint";
-  if (host === "1drv.ms" || host === "onedrive.live.com" || host.endsWith(".onedrive.live.com")) {
+  const host = parseHostname(webUrl);
+  if (host === undefined) return undefined;
+  if (host.endsWith("-my.sharepoint.com") || host === "1drv.ms" || host.endsWith(".1drv.ms")) {
     return "OneDrive";
   }
+  if (host === "onedrive.live.com" || host.endsWith(".onedrive.live.com")) return "OneDrive";
+  if (host === "sharepoint.com" || host.endsWith(".sharepoint.com")) return "SharePoint";
   if (host === "docs.google.com" || host === "drive.google.com") return "Google Drive";
   return undefined;
 }
@@ -135,6 +145,14 @@ function FileRowSideAction(props: {
   );
 }
 
+function FileRowMeta(props: { readonly label: string; readonly isExternalFile: boolean }) {
+  if (props.label.length === 0) return null;
+  const layoutClass = props.isExternalFile ? "min-w-0 truncate" : "shrink-0";
+  return (
+    <span className={`text-[13px] text-ink-muted tabular-nums ${layoutClass}`}>{props.label}</span>
+  );
+}
+
 /** A file with its size. Pressing it opens it, the arrow saves it to Downloads. */
 export function FileRow(props: {
   readonly itemId: string;
@@ -176,9 +194,9 @@ export function FileRow(props: {
         }`}
       >
         <FileTypeIcon name={file.name} />
-        <FileName name={file.name} className="min-w-0 font-medium text-ink" />
-        {transfer?.state !== "failed" && metaLabel.length > 0 && (
-          <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{metaLabel}</span>
+        <FileName name={file.name} className="min-w-[6ch] font-medium text-ink" />
+        {transfer?.state !== "failed" && (
+          <FileRowMeta label={metaLabel} isExternalFile={isExternalFile} />
         )}
       </button>
       {transfer?.state === "failed" && (
