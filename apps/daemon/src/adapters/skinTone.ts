@@ -7,3 +7,11 @@ export function withSkinTone(emoji: string, tone: number): string {
   const modifier = String.fromCodePoint(LIGHTEST_SKIN_TONE + tone - 1);
   return emoji.replaceAll(HANDS_AND_PEOPLE, `$1${modifier}`);
 }
+
+/** Takes the skin tone off an emoji, and the invisible mark that asks for its colour picture. */
+export function splitSkinTone(emoji: string): { readonly base: string; readonly tone?: number } {
+  const [modifier] = /\p{Emoji_Modifier}/u.exec(emoji) ?? [];
+  const base = emoji.replaceAll(/\p{Emoji_Modifier}|\uFE0F/gu, "");
+  const codePoint = modifier?.codePointAt(0);
+  return codePoint === undefined ? { base } : { base, tone: codePoint - LIGHTEST_SKIN_TONE + 1 };
+}

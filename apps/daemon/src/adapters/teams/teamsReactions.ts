@@ -1,18 +1,30 @@
-import { withSkinTone } from "../skinTone.ts";
+import { splitSkinTone, withSkinTone } from "../skinTone.ts";
+import { TEAMS_CODE_POINT_KEYS } from "./teamsCodePointKeys.ts";
 import { TEAMS_EMOJI_BY_NAME } from "./teamsEmojiNames.ts";
 
 const EMOJI_BY_KEY = new Map([
   ["like", "👍"],
   ["heart", "❤️"],
-  ["laugh", "😂"],
+  ["laugh", "😆"],
   ["surprised", "😮"],
   ["sad", "😢"],
   ["angry", "😠"],
   ["starmser", "⭐"],
   ["likewithfacemser", "👍"],
+  ["1f4c6_tearoffcalendar", "🗓️"],
 ]);
 
+/** Names found in messages that Microsoft does not list, so none of them is sent. */
+const UNLISTED_NAMES = new Set(
+  "starmser likewithfacemser pedestrian person_kneeling personinmotorizedwheelchair personinmanualwheelchair".split(
+    " ",
+  ),
+);
+
 const CODE_POINT_KEY = /^([0-9][0-9a-f]{3,4}(?:(?:-|_200d_)[0-9a-f]{4,5})*)_/i;
+/** A lone sign such as ☀, which is only drawn in colour when that is asked for. */
+const DRAWN_AS_TEXT = /^\P{Emoji_Presentation}$/u;
+const COLOUR_PICTURE = "\uFE0F";
 const SKIN_TONE_KEY = /^(.+)-tone([1-5])$/;
 
 function findEmoji(name: string): string | undefined {
@@ -20,7 +32,8 @@ function findEmoji(name: string): string | undefined {
   if (known !== undefined) return known;
   const codePoints = CODE_POINT_KEY.exec(name)?.[1];
   if (codePoints === undefined) return undefined;
-  return String.fromCodePoint(...codePoints.split(/[-_]/).map((hex) => Number.parseInt(hex, 16)));
+  const parts = codePoints.split(/[-_]/).map((hex) => Number.parseInt(hex, 16));
+  return String.fromCodePoint(...parts).replace(DRAWN_AS_TEXT, `$&${COLOUR_PICTURE}`);
 }
 
 /**
@@ -36,7 +49,33 @@ export function teamsReactionKeyToEmoji(key: string): string {
   return tone === undefined ? emoji : withSkinTone(emoji, Number(tone));
 }
 
+/** The plain ones among names of which others show the same emoji on a dog, a robot or a hero. */
+const PLAIN_NAMES =
+  "smiledog koala boxingglove clappinghands selfiehand crossedfingers handsinair soccerball wing trex recycle ribbonred".split(
+    " ",
+  );
+
+const NAMED_KEYS = [
+  ...[...TEAMS_EMOJI_BY_NAME.keys()].toReversed(),
+  ...PLAIN_NAMES,
+  ...TEAMS_CODE_POINT_KEYS,
+];
+
+function toKeysByEmoji(keys: ReadonlyArray<string>): ReadonlyMap<string, string> {
+  return new Map(
+    keys
+      .filter((key) => !UNLISTED_NAMES.has(key))
+      .map((key) => [splitSkinTone(teamsReactionKeyToEmoji(key)).base, key]),
+  );
+}
+
+const KEYS_WITH_TONES = toKeysByEmoji(NAMED_KEYS);
+const KEYS = toKeysByEmoji([...NAMED_KEYS, ...[...EMOJI_BY_KEY.keys()].toReversed()]);
+
 /** Finds the Teams reaction key of an emoji. */
 export function teamsEmojiToReactionKey(emoji: string): string | undefined {
-  return [...EMOJI_BY_KEY].find(([, known]) => known === emoji)?.[0];
+  const { base, tone } = splitSkinTone(emoji);
+  if (tone === undefined) return KEYS.get(base);
+  const key = KEYS_WITH_TONES.get(base);
+  return key === undefined ? undefined : `${key}-tone${String(tone)}`;
 }
