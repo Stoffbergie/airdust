@@ -183,6 +183,7 @@ export function ConversationPane(props: ConversationPaneProps) {
     onToggleReaction: props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
     onOpenQuoted: conversation.openQuoted,
+    allowSend: props.allowSend,
   };
 
   return (

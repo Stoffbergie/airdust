@@ -7,7 +7,6 @@ import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { MENTION_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatBodyToSearchText } from "./chatBody.ts";
-import { markProjectedChatMessageDeleted } from "./chatDeletedInboxRow.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
 import { readKeptMention, readStoredMessage, settleReplyRead } from "./chatStoredMessage.ts";
 
@@ -198,22 +197,6 @@ export function storeChatMessages(
   return changed;
 }
 
-/** Removes messages their author deleted, and returns whether any were stored here. */
-export function removeChatMessages(
-  store: StoreDb,
-  target: ChatMessageTarget,
-  externalIds: ReadonlyArray<string>,
-): boolean {
-  let removed = false;
-  for (const externalId of externalIds) {
-    const itemId = buildChatMessageId(target, externalId);
-    if (!store.deleteItem(itemId)) continue;
-    markProjectedChatMessageDeleted(store, target.containerId, itemId);
-    removed = true;
-  }
-  return removed;
-}
-
 /**
  * Finds stored messages missing from a complete page of the conversation, oldest edge included. The
  * plus sign keeps SQLite from looking through the messages of every other conversation, which have
@@ -273,6 +256,16 @@ export function refreshReplyCounts(
   );
   changes.push(recountRest.run(target.containerId));
   return changes.some((result) => Number(result.changes) > 0);
+}
+
+/** Counts one reply less, because Slack's own count is not asked for again after a deletion. */
+export function countDeletedReply(store: StoreDb, replyItemId: string): void {
+  store.db
+    .prepare(
+      `UPDATE items SET reply_count = reply_count - 1
+       WHERE id = (SELECT parent_item_id FROM items WHERE id = ?) AND reply_count > 0`,
+    )
+    .run(replyItemId);
 }
 
 /** Finds the name someone last wrote under in an account. Teams puts their id at the end of a link. */

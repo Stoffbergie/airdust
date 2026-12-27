@@ -1,3 +1,5 @@
+import { Schema } from "effect";
+
 import type { OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
 import { classifyChatProblem, didProviderAnswer, isConnectionLost } from "./chatProblem.ts";
 
@@ -51,6 +53,14 @@ function wasNeverConnected(err: unknown): boolean {
     cause instanceof AggregateError || ("syscall" in cause && CONNECTING_CALLS.has(cause.syscall));
   return NETWORK_LOST_CODES.has(code) && isConnecting;
 }
+
+/** Something went wrong before the request that would have changed anything. */
+export class ChatUnsentError extends Schema.TaggedError<ChatUnsentError>()("ChatUnsentError", {
+  cause: Schema.Unknown,
+}) {}
+
+/** Whether a change failed before it was sent. */
+export const isChatUnsentError = Schema.is(ChatUnsentError);
 
 /** Tells a message that certainly did not leave this Mac from one that may have arrived. */
 export function classifyChatSendError(err: unknown): OutboxDeliveryOutcome {

@@ -66,6 +66,8 @@ export interface ChatMessagePage {
    */
   readonly checkedTimes?: ReadonlyArray<ChatTimeStretch> | undefined;
   readonly findDeleted: (target: ChatMessageTarget) => ReadonlyArray<string>;
+  /** The first message of a thread, when it was deleted and its replies stay. */
+  readonly deletedStartId?: string | undefined;
   /** True when changed threads were left for the next download. */
   readonly hasMoreThreads?: boolean | undefined;
   /** Called once these messages are stored and the deleted ones are removed. */
@@ -204,5 +206,10 @@ export interface ChatDriver {
     conversation: ChatConversationRef,
     messageExternalId: string,
     reaction: ChatReactionChange,
+  ) => Promise<void>;
+  /** Deletes a message of the person for everybody. */
+  readonly deleteMessage: (
+    conversation: ChatConversationRef,
+    messageExternalId: string,
   ) => Promise<void>;
 }
