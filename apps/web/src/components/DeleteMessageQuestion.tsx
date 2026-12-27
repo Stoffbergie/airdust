@@ -1,0 +1,79 @@
+import { useState } from "react";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+
+import { focusOnShow } from "../lib/focusOnShow.ts";
+import { useIsShownRef } from "../lib/useIsShownRef.ts";
+import { toastRpcError } from "../lib/workspaceActionHelpers.ts";
+
+const NOTE_ACTION =
+  "cursor-pointer font-semibold not-aria-disabled:hover:underline aria-disabled:cursor-default aria-disabled:opacity-45";
+
+const NOT_DELETED = "The message was not deleted.";
+
+/** Deletes the message, and says why it is still there in the question or, once that is gone, below. */
+function useDeleteMessage(itemId: string, onDeleted: () => void) {
+  const isShownRef = useIsShownRef();
+  const [isBusy, setIsBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const deleteMessage = async () => {
+    setIsBusy(true);
+    setProblem(undefined);
+    try {
+      await callDaemonRpc("chat.deleteMessage", { itemId });
+      onDeleted();
+    } catch (err) {
+      setIsBusy(false);
+      if (isShownRef.current) setProblem(err instanceof Error ? err.message : NOT_DELETED);
+      else toastRpcError(err, NOT_DELETED);
+    }
+  };
+  return { deleteMessage, isBusy, problem };
+}
+
+/** Asks once more under the message. It stays, and says why, when the message is still there. */
+export function DeleteMessageQuestion(props: {
+  readonly itemId: string;
+  readonly onClose: () => void;
+}) {
+  const { onClose } = props;
+  const { deleteMessage, isBusy, problem } = useDeleteMessage(props.itemId, onClose);
+  return (
+    <div
+      role="group"
+      aria-label="Delete this message?"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!isBusy) onClose();
+      }}
+      className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] leading-5 text-ink-muted"
+    >
+      <span role={problem === undefined ? undefined : "alert"}>
+        {problem ?? "Delete this message?"}
+      </span>
+      <button
+        type="button"
+        aria-disabled={isBusy}
+        onClick={(event) => {
+          if (!isBusy && event.detail < 2) void deleteMessage();
+        }}
+        className={`${NOTE_ACTION} text-danger`}
+      >
+        {problem === undefined ? "Delete" : "Try again"}
+      </button>
+      <button
+        ref={focusOnShow}
+        type="button"
+        aria-disabled={isBusy}
+        onClick={() => {
+          if (!isBusy) onClose();
+        }}
+        className={`${NOTE_ACTION} text-ink`}
+      >
+        Cancel
+      </button>
+    </div>
+  );
+}

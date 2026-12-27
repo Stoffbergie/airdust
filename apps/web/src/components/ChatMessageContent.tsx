@@ -14,7 +14,7 @@ import { LinkPreview } from "./LinkPreview.tsx";
 import { MessageFiles } from "./MessageFiles.tsx";
 
 /** Goes to a message that is quoted. Absent where a conversation can only be read. */
-type OpenQuoted = ((messageId: string) => Promise<void>) | undefined;
+type OpenQuoted = ((messageId: string, isClick: boolean) => Promise<void>) | undefined;
 
 function EditedLabel() {
   return <span className="ml-1 text-[12px] text-ink-muted"> (edited)</span>;
@@ -38,7 +38,7 @@ function ChatBlock(props: {
         onOpen={
           quotedMessageId === undefined || onOpenQuoted === undefined
             ? undefined
-            : () => onOpenQuoted(quotedMessageId)
+            : (isClick) => onOpenQuoted(quotedMessageId, isClick)
         }
       >
         <ChatText

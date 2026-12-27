@@ -10,6 +10,7 @@ import { SettingsSourcePage } from "./SettingsSourcePage.tsx";
 import { SettingsSourcesPage } from "./SettingsSourcesPage.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
+import { PaneDivider } from "./ui/pane-divider.tsx";
 import { SettingsCloseContext } from "./ui/settings-page-frame.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -71,6 +72,7 @@ function SettingsNav(props: {
           {tab.name}
         </button>
       ))}
+      <PaneDivider pane="settings" label="Resize settings" edge="right" />
     </nav>
   );
 }
@@ -137,7 +139,7 @@ export function SettingsModal({
       onClose={onClose}
       onEscape={openSource !== undefined ? () => open("sources") : undefined}
     >
-      <div className="grid min-h-0 flex-1 grid-cols-[196px_minmax(0,1fr)]">
+      <div className="airdust-settings grid min-h-0 flex-1 grid-cols-[min(var(--chosen-settings,196px),40%)_minmax(0,1fr)]">
         <SettingsNav tab={tab} hasWorkspace={ws.snapshot !== null} onOpen={open} />
         <SettingsCloseContext value={onClose}>
           <OpenPage

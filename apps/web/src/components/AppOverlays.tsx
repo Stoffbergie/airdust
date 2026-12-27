@@ -9,6 +9,7 @@ import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { SearchWindow } from "./search/SearchWindow.tsx";
 import { SettingsModal } from "./SettingsModal.tsx";
 import { OverlayScrim } from "./ui/overlay-scrim.tsx";
+import { WindowDividers } from "./WindowDividers.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -109,6 +110,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
   useKeepSavedFiles(ws.snapshot !== null);
   return (
     <>
+      <WindowDividers ws={ws} />
       <OpenCallLobby ws={ws} />
       <OverlayScrim />
       <WorkspaceModals

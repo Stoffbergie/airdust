@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 
-import { toFileUrl } from "./messageFiles.ts";
-
 const PDF_VIEWER_ORIGIN = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
 
 /** What the viewer is drawn with in the Mac app. A browser leaves these alone. */
@@ -54,21 +52,20 @@ function readThemeKey(): string {
   return new URLSearchParams({ view: "Fit", ...readThemeColours() }).toString();
 }
 
-function buildPdfUrl(itemId: string, partId: string, themeKey: string, page?: number): string {
+function buildPdfUrl(fileUrl: string, themeKey: string, page?: number): string {
   const prefix = page !== undefined && page > 1 ? `page=${String(page)}&` : "";
-  return `${toFileUrl(itemId, partId, "whole")}#${prefix}${themeKey}`;
+  return `${fileUrl}#${prefix}${themeKey}`;
 }
 
 /** Keeps the PDF viewer URL aligned with live theme and OS appearance changes in the desktop app. */
 export function usePdfAddress(
-  itemId: string,
-  partId: string,
+  fileUrl: string,
   currentPageRef: { readonly current: number | undefined },
   isDesktop: boolean,
 ): { readonly address: string; readonly themeKey: string } {
   const [state, setState] = useState(() => {
     const themeKey = readThemeKey();
-    return { themeKey, address: buildPdfUrl(itemId, partId, themeKey) };
+    return { themeKey, address: buildPdfUrl(fileUrl, themeKey) };
   });
 
   useEffect(() => {
@@ -83,7 +80,7 @@ export function usePdfAddress(
             ? current
             : {
                 themeKey: nextKey,
-                address: buildPdfUrl(itemId, partId, nextKey, currentPageRef.current),
+                address: buildPdfUrl(fileUrl, nextKey, currentPageRef.current),
               },
         );
       });
@@ -97,7 +94,7 @@ export function usePdfAddress(
       observer.disconnect();
       media.removeEventListener("change", sync);
     };
-  }, [itemId, partId, currentPageRef, isDesktop]);
+  }, [fileUrl, currentPageRef, isDesktop]);
 
   return state;
 }

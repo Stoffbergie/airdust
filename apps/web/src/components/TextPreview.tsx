@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 
+import type { AttachmentView } from "@airdust/contracts";
+
 import { cutText, readTable } from "../lib/fileText.ts";
-import { useFileText } from "../lib/shownFiles.ts";
+import { useFileText, useShowFailure } from "../lib/shownFiles.ts";
 import { PreviewNote } from "./ui/preview-note.tsx";
 
 const CUT_NOTE = "px-5 py-4 text-[13px] text-ink-muted";
@@ -66,12 +68,14 @@ function PlainText({ text }: { readonly text: string }) {
 /** The words of a text file, or the rows of a table. */
 export function TextPreview(props: {
   readonly itemId: string;
-  readonly partId: string;
+  readonly file: AttachmentView;
   readonly isTable: boolean;
+  readonly onClose: () => void;
 }) {
-  const text = useFileText(props.itemId, props.partId);
+  const { hasFailed, fail } = useShowFailure(props.file, props.onClose);
+  const text = useFileText({ itemId: props.itemId, partId: props.file.id }, fail);
+  if (hasFailed) return <PreviewNote state="failed" />;
   if (text === undefined) return <PreviewNote state="opening" />;
-  if (text === null) return <PreviewNote state="failed" />;
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- lets the keyboard scroll it
     <div tabIndex={0} className="min-h-0 flex-1 overflow-auto outline-none">

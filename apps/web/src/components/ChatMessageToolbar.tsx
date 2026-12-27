@@ -5,12 +5,13 @@ import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { useMostUsedEmoji } from "../lib/mostUsedEmoji.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { EmojiPicker } from "./EmojiPicker.tsx";
+import { type OwnMessageActions, OwnMessageMenu } from "./OwnMessageMenu.tsx";
 import { ReactionEmoji } from "./ReactionEmoji.tsx";
 
 const ACTION_BUTTON =
   "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-ink/7 hover:text-ink aria-pressed:bg-ink/9 aria-expanded:bg-ink/9 aria-expanded:text-ink";
 const SHOWN_ON_HOVER =
-  "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100";
+  "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100 has-aria-expanded:pointer-events-auto has-aria-expanded:opacity-100";
 
 function QuickReactions(props: {
   readonly reactions: ChatEntry["reactions"];
@@ -38,16 +39,20 @@ export function ChatMessageToolbar(props: {
   readonly onOpenThread: (() => void) | undefined;
   readonly onReact: ((emoji: string) => void) | undefined;
   readonly reactions: ChatEntry["reactions"];
+  /** Absent on a message of somebody else. */
+  readonly ownMenu: OwnMessageActions | undefined;
   /** Without a name on its first line, a row has words where the buttons would be. */
   readonly isAboveRow: boolean;
 }) {
   const { onOpenThread, onReact } = props;
   const { accountId } = useContext(ChatPersonContext);
   const [isPicking, setIsPicking] = useState(false);
-  if (onOpenThread === undefined && onReact === undefined) return null;
+  const hasActions = [onOpenThread, onReact, props.ownMenu].some(Boolean);
+  if (!hasActions) return null;
   return (
     <div
-      className={`airdust-raised absolute right-3 z-10 inline-flex rounded-[11px] p-0.5 shadow-[var(--shadow-small)] ${isPicking ? "" : SHOWN_ON_HOVER} ${props.isAboveRow ? "-top-[27px]" : "-top-2"}`}
+      data-message-bar=""
+      className={`airdust-raised absolute right-3 z-10 inline-flex rounded-[11px] p-0.5 shadow-[var(--shadow-small)] ${SHOWN_ON_HOVER} ${props.isAboveRow ? "-top-[27px]" : "-top-2"}`}
     >
       {onReact !== undefined && (
         <>
@@ -81,6 +86,9 @@ export function ChatMessageToolbar(props: {
         >
           <MessageCircle size={17} strokeWidth={1.6} />
         </button>
+      )}
+      {props.ownMenu !== undefined && (
+        <OwnMessageMenu buttonClass={ACTION_BUTTON} {...props.ownMenu} />
       )}
     </div>
   );

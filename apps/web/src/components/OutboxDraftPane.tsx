@@ -2,6 +2,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { AlignLeft, Paperclip, Users } from "lucide-react";
 
 import { discardLocalDraftWithUndo, type LocalDraftEntry } from "../lib/savedDraftEntries.ts";
+import { PaneDivider } from "./ui/pane-divider.tsx";
 
 async function copyDraftText(text: string): Promise<void> {
   try {
@@ -21,7 +22,7 @@ export function OutboxDraftPane(props: {
   return (
     <section
       aria-label="Unfinished draft"
-      className="flex w-[clamp(300px,42%,440px)] shrink-0 flex-col border-l border-hairline bg-surface-subtle"
+      className="airdust-side-pane relative flex w-[var(--chosen-side,clamp(300px,42%,440px))] max-w-[60%] shrink-0 flex-col border-l border-hairline bg-surface-subtle"
     >
       <header className="flex shrink-0 items-center justify-between gap-3 px-5 pt-5 pb-3">
         <h3 className="min-w-0 truncate text-[16px] font-semibold tracking-[-0.015em] text-ink">
@@ -88,6 +89,7 @@ export function OutboxDraftPane(props: {
           </button>
         )}
       </footer>
+      <PaneDivider pane="side" label="Resize details" edge="left" />
     </section>
   );
 }

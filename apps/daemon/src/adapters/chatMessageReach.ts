@@ -12,7 +12,10 @@ interface ReachedChatMessage {
   readonly threadParentId: string | null;
 }
 
-/** Finds a message of a conversation, and downloads earlier ones until it is there. */
+/**
+ * Finds a message of a conversation, and downloads earlier ones until it is there. After a restart
+ * Teams goes through what is stored again first, so a page may reach no further back.
+ */
 export async function reachChatMessage(
   store: StoreDb,
   containerId: string,
@@ -31,8 +34,5 @@ export async function reachChatMessage(
     if (!(sentMs < completeFromMs)) return { state: "gone", threadParentId: null };
     if (page === MAX_PAGES_PER_SEARCH) return { state: "further-back", threadParentId: null };
     await loadOlderChatMessages(store, containerId);
-    if (readChatContainerMeta(store, containerId).completeFromMs === completeFromMs) {
-      return { state: "gone", threadParentId: null };
-    }
   }
 }

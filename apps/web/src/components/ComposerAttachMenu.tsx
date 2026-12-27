@@ -57,7 +57,7 @@ export function ComposerAttachMenu(props: {
         }
         className={`isolate w-[300px] p-[5px] ${COMPOSER_POPOVER}`}
       >
-        <HoverGlide rows='[role^="menuitem"]' className="rounded-[9px] bg-soft" followsFocus />
+        <HoverGlide rows='[role^="menuitem"]' className="rounded-[9px] bg-soft" follows="focus" />
         <MenuItem value="media" className={ROW} onSelect={() => mediaRef.current?.click()}>
           <Image size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
           {takesAny ? "Photo or video" : "Photo"}

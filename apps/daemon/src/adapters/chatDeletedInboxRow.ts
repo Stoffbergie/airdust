@@ -1,7 +1,7 @@
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlGet } from "../store/queryRows.ts";
-import { IS_THREAD_REPLY_SQL, IS_UNREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
+import { IS_THREAD_REPLY_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   chatReadUpToMs,
@@ -10,6 +10,7 @@ import {
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
+import { IS_NOT_DONE_SQL } from "./chatInboxCandidates.ts";
 import {
   buildChatInboxId,
   readConnectedAtMs,
@@ -18,10 +19,6 @@ import {
 } from "./chatInboxProjection.ts";
 
 const OWN_FLAG = 8;
-
-/** Reading an inbox row covers a whole direct message, while a channel has to be settled. */
-const INBOX_DONE_UP_TO_SQL = `IFNULL(
-  c.meta_json ->> IIF(c.kind = 'dm', '$.inboxReadMs', '$.inboxPutAwayMs'), 0)`;
 
 function findNewestUnreadMessageId(
   store: StoreDb,
@@ -38,10 +35,8 @@ function findNewestUnreadMessageId(
   return sqlGet<{ readonly id: string }>(
     store.db,
     `SELECT i.id FROM items i JOIN containers c ON c.id = i.container_id
-     WHERE c.id = ? AND (i.id = ? OR IIF(${IS_THREAD_REPLY_SQL},
-         ${IS_UNREAD_REPLY_SQL} AND i.created_at > ?,
-         (i.flags_mask & ${String(READ_FLAG)}) = 0
-           AND i.created_at > MAX(?, ${INBOX_DONE_UP_TO_SQL})))
+     WHERE c.id = ? AND (i.id = ? OR (${IS_NOT_DONE_SQL}
+         AND i.created_at > IIF(${IS_THREAD_REPLY_SQL}, ?, ?)))
        AND (i.flags_mask & ${String(OWN_FLAG)}) = 0
        AND ${COMES_TO_INBOX_SQL}
      ORDER BY i.created_at DESC, i.external_id DESC LIMIT 1`,

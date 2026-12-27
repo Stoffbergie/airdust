@@ -1,12 +1,15 @@
 // @effect-diagnostics globalTimers:off
 import { useSyncExternalStore } from "react";
 
+import type { AttachmentView } from "@airdust/contracts";
+
 import { downloadInBrowser } from "./browserDownload.ts";
 import {
   type DesktopAttachmentResult,
   desktopFiles,
   type FileProgress,
   type FileRef,
+  openExternalLink,
 } from "./desktopHost.ts";
 
 /** A file on its way, recently saved, or one that did not come. */
@@ -148,6 +151,16 @@ export function saveFile(file: FileRef): Promise<DesktopAttachmentResult> {
     () => desktop?.saveAttachment(file) ?? askBrowser(file, "save"),
     desktop !== undefined,
   );
+}
+
+/** Opens a shared file where it was shared from, when it was not handed out here. */
+export function openLinkInstead(
+  { webUrl }: Pick<AttachmentView, "webUrl">,
+  result: DesktopAttachmentResult,
+): boolean {
+  if (result.isRefused !== true || webUrl === undefined) return false;
+  openExternalLink(webUrl);
+  return true;
 }
 
 /** Stops a file that is on its way. Nothing of it is kept. */
