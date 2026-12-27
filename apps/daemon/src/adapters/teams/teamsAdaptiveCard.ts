@@ -3,8 +3,8 @@ import type { ChatTextSpan } from "@airdust/contracts";
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import type { ChatBodyBuilder } from "../chatBody.ts";
 import { asRecord, asString } from "../jsonValue.ts";
-import { isKeptByTeams, isPublicPicture } from "./teamsMedia.ts";
 import { appendCardLine, appendCardMarkdown } from "./teamsCardMarkdown.ts";
+import { isKeptByTeams, isPublicPicture } from "./teamsMedia.ts";
 
 const MAX_CARD_DEPTH = 40;
 

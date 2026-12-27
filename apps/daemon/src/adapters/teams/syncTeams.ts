@@ -1,5 +1,4 @@
 // @effect-diagnostics globalDate:off
-import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { isUnnamedChat } from "../../store/unnamedChat.ts";
 import { buildChatContainerId, readStoredChatName } from "../chatContainerStore.ts";
@@ -85,24 +84,20 @@ function resolveStoredBotPeerMri(
   peerMri: string | undefined,
 ): string | undefined {
   if (peerMri === undefined || !peerMri.startsWith("8:orgid:")) return peerMri;
-  const saved = sqlGet<{ readonly value_norm: string }>(
-    store.db,
-    `SELECT value_norm FROM identity_endpoints WHERE account_id = ? AND dm_id = ? LIMIT 1`,
-    accountId,
-    containerId,
-  );
+  const saved = store.db
+    .prepare(`SELECT value_norm FROM identity_endpoints WHERE account_id = ? AND dm_id = ? LIMIT 1`)
+    .get(accountId, containerId) as { readonly value_norm: string } | undefined;
   if (saved?.value_norm.startsWith("28:") === true) return saved.value_norm;
   const botMri = `28:${peerMri.slice("8:orgid:".length)}`;
-  const row = sqlGet<{ readonly ok: number }>(
-    store.db,
-    `SELECT 1 AS ok FROM (
+  const row = store.db
+    .prepare(
+      `SELECT 1 AS ok FROM (
        SELECT sender_subject_id FROM items
        WHERE container_id = ?
        ORDER BY created_at DESC LIMIT 10
      ) WHERE lower(sender_subject_id) LIKE ? LIMIT 1`,
-    containerId,
-    `%${botMri}`,
-  );
+    )
+    .get(containerId, `%${botMri}`);
   return row === undefined ? peerMri : botMri;
 }
 
