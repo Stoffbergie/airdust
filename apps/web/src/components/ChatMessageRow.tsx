@@ -125,7 +125,7 @@ function RowHeading(props: {
 
 /** Space above and below a row belongs to it, so the shade under the pointer never breaks. */
 function describeRowSpace(props: { readonly isGroupStart: boolean; readonly isGroupEnd: boolean }) {
-  return `${props.isGroupStart ? "pt-[11px]" : "pt-0.5"} ${props.isGroupEnd ? "pb-[11px]" : "pb-0.5"}`;
+  return `${props.isGroupStart ? "pt-2" : "pt-px"} ${props.isGroupEnd ? "pb-2" : "pb-px"}`;
 }
 
 /** One message, the same in a conversation, a thread and the inbox. */
@@ -170,7 +170,7 @@ export function ChatMessageRow(props: {
         {isGroupStart ? (
           <AuthorFace msg={msg} />
         ) : (
-          <span className="relative block text-center text-[11px] leading-6 text-ink-muted tabular-nums">
+          <span className="relative block text-center text-[11px] leading-[22px] text-ink-muted tabular-nums">
             <span className="absolute inset-0 inline-flex items-center justify-center group-focus-within:opacity-0 group-hover:opacity-0">
               <InboxMark msg={msg} />
             </span>
@@ -191,7 +191,7 @@ export function ChatMessageRow(props: {
           />
         )}
         <div
-          className={`text-[15px] leading-6 tracking-[-0.003em] [text-wrap:pretty] ${isGroupStart ? "mt-0.5" : ""} ${isSending ? "text-ink-muted" : "text-ink"}`}
+          className={`text-[15px] leading-[22px] tracking-[-0.003em] [text-wrap:pretty] ${isSending ? "text-ink-muted" : "text-ink"}`}
         >
           <ChatMessageContent msg={msg} onOpenChannel={actions.onOpenChannel} />
         </div>
