@@ -25,7 +25,6 @@ export function resetStaleTeamsCardContainers(store: StoreDb, accountId: string)
     for (const { container_id } of rows) {
       updateChatContainerMeta(store, container_id, {
         activityKey: undefined,
-        completeToMs: undefined,
       });
     }
     store.db

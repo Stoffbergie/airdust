@@ -204,7 +204,7 @@ function appendAttachmentCard(body: ChatBodyBuilder, attachment: CardAttachment)
     appendAdaptiveCard(cardBody, content, 0);
     const blocks = cardBody.build();
     const hasImages = collectAttachmentImages(attachment).some(
-      ({ url }) => isKeptByTeams(url) || isPublicPicture(url) || url.startsWith("https://"),
+      ({ url }) => isKeptByTeams(url) || isPublicPicture(url),
     );
     if (blocks.length > 0) appendBlocks(body, blocks);
     else if (!hasImages) appendCardLine(body, asString(content["fallbackText"]));
@@ -260,7 +260,11 @@ export function parseTeamsMessageCards(
   const content = asString(raw["content"]);
   const blocks: Array<ChatBodyBlock> = [];
   const files: Array<ParsedChatFile> = [];
-  let hasRenderedCard = false;
+  const propAttachments = extractPropertyCards(raw);
+  const propBlocks = buildExtractedBlocks({ text: "", summary: "", attachments: propAttachments });
+  const propFiles = buildFilesFromAttachments(propAttachments, 0);
+  const hasPropCards = propBlocks.length > 0 || propFiles.length > 0;
+  let hasRenderedCard = hasPropCards;
   let lastIndex = 0;
 
   for (const match of content.matchAll(INLINE_CARD_SEGMENT_RE)) {
@@ -274,22 +278,18 @@ export function parseTeamsMessageCards(
       hasRenderedCard = true;
       blocks.push(...segBlocks);
       files.push(...segFiles);
-    } else {
+    } else if (!hasPropCards) {
       blocks.push(...parseTeamsHtml(match[0], people));
     }
     lastIndex = start + match[0].length;
   }
 
   const tail = content.slice(lastIndex);
-  const propAttachments = extractPropertyCards(raw);
-  const propBlocks = buildExtractedBlocks({ text: "", summary: "", attachments: propAttachments });
-  const propFiles = buildFilesFromAttachments(propAttachments, files.length);
-  if (propBlocks.length > 0 || propFiles.length > 0) hasRenderedCard = true;
   if (!hasRenderedCard) return undefined;
 
   const cleanTail = stripFallbackText(tail);
   if (cleanTail.length > 0) blocks.push(...parseTeamsHtml(cleanTail, people));
   blocks.push(...propBlocks);
-  files.push(...propFiles);
+  files.push(...buildFilesFromAttachments(propAttachments, files.length));
   return { blocks, files };
 }

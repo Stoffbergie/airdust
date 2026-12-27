@@ -158,6 +158,7 @@ function appendAdaptiveElement(
     appendCardLine(body, asString(element["label"]));
     return;
   }
+  if (type === "Image" || type === "ImageSet") return;
   const fallback = element["fallback"];
   if (typeof fallback === "object" && fallback !== null && !Array.isArray(fallback)) {
     appendAdaptiveElement(body, asRecord(fallback), depth + 1);
@@ -215,34 +216,41 @@ function collectElementChildren(
   return [];
 }
 
+function collectAdaptiveSingleElementImage(
+  el: Record<string, unknown>,
+  out: Array<CardImageRef>,
+  depth: number,
+): void {
+  if (el["isVisible"] === false) return;
+  const type = asString(el["type"]);
+  if (type === "Image") {
+    const url = asString(el["url"]).trim();
+    if (url.length > 0) out.push({ url, alt: asString(el["altText"]).trim() });
+    return;
+  }
+  if (type === "ActionSet") {
+    collectActionCardImages(asCardRecords(el["actions"]), out, depth + 1);
+    return;
+  }
+  const children = collectElementChildren(el);
+  if (children.length > 0) {
+    collectAdaptiveElementImages(children, out, depth + 1);
+    return;
+  }
+  if (ADAPTIVE_HANDLERS.has(type) || type.startsWith("Input.")) return;
+  const fallback = el["fallback"];
+  if (typeof fallback === "object" && fallback !== null && !Array.isArray(fallback)) {
+    collectAdaptiveElementImages([asRecord(fallback)], out, depth + 1);
+  }
+}
+
 function collectAdaptiveElementImages(
   elements: ReadonlyArray<Record<string, unknown>>,
   out: Array<CardImageRef>,
   depth: number,
 ): void {
   if (depth > MAX_CARD_DEPTH) return;
-  for (const el of elements) {
-    if (el["isVisible"] === false) continue;
-    const type = asString(el["type"]);
-    if (type === "Image") {
-      const url = asString(el["url"]).trim();
-      if (url.length > 0) out.push({ url, alt: asString(el["altText"]).trim() });
-      continue;
-    }
-    if (type === "ActionSet") {
-      collectActionCardImages(asCardRecords(el["actions"]), out, depth + 1);
-      continue;
-    }
-    const children = collectElementChildren(el);
-    if (children.length > 0) {
-      collectAdaptiveElementImages(children, out, depth + 1);
-      continue;
-    }
-    const fallback = el["fallback"];
-    if (typeof fallback === "object" && fallback !== null && !Array.isArray(fallback)) {
-      collectAdaptiveElementImages([asRecord(fallback)], out, depth + 1);
-    }
-  }
+  for (const el of elements) collectAdaptiveSingleElementImage(el, out, depth);
 }
 
 /** Collects visible image entries embedded inside an Adaptive Card's body and ShowCard actions. */
