@@ -5,6 +5,9 @@ export interface SlackUserGroup {
   readonly isOwn: boolean;
 }
 
+/** What a group is called while its name is not known. */
+export const UNNAMED_GROUP = "group";
+
 /** What is known of the groups in a workspace, for each account, as only some people are in one. */
 export const slackUserGroupCache = {
   groups: new Map<string, SlackUserGroup>(),

@@ -151,6 +151,10 @@ export const ChatMessageView = Schema.Struct({
    * provider did not say who wrote it.
    */
   authorId: Schema.optional(Schema.String),
+  /** The app that wrote it, with the id its card is found by. */
+  app: Schema.optional(
+    Schema.Struct({ id: Schema.String, label: Schema.Literals(["App", "Workflow"]) }),
+  ),
   isSelf: Schema.Boolean,
   authorEmail: Schema.optional(Schema.String),
   initials: Schema.String,

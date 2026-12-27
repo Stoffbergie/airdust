@@ -19,6 +19,8 @@ export interface ChatPersonFallback {
   readonly initials?: string | undefined;
   readonly tint?: AvatarTint | undefined;
   readonly avatarUrl?: string | undefined;
+  /** What an app is, which nobody else says. */
+  readonly role?: string | undefined;
   readonly email?: string | undefined;
   readonly isSelf?: boolean | undefined;
 }
@@ -174,7 +176,7 @@ function resolvePersonIdentity(person: ChatPersonView | null, fallback: ChatPers
   const name = person?.name ?? (fallback.name || "Unknown");
   return {
     name,
-    role: person?.role,
+    role: fallback.role ?? person?.role,
     email: person?.email ?? fallback.email,
     initials: fallback.initials ?? initialsFromName(name),
     tint: fallback.tint ?? tintFromName(name),

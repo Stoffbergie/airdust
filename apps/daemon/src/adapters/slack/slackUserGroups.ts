@@ -12,12 +12,13 @@ import {
   readSlackUserGroup,
   type SlackUserGroup,
   slackUserGroupCache,
+  UNNAMED_GROUP,
 } from "./slackUserGroupCache.ts";
 
 const FAILED_PAUSE_MS = 5 * 60_000;
 const LIST_FRESH_MS = 10 * 60_000;
 
-const UNKNOWN_GROUP: SlackUserGroup = { handle: "group", isOwn: false };
+const UNKNOWN_GROUP: SlackUserGroup = { handle: UNNAMED_GROUP, isOwn: false };
 
 const { groups: knownGroups, pendingLists, freshUntilMs, pausedUntilMs } = slackUserGroupCache;
 
