@@ -100,7 +100,11 @@ function PeekMessage({
           ))}
         </div>
         <PeekAttachments msg={msg} />
-        {msg.delivery !== undefined && <p className="text-[11.5px] text-ink-muted">Not sent yet</p>}
+        {msg.delivery !== undefined && (
+          <p className="text-[11.5px] text-ink-muted">
+            {msg.delivery.state === "uncertain" ? "May not have arrived" : "Not sent yet"}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -124,7 +128,7 @@ export function InboxChatPeek(props: {
     >
       <div
         inert
-        className="flex max-h-[min(420px,calc(100vh-120px))] flex-col justify-end overflow-hidden text-[13px] leading-[18px]"
+        className="flex max-h-[calc(100vh-120px)] flex-col justify-end overflow-hidden text-[13px] leading-[18px]"
       >
         {messages.map((msg, index) => (
           <PeekMessage key={msg.id} msg={msg} isGroupStart={index === 0 || !msg.compact} />

@@ -160,7 +160,7 @@ function readChannelPeek(
   const hasOwn = (messages: ReadonlyArray<ChatMessageView>) =>
     messages.some((message) => message.id === row.target_id);
   const newest = readLast();
-  const isAboutWholeChat = row.target_id === channelId;
+  const isAboutWholeChat = row.target_id === channelId && newest.length > 0;
   if (isAboutWholeChat || hasOwn(newest)) return { kind: "channel", messages: newest };
   const upToOwn = readLast(row.target_id);
   return hasOwn(upToOwn) ? { kind: "channel", messages: upToOwn } : undefined;
