@@ -76,7 +76,7 @@ export function ReplyRecipientMenu(props: {
         collisionPadding={12}
         className={`isolate w-[236px] p-[5px] ${COMPOSER_POPOVER}`}
       >
-        <HoverGlide rows='[role^="menuitem"]' className="rounded-[9px] bg-soft" followsFocus />
+        <HoverGlide rows='[role^="menuitem"]' className="rounded-[9px] bg-soft" follows="focus" />
         <MenuRadioGroup
           value={props.replyMode}
           onValueChange={(mode) => props.onChange(mode === "single" ? "single" : "all")}

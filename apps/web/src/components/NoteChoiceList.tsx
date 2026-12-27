@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import type { NoteChoice } from "../lib/notes/noteKindChoices.ts";
 import { watchNearText } from "../lib/notes/placeNearText.ts";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 import { PickRow } from "./ui/pick-row.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -136,6 +137,7 @@ export function NoteChoiceList<Id extends string>({
         isWide ? "w-[360px]" : "w-[264px]"
       }`}
     >
+      <HoverGlide follows="active" className="rounded-[9px] bg-soft" />
       {choices.length === 0 && <p className="px-2.5 py-1.5 text-ink-muted">{emptyText}</p>}
       {choices.map(({ id, label: name, icon: Icon, hint, startsGroup }) => (
         <div key={id}>
