@@ -62,10 +62,18 @@ function fetchStoredPerson(channelId: string, personId: string, revision: number
   if (cached !== undefined && cached.revision >= revision) return;
   wantedReadRevision.set(key, Math.max(revision, wantedReadRevision.get(key) ?? -1));
   if (pendingReads.has(key)) return;
+  const startedAt = cached?.refreshedAtMs ?? 0;
   const run = callDaemonRpc<ChatPersonView | null>("chat.getPerson", { channelId, personId })
     .then((person) => {
       const current = personCache.get(key);
-      if ((current?.revision ?? -1) > revision) return;
+      if (current !== undefined && current.revision > revision) return;
+      if (
+        current !== undefined &&
+        current.revision === revision &&
+        current.refreshedAtMs > startedAt
+      ) {
+        return;
+      }
       writeCache(key, {
         person: person ?? current?.person ?? null,
         revision,

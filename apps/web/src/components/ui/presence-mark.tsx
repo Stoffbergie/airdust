@@ -5,7 +5,7 @@ interface PresenceLook {
 }
 
 const PRESENCE: ReadonlyMap<string, PresenceLook> = new Map([
-  ["online", { tone: "bg-[var(--ok)]", textTone: "text-ok", label: "Active" }],
+  ["online", { tone: "bg-[var(--ok)]", textTone: "text-[var(--ok-fg)]", label: "Active" }],
   ["busy", { tone: "bg-danger", textTone: "text-danger", label: "Busy" }],
   ["meeting", { tone: "bg-danger", textTone: "text-danger", label: "In a meeting" }],
   ["idle", { tone: "bg-overlap", textTone: "text-overlap", label: "Away" }],

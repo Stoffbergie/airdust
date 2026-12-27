@@ -14,6 +14,7 @@
   --danger-soft: light-dark(#fdf2f4, rgba(248, 113, 113, 0.16));
   --flag-soft: light-dark(#fef9c3, rgba(253, 224, 71, 0.16));
   --ok-soft: light-dark(#e8f5ee, rgba(74, 222, 128, 0.14));
+  --ok-fg: light-dark(#137343, #4fd394);
   --self-mention-bg: light-dark(#fef3c7, rgba(245, 176, 76, 0.22));
   --self-mention-bg-hover: light-dark(#fde68a, rgba(245, 176, 76, 0.32));
   --self-mention-fg: light-dark(#8a4600, #ffd48a);
