@@ -13,6 +13,7 @@ const PAGES = new Map<string, { readonly color: string; readonly letter: string 
   ["pdf", { color: "var(--file-pdf)", letter: "PDF" }],
   ["doc", { color: "var(--file-word)", letter: "W" }],
   ["docx", { color: "var(--file-word)", letter: "W" }],
+  ["csv", { color: "var(--file-sheet)", letter: "CSV" }],
   ["xls", { color: "var(--file-sheet)", letter: "X" }],
   ["xlsx", { color: "var(--file-sheet)", letter: "X" }],
   ["ppt", { color: "var(--file-slides)", letter: "P" }],
@@ -27,7 +28,7 @@ const OUTLINES: ReadonlyArray<readonly [RegExp, Outline]> = [
   [/^(?:png|jpe?g|gif|webp|avif|heic|svg|tiff?)$/, FileImage],
   [/^(?:mp4|mov|m4v|webm|mkv)$/, FileVideo],
   [/^(?:mp3|m4a|wav|aac|ogg|flac)$/, FileAudio],
-  [/^(?:txt|md|log|csv|json|rtf|html?)$/, FileText],
+  [/^(?:txt|md|log|json|rtf|html?)$/, FileText],
 ];
 
 /** Shows what kind of file something is, by its name. */

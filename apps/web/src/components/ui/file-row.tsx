@@ -22,6 +22,30 @@ const SHOWN_ON_HOVER =
 
 type RunningTransfer = Extract<FileTransfer, { readonly state: "running" }>;
 
+function describeExternalHost(webUrl: string | undefined): string | undefined {
+  if (webUrl === undefined) return undefined;
+  const host = URL.parse(webUrl)?.hostname.toLowerCase() ?? "";
+  if (host === "sharepoint.com" || host.endsWith(".sharepoint.com")) return "SharePoint";
+  if (host === "1drv.ms" || host === "onedrive.live.com" || host.endsWith(".onedrive.live.com")) {
+    return "OneDrive";
+  }
+  if (host === "docs.google.com" || host === "drive.google.com") return "Google Drive";
+  return undefined;
+}
+
+function describeFileMeta(options: {
+  readonly file: AttachmentView;
+  readonly running: RunningTransfer | undefined;
+  readonly totalBytes: number;
+  readonly isExternalFile: boolean;
+}): string {
+  const { file, running, totalBytes, isExternalFile } = options;
+  if (running !== undefined) return formatFileProgress(running.receivedBytes, totalBytes);
+  if (!isExternalFile) return file.sizeLabel;
+  const hostLabel = describeExternalHost(file.webUrl) ?? "Opens in browser";
+  return file.sizeLabel.length > 0 ? `${file.sizeLabel} · ${hostLabel}` : hostLabel;
+}
+
 function ProgressLine(props: { readonly transfer: RunningTransfer; readonly totalBytes: number }) {
   const share = props.totalBytes > 0 ? props.transfer.receivedBytes / props.totalBytes : 0;
   return (
@@ -97,13 +121,14 @@ function FileRowSideAction(props: {
     );
   }
   if (file.webUrl === undefined) return null;
+  const hostLabel = describeExternalHost(file.webUrl) ?? "browser";
   return (
     <button
       type="button"
-      aria-label={`Open ${file.name} in browser`}
-      title="Opens in the browser"
+      aria-label={`Open ${file.name} in ${hostLabel}`}
+      title={`Open in ${hostLabel}`}
       onClick={props.onOpen}
-      className={`${SIDE_BUTTON} ${SHOWN_ON_HOVER}`}
+      className={SIDE_BUTTON}
     >
       <ArrowUpRight size={15} strokeWidth={1.75} />
     </button>
@@ -122,6 +147,8 @@ export function FileRow(props: {
   const running = transfer?.state === "running" ? transfer : undefined;
   const totalBytes = running?.totalBytes ?? file.sizeBytes;
   const { webUrl } = file;
+  const isExternalFile = !file.isDownloaded && webUrl !== undefined;
+  const metaLabel = describeFileMeta({ file, running, totalBytes, isExternalFile });
   const canOpen = file.isDownloaded || webUrl !== undefined || props.retryUndownloaded === true;
 
   const save = () => {
@@ -133,21 +160,25 @@ export function FileRow(props: {
   };
 
   return (
-    <div className="group/file relative -ml-2 flex w-max max-w-full items-center rounded-[9px] pr-2 text-[14px] leading-5 hover:bg-ink/5">
+    <div
+      className={`group/file relative flex w-max max-w-full items-center pr-2 text-[14px] leading-5 ${
+        isExternalFile
+          ? "mt-0.5 rounded-[10px] border border-hairline bg-surface-subtle hover:bg-surface-hover"
+          : "-ml-2 rounded-[9px] hover:bg-ink/5"
+      }`}
+    >
       <button
         type="button"
         disabled={!canOpen || running !== undefined}
         onClick={open}
-        className="flex min-w-0 items-center gap-[9px] rounded-[9px] py-1.5 pr-1.5 pl-2 text-left enabled:cursor-pointer"
+        className={`flex min-w-0 items-center gap-[9px] rounded-[9px] py-1.5 pr-1.5 text-left enabled:cursor-pointer ${
+          isExternalFile ? "pl-2.5" : "pl-2"
+        }`}
       >
         <FileTypeIcon name={file.name} />
         <FileName name={file.name} className="min-w-0 font-medium text-ink" />
-        {transfer?.state !== "failed" && (
-          <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">
-            {running === undefined
-              ? file.sizeLabel
-              : formatFileProgress(running.receivedBytes, totalBytes)}
-          </span>
+        {transfer?.state !== "failed" && metaLabel.length > 0 && (
+          <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{metaLabel}</span>
         )}
       </button>
       {transfer?.state === "failed" && (

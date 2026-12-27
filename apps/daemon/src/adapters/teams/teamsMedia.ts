@@ -18,12 +18,23 @@ const MEDIA_BY_TAG = new Map([
   ["audio", VOICE],
 ]);
 const MIME_BY_EXTENSION = new Map([
+  ["csv", "text/csv"],
+  ["doc", "application/msword"],
+  ["docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
   ["gif", "image/gif"],
   ["jpeg", "image/jpeg"],
   ["jpg", "image/jpeg"],
+  ["json", "application/json"],
+  ["md", "text/markdown"],
   ["pdf", "application/pdf"],
   ["png", "image/png"],
+  ["ppt", "application/vnd.ms-powerpoint"],
+  ["pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+  ["txt", "text/plain"],
   ["webp", "image/webp"],
+  ["xls", "application/vnd.ms-excel"],
+  ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  ["zip", "application/zip"],
 ]);
 
 /** Teams keeps pictures, videos and voice messages on these, behind its own sign-in. */
@@ -152,6 +163,14 @@ function guessMimeType(name: string): string {
   return MIME_BY_EXTENSION.get(extension) ?? "application/octet-stream";
 }
 
+function readFileSize(file: Record<string, unknown>, info: Record<string, unknown>): number {
+  for (const candidate of [file["size"], file["fileSize"], info["size"]]) {
+    const size = Number(candidate);
+    if (Number.isFinite(size) && size > 0) return size;
+  }
+  return 0;
+}
+
 /** Reads the files shared with a Teams message. They are in SharePoint, so they open there. */
 export function readTeamsFiles(properties: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
   return asRecords(properties["files"]).map((file, index) => {
@@ -165,7 +184,7 @@ export function readTeamsFiles(properties: Record<string, unknown>): ReadonlyArr
       externalId: asString(file["id"]) || String(index),
       name,
       mimeType: guessMimeType(name),
-      sizeBytes: Number(file["size"] ?? 0) || 0,
+      sizeBytes: readFileSize(file, info),
       place: {
         previewUrl: isKeptByTeams(previewUrl) ? previewUrl : undefined,
         webUrl: webUrl.startsWith("https://") ? webUrl : undefined,
