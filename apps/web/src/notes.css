@@ -189,9 +189,13 @@
   color: inherit;
 }
 .note-body a {
+  color: var(--link);
   text-decoration: underline;
-  text-decoration-color: var(--ink-muted);
+  text-decoration-color: color-mix(in oklab, var(--link) 45%, transparent);
   text-underline-offset: 3px;
+}
+.note-body a:hover {
+  text-decoration-color: var(--link);
 }
 .note-body .note-item {
   display: inline-flex;

@@ -1,17 +1,19 @@
 interface PresenceLook {
   readonly tone: string;
+  readonly textTone: string;
   readonly label: string;
 }
 
 const PRESENCE: ReadonlyMap<string, PresenceLook> = new Map([
-  ["online", { tone: "bg-[var(--ok)]", label: "Active" }],
-  ["busy", { tone: "bg-danger", label: "Busy" }],
-  ["meeting", { tone: "bg-danger", label: "In a meeting" }],
-  ["idle", { tone: "bg-overlap", label: "Away" }],
+  ["online", { tone: "bg-[var(--ok)]", textTone: "text-ok", label: "Active" }],
+  ["busy", { tone: "bg-danger", textTone: "text-danger", label: "Busy" }],
+  ["meeting", { tone: "bg-danger", textTone: "text-danger", label: "In a meeting" }],
+  ["idle", { tone: "bg-overlap", textTone: "text-overlap", label: "Away" }],
   [
     "offline",
     {
       tone: "border-[1.5px] border-ink-faint bg-[var(--avatar-ground,var(--sheet-canvas))]",
+      textTone: "text-ink-muted",
       label: "Offline",
     },
   ],
@@ -22,6 +24,11 @@ const CORNER = { lower: "-right-0.5 -bottom-0.5", upper: "-top-0.5 -right-0.5" }
 /** Plain words for a known presence state, or nothing when unknown. */
 export function presenceLabel(presence: string): string | undefined {
   return PRESENCE.get(presence)?.label;
+}
+
+/** Text and icon color class matching a known presence dot. */
+export function presenceTextTone(presence: string): string | undefined {
+  return PRESENCE.get(presence)?.textTone;
 }
 
 /** Dot on the right of a face. Draws nothing while presence is not known. */

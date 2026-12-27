@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+// @effect-diagnostics globalDate:off
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChatPersonView } from "@airdust/contracts";
@@ -8,14 +9,105 @@ interface OpenPersonReply {
   readonly isReached: boolean;
 }
 
-interface PersonRead {
-  readonly key: string;
+interface CachedPersonEntry {
   readonly person: ChatPersonView | null;
+  readonly revision: number;
+  readonly refreshedAtMs: number;
+}
+
+const MAX_CACHE_ENTRIES = 200;
+const REFRESH_TTL_MS = 60_000;
+
+const personCache = new Map<string, CachedPersonEntry>();
+const pendingReads = new Map<string, Promise<void>>();
+const pendingRefreshes = new Map<string, Promise<void>>();
+const listenersByKey = new Map<string, Set<() => void>>();
+
+function cacheKey(channelId: string, personId: string): string {
+  return `${channelId} ${personId}`;
+}
+
+function notifyKey(key: string): void {
+  for (const listener of listenersByKey.get(key) ?? []) listener();
+}
+
+function writeCache(key: string, entry: CachedPersonEntry): void {
+  if (personCache.has(key)) personCache.delete(key);
+  personCache.set(key, entry);
+  if (personCache.size > MAX_CACHE_ENTRIES) {
+    const oldest = personCache.keys().next().value;
+    if (oldest !== undefined) personCache.delete(oldest);
+  }
+  notifyKey(key);
+}
+
+function subscribeToPerson(key: string, listener: () => void): () => void {
+  const existing = listenersByKey.get(key) ?? new Set<() => void>();
+  existing.add(listener);
+  listenersByKey.set(key, existing);
+  return () => {
+    existing.delete(listener);
+    if (existing.size === 0) listenersByKey.delete(key);
+  };
+}
+
+function readCachedPerson(key: string): ChatPersonView | null {
+  return personCache.get(key)?.person ?? null;
+}
+
+function fetchStoredPerson(channelId: string, personId: string, revision: number): void {
+  const key = cacheKey(channelId, personId);
+  const cached = personCache.get(key);
+  if (cached !== undefined && cached.revision === revision) return;
+  if (pendingReads.has(key)) return;
+  const run = callDaemonRpc<ChatPersonView | null>("chat.getPerson", { channelId, personId })
+    .then((person) => {
+      const current = personCache.get(key);
+      writeCache(key, {
+        person: person ?? current?.person ?? null,
+        revision,
+        refreshedAtMs: current?.refreshedAtMs ?? 0,
+      });
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      pendingReads.delete(key);
+    });
+  pendingReads.set(key, run);
+}
+
+function refreshLivePerson(channelId: string, personId: string, revision: number): void {
+  const key = cacheKey(channelId, personId);
+  const cached = personCache.get(key);
+  if (cached !== undefined && Date.now() - cached.refreshedAtMs < REFRESH_TTL_MS) return;
+  if (pendingRefreshes.has(key)) return;
+  const run = callDaemonRpc<OpenPersonReply>("chat.openPerson", { channelId, personId })
+    .then((reply) => {
+      const current = personCache.get(key);
+      const isFresh = reply.isReached || reply.person?.name !== undefined;
+      writeCache(key, {
+        person: reply.person ?? current?.person ?? null,
+        revision: Math.max(revision, current?.revision ?? 0),
+        refreshedAtMs: isFresh ? Date.now() : (current?.refreshedAtMs ?? 0),
+      });
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      pendingRefreshes.delete(key);
+    });
+  pendingRefreshes.set(key, run);
+}
+
+/** Warms local and live person card details ahead of opening the popover. */
+export function prefetchChatPerson(channelId: string, personId: string, revision: number): void {
+  if (revision < 0 || channelId.length === 0 || personId.length === 0) return;
+  fetchStoredPerson(channelId, personId, revision);
+  refreshLivePerson(channelId, personId, revision);
 }
 
 /**
- * Reads what is stored about someone in a conversation, and asks Teams or Slack to refresh their
- * profile and presence once the card opens.
+ * Reads what is stored about someone in a conversation, serving prefetched data immediately and
+ * refreshing profile and presence once the card opens.
  */
 export function useChatPerson(options: {
   readonly channelId: string;
@@ -24,47 +116,19 @@ export function useChatPerson(options: {
   readonly revision: number;
 }): ChatPersonView | null {
   const { channelId, personId, isOpen, revision } = options;
-  const key = `${channelId} ${personId}`;
-  const [read, setRead] = useState<PersonRead | null>(null);
-  const [refreshedKey, setRefreshedKey] = useState("");
-  if (!isOpen && refreshedKey.length > 0) setRefreshedKey("");
+  const key = cacheKey(channelId, personId);
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => subscribeToPerson(key, onStoreChange),
+    [key],
+  );
+  const getSnapshot = useCallback(() => readCachedPerson(key), [key]);
+  const person = useSyncExternalStore(subscribe, getSnapshot);
 
   useEffect(() => {
-    if (revision < 0 || !isOpen || channelId.length === 0 || personId.length === 0) return;
-    let active = true;
-    void callDaemonRpc<ChatPersonView | null>("chat.getPerson", { channelId, personId })
-      .then((person) => {
-        if (active) setRead({ key, person });
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [isOpen, channelId, personId, revision, key]);
+    if (!isOpen || revision < 0 || channelId.length === 0 || personId.length === 0) return;
+    fetchStoredPerson(channelId, personId, revision);
+    refreshLivePerson(channelId, personId, revision);
+  }, [isOpen, channelId, personId, revision]);
 
-  const needsRefresh = refreshedKey !== key;
-  useEffect(() => {
-    if (
-      revision < 0 ||
-      !isOpen ||
-      !needsRefresh ||
-      channelId.length === 0 ||
-      personId.length === 0
-    ) {
-      return;
-    }
-    let active = true;
-    void callDaemonRpc<OpenPersonReply>("chat.openPerson", { channelId, personId })
-      .then((reply) => {
-        if (!active) return;
-        if (reply.person !== null) setRead({ key, person: reply.person });
-        if (reply.isReached || reply.person?.name !== undefined) setRefreshedKey(key);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [isOpen, needsRefresh, channelId, personId, revision, key]);
-
-  return read?.key === key ? read.person : null;
+  return person;
 }

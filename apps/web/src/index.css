@@ -14,6 +14,14 @@
   --danger-soft: light-dark(#fdf2f4, rgba(248, 113, 113, 0.16));
   --flag-soft: light-dark(#fef9c3, rgba(253, 224, 71, 0.16));
   --ok-soft: light-dark(#e8f5ee, rgba(74, 222, 128, 0.14));
+  --self-mention-bg: light-dark(#fef3c7, rgba(245, 176, 76, 0.22));
+  --self-mention-bg-hover: light-dark(#fde68a, rgba(245, 176, 76, 0.32));
+  --self-mention-fg: light-dark(#8a4600, #ffd48a);
+  --self-mention-ring: light-dark(rgba(180, 98, 0, 0.3), rgba(245, 176, 76, 0.45));
+  --mention-bg: color-mix(in oklab, var(--link) 11%, transparent);
+  --mention-bg-hover: color-mix(in oklab, var(--link) 19%, transparent);
+  --mention-fg: var(--link);
+  --mention-ring: color-mix(in oklab, var(--link) 26%, transparent);
   --text-highlight: rgba(255, 216, 77, 0.46);
   --text-selection: rgba(74, 134, 255, 0.3);
   --prompt-mark: light-dark(rgba(47, 107, 255, 0.15), rgba(106, 165, 255, 0.24));
@@ -103,6 +111,7 @@
   --accent-deep: light-dark(#000000, #ffffff);
   --accent-fg: light-dark(#ffffff, #0b0b0b);
   --accent-soft: light-dark(#ededed, #1d1d1d);
+  --link: light-dark(#1463e0, #6ea8ff);
   --toast-tint: var(--accent-fg);
   --composer-bg: light-dark(#fcfcfc, #0b0b0b);
   --composer-strip: light-dark(#f6f6f6, #141414);
@@ -142,6 +151,7 @@
   --accent-deep: light-dark(#1156c6, #82b4ff);
   --accent-fg: light-dark(#ffffff, #0a1424);
   --accent-soft: light-dark(#e1ecfb, #1c3150);
+  --link: light-dark(#1463e0, #6aa5ff);
   --composer-bg: light-dark(#ffffff, #111c2b);
   --composer-strip: light-dark(#f6f9fd, #152234);
   --composer-border: light-dark(#cbd7e6, #30435d);
@@ -180,6 +190,7 @@
   --accent-deep: light-dark(#066a3e, #70dba6);
   --accent-fg: light-dark(#ffffff, #06140c);
   --accent-soft: light-dark(#dbf0e1, #1b3a2a);
+  --link: light-dark(#087a48, #58d194);
   --composer-bg: light-dark(#ffffff, #101e17);
   --composer-strip: light-dark(#f5faf6, #14251c);
   --composer-border: light-dark(#c5d8cb, #2e473a);
@@ -218,6 +229,7 @@
   --accent-deep: light-dark(#bd3515, #ffa183);
   --accent-fg: light-dark(#ffffff, #240d12);
   --accent-soft: light-dark(#ffe5da, #432438);
+  --link: light-dark(#c63b19, #ff9473);
   --composer-bg: light-dark(#ffffff, #221422);
   --composer-strip: light-dark(#fff8f5, #2a1a2a);
   --composer-border: light-dark(#e6cdc4, #4d344a);
@@ -262,6 +274,7 @@
   --accent-deep: light-dark(#0b2347, #97c0ff);
   --accent-fg: light-dark(#ffffff, #0a1424);
   --accent-soft: light-dark(#e4edf9, #1f2937);
+  --link: light-dark(#1a56b8, #7fb0ff);
   --composer-bg: light-dark(#ffffff, #101319);
   --composer-strip: light-dark(#f5f8fc, #161a22);
   --composer-border: light-dark(#ccd5e2, #313a48);
