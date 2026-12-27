@@ -6,6 +6,7 @@ import {
   keepFile,
   type KeptFilePlace,
   type KeptFilesSource,
+  mayKeepFiles,
   openKeptFile,
   readKeptFilesClearCount,
 } from "../store/keptFiles.ts";
@@ -45,11 +46,19 @@ const SHARED_ENDINGS = new Set(["ac", "co", "com", "edu", "go", "gov", "ne", "ne
 
 const MAX_CACHE = 500;
 const READ_AGAIN_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
-const NEGATIVE_TTL_MS = 30 * 60 * 1000;
+const TRY_AGAIN_AFTER_MS = 30 * 60 * 1000;
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
 
 const iconCache = new Map<string, CachedSenderIcon | { readonly expiresAt: number }>();
 const inflight = new Map<string, Promise<CachedSenderIcon | null>>();
+let wereFilesKept: boolean | undefined;
+
+/** Forgets icons fetched while files were not kept, so they are kept from now on. */
+function forgetIconsOnSwitch(source: KeptFilesSource): void {
+  const areFilesKept = mayKeepFiles(source);
+  if (areFilesKept !== wereFilesKept) iconCache.clear();
+  wereFilesKept = areFilesKept;
+}
 
 function extractDomain(address: string): string | null {
   const at = address.lastIndexOf("@");
@@ -94,7 +103,7 @@ function storeCache(domain: string, icon: CachedSenderIcon | null): void {
     const oldest = iconCache.keys().next().value;
     if (oldest !== undefined) iconCache.delete(oldest);
   }
-  iconCache.set(domain, icon ?? { expiresAt: Date.now() + NEGATIVE_TTL_MS });
+  iconCache.set(domain, icon ?? { expiresAt: Date.now() + TRY_AGAIN_AFTER_MS });
 }
 
 async function readKeptIcon(place: KeptFilePlace) {
@@ -132,18 +141,21 @@ async function findDomainIcon(
   const place = { source, owner: EVERYBODY, name: `icon ${domain}` };
   const kept = await readKeptIcon(place);
   if (kept === undefined) return fetchAndKeepIcon(place, domain);
-  if (Date.now() - kept.keptAtMs > READ_AGAIN_AFTER_MS) {
+  const readAgainAtMs = kept.keptAtMs + READ_AGAIN_AFTER_MS;
+  const isOld = readAgainAtMs < Date.now();
+  if (isOld) {
     void fetchAndKeepIcon(place, domain).then((icon) => {
       if (icon !== null) storeCache(domain, icon);
     });
   }
-  return { ...kept, expiresAt: Date.now() + READ_AGAIN_AFTER_MS };
+  return { ...kept, expiresAt: isOld ? Date.now() + TRY_AGAIN_AFTER_MS : readAgainAtMs };
 }
 
 async function loadCachedDomainIcon(
   source: KeptFilesSource,
   domain: string,
 ): Promise<CachedSenderIcon | null> {
+  forgetIconsOnSwitch(source);
   const hit = iconCache.get(domain);
   if (hit !== undefined && hit.expiresAt > Date.now()) {
     return "bytes" in hit ? hit : null;

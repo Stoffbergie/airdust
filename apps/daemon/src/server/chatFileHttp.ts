@@ -13,6 +13,7 @@ import {
   type KeptFilePlace,
   type KeptFilesSource,
   MAX_KEPT_FILE_BYTES,
+  mayKeepFiles,
   openKeptFile,
   readKeptFilesClearCount,
 } from "../store/keptFiles.ts";
@@ -105,7 +106,7 @@ async function* readWhileComing(
 }
 
 async function tryServeKept(
-  { parsedUrl, req, res }: FileExchange,
+  { parsedUrl, req, res, abort }: RunningExchange,
   place: KeptFilePlace,
 ): Promise<boolean> {
   const kept = await openKeptFile(place);
@@ -129,7 +130,7 @@ async function tryServeKept(
     start: startsAt + part.start,
     end: startsAt + part.end,
   });
-  await NodeStreamPromises.pipeline(stream, res).catch(() => undefined);
+  await NodeStreamPromises.pipeline(stream, res, { signal: abort.signal }).catch(() => undefined);
   return true;
 }
 
@@ -181,7 +182,7 @@ async function passOn(
     buildFileHeaders({ filename, mimeType, isInline }),
   );
   const isWhole = isWholeFile(response.status, response.headers.get("content-range"));
-  const collector = isWhole ? createCollector(place) : undefined;
+  const collector = isWhole && mayKeepFiles(place.source) ? createCollector(place) : undefined;
   const source = NodeStream.Readable.from(readWhileComing(response.body, abort, collector?.record));
   await NodeStreamPromises.pipeline(source, res, { signal: abort.signal });
   await collector?.save(filename, mimeType);
@@ -205,9 +206,10 @@ export async function serveChatFile(
     runningFiles.delete(abort);
     if (!res.writableFinished) abort.abort();
   });
+  const running = { ...exchange, abort };
   const name = [itemId, partId, url].join("\0");
   const place = { source, owner: file.accountId, name };
-  if (await tryServeKept(exchange, place)) return;
+  if (await tryServeKept(running, place)) return;
   await waitForFirstChatListing(file.containerId, abort.signal);
   const conversation = findUsableConversation(file.containerId, source.store);
   if (conversation === undefined || abort.signal.aborted) {
@@ -222,7 +224,7 @@ export async function serveChatFile(
     const request = { range, isWebPage, signal: abort.signal };
     const response = await driver.fetchFile(url, request);
     clearTimeout(timer);
-    await passOn(response, file, { ...exchange, abort }, place);
+    await passOn(response, file, running, place);
   } catch (err) {
     clearTimeout(timer);
     noteChatProblem(driver.accountId, err);
