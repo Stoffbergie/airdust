@@ -80,7 +80,11 @@ export function ChatNotifyChoice(props: {
         </SoftChoice>
       ))}
       {notify.reach === "nothing" && (
-        <div role="group" aria-label="For how long" className="flex basis-full gap-1.5 pl-1">
+        <div
+          role="group"
+          aria-label="For how long"
+          className="flex basis-full flex-wrap gap-1.5 pl-1"
+        >
           {QUIET_TIMES.map(({ quietFor, label }) => (
             <button
               key={quietFor}
