@@ -14,7 +14,8 @@ import { ChatRepliesRow } from "./ChatRepliesRow.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 /** Keeps a long name clear of the actions over the corner of its message. */
-const BESIDE_TOOLBAR = "group-hover:pr-44 group-has-focus-visible:pr-44";
+const BESIDE_TOOLBAR =
+  "group-hover:pr-44 group-has-focus-visible:pr-44 group-has-aria-expanded:pr-44";
 
 /** Shown on a message that comes into the inbox, while that is being chosen. */
 function InboxMark({ msg }: { readonly msg: ChatEntry }) {

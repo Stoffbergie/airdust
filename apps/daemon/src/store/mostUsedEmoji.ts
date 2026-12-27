@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
+import { type BodyRow, hasOwnWords } from "./chatMessageBody.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import { listOwnEmoji } from "./ownEmoji.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
@@ -35,14 +36,17 @@ function listWrittenEmoji(text: string): ReadonlyArray<string> {
   return [...(text.match(EMOJI) ?? []), ...(text.match(WRITTEN_OWN_EMOJI) ?? [])];
 }
 
-function listUsedEmoji(row: {
+interface CountedMessage extends BodyRow {
   readonly isSelf: number;
   readonly snippet: string;
   readonly reactions: string;
-}): ReadonlySet<string> {
+}
+
+function listUsedEmoji(row: CountedMessage): ReadonlySet<string> {
   const given = parseChatReactions(row.reactions).filter(({ meReacted }) => meReacted);
   const written = row.isSelf === 1 ? listWrittenEmoji(row.snippet) : [];
-  return new Set([...given.map(({ emoji }) => emoji), ...written]);
+  const own = written.length > 0 && hasOwnWords(row) ? written : [];
+  return new Set([...given.map(({ emoji }) => emoji), ...own]);
 }
 
 /** Counts in how many of its latest messages the person of an account used each emoji. */
@@ -51,16 +55,14 @@ function countEmoji(db: DatabaseSync, accountId: string): ReadonlyMap<string, nu
   if (known !== undefined && Date.now() - known.countedAtMs < COUNT_AGAIN_AFTER_MS) {
     return known.byEmoji;
   }
-  const rows = sqlAll<{
-    readonly isSelf: number;
-    readonly snippet: string;
-    readonly reactions: string;
-  }>(
+  const rows = sqlAll<CountedMessage>(
     db,
-    `SELECT * FROM (
-       SELECT (flags_mask & 8) != 0 AS isSelf, snippet, reactions_json AS reactions
-       FROM items WHERE account_id = ? ORDER BY created_at DESC LIMIT ?
-     ) WHERE isSelf OR instr(reactions, '"meReacted":true') > 0`,
+    `SELECT latest.*, b.rich_codec, b.rich_ir_blob FROM (
+       SELECT rowid AS item, (flags_mask & 8) != 0 AS isSelf, snippet, reactions_json AS reactions
+       FROM items WHERE account_id = ? AND id NOT LIKE 'msg-local-%'
+       ORDER BY created_at DESC LIMIT ?
+     ) latest LEFT JOIN item_blobs b ON b.item_rowid = latest.item
+     WHERE isSelf OR instr(reactions, '"meReacted":true') > 0`,
     accountId,
     COUNTED_MESSAGES,
   );

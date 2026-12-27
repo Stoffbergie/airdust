@@ -1,39 +1,49 @@
-import { useContext, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useContext, useSyncExternalStore } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
 import { ChatPersonContext } from "./chatPersonContext.ts";
 
-const FAVOURITES: ReadonlyArray<string> = ["👍", "❤️", "😂"];
-const knownByAccount = new Map<string, ReadonlyArray<string>>();
-const listeners = new Set<() => void>();
-let readForChannelId = "";
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+interface OpenedChat {
+  readonly channelId: string;
+  readonly emoji: ReadonlyArray<string>;
 }
 
-/** Reads them once for each conversation that opens, whichever message asks first. */
-function readMostUsedEmoji(accountId: string, channelId: string): void {
-  if (readForChannelId === channelId) return;
-  readForChannelId = channelId;
-  void callDaemonRpc<ReadonlyArray<string>>("chat.listMostUsedEmoji", { accountId })
-    .then((emoji) => {
-      knownByAccount.set(accountId, emoji);
-      for (const listener of listeners) listener();
-    })
-    .catch(() => undefined);
+const FAVOURITES: ReadonlyArray<string> = ["👍", "❤️", "😂"];
+const NOT_READ: ReadonlyArray<string> = [];
+const listeners = new Set<() => void>();
+let openedChat: OpenedChat | undefined;
+
+/** Reads them once for the conversation that opens, whichever message asks first. */
+async function readMostUsedEmoji(accountId: string, channelId: string): Promise<void> {
+  const asked: OpenedChat = { channelId, emoji: NOT_READ };
+  openedChat = asked;
+  const emoji = await callDaemonRpc<ReadonlyArray<string>>("chat.listMostUsedEmoji", {
+    accountId,
+  }).catch(() => FAVOURITES);
+  if (openedChat !== asked) return;
+  openedChat = { channelId, emoji };
+  for (const listener of listeners) listener();
 }
 
 /**
- * The emoji the person uses most where the open conversation is. They stay as they are until
- * another one opens, so that none moves away from under the pointer.
+ * The emoji the person uses most where the open conversation is, or none until they are read. Then
+ * they stay as they are for as long as it is open, so that none changes under the pointer.
  */
 export function useMostUsedEmoji(): ReadonlyArray<string> {
   const { accountId = "", channelId } = useContext(ChatPersonContext);
-  useEffect(() => {
-    if (accountId.length > 0) readMostUsedEmoji(accountId, channelId);
-  }, [accountId, channelId]);
-  return useSyncExternalStore(subscribe, () => knownByAccount.get(accountId) ?? FAVOURITES);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      listeners.add(listener);
+      if (openedChat?.channelId !== channelId) void readMostUsedEmoji(accountId, channelId);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) openedChat = undefined;
+      };
+    },
+    [accountId, channelId],
+  );
+  return useSyncExternalStore(subscribe, () =>
+    openedChat?.channelId === channelId ? openedChat.emoji : NOT_READ,
+  );
 }

@@ -66,6 +66,7 @@ export function ChatMessageToolbar(props: {
             isOpen={isPicking}
             onOpenChange={setIsPicking}
             accountId={accountId}
+            isForReaction
             onPick={({ text }) => onReact(text)}
           />
         </>
