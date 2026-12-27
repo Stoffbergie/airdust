@@ -3,6 +3,7 @@ import type * as NodeHttp from "node:http";
 import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
 
+import { waitForFirstChatListing } from "../adapters/chatOpenedConversations.ts";
 import { noteChatProblem } from "../adapters/chatReach.ts";
 import { findUsableConversation } from "../adapters/chatReading.ts";
 import {
@@ -224,22 +225,23 @@ export async function serveChatFile(
     sendJson(res, 404, { ok: false, error: "This file cannot be read here" });
     return;
   }
-  const cacheKey =
-    cache === undefined ? undefined : chatFileCacheKey(cache.itemId, cache.partId, isPreview, url);
-  if (await tryServeFromCache(exchange, cacheKey)) return;
-  const conversation = findUsableConversation(file.containerId, store);
-  if (conversation === undefined) {
-    sendJson(res, 503, { ok: false, error: "Not connected" });
-    return;
-  }
-  const { driver } = conversation;
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), ANSWER_TIMEOUT_MS);
   runningFiles.add(abort);
   res.on("close", () => {
     runningFiles.delete(abort);
     abort.abort();
   });
+  const cacheKey =
+    cache === undefined ? undefined : chatFileCacheKey(cache.itemId, cache.partId, isPreview, url);
+  if (await tryServeFromCache(exchange, cacheKey)) return;
+  await waitForFirstChatListing(file.containerId, abort.signal);
+  const conversation = findUsableConversation(file.containerId, store);
+  if (conversation === undefined || abort.signal.aborted) {
+    sendJson(res, 503, { ok: false, error: "Not connected" });
+    return;
+  }
+  const { driver } = conversation;
+  const timer = setTimeout(() => abort.abort(), ANSWER_TIMEOUT_MS);
   try {
     const { range } = req.headers;
     const isWebPage = file.mimeType === "text/html";
