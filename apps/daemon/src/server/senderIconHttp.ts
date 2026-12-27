@@ -1,6 +1,14 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import type * as NodeHttp from "node:http";
 
+import {
+  EVERYBODY,
+  keepFile,
+  type KeptFilePlace,
+  type KeptFilesSource,
+  openKeptFile,
+  readKeptFilesClearCount,
+} from "../store/keptFiles.ts";
 import { type CachedSenderIcon, fetchPinnedIconCandidate } from "./senderIconFetch.ts";
 
 const PUBLIC_PROVIDERS = new Set([
@@ -36,6 +44,7 @@ const PUBLIC_PROVIDERS = new Set([
 const SHARED_ENDINGS = new Set(["ac", "co", "com", "edu", "go", "gov", "ne", "net", "or", "org"]);
 
 const MAX_CACHE = 500;
+const READ_AGAIN_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 const NEGATIVE_TTL_MS = 30 * 60 * 1000;
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
 
@@ -88,14 +97,60 @@ function storeCache(domain: string, icon: CachedSenderIcon | null): void {
   iconCache.set(domain, icon ?? { expiresAt: Date.now() + NEGATIVE_TTL_MS });
 }
 
-async function loadCachedDomainIcon(domain: string): Promise<CachedSenderIcon | null> {
+async function readKeptIcon(place: KeptFilePlace) {
+  const kept = await openKeptFile(place);
+  if (kept === undefined) return undefined;
+  const { handle, mimeType, sizeBytes, startsAt, keptAtMs } = kept;
+  try {
+    const bytes = Buffer.alloc(sizeBytes);
+    await handle.read(bytes, 0, sizeBytes, startsAt);
+    return { contentType: mimeType, bytes, keptAtMs };
+  } catch {
+    return undefined;
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+}
+
+async function fetchAndKeepIcon(
+  place: KeptFilePlace,
+  domain: string,
+): Promise<CachedSenderIcon | null> {
+  const clearCount = readKeptFilesClearCount();
+  const icon = await resolveDomainIcon(domain);
+  if (icon === null) return null;
+  const { contentType: mimeType, bytes } = icon;
+  await keepFile(place, { filename: "icon", mimeType, bytes }, clearCount);
+  return icon;
+}
+
+/** Finds the icon kept on this Mac, and looks for a newer one behind it when it is old. */
+async function findDomainIcon(
+  source: KeptFilesSource,
+  domain: string,
+): Promise<CachedSenderIcon | null> {
+  const place = { source, owner: EVERYBODY, name: `icon ${domain}` };
+  const kept = await readKeptIcon(place);
+  if (kept === undefined) return fetchAndKeepIcon(place, domain);
+  if (Date.now() - kept.keptAtMs > READ_AGAIN_AFTER_MS) {
+    void fetchAndKeepIcon(place, domain).then((icon) => {
+      if (icon !== null) storeCache(domain, icon);
+    });
+  }
+  return { ...kept, expiresAt: Date.now() + READ_AGAIN_AFTER_MS };
+}
+
+async function loadCachedDomainIcon(
+  source: KeptFilesSource,
+  domain: string,
+): Promise<CachedSenderIcon | null> {
   const hit = iconCache.get(domain);
   if (hit !== undefined && hit.expiresAt > Date.now()) {
     return "bytes" in hit ? hit : null;
   }
   const existing = inflight.get(domain);
   if (existing !== undefined) return existing;
-  const promise = resolveDomainIcon(domain)
+  const promise = findDomainIcon(source, domain)
     .then((icon) => {
       storeCache(domain, icon);
       return icon;
@@ -130,6 +185,7 @@ export function writeIconResponse(
 
 /** Serves a verified, DNS-pinned SSRF-safe cached sender domain raster icon or 204 when unavailable. */
 export async function serveSenderIconHttpRequest(
+  source: KeptFilesSource,
   parsedUrl: URL,
   res: NodeHttp.ServerResponse,
 ): Promise<void> {
@@ -139,6 +195,6 @@ export async function serveSenderIconHttpRequest(
     writeIconResponse(res, null);
     return;
   }
-  const icon = await loadCachedDomainIcon(domain);
+  const icon = await loadCachedDomainIcon(source, domain);
   writeIconResponse(res, icon);
 }

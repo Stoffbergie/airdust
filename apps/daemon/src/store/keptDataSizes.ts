@@ -5,8 +5,8 @@ import * as NodePath from "node:path";
 
 import type { KeptDataView } from "@airdust/contracts";
 
-import { bumpChatFileCacheGeneration } from "./chatFileCache.ts";
 import { readKeepRange, readKeptFlags } from "./keepRange.ts";
+import { keptFilesFolder } from "./keptFiles.ts";
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -61,32 +61,6 @@ async function measureDirectoryBytes(rootDir: string): Promise<number> {
     }
   }
   return total;
-}
-
-function chatFilesCacheDir(dataDir: string): string {
-  return NodePath.join(dataDir, "chat-files");
-}
-
-/** Safely deletes only re-fetchable cached chat files inside `dataDir/chat-files`. */
-export async function clearCachedChatFiles(dataDir: string): Promise<void> {
-  bumpChatFileCacheGeneration();
-  const dir = chatFilesCacheDir(dataDir);
-  try {
-    const stat = await NodeFS.promises.lstat(dir);
-    if (!stat.isDirectory()) return;
-  } catch {
-    return;
-  }
-  const entries = await readDirSafe(dir);
-  for (const entry of entries) {
-    const fullPath = NodePath.join(dir, entry.name);
-    try {
-      await NodeFS.promises.rm(fullPath, { recursive: true, force: true });
-    } catch {
-      void 0;
-    }
-  }
-  bumpChatFileCacheGeneration();
 }
 
 function measureChatStoreBytes(store: StoreDb): number {
@@ -162,7 +136,7 @@ export async function readKeptDataView(
   const { keepChats, keepFiles } = readKeptFlags(store);
   const [mailBytes, fileBytes] = await Promise.all([
     measureMailBytes(mode, dataDir),
-    measureDirectoryBytes(chatFilesCacheDir(dataDir)),
+    measureDirectoryBytes(keptFilesFolder(dataDir)),
   ]);
   return {
     range,
