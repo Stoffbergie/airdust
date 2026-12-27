@@ -6,10 +6,16 @@ import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../../store/chatAuthorId.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import { MENTION_FLAG, UNNAMED_FLAG } from "../../store/shownInChannel.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { isEveryoneMentionHeard } from "../chatEveryoneMention.ts";
 import { projectLateMention } from "../chatLateMention.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
 import { hasOwnSlackFace, readIsSlackPerson, resolveIsSlackPerson } from "./slackAppSender.ts";
-import { listSlackNamed, readSlackBody, type SlackBodySource } from "./slackBody.ts";
+import {
+  isSlackForEveryone,
+  listSlackNamed,
+  readSlackBody,
+  type SlackBodySource,
+} from "./slackBody.ts";
 import {
   asRecord,
   asString,
@@ -91,6 +97,16 @@ interface NamedMessage {
   readonly hasChanged: boolean;
 }
 
+function isMentioned(
+  store: StoreDb,
+  session: SlackWorkspaceSession,
+  row: StoredSlackMessage,
+  source: SlackBodySource,
+): boolean {
+  if (isSlackMentionOf(source, session)) return true;
+  return isSlackForEveryone(source) && isEveryoneMentionHeard(store, row.containerId);
+}
+
 /** Puts the names that are known in one message. Returns who is not, and whether it changed. */
 function nameMessage(
   store: StoreDb,
@@ -119,7 +135,7 @@ function nameMessage(
   if (!isComplete && !hasNewText && senderName === row.senderName) {
     return { unknown, unsettled, hasChanged: false };
   }
-  const mentionFlag = isSlackMentionOf(source, session) ? MENTION_FLAG : 0;
+  const mentionFlag = isMentioned(store, session, row, source) ? MENTION_FLAG : 0;
   const settledFlags = isComplete ? UNNAMED_FLAG | MENTION_FLAG : 0;
   const flagsMask = (sender.flagsMask & ~settledFlags) | mentionFlag;
   const sourceRaw = isComplete ? undefined : source;

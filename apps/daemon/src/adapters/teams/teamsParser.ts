@@ -24,6 +24,8 @@ const SUPPORTED_TEAMS_MESSAGE_TYPES = new Set([
   "RichText/Media_GenericFile",
 ]);
 
+const SHARED_MENTION_TYPES = new Set(["channel", "team", "everyone"]);
+
 function resolveTeamsParentId(
   raw: Record<string, unknown>,
   externalId: string,
@@ -66,6 +68,12 @@ function readReactions(
       };
     })
     .filter((reaction) => reaction.key.length > 0 && reaction.count > 0);
+}
+
+function isForEveryone(properties: Record<string, unknown>): boolean {
+  return asRecords(properties["mentions"]).some((mention) =>
+    SHARED_MENTION_TYPES.has(asString(mention["mentionType"]).toLowerCase()),
+  );
 }
 
 function isMentioned(properties: Record<string, unknown>, selfMri: string): boolean {
@@ -155,6 +163,7 @@ export function parseTeamsMessage(
     bodyText: chatBodyToText(blocks),
     blocks,
     isMention: isMentioned(properties, selfMri),
+    isForEveryone: isForEveryone(properties),
     replyCount: 0,
     reactions: readReactions(properties, selfMri),
     files,
