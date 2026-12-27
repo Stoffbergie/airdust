@@ -11,6 +11,7 @@ import type { ChatDriver } from "./chatDriver.ts";
 import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
 import { areChatRequestsPaused, keepChatReach, noteChatReach } from "./chatReach.ts";
+import { ensureOwnEmoji } from "./ownEmoji.ts";
 
 /** A signed-in tenant or workspace and how to read it. */
 export interface ChatAccountJob {
@@ -67,6 +68,17 @@ export function storeSignedInAccounts(store: StoreDb, sourceJobs: ChatSourceJobs
   return recordMissingChatSessions(store, source, { signedInIds, problem: missingProblem });
 }
 
+async function finishHealthyChatSync(
+  store: StoreDb,
+  accountId: string,
+  driver: ChatDriver,
+  problem: ChatProblemKind | undefined,
+): Promise<boolean> {
+  if (problem !== undefined) return false;
+  endFirstChatRead(accountId);
+  return ensureOwnEmoji(store, driver);
+}
+
 async function syncJob(
   store: StoreDb,
   { account, driver, onSignedOut }: ChatAccountJob,
@@ -89,10 +101,10 @@ async function syncJob(
     if (changed) onStored();
     return;
   }
-  if (problem === undefined) endFirstChatRead(account.id);
+  const emojiChanged = await finishHealthyChatSync(store, account.id, driver, problem);
   const healthChanged = recordChatAccountHealth(store, account.id, problem);
   if (problem === "signed_out") onSignedOut?.();
-  if (changed || healthChanged) onStored();
+  if (changed || emojiChanged || healthChanged) onStored();
 }
 
 /**

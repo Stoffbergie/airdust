@@ -32,20 +32,22 @@ export function listOwnEmoji(
   return { workspace: account.label, names: rows.map(({ name }) => name) };
 }
 
-/** Stores which emoji a workspace has now, and keeps the pictures that are still the same. */
+/** Stores which emoji a workspace has now, and returns whether the catalog changed. */
 export function saveOwnEmoji(
   store: StoreDb,
   accountId: string,
   emoji: ReadonlyArray<OwnEmoji>,
-): void {
+): boolean {
+  let changed = false;
   store.transaction(() => {
     const names = JSON.stringify(emoji.map(({ name }) => name));
-    store.db
+    const removed = store.db
       .prepare(
         `DELETE FROM own_emoji
          WHERE account_id = ? AND name NOT IN (SELECT value FROM json_each(?))`,
       )
       .run(accountId, names);
+    if (Number(removed.changes) > 0) changed = true;
     const save = store.db.prepare(
       `INSERT INTO own_emoji(account_id, name, picture_url)
        SELECT id, ?, ? FROM accounts WHERE id = ?
@@ -53,8 +55,11 @@ export function saveOwnEmoji(
        SET picture_url = excluded.picture_url, content_type = NULL, bytes = NULL
        WHERE picture_url != excluded.picture_url`,
     );
-    for (const { name, pictureUrl } of emoji) save.run(name, pictureUrl, accountId);
+    for (const { name, pictureUrl } of emoji) {
+      if (Number(save.run(name, pictureUrl, accountId).changes) > 0) changed = true;
+    }
   });
+  return changed;
 }
 
 /** An emoji with its picture, once that was read. */

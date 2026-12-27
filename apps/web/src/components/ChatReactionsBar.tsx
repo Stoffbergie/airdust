@@ -1,19 +1,53 @@
+import { useContext } from "react";
+
+import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { OwnEmoji } from "./ui/own-emoji.tsx";
 
 const EMOJI_NAME = /^:?([\p{L}\p{N}_+' -]+):?$/u;
 
-function ReactionLabel({ reaction }: { readonly reaction: ChatEntry["reactions"][number] }) {
-  const [, emojiName] = EMOJI_NAME.exec(reaction.emoji) ?? [];
+function ReactionGlyph(props: {
+  readonly emoji: string;
+  readonly accountId: string | undefined;
+  readonly revision: number;
+}) {
+  const { emoji, accountId, revision } = props;
+  const [, emojiName] = EMOJI_NAME.exec(emoji) ?? [];
+  if (emojiName === undefined) {
+    return <span className="text-[16px] leading-none">{emoji}</span>;
+  }
+  if (accountId?.startsWith("slack:") === true) {
+    return (
+      <OwnEmoji
+        accountId={accountId}
+        name={emojiName}
+        title={emojiName}
+        retryKey={revision}
+        className="size-4 shrink-0"
+        fallbackClassName="max-w-[16ch] truncate"
+      />
+    );
+  }
+  return (
+    <span className="max-w-[16ch] truncate" title={emojiName}>
+      {emojiName}
+    </span>
+  );
+}
+
+function ReactionLabel(props: {
+  readonly reaction: ChatEntry["reactions"][number];
+  readonly accountId: string | undefined;
+  readonly revision: number;
+}) {
   return (
     <>
-      {emojiName === undefined ? (
-        <span className="text-[16px] leading-none">{reaction.emoji}</span>
-      ) : (
-        <span className="max-w-[16ch] truncate" title={emojiName}>
-          {emojiName}
-        </span>
-      )}
-      <span className="tabular-nums">{reaction.count}</span>
+      <ReactionGlyph
+        emoji={props.reaction.emoji}
+        accountId={props.accountId}
+        revision={props.revision}
+      />
+      <span className="tabular-nums">{props.reaction.count}</span>
     </>
   );
 }
@@ -25,6 +59,7 @@ export function ChatReactionsBar(props: {
   readonly onToggleReaction: ((emoji: string) => void) | undefined;
 }) {
   const { reactions, onToggleReaction } = props;
+  const { accountId, revision } = useContext(ChatPersonContext);
   if (reactions.length === 0) return null;
   return (
     <div className="mt-1.5 -ml-1 flex flex-wrap items-center gap-1">
@@ -39,7 +74,7 @@ export function ChatReactionsBar(props: {
             reaction.meReacted ? "bg-ink/12" : "bg-ink/4 enabled:hover:bg-ink/8"
           }`}
         >
-          <ReactionLabel reaction={reaction} />
+          <ReactionLabel reaction={reaction} accountId={accountId} revision={revision} />
         </button>
       ))}
     </div>

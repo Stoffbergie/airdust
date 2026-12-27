@@ -2,6 +2,7 @@ import { createContext } from "react";
 
 export interface ChatPersonContextValue {
   readonly channelId: string;
+  readonly accountId?: string | undefined;
   readonly revision: number;
   readonly onOpenChat: (chatId: string) => void;
   readonly onOpenCalendarEvent?: ((eventId: string) => void) | undefined;

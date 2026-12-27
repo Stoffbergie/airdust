@@ -126,9 +126,19 @@ export function slackEmojiToShortcode(emoji: string): string | undefined {
 
 const ALIAS = "alias:";
 
+const MAX_ALIAS_HOPS = 4;
+
 function isEmojiPicture(url: string): boolean {
   const { protocol, host } = URL.parse(url) ?? {};
   return protocol === "https:" && host === "emoji.slack-edge.com";
+}
+
+function resolveEmojiPictureUrl(targets: Record<string, unknown>, initial: string): string {
+  let current = initial;
+  for (let hop = 0; hop < MAX_ALIAS_HOPS && current.startsWith(ALIAS); hop += 1) {
+    current = asString(targets[current.slice(ALIAS.length)]);
+  }
+  return current;
 }
 
 /** Lists the emoji a workspace made. Second names of standard emoji are left out. */
@@ -139,10 +149,7 @@ export async function fetchSlackOwnEmoji(
   const data = await slackPostForWorkspace({ method: "emoji.list", session, params: {}, deps });
   const targets = asRecord(data["emoji"]);
   return Object.entries(targets).flatMap(([name, value]) => {
-    const target = asString(value);
-    const pictureUrl = target.startsWith(ALIAS)
-      ? asString(targets[target.slice(ALIAS.length)])
-      : target;
+    const pictureUrl = resolveEmojiPictureUrl(targets, asString(value));
     return isEmojiPicture(pictureUrl) ? [{ name, pictureUrl }] : [];
   });
 }
