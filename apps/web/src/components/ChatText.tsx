@@ -23,7 +23,7 @@ function keyByOffset<T>(
   });
 }
 
-function spanClassName(span: ChatTextSpan): string {
+function spanClassName(span: ChatTextSpan, isSelfMention = false): string {
   const names: Array<string> = [];
   if (span.bold === true) names.push("font-semibold");
   if (span.italic === true) names.push("italic");
@@ -36,7 +36,9 @@ function spanClassName(span: ChatTextSpan): string {
   }
   if (span.mention === true) {
     names.push(
-      "mx-px inline-block rounded-[4px] bg-ink/[0.07] box-decoration-clone px-1.5 pb-px leading-[19px] font-semibold text-ink shadow-[inset_0_0_0_1px_var(--color-hairline-strong)]",
+      isSelfMention
+        ? "mx-px inline-block rounded-[5px] bg-[var(--self-mention-bg)] box-decoration-clone px-1.5 pb-px leading-[19px] font-semibold text-[var(--self-mention-fg)] shadow-[inset_0_0_0_1px_var(--self-mention-ring)]"
+        : "mx-px inline-block rounded-[5px] bg-[var(--mention-bg)] box-decoration-clone px-1.5 pb-px leading-[19px] font-semibold text-[var(--mention-fg)] shadow-[inset_0_0_0_1px_var(--mention-ring)]",
     );
   }
   return names.join(" ");
@@ -47,7 +49,7 @@ function ChatSpan(props: {
   readonly onOpenChannel: (channelId: string) => void;
 }) {
   const { span, onOpenChannel } = props;
-  const { channelId: activeChannelId } = useContext(ChatPersonContext);
+  const { channelId: activeChannelId, selfPersonId } = useContext(ChatPersonContext);
   const { channelId } = span;
   if (channelId !== undefined) {
     return (
@@ -60,16 +62,24 @@ function ChatSpan(props: {
       </button>
     );
   }
+  const isSelfMention =
+    span.mention === true &&
+    selfPersonId !== undefined &&
+    span.personId?.toLowerCase() === selfPersonId;
   if (span.mention === true && span.personId !== undefined && activeChannelId.length > 0) {
     const name = span.text.replace(/^@/, "");
+    const hoverTone = isSelfMention
+      ? "hover:bg-[var(--self-mention-bg-hover)] focus-visible:bg-[var(--self-mention-bg-hover)]"
+      : "hover:bg-[var(--mention-bg-hover)] focus-visible:bg-[var(--mention-bg-hover)]";
     return (
       <ChatPersonCard
         personId={span.personId}
-        fallback={{ name }}
+        fallback={{ name, isSelf: isSelfMention }}
+        openOnHover
         trigger={
           <button
             type="button"
-            className={`cursor-pointer transition-colors hover:bg-ink/[0.12] focus-visible:bg-ink/[0.12] ${spanClassName(span)}`}
+            className={`cursor-pointer transition-colors ${hoverTone} ${spanClassName(span, isSelfMention)}`}
           >
             {span.text}
           </button>
@@ -77,7 +87,7 @@ function ChatSpan(props: {
       />
     );
   }
-  return <span className={spanClassName(span)}>{span.text}</span>;
+  return <span className={spanClassName(span, isSelfMention)}>{span.text}</span>;
 }
 
 /** One link, of which only some words may be bold. */

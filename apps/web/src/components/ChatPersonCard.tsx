@@ -6,10 +6,10 @@ import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { openExternalLink } from "../lib/desktopHost.ts";
-import { useChatPerson } from "../lib/useChatPerson.ts";
+import { prefetchChatPerson, useChatPerson } from "../lib/useChatPerson.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
-import { presenceLabel } from "./ui/presence-mark.tsx";
+import { presenceLabel, presenceTextTone } from "./ui/presence-mark.tsx";
 
 const TINTS: ReadonlyArray<AvatarTint> = ["a", "b", "c", "d", "e", "f", "g"];
 
@@ -89,22 +89,26 @@ function PersonHeader(props: {
 }
 
 function PersonFacts(props: {
+  readonly presence: ChatPersonView["presence"];
   readonly statusText: string | undefined;
   readonly nextEvent: ChatPersonView["nextEvent"];
   readonly onOpenEvent?: (() => void) | undefined;
 }) {
-  const { statusText, nextEvent, onOpenEvent } = props;
+  const { presence, statusText, nextEvent, onOpenEvent } = props;
   if (statusText === undefined && nextEvent === undefined) return null;
   const eventLine = nextEvent && `${nextEvent.title} together ${nextEvent.when}`;
+  const statusTone = presenceTextTone(presence);
+  const statusClass = statusTone === undefined ? "text-ink-secondary" : `font-medium ${statusTone}`;
+  const clockClass = statusTone ?? "text-ink-muted";
   return (
     <div className="mt-3 flex flex-col gap-[5px]">
       {statusText !== undefined && (
-        <div className="flex items-center gap-[9px] text-[13px] leading-[18px] text-ink-secondary">
+        <div className={`flex items-center gap-[9px] text-[13px] leading-[18px] ${statusClass}`}>
           <Clock
             size={15}
             strokeWidth={1.8}
             aria-hidden="true"
-            className="shrink-0 text-ink-muted"
+            className={`shrink-0 ${clockClass}`}
           />
           <span className="min-w-0 truncate">{statusText}</span>
         </div>
@@ -194,10 +198,12 @@ export function ChatPersonCard(props: {
   readonly personId: string;
   readonly fallback: ChatPersonFallback;
   readonly trigger: ReactElement;
+  readonly openOnHover?: boolean | undefined;
 }) {
-  const { personId, fallback } = props;
+  const { personId, fallback, openOnHover = false } = props;
   const ctx = useContext(ChatPersonContext);
   const [isOpen, setIsOpen] = useState(false);
+  const prefetch = () => prefetchChatPerson(ctx.channelId, personId, ctx.revision);
   const person = useChatPerson({
     channelId: ctx.channelId,
     personId,
@@ -233,6 +239,9 @@ export function ChatPersonCard(props: {
       trigger={props.trigger}
       isOpen={isOpen}
       onOpenChange={setIsOpen}
+      openOnHover={openOnHover}
+      onTriggerPointerEnter={prefetch}
+      onTriggerFocus={prefetch}
       side="bottom"
       align="start"
       className="w-[292px] rounded-[15px] p-[15px] [--avatar-ground:var(--sheet-canvas)]"
@@ -247,6 +256,7 @@ export function ChatPersonCard(props: {
         presence={card.presence}
       />
       <PersonFacts
+        presence={card.presence}
         statusText={card.statusText}
         nextEvent={card.nextEvent}
         onOpenEvent={openEvent}

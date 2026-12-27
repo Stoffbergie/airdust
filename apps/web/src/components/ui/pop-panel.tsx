@@ -16,6 +16,9 @@ export function PopPanel(props: {
   readonly children: ReactNode;
   readonly isOpen?: boolean | undefined;
   readonly onOpenChange?: ((isOpen: boolean) => void) | undefined;
+  readonly openOnHover?: boolean | undefined;
+  readonly onTriggerPointerEnter?: (() => void) | undefined;
+  readonly onTriggerFocus?: (() => void) | undefined;
   readonly side?: "top" | "bottom";
   readonly align?: "start" | "center" | "end";
   readonly className?: string;
@@ -39,8 +42,18 @@ export function PopPanel(props: {
     props.onOpenChange?.(next);
   };
   return (
-    <Popover open={props.isOpen ?? uncontrolledOpen} onOpenChange={handleOpenChange}>
-      {props.trigger !== undefined && <PopoverTrigger render={props.trigger} />}
+    <Popover
+      open={props.isOpen ?? uncontrolledOpen}
+      onOpenChange={handleOpenChange}
+      {...(props.openOnHover === true && { openOnHover: true, delay: 200, closeDelay: 180 })}
+    >
+      {props.trigger !== undefined && (
+        <PopoverTrigger
+          render={props.trigger}
+          onPointerEnter={props.onTriggerPointerEnter}
+          onFocus={props.onTriggerFocus}
+        />
+      )}
       <PopoverContent
         container={document.body}
         aria-label={props.label}

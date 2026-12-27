@@ -1,11 +1,12 @@
 import { Info, Search } from "lucide-react";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import type { ChatHeading } from "../lib/chatHeading.ts";
-import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { ChatPersonContext, resolveSelfPersonId } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import { toSentText } from "../lib/draftText.ts";
+import { prefetchChatPerson } from "../lib/useChatPerson.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { useIsCovered } from "../lib/useIsCovered.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -148,6 +149,23 @@ function ConversationSideContent(props: {
   );
 }
 
+function usePrefetchDmPartner(
+  channelId: string,
+  heading: ConversationPaneProps["heading"],
+  conversation: ConversationPaneProps["conversation"],
+  revision: number,
+): void {
+  const dmPartnerId =
+    heading?.isDirectMessage === true
+      ? (conversation.messages.find((msg) => !msg.isSelf && msg.authorId !== undefined)?.authorId ??
+        conversation.details?.recentWriters.find((person) => !person.isSelf)?.id)
+      : undefined;
+  useEffect(() => {
+    if (channelId.length === 0 || dmPartnerId === undefined) return;
+    prefetchChatPerson(channelId, dmPartnerId, revision);
+  }, [channelId, dmPartnerId, revision]);
+}
+
 /** A Teams or Slack conversation with its thread or details beside it, in Inbox and in Chats. */
 export function ConversationPane(props: ConversationPaneProps) {
   const { conversation, heading, messageBoxRef } = props;
@@ -156,6 +174,8 @@ export function ConversationPane(props: ConversationPaneProps) {
   const conversationRef = useRef<HTMLDivElement>(null);
   const pane = useSidePane(props, conversationRef);
   useOpenedConversation(channelId);
+  const selfPersonId = resolveSelfPersonId(heading?.accountId);
+  usePrefetchDmPartner(channelId, heading, conversation, props.revision);
   const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
   const hasThreads = heading?.isDirectMessage === false || heading?.source === "slack";
   const actions: ChatMessageActions = {
@@ -169,6 +189,7 @@ export function ConversationPane(props: ConversationPaneProps) {
       value={{
         channelId,
         accountId: heading?.accountId,
+        selfPersonId,
         revision: props.revision,
         onOpenChat: props.onOpenChat,
         onOpenCalendarEvent: props.onOpenCalendarEvent,
