@@ -54,7 +54,7 @@ function ShareChoice(props: {
       type="button"
       disabled={isBusy}
       onClick={() => void pick()}
-      className="flex h-[38px] w-full cursor-pointer items-center gap-3 rounded-[9px] px-2.5 text-left text-[14px] font-medium text-ink outline-none focus-visible:bg-soft disabled:cursor-default disabled:opacity-60"
+      className="flex h-[38px] w-full cursor-pointer items-center gap-3 rounded-[9px] px-2.5 text-left text-[14px] font-medium text-ink outline-none disabled:cursor-default disabled:opacity-60 [&:focus-visible:not(:hover)]:bg-soft"
     >
       <span className="inline-flex w-[18px] shrink-0 justify-center text-ink-muted">
         {props.icon}

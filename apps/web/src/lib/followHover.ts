@@ -66,7 +66,12 @@ function placeMark(mark: HTMLElement, list: HTMLElement) {
 function followActive(mark: HTMLElement, list: HTMLElement, rows: string): () => void {
   const light = placeMark(mark, list);
   let isPointing = false;
-  const onRowsChange = () => light(list.querySelector<HTMLElement>(rows), isPointing);
+  let lit: HTMLElement | null = null;
+  const onRowsChange = () => {
+    const row = list.querySelector<HTMLElement>(rows);
+    light(row, isPointing && row !== lit);
+    lit = row;
+  };
   const onMove = () => {
     isPointing = true;
   };
