@@ -31,7 +31,7 @@ export const isTemporaryPictureError = Schema.is(TemporaryPictureError);
 
 export interface BotPictureResult {
   readonly picture: PersonPicture | undefined;
-  readonly transientFailure: "none" | "cdn" | "teams";
+  readonly transientFailure: boolean;
 }
 
 function isPrivateIpAddress(address: string): boolean {
@@ -131,7 +131,7 @@ async function checkPublicTarget(
 
 async function readFailedPublicResponse(response: Response): Promise<BotPictureResult> {
   await response.body?.cancel();
-  const transientFailure = response.status === 429 || response.status >= 500 ? "cdn" : "none";
+  const transientFailure = response.status === 429 || response.status >= 500;
   return { picture: undefined, transientFailure };
 }
 
@@ -143,7 +143,7 @@ async function fetchPublicIcon(url: string, deps?: TeamsApiDeps): Promise<BotPic
     for (let hop = 0; hop <= MAX_PUBLIC_REDIRECTS; hop += 1) {
       const target = await checkPublicTarget(current, checkDns);
       if (target !== "public") {
-        return { picture: undefined, transientFailure: target === "transient" ? "cdn" : "none" };
+        return { picture: undefined, transientFailure: target === "transient" };
       }
       const response = await fetchImpl(current, {
         headers: { "Accept-Encoding": "identity" },
@@ -154,17 +154,17 @@ async function fetchPublicIcon(url: string, deps?: TeamsApiDeps): Promise<BotPic
         const next = readRedirectTarget(response, current);
         await response.body?.cancel();
         if (next === undefined || hop === MAX_PUBLIC_REDIRECTS) {
-          return { picture: undefined, transientFailure: "none" };
+          return { picture: undefined, transientFailure: false };
         }
         current = next;
         continue;
       }
       if (!response.ok) return await readFailedPublicResponse(response);
-      return { picture: await readPictureResponse(response), transientFailure: "none" };
+      return { picture: await readPictureResponse(response), transientFailure: false };
     }
-    return { picture: undefined, transientFailure: "none" };
+    return { picture: undefined, transientFailure: false };
   } catch {
-    return { picture: undefined, transientFailure: "cdn" };
+    return { picture: undefined, transientFailure: true };
   }
 }
 
@@ -177,14 +177,14 @@ async function downloadBotIcon(
     const request = { operation: "picture", url: iconUrl, signIn: "file" } as const;
     return {
       picture: await readPictureResponse(await requestTeams(session, request, deps)),
-      transientFailure: "none",
+      transientFailure: false,
     };
   }
   if (isTrustedTeamsUrl(iconUrl)) {
     const request = { operation: "picture", url: iconUrl, signIn: "picture" } as const;
     return {
       picture: await readPictureResponse(await requestTeams(session, request, deps)),
-      transientFailure: "none",
+      transientFailure: false,
     };
   }
   return fetchPublicIcon(iconUrl, deps);
@@ -198,14 +198,14 @@ export async function fetchTeamsBotPicture(
 ): Promise<BotPictureResult> {
   try {
     const iconUrl = await resolveBotIconUrl(session, mri, deps);
-    if (iconUrl === undefined) return { picture: undefined, transientFailure: "none" };
+    if (iconUrl === undefined) return { picture: undefined, transientFailure: false };
     return await downloadBotIcon(session, iconUrl, deps);
   } catch (err) {
     const problem = classifyChatProblem(err);
     if (isNotFound(err) || problem === "refused") {
-      return { picture: undefined, transientFailure: "none" };
+      return { picture: undefined, transientFailure: false };
     }
     if (problem === "signed_out" || problem === "rate_limited") throw err;
-    return { picture: undefined, transientFailure: "teams" };
+    return { picture: undefined, transientFailure: true };
   }
 }
