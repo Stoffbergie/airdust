@@ -150,13 +150,12 @@ function findChatWithOlderUnread(
   const metas = readAccountChatMetas(store, accountId);
   if (conversations.some((listed) => hasNewActivity(metas, listed))) return undefined;
   return conversations.find((listed) => {
-    const { container, mayHaveUnreadMention } = listed;
     const containerId = containerIdOf(listed);
     const meta = metas.get(containerId) ?? {};
     const { completeFromMs = 0, unreadSearchedFromMs = 0 } = meta;
     const knownFromMs = Math.max(chatReadUpToMs(meta) ?? Infinity, unreadSearchedFromMs);
-    if (completeFromMs <= knownFromMs || mayHaveUnreadMention === false) return false;
-    return container.kind === "channel" || isGroupChat(store.db, containerId);
+    if (completeFromMs <= knownFromMs || listed.mayHaveUnreadMention === false) return false;
+    return listed.container.kind === "channel" || isGroupChat(store.db, containerId);
   });
 }
 
