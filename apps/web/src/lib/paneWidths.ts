@@ -10,7 +10,7 @@ interface PaneSize {
   readonly most: number;
 }
 
-export type PaneId = "sidebar" | "list" | "side" | "event";
+export type PaneId = "sidebar" | "list" | "side" | "event" | "day" | "settings";
 
 /** The panes with a divider to drag. Every list has one width, and so has every pane at the side. */
 export const PANE_SIZES: Readonly<Record<PaneId, PaneSize>> = {
@@ -42,9 +42,23 @@ export const PANE_SIZES: Readonly<Record<PaneId, PaneSize>> = {
     least: 300,
     most: 720,
   },
+  day: {
+    storageKey: "airdust.event-day-width",
+    selector: ".airdust-side-dialog",
+    property: "--chosen-day",
+    least: 240,
+    most: 440,
+  },
+  settings: {
+    storageKey: "airdust.settings-nav-width",
+    selector: ".airdust-settings",
+    property: "--chosen-settings",
+    least: 160,
+    most: 300,
+  },
 };
 
-const PANES = ["sidebar", "list", "side", "event"] as const;
+const PANES = ["sidebar", "list", "side", "event", "day", "settings"] as const;
 const chosenWidths = new CSSStyleSheet();
 
 function findRule(pane: PaneId): CSSStyleRule | undefined {
@@ -52,16 +66,18 @@ function findRule(pane: PaneId): CSSStyleRule | undefined {
   return rule instanceof CSSStyleRule ? rule : undefined;
 }
 
-/** Gives a pane another width, within what is sensible for it, and tells which. */
-export function setPaneWidth(pane: PaneId, width: number): number {
+function setPaneWidth(pane: PaneId, width: number): void {
   const { property, least, most } = PANE_SIZES[pane];
   const next = Math.max(least, Math.min(most, Math.round(width)));
   findRule(pane)?.style.setProperty(property, `${String(next)}px`);
-  return next;
 }
 
-export function storePaneWidth(pane: PaneId, width: number): void {
-  storeText(PANE_SIZES[pane].storageKey, String(width));
+/** Gives a pane another width, as far as it and the window allow, and remembers what it became. */
+export function choosePaneWidth(pane: PaneId, width: number, element: HTMLElement): void {
+  setPaneWidth(pane, width);
+  const shown = element.offsetWidth;
+  setPaneWidth(pane, shown);
+  storeText(PANE_SIZES[pane].storageKey, String(shown));
 }
 
 /** Goes back to the usual width. */

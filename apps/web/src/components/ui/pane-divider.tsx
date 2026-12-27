@@ -1,21 +1,8 @@
-import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 
-import {
-  PANE_SIZES,
-  type PaneId,
-  resetPaneWidth,
-  setPaneWidth,
-  storePaneWidth,
-} from "../../lib/paneWidths.ts";
+import { choosePaneWidth, PANE_SIZES, type PaneId, resetPaneWidth } from "../../lib/paneWidths.ts";
 
 const STEP_PX = 24;
-
-interface Grip {
-  readonly x: number;
-  readonly width: number;
-  /** The width it was dragged to, once it moved. */
-  readonly chosen?: number;
-}
 
 /**
  * The edge of a pane, to drag or to move with the arrow keys. A double click brings back the usual
@@ -31,49 +18,45 @@ export function PaneDivider(props: {
   const { pane, edge, className = "" } = props;
   const { least, most } = PANE_SIZES[pane];
   const dividerRef = useRef<HTMLDivElement>(null);
-  const grip = useRef<Grip | null>(null);
-  const [width, setWidth] = useState<number>();
+  const grip = useRef<{ readonly x: number; readonly width: number } | null>(null);
+  const [width, setWidth] = useState(least);
   const direction = edge === "right" ? 1 : -1;
 
-  const measure = () => dividerRef.current?.parentElement?.offsetWidth ?? least;
-  /** Remembers what the window had room for, or the choice itself when the pane was just closed. */
-  const keep = (chosen: number) => {
-    const next = Math.min(chosen, measure() || chosen);
-    storePaneWidth(pane, next);
-    setWidth(next);
-  };
-  const letGo = () => {
-    const chosen = grip.current?.chosen;
-    grip.current = null;
-    if (chosen !== undefined) keep(chosen);
-  };
+  useEffect(() => {
+    const element = dividerRef.current?.parentElement;
+    if (!element) return undefined;
+    const sizes = new ResizeObserver(() => setWidth(element.offsetWidth));
+    sizes.observe(element);
+    return () => sizes.disconnect();
+  }, []);
+
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
+    const element = event.currentTarget.parentElement;
+    if (event.button !== 0 || element === null) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    grip.current = { x: event.clientX, width: measure() };
+    grip.current = { x: event.clientX, width: element.offsetWidth };
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const { current } = grip;
-    if (current === null || (event.clientX === current.x && current.chosen === undefined)) return;
-    const isPaneClosed = event.currentTarget.closest("[inert]") !== null;
-    if (isPaneClosed) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-      return;
-    }
-    const next = current.width + direction * (event.clientX - current.x);
-    grip.current = { ...current, chosen: setPaneWidth(pane, next) };
+    const element = event.currentTarget.parentElement;
+    if (grip.current === null || element === null) return;
+    const isPaneClosed = element.closest("[inert]") !== null;
+    const next = grip.current.width + direction * (event.clientX - grip.current.x);
+    if (isPaneClosed) event.currentTarget.releasePointerCapture(event.pointerId);
+    else if (next !== element.offsetWidth) choosePaneWidth(pane, next, element);
   };
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const element = event.currentTarget.parentElement;
+    if (element === null) return;
     const next = {
-      ArrowLeft: measure() - direction * STEP_PX,
-      ArrowRight: measure() + direction * STEP_PX,
+      ArrowLeft: element.offsetWidth - direction * STEP_PX,
+      ArrowRight: element.offsetWidth + direction * STEP_PX,
       Home: least,
       End: most,
     }[event.key];
     if (next === undefined) return;
     event.preventDefault();
     event.stopPropagation();
-    keep(setPaneWidth(pane, next));
+    choosePaneWidth(pane, next, element);
   };
   return (
     <div
@@ -84,16 +67,14 @@ export function PaneDivider(props: {
       aria-label={props.label}
       aria-valuemin={least}
       aria-valuemax={most}
-      aria-valuenow={width ?? least}
-      onFocus={() => setWidth(measure())}
+      aria-valuenow={width}
       onMouseDown={(event) => event.preventDefault()}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onLostPointerCapture={letGo}
-      onDoubleClick={() => {
-        resetPaneWidth(pane);
-        setWidth(measure());
+      onLostPointerCapture={() => {
+        grip.current = null;
       }}
+      onDoubleClick={() => resetPaneWidth(pane)}
       onKeyDown={onKeyDown}
       className={`airdust-no-drag group pointer-events-auto absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none select-none focus-visible:outline-none ${
         edge === "right" ? "right-0 translate-x-1/2" : "left-0 -translate-x-1/2"

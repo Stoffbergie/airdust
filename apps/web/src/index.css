@@ -451,6 +451,16 @@
   inherits: false;
 }
 
+@property --chosen-day {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --chosen-settings {
+  syntax: "*";
+  inherits: false;
+}
+
 @property --sidebar-width {
   syntax: "<length>";
   inherits: false;
@@ -468,7 +478,12 @@
     --usual-sidebar: 212px;
     --usual-list: 312px;
     --sidebar-width: round(down, min(var(--chosen-sidebar, var(--usual-sidebar)), 22vw), 1px);
-    --list-width: round(down, min(var(--chosen-list, var(--usual-list)), 34vw), 1px);
+    --room-for-list: 34vw;
+    --list-width: round(
+      down,
+      min(var(--chosen-list, var(--usual-list)), var(--room-for-list)),
+      1px
+    );
     background: var(--sidebar-bg);
     grid-template-columns: var(--sidebar-width) var(--list-width) 1fr;
     grid-template-rows: minmax(0, 1fr) auto;
@@ -478,6 +493,13 @@
     .airdust-window {
       --usual-sidebar: 184px;
       --usual-list: 260px;
+    }
+  }
+
+  /** Leaves the conversation the 700px it needs to stand beside its side pane. */
+  @media (min-width: 1224px) {
+    .airdust-window:has(aside.airdust-side-pane) {
+      --room-for-list: min(34vw, 100vw - var(--sidebar-width) - 700px);
     }
   }
 
