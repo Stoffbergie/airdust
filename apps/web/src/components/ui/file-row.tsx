@@ -22,6 +22,28 @@ const SHOWN_ON_HOVER =
 
 type RunningTransfer = Extract<FileTransfer, { readonly state: "running" }>;
 
+function parseHostname(webUrl: string): string | undefined {
+  try {
+    return new URL(webUrl).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+function describeExternalHost(webUrl: string | undefined): string | undefined {
+  if (webUrl === undefined) return undefined;
+  const host = parseHostname(webUrl);
+  if (host === undefined) return undefined;
+  if (host === "1drv.ms" || host.endsWith(".1drv.ms")) return "OneDrive";
+  if (host === "onedrive.live.com" || host.endsWith(".onedrive.live.com")) return "OneDrive";
+  if (host === "sharepoint.com" || host.endsWith(".sharepoint.com")) {
+    const subdomain = host.slice(0, -".sharepoint.com".length);
+    return subdomain.endsWith("-my") ? "OneDrive" : "SharePoint";
+  }
+  if (host === "docs.google.com" || host === "drive.google.com") return "Google Drive";
+  return undefined;
+}
+
 function ProgressLine(props: { readonly transfer: RunningTransfer; readonly totalBytes: number }) {
   const share = props.totalBytes > 0 ? props.transfer.receivedBytes / props.totalBytes : 0;
   return (
@@ -97,16 +119,46 @@ function FileRowSideAction(props: {
     );
   }
   if (file.webUrl === undefined) return null;
+  const hostLabel = describeExternalHost(file.webUrl) ?? "browser";
   return (
     <button
       type="button"
-      aria-label={`Open ${file.name} in browser`}
-      title="Opens in the browser"
+      aria-label={`Open ${file.name} in ${hostLabel}`}
+      title={`Open in ${hostLabel}`}
       onClick={props.onOpen}
-      className={`${SIDE_BUTTON} ${SHOWN_ON_HOVER}`}
+      className={SIDE_BUTTON}
     >
       <ArrowUpRight size={15} strokeWidth={1.75} />
     </button>
+  );
+}
+
+function FileRowMeta(props: {
+  readonly file: AttachmentView;
+  readonly running: RunningTransfer | undefined;
+  readonly totalBytes: number;
+  readonly isExternalFile: boolean;
+}) {
+  const { file, running, totalBytes, isExternalFile } = props;
+  if (running !== undefined) {
+    return (
+      <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">
+        {formatFileProgress(running.receivedBytes, totalBytes)}
+      </span>
+    );
+  }
+  if (!isExternalFile) {
+    if (file.sizeLabel.length === 0) return null;
+    return (
+      <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{file.sizeLabel}</span>
+    );
+  }
+  const hostLabel = describeExternalHost(file.webUrl) ?? "Opens in browser";
+  return (
+    <span className="flex min-w-0 items-center gap-1 text-[13px] text-ink-muted tabular-nums">
+      {file.sizeLabel.length > 0 && <span className="shrink-0">{file.sizeLabel} ·</span>}
+      <span className="min-w-0 truncate">{hostLabel}</span>
+    </span>
   );
 }
 
@@ -122,6 +174,7 @@ export function FileRow(props: {
   const running = transfer?.state === "running" ? transfer : undefined;
   const totalBytes = running?.totalBytes ?? file.sizeBytes;
   const { webUrl } = file;
+  const isExternalFile = !file.isDownloaded && webUrl !== undefined;
   const canOpen = file.isDownloaded || webUrl !== undefined || props.retryUndownloaded === true;
 
   const save = () => {
@@ -133,21 +186,33 @@ export function FileRow(props: {
   };
 
   return (
-    <div className="group/file relative -ml-2 flex w-max max-w-full items-center rounded-[9px] pr-2 text-[14px] leading-5 hover:bg-ink/5">
+    <div
+      className={`group/file relative flex w-max max-w-full items-center pr-2 text-[14px] leading-5 ${
+        isExternalFile
+          ? "mt-0.5 rounded-[10px] border border-hairline bg-surface-subtle hover:bg-surface-hover"
+          : "-ml-2 rounded-[9px] hover:bg-ink/5"
+      }`}
+    >
       <button
         type="button"
         disabled={!canOpen || running !== undefined}
         onClick={open}
-        className="flex min-w-0 items-center gap-[9px] rounded-[9px] py-1.5 pr-1.5 pl-2 text-left enabled:cursor-pointer"
+        className={`flex min-w-0 items-center gap-[9px] rounded-[9px] py-1.5 pr-1.5 text-left enabled:cursor-pointer ${
+          isExternalFile ? "pl-2.5" : "pl-2"
+        }`}
       >
         <FileTypeIcon name={file.name} />
-        <FileName name={file.name} className="min-w-0 font-medium text-ink" />
+        <FileName
+          name={file.name}
+          className={`${isExternalFile ? "min-w-[6ch]" : "min-w-0"} font-medium text-ink`}
+        />
         {transfer?.state !== "failed" && (
-          <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">
-            {running === undefined
-              ? file.sizeLabel
-              : formatFileProgress(running.receivedBytes, totalBytes)}
-          </span>
+          <FileRowMeta
+            file={file}
+            running={running}
+            totalBytes={totalBytes}
+            isExternalFile={isExternalFile}
+          />
         )}
       </button>
       {transfer?.state === "failed" && (
