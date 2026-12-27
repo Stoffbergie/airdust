@@ -122,7 +122,10 @@ async function askForAttachment(url: string, uiToken: string, signal: AbortSigna
   }
 }
 
-/** Downloads a file to a folder of its own, or returns nothing when it is not there to be read. */
+/**
+ * Downloads a file to a folder of its own. Returns nothing when it is not there to be read, or that
+ * its provider refused it.
+ */
 export async function downloadAttachment(
   daemon: DaemonEndpoint,
   file: { readonly itemId: string; readonly partId: string },
@@ -130,14 +133,14 @@ export async function downloadAttachment(
     readonly signal: AbortSignal;
     readonly onProgress: (progress: AttachmentProgress) => void;
   },
-): Promise<DownloadedAttachment | undefined> {
+): Promise<DownloadedAttachment | "refused" | undefined> {
   const { itemId, partId } = file;
   const { signal, onProgress } = options;
   const url = `http://127.0.0.1:${String(daemon.port)}/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}`;
   const response = await askForAttachment(url, daemon.uiToken, signal);
   if (!response.ok || response.body === null) {
     await response.body?.cancel();
-    return undefined;
+    return response.status === 403 ? "refused" : undefined;
   }
   const filename = readFilename(response);
   let filePath: string;

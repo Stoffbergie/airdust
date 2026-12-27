@@ -33,6 +33,7 @@ const MIME_BY_EXTENSION = new Map([
   ["txt", "text/plain"],
   ["webp", "image/webp"],
   ["xls", "application/vnd.ms-excel"],
+  ["xlsm", "application/vnd.ms-excel.sheet.macroenabled.12"],
   ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
   ["zip", "application/zip"],
 ]);

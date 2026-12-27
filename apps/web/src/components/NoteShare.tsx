@@ -7,6 +7,7 @@ import type { NoteText } from "../lib/notes/noteMerge.ts";
 import { saveNoteAsPdf } from "../lib/notes/notePrint.ts";
 import { type NoteSharing, pickRecentChats, toSharedText } from "../lib/notes/noteSharing.ts";
 import { NoteShareChats } from "./NoteShareChats.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
@@ -53,7 +54,7 @@ function ShareChoice(props: {
       type="button"
       disabled={isBusy}
       onClick={() => void pick()}
-      className="flex h-[38px] w-full cursor-pointer items-center gap-3 rounded-[9px] px-2.5 text-left text-[14px] font-medium text-ink outline-none hover:bg-soft focus-visible:bg-soft disabled:cursor-default disabled:opacity-60"
+      className="flex h-[38px] w-full cursor-pointer items-center gap-3 rounded-[9px] px-2.5 text-left text-[14px] font-medium text-ink outline-none disabled:cursor-default disabled:opacity-60 [&:focus-visible:not(:hover)]:bg-soft"
     >
       <span className="inline-flex w-[18px] shrink-0 justify-center text-ink-muted">
         {props.icon}
@@ -135,30 +136,33 @@ export function NoteShare({ noteId, revision, sharing, readNote }: NoteShareProp
           <Divider />
         </>
       )}
-      <ShareChoice
-        label="Send as mail"
-        icon={<SourceBrandIcon kind="mail" size={18} />}
-        onPick={mail}
-      />
-      <Divider />
-      <ShareChoice
-        label="Copy link"
-        doneLabel="Copied"
-        icon={<Link size={17} strokeWidth={1.7} />}
-        onPick={copyLink}
-      />
-      <ShareChoice
-        label="Copy text"
-        doneLabel="Copied"
-        icon={<Copy size={17} strokeWidth={1.7} />}
-        onPick={copyText}
-      />
-      <ShareChoice
-        label="Export as PDF"
-        doneLabel="Saved to Downloads"
-        icon={<File size={17} strokeWidth={1.7} />}
-        onPick={savePdf}
-      />
+      <div className="relative isolate">
+        <HoverGlide rows="button" className="rounded-[9px] bg-soft" />
+        <ShareChoice
+          label="Send as mail"
+          icon={<SourceBrandIcon kind="mail" size={18} />}
+          onPick={mail}
+        />
+        <Divider />
+        <ShareChoice
+          label="Copy link"
+          doneLabel="Copied"
+          icon={<Link size={17} strokeWidth={1.7} />}
+          onPick={copyLink}
+        />
+        <ShareChoice
+          label="Copy text"
+          doneLabel="Copied"
+          icon={<Copy size={17} strokeWidth={1.7} />}
+          onPick={copyText}
+        />
+        <ShareChoice
+          label="Export as PDF"
+          doneLabel="Saved to Downloads"
+          icon={<File size={17} strokeWidth={1.7} />}
+          onPick={savePdf}
+        />
+      </div>
     </PopPanel>
   );
 }

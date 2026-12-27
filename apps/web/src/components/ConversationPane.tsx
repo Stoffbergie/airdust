@@ -8,7 +8,7 @@ import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts"
 import { toSentText } from "../lib/draftText.ts";
 import { prefetchChatPerson } from "../lib/useChatPerson.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
-import { useIsCovered } from "../lib/useIsCovered.ts";
+import { isConversationCovered, useIsCovered } from "../lib/useIsCovered.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
@@ -182,6 +182,11 @@ export function ConversationPane(props: ConversationPaneProps) {
     onOpenThread: hasThreads ? selectThread : undefined,
     onToggleReaction: props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
+    onOpenQuoted: (messageId, isClick) =>
+      conversation.openQuoted(messageId, {
+        isClick,
+        isCovered: () => isConversationCovered(conversationRef.current),
+      }),
     allowSend: props.allowSend,
   };
 

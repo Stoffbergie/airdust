@@ -188,7 +188,13 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
   const fromMs = readChatContainerMeta(store, containerId).completeFromMs;
   if (fromMs === undefined) return (await refreshOpenedChat(store, containerId)).changed;
   if (fromMs === 0) return false;
-  const page = await driver.fetchOlderMessages(toConversationRef(listed), { ms: fromMs });
+  const before = { ms: fromMs };
+  const page = await driver
+    .fetchOlderMessages(toConversationRef(listed), before)
+    .catch((err: unknown) => {
+      noteChatProblem(driver.accountId, err);
+      throw err;
+    });
   if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
   const changed = storeChatPage(store, driver, { listed, page, olderThanMs: fromMs });
   if (changed) store.bumpRevision();
