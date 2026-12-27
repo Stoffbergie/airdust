@@ -125,7 +125,6 @@ async function listConversations(
   const activity = await fetchSlackActivity(session, deps);
   const directory = await readSlackDirectory(session, activity, deps);
   const { conversations, names, mutedByTeam } = directory;
-  const hasNewNames = await fillMissingSlackNames(store, session, deps);
   const nameOf = (conv: ParsedSlackConversation) =>
     names.get(conv.externalId) ??
     readStoredChatName(store, buildChatContainerId(session.accountId, conv.externalId)) ??
@@ -142,7 +141,7 @@ async function listConversations(
       conversations,
       directory.fetchedAtMs,
     ),
-    hasNewNames,
+    correctMessages: () => fillMissingSlackNames(store, session, deps),
     findNames: () =>
       nameSlackDirectMessages(
         session,

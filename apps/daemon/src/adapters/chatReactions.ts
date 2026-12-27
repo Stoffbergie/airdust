@@ -108,10 +108,15 @@ export async function toggleProviderReaction(
   target: { readonly itemId: string; readonly emoji: string },
   onShown: () => void,
 ): Promise<void> {
-  const { itemId, emoji } = target;
+  const { itemId } = target;
   const { driver } = findReactionTarget(store, itemId);
-  const existing = readChatReactions(store, itemId).find((reaction) => reaction.emoji === emoji);
-  const key = existing?.key ?? driver.reactionKeyOf(emoji);
+  const knownKey = driver.reactionKeyOf(target.emoji);
+  const reactions = readChatReactions(store, itemId);
+  const existing =
+    reactions.find((reaction) => reaction.emoji === target.emoji) ??
+    reactions.find((reaction) => reaction.key !== undefined && reaction.key === knownKey);
+  const emoji = existing?.emoji ?? target.emoji;
+  const key = existing?.key ?? knownKey;
   if (key === undefined) throw new Error(FAILURES.refused);
   const isOn = existing?.meReacted !== true;
   const show = (isShown: boolean) => {

@@ -2,11 +2,13 @@ import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 
 import { ChatBodyBuilder } from "../chatBody.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
+import type { SlackUserGroup } from "./slackUserGroupCache.ts";
 
 /** Looks up the names behind the ids Slack puts in message text. */
 export interface SlackNames {
   readonly userName: (id: string) => string | undefined;
   readonly channelName: (id: string) => string | undefined;
+  readonly userGroup: (id: string) => SlackUserGroup | undefined;
 }
 
 type Style = Omit<ChatTextSpan, "text">;
@@ -20,6 +22,7 @@ interface LineContext {
 const CODE_FENCE = /```([\s\S]*?)```/;
 const QUOTE_PREFIX = /^(?:&gt;|>) ?/;
 const OPEN_QUOTE_PREFIX = /^(?:&gt;|>){3} ?/;
+const USER_GROUP_PREFIX = "subteam^";
 const ANGLE = "<(?<angle>[^<>\\n]+)>";
 const CODE = "`(?<code>[^`\\n]+)`";
 const EMOJI = ":(?<emoji>[a-z0-9_+'-]+(?:::skin-tone-\\d)?):";
@@ -40,7 +43,21 @@ function readLink(target: string, label: string): ChatTextSpan {
   return { text: label || href.replace(/^mailto:/i, ""), href };
 }
 
-function readBroadcast(id: string, label: string): ChatTextSpan {
+/** The mention of a group, which counts as one of the signed-in person when they are in it. */
+export function readUserGroupMention(
+  id: string,
+  names: Pick<SlackNames, "userGroup">,
+  label = "",
+): ChatTextSpan {
+  const group = names.userGroup(id);
+  const text = label || `@${group?.handle ?? "group"}`;
+  return { text, mention: true, ...(group?.isOwn === true && { isForMe: true }) };
+}
+
+function readBroadcast(id: string, label: string, names: SlackNames): ChatTextSpan {
+  if (id.startsWith(USER_GROUP_PREFIX)) {
+    return readUserGroupMention(id.slice(USER_GROUP_PREFIX.length), names, label);
+  }
   if (id.startsWith("date^")) return { text: label };
   return { text: label || `@${id.split("^")[0] ?? id}`, mention: true };
 }
@@ -59,7 +76,7 @@ function readAngleToken(token: string, names: SlackNames): ChatTextSpan {
     case "#":
       return { text: `#${label || (names.channelName(id) ?? "channel")}`, mention: true };
     case "!":
-      return readBroadcast(id, label);
+      return readBroadcast(id, label, names);
     default:
       return readLink(target, label);
   }
@@ -111,11 +128,6 @@ function readCodeText(raw: string): string {
       String(label ?? url),
     ),
   );
-}
-
-/** Lists the people a Slack message mentions by id. */
-export function listSlackMentionIds(text: string): ReadonlyArray<string> {
-  return [...new Set([...text.matchAll(/<@([UW][A-Z0-9]+)>/g)].map((match) => match[1] ?? ""))];
 }
 
 /** Reads Slack message markup into styled blocks. */

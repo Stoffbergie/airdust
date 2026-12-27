@@ -3,7 +3,7 @@ import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 import { ChatBodyBuilder } from "../chatBody.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { asRecord, asString } from "./slackHttp.ts";
-import type { SlackNames } from "./slackMarkup.ts";
+import { readUserGroupMention, type SlackNames } from "./slackMarkup.ts";
 
 type Fields = Record<string, unknown>;
 type SpanReader = (element: Fields, names: SlackNames) => ChatTextSpan;
@@ -24,7 +24,11 @@ const SPAN_READERS: Record<string, SpanReader> = {
     const text = readText(element) || url;
     return LINK_RE.test(url) ? { text, href: url } : { text };
   },
-  emoji: (element) => ({ text: slackShortcodeToEmoji(asString(element["name"])) }),
+  emoji: (element) => {
+    const tone = Number(element["skin_tone"] ?? 0);
+    const suffix = tone > 0 ? `::skin-tone-${String(tone)}` : "";
+    return { text: slackShortcodeToEmoji(`${asString(element["name"])}${suffix}`) };
+  },
   user: (element, names) => {
     const id = asString(element["user_id"]);
     const text = `@${names.userName(id) ?? id}`;
@@ -34,6 +38,7 @@ const SPAN_READERS: Record<string, SpanReader> = {
     text: `#${names.channelName(asString(element["channel_id"])) ?? "channel"}`,
     mention: true,
   }),
+  usergroup: (element, names) => readUserGroupMention(asString(element["usergroup_id"]), names),
   broadcast: (element) => ({ text: `@${asString(element["range"])}`, mention: true }),
 };
 

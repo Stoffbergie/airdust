@@ -1,17 +1,22 @@
 import { IS_UNREAD_SQL } from "../store/ChatListQuery.ts";
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlAll } from "../store/queryRows.ts";
-import { READ_FLAG, SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
+import {
+  MENTION_FLAG,
+  READ_FLAG,
+  SHOWN_IN_CHANNEL_SQL,
+  UNNAMED_FLAG,
+} from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
 
 const IS_UNREAD_FOR_PERSON_SQL = `(i.flags_mask & ${String(READ_FLAG | 8)}) = 0
-  AND (c.kind = 'dm' OR (i.flags_mask & 16) != 0 OR ${COMES_TO_INBOX_SQL}
+  AND (c.kind = 'dm' OR (i.flags_mask & ${String(MENTION_FLAG | UNNAMED_FLAG)}) != 0 OR ${COMES_TO_INBOX_SQL}
     OR i.id = (SELECT target_id FROM inbox_items WHERE id = 'chat-inbox:' || c.id))`;
 
 /**
- * Marks the messages `i` that are for the person and match as read, and returns whether any was
- * new.
+ * Marks the messages `i` that match as read when they are for the person, or may be once everyone
+ * in them can be told. Returns whether any was new.
  */
 function markRead(
   store: StoreDb,
@@ -27,6 +32,19 @@ function markRead(
     )
     .run(containerId, ...params);
   return Number(result.changes) > 0;
+}
+
+/** Lists which of these messages were marked read. */
+export function listReadMessages(
+  store: StoreDb,
+  ids: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  return sqlAll<{ readonly id: string }>(
+    store.db,
+    `SELECT id FROM items WHERE (flags_mask & ${String(READ_FLAG)}) != 0
+       AND id IN (SELECT value FROM json_each(?))`,
+    JSON.stringify(ids),
+  ).map((row) => row.id);
 }
 
 /**

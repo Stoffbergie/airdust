@@ -41,8 +41,11 @@ export interface ChatListing {
   readonly isComplete: boolean;
   /** External IDs of recently opened chats to keep visible until the provider lists them. */
   readonly protectedExternalIds?: ReadonlyArray<string> | undefined;
-  /** True when names that came in late were put into stored messages. */
-  readonly hasNewNames?: boolean | undefined;
+  /**
+   * Puts names that come in late into stored messages, and returns whether any changed. Runs once
+   * the list is stored, because that says what was read.
+   */
+  readonly correctMessages?: (() => Promise<boolean>) | undefined;
   /** Looks up people without a name, and returns whether `nameFrom` may now say more. */
   readonly findNames?: (() => Promise<boolean>) | undefined;
 }
@@ -90,7 +93,8 @@ export interface ChatReactionChange {
 /** What goes with the question whether people are there. */
 export interface PresenceQuestion {
   readonly isWanted: () => boolean;
-  readonly onSeen: (person: string, presence: PersonPresence) => void;
+  /** `lastActiveMs` is when they were last active, if the provider says. */
+  readonly onSeen: (person: string, presence: PersonPresence, lastActiveMs?: number) => void;
 }
 
 /** What the provider says about someone. A role or address it does not give is empty. */

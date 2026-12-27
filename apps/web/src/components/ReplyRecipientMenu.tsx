@@ -11,6 +11,7 @@ import { describePerson, listPeople, shortNames } from "../lib/replyPeople.ts";
 import type { ReplyMode } from "../lib/savedDrafts.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 
 const MAX_FACES = 3;
 
@@ -73,8 +74,9 @@ export function ReplyRecipientMenu(props: {
         align="start"
         sideOffset={8}
         collisionPadding={12}
-        className={`w-[236px] p-[5px] ${COMPOSER_POPOVER}`}
+        className={`isolate w-[236px] p-[5px] ${COMPOSER_POPOVER}`}
       >
+        <HoverGlide rows='[role^="menuitem"]' className="rounded-[9px] bg-soft" followsFocus />
         <MenuRadioGroup
           value={props.replyMode}
           onValueChange={(mode) => props.onChange(mode === "single" ? "single" : "all")}
@@ -85,7 +87,7 @@ export function ReplyRecipientMenu(props: {
               value={choice.mode}
               label={choice.label}
               closeOnSelect
-              className="flex h-9 cursor-pointer items-center gap-2.5 rounded-[9px] px-1.5 text-[14px] font-medium text-ink outline-none data-[highlighted]:bg-soft"
+              className="flex h-9 cursor-pointer items-center gap-2.5 rounded-[9px] px-1.5 text-[14px] font-medium text-ink outline-none"
             >
               <Faces people={choice.people} contacts={contacts} />
               <span className="min-w-0 flex-1 truncate">{choice.label}</span>
