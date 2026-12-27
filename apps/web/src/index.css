@@ -506,14 +506,14 @@
    * has them next to the smallest sidebar (168px, or 76px folded) and the smallest list (240px).
    */
   @media (min-width: 1108px) {
-    .airdust-window:has(aside.airdust-side-pane) {
+    .airdust-window:has(aside.airdust-side-pane:not(.hidden *)) {
       --room-for-sidebar: min(22vw, 100vw - 940px);
       --room-for-list: min(34vw, 100vw - var(--sidebar-width) - 700px);
     }
   }
 
   @media (min-width: 1016px) {
-    .airdust-window[data-sidebar-collapsed="true"]:has(aside.airdust-side-pane) {
+    .airdust-window[data-sidebar-collapsed="true"]:has(aside.airdust-side-pane:not(.hidden *)) {
       --room-for-list: min(34vw, 100vw - var(--sidebar-width) - 700px);
     }
   }
