@@ -34,11 +34,12 @@ function describeExternalHost(webUrl: string | undefined): string | undefined {
   if (webUrl === undefined) return undefined;
   const host = parseHostname(webUrl);
   if (host === undefined) return undefined;
-  if (host.endsWith("-my.sharepoint.com") || host === "1drv.ms" || host.endsWith(".1drv.ms")) {
-    return "OneDrive";
-  }
+  if (host === "1drv.ms" || host.endsWith(".1drv.ms")) return "OneDrive";
   if (host === "onedrive.live.com" || host.endsWith(".onedrive.live.com")) return "OneDrive";
-  if (host === "sharepoint.com" || host.endsWith(".sharepoint.com")) return "SharePoint";
+  if (host === "sharepoint.com" || host.endsWith(".sharepoint.com")) {
+    const subdomain = host.slice(0, -".sharepoint.com".length);
+    return subdomain.endsWith("-my") ? "OneDrive" : "SharePoint";
+  }
   if (host === "docs.google.com" || host === "drive.google.com") return "Google Drive";
   return undefined;
 }
