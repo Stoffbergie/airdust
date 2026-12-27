@@ -37,7 +37,7 @@ export function ThemePicker(props: {
       onValueChange={(next) => {
         if (next !== null) props.onChange(next);
       }}
-      className="grid grid-cols-5 gap-3"
+      className="grid grid-cols-5 gap-3 pt-1.5"
     >
       {THEMES.map((theme) => (
         <Radio

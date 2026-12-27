@@ -254,9 +254,17 @@ export const MailThreadDetail = Schema.Struct({
 });
 export type MailThreadDetail = typeof MailThreadDetail.Type;
 
+const PeekImage = Schema.Struct({
+  itemId: Schema.String,
+  partId: Schema.String,
+  isDownloaded: Schema.Boolean,
+  hasPreview: Schema.optional(Schema.Boolean),
+});
+
 const PeekFile = Schema.Struct({
   name: Schema.String,
   sizeLabel: Schema.optional(Schema.String),
+  image: Schema.optional(PeekImage),
 });
 
 /** A stretch of the day of an invite, on the clock of the reader. */

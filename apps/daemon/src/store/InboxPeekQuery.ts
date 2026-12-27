@@ -2,6 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { HoverPeekView } from "@airdust/contracts";
 
+import { shownMessageId } from "../adapters/mail/mailIdentity.ts";
+import { isKeptByTeams } from "../adapters/teams/teamsMedia.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
 import { DM_UNREAD_SQL } from "./ChatListQuery.ts";
 import { queryInvitePeek } from "./InvitePeekQuery.ts";
@@ -25,33 +27,103 @@ interface PeekClock {
   readonly useUtc: boolean;
 }
 
+const SHOWN_IMAGE_MIME = /^image\/(?:png|jpe?g|gif|webp|avif)$/;
+const MAX_MAIL_PEEK_BYTES = 4 * 1024 * 1024;
+
+function isSafePeekChatUrl(source: string, url: string | undefined): url is string {
+  if (typeof url !== "string" || url.length === 0) return false;
+  return source === "teams" ? isKeptByTeams(url) : true;
+}
+
+function readSafeChatUrls(source: string, storageRef: string | null) {
+  const place = parseJsonSafe<{ readonly url?: string; readonly previewUrl?: string }>(
+    storageRef,
+    {},
+  );
+  const wholeUrl = isSafePeekChatUrl(source, place.url) ? place.url : undefined;
+  const previewUrl = isSafePeekChatUrl(source, place.previewUrl) ? place.previewUrl : undefined;
+  return { wholeUrl, hasPreview: previewUrl !== undefined && previewUrl !== wholeUrl };
+}
+
+function readPeekImage(
+  shownId: string,
+  file: {
+    readonly id: string;
+    readonly source: string;
+    readonly mime_type: string;
+    readonly size_bytes: number;
+    readonly is_downloaded: number;
+    readonly storage_ref: string | null;
+  },
+) {
+  const mime = file.mime_type.toLowerCase();
+  if (!mime.startsWith("image/")) return undefined;
+  const isChat = file.source === "teams" || file.source === "slack";
+  if (!isChat && file.size_bytes > MAX_MAIL_PEEK_BYTES) return undefined;
+  const { wholeUrl, hasPreview } = readSafeChatUrls(file.source, file.storage_ref);
+  const hasWholeFile = isChat ? wholeUrl !== undefined : file.is_downloaded === 1;
+  const canShowWhole = hasWholeFile && (SHOWN_IMAGE_MIME.test(mime) || mime === "image/*");
+  if (!hasPreview && !canShowWhole) return undefined;
+  return {
+    itemId: shownId,
+    partId: file.id,
+    isDownloaded: canShowWhole,
+    ...(hasPreview ? { hasPreview: true } : {}),
+  };
+}
+
 /** The first file that came with one message, without pictures that are part of its text. */
-function readFile(db: DatabaseSync, itemId: string | undefined) {
-  if (itemId === undefined) return undefined;
-  const file = sqlGet<{ readonly filename: string; readonly size_bytes: number }>(
+function readFile(
+  db: DatabaseSync,
+  itemId: string | undefined,
+  shownId: string | undefined = itemId,
+) {
+  if (itemId === undefined || shownId === undefined) return undefined;
+  const file = sqlGet<{
+    readonly id: string;
+    readonly source: string;
+    readonly filename: string;
+    readonly mime_type: string;
+    readonly size_bytes: number;
+    readonly is_downloaded: number;
+    readonly storage_ref: string | null;
+  }>(
     db,
-    `SELECT filename, size_bytes FROM attachments WHERE item_id = ? AND is_inline = 0
+    `SELECT id, source, filename, mime_type, size_bytes, is_downloaded, storage_ref
+     FROM attachments WHERE item_id = ? AND is_inline = 0
      ORDER BY rowid LIMIT 1`,
     itemId,
   );
   if (file === undefined) return undefined;
+  const image = readPeekImage(shownId, file);
   return {
     name: file.filename,
     sizeLabel: file.size_bytes > 0 ? formatBytesLabel(file.size_bytes) : undefined,
+    ...(image !== undefined ? { image } : {}),
   };
 }
 
+interface MailIdentityRow {
+  readonly id: string;
+  readonly external_id: string;
+  readonly account_id: string;
+  readonly global_key: string;
+  readonly sender_email: string;
+  readonly created_at: number;
+}
+
 function readMailPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
+  const columns = `id, external_id, account_id, global_key, sender_email, created_at`;
   const shown =
-    sqlGet<{ readonly id: string }>(
+    sqlGet<MailIdentityRow>(
       db,
-      `SELECT id FROM items WHERE id = ? AND account_id = ?`,
+      `SELECT ${columns} FROM items WHERE id = ? AND account_id = ?`,
       row.target_id,
       row.account_id,
     ) ??
-    sqlGet<{ readonly id: string }>(
+    sqlGet<MailIdentityRow>(
       db,
-      `SELECT id FROM items WHERE thread_id = ? AND account_id = ? AND (flags_mask & 8) = 0
+      `SELECT ${columns} FROM items WHERE thread_id = ? AND account_id = ? AND (flags_mask & 8) = 0
        ORDER BY created_at DESC, rowid DESC LIMIT 1`,
       row.thread_id,
       row.account_id,
@@ -60,7 +132,7 @@ function readMailPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
     kind: "mail",
     title: row.title,
     text: row.snippet,
-    file: readFile(db, shown?.id),
+    file: readFile(db, shown?.id, shown === undefined ? undefined : shownMessageId(shown)),
   };
 }
 
