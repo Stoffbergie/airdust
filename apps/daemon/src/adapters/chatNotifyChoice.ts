@@ -1,7 +1,7 @@
 import type { ChatNotifyView } from "@airdust/contracts";
 import { timeOnDay } from "@airdust/shared/inboxTime";
 
-import { type ChatNotifyChoice, defaultNotifyReach } from "../store/chatNotify.ts";
+import { type ChatNotifyChoice, readDefaultNotifyReach } from "../store/chatNotify.ts";
 import type { ChatClock } from "../store/chatTimeLabels.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { listChatCopies } from "../store/repeatedChats.ts";
@@ -44,17 +44,14 @@ function buildChoice(
   clock: ChatClock,
 ): ChatNotifyChoice {
   const { reach, quietFor } = view;
-  const conversation = sqlGet<{
-    readonly kind: "channel" | "dm";
-    readonly newest_ms: number | null;
-  }>(
+  const conversation = sqlGet<{ readonly newest_ms: number | null }>(
     store.db,
-    `SELECT kind, (SELECT MAX(created_at) FROM items WHERE container_id = c.id) AS newest_ms
+    `SELECT (SELECT MAX(created_at) FROM items WHERE container_id = c.id) AS newest_ms
      FROM containers c WHERE id = ?`,
     containerId,
   );
   if (conversation === undefined) throw new Error("This conversation is no longer there.");
-  const { notify: known, providerMuted } = readChatContainerMeta(store, containerId);
+  const { notify: known } = readChatContainerMeta(store, containerId);
   if (isSameActiveMute(known, view, clock.nowMs) && known !== undefined) return known;
   const chosenMs = conversation.newest_ms ?? clock.nowMs;
   const before = previousRule(known, conversation.newest_ms);
@@ -62,9 +59,7 @@ function buildChoice(
     return { reach, fromMs: chosenMs, chosenMs, before };
   }
   const isReachKept = known !== undefined && known.reach !== "nothing";
-  const reachAfter = isReachKept
-    ? known.reach
-    : defaultNotifyReach(conversation.kind, providerMuted === true);
+  const reachAfter = isReachKept ? known.reach : readDefaultNotifyReach(store.db, containerId);
   return { reach: reachAfter, quietFor, fromMs: endOfQuiet(quietFor, clock), chosenMs, before };
 }
 
