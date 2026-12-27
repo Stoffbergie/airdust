@@ -1,15 +1,19 @@
 // @effect-diagnostics globalDate:off
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
+import { readDefaultNotifyReach } from "../store/chatNotify.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { IS_THREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { settleUnqualifiedChatInboxRow } from "./chatBroadcastRepair.ts";
 import {
   noteInboxRowLeft,
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
-import { type ChatInboxCandidate, pickInboxMessage } from "./chatInboxCandidates.ts";
+import {
+  type ChatInboxCandidate,
+  dropDoneMessages,
+  pickInboxMessage,
+} from "./chatInboxCandidates.ts";
 import { markThreadRepliesRead } from "./chatReadMarks.ts";
 
 const SNIPPET_LENGTH = 180;
@@ -257,14 +261,6 @@ export function settleChatBacklog(store: StoreDb, source: "teams" | "slack"): vo
   store.bumpRevision();
 }
 
-function canReplaceSettledRow(
-  settled: boolean,
-  latest: ChatInboxCandidate | undefined,
-  existingTargetId: string,
-): boolean {
-  return settled && latest !== undefined && latest.itemId !== existingTargetId;
-}
-
 /** Brings the latest message the person wants to see of a conversation into the inbox. */
 export function projectChatConversationToInbox(
   store: StoreDb,
@@ -284,19 +280,24 @@ export function projectChatConversationToInbox(
     readonly arrived_at: number;
   }>(store.db, `SELECT target_id, arrived_at FROM inbox_items WHERE id = ?`, inboxId);
   const meta = readChatContainerMeta(store, args.containerId);
-  const latest = pickInboxMessage(args.candidates, args.containerKind, {
+  const candidates =
+    existing === undefined
+      ? dropDoneMessages(store, args.candidates, meta.inboxDoneMs ?? 0)
+      : args.candidates;
+  const latest = pickInboxMessage(candidates, {
     connectedAtMs: readConnectedAtMs(store, args.source),
     bringUnread: querySourceConfigs(store.db)[args.source].startMode === "unread",
     notify: meta.notify,
-    isProviderMuted: meta.providerMuted === true,
+    defaultReach: readDefaultNotifyReach(store.db, args.containerId),
   });
-  const hasNewer = latest !== undefined && latest.createdAtMs > (existing?.arrived_at ?? 0);
-  if (existing !== undefined && (!hasNewer || latest.itemId === existing.target_id)) {
+  if (
+    latest === undefined ||
+    latest.createdAtMs <= (existing?.arrived_at ?? 0) ||
+    latest.itemId === existing?.target_id
+  ) {
     refreshChatInboxRow(store, args.containerId);
-    const settled = settleUnqualifiedChatInboxRow(store, args.containerId);
-    if (!canReplaceSettledRow(settled, latest, existing.target_id)) return settled;
+    return false;
   }
-  if (latest === undefined) return false;
   const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, Date.now());
   const title = args.containerKind === "dm" ? args.containerName : `#${args.containerName}`;
   const snippet = latest.bodyText.slice(0, SNIPPET_LENGTH);
