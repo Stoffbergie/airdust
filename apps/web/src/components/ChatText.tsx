@@ -18,9 +18,13 @@ const INSET_PER_SPACE_PX = 5;
 const LIST_START_PX = 10;
 const BULLET_WIDTH_PX = 18;
 const DIGIT_WIDTH_PX = 9;
+const HEADING_SIZE: Readonly<Record<number, string>> = {
+  1: "text-[1.3em] leading-[1.35]",
+  2: "text-[1.15em] leading-[1.4]",
+};
 const HEADING_LOOK: Readonly<Record<number, string>> = {
-  1: "mt-3 text-[1.3em] leading-[1.35] first:mt-0",
-  2: "mt-3 text-[1.15em] leading-[1.4] first:mt-0",
+  1: `mt-3 first:mt-0 ${HEADING_SIZE[1] ?? ""}`,
+  2: `mt-3 first:mt-0 ${HEADING_SIZE[2] ?? ""}`,
   3: "mt-2.5 first:mt-0",
 };
 const BARE_LINK = /^https?:\/\/\S+$/i;
@@ -130,6 +134,17 @@ function partLength(part: ChatTextPart): number {
   return textLength(part.kind === "list" ? part.items.flatMap((item) => item.spans) : part.spans);
 }
 
+/** Splits the words of an entry where a heading starts or ends. */
+function groupHeadings(spans: ReadonlyArray<ChatTextSpan>) {
+  const groups: Array<Array<ChatTextSpan>> = [];
+  for (const span of spans) {
+    const last = groups.at(-1);
+    if (last !== undefined && last[0]?.heading === span.heading) last.push(span);
+    else groups.push([span]);
+  }
+  return keyByOffset(groups, textLength);
+}
+
 type ChatListItem = Extract<ChatTextPart, { kind: "list" }>["items"][number];
 
 /** The room for a marker and the space behind it, so that the words of all entries line up. */
@@ -206,7 +221,11 @@ export function ChatText(props: {
       <ChatTextList key={key} items={part.items} className={spacing}>
         {(item) => (
           <>
-            {renderSpans(item.spans)}
+            {groupHeadings(item.spans).map(({ key, part: spans }) => (
+              <span key={key} className={HEADING_SIZE[spans[0]?.heading ?? 0]}>
+                {renderSpans(spans)}
+              </span>
+            ))}
             {item === part.items.at(-1) && suffix}
           </>
         )}

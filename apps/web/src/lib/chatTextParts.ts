@@ -25,6 +25,8 @@ export type ChatTextPart = { readonly isSpaced: boolean } & (
 /** Four spaces in front of a marker are one level deeper. */
 export const CONTINUED_SPACES = 4;
 const CONTINUED = /^ {4,}/;
+/** The length of a number with three digits and the sign behind it. */
+const COMMON_MARKER_LENGTH = 4;
 const LIST_MARKER = /^(\s*)([•◦▪*–-]|-?\d{1,9}[.)])\s+/;
 
 /**
@@ -80,9 +82,9 @@ function readInset(line: Line): number {
   return CONTINUED.exec(first.text)?.[0].length ?? 0;
 }
 
-function dropInset([first, ...rest]: Line): Line {
+function dropSpaces([first, ...rest]: Line, count: number): Line {
   if (first === undefined) return [];
-  const text = first.text.replace(CONTINUED, "");
+  const text = first.text.slice(count);
   return text.length > 0 ? [{ ...first, text }, ...rest] : rest;
 }
 
@@ -91,10 +93,11 @@ function continueList(items: ReadonlyArray<ChatListItem>, line: Line, lineBreak:
   const last = items.at(-1);
   const inset = readInset(line);
   if (last === undefined || inset === 0) return undefined;
-  const words = dropInset(line);
   if (inset <= last.indent) {
-    return [...items, { indent: inset - CONTINUED_SPACES, marker: "", spans: words }];
+    const indent = inset - CONTINUED_SPACES;
+    return [...items, { indent, marker: "", spans: dropSpaces(line, inset) }];
   }
+  const words = dropSpaces(line, Math.min(inset, last.indent + CONTINUED_SPACES));
   const spans = [...last.spans, { text: lineBreak }, ...words];
   return [...items.slice(0, -1), { ...last, spans }];
 }
@@ -102,7 +105,16 @@ function continueList(items: ReadonlyArray<ChatListItem>, line: Line, lineBreak:
 /** Reads a line as a paragraph. Spaces in front mean something only where a list goes on. */
 function readParagraph(line: Line, mayGoOn: boolean) {
   const inset = mayGoOn ? readInset(line) : 0;
-  return { inset, spans: inset > 0 ? dropInset(line) : line };
+  return { inset, spans: dropSpaces(line, inset) };
+}
+
+/** A higher number is a year or the like, unless the list above counts that far. */
+function isEntryAfter(previous: ChatTextPart | undefined, { indent, marker }: ChatListItem) {
+  if (marker.length <= COMMON_MARKER_LENGTH) return true;
+  if (previous?.kind !== "list") return indent === 0;
+  return previous.items.some(
+    (item) => item.indent === indent && item.marker.length >= marker.length - 1,
+  );
 }
 
 function joinPart(
@@ -138,8 +150,9 @@ export function splitChatText(spans: Line, followsList = false): ReadonlyArray<C
       isSpaced = parts.length > 0;
       continue;
     }
-    const item = readListItem(line);
     const previous = parts.at(-1);
+    const entry = readListItem(line);
+    const item = entry && isEntryAfter(previous, entry) ? entry : undefined;
     const joined = previous && joinPart(previous, line, { item, isSpaced });
     if (joined !== undefined) parts[parts.length - 1] = joined;
     else if (item !== undefined) parts.push({ kind: "list", isSpaced, items: [item] });
@@ -158,12 +171,12 @@ export function readMarkerLength(items: ReadonlyArray<ChatListItem>): number {
   return Math.max(...items.map((item) => item.marker.length));
 }
 
-/** The same for the last list before a block of its kind, which that block may go on with. */
+/** The same for the list before a block of its kind, unless other text ended that list. */
 export function readMarkerLengthBefore(blocks: ReadonlyArray<ChatBodyBlock>, index: number) {
   const list = blocks
     .slice(0, index)
     .filter((block) => block.kind === blocks[index]?.kind)
-    .flatMap((block) => splitChatText(block.spans))
-    .findLast((part) => part.kind === "list");
-  return list && readMarkerLength(list.items);
+    .flatMap((block) => splitChatText(block.spans, true))
+    .findLast((part) => part.kind === "list" || part.inset === 0);
+  return list?.kind === "list" ? readMarkerLength(list.items) : undefined;
 }
