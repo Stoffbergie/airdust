@@ -6,6 +6,7 @@ import {
   isSlackApiError,
   isSlackWorkspaceId,
   type SlackApiDeps,
+  slackPostForWorkspace,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
 import { slackTsToMs } from "./slackMessage.ts";
@@ -17,6 +18,7 @@ export interface SlackConversationActivity {
   readonly readUpToMs: number;
   readonly readMarkMs: number;
   readonly mayHaveUnreadMention: boolean;
+  readonly isMuted?: boolean | undefined;
 }
 
 function readActivity(raw: unknown): SlackConversationActivity {
@@ -25,12 +27,14 @@ function readActivity(raw: unknown): SlackConversationActivity {
   const latestMs = slackTsToMs(latestTs) || 0;
   const lastReadMs = slackTsToMs(asString(row["last_read"])) || 0;
   const isRead = row["has_unreads"] !== true;
+  const isMuted = row["is_muted"] === true || row["muted"] === true;
   return {
     latestTs,
     latestMs,
     readUpToMs: isRead ? Math.max(lastReadMs, latestMs) : lastReadMs,
     readMarkMs: lastReadMs,
     mayHaveUnreadMention: row["mention_count"] !== 0,
+    ...(isMuted ? { isMuted: true } : {}),
   };
 }
 
@@ -52,6 +56,32 @@ export async function fetchSlackActivity(
   } catch (err) {
     const problem = classifyChatProblem(err);
     if (!isSlackApiError(err) || problem === "signed_out" || problem === "rate_limited") throw err;
+    return undefined;
+  }
+}
+
+/**
+ * Reads the comma-separated `muted_channels` preference for a Slack workspace, or undefined on
+ * failure.
+ */
+export async function fetchSlackMutedChannelIds(
+  session: SlackWorkspaceSession,
+  deps?: SlackApiDeps,
+): Promise<ReadonlySet<string> | undefined> {
+  try {
+    const data = await slackPostForWorkspace({
+      method: "users.prefs.get",
+      session,
+      params: {},
+      deps,
+    });
+    const raw = asString(asRecord(data["prefs"])["muted_channels"]);
+    const ids = raw
+      .split(",")
+      .map((id) => id.trim())
+      .filter((id) => id.length > 0);
+    return new Set(ids);
+  } catch {
     return undefined;
   }
 }

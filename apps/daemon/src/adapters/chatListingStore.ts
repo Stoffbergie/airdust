@@ -1,5 +1,6 @@
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isUnnamedChat } from "../store/unnamedChat.ts";
+import { resetStaleBroadcastMentionContainers } from "./chatBroadcastRepair.ts";
 import {
   buildChatContainerId,
   hideLeftChatContainers,
@@ -59,6 +60,7 @@ export async function storeNamedListing(
   listing: ChatListing,
   { isStillOn, onStored }: ChatListingOptions,
 ): Promise<boolean> {
+  resetStaleBroadcastMentionContainers(store, driver.accountId);
   const listed = storeChatListing(store, driver, listing);
   onStored?.();
   const hasFoundNames = await listing.findNames?.();

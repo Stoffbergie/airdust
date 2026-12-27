@@ -73,9 +73,10 @@ function listConversation(
   conv: ParsedSlackConversation,
   {
     names,
+    mutedChannelIds,
     activity,
     workspaceName,
-  }: Pick<SlackDirectory, "names"> & {
+  }: Pick<SlackDirectory, "names" | "mutedChannelIds"> & {
     readonly activity?: SlackActivityMap | undefined;
     readonly workspaceName: string;
   },
@@ -101,6 +102,7 @@ function listConversation(
     readUpToMs: known?.readUpToMs,
     readMarkMs: known?.readMarkMs,
     mayHaveUnreadMention: known?.mayHaveUnreadMention,
+    isMuted: known?.isMuted === true ? true : mutedChannelIds?.has(conv.externalId),
   };
 }
 
@@ -111,7 +113,7 @@ async function listConversations(
 ): Promise<ChatListing> {
   const activity = await fetchSlackActivity(session, deps);
   const directory = await readSlackDirectory(session, activity, deps);
-  const { conversations, names } = directory;
+  const { conversations, names, mutedChannelIds } = directory;
   const hasNewNames = await fillMissingSlackNames(store, session, deps);
   const nameOf = (conv: ParsedSlackConversation) =>
     names.get(conv.externalId) ??
@@ -120,7 +122,7 @@ async function listConversations(
   const workspaceName = readWorkspaceName(store, session);
   return {
     conversations: conversations.map((conv) => ({
-      ...listConversation(session, conv, { names, activity, workspaceName }),
+      ...listConversation(session, conv, { names, mutedChannelIds, activity, workspaceName }),
       nameFrom: conv.kind === "dm" ? () => nameOf(conv) : undefined,
     })),
     isComplete: !directory.isCut && directory.warnings.length === 0 && conversations.length > 0,

@@ -3,6 +3,7 @@ import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { IS_THREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { settleUnqualifiedChatInboxRow } from "./chatBroadcastRepair.ts";
 import {
   noteInboxRowLeft,
   readChatContainerMeta,
@@ -274,14 +275,17 @@ export function projectChatConversationToInbox(
     readonly target_id: string;
     readonly arrived_at: number;
   }>(store.db, `SELECT target_id, arrived_at FROM inbox_items WHERE id = ?`, inboxId);
+  const meta = readChatContainerMeta(store, args.containerId);
   const latest = pickInboxMessage(args.candidates, args.containerKind, {
     connectedAtMs: readConnectedAtMs(store, args.source),
     bringUnread: querySourceConfigs(store.db)[args.source].startMode === "unread",
-    notify: readChatContainerMeta(store, args.containerId).notify,
+    notify: meta.notify,
+    isProviderMuted: meta.providerMuted === true,
   });
   const hasNewer = latest !== undefined && latest.createdAtMs > (existing?.arrived_at ?? 0);
   if (existing !== undefined && (!hasNewer || latest.itemId === existing.target_id)) {
     refreshChatInboxRow(store, args.containerId);
+    settleUnqualifiedChatInboxRow(store, args.containerId);
     return;
   }
   if (latest === undefined) return;

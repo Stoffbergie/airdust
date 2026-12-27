@@ -30,6 +30,8 @@ export interface ListedChatConversation {
   readonly readMarkMs?: number | undefined;
   /** False when the provider knows that no unread message mentions the person. */
   readonly mayHaveUnreadMention?: boolean | undefined;
+  /** True when the conversation is muted in Teams or Slack itself. */
+  readonly isMuted?: boolean | undefined;
 }
 
 /** Every conversation the provider returned. */

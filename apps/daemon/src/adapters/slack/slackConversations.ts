@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { classifyChatProblem } from "../chatProblem.ts";
-import type { SlackConversationActivity } from "./slackActivity.ts";
+import { fetchSlackMutedChannelIds, type SlackConversationActivity } from "./slackActivity.ts";
 import {
   type EnterpriseFetchState,
   fetchViaClientCounts,
@@ -275,6 +275,7 @@ const DIRECTORY_TTL_MS = 10 * 60_000;
 
 export interface SlackDirectory extends SlackConversationList {
   readonly names: SlackDirectMessageNames;
+  readonly mutedChannelIds: ReadonlySet<string> | undefined;
   readonly knownIds: ReadonlySet<string>;
   readonly fetchedAtMs: number;
   readonly readAtMs: number;
@@ -298,13 +299,17 @@ export async function readSlackDirectory(
     if (activeIds.every((id) => cached.knownIds.has(id))) return cached;
   }
   const fetchedAtMs = Date.now();
-  const list = await fetchSlackConversations(session, deps);
+  const [list, mutedChannelIds] = await Promise.all([
+    fetchSlackConversations(session, deps),
+    fetchSlackMutedChannelIds(session, deps),
+  ]);
   const latestMsOf = (conv: ParsedSlackConversation) =>
     activity?.get(conv.externalId)?.latestMs ?? 0;
   const directory: SlackDirectory = {
     ...list,
     conversations: list.conversations.toSorted((a, b) => latestMsOf(b) - latestMsOf(a)),
     names: new Map(),
+    mutedChannelIds,
     knownIds: new Set([...activeIds, ...list.conversations.map((conv) => conv.externalId)]),
     fetchedAtMs,
     readAtMs: Date.now(),

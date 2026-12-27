@@ -1,6 +1,7 @@
 import { settleArrivedChatMessages } from "../outbox/chatOutboxReconcile.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { settleUnqualifiedChatInboxRow } from "./chatBroadcastRepair.ts";
 import {
   chatReadUpToMs,
   type ChatContainerMeta,
@@ -100,6 +101,7 @@ function storeListedMeta(
     providerReadMs: readUpToMs ?? known.providerReadMs,
     providerLookedAtMs: readUpToMs === undefined ? known.providerLookedAtMs : lookedAtMs,
     readMarkMs: listed.readMarkMs ?? known.readMarkMs,
+    providerMuted: listed.isMuted === undefined ? known.providerMuted : listed.isMuted || undefined,
     assumedReadMs:
       known.assumedReadMs ?? readAssumedReadMs(store, listed.container.accountId, containerId),
   };
@@ -142,7 +144,8 @@ export function storeListedConversation(
   const repliesChanged = hasReadFurther && markShownRepliesRead(store, containerId, readUpToMs);
   const isBehind = listed.activityKey !== undefined && known.activityKey !== listed.activityKey;
   const unreadChanged = refreshChatUnread(store, containerId, isBehind);
-  return containerChanged || repliesChanged || unreadChanged;
+  const settledMuted = listed.isMuted === true && settleUnqualifiedChatInboxRow(store, containerId);
+  return containerChanged || repliesChanged || unreadChanged || settledMuted;
 }
 
 interface ProjectToInboxArgs {
