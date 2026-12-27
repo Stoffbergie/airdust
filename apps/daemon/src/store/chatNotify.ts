@@ -1,4 +1,9 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import type { ChatNotifyView } from "@airdust/contracts";
+
+import { IS_GROUP_SQL } from "./groupChat.ts";
+import { sqlGet } from "./queryRows.ts";
 
 interface NotifyRule {
   readonly reach: ChatNotifyView["reach"];
@@ -14,37 +19,62 @@ export interface ChatNotifyChoice extends NotifyRule {
   readonly before?: NotifyRule | undefined;
 }
 
-type ConversationKind = "channel" | "dm";
+type DefaultNotifyReach = "everything" | "mentions";
 
-/** Direct messages and groups bring everything into the inbox unless muted or told otherwise. */
-export function defaultNotifyReach(
-  kind: ConversationKind,
-  isProviderMuted = false,
-): "everything" | "mentions" {
-  return kind === "dm" && !isProviderMuted ? "everything" : "mentions";
+/** What comes into the inbox from conversation `c` unless told otherwise. */
+const DEFAULT_REACH_SQL = `IIF(c.kind = 'dm' AND IFNULL(c.meta_json ->> '$.providerMuted', 0) = 0
+  AND NOT ${IS_GROUP_SQL}, 'everything', 'mentions')`;
+
+/**
+ * Reads what a conversation brings into the inbox by itself: everything from a direct message that
+ * is not muted, and only mentions from a group or channel.
+ */
+export function readDefaultNotifyReach(db: DatabaseSync, containerId: string): DefaultNotifyReach {
+  const row = sqlGet<{ readonly reach: DefaultNotifyReach }>(
+    db,
+    `SELECT ${DEFAULT_REACH_SQL} AS reach FROM containers c WHERE c.id = ?`,
+    containerId,
+  );
+  return row?.reach ?? "mentions";
+}
+
+/**
+ * Tells how much a choice brings in. A quiet time with nothing chosen before it kept what came in
+ * by default then, which was everything from a group too, so that goes by the default of now.
+ */
+export function readChosenReach(
+  choice: Pick<ChatNotifyChoice, "reach" | "quietFor" | "before"> | undefined,
+  defaultReach: DefaultNotifyReach,
+): NotifyRule["reach"] {
+  if (choice === undefined) return defaultReach;
+  const { reach, quietFor, before } = choice;
+  const isOldDefault = reach === "everything" && quietFor !== undefined && before === undefined;
+  return isOldDefault ? defaultReach : reach;
 }
 
 /** Tells whether a message comes into the inbox. */
 export function comesToInbox(
   message: { readonly isMention: boolean; readonly createdAtMs: number },
-  kind: ConversationKind,
   choice: ChatNotifyChoice | undefined,
-  isProviderMuted = false,
+  defaultReach: DefaultNotifyReach,
 ): boolean {
   const rule =
     choice?.chosenMs !== undefined && message.createdAtMs <= choice.chosenMs
       ? choice.before
       : choice;
-  const { reach = defaultNotifyReach(kind, isProviderMuted), fromMs = 0 } = rule ?? {};
+  const { fromMs = 0 } = rule ?? {};
+  const reach = readChosenReach(rule, defaultReach);
   if (message.createdAtMs <= fromMs || reach === "nothing") return false;
   return reach === "everything" || message.isMention;
 }
 
-const DEFAULT_REACH_SQL = `IIF(c.kind = 'dm' AND IFNULL(c.meta_json ->> '$.providerMuted', 0) = 0, 'everything', 'mentions')`;
-
 function buildReachSql(choice: "$.notify" | "$.notify.before"): string {
+  const isOldDefault = `c.meta_json ->> '${choice}.reach' = 'everything'
+    AND c.meta_json ->> '${choice}.quietFor' IS NOT NULL
+    AND c.meta_json ->> '${choice}.before' IS NULL`;
   return `(i.created_at > IFNULL(c.meta_json ->> '${choice}.fromMs', 0)
-    AND CASE IFNULL(c.meta_json ->> '${choice}.reach', ${DEFAULT_REACH_SQL})
+    AND CASE IIF(${isOldDefault}, ${DEFAULT_REACH_SQL},
+                 IFNULL(c.meta_json ->> '${choice}.reach', ${DEFAULT_REACH_SQL}))
           WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0 ELSE 0 END)`;
 }
 
@@ -58,12 +88,12 @@ export const COMES_TO_INBOX_SQL = `IIF(
 
 /** Says what the person sees of a conversation in the inbox at this moment. */
 export function describeNotify(
-  kind: ConversationKind,
   choice: ChatNotifyChoice | undefined,
+  defaultReach: DefaultNotifyReach,
   nowMs: number,
-  isProviderMuted = false,
 ): ChatNotifyView {
-  const { reach = defaultNotifyReach(kind, isProviderMuted), fromMs = 0, quietFor } = choice ?? {};
+  const { fromMs = 0, quietFor } = choice ?? {};
+  const reach = readChosenReach(choice, defaultReach);
   if (reach === "nothing") return { reach, quietFor: "always" };
   if (quietFor !== undefined && fromMs > nowMs) return { reach: "nothing", quietFor };
   return { reach };

@@ -1,7 +1,6 @@
 import { settleArrivedChatMessages } from "../outbox/chatOutboxReconcile.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { settleUnqualifiedChatInboxRow } from "./chatBroadcastRepair.ts";
 import {
   chatReadUpToMs,
   type ChatContainerMeta,
@@ -17,6 +16,7 @@ import {
   type SyncedChatContainer,
   upsertChatContainer,
 } from "./chatContainerStore.ts";
+import { removeUnwantedInboxMessage } from "./chatDeletedInboxRow.ts";
 import { dropDeletedMessages, removeDeletedMessages } from "./chatDeletedMessages.ts";
 import type { ChatDriver, ChatMessagePage, ListedChatConversation } from "./chatDriver.ts";
 import {
@@ -146,8 +146,8 @@ export function storeListedConversation(
   const repliesChanged = hasReadFurther && markShownRepliesRead(store, containerId, readUpToMs);
   const isBehind = listed.activityKey !== undefined && known.activityKey !== listed.activityKey;
   const unreadChanged = refreshChatUnread(store, containerId, isBehind);
-  const settledMuted = listed.isMuted === true && settleUnqualifiedChatInboxRow(store, containerId);
-  return containerChanged || repliesChanged || unreadChanged || settledMuted;
+  const inboxChanged = removeUnwantedInboxMessage(store, containerId);
+  return containerChanged || repliesChanged || unreadChanged || inboxChanged;
 }
 
 interface ProjectToInboxArgs {
@@ -168,7 +168,7 @@ function listInboxMessages(store: StoreDb, { target, messages }: ProjectToInboxA
 function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
   const { container, target } = args;
   const readThreadsUpToMs = readConnectedAtMs(store, container.source);
-  return projectChatConversationToInbox(store, {
+  const isProjected = projectChatConversationToInbox(store, {
     source: container.source,
     accountId: container.accountId,
     accountLabel: container.workspaceName,
@@ -192,6 +192,7 @@ function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
         message.createdAtMs > (isOnlyInThread(message) ? readThreadsUpToMs : args.readUpToMs),
     })),
   });
+  return removeUnwantedInboxMessage(store, target.containerId) || isProjected;
 }
 
 function storeMessages(store: StoreDb, target: ChatMessageTarget, page: ChatMessagePage): boolean {

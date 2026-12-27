@@ -2,43 +2,12 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
 import { decodeLosslessBlob } from "../store/blobCodec.ts";
-import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { removeUnwantedInboxMessage } from "./chatDeletedInboxRow.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 
 const BROADCAST_MENTION_TEXT = /^(?:@?(?:here|channel|everyone|all)|everyone|all)$/i;
-
-/** Settles an unflagged open chat inbox row whose target message no longer qualifies for Inbox. */
-export function settleUnqualifiedChatInboxRow(store: StoreDb, containerId: string): boolean {
-  const inboxId = `chat-inbox:${containerId}`;
-  const row = sqlGet<{ readonly target_id: string }>(
-    store.db,
-    `SELECT target_id FROM inbox_items WHERE id = ? AND state = 'open' AND flagged = 0`,
-    inboxId,
-  );
-  if (row === undefined) return false;
-  const targetExists = sqlGet<{ readonly ok: number }>(
-    store.db,
-    `SELECT 1 AS ok FROM items WHERE id = ?`,
-    row.target_id,
-  );
-  if (targetExists === undefined) return false;
-  const stillQualifies = sqlGet<{ readonly ok: number }>(
-    store.db,
-    `SELECT 1 AS ok FROM items i JOIN containers c ON c.id = i.container_id
-     WHERE i.id = ? AND ${COMES_TO_INBOX_SQL}`,
-    row.target_id,
-  );
-  if (stillQualifies !== undefined) return false;
-  const result = store.db
-    .prepare(
-      `UPDATE inbox_items SET state = 'settled', rev = rev + 1
-       WHERE id = ? AND state = 'open' AND flagged = 0`,
-    )
-    .run(inboxId);
-  return Number(result.changes) > 0;
-}
 
 function isBroadcastOnlyBlocks(
   blocks: ReadonlyArray<ChatBodyBlock> | undefined,
@@ -58,7 +27,7 @@ function isBroadcastOnlyBlocks(
 
 /**
  * Clears legacy broadcast-only mention flags (`@here`/`@channel`/`@everyone`) across stored items
- * and settles any affected unflagged open Inbox rows once per account.
+ * and takes the affected ones out of the inbox once per account.
  */
 export function repairLegacyBroadcastMentions(store: StoreDb, driver: ChatDriver): boolean {
   const cursorKey = `chat_broadcast_mention_v1:${driver.accountId}`;
@@ -99,7 +68,7 @@ export function repairLegacyBroadcastMentions(store: StoreDb, driver: ChatDriver
       }
     }
     for (const containerId of affectedContainers) {
-      if (settleUnqualifiedChatInboxRow(store, containerId)) changed = true;
+      if (removeUnwantedInboxMessage(store, containerId)) changed = true;
     }
     store.db
       .prepare(

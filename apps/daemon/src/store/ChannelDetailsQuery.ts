@@ -10,7 +10,7 @@ import {
 import { readAuthorId } from "./chatAuthorId.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { queryRecentFiles } from "./chatFiles.ts";
-import { describeNotify } from "./chatNotify.ts";
+import { describeNotify, readDefaultNotifyReach } from "./chatNotify.ts";
 import { type ChatClock, formatChatMoment } from "./chatTimeLabels.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -100,7 +100,7 @@ export function queryChannelDetails(
     sourceLabel: ch.workspace_name,
     topic: ch.topic,
     memberCount: ch.member_count,
-    notify: describeNotify(ch.kind, meta.notify, clock.nowMs, meta.providerMuted === true),
+    notify: describeNotify(meta.notify, readDefaultNotifyReach(db, channelId), clock.nowMs),
     sharedPhotos: queryRecentFiles(db, channelId, "photos"),
     sharedFiles: queryRecentFiles(db, channelId, "files"),
     recentWriters: queryRecentWriters(db, channelId),

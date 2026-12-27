@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
-import { FROM_APP_FLAG } from "../store/chatAuthorId.ts";
+import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../store/chatAuthorId.ts";
 import { hasOutdatedReactions } from "../store/chatReactions.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { MENTION_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
@@ -127,8 +127,10 @@ function buildFlags(message: ParsedChatMessage, isSelf: boolean): number {
   const mention = message.isMention ? MENTION_FLAG : 0;
   const alsoInChannel = message.isAlsoInChannel === true ? ALSO_IN_CHANNEL_FLAG : 0;
   const unnamed = message.unnamedSource === undefined ? 0 : UNNAMED_FLAG;
-  const fromApp = message.isFromApp === true ? FROM_APP_FLAG : 0;
-  return mention | alsoInChannel | unnamed | fromApp | (isSelf ? SELF_FLAG : 0);
+  const fromApp = message.app === undefined ? 0 : FROM_APP_FLAG;
+  const fromWorkflow = message.app === "workflow" ? FROM_WORKFLOW_FLAG : 0;
+  const self = isSelf ? SELF_FLAG : 0;
+  return mention | alsoInChannel | unnamed | fromApp | fromWorkflow | self;
 }
 
 function storeChatMessage(
@@ -169,7 +171,12 @@ function storeChatMessage(
     bodyText: chatBodyToSearchText(message.blocks),
     flagsMask: buildFlags(message, isSelf) | readKeptMention(message, stored),
     bodyState: 1,
-    richIr: { text: message.bodyText, blocks: message.blocks, links: message.links },
+    richIr: {
+      text: message.bodyText,
+      blocks: message.blocks,
+      links: message.links,
+      senderPictureUrl: message.senderPictureUrl,
+    },
     sourceRaw: message.unnamedSource,
   });
   applyProviderFields(store, message, { itemId, revision });

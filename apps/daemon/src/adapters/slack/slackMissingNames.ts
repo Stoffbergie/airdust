@@ -1,11 +1,14 @@
+import type { ChatBodyBlock } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { decodeLosslessBlob } from "../../store/blobCodec.ts";
+import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../../store/chatAuthorId.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import { MENTION_FLAG, UNNAMED_FLAG } from "../../store/shownInChannel.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { projectLateMention } from "../chatLateMention.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
+import { hasOwnSlackFace, readIsSlackPerson, resolveIsSlackPerson } from "./slackAppSender.ts";
 import {
   asRecord,
   asString,
@@ -22,15 +25,16 @@ import {
   type SlackBodySource,
 } from "./slackMessage.ts";
 import {
-  readStoredSlackBody,
+  readStoredSlackBlocks,
   saveStoredSlackBody,
   STORED_SLACK_MESSAGE_SQL,
   type StoredSlackMessage,
 } from "./slackStoredMessage.ts";
 import { correctStoredSlackText } from "./slackStoredText.ts";
-import { readSlackUserGroup } from "./slackUserGroupCache.ts";
+import { readSlackUserGroup, UNNAMED_GROUP } from "./slackUserGroupCache.ts";
 
 const MAX_LOOKUPS_PER_PASS = 20;
+const PLACEHOLDERS = [`@${UNNAMED_PERSON}`, `@${UNNAMED_GROUP}`];
 
 const UNNAMED_MESSAGES_SQL = `${STORED_SLACK_MESSAGE_SQL}
   WHERE account_id = ? AND (flags_mask & ${String(UNNAMED_FLAG)}) != 0 ORDER BY random() LIMIT 200`;
@@ -39,8 +43,56 @@ const UNNAMED_MESSAGES_SQL = `${STORED_SLACK_MESSAGE_SQL}
 function readSource(row: StoredSlackMessage): SlackBodySource {
   const stored = decodeLosslessBlob(row.sourceCodec, row.sourceBlob);
   if (typeof stored === "string") return { text: stored };
-  const { text, richText } = asRecord(stored);
-  return { text: asString(text), richText };
+  const { text, richText, mayBeFrom } = asRecord(stored);
+  return { text: asString(text), richText, mayBeFrom: asString(mayBeFrom) || undefined };
+}
+
+/**
+ * Reads who wrote a message now. One an app posted is a person's after all when Slack says so, and
+ * else that of the app's own account, unless it has a picture of its own.
+ */
+function readSender(teamId: string, row: StoredSlackMessage, mayBeFrom?: string) {
+  const isPerson = mayBeFrom === undefined ? undefined : readIsSlackPerson(teamId, mayBeFrom);
+  const isFromPerson = isPerson === true;
+  const keepsId = isPerson === undefined || (!isPerson && hasOwnSlackFace(row.senderSubjectId));
+  const senderSubjectId = keepsId ? row.senderSubjectId : (mayBeFrom ?? row.senderSubjectId);
+  const isUnnamed = isFromPerson || row.senderName === UNNAMED_PERSON;
+  const nameId = mayBeFrom ?? senderSubjectId;
+  const name = isUnnamed ? readSlackUserName(teamId, nameId) : row.senderName;
+  return {
+    senderSubjectId,
+    senderName: name ?? row.senderName,
+    flagsMask: isFromPerson ? row.flagsMask & ~(FROM_APP_FLAG | FROM_WORKFLOW_FLAG) : row.flagsMask,
+    unknown: name === undefined ? [nameId] : [],
+  };
+}
+
+function listMentions(blocks: ReadonlyArray<ChatBodyBlock>) {
+  return blocks.flatMap((block) => block.spans).filter((span) => span.mention === true);
+}
+
+/** Keeps the names a stored message has where they are not known now, as after a restart. */
+function keepStoredNames(
+  blocks: ReadonlyArray<ChatBodyBlock>,
+  stored: ReadonlyArray<ChatBodyBlock>,
+): ReadonlyArray<ChatBodyBlock> {
+  const mentions = listMentions(blocks);
+  const storedMentions = listMentions(stored);
+  if (mentions.length !== storedMentions.length) return blocks;
+  return blocks.map((block) => ({
+    ...block,
+    spans: block.spans.map((span) => {
+      const storedSpan = storedMentions[mentions.indexOf(span)];
+      return storedSpan !== undefined && PLACEHOLDERS.includes(span.text) ? storedSpan : span;
+    }),
+  }));
+}
+
+interface NamedMessage {
+  readonly unknown: ReadonlyArray<string>;
+  /** Whom to ask about because they may have posted it through an app. */
+  readonly unsettled: string | undefined;
+  readonly hasChanged: boolean;
 }
 
 /** Puts the names that are known in one message. Returns who is not, and whether it changed. */
@@ -48,38 +100,44 @@ function nameMessage(
   store: StoreDb,
   session: SlackWorkspaceSession,
   row: StoredSlackMessage,
-): { readonly unknown: ReadonlyArray<string>; readonly hasChanged: boolean } {
+): NamedMessage {
   const { accountId, teamId } = session;
   const source = readSource(row);
   const userName = (id: string) => readSlackUserName(teamId, id);
-  const isSenderUnnamed = row.senderName === UNNAMED_PERSON;
-  const unnamedSender = isSenderUnnamed ? [row.senderSubjectId] : [];
+  const { mayBeFrom } = source;
+  const isSettled = mayBeFrom === undefined || readIsSlackPerson(teamId, mayBeFrom) !== undefined;
+  const unsettled = isSettled ? undefined : mayBeFrom;
+  const { senderSubjectId, senderName, ...sender } = readSender(teamId, row, mayBeFrom);
   const userGroup = (id: string) => readSlackUserGroup(accountId, id);
-  const mentioned = [...unnamedSender, ...listSlackMentioned(source)];
-  const unknown = mentioned.filter((id) => (userName(id) ?? userGroup(id)) === undefined);
-  const blocks = readSlackBody(source, {
+  const isUnknown = (id: string) => (userName(id) ?? userGroup(id)) === undefined;
+  const unknown = [...sender.unknown, ...listSlackMentioned(source).filter(isUnknown)];
+  const storedBlocks = readStoredSlackBlocks(row);
+  const readBlocks = readSlackBody(source, {
     userName: (id) => userName(id) ?? UNNAMED_PERSON,
     channelName: (id) => readSlackChannelName(teamId, id),
     userGroup,
   });
-  const resolvedName = isSenderUnnamed ? userName(row.senderSubjectId) : undefined;
-  const senderName = resolvedName ?? row.senderName;
-  const isComplete = unknown.length === 0;
-  const hasNewText = JSON.stringify(blocks) !== JSON.stringify(readStoredSlackBody(row)["blocks"]);
+  const isComplete = isSettled && unknown.length === 0;
+  const blocks = isComplete ? readBlocks : keepStoredNames(readBlocks, storedBlocks);
+  const hasNewText = JSON.stringify(blocks) !== JSON.stringify(storedBlocks);
   if (!isComplete && !hasNewText && senderName === row.senderName) {
-    return { unknown, hasChanged: false };
+    return { unknown, unsettled, hasChanged: false };
   }
   const mentionFlag = isSlackMentionOf(source, session) ? MENTION_FLAG : 0;
-  const keptFlags = isComplete ? row.flagsMask & ~(UNNAMED_FLAG | MENTION_FLAG) : row.flagsMask;
-  const flagsMask = keptFlags | mentionFlag;
+  const settledFlags = isComplete ? UNNAMED_FLAG | MENTION_FLAG : 0;
+  const flagsMask = (sender.flagsMask & ~settledFlags) | mentionFlag;
   const sourceRaw = isComplete ? undefined : source;
   const { initials, tint } = buildSenderVisual(senderName);
   store.db
-    .prepare(`UPDATE items SET sender_name = ?, sender_initials = ?, sender_tint = ? WHERE id = ?`)
-    .run(senderName, initials, tint, row.id);
-  saveStoredSlackBody(store, { ...row, senderName, flagsMask, sourceRaw }, blocks);
+    .prepare(
+      `UPDATE items SET sender_subject_id = ?, sender_name = ?, sender_initials = ?, sender_tint = ?
+       WHERE id = ?`,
+    )
+    .run(senderSubjectId, senderName, initials, tint, row.id);
+  const named = { ...row, senderSubjectId, senderName, flagsMask, sourceRaw };
+  saveStoredSlackBody(store, named, blocks);
   if ((row.flagsMask & MENTION_FLAG) === 0) projectLateMention(store, row.id);
-  return { unknown, hasChanged: true };
+  return { unknown, unsettled, hasChanged: true };
 }
 
 /**
@@ -93,6 +151,7 @@ export async function fillMissingSlackNames(
 ): Promise<boolean> {
   let hasNewNames = false;
   const unknown = new Map<string, string | undefined>();
+  const unsettled = new Map<string, string | undefined>();
   store.transaction(() => {
     for (const row of sqlAll<StoredSlackMessage>(
       store.db,
@@ -102,10 +161,14 @@ export async function fillMissingSlackNames(
       const named = nameMessage(store, session, row);
       hasNewNames ||= named.hasChanged;
       named.unknown.forEach((id) => unknown.set(id, row.teamId ?? undefined));
+      if (named.unsettled !== undefined) unsettled.set(named.unsettled, row.teamId ?? undefined);
     }
   });
   for (const [id, teamId] of [...unknown].slice(0, MAX_LOOKUPS_PER_PASS)) {
     await resolveSlackMentionName(session, id, deps, teamId);
+  }
+  for (const [id, teamId] of [...unsettled].slice(0, MAX_LOOKUPS_PER_PASS)) {
+    await resolveIsSlackPerson(session, id, deps, teamId);
   }
   const hasNewText = await correctStoredSlackText(store, session, deps);
   return hasNewNames || hasNewText;

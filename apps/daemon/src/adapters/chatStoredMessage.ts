@@ -1,3 +1,4 @@
+import { decodeLosslessBlob } from "../store/blobCodec.ts";
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import {
@@ -8,6 +9,7 @@ import {
 } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ParsedChatMessage } from "./chatMessage.ts";
+import { asRecord, asString } from "./jsonValue.ts";
 
 interface StoredMessage {
   readonly revision: string;
@@ -60,4 +62,21 @@ export function settleReplyRead(
   if (!isEdited && (stored.flagsMask & UNNAMED_FLAG) !== 0) return;
   const flagsMask = isEdited ? stored.flagsMask & ~READ_FLAG : stored.flagsMask | READ_FLAG;
   store.db.prepare(`UPDATE items SET flags_mask = ? WHERE id = ?`).run(flagsMask, itemId);
+}
+
+/** Finds the address of the picture an app gave a message, by the sender id made for it. */
+export function findStoredSenderPictureUrl(
+  store: StoreDb,
+  accountId: string,
+  senderSubjectId: string,
+): string | undefined {
+  const row = sqlGet<{ readonly codec: number; readonly body: Uint8Array }>(
+    store.db,
+    `SELECT rich_codec AS codec, rich_ir_blob AS body
+     FROM items JOIN item_blobs ON item_rowid = items.rowid
+     WHERE account_id = ? AND sender_subject_id = ? ORDER BY created_at DESC LIMIT 1`,
+    accountId,
+    senderSubjectId,
+  );
+  return row && asString(asRecord(decodeLosslessBlob(row.codec, row.body))["senderPictureUrl"]);
 }

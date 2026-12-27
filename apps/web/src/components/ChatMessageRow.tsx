@@ -41,15 +41,17 @@ function AuthorCard(props: {
 }) {
   const { msg } = props;
   const { channelId } = useContext(ChatPersonContext);
-  if (msg.authorId === undefined || channelId.length === 0) return props.plain;
+  const personId = msg.authorId ?? msg.app?.id;
+  if (personId === undefined || channelId.length === 0) return props.plain;
   return (
     <ChatPersonCard
-      personId={msg.authorId}
+      personId={personId}
       fallback={{
         name: msg.author,
         initials: msg.initials,
         tint: msg.tint,
         avatarUrl: msg.avatarUrl,
+        role: msg.app?.label,
         email: msg.authorEmail,
         isSelf: msg.isSelf,
       }}
@@ -104,6 +106,9 @@ function RowHeading(props: {
   return (
     <div className={`flex items-baseline gap-2 text-[14.5px] leading-5 ${props.toolbarPadding}`}>
       <AuthorName msg={msg} />
+      {msg.app !== undefined && (
+        <span className="shrink-0 text-[12.5px] text-ink-muted">{msg.app.label}</span>
+      )}
       <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">
         {props.isSending ? "Sending" : props.time}
       </span>
