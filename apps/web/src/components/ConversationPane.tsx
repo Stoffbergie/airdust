@@ -182,7 +182,7 @@ export function ConversationPane(props: ConversationPaneProps) {
     onOpenThread: hasThreads ? selectThread : undefined,
     onToggleReaction: props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
-    onOpenQuoted: conversation.openQuoted,
+    onOpenQuoted: (messageId) => conversation.openQuoted(messageId, pane.isCovered),
     allowSend: props.allowSend,
   };
 

@@ -101,9 +101,11 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     return changed ? mutate(ctx) : { ok: true };
   },
   "chat.reachMessage": async (ctx, p) => {
-    const reached = await reachChatMessage(ctx.store, str(p, "channelId"), str(p, "messageId"));
-    ctx.onMutate();
-    return reached;
+    try {
+      return await reachChatMessage(ctx.store, str(p, "channelId"), str(p, "messageId"));
+    } finally {
+      ctx.onMutate();
+    }
   },
   "chat.markRead": async (ctx, p) => {
     const channelId = str(p, "channelId");

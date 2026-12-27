@@ -1,7 +1,9 @@
 import { toast } from "@ui-sdk/react/toast";
+import { useCallback, useEffect, useRef } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
+import type { ChatVisit } from "./useChatLoader.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
 
@@ -10,13 +12,24 @@ interface ReachedMessage {
   readonly threadParentId: string | null;
 }
 
-/** Goes to the message a quote repeats, which is downloaded first when it is not here yet. */
-export async function openQuotedMessage(
+interface QuotePress {
+  readonly visitId: string;
+  readonly openedMessage: FocusedChatMessage | null;
+  /** Stops waiting for it. */
+  readonly end: () => void;
+}
+
+async function openQuotedMessage(
   place: { readonly channelId: string; readonly messageId: string },
-  showMessage: (message: FocusedChatMessage) => void,
+  options: {
+    readonly isWanted: () => boolean;
+    readonly showMessage: (message: FocusedChatMessage) => void;
+  },
 ): Promise<void> {
+  const { isWanted, showMessage } = options;
   try {
     const reached = await callDaemonRpc<ReachedMessage>("chat.reachMessage", place);
+    if (!isWanted()) return;
     if (reached.state === "found") {
       showMessage({ messageId: place.messageId, threadParentId: reached.threadParentId });
       return;
@@ -27,6 +40,36 @@ export async function openQuotedMessage(
         : "This message is much further back. Click again to look further.",
     );
   } catch (err) {
-    toastRpcError(err, "Could not reach this message");
+    if (isWanted()) toastRpcError(err, "Could not reach this message");
   }
+}
+
+/**
+ * Goes to the message a quote repeats, which is downloaded first when it is not here yet. That can
+ * take a while, so only the last quote that was pressed counts, and none once the reader went on.
+ */
+export function useQuotedMessage(visit: Pick<ChatVisit, "id" | "channelId" | "openedMessage">) {
+  const { id, channelId, openedMessage } = visit;
+  const pressRef = useRef<QuotePress | null>(null);
+  const forgetPress = useCallback(() => {
+    pressRef.current?.end();
+    pressRef.current = null;
+  }, []);
+  useEffect(() => {
+    const press = pressRef.current;
+    if (press?.visitId !== id || press.openedMessage !== openedMessage) forgetPress();
+  }, [id, openedMessage, forgetPress]);
+  const openQuoted = (
+    messageId: string,
+    showMessage: (message: FocusedChatMessage) => void,
+  ): Promise<void> => {
+    forgetPress();
+    const { promise: ended, resolve: end } = Promise.withResolvers<void>();
+    const press = { visitId: id, openedMessage, end };
+    pressRef.current = press;
+    const isWanted = () => pressRef.current === press;
+    const opened = openQuotedMessage({ channelId, messageId }, { isWanted, showMessage });
+    return Promise.race([opened, ended]);
+  };
+  return { openQuoted, forgetPress };
 }
