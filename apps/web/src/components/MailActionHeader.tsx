@@ -119,23 +119,22 @@ function TriageButtons(props: MailActionHeaderProps) {
   );
 }
 
-/** What the open conversation is about, and what can be done with it. */
+/** What can be done with the open conversation, and its subject once that is scrolled away. */
 export function MailActionHeader(props: MailActionHeaderProps) {
   const { item } = props;
   return (
-    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6">
-      <AvatarBadge
-        initials={item.initials}
-        tint={item.tint}
-        avatarUrl={item.avatarUrl}
-        senderEmail={item.senderEmail}
-      />
-      <h2
-        title={props.title}
-        className="min-w-0 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink"
-      >
-        {props.title}
-      </h2>
+    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 pr-[18px] pl-6">
+      <div aria-hidden="true" className="airdust-mail-title flex min-w-0 items-center gap-2.5">
+        <AvatarBadge
+          initials={item.initials}
+          tint={item.tint}
+          avatarUrl={item.avatarUrl}
+          senderEmail={item.senderEmail}
+        />
+        <span className="truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink">
+          {props.title}
+        </span>
+      </div>
       <Toolbar
         aria-label="Message actions"
         className="ml-auto inline-flex shrink-0 items-center gap-1"

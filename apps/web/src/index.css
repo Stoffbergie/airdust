@@ -825,6 +825,21 @@
   }
 }
 
+.airdust-mail {
+  timeline-scope: --mail-subject;
+}
+
+.airdust-mail-subject {
+  view-timeline: --mail-subject block;
+}
+
+.airdust-mail-title {
+  opacity: 0;
+  animation: airdust-fade-in linear both;
+  animation-timeline: --mail-subject;
+  animation-range: exit 0% exit 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

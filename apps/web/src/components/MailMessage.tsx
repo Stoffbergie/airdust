@@ -28,7 +28,7 @@ function MessageText({ message }: { readonly message: MailThreadMessage }) {
   }
   const isWaiting = message.isDeferred === true;
   return (
-    <div className="mt-0.5 space-y-2.5 text-[15px] leading-6 tracking-[-0.003em] text-pretty text-ink">
+    <div className="space-y-2.5 text-[15px] leading-6 tracking-[-0.003em] text-pretty text-ink">
       <MailParagraphs
         messageId={message.id}
         paragraphs={isWaiting ? [message.snippet] : message.bodyParagraphs}
@@ -61,12 +61,14 @@ export function MailMessage(props: {
       face={message}
       name={message.isOwn ? "You" : message.senderName || message.senderEmail}
       when={formatReceivedAt(message.createdAt)}
+      recipients={
+        <MailMessageDetails
+          message={message}
+          accountAddress={props.accountAddress}
+          isReady={wasNear}
+        />
+      }
     >
-      <MailMessageDetails
-        message={message}
-        accountAddress={props.accountAddress}
-        isReady={wasNear}
-      />
       {hasFailed ? <MailLoadFailure onRetry={retry} /> : <MessageText message={message} />}
       <MailAttachmentsSection itemId={message.id} attachments={message.attachments} />
     </MailEntry>

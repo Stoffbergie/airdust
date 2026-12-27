@@ -1,62 +1,84 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
-import { looksStyledHtml, showMailInFrame } from "../lib/mailFrame.ts";
+import { readColour } from "../lib/mailColour.ts";
+import { showMailInFrame } from "../lib/mailFrame.ts";
+import type { HostLook } from "../lib/mailTheme.ts";
 
 interface MailHtmlFrameProps {
   readonly html: string;
   readonly title?: string | undefined;
 }
 
-function readDarkTheme(): boolean {
-  return document.documentElement.dataset["appearance"] === "dark";
+const LOOK_ATTRIBUTES = ["data-theme", "data-appearance"];
+const HOLDER_COLOURS = {
+  textDecorationColor: "var(--ink-muted)",
+  caretColor: "var(--ink-secondary)",
+  outlineColor: "var(--hairline-strong)",
+};
+
+function watchLook(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: LOOK_ATTRIBUTES,
+  });
+  return () => observer.disconnect();
+}
+
+function readCanvas(element: HTMLElement): string {
+  const { backgroundColor } = window.getComputedStyle(element);
+  const isOpaque = readColour(backgroundColor)?.alpha === 1;
+  if (isOpaque || element.parentElement === null) return backgroundColor;
+  return readCanvas(element.parentElement);
+}
+
+function readHostLook(holder: HTMLElement): HostLook {
+  const style = window.getComputedStyle(holder);
+  return {
+    fontFamily: style.fontFamily,
+    ink: style.color,
+    secondary: style.caretColor,
+    muted: style.textDecorationColor,
+    line: style.outlineColor,
+    canvas: readCanvas(holder),
+  };
 }
 
 /**
- * Sandboxed auto-sizing iframe rendering sanitized HTML emails with remote images enabled. The mail
- * is written and measured before the screen is drawn, so it appears at once at its own height.
+ * An HTML mail in a sandboxed frame as tall as the mail, with its remote images, in the type and
+ * colours of the app. It is written and measured before the screen is drawn, so it appears at once
+ * at its own height.
  */
 export function MailHtmlFrame({ html, title = "Email message" }: MailHtmlFrameProps) {
+  const holderRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [measured, setMeasured] = useState<{ readonly html: string; readonly height: number }>();
-  const [isDarkHost, setIsDarkHost] = useState(readDarkTheme);
-  const cardSurface = isDarkHost && looksStyledHtml(html);
-
-  useEffect(() => {
-    const syncTheme = () => setIsDarkHost(readDarkTheme());
-    syncTheme();
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-appearance"],
-    });
-    return () => observer.disconnect();
-  }, []);
+  const [height, setHeight] = useState<number>();
 
   useLayoutEffect(() => {
-    if (frameRef.current === null) return;
-    return showMailInFrame(frameRef.current, { html, isDarkHost }, (height) =>
-      setMeasured({ html, height }),
-    );
-  }, [html, isDarkHost]);
+    const [frame, holder] = [frameRef.current, holderRef.current];
+    if (frame === null || holder === null) return;
+    const show = () => showMailInFrame(frame, html, readHostLook(holder), setHeight);
+    let leave = show();
+    const stopWatching = watchLook(() => {
+      leave();
+      leave = show();
+    });
+    return () => {
+      stopWatching();
+      leave();
+    };
+  }, [html]);
 
   return (
-    <div className="mt-0.5">
-      <div
-        className={
-          cardSurface
-            ? "overflow-hidden rounded-[12px] border border-hairline bg-white p-5"
-            : "overflow-hidden"
-        }
-      >
-        <iframe
-          ref={frameRef}
-          title={title}
-          sandbox="allow-same-origin"
-          referrerPolicy="no-referrer"
-          className="block w-full border-0"
-          style={{ height: measured?.height }}
-        />
-      </div>
+    <div ref={holderRef} style={HOLDER_COLOURS} className="overflow-hidden text-ink">
+      <iframe
+        ref={frameRef}
+        title={title}
+        sandbox="allow-same-origin"
+        referrerPolicy="no-referrer"
+        className="block w-full border-0 [color-scheme:light]"
+        style={{ height }}
+      />
     </div>
   );
 }

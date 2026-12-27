@@ -27,7 +27,7 @@ function DetailText({ children }: { readonly children: ReactNode }) {
 }
 
 const LABEL =
-  "mb-0.5 -ml-1.5 inline-flex max-w-full items-center gap-1 rounded-[7px] px-1.5 text-[13px] leading-[22px] text-ink-muted";
+  "-ml-1.5 flex w-fit max-w-full items-center gap-1 rounded-[7px] px-1.5 text-[13px] leading-[22px] text-ink-muted";
 
 function RecipientsLabel({ message }: { readonly message: MailThreadMessage }) {
   return (
