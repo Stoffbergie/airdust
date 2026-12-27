@@ -60,11 +60,11 @@ export async function fetchTeamsPicture(
 ): Promise<PersonPicture | undefined> {
   const mri = person.slice(person.lastIndexOf("/") + 1);
   const isBot = BOT_MRI.test(mri);
-  let hasTransientBotFailure = false;
+  let transientFailure: "none" | "cdn" | "teams" = "none";
   if (isBot) {
     const botResult = await fetchTeamsBotPicture(session, mri, deps);
     if (botResult.picture !== undefined) return botResult.picture;
-    hasTransientBotFailure = botResult.transientFailure;
+    transientFailure = botResult.transientFailure;
   } else if (!PERSON_MRI.test(mri)) {
     return undefined;
   }
@@ -77,6 +77,9 @@ export async function fetchTeamsPicture(
     picture !== undefined &&
     Buffer.compare(silhouette.bytes, picture.bytes) === 0;
   const resolved = isSilhouette ? undefined : picture;
-  if (resolved === undefined && hasTransientBotFailure) throw new TemporaryPictureError({});
+  if (resolved === undefined && transientFailure === "cdn") throw new TemporaryPictureError({});
+  if (resolved === undefined && transientFailure === "teams") {
+    throw new Error("Teams bot profile lookup failed temporarily.");
+  }
   return resolved;
 }

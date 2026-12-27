@@ -1,4 +1,4 @@
-// @effect-diagnostics globalFetch:off nodeBuiltinImport:off
+// @effect-diagnostics globalFetch:off nodeBuiltinImport:off globalTimers:off
 import * as NodeDnsPromises from "node:dns/promises";
 import * as NodeNet from "node:net";
 
@@ -31,14 +31,13 @@ export const isTemporaryPictureError = Schema.is(TemporaryPictureError);
 
 export interface BotPictureResult {
   readonly picture: PersonPicture | undefined;
-  readonly transientFailure: boolean;
+  readonly transientFailure: "none" | "cdn" | "teams";
 }
 
 function isPrivateIpAddress(address: string): boolean {
   const lower = address.toLowerCase();
   if (NodeNet.isIPv4(lower)) return PRIVATE_IPV4_RE.test(lower);
-  if (lower === "::" || lower === "::1") return true;
-  if (lower.startsWith("::ffff:")) return PRIVATE_IPV4_RE.test(lower.slice("::ffff:".length));
+  if (lower === "::" || lower === "::1" || lower.startsWith("::ffff:")) return true;
   return /^(?:fc|fd|fe[89ab])/.test(lower);
 }
 
@@ -65,14 +64,25 @@ function parseSafePublicHttpsUrl(rawUrl: string): URL | undefined {
   return isPrivateHost(parsed.hostname.toLowerCase()) ? undefined : parsed;
 }
 
-async function resolvesOnlyPublicAddresses(hostname: string): Promise<boolean> {
+const DNS_LOOKUP_TIMEOUT_MS = 3_000;
+
+async function checkPublicAddresses(hostname: string): Promise<"public" | "private" | "transient"> {
   const clean = hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "");
-  if (NodeNet.isIP(clean) !== 0) return !isPrivateIpAddress(clean);
+  if (NodeNet.isIP(clean) !== 0) return isPrivateIpAddress(clean) ? "private" : "public";
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const records = await NodeDnsPromises.lookup(clean, { all: true });
-    return records.length > 0 && records.every((record) => !isPrivateIpAddress(record.address));
+    const records = await Promise.race([
+      NodeDnsPromises.lookup(clean, { all: true }),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("DNS timeout")), DNS_LOOKUP_TIMEOUT_MS);
+      }),
+    ]);
+    if (records.length === 0) return "transient";
+    return records.every((record) => !isPrivateIpAddress(record.address)) ? "public" : "private";
   } catch {
-    return false;
+    return "transient";
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 
@@ -110,10 +120,19 @@ function readRedirectTarget(response: Response, current: string): string | undef
   return URL.parse(location, current)?.href;
 }
 
-async function canFetchPublicTarget(url: string, checkDns: boolean): Promise<boolean> {
+async function checkPublicTarget(
+  url: string,
+  checkDns: boolean,
+): Promise<"public" | "private" | "transient"> {
   const parsed = parseSafePublicHttpsUrl(url);
-  if (parsed === undefined) return false;
-  return !checkDns || resolvesOnlyPublicAddresses(parsed.hostname);
+  if (parsed === undefined) return "private";
+  return checkDns ? checkPublicAddresses(parsed.hostname) : "public";
+}
+
+async function readFailedPublicResponse(response: Response): Promise<BotPictureResult> {
+  await response.body?.cancel();
+  const transientFailure = response.status === 429 || response.status >= 500 ? "cdn" : "none";
+  return { picture: undefined, transientFailure };
 }
 
 async function fetchPublicIcon(url: string, deps?: TeamsApiDeps): Promise<BotPictureResult> {
@@ -122,8 +141,9 @@ async function fetchPublicIcon(url: string, deps?: TeamsApiDeps): Promise<BotPic
   let current = url;
   try {
     for (let hop = 0; hop <= MAX_PUBLIC_REDIRECTS; hop += 1) {
-      if (!(await canFetchPublicTarget(current, checkDns))) {
-        return { picture: undefined, transientFailure: false };
+      const target = await checkPublicTarget(current, checkDns);
+      if (target !== "public") {
+        return { picture: undefined, transientFailure: target === "transient" ? "cdn" : "none" };
       }
       const response = await fetchImpl(current, {
         headers: { "Accept-Encoding": "identity" },
@@ -134,21 +154,17 @@ async function fetchPublicIcon(url: string, deps?: TeamsApiDeps): Promise<BotPic
         const next = readRedirectTarget(response, current);
         await response.body?.cancel();
         if (next === undefined || hop === MAX_PUBLIC_REDIRECTS) {
-          return { picture: undefined, transientFailure: false };
+          return { picture: undefined, transientFailure: "none" };
         }
         current = next;
         continue;
       }
-      if (!response.ok) {
-        await response.body?.cancel();
-        const isTransient = response.status === 429 || response.status >= 500;
-        return { picture: undefined, transientFailure: isTransient };
-      }
-      return { picture: await readPictureResponse(response), transientFailure: false };
+      if (!response.ok) return await readFailedPublicResponse(response);
+      return { picture: await readPictureResponse(response), transientFailure: "none" };
     }
-    return { picture: undefined, transientFailure: false };
+    return { picture: undefined, transientFailure: "none" };
   } catch {
-    return { picture: undefined, transientFailure: true };
+    return { picture: undefined, transientFailure: "cdn" };
   }
 }
 
@@ -161,14 +177,14 @@ async function downloadBotIcon(
     const request = { operation: "picture", url: iconUrl, signIn: "file" } as const;
     return {
       picture: await readPictureResponse(await requestTeams(session, request, deps)),
-      transientFailure: false,
+      transientFailure: "none",
     };
   }
   if (isTrustedTeamsUrl(iconUrl)) {
     const request = { operation: "picture", url: iconUrl, signIn: "picture" } as const;
     return {
       picture: await readPictureResponse(await requestTeams(session, request, deps)),
-      transientFailure: false,
+      transientFailure: "none",
     };
   }
   return fetchPublicIcon(iconUrl, deps);
@@ -182,14 +198,14 @@ export async function fetchTeamsBotPicture(
 ): Promise<BotPictureResult> {
   try {
     const iconUrl = await resolveBotIconUrl(session, mri, deps);
-    if (iconUrl === undefined) return { picture: undefined, transientFailure: false };
+    if (iconUrl === undefined) return { picture: undefined, transientFailure: "none" };
     return await downloadBotIcon(session, iconUrl, deps);
   } catch (err) {
     const problem = classifyChatProblem(err);
     if (isNotFound(err) || problem === "refused") {
-      return { picture: undefined, transientFailure: false };
+      return { picture: undefined, transientFailure: "none" };
     }
     if (problem === "signed_out" || problem === "rate_limited") throw err;
-    return { picture: undefined, transientFailure: true };
+    return { picture: undefined, transientFailure: "teams" };
   }
 }
