@@ -14,9 +14,9 @@ interface DraftBlock {
 type TableCell = ReadonlyArray<ChatBodyBlock>;
 
 /** Blank lines, and spaces at the start of a line unless they indent an entry of a list. */
-const BLANK_START_RE = /^(?:\s*\n)?(?:[^\S\n]+(?!\s|(?:[•◦▪]|\d+\.) ))?/;
+const BLANK_START_RE = /^(?:\s*\n)?(?:[^\S\n]+(?!\s|(?:[•◦▪]|-?\d+\.) ))?/;
 /** The same after another block, where four spaces go on with an entry above it. */
-const LATER_BLANK_START_RE = /^(?:\s*\n)?(?:(?! {4})[^\S\n]+(?!\s|(?:[•◦▪]|\d+\.) ))?/;
+const LATER_BLANK_START_RE = /^(?:\s*\n)?(?:(?! {4})[^\S\n]+(?!\s|(?:[•◦▪]|-?\d+\.) ))?/;
 const CELL_LINE_BREAK = "\u2028";
 /** Spaces at the end, except the one behind a list marker that has no words. */
 const BLANK_END_RE = /(?<!(?:^|\n) *(?:[•◦▪]|-?\d+\.))\s+$/;

@@ -15,6 +15,7 @@ import {
 import { useOutboxEditor } from "../lib/useOutboxEditor.ts";
 import { ComposerTextBox } from "./ComposerTextBox.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { PaneDivider } from "./ui/pane-divider.tsx";
 
 interface OutboxDetailPaneProps {
   readonly item: OutboxItemView;
@@ -247,7 +248,7 @@ export function OutboxDetailPane(props: OutboxDetailPaneProps) {
   return (
     <section
       aria-label="What goes out"
-      className="flex w-[clamp(300px,42%,440px)] shrink-0 flex-col border-l border-hairline bg-surface-subtle"
+      className="airdust-side-pane relative flex w-[var(--chosen-side,clamp(300px,42%,440px))] max-w-[60%] shrink-0 flex-col border-l border-hairline bg-surface-subtle"
     >
       <OutboxDetailHeader
         item={item}
@@ -299,6 +300,7 @@ export function OutboxDetailPane(props: OutboxDetailPaneProps) {
         onDiscard={() => void handleDiscard()}
         onPrimary={() => void handlePrimary()}
       />
+      <PaneDivider pane="side" label="Resize details" edge="left" />
     </section>
   );
 }

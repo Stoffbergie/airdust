@@ -3,6 +3,7 @@ import { File } from "lucide-react";
 import type { ChatBodyBlock } from "@airdust/contracts";
 
 import { ChatPersonContext, resolveSelfPersonId } from "../lib/chatPersonContext.ts";
+import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
 import { usePeekPicture } from "../lib/usePeekPicture.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatText } from "./ChatText.tsx";
@@ -106,7 +107,11 @@ function PeekMessage({
               key={`${msg.id}-${String(index)}`}
               className={block.kind === "quote" ? "text-ink-muted" : undefined}
             >
-              <ChatText spans={readSpans(block)} onOpenChannel={openNothing} />
+              <ChatText
+                spans={readSpans(block)}
+                markerLength={readMarkerLengthBefore(msg.blocks, index)}
+                onOpenChannel={openNothing}
+              />
             </div>
           ))}
         </div>

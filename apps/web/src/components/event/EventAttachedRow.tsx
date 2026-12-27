@@ -9,6 +9,7 @@ import { listAttachables, toItemKey } from "../../lib/event/attachables.ts";
 import { Chip } from "../ui/chip.tsx";
 import { FieldInput, FieldRow } from "../ui/field-row.tsx";
 import { FileName } from "../ui/file-name.tsx";
+import { HoverGlide } from "../ui/hover-glide.tsx";
 import { PickRow } from "../ui/pick-row.tsx";
 import { PopPanel } from "../ui/pop-panel.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
@@ -91,7 +92,9 @@ function AttachPicker(props: {
         onKeyDown={onKeyDown}
       />
       {items.length > 0 && (
-        <div className="mt-1">
+        <div className="relative isolate mt-1">
+          <HoverGlide follows="active" className="rounded-[9px] bg-soft" />
+          <HoverGlide rows="button:not([data-active])" className="rounded-[9px] bg-soft" />
           {items.map((item, index) => (
             <PickRow
               key={toItemKey(item)}

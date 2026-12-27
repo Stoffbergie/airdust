@@ -35,6 +35,8 @@ export function MessageFiles(props: {
   const notShownIds = notShown.of === filesKey ? notShown.ids : EMPTY_IDS;
   const [viewedId, setViewedId] = useState<string>();
   const viewed = files.find((file) => file.id === viewedId);
+  const canView = viewed !== undefined && findShownKind(viewed) !== undefined;
+  if (viewedId !== undefined && !canView) setViewedId(undefined);
   useEffect(() => {
     const retry = () =>
       setNotShown((current) =>
