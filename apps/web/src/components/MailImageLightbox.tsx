@@ -1,9 +1,11 @@
+// @effect-diagnostics globalDate:off
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { ArrowUpRight, Check, Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
+import { openExternalLink } from "../lib/desktopHost.ts";
 import { cancelFile, type FileTransfer, useFileTransfer } from "../lib/fileTransfers.ts";
 import { FileName } from "./ui/file-name.tsx";
 import { DISMISS_MENUS_EVENT } from "./ui/menu-entry.tsx";
@@ -91,16 +93,36 @@ function LightboxSaveButton(props: {
   );
 }
 
+/** Says that there is no picture. A shared one can still be opened where it was shared from. */
+function LightboxFailure({ webUrl }: { readonly webUrl: string | undefined }) {
+  return (
+    <div className="airdust-raised flex flex-col items-center gap-3 rounded-[12px] px-6 py-8 text-[14px] text-ink-muted shadow-[var(--shadow-modal)]">
+      Could not load this image.
+      {webUrl !== undefined && (
+        <button
+          type="button"
+          onClick={() => openExternalLink(webUrl)}
+          className="cursor-pointer font-medium text-ink underline underline-offset-2"
+        >
+          Open it where it was shared
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Fullscreen top-layer lightbox for viewing downloaded image attachments. */
 export function MailImageLightbox(props: {
   readonly itemId: string;
   readonly src: string;
+  /** The small picture, asked for anew when the whole one cannot be read. */
+  readonly previewSrc?: string | undefined;
   readonly att: AttachmentView;
   readonly onSave?: (() => void) | undefined;
   readonly onOpenExternal?: (() => void) | undefined;
   readonly onClose: () => void;
 }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [failedSrcs, setFailedSrcs] = useState<ReadonlySet<string>>(new Set());
   const onCloseRef = useRef(props.onClose);
   useEffect(() => {
     onCloseRef.current = props.onClose;
@@ -110,7 +132,9 @@ export function MailImageLightbox(props: {
     window.addEventListener(DISMISS_MENUS_EVENT, onDismiss);
     return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
   }, []);
-  const hasFailed = failedSrc === props.src;
+  const [openedAtMs] = useState(() => Date.now());
+  const previewSrc = props.previewSrc && `${props.previewSrc}&asked=${String(openedAtMs)}`;
+  const src = [props.src, previewSrc].find((it) => it !== undefined && !failedSrcs.has(it));
   const isDownloading =
     useFileTransfer({ itemId: props.itemId, partId: props.att.id })?.state === "running";
   return (
@@ -119,10 +143,8 @@ export function MailImageLightbox(props: {
       <DialogContent className="airdust-no-drag pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-center p-10 outline-none">
         <DialogTitle className="sr-only">{props.att.name}</DialogTitle>
         <div className="relative flex max-h-full max-w-full flex-col items-center gap-3 *:pointer-events-auto">
-          {hasFailed ? (
-            <div className="airdust-raised rounded-[12px] px-6 py-8 text-[14px] text-ink-muted shadow-[var(--shadow-modal)]">
-              Could not load this image.
-            </div>
+          {src === undefined ? (
+            <LightboxFailure webUrl={props.att.webUrl} />
           ) : (
             <button
               type="button"
@@ -131,9 +153,9 @@ export function MailImageLightbox(props: {
               className="cursor-zoom-out border-0 bg-transparent p-0"
             >
               <img
-                src={props.src}
+                src={src}
                 alt={props.att.name}
-                onError={() => setFailedSrc(props.src)}
+                onError={() => setFailedSrcs((failed) => new Set(failed).add(src))}
                 className="max-h-[82vh] max-w-[88vw] rounded-[10px] bg-[var(--sheet-canvas)] object-contain shadow-[var(--shadow-modal)]"
               />
             </button>

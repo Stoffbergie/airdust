@@ -125,10 +125,8 @@ export function SearchRowLine(props: {
       aria-selected={isSelected}
       onMouseMove={isSelected ? undefined : props.onSelect}
       onClick={props.onRun}
-      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 text-left text-[14px] ${
-        isSelected
-          ? "bg-soft [--avatar-ground:color-mix(in_oklab,var(--ink)_6%,var(--sheet-canvas))]"
-          : ""
+      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 text-left text-[14px] hover:[transition:--avatar-ground_80ms_step-end_allow-discrete] ${
+        isSelected ? "[--avatar-ground:color-mix(in_oklab,var(--ink)_6%,var(--sheet-canvas))]" : ""
       }`}
     >
       {renderLine(row, props.context)}

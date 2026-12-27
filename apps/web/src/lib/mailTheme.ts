@@ -128,6 +128,15 @@ function readGradientColour(picture: string): string | undefined {
   return colours.size === 1 ? [...colours][0] : undefined;
 }
 
+/** Reads what an element is filled with, where a gradient of one colour can lie over another. */
+function readFill({ backgroundColor }: CSSStyleDeclaration, gradientColour?: string): Colour {
+  const under = readSolid(backgroundColor);
+  if (gradientColour === undefined) return under;
+  const over = readSolid(gradientColour);
+  if (under.alpha === 1) return layOver(over, under);
+  return over.alpha > 0 ? over : under;
+}
+
 function readTile(style: CSSStyleDeclaration): Size | undefined {
   if (style.backgroundRepeat !== "repeat") return undefined;
   const tile = /^([\d.]+)px(?: ([\d.]+)px)?$/.exec(style.backgroundSize);
@@ -148,7 +157,7 @@ function readSent(element: HTMLElement, style: CSSStyleDeclaration): Sent {
   const { color, webkitTextFillColor: textFill } = style;
   const hasClearFill = textFill !== color && readSolid(textFill).alpha === 0;
   return {
-    fill: readSolid(gradientColour ?? style.backgroundColor),
+    fill: readFill(style, gradientColour),
     hasPicture: picture !== "none" && gradientColour === undefined,
     tile: readTile(style),
     colour: hasClearFill ? color : textFill,
@@ -283,10 +292,15 @@ function chooseText(sent: Sent, behind: Surface, palette: Palette): string {
   return writeColour(makeReadable(ink, behind.shown, READABLE_ON_DOTS));
 }
 
-/** The fill follows the colour, so that nothing keeps the fill that an element around it has. */
-function paintText(element: HTMLElement, sent: Sent, colour: string): void {
+/**
+ * The fill is written too, because what is inside would keep the one that an element around it has.
+ * On what stays as sent it follows the colour, so that a badge drawn by the mail keeps its own.
+ */
+function paintText(element: HTMLElement, sent: Sent, behind: Surface, palette: Palette): void {
+  const colour = chooseText(sent, behind, palette);
   paint(element, "color", colour);
-  if (!sent.hasClearFill) paint(element, "-webkit-text-fill-color", "currentcolor");
+  if (sent.hasClearFill) return;
+  paint(element, "-webkit-text-fill-color", behind.isKept ? "currentcolor" : colour);
 }
 
 /** What stays as sent also keeps the ground it was seen on, where it is see-through. */
@@ -326,7 +340,7 @@ function paintElement(element: HTMLElement, around: Behind, page: Page): void {
   const { parent } = around;
   const behind = chooseSurface(element, sent, around, page);
   if (page.sizes.has(element)) paintFill(element, sent, behind, parent);
-  if (sent.hasText) paintText(element, sent, chooseText(sent, behind, page.palette));
+  if (sent.hasText) paintText(element, sent, behind, page.palette);
   if (sent.opacity < 1 && !behind.isKept) paint(element, "opacity", "1");
   paintBorders(element, sent, { behind, parent }, page.palette);
   if (element.tagName === "IMG" && isDark(behind.sent) !== isDark(behind.shown)) {

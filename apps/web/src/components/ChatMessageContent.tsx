@@ -1,10 +1,20 @@
+import { useContext } from "react";
+
 import type { ChatBodyBlock, ChatLinkView } from "@airdust/contracts";
 
+import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
+import { isOnlyEmoji } from "../lib/emojiOnly.ts";
+import { useOwnEmojiCatalog } from "../lib/ownEmoji.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { ChatQuote } from "./ChatQuote.tsx";
 import { ChatText } from "./ChatText.tsx";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { LinkPreview } from "./LinkPreview.tsx";
 import { MessageFiles } from "./MessageFiles.tsx";
+
+/** Goes to a message that is quoted. Absent where a conversation can only be read. */
+type OpenQuoted = ((messageId: string, isClick: boolean) => Promise<void>) | undefined;
 
 function EditedLabel() {
   return <span className="ml-1 text-[12px] text-ink-muted"> (edited)</span>;
@@ -13,23 +23,37 @@ function EditedLabel() {
 function ChatBlock(props: {
   readonly block: ChatBodyBlock;
   readonly isEdited: boolean;
+  readonly markerLength: number | undefined;
   readonly onOpenChannel: (channelId: string) => void;
+  readonly onOpenQuoted: OpenQuoted;
 }) {
-  const { kind, spans } = props.block;
+  const { onOpenQuoted } = props;
+  const { kind, spans, quotedMessageId } = props.block;
   if (kind === "code") {
     return <CodeBlock code={spans.map((span) => span.text).join("")} />;
   }
   if (kind === "quote") {
     return (
-      <blockquote className="border-l border-hairline-strong pl-3 text-[13px] leading-5 text-ink-secondary">
-        <ChatText spans={spans} onOpenChannel={props.onOpenChannel} />
-      </blockquote>
+      <ChatQuote
+        onOpen={
+          quotedMessageId === undefined || onOpenQuoted === undefined
+            ? undefined
+            : (isClick) => onOpenQuoted(quotedMessageId, isClick)
+        }
+      >
+        <ChatText
+          spans={spans}
+          markerLength={props.markerLength}
+          onOpenChannel={props.onOpenChannel}
+        />
+      </ChatQuote>
     );
   }
   return (
     <div>
       <ChatText
         spans={spans}
+        markerLength={props.markerLength}
         suffix={props.isEdited ? <EditedLabel /> : null}
         onOpenChannel={props.onOpenChannel}
       />
@@ -51,19 +75,25 @@ function keyedLinks(links: ReadonlyArray<ChatLinkView>) {
 export function ChatMessageContent(props: {
   readonly msg: ChatEntry;
   readonly onOpenChannel: (channelId: string) => void;
+  readonly onOpenQuoted?: OpenQuoted;
 }) {
   const { msg } = props;
   const isEdited = msg.edited === true;
+  const { accountId, revision } = useContext(ChatPersonContext);
+  const ownEmoji = useOwnEmojiCatalog(accountId, revision);
+  const size = isOnlyEmoji(msg.blocks, ownEmoji.names) ? "text-[30px] leading-[1.3]" : "";
   const lastBlock = msg.blocks.at(-1);
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
-    <div className="flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere]">
+    <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>
       {msg.blocks.map((block, index) => (
         <ChatBlock
           key={`${msg.id}-${String(index)}`}
           block={block}
           isEdited={block === editedText}
+          markerLength={readMarkerLengthBefore(msg.blocks, index)}
           onOpenChannel={props.onOpenChannel}
+          onOpenQuoted={props.onOpenQuoted}
         />
       ))}
       {keyedLinks(msg.links).map(({ key, link }) => (

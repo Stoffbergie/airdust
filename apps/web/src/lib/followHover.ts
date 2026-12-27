@@ -1,9 +1,22 @@
+/**
+ * What the highlight stands behind: the row under the pointer, the row with the focus, as in a menu
+ * where the pointer moves the focus, or the row that the list itself marks as the active one.
+ */
+export type Followed = "pointer" | "focus" | "active";
+
 interface HoverRows {
-  /** Finds the rows of the list. */
+  /** Finds the rows of the list, or for "active" only the active one. */
   readonly rows: string;
-  /** For a menu, where the arrow keys move the same highlight as the pointer. */
-  readonly followsFocus: boolean;
+  readonly follows: Followed;
 }
+
+const ROW_STATES = [
+  "aria-current",
+  "aria-selected",
+  "data-active",
+  "data-highlighted",
+  "data-shaded",
+];
 
 /** Where a row is in its list, without the part that a folding account still hides. */
 function describePlace(list: HTMLElement, row: HTMLElement): string {
@@ -21,7 +34,7 @@ function describePlace(list: HTMLElement, row: HTMLElement): string {
   return `left: ${String(left)}px; right: ${String(right)}px; height: ${String(bottom - top)}px; transform: translateY(${String(top)}px);`;
 }
 
-/** Calls back when rows come, go, change size or become the open one. */
+/** Calls back when rows come, go, change size or become the open or active one. */
 function watchRows(list: HTMLElement, mark: HTMLElement, onChange: () => void): () => void {
   const sizes = new ResizeObserver(onChange);
   const watchSizes = () => {
@@ -33,10 +46,57 @@ function watchRows(list: HTMLElement, mark: HTMLElement, onChange: () => void): 
     onChange();
   });
   watchSizes();
-  changes.observe(list, { childList: true, subtree: true, attributeFilter: ["aria-current"] });
+  changes.observe(list, { childList: true, subtree: true, attributeFilter: ROW_STATES });
   return () => {
     changes.disconnect();
     sizes.disconnect();
+  };
+}
+
+/** Gives a way to put the highlight behind a row. A row that stays where it was changes nothing. */
+function placeMark(mark: HTMLElement, list: HTMLElement) {
+  let place: string | undefined;
+  return (row: HTMLElement | null, isGliding: boolean) => {
+    const next = row === null ? undefined : describePlace(list, row);
+    mark.toggleAttribute("data-shown", row !== null);
+    if (next === place) return;
+    place = next;
+    mark.toggleAttribute("data-still", !isGliding);
+    if (row === null || next === undefined) return;
+    mark.style.cssText = next;
+    mark.toggleAttribute("data-danger", row.hasAttribute("data-danger"));
+  };
+}
+
+/**
+ * Glides when the pointer made another row the active one. It is there at once after a key, and
+ * when the row it was on is gone, as with new search results.
+ */
+function followActive(mark: HTMLElement, list: HTMLElement, rows: string): () => void {
+  const light = placeMark(mark, list);
+  let isPointing = false;
+  let lit: HTMLElement | null = null;
+  const onRowsChange = () => {
+    const row = list.querySelector<HTMLElement>(rows);
+    light(row, isPointing && row !== lit && list.contains(lit));
+    lit = row;
+  };
+  const onMove = () => {
+    isPointing = true;
+  };
+  const onPointingEnd = () => {
+    isPointing = false;
+  };
+  onRowsChange();
+  const stopWatching = watchRows(list, mark, onRowsChange);
+  list.addEventListener("pointermove", onMove, { capture: true, passive: true });
+  list.addEventListener("pointerleave", onPointingEnd);
+  document.addEventListener("keydown", onPointingEnd, { capture: true });
+  return () => {
+    stopWatching();
+    list.removeEventListener("pointermove", onMove, { capture: true });
+    list.removeEventListener("pointerleave", onPointingEnd);
+    document.removeEventListener("keydown", onPointingEnd, { capture: true });
   };
 }
 
@@ -44,11 +104,13 @@ function watchRows(list: HTMLElement, mark: HTMLElement, onChange: () => void): 
  * Keeps one highlight behind the row under the pointer. It glides when the pointer goes to another
  * row, and is there at once when the list moves under a still pointer or a key was pressed.
  */
-export function followHover(mark: HTMLElement, { rows, followsFocus }: HoverRows): () => void {
+export function followHover(mark: HTMLElement, { rows, follows }: HoverRows): () => void {
   const list = mark.parentElement;
   if (list === null) return () => undefined;
+  if (follows === "active") return followActive(mark, list, rows);
+  const followsFocus = follows === "focus";
+  const move = placeMark(mark, list);
   let lit: HTMLElement | null = null;
-  let place: string | undefined;
   /** Where the pointer is, or nothing when it is not over the list. */
   let point: { readonly x: number; readonly y: number } | undefined;
 
@@ -57,15 +119,8 @@ export function followHover(mark: HTMLElement, { rows, followsFocus }: HoverRows
     return row !== null && list.contains(row) ? row : null;
   };
   const light = (row: HTMLElement | null, isGliding: boolean) => {
-    const next = row === null ? undefined : describePlace(list, row);
     lit = row;
-    mark.toggleAttribute("data-shown", row !== null);
-    if (next === place) return;
-    place = next;
-    mark.toggleAttribute("data-still", !isGliding);
-    if (row === null || next === undefined) return;
-    mark.style.cssText = next;
-    mark.toggleAttribute("data-danger", row.hasAttribute("data-danger"));
+    move(row, isGliding);
   };
   const onMove = (event: PointerEvent) => {
     const isBack = point === undefined;

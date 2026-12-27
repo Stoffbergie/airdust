@@ -1,4 +1,5 @@
 import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
+import { reachChatMessage } from "../adapters/chatMessageReach.ts";
 import { readOlderFiles } from "../adapters/chatOlderFiles.ts";
 import { isChatConversationAwaited } from "../adapters/chatOpenedConversations.ts";
 import { deleteOwnChatMessage, deleteOwnSampleMessage } from "../adapters/chatOwnMessages.ts";
@@ -98,6 +99,13 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
   "chat.loadOlder": async (ctx, p) => {
     const changed = await loadOlderChatMessages(ctx.store, str(p, "channelId"));
     return changed ? mutate(ctx) : { ok: true };
+  },
+  "chat.reachMessage": async (ctx, p) => {
+    try {
+      return await reachChatMessage(ctx.store, str(p, "channelId"), str(p, "messageId"));
+    } finally {
+      ctx.onMutate();
+    }
   },
   "chat.markRead": async (ctx, p) => {
     const channelId = str(p, "channelId");
