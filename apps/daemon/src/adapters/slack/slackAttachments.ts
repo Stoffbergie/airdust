@@ -1,6 +1,6 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
-import { ChatBodyBuilder, chatBodyToText } from "../chatBody.ts";
+import { ChatBodyBuilder, chatBodyToText, listChatLinks } from "../chatBody.ts";
 import {
   appendSlackBlocks,
   appendSlackButton,
@@ -85,6 +85,18 @@ export function isSlackShared(attachment: Fields): boolean {
   return attachment["is_share"] === true || attachment["is_msg_unfurl"] === true;
 }
 
+/** Whether all words and links of some text are in another one. */
+function hasSameContent(
+  read: ReadonlyArray<ChatBodyBlock>,
+  added: ReadonlyArray<ChatBodyBlock>,
+): boolean {
+  const links = new Set(listChatLinks(read));
+  return (
+    chatBodyToText(read).includes(chatBodyToText(added)) &&
+    listChatLinks(added).every((link) => links.has(link))
+  );
+}
+
 /**
  * Reads what an app put under a message. Its fallback is added when a part of it cannot be shown,
  * unless that says nothing new.
@@ -96,7 +108,7 @@ function readAppAttachment(attachment: Fields, names: SlackNames): ReadonlyArray
   const isShown = read.length > 0 || readSlackPictureUrl(attachment) !== undefined;
   if (isShown && asRecords(attachment["blocks"]).every(isKnownSlackBlock)) return read;
   const fallback = parseSlackMarkup(readFallback(attachment), names);
-  return chatBodyToText(read).includes(chatBodyToText(fallback)) ? read : [...read, ...fallback];
+  return hasSameContent(read, fallback) ? read : [...read, ...fallback];
 }
 
 /** Reads what stands under a message: what an app put there, and messages passed on. */

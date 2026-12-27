@@ -190,8 +190,12 @@ export function chatBodyToText(blocks: ReadonlyArray<ChatBodyBlock>): string {
   return (own.length > 0 ? own : blocks).map(blockText).join("\n");
 }
 
+/** Where the links of a message lead. */
+export function listChatLinks(blocks: ReadonlyArray<ChatBodyBlock>): ReadonlyArray<string> {
+  return blocks.flatMap((block) => block.spans.flatMap((span) => span.href ?? []));
+}
+
 /** What a message can be found by: its text, what it quotes, and where its links lead. */
 export function chatBodyToSearchText(blocks: ReadonlyArray<ChatBodyBlock>): string {
-  const links = blocks.flatMap((block) => block.spans.flatMap((span) => span.href ?? []));
-  return [...blocks.map(blockText), ...links].join("\n");
+  return [...blocks.map(blockText), ...listChatLinks(blocks)].join("\n");
 }
