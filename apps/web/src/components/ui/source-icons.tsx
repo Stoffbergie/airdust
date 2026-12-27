@@ -69,7 +69,7 @@ export function SectionNavIcon({
   }
 }
 
-/** The icon picked for an account. Without one, the logo of its provider or an envelope. */
+/** The icon picked for an account. The standard one is the logo of its provider, or an envelope. */
 export function AccountGlyph({
   icon,
   provider,
@@ -81,7 +81,6 @@ export function AccountGlyph({
   readonly size?: number | undefined;
   readonly className?: string | undefined;
 }) {
-  if (!icon && provider !== undefined) return <MailProviderLogo provider={provider} size={size} />;
   const props = { size, strokeWidth: 1.9, className };
   switch (icon ?? "mail") {
     case "briefcase":
@@ -103,6 +102,7 @@ export function AccountGlyph({
     case "sparkles":
       return <Sparkles {...props} />;
     default:
+      if (provider !== undefined) return <MailProviderLogo provider={provider} size={size} />;
       return <Mail {...props} />;
   }
 }

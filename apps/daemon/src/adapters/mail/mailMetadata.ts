@@ -242,6 +242,7 @@ export function discoverAppleMailAccounts(
     db,
     `SELECT DISTINCT url FROM mailboxes WHERE url IS NOT NULL`,
   );
+  const catalog = readMailboxCatalog(db);
   for (const row of rows) {
     const match = /^([a-z0-9+.-]+):\/\/([^/]+)\//i.exec(row.url);
     if (match?.[1] === undefined || match[2] === undefined) continue;
@@ -251,10 +252,14 @@ export function discoverAppleMailAccounts(
       ? `mail:${rawSegment.toLowerCase()}`
       : `mail:uuid:${rawSegment}`;
     if (result.has(accountId)) continue;
-    const accountPrefix = `${match[1]}://${match[2]}/`;
-    const mailboxUrls = rows.map(({ url }) => url).filter((url) => url.startsWith(accountPrefix));
     const account = buildDiscoveredAccount(db, rawSegment, accounts4);
-    const provider = account.provider ?? findProviderByMailbox(mailboxUrls, account.email);
+    const provider =
+      account.provider ??
+      findProviderByMailbox({
+        mailboxes: catalog.filter((mailbox) => mailbox.accountId === accountId),
+        scheme: match[1].toLowerCase(),
+        ownAddress: account.isEmailGuessed ? undefined : account.email,
+      });
     result.set(accountId, { ...account, provider });
   }
   return result;
