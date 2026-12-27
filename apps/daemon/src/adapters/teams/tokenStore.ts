@@ -41,6 +41,7 @@ const COOKIES_SQL = `SELECT host_key, name, encrypted_value
   ORDER BY expires_utc DESC`;
 
 const TOKEN_CACHE_TTL_MS = 60_000;
+const EMPTY_TOKEN_CACHE_TTL_MS = 5_000;
 
 let memoryCookieKeys: ChromiumCookieKeys | null = null;
 let memoryTokenCache: {
@@ -54,6 +55,7 @@ let memoryTokenCache: {
 export interface TeamsTokenStoreDeps {
   readonly cookiesPath?: string | undefined;
   readonly readSafeStoragePassword?: (() => Promise<Buffer>) | undefined;
+  readonly isTeamsAppRunning?: (() => Promise<boolean>) | undefined;
   readonly nowMs?: (() => number) | undefined;
 }
 
@@ -98,6 +100,24 @@ function readTeamsSafeStorageKeychain(): Promise<Buffer> {
       },
     );
   });
+}
+
+function isTeamsAppRunningOnMac(): Promise<boolean> {
+  if (process.platform !== "darwin") return Promise.resolve(false);
+  const uid = process.getuid?.();
+  const args = uid === undefined ? ["-x", "MSTeams"] : ["-u", String(uid), "-x", "MSTeams"];
+  return new Promise((resolve) => {
+    NodeChildProcess.execFile("/usr/bin/pgrep", args, { timeout: 2_000 }, (err) =>
+      resolve(err === null),
+    );
+  });
+}
+
+async function describeMissingSessionError(deps?: TeamsTokenStoreDeps): Promise<string> {
+  if (await (deps?.isTeamsAppRunning ?? isTeamsAppRunningOnMac)()) {
+    return "Microsoft Teams is open, but its sign-in isn't ready yet. If you just opened it, wait a moment and try again, or sign in inside Teams.";
+  }
+  return "No active Microsoft Teams session was found. Open Microsoft Teams and sign in first.";
 }
 
 function statFileTag(filePath: string): string {
@@ -157,20 +177,25 @@ function readCookieRowsFromDisk(dbPath: string): ReadonlyArray<ChromiumCookieRow
   }
 }
 
+function readCachedTokens(dbPath: string, fingerprint: string, nowMs: number) {
+  const cache = memoryTokenCache;
+  if (cache === null || cache.dbPath !== dbPath || cache.fingerprint !== fingerprint) return;
+  const ageMs = nowMs - cache.cachedAtMs;
+  if (ageMs < 0) return;
+  if (cache.tokens.length === 0) return ageMs < EMPTY_TOKEN_CACHE_TTL_MS ? [] : undefined;
+  if (ageMs >= TOKEN_CACHE_TTL_MS) return;
+  const active = cache.tokens.filter((t) => t.expiresAtMs > nowMs);
+  return active.length > 0 ? active : undefined;
+}
+
 function readUnlockedTokens(deps?: TeamsTokenStoreDeps): ReadonlyArray<ExtractedTeamsToken> {
   if (memoryCookieKeys === null) return [];
   const dbPath = deps?.cookiesPath ?? DEFAULT_TEAMS_COOKIES;
   if (!NodeFS.existsSync(dbPath)) return [];
   const nowMs = deps?.nowMs?.() ?? Date.now();
   const fingerprint = readCookiesFingerprint(dbPath);
-  if (
-    memoryTokenCache !== null &&
-    memoryTokenCache.dbPath === dbPath &&
-    memoryTokenCache.fingerprint === fingerprint &&
-    nowMs - memoryTokenCache.cachedAtMs < TOKEN_CACHE_TTL_MS
-  ) {
-    return memoryTokenCache.tokens.filter((t) => t.expiresAtMs > nowMs);
-  }
+  const cached = readCachedTokens(dbPath, fingerprint, nowMs);
+  if (cached !== undefined) return cached;
   const rows = readCookieRowsFromDisk(dbPath);
   const { tokens } = extractTeamsTokensFromRows(rows, memoryCookieKeys, Math.floor(nowMs / 1000));
   memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens };
@@ -196,6 +221,14 @@ export interface TeamsUnlockResult {
   readonly accounts: ReadonlyArray<DiscoveredTeamsAccount>;
   readonly problem?: ChatProblemKind | undefined;
   readonly error?: string | undefined;
+}
+
+function tryDiscoverAccounts(deps?: TeamsTokenStoreDeps): ReadonlyArray<DiscoveredTeamsAccount> {
+  try {
+    return discoverUnlockedTeamsAccounts(deps);
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -230,6 +263,7 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<Te
     };
   }
   const nowMs = deps?.nowMs?.() ?? Date.now();
+  const fingerprint = readCookiesFingerprint(dbPath);
   let rows: ReadonlyArray<ChromiumCookieRow>;
   try {
     rows = readCookieRowsFromDisk(dbPath);
@@ -245,19 +279,12 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<Te
   const { tokens } = extractTeamsTokensFromRows(rows, cookieKeys, Math.floor(nowMs / 1000));
   lockTeamsSession();
   memoryCookieKeys = cookieKeys;
-  memoryTokenCache = {
-    dbPath,
-    fingerprint: readCookiesFingerprint(dbPath),
-    cachedAtMs: nowMs,
-    tokens,
-  };
+  memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens };
   if (tokens.length === 0) {
-    return {
-      ok: false,
-      accounts: [],
-      problem: "signed_out",
-      error: "No active Microsoft Teams session was found. Open Microsoft Teams and sign in first.",
-    };
+    const error = await describeMissingSessionError(deps);
+    const accounts = tryDiscoverAccounts(deps);
+    if (accounts.length > 0) return { ok: true, accounts };
+    return { ok: false, accounts: [], problem: "signed_out", error };
   }
   return { ok: true, accounts: discoverUnlockedTeamsAccounts(deps) };
 }
