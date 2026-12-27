@@ -7,6 +7,11 @@ import { parseJsonSafe } from "../../store/queryRows.ts";
 import { chatBodyToText } from "../chatBody.ts";
 import { type ParsedChatFile, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
+import {
+  type ParsedTeamsCards,
+  parseTeamsCards,
+  stripTeamsCardFallbackHtml,
+} from "./teamsCards.ts";
 import { parseTeamsHtml } from "./teamsHtml.ts";
 import {
   addTeamsVoiceCards,
@@ -42,10 +47,13 @@ function isPlainText(raw: Record<string, unknown>): boolean {
   return asString(raw["messagetype"]) === "Text";
 }
 
-function readFiles(raw: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
+function readFiles(
+  raw: Record<string, unknown>,
+  cardFiles: ReadonlyArray<ParsedChatFile>,
+): ReadonlyArray<ParsedChatFile> {
   const properties = asRecord(raw["properties"]);
   const media = isPlainText(raw) ? [] : readTeamsMedia(asString(raw["content"]));
-  return [...addTeamsVoiceCards(media, properties), ...readTeamsFiles(properties)];
+  return [...addTeamsVoiceCards(media, properties), ...cardFiles, ...readTeamsFiles(properties)];
 }
 
 function readReactions(
@@ -81,11 +89,28 @@ function readMentionedPeople(raw: Record<string, unknown>): ReadonlyMap<string, 
   return new Map(mentions);
 }
 
-/** Reads what a Teams message says, which is HTML unless it was sent as plain text. */
-export function readTeamsBlocks(raw: Record<string, unknown>): ReadonlyArray<ChatBodyBlock> {
+function buildTeamsBlocks(
+  raw: Record<string, unknown>,
+  cards: ParsedTeamsCards,
+): ReadonlyArray<ChatBodyBlock> {
   const content = asString(raw["content"]);
-  if (!isPlainText(raw)) return parseTeamsHtml(content, readMentionedPeople(raw));
-  return content.length > 0 ? [{ kind: "text", spans: [{ text: content }] }] : [];
+  if (isPlainText(raw)) {
+    return content.length > 0 ? [{ kind: "text", spans: [{ text: content }] }] : [];
+  }
+  const people = readMentionedPeople(raw);
+  if (!cards.hasCards) return parseTeamsHtml(content, people);
+  const outer = stripTeamsCardFallbackHtml(content);
+  const outerBlocks = outer.length > 0 ? parseTeamsHtml(outer, people) : [];
+  return [...outerBlocks, ...cards.blocks];
+}
+
+/** Reads what a Teams message says: card content when present, otherwise HTML or plain text. */
+export function readTeamsBlocks(raw: Record<string, unknown>): ReadonlyArray<ChatBodyBlock> {
+  if (isPlainText(raw)) {
+    const content = asString(raw["content"]);
+    return content.length > 0 ? [{ kind: "text", spans: [{ text: content }] }] : [];
+  }
+  return buildTeamsBlocks(raw, parseTeamsCards(raw));
 }
 
 /** Reports whether a Teams message was deleted by its author. */
@@ -112,8 +137,11 @@ export function parseTeamsMessage(
   if (isDeletedTeamsMessage(raw)) return undefined;
   const externalId = readTeamsMessageId(raw);
   const properties = asRecord(raw["properties"]);
-  const blocks = readTeamsBlocks(raw);
-  const files = readFiles(raw);
+  const cards: ParsedTeamsCards = isPlainText(raw)
+    ? { hasCards: false, blocks: [], files: [] }
+    : parseTeamsCards(raw);
+  const blocks = buildTeamsBlocks(raw, cards);
+  const files = readFiles(raw, cards.files);
   if (externalId.length === 0 || (blocks.length === 0 && files.length === 0)) return undefined;
   const senderName = asString(raw["imdisplayname"]) || UNNAMED_PERSON;
   const from = asString(raw["from"]);
