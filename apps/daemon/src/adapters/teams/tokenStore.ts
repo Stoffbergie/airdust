@@ -263,6 +263,7 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<Te
     };
   }
   const nowMs = deps?.nowMs?.() ?? Date.now();
+  const fingerprint = readCookiesFingerprint(dbPath);
   let rows: ReadonlyArray<ChromiumCookieRow>;
   try {
     rows = readCookieRowsFromDisk(dbPath);
@@ -278,12 +279,7 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<Te
   const { tokens } = extractTeamsTokensFromRows(rows, cookieKeys, Math.floor(nowMs / 1000));
   lockTeamsSession();
   memoryCookieKeys = cookieKeys;
-  memoryTokenCache = {
-    dbPath,
-    fingerprint: readCookiesFingerprint(dbPath),
-    cachedAtMs: nowMs,
-    tokens,
-  };
+  memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens };
   if (tokens.length === 0) {
     const error = await describeMissingSessionError(deps);
     const accounts = tryDiscoverAccounts(deps);
