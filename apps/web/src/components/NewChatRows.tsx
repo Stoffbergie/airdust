@@ -4,6 +4,16 @@ import { describeNewChatPresence } from "../lib/newChatDirectory.ts";
 import type { NewChatChoice } from "../lib/newChatInput.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
+
+const ROW_GROUND = "bg-[color-mix(in_oklab,var(--ink)_5%,transparent)]";
+
+/** The active row has the highlight of the list behind it, so only the others need a ground. */
+function readGround(row: { readonly isActive: boolean; readonly isPicked: boolean }): string {
+  if (row.isActive) return "[--avatar-ground:var(--surface-selected)]";
+  if (row.isPicked) return `${ROW_GROUND} [--avatar-ground:var(--surface-selected)]`;
+  return "[--avatar-ground:var(--sheet-canvas)]";
+}
 
 function scrollActiveIntoView(element: HTMLElement | null): void {
   element?.scrollIntoView({ block: "nearest" });
@@ -61,11 +71,23 @@ export function NewChatRows(props: {
       role="listbox"
       aria-multiselectable="true"
       aria-label="People and channels"
-      className="-mx-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto px-0"
+      className="relative isolate -mx-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto px-0"
     >
+      <HoverGlide
+        rows="[data-active]"
+        follows="active"
+        className={`rounded-[10px] ${ROW_GROUND}`}
+      />
+      {props.pickedKeys.size > 0 && (
+        <HoverGlide
+          rows='[aria-selected="false"]:not([data-active])'
+          className={`rounded-[10px] ${ROW_GROUND}`}
+        />
+      )}
       {props.choices.map((choice, index) => {
         const isChecked = props.pickedKeys.has(choice.key);
-        const isHighlighted = index === props.activeIndex || (!props.hasFilter && isChecked);
+        const isActive = index === props.activeIndex;
+        const ground = readGround({ isActive, isPicked: isChecked && !props.hasFilter });
         const label = choice.kind === "person" ? choice.person.name : choice.channel.name;
         const isDuplicateChannel =
           choice.kind === "channel" &&
@@ -78,22 +100,21 @@ export function NewChatRows(props: {
           <button
             key={choice.key}
             id={`${props.listId}-${String(index)}`}
-            ref={index === props.activeIndex ? scrollActiveIntoView : undefined}
+            data-active={isActive ? "" : undefined}
+            ref={isActive ? scrollActiveIntoView : undefined}
             type="button"
             role="option"
             tabIndex={-1}
             aria-selected={isChecked}
             onMouseEnter={() => {
-              if (props.pickedKeys.size === 0 && index !== props.activeIndex) {
+              if (props.pickedKeys.size === 0 && !isActive) {
                 props.onHoverIndex(index);
               }
             }}
             onClick={() => props.onToggle(choice)}
-            className={`flex min-h-[44px] w-full shrink-0 cursor-pointer items-center gap-3 rounded-[10px] px-2.5 py-1 text-left text-[14px] leading-5 transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_5%,transparent)] ${
-              isHighlighted
-                ? "bg-[color-mix(in_oklab,var(--ink)_5%,transparent)] [--avatar-ground:var(--surface-selected)]"
-                : "[--avatar-ground:var(--sheet-canvas)]"
-            } ${isChecked ? "font-semibold" : "font-medium"}`}
+            className={`flex min-h-[44px] w-full shrink-0 cursor-pointer items-center gap-3 rounded-[10px] px-2.5 py-1 text-left text-[14px] leading-5 hover:[transition:--avatar-ground_80ms_step-end_allow-discrete] ${ground} ${
+              isChecked ? "font-semibold" : "font-medium"
+            }`}
           >
             <RowEmblem choice={choice} />
             <span className="min-w-0 flex-1 truncate text-ink">{label}</span>

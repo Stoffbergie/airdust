@@ -49,7 +49,7 @@ export function MailPersonRow({ person }: { readonly person: MailPerson }) {
       type="button"
       onClick={copy}
       title={`Copy ${email}`}
-      className="flex w-full cursor-pointer items-center gap-[9px] rounded-[8px] px-2 py-1 text-left hover:bg-surface-selected"
+      className="flex w-full cursor-pointer items-center gap-[9px] rounded-[8px] px-2 py-1 text-left"
     >
       {content}
     </button>

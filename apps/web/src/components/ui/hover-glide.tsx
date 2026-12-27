@@ -1,24 +1,37 @@
 import { useLayoutEffect, useRef } from "react";
 
-import { followHover } from "../../lib/followHover.ts";
+import { type Followed, followHover } from "../../lib/followHover.ts";
 
-/**
- * The one highlight of a list, which glides behind the row under the pointer. Put it first in the
- * element that scrolls, with `relative isolate` on that element and no hover ground on the rows.
- */
-export function HoverGlide(props: {
-  /** A selector for the rows. */
-  readonly rows: string;
+const ACTIVE_ROW = '[aria-selected="true"], [data-active], [data-highlighted]';
+
+type HoverGlideProps = {
   /** Its colour and corners, the same as those of the rows. */
   readonly className: string;
-  readonly followsFocus?: boolean;
-}) {
-  const { rows, followsFocus = false } = props;
+} & (
+  | {
+      /** A selector for the rows. */
+      readonly rows: string;
+      readonly follows?: Exclude<Followed, "active">;
+    }
+  | {
+      /** A selector for the active row, for a list where the usual marks mean something else. */
+      readonly rows?: string;
+      readonly follows: "active";
+    }
+);
+
+/**
+ * The one highlight of a list, which glides behind the row under the pointer or the active one. Put
+ * it first in the element that scrolls, with `relative isolate` on that element and no hover ground
+ * on the rows.
+ */
+export function HoverGlide(props: HoverGlideProps) {
+  const { rows = ACTIVE_ROW, follows = "pointer" } = props;
   const markRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (markRef.current === null) return;
-    return followHover(markRef.current, { rows, followsFocus });
-  }, [rows, followsFocus]);
+    return followHover(markRef.current, { rows, follows });
+  }, [rows, follows]);
   return (
     <div
       ref={markRef}

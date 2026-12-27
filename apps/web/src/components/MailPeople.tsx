@@ -5,6 +5,7 @@ import type { MailPerson } from "@airdust/contracts";
 
 import { findPeople } from "../lib/mailPeople.ts";
 import { MailPersonRow } from "./MailPersonRow.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 
 const LISTED_AT_MOST = 6;
 
@@ -34,7 +35,8 @@ function PeopleSearch({ people }: { readonly people: ReadonlyArray<MailPerson> }
           className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-ink-muted"
         />
       </label>
-      <div className="h-[228px] overflow-y-auto">
+      <div className="relative isolate h-[228px] overflow-y-auto">
+        <HoverGlide rows="button" className="rounded-[8px] bg-surface-selected" />
         {found.map((person) => (
           <div
             key={person.email}
@@ -53,7 +55,14 @@ function PeopleSearch({ people }: { readonly people: ReadonlyArray<MailPerson> }
 export function MailPeople({ people }: { readonly people: ReadonlyArray<MailPerson> }) {
   const [isOpen, setIsOpen] = useState(false);
   if (people.length <= LISTED_AT_MOST) {
-    return people.map((person) => <MailPersonRow key={person.email} person={person} />);
+    return (
+      <div className="relative isolate">
+        <HoverGlide rows="button" className="rounded-[8px] bg-surface-selected" />
+        {people.map((person) => (
+          <MailPersonRow key={person.email} person={person} />
+        ))}
+      </div>
+    );
   }
   return (
     <>
