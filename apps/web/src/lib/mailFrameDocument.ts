@@ -54,13 +54,13 @@ export function buildFrameDocument(html: string, font: string): string {
   a { color: #2563eb; }
   hr, table[border]:not([border="0"]), table[border]:not([border="0"]) :is(td, th) { border-style: solid; }
   blockquote { margin: 12px 0; padding-left: 12px; border-left: 2px solid #d4d4d8; color: #52525b; }
-  .${WRAPS} * {
+  .${WRAPS}, .${WRAPS} * {
     box-sizing: border-box !important;
     min-width: 0 !important;
     max-width: 100% !important;
     text-wrap-mode: wrap !important;
   }
-  .${WRAPS} :is(table, td, th) { width: auto !important; }
+  .${WRAPS}, .${WRAPS} :is(table, td, th) { width: auto !important; }
 </style>
 </head>
 <body>${html}</body>

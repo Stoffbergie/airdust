@@ -11,6 +11,15 @@ import { type HostLook, setMailInTheme } from "./mailTheme.ts";
 const SMALLEST = 0.7;
 const SETTLE_MS = 150;
 
+/** Keeps how wide a mail lets its pictures be, which would be lost when it wraps. */
+function capPictures(doc: Document): void {
+  for (const image of doc.images) {
+    const { maxWidth } = getComputedStyle(image);
+    if (!maxWidth.endsWith("px")) continue;
+    image.style.setProperty("max-width", `min(100%, ${maxWidth})`, "important");
+  }
+}
+
 /**
  * Makes a mail that is wider than the pane fit in it, as far as its text stays readable. A hidden
  * one has no width to fit in.
@@ -22,6 +31,7 @@ function fitWidth(doc: Document): void {
   body.classList.remove(WRAPS);
   body.style.zoom = "";
   if (!isTooWide()) return;
+  capPictures(doc);
   body.classList.add(WRAPS);
   let scale = 1;
   while (scale > SMALLEST && isTooWide()) {

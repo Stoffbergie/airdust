@@ -126,6 +126,15 @@ function readGradientColour(picture: string): string | undefined {
   return colours.size === 1 ? [...colours][0] : undefined;
 }
 
+/** Reads what an element is filled with, where a gradient of one colour can lie over another. */
+function readFill({ backgroundColor }: CSSStyleDeclaration, gradientColour?: string): Colour {
+  const under = readSolid(backgroundColor);
+  if (gradientColour === undefined) return under;
+  const over = readSolid(gradientColour);
+  if (under.alpha === 1) return layOver(over, under);
+  return over.alpha > 0 ? over : under;
+}
+
 function readTile(style: CSSStyleDeclaration): Size | undefined {
   if (style.backgroundRepeat !== "repeat") return undefined;
   const tile = /^([\d.]+)px(?: ([\d.]+)px)?$/.exec(style.backgroundSize);
@@ -146,7 +155,7 @@ function readSent(element: HTMLElement, style: CSSStyleDeclaration): Sent {
   const { color, webkitTextFillColor: textFill } = style;
   const hasClearFill = textFill !== color && readSolid(textFill).alpha === 0;
   return {
-    fill: readSolid(gradientColour ?? style.backgroundColor),
+    fill: readFill(style, gradientColour),
     hasPicture: picture !== "none" && gradientColour === undefined,
     tile: readTile(style),
     colour: hasClearFill ? color : textFill,
