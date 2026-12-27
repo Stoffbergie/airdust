@@ -22,6 +22,7 @@ export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
 
 const DEFAULT_TIMELINE_LENGTH = 60;
 const LONGEST_REACH_BACK = 500;
+const NO_LIMIT = -1;
 const ALSO_IN_CHANNEL_FLAG = 128;
 
 interface RawChatItemRow extends ChatSenderRow {
@@ -133,8 +134,14 @@ function hydrateChatMessageRow(
   };
 }
 
+/** Keeps what was sent up to and including one message, or everything when none is given. */
+function isUpToMessageSql(parameter: string): string {
+  return `(${parameter} IS NULL OR (i.created_at, i.external_id) <=
+    (SELECT created_at, external_id FROM items WHERE id = ${parameter}))`;
+}
+
 function isTimelineRowVisibleSql(alias: string): string {
-  return `(${alias}.created_at >= ?2 OR (${alias}.flags_mask & ${String(FLAGGED_CHAT_FLAG)}) != 0 OR ${alias}.id = ?5
+  return `(${alias}.created_at >= ?2 OR (${alias}.flags_mask & ${String(FLAGGED_CHAT_FLAG)}) != 0 OR ${alias}.id IN (?5, ?6)
     OR EXISTS (SELECT 1 FROM inbox_items n WHERE n.flagged = 1 AND (n.target_id = ${alias}.id OR n.thread_id = ${alias}.id)))`;
 }
 
@@ -145,7 +152,12 @@ function isTimelineRowVisibleSql(alias: string): string {
 function queryNewestTimelineRows(
   db: DatabaseSync,
   channelId: string,
-  reach: { readonly limit: number; readonly backToMs: number; readonly messageId: string },
+  reach: {
+    readonly limit: number;
+    readonly backToMs: number;
+    readonly messageId: string;
+    readonly endsAtMessageId: string | undefined;
+  },
 ): ReadonlyArray<RawChatItemRow> {
   const fromMs =
     sqlGet<{ readonly from_ms: number | null }>(
@@ -158,6 +170,7 @@ function queryNewestTimelineRows(
     `${CHAT_ITEM_SELECT}
      WHERE i.container_id = ?1
        AND ${isTimelineRowVisibleSql("i")}
+       AND ${isUpToMessageSql("?6")}
        AND (i.parent_item_id IS NULL OR (i.flags_mask & ${String(ALSO_IN_CHANNEL_FLAG)}) != 0
          OR NOT EXISTS (SELECT 1 FROM items p WHERE p.id = i.parent_item_id AND p.created_at >= ?2))
      ORDER BY i.created_at DESC, i.external_id DESC
@@ -171,6 +184,7 @@ function queryNewestTimelineRows(
     reach.limit,
     reach.backToMs,
     reach.messageId,
+    reach.endsAtMessageId ?? null,
   );
   const returnedIds = new Set(rows.map((row) => row.id));
   return rows
@@ -181,6 +195,32 @@ function queryNewestTimelineRows(
         !returnedIds.has(row.parent_item_id),
     )
     .toReversed();
+}
+
+/** Reads the replies of a thread, all of them or the newest few. */
+function queryThreadRows(
+  db: DatabaseSync,
+  channelId: string,
+  thread: {
+    readonly parentId: string;
+    readonly includeParent: boolean;
+    readonly limit: number | undefined;
+    readonly endsAtMessageId: string | undefined;
+  },
+): ReadonlyArray<RawChatItemRow> {
+  return sqlAll<RawChatItemRow>(
+    db,
+    `${CHAT_ITEM_SELECT}
+     WHERE i.container_id = ?1 AND (i.parent_item_id = ?2 OR (?3 AND i.id = ?2))
+       AND ${isUpToMessageSql("?5")}
+     ORDER BY i.created_at DESC, i.external_id DESC
+     LIMIT ?4`,
+    channelId,
+    thread.parentId,
+    thread.includeParent ? 1 : 0,
+    thread.limit ?? NO_LIMIT,
+    thread.endsAtMessageId ?? null,
+  ).toReversed();
 }
 
 /** Two people can share a name, and the bots of a workspace can share an id. */
@@ -213,26 +253,25 @@ export function queryChatMessages(
     readonly reachesBackToMs?: number | undefined;
     /** Goes past the limit, however far, to include a message the user opened and the one before. */
     readonly reachesMessageId?: string | undefined;
+    /** Leaves out what was sent after this message. */
+    readonly endsAtMessageId?: string | undefined;
     readonly clock: ChatClock;
   },
 ): Array<ChatMessageView> {
   if (!isIncludedChat(db, options.channelId)) return [];
   const rows =
     options.parentId !== undefined
-      ? sqlAll<RawChatItemRow>(
-          db,
-          `${CHAT_ITEM_SELECT}
-           WHERE i.container_id = ? AND (i.parent_item_id = ? OR (? AND i.id = ?))
-           ORDER BY i.created_at ASC, i.external_id ASC`,
-          options.channelId,
-          options.parentId,
-          options.includeParent === true ? 1 : 0,
-          options.parentId,
-        )
+      ? queryThreadRows(db, options.channelId, {
+          parentId: options.parentId,
+          includeParent: options.includeParent === true,
+          limit: options.limit,
+          endsAtMessageId: options.endsAtMessageId,
+        })
       : queryNewestTimelineRows(db, options.channelId, {
           limit: options.limit ?? DEFAULT_TIMELINE_LENGTH,
           backToMs: options.reachesBackToMs ?? Infinity,
           messageId: options.reachesMessageId ?? "",
+          endsAtMessageId: options.endsAtMessageId,
         });
 
   const linkChannels = createChannelLinker(db, options.channelId);
