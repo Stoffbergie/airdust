@@ -116,9 +116,9 @@ export function MailImageLightbox(props: {
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogBackdrop className="airdust-backdrop-enter fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px]" />
-      <DialogContent className="airdust-no-drag fixed inset-0 z-50 flex flex-col items-center justify-center p-10 outline-none">
+      <DialogContent className="airdust-no-drag pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-center p-10 outline-none">
         <DialogTitle className="sr-only">{props.att.name}</DialogTitle>
-        <div className="relative flex max-h-full max-w-full flex-col items-center gap-3">
+        <div className="relative flex max-h-full max-w-full flex-col items-center gap-3 *:pointer-events-auto">
           {hasFailed ? (
             <div className="airdust-raised rounded-[12px] px-6 py-8 text-[14px] text-ink-muted shadow-[var(--shadow-modal)]">
               Could not load this image.
