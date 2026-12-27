@@ -1,0 +1,58 @@
+import type { AvatarTint } from "@airdust/contracts";
+
+import { sqlGet } from "../store/queryRows.ts";
+import { IS_THREAD_REPLY_SQL, MENTION_FLAG, READ_FLAG } from "../store/shownInChannel.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
+import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
+import { projectChatConversationToInbox, readConnectedAtMs } from "./chatInboxProjection.ts";
+
+interface MentionRow {
+  readonly itemId: string;
+  readonly source: "teams" | "slack";
+  readonly accountId: string;
+  readonly accountLabel: string;
+  readonly containerId: string;
+  readonly containerKind: "channel" | "dm";
+  readonly containerName: string;
+  readonly threadId: string;
+  readonly senderName: string;
+  readonly senderInitials: string;
+  readonly senderTint: AvatarTint;
+  readonly createdAtMs: number;
+  readonly bodyText: string;
+  readonly isInThread: 0 | 1;
+}
+
+/**
+ * Brings a stored message into the inbox once it turns out to mention the person, unless they have
+ * read it. Other messages are left alone.
+ */
+export function projectLateMention(store: StoreDb, itemId: string): void {
+  const row = sqlGet<MentionRow>(
+    store.db,
+    `SELECT i.id AS itemId, i.source, i.account_id AS accountId, c.workspace_name AS accountLabel,
+       c.id AS containerId, c.kind AS containerKind, c.name AS containerName,
+       i.thread_id AS threadId, i.sender_name AS senderName, i.sender_initials AS senderInitials,
+       i.sender_tint AS senderTint, i.created_at AS createdAtMs, i.snippet AS bodyText,
+       ${IS_THREAD_REPLY_SQL} AS isInThread
+     FROM items i JOIN containers c ON c.id = i.container_id
+     WHERE i.id = ? AND (i.flags_mask & ${String(MENTION_FLAG)}) != 0
+       AND (i.flags_mask & ${String(READ_FLAG | 8)}) = 0`,
+    itemId,
+  );
+  if (row === undefined) return;
+  const { source, accountId, accountLabel, containerId, containerKind, containerName } = row;
+  const readUpToMs = row.isInThread
+    ? readConnectedAtMs(store, source)
+    : (chatReadUpToMs(readChatContainerMeta(store, containerId)) ?? 0);
+  if (row.createdAtMs <= readUpToMs) return;
+  projectChatConversationToInbox(store, {
+    source,
+    accountId,
+    accountLabel,
+    containerId,
+    containerKind,
+    containerName,
+    candidates: [{ ...row, isMention: true, isSelf: false, isUnread: true }],
+  });
+}

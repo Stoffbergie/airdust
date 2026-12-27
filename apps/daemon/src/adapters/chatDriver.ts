@@ -41,8 +41,11 @@ export interface ChatListing {
   readonly isComplete: boolean;
   /** External IDs of recently opened chats to keep visible until the provider lists them. */
   readonly protectedExternalIds?: ReadonlyArray<string> | undefined;
-  /** True when names that came in late were put into stored messages. */
-  readonly hasNewNames?: boolean | undefined;
+  /**
+   * Puts names that come in late into stored messages, and returns whether any changed. Runs once
+   * the list is stored, because that says what was read.
+   */
+  readonly correctMessages?: (() => Promise<boolean>) | undefined;
   /** Looks up people without a name, and returns whether `nameFrom` may now say more. */
   readonly findNames?: (() => Promise<boolean>) | undefined;
 }
@@ -189,6 +192,12 @@ export interface ChatDriver {
   }>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
+  /** Tells how far they read in one thread. Absent when the provider does not keep that apart. */
+  readonly markThreadRead?: (
+    conversation: ChatConversationRef,
+    rootExternalId: string,
+    upTo: ChatPosition,
+  ) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */
   readonly reactionKeyOf: (emoji: string) => string | undefined;
   readonly setReaction: (

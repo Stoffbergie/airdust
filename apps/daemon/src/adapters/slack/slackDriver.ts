@@ -7,7 +7,6 @@ import {
   readStoredChatName,
 } from "../chatContainerStore.ts";
 import type {
-  ChatConversationRef,
   ChatDriver,
   ChatListing,
   ChatMessagePage,
@@ -24,6 +23,7 @@ import { fetchSlackActivity, type SlackConversationActivity } from "./slackActiv
 import {
   clearSlackDirectory,
   fetchSlackHistory,
+  isEnterpriseOrgSession,
   openSlackConversation,
   type ParsedSlackConversation,
   readProtectedSlackExternalIds,
@@ -37,11 +37,11 @@ import { planChannelRead } from "./slackDeepReads.ts";
 import { describeUnnamedSlackDm, nameSlackDirectMessages } from "./slackDirectMessageNames.ts";
 import { fetchSlackOwnEmoji, slackEmojiToShortcode } from "./slackEmoji.ts";
 import { fetchSlackFile } from "./slackFiles.ts";
-import { isEnterpriseOrgSession, slackPostForWorkspace } from "./slackHttp.ts";
 import { toSlackTs } from "./slackMessage.ts";
 import { fillMissingSlackNames } from "./slackMissingNames.ts";
 import { createSlackPeopleReader } from "./slackPeople.ts";
 import { setSlackReaction } from "./slackReactions.ts";
+import { markSlackRead, markSlackThreadRead } from "./slackReadMarks.ts";
 import {
   fetchStaleThreads,
   fetchWholeThread,
@@ -125,7 +125,6 @@ async function listConversations(
   const activity = await fetchSlackActivity(session, deps);
   const directory = await readSlackDirectory(session, activity, deps);
   const { conversations, names, mutedByTeam } = directory;
-  const hasNewNames = await fillMissingSlackNames(store, session, deps);
   const nameOf = (conv: ParsedSlackConversation) =>
     names.get(conv.externalId) ??
     readStoredChatName(store, buildChatContainerId(session.accountId, conv.externalId)) ??
@@ -142,7 +141,7 @@ async function listConversations(
       conversations,
       directory.fetchedAtMs,
     ),
-    hasNewNames,
+    correctMessages: () => fillMissingSlackNames(store, session, deps),
     findNames: () =>
       nameSlackDirectMessages(
         session,
@@ -176,21 +175,6 @@ function findDeletedMessages(
       externalIds: new Set(page.messages.map((message) => message.externalId)),
     }),
   );
-}
-
-async function markSlackRead(
-  session: SlackWorkspaceSession,
-  channel: ChatConversationRef,
-  upTo: ChatPosition,
-  deps?: SlackApiDeps,
-): Promise<void> {
-  await slackPostForWorkspace({
-    method: "conversations.mark",
-    session,
-    params: { channel: channel.externalId, ts: upTo.externalId ?? toSlackTs(upTo.ms) },
-    workspaceTeamId: channel.workspaceTeamId,
-    deps,
-  });
 }
 
 async function fetchPage(
@@ -305,6 +289,8 @@ export function createSlackDriver(
       }).finally(() => clearSlackDirectory(session));
     },
     markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),
+    markThreadRead: (channel, rootTs, upTo) =>
+      markSlackThreadRead(session, { channel, rootTs }, upTo, deps),
     reactionKeyOf: slackEmojiToShortcode,
     setReaction: (channel, ts, reaction) =>
       setSlackReaction(session, { channel, ts }, reaction, deps),

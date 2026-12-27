@@ -1,7 +1,6 @@
 import { settleArrivedChatMessages } from "../outbox/chatOutboxReconcile.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { settleUnqualifiedChatInboxRow } from "./chatBroadcastRepair.ts";
 import {
   chatReadUpToMs,
   type ChatContainerMeta,
@@ -16,6 +15,7 @@ import {
   type SyncedChatContainer,
   upsertChatContainer,
 } from "./chatContainerStore.ts";
+import { removeUnwantedInboxMessage } from "./chatDeletedInboxRow.ts";
 import type { ChatDriver, ChatMessagePage, ListedChatConversation } from "./chatDriver.ts";
 import {
   markChatInboxRead,
@@ -24,7 +24,7 @@ import {
   readConnectedAtMs,
   refreshChatInboxRow,
 } from "./chatInboxProjection.ts";
-import { chatMessagePreview, type ParsedChatMessage } from "./chatMessage.ts";
+import { chatMessagePreview, isOnlyInThread, type ParsedChatMessage } from "./chatMessage.ts";
 import {
   buildChatMessageId,
   type ChatMessageTarget,
@@ -35,6 +35,7 @@ import {
   storeChatMessages,
 } from "./chatMessageStore.ts";
 import {
+  listReadMessages,
   markArrivedRepliesRead,
   markOldRepliesRead,
   markShownRepliesRead,
@@ -144,8 +145,8 @@ export function storeListedConversation(
   const repliesChanged = hasReadFurther && markShownRepliesRead(store, containerId, readUpToMs);
   const isBehind = listed.activityKey !== undefined && known.activityKey !== listed.activityKey;
   const unreadChanged = refreshChatUnread(store, containerId, isBehind);
-  const settledMuted = listed.isMuted === true && settleUnqualifiedChatInboxRow(store, containerId);
-  return containerChanged || repliesChanged || unreadChanged || settledMuted;
+  const inboxChanged = removeUnwantedInboxMessage(store, containerId);
+  return containerChanged || repliesChanged || unreadChanged || inboxChanged;
 }
 
 interface ProjectToInboxArgs {
@@ -155,21 +156,25 @@ interface ProjectToInboxArgs {
   readonly readUpToMs: number;
 }
 
-function isOnlyInThread(message: ParsedChatMessage): boolean {
-  return message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
+/** Leaves out replies that were read in their thread, or before they turned out to be a mention. */
+function listInboxMessages(store: StoreDb, { target, messages }: ProjectToInboxArgs) {
+  const idOf = (message: ParsedChatMessage) => buildChatMessageId(target, message.externalId);
+  const replyIds = messages.filter(isOnlyInThread).map(idOf);
+  const readIds = new Set(listReadMessages(store, replyIds));
+  return messages.filter((message) => !readIds.has(idOf(message)));
 }
 
 function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
   const { container, target } = args;
   const readThreadsUpToMs = readConnectedAtMs(store, container.source);
-  return projectChatConversationToInbox(store, {
+  const isProjected = projectChatConversationToInbox(store, {
     source: container.source,
     accountId: container.accountId,
     accountLabel: container.workspaceName,
     containerId: target.containerId,
     containerKind: container.kind,
     containerName: container.name,
-    candidates: args.messages.map((message) => ({
+    candidates: listInboxMessages(store, args).map((message) => ({
       itemId: buildChatMessageId(target, message.externalId),
       threadId:
         message.parentExternalId !== undefined
@@ -186,6 +191,7 @@ function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
         message.createdAtMs > (isOnlyInThread(message) ? readThreadsUpToMs : args.readUpToMs),
     })),
   });
+  return removeUnwantedInboxMessage(store, target.containerId) || isProjected;
 }
 
 function extendCompleteRange(meta: ChatContainerMeta, page: ChatMessagePage): ChatContainerMeta {

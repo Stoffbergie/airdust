@@ -21,26 +21,32 @@ import {
 } from "../lib/emojiChoices.ts";
 import { moveInEmojiGrid } from "../lib/emojiGrid.ts";
 import { useOwnEmoji } from "../lib/ownEmoji.ts";
+import { useReactionChoices } from "../lib/reactionChoices.ts";
 import { listRecentEmoji } from "../lib/recentEmoji.ts";
 import { EmojiGrid } from "./EmojiGrid.tsx";
 import { EmojiPicture } from "./EmojiPicture.tsx";
 
 /** All emoji for one account, with those picked last in front. */
-function useEmojiGroups(accountId: string | undefined, question: string) {
+function useEmojiGroups(accountId: string | undefined, question: string, isForReaction: boolean) {
   const standard = useStandardEmoji();
+  const isOffered = useReactionChoices(isForReaction ? accountId : undefined);
   const own = useOwnEmoji(accountId);
   const all = useMemo(() => {
     const ownGroup = own && toOwnGroup(accountId, own);
-    const groups = ownGroup === undefined ? standard : [ownGroup, ...standard];
+    const everything = ownGroup === undefined ? standard : [ownGroup, ...standard];
+    const groups = everything.map((group) => ({
+      ...group,
+      choices: isOffered === undefined ? [] : group.choices.filter(isOffered),
+    }));
     const recent = listRecentEmoji(groups.flatMap(({ choices }) => choices));
     return { groups, recent: toRecentGroup(recent) };
-  }, [accountId, own, standard]);
+  }, [accountId, own, standard, isOffered]);
   const shown = useMemo(() => {
     const found = searchEmoji(all.groups, question);
     const groups = question.trim() === "" ? [all.recent, ...found] : found;
     return groups.filter(({ choices }) => choices.length > 0);
   }, [all, question]);
-  return { shown, isLoaded: standard.length > 0, addUrl: own?.addUrl };
+  return { shown, isLoaded: standard.length > 0 && isOffered !== undefined, addUrl: own?.addUrl };
 }
 
 /** A group and the place of its first emoji among all that are shown. */
@@ -203,6 +209,7 @@ function choiceKey(sectionName: string, choice: EmojiChoice): string {
 /** Every emoji with a search field, which keeps the keyboard while the arrows move below it. */
 export function EmojiPanel(props: {
   readonly accountId: string | undefined;
+  readonly isForReaction: boolean;
   readonly onPick: (choice: EmojiChoice) => void;
 }) {
   const [question, setQuestion] = useState("");
@@ -211,7 +218,11 @@ export function EmojiPanel(props: {
   const listRef = useRef<HTMLDivElement>(null);
   const idPrefix = useId();
   const listId = `${idPrefix}-list`;
-  const { shown, isLoaded, addUrl } = useEmojiGroups(props.accountId, question);
+  const { shown, isLoaded, addUrl } = useEmojiGroups(
+    props.accountId,
+    question,
+    props.isForReaction,
+  );
   const placed = placeGroups(shown);
   const choices = shown.flatMap((group) =>
     group.choices.map((choice) => ({ choice, key: choiceKey(group.name, choice) })),

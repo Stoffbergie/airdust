@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { isGroupChat } from "../store/groupChat.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   chatReadUpToMs,
@@ -138,20 +139,23 @@ export async function syncChatConversation(
 }
 
 /**
- * Finds a channel whose unread messages reach further back than what was downloaded, so a mention
- * among them is missing. Waits until every conversation has its newest messages.
+ * Finds a channel or group whose unread messages reach further back than what was downloaded, so a
+ * mention among them is missing. Waits until every conversation has its newest messages.
  */
-function findChannelWithOlderUnread(
-  metas: ChatMetas,
+function findChatWithOlderUnread(
+  store: StoreDb,
+  accountId: string,
   conversations: ReadonlyArray<ListedChatConversation>,
 ): ListedChatConversation | undefined {
+  const metas = readAccountChatMetas(store, accountId);
   if (conversations.some((listed) => hasNewActivity(metas, listed))) return undefined;
   return conversations.find((listed) => {
-    if (listed.container.kind !== "channel" || listed.mayHaveUnreadMention === false) return false;
-    const meta = metas.get(containerIdOf(listed)) ?? {};
+    const containerId = containerIdOf(listed);
+    const meta = metas.get(containerId) ?? {};
     const { completeFromMs = 0, unreadSearchedFromMs = 0 } = meta;
-    const isUnreadLeftOut = completeFromMs > (chatReadUpToMs(meta) ?? Infinity);
-    return isUnreadLeftOut && completeFromMs > unreadSearchedFromMs;
+    const knownFromMs = Math.max(chatReadUpToMs(meta) ?? Infinity, unreadSearchedFromMs);
+    if (completeFromMs <= knownFromMs || listed.mayHaveUnreadMention === false) return false;
+    return listed.container.kind === "channel" || isGroupChat(store.db, containerId);
   });
 }
 
@@ -277,10 +281,7 @@ async function downloadOlderUnread(
       !failedHistoryLastPass.delete(containerIdOf(listed)) &&
       isChatContainerIncluded(store, containerIdOf(listed)),
   );
-  const behind = findChannelWithOlderUnread(
-    readAccountChatMetas(store, driver.accountId),
-    conversations,
-  );
+  const behind = findChatWithOlderUnread(store, driver.accountId, conversations);
   if (behind === undefined) return;
   onStart();
   const behindId = containerIdOf(behind);
@@ -309,7 +310,8 @@ export async function syncChatAccount(
     rememberChatListing(driver, listing.conversations);
     const isAwaited = endWaitForChatConversations(listing.conversations);
     const listingChanged = await storeNamedListing(store, driver, listing, options);
-    progress.changed = listingChanged || isAwaited || listing.hasNewNames === true;
+    const hasNewNames = options.isStillOn() && (await listing.correctMessages?.()) === true;
+    progress.changed = listingChanged || isAwaited || hasNewNames;
     const { accountId } = driver;
     const eligible = filterEligibleChats(store, accountId, listing.conversations, failedLastPass);
     const isLimited = hasRequestLimit(driver);

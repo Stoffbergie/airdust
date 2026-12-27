@@ -162,11 +162,15 @@ function FileRowMeta(props: {
   );
 }
 
-/** A file with its size. Pressing it opens it, the arrow saves it to Downloads. */
+/**
+ * A file with its size. Pressing it shows it with `onView` and opens it in its app without, the
+ * arrow saves it to Downloads.
+ */
 export function FileRow(props: {
   readonly itemId: string;
   readonly file: AttachmentView;
   readonly retryUndownloaded?: boolean | undefined;
+  readonly onView?: (() => void) | undefined;
 }) {
   const { itemId, file } = props;
   const ref = { itemId, partId: file.id };
@@ -181,6 +185,7 @@ export function FileRow(props: {
     void saveFile(ref);
   };
   const open = () => {
+    if (props.onView !== undefined) return props.onView();
     if (!file.isDownloaded && webUrl !== undefined) return openExternalLink(webUrl);
     void openFile(ref, "open");
   };

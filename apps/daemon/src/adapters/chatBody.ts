@@ -16,6 +16,7 @@ const STYLE_KEYS = [
   "strike",
   "code",
   "mention",
+  "isForMe",
   "personId",
   "href",
 ] as const;

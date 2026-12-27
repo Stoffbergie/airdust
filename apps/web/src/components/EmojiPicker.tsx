@@ -15,6 +15,8 @@ export function EmojiPicker(props: {
   /** The account it is for. One of a Slack workspace also has its own emoji. */
   readonly accountId: string | undefined;
   readonly onPick: (choice: EmojiChoice) => void;
+  /** Leaves out what the account does not take as a reaction. */
+  readonly isForReaction?: boolean;
   /** What gets the keyboard back. The button does when this is left out. */
   readonly returnTo?: () => HTMLElement | null;
 }) {
@@ -37,7 +39,11 @@ export function EmojiPicker(props: {
         onPaste={(event) => event.stopPropagation()}
         className={`flex h-[428px] max-h-(--available-height) w-[372px] flex-col overflow-hidden ${COMPOSER_POPOVER}`}
       >
-        <EmojiPanel accountId={props.accountId} onPick={handlePick} />
+        <EmojiPanel
+          accountId={props.accountId}
+          isForReaction={props.isForReaction === true}
+          onPick={handlePick}
+        />
       </PopoverContent>
     </Popover>
   );

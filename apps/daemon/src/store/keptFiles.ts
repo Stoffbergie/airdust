@@ -100,6 +100,18 @@ export async function openKeptFile(place: KeptFilePlace): Promise<OpenedKeptFile
   }
 }
 
+/** Reads all of an opened kept file and closes it. */
+export async function readKeptFile(kept: OpenedKeptFile): Promise<Buffer> {
+  const { handle, startsAt, sizeBytes } = kept;
+  try {
+    const bytes = Buffer.alloc(sizeBytes);
+    await handle.read(bytes, 0, sizeBytes, startsAt);
+    return bytes;
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+}
+
 async function listKeptFiles(dataDir: string) {
   const folder = keptFilesFolder(dataDir);
   const entries = await NodeFS.promises.readdir(folder, { recursive: true, withFileTypes: true });

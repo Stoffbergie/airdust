@@ -9,6 +9,7 @@
     "./chatPlace": "./src/chatPlace.ts",
     "./dataDir": "./src/dataDir.ts",
     "./eventNotes": "./src/eventNotes.ts",
+    "./fileTypes": "./src/fileTypes.ts",
     "./inboxTime": "./src/inboxTime.ts",
     "./mailAddresses": "./src/mailAddresses.ts",
     "./mailMessageId": "./src/mailMessageId.ts",

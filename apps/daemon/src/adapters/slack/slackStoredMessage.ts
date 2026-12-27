@@ -1,0 +1,54 @@
+import type { ChatBodyBlock } from "@airdust/contracts";
+
+import { decodeLosslessBlob } from "../../store/blobCodec.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import type { UpsertItemInput } from "../../store/StoreFtsHelpers.ts";
+import { chatBodyToSearchText, chatBodyToText } from "../chatBody.ts";
+import { refreshChatInboxRow } from "../chatInboxProjection.ts";
+import { asRecord } from "../jsonValue.ts";
+
+/** Reads messages the way they can be stored again. A condition on `items` goes behind it. */
+export const STORED_SLACK_MESSAGE_SQL = `
+  SELECT items.rowid AS rowid, id, account_id AS accountId, source, kind, thread_id AS threadId, container_id AS containerId,
+    external_id AS externalId, global_key AS globalKey, sender_subject_id AS senderSubjectId,
+    sender_name AS senderName, sender_email AS senderEmail, sender_initials AS senderInitials,
+    sender_tint AS senderTint, created_at AS createdAt, subject, flags_mask AS flagsMask,
+    body_state AS bodyState, raw_codec AS sourceCodec, source_raw_blob AS sourceBlob,
+    rich_codec AS bodyCodec, rich_ir_blob AS body,
+    (SELECT json_extract(meta_json, '$.workspaceTeamId') FROM containers WHERE id = container_id) AS teamId
+  FROM items JOIN item_blobs ON item_rowid = items.rowid`;
+
+/** One stored message, with what it was read from while a name in it is missing. */
+export interface StoredSlackMessage extends UpsertItemInput {
+  readonly rowid: number;
+  readonly containerId: string;
+  readonly flagsMask: number;
+  readonly sourceCodec: number;
+  readonly sourceBlob: Uint8Array;
+  readonly bodyCodec: number;
+  readonly body: Uint8Array;
+  /** The workspace inside an Enterprise Grid organisation. */
+  readonly teamId: string | null;
+}
+
+/** Reads the styled text of a stored message, with what is kept beside it. */
+export function readStoredSlackBody(row: StoredSlackMessage): Record<string, unknown> {
+  return asRecord(decodeLosslessBlob(row.bodyCodec, row.body));
+}
+
+/** Gives a stored message another text, everywhere it is shown and found by. */
+export function saveStoredSlackBody(
+  store: StoreDb,
+  row: StoredSlackMessage,
+  blocks: ReadonlyArray<ChatBodyBlock>,
+): void {
+  const text = chatBodyToText(blocks);
+  store.upsertItem({
+    ...row,
+    snippet: text,
+    bodyText: chatBodyToSearchText(blocks),
+    richIr: { ...readStoredSlackBody(row), text, blocks },
+  });
+  refreshChatInboxRow(store, row.containerId);
+  store.bumpRevision();
+}

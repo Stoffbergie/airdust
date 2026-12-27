@@ -11,7 +11,7 @@ interface StoredBody {
   readonly links?: ReadonlyArray<ParsedChatLink>;
 }
 
-interface BodyRow {
+export interface BodyRow {
   readonly rich_codec: number | null;
   readonly rich_ir_blob: Uint8Array | null;
 }
@@ -21,6 +21,12 @@ const LINK_PICTURE_PREFIX = "link:";
 function decodeBody(row: BodyRow): StoredBody {
   if (row.rich_codec === null || row.rich_ir_blob === null) return {};
   return decodeLosslessBlob(row.rich_codec, row.rich_ir_blob) as StoredBody;
+}
+
+/** Whether a stored message says something itself, instead of only quoting another one. */
+export function hasOwnWords(row: BodyRow): boolean {
+  const { blocks } = decodeBody(row);
+  return blocks === undefined || blocks.some(({ kind }) => kind !== "quote");
 }
 
 /** Reads the styled text of a stored chat message, or its preview while there is nothing else. */
