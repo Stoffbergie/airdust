@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
@@ -34,12 +34,21 @@ function useDeleteMessage(itemId: string, onDeleted: () => void) {
 /** Asks once more under the message. It stays, and says why, when the message is still there. */
 export function DeleteMessageQuestion(props: {
   readonly itemId: string;
+  /** Gets the focus back, unless the person is already somewhere else. */
+  readonly openedFromRef: RefObject<HTMLButtonElement | null>;
   readonly onClose: () => void;
 }) {
-  const { onClose } = props;
+  const questionRef = useRef<HTMLDivElement>(null);
+  const onClose = () => {
+    if (questionRef.current?.contains(document.activeElement) === true) {
+      props.openedFromRef.current?.focus();
+    }
+    props.onClose();
+  };
   const { deleteMessage, isBusy, problem } = useDeleteMessage(props.itemId, onClose);
   return (
     <div
+      ref={questionRef}
       role="group"
       aria-label="Delete this message?"
       onKeyDown={(event) => {

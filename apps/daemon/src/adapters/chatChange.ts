@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 
 import { sqlGet } from "../store/queryRows.ts";
+import { DELETED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isChatContainerActive } from "./chatContainerStore.ts";
 import { isChatEditRefusal } from "./chatEditRefusal.ts";
@@ -31,6 +32,7 @@ const REASONS: Record<ChatProblemKind, string> = {
   refused: "It is not allowed on this message.",
 };
 const TOO_OLD = "It is too old to change.";
+const IS_DELETED = "It was deleted.";
 const CHANNEL_IS_OFF = "This chat is turned off in Settings.";
 
 /** Keeps the words of a change that was not even tried. */
@@ -77,13 +79,16 @@ export function findChatChangeTarget(
     readonly external_id: string;
     readonly parent_item_id: string | null;
     readonly is_own: number;
+    readonly is_deleted: number;
   }>(
     store.db,
-    `SELECT account_id, container_id, external_id, parent_item_id, (flags_mask & 8) != 0 AS is_own
+    `SELECT account_id, container_id, external_id, parent_item_id, (flags_mask & 8) != 0 AS is_own,
+       (flags_mask & ${String(DELETED_FLAG)}) != 0 AS is_deleted
      FROM items WHERE id = ? AND id NOT LIKE 'msg-local-%'`,
     itemId,
   );
   if (message === undefined) throw refuse(REASONS.unreachable);
+  if (message.is_deleted === 1) throw refuse(IS_DELETED);
   if (!isChatContainerActive(store, message.account_id, message.container_id)) {
     throw refuse(CHANNEL_IS_OFF);
   }

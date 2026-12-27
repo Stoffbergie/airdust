@@ -37,6 +37,7 @@ function wasChatMessageDeleted(itemId: string): boolean {
 function readDeletedPlace(store: StoreDb, itemId: string): ParsedChatMessage | undefined {
   const row = sqlGet<{
     readonly external_id: string;
+    readonly own_subject_id: string;
     readonly sender_name: string;
     readonly sender_initials: string;
     readonly sender_tint: AvatarTint;
@@ -44,14 +45,15 @@ function readDeletedPlace(store: StoreDb, itemId: string): ParsedChatMessage | u
     readonly reply_count: number;
   }>(
     store.db,
-    `SELECT external_id, sender_name, sender_initials, sender_tint, created_at, reply_count
+    `SELECT external_id, iif((flags_mask & 8) != 0, sender_subject_id, '') AS own_subject_id,
+       sender_name, sender_initials, sender_tint, created_at, reply_count
      FROM items WHERE id = ?`,
     itemId,
   );
   if (row === undefined) return undefined;
   return {
     externalId: row.external_id,
-    senderSubjectId: "",
+    senderSubjectId: row.own_subject_id,
     senderName: row.sender_name,
     senderInitials: row.sender_initials,
     senderTint: row.sender_tint,
@@ -63,6 +65,7 @@ function readDeletedPlace(store: StoreDb, itemId: string): ParsedChatMessage | u
     reactions: [],
     files: [],
     links: [],
+    isDeleted: true,
   };
 }
 
@@ -83,12 +86,14 @@ export function removeDeletedMessages(
 ): boolean {
   const { deletedStartId } = page;
   const startIds = deletedStartId === undefined ? [] : [deletedStartId];
+  const repliedToIds = new Set(page.messages.map((message) => message.parentExternalId));
   let changed = false;
   for (const externalId of [...startIds, ...page.findDeleted(target)]) {
     const itemId = buildChatMessageId(target, externalId);
     const keepsPlace =
       externalId === deletedStartId ||
-      (target.source === "teams" && hasStoredReplies(store.db, itemId));
+      (target.source === "teams" &&
+        (repliedToIds.has(externalId) || hasStoredReplies(store.db, itemId)));
     const isNew = keepsPlace ? emptyPlace(store, target, itemId) : store.deleteItem(itemId);
     if (!isNew) continue;
     markProjectedChatMessageDeleted(store, target.containerId, itemId);
@@ -97,12 +102,12 @@ export function removeDeletedMessages(
   return changed;
 }
 
-/** Leaves out messages of the person that were deleted after this page was asked for. */
+/** Leaves out messages of the person that were deleted after these were asked for. */
 export function dropDeletedMessages(
   target: ChatMessageTarget,
-  page: ChatMessagePage,
-): ChatMessagePage {
+  messages: ReadonlyArray<ParsedChatMessage>,
+): ReadonlyArray<ParsedChatMessage> {
   const isGone = ({ senderSubjectId, externalId }: ParsedChatMessage) =>
     target.isSelf(senderSubjectId) && wasChatMessageDeleted(buildChatMessageId(target, externalId));
-  return { ...page, messages: page.messages.filter((message) => !isGone(message)) };
+  return messages.filter((message) => !isGone(message));
 }

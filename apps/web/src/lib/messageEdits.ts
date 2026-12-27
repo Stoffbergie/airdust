@@ -76,7 +76,9 @@ export async function startEdit(boxKey: string, itemId: string): Promise<void> {
 
 /** Opens the last message of the person, when there is one. */
 export function startLastEdit(boxKey: string, messages: ReadonlyArray<ChatEntry>): void {
-  const last = messages.findLast((msg) => msg.isSelf && msg.delivery === undefined);
+  const last = messages.findLast(
+    (msg) => msg.isSelf && msg.isDeleted !== true && msg.delivery === undefined,
+  );
   if (last !== undefined) void startEdit(boxKey, last.id);
 }
 

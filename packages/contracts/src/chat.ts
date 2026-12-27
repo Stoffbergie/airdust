@@ -176,6 +176,8 @@ export const ChatMessageView = Schema.Struct({
   body: Schema.String,
   blocks: Schema.Array(ChatBodyBlock),
   edited: Schema.optional(Schema.Boolean),
+  /** True for what stays in the place of a deleted message. */
+  isDeleted: Schema.optional(Schema.Boolean),
   highlighted: Schema.Boolean,
   /** Counts delivered replies only. */
   replyCount: Schema.Number,

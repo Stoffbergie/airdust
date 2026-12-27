@@ -7,6 +7,8 @@ export const READ_FLAG = 512;
 export const MENTION_FLAG = 16;
 /** Set on a message with someone in it who still has to be named. */
 export const UNNAMED_FLAG = 256;
+/** Set on what stays in the place of a deleted message. */
+export const DELETED_FLAG = 4096;
 
 /** SQL that is true for a reply `i` that was not also sent to its channel. */
 export const IS_THREAD_REPLY_SQL = `(i.parent_item_id IS NOT NULL

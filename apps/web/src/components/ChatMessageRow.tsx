@@ -171,10 +171,11 @@ function describeRowSpace(props: { readonly isGroupStart: boolean; readonly isGr
   return `${props.isGroupStart ? "pt-2" : "pt-px"} ${props.isGroupEnd ? "pb-2" : "pb-px"}`;
 }
 
-/** What can be done with a message. One that is not delivered yet has no reactions to give. */
+/** What can be done with a message. One not delivered yet, or deleted, has only its thread. */
 function listRowActions(msg: ChatEntry, actions: ChatMessageActions) {
   const { onOpenThread, onToggleReaction, allowSend, boxKey } = actions;
-  const canReact = onToggleReaction !== undefined && msg.delivery === undefined;
+  const canReact =
+    onToggleReaction !== undefined && msg.delivery === undefined && msg.isDeleted !== true;
   return {
     openThread: onOpenThread && (() => onOpenThread(msg.parentId ?? msg.id)),
     react: canReact ? (emoji: string) => onToggleReaction(msg.id, emoji) : undefined,
@@ -198,10 +199,6 @@ export function ChatMessageRow(props: {
   const { openThread, react, changeableIn } = listRowActions(msg, actions);
   const [isAskingToDelete, setIsAskingToDelete] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const closeQuestion = () => {
-    setIsAskingToDelete(false);
-    menuButtonRef.current?.focus();
-  };
   const isSending = msg.delivery?.state === "sending";
   const isDelivered = msg.delivery === undefined;
   return (
@@ -229,7 +226,11 @@ export function ChatMessageRow(props: {
         <RowBody msg={msg} actions={actions} />
         <ChatDeliveryNote msg={msg} />
         {changeableIn !== undefined && isAskingToDelete && (
-          <DeleteMessageQuestion itemId={msg.id} onClose={closeQuestion} />
+          <DeleteMessageQuestion
+            itemId={msg.id}
+            openedFromRef={menuButtonRef}
+            onClose={() => setIsAskingToDelete(false)}
+          />
         )}
         <ChatReactionsBar reactions={msg.reactions} onToggleReaction={react} />
         {openThread !== undefined && <ChatRepliesRow msg={msg} onOpen={openThread} />}
