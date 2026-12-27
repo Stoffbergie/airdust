@@ -141,7 +141,7 @@ function isUpToMessageSql(parameter: string): string {
 }
 
 function isTimelineRowVisibleSql(alias: string): string {
-  return `(${alias}.created_at >= ?2 OR (${alias}.flags_mask & ${String(FLAGGED_CHAT_FLAG)}) != 0 OR ${alias}.id = ?5
+  return `(${alias}.created_at >= ?2 OR (${alias}.flags_mask & ${String(FLAGGED_CHAT_FLAG)}) != 0 OR ${alias}.id IN (?5, ?6)
     OR EXISTS (SELECT 1 FROM inbox_items n WHERE n.flagged = 1 AND (n.target_id = ${alias}.id OR n.thread_id = ${alias}.id)))`;
 }
 

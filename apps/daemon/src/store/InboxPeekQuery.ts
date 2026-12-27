@@ -137,7 +137,10 @@ function readMailPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
   };
 }
 
-/** The last few messages, or the ones up to the row's own when newer ones pushed it out. */
+/**
+ * The last few messages, or the ones up to the row's own when newer ones pushed it out. Returns
+ * nothing when that message is gone, so that the row can say so.
+ */
 function readChannelPeek(
   db: DatabaseSync,
   row: PeekInboxRow,
@@ -157,10 +160,10 @@ function readChannelPeek(
   const hasOwn = (messages: ReadonlyArray<ChatMessageView>) =>
     messages.some((message) => message.id === row.target_id);
   const newest = readLast();
-  if (newest.length === 0) return undefined;
-  if (hasOwn(newest)) return { kind: "channel", messages: newest };
+  const isAboutWholeChat = row.target_id === channelId;
+  if (isAboutWholeChat || hasOwn(newest)) return { kind: "channel", messages: newest };
   const upToOwn = readLast(row.target_id);
-  return { kind: "channel", messages: hasOwn(upToOwn) ? upToOwn : newest };
+  return hasOwn(upToOwn) ? { kind: "channel", messages: upToOwn } : undefined;
 }
 
 function stripKnownCitations(paragraph: string, knownIndexes: ReadonlySet<number>): string {

@@ -15,13 +15,13 @@ function PeekAttachment(props: {
   readonly file: ChatEntry["attachments"][number];
 }) {
   const { messageId, file } = props;
-  const isPicture = file.hasPreview === true || file.mimeType.startsWith("image/");
+  const isPicture = file.mimeType.startsWith("image/");
   const picture = usePeekPicture(
-    isPicture
+    isPicture || file.hasPreview === true
       ? {
           itemId: messageId,
           partId: file.id,
-          isDownloaded: file.isDownloaded,
+          isDownloaded: isPicture && file.isDownloaded,
           hasPreview: file.hasPreview,
         }
       : undefined,
@@ -89,7 +89,7 @@ function PeekMessage({
             </span>
           </p>
         )}
-        <div className="line-clamp-4 text-ink">
+        <div className="line-clamp-4 text-ink [&_ul]:block">
           {msg.blocks.map((block, index) => (
             <div
               key={`${msg.id}-${String(index)}`}
@@ -100,6 +100,7 @@ function PeekMessage({
           ))}
         </div>
         <PeekAttachments msg={msg} />
+        {msg.delivery !== undefined && <p className="text-[11.5px] text-ink-muted">Not sent yet</p>}
       </div>
     </div>
   );
@@ -121,7 +122,10 @@ export function InboxChatPeek(props: {
         onOpenChat: openNothing,
       }}
     >
-      <div inert className="text-[13px] leading-[18px]">
+      <div
+        inert
+        className="flex max-h-[min(420px,calc(100vh-120px))] flex-col justify-end overflow-hidden text-[13px] leading-[18px]"
+      >
         {messages.map((msg, index) => (
           <PeekMessage key={msg.id} msg={msg} isGroupStart={index === 0 || !msg.compact} />
         ))}
