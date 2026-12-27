@@ -107,7 +107,7 @@ function ChatList(props: {
       onFocus={(event) => setFocusedId(chatIdAt(event))}
       onClick={returnToOpenChat}
       onKeyDown={(event) => {
-        if (event.key === "Enter") returnToOpenChat(event);
+        if (event.key === "Enter" && !event.repeat) returnToOpenChat(event);
       }}
       onKeyDownCapture={noteTypedName}
       className="flex-1 overflow-y-auto px-2 py-[8px] outline-none select-none [overflow-anchor:none]"
