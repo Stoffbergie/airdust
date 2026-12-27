@@ -26,6 +26,17 @@ function linkText(text: string, url: string): ChatTextSpan {
   return LINK_RE.test(url) ? { text, href: url } : { text };
 }
 
+/** The time zone a date is in, or nothing for one that is not known here. */
+function readTimeZone(element: Fields): string | undefined {
+  const timeZone = asString(element["timezone"]) || undefined;
+  try {
+    Intl.DateTimeFormat("en-GB", { timeZone });
+    return timeZone;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Writes a date the way its app asks for. Every way to write a day looks the same here, and how
  * long ago it was would not stay true.
@@ -36,7 +47,7 @@ function readDate(element: Fields): string {
   const format = readText(element, "format");
   const isRelative = format.includes("{ago}") && fallback.length > 0;
   if (typeof timestamp !== "number" || isRelative) return fallback;
-  const timeZone = asString(element["timezone"]) || undefined;
+  const timeZone = readTimeZone(element);
   return format.replace(DATE_TOKEN_RE, (_, token: string) => {
     const look = TIMES.get(token) ?? DAY;
     return new Intl.DateTimeFormat("en-GB", { ...look, timeZone }).format(timestamp * 1000);
