@@ -10,6 +10,7 @@ export function isOnlyEmoji(
 ): boolean {
   const [block, ...others] = blocks;
   if (block?.kind !== "text" || others.length > 0) return false;
+  if (block.spans.some((span) => span.code === true || span.href !== undefined)) return false;
   const text = block.spans.map((span) => span.text).join("");
   const emoji = [...text.matchAll(EMOJI)];
   if (emoji.length === 0 || emoji.length > MOST_LARGE_EMOJI) return false;

@@ -3,7 +3,10 @@ import { splitWebLinks } from "@airdust/shared/webLinks";
 
 type Line = ReadonlyArray<ChatTextSpan>;
 
-/** One item of a list. Deeper ones have more spaces in front of their marker. */
+/**
+ * One item of a list. Deeper ones have more spaces in front of their marker. One without a marker
+ * goes on with an item from before the deeper ones above it.
+ */
 interface ChatListItem {
   readonly indent: number;
   readonly marker: string;
@@ -19,8 +22,10 @@ export type ChatTextPart = { readonly isSpaced: boolean } & (
   | { readonly kind: "list"; readonly items: ReadonlyArray<ChatListItem> }
 );
 
+/** Four spaces in front of a marker are one level deeper. */
+export const CONTINUED_SPACES = 4;
 const CONTINUED = /^ {4,}/;
-const LIST_MARKER = /^(\s*)([•◦▪*–-]|\d{1,4}[.)])\s+/;
+const LIST_MARKER = /^(\s*)([•◦▪*–-]|-?\d{1,9}[.)])\s+/;
 
 /**
  * Makes links of the web addresses that were typed as plain text, not of a name that looks like
@@ -70,21 +75,34 @@ function readListItem(line: Line): ChatListItem | undefined {
 }
 
 function readInset(line: Line): number {
-  return CONTINUED.exec(line[0]?.text ?? "")?.[0].length ?? 0;
+  const [first] = line;
+  if (first === undefined || first.code === true) return 0;
+  return CONTINUED.exec(first.text)?.[0].length ?? 0;
 }
 
 function dropInset([first, ...rest]: Line): Line {
-  return first === undefined
-    ? []
-    : [{ ...first, text: first.text.replace(CONTINUED, "") }, ...rest];
+  if (first === undefined) return [];
+  const text = first.text.replace(CONTINUED, "");
+  return text.length > 0 ? [{ ...first, text }, ...rest] : rest;
 }
 
-/** Adds a further line to the last item of a list, which is set in under it. */
-function continueItem(items: ReadonlyArray<ChatListItem>, line: Line, lineBreak: string) {
+/** Adds a further line to a list, under the item it is set in for. */
+function continueList(items: ReadonlyArray<ChatListItem>, line: Line, lineBreak: string) {
   const last = items.at(-1);
-  if (last === undefined || readInset(line) === 0) return undefined;
-  const spans = [...last.spans, { text: lineBreak }, ...dropInset(line)];
+  const inset = readInset(line);
+  if (last === undefined || inset === 0) return undefined;
+  const words = dropInset(line);
+  if (inset <= last.indent) {
+    return [...items, { indent: inset - CONTINUED_SPACES, marker: "", spans: words }];
+  }
+  const spans = [...last.spans, { text: lineBreak }, ...words];
   return [...items.slice(0, -1), { ...last, spans }];
+}
+
+/** Reads a line as a paragraph. Spaces in front mean something only where a list goes on. */
+function readParagraph(line: Line, mayGoOn: boolean) {
+  const inset = mayGoOn ? readInset(line) : 0;
+  return { inset, spans: inset > 0 ? dropInset(line) : line };
 }
 
 function joinPart(
@@ -93,22 +111,26 @@ function joinPart(
   { item, isSpaced }: { readonly item: ChatListItem | undefined; readonly isSpaced: boolean },
 ): ChatTextPart | undefined {
   if (previous.kind === "list" && item === undefined) {
-    const items = continueItem(previous.items, line, isSpaced ? "\n\n" : "\n");
+    const items = continueList(previous.items, line, isSpaced ? "\n\n" : "\n");
     return items && { ...previous, items };
   }
   if (isSpaced) return undefined;
   if (previous.kind === "list") {
     return item && { ...previous, items: [...previous.items, item] };
   }
-  const isSameHeading = previous.spans[0]?.heading === line[0]?.heading;
-  if (item === undefined && isSameHeading && previous.inset === readInset(line)) {
-    return { ...previous, spans: [...previous.spans, { text: "\n" }, ...dropInset(line)] };
+  const { inset, spans } = readParagraph(line, previous.inset > 0);
+  const isSameHeading = previous.spans[0]?.heading === spans[0]?.heading;
+  if (item === undefined && isSameHeading && previous.inset === inset) {
+    return { ...previous, spans: [...previous.spans, { text: "\n" }, ...spans] };
   }
   return undefined;
 }
 
-/** Splits message text into paragraphs and lists, so that each can be set apart and indented. */
-export function splitChatText(spans: Line): ReadonlyArray<ChatTextPart> {
+/**
+ * Splits message text into paragraphs and lists, so that each can be set apart and indented. Text
+ * that follows a list may start with more words of its last item.
+ */
+export function splitChatText(spans: Line, followsList = false): ReadonlyArray<ChatTextPart> {
   const parts: Array<ChatTextPart> = [];
   let isSpaced = false;
   for (const line of splitLines(spans)) {
@@ -122,8 +144,9 @@ export function splitChatText(spans: Line): ReadonlyArray<ChatTextPart> {
     if (joined !== undefined) parts[parts.length - 1] = joined;
     else if (item !== undefined) parts.push({ kind: "list", isSpaced, items: [item] });
     else {
-      const spans = dropInset(line);
-      parts.push({ kind: "paragraph", isSpaced, inset: readInset(line), spans });
+      const isInset = previous?.kind === "paragraph" && previous.inset > 0;
+      const mayGoOn = previous === undefined ? followsList : isInset;
+      parts.push({ kind: "paragraph", isSpaced, ...readParagraph(line, mayGoOn) });
     }
     isSpaced = false;
   }
@@ -135,11 +158,11 @@ export function readMarkerLength(items: ReadonlyArray<ChatListItem>): number {
   return Math.max(...items.map((item) => item.marker.length));
 }
 
-/** The same for the last list before a block, which the text of that block may go on with. */
+/** The same for the last list before a block of its kind, which that block may go on with. */
 export function readMarkerLengthBefore(blocks: ReadonlyArray<ChatBodyBlock>, index: number) {
   const list = blocks
     .slice(0, index)
-    .filter((block) => block.kind === "text")
+    .filter((block) => block.kind === blocks[index]?.kind)
     .flatMap((block) => splitChatText(block.spans))
     .findLast((part) => part.kind === "list");
   return list && readMarkerLength(list.items);

@@ -5,6 +5,7 @@ import type { ChatTextSpan } from "@airdust/contracts";
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import {
   type ChatTextPart,
+  CONTINUED_SPACES,
   groupLinks,
   readMarkerLength,
   splitChatText,
@@ -13,9 +14,7 @@ import { ChatPersonCard } from "./ChatPersonCard.tsx";
 import { ExternalLink, MESSAGE_LINK } from "./ExternalLink.tsx";
 import { OwnEmojiText } from "./OwnEmojiText.tsx";
 
-/** Four spaces in front of a marker are one level deeper. */
 const INSET_PER_SPACE_PX = 5;
-const CONTINUED_SPACES = 4;
 const LIST_START_PX = 10;
 const BULLET_WIDTH_PX = 18;
 const DIGIT_WIDTH_PX = 9;
@@ -177,7 +176,7 @@ export function ChatText(props: {
   readonly markerLength?: number | undefined;
   readonly onOpenChannel: (channelId: string) => void;
 }) {
-  const parts = splitChatText(props.spans);
+  const parts = splitChatText(props.spans, props.markerLength !== undefined);
   const entryStart = LIST_START_PX + markerWidth(props.markerLength ?? 1);
   const renderSpans = (spans: ReadonlyArray<ChatTextSpan>) =>
     keyByOffset(groupLinks(spans), textLength).map(({ key, part }) => {

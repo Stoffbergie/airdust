@@ -41,7 +41,11 @@ function ChatBlock(props: {
             : () => onOpenQuoted(quotedMessageId)
         }
       >
-        <ChatText spans={spans} onOpenChannel={props.onOpenChannel} />
+        <ChatText
+          spans={spans}
+          markerLength={props.markerLength}
+          onOpenChannel={props.onOpenChannel}
+        />
       </ChatQuote>
     );
   }
