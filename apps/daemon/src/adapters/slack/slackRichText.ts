@@ -9,19 +9,30 @@ type Fields = Record<string, unknown>;
 type SpanReader = (element: Fields, names: SlackNames) => ChatTextSpan;
 
 const LINK_RE = /^(?:https?|mailto):/i;
+const DATE = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 /** Reads text with the spaces at its edges, which stand between it and the text beside it. */
 function readText(element: Fields): string {
   return typeof element["text"] === "string" ? element["text"] : "";
 }
 
+function linkText(text: string, url: string): ChatTextSpan {
+  return LINK_RE.test(url) ? { text, href: url } : { text };
+}
+
+/** Reads a date as its app wrote it out, or else as the day and time it stands for. */
+function readDate(element: Fields): string {
+  return asString(element["fallback"]) || DATE.format(Number(element["timestamp"] ?? 0) * 1000);
+}
+
 const SPAN_READERS: Record<string, SpanReader> = {
   text: (element) => ({ text: readText(element) }),
   link: (element) => {
     const url = asString(element["url"]);
-    const text = readText(element) || url;
-    return LINK_RE.test(url) ? { text, href: url } : { text };
+    return linkText(readText(element) || url, url);
   },
+  date: (element) => linkText(readDate(element), asString(element["url"])),
+  color: (element) => ({ text: asString(element["value"]) }),
   emoji: (element) => {
     const tone = Number(element["skin_tone"] ?? 0);
     const suffix = tone > 0 ? `::skin-tone-${String(tone)}` : "";
