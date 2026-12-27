@@ -61,11 +61,13 @@ function closeTag(openTag: string): string {
   return `</${openTag.split(" ")[0] ?? openTag}>`;
 }
 
+/** HTML does not show a last line with nothing on it, unless a line break follows. */
 function renderRun({ kind, lines }: WrittenRun, flavor: HtmlFlavor): string {
   const rendered = lines.map((spans) => renderLine(spans, flavor));
   if (kind === "item") return `<ul>${rendered.map((line) => `<li>${line}</li>`).join("")}</ul>`;
   const tag = kind === "quote" ? flavor.quoteTag : flavor.textTag;
-  return `<${tag}>${rendered.join("<br>")}${closeTag(tag)}`;
+  const lastLine = rendered.at(-1) === "" ? "<br>" : "";
+  return `<${tag}>${rendered.join("<br>")}${lastLine}${closeTag(tag)}`;
 }
 
 /** Renders a message to HTML with only the tags for what was written, and nothing else as markup. */

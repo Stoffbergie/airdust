@@ -296,28 +296,41 @@ export interface TeamsMessagePage {
   readonly olderUrl: string;
 }
 
-/** Fetches the newest messages of one Teams conversation, or those behind an `olderUrl`. */
-export async function fetchTeamsMessages(
+/** Fetches messages the way Teams keeps them: the newest, or those behind an `olderUrl`. */
+export async function fetchTeamsRows(
   session: TeamsAuthSession,
   conversationId: string,
   deps?: TeamsApiDeps,
   olderUrl?: string,
-): Promise<TeamsMessagePage> {
+): Promise<{
+  readonly rows: ReadonlyArray<Record<string, unknown>>;
+  readonly olderUrl: string;
+}> {
   const url =
     olderUrl ??
     `${session.chatService}/v1/users/ME/conversations/${encodeURIComponent(conversationId)}/messages?view=msnp24Equivalent|supportsMessageProperties&pageSize=${String(MESSAGE_PAGE_SIZE)}&startTime=1`;
   const data = await getTeamsJson(session, { operation: "messages", url }, deps);
   const rows = Array.isArray(data["messages"]) ? data["messages"].map(asRecord) : [];
+  return { rows, olderUrl: readBackwardLink(data) };
+}
+
+/** Fetches the newest messages of one Teams conversation, or those behind an `olderUrl`. */
+export async function fetchTeamsMessages(
+  session: TeamsAuthSession,
+  conversationId: string,
+  deps?: TeamsApiDeps,
+  pageUrl?: string,
+): Promise<TeamsMessagePage> {
+  const { rows, olderUrl } = await fetchTeamsRows(session, conversationId, deps, pageUrl);
   const messages: Array<ParsedChatMessage> = [];
   for (const raw of rows) {
     const message = parseTeamsMessage(raw, session.selfMri);
     if (message !== undefined) messages.push(message);
   }
-  const nextUrl = readBackwardLink(data);
   return {
     messages,
     deletedExternalIds: rows.filter(isDeletedTeamsMessage).map(readTeamsMessageId),
-    completeFromMs: nextUrl.length > 0 ? Math.min(...rows.map(readTeamsMessageMs)) : 0,
-    olderUrl: nextUrl,
+    completeFromMs: olderUrl.length > 0 ? Math.min(...rows.map(readTeamsMessageMs)) : 0,
+    olderUrl,
   };
 }

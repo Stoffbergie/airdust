@@ -42,6 +42,8 @@ export interface MessageComposerProps {
   readonly isDisabled?: boolean | undefined;
   readonly onSend: () => void;
   readonly onEnableSend?: (() => void) | undefined;
+  /** Arrow up, for as long as there is nothing in the box. */
+  readonly onEditLast?: (() => void) | undefined;
   readonly files?: ComposerFiles | undefined;
   /** Shown above the text, such as who gets it. */
   readonly top?: ReactNode;
@@ -57,6 +59,13 @@ function isSendKey(event: KeyboardEvent, isMail: boolean): boolean {
   return isMail ? event.metaKey || event.ctrlKey : !event.shiftKey;
 }
 
+function handleArrowUp(event: KeyboardEvent, onEditLast: (() => void) | undefined): void {
+  const hasModifier = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+  if (event.key !== "ArrowUp" || hasModifier || onEditLast === undefined) return;
+  event.preventDefault();
+  onEditLast();
+}
+
 function handleTextKey(
   event: KeyboardEvent,
   props: MessageComposerProps,
@@ -65,7 +74,10 @@ function handleTextKey(
   if (props.isDisabled === true || event.nativeEvent.isComposing || mentions.takeKey(event)) return;
   const isMail = props.sendKey === "modifier-enter";
   if (event.key === "Escape" && isMail) props.boxRef.current?.blur();
-  if (event.key !== "Enter") return;
+  if (event.key !== "Enter") {
+    handleArrowUp(event, props.onEditLast);
+    return;
+  }
   const sends = isSendKey(event, isMail);
   if (!sends && !event.shiftKey) return;
   event.preventDefault();

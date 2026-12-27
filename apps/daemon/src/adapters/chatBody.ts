@@ -71,6 +71,24 @@ function trimBlock(
   return { ...block, spans };
 }
 
+/** What to do with empty lines at the edges, and with several in a row. */
+export interface ChatBodyOptions {
+  /** Keeps all of them, for a text that is edited and has to come out the same. */
+  readonly keepsEmptyLines?: boolean | undefined;
+}
+
+/** Every line ends with a line break, so the last one starts nothing. */
+function endBlock({ kind, spans }: DraftBlock): ChatBodyBlock {
+  return {
+    kind,
+    spans: spans
+      .map((span, index) =>
+        index === spans.length - 1 ? { ...span, text: span.text.replace(/\n$/, "") } : span,
+      )
+      .filter(({ text }) => text.length > 0),
+  };
+}
+
 /** What stands in front of a list entry, which has a number unless it is a bullet. */
 export function chatListMarker(depth: number, number?: number): string {
   const sign = number === undefined ? BULLETS[depth % BULLETS.length] : `${String(number)}.`;
@@ -85,6 +103,11 @@ export function chatListContinuation(depth: number): string {
 /** Collects styled text in reading order into the blocks a chat message is shown as. */
 export class ChatBodyBuilder {
   private readonly blocks: Array<DraftBlock> = [];
+  private readonly options: ChatBodyOptions;
+
+  constructor(options: ChatBodyOptions = {}) {
+    this.options = options;
+  }
 
   /** Adds text to the current block, starting a new one when the kind changes. */
   append(kind: ChatBodyBlock["kind"], text: string, style: SpanStyle = {}): void {
@@ -171,8 +194,9 @@ export class ChatBodyBuilder {
     );
   }
 
-  /** Returns the finished blocks without blank edges or empty blocks. */
+  /** Returns the finished blocks, without blank edges or empty blocks unless those are kept. */
   build(): ReadonlyArray<ChatBodyBlock> {
+    if (this.options.keepsEmptyLines === true) return this.blocks.map(endBlock);
     return this.blocks
       .map(trimBlock)
       .filter((block) => block.spans.some((span) => span.text.trim().length > 0));

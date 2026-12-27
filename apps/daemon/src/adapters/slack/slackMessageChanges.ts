@@ -1,4 +1,5 @@
 import type { ChatConversationRef, ChatDriver } from "../chatDriver.ts";
+import { openSlackMessage } from "./slackEdit.ts";
 import { slackEmojiToShortcode } from "./slackEmoji.ts";
 import {
   isSlackApiError,
@@ -12,6 +13,7 @@ import { setSlackReaction } from "./slackReactions.ts";
 async function deleteSlackMessage(
   session: SlackWorkspaceSession,
   message: { readonly channel: ChatConversationRef; readonly ts: string },
+  beforeAttempt: () => void,
   deps?: SlackApiDeps,
 ): Promise<void> {
   try {
@@ -21,6 +23,7 @@ async function deleteSlackMessage(
       params: { channel: message.channel.externalId, ts: message.ts },
       workspaceTeamId: message.channel.workspaceTeamId,
       deps,
+      beforeAttempt,
     });
   } catch (err) {
     if (!isSlackApiError(err) || err.code !== "message_not_found") throw err;
@@ -31,11 +34,14 @@ async function deleteSlackMessage(
 export function createSlackMessageChanger(
   session: SlackWorkspaceSession,
   deps?: SlackApiDeps,
-): Pick<ChatDriver, "reactionKeyOf" | "setReaction" | "deleteMessage"> {
+): Pick<ChatDriver, "reactionKeyOf" | "setReaction" | "openForEditing" | "deleteMessage"> {
   return {
     reactionKeyOf: slackEmojiToShortcode,
     setReaction: (channel, ts, reaction) =>
       setSlackReaction(session, { channel, ts }, reaction, deps),
-    deleteMessage: (channel, ts) => deleteSlackMessage(session, { channel, ts }, deps),
+    openForEditing: (channel, message, beforeAttempt) =>
+      openSlackMessage(session, { ...message, channel }, beforeAttempt, deps),
+    deleteMessage: (channel, ts, beforeAttempt) =>
+      deleteSlackMessage(session, { channel, ts }, beforeAttempt, deps),
   };
 }

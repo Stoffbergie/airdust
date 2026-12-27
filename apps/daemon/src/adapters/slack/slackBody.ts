@@ -1,6 +1,6 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
-import { ChatBodyBuilder } from "../chatBody.ts";
+import { ChatBodyBuilder, type ChatBodyOptions } from "../chatBody.ts";
 import { isSlackShared, parseSlackAttachments } from "./slackAttachments.ts";
 import { appendSlackBlocks, parseSlackBlocks } from "./slackBlockKit.ts";
 import { asRecord, asRecords, asString } from "./slackHttp.ts";
@@ -39,8 +39,9 @@ function joinLines(lines: ReadonlyArray<string>): string {
 export function readSlackBody(
   { text, richText, attachments }: SlackBodySource,
   names: SlackNames,
+  options?: ChatBodyOptions,
 ): ReadonlyArray<ChatBodyBlock> {
-  const own = parseSlackBlocks(richText, names) ?? parseSlackMarkup(text, names);
+  const own = parseSlackBlocks(richText, names, options) ?? parseSlackMarkup(text, names, options);
   const added = parseSlackAttachments(attachments, names);
   if (added.length === 0) return own;
   const body = new ChatBodyBuilder();

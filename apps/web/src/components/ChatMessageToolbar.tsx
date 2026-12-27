@@ -52,7 +52,7 @@ export function ChatMessageToolbar(props: {
   return (
     <div
       data-message-bar=""
-      className={`airdust-raised absolute right-3 z-10 inline-flex rounded-[11px] p-0.5 shadow-[var(--shadow-small)] ${SHOWN_ON_HOVER} ${props.isAboveRow ? "-top-[27px]" : "-top-2"}`}
+      className={`airdust-raised absolute right-3 z-10 inline-flex rounded-[11px] p-0.5 shadow-[var(--shadow-small)] group-has-data-editing:hidden ${SHOWN_ON_HOVER} ${props.isAboveRow ? "-top-[27px]" : "-top-2"}`}
     >
       {onReact !== undefined && (
         <>

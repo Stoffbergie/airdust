@@ -1,8 +1,10 @@
 import { Schema } from "effect";
 
 import { sqlGet } from "../store/queryRows.ts";
+import { DELETED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isChatContainerActive } from "./chatContainerStore.ts";
+import { isChatEditRefusal } from "./chatEditRefusal.ts";
 import {
   findReachableChatConversation,
   type ReachableChatConversation,
@@ -11,6 +13,7 @@ import { type ChatProblemKind, classifyChatProblem } from "./chatProblem.ts";
 import { areChatRequestsPaused } from "./chatReach.ts";
 import { findUsableConversation } from "./chatReading.ts";
 import { classifyChatSendError, isChatUnsentError } from "./chatSendFailure.ts";
+import { isSlackApiError } from "./slack/slackHttp.ts";
 import { isSlackSessionUnlocked } from "./slack/slackSessionReader.ts";
 import { isTeamsSessionUnlocked } from "./teams/tokenStore.ts";
 
@@ -28,6 +31,8 @@ const REASONS: Record<ChatProblemKind, string> = {
   unreachable: "There is no connection.",
   refused: "It is not allowed on this message.",
 };
+const TOO_OLD = "It is too old to change.";
+const IS_DELETED = "It was deleted.";
 const CHANNEL_IS_OFF = "This chat is turned off in Settings.";
 
 /** Keeps the words of a change that was not even tried. */
@@ -36,6 +41,11 @@ class ChatChangeRefusal extends Schema.TaggedError<ChatChangeRefusal>()("ChatCha
 }) {}
 
 const isChatChangeRefusal = Schema.is(ChatChangeRefusal);
+
+/** Says that something was not done and why, or only why when that is clear. */
+export function describeNotDone({ notDone }: ChatChangeWords, reason: string): string {
+  return `${notDone} ${reason}`.trim();
+}
 
 function describeUnreachableConversation(containerId: string): string {
   if (areChatRequestsPaused()) return REASONS.unreachable;
@@ -49,7 +59,8 @@ function describeUnreachableConversation(containerId: string): string {
 /** A delivered message and where its provider has it. */
 export interface ChatChangeTarget extends ReachableChatConversation {
   readonly externalId: string;
-  readonly isReply: boolean;
+  /** The first message of its thread, for a reply. */
+  readonly rootExternalId: string | undefined;
   readonly isOwn: boolean;
 }
 
@@ -61,21 +72,23 @@ export function findChatChangeTarget(
 ): ChatChangeTarget {
   if (!store.allowSend) throw new ChatChangeRefusal({ message: words.sendingIsOff });
   const refuse = (reason: string) =>
-    new ChatChangeRefusal({ message: `${words.notDone} ${reason}` });
+    new ChatChangeRefusal({ message: describeNotDone(words, reason) });
   const message = sqlGet<{
     readonly account_id: string;
     readonly container_id: string;
     readonly external_id: string;
+    readonly parent_item_id: string | null;
     readonly is_own: number;
-    readonly is_reply: number;
+    readonly is_deleted: number;
   }>(
     store.db,
-    `SELECT account_id, container_id, external_id, (flags_mask & 8) != 0 AS is_own,
-       parent_item_id IS NOT NULL AS is_reply
+    `SELECT account_id, container_id, external_id, parent_item_id, (flags_mask & 8) != 0 AS is_own,
+       (flags_mask & ${String(DELETED_FLAG)}) != 0 AS is_deleted
      FROM items WHERE id = ? AND id NOT LIKE 'msg-local-%'`,
     itemId,
   );
   if (message === undefined) throw refuse(REASONS.unreachable);
+  if (message.is_deleted === 1) throw refuse(IS_DELETED);
   if (!isChatContainerActive(store, message.account_id, message.container_id)) {
     throw refuse(CHANNEL_IS_OFF);
   }
@@ -86,24 +99,27 @@ export function findChatChangeTarget(
   return {
     ...conversation,
     externalId: message.external_id,
-    isReply: message.is_reply === 1,
+    rootExternalId: message.parent_item_id?.split(":").at(-1),
     isOwn: message.is_own === 1,
   };
 }
 
 /** A change that Teams or Slack does not take on this message. */
 export function toNotAllowedError(words: ChatChangeWords): Error {
-  return new Error(`${words.notDone} ${REASONS.refused}`);
+  return new Error(describeNotDone(words, REASONS.refused));
 }
 
 /** Tells a change that was certainly not made from one whose answer got lost. */
 export function toChatChangeError(store: StoreDb, err: unknown, words: ChatChangeWords): Error {
   if (!store.allowSend) return new Error(words.sendingIsOff, { cause: err });
   if (isChatChangeRefusal(err)) return err;
+  if (isChatEditRefusal(err)) return new Error(describeNotDone(words, err.message));
   const wasUnsent = isChatUnsentError(err);
   const problem = classifyChatProblem(wasUnsent ? err.cause : err);
   const mayBeSent = !wasUnsent && classifyChatSendError(err).status === "uncertain";
   const mayBeDone = problem === "unreachable" && mayBeSent;
-  const message = mayBeDone ? words.mayNotBeDone : `${words.notDone} ${REASONS[problem]}`;
+  const isTooOld = isSlackApiError(err) && err.code === "edit_window_closed";
+  const reason = isTooOld ? TOO_OLD : REASONS[problem];
+  const message = mayBeDone ? words.mayNotBeDone : describeNotDone(words, reason);
   return new Error(message, { cause: err });
 }

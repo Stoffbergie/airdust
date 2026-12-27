@@ -17,7 +17,7 @@ import {
   formatChatMessageTime,
 } from "./chatTimeLabels.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
-import { FLAGGED_CHAT_FLAG } from "./shownInChannel.ts";
+import { DELETED_FLAG, FLAGGED_CHAT_FLAG } from "./shownInChannel.ts";
 
 export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
 
@@ -126,6 +126,7 @@ function hydrateChatMessageRow(
     body: row.snippet,
     ...readMessageBody(row),
     edited: row.edited_at !== null ? true : undefined,
+    isDeleted: (row.flags_mask & DELETED_FLAG) !== 0 ? true : undefined,
     highlighted: (row.flags_mask & 16) !== 0,
     replyCount: row.reply_count,
     unsentReply: readUnsentState(row.unsent_reply_waits),

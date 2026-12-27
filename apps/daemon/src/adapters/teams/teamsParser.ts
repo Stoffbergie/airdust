@@ -75,7 +75,8 @@ function isMentioned(properties: Record<string, unknown>, selfMri: string): bool
   );
 }
 
-function readMentionedPeople(raw: Record<string, unknown>): ReadonlyMap<string, string> {
+/** Finds who each mention in a message names, by the number it has there. */
+export function readMentionedPeople(raw: Record<string, unknown>): ReadonlyMap<string, string> {
   const mentions = asRecords(asRecord(raw["properties"])["mentions"])
     .map((mention) => [String(mention["itemid"]), asString(mention["mri"])] as const)
     .filter(([, mri]) => mri.startsWith("8:"));

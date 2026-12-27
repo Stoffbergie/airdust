@@ -1,6 +1,6 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
-import { ChatBodyBuilder } from "../chatBody.ts";
+import { ChatBodyBuilder, type ChatBodyOptions } from "../chatBody.ts";
 import { replaceSlackShortcodes } from "./slackEmoji.ts";
 import { readSlackPictureUrl } from "./slackFiles.ts";
 import { asRecord, asRecords, asString } from "./slackHttp.ts";
@@ -137,10 +137,14 @@ export function isKnownSlackBlock(block: Fields): boolean {
  * In that text a typed `*` looks the same as the start of bold, and an app often puts only a
  * summary there. Returns nothing for a message without such blocks, or with one not known here.
  */
-export function parseSlackBlocks(value: unknown, names: SlackNames): Blocks | undefined {
+export function parseSlackBlocks(
+  value: unknown,
+  names: SlackNames,
+  options?: ChatBodyOptions,
+): Blocks | undefined {
   const blocks = asRecords(value);
   if (!blocks.every(isKnownSlackBlock)) return undefined;
-  const body = new ChatBodyBuilder();
+  const body = new ChatBodyBuilder(options);
   blocks.forEach((block, index) => {
     const type = asString(block["type"]);
     const isApart = type !== "rich_text" || blocks[index - 1]?.["type"] !== "rich_text";

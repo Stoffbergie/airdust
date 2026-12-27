@@ -14,6 +14,8 @@ export interface ChatMessageActions {
   readonly onOpenQuoted?: ((messageId: string, isClick: boolean) => Promise<void>) | undefined;
   /** Whether own messages can be changed in Teams and Slack. */
   readonly allowSend: boolean;
+  /** Names the message box below. Without one, own messages are not changed. */
+  readonly boxKey?: string | undefined;
 }
 
 interface ChatMessageListProps {
