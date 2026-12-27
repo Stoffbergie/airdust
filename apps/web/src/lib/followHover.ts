@@ -10,7 +10,13 @@ interface HoverRows {
   readonly follows: Followed;
 }
 
-const ROW_STATES = ["aria-current", "aria-selected", "data-active", "data-highlighted"];
+const ROW_STATES = [
+  "aria-current",
+  "aria-selected",
+  "data-active",
+  "data-highlighted",
+  "data-shaded",
+];
 
 /** Where a row is in its list, without the part that a folding account still hides. */
 function describePlace(list: HTMLElement, row: HTMLElement): string {
@@ -62,30 +68,35 @@ function placeMark(mark: HTMLElement, list: HTMLElement) {
   };
 }
 
-/** Glides when the pointer made another row the active one, and is there at once after a key. */
+/**
+ * Glides when the pointer made another row the active one. It is there at once after a key, and
+ * when the row it was on is gone, as with new search results.
+ */
 function followActive(mark: HTMLElement, list: HTMLElement, rows: string): () => void {
   const light = placeMark(mark, list);
   let isPointing = false;
   let lit: HTMLElement | null = null;
   const onRowsChange = () => {
     const row = list.querySelector<HTMLElement>(rows);
-    light(row, isPointing && row !== lit);
+    light(row, isPointing && row !== lit && list.contains(lit));
     lit = row;
   };
   const onMove = () => {
     isPointing = true;
   };
-  const onKey = () => {
+  const onPointingEnd = () => {
     isPointing = false;
   };
   onRowsChange();
   const stopWatching = watchRows(list, mark, onRowsChange);
   list.addEventListener("pointermove", onMove, { capture: true, passive: true });
-  document.addEventListener("keydown", onKey, { capture: true });
+  list.addEventListener("pointerleave", onPointingEnd);
+  document.addEventListener("keydown", onPointingEnd, { capture: true });
   return () => {
     stopWatching();
     list.removeEventListener("pointermove", onMove, { capture: true });
-    document.removeEventListener("keydown", onKey, { capture: true });
+    list.removeEventListener("pointerleave", onPointingEnd);
+    document.removeEventListener("keydown", onPointingEnd, { capture: true });
   };
 }
 

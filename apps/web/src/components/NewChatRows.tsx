@@ -9,9 +9,9 @@ import { HoverGlide } from "./ui/hover-glide.tsx";
 const ROW_GROUND = "bg-[color-mix(in_oklab,var(--ink)_5%,transparent)]";
 
 /** The active row has the highlight of the list behind it, so only the others need a ground. */
-function readGround(row: { readonly isActive: boolean; readonly isPicked: boolean }): string {
+function readGround(row: { readonly isActive: boolean; readonly isShaded: boolean }): string {
   if (row.isActive) return "[--avatar-ground:var(--surface-selected)]";
-  if (row.isPicked) return `${ROW_GROUND} [--avatar-ground:var(--surface-selected)]`;
+  if (row.isShaded) return `${ROW_GROUND} [--avatar-ground:var(--surface-selected)]`;
   return "[--avatar-ground:var(--sheet-canvas)]";
 }
 
@@ -80,14 +80,15 @@ export function NewChatRows(props: {
       />
       {props.pickedKeys.size > 0 && (
         <HoverGlide
-          rows='[aria-selected="false"]:not([data-active])'
+          rows="[role=option]:not([data-active], [data-shaded])"
           className={`rounded-[10px] ${ROW_GROUND}`}
         />
       )}
       {props.choices.map((choice, index) => {
         const isChecked = props.pickedKeys.has(choice.key);
         const isActive = index === props.activeIndex;
-        const ground = readGround({ isActive, isPicked: isChecked && !props.hasFilter });
+        const isShaded = isChecked && !props.hasFilter;
+        const ground = readGround({ isActive, isShaded });
         const label = choice.kind === "person" ? choice.person.name : choice.channel.name;
         const isDuplicateChannel =
           choice.kind === "channel" &&
@@ -101,6 +102,7 @@ export function NewChatRows(props: {
             key={choice.key}
             id={`${props.listId}-${String(index)}`}
             data-active={isActive ? "" : undefined}
+            data-shaded={isShaded ? "" : undefined}
             ref={isActive ? scrollActiveIntoView : undefined}
             type="button"
             role="option"
