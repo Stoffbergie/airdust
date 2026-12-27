@@ -63,7 +63,7 @@ function PersonHeader(props: {
         presence={props.presence}
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex min-w-0 items-baseline gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <span className="truncate text-[14.5px] leading-5 font-semibold text-ink">
             {props.name}
           </span>
