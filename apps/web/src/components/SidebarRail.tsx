@@ -10,6 +10,7 @@ import type {
 import { SidebarContextMenu, type SidebarMenuState } from "./SidebarAccountMenu.tsx";
 import { SidebarAccountsList } from "./SidebarAccountsList.tsx";
 import { SidebarHeaderBar } from "./SidebarHeaderBar.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 import { SectionNavIcon } from "./ui/source-icons.tsx";
 
 interface SidebarCounts {
@@ -135,7 +136,11 @@ export function SidebarRail(props: SidebarRailProps) {
         onOpenSettings={props.onOpenSettings}
         onToggleCollapse={props.onToggleCollapse}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto pr-0.5 outline-none">
+      <div className="relative isolate min-h-0 flex-1 overflow-y-auto pr-0.5 outline-none">
+        <HoverGlide
+          rows=".airdust-sidebar-item"
+          className="rounded-[7px] bg-[var(--sidebar-hover)]"
+        />
         <SidebarPrimaryNav
           activeSection={props.activeSection}
           hasInboxSubSelection={

@@ -2,12 +2,12 @@ import { useMemo } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
+import { findShownKind } from "../lib/shownFiles.ts";
 import { MailPdfCard } from "./MailPdfCard.tsx";
 import { MessageFiles } from "./MessageFiles.tsx";
 
 function isShownAsCard(file: AttachmentView): boolean {
-  const mime = file.mimeType.toLowerCase();
-  return file.isDownloaded && (mime === "application/pdf" || mime === "application/x-pdf");
+  return file.isDownloaded && findShownKind(file) === "pdf";
 }
 
 /** Says why a file cannot be opened yet, in the place of its size. */

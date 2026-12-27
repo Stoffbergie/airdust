@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 
 import { OverlayShell } from "./overlay-shell.tsx";
+import { PaneDivider } from "./pane-divider.tsx";
 
 const TITLE_CLASS =
   "w-full shrink-0 text-[27px] leading-[34px] font-[650] tracking-[-0.024em] text-ink";
@@ -39,7 +40,7 @@ export function PaneDialog(props: {
       heightClass={hasSide ? "h-[612px]" : "h-fit"}
     >
       <form
-        className={`grid min-h-0 flex-1 ${hasSide ? "grid-cols-[minmax(0,1fr)_340px]" : "grid-cols-1"}`}
+        className={`grid min-h-0 flex-1 ${hasSide ? "airdust-side-dialog grid-cols-[minmax(0,1fr)_min(var(--chosen-day,340px),50%)]" : "grid-cols-1"}`}
         onSubmit={(event) => {
           event.preventDefault();
           if (event.target === event.currentTarget) props.onSubmit();
@@ -62,9 +63,10 @@ export function PaneDialog(props: {
         {hasSide && (
           <section
             inert={props.isBusy === true}
-            className="flex min-h-0 min-w-0 flex-col border-l border-hairline bg-pane"
+            className="relative flex min-h-0 min-w-0 flex-col border-l border-hairline bg-pane"
           >
             {props.side}
+            <PaneDivider pane="day" label="Resize day" edge="left" />
           </section>
         )}
       </form>

@@ -73,6 +73,11 @@ function toKeysByEmoji(keys: ReadonlyArray<string>): ReadonlyMap<string, string>
 const KEYS_WITH_TONES = toKeysByEmoji(NAMED_KEYS);
 const KEYS = toKeysByEmoji([...NAMED_KEYS, ...[...EMOJI_BY_KEY.keys()].toReversed()]);
 
+/** Lists every emoji Teams takes as a reaction, without the mark that asks for its colour picture. */
+export function listTeamsReactionEmoji(): ReadonlyArray<string> {
+  return [...KEYS.keys()];
+}
+
 /** Finds the Teams reaction key of an emoji. */
 export function teamsEmojiToReactionKey(emoji: string): string | undefined {
   const { base, tone } = splitSkinTone(emoji);

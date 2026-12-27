@@ -41,8 +41,11 @@ export interface ChatListing {
   readonly isComplete: boolean;
   /** External IDs of recently opened chats to keep visible until the provider lists them. */
   readonly protectedExternalIds?: ReadonlyArray<string> | undefined;
-  /** True when names that came in late were put into stored messages. */
-  readonly hasNewNames?: boolean | undefined;
+  /**
+   * Puts names that come in late into stored messages, and returns whether any changed. Runs once
+   * the list is stored, because that says what was read.
+   */
+  readonly correctMessages?: (() => Promise<boolean>) | undefined;
   /** Looks up people without a name, and returns whether `nameFrom` may now say more. */
   readonly findNames?: (() => Promise<boolean>) | undefined;
 }
@@ -63,6 +66,8 @@ export interface ChatMessagePage {
    */
   readonly checkedTimes?: ReadonlyArray<ChatTimeStretch> | undefined;
   readonly findDeleted: (target: ChatMessageTarget) => ReadonlyArray<string>;
+  /** The first message of a thread, when it was deleted and its replies stay. */
+  readonly deletedStartId?: string | undefined;
   /** True when changed threads were left for the next download. */
   readonly hasMoreThreads?: boolean | undefined;
   /** Called once these messages are stored and the deleted ones are removed. */
@@ -90,7 +95,8 @@ export interface ChatReactionChange {
 /** What goes with the question whether people are there. */
 export interface PresenceQuestion {
   readonly isWanted: () => boolean;
-  readonly onSeen: (person: string, presence: PersonPresence) => void;
+  /** `lastActiveMs` is when they were last active, if the provider says. */
+  readonly onSeen: (person: string, presence: PersonPresence, lastActiveMs?: number) => void;
 }
 
 /** What the provider says about someone. A role or address it does not give is empty. */
@@ -188,11 +194,22 @@ export interface ChatDriver {
   }>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
+  /** Tells how far they read in one thread. Absent when the provider does not keep that apart. */
+  readonly markThreadRead?: (
+    conversation: ChatConversationRef,
+    rootExternalId: string,
+    upTo: ChatPosition,
+  ) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */
   readonly reactionKeyOf: (emoji: string) => string | undefined;
   readonly setReaction: (
     conversation: ChatConversationRef,
     messageExternalId: string,
     reaction: ChatReactionChange,
+  ) => Promise<void>;
+  /** Deletes a message of the person for everybody. */
+  readonly deleteMessage: (
+    conversation: ChatConversationRef,
+    messageExternalId: string,
   ) => Promise<void>;
 }

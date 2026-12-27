@@ -89,6 +89,8 @@ export const ChatTextSpan = Schema.Struct({
   mention: Schema.optional(Schema.Boolean),
   /** The person a mention names, in the form of `ChatMessageView.authorId`. */
   personId: Schema.optional(Schema.String),
+  /** The mention names a group the signed-in person is in. */
+  isForMe: Schema.optional(Schema.Boolean),
   href: Schema.optional(Schema.String),
   /** The channel this text names, to open it in Airdust. */
   channelId: Schema.optional(Schema.String),
@@ -149,6 +151,10 @@ export const ChatMessageView = Schema.Struct({
    * provider did not say who wrote it.
    */
   authorId: Schema.optional(Schema.String),
+  /** The app that wrote it, with the id its card is found by. */
+  app: Schema.optional(
+    Schema.Struct({ id: Schema.String, label: Schema.Literals(["App", "Workflow"]) }),
+  ),
   isSelf: Schema.Boolean,
   authorEmail: Schema.optional(Schema.String),
   initials: Schema.String,
@@ -215,6 +221,8 @@ export const ChatPersonView = Schema.Struct({
   avatarUrl: Schema.optional(Schema.String),
   isSelf: Schema.Boolean,
   presence: ChatPresence,
+  /** Since when they are not there, as `14:20`, `yesterday` or `23 Dec`, when that is known. */
+  awaySince: Schema.optional(Schema.String),
   /** Until when the user is free or busy today. Only their own calendars are known. */
   ownDay: Schema.optional(Schema.String),
   /** The first event of the next two weeks that both are in, such as `Planning` with `at 10:30`. */

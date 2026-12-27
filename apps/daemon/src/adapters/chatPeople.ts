@@ -1,22 +1,18 @@
 // @effect-diagnostics globalDate:off
-import { isBotPersonKey } from "../store/chatAuthorId.ts";
+import { isBotPersonKey, isSlackAppId } from "../store/chatAuthorId.ts";
 import {
   listChatMemberKeys,
   listPeopleReadSince,
   saveChatMembers,
   saveChatPeople,
 } from "../store/chatPeople.ts";
-import {
-  type PersonPresence,
-  readPresenceObservation,
-  rememberPersonPresence,
-} from "../store/peoplePresence.ts";
+import { readPresenceObservation, rememberPersonPresence } from "../store/peoplePresence.ts";
 import { toPersonKey } from "../store/personPictures.ts";
 import { DAY_MS, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
 import { isChatContainerActive } from "./chatContainerStore.ts";
-import type { ChatDriver, ChatPersonFacts } from "./chatDriver.ts";
+import type { ChatDriver, ChatPersonFacts, PresenceQuestion } from "./chatDriver.ts";
 import type { ReachableChatConversation } from "./chatOpenedConversations.ts";
 import { refreshPersonPicture } from "./chatPeoplePictures.ts";
 import { askPeoplePresence } from "./chatPeoplePresence.ts";
@@ -79,9 +75,9 @@ async function readPresence(
     .slice(0, MAX_PRESENCE_READS[source]);
   let hasAnswer = false;
   const isWanted = () => isChatContainerActive(store, accountId, containerId);
-  const onSeen = (person: string, presence: PersonPresence) => {
+  const onSeen: PresenceQuestion["onSeen"] = (person, presence, lastActiveMs) => {
     if (!isWanted()) return;
-    rememberPersonPresence(accountId, person, presence);
+    rememberPersonPresence(accountId, person, presence, lastActiveMs);
     hasAnswer = true;
   };
   await askPeoplePresence(driver, wanted, { isWanted, onSeen });
@@ -206,7 +202,9 @@ async function readPerson(
   const { driver, listed } = conversation;
   try {
     const personIds = [personId];
-    await readPeople(store, conversation, { containerId, personIds, shownIn: "card", onChanged });
+    if (!isSlackAppId(personId)) {
+      await readPeople(store, conversation, { containerId, personIds, shownIn: "card", onChanged });
+    }
     if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
     const question = { personIds, shownIn: "card" } as const;
     if (await readPresence(store, driver, containerId, question)) onChanged();

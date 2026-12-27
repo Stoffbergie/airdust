@@ -430,10 +430,65 @@
   }
 }
 
+/** These do not reach the elements inside, so a drag styles one element and not the whole page. */
+@property --chosen-sidebar {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --chosen-list {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --chosen-side {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --chosen-event {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --chosen-day {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --chosen-settings {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --sidebar-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --list-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @layer components {
   .airdust-window {
-    --sidebar-width: 212px;
-    --list-width: 312px;
+    --usual-sidebar: 212px;
+    --usual-list: 312px;
+    --room-for-sidebar: 22vw;
+    --sidebar-width: round(
+      down,
+      min(var(--chosen-sidebar, var(--usual-sidebar)), var(--room-for-sidebar)),
+      1px
+    );
+    --room-for-list: 34vw;
+    --list-width: round(
+      down,
+      min(var(--chosen-list, var(--usual-list)), var(--room-for-list)),
+      1px
+    );
     background: var(--sidebar-bg);
     grid-template-columns: var(--sidebar-width) var(--list-width) 1fr;
     grid-template-rows: minmax(0, 1fr) auto;
@@ -441,18 +496,35 @@
 
   @media (max-width: 1120px) {
     .airdust-window {
-      --sidebar-width: 184px;
-      --list-width: 260px;
+      --usual-sidebar: 184px;
+      --usual-list: 260px;
+    }
+  }
+
+  /**
+   * Leaves the conversation the 700px it needs to stand beside its side pane, in every window that
+   * has them next to the smallest sidebar (168px, or 76px folded) and the smallest list (240px).
+   */
+  @media (min-width: 1108px) {
+    .airdust-window:has(aside.airdust-side-pane:not(.hidden *)) {
+      --room-for-sidebar: min(22vw, 100vw - 940px);
+      --room-for-list: min(34vw, 100vw - var(--sidebar-width) - 700px);
+    }
+  }
+
+  @media (min-width: 1016px) {
+    .airdust-window[data-sidebar-collapsed="true"]:has(aside.airdust-side-pane:not(.hidden *)) {
+      --room-for-list: min(34vw, 100vw - var(--sidebar-width) - 700px);
     }
   }
 
   .airdust-window[data-wide-list="true"] {
-    --list-width: 372px;
+    --usual-list: 372px;
   }
 
   @media (max-width: 1120px) {
     .airdust-window[data-wide-list="true"] {
-      --list-width: 300px;
+      --usual-list: 300px;
     }
   }
 
@@ -497,6 +569,8 @@
   }
 
   .airdust-toasts {
+    --sidebar-width: inherit;
+    --list-width: inherit;
     --columns: calc(var(--sidebar-width) + var(--list-width));
     inset: auto 0 172px var(--columns);
     bottom: min(
@@ -555,11 +629,10 @@
 
   .airdust-row:hover:not([aria-selected="true"]) {
     --avatar-ground: var(--surface-hover);
-    background: var(--surface-hover);
+    transition: --avatar-ground 80ms step-end allow-discrete;
   }
 
   .airdust-line-actions {
-    background: linear-gradient(90deg, transparent, var(--surface-hover) 6px);
     visibility: hidden;
   }
 
@@ -569,11 +642,7 @@
 
   .airdust-line:hover .airdust-row:not([aria-selected="true"]) {
     --avatar-ground: var(--surface-hover);
-    background: var(--surface-hover);
-  }
-
-  .airdust-row[aria-selected="true"] ~ .airdust-line-actions {
-    background: linear-gradient(90deg, transparent, var(--surface-selected) 6px);
+    transition: --avatar-ground 80ms step-end allow-discrete;
   }
 
   .airdust-row:active:not([aria-selected="true"]) {
@@ -608,8 +677,53 @@
       visibility 0s;
   }
 
-  .airdust-sidebar-item:hover {
+  .airdust-sidebar-item:hover:not(.airdust-hover-glide ~ *, .airdust-hover-glide ~ * *) {
     background: var(--sidebar-hover);
+  }
+
+  .airdust-hover-glide {
+    display: none;
+    opacity: 0;
+    transition:
+      opacity 120ms ease-out 40ms,
+      display 160ms allow-discrete,
+      transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      left 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      right 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .airdust-hover-glide[data-shown] {
+    display: block;
+    opacity: 1;
+    transition-duration: 100ms, 0ms, 160ms, 160ms, 160ms, 160ms;
+    transition-delay: 0ms;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  .airdust-hover-glide[data-still] {
+    transition-property: opacity;
+  }
+
+  .airdust-hover-glide::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--danger-soft);
+    opacity: 0;
+    transition: opacity 160ms ease-out;
+  }
+
+  .airdust-hover-glide[data-danger]::after {
+    opacity: 1;
+  }
+
+  .airdust-hover-glide[data-still]::after {
+    transition: none;
   }
 
   .airdust-sidebar-active {

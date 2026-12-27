@@ -4,6 +4,7 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { chatBodyToText } from "../chatBody.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
+import { readSlackSender } from "./slackAppSender.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { readSlackFiles, readSlackLinks } from "./slackFiles.ts";
 import {
@@ -14,13 +15,17 @@ import {
   type SlackApiDeps,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
-import { listSlackMentionIds, parseSlackMarkup, type SlackNames } from "./slackMarkup.ts";
+import { parseSlackMarkup, type SlackNames } from "./slackMarkup.ts";
 import { parseSlackRichText } from "./slackRichText.ts";
+import { readSlackUserGroup } from "./slackUserGroupCache.ts";
+import { isSlackUserGroupId, resolveSlackUserGroup } from "./slackUserGroups.ts";
 
 /** What a message is read from, kept to read it again for as long as a name in it is missing. */
 export interface SlackBodySource {
   readonly text: string;
   readonly richText?: unknown;
+  /** Who may have posted it through an app, while Slack cannot say whether that is a person. */
+  readonly mayBeFrom?: string | undefined;
 }
 
 const HOUSEKEEPING_SUBTYPES = new Set([
@@ -76,15 +81,44 @@ function readMessageText(msg: Record<string, unknown>): string {
   return lines.filter((line) => line.length > 0).join("\n");
 }
 
-/** Everyone a message names where it is read from: its formatting, or else its text. */
-export function listSlackPeople({ text, richText }: SlackBodySource): ReadonlyArray<string> {
+/** The people and groups a message names, which in code is only text. */
+export function listSlackMentioned(source: SlackBodySource): ReadonlyArray<string> {
   const ids = new Set<string>();
   const userName = (id: string) => {
     ids.add(id);
     return id;
   };
-  const isRead = parseSlackRichText(richText, { userName, channelName: () => "" }) !== undefined;
-  return isRead ? [...ids] : listSlackMentionIds(text);
+  const userGroup = (id: string) => {
+    ids.add(id);
+    return undefined;
+  };
+  readSlackBody(source, { userName, userGroup, channelName: () => "" });
+  return [...ids];
+}
+
+/** Whether a message names someone, or a group they are in. */
+export function isSlackMentionOf(
+  source: SlackBodySource,
+  { accountId, userId }: Pick<SlackWorkspaceSession, "accountId" | "userId">,
+): boolean {
+  return (
+    source.text.includes(`<@${userId}>`) ||
+    listSlackMentioned(source).some(
+      (id) => id === userId || readSlackUserGroup(accountId, id)?.isOwn === true,
+    )
+  );
+}
+
+/** Finds and remembers what a person or group is called. Returns nothing while Slack cannot say. */
+export async function resolveSlackMentionName(
+  session: SlackWorkspaceSession,
+  id: string,
+  deps?: SlackApiDeps,
+  workspaceTeamId?: string,
+): Promise<string | undefined> {
+  if (!isSlackUserGroupId(id)) return resolveSlackUserName(session, id, deps, workspaceTeamId);
+  const group = await resolveSlackUserGroup(session, id, deps, workspaceTeamId);
+  return group?.handle;
 }
 
 async function resolveMentionNames(
@@ -96,9 +130,9 @@ async function resolveMentionNames(
   },
 ): Promise<ReadonlyMap<string, string | undefined>> {
   const names = new Map<string, string | undefined>();
-  for (const userId of listSlackPeople(source)) {
-    const name = await resolveSlackUserName(args.session, userId, args.deps, args.workspaceTeamId);
-    names.set(userId, name);
+  for (const id of listSlackMentioned(source)) {
+    const name = await resolveSlackMentionName(args.session, id, args.deps, args.workspaceTeamId);
+    names.set(id, name);
   }
   return names;
 }
@@ -126,15 +160,17 @@ function readReactions(
 async function resolveSenderName(args: {
   readonly session: SlackWorkspaceSession;
   readonly msg: Record<string, unknown>;
-  readonly userId: string;
+  readonly app: ParsedChatMessage["app"];
   readonly workspaceTeamId?: string | undefined;
   readonly deps?: SlackApiDeps | undefined;
 }): Promise<string | undefined> {
   const { msg } = args;
   const botName = asString(msg["username"]) || asString(asRecord(msg["bot_profile"])["name"]);
-  if (botName.length > 0) return botName;
-  if (asString(msg["user"]).length === 0) return "Slack app";
-  return resolveSlackUserName(args.session, args.userId, args.deps, args.workspaceTeamId);
+  const userId = asString(msg["user"]);
+  const isPerson = args.app === undefined && userId.length > 0;
+  if (botName.length > 0 && !isPerson) return botName;
+  if (userId.length === 0) return "Slack app";
+  return resolveSlackUserName(args.session, userId, args.deps, args.workspaceTeamId);
 }
 
 async function resolveNames(
@@ -142,7 +178,8 @@ async function resolveNames(
 ) {
   const senderName = await resolveSenderName(args);
   const userNames = await resolveMentionNames(args.source, args);
-  const isUnnamed = [senderName, ...userNames.values()].includes(undefined);
+  const isUnsettled = args.source.mayBeFrom !== undefined;
+  const isUnnamed = isUnsettled || [senderName, ...userNames.values()].includes(undefined);
   return {
     senderName: senderName ?? UNNAMED_PERSON,
     userName: (id: string) => userNames.get(id) ?? UNNAMED_PERSON,
@@ -157,10 +194,6 @@ function readParentTs(msg: Record<string, unknown>, ts: string): string | undefi
 
 function readIsAlsoInChannel(msg: Record<string, unknown>): true | undefined {
   return msg["subtype"] === "thread_broadcast" ? true : undefined;
-}
-
-function readIsFromApp(msg: Record<string, unknown>): true | undefined {
-  return asString(msg["bot_id"]).length > 0 ? true : undefined;
 }
 
 function readClientMessageId(msg: Record<string, unknown>): string | undefined {
@@ -191,17 +224,18 @@ export async function parseSlackMessage(args: {
   const text = readMessageText(msg);
   const files = readSlackFiles(msg);
   if (text.length === 0 && files.length === 0) return undefined;
-  const userId = asString(msg["user"]) || asString(msg["bot_id"]) || "slack-bot";
-  const source: SlackBodySource = { text, richText: msg["blocks"] };
+  const { userId, app, mayBeFrom, pictureUrl } = await readSlackSender({ ...args, msg });
+  const source: SlackBodySource = { text, richText: msg["blocks"], mayBeFrom };
   const { senderName, userName, unnamedSource } = await resolveNames({
     ...args,
     msg,
-    userId,
+    app,
     source,
   });
   const blocks = readSlackBody(source, {
     userName,
     channelName: (id) => readSlackChannelName(args.session.teamId, id),
+    userGroup: (id) => readSlackUserGroup(args.session.accountId, id),
   });
   const visual = buildSenderVisual(senderName);
   return {
@@ -210,7 +244,8 @@ export async function parseSlackMessage(args: {
     parentExternalId: readParentTs(msg, ts),
     isAlsoInChannel: readIsAlsoInChannel(msg),
     senderSubjectId: userId,
-    isFromApp: readIsFromApp(msg),
+    senderPictureUrl: pictureUrl,
+    app,
     senderName,
     senderInitials: visual.initials,
     senderTint: visual.tint,
@@ -218,9 +253,7 @@ export async function parseSlackMessage(args: {
     editedAtMs: slackTsToMs(asString(asRecord(msg["edited"])["ts"])) || undefined,
     bodyText: chatBodyToText(blocks),
     blocks,
-    isMention:
-      text.includes(`<@${args.session.userId}>`) ||
-      listSlackPeople(source).includes(args.session.userId),
+    isMention: isSlackMentionOf(source, args.session),
     replyCount: Number(msg["reply_count"] ?? 0) || 0,
     latestReplyMs: slackTsToMs(asString(msg["latest_reply"])) || undefined,
     reactions: readReactions(msg, args.session.userId),

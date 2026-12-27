@@ -1,5 +1,7 @@
 import { File } from "lucide-react";
 
+import type { ChatBodyBlock } from "@airdust/contracts";
+
 import { ChatPersonContext, resolveSelfPersonId } from "../lib/chatPersonContext.ts";
 import { usePeekPicture } from "../lib/usePeekPicture.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
@@ -9,6 +11,10 @@ import { FileName } from "./ui/file-name.tsx";
 
 const MAX_PICTURE_HEIGHT = 96;
 const openNothing = () => undefined;
+
+function readSpans({ kind, spans }: ChatBodyBlock): ChatBodyBlock["spans"] {
+  return kind === "code" ? spans.map((span) => ({ ...span, code: true })) : spans;
+}
 
 function PeekAttachment(props: {
   readonly messageId: string;
@@ -84,6 +90,9 @@ function PeekMessage({
             <span className="truncate font-semibold text-ink">
               {msg.isSelf ? "You" : msg.author}
             </span>
+            {msg.app !== undefined && (
+              <span className="shrink-0 text-[11.5px] text-ink-muted">{msg.app.label}</span>
+            )}
             <span className="shrink-0 text-[11.5px] text-ink-muted tabular-nums">
               {msg.dayLabel === "Today" ? msg.time : `${msg.dayLabel}, ${msg.time}`}
             </span>
@@ -95,7 +104,7 @@ function PeekMessage({
               key={`${msg.id}-${String(index)}`}
               className={block.kind === "quote" ? "text-ink-muted" : undefined}
             >
-              <ChatText spans={block.spans} onOpenChannel={openNothing} />
+              <ChatText spans={readSpans(block)} onOpenChannel={openNothing} />
             </div>
           ))}
         </div>

@@ -3,10 +3,22 @@ const ALSO_IN_CHANNEL_FLAG = 128;
 export const FLAGGED_CHAT_FLAG = 4;
 /** Set on a message for the person that was read in its thread, in the channel or in the inbox. */
 export const READ_FLAG = 512;
+/** Set on a message that mentions the signed-in person. */
+export const MENTION_FLAG = 16;
+/** Set on a message with someone in it who still has to be named. */
+export const UNNAMED_FLAG = 256;
 
 /** SQL that is true for a reply `i` that was not also sent to its channel. */
 export const IS_THREAD_REPLY_SQL = `(i.parent_item_id IS NOT NULL
   AND (i.flags_mask & ${String(ALSO_IN_CHANNEL_FLAG)}) = 0)`;
+
+/**
+ * SQL that is true for a reply `i` in conversation `c` that is only in its thread and was not read
+ * there or put away. How far the conversation itself was read says nothing about it.
+ */
+export const IS_UNREAD_REPLY_SQL = `(${IS_THREAD_REPLY_SQL}
+  AND (i.flags_mask & ${String(READ_FLAG)}) = 0
+  AND i.created_at > IFNULL(c.meta_json ->> '$.inboxPutAwayMs', 0))`;
 
 /**
  * SQL that is true for a message `i` that its conversation shows. Replies are only in their thread,

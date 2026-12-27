@@ -12,6 +12,7 @@ import {
 } from "@ui-sdk/react/menu";
 import { type ReactElement, useEffect, useState } from "react";
 
+import { HoverGlide } from "./hover-glide.tsx";
 import {
   DISMISS_MENUS_EVENT,
   type MenuEntry,
@@ -36,6 +37,7 @@ function PopMenuRow({
       </MenuGroupLabel>
     );
   }
+  const danger = entry.danger === true ? "" : undefined;
   const className = `gap-3 rounded-[9px] px-2.5 py-2 text-[14px] leading-[19px] ${menuRowClass(entry)}`;
   if (entry.isChosen !== undefined) {
     const reselectChosen = reselect && entry.isChosen;
@@ -52,6 +54,7 @@ function PopMenuRow({
               }
             : undefined
         }
+        data-danger={danger}
         className={className}
       >
         <MenuItemContent entry={entry} />
@@ -59,7 +62,13 @@ function PopMenuRow({
     );
   }
   return (
-    <MenuItem value={entry.id} label={entry.label} onSelect={entry.onSelect} className={className}>
+    <MenuItem
+      value={entry.id}
+      label={entry.label}
+      onSelect={entry.onSelect}
+      data-danger={danger}
+      className={className}
+    >
       <MenuItemContent entry={entry} />
     </MenuItem>
   );
@@ -131,8 +140,9 @@ export function PopMenu(props: {
         sideOffset={8}
         collisionPadding={8}
         {...(props.finalFocus === undefined ? {} : { finalFocus: props.finalFocus })}
-        className={`airdust-no-drag airdust-popover-enter airdust-pop z-[70] overflow-y-auto p-1.5 outline-none ${widthClass}`}
+        className={`airdust-no-drag airdust-popover-enter airdust-pop isolate z-[70] overflow-y-auto p-1.5 outline-none ${widthClass}`}
       >
+        <HoverGlide rows='[role^="menuitem"]' className="rounded-[9px] bg-soft" followsFocus />
         {groupByLabel(props.items).map((group) => (
           <PopMenuGroup key={group[0]?.id} entries={group} reselect={reselect} />
         ))}

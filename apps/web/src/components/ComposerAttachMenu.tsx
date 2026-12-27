@@ -17,9 +17,10 @@ import { useRecentFiles } from "../lib/recentFiles.ts";
 import { ComposerTool } from "./ComposerTool.tsx";
 import { FileKindIcon } from "./ui/file-kind-icon.tsx";
 import { FileName } from "./ui/file-name.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 
 const ROW =
-  "flex h-9 cursor-pointer items-center gap-[11px] rounded-[9px] px-[11px] text-[14px] font-medium text-ink outline-none data-[highlighted]:bg-soft";
+  "flex h-9 cursor-pointer items-center gap-[11px] rounded-[9px] px-[11px] text-[14px] font-medium text-ink outline-none";
 
 /** What can go on a message: a picture or film, any file, or one that was sent before. */
 export function ComposerAttachMenu(props: {
@@ -54,8 +55,9 @@ export function ComposerAttachMenu(props: {
         finalFocus={() =>
           props.boxRef.current?.offsetParent === null ? null : props.boxRef.current
         }
-        className={`w-[300px] p-[5px] ${COMPOSER_POPOVER}`}
+        className={`isolate w-[300px] p-[5px] ${COMPOSER_POPOVER}`}
       >
+        <HoverGlide rows='[role^="menuitem"]' className="rounded-[9px] bg-soft" followsFocus />
         <MenuItem value="media" className={ROW} onSelect={() => mediaRef.current?.click()}>
           <Image size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
           {takesAny ? "Photo or video" : "Photo"}

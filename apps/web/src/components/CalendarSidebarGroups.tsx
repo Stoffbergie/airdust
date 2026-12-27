@@ -32,8 +32,8 @@ function CalendarToggleItem(props: {
   const { cal, checked, showSource, compact = false, onToggle } = props;
   const color = resolveAccountCalendarColor(cal, cal.id);
   const cls = compact
-    ? "flex cursor-pointer items-center gap-2 rounded-[7px] px-2 py-1 text-[12.5px] text-ink hover:bg-surface-hover"
-    : "flex cursor-pointer items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-[13px] text-ink hover:bg-surface-hover";
+    ? "flex cursor-pointer items-center gap-2 rounded-[7px] px-2 py-1 text-[12.5px] text-ink"
+    : "flex cursor-pointer items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-[13px] text-ink";
   return (
     <label title={`${cal.displayName} · ${cal.label}`} className={cls}>
       <CheckBox checked={checked} onChange={onToggle} label={cal.displayName} accentColor={color} />
@@ -75,7 +75,10 @@ function CalendarGroupRow(props: {
 
   return (
     <div className="space-y-0.5">
-      <div className="flex items-center justify-between gap-1 rounded-[7px] px-1.5 py-1 hover:bg-surface-hover">
+      <div
+        data-calendar-group=""
+        className="flex items-center justify-between gap-1 rounded-[7px] px-1.5 py-1"
+      >
         <button
           type="button"
           onClick={props.onToggleExpand}

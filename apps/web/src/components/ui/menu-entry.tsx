@@ -22,11 +22,8 @@ export type MenuEntry =
 
 export type MenuItemEntry = Extract<MenuEntry, { readonly type: "item" }>;
 
-/** The mouse and the arrow keys move the same highlight, so only one row ever has it. */
 export function menuRowClass(entry: MenuItemEntry): string {
-  const tone = entry.danger
-    ? "text-danger data-[highlighted]:bg-danger-soft focus:bg-danger-soft"
-    : "text-ink data-[highlighted]:bg-soft focus:bg-soft";
+  const tone = entry.danger ? "text-danger" : "text-ink";
   return `flex w-full cursor-pointer items-center text-left font-medium outline-none focus-visible:outline-none ${tone}`;
 }
 

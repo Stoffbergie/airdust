@@ -19,6 +19,8 @@ export interface ChatPersonFallback {
   readonly initials?: string | undefined;
   readonly tint?: AvatarTint | undefined;
   readonly avatarUrl?: string | undefined;
+  /** What an app is, which nobody else says. */
+  readonly role?: string | undefined;
   readonly email?: string | undefined;
   readonly isSelf?: boolean | undefined;
 }
@@ -174,12 +176,21 @@ function resolvePersonIdentity(person: ChatPersonView | null, fallback: ChatPers
   const name = person?.name ?? (fallback.name || "Unknown");
   return {
     name,
-    role: person?.role,
+    role: fallback.role ?? person?.role,
     email: person?.email ?? fallback.email,
     initials: fallback.initials ?? initialsFromName(name),
     tint: fallback.tint ?? tintFromName(name),
     avatarUrl: person?.avatarUrl ?? fallback.avatarUrl,
   };
+}
+
+function describePresence(
+  presence: ChatPersonView["presence"],
+  awaySince: string | undefined,
+): string | undefined {
+  const label = presenceLabel(presence);
+  if (label === undefined || awaySince === undefined) return label;
+  return `${label} since ${awaySince}`;
 }
 
 function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFallback) {
@@ -189,7 +200,7 @@ function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFa
   return {
     ...resolvePersonIdentity(person, fallback),
     presence,
-    statusText: isSelf ? person?.ownDay : presenceLabel(presence),
+    statusText: isSelf ? person?.ownDay : describePresence(presence, person?.awaySince),
     nextEvent: person?.nextEvent,
     dmId: isSelf ? undefined : person?.dmId,
     callUrl: isSelf ? undefined : person?.callUrl,

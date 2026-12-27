@@ -6,6 +6,7 @@ import { isBotPersonKey } from "./chatAuthorId.ts";
 import { queryGroupAvatars } from "./chatAvatars.ts";
 import { readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
+import { IS_GROUP_SQL } from "./groupChat.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
 import { readPictureUrls } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
@@ -40,7 +41,7 @@ const SETTLED_UP_TO_SQL = `MAX(IFNULL(c.meta_json ->> '$.inboxPutAwayMs', 0),
  * SQL that is true for a mention `i` in conversation `c`, with inbox row `n`, that is unread. A
  * reply is unread until it is marked read, the rest until the person has read up to it.
  */
-const IS_UNREAD_SQL = `CASE
+export const IS_UNREAD_SQL = `CASE
   WHEN n.target_id = i.id AND n.unread = 0 THEN 0
   WHEN i.created_at <= ${SETTLED_UP_TO_SQL} THEN 0
   WHEN n.target_id = i.id THEN 1
@@ -96,9 +97,6 @@ export function describeLastMessage(row: LastMessageRow, namesSender: boolean): 
   if (row.last_is_own === 1) return `You: ${row.last_text}`;
   return namesSender ? `${readFirstName(row.last_sender ?? "")}: ${row.last_text}` : row.last_text;
 }
-
-/** Older versions stored a Teams chat with one person as if it were a group. */
-const IS_GROUP_ID_SQL = `c.external_id NOT LIKE '%@unq.gbl.spaces'`;
 
 interface ListedChatRow extends LastMessageRow {
   readonly unsent_waits: number | null;
@@ -227,7 +225,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic,
             ${DM_UNREAD_SQL} AS unread_count, e.value_norm, e.initials, e.tint, e.avatar_url, e.presence,
             COALESCE(p.is_bot, 0) AS is_bot,
-            e.value_norm = c.external_id AND ${IS_GROUP_ID_SQL} AS is_group, ${LAST_MESSAGE_COLUMNS_SQL},
+            ${IS_GROUP_SQL} AS is_group, ${LAST_MESSAGE_COLUMNS_SQL},
             COALESCE(m.created_at,
                      NULLIF(json_extract(c.meta_json, '$.latestMs'), 0)) AS last_activity_ms,
             ${CHAT_FLAGS_SQL}

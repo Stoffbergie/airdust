@@ -43,8 +43,10 @@ export interface ParsedChatMessage {
   /** True for a thread reply that was downloaded with the channel instead of with its thread. */
   readonly cameWithChannel?: boolean | undefined;
   readonly senderSubjectId: string;
-  /** True when an app wrote it, which can carry the id of a person. */
-  readonly isFromApp?: boolean | undefined;
+  /** Where the picture is that an app gave this message alone. */
+  readonly senderPictureUrl?: string | undefined;
+  /** Set when an app wrote it, which can carry the id of a person. */
+  readonly app?: "app" | "workflow" | undefined;
   readonly senderName: string;
   readonly senderInitials: string;
   readonly senderTint: AvatarTint;
@@ -66,4 +68,9 @@ export interface ParsedChatMessage {
 export function chatMessagePreview(message: ParsedChatMessage): string {
   if (message.bodyText.length > 0) return message.bodyText;
   return message.files.map((file) => file.name).join(", ");
+}
+
+/** Whether a message is a reply that was not also sent to its channel. */
+export function isOnlyInThread(message: ParsedChatMessage): boolean {
+  return message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
 }

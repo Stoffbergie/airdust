@@ -12,6 +12,7 @@ import type { LocalDraftEntry } from "../lib/savedDraftEntries.ts";
 import { useRowsInView } from "../lib/useRowsInView.ts";
 import { OutboxDetailPane } from "./OutboxDetailPane.tsx";
 import { OutboxDraftPane } from "./OutboxDraftPane.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 import { ROW_GAP, WindowedRows } from "./ui/windowed-rows.tsx";
 
@@ -76,8 +77,8 @@ function OutboxRow(props: {
     <button
       type="button"
       onClick={props.onSelect}
-      className={`flex h-[48px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 text-left transition-colors ${
-        selected ? "bg-surface-selected" : "hover:bg-surface-hover"
+      className={`flex h-[48px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 text-left ${
+        selected ? "bg-surface-selected" : ""
       }`}
     >
       <SourceBrandIcon kind={item.source} size={20} />
@@ -113,8 +114,8 @@ function DraftsListSection(props: {
           type="button"
           data-draft-index={index}
           onClick={() => props.onSelect(draft.id)}
-          className={`flex h-[48px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 text-left transition-colors ${
-            props.selectedDraftId === draft.id ? "bg-surface-selected" : "hover:bg-surface-hover"
+          className={`flex h-[48px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 text-left ${
+            props.selectedDraftId === draft.id ? "bg-surface-selected" : ""
           }`}
         >
           <SourceBrandIcon kind="mail" size={20} />
@@ -211,7 +212,8 @@ export function OutboxView(props: OutboxViewProps) {
             {describeOutboxSubtitle(items, isOffline, drafts.length)}
           </p>
         </header>
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <div ref={scrollRef} className="relative isolate min-h-0 flex-1 overflow-y-auto pr-1">
+          <HoverGlide rows="button" className="rounded-[10px] bg-surface-hover" />
           {items.length === 0 && drafts.length === 0 ? (
             <div className="flex h-full items-center justify-center text-[14px] text-ink-muted">
               Nothing waiting
