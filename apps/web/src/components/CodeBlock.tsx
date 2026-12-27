@@ -1,12 +1,17 @@
 import { toast } from "@ui-sdk/react/toast";
 import { Copy } from "lucide-react";
 
-import { colorCode } from "../lib/codeColors.ts";
+import { colorCode, nameCodeLanguage } from "../lib/codeColors.ts";
 
 const COLORS = { word: "text-[var(--code-word)]", text: "text-[var(--code-text)]" };
 
 /** Code in a message, with its words coloured and a button that copies it. */
-export function CodeBlock({ code }: { readonly code: string }) {
+export function CodeBlock(props: {
+  readonly code: string;
+  readonly language?: string | undefined;
+}) {
+  const { code, language } = props;
+  const languageName = nameCodeLanguage(language);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(code);
@@ -17,8 +22,13 @@ export function CodeBlock({ code }: { readonly code: string }) {
   };
   return (
     <div className="relative w-[min(560px,100%)] rounded-[12px] bg-ink/4">
-      <pre className="overflow-x-auto py-[13px] pr-11 pl-4 font-mono text-[13px] leading-5 [overflow-wrap:normal]">
-        {colorCode(code).map((part) => {
+      {languageName !== undefined && (
+        <p className="pt-2 pr-11 pl-4 text-[12px] leading-[25px] text-ink-muted">{languageName}</p>
+      )}
+      <pre
+        className={`overflow-x-auto pb-[13px] pl-4 font-mono text-[13px] leading-5 [overflow-wrap:normal] ${languageName === undefined ? "pt-[13px] pr-11" : "pt-0.5 pr-4"}`}
+      >
+        {colorCode(code, language).map((part) => {
           if (part.kind === undefined) return part.text;
           return (
             <span key={part.start} className={COLORS[part.kind]}>
