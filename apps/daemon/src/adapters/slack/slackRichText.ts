@@ -9,9 +9,11 @@ type Fields = Record<string, unknown>;
 type SpanReader = (element: Fields, names: SlackNames) => ChatTextSpan;
 
 const LINK_RE = /^(?:https?|mailto):/i;
-const DATE = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
-const TIME = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });
-const TIME_WITH_SECONDS = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium" });
+const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
+const TIMES: ReadonlyMap<string, Intl.DateTimeFormatOptions> = new Map([
+  ["time", { timeStyle: "short" }],
+  ["time_secs", { timeStyle: "medium" }],
+]);
 const DATE_TOKEN_RE = /\{(\w+)\}/g;
 
 /** Reads text with the spaces at its edges, which stand between it and the text beside it. */
@@ -24,14 +26,20 @@ function linkText(text: string, url: string): ChatTextSpan {
   return LINK_RE.test(url) ? { text, href: url } : { text };
 }
 
-/** Writes a date the way its app asks for. Every way to write a day looks the same here. */
+/**
+ * Writes a date the way its app asks for. Every way to write a day looks the same here, and how
+ * long ago it was would not stay true.
+ */
 function readDate(element: Fields): string {
   const { timestamp } = element;
-  if (typeof timestamp !== "number") return readText(element, "fallback");
-  return readText(element, "format").replace(DATE_TOKEN_RE, (_, token: string) => {
-    if (token === "time") return TIME.format(timestamp * 1000);
-    if (token === "time_secs") return TIME_WITH_SECONDS.format(timestamp * 1000);
-    return DATE.format(timestamp * 1000);
+  const fallback = readText(element, "fallback");
+  const format = readText(element, "format");
+  const isRelative = format.includes("{ago}") && fallback.length > 0;
+  if (typeof timestamp !== "number" || isRelative) return fallback;
+  const timeZone = asString(element["timezone"]) || undefined;
+  return format.replace(DATE_TOKEN_RE, (_, token: string) => {
+    const look = TIMES.get(token) ?? DAY;
+    return new Intl.DateTimeFormat("en-GB", { ...look, timeZone }).format(timestamp * 1000);
   });
 }
 
