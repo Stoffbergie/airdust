@@ -31,7 +31,8 @@ const LOOK_BY_TAG: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** What is there without saying so, such as no space around a text. */
-const DEFAULT_STYLE = /^(?:(?:margin|padding)[a-z-]*:\s*(?:0(?:\.0+)?[a-z%]*\s*)+|.*:\s*inherit)$/;
+const DEFAULT_STYLE =
+  /^(?:(?:margin|padding)[a-z-]*:\s*0(?:\.0+)?[a-z%]*(?:\s+0(?:\.0+)?[a-z%]*)*|.*:\s*inherit)$/;
 const DEFAULT_SIDES = new Set(["", "auto", "left", "ltr"]);
 
 /** Lists how an element makes its text look or where it puts it, apart from its tag. */
