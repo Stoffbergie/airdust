@@ -16,7 +16,7 @@ import {
   mayKeepFiles,
   openKeptFile,
   readKeptFile,
-  readKeptFilesClearCount,
+  readKeptFileClearCount,
 } from "../store/keptFiles.ts";
 import { isWholeFile, readSentPart } from "./byteRange.ts";
 import { type ChatFileSource, findChatFile, findType, nameFile } from "./chatFileSource.ts";
@@ -134,7 +134,7 @@ async function tryServeKept(
 
 /** Collects a file while it is passed on, to keep it once all of it was sent. */
 function createCollector(place: KeptFilePlace) {
-  const clearCount = readKeptFilesClearCount();
+  const clearCount = readKeptFileClearCount(place);
   const chunks: Array<Uint8Array> = [];
   let size = 0;
   return {
@@ -257,10 +257,16 @@ function toPlace(
   return { source, owner: accountId, name: [itemId, partId, url].join("\0") };
 }
 
-/** Lets go of every copy of a file that is no longer handed out, small pictures included. */
-async function dropCopies(exchange: FileExchange): Promise<void> {
-  for (const size of SIZES) {
-    const file = findChatFile(exchange.source.store, exchange, size);
+/** Lets go of every copy of a file nobody may read any more, or of the one picture or PDF of it. */
+async function dropCopies(
+  isAccessGone: boolean,
+  refused: ChatFileSource,
+  exchange: FileExchange,
+): Promise<void> {
+  const files = SIZES.map((size) => findChatFile(exchange.source.store, exchange, size));
+  const [whole] = files;
+  const isAllGone = isAccessGone || whole?.url === refused.url;
+  for (const file of isAllGone ? files : [refused]) {
     if (file !== undefined) await dropKeptFile(toPlace(exchange, file));
   }
 }
@@ -274,7 +280,7 @@ async function answerFailure(
 ): Promise<void> {
   const { res } = exchange;
   const isRefused = isFileRefusedError(err);
-  if (isRefused) await dropCopies(exchange);
+  if (isRefused) await dropCopies(err.isAccessGone, file, exchange);
   if (res.headersSent || res.closed) {
     res.destroy();
     return;

@@ -13,7 +13,7 @@ import { PreviewNote } from "./ui/preview-note.tsx";
 function PdfFrame(props: {
   readonly name: string;
   readonly address: string;
-  readonly onFail: () => void;
+  readonly onFail: (isRefused: boolean) => void;
 }) {
   const [isLoaded, setIsLoaded] = useState(false);
   return (
@@ -30,7 +30,10 @@ function PdfFrame(props: {
         onLoad={({ currentTarget }) => {
           setIsLoaded(true);
           try {
-            if (currentTarget.contentDocument?.contentType === "application/json") props.onFail();
+            const { contentDocument, contentWindow } = currentTarget;
+            if (contentDocument?.contentType !== "application/json") return;
+            const [answer] = contentWindow?.performance.getEntriesByType("navigation") ?? [];
+            props.onFail((answer as PerformanceNavigationTiming).responseStatus === 403);
           } catch {
             void 0;
           }

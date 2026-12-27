@@ -41,8 +41,7 @@ function findNextPlace(response: Response, url: string): URL | undefined {
 }
 
 function isSignInRefused(response: Response, next: URL | undefined): boolean {
-  if (response.status === 401) return true;
-  if (next === undefined) return false;
+  if (next === undefined) return response.status === 401;
   return next.host === "login.microsoftonline.com" || SIGN_IN_PAGE.test(next.pathname);
 }
 
@@ -51,14 +50,16 @@ function mayFollow(next: URL, host: string): boolean {
   return next.protocol === "https:" && (next.host === host || next.host.endsWith(CONVERTER));
 }
 
-async function refuse(response: Response, host: string): Promise<never> {
+async function refuse(response: Response, host: string, next: URL | undefined): Promise<never> {
   await response.body?.cancel();
   const [code] = /^\d+/.exec(response.headers.get(REFUSAL_HEADER) ?? "") ?? [];
   const answer = `HTTP ${String(response.status)}${code === undefined ? "" : `, error ${code}`}`;
   process.stderr.write(`[airdustd] ${host} did not hand out a file (${answer})\n`);
   const message = "SharePoint did not hand out this file.";
+  const isForbidden = next === undefined && response.status === 403;
+  const isAccessGone = isForbidden || isSignInRefused(response, next);
   const isBusy = response.status >= 500 || BUSY_STATUSES.has(response.status);
-  throw isBusy ? new Error(message) : new FileRefusedError({ message });
+  throw isBusy ? new Error(message) : new FileRefusedError({ message, isAccessGone });
 }
 
 /**
@@ -74,7 +75,10 @@ export async function fetchSharePointFile(
   const { host } = new URL(url);
   const signIn = listSharePointSignIns(person, deps?.tokenStoreDeps).find((it) => it.host === host);
   if (signIn === undefined)
-    throw new FileRefusedError({ message: "There is no sign-in for this SharePoint host." });
+    throw new FileRefusedError({
+      message: "There is no sign-in for this SharePoint host.",
+      isAccessGone: true,
+    });
   const fetchImpl = deps?.fetchImpl ?? fetch;
   const headers = {
     "Accept-Encoding": "identity",
@@ -86,15 +90,15 @@ export async function fetchSharePointFile(
   const next = findNextPlace(response, url);
   if (isSignInRefused(response, next)) {
     forgetSharePointSignIn(signIn);
-    return refuse(response, host);
+    return refuse(response, host, next);
   }
   if (next !== undefined) {
-    if (!mayFollow(next, host)) return refuse(response, host);
+    if (!mayFollow(next, host)) return refuse(response, host, next);
     await response.body?.cancel();
     response = await fetchImpl(next.href, { headers, redirect: "manual", signal });
   }
   const isPage = response.headers.get("content-type")?.startsWith("text/html") === true;
   const isPastEnd = range !== undefined && response.status === 416;
   if (isPastEnd || (response.ok && (!isPage || isWebPage === true))) return response;
-  return refuse(response, host);
+  return refuse(response, host, next);
 }

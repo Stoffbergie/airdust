@@ -63,6 +63,7 @@ export function PhotoGrid(props: {
   const [openedId, setOpenedId] = useState<string>();
   const [wholeIds, setWholeIds] = useState<ReadonlySet<string>>(new Set());
   const opened = photos.find((photo) => photo.id === openedId);
+  if (openedId !== undefined && opened === undefined) setOpenedId(undefined);
   const [first] = photos;
   const isAlone = photos.length === 1 && first !== undefined;
   const isSizeKnown = first?.width !== undefined && first.height !== undefined;

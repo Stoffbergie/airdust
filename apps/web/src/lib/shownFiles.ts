@@ -22,20 +22,20 @@ export function findShownKind(file: AttachmentView) {
   return TABLE_NAME.test(file.name) || TABLE_TYPES.has(type) ? "table" : "text";
 }
 
-/** Reads the text of a file, and calls `onFail` when that does not work. */
+/** Reads the text of a file, and calls `onFail` with whether it was refused when that does not work. */
 export function useFileText(
   { itemId, partId }: { readonly itemId: string; readonly partId: string },
-  onFail: () => void,
+  onFail: (isRefused: boolean) => void,
 ): string | undefined {
   const [text, setText] = useState<string>();
   const fail = useEffectEvent(onFail);
   useEffect(() => {
     const abort = new AbortController();
     const load = async () => {
-      const read = await readFileText(itemId, partId, abort.signal).catch(() => null);
+      const read = await readFileText(itemId, partId, abort.signal).catch(() => undefined);
       if (abort.signal.aborted) return;
-      if (read === null) fail();
-      else setText(read);
+      if (read?.text === undefined) fail(read?.isRefused === true);
+      else setText(read.text);
     };
     void load();
     return () => abort.abort();
@@ -43,11 +43,14 @@ export function useFileText(
   return text;
 }
 
-/** A shared file that cannot be shown opens where it was shared from. Others say so in place. */
+/**
+ * A shared file that was refused opens where it was shared from. Any other failure is said in
+ * place.
+ */
 export function useShowFailure({ webUrl }: AttachmentView, onClose: () => void) {
   const [hasFailed, setHasFailed] = useState(false);
-  const fail = () => {
-    if (webUrl === undefined) {
+  const fail = (isRefused: boolean) => {
+    if (!isRefused || webUrl === undefined) {
       setHasFailed(true);
       return;
     }

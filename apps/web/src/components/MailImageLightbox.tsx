@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
+import { openExternalLink } from "../lib/desktopHost.ts";
 import { cancelFile, type FileTransfer, useFileTransfer } from "../lib/fileTransfers.ts";
 import { FileName } from "./ui/file-name.tsx";
 import { DISMISS_MENUS_EVENT } from "./ui/menu-entry.tsx";
@@ -92,6 +93,24 @@ function LightboxSaveButton(props: {
   );
 }
 
+/** Says that there is no picture. A shared one can still be opened where it was shared from. */
+function LightboxFailure({ webUrl }: { readonly webUrl: string | undefined }) {
+  return (
+    <div className="airdust-raised flex flex-col items-center gap-3 rounded-[12px] px-6 py-8 text-[14px] text-ink-muted shadow-[var(--shadow-modal)]">
+      Could not load this image.
+      {webUrl !== undefined && (
+        <button
+          type="button"
+          onClick={() => openExternalLink(webUrl)}
+          className="cursor-pointer font-medium text-ink underline underline-offset-2"
+        >
+          Open it where it was shared
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Fullscreen top-layer lightbox for viewing downloaded image attachments. */
 export function MailImageLightbox(props: {
   readonly itemId: string;
@@ -125,9 +144,7 @@ export function MailImageLightbox(props: {
         <DialogTitle className="sr-only">{props.att.name}</DialogTitle>
         <div className="relative flex max-h-full max-w-full flex-col items-center gap-3 *:pointer-events-auto">
           {src === undefined ? (
-            <div className="airdust-raised rounded-[12px] px-6 py-8 text-[14px] text-ink-muted shadow-[var(--shadow-modal)]">
-              Could not load this image.
-            </div>
+            <LightboxFailure webUrl={props.att.webUrl} />
           ) : (
             <button
               type="button"

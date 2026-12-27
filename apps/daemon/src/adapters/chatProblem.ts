@@ -64,6 +64,8 @@ export function isUnknownToSlack(err: unknown): boolean {
 /** Thrown when a file is not handed out, or there is no sign-in to ask for it with. */
 export class FileRefusedError extends Schema.TaggedError<FileRefusedError>()("FileRefusedError", {
   message: Schema.String,
+  /** False when only this address gave nothing, such as a picture nobody can make of the file. */
+  isAccessGone: Schema.Boolean,
 }) {}
 
 /** Whether a file was not handed out. That goes for a copy of it too. */
