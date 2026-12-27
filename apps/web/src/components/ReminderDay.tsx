@@ -6,6 +6,7 @@ import { useClock } from "../lib/useClock.ts";
 import { useReminderDay } from "../lib/useReminderDay.ts";
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
 import { ReminderDayGrid } from "./ReminderDayGrid.tsx";
+import { PaneDivider } from "./ui/pane-divider.tsx";
 
 function DayButton(props: {
   readonly label: string;
@@ -41,7 +42,7 @@ export function ReminderDay(props: {
   return (
     <section
       aria-label="Your day"
-      className={`flex min-h-0 w-[316px] shrink-0 flex-col border-l border-hairline @max-[640px]:w-auto @max-[640px]:border-t @max-[640px]:border-l-0 ${day.isDone ? "@max-[640px]:hidden" : ""}`}
+      className={`airdust-side-pane relative flex min-h-0 w-[var(--chosen-side,316px)] max-w-[60%] shrink-0 flex-col border-l border-hairline @max-[640px]:w-auto @max-[640px]:max-w-none @max-[640px]:border-t @max-[640px]:border-l-0 ${day.isDone ? "@max-[640px]:hidden" : ""}`}
     >
       <header className="flex h-[50px] shrink-0 items-center gap-0.5 pt-1.5 pr-2.5 pl-[18px] @max-[640px]:hidden">
         <h3 className="min-w-0 flex-1 truncate text-[14.5px] font-[650] text-ink">{day.label}</h3>
@@ -82,6 +83,12 @@ export function ReminderDay(props: {
             </button>
           ))}
       </div>
+      <PaneDivider
+        pane="side"
+        label="Resize your day"
+        edge="left"
+        className="@max-[640px]:hidden"
+      />
     </section>
   );
 }

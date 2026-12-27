@@ -79,7 +79,7 @@ export function followHover(mark: HTMLElement, { rows, followsFocus }: HoverRows
   };
   const onFocus = (event: FocusEvent) => {
     const row = findRow(event.type === "focusin" ? event.target : event.relatedTarget);
-    if (followsFocus && row !== lit) light(row, false);
+    if (followsFocus && row !== lit) light(row, row === null);
   };
   const onRowsChange = () => {
     if (followsFocus) light(list.contains(lit) ? lit : null, false);
