@@ -159,7 +159,7 @@ export function usePreferencesState(
 ) {
   const { look, setLook } = useLook();
   const [appIcon, setAppIconState] = useState<AppIconTheme>(() =>
-    readStoredString("airdust.appIcon", ["cobalt", "carbon", "stone"], "cobalt"),
+    readStoredString("airdust.appIcon", ["cobalt", "carbon", "stone"], "carbon"),
   );
   const [unloadOnClose, setUnloadState] = useState(() =>
     readStoredBool("airdust.unloadOnClose", true),

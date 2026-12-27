@@ -17,7 +17,7 @@ export interface DesktopShellPrefs {
 
 export const DEFAULT_PREFS: DesktopShellPrefs = {
   appearance: "light",
-  appIcon: "cobalt",
+  appIcon: "carbon",
   unloadOnClose: true,
   launchAtLogin: false,
 };
