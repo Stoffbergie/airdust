@@ -10,6 +10,7 @@ export type PersonPresence = Exclude<DirectMessageView["presence"], "unknown">;
 interface SeenPresence {
   readonly presence: PersonPresence;
   readonly atMs: number;
+  readonly awaySinceMs?: number | undefined;
 }
 
 const FORGOTTEN_AFTER_MS = 4 * 60_000;
@@ -25,13 +26,32 @@ function isTooOld(seen: SeenPresence): boolean {
   return Date.now() - seen.atMs >= FORGOTTEN_AFTER_MS;
 }
 
-/** Remembers how someone was seen just now, in whichever chat that was. */
+function isAway(presence: PersonPresence): boolean {
+  return presence === "idle" || presence === "offline";
+}
+
+/** Goes by when they were seen leaving. Someone who was away already may have left at any time. */
+function findSeenLeavingMs(before: SeenPresence | undefined): number | undefined {
+  if (before === undefined || isTooOld(before)) return undefined;
+  return isAway(before.presence) ? before.awaySinceMs : Date.now();
+}
+
+/**
+ * Remembers how someone was seen just now, in whichever chat that was, and since when they are
+ * away: when the provider says they were last active, unless that is yet to come, or else when they
+ * were seen leaving.
+ */
 export function rememberPersonPresence(
   accountId: string,
   personId: string,
   presence: PersonPresence,
+  lastActiveMs?: number,
 ): void {
-  seenByPerson.set(toSeenKey(accountId, personId), { presence, atMs: Date.now() });
+  const key = toSeenKey(accountId, personId);
+  const isKnown = lastActiveMs !== undefined && lastActiveMs <= Date.now();
+  const leftMs = isKnown ? lastActiveMs : findSeenLeavingMs(seenByPerson.get(key));
+  const awaySinceMs = isAway(presence) ? leftMs : undefined;
+  seenByPerson.set(key, { presence, atMs: Date.now(), awaySinceMs });
 }
 
 /** Forgets a state that is too old, and returns whether there was one. */

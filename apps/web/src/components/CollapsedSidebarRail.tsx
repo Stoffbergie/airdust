@@ -11,6 +11,7 @@ import type {
 } from "../lib/workspaceTypes.ts";
 import { SidebarContextMenu, type SidebarMenuState } from "./SidebarAccountMenu.tsx";
 import { SidebarSettingsButton } from "./SidebarSettingsButton.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { AccountGlyph, SectionNavIcon } from "./ui/source-icons.tsx";
 
@@ -157,7 +158,11 @@ export function CollapsedSidebarRail(props: {
     <div
       className={`airdust-sidebar airdust-drag-region flex h-full min-h-0 flex-col items-center justify-between overflow-hidden ${padClass}`}
     >
-      <div className="airdust-no-drag flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto">
+      <div className="airdust-no-drag relative isolate flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto">
+        <HoverGlide
+          rows=".airdust-sidebar-item"
+          className="rounded-[7px] bg-[var(--sidebar-hover)]"
+        />
         <IconTooltip label="Expand sidebar" side="right">
           <button
             type="button"

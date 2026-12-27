@@ -6,6 +6,7 @@ import { formatPastTime } from "../lib/pastTime.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { AgentConnection } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 function AgentRow({ agent, access }: { readonly agent: AgentConnection; readonly access: string }) {
@@ -71,8 +72,9 @@ export function AgentList(props: {
         onValueChange={(id) => {
           if (id !== null) onOpen(id);
         }}
-        className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2 outline-none select-none"
+        className="relative isolate flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2 outline-none select-none"
       >
+        <HoverGlide rows=".airdust-row" className="rounded-[8px] bg-surface-hover" />
         {agents.map((agent) => (
           <AgentRow key={agent.id} agent={agent} access={describeAccess(agent, props.groups)} />
         ))}

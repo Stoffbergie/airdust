@@ -6,6 +6,7 @@ import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { type ChatTextPart, groupLinks, splitChatText } from "../lib/chatTextParts.ts";
 import { ChatPersonCard } from "./ChatPersonCard.tsx";
 import { ExternalLink, MESSAGE_LINK } from "./ExternalLink.tsx";
+import { OwnEmojiText } from "./OwnEmojiText.tsx";
 
 /** Four spaces in front of a marker are one level deeper. */
 const INSET_PER_SPACE_PX = 5;
@@ -64,8 +65,8 @@ function ChatSpan(props: {
   }
   const isSelfMention =
     span.mention === true &&
-    selfPersonId !== undefined &&
-    span.personId?.toLowerCase() === selfPersonId;
+    (span.isForMe === true ||
+      (selfPersonId !== undefined && span.personId?.toLowerCase() === selfPersonId));
   if (span.mention === true && span.personId !== undefined && activeChannelId.length > 0) {
     const name = span.text.replace(/^@/, "");
     const hoverTone = isSelfMention
@@ -86,7 +87,11 @@ function ChatSpan(props: {
       />
     );
   }
-  return <span className={spanClassName(span, isSelfMention)}>{span.text}</span>;
+  return (
+    <span className={spanClassName(span, isSelfMention)}>
+      {span.code === true ? span.text : <OwnEmojiText text={span.text} />}
+    </span>
+  );
 }
 
 /** One link, of which only some words may be bold. */

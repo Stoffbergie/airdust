@@ -24,7 +24,7 @@ import {
   readConnectedAtMs,
   refreshChatInboxRow,
 } from "./chatInboxProjection.ts";
-import { chatMessagePreview, type ParsedChatMessage } from "./chatMessage.ts";
+import { chatMessagePreview, isOnlyInThread, type ParsedChatMessage } from "./chatMessage.ts";
 import {
   buildChatMessageId,
   type ChatMessageTarget,
@@ -35,6 +35,7 @@ import {
   storeChatMessages,
 } from "./chatMessageStore.ts";
 import {
+  listReadMessages,
   markArrivedRepliesRead,
   markOldRepliesRead,
   markShownRepliesRead,
@@ -155,8 +156,12 @@ interface ProjectToInboxArgs {
   readonly readUpToMs: number;
 }
 
-function isOnlyInThread(message: ParsedChatMessage): boolean {
-  return message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
+/** Leaves out replies that were read in their thread, or before they turned out to be a mention. */
+function listInboxMessages(store: StoreDb, { target, messages }: ProjectToInboxArgs) {
+  const idOf = (message: ParsedChatMessage) => buildChatMessageId(target, message.externalId);
+  const replyIds = messages.filter(isOnlyInThread).map(idOf);
+  const readIds = new Set(listReadMessages(store, replyIds));
+  return messages.filter((message) => !readIds.has(idOf(message)));
 }
 
 function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
@@ -169,7 +174,7 @@ function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
     containerId: target.containerId,
     containerKind: container.kind,
     containerName: container.name,
-    candidates: args.messages.map((message) => ({
+    candidates: listInboxMessages(store, args).map((message) => ({
       itemId: buildChatMessageId(target, message.externalId),
       threadId:
         message.parentExternalId !== undefined

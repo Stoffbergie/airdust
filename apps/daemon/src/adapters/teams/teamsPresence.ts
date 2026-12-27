@@ -2,6 +2,7 @@ import type { PersonPresence } from "../../store/peoplePresence.ts";
 import type { PresenceQuestion } from "../chatDriver.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
+import { readTeamsTime } from "./teamsCalendar.ts";
 
 const MEETING_ACTIVITIES = new Set(["InACall", "InAConferenceCall", "InAMeeting", "Presenting"]);
 
@@ -46,8 +47,14 @@ export async function fetchTeamsPresence(
   );
   const data: unknown = await response.json();
   for (const person of Array.isArray(data) ? data.map(asRecord) : []) {
-    const { availability, activity } = asRecord(person["presence"]);
+    const { availability, activity, lastActiveTime } = asRecord(person["presence"]);
     const presence = toPersonPresence(asString(availability), asString(activity));
-    if (presence !== undefined) onSeen(asString(person["mri"]).toLowerCase(), presence);
+    const lastActiveMs = readTeamsTime(lastActiveTime);
+    if (presence === undefined) continue;
+    onSeen(
+      asString(person["mri"]).toLowerCase(),
+      presence,
+      lastActiveMs > 0 ? lastActiveMs : undefined,
+    );
   }
 }

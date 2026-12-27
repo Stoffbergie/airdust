@@ -1,6 +1,7 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
+import { HoverGlide } from "./hover-glide.tsx";
 import {
   DISMISS_MENUS_EVENT,
   type MenuEntry,
@@ -80,6 +81,7 @@ function ContextMenuRow({
       type="button"
       role={entry.isChosen === undefined ? "menuitem" : "menuitemradio"}
       aria-checked={entry.isChosen}
+      data-danger={entry.danger === true ? "" : undefined}
       onClick={() => {
         entry.onSelect();
         onClose();
@@ -176,8 +178,9 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
         width: `${String(MENU_WIDTH)}px`,
         maxHeight: `calc(100vh - ${String(clampedY + 8)}px)`,
       }}
-      className="airdust-no-drag airdust-popover-enter airdust-pop fixed z-50 overflow-y-auto p-[5px] outline-none"
+      className="airdust-no-drag airdust-popover-enter airdust-pop fixed isolate z-50 overflow-y-auto p-[5px] outline-none"
     >
+      <HoverGlide rows='[role^="menuitem"]' className="rounded-[7px] bg-soft" followsFocus />
       {items.map((entry) => (
         <ContextMenuRow
           key={entry.id}

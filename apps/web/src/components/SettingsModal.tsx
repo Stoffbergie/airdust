@@ -8,6 +8,7 @@ import { SettingsMacPage } from "./SettingsMacPage.tsx";
 import { SettingsSafetyPage } from "./SettingsSafetyPage.tsx";
 import { SettingsSourcePage } from "./SettingsSourcePage.tsx";
 import { SettingsSourcesPage } from "./SettingsSourcesPage.tsx";
+import { HoverGlide } from "./ui/hover-glide.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
 import { SettingsCloseContext } from "./ui/settings-page-frame.tsx";
 
@@ -49,8 +50,12 @@ function SettingsNav(props: {
   return (
     <nav
       aria-label="Settings"
-      className="flex flex-col gap-0.5 border-r border-hairline bg-pane px-3 py-5"
+      className="relative isolate flex flex-col gap-0.5 border-r border-hairline bg-pane px-3 py-5"
     >
+      <HoverGlide
+        rows="button:not([aria-current])"
+        className="rounded-[10px] bg-[color-mix(in_oklab,var(--ink)_4%,transparent)]"
+      />
       <h1 className="px-2.5 pb-3.5 text-[18px] leading-6 font-[650] tracking-[-0.015em] text-ink">
         Settings
       </h1>
@@ -60,7 +65,7 @@ function SettingsNav(props: {
           type="button"
           aria-current={tab.id === props.tab ? "page" : undefined}
           onClick={() => props.onOpen(tab.id)}
-          className="flex h-9 cursor-pointer items-center gap-[11px] rounded-[10px] px-2.5 text-[14px] font-medium text-ink-secondary hover:bg-[color-mix(in_oklab,var(--ink)_4%,transparent)] aria-[current]:bg-[color-mix(in_oklab,var(--ink)_7%,transparent)] aria-[current]:font-semibold aria-[current]:text-ink"
+          className="flex h-9 cursor-pointer items-center gap-[11px] rounded-[10px] px-2.5 text-[14px] font-medium text-ink-secondary aria-[current]:bg-[color-mix(in_oklab,var(--ink)_7%,transparent)] aria-[current]:font-semibold aria-[current]:text-ink"
         >
           {tab.icon}
           {tab.name}

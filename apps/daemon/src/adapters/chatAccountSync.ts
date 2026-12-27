@@ -311,7 +311,8 @@ export async function syncChatAccount(
     rememberChatListing(driver, listing.conversations);
     const isAwaited = endWaitForChatConversations(listing.conversations);
     const listingChanged = await storeNamedListing(store, driver, listing, options);
-    progress.changed = listingChanged || isAwaited || listing.hasNewNames === true;
+    const hasNewNames = options.isStillOn() && (await listing.correctMessages?.()) === true;
+    progress.changed = listingChanged || isAwaited || hasNewNames;
     const { accountId } = driver;
     const eligible = filterEligibleChats(store, accountId, listing.conversations, failedLastPass);
     const isLimited = hasRequestLimit(driver);

@@ -28,6 +28,12 @@ export function formatChatActivityTime(
   return dayLabel.split(" ").slice(1).join(" ");
 }
 
+/** A past moment after the word since: `14:20`, `yesterday`, `23 Dec`. */
+export function formatChatSince(atMs: number, clock: ChatClock): string {
+  const label = formatChatActivityTime(atMs, clock);
+  return label === "Yesterday" ? label.toLowerCase() : label;
+}
+
 /** A moment inside a sentence: `at 09:21`, `tomorrow at 10:30`, `Thu 8 Jan at 18:04`. */
 export function formatChatMoment(atMs: number, clock: ChatClock): string {
   const time = `at ${formatChatMessageTime(atMs, clock)}`;
