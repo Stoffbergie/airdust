@@ -138,7 +138,7 @@ export function MailImageLightbox(props: {
               />
             </button>
           )}
-          <div className="flex items-center gap-2 rounded-full bg-neutral-800/90 px-3.5 py-1.5 text-[12px] text-white shadow-[var(--shadow-modal)] backdrop-blur-md">
+          <div className="flex items-center gap-2 rounded-full bg-neutral-800/90 px-3.5 py-1.5 text-[12px] text-white shadow-[var(--shadow-modal)] backdrop-blur-md [--focus-ring:white]">
             {!PASTED_PICTURE_NAME.test(props.att.name) && (
               <FileName name={props.att.name} className="max-w-[280px] font-medium" />
             )}
