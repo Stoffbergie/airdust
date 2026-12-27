@@ -23,7 +23,7 @@ const MESSAGE_ID = /^\d{10,}$/;
 const EMOJI_TYPE = "http://schema.skype.com/Emoji";
 const SKIPPED_TAGS = new Set(["script", "style", "title", "attachment"]);
 const LINE_TAGS = new Set(
-  "p div li ul ol h1 h2 h3 h4 h5 h6 tr table blockquote pre codeblock".split(" "),
+  "p div li ul ol h1 h2 h3 h4 h5 h6 tr table caption blockquote pre codeblock".split(" "),
 );
 const STYLE_BY_TAG: Readonly<Record<string, Context["style"]>> = {
   b: { bold: true },
@@ -145,7 +145,14 @@ function appendTable(
     }
     return cellBody.build();
   };
-  body.appendTable(rows.map((cells) => cells.map(readCell)));
+  for (const caption of table.childNodes.filter((node) => node.nodeName === "caption")) {
+    appendNodes(body, [caption], context, depth + 1);
+  }
+  const hasHeader = rows[0]?.every((cell) => cell === undefined || cell.tagName === "th");
+  body.appendTable(
+    rows.map((cells) => cells.map(readCell)),
+    hasHeader,
+  );
   return true;
 }
 

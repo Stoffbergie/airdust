@@ -29,11 +29,13 @@ function ChatBlock(props: {
   readonly onOpenQuoted: OpenQuoted;
 }) {
   const { onOpenQuoted } = props;
-  const { kind, spans, quotedMessageId, language } = props.block;
+  const { kind, spans, quotedMessageId, language, hasHeader } = props.block;
   if (kind === "code") {
     return <CodeBlock code={spans.map((span) => span.text).join("")} language={language} />;
   }
-  if (kind === "table") return <ChatTable spans={spans} onOpenChannel={props.onOpenChannel} />;
+  if (kind === "table") {
+    return <ChatTable spans={spans} hasHeader={hasHeader} onOpenChannel={props.onOpenChannel} />;
+  }
   if (kind === "quote") {
     return (
       <ChatQuote
