@@ -193,16 +193,25 @@ function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFa
   };
 }
 
+let replaceOpenCard = () => {};
+
 /** Card showing who someone is, their availability, next event together, and supported actions. */
 export function ChatPersonCard(props: {
   readonly personId: string;
   readonly fallback: ChatPersonFallback;
   readonly trigger: ReactElement;
-  readonly openOnHover?: boolean | undefined;
 }) {
-  const { personId, fallback, openOnHover = false } = props;
+  const { personId, fallback } = props;
   const ctx = useContext(ChatPersonContext);
-  const [isOpen, setIsOpen] = useState(false);
+  const [stage, setStage] = useState<"closed" | "open" | "replaced">("closed");
+  const isOpen = stage === "open";
+  const setIsOpen = (next: boolean) => {
+    if (next) {
+      replaceOpenCard();
+      replaceOpenCard = () => setStage("replaced");
+    }
+    setStage(next ? "open" : "closed");
+  };
   const prefetch = () => prefetchChatPerson(ctx.channelId, personId, ctx.revision);
   const person = useChatPerson({
     channelId: ctx.channelId,
@@ -239,7 +248,8 @@ export function ChatPersonCard(props: {
       trigger={props.trigger}
       isOpen={isOpen}
       onOpenChange={setIsOpen}
-      openOnHover={openOnHover}
+      openOnHover
+      returnsFocus={stage !== "replaced"}
       onTriggerPointerEnter={prefetch}
       onTriggerFocus={prefetch}
       side="bottom"

@@ -1,5 +1,5 @@
 import { Bell } from "lucide-react";
-import { useContext } from "react";
+import { type ReactElement, useContext } from "react";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
@@ -44,30 +44,15 @@ function InboxMark({ msg }: { readonly msg: ChatEntry }) {
   );
 }
 
-function RowHeading(props: {
+/** Opens the card of whoever wrote the message, or shows `plain` where there is none to open. */
+function AuthorCard(props: {
   readonly msg: ChatEntry;
-  readonly time: string;
-  readonly isSending: boolean;
-  readonly toolbarPadding: string;
+  readonly plain: ReactElement;
+  readonly trigger: ReactElement;
 }) {
   const { msg } = props;
-  return (
-    <div className={`flex items-baseline gap-2 text-[14.5px] leading-5 ${props.toolbarPadding}`}>
-      <span className="truncate font-semibold text-ink">{msg.isSelf ? "You" : msg.author}</span>
-      <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">
-        {props.isSending ? "Sending" : props.time}
-      </span>
-      <InboxMark msg={msg} />
-    </div>
-  );
-}
-
-function AuthorFace({ msg }: { readonly msg: ChatEntry }) {
   const { channelId } = useContext(ChatPersonContext);
-  const avatar = (
-    <AvatarBadge initials={msg.initials} tint={msg.tint} avatarUrl={msg.avatarUrl} size="lg" />
-  );
-  if (msg.authorId === undefined || channelId.length === 0) return avatar;
+  if (msg.authorId === undefined || channelId.length === 0) return props.plain;
   return (
     <ChatPersonCard
       personId={msg.authorId}
@@ -79,6 +64,34 @@ function AuthorFace({ msg }: { readonly msg: ChatEntry }) {
         email: msg.authorEmail,
         isSelf: msg.isSelf,
       }}
+      trigger={props.trigger}
+    />
+  );
+}
+
+function AuthorName({ msg }: { readonly msg: ChatEntry }) {
+  const name = msg.isSelf ? "You" : msg.author;
+  return (
+    <AuthorCard
+      msg={msg}
+      plain={<span className="truncate font-semibold text-ink">{name}</span>}
+      trigger={
+        <span tabIndex={-1} className="cursor-pointer truncate font-semibold text-ink">
+          {name}
+        </span>
+      }
+    />
+  );
+}
+
+function AuthorFace({ msg }: { readonly msg: ChatEntry }) {
+  const avatar = (
+    <AvatarBadge initials={msg.initials} tint={msg.tint} avatarUrl={msg.avatarUrl} size="lg" />
+  );
+  return (
+    <AuthorCard
+      msg={msg}
+      plain={avatar}
       trigger={
         <button
           type="button"
@@ -89,6 +102,24 @@ function AuthorFace({ msg }: { readonly msg: ChatEntry }) {
         </button>
       }
     />
+  );
+}
+
+function RowHeading(props: {
+  readonly msg: ChatEntry;
+  readonly time: string;
+  readonly isSending: boolean;
+  readonly toolbarPadding: string;
+}) {
+  const { msg } = props;
+  return (
+    <div className={`flex items-baseline gap-2 text-[14.5px] leading-5 ${props.toolbarPadding}`}>
+      <AuthorName msg={msg} />
+      <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">
+        {props.isSending ? "Sending" : props.time}
+      </span>
+      <InboxMark msg={msg} />
+    </div>
   );
 }
 

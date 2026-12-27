@@ -75,7 +75,6 @@ function ChatSpan(props: {
       <ChatPersonCard
         personId={span.personId}
         fallback={{ name, isSelf: isSelfMention }}
-        openOnHover
         trigger={
           <button
             type="button"
