@@ -1,4 +1,4 @@
-import { EllipsisVertical, Trash2 } from "lucide-react";
+import { EllipsisVertical, Pencil, Trash2 } from "lucide-react";
 import { type RefObject, useRef } from "react";
 
 import type { MenuEntry } from "./ui/menu-entry.tsx";
@@ -7,6 +7,7 @@ import { PopMenu } from "./ui/pop-menu.tsx";
 /** What the writer of a message chooses in its menu, and the button that opens it. */
 export interface OwnMessageActions {
   readonly buttonRef: RefObject<HTMLButtonElement | null>;
+  readonly onEdit: () => void;
   readonly onDelete: () => void;
 }
 
@@ -18,17 +19,25 @@ export function OwnMessageMenu(
 ) {
   const { buttonRef } = props;
   const hasPickedRef = useRef(false);
+  const pick = (action: () => void) => () => {
+    hasPickedRef.current = true;
+    action();
+  };
   const items: ReadonlyArray<MenuEntry> = [
+    {
+      type: "item",
+      id: "edit",
+      label: "Edit",
+      icon: <Pencil size={15} strokeWidth={1.7} />,
+      onSelect: pick(props.onEdit),
+    },
     {
       type: "item",
       id: "delete",
       label: "Delete",
       icon: <Trash2 size={15} strokeWidth={1.7} />,
       danger: true,
-      onSelect: () => {
-        hasPickedRef.current = true;
-        props.onDelete();
-      },
+      onSelect: pick(props.onDelete),
     },
   ];
   return (

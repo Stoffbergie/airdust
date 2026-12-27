@@ -1,7 +1,12 @@
 import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
 import { readOlderFiles } from "../adapters/chatOlderFiles.ts";
 import { isChatConversationAwaited } from "../adapters/chatOpenedConversations.ts";
-import { deleteOwnChatMessage, deleteOwnSampleMessage } from "../adapters/chatOwnMessages.ts";
+import {
+  deleteOwnChatMessage,
+  deleteOwnSampleMessage,
+  editOwnChatMessage,
+  readOwnChatMessage,
+} from "../adapters/chatOwnMessages.ts";
 import { toggleProviderReaction } from "../adapters/chatReactions.ts";
 import {
   findUsableConversation,
@@ -15,6 +20,7 @@ import {
   retryOpenedThreadLater,
 } from "../adapters/chatReading.ts";
 import { sendHeldChat, stageChatOutboxMessage } from "../outbox/heldChat.ts";
+import { readMessageText, readWritten } from "../outbox/writtenContent.ts";
 import { queryChatMessages } from "../store/ChatQueries.ts";
 import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
 import { forgetEmojiCount } from "../store/mostUsedEmoji.ts";
@@ -142,6 +148,14 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     const own = readChatReactions(ctx.store, itemId).find((reaction) => reaction.emoji === emoji);
     setOwnChatReaction(ctx.store, itemId, { emoji, isOn: own?.meReacted !== true });
     forgetEmojiCount(ctx.store.db, itemId);
+    return mutate(ctx);
+  },
+  "chat.openForEditing": (ctx, p) => readOwnChatMessage(ctx.store, str(p, "itemId")),
+  "chat.editMessage": async (ctx, p) => {
+    const { written = [] } = readMessageText(p);
+    if (written.length === 0) throw new Error("A message needs some text");
+    const original = readWritten(p["original"]) ?? [];
+    await editOwnChatMessage(ctx.store, str(p, "itemId"), { original, written });
     return mutate(ctx);
   },
   "chat.deleteMessage": async (ctx, p) => {

@@ -3,16 +3,15 @@ import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
-import { toSentText } from "../lib/draftText.ts";
 import { useOpenedThread } from "../lib/useConversationReading.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
+import { ChatMessageBox } from "./ChatMessageBox.tsx";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
 import { ChatSidePane } from "./ChatSidePane.tsx";
-import { LockedComposerBar } from "./LockedComposerBar.tsx";
 
 interface ChatThreadDrawerProps {
   readonly channelId: string;
@@ -72,7 +71,11 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const missingNote = describeMissingReplies(props, loadStatus);
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
   const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount);
-  const threadActions = { ...props.actions, onOpenThread: undefined };
+  const threadActions = {
+    ...props.actions,
+    onOpenThread: undefined,
+    boxKey: chatDraftKey(channelId, parentId),
+  };
 
   return (
     <ChatSidePane
@@ -108,25 +111,16 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         />
       </ChatScrollArea>
       {props.notice}
-      <LockedComposerBar
-        isChat
+      <ChatMessageBox
         channelId={channelId}
-        draftKey={chatDraftKey(channelId, parentId)}
-        inputRef={inputRef}
+        parentId={parentId}
+        messages={parentMessage ? [parentMessage, ...replies] : replies}
+        boxRef={inputRef}
         accountId={props.accountId}
         label="Reply in thread"
         allowSend={props.allowSend}
         onEnableSend={props.onEnableSend}
-        onSend={(text, options) =>
-          props.onSendReply({
-            sendId: options?.sendId,
-            channelId,
-            parentId,
-            attachments: options?.attachments,
-            keepSeparate: options?.keepSeparate,
-            ...toSentText(text, "plain"),
-          })
-        }
+        onSend={props.onSendReply}
       />
     </ChatSidePane>
   );

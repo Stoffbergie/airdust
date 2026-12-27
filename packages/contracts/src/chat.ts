@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { AvatarTint, AttachmentView, ChatPresence } from "./inbox.ts";
+import { WrittenText } from "./written.ts";
 
 /** Why a message written here did not reach anybody: it waits for a connection, or it needs help. */
 const UnsentState = Schema.Literals(["not_sent", "waiting"]);
@@ -103,6 +104,14 @@ export const ChatBodyBlock = Schema.Struct({
   spans: Schema.Array(ChatTextSpan),
 });
 export type ChatBodyBlock = typeof ChatBodyBlock.Type;
+
+/** A message of the person as its text box opens, read from Teams or Slack at that moment. */
+export const MessageToEdit = Schema.Struct({
+  written: WrittenText,
+  /** What the message answers, which stands above the box and stays as it is. */
+  answered: Schema.Array(ChatBodyBlock),
+});
+export type MessageToEdit = typeof MessageToEdit.Type;
 
 /** What a link in a message leads to, as Teams or Slack describes it. */
 export const ChatLinkView = Schema.Struct({

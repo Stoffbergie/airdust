@@ -1,3 +1,5 @@
+import type { MessageToEdit, WrittenText } from "@airdust/contracts";
+
 import type { OwnEmoji } from "../store/ownEmoji.ts";
 import type { PersonPresence } from "../store/peoplePresence.ts";
 import type { PersonPicture } from "../store/personPictures.ts";
@@ -128,6 +130,19 @@ export interface ChatFileRequest {
   readonly signal: AbortSignal;
 }
 
+/** A message in a conversation, with the first one of its thread when it is a reply. */
+export interface ChatMessageRef {
+  readonly externalId: string;
+  readonly rootExternalId?: string | undefined;
+}
+
+/** A message of the person as Teams or Slack has it right now. */
+export interface OpenedChatMessage {
+  readonly text: MessageToEdit;
+  /** Gives it a new text. Its files, and what it answers, stay. */
+  readonly send: (written: WrittenText) => Promise<ParsedChatMessage | undefined>;
+}
+
 /** One signed-in Teams tenant or Slack workspace the sync can read. */
 export interface ChatDriver {
   readonly source: "teams" | "slack";
@@ -207,6 +222,11 @@ export interface ChatDriver {
     messageExternalId: string,
     reaction: ChatReactionChange,
   ) => Promise<void>;
+  /** Reads a message of the person to edit it, unless that would lose a part of what it says. */
+  readonly openForEditing: (
+    conversation: ChatConversationRef,
+    message: ChatMessageRef,
+  ) => Promise<OpenedChatMessage>;
   /** Deletes a message of the person for everybody. */
   readonly deleteMessage: (
     conversation: ChatConversationRef,

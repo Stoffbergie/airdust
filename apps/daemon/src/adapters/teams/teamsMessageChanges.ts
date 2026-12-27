@@ -2,31 +2,18 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ChatDriver } from "../chatDriver.ts";
 import { ChatUnsentError } from "../chatSendFailure.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
+import { openTeamsMessage, teamsMessageUrl } from "./teamsEdit.ts";
 import { setTeamsReaction } from "./teamsHistory.ts";
 import { teamsEmojiToReactionKey } from "./teamsReactions.ts";
-
-/**
- * Names a message in a Teams conversation. Teams sends a reply to the address of its thread, but
- * changes one at the address of the channel.
- */
-interface TeamsMessageRef {
-  readonly conversationId: string;
-  readonly externalId: string;
-}
-
-function messageUrl(session: TeamsAuthSession, message: TeamsMessageRef): string {
-  const conversation = encodeURIComponent(message.conversationId);
-  return `${session.chatService}/v1/users/ME/conversations/${conversation}/messages/${encodeURIComponent(message.externalId)}`;
-}
 
 /** Deletes a message the person wrote, the way Teams does: it says that a message was deleted. */
 async function deleteTeamsMessage(
   session: TeamsAuthSession,
-  message: TeamsMessageRef,
+  message: { readonly conversationId: string; readonly externalId: string },
   beforeAttempt: () => void,
   deps?: TeamsApiDeps,
 ): Promise<void> {
-  const url = `${messageUrl(session, message)}?behavior=softDelete`;
+  const url = `${teamsMessageUrl(session, message)}?behavior=softDelete`;
   await requestTeams(session, { operation: "delete", method: "DELETE", url, beforeAttempt }, deps);
 }
 
@@ -35,7 +22,7 @@ export function createTeamsMessageChanger(
   store: StoreDb,
   openSession: () => Promise<TeamsAuthSession>,
   deps?: TeamsApiDeps,
-): Pick<ChatDriver, "reactionKeyOf" | "setReaction" | "deleteMessage"> {
+): Pick<ChatDriver, "reactionKeyOf" | "setReaction" | "openForEditing" | "deleteMessage"> {
   const requireSending = () => {
     if (!store.allowSend) throw new Error("Sending was turned off.");
   };
@@ -49,6 +36,10 @@ export function createTeamsMessageChanger(
       const session = await signIn();
       requireSending();
       await setTeamsReaction(session, { conversationId, externalId }, reaction, deps);
+    },
+    openForEditing: async ({ externalId: conversationId }, message) => {
+      const session = await signIn();
+      return openTeamsMessage(session, { ...message, conversationId }, requireSending, deps);
     },
     deleteMessage: async ({ externalId: conversationId }, externalId) => {
       const session = await signIn();

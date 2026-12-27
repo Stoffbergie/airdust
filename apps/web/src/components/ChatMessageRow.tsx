@@ -3,6 +3,7 @@ import { type ReactElement, useContext, useRef, useState } from "react";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
+import { startEdit, useMessageEdit } from "../lib/messageEdits.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
@@ -12,6 +13,7 @@ import { ChatPersonCard } from "./ChatPersonCard.tsx";
 import { ChatReactionsBar } from "./ChatReactionsBar.tsx";
 import { ChatRepliesRow } from "./ChatRepliesRow.tsx";
 import { DeleteMessageQuestion } from "./DeleteMessageQuestion.tsx";
+import { MessageEditor } from "./MessageEditor.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 /** Keeps a long name clear of the actions over the corner of its message. */
@@ -143,21 +145,40 @@ function RowStart({
   );
 }
 
+/** What the message says, or the box it is edited in. */
+function RowBody({
+  msg,
+  actions,
+}: {
+  readonly msg: ChatEntry;
+  readonly actions: ChatMessageActions;
+}) {
+  const { boxKey, onOpenChannel } = actions;
+  const edit = useMessageEdit(boxKey, msg.id);
+  if (edit !== undefined && boxKey !== undefined) {
+    return <MessageEditor msg={msg} boxKey={boxKey} edit={edit} onOpenChannel={onOpenChannel} />;
+  }
+  const tone = msg.delivery?.state === "sending" ? "text-ink-muted" : "text-ink";
+  return (
+    <div className={`text-[15px] leading-[22px] tracking-[-0.003em] [text-wrap:pretty] ${tone}`}>
+      <ChatMessageContent msg={msg} onOpenChannel={onOpenChannel} />
+    </div>
+  );
+}
+
 /** Space above and below a row belongs to it, so the shade under the pointer never breaks. */
 function describeRowSpace(props: { readonly isGroupStart: boolean; readonly isGroupEnd: boolean }) {
   return `${props.isGroupStart ? "pt-2" : "pt-px"} ${props.isGroupEnd ? "pb-2" : "pb-px"}`;
 }
 
 /** What can be done with a message. One that is not delivered yet has no reactions to give. */
-function listRowActions(
-  msg: ChatEntry,
-  { onOpenThread, onToggleReaction, allowSend }: ChatMessageActions,
-) {
+function listRowActions(msg: ChatEntry, actions: ChatMessageActions) {
+  const { onOpenThread, onToggleReaction, allowSend, boxKey } = actions;
   const canReact = onToggleReaction !== undefined && msg.delivery === undefined;
   return {
     openThread: onOpenThread && (() => onOpenThread(msg.parentId ?? msg.id)),
     react: canReact ? (emoji: string) => onToggleReaction(msg.id, emoji) : undefined,
-    isChangeable: canReact && allowSend && msg.isSelf,
+    changeableIn: canReact && allowSend && msg.isSelf ? boxKey : undefined,
   };
 }
 
@@ -174,7 +195,7 @@ export function ChatMessageRow(props: {
   readonly actions: ChatMessageActions;
 }) {
   const { msg, isGroupStart, actions } = props;
-  const { openThread, react, isChangeable } = listRowActions(msg, actions);
+  const { openThread, react, changeableIn } = listRowActions(msg, actions);
   const [isAskingToDelete, setIsAskingToDelete] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeQuestion = () => {
@@ -205,13 +226,9 @@ export function ChatMessageRow(props: {
             toolbarPadding={isDelivered ? BESIDE_TOOLBAR : ""}
           />
         )}
-        <div
-          className={`text-[15px] leading-[22px] tracking-[-0.003em] [text-wrap:pretty] ${isSending ? "text-ink-muted" : "text-ink"}`}
-        >
-          <ChatMessageContent msg={msg} onOpenChannel={actions.onOpenChannel} />
-        </div>
+        <RowBody msg={msg} actions={actions} />
         <ChatDeliveryNote msg={msg} />
-        {isChangeable && isAskingToDelete && (
+        {changeableIn !== undefined && isAskingToDelete && (
           <DeleteMessageQuestion itemId={msg.id} onClose={closeQuestion} />
         )}
         <ChatReactionsBar reactions={msg.reactions} onToggleReaction={react} />
@@ -224,9 +241,13 @@ export function ChatMessageRow(props: {
           onReact={react}
           reactions={msg.reactions}
           ownMenu={
-            isChangeable
-              ? { buttonRef: menuButtonRef, onDelete: () => setIsAskingToDelete(true) }
-              : undefined
+            changeableIn === undefined
+              ? undefined
+              : {
+                  buttonRef: menuButtonRef,
+                  onEdit: () => void startEdit(changeableIn, msg.id),
+                  onDelete: () => setIsAskingToDelete(true),
+                }
           }
         />
       )}
