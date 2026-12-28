@@ -209,9 +209,9 @@ async function nameStoredGroups(
   const isOn = (row: StoredSlackMessage) =>
     isChatContainerActive(store, accountId, row.containerId);
   for (let count = 0; count < MAX_READ_AGAIN_PER_PASS; count += 1) {
-    const index = waiting.findIndex(isOn);
-    const [row] = index === -1 ? [] : waiting.splice(index, 1);
+    const row = waiting.find(isOn);
     if (row === undefined) break;
+    waiting.splice(waiting.indexOf(row), 1);
     try {
       if (await readMessageAgain(store, session, row, deps)) hasChanged = true;
       if (!isOn(row)) waiting.push(row);
@@ -223,9 +223,9 @@ async function nameStoredGroups(
       break;
     }
   }
-  if (!waiting.some(isOn)) {
-    const nowLeft = JSON.stringify([...new Set(waiting.map((row) => row.containerId))]);
-    if (nowLeft !== conversationsLeft) saveProgress(store, accountId, progressKey, nowLeft);
+  const nowLeft = JSON.stringify([...new Set(waiting.map((row) => row.containerId))]);
+  if (!waiting.some(isOn) && nowLeft !== conversationsLeft) {
+    saveProgress(store, accountId, progressKey, nowLeft);
   }
   return hasChanged;
 }
