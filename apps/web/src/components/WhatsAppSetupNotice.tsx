@@ -1,5 +1,8 @@
 import { type ReactNode, useState } from "react";
 
+import type { WrittenText } from "@airdust/contracts";
+
+import { hasWords } from "../lib/draftText.ts";
 import { needsWhatsAppSetup, useWhatsAppSending } from "../lib/whatsappSending.ts";
 
 function WhatsAppSetupNotice() {
@@ -17,8 +20,10 @@ export function useWhatsAppSetupStop(box: {
   readonly messageKey: string;
   readonly accountId: string | undefined;
   readonly allowSend: boolean;
+  readonly written: WrittenText;
 }): { readonly stopsSend: () => boolean; readonly notice: ReactNode } {
   const [stoppedKey, setStoppedKey] = useState<string>();
+  if (stoppedKey !== undefined && !hasWords(box.written)) setStoppedKey(undefined);
   return {
     stopsSend: () => {
       const isStopped = box.allowSend && needsWhatsAppSetup(box.accountId);

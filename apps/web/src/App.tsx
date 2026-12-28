@@ -124,6 +124,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         onNewNote={() => void ws.startNote()}
         onJumpTo={ws.navigateTo}
         sharing={{
+          accounts: ws.accounts,
           channels: ws.channels,
           directMessages: ws.directMessages,
           onSendToChat: ws.stageChatMessage,

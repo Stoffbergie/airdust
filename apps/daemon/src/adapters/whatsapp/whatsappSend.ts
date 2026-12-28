@@ -19,7 +19,13 @@ import { createWhatsAppDriver, findListedChatId } from "./whatsappDriver.ts";
 import { readWhatsAppChats, readWhatsAppSession, type WhatsAppSession } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
 import { readWhatsAppPeople } from "./whatsappPeople.ts";
-import { isBeingSent, noteOutOfSight, rememberHandedOver, wentOutOfSight } from "./whatsappSent.ts";
+import {
+  findRefusalThere,
+  isBeingSent,
+  noteOutOfSight,
+  rememberHandedOver,
+  wentOutOfSight,
+} from "./whatsappSent.ts";
 import { findSendShortcut, runSendShortcut, type WhatsAppLetter } from "./whatsappShortcut.ts";
 import { toWhatsAppText } from "./whatsappWritten.ts";
 
@@ -99,6 +105,8 @@ interface SeenChat {
   readonly newest: ReadonlyArray<ParsedChatMessage>;
   /** Whether WhatsApp shows it, so that a message can be seen to arrive there. */
   readonly isInSight: boolean;
+  /** The id it is listed under now. */
+  readonly listedId?: string;
 }
 
 /** Reads the newest messages, or nothing while WhatsApp keeps its database to itself. */
@@ -112,7 +120,7 @@ async function lookInChat({
     const listedId = findListedChatId(store, session, externalId);
     if (listedId === undefined) return { newest: [], isInSight: false };
     const { messages: newest } = await driver.fetchMessages({ externalId: listedId });
-    return { newest, isInSight: true };
+    return { newest, isInSight: true, listedId };
   } catch {
     return undefined;
   }
@@ -180,7 +188,7 @@ async function handOver(
   if (chat === undefined) return refuse("whatsapp_unreadable");
   const earlier = findSent(message, chat);
   if (earlier !== undefined) return earlier;
-  const refusal = findRefusal();
+  const refusal = findRefusal() ?? findRefusalThere(message, chat.listedId);
   if (refusal !== undefined) return { status: "failed", reason: refusal };
   let isStarted: boolean | undefined;
   const start = () => {

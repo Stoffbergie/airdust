@@ -13,8 +13,15 @@ import {
 import { parseSaved, readRaw, writeRaw } from "../lib/draftStorage.ts";
 import { hasWords } from "../lib/draftText.ts";
 import type { NoteText } from "../lib/notes/noteMerge.ts";
-import { type NoteSharing, pickRecentChats, writeChatMessage } from "../lib/notes/noteSharing.ts";
+import {
+  listShareableChats,
+  type NoteSharing,
+  pickRecentChats,
+  writeChatMessage,
+} from "../lib/notes/noteSharing.ts";
+import { checkWhatsAppSetup } from "../lib/whatsappSending.ts";
 import type { ChatChannel, DirectMessageThread } from "../lib/workspaceTypes.ts";
+import { NoteShareSetup } from "./NoteShareSetup.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { ChatAvatar } from "./ui/chat-avatar.tsx";
 
@@ -81,10 +88,8 @@ interface NoteShareChatsProps {
 }
 
 function isChatAvailable(sharing: NoteSharing, chatId: string): boolean {
-  return (
-    sharing.channels.some((channel) => channel.id === chatId) ||
-    sharing.directMessages.some((dm) => dm.id === chatId)
-  );
+  const { channels, directMessages } = listShareableChats(sharing);
+  return [...channels, ...directMessages].some(({ id }) => id === chatId);
 }
 
 /** Someone's first name. The name of a group or channel stays whole. */
@@ -100,6 +105,7 @@ function MessageForm(props: {
   readonly onSend: (chat: Chat, words: string) => Promise<void>;
 }) {
   const [words, setWords] = useState("");
+  const [isStopped, setIsStopped] = useState(false);
   const isSending = useIsShareSending(props.sendKey);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => inputRef.current?.focus(), []);
@@ -109,30 +115,35 @@ function MessageForm(props: {
     pendingShareSends.add(props.sendKey);
     notifyPendingSends();
     try {
-      await props.onSend(props.chat, words);
+      const needsSetup = await checkWhatsAppSetup(props.chat.accountId);
+      setIsStopped(needsSetup);
+      if (!needsSetup) await props.onSend(props.chat, words);
     } finally {
       pendingShareSends.delete(props.sendKey);
       notifyPendingSends();
     }
   };
   return (
-    <form
-      onSubmit={(event) => void send(event)}
-      className="mx-2.5 mt-1 mb-2 flex h-10 items-center gap-2 rounded-full bg-soft pr-1.5 pl-3.5"
-    >
-      <input
-        ref={inputRef}
-        value={words}
-        readOnly={isSending}
-        aria-label={`Message to ${props.chat.name}`}
-        placeholder={`Message to ${shortNameOf(props.chat)}`}
-        onChange={(event) => setWords(event.target.value)}
-        className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-muted"
-      />
-      <ActionButton type="submit" size="sm" disabled={isSending || props.isCheckingFiles}>
-        Send
-      </ActionButton>
-    </form>
+    <>
+      <form
+        onSubmit={(event) => void send(event)}
+        className="mx-2.5 mt-1 mb-2 flex h-10 items-center gap-2 rounded-full bg-soft pr-1.5 pl-3.5"
+      >
+        <input
+          ref={inputRef}
+          value={words}
+          readOnly={isSending}
+          aria-label={`Message to ${props.chat.name}`}
+          placeholder={`Message to ${shortNameOf(props.chat)}`}
+          onChange={(event) => setWords(event.target.value)}
+          className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-muted"
+        />
+        <ActionButton type="submit" size="sm" disabled={isSending || props.isCheckingFiles}>
+          Send
+        </ActionButton>
+      </form>
+      {isStopped && <NoteShareSetup />}
+    </>
   );
 }
 

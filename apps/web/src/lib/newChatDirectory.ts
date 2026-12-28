@@ -10,13 +10,20 @@ import type {
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { NewChatChoice, NewChatDestination } from "./newChatInput.ts";
-import { listPhones } from "./newChatPhones.ts";
+import { hasPhone, isWholePhone, listPhones } from "./newChatPhones.ts";
 import { foldSearch } from "./newChatSearch.ts";
 import { needsCreateConversation } from "./useNewChatSubmit.ts";
 
 /** Whether another WhatsApp account took its place on this Mac, so nothing can be sent there. */
 function isReplaced({ source, freshness }: AccountSummary): boolean {
   return source === "whatsapp" && freshness === "reconnect_required";
+}
+
+/** Lists the accounts whose chats are still here, but where nothing can be sent. */
+export function listReplacedAccountIds(
+  accounts: ReadonlyArray<AccountSummary>,
+): ReadonlySet<string> {
+  return new Set(accounts.filter(isReplaced).map(({ id }) => id));
 }
 
 /** Whether there is anyone to write to: a chat, or an account that knows people. */
@@ -26,7 +33,7 @@ export function canStartChats(workspace: {
   readonly directMessages: ReadonlyArray<{ readonly accountId: string }>;
 }): boolean {
   const { accounts, channels, directMessages } = workspace;
-  const replacedIds: ReadonlySet<string> = new Set(accounts.filter(isReplaced).map(({ id }) => id));
+  const replacedIds = listReplacedAccountIds(accounts);
   const hasAccount = accounts.some(
     ({ id, source, enabled }) =>
       isChatSource(source) && enabled && !id.endsWith(":detected") && !replacedIds.has(id),
@@ -224,14 +231,26 @@ export function describeNewChatPresence(person: NewChatPersonOption): string {
   }
 }
 
-/** Finds the active highlighted index in the visible listbox, defaulting to the first item. */
+/** Whether a typed number fits several people, so that only the person can say who is meant. */
+function isUnclearNumber(choices: ReadonlyArray<NewChatChoice>, filter: string): boolean {
+  const people = choices.flatMap((choice) => (choice.kind === "person" ? [choice.person] : []));
+  if (people.some((person) => isWholePhone(person, filter))) return false;
+  return people.filter((person) => hasPhone(person, filter)).length > 1;
+}
+
+/**
+ * Finds the active highlighted index in the visible listbox, defaulting to the first item. There is
+ * none while a typed number fits several people.
+ */
 export function findActiveIndex(
   choices: ReadonlyArray<NewChatChoice>,
   activeKey: string | null,
+  filter: string,
 ): number {
   if (choices.length === 0) return -1;
   const found = choices.findIndex((choice) => choice.key === activeKey);
-  return found >= 0 ? found : 0;
+  if (found >= 0) return found;
+  return isUnclearNumber(choices, filter) ? -1 : 0;
 }
 
 /** Handles ArrowDown/ArrowUp wraparound navigation in the New chat prompt input. */
@@ -244,7 +263,8 @@ export function handleArrowStep(
   if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || choices.length === 0) return false;
   event.preventDefault();
   const delta = event.key === "ArrowDown" ? 1 : -1;
-  const next = (activeIndex + delta + choices.length) % choices.length;
+  const from = activeIndex < 0 && delta < 0 ? 0 : activeIndex;
+  const next = (from + delta + choices.length) % choices.length;
   setActiveKey(choices[next]?.key ?? null);
   return true;
 }

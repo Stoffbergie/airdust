@@ -1,5 +1,5 @@
 import type { NewChatChoice, ParsedNewChatPrompt } from "./newChatInput.ts";
-import { hasPhone } from "./newChatPhones.ts";
+import { hasPhone, isWholePhone } from "./newChatPhones.ts";
 
 /** Returns the short display name (first word for a person, channel name for a channel). */
 export function choiceShortName(choice: NewChatChoice): string {
@@ -122,10 +122,14 @@ export function matchesChoiceQuery(choice: NewChatChoice, query: string): boolea
   );
 }
 
-/** Ranks name-prefix matches first, word-prefix matches second, and mid-word substrings last. */
+/**
+ * Ranks whole numbers and name-prefix matches first, word-prefix matches second, and mid-word
+ * substrings last.
+ */
 export function rankChoiceMatch(choice: NewChatChoice, query: string): number {
   const normalized = foldSearch(query.trim().replace(/^#/, ""));
   if (normalized.length === 0) return 0;
+  if (choice.kind === "person" && isWholePhone(choice.person, query)) return 0;
   const name = choice.kind === "channel" ? choice.channel.name : choice.person.name;
   if (foldSearch(name).startsWith(normalized)) return 0;
   const terms = queryTerms(query);

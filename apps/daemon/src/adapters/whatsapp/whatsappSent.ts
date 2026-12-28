@@ -1,8 +1,10 @@
 // @effect-diagnostics globalDate:off
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
+import { isChatOff } from "../../outbox/sendPermission.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { ChatBodyBuilder } from "../chatBody.ts";
+import { buildChatContainerId } from "../chatContainerStore.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { asRecord } from "../jsonValue.ts";
 import { appendWhatsAppText, type MentionedPeople } from "./whatsappText.ts";
@@ -50,6 +52,16 @@ function toSentText(text: string): string {
   const body = new ChatBodyBuilder();
   appendWhatsAppText(body, text, NOBODY_NAMED);
   return readOwnText({ blocks: body.build() });
+}
+
+/** Refuses what would arrive in a chat that is off, when that is not the one it was written in. */
+export function findRefusalThere(
+  { store, session }: { readonly store: StoreDb; readonly session: { readonly accountId: string } },
+  listedId: string | undefined,
+): string | undefined {
+  if (listedId === undefined) return undefined;
+  const containerId = buildChatContainerId(session.accountId, listedId);
+  return isChatOff(store, session.accountId, containerId) ? "error:channel_disabled" : undefined;
 }
 
 /** Whether a message still has to go out, and did not turn up in the conversation meanwhile. */

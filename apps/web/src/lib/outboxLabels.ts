@@ -135,7 +135,7 @@ export function canRunPrimaryOutboxAction(
   },
 ): boolean {
   if (item.state === "sending" || item.state === "sent") return false;
-  if (canOnlyBeLookedFor(item)) return false;
+  if (canOnlyBeLookedFor(item)) return options.isOffline;
   if (!options.isOffline && item.state === "waiting" && item.reason !== LOOKING_FOR_ANSWERS) {
     return false;
   }

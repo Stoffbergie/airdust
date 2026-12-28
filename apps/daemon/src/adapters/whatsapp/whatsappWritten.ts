@@ -32,18 +32,20 @@ function groupBy(spans: Spans, read: (span: WrittenSpan) => unknown): ReadonlyAr
   return groups;
 }
 
-/** Whether two spans are one word where they meet. The address of a link stands behind its words. */
-function isOneWord(left: WrittenSpan | undefined, right: WrittenSpan | undefined): boolean {
-  if (left === undefined || right === undefined) return false;
-  if (left.href !== undefined && left.href !== right.href) return false;
-  return ENDS_IN_WORD_RE.test(left.text) && STARTS_IN_WORD_RE.test(right.text);
+/** Whether two spans are apart where they meet. The address of a link stands behind its words. */
+function isApart(left: WrittenSpan | undefined, right: WrittenSpan | undefined): boolean {
+  if (left === undefined || right === undefined) return true;
+  return left.href !== undefined && left.href !== right.href;
 }
 
-/** Whether some words of a line start or end inside a word. WhatsApp shows signs around those. */
-function isPartOfWord(line: Spans, words: Spans): boolean {
+/** Whether signs around some words of a line would touch a word, where WhatsApp shows them. */
+function touchesWord(line: Spans, words: Spans): boolean {
   const start = line.findIndex((span) => span === words[0]);
-  const end = start + words.length;
-  return isOneWord(line[start - 1], line[start]) || isOneWord(line[end - 1], line[end]);
+  const [before, first] = [line[start - 1], line[start]];
+  const [last, after] = [line[start + words.length - 1], line[start + words.length]];
+  const opensAtWord = ENDS_IN_WORD_RE.test(before?.text ?? "") && !/^\s/.test(first?.text ?? "");
+  const closesAtWord = STARTS_IN_WORD_RE.test(after?.text ?? "") && !/\s$/.test(last?.text ?? "");
+  return (opensAtWord && !isApart(before, first)) || (closesAtWord && !isApart(last, after));
 }
 
 /** Puts signs around the bold and italic words of a line, where WhatsApp takes them as such. */
@@ -53,7 +55,7 @@ function toMarkedText(line: Spans, spans: Spans, [next, ...others] = MARKS): str
     .map((words) => {
       const marked = toMarkedText(line, words, others);
       const hasLook = words[0]?.[next.look] === true;
-      return hasLook && !isPartOfWord(line, words) ? markWords(marked, next.sign) : marked;
+      return hasLook && !touchesWord(line, words) ? markWords(marked, next.sign) : marked;
     })
     .join("");
 }

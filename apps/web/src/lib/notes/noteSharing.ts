@@ -7,6 +7,7 @@ import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
 
 import { EMPTY_EMAIL_DRAFT } from "../composeHelpers.ts";
 import { readDiscardedAttachments, trackAttachmentWork } from "../draftActivity.ts";
+import { listReplacedAccountIds } from "../newChatDirectory.ts";
 import { attachFiles } from "../outgoingFiles.ts";
 import {
   addFilesToEmail,
@@ -29,6 +30,7 @@ const EMPTY_LINE = { kind: "text", spans: [] } as const;
 
 /** Whom a note can be given to, and how. */
 export interface NoteSharing {
+  readonly accounts: ReadonlyArray<AccountSummary>;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly onSendToChat: (input: StageChatMessageInput) => Promise<boolean>;
@@ -36,11 +38,22 @@ export interface NoteSharing {
   readonly reminders: NoteReminders;
 }
 
-/** Finds the people, groups and channels someone was last in touch with, the newest first. */
-export function pickRecentChats({
+/** Lists every chat a note can go to. Nothing can be sent from an account that was replaced. */
+export function listShareableChats({
+  accounts,
   channels,
   directMessages,
-}: NoteSharing): ReadonlyArray<ChatChannel | DirectMessageThread> {
+}: NoteSharing): Pick<NoteSharing, "channels" | "directMessages"> {
+  const replacedIds = listReplacedAccountIds(accounts);
+  const canSend = ({ accountId }: { readonly accountId: string }) => !replacedIds.has(accountId);
+  return { channels: channels.filter(canSend), directMessages: directMessages.filter(canSend) };
+}
+
+/** Finds the people, groups and channels someone was last in touch with, the newest first. */
+export function pickRecentChats(
+  sharing: NoteSharing,
+): ReadonlyArray<ChatChannel | DirectMessageThread> {
+  const { channels, directMessages } = listShareableChats(sharing);
   const people = directMessages.map((chat) => ({ chat, atMs: chat.lastMessage.atMs }));
   const rooms = channels.flatMap((chat) => {
     const atMs = Math.max(chat.lastForUser?.atMs ?? 0, chat.lastOwnAtMs ?? 0);
