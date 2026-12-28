@@ -67,7 +67,7 @@ function UnloadedTimeline({ loading }: Pick<ChatMessagesTimelineProps, "loading"
   if (hasPressed && !isTrying) setHasPressed(false);
   const retry = () => {
     setHasPressed(true);
-    if (!isTrying) tryAgain();
+    if (!isTrying || hasPressed) tryAgain();
   };
   if (!hasFailed) {
     return <TimelineNote text={<span className="airdust-late">Loading messages…</span>} />;
