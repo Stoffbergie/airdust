@@ -62,7 +62,10 @@ export function nameCalendars(accounts: Accounts): Accounts {
       (text) => toKey(text) === toKey(account.displayName),
     );
     const isTaken = calendars.some(
-      (other) => other.label === account.label && toKey(other.displayName) === toKey(name),
+      (other) =>
+        other.id !== account.id &&
+        other.label === account.label &&
+        toKey(other.displayName) === toKey(name),
     );
     return {
       ...account,
