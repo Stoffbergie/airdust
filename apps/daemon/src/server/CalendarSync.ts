@@ -8,6 +8,7 @@ import {
   readEventKitEventsAsync,
   stopCalendarHelperChildren,
 } from "../adapters/calendar/eventKitBridge.ts";
+import type { AppliedEvent } from "../adapters/calendar/eventKitRows.ts";
 import { applyEventKitRead, type CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
@@ -84,7 +85,7 @@ interface CalendarSyncOptions {
  */
 export class CalendarSync {
   private readonly options: CalendarSyncOptions;
-  private readonly applied = new Map<string, string>();
+  private readonly applied = new Map<string, AppliedEvent>();
   private chain: Promise<void> = Promise.resolve();
   private queuedRefresh: Promise<void> | undefined;
   private viewed: Array<ViewedWindow> = [];
@@ -133,7 +134,10 @@ export class CalendarSync {
   ): Promise<void> {
     this.writesFinished += 1;
     this.lastNearRead = undefined;
-    if (eventId !== undefined) this.applied.delete(eventId);
+    const known = eventId === undefined ? undefined : this.applied.get(eventId);
+    if (eventId !== undefined && known !== undefined) {
+      this.applied.set(eventId, { ...known, print: undefined });
+    }
     for (const span of spans) {
       await this.readWindow({
         fromMs: startOfDay(span.fromMs, false),

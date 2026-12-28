@@ -3,6 +3,13 @@ import * as NodeCrypto from "node:crypto";
 
 import type { EventKitExportedEvent } from "./eventKitBridge.ts";
 
+/** What was last stored for an event, and every version of it that Apple Calendar has listed. */
+export interface AppliedEvent {
+  /** Nothing when the event has to be stored again. */
+  readonly print: string | undefined;
+  readonly seen: ReadonlySet<string>;
+}
+
 export function fingerprint(value: unknown): string {
   return NodeCrypto.hash("sha1", JSON.stringify(value), "base64");
 }
@@ -26,16 +33,22 @@ export function assignRowIds(
   });
 }
 
-/** Apple Calendar can list an event twice with different details. The stored copy stays, if listed. */
+/**
+ * Picks the copy to store of an event that is listed twice: the one with news, or else the stored
+ * one.
+ */
 export function keepOneCopyEach(
   entries: ReturnType<typeof assignRowIds>,
-  applied: ReadonlyMap<string, string>,
+  applied: ReadonlyMap<string, AppliedEvent>,
 ) {
-  const chosen = new Map<string, (typeof entries)[number]>();
-  for (const entry of entries) {
-    const earlier = chosen.get(entry.id);
-    const isEarlierStored = earlier !== undefined && earlier.print === applied.get(entry.id);
-    if (!isEarlierStored) chosen.set(entry.id, entry);
-  }
-  return [...chosen.values()];
+  const copies = Map.groupBy(entries, (entry) => entry.id);
+  return [...copies].flatMap(([id, listed]) => {
+    const known = applied.get(id);
+    const news = listed.findLast((entry) => known?.seen.has(entry.print) !== true);
+    const stored = listed.find((entry) => entry.print === known?.print);
+    const chosen = news ?? stored ?? listed.at(-1);
+    if (chosen === undefined) return [];
+    const seen = new Set([...(known?.seen ?? []), ...listed.map((entry) => entry.print)]);
+    return [{ ...chosen, seen }];
+  });
 }

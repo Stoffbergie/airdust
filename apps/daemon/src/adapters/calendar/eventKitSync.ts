@@ -8,7 +8,13 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import { storeAccountsWithNames } from "../returningAccountNames.ts";
 import type { EventKitExportedEvent, EventKitReadResult } from "./eventKitBridge.ts";
 import { classifyCalendarTone, upsertEventKitCalendarAccount } from "./eventKitProjection.ts";
-import { assignRowIds, fingerprint, keepOneCopyEach, toEventRowId } from "./eventKitRows.ts";
+import {
+  type AppliedEvent,
+  assignRowIds,
+  fingerprint,
+  keepOneCopyEach,
+  toEventRowId,
+} from "./eventKitRows.ts";
 import { toInviteId } from "./inviteInbox.ts";
 
 interface LocalCalendarOverrideRow {
@@ -279,18 +285,18 @@ function replaceCalendars(store: StoreDb, read: EventKitReadResult): void {
 export function applyEventKitRead(
   store: StoreDb,
   read: EventKitReadResult,
-  options: { readonly window: CalendarWindow; readonly applied: Map<string, string> },
+  options: { readonly window: CalendarWindow; readonly applied: Map<string, AppliedEvent> },
 ): AppliedRead {
   const { window, applied } = options;
   if (read.calendars.length === 0) return NOTHING_APPLIED;
   const calendarsPrint = fingerprint(read.calendars);
-  const calendarsChanged = applied.get(CALENDARS_KEY) !== calendarsPrint;
+  const calendarsChanged = applied.get(CALENDARS_KEY)?.print !== calendarsPrint;
   const storedRows = listStoredRows(store);
   const removedIds = findRemovedRowIds(storedRows, read, window);
   const keptRows = storedRows.filter((row) => !removedIds.has(row.id));
   const entries = assignRowIds(listRowOwners(store, keptRows), read.events);
   const changed = keepOneCopyEach(entries, applied).filter(
-    (entry) => removedIds.has(entry.id) || applied.get(entry.id) !== entry.print,
+    (entry) => removedIds.has(entry.id) || applied.get(entry.id)?.print !== entry.print,
   );
   if (!calendarsChanged && changed.length === 0 && removedIds.size === 0) return NOTHING_APPLIED;
 
@@ -302,9 +308,9 @@ export function applyEventKitRead(
     shareKeptEdits(store, changed);
     for (const { ev, id } of changed) upsertEvent(store, insert, ev, id);
   });
-  applied.set(CALENDARS_KEY, calendarsPrint);
+  applied.set(CALENDARS_KEY, { print: calendarsPrint, seen: new Set() });
   for (const id of removedIds) applied.delete(id);
-  for (const { id, print } of changed) applied.set(id, print);
+  for (const { id, print, seen } of changed) applied.set(id, { print, seen });
   store.bumpRevision();
   const seriesChanged = changed.some(({ ev }) => ev.isRecurring === true);
   return { changed: true, mayReachFurther: seriesChanged || removedIds.size > 0 };
