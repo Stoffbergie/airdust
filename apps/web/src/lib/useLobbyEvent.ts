@@ -18,9 +18,10 @@ interface LoadedLobbyEvent {
 }
 
 /** Loads the event of a call and keeps it current with `revision`. */
-export function useLobbyEvent(eventId: string, revision: number): LobbyEventState {
+export function useLobbyEvent(eventId: string | undefined, revision: number): LobbyEventState {
   const [loaded, setLoaded] = useState<LoadedLobbyEvent>();
   useEffect(() => {
+    if (eventId === undefined) return;
     let isCurrent = true;
     void callDaemonRpc<CalendarEventItem | null>("calendar.getEvent", { eventId })
       .then((event) => {
@@ -38,6 +39,7 @@ export function useLobbyEvent(eventId: string, revision: number): LobbyEventStat
       isCurrent = false;
     };
   }, [eventId, revision]);
+  if (eventId === undefined) return { status: "none" };
   return loaded?.eventId === eventId ? loaded.state : { status: "loading" };
 }
 

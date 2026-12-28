@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 
 /** A call the reader is about to join. */
 export interface LobbyCall {
-  readonly eventId: string;
+  /** The event in the calendar, unless the call comes from a link in a text. */
+  readonly eventId?: string | undefined;
   readonly title: string;
   readonly joinUrl: string;
 }
@@ -27,8 +28,8 @@ export function isCallLobbyOpen(): boolean {
 }
 
 /** Whether this call is the one on screen, before it or during it. */
-export function isCallShown({ eventId }: LobbyCall): boolean {
-  return shownCall?.eventId === eventId;
+export function isCallShown({ joinUrl }: LobbyCall): boolean {
+  return shownCall?.joinUrl === joinUrl;
 }
 
 /** Shows the screen before a call. Every Join in the app goes through it. */

@@ -11,7 +11,7 @@ type Workspace = ReturnType<typeof useAirdustWorkspace>;
 function OpenCall({ ws }: { readonly ws: Workspace }) {
   const { lobbyCall, snapshot, nowMs, revision } = ws;
   const liveCall = useLiveCall();
-  if (liveCall !== null && lobbyCall?.eventId === liveCall.lobby.eventId) {
+  if (liveCall !== null && lobbyCall?.joinUrl === liveCall.lobby.joinUrl) {
     return <CallScreen call={liveCall} />;
   }
   const fixedNowMs = snapshot?.mode === "local-fixtures" ? nowMs : undefined;
@@ -20,7 +20,7 @@ function OpenCall({ ws }: { readonly ws: Workspace }) {
       {liveCall !== null && <CallBar call={liveCall} />}
       {lobbyCall !== null && (
         <CallLobby
-          key={lobbyCall.eventId}
+          key={lobbyCall.joinUrl}
           call={lobbyCall}
           accounts={ws.accounts}
           fixedNowMs={fixedNowMs}
