@@ -72,13 +72,14 @@ async function readNewest(
 ): Promise<ReadonlyArray<TeamsRow> | undefined> {
   const known = knownLists.get(accountKey);
   if (known === undefined || performance.now() - known.wholeAtMs >= WHOLE_LIST_EVERY_MS) return;
-  if (known.rows.size <= NEWEST_SIZE) return;
-  const changeCountBefore = changeCount;
-  const newest = (await readPage(NEWEST_SIZE)).rows;
   const knownMs = [...listMessageTimes(known.rows.values())].toSorted((a, b) => b - a);
+  const [newestKnownMs, lastOfNewestMs] = [knownMs[0], knownMs[NEWEST_SIZE - 1]];
+  if (newestKnownMs === undefined || lastOfNewestMs === undefined) return;
+  const changeCountBefore = changeCount;
+  const { rows: newest, nextUrl } = await readPage(NEWEST_SIZE);
+  if (nextUrl === "") return;
   const oldestReadMs = Math.min(...listMessageTimes(newest));
-  const isNewest = oldestReadMs >= (knownMs[NEWEST_SIZE - 1] ?? Number.POSITIVE_INFINITY);
-  const reachesKnown = isNewest && oldestReadMs < knownMs[0]!;
+  const reachesKnown = oldestReadMs >= lastOfNewestMs && oldestReadMs < newestKnownMs;
   if (!reachesKnown || changeCount !== changeCountBefore) return;
   for (const row of newest) known.rows.set(asString(row["id"]), row);
   return [...known.rows.values()];
@@ -92,13 +93,13 @@ export async function readTeamsList(
   accountKey: string,
   readPage: ReadTeamsListPage,
 ): Promise<{ readonly rows: ReadonlyArray<TeamsRow>; readonly isComplete: boolean }> {
+  const changeCountBefore = changeCount;
   const newest = await readNewest(accountKey, readPage);
   if (newest !== undefined) return { rows: newest, isComplete: false };
   const wholeAtMs = performance.now();
   for (const [key, known] of knownLists) {
     if (key === accountKey || wholeAtMs - known.wholeAtMs > FORGET_AFTER_MS) knownLists.delete(key);
   }
-  const changeCountBefore = changeCount;
   const rows: Array<TeamsRow> = [];
   let nextPage: number | string = PAGE_SIZE;
   for (let count = 0; count < MAX_PAGES && nextPage !== ""; count += 1) {
