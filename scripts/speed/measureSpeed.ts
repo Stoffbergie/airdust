@@ -4,6 +4,8 @@ import * as NodePath from "node:path";
 import * as NodeTest from "node:test";
 
 import { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
+import { measureAnswers } from "./answerWork.ts";
+import { measureChats } from "./chatWork.ts";
 import { buildMadeUpHome } from "./madeUpHome.ts";
 import { NOW_MS } from "./measurements.ts";
 import { measureSources } from "./sourceWork.ts";
@@ -40,6 +42,8 @@ async function measureSpeed(): Promise<void> {
   store.db.exec(`PRAGMA synchronous = OFF`);
   const measured = {
     ...(await measureSources(store, homeDir)),
+    ...(await measureChats(store, homeDir)),
+    ...(await measureAnswers(store, homeDir)),
   };
   process.stdout.write(JSON.stringify(measured));
 }
