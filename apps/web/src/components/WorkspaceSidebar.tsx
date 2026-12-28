@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { listChatRows } from "../lib/chatRows.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
@@ -25,11 +25,15 @@ function countMailByAccount(items: Workspace["inboxItems"]): Record<string, numb
   return counts;
 }
 
-function buildSidebarCounts(ws: Workspace, mailByAccount: Record<string, number>) {
-  const chats = listChatRows(ws.channels, ws.directMessages, ws.accounts).reduce(
-    (sum, chat) => sum + chat.unread,
-    0,
+function useUnreadChats({ channels, directMessages, accounts }: Workspace): number {
+  return useMemo(
+    () =>
+      listChatRows(channels, directMessages, accounts).reduce((sum, chat) => sum + chat.unread, 0),
+    [channels, directMessages, accounts],
   );
+}
+
+function buildSidebarCounts(ws: Workspace, chats: number, mailByAccount: Record<string, number>) {
   return {
     inbox: ws.snapshot?.openInboxCount ?? ws.inboxItems.length,
     chats,
@@ -106,6 +110,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   const actions = useMailActions(ws);
   const showRemindersSection = ws.reminders.length > 0;
   const mailByAccount = countMailByAccount(ws.inboxItems);
+  const unreadChats = useUnreadChats(ws);
   const networkSign = renderNetworkSign(ws);
   if (!ws.sidebarOpen) {
     return (
@@ -147,7 +152,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       showRemindersSection={showRemindersSection}
       accounts={ws.accounts}
       mailFolders={ws.mailFolders}
-      counts={buildSidebarCounts(ws, mailByAccount)}
+      counts={buildSidebarCounts(ws, unreadChats, mailByAccount)}
       onSelectSection={actions.selectSection}
       openAccountIds={openAccountIds}
       renamingId={renamingId}
