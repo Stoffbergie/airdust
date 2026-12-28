@@ -1,8 +1,8 @@
 import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { type AgentUse, describeSentReply, WROTE_A_DRAFT } from "../store/AgentActivity.ts";
-import type { SearchRequest } from "../store/ScopedDb.ts";
 import { formatLocalIso, type ScopedItem } from "../store/ScopedItem.ts";
+import type { SearchRequest } from "../store/scopedSearch.ts";
 
 const MAX_TITLE_LENGTH = 80;
 

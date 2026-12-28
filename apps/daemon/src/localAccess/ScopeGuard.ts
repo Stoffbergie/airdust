@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { AgentUse } from "../store/AgentActivity.ts";
-import { type ScopedDb, SEARCH_KINDS, type SearchRequest } from "../store/ScopedDb.ts";
+import type { ScopedDb } from "../store/ScopedDb.ts";
+import { SEARCH_KINDS, type SearchRequest } from "../store/scopedSearch.ts";
 import {
   ArgumentError,
   readChoice,
