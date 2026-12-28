@@ -1,6 +1,7 @@
 import { Check, Clock, Flag, Inbox } from "lucide-react";
 
 import { isPutAway } from "../lib/inboxItems.ts";
+import { useMarkedItem } from "../lib/inboxMarks.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { IconButton } from "./ui/icon-button.tsx";
 
@@ -14,7 +15,7 @@ interface InboxTriageButtonsProps {
 
 /** Header buttons that settle, bring back, snooze, or flag a chat or invite. */
 export function InboxTriageButtons(props: InboxTriageButtonsProps) {
-  const { item } = props;
+  const item = useMarkedItem(props.item);
   return (
     <>
       {isPutAway(item) ? (

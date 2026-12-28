@@ -4,6 +4,7 @@ import { Check, Clock, Inbox } from "lucide-react";
 import { memo } from "react";
 
 import { isFolderRow, isPutAway } from "../lib/inboxItems.ts";
+import { useMarkedItem } from "../lib/inboxMarks.ts";
 import {
   type InboxRowProps,
   isSameRow,
@@ -56,17 +57,18 @@ function LineActions({ item }: { readonly item: InboxItem }) {
 
 /** Something in the inbox, on one line. */
 export const InboxFeedLine = memo(function InboxFeedLine({
-  item,
+  item: loadedItem,
   index,
   rsvp,
   hoverController,
 }: InboxRowProps) {
+  const item = useMarkedItem(loadedItem);
   const cue = resolveRowCue(item, rsvp);
   const hasActions = !isFolderRow(item);
   return (
     <HoverCardTrigger
       controller={hoverController}
-      payload={item}
+      payload={loadedItem}
       render={<div className={`relative w-full ${hasActions ? "airdust-line group" : ""}`} />}
     >
       <ListboxItem

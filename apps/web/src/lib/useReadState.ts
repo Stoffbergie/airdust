@@ -5,6 +5,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView } from "@airdust/contracts";
 
 import { isFolderRow } from "./inboxItems.ts";
+import { changeMark } from "./inboxMarks.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 
 const DWELL_MS = 2_000;
@@ -13,7 +14,14 @@ const DWELL_MS = 2_000;
  * Marks the open item read once it has been on screen in a focused window for a moment, unless it
  * was just marked unread on purpose.
  */
-export function useReadState(item: InboxItemView | null, isPaused = false) {
+export function useReadState(
+  item: InboxItemView | null,
+  options: {
+    readonly isPaused: boolean;
+    readonly findItem: (id: string) => InboxItemView | null | undefined;
+  },
+) {
+  const { isPaused, findItem } = options;
   const [kept, setKept] = useState<Pick<InboxItemView, "id" | "arrivedAt"> | null>(null);
   const isKeptUnread = kept !== null && item?.id === kept.id && item.arrivedAt === kept.arrivedAt;
   if (kept !== null && !isKeptUnread) setKept(null);
@@ -40,8 +48,7 @@ export function useReadState(item: InboxItemView | null, isPaused = false) {
     };
   }, [waitingId]);
 
-  const setUnread = async (id: string, unread: boolean): Promise<boolean> => {
-    if (id === item?.id) setKept(unread ? { id, arrivedAt: item.arrivedAt } : null);
+  const storeUnread = async (id: string, unread: boolean): Promise<boolean> => {
     try {
       await callDaemonRpc(unread ? "inbox.markUnread" : "inbox.markRead", { id });
       return true;
@@ -49,6 +56,13 @@ export function useReadState(item: InboxItemView | null, isPaused = false) {
       toastRpcError(err, "That could not be changed");
       return false;
     }
+  };
+  const setUnread = (id: string, unread: boolean): Promise<boolean> => {
+    if (id === item?.id) setKept(unread ? { id, arrivedAt: item.arrivedAt } : null);
+    const store = (isOn: boolean) => storeUnread(id, isOn);
+    const marked = findItem(id);
+    if (marked === null || marked === undefined) return store(unread);
+    return changeMark(marked, { name: "unread", isOn: unread }, store);
   };
   return { setUnread };
 }

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { InboxItemView } from "@airdust/contracts";
 
 import { isPutAway, orderForDisplay } from "./inboxItems.ts";
+import { noteLoadedItems } from "./inboxMarks.ts";
 import { useMailFolder } from "./useMailFolder.ts";
 import { useOpenedItemLoader } from "./useOpenedItemLoader.ts";
 import { useOpenInboxThread } from "./useOpenInboxThread.ts";
@@ -148,6 +149,9 @@ export function useInboxFeed(
     revision,
   });
   const { openItem, ...openThread } = useOpenInboxThread(selectedInboxItem);
+  useEffect(() => {
+    noteLoadedItems([...slices.inboxItems, ...listed, ...(openItem === null ? [] : [openItem])]);
+  }, [slices.inboxItems, listed, openItem]);
 
   return {
     mailFolder: folder === null ? undefined : mailFolder,
@@ -155,8 +159,12 @@ export function useInboxFeed(
     selectedInboxItem: openItem,
     selectedKnowledgeItem,
     ...openThread,
-    isListed: (id: string) => visibleInboxItems.some((item) => item.id === id),
-    leaveList: (id: string) =>
-      leaveList(id, { items: visibleInboxItems, openId: selectedInboxItem?.id }),
+    listActions: {
+      findItem: (id: string) =>
+        [...visibleInboxItems, ...slices.inboxItems, openItem].find((item) => item?.id === id),
+      isListed: (id: string) => visibleInboxItems.some((item) => item.id === id),
+      leaveList: (id: string) =>
+        leaveList(id, { items: visibleInboxItems, openId: selectedInboxItem?.id }),
+    },
   };
 }

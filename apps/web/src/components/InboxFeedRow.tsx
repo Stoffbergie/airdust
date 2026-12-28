@@ -2,6 +2,7 @@ import { HoverCardTrigger } from "@ui-sdk/react/hover-card";
 import { ListboxItem } from "@ui-sdk/react/listbox";
 import { memo } from "react";
 
+import { useMarkedItem } from "../lib/inboxMarks.ts";
 import {
   type InboxRowProps,
   isSameRow,
@@ -14,18 +15,19 @@ import { OverlapCue } from "./ui/overlap-cue.tsx";
 
 /** Something in the inbox, on two lines. */
 export const InboxFeedRow = memo(function InboxFeedRow({
-  item,
+  item: loadedItem,
   index,
   rsvp,
   hoverController,
 }: InboxRowProps) {
+  const item = useMarkedItem(loadedItem);
   const subtitle = resolveRowSubtitle(item, rsvp);
   const cue = resolveRowCue(item, rsvp);
 
   return (
     <HoverCardTrigger
       controller={hoverController}
-      payload={item}
+      payload={loadedItem}
       render={<div className="w-full" />}
     >
       <ListboxItem

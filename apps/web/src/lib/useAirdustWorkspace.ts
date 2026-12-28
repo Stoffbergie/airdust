@@ -71,12 +71,11 @@ function buildActionsForWorkspace(args: {
   readonly isOffline: boolean;
   readonly ui: ReturnType<typeof useWorkspaceUiState>;
   readonly slices: ReturnType<typeof deriveSnapshotSlices>;
-  readonly isListed: WorkspaceActionContext["isListed"];
-  readonly leaveList: WorkspaceActionContext["leaveList"];
+  readonly listActions: Pick<WorkspaceActionContext, "findItem" | "isListed" | "leaveList">;
   readonly refreshSnapshot: () => Promise<void>;
   readonly inboxLoad: ReturnType<typeof useInboxItemLoader>;
 }) {
-  const { ui, slices, isListed, leaveList, refreshSnapshot, inboxLoad } = args;
+  const { ui, slices, refreshSnapshot, inboxLoad } = args;
   return createWorkspaceActions({
     allowSend: args.allowSend,
     isOffline: args.isOffline,
@@ -87,8 +86,7 @@ function buildActionsForWorkspace(args: {
     setMailDetail: inboxLoad.setMailDetail,
     replaceRsvpHorizon: inboxLoad.replaceRsvpHorizon,
     setSelectedInboxId: ui.setSelectedInboxId,
-    isListed,
-    leaveList,
+    ...args.listActions,
     setInspectedHistoryId: ui.setInspectedHistoryId,
     countPick: () => {
       ui.countPick();
@@ -215,7 +213,7 @@ export function useAirdustWorkspace() {
   const slices = deriveSnapshotSlices(snapshot, ui.accountFilter);
   const { directMessages } = slices;
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
-  const { isListed, leaveList, showNewestThread, ...feed } = useInboxFeed(ui, slices, revision);
+  const { listActions, showNewestThread, ...feed } = useInboxFeed(ui, slices, revision);
   const conversation = useOpenChat(
     { ...ui, activeChannelId: resolveActiveChatId(snapshot, ui) },
     { feed, directMessages, revision, isPaused: isChatReadingPaused(ui, setupStep) },
@@ -223,10 +221,10 @@ export function useAirdustWorkspace() {
   const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
   const isItemOnScreen =
     isInboxOnScreen && isChatMentionReady(feed.selectedInboxItem, conversation, feed.openedMention);
-  const { setUnread } = useReadState(
-    isItemOnScreen ? feed.selectedInboxItem : null,
-    ui.isComposing,
-  );
+  const { setUnread } = useReadState(isItemOnScreen ? feed.selectedInboxItem : null, {
+    isPaused: ui.isComposing,
+    findItem: listActions.findItem,
+  });
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
   const calendar = useCalendarData(ui, slices, revision, snapshot !== null);
@@ -236,8 +234,7 @@ export function useAirdustWorkspace() {
     isOffline: snapshot?.network?.state === "offline",
     ui,
     slices,
-    isListed,
-    leaveList,
+    listActions,
     refreshSnapshot,
     inboxLoad,
   });
