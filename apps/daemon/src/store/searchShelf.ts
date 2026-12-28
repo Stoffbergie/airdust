@@ -2,6 +2,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarAttendeeView } from "@airdust/contracts";
+import { toComparedTitle } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl, unwrapLink } from "@airdust/shared/calendarLinks";
 
 import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
@@ -22,6 +23,8 @@ export interface ShelvedEvent {
   /** The same for its copies in other calendars, which can each have an id of their own. */
   readonly copyKey: string;
   readonly seriesKey: string;
+  readonly canAnswer: boolean;
+  readonly canEdit: boolean;
   readonly rawTitle: string;
   readonly organizerName: string;
   readonly organizerEmail: string;
@@ -102,10 +105,11 @@ function prepareEventText(row: CalendarRowSql): EventText {
 const eventTexts = new PreparedTexts<EventText>();
 const fileTexts = new PreparedTexts<string>();
 
-function toCopyKey(row: CalendarRowSql, { title, call }: EventText): string {
+function toCopyKey(row: CalendarRowSql, call: string): string {
   const { start_at, end_at, is_all_day, is_cancelled } = row;
   const isDeclined = row.rsvp_status === "declined";
-  return [title || row.id, start_at, end_at, is_all_day, is_cancelled, isDeclined, call].join("|");
+  const name = toComparedTitle(row.title) || row.id;
+  return [name, start_at, end_at, is_all_day, is_cancelled, isDeclined, call].join("|");
 }
 
 function readEvents(db: DatabaseSync): Array<ShelvedEvent> {
@@ -125,8 +129,10 @@ function readEvents(db: DatabaseSync): Array<ShelvedEvent> {
       id: row.id,
       accountId: row.account_id,
       eventKey: `event ${row.ical_uid} ${row.occurrence_key}`,
-      copyKey: toCopyKey(row, text),
+      copyKey: toCopyKey(row, text.call),
       seriesKey: `${dropOccurrenceMark(row.ical_uid)}|${row.title}`,
+      canAnswer: row.rsvp_capability !== "none",
+      canEdit: row.can_edit === 1,
       rawTitle: row.title,
       organizerName: row.organizer_name,
       organizerEmail: row.organizer_email,

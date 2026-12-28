@@ -1,4 +1,4 @@
-import { isAttended } from "@airdust/shared/calendarLayout";
+import { isAttended, toComparedTitle } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl, unwrapLink } from "@airdust/shared/calendarLinks";
 
 import type { CalendarEventItem } from "../workspaceTypes.ts";
@@ -10,7 +10,7 @@ type Events = ReadonlyArray<CalendarEventItem>;
  * event without a title is like no other.
  */
 function toScheduleKey({ id, title, startAt, endAt, isAllDay }: CalendarEventItem): string {
-  const name = title.trim().replaceAll("’", "'").toLowerCase() || id;
+  const name = toComparedTitle(title) || id;
   return `${String(isAllDay)} ${String(startAt)} ${String(endAt)} ${name}`;
 }
 

@@ -71,9 +71,14 @@ function inOrder<Row extends { readonly id: string }>(
 function dedupePickedEvents(events: Iterable<ShelvedEvent>, nowMs: number): Array<ShelvedEvent> {
   const seenKeys = new Set<string>();
   const picked: Array<ShelvedEvent> = [];
-  for (const event of [...events].sort((a, b) => compareToNow(a, b, nowMs))) {
+  const compare = (a: ShelvedEvent, b: ShelvedEvent) =>
+    compareToNow(a, b, nowMs) ||
+    Number(b.canAnswer) - Number(a.canAnswer) ||
+    Number(b.canEdit) - Number(a.canEdit);
+  for (const event of [...events].sort(compare)) {
     const keys = [event.eventKey, event.copyKey];
-    if (!keys.some((key) => seenKeys.has(key))) picked.push(event);
+    if (keys.some((key) => seenKeys.has(key))) continue;
+    picked.push(event);
     for (const key of keys) seenKeys.add(key);
     if (picked.length === MAX_THINGS) break;
   }
