@@ -118,6 +118,12 @@ export class CalendarSync {
     return this.queuedRefresh;
   }
 
+  /** Reads again although macOS wrote nothing, since access can change without that. */
+  recheckAccess(): Promise<void> {
+    this.lastNearRead = undefined;
+    return this.refresh();
+  }
+
   /** Reads the days an event was on and is on now, so a change shows before the next pass. */
   async readAfterWrite(
     eventId: string | undefined,

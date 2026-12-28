@@ -17,11 +17,17 @@ const lastReads = new WeakMap<StoreDb, Map<string, LastRead>>();
 export function readDatabaseStamp(paths: ReadonlyArray<string>): string {
   return paths
     .flatMap((path) => [path, `${path}-wal`])
-    .map((path) => {
-      const stat = NodeFS.statSync(path, { throwIfNoEntry: false });
-      return stat === undefined ? "none" : `${String(stat.mtimeMs)}:${String(stat.size)}`;
-    })
+    .map(readFileStamp)
     .join("|");
+}
+
+function readFileStamp(path: string): string {
+  try {
+    const stat = NodeFS.statSync(path, { throwIfNoEntry: false });
+    return stat === undefined ? "none" : `${String(stat.mtimeMs)}:${String(stat.size)}`;
+  } catch {
+    return "unreadable";
+  }
 }
 
 /**
