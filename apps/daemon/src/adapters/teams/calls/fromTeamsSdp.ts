@@ -16,6 +16,8 @@ const TCP_KINDS: Readonly<Record<string, string>> = {
 };
 /** The codecs both sides know. Teams also names a few of its own. */
 const CODEC_RE = /^(?:opus|g722|pcm[ua]|cn|telephone-event|h264|av1|rtx)$/i;
+/** PCMU, PCMA and G.722, whose numbers are the same everywhere and need no line of their own. */
+const FIXED_SOUND_PAYLOADS = new Set(["0", "8", "9"]);
 /** Starts a camera near its full size, instead of growing towards it for half a minute. */
 const START_KBITS = 1500;
 /** The smallest level of H.264, in hex, that fits a picture of so many blocks. */
@@ -108,7 +110,10 @@ function writeVideoSettings(line: string, own: ReadonlyArray<string> = []): stri
 }
 
 /** The codecs to go on with. What only repairs a codec that goes, goes as well. */
-function listCodecs(lines: ReadonlyArray<string>): ReadonlySet<string> {
+function listCodecs(
+  lines: ReadonlyArray<string>,
+  payloads: ReadonlyArray<string>,
+): ReadonlySet<string> {
   const known = lines.map((line) => /^a=rtpmap:(\d+)\s+([^/\s]+)/.exec(line) ?? []);
   const ids = new Set(
     known.flatMap(([, id, name = ""]) => (id !== undefined && CODEC_RE.test(name) ? [id] : [])),
@@ -117,7 +122,9 @@ function listCodecs(lines: ReadonlyArray<string>): ReadonlySet<string> {
     const [, id, repairedId] = /^a=fmtp:(\d+) .*\bapt=(\d+)/.exec(line) ?? [];
     if (id !== undefined && repairedId !== undefined && !ids.has(repairedId)) ids.delete(id);
   }
-  return ids;
+  const mapped = new Set(known.map(([, id]) => id));
+  const fixed = payloads.filter((id) => FIXED_SOUND_PAYLOADS.has(id) && !mapped.has(id));
+  return new Set([...ids, ...fixed]);
 }
 
 /** Which numbers the packets of a line carry, with those that are sent again. */
@@ -180,7 +187,7 @@ function writeLine(
 ): Array<string> {
   if (line.kind === "data" || isRejected(lines)) return writeRejected(line.kind, line.mid);
   const [kind, port, , ...payloads] = (lines[0] ?? "").split(" ");
-  const codecs = listCodecs(lines);
+  const codecs = listCodecs(lines, kind === "m=audio" ? payloads : []);
   const written = lines.slice(1).map((text) => {
     const codec = /^a=(?:rtpmap|fmtp|rtcp-fb):(\d+) /.exec(text)?.[1];
     if (LEFT_OUT_RE.test(text) || (codec !== undefined && !codecs.has(codec))) return undefined;

@@ -129,20 +129,34 @@ export class Microphone {
       track.stop();
       return;
     }
-    const before = this.track;
+    track.enabled = false;
+    try {
+      await sender.replaceTrack(track);
+    } catch (error) {
+      track.stop();
+      throw error;
+    }
+    if (this.opening === undefined) {
+      track.stop();
+      return;
+    }
+    this.use(track, deviceId);
+    this.usualDevice = usualDevice;
+    await limitSound(sender).catch(() => undefined);
+  }
+
+  /** Takes the one that is sent now, so muting and closing always reach what the others hear. */
+  private use(track: MediaStreamTrack, deviceId: string | undefined): void {
+    this.track?.stop();
     track.enabled = this.isWanted;
     this.track = track;
     this.deviceId = deviceId;
     this.openedId = deviceId;
-    this.usualDevice = usualDevice;
     track.addEventListener("ended", () => {
       if (this.track === track) void this.openAnew();
     });
     this.show(this.isWanted);
     this.listener.onDevice(deviceId);
-    await sender.replaceTrack(track);
-    before?.stop();
-    await limitSound(sender);
   }
 
   private readonly onDevices = () => void this.followUsual();

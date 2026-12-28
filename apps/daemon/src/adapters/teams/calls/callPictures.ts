@@ -1,5 +1,9 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeTimersPromises from "node:timers/promises";
+
 import type { CallPicture, CallPictureKind, WantedPicture } from "@airdust/contracts";
 
+import { isTeamsApiError } from "../teamsHttp.ts";
 import { describePictureRequest, OWN_PICTURE_MIDS, type PictureLimits } from "./callBodies.ts";
 import type { CallMembers } from "./callPeople.ts";
 import { readTeamsLines, type TeamsLine } from "./fromTeamsSdp.ts";
@@ -47,6 +51,15 @@ function pickLimits({ kind, width }: WantedPicture, line: PictureLine): PictureL
     width > (CAMERA_SIZES[index]?.upTo ?? 0) * SHRUNK;
   const size = CAMERA_SIZES[isHardlySmaller ? index + 1 : index];
   return size?.limits ?? SCREEN_LIMITS;
+}
+
+/** Waits as long as Teams asks to. A request it cannot read is never sent again. */
+async function isRefusedForGood(error: unknown): Promise<boolean> {
+  if (!isTeamsApiError(error)) return false;
+  if (error.retryAfterMs !== undefined) {
+    await NodeTimersPromises.setTimeout(error.retryAfterMs, undefined, { ref: false });
+  }
+  return error.status === 400;
 }
 
 function isSame(shown: Shown | undefined, wanted: WantedPicture): boolean {
@@ -154,19 +167,22 @@ export class CallPictures {
     const { mid, sourceId, limits } = line;
     const asked: Asked = { sourceId, limits, isTaken: false };
     this.asked.set(mid, asked);
+    if (this.sources.get(mid) !== sourceId) this.sources.delete(mid);
+    const isOver = () => this.asked.get(mid) !== asked;
     const isSettled = async () => {
-      if (this.asked.get(mid) !== asked) return true;
+      if (isOver()) return true;
       this.requestCount += 1;
       const request = describePictureRequest(line, this.requestCount);
-      const isTaken = await this.outlet.post(request, sourceId === undefined).then(
-        () => true,
-        () => false,
+      const error = await this.outlet.post(request, sourceId === undefined).then(
+        () => undefined,
+        (reason: unknown) => reason ?? new Error("Teams did not take the request"),
       );
-      if (this.asked.get(mid) !== asked) return true;
+      if (isOver()) return true;
+      const isTaken = error === undefined;
       asked.isTaken = isTaken;
       if (isTaken) this.sources.set(mid, sourceId);
       this.tell();
-      return isTaken;
+      return isTaken || (await isRefusedForGood(error));
     };
     if (!(await isSettled())) await keepTrying(isSettled);
   }
