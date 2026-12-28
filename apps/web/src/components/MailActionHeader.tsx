@@ -73,11 +73,8 @@ function TriageButtons(props: MailActionHeaderProps) {
 /** The subject of the open conversation and what can be done with it. */
 export function MailActionHeader(props: MailActionHeaderProps) {
   return (
-    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 pr-[18px] pl-6">
-      <h2
-        title={props.subject}
-        className="line-clamp-2 min-w-0 text-[16px] leading-5 font-[650] tracking-[-0.012em] [overflow-wrap:anywhere] text-ink"
-      >
+    <header className="airdust-drag-region flex min-h-[54px] shrink-0 items-center gap-2.5 py-[7px] pr-[18px] pl-6">
+      <h2 className="min-w-0 text-[16px] leading-5 font-[650] tracking-[-0.012em] [overflow-wrap:anywhere] text-ink">
         {props.subject}
       </h2>
       <Toolbar
