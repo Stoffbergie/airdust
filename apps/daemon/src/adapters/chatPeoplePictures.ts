@@ -7,8 +7,9 @@ import {
   SELF_PERSON,
   toPersonKey,
 } from "../store/personPictures.ts";
-import { DAY_MS, sqlAll } from "../store/queryRows.ts";
+import { DAY_MS, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { TableReads } from "../store/TableChanges.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { classifyChatProblem, isUnknownToSlack, readRetryAfterMs } from "./chatProblem.ts";
 import { isChatAccountPaused } from "./chatReach.ts";
@@ -19,6 +20,7 @@ const MAX_PEOPLE_PER_PASS = 40;
 const REFUSED_PAUSE_MS = 30 * 60_000;
 const FAILED_PERSON_PAUSE_MS = 10 * 60_000;
 const NOBODY_MISSING_PAUSE_MS = 60_000;
+const NOBODY_NEW_PAUSE_MS = 10 * 60_000;
 
 /** Accounts being read right now, so a slow pass is not started twice. */
 const runningAccounts = new Set<string>();
@@ -26,8 +28,17 @@ const runningAccounts = new Set<string>();
 const runningPeople = new Map<string, Promise<boolean>>();
 /** Until when an account, or one person in it, is not asked about again. */
 const pausedUntilMs = new Map<string, number>();
-/** When to look again for people without a picture, after everyone had one. */
-const lookAgainAtMs = new Map<string, number>();
+interface CompleteLook {
+  /** When this was last seen to be still so. */
+  readonly atMs: number;
+  /** When to look again even if nothing was stored. */
+  readonly againAtMs: number;
+  readonly messages: string | undefined;
+  readonly reads: TableReads;
+}
+
+/** The last look at an account in which nobody was missing a picture who could be asked about. */
+const completeLooks = new Map<string, CompleteLook>();
 
 function extendPause(key: string, untilMs: number): void {
   pausedUntilMs.set(key, Math.max(pausedUntilMs.get(key) ?? 0, untilMs));
@@ -69,6 +80,43 @@ function listPeople(store: StoreDb, { accountId, selfId }: ChatDriver): Map<stri
   return people;
 }
 
+/**
+ * Differs once a message of the account came or went. Reads only an index. The sum is too large for
+ * a number here, so SQLite writes it out.
+ */
+function describeMessages(store: StoreDb, accountId: string): string | undefined {
+  return sqlGet<{ readonly messages: string }>(
+    store.db,
+    `SELECT count(*) || ' ' || IFNULL(sum(created_at), 0) AS messages FROM items
+     WHERE account_id = ?`,
+    accountId,
+  )?.messages;
+}
+
+/** Leaves out the conversations themselves, which almost every sync writes to. */
+function hasNobodyNew(store: StoreDb, accountId: string, last: CompleteLook): boolean {
+  const { tableChanges } = store;
+  if (tableChanges.isUnchanged(last.reads, ["containers"])) return true;
+  return (
+    tableChanges.isUnchanged(last.reads, ["containers", "items"]) &&
+    describeMessages(store, accountId) === last.messages
+  );
+}
+
+/**
+ * Whether somebody may be without a picture: the account got messages or one-to-one chats since
+ * everyone had one, or it is time again. Finds that out at most once a minute.
+ */
+function mayMissSomeone(store: StoreDb, accountId: string): boolean {
+  const last = completeLooks.get(accountId);
+  if (last === undefined) return true;
+  const nowMs = Date.now();
+  if (nowMs - last.atMs < NOBODY_MISSING_PAUSE_MS) return false;
+  if (nowMs >= last.againAtMs || !hasNobodyNew(store, accountId, last)) return true;
+  completeLooks.set(accountId, { ...last, atMs: nowMs });
+  return false;
+}
+
 function readPicture(
   driver: ChatDriver,
   { person, teamId }: ListedPerson,
@@ -108,11 +156,20 @@ async function readMissingPictures(
 ): Promise<boolean> {
   const { accountId } = driver;
   const fresh = listFreshPeople(store.db, accountId);
-  const missing = [...listPeople(store, driver)].filter(
-    ([personKey]) => !fresh.has(personKey) && !isPaused(`${accountId}:${personKey}`),
-  );
+  const { value: people, reads } = store.tableChanges.record(() => listPeople(store, driver));
+  const withoutPicture = [...people].filter(([personKey]) => !fresh.has(personKey));
+  const missing = withoutPicture.filter(([personKey]) => !isPaused(`${accountId}:${personKey}`));
   if (missing.length === 0) {
-    lookAgainAtMs.set(accountId, Date.now() + NOBODY_MISSING_PAUSE_MS);
+    const atMs = Date.now();
+    const pauseEndsMs = withoutPicture.map(
+      ([personKey]) => pausedUntilMs.get(`${accountId}:${personKey}`) ?? atMs,
+    );
+    completeLooks.set(accountId, {
+      atMs,
+      againAtMs: Math.min(atMs + NOBODY_NEW_PAUSE_MS, ...pauseEndsMs),
+      messages: describeMessages(store, accountId),
+      reads,
+    });
     return false;
   }
   let isChanged = false;
@@ -198,7 +255,7 @@ export async function refreshPeoplePictures(
   const { accountId } = driver;
   if (runningAccounts.has(accountId) || isPaused(accountId)) return false;
   if (isChatAccountPaused(accountId)) return false;
-  if (Date.now() < (lookAgainAtMs.get(accountId) ?? 0)) return false;
+  if (!mayMissSomeone(store, accountId)) return false;
   runningAccounts.add(accountId);
   try {
     return await readMissingPictures(store, driver, isWanted);
