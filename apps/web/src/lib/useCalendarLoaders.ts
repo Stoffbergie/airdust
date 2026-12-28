@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { CalendarEventView } from "@airdust/contracts";
 
 import { addMonths, buildMonthCells, toDateKey, toWorkday } from "./calendarDates.ts";
+import { keepUnchanged } from "./keepUnchanged.ts";
 import type { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import type { CalendarViewMode } from "./workspaceTypes.ts";
 
@@ -26,8 +27,9 @@ function rememberMonth(cache: MonthEvents, monthKey: string, month: LoadedMonth)
   const knownRevision = cache.get(monthKey)?.revision ?? -1;
   const isKept = month.isAhead ? knownRevision < month.revision : knownRevision <= month.revision;
   if (!isKept) return cache;
+  const events = keepUnchanged(cache.get(monthKey)?.events, month.events);
   const kept = [...cache].filter(([key]) => key !== monthKey).slice(1 - MAX_CACHED_MONTHS);
-  return new Map([...kept, [monthKey, month]]);
+  return new Map([...kept, [monthKey, { ...month, events }]]);
 }
 
 /** Loads the events of a month. Returns a function that ignores a failure that is still to come. */
@@ -71,10 +73,17 @@ function useCalendarMonthEvents(options: {
 }) {
   const { active, isTodayKnown, revision } = options;
   const [cache, setCache] = useState<MonthEvents>(new Map());
+  const newest = useRef<MonthEvents>(cache);
+  const remember = useEffectEvent((monthKey: string, loaded: LoadedMonth) => {
+    const before = newest.current;
+    newest.current = rememberMonth(before, monthKey, loaded);
+    const hasChanged = newest.current.get(monthKey)?.events !== before.get(monthKey)?.events;
+    if (hasChanged) setCache(newest.current);
+  });
   const { fromDateKey, dayCount } = toMonthDays(options.dateKey);
   const [failedMonth, setFailedMonth] = useState<string>();
   const month = cache.get(fromDateKey);
-  const isPreload = isTodayKnown && !active && month?.revision !== revision;
+  const isPreload = isTodayKnown && !active;
   const missingNeighbour = [1, -1]
     .map((months) => toMonthDays(addMonths(options.dateKey, months)).fromDateKey)
     .find((monthKey) => !cache.has(monthKey));
@@ -85,8 +94,7 @@ function useCalendarMonthEvents(options: {
     return loadMonth(
       { fromDateKey, dayCount, isAhead: isPreload },
       (events) => {
-        const loaded = { revision, isAhead: isPreload, events };
-        setCache((prev) => rememberMonth(prev, fromDateKey, loaded));
+        remember(fromDateKey, { revision, isAhead: isPreload, events });
         setFailedMonth((failed) => (failed === fromDateKey ? undefined : failed));
       },
       () => setFailedMonth(active ? fromDateKey : undefined),
@@ -101,7 +109,7 @@ function useCalendarMonthEvents(options: {
   useEffect(() => {
     if (!active || neighbourToLoad === undefined) return;
     return loadMonth({ fromDateKey: neighbourToLoad, dayCount, isAhead: true }, (events) =>
-      setCache((prev) => rememberMonth(prev, neighbourToLoad, { revision, isAhead: true, events })),
+      remember(neighbourToLoad, { revision, isAhead: true, events }),
     );
   }, [active, neighbourToLoad, dayCount, revision]);
 

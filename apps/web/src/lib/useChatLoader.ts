@@ -1,9 +1,10 @@
 import { toast } from "@ui-sdk/react/toast";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { callDaemonRpc, callDaemonRpcAtRevision } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView, ChatMessageView } from "@airdust/contracts";
 
+import { keepUnchanged } from "./keepUnchanged.ts";
 import { noteShownRevision } from "./messageEdits.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
@@ -112,6 +113,26 @@ async function fetchChat(
   };
 }
 
+/** Returns the shown conversation itself when reading it again brought nothing new to draw. */
+function keepShownChat(shown: LoadedChatBundle, read: LoadedChatBundle): LoadedChatBundle {
+  const next = {
+    ...read,
+    messages: keepUnchanged(shown.messages, read.messages),
+    thread: keepUnchanged(shown.thread, read.thread),
+    details: keepUnchanged(shown.details, read.details),
+  };
+  const isSame =
+    next.messages === shown.messages &&
+    next.thread === shown.thread &&
+    next.details === shown.details &&
+    next.hasMoreStored === shown.hasMoreStored &&
+    next.visitId === shown.visitId &&
+    next.openedMessage === shown.openedMessage &&
+    next.reachesBackToMs === shown.reachesBackToMs &&
+    next.threadParentId === shown.threadParentId;
+  return isSame ? shown : next;
+}
+
 /** Downloads earlier messages of a conversation, and says so when that failed. */
 async function downloadOlderMessages(channelId: string): Promise<boolean> {
   try {
@@ -215,6 +236,11 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
   const { request, tryAgain } = useChatRequest(visit, limit, revision);
   const [failedRequest, setFailedRequest] = useState<typeof request>();
   if (failedRequest !== undefined && failedRequest.visit.id !== id) setFailedRequest(undefined);
+  const showRead = useEffectEvent((read: LoadedChatBundle) => {
+    const next = keepShownChat(loaded, read);
+    if (next === loaded) noteShownRevision(read.storeRevision, read.askedAtMs);
+    else setLoaded(next);
+  });
 
   useEffect(() => {
     if (request.visit.id.length === 0) return;
@@ -222,7 +248,7 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
     void fetchChat(request.visit, request.reach)
       .then((bundle) => {
         if (!active) return;
-        setLoaded(bundle);
+        showRead(bundle);
         if (bundle.details === null) setFailedRequest(request);
       })
       .catch(() => {
