@@ -8,11 +8,7 @@ import {
   readEventKitEventsAsync,
   stopCalendarHelperChildren,
 } from "../adapters/calendar/eventKitBridge.ts";
-import {
-  applyEventKitRead,
-  type CalendarWindow,
-  fingerprint,
-} from "../adapters/calendar/eventKitSync.ts";
+import { applyEventKitRead, type CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import type { SyncHealth } from "../adapters/SyncHealth.ts";
@@ -93,7 +89,6 @@ export class CalendarSync {
   private queuedRefresh: Promise<void> | undefined;
   private viewed: Array<ViewedWindow> = [];
   private readWindows: ReadonlyArray<CalendarWindow> = [];
-  private readonly lastAnswers = new Map<string, string>();
   private knownCalendars = new Set<string>();
   private nextWideReadAtMs = 0;
   private lastNearRead: NearRead | undefined;
@@ -207,32 +202,42 @@ export class CalendarSync {
     return this.viewed.filter((entry) => nowMs - entry.readAtMs >= VIEWED_WINDOW_FRESH_MS);
   }
 
+  /** Whether macOS wrote nothing to the calendar since the years around today were last asked for. */
+  private isWideReadCurrent(): boolean {
+    const stamp = this.lastWideRead?.stamp;
+    return stamp !== undefined && stamp === readCalendarStamp();
+  }
+
   /** Due now and then, and sooner when macOS has written to the calendar since. */
   private isWideReadDue(): boolean {
     const nowMs = Date.now();
     if (nowMs >= this.nextWideReadAtMs) return true;
     const last = this.lastWideRead;
     if (last?.stamp === undefined || nowMs - last.atMs < WIDE_READ_RETRY_MS) return false;
-    return last.stamp !== readCalendarStamp();
+    return !this.isWideReadCurrent();
   }
 
   private async readWideWindow(): Promise<EventKitReadResult | undefined> {
     const stamp = readCalendarStamp();
     const wide = await this.readWindow(windowAroundToday(WIDE_DAYS));
-    if (wide === undefined) return undefined;
-    this.lastWideRead = { stamp, atMs: Date.now() };
-    this.hasWideReadFailed = !wide.ok && wide.refusal === undefined;
+    if (wide === undefined || wide.refusal !== undefined) return wide;
+    this.hasWideReadFailed = !wide.ok;
     this.nextWideReadAtMs = Date.now() + (wide.ok ? WIDE_READ_EVERY_MS : WIDE_READ_RETRY_MS);
-    if (this.hasWideReadFailed) throw new Error("The calendar helper gave no usable answer");
+    this.lastWideRead = { stamp, atMs: Date.now() };
     return wide;
   }
 
-  /** The years around today hold the days around it, which are only read apart to show them first. */
+  /** Reads the years alone when they are due, as they hold the days around today. */
   private async readAroundToday(nearWindow: CalendarWindow) {
-    if (this.hasCompletedImport && this.isWideReadDue()) return this.readWideWindow();
+    const isWideFirst = this.hasCompletedImport && this.isWideReadDue();
+    const first = isWideFirst ? await this.readWideWindow() : undefined;
+    if (first?.ok === true || first?.refusal !== undefined) {
+      return { near: first, hasWideFailed: false };
+    }
     const near = await this.readWindow(nearWindow);
-    if (near?.ok === true && this.isWideReadDue()) await this.readWideWindow();
-    return near;
+    const isWideNext = !isWideFirst && near?.ok === true && this.isWideReadDue();
+    const wide = isWideNext ? await this.readWideWindow() : first;
+    return { near, hasWideFailed: wide?.ok === false && wide.refusal === undefined };
   }
 
   private async readDueWindows(): Promise<void> {
@@ -246,9 +251,11 @@ export class CalendarSync {
     }
     const nearWindow = windowAroundToday(NEAR_DAYS);
     const stamp = readCalendarStamp();
-    const read = await this.readAroundToday(nearWindow).finally(() => this.refreshInvites());
-    if (read !== undefined) this.recordHealth(read);
-    if (read?.ok !== true) return;
+    const read = await this.readAroundToday(nearWindow);
+    this.refreshInvites();
+    if (read.hasWideFailed) throw new Error("The calendar helper gave no usable answer");
+    if (read.near !== undefined) this.recordHealth(read.near);
+    if (read.near?.ok !== true) return;
     this.hasCompletedImport = true;
     this.lastNearRead = { stamp, fromMs: nearWindow.fromMs, atMs: Date.now() };
   }
@@ -295,18 +302,6 @@ export class CalendarSync {
     return true;
   }
 
-  /**
-   * Whether this stretch of time looks different from when it was last read. Two copies of one
-   * event take turns in the store, so storing the same answer again can still change something.
-   */
-  private isNewAnswer(window: CalendarWindow, read: EventKitReadResult): boolean {
-    const stretch = `${String(window.fromMs)}-${String(window.toMs)}`;
-    const answer = fingerprint(read.events.map(fingerprint).toSorted());
-    const isNew = this.lastAnswers.get(stretch) !== answer;
-    this.lastAnswers.set(stretch, answer);
-    return isNew;
-  }
-
   /** Reads and stores one stretch of time. Returns nothing when the answer came too late to use. */
   private async readWindow(window: CalendarWindow): Promise<EventKitReadResult | undefined> {
     if (this.stopped) return undefined;
@@ -325,8 +320,7 @@ export class CalendarSync {
     if (!read.ok) return read;
     this.noteCalendars(read.calendars);
     const applied = applyEventKitRead(this.options.store, read, { window, applied: this.applied });
-    const hasSeriesNews = applied.hasSeriesChange && this.isNewAnswer(window, read);
-    if (applied.hasRemovals || hasSeriesNews) this.nextWideReadAtMs = 0;
+    if (applied.mayReachFurther && !this.isWideReadCurrent()) this.nextWideReadAtMs = 0;
     const isNews = this.recordReadWindow(window);
     if (applied.changed || isNews) this.options.onChanged();
     return read;
