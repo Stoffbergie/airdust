@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { useMemo } from "react";
 
 import { describeNamesake, describeNewChatPresence } from "../lib/newChatDirectory.ts";
 import type { NewChatChoice } from "../lib/newChatInput.ts";
@@ -68,13 +69,16 @@ function findSharedNames(choices: ReadonlyArray<NewChatChoice>): ReadonlySet<str
 export function NewChatRows(props: {
   readonly listId: string;
   readonly choices: ReadonlyArray<NewChatChoice>;
+  /** Everyone, also those the search leaves out, to know which names are shared. */
+  readonly allChoices: ReadonlyArray<NewChatChoice>;
   readonly pickedKeys: ReadonlySet<string>;
   readonly activeIndex: number;
   readonly hasFilter: boolean;
   readonly onHoverIndex: (index: number) => void;
   readonly onToggle: (choice: NewChatChoice) => void;
 }) {
-  const sharedNames = findSharedNames(props.choices);
+  const { allChoices } = props;
+  const sharedNames = useMemo(() => findSharedNames(allChoices), [allChoices]);
   return (
     <div
       id={props.listId}
@@ -127,7 +131,7 @@ export function NewChatRows(props: {
             <RowEmblem choice={choice} />
             <span className="min-w-0 flex-1 truncate text-ink">{label}</span>
             {(!isChecked || isNamesake) && (
-              <span className="shrink-0 text-[13px] font-normal text-ink-muted tabular-nums">
+              <span className="max-w-[60%] shrink-0 truncate text-[13px] font-normal text-ink-muted tabular-nums">
                 {meta}
               </span>
             )}

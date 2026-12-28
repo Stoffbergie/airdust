@@ -86,13 +86,13 @@ function skipSeparators(
 }
 
 /** The rest of a longer name, or of an address that starts like a name. */
-const FIRST_NAME_GOES_ON_RE = /^(?:[\p{L}\p{N}_@+-]|\.[\p{L}\p{N}])/u;
+const FIRST_NAME_GOES_ON_RE = /^(?:[\p{L}\p{N}_@+-]|\.[\p{L}\p{N}_])/u;
 
 function matchPrefixLength(restFolded: string, candidate: string): number {
   const target = foldSearch(candidate);
   if (target.length === 0 || !restFolded.startsWith(target)) return 0;
   const after = restFolded.slice(target.length);
-  const isAddressPossible = !target.includes(" ");
+  const isAddressPossible = !target.includes(" ") && !target.startsWith("#");
   const goesOn = isAddressPossible ? FIRST_NAME_GOES_ON_RE.test(after) : isWordChar(after[0]);
   return goesOn ? 0 : target.length;
 }

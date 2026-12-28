@@ -168,6 +168,7 @@ export function NewChatModal(props: {
             <NewChatRows
               listId={listId}
               choices={state.visibleChoices}
+              allChoices={state.allChoices}
               pickedKeys={state.pickedKeys}
               activeIndex={state.activeIndex}
               hasFilter={state.parsed.filter.length > 0}
