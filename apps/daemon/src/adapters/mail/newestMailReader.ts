@@ -3,13 +3,18 @@ import type { DatabaseSync } from "node:sqlite";
 import { hasTable, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { CatalogMailbox } from "./mailboxCatalog.ts";
 
+/** How many messages of an account are looked through before looking up a label another way. */
+const FURTHEST_BACK = 20_000;
+
 interface DatedRow {
   readonly rowId: number;
   readonly receivedAt: number;
 }
 
+/** Takes everything for a negative limit, like SQLite. */
 function takeNewest(rows: ReadonlyArray<DatedRow>, limit: number): Array<DatedRow> {
-  return rows.toSorted((a, b) => b.receivedAt - a.receivedAt || a.rowId - b.rowId).slice(0, limit);
+  const newest = rows.toSorted((a, b) => b.receivedAt - a.receivedAt || a.rowId - b.rowId);
+  return limit < 0 ? newest : newest.slice(0, limit);
 }
 
 /**
@@ -22,23 +27,24 @@ function findNewestLabelled(
   mailboxes: ReadonlyArray<CatalogMailbox>,
   limit: number,
 ): Array<DatedRow> | undefined {
-  const owned = mailboxes.filter(({ accountId }) => accountId === label.accountId);
-  const allMail = owned.find(({ role }) => role === "archive");
+  const allMail = mailboxes.find(
+    ({ accountId, role }) => accountId === label.accountId && role === "archive",
+  );
   if (allMail === undefined) return undefined;
   const furthest = sqlGet<{ readonly receivedAt: number }>(
     db,
     `SELECT date_received AS receivedAt FROM messages WHERE mailbox = ?1
      ORDER BY date_received DESC
-     LIMIT 1 OFFSET (SELECT count(*) / 2 FROM labels WHERE mailbox_id = ?2)`,
+     LIMIT 1 OFFSET (SELECT min(count(*) / 2, ${String(FURTHEST_BACK)}) FROM labels WHERE mailbox_id = ?2)`,
     allMail.rowId,
     label.rowId,
   );
   if (furthest === undefined) return undefined;
-  const readSince = (holders: ReadonlyArray<CatalogMailbox>, receivedAt: number) =>
+  const readSince = (holders: string, receivedAt: number) =>
     sqlAll<DatedRow>(
       db,
       `SELECT m.ROWID AS rowId, m.date_received AS receivedAt FROM messages m
-       WHERE m.mailbox IN (${holders.map(({ rowId }) => rowId).join(",")})
+       WHERE m.mailbox IN (${holders})
          AND m.date_received >= ?
          AND EXISTS (SELECT 1 FROM labels l WHERE l.message_id = m.ROWID AND l.mailbox_id = ?)
          AND m.deleted = 0
@@ -47,10 +53,12 @@ function findNewestLabelled(
       label.rowId,
       limit,
     );
-  const found = readSince([allMail], furthest.receivedAt);
+  const found = readSince(String(allMail.rowId), furthest.receivedAt);
   const oldest = found[limit - 1];
   if (oldest === undefined) return undefined;
-  const others = owned.filter((mailbox) => mailbox !== allMail);
+  const elsewhere = mailboxes.filter(({ accountId }) => accountId !== label.accountId);
+  const skipped = [allMail, ...elsewhere].map(({ rowId }) => rowId).join(",");
+  const others = `SELECT ROWID FROM mailboxes WHERE ROWID NOT IN (${skipped})`;
   return takeNewest([...found, ...readSince(others, oldest.receivedAt)], limit);
 }
 
