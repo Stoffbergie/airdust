@@ -29,6 +29,8 @@ export const OutboxItemView = Schema.Struct({
   written: Schema.optional(WrittenText),
   people: Schema.Array(OutboxPersonView),
   fileNames: Schema.Array(Schema.String),
+  /** True when only the person can tell whether it arrived, so it cannot be sent again. */
+  canOnlyLook: Schema.optional(Schema.Boolean),
   /** Whether its text can be changed without taking it out of the outbox. */
   canChange: Schema.Boolean,
   writtenAt: Schema.Number,

@@ -96,6 +96,21 @@ function listChats(store: StoreDb, session: WhatsAppSession): ChatsById {
   return chats;
 }
 
+/**
+ * Finds the id a chat is listed under now, unless WhatsApp does not show it. It is another one once
+ * two chats turned out to be with the same person.
+ */
+export function findListedChatId(
+  store: StoreDb,
+  session: WhatsAppSession,
+  externalId: string,
+): string | undefined {
+  const chats = listChats(store, session);
+  if (chats.has(externalId)) return externalId;
+  const merged = [...chats.values()].find(({ chatIds }) => chatIds.includes(externalId));
+  return merged?.listed.container.externalId;
+}
+
 function listChatsFromBefore(
   store: StoreDb,
   { session, startedOverAtMs }: WhatsAppAccount,
@@ -166,7 +181,7 @@ async function fetchPage(
     return { ...readWhatsAppMessages(reader, beforeMs, reachesSeconds), watched };
   });
   return {
-    messages: recogniseSent(store, { ...session, externalId }, messages),
+    messages: recogniseSent(store, { ...session, containerId, chatIds: chat.chatIds }, messages),
     completeFromMs,
     onStored: () => {
       if (watched !== undefined) storedMessages.set(containerId, watched);

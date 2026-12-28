@@ -13,12 +13,20 @@ const NOBODY_NAMED: MentionedPeople = new Map();
 
 interface HandedOverMessage {
   readonly outboxId: string;
+  readonly containerId: string;
   readonly text: string;
   readonly handedOverAtMs: number;
   /** When it was last handed over, which is later when it was sent again. */
   readonly lastAtMs: number;
   /** Messages with the same text that were there before. */
   readonly earlierIds: ReadonlyArray<string>;
+}
+
+/** The chat that is read, by every id a message may have been sent to it under. */
+interface SentTo {
+  readonly accountId: string;
+  readonly containerId: string;
+  readonly chatIds: ReadonlyArray<string>;
 }
 
 /** The words of a message, however its spaces and lines are kept. */
@@ -30,6 +38,11 @@ function readOwnText({ blocks }: Pick<ParsedChatMessage, "blocks">): string {
     .replaceAll("\uFE0F", "")
     .replaceAll(/\s+/g, " ")
     .trim();
+}
+
+/** Whether a message is this text alone. What is written under a file is not one. */
+function isSameText(text: string, message: ParsedChatMessage): boolean {
+  return message.files.length === 0 && readOwnText(message) === text;
 }
 
 /** Reads a text the way it is read when it comes back, with its signs turned into looks. */
@@ -61,7 +74,7 @@ export function rememberHandedOver(
 ): boolean {
   const text = toSentText(message.text);
   const earlierIds = message.inChat
-    .filter((earlier) => readOwnText(earlier) === text)
+    .filter((earlier) => isSameText(text, earlier))
     .map(({ externalId }) => externalId);
   const nowMs = Date.now();
   const isOutOfSight = !message.isInSight;
@@ -93,19 +106,43 @@ export function wentOutOfSight(payload: Readonly<Record<string, unknown>>): bool
 
 function listHandedOver(
   store: StoreDb,
-  accountId: string,
-  externalId: string,
+  { accountId, chatIds }: SentTo,
 ): ReadonlyArray<HandedOverMessage> {
-  return sqlAll<{ readonly outboxId: string; readonly handedOver: string }>(
+  return sqlAll<{
+    readonly outboxId: string;
+    readonly containerId: string;
+    readonly handedOver: string;
+  }>(
     store.db,
-    `SELECT o.id AS outboxId, json_extract(o.payload_json, '$.handedOver') AS handedOver
+    `SELECT o.id AS outboxId, c.id AS containerId,
+       json_extract(o.payload_json, '$.handedOver') AS handedOver
      FROM outbox o JOIN containers c ON c.id = json_extract(o.payload_json, '$.channelId')
-     WHERE o.account_id = ? AND c.external_id = ? AND o.state NOT IN ('confirmed', 'cancelled')
-       AND handedOver IS NOT NULL
+     WHERE o.account_id = ? AND c.external_id IN (SELECT value FROM json_each(?))
+       AND o.state NOT IN ('confirmed', 'cancelled') AND handedOver IS NOT NULL
      ORDER BY o.created_at, o.rowid`,
     accountId,
-    externalId,
-  ).map((row) => ({ outboxId: row.outboxId, ...JSON.parse(row.handedOver) }));
+    JSON.stringify(chatIds),
+  ).map(({ handedOver, ...row }) => ({ ...row, ...JSON.parse(handedOver) }));
+}
+
+/**
+ * Takes a message along to the chat it arrived in, when that has become one with the chat it was
+ * written in. One that is on its way is settled by whoever sends it.
+ */
+function moveToChat(store: StoreDb, outboxId: string, containerId: string): void {
+  const moved = store.db
+    .prepare(
+      `UPDATE outbox SET payload_json = json_set(payload_json, '$.channelId', ?)
+       WHERE id = ? AND state <> 'dispatching'`,
+    )
+    .run(containerId, outboxId);
+  if (moved.changes === 0) return;
+  store.db
+    .prepare(
+      `UPDATE items SET container_id = ?1, thread_id = ?1
+       WHERE id = (SELECT op_id FROM outbox WHERE id = ?2)`,
+    )
+    .run(containerId, outboxId);
 }
 
 function listSettledIds(store: StoreDb, accountId: string): ReadonlySet<string> {
@@ -140,25 +177,25 @@ function pickLastBefore(
  */
 export function recogniseSent(
   store: StoreDb,
-  chat: { readonly accountId: string; readonly externalId: string; readonly selfId: string },
+  chat: SentTo & { readonly selfId: string },
   messages: ReadonlyArray<ParsedChatMessage>,
 ): ReadonlyArray<ParsedChatMessage> {
-  const waiting = new Set(listHandedOver(store, chat.accountId, chat.externalId));
+  const waiting = new Set(listHandedOver(store, chat));
   if (waiting.size === 0) return messages;
   const settledIds = listSettledIds(store, chat.accountId);
   return messages.map((message) => {
     const { externalId, createdAtMs, senderSubjectId } = message;
     if (senderSubjectId !== chat.selfId || settledIds.has(externalId)) return message;
-    const words = readOwnText(message);
     const alike = [...waiting].filter(
       ({ text, handedOverAtMs, earlierIds }) =>
-        text === words &&
         createdAtMs >= handedOverAtMs - CLOCK_MARGIN_MS &&
-        !earlierIds.includes(externalId),
+        !earlierIds.includes(externalId) &&
+        isSameText(text, message),
     );
     const sent = pickLastBefore(alike, createdAtMs);
     if (sent === undefined) return message;
     waiting.delete(sent);
+    if (sent.containerId !== chat.containerId) moveToChat(store, sent.outboxId, chat.containerId);
     return { ...message, clientMessageId: buildChatClientMessageId("whatsapp", sent.outboxId) };
   });
 }

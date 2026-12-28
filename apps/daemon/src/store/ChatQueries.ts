@@ -9,6 +9,7 @@ import {
   type ChatOutboxRow,
   describeAgentSend,
   describeChatDelivery,
+  OUTBOX_REF_SQL,
   readUnsentState,
   WITH_UNSENT_SQL,
 } from "./chatDelivery.ts";
@@ -63,7 +64,7 @@ const CHAT_ITEM_SELECT = `
          o.id AS outbox_id,
          iif(json_extract(o.payload_json, '$.sendIdDetached') IS 1, NULL,
            json_extract(o.payload_json, '$.sendId')) AS outbox_send_id,
-         o.state AS outbox_state, o.provider_ref AS outbox_ref,
+         o.state AS outbox_state, ${OUTBOX_REF_SQL} AS outbox_ref,
          coalesce(json_array_length(o.payload_json, '$.uploadedFileIds'), 0) > 0
            AND (o.state = 'uncertain'
              OR json_extract(o.payload_json, '$.mayHaveBeenSent') = 1) AS outbox_has_uploads,

@@ -88,13 +88,15 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
         )}
         {describeReason(delivery)}
       </span>
-      <button
-        type="button"
-        className={NOTE_ACTION}
-        onClick={() => void sendChatMessageAgain(outboxId)}
-      >
-        Send again
-      </button>
+      {delivery.canOnlyLook !== true && (
+        <button
+          type="button"
+          className={NOTE_ACTION}
+          onClick={() => void sendChatMessageAgain(outboxId)}
+        >
+          Send again
+        </button>
+      )}
       {!cannotCancel && (
         <button type="button" className={NOTE_ACTION} onClick={takeBack}>
           {isShared ? "Dismiss" : "Edit"}

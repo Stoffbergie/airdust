@@ -156,6 +156,9 @@ export function stageChatMessage(
   const { beforeStage, verifyAttachments, ...payloadBase } = options;
   const ch = loadChatContainer(store, options.channelId);
   assertChatParentOwned(store, options.channelId, ch.account_id, options.parentId);
+  if (ch.source === "whatsapp" && options.parentId !== undefined) {
+    throw new Error("WhatsApp has no threads. Write in the chat instead.");
+  }
   if (ch.source === "slack" && options.written !== undefined) requireSlackLength(options.written);
   if (ch.source === "whatsapp") {
     requireWhatsAppLength(options.written ?? readPlainText(options.body));

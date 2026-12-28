@@ -164,7 +164,10 @@ function toComparableText(text: string): string {
   return text.replaceAll(/[^\p{L}\p{N}]+/gu, "") || text.trim();
 }
 
-/** Version 0.2.2 sent without an id, so what it sent is recognised by its text and time. */
+/**
+ * Version 0.2.2 sent without an id, so what it sent is recognised by its text and time. It did not
+ * send with WhatsApp yet.
+ */
 function isOldSend(
   row: { readonly is_old: number; readonly body: string; readonly created_at: number },
   message: { readonly bodyText: string; readonly createdAtMs: number },
@@ -235,7 +238,10 @@ function findArrivedMatch(
         message.files.some((file) => uploadedIds.has(file.externalId)),
     ) ??
     arrived.messages.find(
-      (message) => arrived.isSelf(message.senderSubjectId) && isOldSend(row, message),
+      (message) =>
+        arrived.source !== "whatsapp" &&
+        arrived.isSelf(message.senderSubjectId) &&
+        isOldSend(row, message),
     )
   );
 }
