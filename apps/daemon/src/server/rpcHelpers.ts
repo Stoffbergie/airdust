@@ -23,6 +23,7 @@ const ALLOWED_SOURCE_IDS = new Set<string>([
   "notes",
   "reminders",
   "slack",
+  "whatsapp",
 ]);
 
 export function parseSourceConfigPatch(p: Record<string, unknown>): {

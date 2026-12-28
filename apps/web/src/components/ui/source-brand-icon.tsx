@@ -6,6 +6,7 @@ type SourceBrandKind =
   | "calendar"
   | "teams"
   | "slack"
+  | "whatsapp"
   | "notes"
   | "reminders"
   | "claude"
@@ -280,6 +281,8 @@ export function SourceBrandIcon({
       return <CalendarDateIcon size={size} dayNum={dayNum} monthLabel={monthLabel} />;
     case "teams":
       return <SvgAssetIcon src="/icons/teams.svg" size={size} />;
+    case "whatsapp":
+      return <SvgAssetIcon src="/icons/whatsapp.svg" size={size} />;
     case "claude":
       return <SvgAssetIcon src="/icons/claude.svg" size={size} />;
     case "other":

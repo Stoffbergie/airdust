@@ -263,6 +263,8 @@ export function OnboardingOverlay(props: OnboardingOverlayProps) {
           onSaved={handleSaveReturn}
         />
       );
+    case "whatsapp":
+      return null;
     case "agent":
       return (
         <ConnectAgentDialog

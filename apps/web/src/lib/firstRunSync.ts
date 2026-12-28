@@ -90,6 +90,7 @@ const SOURCE_TITLES: Readonly<Record<ConfiguredSourceId, string>> = {
   notes: "Notes",
   reminders: "Reminders",
   slack: "Slack",
+  whatsapp: "WhatsApp",
 };
 
 function activeAccountsFor(
@@ -115,7 +116,7 @@ function collectReconnectTargets(
   matching: ReadonlyArray<AccountSummary>,
   skipped: ReadonlySet<string>,
 ): Array<FirstRunReconnectTarget> {
-  if (id !== "teams" && id !== "slack") return [];
+  if (!isChatSource(id)) return [];
   const expiredAccounts = matching.filter(accountNeedsReconnect);
   if (expiredAccounts.length > 0) {
     return expiredAccounts
@@ -230,7 +231,7 @@ function buildProblemRow(
 
 function isPendingInitialRead(id: ConfiguredSourceId, args: FirstRunSyncInput): boolean {
   if (id === "calendar") return args.calendarFirstSyncPending;
-  return id !== "teams" && id !== "slack" && args.firstSyncPending;
+  return !isChatSource(id) && args.firstSyncPending;
 }
 
 function buildSourceRow(

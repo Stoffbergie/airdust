@@ -93,7 +93,8 @@ export async function syncChatConversation(
 
 /**
  * Finds a channel or group whose unread messages reach further back than what was downloaded, so a
- * mention among them is missing. Waits until every conversation has its newest messages.
+ * mention among them is missing, or any such chat in WhatsApp, which counts them all. Waits until
+ * every conversation has its newest messages.
  */
 function findChatWithOlderUnread(
   store: StoreDb,
@@ -110,7 +111,9 @@ function findChatWithOlderUnread(
     const { completeFromMs = 0, unreadSearchedFromMs = 0 } = meta;
     const knownFromMs = Math.max(chatReadUpToMs(meta) ?? Infinity, unreadSearchedFromMs);
     if (completeFromMs <= knownFromMs || listed.mayHaveUnreadMention === false) return false;
-    const canHide = listed.container.kind === "channel" || isGroupChat(store.db, containerId);
+    const { kind, source } = listed.container;
+    const canHide =
+      kind === "channel" || source === "whatsapp" || isGroupChat(store.db, containerId);
     return canHide && isChatContainerIncluded(store, containerId);
   });
 }

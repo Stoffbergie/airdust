@@ -1,0 +1,164 @@
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
+
+import { sqlAll } from "../../store/queryRows.ts";
+import { ChatBodyBuilder, chatBodyToText } from "../chatBody.ts";
+import type { ParsedChatMessage } from "../chatMessage.ts";
+import { toAppleSeconds, toEpochMs, type WhatsAppDb } from "./whatsappDatabase.ts";
+import type { WhatsAppSession } from "./whatsappFolder.ts";
+import type { WhatsAppPeople } from "./whatsappPeople.ts";
+import { appendWhatsAppText } from "./whatsappText.ts";
+
+/** Notes WhatsApp makes itself: who joined, calls, and messages that are deleted or not here yet. */
+const NOTICE_TYPES = [6, 10, 12, 14, 28, 59, 66];
+
+/** SQL that is true for a message somebody wrote. */
+export const IS_WRITTEN_SQL = `ZSTANZAID <> '' AND ZMESSAGETYPE NOT IN (${NOTICE_TYPES.join(", ")})`;
+
+/** Leaves out the messages WhatsApp still has, in whichever chat. */
+export function dropWrittenMessages(
+  db: WhatsAppDb,
+  stanzaIds: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  return sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT value AS id FROM json_each(?) WHERE NOT EXISTS (
+       SELECT 1 FROM ZWAMESSAGE WHERE ZSTANZAID = value AND ${IS_WRITTEN_SQL})`,
+    JSON.stringify(stanzaIds),
+  ).map(({ id }) => id);
+}
+
+interface MessageRow {
+  readonly stanzaId: string;
+  readonly isWritten: number;
+  readonly isFromMe: number;
+  readonly date: number;
+  readonly type: number;
+  readonly text: string;
+  readonly fromJid: string;
+}
+
+/** What is needed to read the messages of one conversation. */
+export interface WhatsAppMessageReader {
+  readonly db: WhatsAppDb;
+  readonly people: WhatsAppPeople;
+  readonly session: Pick<WhatsAppSession, "selfId" | "selfHiddenId">;
+  /** More than one when WhatsApp keeps a conversation with someone under both of their ids. */
+  readonly sessionKeys: ReadonlyArray<number>;
+}
+
+/** Messages of a conversation, without gaps from `completeFromMs` on. */
+interface WhatsAppMessages {
+  readonly messages: ReadonlyArray<ParsedChatMessage>;
+  readonly completeFromMs: number;
+}
+
+/** No more than Airdust always keeps, so that nothing it removed comes back. */
+const PAGE_SIZE = 50;
+
+/**
+ * WhatsApp keeps the messages of a chat in order of time for each value of this column. Asking for
+ * one value after the other finds the newest ones without going through the whole chat.
+ */
+const STARRED_SQL = ["IS NULL", "< 0", "= 0", "= 1", "> 1"].map((is) => `ZSTARRED ${is}`);
+
+/** Finds from when to read, so that all messages of the same moment come together. */
+function findPageStart(
+  { db, sessionKeys }: WhatsAppMessageReader,
+  beforeSeconds: number,
+): { readonly fromSeconds: number; readonly isFirst: boolean } | undefined {
+  const readNewest = (sessionKey: number, isStarredSql: string) =>
+    sqlAll<{ readonly date: number }>(
+      db,
+      `SELECT ZMESSAGEDATE AS date FROM ZWAMESSAGE
+       WHERE ZCHATSESSION = ? AND ${isStarredSql} AND ZMESSAGEDATE < ? AND ${IS_WRITTEN_SQL}
+       ORDER BY ZMESSAGEDATE DESC LIMIT ?`,
+      sessionKey,
+      beforeSeconds,
+      PAGE_SIZE + 1,
+    );
+  const dates = sessionKeys
+    .flatMap((key) => STARRED_SQL.flatMap((isStarredSql) => readNewest(key, isStarredSql)))
+    .map(({ date }) => date)
+    .sort((a, b) => b - a)
+    .slice(0, PAGE_SIZE + 1);
+  const oldest = dates.slice(0, PAGE_SIZE).at(-1);
+  if (oldest === undefined) return undefined;
+  return { fromSeconds: oldest, isFirst: dates.length <= PAGE_SIZE };
+}
+
+const KEYS_SQL = STARRED_SQL.map(
+  (isStarredSql) => `SELECT Z_PK FROM ZWAMESSAGE
+    WHERE ZCHATSESSION IN (SELECT value FROM json_each(?1)) AND ${isStarredSql}
+      AND ZMESSAGEDATE >= ?2 AND ZMESSAGEDATE < ?3`,
+).join(" UNION ALL ");
+
+function readRows(
+  { db, sessionKeys }: WhatsAppMessageReader,
+  fromSeconds: number,
+  beforeSeconds: number,
+): ReadonlyArray<MessageRow> {
+  return sqlAll<MessageRow>(
+    db,
+    `SELECT COALESCE(m.ZSTANZAID, '') AS stanzaId, COALESCE(${IS_WRITTEN_SQL}, 0) AS isWritten,
+       COALESCE(m.ZISFROMME, 0) AS isFromMe, m.ZMESSAGEDATE AS date, m.ZMESSAGETYPE AS type,
+       COALESCE(m.ZTEXT, '') AS text, COALESCE(g.ZMEMBERJID, m.ZFROMJID, '') AS fromJid
+     FROM ZWAMESSAGE m LEFT JOIN ZWAGROUPMEMBER g ON g.Z_PK = m.ZGROUPMEMBER
+     WHERE m.Z_PK IN (${KEYS_SQL})
+     ORDER BY m.ZMESSAGEDATE, m.ZSORT, m.Z_PK`,
+    JSON.stringify(sessionKeys),
+    fromSeconds,
+    beforeSeconds,
+  );
+}
+
+function parseMessage(
+  { people, session }: WhatsAppMessageReader,
+  row: MessageRow,
+  createdAtMs: number,
+): ParsedChatMessage | undefined {
+  if (row.isWritten === 0) return undefined;
+  const body = new ChatBodyBuilder();
+  appendWhatsAppText(body, row.text);
+  const blocks = body.build();
+  if (blocks.length === 0) return undefined;
+  const senderId = row.isFromMe === 1 ? session.selfId : people.idOf(row.fromJid);
+  const senderName = people.nameOf(senderId);
+  const visual = buildSenderVisual(senderName);
+  return {
+    externalId: row.stanzaId,
+    senderSubjectId: senderId,
+    senderName,
+    senderInitials: visual.initials,
+    senderTint: visual.tint,
+    createdAtMs,
+    bodyText: chatBodyToText(blocks),
+    blocks,
+    isMention: false,
+    replyCount: 0,
+    reactions: [],
+    files: [],
+    links: [],
+  };
+}
+
+/** Reads the newest messages from before a moment, and more when those have to reach further back. */
+export function readWhatsAppMessages(
+  reader: WhatsAppMessageReader,
+  beforeMs: number,
+  reachesSeconds = Number.POSITIVE_INFINITY,
+): WhatsAppMessages {
+  const beforeSeconds = toAppleSeconds(beforeMs);
+  const page = findPageStart(reader, beforeSeconds);
+  if (page === undefined) return { messages: [], completeFromMs: 0 };
+  const oldest = Math.min(page.fromSeconds, reachesSeconds);
+  const fromSeconds = Math.min(oldest, toAppleSeconds(toEpochMs(oldest)));
+  const rows = readRows(reader, fromSeconds, beforeSeconds);
+  let sameSecond = 0;
+  const messages = rows
+    .map((row, index) => {
+      sameSecond = rows[index - 1]?.date === row.date ? sameSecond + 1 : 0;
+      return parseMessage(reader, row, toEpochMs(row.date) + sameSecond);
+    })
+    .filter((message) => message !== undefined);
+  return { messages, completeFromMs: page.isFirst ? 0 : toEpochMs(fromSeconds) };
+}

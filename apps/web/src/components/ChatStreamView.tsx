@@ -36,11 +36,13 @@ interface ChatStreamViewProps {
   readonly onOpenSources: () => void;
 }
 
+/** Whether a new chat can go anywhere, which it cannot in WhatsApp. */
 function hasChatDestination(props: ChatStreamViewProps): boolean {
+  const canStartIn = (source: string) => isChatSource(source) && source !== "whatsapp";
   return (
-    props.accounts.some(
-      (a) => isChatSource(a.source) && a.enabled && !a.id.endsWith(":detected"),
-    ) || props.channels.length + props.directMessages.length > 0
+    props.accounts.some((a) => canStartIn(a.source) && a.enabled && !a.id.endsWith(":detected")) ||
+    props.channels.length > 0 ||
+    props.directMessages.some((dm) => canStartIn(dm.source))
   );
 }
 

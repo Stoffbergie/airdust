@@ -1,4 +1,5 @@
 import type { ChatSourceId } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { ChatChannel, DirectMessageThread, InboxItem } from "./workspaceTypes.ts";
 
@@ -38,7 +39,7 @@ export function describeUnlistedChat(item: InboxItem): ChatHeading {
   return {
     accountId: item.accountId,
     name: isChannel ? item.title.slice(1) : item.title,
-    source: item.source === "slack" ? "slack" : "teams",
+    source: isChatSource(item.source) ? item.source : "teams",
     workspaceName: item.account,
     isDirectMessage: !isChannel,
   };

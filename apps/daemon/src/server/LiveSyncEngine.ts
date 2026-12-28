@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 import type { ChatSourceId } from "@airdust/contracts";
+import { CHAT_SOURCES } from "@airdust/shared/chatSources";
 
 import { expectFirstChatListing } from "../adapters/chatOpenedConversations.ts";
 import { areChatRequestsPaused } from "../adapters/chatReach.ts";
@@ -64,7 +65,7 @@ export class LiveSyncEngine {
   constructor(options: LiveSyncEngineOptions) {
     this.options = options;
     this.pace = new SyncPace({ isWatched: () => this.isWatched() });
-    this.heldChats = new Set(options.intervalMs > 0 ? ["teams", "slack"] : []);
+    this.heldChats = new Set(options.intervalMs > 0 ? CHAT_SOURCES : []);
     this.persistedFirstSync = hasFinishedFirstSync(options.store);
     this.hadInitialSyncAtLaunch = this.persistedFirstSync;
     this.providerFirstSyncDone = this.persistedFirstSync;
@@ -139,7 +140,7 @@ export class LiveSyncEngine {
   /** Applies chat account switch changes right away, locking unused sign-ins even offline. */
   requestChatSync(disabledChatSource?: ChatSourceId): void {
     forgetUnusedChatSignIns(this.options.store, disabledChatSource);
-    if (!this.stopped && !areChatRequestsPaused()) void this.refreshChat();
+    if (!this.stopped) void this.refreshChat();
   }
 
   private readonly notifyUnlessStopped = (): void => {
@@ -229,8 +230,8 @@ export class LiveSyncEngine {
     const startedWallMs = Date.now();
     if (this.timeZone.followChange()) this.calendar.reapplyEverything();
     const chatsPaused = areChatRequestsPaused();
-    const chatRefresh = chatsPaused ? Promise.resolve() : this.refreshChat();
-    const isWanted = () => !this.stopped && !areChatRequestsPaused() && this.options.isWindowOpen();
+    const chatRefresh = this.refreshChat();
+    const isWanted = () => !this.stopped && this.options.isWindowOpen();
     const localTurn = this.pace.waitForLocalTurn(chatRefresh);
     const readInTurn = (read: () => Promise<void>) =>
       localTurn.then(() => (this.stopped ? undefined : read()));
@@ -247,9 +248,7 @@ export class LiveSyncEngine {
     if (!connectivity.isOffline()) {
       const beforeTrim = store.revision;
       await this.trimmer.step(store, () => connectivity.isOffline());
-      if (store.revision !== beforeTrim && !this.stopped) {
-        this.options.onChanged();
-      }
+      if (store.revision !== beforeTrim && !this.stopped) this.options.onChanged();
     }
     await connectivity.check();
     await calendarRefresh;

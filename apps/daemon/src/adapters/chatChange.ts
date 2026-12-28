@@ -48,7 +48,7 @@ export function describeNotDone({ notDone }: ChatChangeWords, reason: string): s
 }
 
 function describeUnreachableConversation(containerId: string): string {
-  if (areChatRequestsPaused()) return REASONS.unreachable;
+  if (areChatRequestsPaused(containerId)) return REASONS.unreachable;
   if (findReachableChatConversation(containerId) !== undefined) return REASONS.rate_limited;
   const isUnlocked = containerId.startsWith("teams:")
     ? isTeamsSessionUnlocked()

@@ -7,6 +7,7 @@ import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { FROM_APP_FLAG } from "./chatAuthorId.ts";
 import { type ChatSenderRow, findSenderAvatarUrl } from "./chatAvatars.ts";
+import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { type FindPictureUrl, readPictureUrls, toPersonKey } from "./personPictures.ts";
 import { DAY_MS, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies, readRepeatedChats } from "./repeatedChats.ts";
@@ -116,7 +117,7 @@ function queryMessages(
      LEFT JOIN containers c ON c.id = i.container_id
      LEFT JOIN identity_endpoints ie
        ON ie.account_id = i.account_id AND ie.source = i.source AND ie.subject_id = i.sender_subject_id
-     WHERE i.account_id = ? AND i.created_at > ? AND i.source IN ('mail', 'teams', 'slack')
+     WHERE i.account_id = ? AND i.created_at > ? AND i.source IN ('mail', ${CHAT_SOURCES_SQL})
        AND (i.flags_mask & ${String(8 | FROM_APP_FLAG)}) = 0
        AND (i.source = 'mail' OR i.created_at >= IFNULL(json_extract(c.meta_json, '$.completeFromMs'), 0))
        AND i.rowid IN (SELECT rowid FROM ${table} WHERE ${table} MATCH ? AND rowid >= ?)
@@ -218,7 +219,7 @@ export function queryRelatedItems(
   const accounts = sqlAll<{ readonly id: string; readonly seq: number; readonly source: string }>(
     db,
     `SELECT id, seq, source FROM accounts
-     WHERE enabled = 1 AND source IN ('mail', 'teams', 'slack') ORDER BY seq`,
+     WHERE enabled = 1 AND source IN ('mail', ${CHAT_SOURCES_SQL}) ORDER BY seq`,
   );
   const messages: Array<MessageRow> = [];
   for (const account of accounts) {

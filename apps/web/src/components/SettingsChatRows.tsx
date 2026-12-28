@@ -23,7 +23,7 @@ interface ChatRowsProps {
 }
 
 const DIRECT_LABEL = "Direct messages and mentions";
-const FIRST_SIGN_IN = { teams: "Sign in", slack: "Add Slack" };
+const FIRST_SIGN_IN = { teams: "Sign in", slack: "Add Slack", whatsapp: "Connect" };
 const KEYCHAIN_NOTE = "If macOS asks, choose Always Allow";
 
 function DirectMessagesRow({ ws, source }: ChatRowsProps) {

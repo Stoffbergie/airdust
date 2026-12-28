@@ -1,4 +1,5 @@
 import type { ChatMessageView } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { toPersonKey } from "./personPictures.ts";
 
@@ -7,7 +8,11 @@ export const FROM_APP_FLAG = 1024;
 /** Also set when that app is a workflow. */
 export const FROM_WORKFLOW_FLAG = 2048;
 
-const PERSON_KEY = { teams: /^8:/, slack: /^[uw][a-z0-9]+$/ };
+const PERSON_KEY = {
+  teams: /^8:/,
+  slack: /^[uw][a-z0-9]+$/,
+  whatsapp: /@(?:s\.whatsapp\.net|lid)$/,
+};
 const SLACK_BOT_KEY = /^b[a-z0-9]+(?:-[a-z0-9]+)?$/;
 
 /** Whether an id is that of a Slack app, and not of an account a person or a bot has. */
@@ -33,7 +38,7 @@ export function readAuthorId(message: {
 }): string | undefined {
   const account = message.account_id.toLowerCase().split(":");
   const [source] = account;
-  if (source !== "teams" && source !== "slack") return undefined;
+  if (!isChatSource(source)) return undefined;
   if ((message.flags_mask & FROM_APP_FLAG) !== 0) return undefined;
   const ownId = account.at(-1) ?? "";
   if (message.is_self === 1) return source === "teams" ? `8:orgid:${ownId}` : ownId;

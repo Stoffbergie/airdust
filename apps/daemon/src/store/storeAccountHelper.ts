@@ -6,7 +6,15 @@ import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 import { sqlGet } from "./queryRows.ts";
 import { ensureAccountPartitions } from "./schema.ts";
 
-const SWITCHABLE_SOURCES = new Set(["mail", "calendar", "notes", "reminders", "teams", "slack"]);
+const SWITCHABLE_SOURCES = new Set([
+  "mail",
+  "calendar",
+  "notes",
+  "reminders",
+  "teams",
+  "slack",
+  "whatsapp",
+]);
 
 function isSourceSwitchedOff(db: DatabaseSync, source: string): boolean {
   if (!SWITCHABLE_SOURCES.has(source)) return false;

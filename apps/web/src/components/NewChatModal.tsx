@@ -2,6 +2,7 @@ import { AlignLeft, MessageCircle } from "lucide-react";
 import { useId } from "react";
 
 import type { NewChatChannelOption, NewChatTargetOption } from "@airdust/contracts";
+import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 
 import type { NewChatDestination } from "../lib/newChatInput.ts";
 import { useNewChat } from "../lib/useNewChat.ts";
@@ -23,7 +24,7 @@ function accountChoiceLabel(
 ): string {
   const sameSourceCount = all.filter((item) => item.source === option.source).length;
   if (sameSourceCount > 1) return option.workspaceName;
-  return option.source === "teams" ? "Teams" : "Slack";
+  return CHAT_SOURCE_NAMES[option.source];
 }
 
 function FooterNotice(props: {

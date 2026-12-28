@@ -34,6 +34,7 @@ const TILE_TITLES: Readonly<Record<ConfiguredSourceId, string>> = {
   notes: "Notes",
   reminders: "Reminders",
   slack: "Slack",
+  whatsapp: "WhatsApp",
 };
 
 const SOURCE_ORDER: ReadonlyArray<ConfiguredSourceId> = [

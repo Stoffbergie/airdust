@@ -1,0 +1,86 @@
+import type { ChatTextSpan } from "@airdust/contracts";
+import { splitWebLinks } from "@airdust/shared/webLinks";
+
+import type { ChatBodyBuilder } from "../chatBody.ts";
+
+type SpanStyle = Omit<ChatTextSpan, "text">;
+type ProseKind = "text" | "quote";
+
+const CODE_BLOCK_RE = /```([\s\S]+?)```/;
+const QUOTED_LINE_RE = /^> ?(.*)$/;
+/** Words between two of the same signs, which are not inside a word themselves. */
+const STYLED_RE = /(?<![\p{L}\p{N}])([*_~`])(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/u;
+/** Signs right behind an address, which end what was marked together with it. */
+const CLOSING_SIGNS_RE = /[*_~]*$/;
+/** Looking for signs takes ever longer in a longer line, so a line this long stays as it is. */
+const MAX_STYLED_LINE = 4000;
+const STYLES: Readonly<Record<string, SpanStyle>> = {
+  "*": { bold: true },
+  _: { italic: true },
+  "~": { strike: true },
+  "`": { code: true },
+};
+
+function appendWords(
+  body: ChatBodyBuilder,
+  kind: ProseKind,
+  { text, style }: { readonly text: string; readonly style: SpanStyle },
+): void {
+  for (const piece of splitWebLinks(text)) {
+    body.append(
+      kind,
+      piece.text,
+      piece.href === undefined ? style : { ...style, href: piece.href },
+    );
+  }
+}
+
+/** Finds the next words between two signs. A sign inside an address belongs to the address. */
+function findStyled(text: string): RegExpExecArray | null {
+  if (text.length > MAX_STYLED_LINE) return null;
+  const withoutAddresses = splitWebLinks(text).map((piece) => {
+    if (piece.href === undefined) return piece.text;
+    const [closingSigns = ""] = CLOSING_SIGNS_RE.exec(piece.text) ?? [];
+    return "x".repeat(piece.text.length - closingSigns.length) + closingSigns;
+  });
+  return STYLED_RE.exec(withoutAddresses.join(""));
+}
+
+function appendLine(
+  body: ChatBodyBuilder,
+  kind: ProseKind,
+  { text, style }: { readonly text: string; readonly style: SpanStyle },
+): void {
+  let rest = text;
+  let styled = findStyled(rest);
+  while (styled !== null) {
+    const [{ length }, sign = ""] = styled;
+    const end = styled.index + length;
+    const words = rest.slice(styled.index + 1, end - 1);
+    const inner = { text: words, style: { ...style, ...STYLES[sign] } };
+    appendWords(body, kind, { text: rest.slice(0, styled.index), style });
+    if (sign === "`") body.append(kind, words, inner.style);
+    else appendLine(body, kind, inner);
+    rest = rest.slice(end);
+    styled = findStyled(rest);
+  }
+  appendWords(body, kind, { text: rest, style });
+}
+
+/** Adds the text of a message the way WhatsApp shows it, with its signs turned into looks. */
+export function appendWhatsAppText(body: ChatBodyBuilder, text: string): void {
+  text.split(CODE_BLOCK_RE).forEach((part, index) => {
+    if (index % 2 === 1) {
+      body.startCode();
+      body.append("code", part);
+      return;
+    }
+    for (const line of part.split("\n")) {
+      const quoted = QUOTED_LINE_RE.exec(line)?.[1];
+      const kind = quoted === undefined ? "text" : "quote";
+      if (kind === "quote") body.startTypedQuote();
+      appendLine(body, kind, { text: quoted ?? line, style: {} });
+      body.append(kind, "\n");
+    }
+  });
+}

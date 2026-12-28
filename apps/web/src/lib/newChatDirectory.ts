@@ -70,7 +70,7 @@ function buildInitialNewChatDirectory(
   const people: Array<NewChatPersonOption> = [];
   const groupChannels: Array<NewChatChannelOption> = [];
   for (const dm of directMessages) {
-    if (dm.isRepeated) continue;
+    if (dm.isRepeated || dm.source === "whatsapp") continue;
     if (dm.isGroup || isSelfChat(dm)) {
       groupChannels.push(toDmChannelOption(dm, dm.isGroup));
     } else addSidebarPerson(people, dm);

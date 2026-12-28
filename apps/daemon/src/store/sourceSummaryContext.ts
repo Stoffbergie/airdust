@@ -1,5 +1,6 @@
 import type {
   AccountSummary,
+  ChatSourceId,
   ConfiguredSourceId,
   SourceConfigMap,
   SourceStatusSummary,
@@ -20,7 +21,7 @@ export interface SourceSummaryContext {
   readonly failingSources: ReadonlyArray<ConfiguredSourceId>;
   readonly noteFolderCount: number;
   readonly reminderListCount: number;
-  readonly channelCounts: { readonly teams: number; readonly slack: number };
+  readonly channelCounts: Readonly<Record<ChatSourceId, number>>;
 }
 
 function hasSampleTeamsCalendar(ctx: SourceSummaryContext, source: ConfiguredSourceId): boolean {

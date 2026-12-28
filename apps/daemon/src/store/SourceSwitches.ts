@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
@@ -168,6 +169,7 @@ export function forgetChatChoices(store: StoreDb, containerIds: ReadonlyArray<st
     ...configs,
     teams: { ...configs.teams, choices: prune(configs.teams.choices) },
     slack: { ...configs.slack, choices: prune(configs.slack.choices) },
+    whatsapp: { ...configs.whatsapp, choices: prune(configs.whatsapp.choices) },
   };
   if (hasChanged) writeSourceConfigs(store, next);
   return hasChanged;
@@ -241,7 +243,7 @@ export function setSourcePartEnabled(
 ): void {
   const { sourceId, partId, enabled } = part;
   if (partId === "") throw new Error("Choose what to switch on or off");
-  if (sourceId !== "teams" && sourceId !== "slack" && !isFolderSource(sourceId)) {
+  if (!isChatSource(sourceId) && !isFolderSource(sourceId)) {
     throw new Error(`Nothing in ${sourceId} can be switched on or off by itself`);
   }
   const configs = querySourceConfigs(store.db);

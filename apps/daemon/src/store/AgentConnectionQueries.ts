@@ -71,6 +71,7 @@ function nameGrantableAccount(row: {
   }
   if (row.source === "teams") return `Teams ${row.address || row.display_name}`;
   if (row.source === "slack") return `Slack ${row.display_name}`;
+  if (row.source === "whatsapp") return `WhatsApp ${row.address}`;
   return row.address || row.display_name;
 }
 

@@ -169,6 +169,7 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
       "apps/daemon/src/adapters/notes/noteAttachments.ts",
       "apps/daemon/src/adapters/notes/noteStoreReader.ts",
       "apps/daemon/src/adapters/reminders/reminddReader.ts",
+      "apps/daemon/src/adapters/whatsapp/whatsappDatabase.ts",
       "apps/daemon/src/adapters/devFixtures/**/*.ts",
     ],
     rules: {

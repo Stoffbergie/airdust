@@ -151,7 +151,7 @@ function withProblem(ctx: SourceSummaryContext, source: SourceStatusSummary): So
   return { ...source, notice, summary: "Not updating", freshness: "degraded" };
 }
 
-/** Projects all 6 source status rows from live daemon accounts, notes, reminders, and permissions. */
+/** Projects all source status rows from live daemon accounts, notes, reminders, and permissions. */
 export function summarizeWorkspaceSources(ctx: SourceSummaryContext): Array<SourceStatusSummary> {
   const fdaDenied = ctx.mode === "live" && ctx.permissions.fullDiskAccess === "denied";
   const sources: Array<SourceStatusSummary> = [
