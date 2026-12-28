@@ -4,6 +4,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
 import { addMonths } from "../calendarDates.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
+import { omitEvent } from "./eventCopies.ts";
 
 const MAX_SPAN_MONTHS = 24;
 
@@ -30,6 +31,8 @@ type Months = ReadonlyMap<string, CachedMonth>;
 /** The events of every month the form needs, loaded once each while it is open. */
 export interface FormEvents {
   readonly all: ReadonlyArray<CalendarEventItem>;
+  /** All but the open event and its copies. */
+  readonly others: ReadonlyArray<CalendarEventItem>;
   readonly hasLoaded: (dateKey: string) => boolean;
 }
 
@@ -42,7 +45,11 @@ function daysInMonth(monthKey: string): number {
 }
 
 /** Loads the exact calendar months of these dates, without overlap or moving the calendar view. */
-export function useFormEvents(dateKeys: ReadonlyArray<string>, revision = 0): FormEvents {
+export function useFormEvents(
+  dateKeys: ReadonlyArray<string>,
+  revision = 0,
+  openEvent?: CalendarEventItem,
+): FormEvents {
   const [months, setMonths] = useState<Months>(new Map());
   const [failed, setFailed] = useState<ReadonlyMap<string, number>>(new Map());
   const needed = [...new Set(dateKeys.map(toMonthKey))];
@@ -90,8 +97,10 @@ export function useFormEvents(dateKeys: ReadonlyArray<string>, revision = 0): Fo
       ).values(),
     ];
   }, [months, neededKey]);
+  const others = useMemo(() => omitEvent(all, openEvent), [all, openEvent]);
   return {
     all,
+    others,
     hasLoaded: (dateKey) => {
       const entry = months.get(toMonthKey(dateKey));
       return entry?.revision === revision && entry.isRead;

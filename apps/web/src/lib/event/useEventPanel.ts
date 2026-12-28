@@ -5,7 +5,7 @@ import type { CalendarAttachedItem, MeetingView } from "@airdust/contracts";
 
 import { addMonths, toDateKey } from "../calendarDates.ts";
 import type { EventSpan } from "../calendarEventTimes.ts";
-import { filterVisibleEvents } from "../calendarVisibility.ts";
+import { listVisibleEvents } from "../calendarVisibility.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
 import { type EventForm, listInvited, listRooms, startEventForm } from "./eventForm.ts";
 import { listNearFree, type TimesToAvoid } from "./freeTimes.ts";
@@ -182,14 +182,6 @@ const isUncertainUnsent = (event: CalendarEventItem, meeting: MeetingView | unde
 const isUncertainCancel = (meeting: MeetingView | undefined) =>
   meeting?.lastSend?.kind === "cancel" && meeting.lastSend.state === "uncertain";
 
-const isSameCopy = (event: CalendarEventItem, other: CalendarEventItem) =>
-  other.id === event.id ||
-  (event.icalUid !== "" &&
-    other.accountId !== event.accountId &&
-    other.icalUid === event.icalUid &&
-    other.startAt === event.startAt &&
-    other.endAt === event.endAt);
-
 const canRemoveEvent = (
   event: CalendarEventItem,
   meeting: MeetingView | undefined,
@@ -300,12 +292,9 @@ export function useEventPanel(
   const loaded = useFormEvents(
     [...spanMonths, ...beforeMonths, addMonths(startKey, 1), monthKey ?? startKey],
     revision,
+    event,
   );
-  const own = filterVisibleEvents(
-    loaded.all.filter((other) => !isSameCopy(event, other)),
-    context.accounts,
-    context.visibility,
-  );
+  const own = listVisibleEvents(loaded.others, context.accounts, context.visibility);
   const avoid = { own, people: [], nowMs, useUtc };
   const { verdict, freeStarts } = judgeChoice(base.times, judgedTimes, avoid);
   const isSpanRead = spanMonths.every(loaded.hasLoaded);

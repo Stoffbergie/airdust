@@ -28,7 +28,7 @@ function parseUrl(text: string): URL | undefined {
 }
 
 /** Reads the address behind a link that a mail filter has wrapped in one of its own. */
-function unwrapLink(link: string): string {
+export function unwrapLink(link: string): string {
   const proofpointTarget = PROOFPOINT_RE.exec(link)?.[1];
   if (proofpointTarget !== undefined) return proofpointTarget;
   const url = parseUrl(link);

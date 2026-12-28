@@ -5,7 +5,7 @@ import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { toDateKey } from "../lib/calendarDates.ts";
 import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
-import { filterVisibleEvents, type useCalendarVisibility } from "../lib/calendarVisibility.ts";
+import { listVisibleEvents, type useCalendarVisibility } from "../lib/calendarVisibility.ts";
 import { rememberCalendar, startNewEvent } from "../lib/event/newEvent.ts";
 import { useEventsAsPicked } from "../lib/event/openEvent.ts";
 import type {
@@ -102,7 +102,7 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
   const accountsById = new Map(accountList.map((acc) => [acc.id, acc]));
 
   const pickedEvents = useEventsAsPicked(events, props);
-  const filteredEvents = filterVisibleEvents(pickedEvents, accounts, props.visibility);
+  const filteredEvents = listVisibleEvents(pickedEvents, accounts, props.visibility);
   const datesWithEvents = new Set(pickedEvents.map((ev) => ev.dateKey));
   const dayEvents = layoutDay(filteredEvents.filter((ev) => ev.dateKey === selectedDateKey));
 

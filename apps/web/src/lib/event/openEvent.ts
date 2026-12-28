@@ -4,6 +4,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { addDays, toDateKey } from "../calendarDates.ts";
 import { type EventSpan, toEventSpan } from "../calendarEventTimes.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
+import { isSameEvent, omitEvent } from "./eventCopies.ts";
 import { atMinute, formatMinute, moveStartTo, toMinute } from "./formTimes.ts";
 
 const DAY_MINUTES = 24 * 60;
@@ -98,16 +99,6 @@ function listPieces(event: CalendarEventItem, useUtc: boolean): ReadonlyArray<Ca
   return pieces;
 }
 
-function isSameGridEvent(event: CalendarEventItem, other: CalendarEventItem): boolean {
-  if (other.id === event.id) return true;
-  return (
-    event.icalUid !== "" &&
-    other.icalUid === event.icalUid &&
-    other.startAt === event.startAt &&
-    other.endAt === event.endAt
-  );
-}
-
 /** The events with the open one at the time that is picked for it, before that is saved. */
 export function useEventsAsPicked(
   events: ReadonlyArray<CalendarEventItem>,
@@ -116,7 +107,7 @@ export function useEventsAsPicked(
   const open = useOpenEvent();
   if (open?.pickedTimes === undefined) return events;
   const { event, pickedTimes } = open;
-  const replaced = events.find((other) => isSameGridEvent(event, other));
+  const replaced = events.find((other) => isSameEvent(event, other));
   const owningAccounts = replaced?.owningAccounts ?? event.owningAccounts;
   const times = toEventSpan(pickedTimes, useUtc);
   const moved: CalendarEventItem = {
@@ -126,10 +117,7 @@ export function useEventsAsPicked(
     proposedSlotLabel: undefined,
     ...(owningAccounts !== undefined && { owningAccounts }),
   };
-  return [
-    ...events.filter((other) => !isSameGridEvent(event, other)),
-    ...listPieces(moved, useUtc),
-  ];
+  return [...omitEvent(events, event), ...listPieces(moved, useUtc)];
 }
 
 function stepAcrossDst(
