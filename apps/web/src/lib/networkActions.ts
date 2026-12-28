@@ -4,6 +4,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NetworkView } from "@airdust/contracts";
 
+import { WAITS_AS_DRAFT } from "./heldMailActions.ts";
 import { endReplyUndo } from "./replyUndo.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 
@@ -16,11 +17,17 @@ export function formatSyncedTime(ms: number | undefined): string | undefined {
   return `${hours}:${minutes}`;
 }
 
-/** Discards an outbox item and shows an Undo toast that restores it. */
+/** Discards an outbox item, which can be undone. What came from a draft waits as that again. */
 export async function discardOutboxWithUndo(outboxId: string): Promise<boolean> {
   try {
-    await callDaemonRpc("outbox.discard", { outboxId });
+    const { reopenedDraftInboxId } = await callDaemonRpc<{
+      readonly reopenedDraftInboxId?: string;
+    }>("outbox.discard", { outboxId });
     endReplyUndo(outboxId);
+    if (reopenedDraftInboxId !== undefined) {
+      toast(WAITS_AS_DRAFT);
+      return true;
+    }
     toast("Discarded", {
       action: {
         label: "Undo",

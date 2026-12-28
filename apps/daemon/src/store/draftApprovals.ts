@@ -60,6 +60,20 @@ export function reopenUnsentDraft(store: StoreDb, inboxId: string): boolean {
 }
 
 /**
+ * Has the draft of a message that was taken out of the outbox wait in the inbox again, and returns
+ * its id there. Returns nothing when it had no draft, or when some of it went out or still may.
+ */
+export function returnToDraft(
+  store: StoreDb,
+  { draftId, inboxId }: Readonly<Record<string, unknown>>,
+): string | undefined {
+  if (typeof draftId !== "string" || typeof inboxId !== "string") return undefined;
+  if (!reopenUnsentDraft(store, inboxId)) return undefined;
+  setInboxItemState(store, { id: inboxId, state: "open" });
+  return inboxId;
+}
+
+/**
  * Takes the held mail of a draft out of the outbox and has the draft wait in the inbox to be
  * changed, also when that mail may have been sent. It stays held when the draft cannot wait again.
  */

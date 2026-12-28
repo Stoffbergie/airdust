@@ -2,6 +2,7 @@ import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
+  AgentChange,
   CalendarEventMutationInput,
   ConfiguredSourceId,
   RsvpHorizonView,
@@ -240,18 +241,11 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
 
 export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
   return {
-    setAgentAccounts: (agentId: string, accountIds: ReadonlyArray<string>, enabled: boolean) => {
+    changeAgent: (agentId: string, change: AgentChange, isWidening: boolean) => {
       void runPrivilegedAction(ctx, {
-        method: "agents.setAccounts",
-        params: { agentId, accountIds, enabled },
-        requiresConfirmation: enabled,
-      });
-    },
-    setAgentDrafting: (agentId: string, canDraft: boolean) => {
-      void runPrivilegedAction(ctx, {
-        method: "agents.setDrafting",
-        params: { agentId, canDraft },
-        requiresConfirmation: canDraft,
+        method: "agents.change",
+        params: { agentId, change },
+        requiresConfirmation: isWidening,
       });
     },
     setAgentRevoked: (agentId: string, revoked: boolean): Promise<boolean> =>

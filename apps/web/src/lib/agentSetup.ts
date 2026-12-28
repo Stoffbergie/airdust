@@ -1,4 +1,4 @@
-import type { AgentConnectionView, AgentConnectResult } from "@airdust/contracts";
+import type { AgentConnectionView, AgentConnectResult, AgentSendPolicy } from "@airdust/contracts";
 
 /** One of the assistants offered when connecting. */
 export interface AssistantClient {
@@ -11,7 +11,9 @@ export interface AssistantClient {
 export interface AgentRequest {
   readonly clientLabel: string;
   readonly accountIds: ReadonlyArray<string>;
-  readonly canDraft: boolean;
+  readonly draftIds: ReadonlyArray<string>;
+  readonly sendIds: ReadonlyArray<string>;
+  readonly sendPolicy: AgentSendPolicy;
 }
 
 const CLAUDE_DESKTOP = "Claude Desktop";

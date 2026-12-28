@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
+import { returnToDraft } from "../store/draftApprovals.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import { hideQueuedChatMessage, showQueuedChatMessage } from "../store/queuedChatMessage.ts";
@@ -68,11 +69,12 @@ export function changeOutboxText(store: StoreDb, outboxId: string, { body, writt
 
 /**
  * Takes a message out of the outbox. It is kept, so that it can be brought back. A reply is looked
- * at again then, because its conversation goes on meanwhile.
+ * at again then, because its conversation goes on meanwhile. One that came from a draft is that
+ * draft again.
  */
 export function discardOutboxItem(store: StoreDb, outboxId: string) {
   return store.transaction(() => {
-    const { kind } = readRow(store, outboxId);
+    const { kind, payload } = readRow(store, outboxId);
     rememberWhatIsAnswered(store, { outboxId });
     const discarded = store.db
       .prepare(
@@ -86,8 +88,9 @@ export function discardOutboxItem(store: StoreDb, outboxId: string) {
       throw new Error("This message is already being sent or has been sent");
     }
     if (CHAT_KINDS.has(kind)) hideQueuedChatMessage(store, outboxId);
+    const reopenedDraftInboxId = returnToDraft(store, payload);
     store.bumpRevision();
-    return { cancelled: true } as const;
+    return { cancelled: true, reopenedDraftInboxId } as const;
   });
 }
 

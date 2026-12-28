@@ -141,6 +141,8 @@ interface ApproveDraftOptions {
   readonly sign?: (accountId: string) => SignedMail;
   readonly closingWritten?: WrittenText | undefined;
   readonly withSignature?: boolean | undefined;
+  /** The connection that wrote it sends it, and nobody looked at it. */
+  readonly isSentByAgent?: boolean | undefined;
 }
 
 function queryApprovableDraft(store: StoreDb, inboxId: string): ApprovableDraftRow | undefined {
@@ -182,6 +184,7 @@ function buildApprovedOutboxPayload(
     ...(chatWritten === undefined ? {} : { written: chatWritten }),
     ...replyPayload,
     ...signed,
+    ...(options?.isSentByAgent === true ? { sentByAgent: 1 } : {}),
   };
   return { payload, threadId: replyPayload.threadId, reply };
 }

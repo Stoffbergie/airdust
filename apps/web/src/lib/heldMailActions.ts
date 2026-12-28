@@ -27,6 +27,9 @@ export interface CancelledSend {
   readonly reopenedDraftInboxId?: string;
 }
 
+/** What is said of a reply that was stopped and came from a draft. */
+export const WAITS_AS_DRAFT = "Not sent. It waits in your inbox as a draft";
+
 /** Says how a cancel went, unless that shows by itself. */
 export function describeCancel(res: CancelledSend, isInView: boolean): string | undefined {
   if (res.isHeld === true) return "Not sent again. It may have been sent before";
@@ -69,7 +72,7 @@ const SEND_FAILURES: Record<string, string> = {
   "error:agent_mac_invalid":
     "The connection that wrote this was changed outside Airdust, so it is no longer trusted.",
   "error:send_policy_unknown_recipient":
-    "A connection can only write to people who sent mail to this account before.",
+    "A connection can only write to people you had mail with before.",
   "error:attachments_unsupported": "Its attachments were not saved. Edit it and attach them again.",
 };
 

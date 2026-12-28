@@ -123,7 +123,9 @@ export function ConnectAgentDialog(props: {
       await props.onConnect({
         clientLabel: client.connectionName,
         accountIds: [...activeChosenIds],
-        canDraft,
+        draftIds: canDraft ? [...activeChosenIds] : [],
+        sendIds: [],
+        sendPolicy: "known-only",
       });
     } finally {
       setIsBusy(false);

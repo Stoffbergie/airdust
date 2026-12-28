@@ -1,7 +1,7 @@
 import { Search } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { ChatSourceId } from "@airdust/contracts";
+import type { AgentChange, ChatSourceId } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { AccountGroup } from "../lib/accountGroups.ts";
@@ -18,8 +18,7 @@ type Activity = AgentConnection["activity"][number];
 
 /** What a person can change or open from the pane of an agent. */
 export interface AgentPaneActions {
-  readonly onChangeAccounts: (accountIds: ReadonlyArray<string>, isAllowed: boolean) => void;
-  readonly onChangeDrafting: (canDraft: boolean) => void;
+  readonly onChange: (change: AgentChange) => void;
   readonly canOpenActivity: (entry: Activity) => boolean;
   readonly onNavigate: (section: NavSection, targetId?: string, channelId?: string) => void;
 }
@@ -176,16 +175,18 @@ export function AgentPane(props: {
       <PaneSection heading={agent.revoked ? "Could read" : "Can read"}>
         <AgentAccounts
           groups={props.groups}
-          allowedIds={agent.accountIds}
+          allowedIds={agent.rights.read}
           isDisabled={isDisabled}
-          onChange={actions.onChangeAccounts}
+          onChange={(accountIds, enabled) =>
+            actions.onChange({ right: "read", accountIds, enabled })
+          }
         />
       </PaneSection>
       <Abilities
         heading={agent.revoked ? "Could do" : "Can do"}
-        canDraft={agent.canDraft}
+        canDraft={agent.rights.draft.length > 0}
         isDisabled={isDisabled}
-        onChangeDrafting={actions.onChangeDrafting}
+        onChangeDrafting={(canDraft) => actions.onChange({ level: canDraft ? "draft" : "read" })}
       />
       {agent.activity.length > 0 && (
         <PaneSection heading="Lately">

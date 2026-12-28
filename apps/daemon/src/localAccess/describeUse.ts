@@ -1,4 +1,6 @@
-import { type AgentUse, WROTE_A_DRAFT } from "../store/AgentActivity.ts";
+import { parseMailAddresses } from "@airdust/shared/mailAddresses";
+
+import { type AgentUse, describeSentReply, WROTE_A_DRAFT } from "../store/AgentActivity.ts";
 import type { ScopedItem } from "../store/ScopedItem.ts";
 
 const MAX_TITLE_LENGTH = 80;
@@ -40,6 +42,27 @@ export function describeDraft(draft: {
     section: "inbox",
     accountId: draft.accountId,
     inboxId: draft.id,
+  };
+}
+
+/** Describes a reply that goes out by itself and points to its conversation. */
+export function describeReply(reply: {
+  readonly id: string;
+  readonly accountId: string;
+  readonly subject: string;
+  readonly to: string;
+  readonly outboxId: string;
+  readonly mailInboxId?: string | undefined;
+}): AgentUse {
+  const [first, ...others] = parseMailAddresses(reply.to).addresses;
+  const more = others.length > 0 ? ` and ${String(others.length)} more` : "";
+  return {
+    title: shorten(reply.subject),
+    description: describeSentReply(`${first?.name || first?.address || reply.to}${more}`),
+    section: "inbox",
+    accountId: reply.accountId,
+    inboxId: reply.mailInboxId ?? reply.id,
+    outboxId: reply.outboxId,
   };
 }
 

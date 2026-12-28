@@ -120,16 +120,20 @@ function keepShownMail(
   return envelopes.filter(({ rowId }) => shownIds.has(rowId));
 }
 
-/** Finds a message in Apple Mail by its Message-ID, outside its trash, junk and drafts. */
-export function readMailByMessageId(messageId: string): ReadonlyArray<MailEnvelopeRecord> {
+/** Finds a message in Apple Mail by its Message-ID, by default outside its trash, junk and drafts. */
+export function readMailByMessageId(
+  messageId: string,
+  options?: { readonly inEveryFolder: true },
+): ReadonlyArray<MailEnvelopeRecord> {
   const forms = messageIdForms(messageId);
   if (forms[0].length === 0) return [];
   try {
     const found = findEnvelopeIndex();
     if (found === undefined) return [];
-    return withEnvelopeIndex(found.indexPath, (db) =>
-      keepShownMail(db, readEnvelopesByMessageId(db, forms)),
-    );
+    return withEnvelopeIndex(found.indexPath, (db) => {
+      const copies = readEnvelopesByMessageId(db, forms);
+      return options?.inEveryFolder ? copies : keepShownMail(db, copies);
+    });
   } catch {
     return [];
   }

@@ -234,10 +234,9 @@ describe("Live mode isolation & loopback security boundary", () => {
       expect(tampered.status).toBe(403);
 
       await expect(
-        server.runtime.dispatchUiRpc("agents.setAccounts", {
+        server.runtime.dispatchUiRpc("agents.change", {
           agentId: minted.agentId,
-          accountIds: ["mail:dirk@tidewell.co"],
-          enabled: false,
+          change: { right: "read", accountIds: ["mail:dirk@tidewell.co"], enabled: false },
         }),
       ).rejects.toThrow(/changed outside Airdust/);
 

@@ -16,10 +16,14 @@ export {
 } from "./accounts.ts";
 export {
   AgentActivityView,
+  AgentChange,
   AgentConnectionView,
   AgentConnectResult,
   AgentDraftDetailView,
   AgentKeyProblem,
+  AgentLevel,
+  AgentRights,
+  AgentSendPolicy,
   DraftCitationView,
   DraftClaimView,
 } from "./agents.ts";

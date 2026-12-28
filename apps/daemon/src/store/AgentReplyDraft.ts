@@ -1,13 +1,19 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
-import type { MailReplyTargets } from "@airdust/contracts";
+import type { AgentSendPolicy, MailReplyTargets } from "@airdust/contracts";
 import { type MailAddress, parseMailAddresses } from "@airdust/shared/mailAddresses";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
-import { isKnownCorrespondent } from "../outbox/outboxPolicy.ts";
-import { queryReplyTargets, queryReplyThreading, toReplySubject } from "../outbox/replyContext.ts";
+import { isKnownCorrespondent, mayAnswerByItself } from "../outbox/agentSendPolicy.ts";
+import { isAnswered } from "../outbox/alreadyAnswered.ts";
+import {
+  canReadHeaders,
+  queryReplyTargets,
+  queryReplyThreading,
+  toReplySubject,
+} from "../outbox/replyContext.ts";
 import { insertDraftInboxRow } from "./draftInboxRow.ts";
 import {
   type AuthoredMailMessage,
@@ -26,6 +32,8 @@ const EXCERPT_LENGTH = 1_200;
 export interface DraftReplyLink {
   readonly threadId: string;
   readonly answeredItemId: string;
+  /** Who wrote that message. Its Reply-To can name somebody else. */
+  readonly sender?: string | undefined;
   readonly inReplyTo?: string | undefined;
   readonly references: string;
 }
@@ -33,8 +41,11 @@ export interface DraftReplyLink {
 type DraftProblem =
   | "notFound"
   | "unknownMessage"
+  | "notAllowedHere"
   | "alreadyWaiting"
+  | "alreadyAnswered"
   | "noRecipient"
+  | "incomplete"
   | "unknownRecipient";
 
 /** A reply that now waits for the person, or why there is none. */
@@ -134,6 +145,27 @@ function isAlreadyWaiting(store: StoreDb, agentId: string, mail: AnswerableMail)
   return waiting !== undefined;
 }
 
+/** Says why a connection may not answer this message, or nothing when it may. */
+function findObstacle(
+  store: StoreDb,
+  agentId: string,
+  {
+    mail,
+    answered,
+    isSending,
+  }: {
+    readonly mail: AnswerableMail;
+    readonly answered: AuthoredMailMessage;
+    readonly isSending: boolean;
+  },
+): DraftProblem | undefined {
+  if (isAlreadyWaiting(store, agentId, mail)) return "alreadyWaiting";
+  if (!isSending) return undefined;
+  if (isAnswered(store, { ...mail, answeredItemId: answered.id })) return "alreadyAnswered";
+  const isComplete = !answered.isPartial && canReadHeaders(store, answered.id);
+  return isComplete ? undefined : "incomplete";
+}
+
 function describeAnswered({ answered: message, targets, mail }: WrittenReply): string {
   const text = message.bodyParagraphs.join("\n\n");
   const receivers = [...message.to, ...message.cc].map(({ name }) => name);
@@ -229,6 +261,25 @@ function saveWrittenReply(store: StoreDb, reply: WrittenReply): string {
   return inboxId;
 }
 
+/** Whether a reply may go to these people. One that nobody looks at also depends on the sender. */
+function areAllowed(
+  store: StoreDb,
+  reply: {
+    readonly sendPolicy: AgentSendPolicy | undefined;
+    readonly accountId: string;
+    readonly sender: string;
+    readonly recipients: ReadonlyArray<MailAddress>;
+  },
+): boolean {
+  const { sendPolicy, accountId, sender } = reply;
+  const addresses = reply.recipients.map(({ address }) => address);
+  return sendPolicy === undefined
+    ? addresses.every((address) => isKnownCorrespondent(store, accountId, address))
+    : [sender, ...addresses].every((address) =>
+        mayAnswerByItself(store, sendPolicy, accountId, address),
+      );
+}
+
 /**
  * Leaves a reply waiting for the person, on behalf of a connection. The connection chooses the mail
  * and the words. The mailbox and the recipients follow from the mail, and nothing goes out. The id
@@ -238,12 +289,16 @@ export function createAgentReplyDraft(
   store: StoreDb,
   request: {
     readonly connectionId: string;
+    /** The accounts the connection reads, and those of them it may do this in. */
     readonly accountIds: ReadonlyArray<string>;
+    readonly allowedIds: ReadonlyArray<string>;
+    /** Who may be answered, for a reply that goes out without being looked at. */
+    readonly sendPolicy?: AgentSendPolicy | undefined;
     readonly mailId: string;
     readonly text: string;
   },
 ): DraftReplyOutcome {
-  const { connectionId, accountIds, mailId, text } = request;
+  const { connectionId, accountIds, mailId, text, sendPolicy } = request;
   const mail =
     findNamedMessage(store, accountIds, mailId) ?? findNamedConversation(store, accountIds, mailId);
   const answered = mail && readAnsweredMessage(store, mail);
@@ -251,19 +306,23 @@ export function createAgentReplyDraft(
     const isMessageId = mailId.startsWith("mail-row-");
     return { ok: false, problem: isMessageId ? "unknownMessage" : "notFound" };
   }
-  if (isAlreadyWaiting(store, connectionId, mail)) return { ok: false, problem: "alreadyWaiting" };
+  if (!request.allowedIds.includes(mail.accountId)) return { ok: false, problem: "notAllowedHere" };
+  const isSending = sendPolicy !== undefined;
+  const obstacle = findObstacle(store, connectionId, { mail, answered, isSending });
+  if (obstacle !== undefined) return { ok: false, problem: obstacle };
   const targets = queryReplyTargets(store, answered);
   const recipients = parseMailAddresses(targets?.reply ?? "").addresses;
   if (targets === undefined || recipients.length === 0)
     return { ok: false, problem: "noRecipient" };
-  const isKnown = ({ address }: MailAddress) =>
-    isKnownCorrespondent(store, mail.accountId, address);
-  if (!recipients.every(isKnown)) return { ok: false, problem: "unknownRecipient" };
+  const sender = answered.senderEmail;
+  if (!areAllowed(store, { sendPolicy, accountId: mail.accountId, sender, recipients }))
+    return { ok: false, problem: "unknownRecipient" };
   const threading = queryReplyThreading(store, answered.id, mail.subject);
   const subject = toReplySubject(threading.subject);
   const link: DraftReplyLink = {
     threadId: mail.threadId,
     answeredItemId: answered.id,
+    sender,
     inReplyTo: threading.inReplyTo,
     references: threading.references,
   };
