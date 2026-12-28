@@ -58,6 +58,11 @@ function syncChangedReminders(store: StoreDb): void {
   syncWhenChanged(store, source, () => syncRemindersFromDisk(store));
 }
 
+function applyChangedNoteAndReminderSettings(store: StoreDb): void {
+  const source = { name: "note-reminder-settings", databases: [] };
+  syncWhenChanged(store, source, () => applyNoteAndReminderSettings(store));
+}
+
 /** Loads the seeded demo sources used by the local fixture mode. */
 export function syncFixtureProviders(
   store: StoreDb,
@@ -114,7 +119,7 @@ export async function runLiveSyncPass(
   const providers: ReadonlyArray<readonly [string, () => void | Promise<void>]> = [
     ["desktop-providers", () => syncChatPresence(store)],
     ...(options.canReadProtectedSources ? trackedSources : []),
-    ["note-reminder-settings", () => applyNoteAndReminderSettings(store)],
+    ["note-reminder-settings", () => applyChangedNoteAndReminderSettings(store)],
     [
       "search-reindex",
       () => reindexQueuedItems(store, { canReadMailFiles: options.canReadProtectedSources }),
