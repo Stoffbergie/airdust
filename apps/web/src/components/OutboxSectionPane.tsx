@@ -76,7 +76,7 @@ export function OutboxSectionPane({
       isStayingOffline={network?.isStayingOffline ?? false}
       allowSend={ws.snapshot?.allowSend ?? false}
       canEnableSend={ws.daemonMode === "live"}
-      shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
+      shortcutsDisabled={ws.isComposing || ws.activeModal !== null || ws.setupStep !== null}
       canOpenConversation={(item) =>
         (item.channelId !== undefined && hasChatChannel(ws, item.channelId)) ||
         item.inboxId !== undefined

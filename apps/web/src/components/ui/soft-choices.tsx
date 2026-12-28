@@ -1,5 +1,5 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 
 import { SoftChoice } from "./soft-choice.tsx";
 
@@ -21,12 +21,10 @@ export function SoftChoices(props: {
     /** What more there is to know, shown when the pointer rests on it. */
     readonly title?: string | undefined;
   }>;
-  readonly groupRef?: RefObject<HTMLDivElement | null> | undefined;
   readonly onChange: (id: string) => void;
 }) {
   return (
     <RadioGroup
-      ref={props.groupRef}
       aria-label={props.label}
       value={props.value}
       onValueChange={(id) => {

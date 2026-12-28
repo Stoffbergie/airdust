@@ -201,10 +201,8 @@ function isChatReadingPaused(
   ui: Pick<ReturnType<typeof useWorkspaceUiState>, "section" | "isComposing" | "newEventDraftId">,
   setupStep: SourceSetupId | null,
 ): boolean {
-  return (
-    setupStep !== null ||
-    (ui.section === "inbox" && (ui.isComposing || ui.newEventDraftId !== null))
-  );
+  const isMakingEvent = ui.section === "inbox" && ui.newEventDraftId !== null;
+  return setupStep !== null || ui.isComposing || isMakingEvent;
 }
 
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */

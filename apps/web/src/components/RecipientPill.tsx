@@ -6,7 +6,7 @@ import { describePerson } from "../lib/replyPeople.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
-/** The size of the people on a line: in the box of a reply, or on the page of a new message. */
+/** The size of the people on a line: in the box of a reply, or in the window of a new message. */
 export type RecipientSize = "sm" | "lg";
 
 const PILLS = {

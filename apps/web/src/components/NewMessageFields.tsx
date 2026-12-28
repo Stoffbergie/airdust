@@ -1,5 +1,6 @@
 import { MessageCircle, Users } from "lucide-react";
-import type { RefObject } from "react";
+import { type RefObject, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import type { MailContact, NewMessageHints } from "@airdust/contracts";
 
@@ -11,7 +12,6 @@ import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { RecipientField } from "./RecipientField.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { FieldRow } from "./ui/field-row.tsx";
-import { PaneTitleInput } from "./ui/pane-dialog.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const MAX_FACES = 5;
@@ -54,7 +54,6 @@ interface NewMessageFieldsProps {
   readonly email: SavedEmail;
   readonly hints: NewMessageHints;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
-  readonly subjectRef: RefObject<HTMLInputElement | null>;
   readonly targetRef: RefObject<HTMLInputElement | null>;
   readonly onChange: (patch: Partial<SavedEmail>) => void;
   readonly onOpenGoing: (going: NonNullable<NewMessageHints["going"]>) => void;
@@ -62,6 +61,9 @@ interface NewMessageFieldsProps {
 
 function PeopleRows(props: NewMessageFieldsProps) {
   const { email, contacts, targetRef, onChange } = props;
+  const copyRef = useRef<HTMLInputElement>(null);
+  const [isCopyAsked, setIsCopyAsked] = useState(false);
+  const isCopyShown = isCopyAsked || email.cc !== "" || email.bcc !== "";
   const chosen = new Set(listChosen(email));
   const likely = props.hints.people.filter((person) => !chosen.has(person.email.toLowerCase()));
   const namesakes = findNamesakes([email.target, email.cc, email.bcc], contacts);
@@ -85,47 +87,47 @@ function PeopleRows(props: NewMessageFieldsProps) {
               targetRef.current?.focus();
             }}
           />
+          {!isCopyShown && (
+            <button
+              type="button"
+              aria-label="Add Cc or Bcc"
+              onClick={() => {
+                flushSync(() => setIsCopyAsked(true));
+                copyRef.current?.focus();
+              }}
+              className="airdust-press h-9 shrink-0 cursor-pointer rounded-[10px] px-2 text-[14px] text-ink-muted hover:bg-soft hover:text-ink"
+            >
+              Cc Bcc
+            </button>
+          )}
         </RecipientField>
       </FieldRow>
-      <div className="flex flex-col gap-x-4 gap-y-2 pl-[34px] @md:flex-row">
-        <RecipientField
-          {...lineProps}
-          label="Cc"
-          value={email.cc}
-          onChange={(cc) => onChange({ cc })}
-        />
-        <RecipientField
-          {...lineProps}
-          label="Bcc"
-          value={email.bcc}
-          onChange={(bcc) => onChange({ bcc })}
-        />
-      </div>
+      {isCopyShown && (
+        <div className="flex flex-col gap-x-4 gap-y-2 pl-[34px] @md:flex-row">
+          <RecipientField
+            {...lineProps}
+            label="Cc"
+            value={email.cc}
+            inputRef={copyRef}
+            onChange={(cc) => onChange({ cc })}
+          />
+          <RecipientField
+            {...lineProps}
+            label="Bcc"
+            value={email.bcc}
+            onChange={(bcc) => onChange({ bcc })}
+          />
+        </div>
+      )}
     </>
   );
 }
 
-/** What a new mail is about and who gets it, with the conversation it may belong to. */
+/** Who gets a new mail, with the conversation it may belong to. */
 export function NewMessageFields(props: NewMessageFieldsProps) {
   const { going } = props.hints;
   return (
-    <div className="flex shrink-0 flex-col gap-2 px-6 pt-[26px]">
-      <div className="mb-2">
-        <PaneTitleInput
-          ref={props.subjectRef}
-          type="text"
-          aria-label="Subject"
-          placeholder="What’s it about?"
-          value={props.email.subject}
-          onChange={(event) => props.onChange({ subject: event.target.value })}
-          onKeyDown={(event) => {
-            const isPlain = !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing;
-            if (event.key !== "Enter" || !isPlain) return;
-            event.preventDefault();
-            props.targetRef.current?.focus();
-          }}
-        />
-      </div>
+    <>
       {going !== undefined && (
         <FieldRow icon={<MessageCircle size={18} strokeWidth={1.7} />}>
           <span className="shrink-0 pl-1 text-[14px] text-ink-muted">Already going</span>
@@ -140,6 +142,6 @@ export function NewMessageFields(props: NewMessageFieldsProps) {
         </FieldRow>
       )}
       <PeopleRows {...props} />
-    </div>
+    </>
   );
 }

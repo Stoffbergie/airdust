@@ -6,38 +6,9 @@ import {
 } from "../lib/workspaceSlices.ts";
 import type { ConversationActions } from "./ConversationPane.tsx";
 import { InboxWorkspaceView } from "./InboxWorkspaceView.tsx";
-import { NewMessagePage } from "./NewMessagePage.tsx";
 import { RemindersSection } from "./RemindersSection.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
-
-function OpenNewMessage({ ws }: { readonly ws: Workspace }) {
-  const { newMessage } = ws;
-  if (newMessage === undefined) return null;
-  return (
-    <NewMessagePage
-      key={newMessage.sessionId}
-      focusCount={newMessage.focusCount}
-      daemonMode={ws.snapshot?.mode ?? "local-fixtures"}
-      accounts={ws.accounts}
-      accountId={newMessage.shownAccountId ?? null}
-      openedEmail={newMessage.email}
-      allowSend={ws.snapshot?.allowSend ?? false}
-      revision={ws.revision}
-      contacts={ws.contacts}
-      onStageEmail={ws.stageNewMail}
-      onEnableSend={
-        ws.snapshot?.mode === "local-fixtures"
-          ? undefined
-          : () => void ws.setSafetyMode({ allowSend: true })
-      }
-      onOpenMail={(inboxId) => ws.navigateTo("inbox", inboxId)}
-      onBindEmail={(email) => ws.bindNewMessageEmail(newMessage.sessionId, email)}
-      onStartAnother={ws.openCompose}
-      onClose={() => ws.closeNewMessage(newMessage)}
-    />
-  );
-}
 
 function buildZeroFacts(ws: Workspace) {
   return {
@@ -73,7 +44,7 @@ function buildAskActions(ws: Workspace) {
   };
 }
 
-/** The Inbox: its list, and beside it the open item or the message being written. */
+/** The Inbox: its list, and beside it the open item. */
 export function InboxSection({
   ws,
   conversationActions,
@@ -84,7 +55,6 @@ export function InboxSection({
   const zeroFacts = buildZeroFacts(ws);
   return (
     <InboxWorkspaceView
-      newMessage={ws.isComposing ? <OpenNewMessage ws={ws} /> : undefined}
       folderLabel={resolveMailFolderLabel(ws.activeMailFolder, ws.accounts, ws.mailFolders)}
       lines={ws.look.inboxLines}
       calendars={{

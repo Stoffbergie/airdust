@@ -206,7 +206,7 @@ function discardEmailDraft(draft: SavedEmail, onClose: () => void): void {
   });
 }
 
-/** Everything the page of a new message shows and does, apart from where the keyboard is. */
+/** Everything the window of a new message shows and does, apart from where the keyboard is. */
 export function useNewMessage(input: NewMessageInput) {
   const email = useEmailDraft(input.start, input.opened);
   const { draft, sender } = email;
