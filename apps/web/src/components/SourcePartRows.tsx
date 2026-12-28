@@ -1,7 +1,8 @@
 import { Hash } from "lucide-react";
 import { memo, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 
-import type { SourcePartView } from "@airdust/contracts";
+import type { ChatSourceId, SourcePartView } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { useSourceParts } from "../lib/sourceSettings.ts";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -87,7 +88,7 @@ function RowStretch(props: {
 
 /** A switch for each channel, folder or list of a source. */
 export function SourcePartRows(props: {
-  readonly source: "teams" | "slack" | "notes" | "reminders";
+  readonly source: ChatSourceId | "notes" | "reminders";
   readonly revision: number;
   readonly canRead?: boolean | undefined;
 }) {
@@ -138,7 +139,7 @@ export function SourcePartRows(props: {
     <RowStretch
       key={stretch.id}
       parts={stretch.items}
-      isChat={source === "teams" || source === "slack"}
+      isChat={isChatSource(source)}
       isMadeAtOnce={stretch.chunk <= revealedUpTo}
       onFocusInside={() => setRevealedUpTo((current) => Math.max(current, stretch.chunk + 1))}
       setPartOn={setPartOn}

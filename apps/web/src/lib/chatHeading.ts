@@ -1,3 +1,5 @@
+import type { ChatSourceId } from "@airdust/contracts";
+
 import type { ChatChannel, DirectMessageThread, InboxItem } from "./workspaceTypes.ts";
 
 /** What is needed to draw the person or the people a conversation is with. */
@@ -10,7 +12,7 @@ export type ChatFace = Pick<
 export interface ChatHeading {
   readonly accountId: string;
   readonly name: string;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly workspaceName: string;
   readonly isDirectMessage: boolean;
   /** The person or group. Absent for a channel, and for a conversation not in the chat list. */

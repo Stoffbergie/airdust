@@ -6,6 +6,7 @@ import type {
   SystemPermissionsState,
 } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 
@@ -43,7 +44,7 @@ export function findSourceState(
       !isPlaceholderAccount(account.id),
   );
   const enabled = accounts.filter((account) => account.enabled);
-  const isChat = source === "teams" || source === "slack";
+  const isChat = isChatSource(source);
   if (enabled.length > 0 || hasSampleTeamsCalendar(ctx, source)) {
     return isChat && enabled.every(needsSignIn) ? "signed_out" : "on";
   }

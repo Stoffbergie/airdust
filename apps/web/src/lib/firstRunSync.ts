@@ -1,4 +1,6 @@
+import type { ChatSourceId } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import {
   computeSyncProgress,
@@ -68,7 +70,7 @@ export interface FirstRunSyncInput {
   readonly firstSyncPending: boolean;
   readonly calendarFirstSyncPending: boolean;
   readonly isOffline: boolean;
-  readonly signingInSources?: Partial<Record<"teams" | "slack", boolean>> | undefined;
+  readonly signingInSources?: Partial<Record<ChatSourceId, boolean>> | undefined;
   readonly skippedReconnectKeys?: ReadonlySet<string> | undefined;
 }
 
@@ -142,8 +144,7 @@ function isSourceProblem(
   matching: ReadonlyArray<AccountSummary>,
   source: SourceStatusSummary | undefined,
 ): boolean {
-  const isChatReconnect =
-    (id === "teams" || id === "slack") && source?.freshness === "reconnect_required";
+  const isChatReconnect = isChatSource(id) && source?.freshness === "reconnect_required";
   if (isFailingFreshness(source?.freshness) || (!isChatReconnect && source?.notice !== undefined)) {
     return true;
   }
@@ -154,7 +155,7 @@ function isSigningInSource(
   id: ConfiguredSourceId,
   signingInSources: FirstRunSyncInput["signingInSources"],
 ): boolean {
-  return (id === "teams" || id === "slack") && signingInSources?.[id] === true;
+  return isChatSource(id) && signingInSources?.[id] === true;
 }
 
 function shouldIncludeSource(args: {
@@ -190,7 +191,7 @@ function buildSyncingRow(
   measured: { readonly label: string; readonly count: number },
   isOffline: boolean,
 ): FirstRunSyncRow {
-  if (isOffline && (id === "teams" || id === "slack")) {
+  if (isOffline && isChatSource(id)) {
     return {
       id,
       title: SOURCE_TITLES[id],
@@ -216,8 +217,7 @@ function buildProblemRow(
   id: ConfiguredSourceId,
   source: SourceStatusSummary | undefined,
 ): FirstRunSyncRow {
-  const isSkippedChat =
-    (id === "teams" || id === "slack") && source?.freshness === "reconnect_required";
+  const isSkippedChat = isChatSource(id) && source?.freshness === "reconnect_required";
   return {
     id,
     title: SOURCE_TITLES[id],

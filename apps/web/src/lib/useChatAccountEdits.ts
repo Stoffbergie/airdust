@@ -1,10 +1,12 @@
 import { useState } from "react";
 
+import type { ChatSourceId } from "@airdust/contracts";
+
 import type { AccountSummary } from "./workspaceTypes.ts";
 
 /** Keeps which tenants or workspaces are switched on until the panel is saved. */
 export function useChatAccountEdits(
-  source: "teams" | "slack",
+  source: ChatSourceId,
   accounts: ReadonlyArray<AccountSummary>,
   onUpdateAccount: (patch: { readonly accountId: string; readonly enabled: boolean }) => void,
 ) {

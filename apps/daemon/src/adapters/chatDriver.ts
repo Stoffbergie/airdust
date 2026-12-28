@@ -1,4 +1,4 @@
-import type { MessageToEdit, WrittenText } from "@airdust/contracts";
+import type { ChatSourceId, MessageToEdit, WrittenText } from "@airdust/contracts";
 
 import type { OwnEmoji } from "../store/ownEmoji.ts";
 import type { PersonPresence } from "../store/peoplePresence.ts";
@@ -160,7 +160,7 @@ export interface ChatGroupFacts {
 
 /** One signed-in Teams tenant or Slack workspace the sync can read. */
 export interface ChatDriver {
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly accountId: string;
   /** The person's own id with the provider. */
   readonly selfId: string;

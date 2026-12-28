@@ -8,6 +8,7 @@ import type {
 } from "@airdust/contracts";
 
 import { ANSWERED_MEANWHILE } from "../outbox/waitReasons.ts";
+import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { queryOutboxItemsWhere } from "./OutboxItemsQuery.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -178,7 +179,7 @@ function queryNewChats(
      FROM accounts a
      JOIN items i ON i.account_id = a.id AND i.created_at > ? AND i.created_at <= ?
      JOIN containers c ON c.id = i.container_id AND c.is_included = 1
-     WHERE a.enabled = 1 AND a.source IN ('teams', 'slack') AND ${IS_FROM_OTHERS_SQL}
+     WHERE a.enabled = 1 AND a.source IN (${CHAT_SOURCES_SQL}) AND ${IS_FROM_OTHERS_SQL}
      ORDER BY i.created_at DESC`,
     fromMs,
     backAt,

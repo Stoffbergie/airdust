@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { GlobalSearchResponse, NoteLinkTarget, SearchHitView } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 const MAX_FOUND = 8;
 const TYPING_PAUSE_MS = 120;
@@ -10,7 +11,7 @@ let nextLinkClient = 0;
 
 function toTarget(hit: SearchHitView): NoteLinkTarget | undefined {
   const { source, title, targetId, channelId, threadParentId, subtitle } = hit;
-  if (source === "teams" || source === "slack") {
+  if (isChatSource(source)) {
     return { source, name: title, hint: hit.snippet, targetId, channelId, threadParentId };
   }
   if (source === "calendar") return { source, name: title, hint: hit.time, targetId };

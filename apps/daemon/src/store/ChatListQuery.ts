@@ -1,6 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AvatarTint, ChatChannelView, DirectMessageView } from "@airdust/contracts";
+import type {
+  AvatarTint,
+  ChatChannelView,
+  DirectMessageView,
+  ChatSourceId,
+} from "@airdust/contracts";
 
 import { isBotPersonKey } from "./chatAuthorId.ts";
 import { queryGroupAvatars } from "./chatAvatars.ts";
@@ -154,7 +159,7 @@ export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<Cha
   return rows.map((r) => ({
     id: r.id,
     accountId: r.account_id,
-    source: r.source as "teams" | "slack",
+    source: r.source as ChatSourceId,
     workspaceName: r.workspace_name,
     name: r.name,
     topic: r.topic,
@@ -208,7 +213,7 @@ function toDirectMessageView(
   return {
     id: row.id,
     accountId: row.account_id,
-    source: row.source as "teams" | "slack",
+    source: row.source as ChatSourceId,
     workspaceName: row.workspace_name,
     name: row.name,
     isGroup,

@@ -1,3 +1,5 @@
+import type { ChatSourceId } from "@airdust/contracts";
+
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
@@ -55,7 +57,7 @@ function listUnreadMessages(
 /** Brings chats that were unread before connecting into the inbox, or takes them out again. */
 export function applyChatStartMode(
   store: StoreDb,
-  source: "teams" | "slack",
+  source: ChatSourceId,
   startMode: "zero" | "unread",
 ): void {
   if (startMode === "zero") {

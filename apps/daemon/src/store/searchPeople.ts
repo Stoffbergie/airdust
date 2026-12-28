@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AvatarTint } from "@airdust/contracts";
+import type { AvatarTint, ChatSourceId } from "@airdust/contracts";
 import { isUnreadAddress } from "@airdust/shared/automaticMail";
 
 import { toPersonKey } from "./personPictures.ts";
@@ -18,7 +18,7 @@ const MIN_FIRST_NAME_LENGTH = 2;
 /** Someone the person has mail or a chat with, as one account knows them. */
 export interface KnownPerson {
   readonly accountId: string;
-  readonly source: "mail" | "teams" | "slack";
+  readonly source: "mail" | ChatSourceId;
   readonly name: string;
   readonly firstName: string;
   /** The name as folded words. */
@@ -44,7 +44,7 @@ function isAutomated(address: string): boolean {
 
 interface PersonRow {
   readonly account_id: string;
-  readonly source: "mail" | "teams" | "slack";
+  readonly source: "mail" | ChatSourceId;
   readonly subject_id: string;
   readonly value_norm: string;
   readonly display_name: string;

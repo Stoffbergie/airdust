@@ -1,6 +1,8 @@
 import { DialogTitle } from "@ui-sdk/react/dialog";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
+import { isChatSource } from "@airdust/shared/chatSources";
+
 import {
   buildFirstRunTiles,
   type FirstRunSourceItem,
@@ -211,7 +213,7 @@ export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
   const markRetrying = usePickerRetryFocus(tiles, popover);
 
   const handleToggleTile = (tile: FirstRunTileData, next: boolean) => {
-    if (tile.isSignedOut && (tile.id === "teams" || tile.id === "slack")) {
+    if (tile.isSignedOut && isChatSource(tile.id)) {
       if (tile.id === "teams") teamsSignIn.signIn();
       else slackSignIn.signIn();
       return;

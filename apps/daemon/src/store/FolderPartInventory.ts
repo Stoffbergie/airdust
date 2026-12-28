@@ -1,7 +1,8 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
-import type { SourcePartView } from "@airdust/contracts";
+import type { ChatSourceId, SourcePartView } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { SWITCHED_OFF_CHATS_SQL } from "./SourceSwitches.ts";
@@ -161,7 +162,7 @@ function isFolderSource(sourceId: string): sourceId is FolderSource {
 
 function listChannels(
   db: DatabaseSync,
-  sourceId: "teams" | "slack",
+  sourceId: ChatSourceId,
   isFixture: boolean,
 ): Array<SourcePartView> {
   const rows = sqlAll<{
@@ -213,7 +214,7 @@ export function querySourceParts(
   isFolderOn: (sourceId: FolderSource, name: string, key: string) => boolean,
   isFixture = false,
 ): Array<SourcePartView> {
-  if (sourceId === "teams" || sourceId === "slack") return listChannels(db, sourceId, isFixture);
+  if (isChatSource(sourceId)) return listChannels(db, sourceId, isFixture);
   if (!isFolderSource(sourceId)) return [];
   const parts = readFolderParts(db, sourceId);
   const nameCounts = new Map<string, number>();

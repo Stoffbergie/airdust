@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import type { ChatSourceId } from "@airdust/contracts";
+
 import { setSourceOn } from "./sourceSettings.ts";
 import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
 
@@ -9,7 +11,7 @@ interface ActiveSignInAttempt {
 
 const sourceCancelGen = new Map<string, number>();
 const accountCancelGen = new Map<string, number>();
-const activeSignInTargets = new Map<"teams" | "slack", ActiveSignInAttempt>();
+const activeSignInTargets = new Map<ChatSourceId, ActiveSignInAttempt>();
 const signInListeners = new Set<() => void>();
 
 function notifySignInListeners(): void {
@@ -21,19 +23,19 @@ function subscribeSignIn(listener: () => void): () => void {
   return () => signInListeners.delete(listener);
 }
 
-function readSignInTarget(source: "teams" | "slack"): string | null {
+function readSignInTarget(source: ChatSourceId): string | null {
   return activeSignInTargets.get(source)?.key ?? null;
 }
 
 /** Cancels any in-flight sign-in for a chat source when the user turns that source off. */
-export function cancelChatSignInSource(source: "teams" | "slack"): void {
+export function cancelChatSignInSource(source: ChatSourceId): void {
   sourceCancelGen.set(source, (sourceCancelGen.get(source) ?? 0) + 1);
   if (activeSignInTargets.delete(source)) notifySignInListeners();
 }
 
 async function enableSignedInChatAccounts(options: {
   readonly ws: ReturnType<typeof useAirdustWorkspace>;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly accountId: string | undefined;
   readonly signedInIds: ReadonlyArray<string> | undefined;
   readonly isCancelled: (id: string) => boolean;
@@ -68,10 +70,7 @@ async function enableSignedInChatAccounts(options: {
  * Starts reading Teams or Slack with the sign-in of its app on this Mac, for one account or for
  * every account when none is read. macOS may ask for the sign-in, so this can take a while.
  */
-export function useChatSignIn(
-  ws: ReturnType<typeof useAirdustWorkspace>,
-  source: "teams" | "slack",
-) {
+export function useChatSignIn(ws: ReturnType<typeof useAirdustWorkspace>, source: ChatSourceId) {
   const signingInTarget = useSyncExternalStore(
     subscribeSignIn,
     () => readSignInTarget(source),

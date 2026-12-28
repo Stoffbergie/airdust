@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarEventView, NoteLinkTarget } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { shownMessageId } from "../adapters/mail/mailIdentity.ts";
 import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
@@ -36,10 +37,6 @@ interface RecentMailRow {
   readonly global_key: string | null;
   readonly sender_email: string | null;
   readonly created_at: number | null;
-}
-
-function isChatSource(source: string): source is "teams" | "slack" {
-  return source === "teams" || source === "slack";
 }
 
 /** Takes the newest chats, each of them once. */

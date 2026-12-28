@@ -2,6 +2,7 @@
 import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
+import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -12,18 +13,18 @@ type FolderSource = "notes" | "reminders";
 export const SWITCHED_OFF_CHATS_SQL = `
   SELECT choice.key FROM source_settings s, json_each(s.config_json) source,
          json_each(source.value, '$.choices') choice
-  WHERE s.id = 'default' AND source.key IN ('teams', 'slack') AND choice.value = 0`;
+  WHERE s.id = 'default' AND source.key IN (${CHAT_SOURCES_SQL}) AND choice.value = 0`;
 
 /** Chat conversations that have an explicit on or off choice saved in Settings. */
 export const CHOSEN_CHATS_SQL = `
   SELECT choice.key FROM source_settings s, json_each(s.config_json) source,
          json_each(source.value, '$.choices') choice
-  WHERE s.id = 'default' AND source.key IN ('teams', 'slack')`;
+  WHERE s.id = 'default' AND source.key IN (${CHAT_SOURCES_SQL})`;
 
 /** Chat sources whose direct messages and mentions stay out of the inbox. */
 export const QUIET_CHAT_SOURCES_SQL = `
   SELECT source.key FROM source_settings s, json_each(s.config_json) source
-  WHERE s.id = 'default' AND source.key IN ('teams', 'slack')
+  WHERE s.id = 'default' AND source.key IN (${CHAT_SOURCES_SQL})
     AND json_extract(source.value, '$.channels.dms') = 0`;
 
 /** Stores the configuration of every source together. */

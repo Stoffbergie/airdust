@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { type BodyRow, hasOwnWords } from "./chatMessageBody.ts";
 import { parseChatReactions } from "./chatReactions.ts";
+import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { listOwnEmoji } from "./ownEmoji.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -81,7 +82,7 @@ function countEmoji(db: DatabaseSync, accountId: string): ReadonlyMap<string, nu
 export function listUsedEmoji(db: DatabaseSync, accountId: string): ReadonlyArray<string> {
   const accounts = sqlAll<{ readonly id: string }>(
     db,
-    `SELECT id FROM accounts WHERE enabled = 1 AND source IN ('teams', 'slack')`,
+    `SELECT id FROM accounts WHERE enabled = 1 AND source IN (${CHAT_SOURCES_SQL})`,
   );
   const ownNames = new Set(listOwnEmoji(db, accountId).names);
   const total = new Map<string, number>();

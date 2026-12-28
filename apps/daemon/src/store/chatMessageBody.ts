@@ -4,6 +4,7 @@ import type { ChatBodyBlock, ChatLinkView } from "@airdust/contracts";
 
 import type { ParsedChatLink } from "../adapters/chatMessage.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
+import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { sqlGet } from "./queryRows.ts";
 
 interface StoredBody {
@@ -64,7 +65,7 @@ export function findLinkPicture(
      FROM items i JOIN item_blobs b ON b.item_rowid = i.rowid
      JOIN accounts acc ON acc.id = i.account_id AND acc.enabled = 1
      JOIN containers c ON c.id = i.container_id AND c.is_included = 1
-     WHERE i.id = ? AND i.source IN ('teams', 'slack')`,
+     WHERE i.id = ? AND i.source IN (${CHAT_SOURCES_SQL})`,
     itemId,
   );
   if (row === undefined) return undefined;

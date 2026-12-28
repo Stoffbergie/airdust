@@ -7,6 +7,7 @@
     "./automaticMail": "./src/automaticMail.ts",
     "./calendarLayout": "./src/calendarLayout.ts",
     "./calendarLinks": "./src/calendarLinks.ts",
+    "./chatSources": "./src/chatSources.ts",
     "./chatPlace": "./src/chatPlace.ts",
     "./dataDir": "./src/dataDir.ts",
     "./eventNotes": "./src/eventNotes.ts",

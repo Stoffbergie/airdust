@@ -1,4 +1,4 @@
-import type { SearchResultView, SourceKind } from "@airdust/contracts";
+import type { ChatSourceId, SearchResultView, SourceKind } from "@airdust/contracts";
 
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import {
@@ -223,7 +223,7 @@ export function findFiles(ctx: AnswerContext): Array<RankedResult> {
 interface ChatRow extends LastMessageRow {
   readonly id: string;
   readonly account_id: string;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly kind: string;
   readonly name: string;
   readonly topic: string;

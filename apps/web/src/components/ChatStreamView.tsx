@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 
+import { isChatSource } from "@airdust/shared/chatSources";
+
 import { findChatHeading } from "../lib/chatHeading.ts";
 import { useClickedConversationReading } from "../lib/useConversationReading.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -37,8 +39,7 @@ interface ChatStreamViewProps {
 function hasChatDestination(props: ChatStreamViewProps): boolean {
   return (
     props.accounts.some(
-      (a) =>
-        (a.source === "teams" || a.source === "slack") && a.enabled && !a.id.endsWith(":detected"),
+      (a) => isChatSource(a.source) && a.enabled && !a.id.endsWith(":detected"),
     ) || props.channels.length + props.directMessages.length > 0
   );
 }

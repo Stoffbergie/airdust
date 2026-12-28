@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { SourceKind } from "./accounts.ts";
+import { ChatSourceId, SourceKind } from "./accounts.ts";
 import { AvatarTint } from "./inbox.ts";
 
 /** Single ranked search result hit returned by the Search Worker. */
@@ -37,7 +37,7 @@ export const GlobalSearchResponse = Schema.Struct({
   channels: Schema.Array(
     Schema.Struct({
       id: Schema.String,
-      source: Schema.Literals(["teams", "slack"]),
+      source: ChatSourceId,
       name: Schema.String,
       topic: Schema.String,
       workspaceName: Schema.String,

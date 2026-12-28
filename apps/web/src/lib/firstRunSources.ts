@@ -1,4 +1,4 @@
-import type { SourcePartView } from "@airdust/contracts";
+import type { ChatSourceId, SourcePartView } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
 import type {
@@ -179,7 +179,7 @@ function accountNeedsSignIn(account: AccountSummary): boolean {
 }
 
 function buildChatTile(args: {
-  readonly id: "teams" | "slack";
+  readonly id: ChatSourceId;
   readonly source: SourceStatusSummary | undefined;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly isSigningIn: boolean;

@@ -8,6 +8,7 @@ import type {
   SourceKind,
 } from "@airdust/contracts";
 import { readTeamName } from "@airdust/shared/chatPlace";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import { type FindPictureUrl, readPictureUrls } from "./personPictures.ts";
@@ -64,7 +65,7 @@ export interface SearchContext {
 function inferHitKind(source: string): SearchHitView["kind"] {
   if (source === "notes") return "note";
   if (source === "reminders") return "reminder";
-  if (source === "teams" || source === "slack") return "channel";
+  if (isChatSource(source)) return "channel";
   return "mail";
 }
 
@@ -81,7 +82,7 @@ function describeOrigin(ctx: SearchContext, row: FoundItemRow): string {
 }
 
 function mapFtsRowToHit(ctx: SearchContext, row: FoundItemRow, rankIndex: number): SearchHitView {
-  const isChat = row.source === "teams" || row.source === "slack";
+  const isChat = isChatSource(row.source);
   const targetSection = isChat ? "chats" : "inbox";
   const title = (isChat ? row.chat_name : row.subject) || row.snippet.slice(0, 60);
   return {

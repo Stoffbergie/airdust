@@ -1,12 +1,9 @@
 // @effect-diagnostics globalDate:off
-import type { AdapterFreshness } from "@airdust/contracts";
+import type { AdapterFreshness, ChatSourceId } from "@airdust/contracts";
 
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
-
-/** A source whose messages are read and sent with the sign-in of its own app. */
-export type ChatSourceId = "teams" | "slack";
 
 /** A short network drop is not worth telling anyone about. */
 const UNREACHABLE_GRACE_MS = 60_000;
