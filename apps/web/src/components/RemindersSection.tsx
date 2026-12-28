@@ -14,8 +14,8 @@ type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
 /** A reminder opened where something else has the list: from its inbox row, or from search. */
 export type OpenedReminder =
-  | { readonly inboxItem: InboxItem; readonly isCovered?: boolean | undefined }
-  | { readonly reminder: ReminderSummaryView; readonly isCovered?: boolean | undefined };
+  | { readonly inboxItem: InboxItem }
+  | { readonly reminder: ReminderSummaryView };
 
 /** Says until when a reminder is snoozed, with only an icon in a narrow top bar. */
 function SnoozedUntil({ time }: { readonly time: string }) {
@@ -84,7 +84,6 @@ function OpenedReminderPane({
         reminder={reminder}
         listName={readList(reminder)}
         tools={tools}
-        isCovered={opened.isCovered}
         onKeepOpen={keepOpen}
         onRemoved={clearPinned}
       />
@@ -100,7 +99,6 @@ function OpenedReminderPane({
       reminder={reminder}
       listName={readList(reminder)}
       tools={tools}
-      isCovered={opened.isCovered}
       onKeepOpen={keepOpen}
       onRemoved={clearPinned}
       triage={

@@ -165,7 +165,7 @@ function createShortcutTargets(
     setActiveModal: ui.setActiveModal,
     openCompose: () => {
       if (ui.activeModal === "calendar-event" || ui.newEventDraftId !== null) return;
-      if (ui.section === "notes") void startNote();
+      if (ui.section === "notes" && !ui.isComposing) void startNote();
       else ui.openCompose();
     },
   };
@@ -201,10 +201,8 @@ function isChatReadingPaused(
   ui: Pick<ReturnType<typeof useWorkspaceUiState>, "section" | "isComposing" | "newEventDraftId">,
   setupStep: SourceSetupId | null,
 ): boolean {
-  return (
-    setupStep !== null ||
-    (ui.section === "inbox" && (ui.isComposing || ui.newEventDraftId !== null))
-  );
+  const isMakingEvent = ui.section === "inbox" && ui.newEventDraftId !== null;
+  return setupStep !== null || ui.isComposing || isMakingEvent;
 }
 
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */

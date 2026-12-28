@@ -1,5 +1,5 @@
 import { HoverCard, HoverCardContent } from "@ui-sdk/react/hover-card";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import type { InboxLines } from "../lib/look.ts";
@@ -21,7 +21,6 @@ interface InboxFeedPaneProps {
   readonly folder?: OpenMailFolder | undefined;
   readonly readingFirstTime: boolean;
   readonly selectedId: string | null;
-  readonly previewDisabled?: boolean | undefined;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly accountFilterLabel?: string | null | undefined;
   readonly onClearFilter?: (() => void) | undefined;
@@ -42,9 +41,6 @@ interface InboxFeedPaneProps {
 export function InboxFeedPane(props: InboxFeedPaneProps) {
   const { title = "Inbox", items, accountFilterLabel = null } = props;
   const hoverPeek = useHoverPeek(items, props.selectedId, props.revision);
-  useEffect(() => {
-    if (props.previewDisabled === true) hoverPeek.controller.close();
-  }, [props.previewDisabled, hoverPeek.controller]);
   const [contextMenu, setContextMenu] = useState<{
     readonly item: InboxItem;
     readonly x: number;
@@ -70,7 +66,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
       ) : (
         <HoverCard
           controller={hoverPeek.controller}
-          disabled={contextMenu !== null || props.previewDisabled === true}
+          disabled={contextMenu !== null}
           delay={220}
           closeDelay={120}
           onOpenChange={hoverPeek.onOpenChange}

@@ -8,6 +8,7 @@ import {
   type TeamsAuthSession,
   type TeamsMessagePage,
 } from "./teamsApi.ts";
+import { noteTeamsConversationRead } from "./teamsList.ts";
 
 /** Teams only pages back from where it left off, so reaching old messages can take several pages. */
 const MAX_PAGES_PER_REQUEST = 10;
@@ -80,18 +81,19 @@ export async function markTeamsConversationRead(
   deps?: TeamsApiDeps,
 ): Promise<void> {
   const lastRead = upTo.externalId ?? String(upTo.ms);
+  const consumptionhorizon = `${String(upTo.ms)};${String(Date.now())};${lastRead}`;
   await requestTeams(
     session,
     {
       operation: "read marker",
       method: "PUT",
       url: `${session.chatService}/v1/users/ME/conversations/${encodeURIComponent(conversationId)}/properties?name=consumptionhorizon`,
-      body: {
-        consumptionhorizon: `${String(upTo.ms)};${String(Date.now())};${lastRead}`,
-      },
+      body: { consumptionhorizon },
     },
     deps,
   );
+  const accountKey = `${session.tenantId}:${session.oid}`;
+  noteTeamsConversationRead(accountKey, conversationId, consumptionhorizon);
 }
 
 /** Adds or removes the person's reaction on a Teams message. */

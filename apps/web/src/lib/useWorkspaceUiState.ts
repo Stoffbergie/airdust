@@ -235,18 +235,16 @@ function useReminderSelection(
 function useOverlayState(options: {
   readonly section: NavSection;
   readonly shownInboxAccountId: string | null;
-  readonly setSection: (section: NavSection) => void;
   readonly countOpening: () => void;
 }) {
-  const { section, shownInboxAccountId, setSection, countOpening } = options;
+  const { section, shownInboxAccountId, countOpening } = options;
   const [snoozeTargetId, setSnoozeTargetId] = useState<string | null>(null);
   const newEvent = useNewEventDraft();
   const { clearNewEvent } = newEvent;
-  const leaveForInbox = useCallback(() => {
+  const leaveNewEvent = useCallback(() => {
     countOpening();
-    setSection("inbox");
     clearNewEvent();
-  }, [countOpening, setSection, clearNewEvent]);
+  }, [countOpening, clearNewEvent]);
   const [setupStep, setSetupStep] = useState<SourceSetupId | null>(null);
   const [setupOrigin, setSetupOrigin] = useState<SetupOrigin>("onboarding");
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
@@ -256,7 +254,7 @@ function useOverlayState(options: {
       section,
       shownInboxAccountId,
       hasNewEventDraft: newEvent.newEventDraftId !== null,
-      leaveForInbox,
+      leaveNewEvent,
       countOpening,
     }),
     ...newEvent,
@@ -280,7 +278,6 @@ export function useWorkspaceUiState() {
   const overlay = useOverlayState({
     section: selection.section,
     shownInboxAccountId: selection.activeMailFolder?.accountId ?? selection.accountFilter,
-    setSection: selection.setSection,
     countOpening: selection.countOpening,
   });
   const { section, setSection: setSectionRaw, countOpening } = selection;

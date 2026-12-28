@@ -10,8 +10,6 @@ import type { ActiveModal, NavSection, SettingsPage } from "./workspaceTypes.ts"
 interface NewMessage {
   /** Keeps one compose session mounted even after its draft id is recorded. */
   readonly sessionId: string;
-  /** Increments when compose is explicitly re-triggered so focus returns to the open draft. */
-  readonly focusCount?: number | undefined;
   /** The email it was asked to show, instead of the one edited last. */
   readonly email?: SavedEmail | undefined;
   /** The mailbox shown in Inbox when compose opened, or null when opened from elsewhere. */
@@ -20,7 +18,7 @@ interface NewMessage {
 
 interface OpenOverMail {
   readonly activeModal: ActiveModal;
-  /** The page a new message is written on, which stands in the place of the open mail. */
+  /** The new message being written, in a window over the app. */
   readonly newMessage?: NewMessage | undefined;
   /** The page Settings opens on. */
   readonly settingsPage?: SettingsPage | undefined;
@@ -30,7 +28,7 @@ interface OpenOverMailContext {
   readonly section: NavSection;
   readonly shownInboxAccountId: string | null;
   readonly hasNewEventDraft: boolean;
-  readonly leaveForInbox: () => void;
+  readonly leaveNewEvent: () => void;
   readonly countOpening: () => void;
 }
 
@@ -60,19 +58,12 @@ function nextOpenComposeState(
   email: SavedEmail | undefined,
   shownAccountId: string | null,
 ): OpenOverMail {
-  const nextFocus = (open.newMessage?.focusCount ?? 0) + 1;
   if (email !== undefined) {
-    return {
-      activeModal: null,
-      newMessage: { sessionId: email.id, focusCount: nextFocus, email, shownAccountId },
-    };
+    return { activeModal: null, newMessage: { sessionId: email.id, email, shownAccountId } };
   }
   return {
     activeModal: null,
-    newMessage:
-      open.newMessage !== undefined
-        ? { ...open.newMessage, focusCount: nextFocus }
-        : { sessionId: newDraftId("compose"), focusCount: nextFocus, shownAccountId },
+    newMessage: open.newMessage ?? { sessionId: newDraftId("compose"), shownAccountId },
   };
 }
 
@@ -133,7 +124,7 @@ function openComposeWithContext(
   const shownAccountId = context.section === "inbox" ? context.shownInboxAccountId : null;
   dismissOpenMenus();
   closeCallLobby();
-  context.leaveForInbox();
+  context.leaveNewEvent();
   setOpen((open) => nextOpenComposeState(open, email, shownAccountId));
 }
 
@@ -176,7 +167,7 @@ export function useNewEventDraft() {
   return { newEventDraftId, openNewEvent, closeNewEvent, clearNewEvent };
 }
 
-/** Opens something over what is shown: a dialog, or the page a new message is written on. */
+/** Opens something over what is shown: a dialog, or the window a new message is written in. */
 export function useOpenOverMail(context: OpenOverMailContext) {
   const [open, setOpen] = useState<OpenOverMail>({ activeModal: null });
   const { activeModal, newMessage, settingsPage = "look" } = open;

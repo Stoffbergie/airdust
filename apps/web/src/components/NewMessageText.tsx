@@ -25,7 +25,7 @@ export function NewMessageText(props: {
 }) {
   const { email, onChange } = props;
   return (
-    <div className="mt-2 grid flex-1 grid-cols-[20px_minmax(0,1fr)] gap-3.5 px-6 pb-4">
+    <div className="mt-2 grid flex-1 grid-cols-[20px_minmax(0,1fr)] gap-3.5 px-[26px] pb-4">
       <span aria-hidden="true" className="mt-[9px] text-ink-muted">
         <AlignLeft size={18} strokeWidth={1.7} />
       </span>

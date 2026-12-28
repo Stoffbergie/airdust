@@ -44,7 +44,8 @@ function foldBeyondAscii(text: string): string {
 
 /**
  * Reduces text to lowercase words without accents for direct comparisons. Scripts written without
- * spaces are split per character, as in the full-text index.
+ * spaces are split per character, as in the full-text index. The kept mail index holds folded text,
+ * so raise `WORD_INDEX_VERSION` in `mailWordIndex.ts` when the result changes.
  */
 export function foldText(text: string): string {
   return text
