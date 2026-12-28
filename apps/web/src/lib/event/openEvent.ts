@@ -51,19 +51,22 @@ export function useShowInCalendar(
   event: CalendarEventItem,
   panel: {
     readonly form: { readonly times: EventSpan };
-    readonly isMoved: boolean;
+    readonly hasPickedTimes: boolean;
     readonly canMove: boolean;
+    readonly savingStep: "move" | "delete" | undefined;
     readonly change: (next: { readonly times: EventSpan }) => void;
   },
   isCurrent: boolean,
   useUtc: boolean,
 ): void {
   const { startAt, endAt, isAllDay } = panel.form.times;
-  const { isMoved, canMove, change } = panel;
+  const { hasPickedTimes, savingStep, change } = panel;
+  const canMove = panel.canMove && savingStep === undefined;
   const moveTimes = useCallback((times: EventSpan) => change({ times }), [change]);
   const hasMovedFromBooked =
     !event.isCancelled &&
-    (isMoved ||
+    savingStep !== "delete" &&
+    (hasPickedTimes ||
       !isSameSpan(toEventSpan({ startAt, endAt, isAllDay }, useUtc), toEventSpan(event, useUtc)));
   useEffect(() => {
     if (!isCurrent) return;
@@ -88,7 +91,10 @@ function placeOnDay(event: CalendarEventItem, dateKey: string, useUtc: boolean):
   };
 }
 
-function listPieces(event: CalendarEventItem, useUtc: boolean): ReadonlyArray<CalendarEventItem> {
+export function listPieces(
+  event: CalendarEventItem,
+  useUtc: boolean,
+): ReadonlyArray<CalendarEventItem> {
   const lastKey = toDateKey(Math.max(event.startAt, event.endAt - 1), useUtc);
   const pieces: Array<CalendarEventItem> = [];
   let dateKey = toDateKey(event.startAt, useUtc);

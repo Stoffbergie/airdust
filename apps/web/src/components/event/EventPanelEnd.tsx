@@ -5,6 +5,7 @@ import { toDateKey } from "../../lib/calendarDates.ts";
 import { isWritableCalendar } from "../../lib/calendarEventDraft.ts";
 import { toEventSpan } from "../../lib/calendarEventTimes.ts";
 import { openCallLobby } from "../../lib/callLobby.ts";
+import { type EventRefusal, forgetRefusal, useEventRefusal } from "../../lib/event/eventChanges.ts";
 import { MINUTE_MS, nameDay } from "../../lib/event/formTimes.ts";
 import { describeFreeAgain, describeStart, nameOrganizer } from "../../lib/event/panelText.ts";
 import type { EventFormContext } from "../../lib/event/useEventForm.ts";
@@ -119,9 +120,34 @@ function ChangedEnd(props: EndProps) {
   );
 }
 
+/** Says that the event was not moved or deleted, and why. It is back where it was. */
+function RefusedEnd(props: EndProps & { readonly refusal: EventRefusal }) {
+  const { event, refusal, isBusy, onKeep } = props;
+  const close = () => {
+    forgetRefusal(event.id);
+    onKeep();
+  };
+  return (
+    <EventPanelFooter
+      isBusy={isBusy}
+      line={
+        <span role="status">
+          <span className="text-danger">{refusal.title}. </span>
+          {refusal.reason}
+        </span>
+      }
+      action={{ label: "OK", onClick: close }}
+    />
+  );
+}
+
 /** The bottom of the panel: whether the time suits, and the one thing to do next. */
 export function EventPanelEnd(props: EndProps) {
   const { event, view, context, question, homeless, isBusy } = props;
+  const refusal = useEventRefusal(event.id);
+  const isAtRest = question === undefined && !view.hasChanges;
+  if (refusal !== undefined && (isAtRest || refusal.title === "Not deleted"))
+    return <RefusedEnd {...props} refusal={refusal} />;
   if (question !== undefined) {
     return (
       <EventPanelFooter

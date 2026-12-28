@@ -116,6 +116,7 @@ export function EventPanel(props: EventPanelProps) {
       <EventPanelHeader
         onEdit={isCurrent && can.edit && !steps.isBusy ? props.onEdit : undefined}
         onDelete={isCurrent && can.remove ? steps.askToDelete : undefined}
+        isSaving={view.isSaving}
         isDeleting={steps.question !== undefined}
         onClose={props.onClose}
       />
@@ -130,6 +131,9 @@ export function EventPanel(props: EventPanelProps) {
           </h2>
           <p className="mt-[3px] text-[14px] leading-5 text-ink-muted">
             {describeMoment(event, view.isMoved ? view.form.times : undefined, context)}
+            <span hidden={!view.isSaving} className="airdust-late" style={{ animationDelay: "1s" }}>
+              {" · Saving"}
+            </span>
           </p>
           <EventSendTrouble
             send={view.meeting?.lastSend}
