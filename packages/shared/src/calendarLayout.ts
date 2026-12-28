@@ -9,6 +9,11 @@ export function isAllDayLike(
   return event.isAllDay || event.endAt - event.startAt >= DAY_MS;
 }
 
+/** A title as copies of an event in different calendars share it. */
+export function toComparedTitle(title: string): string {
+  return title.normalize("NFC").trim().replaceAll("’", "'").toLowerCase();
+}
+
 /** Whether two events are copies of one occurrence, in the same or in different calendars. */
 export function isSameOccurrence(a: CalendarEventView, b: CalendarEventView): boolean {
   return a.icalUid === b.icalUid && a.occurrenceKey === b.occurrenceKey;
