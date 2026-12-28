@@ -47,6 +47,7 @@ function hasChatDestination(props: ChatStreamViewProps): boolean {
 export function ChatStreamView(props: ChatStreamViewProps) {
   const { conversation, inboxItem } = props;
   const messageBoxRef = useRef<HTMLDivElement>(null);
+  const [clickCount, setClickCount] = useState(0);
   const [keptUnread, setKeptUnread] = useState<{
     readonly channelId: string;
     readonly arrivedAt: number;
@@ -84,6 +85,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
   };
   const writeInConversation = (id: string) => {
     selectConversation(id);
+    setClickCount((count) => count + 1);
     window.requestAnimationFrame(() => messageBoxRef.current?.focus());
   };
   const handleNewChatMessage = () =>
@@ -121,6 +123,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         hasConversations={props.channels.length + props.directMessages.length > 0}
         triage={inboxItem !== undefined && <ChatTriageButtons item={inboxItem} triage={triage} />}
         messageBoxRef={messageBoxRef}
+        clickCount={clickCount}
         onOpenChat={writeInConversation}
         onOpenSources={props.onOpenSources}
       />

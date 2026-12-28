@@ -24,8 +24,11 @@ interface ChatThreadDrawerProps {
   readonly focusedMessage: FocusedChatMessage | null;
   /** False while it is only previewed. It stays unread then. */
   readonly isOpened: boolean;
-  /** False for one that came along with its conversation, so the keys keep moving through the list. */
-  readonly takesFocus: boolean;
+  /**
+   * Takes the focus each time this changes. It is 0 for a thread that came along with its
+   * conversation, so the keys keep moving through the list.
+   */
+  readonly focusCount: number;
   readonly revision: number;
   readonly allowSend: boolean;
   readonly notice?: ReactNode;
@@ -55,11 +58,11 @@ function describeMissingReplies(
     : undefined;
 }
 
-function useFocusedInput(takesFocus: boolean) {
+function useFocusedInput(focusCount: number) {
   const inputRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (takesFocus) inputRef.current?.focus();
-  }, [takesFocus]);
+    if (focusCount > 0) inputRef.current?.focus();
+  }, [focusCount]);
   return inputRef;
 }
 
@@ -67,7 +70,7 @@ function useFocusedInput(takesFocus: boolean) {
 export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const { channelId, parentId, parentMessage, replies } = props;
   const loadStatus = useOpenedThread(channelId, parentId, props.revision);
-  const inputRef = useFocusedInput(props.takesFocus);
+  const inputRef = useFocusedInput(props.focusCount);
   useOlderFiles(channelId, parentMessage ? [parentMessage, ...replies] : replies, props.revision);
   const litCount = useLitCount(props.focusedMessage);
   const missingNote = describeMissingReplies(props, loadStatus);

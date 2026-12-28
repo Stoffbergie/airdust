@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { useInboxCover } from "../lib/dismissMenus.ts";
@@ -151,7 +151,7 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
 function ActiveInboxDetailPane(
   props: InboxWorkspaceViewProps & {
     readonly isCovered: boolean;
-    readonly chatBoxRef: RefObject<HTMLDivElement | null>;
+    readonly chatFocus: ReturnType<typeof useInboxChatFocus>;
     readonly onOpenNote: (noteId: string) => void;
   },
 ) {
@@ -190,7 +190,8 @@ function ActiveInboxDetailPane(
         conversationActions={props.conversationActions}
         openedMention={props.openedMention}
         triage={props}
-        messageBoxRef={props.chatBoxRef}
+        messageBoxRef={props.chatFocus.chatBoxRef}
+        clickCount={props.chatFocus.clickCount}
         onShowNewerMention={() => props.onSelectItem(selectedItem.id, { markRead: true })}
         onOpenChat={props.onOpenChannel}
       />
@@ -242,7 +243,7 @@ function ActiveInboxDetailPane(
 
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */
 export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
-  const { selectedItem, selectedKnowledgeItem = null, openedMention, onSelectItem } = props;
+  const { selectedItem, selectedKnowledgeItem = null, openedMention } = props;
   const { onNavigateCitation } = props;
   const isCovered = props.newMessage !== undefined;
   const currentNoteId =
@@ -253,12 +254,18 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
     pickCount: props.pickCount,
     onNavigateNote: (noteId) => onNavigateCitation("inbox", noteId),
   });
+  const openThreadId = props.conversation.threadParentId;
+  const chatFocus = useInboxChatFocus({ ...props, openThreadId });
+  const { pickItem } = chatFocus;
   const openItemProps =
     selectedItem !== null && openedMention.hasNewer
-      ? { ...props, ...showNewerFirst(() => onSelectItem(selectedItem.id, { markRead: false })) }
+      ? { ...props, ...showNewerFirst(() => pickItem(selectedItem.id, { markRead: false })) }
       : props;
-  useInboxShortcuts({ ...openItemProps, enabled: props.shortcutsDisabled !== true });
-  const { chatBoxRef, pickItem, writeInChat } = useInboxChatFocus(props);
+  useInboxShortcuts({
+    ...openItemProps,
+    onSelectItem: pickItem,
+    enabled: props.shortcutsDisabled !== true,
+  });
   return (
     <>
       <InboxFeedPane
@@ -275,7 +282,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         accountFilterLabel={props.accountFilter}
         onClearFilter={props.onClearFilter}
         onSelectItem={pickItem}
-        onClickSelected={writeInChat}
+        onClickSelected={chatFocus.writeInChat}
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
         onArchive={props.onArchive}
@@ -291,7 +298,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         <ActiveInboxDetailPane
           {...openItemProps}
           isCovered={isCovered}
-          chatBoxRef={chatBoxRef}
+          chatFocus={chatFocus}
           onOpenNote={handleOpenNote}
         />
       </div>

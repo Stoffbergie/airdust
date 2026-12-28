@@ -16,6 +16,7 @@ interface InboxChatPaneProps {
   readonly openedMention: OpenedMention;
   readonly triage: ChatTriage;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
+  readonly clickCount: number;
   readonly onShowNewerMention: () => void;
   readonly onOpenChat: (chatId: string) => void;
 }
@@ -44,6 +45,7 @@ export function InboxChatPane(props: InboxChatPaneProps) {
         )
       }
       messageBoxRef={props.messageBoxRef}
+      clickCount={props.clickCount}
       onOpenChat={props.onOpenChat}
     />
   );
