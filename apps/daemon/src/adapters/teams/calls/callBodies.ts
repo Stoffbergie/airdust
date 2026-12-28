@@ -15,9 +15,8 @@ export interface CallSelf {
   readonly languageId: string;
 }
 
-/** What every request about a meeting has in it. */
-export interface MeetingRequest {
-  readonly meeting: Meeting;
+/** Who asks, and where the news about it goes. */
+interface Asker {
   readonly self: CallSelf;
   readonly links: CallLinks;
 }
@@ -47,7 +46,7 @@ export function describeMedia(sdp: string, mediaLegId: string) {
 }
 
 /** Asks where a meeting is held and who is in it, without going in. */
-export function describeLookup({ meeting, self, links }: MeetingRequest) {
+export function describeLookup(meeting: Meeting, { self, links }: Asker) {
   return {
     conversationRequest: describeConversation(links, links.lookup),
     participants: { from: self },
@@ -59,7 +58,8 @@ export function describeLookup({ meeting, self, links }: MeetingRequest) {
 
 /** Asks to be let into a meeting, with sound. */
 export function describeJoin(
-  { meeting, self, links }: MeetingRequest,
+  meeting: Meeting,
+  { self, links }: Asker,
   mediaContent: ReturnType<typeof describeMedia>,
 ) {
   return {
@@ -84,6 +84,21 @@ export function describeJoin(
       links: links.invitation,
       clientContentForMediaController: links.media,
       mediaContent: { ...mediaContent, mediaDescriptions: { descriptions: [], requestId: 1 } },
+    },
+  };
+}
+
+/** Tells the meeting where Teams reaches this side, which also keeps it from ending the call. */
+export function describeMeetingAddress({ self, links }: Asker) {
+  return { participants: { from: self }, roster: links.roster, links: links.conversation };
+}
+
+/** Tells the same to the side of Teams that carries the sound. */
+export function describeSoundAddress(links: CallLinks) {
+  return {
+    callParticipantUpdate: {
+      links: { ...links.invitation, ...links.accepted },
+      clientContentForMediaController: links.media,
     },
   };
 }

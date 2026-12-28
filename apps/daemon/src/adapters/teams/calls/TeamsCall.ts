@@ -4,31 +4,27 @@ import * as NodeCrypto from "node:crypto";
 import type { CallEvent, CallRelay } from "@airdust/contracts";
 
 import { asRecord, asString } from "../../jsonValue.ts";
-import type { TeamsAuthSession } from "../teamsApi.ts";
 import {
-  type CallSelf,
   describeGoodbye,
   describeJoin,
   describeLookup,
   describeMedia,
-  type MeetingRequest,
+  describeMeetingAddress,
+  describeSoundAddress,
 } from "./callBodies.ts";
-import { buildCallLinks, readCallEvent } from "./callLinks.ts";
+import { CallLine, type CallLineOptions } from "./CallLine.ts";
 import { type CallMembers, listCallPeople, updateCallMembers } from "./callPeople.ts";
 import { fetchCallRelays } from "./callRelays.ts";
 import { fromTeamsSdp, toTeamsSdp } from "./callSdp.ts";
-import { askSignedIn, postCallStep } from "./callService.ts";
+import { askSignedIn } from "./callService.ts";
 import { insistOnGoodbye } from "./goodbye.ts";
 import { locateMeeting, type Meeting } from "./meeting.ts";
-import type { TrouterRequest } from "./trouterFrames.ts";
-import { TrouterSocket } from "./TrouterSocket.ts";
 
 /** What a call needs from outside: whose it is, and where its news goes. */
-export interface TeamsCallOptions {
-  readonly callId: string;
-  /** Gives a session that still works, also when a call takes hours. */
-  readonly openSession: () => Promise<TeamsAuthSession>;
-  readonly readAuthToken: () => string;
+export interface TeamsCallOptions extends Pick<
+  CallLineOptions,
+  "callId" | "openSession" | "readAuthToken"
+> {
   readonly findPicture: (personId: string) => string | undefined;
   readonly emit: (event: CallEvent) => void;
 }
@@ -36,13 +32,15 @@ export interface TeamsCallOptions {
 /** One Teams call, from the moment it is prepared until it is left. */
 export class TeamsCall {
   private readonly options: TeamsCallOptions;
-  private trouter: TrouterSocket | undefined;
-  private request: MeetingRequest | undefined;
   private readonly mediaLegId = NodeCrypto.randomUUID();
+  private line: CallLine | undefined;
   private members: CallMembers = new Map();
+  private meeting: Meeting | undefined;
+  private found: Promise<Record<string, unknown>> | undefined;
   /** Where to post what, as Teams last said for the meeting. */
   private meetingLinks: Record<string, unknown> = {};
-  private found: Promise<Record<string, unknown>> | undefined;
+  /** The same for the side of Teams that carries the sound. */
+  private soundLinks: Record<string, unknown> = {};
   private ownSdp = "";
   private answerUrl: string | undefined;
   private isOver = false;
@@ -57,97 +55,105 @@ export class TeamsCall {
    */
   async prepare(meeting: Meeting): Promise<Array<CallRelay>> {
     const { openSession } = this.options;
-    const [relays, trouter] = await Promise.all([
+    const [relays, line] = await Promise.all([
       askSignedIn(openSession, fetchCallRelays),
-      askSignedIn(openSession, (signedIn) => this.openTrouter(signedIn)),
+      this.openLine(),
     ]).catch((error: unknown) => {
       this.close();
       throw error;
     });
     const session = await openSession();
     if (this.isOver) throw new Error("The call was left");
-    const self = {
-      id: session.selfMri,
-      displayName: session.displayName,
-      endpointId: trouter.address.endpointId,
-      participantId: NodeCrypto.randomUUID(),
-      languageId: "en-US",
-    };
-    const links = buildCallLinks(trouter.address, this.options.callId);
-    this.request = { meeting, self, links };
-    this.found = this.askMeeting(session.callService, describeLookup({ meeting, self, links }));
+    this.meeting = meeting;
+    this.found = this.askMeeting(session.callService, describeLookup(meeting, line));
     this.found.catch(() => undefined);
     return relays;
   }
 
-  /** A call that ends meanwhile closes the connection too, whichever of the two comes first. */
-  private async openTrouter(session: TeamsAuthSession): Promise<TrouterSocket> {
-    const trouter = await TrouterSocket.open(session, this.options.readAuthToken(), {
-      onRequest: (request) => {
-        void this.receive(request).catch(() => this.options.emit({ kind: "failed" }));
+  /** A call that ends meanwhile closes the line too, whichever of the two comes first. */
+  private async openLine(): Promise<CallLine> {
+    const { callId, openSession, readAuthToken, emit } = this.options;
+    const line = await CallLine.open({
+      callId,
+      openSession,
+      readAuthToken,
+      onEvent: (event, body) => {
+        void this.receive(event, body).catch(() => emit({ kind: "failed" }));
       },
-      onLost: () => this.options.emit({ kind: "lost" }),
+      tellAddress: () => this.tellAddress(),
+      onLost: () => emit({ kind: "lost" }),
     });
-    this.trouter = trouter;
-    if (this.isOver) trouter.close();
-    return trouter;
+    if (this.isOver) line.close();
+    else this.line = line;
+    return line;
   }
 
   /** Goes into the meeting with the sound the window offers. */
   async join(sdp: string): Promise<void> {
     const found = await this.found;
-    const { request } = this;
-    if (request === undefined || found === undefined) throw new Error("The call was left");
-    const meeting = locateMeeting(request.meeting, found);
+    const { line, meeting } = this;
+    if (line === undefined || meeting === undefined || found === undefined) {
+      throw new Error("The call was left");
+    }
     this.ownSdp = sdp;
-    const media = describeMedia(toTeamsSdp(sdp), this.mediaLegId);
     await this.askMeeting(
       asString(found["conversationController"]),
-      describeJoin({ ...request, meeting }, media),
+      describeJoin(locateMeeting(meeting, found), line, this.describeSound(sdp)),
     );
-    if (this.isOver) await this.tellTeamsGoodbye(request.self);
-  }
-
-  /** Every answer about the meeting also says where to post next, and who is there. */
-  private async askMeeting(url: string, body: Record<string, unknown>) {
-    const answer = await this.post(url, body);
-    this.meetingLinks = { ...this.meetingLinks, ...asRecord(answer["links"]) };
-    if (!this.isOver) this.updateMembers(asRecord(answer["roster"]));
-    return answer;
+    if (this.isOver) await this.sayGoodbye(line);
   }
 
   /** Sends what the window answered to the last offer of Teams. */
   async answer(sdp: string): Promise<void> {
-    const url = this.answerUrl;
-    if (url === undefined || this.request === undefined) return;
+    const { line, answerUrl } = this;
+    if (answerUrl === undefined || line === undefined) return;
     this.answerUrl = undefined;
     this.ownSdp = sdp;
-    await this.post(url, {
-      mediaAnswer: {
-        sender: this.request.self,
-        mediaContent: describeMedia(toTeamsSdp(sdp), this.mediaLegId),
-      },
+    await line.post(answerUrl, {
+      mediaAnswer: { sender: line.self, mediaContent: this.describeSound(sdp) },
     });
   }
 
   /** Leaves the call and closes everything that was opened for it. */
   async leave(): Promise<void> {
-    if (this.isOver) return;
-    const { request } = this;
+    const { line, isOver } = this;
     this.close();
-    if (request !== undefined) await this.tellTeamsGoodbye(request.self);
+    if (line !== undefined && !isOver) await this.sayGoodbye(line);
   }
 
-  private async tellTeamsGoodbye(self: CallSelf): Promise<void> {
-    const leaveUrl = asString(this.meetingLinks["leave"]);
-    if (leaveUrl === "") return;
-    await insistOnGoodbye(() => this.post(leaveUrl, describeGoodbye(self)));
+  private describeSound(sdp: string) {
+    return describeMedia(toTeamsSdp(sdp), this.mediaLegId);
+  }
+
+  /** Every answer about the meeting also says where to post next, and who is there. */
+  private async askMeeting(url: string, body: Record<string, unknown>) {
+    const answer = asRecord(await this.line?.post(url, body));
+    this.meetingLinks = { ...this.meetingLinks, ...asRecord(answer["links"]) };
+    if (!this.isOver) this.updateMembers(asRecord(answer["roster"]));
+    return answer;
+  }
+
+  private async tellAddress(): Promise<void> {
+    const { line } = this;
+    if (line === undefined) return;
+    const meetingUrl = asString(this.meetingLinks["notificationLinks"]);
+    const soundUrl = asString(this.soundLinks["callLeg"]);
+    await Promise.all([
+      this.askMeeting(meetingUrl, describeMeetingAddress(line)),
+      soundUrl === "" ? undefined : line.post(soundUrl, describeSoundAddress(line.links)),
+    ]);
+  }
+
+  private async sayGoodbye(line: CallLine): Promise<void> {
+    const url = asString(this.meetingLinks["leave"]);
+    if (url === "") return;
+    await insistOnGoodbye(() => line.post(url, describeGoodbye(line.self)));
   }
 
   private close(): void {
     this.isOver = true;
-    this.trouter?.close();
-    this.request = undefined;
+    this.line?.close();
+    this.line = undefined;
   }
 
   private end(): void {
@@ -156,14 +162,8 @@ export class TeamsCall {
     this.options.emit({ kind: "ended" });
   }
 
-  private async post(url: string, body: Record<string, unknown>) {
-    const { callId, openSession } = this.options;
-    return askSignedIn(openSession, (session) => postCallStep(session, { callId, url, body }));
-  }
-
-  private async receive({ url, body }: TrouterRequest): Promise<void> {
+  private async receive(event: string, body: Record<string, unknown>): Promise<void> {
     if (this.isOver) return;
-    const event = readCallEvent(url);
     if (event === "end" || event === "conversationEnd") this.end();
     if (event === "rosterUpdate") this.updateMembers(body);
     if (event === "mediaRenegotiation") this.takeOffer(body);
@@ -172,15 +172,18 @@ export class TeamsCall {
   }
 
   private async accept(acceptance: Record<string, unknown>): Promise<void> {
+    const { line } = this;
     const blob = asString(asRecord(acceptance["mediaContent"])["blob"]);
     if (blob !== "") {
       this.options.emit({ kind: "answer", sdp: fromTeamsSdp(blob, this.ownSdp) });
     }
-    const receiptUrl = asString(asRecord(acceptance["links"])["acknowledgement"]);
-    const links = this.request?.links;
-    if (receiptUrl === "" || links === undefined) return;
-    const receipt = { callAcceptanceAcknowledgement: { links: links.accepted } };
-    await this.post(receiptUrl, receipt).catch(() => undefined);
+    const links = asRecord(acceptance["links"]);
+    this.soundLinks = { ...this.soundLinks, ...links };
+    line?.keepAlive(Number(acceptance["callKeepAliveInterval"]) || undefined);
+    const receiptUrl = asString(links["acknowledgement"]);
+    if (receiptUrl === "" || line === undefined) return;
+    const receipt = { callAcceptanceAcknowledgement: { links: line.links.accepted } };
+    await line.post(receiptUrl, receipt).catch(() => undefined);
   }
 
   private takeOffer(body: Record<string, unknown>): void {
@@ -193,10 +196,9 @@ export class TeamsCall {
   }
 
   private updateMembers(roster: Record<string, unknown>): void {
-    this.members = updateCallMembers(this.members, roster, {
-      selfId: this.request?.self.id ?? "",
-      findPicture: this.options.findPicture,
-    });
-    this.options.emit({ kind: "people", people: listCallPeople(this.members) });
+    const { emit, findPicture } = this.options;
+    const selfId = this.line?.self.id ?? "";
+    this.members = updateCallMembers(this.members, roster, { selfId, findPicture });
+    emit({ kind: "people", people: listCallPeople(this.members) });
   }
 }

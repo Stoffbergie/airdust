@@ -109,9 +109,8 @@ export class TrouterSocket {
   static async open(
     session: TeamsAuthSession,
     authToken: string,
-    listener: TrouterListener,
+    { endpointId, ...listener }: TrouterListener & Pick<TrouterAddress, "endpointId">,
   ): Promise<TrouterSocket> {
-    const endpointId = NodeCrypto.randomUUID();
     const allocation = await allocate(session, endpointId);
     const socket = await openSocket(session, allocation);
     const trouter = new TrouterSocket(socket, { inbox: allocation.inbox, endpointId });
