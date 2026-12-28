@@ -5,12 +5,8 @@ import * as NodeTimersPromises from "node:timers/promises";
 const READER_WAIT_MS = 5000;
 const QUIET_PASS_EVERY_MS = 5 * 60_000;
 const READER_STAYS_MS = 5 * 60_000;
-/** A pass that starts a little late was not left out. */
-const BEHIND_AFTER_INTERVALS = 1.5;
 
 interface SyncPaceOptions {
-  /** How often sources are read while someone looks at them. */
-  readonly intervalMs: number;
   /** Something needs each pass, such as an open window or a message that still has to go out. */
   readonly isWatched: () => boolean;
 }
@@ -19,6 +15,7 @@ interface SyncPaceOptions {
 export class SyncPace {
   private readonly options: SyncPaceOptions;
   private lastPassAtMs: number | undefined;
+  private hasLeftOutPass = false;
   private catchUp: Promise<void> | undefined;
   private lastReaderAtMs = Number.NEGATIVE_INFINITY;
 
@@ -28,13 +25,19 @@ export class SyncPace {
 
   /** A pass started. After passes were left out, readers can wait for what it reads on this Mac. */
   notePass(localReads: ReadonlyArray<Promise<void>>): void {
-    if (this.isBehind()) {
+    if (this.hasLeftOutPass) {
       const catchUp = Promise.all(localReads).then(() => {
         if (this.catchUp === catchUp) this.catchUp = undefined;
       });
       this.catchUp = catchUp;
     }
     this.lastPassAtMs = performance.now();
+    this.hasLeftOutPass = false;
+  }
+
+  /** The regular pass did not run, because nobody looks. */
+  noteLeftOutPass(): void {
+    this.hasLeftOutPass = true;
   }
 
   /** Resolves once what was left out is read, or when that takes too long. */
@@ -63,7 +66,6 @@ export class SyncPace {
 
   /** Whether passes were left out, so that what is stored may be old. */
   isBehind(): boolean {
-    if (this.lastPassAtMs === undefined) return false;
-    return performance.now() - this.lastPassAtMs > this.options.intervalMs * BEHIND_AFTER_INTERVALS;
+    return this.hasLeftOutPass;
   }
 }

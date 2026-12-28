@@ -62,10 +62,7 @@ export class LiveSyncEngine {
 
   constructor(options: LiveSyncEngineOptions) {
     this.options = options;
-    this.pace = new SyncPace({
-      intervalMs: options.intervalMs,
-      isWatched: () => this.isWatched(),
-    });
+    this.pace = new SyncPace({ isWatched: () => this.isWatched() });
     this.heldChats = new Set(options.intervalMs > 0 ? ["teams", "slack"] : []);
     this.persistedFirstSync = hasFinishedFirstSync(options.store);
     this.hadInitialSyncAtLaunch = this.persistedFirstSync;
@@ -181,22 +178,33 @@ export class LiveSyncEngine {
       void this.tick();
       return;
     }
+    this.pace.noteLeftOutPass();
     try {
-      this.options.connectivity.checkLink();
+      this.noticeConnection();
       wakeDueSnoozedItems(this.options.store, Date.now());
     } catch (err) {
       reportSyncError("sync", err);
     }
   }
 
+  /** While offline, also asks whether the network leads anywhere again, as a pass would. */
+  private noticeConnection(): void {
+    const { connectivity } = this.options;
+    if (!connectivity.isOffline()) {
+      connectivity.checkLink();
+      return;
+    }
+    void connectivity.check().catch((err: unknown) => reportSyncError("connection", err));
+  }
+
   /** Whether every pass counts: someone looks, or something still has to arrive or go out. */
   private isWatched(): boolean {
-    const { state, isStayingOffline } = this.options.connectivity.view();
+    const { state } = this.options.connectivity.view();
     return (
       this.options.isWindowOpen() ||
       (!this.providerFirstSyncDone && this.fullDiskAccess !== "denied") ||
-      (state !== "online" && !isStayingOffline) ||
-      hasMessageUnderway(this.options.store, Date.now())
+      state === "syncing" ||
+      (state === "online" && hasMessageUnderway(this.options.store, Date.now()))
     );
   }
 
