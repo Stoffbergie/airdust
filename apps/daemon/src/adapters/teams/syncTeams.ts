@@ -1,10 +1,9 @@
 // @effect-diagnostics globalDate:off
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { isUnnamedChat } from "../../store/unnamedChat.ts";
-import { buildChatContainerId, readStoredChatName } from "../chatContainerStore.ts";
+import { buildChatContainerId } from "../chatContainerStore.ts";
 import type { ChatDriver, ListedChatConversation } from "../chatDriver.ts";
-import { findStoredSenderName } from "../chatMessageStore.ts";
 import { type ChatAccountJob, type ChatSourceJobs, syncChatSource } from "../chatSourceSync.ts";
+import { inSteps, runSteps } from "../storeSteps.ts";
 import {
   ensureTeamsSession,
   fetchTeamsConversations,
@@ -12,11 +11,8 @@ import {
   type TeamsApiDeps,
 } from "./teamsApi.ts";
 import { resetStaleTeamsCardContainers } from "./teamsCardsRepair.ts";
-import {
-  type ParsedTeamsConversation,
-  resolveTeamsConversationName,
-  resolveTeamsTenantName,
-} from "./teamsConversations.ts";
+import { listUnnamedPeople, nameConversation } from "./teamsConversationNames.ts";
+import { type ParsedTeamsConversation, resolveTeamsTenantName } from "./teamsConversations.ts";
 import { fetchTeamsFile } from "./teamsFiles.ts";
 import {
   fetchOlderTeamsMessages,
@@ -25,13 +21,7 @@ import {
 } from "./teamsHistory.ts";
 import { createTeamsMessageChanger } from "./teamsMessageChanges.ts";
 import { openTeamsConversation, readProtectedTeamsExternalIds } from "./teamsOpenChat.ts";
-import {
-  fetchTeamsMemberIds,
-  fetchTeamsPeople,
-  isTeamsPersonAwaited,
-  lookUpTeamsPeople,
-  readTeamsPersonName,
-} from "./teamsPeople.ts";
+import { fetchTeamsMemberIds, fetchTeamsPeople, lookUpTeamsPeople } from "./teamsPeople.ts";
 import { fetchTeamsPicture } from "./teamsPicture.ts";
 import { fetchTeamsPresence } from "./teamsPresence.ts";
 import {
@@ -40,42 +30,6 @@ import {
   isTeamsSessionUnlocked,
   listSharePointSignIns,
 } from "./tokenStore.ts";
-
-/** Lists the people a chat could be named after whose name Teams did not send along. */
-function listUnnamedPeople(conv: ParsedTeamsConversation): ReadonlyArray<string> {
-  if (conv.kind === "channel" || conv.name !== undefined) return [];
-  if (conv.peerMri === undefined) return conv.unnamedMemberIds ?? [];
-  return conv.memberNames.length === 0 ? [conv.peerMri] : [];
-}
-
-/**
- * Names a chat after who wrote in it, or after its people as looked up. A group keeps the name it
- * has until Teams said who is in it.
- */
-function nameConversation(
-  store: StoreDb,
-  account: DiscoveredTeamsAccount,
-  conv: ParsedTeamsConversation,
-  readOtherSenderNames: () => ReadonlyArray<string>,
-): string {
-  const { accountId, tenantId } = account;
-  const storedName = readStoredChatName(store, buildChatContainerId(accountId, conv.externalId));
-  const people = listUnnamedPeople(conv);
-  const isAwaited = people.some((mri) => isTeamsPersonAwaited(tenantId, mri));
-  if (conv.isGroup && isAwaited && storedName !== undefined && !isUnnamedChat(storedName)) {
-    return storedName;
-  }
-  const lookedUp = people.flatMap((mri) => readTeamsPersonName(tenantId, mri) ?? []);
-  const isEveryoneKnown = people.length > 0 && lookedUp.length === people.length;
-  const names = isEveryoneKnown ? lookedUp : [...lookedUp, ...readOtherSenderNames()];
-  if (names.length > 0 || conv.memberNames.length > 0) {
-    return resolveTeamsConversationName(conv, names);
-  }
-  const senderName =
-    conv.peerMri === undefined ? undefined : findStoredSenderName(store, accountId, conv.peerMri);
-  const knownName = senderName ?? storedName;
-  return resolveTeamsConversationName(conv, knownName === undefined ? [] : [knownName]);
-}
 
 /** Who the messages of a chat said it is with, by chat, for the person that Teams lists. */
 const knownPeers = new Map<string, { readonly listed: string; readonly peer: string }>();
@@ -169,11 +123,13 @@ async function listTeamsConversations(
   const session = await openSession();
   const listing = await fetchTeamsConversations(session, deps);
   store.chatListings.forgetChanged();
-  const conversations = listing.conversations.map((conv) => {
+  const conversations: Array<ParsedTeamsConversation> = [];
+  const addConversation = (conv: ParsedTeamsConversation): void => {
     const containerId = buildChatContainerId(account.accountId, conv.externalId);
     const peerMri = resolveStoredBotPeerMri(store, account.accountId, containerId, conv.peerMri);
-    return peerMri === conv.peerMri ? conv : { ...conv, peerMri };
-  });
+    conversations.push(peerMri === conv.peerMri ? conv : { ...conv, peerMri });
+  };
+  await runSteps(inSteps(store, listing.conversations, addConversation));
   resetStaleTeamsCardContainers(store, account.accountId);
   const unnamedPeople = conversations.flatMap(listUnnamedPeople);
   return {
