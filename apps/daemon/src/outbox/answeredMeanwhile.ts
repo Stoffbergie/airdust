@@ -39,16 +39,18 @@ type Payload = Readonly<Record<string, unknown>>;
 /**
  * Names the conversation a queued message is for. Its messages go out one after the other. A thread
  * is one of its own, but only once the message it hangs under went out. A reply from a mail folder
- * has no inbox row, but knows the conversation it is in.
+ * has no inbox row, but knows the conversation it is in. A draft has a row of its own, outside the
+ * conversation it answers.
  */
 function conversationOf(
   store: StoreDb,
-  { channelId, parentId, inboxId, threadId }: Payload,
+  { channelId, parentId, inboxId, threadId, draftId }: Payload,
 ): string {
   if (typeof channelId === "string") {
     const isThread = typeof parentId === "string" && !parentId.startsWith("msg-local-");
     return isThread ? `${channelId} ${parentId}` : channelId;
   }
+  if (typeof draftId === "string" && typeof threadId === "string") return threadId;
   if (typeof inboxId !== "string") return "";
   const thread = sqlGet<{ readonly thread_id: string }>(
     store.db,
@@ -56,6 +58,12 @@ function conversationOf(
     inboxId,
   );
   return thread?.thread_id ?? (typeof threadId === "string" ? threadId : inboxId);
+}
+
+/** Whether a mail answers another one. An approved draft can also be a new mail. */
+function isMailReply(kind: string, payload: Payload): boolean {
+  const isMailDraft = kind === "agent_draft_approve" && payload["kind"] === "mail";
+  return kind === "mail_reply" || (isMailDraft && typeof payload["references"] === "string");
 }
 
 function readNewestMail(store: StoreDb, row: WaitedRow, payload: Payload): number {
@@ -94,7 +102,7 @@ function readNewestChat(store: StoreDb, { channelId, parentId }: Payload): numbe
 /** When somebody else last wrote in the conversation of a reply, or nothing if it is not one. */
 function readNewestFromOthers(store: StoreDb, row: WaitedRow): number | undefined {
   const payload = parseJsonSafe<Payload>(row.payload_json, {});
-  if (row.kind === "mail_reply") return readNewestMail(store, row, payload);
+  if (isMailReply(row.kind, payload)) return readNewestMail(store, row, payload);
   if (payload["meetingAsk"] !== undefined) return undefined;
   const isChat = row.kind === "chat_message" || row.kind === "chat_thread_reply";
   return isChat ? readNewestChat(store, payload) : undefined;
@@ -198,39 +206,38 @@ const FROM_OTHERS_SQL = `(i.flags_mask & 8) = 0 AND i.id NOT LIKE 'msg-local-%'`
 
 function readTriggerAnswer(store: StoreDb, row: WaitedRow): TriggerAnswer | undefined {
   const payload = parseJsonSafe<Payload>(row.payload_json, {});
-  const hit =
-    row.kind === "mail_reply"
-      ? sqlGet<{
-          readonly id: string;
-          readonly sender: string;
-          readonly text: string;
-          readonly writtenAt: number;
-        }>(
-          store.db,
-          `SELECT i.id, i.sender_name AS sender, i.snippet AS text, i.created_at AS writtenAt
+  const hit = isMailReply(row.kind, payload)
+    ? sqlGet<{
+        readonly id: string;
+        readonly sender: string;
+        readonly text: string;
+        readonly writtenAt: number;
+      }>(
+        store.db,
+        `SELECT i.id, i.sender_name AS sender, i.snippet AS text, i.created_at AS writtenAt
            FROM items i
            WHERE i.thread_id = ?
              AND lower(i.sender_email) NOT IN (SELECT value FROM json_each(?))
            ORDER BY i.created_at DESC LIMIT 1`,
-          conversationOf(store, payload),
-          JSON.stringify([...queryOwnMailAddresses(store.db, row.account_id)]),
-        )
-      : sqlGet<{
-          readonly id: string;
-          readonly sender: string;
-          readonly text: string;
-          readonly writtenAt: number;
-        }>(
-          store.db,
-          `SELECT i.id, i.sender_name AS sender, i.snippet AS text, i.created_at AS writtenAt
+        conversationOf(store, payload),
+        JSON.stringify([...queryOwnMailAddresses(store.db, row.account_id)]),
+      )
+    : sqlGet<{
+        readonly id: string;
+        readonly sender: string;
+        readonly text: string;
+        readonly writtenAt: number;
+      }>(
+        store.db,
+        `SELECT i.id, i.sender_name AS sender, i.snippet AS text, i.created_at AS writtenAt
            FROM items i
            WHERE ${typeof payload["parentId"] === "string" ? "i.parent_item_id" : "i.container_id"} = ?
              AND ${FROM_OTHERS_SQL}
            ORDER BY i.created_at DESC LIMIT 1`,
-          typeof payload["parentId"] === "string"
-            ? payload["parentId"]
-            : String(payload["channelId"]),
-        );
+        typeof payload["parentId"] === "string"
+          ? payload["parentId"]
+          : String(payload["channelId"]),
+      );
   if (hit === undefined) return undefined;
   const files = sqlAll<{ readonly name: string; readonly sizeBytes: number }>(
     store.db,
