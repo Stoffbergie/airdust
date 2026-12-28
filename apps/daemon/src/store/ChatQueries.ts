@@ -16,6 +16,7 @@ import {
   formatChatDayLabel,
   formatChatMessageTime,
 } from "./chatTimeLabels.ts";
+import { keepWrittenOrder } from "./chatWrittenOrder.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { DELETED_FLAG, FLAGGED_CHAT_FLAG } from "./shownInChannel.ts";
 
@@ -249,28 +250,6 @@ function isIncludedChat(db: DatabaseSync, channelId: string): boolean {
   );
 }
 
-const isUndelivered = (row: RawChatItemRow) => describeChatDelivery(row) !== undefined;
-
-/**
- * Keeps messages that were written in a row in that order. A delivered one gets a later time from
- * Teams or Slack, which would put it below those written after it that are still on their way.
- */
-function keepWrittenOrder(rows: ReadonlyArray<RawChatItemRow>): ReadonlyArray<RawChatItemRow> {
-  if (!rows.some(isUndelivered)) return rows;
-  const ownDelivered = rows.filter((row) => row.is_self === 1 && !isUndelivered(row));
-  const readPlace = (row: RawChatItemRow) => {
-    if (!isUndelivered(row)) return { at: row.created_at, isAfter: 0 };
-    const deliveredSince = ownDelivered.findLast(
-      ({ created_at }) => created_at > row.created_at && created_at <= row.created_at + GROUP_MS,
-    );
-    return { at: deliveredSince?.created_at ?? row.created_at, isAfter: 1 };
-  };
-  return rows
-    .map((row) => ({ row, ...readPlace(row) }))
-    .toSorted((a, b) => a.at - b.at || a.isAfter - b.isAfter)
-    .map(({ row }) => row);
-}
-
 /** Reads messages for a channel, DM, or reply thread with strict channel ownership enforcement. */
 export function queryChatMessages(
   db: DatabaseSync,
@@ -307,19 +286,15 @@ export function queryChatMessages(
   const linkChannels = createChannelLinker(db, options.channelId);
   const linkQuotes = createQuoteLinker(db, options.channelId, options.clock);
   let prevSender = "";
-  let prevCreatedAt = 0;
+  let prevAt = 0;
   let prevDayLabel = "";
 
-  return keepWrittenOrder(rows).map((row) => {
+  return keepWrittenOrder(db, rows, options.clock).map(({ row, at }) => {
     const dayLabel = formatChatDayLabel(row.created_at, options.clock);
     const sender = identifySender(row);
-    const compact =
-      sender === prevSender &&
-      dayLabel === prevDayLabel &&
-      row.created_at - prevCreatedAt <= GROUP_MS &&
-      (row.created_at >= prevCreatedAt || isUndelivered(row));
+    const compact = sender === prevSender && dayLabel === prevDayLabel && at - prevAt <= GROUP_MS;
     prevSender = sender;
-    prevCreatedAt = row.created_at;
+    prevAt = at;
     prevDayLabel = dayLabel;
     const message = hydrateChatMessageRow(db, row, options.clock, compact);
     return {
