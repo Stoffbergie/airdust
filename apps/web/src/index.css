@@ -22,6 +22,9 @@
   --self-mention-fg: light-dark(#8a4600, #ffd48a);
   --mention-bg: color-mix(in oklab, var(--link) 11%, transparent);
   --mention-bg-hover: color-mix(in oklab, var(--link) 18%, transparent);
+  --composer-bg: color-mix(in oklab, var(--ink) 5%, var(--sheet-canvas));
+  --composer-strip: color-mix(in oklab, var(--ink) 3%, transparent);
+  --composer-divider: color-mix(in oklab, var(--ink) 8%, transparent);
   --text-highlight: rgba(255, 216, 77, 0.46);
   --text-selection: rgba(74, 134, 255, 0.3);
   --prompt-mark: light-dark(rgba(47, 107, 255, 0.15), rgba(106, 165, 255, 0.24));
@@ -115,10 +118,6 @@
   --link: light-dark(#1463e0, #6ea8ff);
   --mention-fg: light-dark(#0e49a8, #93c0ff);
   --toast-tint: var(--accent-fg);
-  --composer-bg: light-dark(#fcfcfc, #111111);
-  --composer-strip: light-dark(#f6f6f6, #171717);
-  --composer-border: light-dark(#d6d6d6, #222222);
-  --composer-divider: light-dark(#ebebeb, #1a1a1a);
   --composer-idle-send: light-dark(#e4e4e4, #262626);
   --composer-seg-track: light-dark(#eeeeee, #050505);
   --composer-seg-active: light-dark(#ffffff, #262626);
@@ -156,10 +155,6 @@
   --accent-soft: light-dark(#e1ecfb, #1c3150);
   --link: light-dark(#1463e0, #6aa5ff);
   --mention-fg: light-dark(#0e49a8, #94c0ff);
-  --composer-bg: light-dark(#ffffff, #111c2b);
-  --composer-strip: light-dark(#f6f9fd, #152234);
-  --composer-border: light-dark(#cbd7e6, #30435d);
-  --composer-divider: light-dark(#e3eaf3, #1f2e43);
   --composer-idle-send: light-dark(#cbd7e6, #30435d);
   --composer-seg-track: light-dark(#e6edf7, #0a121d);
   --composer-seg-active: light-dark(#ffffff, #111c2b);
@@ -196,10 +191,6 @@
   --accent-soft: light-dark(#dbf0e1, #1b3a2a);
   --link: light-dark(#087a48, #58d194);
   --mention-fg: light-dark(#065934, #82e3b0);
-  --composer-bg: light-dark(#ffffff, #101e17);
-  --composer-strip: light-dark(#f5faf6, #14251c);
-  --composer-border: light-dark(#c5d8cb, #2e473a);
-  --composer-divider: light-dark(#e0ebe3, #1d3027);
   --composer-idle-send: light-dark(#c5d8cb, #2e473a);
   --composer-seg-track: light-dark(#e2efe6, #08110c);
   --composer-seg-active: light-dark(#ffffff, #101e17);
@@ -236,10 +227,6 @@
   --accent-soft: light-dark(#ffe5da, #432438);
   --link: light-dark(#c63b19, #ff9473);
   --mention-fg: light-dark(#982a0f, #ffb49c);
-  --composer-bg: light-dark(#ffffff, #221422);
-  --composer-strip: light-dark(#fff8f5, #2a1a2a);
-  --composer-border: light-dark(#e6cdc4, #4d344a);
-  --composer-divider: light-dark(#f5e4dd, #352234);
   --composer-idle-send: light-dark(#e6cdc4, #4d344a);
   --composer-seg-track: light-dark(#fce5dc, #130a13);
   --composer-seg-active: light-dark(#ffffff, #221422);
@@ -282,10 +269,6 @@
   --accent-soft: light-dark(#e4edf9, #1f2937);
   --link: light-dark(#1a56b8, #7fb0ff);
   --mention-fg: light-dark(#12418f, #a3c7ff);
-  --composer-bg: light-dark(#ffffff, #101319);
-  --composer-strip: light-dark(#f5f8fc, #161a22);
-  --composer-border: light-dark(#ccd5e2, #313a48);
-  --composer-divider: light-dark(#e4e9f1, #1f2530);
   --composer-idle-send: light-dark(#ccd5e2, #313a48);
   --composer-seg-track: light-dark(#e8eef6, #0a0c10);
   --composer-seg-active: light-dark(#ffffff, #101319);

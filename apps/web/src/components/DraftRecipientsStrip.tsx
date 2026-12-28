@@ -11,7 +11,7 @@ function RecipientLabel({ name, email }: DraftRecipient) {
   return (
     <span className="min-w-0 [overflow-wrap:anywhere]">
       {name !== email && <bdi className="mr-1 font-medium text-ink">{name}</bdi>}
-      <bdi className="text-ink-muted">{email}</bdi>
+      <bdi className="text-ink-secondary">{email}</bdi>
     </span>
   );
 }
@@ -93,7 +93,7 @@ export function DraftRecipientsStrip(props: {
                   onClick={() =>
                     props.onUpdateDraft({ inboxId: props.inboxId, removeToEmail: recip.email })
                   }
-                  className="cursor-pointer text-ink-muted hover:text-ink"
+                  className="cursor-pointer text-ink-secondary hover:text-ink"
                 >
                   <X size={11} aria-hidden="true" />
                 </button>
