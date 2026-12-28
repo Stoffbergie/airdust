@@ -36,6 +36,8 @@ export interface TeamsCallOptions extends Pick<
   "callId" | "openSession" | "readAuthToken"
 > {
   readonly findPicture: (personId: string) => string | undefined;
+  /** Throws when Airdust may no longer send as this account. Leaving a call does not ask. */
+  readonly requireAllowed: () => void;
   readonly emit: (event: CallEvent) => void;
 }
 
@@ -130,6 +132,7 @@ export class TeamsCall {
     await this.askMeeting(
       asString(found["conversationController"]),
       describeJoin(locateMeeting(meeting, found), line, this.describeSound(sdp)),
+      this.options.requireAllowed,
     );
     logCall("Teams took the request to join");
     if (this.isOver) {
@@ -143,15 +146,26 @@ export class TeamsCall {
     );
   }
 
-  /** Sends what the window answered to the last offer of Teams. */
+  /**
+   * Sends what the window answered to the last offer of Teams. Without that answer the call cannot
+   * go on, so it ends here when Airdust may no longer send.
+   */
   async answer(sdp: string): Promise<void> {
     const { line, answerUrl } = this;
+    const { requireAllowed, emit } = this.options;
     if (answerUrl === undefined || line === undefined) return;
+    try {
+      requireAllowed();
+    } catch (error) {
+      const problem = error instanceof Error ? error.message : undefined;
+      logCall(`could not answer Teams: ${problem ?? ""}`);
+      emit({ kind: "failed", problem });
+      return;
+    }
     this.answerUrl = undefined;
     this.ownSdp = sdp;
-    await line.post(answerUrl, {
-      mediaAnswer: { sender: line.self, mediaContent: this.describeSound(sdp) },
-    });
+    const mediaAnswer = { sender: line.self, mediaContent: this.describeSound(sdp) };
+    await line.post(answerUrl, { mediaAnswer }, requireAllowed);
   }
 
   /** Lets the others see whether this side is muted. */
@@ -173,8 +187,12 @@ export class TeamsCall {
   }
 
   /** Every answer about the meeting also says where to post next, and who is there. */
-  private async askMeeting(url: string, body: Record<string, unknown>) {
-    const answer = asRecord(await this.line?.post(url, body));
+  private async askMeeting(
+    url: string,
+    body: Record<string, unknown>,
+    beforeAttempt?: () => void,
+  ): Promise<Record<string, unknown>> {
+    const answer = asRecord(await this.line?.post(url, body, beforeAttempt));
     this.meetingLinks = { ...this.meetingLinks, ...asRecord(answer["links"]) };
     if (!this.isOver) this.updateMembers(asRecord(answer["roster"]));
     return answer;

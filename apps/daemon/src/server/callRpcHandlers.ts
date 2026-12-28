@@ -28,13 +28,16 @@ export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
   "calls.prepare": async (ctx, p) => {
     const { callId, joinUrl } = decodePrepare(p);
     if (ctx.mode !== "live") throw new Error("Sample data has no calls");
-    if (!ctx.store.allowSend) throw new Error("Turn on sending first");
-    const accountId = requireActiveAccountId(ctx.store, p);
+    const requireAllowed = () => {
+      if (!ctx.store.allowSend) throw new Error("Turn on sending first");
+      return requireActiveAccountId(ctx.store, p);
+    };
+    const accountId = requireAllowed();
     const meeting = readMeeting(joinUrl);
     if (meeting === undefined) throw new Error("This link does not join a Teams meeting");
     const findPicture = (personId: string) =>
       readPersonPictureUrl(ctx.store.db, accountId, personId);
-    const call = callHost.openTeamsCall(callId, accountId, findPicture);
+    const call = callHost.openTeamsCall(callId, accountId, { findPicture, requireAllowed });
     logCall("starts");
     return { relays: await logCallFailure("prepare", () => call.prepare(meeting)) };
   },

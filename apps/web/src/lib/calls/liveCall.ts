@@ -115,7 +115,7 @@ async function connect(): Promise<string | undefined> {
       onWaiting: (isWaiting) => (isWaiting ? change({ status: "waiting" }) : enter()),
       onEnded: end,
       onLost: () => void reconnect(),
-      onFailed: () => fail("Something went wrong on this side"),
+      onFailed: (problem = "Something went wrong on this side") => fail(problem),
     },
   );
   try {

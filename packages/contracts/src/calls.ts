@@ -36,7 +36,7 @@ export const CallEvent = Schema.Union([
   /** Teams can no longer reach Airdust, while the meeting may well go on. */
   Schema.Struct({ kind: Schema.Literal("lost") }),
   /** Airdust itself cannot go on, while the meeting does. The window then leaves it. */
-  Schema.Struct({ kind: Schema.Literal("failed") }),
+  Schema.Struct({ kind: Schema.Literal("failed"), problem: Schema.optional(Schema.String) }),
   Schema.Struct({ kind: Schema.Literal("ended") }),
 ]);
 export type CallEvent = typeof CallEvent.Type;

@@ -3,7 +3,7 @@ import type * as NodeHttp from "node:http";
 
 import type { CallEvent } from "@airdust/contracts";
 
-import { TeamsCall } from "../adapters/teams/calls/TeamsCall.ts";
+import { TeamsCall, type TeamsCallOptions } from "../adapters/teams/calls/TeamsCall.ts";
 import { ensureTeamsSession } from "../adapters/teams/teamsApi.ts";
 import { parseTeamsAccountId } from "../adapters/teams/tokenCrypto.ts";
 import { getUnlockedTeamsAuthToken } from "../adapters/teams/tokenStore.ts";
@@ -54,7 +54,7 @@ class CallHost {
   openTeamsCall(
     callId: string,
     accountId: string,
-    findPicture: (personId: string) => string | undefined,
+    outside: Pick<TeamsCallOptions, "findPicture" | "requireAllowed">,
   ): TeamsCall {
     const hosted = this.require(callId);
     const identity = parseTeamsAccountId(accountId);
@@ -64,7 +64,7 @@ class CallHost {
       callId,
       openSession: () => ensureTeamsSession(tenantId, oid),
       readAuthToken: () => getUnlockedTeamsAuthToken(tenantId, oid)?.token ?? "",
-      findPicture,
+      ...outside,
       emit: (event) => hosted.stream.write(writeCallEvent(event)),
     });
     return hosted.teams;

@@ -49,7 +49,7 @@ export interface CallListener {
   readonly onEnded: () => void;
   readonly onLost: () => void;
   /** This side cannot go on, while the meeting does. */
-  readonly onFailed: () => void;
+  readonly onFailed: (problem?: string) => void;
 }
 
 /**
@@ -260,7 +260,7 @@ export class CallConnection {
     if (event.kind === "offer") await this.takeOffer(event.sdp);
     if (event.kind === "failed") {
       this.close();
-      this.listener.onFailed();
+      this.listener.onFailed(event.problem);
     }
     if (event.kind === "lost") this.lose("Teams cannot reach Airdust");
     if (event.kind === "ended") {

@@ -21,6 +21,8 @@ interface CallWindow {
   readonly link: string;
   /** Whether the question what to do instead is on screen. */
   isAsking: boolean;
+  /** Whether its call is loaded once more, to which a page that is still in the call objects. */
+  isJoiningAgain: boolean;
 }
 
 const callWindows = new Map<string, CallWindow>();
@@ -52,7 +54,10 @@ function keepOnCallSite(win: Electron.BrowserWindow, app: CallApp, openedAt = ""
     openInBrowser(url);
     return { action: "deny" };
   });
-  contents.on("did-create-window", (child, { url }) => keepOnCallSite(child, app, url));
+  contents.on("did-create-window", (child, { url }) => {
+    keepOnCallSite(child, app, url);
+    askBeforeLeavingCall(child);
+  });
   let cameFrom = openedAt;
   const stay = (event: Electron.Event<{ readonly url: string; readonly isMainFrame: boolean }>) => {
     if (!event.isMainFrame) return;
@@ -70,7 +75,6 @@ function keepOnCallSite(win: Electron.BrowserWindow, app: CallApp, openedAt = ""
   });
   contents.on("will-redirect", stay);
   contents.on("will-attach-webview", (event) => event.preventDefault());
-  askBeforeLeavingCall(win);
 }
 
 async function offerOtherWays(call: CallWindow, address: string): Promise<void> {
@@ -121,8 +125,16 @@ function createCallWindow(app: CallApp, signIn: string, link: string): CallWindo
     title: APP_NAMES[app],
     webPreferences: { ...LOCKED_PAGE, session: openCallSession(app, signIn) },
   });
-  const call: CallWindow = { app, win, link, isAsking: false };
+  const call: CallWindow = { app, win, link, isAsking: false, isJoiningAgain: false };
   keepOnCallSite(win, app);
+  askBeforeLeavingCall(win, () => {
+    const isStillInCall = call.isJoiningAgain;
+    call.isJoiningAgain = false;
+    return isStillInCall;
+  });
+  win.webContents.on("did-start-navigation", () => {
+    call.isJoiningAgain = false;
+  });
   win.webContents.on("did-navigate", (_event, address, status) => {
     if (status < 400 || !isCallPage(app, address)) return;
     const isLostHuddle = status === NOT_FOUND && findWebCall(address)?.app === "slack";
@@ -133,19 +145,34 @@ function createCallWindow(app: CallApp, signIn: string, link: string): CallWindo
 }
 
 /**
+ * Brings the window of a call to the front. Every huddle of a conversation has the same address, so
+ * the window can still show one that is over, and joins in it again. A page may only object to that
+ * once someone did something in it, which running the empty step counts as.
+ */
+async function returnToCall(call: CallWindow, address: string): Promise<void> {
+  const { app, win } = call;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  if (app !== "slack" || call.isAsking) return;
+  await win.webContents.executeJavaScript("0", true).catch(() => undefined);
+  if (win.isDestroyed()) return;
+  call.isJoiningAgain = true;
+  loadCall(call, address);
+}
+
+/**
  * Opens a call in the official web client of Teams or Slack, in a window of its own that stays when
  * the main window closes. Another call gets another window, so opening one never ends one. Returns
  * false for a link that is not such a call.
  */
-function openCall(link: string, signIn: string): boolean {
+async function openCall(link: string, signIn: string): Promise<boolean> {
   const webCall = findWebCall(link);
   if (webCall === undefined) return false;
   const { app, address } = webCall;
   const key = `${app} ${signIn} ${address}`;
   const open = callWindows.get(key);
   if (open !== undefined) {
-    if (open.win.isMinimized()) open.win.restore();
-    open.win.show();
+    await returnToCall(open, address);
     return true;
   }
   const call = createCallWindow(app, signIn, link);
