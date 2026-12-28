@@ -1,4 +1,6 @@
-// @effect-diagnostics globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import * as NodeTimersPromises from "node:timers/promises";
+
 import type { ChatSourceId } from "@airdust/contracts";
 
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -250,7 +252,10 @@ export function findChatDriver(store: StoreDb, accountId: string): ChatDriver | 
     .find(({ account }) => account.id === accountId)?.driver;
 }
 
-/** Reads who is there and what people look like, for as long as someone wants to know. */
+/**
+ * Reads who is there and what people look like, for as long as someone wants to know. Each account
+ * starts in its own turn, because it first looks up its people in the store.
+ */
 export async function refreshChatPeople(
   store: StoreDb,
   isWanted: () => boolean,
@@ -258,13 +263,17 @@ export async function refreshChatPeople(
 ): Promise<void> {
   const unlocked = Object.values(SOURCES).filter(({ isUnlocked }) => isUnlocked());
   const drivers = unlocked.flatMap(({ listJobs }) => listJobs(store).jobs.map((job) => job.driver));
-  await Promise.all(
-    drivers.flatMap((driver) =>
-      [refreshPeoplePresence, refreshPeoplePictures].map(async (refresh) => {
-        if (await refresh(store, driver, isWanted)) onChanged();
-      }),
-    ),
+  const refreshes = drivers.flatMap((driver) =>
+    [refreshPeoplePresence, refreshPeoplePictures].map((refresh) => async () => {
+      if (await refresh(store, driver, isWanted)) onChanged();
+    }),
   );
+  let turn: Promise<void> = Promise.resolve();
+  const running = refreshes.map((refresh) => {
+    turn = turn.then(() => NodeTimersPromises.setImmediate());
+    return turn.then(() => (isWanted() ? refresh() : undefined));
+  });
+  await Promise.all(running);
 }
 
 /** Zeroes and clears all memory-only Teams and Slack keys and session tokens on daemon shutdown. */
