@@ -101,7 +101,6 @@ export function ChatMessageList(props: ChatMessageListProps) {
             time={needsDay && msg.dayLabel !== "Today" ? `${msg.dayLabel}, ${msg.time}` : msg.time}
             isGroupStart={start.isGroupStart}
             isGroupEnd={describeStart(props, index + 1).isGroupStart}
-            isAtEdge={index === 0 || index === messages.length - 1}
             litKey={msg.id === litId ? (props.litCount ?? 0) : undefined}
             actions={props.actions}
           />

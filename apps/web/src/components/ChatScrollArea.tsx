@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
-import { MessageBarsContext } from "../lib/messageBars.ts";
+import { MessageBarsContext, useLaterMessageBars } from "../lib/messageBars.ts";
 import { useConversationReading } from "../lib/useConversationReading.ts";
 import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
@@ -42,7 +42,7 @@ export function ChatScrollArea({
   const isLoadingRef = useRef(false);
   const [seenMessageId, setSeenMessageId] = useState(newestMessageId);
   const [wasEmpty, setWasEmpty] = useState(false);
-  const [hasAllBars, setHasAllBars] = useState(false);
+  const hasBars = useLaterMessageBars();
   if (isLoadedEmpty && newestMessageId.length === 0 && !wasEmpty) {
     setWasEmpty(true);
   }
@@ -76,9 +76,6 @@ export function ChatScrollArea({
       <div
         ref={scroll.viewportRef}
         onScroll={scroll.onScroll}
-        onFocus={(event) => {
-          if (event.target.matches(":focus-visible")) setHasAllBars(true);
-        }}
         className="flex-1 overflow-y-auto [overflow-anchor:none]"
       >
         <div ref={scroll.contentRef} className={`flow-root pt-[13px] pb-[9px] ${CHAT_COLUMN}`}>
@@ -91,7 +88,7 @@ export function ChatScrollArea({
               Show earlier messages
             </button>
           )}
-          <MessageBarsContext value={hasAllBars}>{children}</MessageBarsContext>
+          <MessageBarsContext value={hasBars}>{children}</MessageBarsContext>
         </div>
       </div>
       {!scroll.isNewestVisible && seenMessageId !== newestMessageId && (

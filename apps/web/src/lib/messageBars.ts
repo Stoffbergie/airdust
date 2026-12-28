@@ -1,7 +1,14 @@
-import { createContext } from "react";
+import { createContext, startTransition, useEffect, useState } from "react";
+
+/** Whether the messages of a conversation have their hover bars. */
+export const MessageBarsContext = createContext(true);
 
 /**
- * Whether every message has its hover bar, for someone who goes through them with the keyboard.
- * Otherwise a message gets one once the pointer is on it.
+ * Adds the hover bars right after a conversation is on screen, so that it opens without waiting for
+ * them. Leaving the conversation before that drops the work.
  */
-export const MessageBarsContext = createContext(false);
+export function useLaterMessageBars(): boolean {
+  const [hasBars, setHasBars] = useState(false);
+  useEffect(() => startTransition(() => setHasBars(true)), []);
+  return hasBars;
+}

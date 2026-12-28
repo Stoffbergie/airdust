@@ -37,8 +37,6 @@ function QuickReactions(props: {
 
 /** What can be done with a message, over its top right corner while the pointer or focus is on it. */
 export function ChatMessageToolbar(props: {
-  /** Until the pointer or the keyboard gets to the message, its actions are not drawn. */
-  readonly isReached: boolean;
   readonly onOpenThread: (() => void) | undefined;
   readonly onReact: ((emoji: string) => void) | undefined;
   readonly reactions: ChatEntry["reactions"];
@@ -50,7 +48,7 @@ export function ChatMessageToolbar(props: {
   const { onOpenThread, onReact } = props;
   const { accountId } = useContext(ChatPersonContext);
   const [isPicking, setIsPicking] = useState(false);
-  const isDrawn = useContext(MessageBarsContext) || props.isReached;
+  const isDrawn = useContext(MessageBarsContext);
   const hasActions = [onOpenThread, onReact, props.ownMenu].some(Boolean);
   if (!isDrawn || !hasActions) return null;
   return (
