@@ -1,0 +1,89 @@
+// @effect-diagnostics globalDate:off
+import type { readAccountChatMetas } from "./chatContainerMeta.ts";
+import { buildChatContainerId } from "./chatContainerStore.ts";
+import type { ListedChatConversation } from "./chatDriver.ts";
+import { wasChatConversationJustOpened } from "./chatOpenedConversations.ts";
+
+/** Quiet recent conversations looked at again in one pass, for edits, reactions and replies. */
+const MAX_RECHECKED_PER_PASS = 3;
+const MAX_RECHECKED_WITHOUT_ACTIVITY = 10;
+const RECHECK_WINDOW_MS = 7 * 86_400_000;
+/** Opening a conversation reads it anyway, so the ones nobody looks at can wait their turn. */
+const RECHECK_EVERY_MS = 60_000;
+
+const checkedAtMs = new Map<string, number>();
+const nextRecheckAtMs = new Map<string, number>();
+const refusedActivity = new Map<string, string>();
+
+/** The id a listed conversation is stored under. */
+export function containerIdOf(listed: ListedChatConversation): string {
+  return buildChatContainerId(listed.container.accountId, listed.container.externalId);
+}
+
+/** Remembers when a conversation was read, so that others get their turn before it. */
+export function noteConversationChecked(containerId: string): void {
+  checkedAtMs.set(containerId, Date.now());
+}
+
+/** Has the next pass read a conversation again, because threads are left in it. */
+export function readAgainInNextPass(accountId: string, containerId: string): void {
+  checkedAtMs.delete(containerId);
+  nextRecheckAtMs.delete(accountId);
+}
+
+/** Leaves a conversation the provider refused alone until something new happens in it. */
+export function noteRefusedConversation(listed: ListedChatConversation): void {
+  if (listed.activityKey !== undefined)
+    refusedActivity.set(containerIdOf(listed), listed.activityKey);
+}
+
+type ChatMetas = ReturnType<typeof readAccountChatMetas>;
+
+/** Whether something happened in a conversation that was not downloaded yet. */
+export function hasNewActivity(metas: ChatMetas, listed: ListedChatConversation): boolean {
+  if (listed.activityKey === undefined) return false;
+  const containerId = containerIdOf(listed);
+  if (refusedActivity.get(containerId) === listed.activityKey) return false;
+  return metas.get(containerId)?.activityKey !== listed.activityKey;
+}
+
+/** The conversation on screen first, then those with threads left, then by longest ago. */
+function recheckOrder(containerId: string): number {
+  return wasChatConversationJustOpened(containerId) ? -1 : (checkedAtMs.get(containerId) ?? 0);
+}
+
+function isOnScreen(listed: ListedChatConversation): boolean {
+  return wasChatConversationJustOpened(containerIdOf(listed));
+}
+
+/** Whether the quiet conversations of an account get a turn in this pass. */
+function takeRecheckTurn(accountId: string): boolean {
+  const nowMs = Date.now();
+  if (nowMs < (nextRecheckAtMs.get(accountId) ?? 0)) return false;
+  nextRecheckAtMs.set(accountId, nowMs + RECHECK_EVERY_MS);
+  return true;
+}
+
+/** Picks what one pass downloads: everything new, and a few quiet ones for edits and reactions. */
+export function pickConversationsToDownload(
+  metas: ChatMetas,
+  conversations: ReadonlyArray<ListedChatConversation>,
+  { accountId, maxChanged }: { readonly accountId: string; readonly maxChanged: number },
+) {
+  const changed = conversations
+    .filter((listed) => hasNewActivity(metas, listed))
+    .sort((a, b) => Number(isOnScreen(b)) - Number(isOnScreen(a)) || b.latestMs - a.latestMs)
+    .slice(0, maxChanged);
+  const knowsActivity = conversations.some((listed) => listed.activityKey !== undefined);
+  const isTheirTurn = !knowsActivity || takeRecheckTurn(accountId);
+  const recentSinceMs = Date.now() - RECHECK_WINDOW_MS;
+  const rechecked = conversations
+    .filter((listed) => !changed.includes(listed) && (isTheirTurn || isOnScreen(listed)))
+    .filter(
+      (listed) =>
+        listed.activityKey === undefined || listed.latestMs > recentSinceMs || isOnScreen(listed),
+    )
+    .sort((a, b) => recheckOrder(containerIdOf(a)) - recheckOrder(containerIdOf(b)))
+    .slice(0, knowsActivity ? MAX_RECHECKED_PER_PASS : MAX_RECHECKED_WITHOUT_ACTIVITY);
+  return { changed, rechecked };
+}

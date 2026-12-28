@@ -8,7 +8,6 @@ import {
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
 import {
-  buildChatContainerId,
   filterEligibleChats,
   isChatContainerActive,
   isChatContainerIncluded,
@@ -17,11 +16,15 @@ import { storeChatPage } from "./chatConversationSync.ts";
 import type { ChatDriver, ListedChatConversation } from "./chatDriver.ts";
 import { storeNamedListing } from "./chatListingStore.ts";
 import { fetchNewMessages, MAX_CATCH_UP_PAGES } from "./chatNewMessages.ts";
+import { endWaitForChatConversations, rememberChatListing } from "./chatOpenedConversations.ts";
 import {
-  endWaitForChatConversations,
-  rememberChatListing,
-  wasChatConversationJustOpened,
-} from "./chatOpenedConversations.ts";
+  containerIdOf,
+  hasNewActivity,
+  noteConversationChecked,
+  noteRefusedConversation,
+  pickConversationsToDownload,
+  readAgainInNextPass,
+} from "./chatPassPlan.ts";
 import {
   type ChatProblemKind,
   classifyChatProblem,
@@ -41,16 +44,8 @@ const CHANGED_READ_MS = 10_000;
 const MAX_CHANGED_WHEN_LIMITED = 8;
 /** Failures in a row after which a pass leaves the other newly active conversations for later. */
 const MAX_FAILED_IN_A_ROW = 8;
-/** Quiet recent conversations looked at again in one pass, for edits, reactions and replies. */
-const MAX_RECHECKED_PER_PASS = 3;
-const MAX_RECHECKED_WITHOUT_ACTIVITY = 10;
-const RECHECK_WINDOW_MS = 7 * 86_400_000;
-
-const checkedAtMs = new Map<string, number>();
 const failedLastPass = new Set<string>();
 const failedHistoryLastPass = new Set<string>();
-const refusedActivity = new Map<string, string>();
-
 /** What one pass over a tenant or workspace did. */
 export interface ChatAccountSyncResult {
   readonly changed: boolean;
@@ -59,53 +54,9 @@ export interface ChatAccountSyncResult {
 
 const NOTHING_READ = { changed: false, completeFromMs: Number.POSITIVE_INFINITY };
 
-function containerIdOf(listed: ListedChatConversation): string {
-  return buildChatContainerId(listed.container.accountId, listed.container.externalId);
-}
-
 /** Slack allows about 50 downloads a minute, and any account may have asked for a pause before. */
 function hasRequestLimit({ source, accountId }: ChatDriver): boolean {
   return source === "slack" || wasChatAccountLimited(accountId);
-}
-
-type ChatMetas = ReturnType<typeof readAccountChatMetas>;
-
-function hasNewActivity(metas: ChatMetas, listed: ListedChatConversation): boolean {
-  if (listed.activityKey === undefined) return false;
-  const containerId = containerIdOf(listed);
-  if (refusedActivity.get(containerId) === listed.activityKey) return false;
-  return metas.get(containerId)?.activityKey !== listed.activityKey;
-}
-
-/** The conversation on screen first, then those with threads left, then by longest ago. */
-function recheckOrder(containerId: string): number {
-  return wasChatConversationJustOpened(containerId) ? -1 : (checkedAtMs.get(containerId) ?? 0);
-}
-
-function isOnScreen(listed: ListedChatConversation): boolean {
-  return wasChatConversationJustOpened(containerIdOf(listed));
-}
-
-function pickConversationsToDownload(
-  metas: ChatMetas,
-  conversations: ReadonlyArray<ListedChatConversation>,
-  maxChanged: number,
-) {
-  const changed = conversations
-    .filter((listed) => hasNewActivity(metas, listed))
-    .sort((a, b) => Number(isOnScreen(b)) - Number(isOnScreen(a)) || b.latestMs - a.latestMs)
-    .slice(0, maxChanged);
-  const knowsActivity = conversations.some((listed) => listed.activityKey !== undefined);
-  const recentSinceMs = Date.now() - RECHECK_WINDOW_MS;
-  const rechecked = conversations
-    .filter((listed) => !changed.includes(listed))
-    .filter(
-      (listed) =>
-        listed.activityKey === undefined || listed.latestMs > recentSinceMs || isOnScreen(listed),
-    )
-    .sort((a, b) => recheckOrder(containerIdOf(a)) - recheckOrder(containerIdOf(b)))
-    .slice(0, knowsActivity ? MAX_RECHECKED_PER_PASS : MAX_RECHECKED_WITHOUT_ACTIVITY);
-  return { changed, rechecked };
 }
 
 /** Downloads one conversation again, and returns whether it changed and from when it is complete. */
@@ -123,17 +74,17 @@ export async function syncChatConversation(
     isStillOn?.() !== false &&
     isChatContainerActive(store, listed.container.accountId, containerId);
   if (!checkStillOn()) return NOTHING_READ;
-  checkedAtMs.set(containerId, Date.now());
+  noteConversationChecked(containerId);
   try {
     const page = await fetchNewMessages(store, driver, listed, checkStillOn);
     if (page === undefined || !checkStillOn()) return NOTHING_READ;
     const changed = storeChatPage(store, driver, { listed, page });
-    if (page.hasMoreThreads === true) checkedAtMs.delete(containerId);
+    if (page.hasMoreThreads === true) readAgainInNextPass(driver.accountId, containerId);
     const { completeFromMs } = readChatContainerMeta(store, containerId);
     return { changed, completeFromMs: completeFromMs ?? page.completeFromMs };
   } catch (err) {
     if (classifyChatProblem(err) !== "refused") throw err;
-    if (listed.activityKey !== undefined) refusedActivity.set(containerId, listed.activityKey);
+    noteRefusedConversation(listed);
     return NOTHING_READ;
   }
 }
@@ -155,7 +106,8 @@ function findChatWithOlderUnread(
     const { completeFromMs = 0, unreadSearchedFromMs = 0 } = meta;
     const knownFromMs = Math.max(chatReadUpToMs(meta) ?? Infinity, unreadSearchedFromMs);
     if (completeFromMs <= knownFromMs || listed.mayHaveUnreadMention === false) return false;
-    return listed.container.kind === "channel" || isGroupChat(store.db, containerId);
+    const canHide = listed.container.kind === "channel" || isGroupChat(store.db, containerId);
+    return canHide && isChatContainerIncluded(store, containerId);
   });
 }
 
@@ -277,9 +229,7 @@ async function downloadOlderUnread(
   const { isStillOn, onStart, onStored } = options;
   if (!isStillOn()) return;
   const conversations = options.conversations.filter(
-    (listed) =>
-      !failedHistoryLastPass.delete(containerIdOf(listed)) &&
-      isChatContainerIncluded(store, containerIdOf(listed)),
+    (listed) => !failedHistoryLastPass.delete(containerIdOf(listed)),
   );
   const behind = findChatWithOlderUnread(store, driver.accountId, conversations);
   if (behind === undefined) return;
@@ -318,7 +268,7 @@ export async function syncChatAccount(
     const picked = pickConversationsToDownload(
       readAccountChatMetas(store, driver.accountId),
       eligible,
-      isLimited ? MAX_CHANGED_WHEN_LIMITED : Infinity,
+      { accountId, maxChanged: isLimited ? MAX_CHANGED_WHEN_LIMITED : Infinity },
     );
     const stopAtMs = isLimited ? Infinity : Date.now() + CHANGED_READ_MS;
     const download = { ...options, progress };
