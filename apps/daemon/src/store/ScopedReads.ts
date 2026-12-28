@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
+import { queryMessageFiles } from "./chatFiles.ts";
 import { findFolderMail } from "./FolderMailQuery.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
@@ -40,13 +41,15 @@ interface ChatMessageRow {
   readonly parent_item_id: string | null;
 }
 
-function describeChatMessage(message: ChatMessageRow): Record<string, unknown> {
+function describeChatMessage(db: DatabaseSync, message: ChatMessageRow): Record<string, unknown> {
+  const files = queryMessageFiles(db, message.id).map(({ name }) => name);
   return {
     id: message.id,
     from: message.sender_name,
     at: formatLocalIso(message.created_at),
     text: message.snippet,
     replyTo: message.parent_item_id ?? undefined,
+    attachments: files.length > 0 ? files : undefined,
   };
 }
 
@@ -98,7 +101,7 @@ function readChat(
     hasEarlierMessages: earlier.length > mostEarlier,
     hasLaterMessages: offset > 0 || later.length > mostLater,
     nextOffset: earlier.length > mostEarlier ? offset + mostEarlier : undefined,
-    messages: messages.map(describeChatMessage),
+    messages: messages.map((message) => describeChatMessage(db, message)),
   };
 }
 

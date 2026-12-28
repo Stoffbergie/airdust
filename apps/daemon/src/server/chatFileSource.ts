@@ -3,6 +3,7 @@ import { readFileType } from "@airdust/shared/fileTypes";
 import { isSharePointFile, toSharePointPlaces } from "../adapters/teams/sharePointFiles.ts";
 import { findStoredChatFile, type StoredChatFile } from "../store/chatFiles.ts";
 import { findLinkPicture } from "../store/chatMessageBody.ts";
+import type { KeptFilePlace, KeptFilesSource } from "../store/keptFiles.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isReadByWindow, isShownByWindow, namePicture } from "./fileHeaders.ts";
 
@@ -58,6 +59,18 @@ export function findType({ name, mimeType, url = "" }: ChatFileSource, saidType:
   if (isReadByWindow(mimeType)) return mimeType;
   if (isSharePointFile(url) && isShownByWindow(mimeType)) return mimeType;
   return readFileType({ name, mimeType: saidType });
+}
+
+/** Where a file of a message is kept on this Mac once it was read. */
+export function toPlace(
+  part: { readonly source: KeptFilesSource; readonly itemId: string; readonly partId: string },
+  { accountId, url = "" }: ChatFileSource,
+): KeptFilePlace {
+  return {
+    source: part.source,
+    owner: accountId,
+    name: [part.itemId, part.partId, url].join("\0"),
+  };
 }
 
 /** Names a pasted picture after what it turned out to be, so it opens once it is saved. */

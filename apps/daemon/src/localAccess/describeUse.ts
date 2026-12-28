@@ -129,6 +129,11 @@ function describeAmount(item: ScopedItem): string {
   }
 }
 
+/** Describes a file that was read and points to the conversation it is in. */
+export function describeReadFile(item: ScopedItem, name: string): AgentUse {
+  return { ...describeRead(item), title: shorten(name), description: "Read this file" };
+}
+
 /** Describes an opened item and points back to it. */
 export function describeRead(item: ScopedItem): AgentUse {
   const use = {

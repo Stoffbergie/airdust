@@ -8,6 +8,12 @@ import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnection
 import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
 import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import { sendAgentReply, type SendReplyOutcome } from "./AgentReplySend.ts";
+import {
+  type AttachmentRequest,
+  findScopedAttachment,
+  type ReadFile,
+  type ScopedAttachment,
+} from "./scopedAttachments.ts";
 import { type CatchUp, catchUpScoped, describeInboxItem } from "./scopedCatchUp.ts";
 import { listScopedChats, listScopedInbox, queryIncludedChatIds } from "./scopedChats.ts";
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
@@ -36,6 +42,7 @@ export interface ScopedDb {
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
   read(request: ReadRequest): ScopedItem | undefined;
+  readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
   listChats(page: Page): PageOf<Record<string, unknown>>;
   listEvents(range: TimeRange, page: Page): ScopedEventList;
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
@@ -99,6 +106,8 @@ interface ScopedDbHost {
   readonly store: StoreDb;
   readonly searchLane: Pick<SearchLane, "searchForConnection">;
   lastReadAtMs(account: GrantableAccount): number | undefined;
+  /** Reads a file of a message that may be read, from what is on this Mac. */
+  readonly readFile: ReadFile;
 }
 
 function isVisible(
@@ -173,6 +182,7 @@ async function searchAccounts(
       )
       .map((attachment) => ({
         name: attachment.name,
+        id: attachment.itemId,
         foundIn: attachment.channelId ?? attachment.itemId,
       })),
     nextOffset,
@@ -232,6 +242,10 @@ export function createScopedDb(
     },
     search: async (search) => searchAccounts(host, accounts, search),
     read: (request) => readScopedItem(store.db, accountIds, request),
+    readAttachment: async (request) => {
+      const found = findScopedAttachment(store.db, accountIds, request);
+      return found && { ...found, file: await host.readFile(found) };
+    },
     listChats: (page) => takePage(listScopedChats(store.db, accountIds), page),
     listEvents: (range, page) => listScopedEvents(store.db, accountIds, { range, page }),
     draftReply: (itemId, text) =>

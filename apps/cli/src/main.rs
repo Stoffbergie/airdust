@@ -240,6 +240,16 @@ fn tool_manifest() -> Value {
             json!(["id"])
         ),
         describe_tool(
+            "read_attachment",
+            "Read the text of one file in a mail or chat message. Only for text, CSV, Markdown and JSON files, not for PDF, Word or Excel files or pictures. A long text comes in parts: go on with nextOffset",
+            json!({
+                "id": { "type": "string", "description": "The mail or chat message the file is in" },
+                "name": { "type": "string", "description": "The name of the file, as attachments in read gives it" },
+                "offset": { "type": "integer", "minimum": 0, "description": "Where to start: the nextOffset of the answer before" }
+            }),
+            json!(["id", "name"])
+        ),
+        describe_tool(
             "chats_list",
             "List channels and direct messages, most recent first",
             json!({ "limit": limit, "offset": offset }),
@@ -272,6 +282,7 @@ fn tool_method(tool: &str) -> Option<&'static str> {
         "inbox_list" => Some("inbox.list"),
         "search" => Some("search"),
         "read" => Some("read"),
+        "read_attachment" => Some("readAttachment"),
         "chats_list" => Some("chats.list"),
         "calendar_list" => Some("calendar.list"),
         "draft_reply" => Some("drafts.reply"),
@@ -371,6 +382,7 @@ fn usage() -> String {
          inbox             List open inbox items\n  \
          search <words>    Search the allowed accounts\n  \
          read <id>         Read a mail thread, chat, event, note or reminder\n  \
+         file <id> <name>  Read a text file in a mail or chat message\n  \
          chats             List channels and direct messages\n  \
          calendar [from] [to]\n                    \
          List events, for the next seven days unless dates are given\n  \
@@ -488,6 +500,10 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
         "inbox" => ("inbox.list", json!({})),
         "search" => ("search", json!({ "query": operands.join(" ") })),
         "read" => ("read", json!({ "id": operand(0) })),
+        "file" => (
+            "readAttachment",
+            json!({ "id": operand(0), "name": operands.get(1..).unwrap_or_default().join(" ") }),
+        ),
         "chats" => ("chats.list", json!({})),
         "calendar" => (
             "calendar.list",

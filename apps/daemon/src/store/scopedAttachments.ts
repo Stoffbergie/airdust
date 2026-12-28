@@ -1,0 +1,52 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import type { ScopedItem } from "./ScopedItem.ts";
+import { readScopedItem } from "./ScopedReads.ts";
+
+/** Which file to read: its name, and the message it is in or the conversation of that. */
+export interface AttachmentRequest {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** A file of a message that the connection may read. */
+export interface AttachmentPlace {
+  readonly kind: "mail" | "chat";
+  readonly messageId: string;
+  readonly name: string;
+}
+
+/** The text of a file, or why there is none. */
+export type FileText =
+  | { readonly text: string }
+  | { readonly problem: "notHere" | "sameName" | "noText" | "tooLarge" };
+
+export type ReadFile = (place: AttachmentPlace) => Promise<FileText>;
+
+/** A file that was found, with what it says and the conversation it is in. */
+export interface ScopedAttachment extends AttachmentPlace {
+  readonly item: ScopedItem;
+  readonly file: FileText;
+}
+
+interface MessageWithFiles {
+  readonly id: string;
+  readonly attachments?: ReadonlyArray<string> | undefined;
+}
+
+/** Finds the newest message with this file in what `read` gives for the id, so never in more. */
+export function findScopedAttachment(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  { id, name }: AttachmentRequest,
+): Omit<ScopedAttachment, "file"> | undefined {
+  const request = { id, offset: undefined, limit: undefined, isFull: true };
+  const item = readScopedItem(db, accountIds, request);
+  if (item?.kind !== "mail" && item?.kind !== "chat") return undefined;
+  const messages = item["messages"] as ReadonlyArray<MessageWithFiles>;
+  const named = messages.find((message) => message.id === id);
+  const message = (named ? [named] : messages).findLast(({ attachments }) =>
+    attachments?.includes(name),
+  );
+  return message && { kind: item.kind, messageId: message.id, name, item };
+}

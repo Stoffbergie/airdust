@@ -20,6 +20,7 @@ import {
   describeSearch,
 } from "./describeUse.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
+import { readAttachment } from "./readAttachment.ts";
 
 interface LocalAccessFailure {
   readonly ok: false;
@@ -102,6 +103,7 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
     }
     return { ok: true, data: item, use: describeRead(item) };
   },
+  readAttachment,
   "chats.list": (scoped, params) => {
     const { items: chats, nextOffset } = scoped.listChats(readPage(params));
     return { ok: true, data: { chats, nextOffset }, use: describeList("chats", chats.length) };
@@ -224,6 +226,7 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "inbox.list": ["limit", "offset"],
   search: ["query", "from", "after", "before", "kind", "account", "limit", "offset"],
   read: ["id", "limit", "offset", "full"],
+  readAttachment: ["id", "name", "offset"],
   "chats.list": ["limit", "offset"],
   "calendar.list": ["from", "to", "limit", "offset"],
   "drafts.reply": ["id", "text"],
