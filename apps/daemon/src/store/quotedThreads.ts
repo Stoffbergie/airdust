@@ -7,6 +7,8 @@ import { sqlAll, sqlGet } from "./queryRows.ts";
 import { HAS_QUOTED_THREADS_SQL, READ_FLAG } from "./shownInChannel.ts";
 
 const STORED_QUOTES_KEY = "quoted_threads_v1";
+/** What the notes start with about chats that were stored before quotes said what they repeat. */
+export const OLDER_QUOTES_KEY = "teams_older_quotes_v1";
 
 /** Tells whether the threads of a stored conversation are made of quotes. */
 export function isThreadedByQuotes(db: DatabaseSync, containerId: string): boolean {
@@ -110,14 +112,25 @@ export function threadQuotedReplies(db: DatabaseSync, containerId: string): bool
   return true;
 }
 
+function hasMigrated(db: DatabaseSync, key: string): boolean {
+  const sql = `SELECT 1 FROM sync_cursors WHERE account_id = '_migration' AND container_id = ?`;
+  return sqlGet(db, sql, key) !== undefined;
+}
+
+/** Notes once which chats an older version stored, so that their quotes can be read again. */
+export function noteOlderChats(db: DatabaseSync): void {
+  if (hasMigrated(db, OLDER_QUOTES_KEY)) return;
+  db.prepare(
+    `INSERT OR IGNORE INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
+     SELECT '_migration', ?1, '1', 0 UNION ALL
+     SELECT c.account_id, ?1 || ':' || c.id, 'waiting', 0 FROM containers c
+     WHERE ${HAS_QUOTED_THREADS_SQL}`,
+  ).run(OLDER_QUOTES_KEY);
+}
+
 /** Reads once which stored messages answer another one, and makes the threads of them. */
 export function threadStoredQuotes(db: DatabaseSync): void {
-  const done = sqlGet(
-    db,
-    `SELECT 1 FROM sync_cursors WHERE account_id = '_migration' AND container_id = ?`,
-    STORED_QUOTES_KEY,
-  );
-  if (done !== undefined) return;
+  if (hasMigrated(db, STORED_QUOTES_KEY)) return;
   const note = db.prepare(`UPDATE items SET answers_item_id = ? WHERE id = ?`);
   const chats = sqlAll<{ readonly id: string; readonly source: string }>(
     db,
