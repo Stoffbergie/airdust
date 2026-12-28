@@ -17,6 +17,7 @@ import { withMailWordIndex } from "./mailWordIndex.ts";
 
 const BATCH_SIZE = 200;
 const MAX_TERMS = 30;
+const TITLE_PLACES: ReadonlySet<string> = new Set(["subjects", "prefixes"]);
 
 /** Search over the mail Apple Mail keeps, leaving out what the caller already has or hides. */
 export interface MailSearchQuery {
@@ -60,66 +61,81 @@ function buildNarrowing(narrowing: SearchNarrowing | undefined): string {
   return [buildRangeCondition(RECEIVED_MS, narrowing?.ranges), ...isFromSender].join(" AND ");
 }
 
-/** SQL for whether a term starts a word in the subject of a message `m`. */
-function hasTermInSubject(db: DatabaseSync, index: number): string {
-  return `(m.subject IN (
-      SELECT rowid FROM words_subjects WHERE words_subjects MATCH :words${String(index)})
-    OR ${subjectPrefixOf(db)} IN (
-      SELECT text FROM prefixes WHERE instr(' ' || fold(text) || ' ', :start${String(index)})))`;
+/** SQL for the rows with a term, by where in mail it is. */
+function listPlaces(index: number) {
+  const rowsIn = (table: string): string =>
+    `(SELECT rowid FROM ${table} WHERE ${table} MATCH :words${String(index)})`;
+  return {
+    subjects: rowsIn("words_subjects"),
+    summaries: rowsIn("words_summaries"),
+    addresses: rowsIn("words_addresses"),
+    prefixes: `(SELECT text FROM prefixes
+      WHERE instr(' ' || fold(text) || ' ', :start${String(index)}))`,
+  };
+}
+
+type MailPlace = keyof ReturnType<typeof listPlaces>;
+
+/** Finds out where any mail has a term, which spares a look there at each message when none has. */
+function findPlaces(db: DatabaseSync, start: string): ReadonlySet<string> {
+  const isAnywhere = Object.entries(listPlaces(0)).map(
+    ([place, rows]) => `EXISTS ${rows} AS ${place}`,
+  );
+  const row = db.prepare(`SELECT ${isAnywhere.join(", ")}`).get(toTermParams([start]));
+  return new Set(Object.entries(row ?? {}).flatMap(([place, isThere]) => (isThere ? place : [])));
 }
 
 /**
- * SQL for whether a term starts a word in a message `m`: in its subject, preview or sender, or in
- * the people it went to when I sent it. Sent mail lies in a Sent mailbox, or it is from one of my
- * own addresses and was filed since.
+ * SQL for whether a term starts a word in a message `m`, in one of some places. An address also
+ * counts for the people a message went to when I sent it. Sent mail lies in a Sent mailbox, or it
+ * is from one of my own addresses and was filed since.
  */
-function hasTerm(db: DatabaseSync, isSent: string, index: number): string {
-  const found = (table: string): string =>
-    `(SELECT rowid FROM words_${table} WHERE words_${table} MATCH :words${String(index)})`;
-  const isToFoundPerson = `OR (m.ROWID IN (
-      SELECT message FROM recipients WHERE address IN ${found("addresses")}) AND ${isSent})`;
-  return `(m.subject IN ${found("subjects")}
-    OR m.summary IN ${found("summaries")}
-    OR m.sender IN ${found("addresses")}
-    OR ${subjectPrefixOf(db)} IN (
-      SELECT text FROM prefixes WHERE instr(' ' || fold(text) || ' ', :start${String(index)}))
-    ${hasTable(db, "recipients") ? isToFoundPerson : ""})`;
+function hasTerm(
+  db: DatabaseSync,
+  isSent: string,
+  { index, places }: { readonly index: number; readonly places: ReadonlySet<string> },
+): string {
+  const rows = listPlaces(index);
+  const isToFoundPerson = `(m.ROWID IN (
+      SELECT message FROM recipients WHERE address IN ${rows.addresses}) AND ${isSent})`;
+  const isFound: Record<MailPlace, ReadonlyArray<string>> = {
+    subjects: [`m.subject IN ${rows.subjects}`],
+    summaries: [`m.summary IN ${rows.summaries}`],
+    addresses: [
+      `m.sender IN ${rows.addresses}`,
+      ...(hasTable(db, "recipients") ? [isToFoundPerson] : []),
+    ],
+    prefixes: [`${subjectPrefixOf(db)} IN ${rows.prefixes}`],
+  };
+  const conditions = Object.entries(isFound).flatMap(([place, sql]) =>
+    places.has(place) ? sql : [],
+  );
+  return `(${conditions.join(" OR ")})`;
 }
 
 function toWordMatch(start: string): string {
   return start.endsWith(" ") ? `"${start}"` : `"${start}"*`;
 }
 
-/** SQL for whether any mail can have a term. */
-function occursAnywhere(index: number): string {
-  const inWords = ["subjects", "summaries", "addresses"].map(
-    (table) =>
-      `EXISTS (SELECT 1 FROM words_${table} WHERE words_${table} MATCH :words${String(index)})`,
-  );
-  const inPrefixes = `EXISTS (
-    SELECT 1 FROM prefixes WHERE instr(' ' || fold(text) || ' ', :start${String(index)}))`;
-  return `(${[...inWords, inPrefixes].join(" OR ")})`;
-}
-
-function toTermParams(starts: ReadonlyArray<string>): Array<[string, string]> {
-  return starts.flatMap((start, index) => [
+function toTermParams(starts: ReadonlyArray<string>): Record<string, string> {
+  const params = starts.flatMap((start, index) => [
     [`start${String(index)}`, ` ${start}`],
     [`words${String(index)}`, toWordMatch(start)],
   ]);
-}
-
-/** Whether every term is somewhere in the mail, which spares a look at each message when not. */
-function canAllOccur(db: DatabaseSync, starts: ReadonlyArray<string>): boolean {
-  if (starts.length === 0) return true;
-  const occurs = starts.map((_, index) => occursAnywhere(index)).join(" AND ");
-  const params = Object.fromEntries(toTermParams(starts));
-  return db.prepare(`SELECT 1 WHERE ${occurs}`).get(params) !== undefined;
+  return Object.fromEntries(params) as Record<string, string>;
 }
 
 /** Finds the numbers of the messages that contain every term, newest first, as they are needed. */
 function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generator<number> {
   const starts = [...new Set(query.terms.map(toFoldedTerm))].slice(0, MAX_TERMS);
-  if (!canAllOccur(db, starts)) return;
+  const isTitleOnly = query.narrowing?.isTitleOnly === true;
+  const terms: Array<{ readonly index: number; readonly places: ReadonlySet<string> }> = [];
+  for (const [index, start] of starts.entries()) {
+    const found = findPlaces(db, start);
+    const places = isTitleOnly ? found.intersection(TITLE_PLACES) : found;
+    if (places.size === 0) return;
+    terms.push({ index, places });
+  }
   const mailboxes = readMailboxCatalog(db).filter(({ accountId }) =>
     query.accountIds.includes(accountId),
   );
@@ -132,25 +148,22 @@ function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generato
   ).map(({ id }) => id);
   const isSent = `(${isInMailboxes(db, sentMailboxes)} OR m.sender IN (${ownIds.join(",")}))`;
   const senders = (query.narrowing?.sender ?? []).map(toFoldedTerm);
-  const params = [
-    ...toTermParams(starts),
-    ...senders.map((start, index) => [`sender${String(index)}`, toWordMatch(start)]),
-  ];
-  const isTitleOnly = query.narrowing?.isTitleOnly === true;
+  const senderParams = senders.map((start, index) => [
+    `sender${String(index)}`,
+    toWordMatch(start),
+  ]);
   const conditions = [
-    ...starts.map((_, index) =>
-      isTitleOnly ? hasTermInSubject(db, index) : hasTerm(db, isSent, index),
-    ),
+    ...terms.map((term) => hasTerm(db, isSent, term)),
     buildNarrowing(query.narrowing),
     isShownMail(db, mailboxes),
   ];
-  const rows = db
-    .prepare(
-      `SELECT m.ROWID AS rowId FROM messages m
-       WHERE ${conditions.join(" AND ")}
-       ORDER BY m.date_received DESC`,
-    )
-    .iterate(Object.fromEntries(params));
+  const statement = db.prepare(
+    `SELECT m.ROWID AS rowId FROM messages m
+     WHERE ${conditions.join(" AND ")}
+     ORDER BY m.date_received DESC`,
+  );
+  statement.setAllowUnknownNamedParameters(true);
+  const rows = statement.iterate({ ...toTermParams(starts), ...Object.fromEntries(senderParams) });
   for (const row of rows) yield Number(row["rowId"]);
 }
 
