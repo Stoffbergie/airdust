@@ -57,7 +57,8 @@ interface ListedRowSql extends InboxRowSql {
   readonly came_at: number;
 }
 
-const KINDS_DATED_BY_ARRIVAL = new Set(["mail", "channel", "agent"]);
+/** Kinds of items that show when they came, which is never later than now. */
+export const KINDS_DATED_BY_ARRIVAL: ReadonlySet<string> = new Set(["mail", "channel", "agent"]);
 const DATED_BY_ARRIVAL_SQL = [...KINDS_DATED_BY_ARRIVAL].map((kind) => `'${kind}'`).join(", ");
 const CAME_AT_SQL = `CASE WHEN kind IN (${DATED_BY_ARRIVAL_SQL}, 'reminder')
   THEN MAX(arrived_at, IFNULL(woke_at, 0)) ELSE IFNULL(woke_at, arrived_at) END`;
@@ -263,47 +264,20 @@ export function queryInboxItemsByStates(
   return rows.map((row) => mapInboxRow(row, options.liveNowMs, findPicture));
 }
 
-/** Counts uncapped open inbox items across enabled accounts. */
-export function queryOpenInboxCount(db: DatabaseSync): number {
+/** Counts all items of enabled accounts in some triage states, however many are listed. */
+export function queryInboxCount(db: DatabaseSync, states: ReadonlyArray<string>): number {
   return (
     sqlGet<{ readonly c: number }>(
       db,
       `SELECT count(*) AS c
        FROM inbox_items i
        JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-       WHERE i.state = 'open'
+       WHERE i.state IN (${states.map(() => "?").join(", ")})
          AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
-         AND ${NOT_SWITCHED_OFF_SQL}`,
+       AND ${NOT_SWITCHED_OFF_SQL}`,
+      ...states,
     )?.c ?? 0
   );
-}
-
-/** Counts snoozed and settled or archived items for sidebar badges. */
-export function queryPutAwayCounts(db: DatabaseSync): {
-  readonly snoozedCount: number;
-  readonly settledCount: number;
-} {
-  const snoozedCount =
-    sqlGet<{ readonly c: number }>(
-      db,
-      `SELECT count(*) AS c
-       FROM inbox_items i
-       JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-       WHERE i.state = 'snoozed'
-         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
-       AND ${NOT_SWITCHED_OFF_SQL}`,
-    )?.c ?? 0;
-  const settledCount =
-    sqlGet<{ readonly c: number }>(
-      db,
-      `SELECT count(*) AS c
-       FROM inbox_items i
-       JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-       WHERE i.state IN ('settled', 'archived')
-         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
-       AND ${NOT_SWITCHED_OFF_SQL}`,
-    )?.c ?? 0;
-  return { snoozedCount, settledCount };
 }
 
 /**
