@@ -137,7 +137,7 @@ function requireOwnMeeting(
   if (teamsAccountId === undefined || !canChange) {
     throw new Error("Only the organiser can change this meeting");
   }
-  const last = findLastSend(store.db, event.id);
+  const last = findLastSend(store.db, event.id, event.isRecurring ? undefined : event);
   const isOwnRetry =
     replacingSendId !== undefined &&
     last?.state === "pending_undo" &&

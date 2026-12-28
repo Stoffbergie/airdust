@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import { adoptCalendarIds } from "../../store/arrivedMeetings.ts";
 import { followNewUid } from "../../store/CalendarAttachedItems.ts";
 import { rememberArrivedMeetings } from "../../store/MeetingOverlay.ts";
 import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
@@ -312,6 +313,7 @@ export function applyEventKitRead(
     for (const id of removedIds) deleteEventRow(store, id);
     shareKeptEdits(store, changed);
     for (const { ev, id } of changed) upsertEvent(store, insert, ev, id);
+    adoptCalendarIds(store.db);
   });
   applied.set(CALENDARS_KEY, { print: calendarsPrint, seen: new Set() });
   for (const id of removedIds) applied.delete(id);

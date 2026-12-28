@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarEventView, MeetingChangeInput } from "@airdust/contracts";
+import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import {
   MAIL_MEETING_KINDS,
@@ -34,7 +35,8 @@ export function describeTarget(event: CalendarEventView, db?: DatabaseSync): Mee
     isAllDay: event.isAllDay,
     isRecurring: event.isRecurring,
     organizerEmail: event.organizerEmail || (db ? readCalendarAddress(db, event) : undefined) || "",
-    joinUrl: event.joinUrl,
+    joinUrl: findVideoCallUrl(event) ?? event.joinUrl,
+    isAlone: event.attendees.every(({ role }) => role === "You"),
     changedAt: event.changedAt ?? null,
     rsvpStatus: event.rsvpStatus,
   };
