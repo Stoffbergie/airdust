@@ -19,7 +19,7 @@ export interface AttachmentPlace {
 /** The text of a file, or why there is none. */
 export type FileText =
   | { readonly text: string }
-  | { readonly problem: "notHere" | "sameName" | "noText" | "tooLarge" };
+  | { readonly problem: "notHere" | "notKept" | "sameName" | "noText" | "tooLarge" };
 
 export type ReadFile = (place: AttachmentPlace) => Promise<FileText>;
 

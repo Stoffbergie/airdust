@@ -549,6 +549,7 @@ fn main() {
             exit_with("Usage: airdust search <words>", 2)
         }
         "read" if operands.is_empty() => exit_with("Usage: airdust read <id>", 2),
+        "file" if operands.len() < 2 => exit_with("Usage: airdust file <id> <name>", 2),
         _ if takes_text(command) && operands.len() < 2 => exit_with(
             &format!("Usage: airdust [--token <token>] [--socket <path>] {command} <id> <text>"),
             2,

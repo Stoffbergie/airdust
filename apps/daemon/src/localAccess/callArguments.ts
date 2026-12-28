@@ -4,7 +4,8 @@ import type { Page } from "../store/scopedPages.ts";
 
 const LIST_LIMIT = { usual: 50, most: 200 };
 const MAX_MESSAGES = 50;
-const MAX_COUNT = 1_000_000;
+/** More than the letters of the largest file that is read. */
+const MAX_COUNT = 10_000_000;
 
 /** The arguments of a call, as the assistant gave them. */
 export type CallArguments = Readonly<Record<string, unknown>>;
