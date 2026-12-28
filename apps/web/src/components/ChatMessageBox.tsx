@@ -4,6 +4,7 @@ import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { toDraftText } from "../lib/draftText.ts";
 import { endEdit, startLastEdit, useEditCount, useStrandedEdit } from "../lib/messageEdits.ts";
 import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
+import { isWhatsApp } from "../lib/whatsappSending.ts";
 import { sendTextTo, type StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
@@ -61,6 +62,7 @@ export function ChatMessageBox(props: {
   const { channelId, parentId, boxRef } = props;
   const boxKey = chatDraftKey(channelId, parentId);
   useFocusAfterEdit(boxKey, boxRef);
+  const canEdit = props.allowSend && !isWhatsApp(props.accountId);
   return (
     <LockedComposerBar
       isChat
@@ -72,7 +74,7 @@ export function ChatMessageBox(props: {
       allowSend={props.allowSend}
       onEnableSend={props.onEnableSend}
       notice={!props.isLoading && <StrandedEdit boxKey={boxKey} messages={props.messages} />}
-      onEditLast={props.allowSend ? () => startLastEdit(boxKey, props.messages) : undefined}
+      onEditLast={canEdit ? () => startLastEdit(boxKey, props.messages) : undefined}
       onSend={sendTextTo({ channelId, parentId }, props.onSend)}
     />
   );

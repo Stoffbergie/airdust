@@ -13,6 +13,7 @@ export {
   SourceKind,
   SourcePartView,
   SourceStatusSummary,
+  WhatsAppSendingView,
 } from "./accounts.ts";
 export {
   AgentActivityView,

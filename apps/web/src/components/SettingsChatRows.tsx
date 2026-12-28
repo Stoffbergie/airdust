@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import type { ChatSourceId } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
-import { CHAT_SIGN_IN_WORDS, describeSignedOut } from "../lib/chatSignInWords.ts";
+import { CHAT_SIGN_IN_WORDS, describeSignedOut, needsFreshSignIn } from "../lib/chatSignInWords.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useChatSignIn } from "../lib/useChatSignIn.ts";
 import { useOptimisticToggle } from "../lib/useOptimisticToggle.ts";
@@ -15,6 +15,7 @@ import { SourcePartRows } from "./SourcePartRows.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
+import { WhatsAppSendingRows } from "./WhatsAppSendingRows.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -45,8 +46,8 @@ function DirectMessagesRow({ ws, source }: ChatRowsProps) {
   );
 }
 
-function isSignedIn({ enabled, freshness }: AccountSummary): boolean {
-  return enabled && freshness !== "reconnect_required" && freshness !== "permission_required";
+function isSignedIn(account: AccountSummary): boolean {
+  return account.enabled && !needsFreshSignIn(account);
 }
 
 function AccountSignInAction(props: {
@@ -215,10 +216,6 @@ function EmptyChatAccountRow(props: {
   );
 }
 
-function needsFreshSignIn({ freshness }: AccountSummary): boolean {
-  return freshness === "reconnect_required" || freshness === "permission_required";
-}
-
 function useRestoreFirstAccountFocus(accountCount: number, isSigningIn: boolean) {
   const groupRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef(false);
@@ -303,7 +300,9 @@ export function SettingsChatRows({ ws, source }: ChatRowsProps) {
         <DirectMessagesRow ws={ws} source={source} />
         <SourcePartRows source={source} revision={ws.revision} />
       </SettingGroup>
-      {source !== "whatsapp" && (
+      {source === "whatsapp" ? (
+        <WhatsAppSendingRows />
+      ) : (
         <SettingGroup heading="Notifications">
           <SafetySwitchRow ws={ws} permission="allowChatReadMarks" />
         </SettingGroup>

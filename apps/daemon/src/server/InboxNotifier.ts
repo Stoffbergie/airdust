@@ -85,13 +85,11 @@ function describeInvite(item: InboxNews): MacNote {
   };
 }
 
-/** Airdust can only read WhatsApp, so there is no reply to one of its chats. */
 function describeActions(
   item: InboxNews,
   canSend: boolean,
 ): Pick<MacNote, "actions" | "channelId" | "parentId"> {
-  const canReply = item.kind === "channel" && item.source !== "whatsapp" && canSend;
-  if (!canReply) return { actions: "inbox" };
+  if (item.kind !== "channel" || !canSend) return { actions: "inbox" };
   return {
     actions: "chat",
     channelId: item.channelId,

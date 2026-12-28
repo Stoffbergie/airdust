@@ -1,13 +1,16 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { runMacTool, withOwnFolder } from "./macTool.ts";
+import { buildSendShortcut } from "./whatsappShortcutFile.ts";
 
 const SHORTCUTS = "/usr/bin/shortcuts";
 const SHORTCUT_NAME = "Airdust WhatsApp";
 const LISTED_RE = /^(.*) \(([0-9A-Fa-f-]{36})\)$/;
 const TOOL_TIMEOUT_MS = 30_000;
+const SIGN_TIMEOUT_MS = 60_000;
 /** The first time macOS asks whether the shortcut may send, and waits for the answer. */
 const SEND_TIMEOUT_MS = 90_000;
 
@@ -24,6 +27,34 @@ export async function findSendShortcut(): Promise<string | undefined> {
 export interface WhatsAppLetter {
   readonly to: string;
   readonly text: string;
+}
+
+let offerFolder: string | undefined;
+
+/** Shortcuts reads the file after it was opened, so there is one folder until Airdust quits. */
+function findOfferFolder(): string {
+  if (offerFolder !== undefined && NodeFS.existsSync(offerFolder)) return offerFolder;
+  const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "airdust-shortcut-"));
+  process.once("exit", () => NodeFS.rmSync(folder, { recursive: true, force: true }));
+  offerFolder = folder;
+  return folder;
+}
+
+/** Signs the shortcut on this Mac and opens it, for the person to add it to theirs. */
+export async function offerSendShortcut(): Promise<void> {
+  const folder = findOfferFolder();
+  const draft = NodePath.join(folder, "draft.shortcut");
+  const signed = NodePath.join(folder, `${SHORTCUT_NAME}.shortcut`);
+  NodeFS.writeFileSync(draft, buildSendShortcut(), { mode: 0o600 });
+  const steps = [
+    ["/usr/bin/plutil", ["-convert", "binary1", draft]],
+    [SHORTCUTS, ["sign", "--mode", "people-who-know-me", "--input", draft, "--output", signed]],
+    ["/usr/bin/open", [signed]],
+  ] as const;
+  for (const [tool, args] of steps) {
+    const { hasWorked } = await runMacTool(tool, args, SIGN_TIMEOUT_MS);
+    if (!hasWorked) throw new Error("macOS could not make the shortcut. Try again.");
+  }
 }
 
 /**

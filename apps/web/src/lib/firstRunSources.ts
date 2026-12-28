@@ -1,7 +1,7 @@
 import type { ChatSourceId, SourcePartView } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
-import { CHAT_SIGN_IN_WORDS } from "./chatSignInWords.ts";
+import { accountNeedsSignIn, CHAT_SIGN_IN_WORDS } from "./chatSignInWords.ts";
 import type {
   AccountSummary,
   ConfiguredSourceId,
@@ -23,6 +23,8 @@ export interface FirstRunTileData {
   readonly isSignedOut: boolean;
   readonly countLabel?: string | undefined;
   readonly staticLabel: string;
+  /** Set while its app cannot be read, which the label says. */
+  readonly isBlocked?: boolean | undefined;
   readonly items: ReadonlyArray<FirstRunSourceItem>;
   readonly loadError?: string | undefined;
   readonly isRetrying?: boolean | undefined;
@@ -183,16 +185,12 @@ const FIRST_STEPS: Readonly<Record<ChatSourceId, string>> = {
   whatsapp: "Click to add",
 };
 
-/** Signing in again also asks for the Keychain, but WhatsApp needs Full Disk Access instead. */
-export function accountNeedsSignIn({ source, freshness }: AccountSummary): boolean {
-  const isKeychainLocked = freshness === "permission_required" && source !== "whatsapp";
-  return freshness === "reconnect_required" || isKeychainLocked;
-}
-
-function describeOnlyAccount(account: AccountSummary, title: string): string {
-  if (account.enabled && account.freshness === "permission_required") return "Full Disk Access off";
+function describeOnlyAccount(account: AccountSummary, title: string) {
+  if (account.enabled && account.freshness === "permission_required") {
+    return { staticLabel: "Full Disk Access off", isBlocked: true };
+  }
   const label = account.label || account.displayName;
-  return label === title ? account.address || label : label;
+  return { staticLabel: label === title ? account.address || label : label };
 }
 
 function buildChatTile(args: {
@@ -202,9 +200,11 @@ function buildChatTile(args: {
   readonly isSigningIn: boolean;
 }): FirstRunTileData {
   const { id, source, accounts, isSigningIn } = args;
-  const chatAccounts = accounts.filter(
+  const allAccounts = accounts.filter(
     (account) => account.source === id && !isPlaceholderAccount(account.id),
   );
+  const [current] = allAccounts.filter((account) => !accountNeedsSignIn(account));
+  const chatAccounts = id === "whatsapp" && current ? [current] : allAccounts;
   if (chatAccounts.length === 0) {
     return {
       id,
@@ -223,7 +223,7 @@ function buildChatTile(args: {
       title: TILE_TITLES[id],
       isOn: only.enabled,
       isSignedOut: false,
-      staticLabel: describeOnlyAccount(only, TILE_TITLES[id]),
+      ...describeOnlyAccount(only, TILE_TITLES[id]),
       items: [],
     };
   }

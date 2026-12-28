@@ -58,6 +58,11 @@ export const CHAT_SIGN_IN_WORDS: Readonly<Record<ChatSourceId, ChatSignInWords>>
   whatsapp: TURN_ON,
 };
 
+/** Whether a chat account cannot be read until the person signs in or gives access. */
+export function needsFreshSignIn({ freshness }: AccountSummary): boolean {
+  return freshness === "reconnect_required" || freshness === "permission_required";
+}
+
 /** What a chat account that cannot be read says under its name. */
 export function describeSignedOut(
   { enabled, freshness }: AccountSummary,
@@ -65,4 +70,10 @@ export function describeSignedOut(
 ): string {
   if (!enabled) return words.signedOut;
   return freshness === "permission_required" ? words.permissionLost : words.signInLost;
+}
+
+/** Signing in again also asks for the Keychain, but WhatsApp needs Full Disk Access instead. */
+export function accountNeedsSignIn({ source, freshness }: AccountSummary): boolean {
+  const isKeychainLocked = freshness === "permission_required" && source !== "whatsapp";
+  return freshness === "reconnect_required" || isKeychainLocked;
 }

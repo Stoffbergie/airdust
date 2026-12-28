@@ -1,13 +1,10 @@
 import * as Schema from "effect/Schema";
 
 import { ChatNotifyView } from "@airdust/contracts";
-import { readPlainText } from "@airdust/shared/writtenText";
 
 import { openChatGroup } from "../adapters/chatGroups.ts";
 import { chooseChatNotify } from "../adapters/chatNotifyChoice.ts";
 import { refreshChatMembers, refreshChatPerson } from "../adapters/chatPeople.ts";
-import { continueInWhatsApp } from "../adapters/whatsapp/continueInWhatsapp.ts";
-import { readMessageText } from "../outbox/writtenContent.ts";
 import { queryChatMembers } from "../store/ChatMembersQuery.ts";
 import { queryChatPerson } from "../store/ChatPersonQuery.ts";
 import { queryChannelDetails } from "../store/ChatQueries.ts";
@@ -58,10 +55,5 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
     chooseChatNotify(ctx.store, str(p, "channelId"), readNotifyView(p["notify"]), chatClock(ctx));
     ctx.onMutate();
     return { ok: true };
-  },
-  "chat.continueInWhatsApp": (ctx, p) => {
-    if (ctx.mode !== "live") throw new Error("This is a sample chat");
-    const { body, written = readPlainText(body) } = readMessageText(p);
-    return continueInWhatsApp(ctx.store, str(p, "channelId"), written);
   },
 };
