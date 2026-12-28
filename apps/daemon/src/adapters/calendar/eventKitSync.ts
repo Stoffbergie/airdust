@@ -85,13 +85,9 @@ function listRowOwners(store: StoreDb, rows: ReadonlyArray<StoredEventRow>): Map
   return new Map([...kept, ...rows].map((row) => [row.id, row.account_id]));
 }
 
-/**
- * Gives every event its row. A copy of the same event in a second calendar gets one of its own.
- * When one calendar holds the same occurrence twice, the first one gets the row, as it is the one
- * that edits go to.
- */
+/** Gives every event its row. A copy of the same event in a second calendar gets one of its own. */
 function assignRowIds(owners: Map<string, string>, events: ReadonlyArray<EventKitExportedEvent>) {
-  const entries = events.map((ev) => {
+  return events.map((ev) => {
     const sharedId = toEventRowId(ev);
     const ownId = `${sharedId}@${ev.accountId}`;
     const isShared = (owners.get(sharedId) ?? ev.accountId) !== ev.accountId;
@@ -99,12 +95,22 @@ function assignRowIds(owners: Map<string, string>, events: ReadonlyArray<EventKi
     owners.set(id, ev.accountId);
     return { ev, id, print: fingerprint(ev) };
   });
-  const usedIds = new Set<string>();
-  return entries.filter(({ id }) => {
-    const isFirst = !usedIds.has(id);
-    usedIds.add(id);
-    return isFirst;
-  });
+}
+
+/**
+ * Keeps one copy of an occurrence that a calendar holds twice: the one stored already, as a read of
+ * other dates may find only that one. Otherwise the first, which is the one that edits go to.
+ */
+function keepOneCopy(
+  entries: ReturnType<typeof assignRowIds>,
+  applied: ReadonlyMap<string, string>,
+): ReturnType<typeof assignRowIds> {
+  const kept = new Map<string, (typeof entries)[number]>();
+  for (const entry of entries) {
+    const isStored = applied.get(entry.id) === entry.print;
+    if (isStored || !kept.has(entry.id)) kept.set(entry.id, entry);
+  }
+  return [...kept.values()];
 }
 
 function deleteEventRow(store: StoreDb, eventRowId: string): void {
@@ -319,7 +325,8 @@ export function applyEventKitRead(
   const storedRows = listStoredRows(store);
   const removedIds = findRemovedRowIds(storedRows, read, window);
   const keptRows = storedRows.filter((row) => !removedIds.has(row.id));
-  const changed = assignRowIds(listRowOwners(store, keptRows), read.events).filter(
+  const entries = assignRowIds(listRowOwners(store, keptRows), read.events);
+  const changed = keepOneCopy(entries, applied).filter(
     (entry) => removedIds.has(entry.id) || applied.get(entry.id) !== entry.print,
   );
   if (!calendarsChanged && changed.length === 0 && removedIds.size === 0) return NOTHING_APPLIED;
