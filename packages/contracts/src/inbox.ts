@@ -169,6 +169,8 @@ export const MailReplyTargets = Schema.Struct({
   subject: Schema.String,
   /** The message is not on this Mac, so whom it asks to answer and who else got it is unknown. */
   isSenderOnly: Schema.optional(Schema.Boolean),
+  /** A reply is likely to be read by nobody, because a machine sent this. */
+  isSendOnly: Schema.optional(Schema.Boolean),
 });
 export type MailReplyTargets = typeof MailReplyTargets.Type;
 

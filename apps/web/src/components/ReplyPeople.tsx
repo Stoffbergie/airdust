@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import type { MailReplyTargets } from "@airdust/contracts";
+import { nameMailbox } from "@airdust/shared/automaticMail";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { findNamesakes } from "../lib/recipientInput.ts";
@@ -119,7 +120,10 @@ function describePeople(props: ReplyPeopleProps, people: MailPeople) {
     const label = everyone.length === 1 ? "1 person" : `${count} people`;
     return { label, names: [names.join(", "), ...subject].filter(Boolean).join(" · ") };
   }
-  const shown = everyone.length === 1 ? only?.name || only?.address || "" : names.join(", ");
+  const shown =
+    only !== undefined && everyone.length === 1
+      ? nameMailbox(only.name, only.address)
+      : names.join(", ");
   return { label: `Just ${names.join(", ")}`, names: shown };
 }
 

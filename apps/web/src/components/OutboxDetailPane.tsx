@@ -2,6 +2,7 @@ import { AlignLeft, ExternalLink, Paperclip, Pencil, Users } from "lucide-react"
 import { type RefObject, useRef, useState } from "react";
 
 import type { OutboxItemView, OutboxPersonView } from "@airdust/contracts";
+import { showAddress } from "@airdust/shared/automaticMail";
 
 import { discardOutboxWithUndo } from "../lib/networkActions.ts";
 import {
@@ -73,7 +74,9 @@ function RecipientsRow({
           ))
         )}
         {single?.address !== undefined && single.address !== single.name && (
-          <span className="truncate text-[13px] text-ink-muted">{single.address}</span>
+          <span title={single.address} className="truncate text-[13px] text-ink-muted">
+            {showAddress(single.address)}
+          </span>
         )}
       </div>
     </div>

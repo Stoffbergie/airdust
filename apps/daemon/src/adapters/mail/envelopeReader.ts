@@ -9,7 +9,7 @@ import {
   isCompletedMessage,
   type StoredMailIdentity,
 } from "./mailIdentity.ts";
-import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
+import { decodeMimeHeaderWord, nameSender } from "./mailSyncHelpers.ts";
 
 export { findEnvelopeIndex, resolveEmlxPath } from "./mailPaths.ts";
 
@@ -85,7 +85,7 @@ function toEnvelopeRecord(row: RawEnvelopeRow): MailEnvelopeRecord | undefined {
     conversationId: row.convId > 0 ? String(row.convId) : `0${String(row.rowId)}`,
     accountId,
     mailboxUrl: row.mailboxUrl,
-    senderName: decodeMimeHeaderWord(row.senderName),
+    senderName: nameSender(row.senderName, row.senderEmail),
     senderEmail: row.senderEmail,
     subject: decodeMimeHeaderWord(`${row.subjectPrefix}${row.subject}`),
     summary: row.summary.trim(),

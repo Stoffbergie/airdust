@@ -1,3 +1,4 @@
+import { isGeneratedAddress } from "@airdust/shared/automaticMail";
 import {
   type MailAddress,
   parseMailAddresses,
@@ -65,6 +66,11 @@ export function namesAddress(people: ReadonlyArray<MailAddress>, address: string
   return people.some((person) => person.address.toLowerCase() === address.toLowerCase());
 }
 
+/** Calls a made-up address to reply to by the name of who sent the mail. */
+function nameAfter(sender: MailAddress, { name, address }: MailAddress): MailAddress {
+  return { name: name || (isGeneratedAddress(address) ? sender.name : ""), address };
+}
+
 /** Reads everyone a message names. The sender may be known when its headers are not. */
 export function readMailParties(
   headers: ReadonlyMap<string, string>,
@@ -75,7 +81,7 @@ export function readMailParties(
   if (sender === undefined) return undefined;
   return {
     sender,
-    replyTo: headerAddresses(headers, "reply-to"),
+    replyTo: headerAddresses(headers, "reply-to").map((entry) => nameAfter(sender, entry)),
     to: headerAddresses(headers, "to"),
     cc: headerAddresses(headers, "cc"),
     isAnswer: headers.has("in-reply-to"),

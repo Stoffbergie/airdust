@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { OutboxItemView, OutboxPersonView } from "@airdust/contracts";
+import { nameMailbox } from "@airdust/shared/automaticMail";
 import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
@@ -52,7 +53,7 @@ function readDraftPeople(text: ReadText): Array<OutboxPersonView> {
     parseJsonSafe<Array<{ readonly name?: string; readonly email: string }>>(
       text(key) || "[]",
       [],
-    ).map(({ name, email }) => ({ name: name || email, address: email })),
+    ).map(({ name, email }) => ({ name: nameMailbox(name ?? "", email), address: email })),
   );
 }
 
@@ -60,7 +61,7 @@ function readPeople(row: OutboxItemRow, text: ReadText): Array<OutboxPersonView>
   if (row.kind === "agent_draft_approve") return readDraftPeople(text);
   return [text("to") || text("recipients"), text("cc"), text("bcc")].flatMap((list) =>
     parseMailAddresses(list).addresses.map(({ name, address }) => ({
-      name: name || address,
+      name: nameMailbox(name, address),
       address,
     })),
   );

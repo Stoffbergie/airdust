@@ -34,7 +34,10 @@ export function MailEntry(props: {
         <AvatarBadge {...props.face} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-3">
-            <span className="truncate text-[14.5px] leading-5 font-semibold text-ink">
+            <span
+              title={props.face.senderEmail}
+              className="truncate text-[14.5px] leading-5 font-semibold text-ink"
+            >
               {props.name}
             </span>
             <span className="ml-auto shrink-0 text-[12.5px] text-ink-muted tabular-nums">

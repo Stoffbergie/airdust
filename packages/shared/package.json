@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./accountKey": "./src/accountKey.ts",
+    "./automaticMail": "./src/automaticMail.ts",
     "./calendarLayout": "./src/calendarLayout.ts",
     "./calendarLinks": "./src/calendarLinks.ts",
     "./chatPlace": "./src/chatPlace.ts",

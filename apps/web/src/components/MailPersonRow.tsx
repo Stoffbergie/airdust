@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 
 import type { MailPerson } from "@airdust/contracts";
+import { showAddress } from "@airdust/shared/automaticMail";
 
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
@@ -16,6 +17,7 @@ export function MailPersonRow({ person }: { readonly person: MailPerson }) {
     const timer = setTimeout(() => setIsCopied(false), COPIED_MS);
     return () => clearTimeout(timer);
   }, [isCopied]);
+  const shownEmail = showAddress(email);
   const name = person.isMe ? "You" : person.name;
   const content = (
     <>
@@ -26,7 +28,7 @@ export function MailPersonRow({ person }: { readonly person: MailPerson }) {
           aria-live="polite"
           className="ml-auto min-w-0 truncate pl-2 text-[13px] text-ink-muted"
         >
-          {isCopied ? "Copied" : email !== name && email}
+          {isCopied ? "Copied" : shownEmail !== name && shownEmail}
         </span>
       )}
     </>
