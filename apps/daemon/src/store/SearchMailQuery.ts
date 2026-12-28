@@ -17,6 +17,7 @@ import {
 import { findEnvelopeIndex } from "../adapters/mail/mailPaths.ts";
 import { searchAppleMail } from "../adapters/mail/mailSearchReader.ts";
 import { makeThreadAndInboxIds, personMeta } from "../adapters/mail/mailSyncHelpers.ts";
+import { indexNewMailTexts } from "../adapters/mail/mailTextIndex.ts";
 import { dropMailWordIndex, withMailWordIndex } from "../adapters/mail/mailWordIndex.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
@@ -113,16 +114,37 @@ function isMailEnabled(db: DatabaseSync): boolean {
   return account !== undefined;
 }
 
+function findSearchableMail(db: DatabaseSync): ReturnType<typeof findEnvelopeIndex> {
+  return isMailEnabled(db) ? findEnvelopeIndex() : undefined;
+}
+
 /**
  * Indexes the words of the mail in Apple Mail ahead of the next search, and removes that index
  * while mail is switched off. While Mail's index cannot be read, everything stays as it is.
  */
 export function prepareMailSearch(db: DatabaseSync): void {
   try {
-    const found = isMailEnabled(db) ? findEnvelopeIndex() : undefined;
+    const found = findSearchableMail(db);
     if (found === undefined) dropMailWordIndex();
     else withMailWordIndex(found.indexPath, () => undefined);
   } catch {}
+}
+
+let isIndexingTexts = false;
+
+/**
+ * Indexes the text inside new mail, and the first time inside all mail. What fails, such as when
+ * Mail's index cannot be read, is done the next time.
+ */
+export async function indexMailTexts(db: DatabaseSync): Promise<void> {
+  if (isIndexingTexts) return;
+  isIndexingTexts = true;
+  try {
+    await indexNewMailTexts(() => findSearchableMail(db));
+  } catch {
+  } finally {
+    isIndexingTexts = false;
+  }
 }
 
 /**
