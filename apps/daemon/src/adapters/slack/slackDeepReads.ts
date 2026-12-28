@@ -23,15 +23,18 @@ export function saveThreadsRead(store: StoreDb, containerId: string): void {
 
 /**
  * Plans how much of a channel to read. Slack does not say when an older thread gets a reply, so
- * after a start, and every now and then, a download looks further back until none is left.
+ * after a start, and every now and then, a download looks further back until none is left. When the
+ * clock was ahead before, nobody knows since when replies are missing, so all threads count as
+ * new.
  */
 export function planChannelRead(store: StoreDb, containerId: string, isOlderPage: boolean) {
   const now = Date.now();
   const { keepChats } = readKeptFlags(store);
   const { completeToMs, threadsReadAtMs: savedAtMs } = readChatContainerMeta(store, containerId);
   const readSinceStartMs = threadsReadSinceStart.get(containerId);
-  const isPast = (ms: number | undefined) => ms !== undefined && ms <= now;
-  const threadsReadAtMs = [readSinceStartMs, savedAtMs, completeToMs].find(isPast) ?? now;
+  const markMs = readSinceStartMs ?? savedAtMs ?? completeToMs ?? now;
+  const isClockSetBack = markMs - now > DEEP_READ_INTERVAL_MS;
+  const threadsReadAtMs = isClockSetBack ? 0 : markMs;
   const isDue = readSinceStartMs === undefined || now - threadsReadAtMs >= DEEP_READ_INTERVAL_MS;
   const isDeep = isDue && !isOlderPage && completeToMs !== undefined;
   const newRepliesFromMs = threadsReadAtMs - DEEP_READ_INTERVAL_MS;
