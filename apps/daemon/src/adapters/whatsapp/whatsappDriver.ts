@@ -1,7 +1,7 @@
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { updateChatContainerMeta } from "../chatContainerMeta.ts";
-import { buildChatContainerId } from "../chatContainerStore.ts";
+import { buildChatContainerId, isChatContainerActive } from "../chatContainerStore.ts";
 import type { ChatDriver, ChatListing } from "../chatDriver.ts";
 import { ChatEditRefusal } from "../chatEditRefusal.ts";
 import { listKeptChatIds, toWhatsAppChatId } from "./whatsappChats.ts";
@@ -11,6 +11,7 @@ import { findWhatsAppChat, listWhatsAppChatsNow, readWhatsAppListing } from "./w
 import { createWhatsAppPeopleReader } from "./whatsappMembers.ts";
 import { readWhatsAppPage, type WhatsAppAccount } from "./whatsappPages.ts";
 import { readWhatsAppPeople } from "./whatsappPeople.ts";
+import { markReadInWhatsApp, reactInWhatsApp } from "./whatsappWindowChanges.ts";
 
 /**
  * Lists chats WhatsApp does not have: from before it started over, or only just opened here. One it
@@ -75,6 +76,12 @@ async function openConversation(
 export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): ChatDriver {
   const { session } = account;
   const { accountId, selfId } = session;
+  const findPlace = (externalId: string) => ({
+    externalId,
+    known: findWhatsAppChat(store, session, externalId),
+  });
+  const isChatActive = (externalId: string) =>
+    isChatContainerActive(store, accountId, buildChatContainerId(accountId, externalId));
   return {
     source: "whatsapp",
     accountId,
@@ -91,9 +98,21 @@ export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): 
     ),
     fetchFile: fetchWhatsAppFile,
     openConversation: async (personIds) => openConversation(store, session, personIds),
-    markRead: async () => undefined,
-    reactionKeyOf: () => undefined,
-    setReaction: refuseChange,
+    markRead: ({ externalId }, { ms: upToMs }) =>
+      markReadInWhatsApp(session, findPlace(externalId), {
+        upToMs,
+        mayTell: () => store.safety.allowChatReadMarks,
+      }),
+    reactionKeyOf: (emoji) => emoji,
+    takesOneReaction: true,
+    setReaction: ({ externalId }, reachesId, { key, isOn }) =>
+      reactInWhatsApp({
+        session,
+        place: { ...findPlace(externalId), reachesId },
+        emoji: key,
+        isOn,
+        mayReact: () => store.allowSend && isChatActive(externalId),
+      }),
     openForEditing: refuseChange,
     deleteMessage: refuseChange,
   };

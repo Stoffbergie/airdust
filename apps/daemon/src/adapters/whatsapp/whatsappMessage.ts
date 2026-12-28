@@ -142,14 +142,17 @@ function hasContent(row: MessageRow): boolean {
   return readWhatsAppWords(row).trim() !== "" || readWhatsAppFiles(row).length > 0;
 }
 
-/** Finds when the message that is answered was sent, unless it is gone or not shown. */
-function findDate({ db, sessionKeys }: WhatsAppMessageReader, quote: WhatsAppQuote | undefined) {
-  if (quote === undefined) return null;
+/** Finds when a message was sent, unless it is gone or not shown. */
+export function findWhatsAppDate(
+  { db, sessionKeys }: WhatsAppMessageReader,
+  externalId: string | undefined,
+): number | null {
+  if (externalId === undefined) return null;
   const quoted = sqlGet<MessageRow>(
     db,
     `${ROWS_SQL} WHERE m.ZSTANZAID = ? AND ${IS_WRITTEN_SQL}
        AND m.ZCHATSESSION IN (SELECT value FROM json_each(?)) LIMIT 1`,
-    quote.externalId,
+    externalId,
     JSON.stringify(sessionKeys),
   );
   return quoted !== undefined && hasContent(quoted) ? quoted.date : null;
@@ -184,7 +187,10 @@ function parseMessage(
   const ownBlocks = body.build();
   const files = readWhatsAppFiles(row);
   if (ownBlocks.length === 0 && files.length === 0) return undefined;
-  const blocks = [...buildQuote(reader, quote, findDate(reader, quote)), ...ownBlocks];
+  const blocks = [
+    ...buildQuote(reader, quote, findWhatsAppDate(reader, quote?.externalId)),
+    ...ownBlocks,
+  ];
   const senderId = row.isFromMe === 1 ? session.selfId : people.idOf(row.fromJid);
   const senderName = people.nameOf(senderId);
   const visual = buildSenderVisual(senderName);

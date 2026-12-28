@@ -145,6 +145,14 @@ export const MessageToEdit = Schema.Struct({
 });
 export type MessageToEdit = typeof MessageToEdit.Type;
 
+/** The message that a text still in its box answers, with enough of it to show there. */
+export const AnsweredMessage = Schema.Struct({
+  messageId: Schema.String,
+  author: Schema.String,
+  text: Schema.String,
+});
+export type AnsweredMessage = typeof AnsweredMessage.Type;
+
 /** What a link in a message leads to, as Teams or Slack describes it. */
 export const ChatLinkView = Schema.Struct({
   url: Schema.String,

@@ -1,0 +1,85 @@
+import { parseJsonSafe } from "../../store/queryRows.ts";
+import { asRecord } from "../jsonValue.ts";
+import { runMacTool } from "./macTool.ts";
+import type { WindowChat } from "./whatsappWindowChat.ts";
+import { WINDOW_ELEMENTS_SOURCE } from "./whatsappWindowElements.ts";
+import { WINDOW_STEPS_SOURCE } from "./whatsappWindowSteps.ts";
+import { WINDOW_TASKS_SOURCE } from "./whatsappWindowTasks.ts";
+
+/** MacOS calls its function `run` by itself. */
+const PROGRAM = [
+  WINDOW_ELEMENTS_SOURCE,
+  "const ax = readElements();",
+  WINDOW_STEPS_SOURCE,
+  WINDOW_TASKS_SOURCE,
+].join("\n");
+const ASK_TIMEOUT_MS = 20_000;
+const TASK_TIMEOUT_MS = 120_000;
+
+/** Something to do in a conversation, in WhatsApp's own window. */
+export type WindowTask =
+  | { readonly kind: "file"; readonly path: string }
+  | {
+      readonly kind: "answer";
+      readonly messageId: string;
+      readonly text: string;
+      /** Whether an earlier try can have left the text in WhatsApp's box. */
+      readonly mayBeLeft: boolean;
+    }
+  | {
+      readonly kind: "react";
+      readonly messageId: string;
+      readonly emoji: string;
+      readonly isOn: boolean;
+    }
+  | { readonly kind: "read" };
+
+/** How it went. Without a reason everything was done. */
+export interface WindowAnswer {
+  readonly reason?: string | undefined;
+  /** Whether a message can be on its way, also when something went wrong after that. */
+  readonly mayBeSent: boolean;
+  /** Whether it still stands in WhatsApp's window, where the person can send it. */
+  readonly isLeft?: boolean | undefined;
+}
+
+let lastTask: Promise<unknown> = Promise.resolve();
+
+async function runProgram(task: object, timeoutMs: number): Promise<Record<string, unknown>> {
+  const args = ["-l", "JavaScript", "-e", PROGRAM];
+  const input = JSON.stringify(task);
+  const { output } = await runMacTool("/usr/bin/osascript", args, timeoutMs, input);
+  return asRecord(parseJsonSafe<unknown>(output, {}));
+}
+
+/** Whether macOS lets Airdust use the windows of other apps. It can also ask the person for it. */
+export async function mayUseWindows(isAsking = false): Promise<boolean> {
+  const { isAllowed } = await runProgram({ kind: "ask", isAsking }, ASK_TIMEOUT_MS);
+  return isAllowed === true;
+}
+
+type DescribeChat = () => WindowChat | undefined | Promise<WindowChat | undefined>;
+
+async function describeNow(describeChat: DescribeChat): Promise<WindowChat | string> {
+  try {
+    return (await describeChat()) ?? "stopped";
+  } catch {
+    return "whatsapp_unreadable";
+  }
+}
+
+/**
+ * Does something in WhatsApp's window, in the background and one thing after the other. Asks for
+ * the conversation when its turn has come, and does nothing when there is none by then.
+ */
+export function runInWindow(describeChat: DescribeChat, task: WindowTask): Promise<WindowAnswer> {
+  const answer = lastTask.then(async (): Promise<WindowAnswer> => {
+    const chat = await describeNow(describeChat);
+    if (typeof chat === "string") return { reason: chat, mayBeSent: false };
+    const { reason, mayBeSent, isLeft } = await runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
+    if (typeof mayBeSent !== "boolean") return { reason: "whatsapp_no_answer", mayBeSent: true };
+    return { mayBeSent, isLeft: isLeft === true, ...(typeof reason === "string" && { reason }) };
+  });
+  lastTask = answer;
+  return answer;
+}

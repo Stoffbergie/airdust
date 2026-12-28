@@ -210,6 +210,9 @@ export type SourceConfigPatch<K extends keyof SourceConfigMap> = {
 
 /** What is ready on this Mac for messages from Airdust to go out with WhatsApp. */
 export const WhatsAppSendingView = Schema.Struct({
+  /** Texts can go out with the shortcut the person added. */
   hasShortcut: Schema.Boolean,
+  /** Airdust may use WhatsApp's window, for everything the shortcut cannot do. */
+  mayUseWindow: Schema.Boolean,
 });
 export type WhatsAppSendingView = typeof WhatsAppSendingView.Type;

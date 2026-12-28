@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
-import type { WrittenText } from "@airdust/contracts";
+import type { AnsweredMessage, WrittenText } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
@@ -10,6 +10,7 @@ import { requireWhatsAppLength } from "../adapters/whatsapp/whatsappWritten.ts";
 import { readUploadedFiles } from "../outbox/chatOutboxReconcile.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { type MessageText, readWritten } from "../outbox/writtenContent.ts";
+import { describeAnswered, quoteStoredMessage } from "./chatQuotes.ts";
 import { findChatThreadRoot } from "./chatThreadRoot.ts";
 import { returnToDraft } from "./draftApprovals.ts";
 import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
@@ -50,6 +51,8 @@ interface StageChatMessageOptions extends MessageToSend {
   readonly sendId?: string | undefined;
   readonly channelId: string;
   readonly parentId?: string | undefined;
+  /** The message it answers, for an app that quotes that one instead of starting a thread. */
+  readonly answersId?: string | undefined;
   readonly isShared?: boolean | undefined;
   readonly keepSeparate?: boolean | undefined;
   readonly meetingAsk?: MeetingAskDetails | undefined;
@@ -98,12 +101,20 @@ function findSentChatBySendId(
 function validateChatFiles(source: string, files: ReadonlyArray<OutgoingFile>): void {
   const empty = files.find((file) => file.sizeBytes === 0);
   if (empty !== undefined) throw new Error(`${empty.name} is empty`);
-  if (source === "whatsapp" && files.length > 0) {
-    throw new Error("Files can only be sent in WhatsApp itself.");
-  }
   if (source === "teams" && !files.every(isTeamsPicture)) {
     throw new Error("Teams keeps files in SharePoint, so only pictures can be sent from here");
   }
+}
+
+/** Refuses an answer that could not go out with the message it answers. */
+function assertCanAnswer(store: StoreDb, source: string, options: StageChatMessageOptions): void {
+  const { answersId, channelId, body } = options;
+  if (answersId === undefined) return;
+  const quote = quoteStoredMessage(store.db, answersId, channelId);
+  if (source !== "whatsapp" || quote === undefined) {
+    throw new Error("The message you answer is no longer there");
+  }
+  if (body.trim().length === 0) throw new Error("Write something to go with your reply");
 }
 
 function writeNewStagedChat(
@@ -123,6 +134,7 @@ function writeNewStagedChat(
     channelId: options.channelId,
     channelName: ch.name,
     parentId: options.parentId,
+    answersId: options.answersId,
     text: options,
     senderAddress,
     willSend: store.allowSend,
@@ -159,6 +171,7 @@ export function stageChatMessage(
   if (ch.source === "whatsapp" && options.parentId !== undefined) {
     throw new Error("WhatsApp has no threads. Write in the chat instead.");
   }
+  assertCanAnswer(store, ch.source, options);
   if (ch.source === "slack" && options.written !== undefined) requireSlackLength(options.written);
   if (ch.source === "whatsapp") {
     requireWhatsAppLength(options.written ?? readPlainText(options.body));
@@ -193,12 +206,22 @@ function hasUncertainUploadedFiles(state: string, payload: Record<string, unknow
   return mayHaveBeenSent && readUploadedFiles(payload).length > 0;
 }
 
-function readCancelledPayload(payload: Record<string, unknown>, isUncertainRetry: boolean) {
+function readAnswered(store: StoreDb, { answersId, channelId }: Record<string, unknown>) {
+  if (typeof answersId !== "string" || typeof channelId !== "string") return undefined;
+  return describeAnswered(store.db, answersId, channelId);
+}
+
+function readCancelledPayload(
+  store: StoreDb,
+  payload: Record<string, unknown>,
+  isUncertainRetry: boolean,
+) {
   const body = typeof payload["body"] === "string" ? payload["body"] : undefined;
   const written = readWritten(payload["written"]);
   const attachments = parseOutgoingFiles(payload["attachments"]);
   const isShared = payload["isShared"] === true ? true : undefined;
   const keepSeparate = payload["keepSeparate"] === true ? true : undefined;
+  const answered = readAnswered(store, payload);
   return {
     itemId: typeof payload["itemId"] === "string" ? payload["itemId"] : "",
     result: {
@@ -208,6 +231,7 @@ function readCancelledPayload(payload: Record<string, unknown>, isUncertainRetry
       ...(attachments.length > 0 && { attachments }),
       ...(isShared !== undefined && { isShared }),
       ...(keepSeparate !== undefined && { keepSeparate }),
+      ...(answered !== undefined && { answered }),
       ...(isUncertainRetry && { keptUncertain: true }),
     },
   };
@@ -268,6 +292,7 @@ export function cancelStagedChatMessage(
   readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
   readonly isShared?: boolean | undefined;
   readonly keepSeparate?: boolean | undefined;
+  readonly answered?: AnsweredMessage | undefined;
   readonly keptUncertain?: boolean | undefined;
   readonly reopenedDraftInboxId?: string | undefined;
 } {
@@ -285,11 +310,11 @@ export function cancelStagedChatMessage(
     }
     if (options.onlyPendingUndo === true && outbox.state !== "pending_undo") {
       return outbox.state === "uncertain"
-        ? readCancelledPayload(payload, true).result
+        ? readCancelledPayload(store, payload, true).result
         : { cancelled: false };
     }
     const isUncertainRetry = outbox.state === "pending_undo" && payload["mayHaveBeenSent"] === 1;
-    const { itemId, result } = readCancelledPayload(payload, isUncertainRetry);
+    const { itemId, result } = readCancelledPayload(store, payload, isUncertainRetry);
     const ok = isUncertainRetry
       ? revertUncertainRetry(store, options.outboxId, payload, itemId)
       : cancelOutboxChatRow(store, options.outboxId, itemId);

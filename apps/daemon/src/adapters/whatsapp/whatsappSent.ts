@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import { isChatOff } from "../../outbox/sendPermission.ts";
+import type { StoredChatBlock } from "../../store/chatQuotes.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { ChatBodyBuilder } from "../chatBody.ts";
@@ -11,12 +12,27 @@ import { appendWhatsAppText, type MentionedPeople } from "./whatsappText.ts";
 
 /** WhatsApp notes times in whole seconds, by a clock that can differ a little from this Mac's. */
 const CLOCK_MARGIN_MS = 10_000;
+/** Longer than it takes to give WhatsApp a file in its window. */
+const FILE_ARRIVES_WITHIN_MS = 2 * 60_000;
 const NOBODY_NAMED: MentionedPeople = new Map();
 
-interface HandedOverMessage {
+/** A file on its way, as far as it can be recognised in the conversation. */
+interface SentFile {
+  readonly name: string;
+  readonly mimeType: string;
+}
+
+/** What WhatsApp was given: a text, or a file by itself. */
+export interface SentContent {
+  readonly text: string;
+  /** The message it answers. */
+  readonly answersId?: string | undefined;
+  readonly file?: SentFile | undefined;
+}
+
+interface HandedOverMessage extends SentContent {
   readonly outboxId: string;
   readonly containerId: string;
-  readonly text: string;
   readonly handedOverAtMs: number;
   /** When it was last handed over, which is later when it was sent again. */
   readonly lastAtMs: number;
@@ -31,9 +47,11 @@ interface SentTo {
   readonly chatIds: ReadonlyArray<string>;
 }
 
-/** The words of a message, however its spaces and lines are kept. */
+/** The words somebody wrote, without the message they answer, however their spaces are kept. */
 function readOwnText({ blocks }: Pick<ParsedChatMessage, "blocks">): string {
-  return blocks
+  const stored: ReadonlyArray<StoredChatBlock> = blocks;
+  return stored
+    .filter(({ quotedExternalId }) => quotedExternalId === undefined)
     .flatMap(({ spans }) => spans.map(({ text }) => text))
     .join(" ")
     .normalize("NFC")
@@ -42,16 +60,39 @@ function readOwnText({ blocks }: Pick<ParsedChatMessage, "blocks">): string {
     .trim();
 }
 
-/** Whether a message is this text alone. What is written under a file is not one. */
-function isSameText(text: string, message: ParsedChatMessage): boolean {
-  return message.files.length === 0 && readOwnText(message) === text;
-}
-
 /** Reads a text the way it is read when it comes back, with its signs turned into looks. */
 function toSentText(text: string): string {
   const body = new ChatBodyBuilder();
   appendWhatsAppText(body, text, NOBODY_NAMED);
   return readOwnText({ blocks: body.build() });
+}
+
+/** What a file is without its name. A moving picture can become a video in WhatsApp. */
+function listKinds({ mimeType }: SentFile): ReadonlyArray<string> {
+  if (mimeType === "image/gif") return ["image", "video"];
+  const [kind = ""] = mimeType.split("/");
+  return ["image", "video", "audio"].includes(kind) ? [kind] : [];
+}
+
+/** Pictures, videos and sounds lose their name in WhatsApp. */
+function isSameFile(sent: SentFile, arrived: SentFile): boolean {
+  const arrivedKinds = listKinds(arrived);
+  if (listKinds(sent).some((kind) => arrivedKinds.includes(kind))) return true;
+  const [sentName, arrivedName] = [sent.name, arrived.name].map((name) => name.normalize("NFC"));
+  return sentName === arrivedName || sentName?.replace(/\.[^.]*$/, "") === arrivedName;
+}
+
+function findAnsweredId({ blocks }: ParsedChatMessage): string | undefined {
+  const stored: ReadonlyArray<StoredChatBlock> = blocks;
+  return stored.find(({ quotedExternalId }) => quotedExternalId !== undefined)?.quotedExternalId;
+}
+
+/** Whether a message is the text or answer alone, or has the file, that was given to WhatsApp. */
+function isSameContent(content: SentContent, message: ParsedChatMessage): boolean {
+  const { answersId, file, text } = content;
+  if (readOwnText(message) !== text || findAnsweredId(message) !== answersId) return false;
+  if (file === undefined) return message.files.length === 0;
+  return message.files.some((arrived) => isSameFile(file, arrived));
 }
 
 /** Refuses what would arrive in a chat that is off, when that is not the one it was written in. */
@@ -77,20 +118,29 @@ export function isBeingSent(store: StoreDb, outboxId: string): boolean {
 export function rememberHandedOver(
   store: StoreDb,
   outboxId: string,
-  message: {
-    readonly text: string;
+  message: SentContent & {
     readonly inChat: ReadonlyArray<ParsedChatMessage>;
     /** Whether WhatsApp shows the conversation it goes to. */
     readonly isInSight: boolean;
   },
 ): boolean {
-  const text = toSentText(message.text);
+  const { answersId, file } = message;
+  const content = {
+    text: toSentText(message.text),
+    answersId,
+    ...(file !== undefined && { file: { name: file.name, mimeType: file.mimeType } }),
+  };
   const earlierIds = message.inChat
-    .filter((earlier) => isSameText(text, earlier))
+    .filter((earlier) => isSameContent(content, earlier))
     .map(({ externalId }) => externalId);
   const nowMs = Date.now();
   const isOutOfSight = !message.isInSight;
-  const handedOver = JSON.stringify({ text, handedOverAtMs: nowMs, earlierIds, isOutOfSight });
+  const handedOver = JSON.stringify({
+    ...content,
+    handedOverAtMs: nowMs,
+    earlierIds,
+    isOutOfSight,
+  });
   const kept = store.db
     .prepare(
       `UPDATE outbox SET payload_json = json_set(
@@ -99,6 +149,16 @@ export function rememberHandedOver(
     )
     .run(handedOver, nowMs, outboxId);
   return kept.changes > 0;
+}
+
+/** Takes that back when WhatsApp certainly did not get it, so nothing is mistaken for it. */
+export function forgetHandedOver(store: StoreDb, outboxId: string): void {
+  store.db
+    .prepare(
+      `UPDATE outbox SET payload_json = json_remove(payload_json, '$.handedOver')
+       WHERE id = ? AND state = 'dispatching'`,
+    )
+    .run(outboxId);
 }
 
 /** Notes that a message went where Airdust cannot look, also once the conversation is back. */
@@ -157,6 +217,21 @@ function moveToChat(store: StoreDb, outboxId: string, containerId: string): void
     .run(containerId, outboxId);
 }
 
+/**
+ * Whether a message is not older than what was given to WhatsApp. A file that has no name to know
+ * it by also has to arrive soon after, or any later picture would be taken for it.
+ */
+function isInTime(
+  { file, handedOverAtMs, lastAtMs }: HandedOverMessage,
+  arrivedAtMs: number,
+): boolean {
+  if (arrivedAtMs < handedOverAtMs - CLOCK_MARGIN_MS) return false;
+  if (file === undefined || listKinds(file).length === 0) return true;
+  return [handedOverAtMs, lastAtMs].some(
+    (atMs) => arrivedAtMs >= atMs - CLOCK_MARGIN_MS && arrivedAtMs <= atMs + FILE_ARRIVES_WITHIN_MS,
+  );
+}
+
 function listSettledIds(store: StoreDb, accountId: string): ReadonlySet<string> {
   const rows = sqlAll<{ readonly ref: string }>(
     store.db,
@@ -168,7 +243,7 @@ function listSettledIds(store: StoreDb, accountId: string): ReadonlySet<string> 
 }
 
 /**
- * Picks which of several messages with the same text has arrived: the one handed over last before
+ * Picks which of several messages that look the same has arrived: the one handed over last before
  * that. An earlier one would have been there before the next was handed over.
  */
 function pickLastBefore(
@@ -184,8 +259,8 @@ function pickLastBefore(
 
 /**
  * Gives messages that were sent from here the id Airdust knows them by. WhatsApp does not say who
- * wrote a message on this Mac, so they are found by their text, among what came after they were
- * handed over.
+ * wrote a message on this Mac, so they are found by their text or file, among what came after they
+ * were handed over.
  */
 export function recogniseSent(
   store: StoreDb,
@@ -199,10 +274,10 @@ export function recogniseSent(
     const { externalId, createdAtMs, senderSubjectId } = message;
     if (senderSubjectId !== chat.selfId || settledIds.has(externalId)) return message;
     const alike = [...waiting].filter(
-      ({ text, handedOverAtMs, earlierIds }) =>
-        createdAtMs >= handedOverAtMs - CLOCK_MARGIN_MS &&
-        !earlierIds.includes(externalId) &&
-        isSameText(text, message),
+      (given) =>
+        isInTime(given, createdAtMs) &&
+        !given.earlierIds.includes(externalId) &&
+        isSameContent(given, message),
     );
     const sent = pickLastBefore(alike, createdAtMs);
     if (sent === undefined) return message;

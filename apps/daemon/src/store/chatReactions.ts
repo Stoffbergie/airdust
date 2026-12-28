@@ -15,10 +15,14 @@ const FORMER_EMOJI_BY_KEY = new Map([
   ["1f4c6_tearoffcalendar", "📆"],
 ]);
 
+/** What Teams calls an emoji. WhatsApp uses the emoji itself. */
+const TEAMS_NAME_RE = /^[\x20-\x7e]+$/;
+
 /** Reads an emoji again that was stored before Airdust knew what its Teams name stands for. */
 function withKnownEmoji(reaction: ChatReactionView): ChatReactionView {
   const { emoji, key } = reaction;
-  return key !== undefined && (emoji === key || emoji === FORMER_EMOJI_BY_KEY.get(key))
+  if (key === undefined || !TEAMS_NAME_RE.test(key)) return reaction;
+  return emoji === key || emoji === FORMER_EMOJI_BY_KEY.get(key)
     ? { ...reaction, emoji: teamsReactionKeyToEmoji(key) }
     : reaction;
 }

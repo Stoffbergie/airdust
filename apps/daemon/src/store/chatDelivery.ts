@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { ChatDeliveryView, UnsentState } from "@airdust/contracts";
 
+import { WHATSAPP_REASONS } from "../adapters/whatsapp/whatsappReasons.ts";
 import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
 import {
   ANSWERED_MEANWHILE,
@@ -59,12 +60,7 @@ const FAILURE_REASONS: Record<string, string> = {
   signed_out: "The sign-in has expired.",
   storage_limit_reached: "The workspace has no room left for files.",
   upload_failed: "A file could not be uploaded.",
-  whatsapp_closed: "WhatsApp could not be opened.",
-  whatsapp_not_prepared: "This Mac could not prepare it. Check whether the disk is full.",
-  whatsapp_not_listed: "This chat is locked or hidden in WhatsApp.",
-  whatsapp_no_shortcut: "Set up sending for WhatsApp in Settings first.",
-  whatsapp_signed_out: "WhatsApp is not signed in to this account.",
-  whatsapp_unreadable: "WhatsApp cannot be read right now.",
+  ...WHATSAPP_REASONS,
 };
 
 /** For a message WhatsApp may have in a conversation that Airdust cannot read. */

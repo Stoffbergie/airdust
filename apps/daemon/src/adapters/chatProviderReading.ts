@@ -13,6 +13,7 @@ import {
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
 import type { ChatPosition } from "./chatDriver.ts";
+import { isChatEditRefusal } from "./chatEditRefusal.ts";
 import type { ReachableChatConversation } from "./chatOpenedConversations.ts";
 import { classifyChatProblem } from "./chatProblem.ts";
 import {
@@ -176,6 +177,8 @@ export async function markProviderChatRead(
   newestReadMarks.set(containerId, mark);
   try {
     await mark;
+  } catch (err) {
+    if (!isChatEditRefusal(err)) throw err;
   } finally {
     if (newestReadMarks.get(containerId) === mark) newestReadMarks.delete(containerId);
   }

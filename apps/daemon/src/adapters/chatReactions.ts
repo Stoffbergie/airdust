@@ -73,8 +73,20 @@ export async function toggleProviderReaction(
   const key = existing?.key ?? knownKey;
   if (key === undefined) throw toNotAllowedError(WORDS);
   const isOn = existing?.meReacted !== true;
+  const takesOne = driver.takesOneReaction === true;
+  const replaced = reactions.filter(
+    (reaction) => isOn && takesOne && reaction.meReacted && reaction !== existing,
+  );
   const show = (isShown: boolean) => {
     setOwnChatReaction(store, itemId, { emoji, key, isOn: isShown });
+    const others = readChatReactions(store, itemId).filter(
+      (reaction) => takesOne && reaction.meReacted && reaction.emoji !== emoji,
+    );
+    if (isShown) {
+      for (const other of others) setOwnChatReaction(store, itemId, { ...other, isOn: false });
+    } else if (others.length === 0) {
+      for (const other of replaced) setOwnChatReaction(store, itemId, { ...other, isOn: true });
+    }
     onShown();
   };
   show(isOn);

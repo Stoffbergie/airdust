@@ -1,10 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
-import { toChatBlocks } from "@airdust/shared/writtenText";
+import { readPlainText, toChatBlocks } from "@airdust/shared/writtenText";
 
 import { type OutgoingFile, parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { type MessageText, readWritten } from "../outbox/writtenContent.ts";
+import { quoteStoredMessage } from "./chatQuotes.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -12,6 +13,8 @@ interface QueuedChat extends MessageText {
   readonly itemId: string;
   readonly channelId: string;
   readonly parentId?: string | undefined;
+  /** The message it answers, where that is quoted. */
+  readonly answersId?: string | undefined;
   readonly attachments?: unknown;
   readonly attachmentNames?: unknown;
 }
@@ -108,6 +111,17 @@ function readOwnSenderLook(store: StoreDb, accountId: string): SenderLook | unde
   );
 }
 
+function buildStagedBlocks(
+  store: StoreDb,
+  { body, written }: MessageText,
+  answered: { readonly answersId?: string | undefined; readonly channelId: string },
+) {
+  const { answersId, channelId } = answered;
+  const quote = answersId && quoteStoredMessage(store.db, answersId, channelId);
+  if (!quote) return written && toChatBlocks(written);
+  return [quote, ...toChatBlocks(written ?? readPlainText(body))];
+}
+
 /** Shows a message written here in its conversation, before it is sent. */
 export function persistStagedChatItem(
   store: StoreDb,
@@ -118,13 +132,14 @@ export function persistStagedChatItem(
     readonly channelId: string;
     readonly channelName: string;
     readonly parentId?: string | undefined;
+    readonly answersId?: string | undefined;
     readonly text: MessageText;
     readonly senderAddress: string;
     readonly willSend: boolean;
     readonly now: number;
   },
 ): void {
-  const { body, written } = meta.text;
+  const { body } = meta.text;
   const threadId = meta.parentId ?? meta.channelId;
   const self = readOwnSenderLook(store, meta.accountId);
   store.upsertItem({
@@ -148,7 +163,7 @@ export function persistStagedChatItem(
     bodyText: body,
     flagsMask: meta.willSend ? 8 : 8 | 64,
     bodyState: 1,
-    richIr: { text: body, blocks: written && toChatBlocks(written) },
+    richIr: { text: body, blocks: buildStagedBlocks(store, meta.text, meta) },
   });
 }
 
@@ -168,7 +183,7 @@ function readQueuedChat(store: StoreDb, outboxId: string) {
 /** Shows a queued message in its conversation, the way it is in the outbox now. */
 export function showQueuedChatMessage(store: StoreDb, outboxId: string): void {
   const { state, created_at: now, message } = readQueuedChat(store, outboxId);
-  const { itemId, channelId, parentId, body, written, attachments } = message;
+  const { itemId, channelId, parentId, answersId, body, written, attachments } = message;
   const chat = loadChatContainer(store, channelId);
   const place = { itemId, channelId, accountId: chat.account_id, source: chat.source, now };
   store.deleteItem(itemId);
@@ -176,9 +191,10 @@ export function showQueuedChatMessage(store: StoreDb, outboxId: string): void {
     ...place,
     channelName: chat.name,
     parentId,
+    answersId,
     text: { body, written: readWritten(written) },
     senderAddress: chat.address ?? chat.name,
-    willSend: state === "pending_undo",
+    willSend: state === "pending_undo" || state === "dispatching",
   });
   const parsedFiles = parseOutgoingFiles(attachments);
   const legacyNames = Array.isArray(message.attachmentNames)

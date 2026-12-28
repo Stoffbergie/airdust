@@ -129,6 +129,11 @@ export interface WhatsAppChat {
   readonly mutedUntilMs: number;
 }
 
+/** Names the person or group a chat is with, by the id WhatsApp has for them now. */
+export function findPeerId(chat: WhatsAppChat | undefined, externalId: string): string {
+  return chat?.listed.container.identity.value ?? externalId.replace(/^dm:/, "");
+}
+
 /** Lists the conversations that are open in WhatsApp, newest first. */
 export function listWhatsAppChats(
   db: WhatsAppDb,
