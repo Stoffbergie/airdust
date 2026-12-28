@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import {
   callDaemonRpcAtRevision,
+  followDaemonRevisions,
   subscribeDaemonEvents,
 } from "@airdust/client-runtime/daemonClient";
 import type { WorkspaceSnapshot, WorkspaceSnapshotUpdate } from "@airdust/contracts";
@@ -14,6 +15,7 @@ import { useReturnedNotes } from "./notes/returnedNotes.ts";
 import { useAbandonedNotes } from "./notes/useAbandonedNotes.ts";
 import { pruneMailOutboxKeys, syncCompletedReminders } from "./reminderDraftKey.ts";
 import { useNetworkWatch } from "./useNetworkWatch.ts";
+import { whileWindowIsUsed } from "./whileWindowIsUsed.ts";
 
 const DISCONNECT_NOTICE_DELAY_MS = 2000;
 const LOAD_RETRY_DELAY_MS = 2000;
@@ -160,7 +162,8 @@ function useSnapshotLoader() {
 
 /**
  * Holds the latest workspace snapshot, reloading whenever the daemon connects or changes, and once
- * a minute so that dates and times on screen keep up with the clock.
+ * a minute so that dates and times on screen keep up with the clock. A hidden window lets go of the
+ * daemon, which then has less to do, and reloads when it is back.
  */
 export function useDaemonSnapshot() {
   const { snapshot, loadCount, loadError, loader } = useSnapshotLoader();
@@ -169,19 +172,20 @@ export function useDaemonSnapshot() {
   const [connectionLost, setConnectionLost] = useState(false);
 
   useEffect(() => {
-    let streamOpen = false;
-    const unsubscribe = subscribeDaemonEvents({
-      onRevision: loader.noteRevision,
-      onConnectionChange: (isConnected) => {
+    const unfollowRevisions = followDaemonRevisions(loader.noteRevision);
+    const unsubscribe = whileWindowIsUsed(() => {
+      let streamOpen = false;
+      loader.startOver();
+      return subscribeDaemonEvents((isConnected) => {
         const streamLost = streamOpen && !isConnected;
         if (streamLost) loader.startOver();
         streamOpen = isConnected;
         setConnected(isConnected);
-      },
+      });
     });
-    loader.noteRevision(0);
     return () => {
       unsubscribe();
+      unfollowRevisions();
       loader.abandonLoads();
     };
   }, [loader]);
