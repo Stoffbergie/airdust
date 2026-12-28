@@ -11,7 +11,7 @@ import { queryInboxItems } from "./InboxQueries.ts";
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
 import { formatLocalIso, type ScopedItem } from "./ScopedItem.ts";
 import { listScopedChats, queryIncludedChatIds, readScopedItem } from "./ScopedReads.ts";
-import { runScopedSearch } from "./SearchEngine.ts";
+import type { SearchLane } from "./SearchLane.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** Fail-closed, account-scoped database facade exposed to `localAccess` handlers. */
@@ -23,7 +23,7 @@ export interface ScopedDb {
   levelIn(accountId: string): AgentLevel;
   recordUse(use?: AgentUse): void;
   listInbox(limit: number): ReadonlyArray<Record<string, unknown>>;
-  search(query: string, limit: number): ScopedSearchResult;
+  search(query: string, limit: number): Promise<ScopedSearchResult>;
   read(id: string): ScopedItem | undefined;
   listChats(): ReadonlyArray<Record<string, unknown>>;
   listEvents(range: { readonly fromMs: number; readonly toMs: number }): ScopedEventList;
@@ -70,6 +70,11 @@ function describeSearchHit(hit: SearchHitView): Record<string, unknown> {
   };
 }
 
+interface ScopedDbHost {
+  readonly store: StoreDb;
+  readonly searchLane: Pick<SearchLane, "searchForConnection">;
+}
+
 function isVisible(
   item: { readonly kind: string; readonly channelId?: string | undefined },
   includedChats: ReadonlySet<string>,
@@ -77,17 +82,17 @@ function isVisible(
   return item.kind !== "channel" || includedChats.has(item.channelId ?? "");
 }
 
-function searchAccounts(
-  store: StoreDb,
+async function searchAccounts(
+  { store, searchLane }: ScopedDbHost,
   accountIds: ReadonlyArray<string>,
   query: string,
   limit: number,
-): ScopedSearchResult {
+): Promise<ScopedSearchResult> {
   const allowedAccounts = accountIds.flatMap((id) => {
     const seq = store.getAccountSeq(id);
     return seq === undefined ? [] : [{ id, seq }];
   });
-  const found = runScopedSearch(store.db, {
+  const found = await searchLane.searchForConnection({
     query,
     allowedAccounts,
     limit,
@@ -123,13 +128,14 @@ function searchAccounts(
 
 /** Creates a fail-closed `ScopedDb` bound to currently enabled accounts inside an authorized grant. */
 export function createScopedDb(
-  store: StoreDb,
+  host: ScopedDbHost,
   grant: {
     readonly connectionId: string;
     readonly rights: AgentRights;
     readonly sign: (accountId: string) => SignedMail;
   },
 ): ScopedDb {
+  const { store } = host;
   const accounts = queryGrantableAccounts(store.db).filter(({ id }) =>
     grant.rights.read.includes(id),
   );
@@ -145,7 +151,7 @@ export function createScopedDb(
       queryInboxItems(store.db, { accountIds, skipHiddenChats: true, limit }).map(
         describeInboxItem,
       ),
-    search: (query, limit) => searchAccounts(store, accountIds, query, limit),
+    search: async (query, limit) => searchAccounts(host, accountIds, query, limit),
     read: (id) => readScopedItem(store.db, accountIds, id),
     listChats: () => listScopedChats(store.db, accountIds),
     listEvents: (range) => listScopedEvents(store.db, accountIds, range),

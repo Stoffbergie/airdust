@@ -21,7 +21,7 @@ async function handleLocalCallRequest(
         ? (body["params"] as Record<string, unknown>)
         : {};
     const note = await runtime.catchUpForReader();
-    const outcome = runtime.dispatchLocalAgentCall(token, method, params);
+    const outcome = await runtime.dispatchLocalAgentCall(token, method, params);
     const answer = outcome.ok && note !== undefined ? { ...outcome, note } : outcome;
     sendJson(res, outcome.ok ? 200 : 403, answer);
   } catch (err) {

@@ -16,10 +16,12 @@ import { dropMailWordIndex, withMailWordIndex } from "../adapters/mail/mailWordI
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { SearchContext } from "./SearchEngine.ts";
+import { limitFound } from "./SearchItemQuery.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 const MAX_SHOWN_LENGTH = 500;
+const MAX_MATCHES = 40;
 
 function toMailHit(ctx: SearchContext, env: MailEnvelopeRecord, rankIndex: number): SearchHitView {
   const id = shownFolderMessageId(env);
@@ -114,6 +116,7 @@ export function findUnstoredMail(
       isLeftOut: (env) => isStored(env) || isDeleted(env),
       isSuperseded,
       startedAt: ctx.startedAt,
+      limit: limitFound(ctx, MAX_MATCHES),
     });
   } catch {
     return [];

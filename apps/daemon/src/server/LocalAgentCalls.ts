@@ -10,6 +10,7 @@ import {
 } from "../store/AgentConnectionQueries.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
+import type { SearchLane } from "../store/SearchLane.ts";
 import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
 
 const USE_NOTICE_DELAY_MS = 1_000;
@@ -17,6 +18,7 @@ const USE_NOTICE_DELAY_MS = 1_000;
 /** The parts of the daemon that a connection works with. */
 interface AgentHost {
   readonly store: StoreDb;
+  readonly searchLane: SearchLane;
   readonly dataDir: string;
   readonly mode: "live" | "local-fixtures";
 }
@@ -36,7 +38,7 @@ function resolveScopedDb(host: AgentHost, rawToken: string): ScopedDb | undefine
   if (row === undefined || row.revoked === 1 || !hasValidSignature(store, row)) {
     return undefined;
   }
-  return createScopedDb(store, {
+  return createScopedDb(host, {
     connectionId: row.id,
     rights: readSignedRights(row),
     sign: (accountId) => signMail(host, accountId, true),
@@ -57,14 +59,14 @@ export class LocalAgentCalls {
     takeBackAgentReplies(host.store, { queuedBefore: Date.now() - AGENT_GRACE_MS });
   }
 
-  run(call: {
+  async run(call: {
     readonly token: string;
     readonly operation: string;
     readonly params: Record<string, unknown>;
-  }): LocalAccessResult {
+  }): Promise<LocalAccessResult> {
     const { store } = this.host;
     const revisionBefore = store.revision;
-    const outcome = executeScopedLocalCall({
+    const outcome = await executeScopedLocalCall({
       ...call,
       resolveScope: (token) => resolveScopedDb(this.host, token),
     });

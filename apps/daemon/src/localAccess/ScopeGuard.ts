@@ -24,10 +24,14 @@ export type LocalAccessResult = { readonly ok: true; readonly data: unknown } | 
 /** Resolver callback provided by daemon wiring so `localAccess` never imports `StoreDb`. */
 export type ScopeResolver = (token: string) => ScopedDb | undefined;
 
+type OperationOutcome =
+  | { readonly ok: true; readonly data: unknown; readonly use: AgentUse }
+  | LocalAccessFailure;
+
 type Operation = (
   scoped: ScopedDb,
   params: Record<string, unknown>,
-) => { readonly ok: true; readonly data: unknown; readonly use: AgentUse } | LocalAccessFailure;
+) => OperationOutcome | Promise<OperationOutcome>;
 
 function invalid(message: string): LocalAccessFailure {
   return { ok: false, code: "invalid", message };
@@ -75,12 +79,12 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
     const items = scoped.listInbox(readLimit(params));
     return { ok: true, data: { items }, use: describeList("inbox", items.length) };
   },
-  search: (scoped, params) => {
+  search: async (scoped, params) => {
     const query = readText(params, "query");
     if (query.length === 0) return invalid("Give some words to search for");
     return {
       ok: true,
-      data: scoped.search(query, readLimit(params)),
+      data: await scoped.search(query, readLimit(params)),
       use: describeSearch(query),
     };
   },
@@ -205,12 +209,12 @@ function findOperation(name: string): Operation | undefined {
 }
 
 /** Executes a fail-closed `/local/call` operation strictly through `ScopedDb`. */
-export function executeScopedLocalCall(options: {
+export async function executeScopedLocalCall(options: {
   readonly token: string;
   readonly operation: string;
   readonly params: Record<string, unknown>;
   readonly resolveScope: ScopeResolver;
-}): LocalAccessResult {
+}): Promise<LocalAccessResult> {
   const scoped = options.resolveScope(options.token);
   if (scoped === undefined) {
     return {
@@ -256,7 +260,7 @@ export function executeScopedLocalCall(options: {
         "This connection may not send by itself. The person can allow that in Airdust, Agents.",
     };
   }
-  const outcome = operation(scoped, options.params);
+  const outcome = await operation(scoped, options.params);
   if (!outcome.ok) {
     return outcome;
   }

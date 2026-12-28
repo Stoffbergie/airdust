@@ -5,7 +5,7 @@ import type { GlobalSearchResponse, RelatedItemView, SearchAnswerView } from "@a
 
 import { queryRelatedItems, type RelatedLook } from "./RelatedItemsQuery.ts";
 import { answerSearch, type SearchAnswerRequest } from "./SearchAnswerQuery.ts";
-import { runScopedSearch } from "./SearchEngine.ts";
+import { runScopedSearch, type ScopedSearchOptions } from "./SearchEngine.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** Startup data handed to the search worker. */
@@ -16,14 +16,11 @@ export interface SearchLaneWorkerData {
   readonly preparesMail: boolean;
 }
 
+type LaneSearch = Omit<ScopedSearchOptions, "includesUnstoredMail" | "isSuperseded">;
+
 /** What the search worker is asked to do. */
 export type SearchLaneTask =
-  | {
-      readonly kind: "search";
-      readonly query: string;
-      readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
-      readonly isFixtureMode?: boolean | undefined;
-    }
+  | (LaneSearch & { readonly kind: "search" })
   | { readonly kind: "related"; readonly look: RelatedLook }
   | { readonly kind: "answer"; readonly request: SearchAnswerRequest };
 
@@ -167,6 +164,13 @@ export class SearchLane {
   ): Promise<SearchLaneResponse> {
     const slot = this.resolveClientSlot(clientKey);
     const seq = Atomics.add(this.genArr, slot, 1) + 1;
+    return this.post(worker, { slot, seq, task });
+  }
+
+  private async post(
+    worker: NodeWorkerThreads.Worker,
+    { slot, seq, task }: Omit<SearchLaneRequest, "id">,
+  ): Promise<SearchLaneResponse> {
     const id = this.nextReqId;
     this.nextReqId += 1;
     return new Promise<SearchLaneResponse>((resolve, reject) => {
@@ -189,6 +193,16 @@ export class SearchLane {
     }
     const task: SearchLaneTask = { kind: "search", query, allowedAccounts, isFixtureMode };
     return (await this.postTask(this.worker, clientKey, task)) as GlobalSearchResponse;
+  }
+
+  /** Searches for a connection. Each search is answered, also when another one starts meanwhile. */
+  async searchForConnection(search: LaneSearch): Promise<GlobalSearchResponse> {
+    if (this.worker === undefined) {
+      return runScopedSearch(this.store.db, { ...search, includesUnstoredMail: true });
+    }
+    const task: SearchLaneTask = { ...search, kind: "search" };
+    const request = { slot: 0, seq: Number.MAX_SAFE_INTEGER, task };
+    return (await this.post(this.worker, request)) as GlobalSearchResponse;
   }
 
   /** Finds what is worth a look before a meeting. Only the last meeting of one client runs. */

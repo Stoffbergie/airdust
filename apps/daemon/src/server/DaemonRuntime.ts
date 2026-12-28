@@ -267,11 +267,11 @@ export class DaemonRuntime {
     return this.liveSync?.catchUpForReader();
   }
 
-  dispatchLocalAgentCall(
+  async dispatchLocalAgentCall(
     token: string,
     operation: string,
     params: Record<string, unknown>,
-  ): LocalAccessResult {
+  ): Promise<LocalAccessResult> {
     return this.agentCalls.run({ token, operation, params });
   }
 
