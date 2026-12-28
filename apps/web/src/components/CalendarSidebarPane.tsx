@@ -37,7 +37,7 @@ const FIXTURE_CAL_TOGGLES = [
 function miniDayClass(selected: boolean, isToday: boolean, out: boolean): string {
   if (selected) return "bg-accent font-semibold text-accent-fg";
   if (isToday) return "bg-surface-selected font-semibold text-ink";
-  if (out) return "text-ink-muted/65 hover:bg-surface-hover hover:text-ink";
+  if (out) return "text-ink-muted/65 hover:bg-surface-hover hover:text-ink-muted";
   return "text-ink hover:bg-surface-hover";
 }
 
