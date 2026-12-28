@@ -31,8 +31,9 @@ const WAITS_AFTER_FAILURE_MS = [5 * 60_000, 30 * 60_000, 2 * 60 * 60_000];
 const SIGN_IN_PAGE = "https://login.microsoftonline.com/";
 
 interface FailedTries {
-  /** Stays the same when somebody opened Teams meanwhile, as that says nothing about the sign-in. */
+  /** Stays the same the first time somebody opens Teams meanwhile, as that may be by chance. */
   readonly count: number;
+  readonly wasTakenOver: boolean;
   /** Never again when it failed too often, until Teams has a new sign-in. */
   readonly tryAgainAtMs: number;
 }
@@ -107,9 +108,11 @@ function logSignInEnds(store: StoreDb): void {
 }
 
 function noteFailedTry(accountId: string, wasTakenOver: boolean): void {
-  const count = (failedTries.get(accountId)?.count ?? 0) + (wasTakenOver ? 0 : 1);
+  const lastTry = failedTries.get(accountId);
+  const isFirstTakeOver = wasTakenOver && lastTry?.wasTakenOver !== true;
+  const count = (lastTry?.count ?? 0) + (isFirstTakeOver ? 0 : 1);
   const waitMs = WAITS_AFTER_FAILURE_MS[Math.max(count - 1, 0)] ?? Infinity;
-  failedTries.set(accountId, { count, tryAgainAtMs: Date.now() + waitMs });
+  failedTries.set(accountId, { count, wasTakenOver, tryAgainAtMs: Date.now() + waitMs });
 }
 
 function isSignInPageUp(): Promise<boolean> {
