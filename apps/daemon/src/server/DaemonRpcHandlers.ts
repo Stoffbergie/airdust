@@ -61,14 +61,16 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   "workspace.snapshot": (ctx, { heldTags, canTakeRows }) => {
     const now = ctx.nowMs();
     wakeDueSnoozedItems(ctx.store, now);
-    const snapshot = queryWorkspaceSnapshot(ctx.store, {
-      daemonVersion: ctx.daemonVersion,
-      mode: ctx.mode,
-      nowMs: now,
-      liveSync: ctx.liveSyncState?.(),
-      network: ctx.connectivity.view(),
-      parts: ctx.snapshotParts,
-    });
+    const snapshot = ctx.store.tableChanges.readTogether(() =>
+      queryWorkspaceSnapshot(ctx.store, {
+        daemonVersion: ctx.daemonVersion,
+        mode: ctx.mode,
+        nowMs: now,
+        liveSync: ctx.liveSyncState?.(),
+        network: ctx.connectivity.view(),
+        parts: ctx.snapshotParts,
+      }),
+    );
     if (typeof heldTags !== "object" || heldTags === null) return snapshot;
     return ctx.snapshotParts.leaveOutHeld(
       snapshot,

@@ -114,8 +114,11 @@ export class SnapshotParts {
   readList<Name extends PartName, Row extends ListRow>(
     name: Name,
     nowMs: number,
-    part: Omit<PartRead<WorkspaceSnapshot[Name]>, "read"> & {
+    part: {
+      readonly inputs: ReadonlyArray<string>;
       readonly list: TrackedList<Row, WorkspaceSnapshot[Name]>;
+      /** When the part becomes different only because time passes. */
+      readonly changesAtMs?: (rows: ReadonlyArray<Row>) => number;
     },
   ): WorkspaceSnapshot[Name] {
     const { inputs, list, changesAtMs } = part;
@@ -131,7 +134,7 @@ export class SnapshotParts {
       inputs: now.inputKey,
       reads,
       readAtMs: nowMs,
-      changesAtMs: changesAtMs?.(value) ?? Number.POSITIVE_INFINITY,
+      changesAtMs: changesAtMs?.(rows) ?? Number.POSITIVE_INFINITY,
     });
   }
 

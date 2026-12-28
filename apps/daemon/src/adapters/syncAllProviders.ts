@@ -58,6 +58,11 @@ function syncChangedReminders(store: StoreDb): void {
   syncWhenChanged(store, source, () => syncRemindersFromDisk(store));
 }
 
+function applyChangedNoteAndReminderSettings(store: StoreDb): void {
+  const source = { name: "note-reminder-settings", databases: [] };
+  syncWhenChanged(store, source, () => applyNoteAndReminderSettings(store));
+}
+
 /** Loads the seeded demo sources used by the local fixture mode. */
 export function syncFixtureProviders(
   store: StoreDb,
@@ -92,29 +97,32 @@ export async function runLiveSyncPass(
   },
 ): Promise<void> {
   const { nowMs, health, reingestMail } = options;
-  const protectedSources: ReadonlyArray<readonly [ConfiguredSourceId, () => void | Promise<void>]> =
+  const protectedSources: ReadonlyArray<
+    readonly [ConfiguredSourceId, () => void | Promise<void | boolean>]
+  > = [
+    ["notes", () => syncChangedNotes(store)],
+    ["reminders", () => syncChangedReminders(store)],
     [
-      ["notes", () => syncChangedNotes(store)],
-      ["reminders", () => syncChangedReminders(store)],
-      [
-        "mail",
-        async () => {
-          await syncMailInSteps(store, {
-            nowMs,
-            force: reingestMail,
-            shouldStop: options.shouldStop,
-          });
-          if (findEnvelopeIndex() !== undefined) options.onMailRead();
-        },
-      ],
-    ];
+      "mail",
+      async () => {
+        await syncMailInSteps(store, {
+          nowMs,
+          force: reingestMail,
+          shouldStop: options.shouldStop,
+        });
+        const wasRead = findEnvelopeIndex() !== undefined;
+        if (wasRead) options.onMailRead();
+        return wasRead;
+      },
+    ],
+  ];
   const trackedSources = protectedSources.map(
     ([source, syncSource]) => [source, () => health.track(source, syncSource)] as const,
   );
   const providers: ReadonlyArray<readonly [string, () => void | Promise<void>]> = [
     ["desktop-providers", () => syncChatPresence(store)],
     ...(options.canReadProtectedSources ? trackedSources : []),
-    ["note-reminder-settings", () => applyNoteAndReminderSettings(store)],
+    ["note-reminder-settings", () => applyChangedNoteAndReminderSettings(store)],
     [
       "search-reindex",
       () => reindexQueuedItems(store, { canReadMailFiles: options.canReadProtectedSources }),

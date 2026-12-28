@@ -1,11 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { sqlAll } from "../../store/queryRows.ts";
+import { hasTable, sqlAll } from "../../store/queryRows.ts";
 import { buildRangeCondition, type SearchNarrowing } from "../../store/SearchItemQuery.ts";
 import { foldText, type SearchTerm } from "../../store/searchText.ts";
 import {
   findEnvelopeIndex,
-  hasTable,
   isInMailboxes,
   isShownMail,
   type MailEnvelopeRecord,

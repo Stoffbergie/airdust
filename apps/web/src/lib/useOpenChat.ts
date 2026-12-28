@@ -4,7 +4,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView, QuotedMessageView } from "@airdust/contracts";
 
 import { useQuotedMessage } from "./quotedMessage.ts";
-import { type ChatVisit, useChatLoader } from "./useChatLoader.ts";
+import { type ChatLoading, type ChatVisit, useChatLoader } from "./useChatLoader.ts";
 import type { useInboxFeed } from "./useInboxFeed.ts";
 import type {
   ChatEntry,
@@ -38,6 +38,7 @@ export interface OpenConversation {
   readonly threadMessages: ReadonlyArray<ChatEntry>;
   /** Absent until it was read from the store once. */
   readonly details: ChannelDetailsView | null;
+  readonly loading: ChatLoading;
   readonly focusedMessage: FocusedChatMessage | null;
   readonly hasOlderMessages: boolean;
   readonly loadOlderMessages: () => Promise<void>;

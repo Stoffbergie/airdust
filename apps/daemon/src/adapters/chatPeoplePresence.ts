@@ -8,6 +8,7 @@ import {
 } from "../store/peoplePresence.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { TableReads } from "../store/TableChanges.ts";
 import type { ChatDriver, PresenceQuestion } from "./chatDriver.ts";
 import { classifyChatProblem, isSignInGone, readRetryAfterMs } from "./chatProblem.ts";
 import { isChatAccountPaused } from "./chatReach.ts";
@@ -30,12 +31,18 @@ const recentlyAsked = new Map<
   ReadonlyArray<{ readonly atMs: number; readonly count: number }>
 >();
 
-/** Lists the others in the one-to-one chats of an account, latest chat first, excluding bots. */
-function listPeople(store: StoreDb, { accountId, source, isSelf }: ChatDriver) {
-  const rows = sqlAll<{
-    readonly person: string;
-    readonly isBot: number;
-  }>(
+interface ChatPartner {
+  readonly person: string;
+  readonly isBot: number;
+}
+
+interface ListedPartners {
+  readonly value: ReadonlyArray<ChatPartner>;
+  readonly reads: TableReads;
+}
+
+function readPartners(store: StoreDb, accountId: string): Array<ChatPartner> {
+  return sqlAll<ChatPartner>(
     store.db,
     `SELECT e.value_norm AS person,
             EXISTS (
@@ -52,8 +59,25 @@ function listPeople(store: StoreDb, { accountId, source, isSelf }: ChatDriver) {
                   COALESCE(json_extract(c.meta_json, '$.latestMs'), 0)) DESC`,
     accountId,
   );
+}
+
+const listedPartners = new WeakMap<StoreDb, Map<string, ListedPartners>>();
+
+/** Lists who the one-to-one chats of an account are with, or what it listed before while still true. */
+function listPartners(store: StoreDb, accountId: string): ReadonlyArray<ChatPartner> {
+  const known = listedPartners.get(store) ?? new Map<string, ListedPartners>();
+  listedPartners.set(store, known);
+  const last = known.get(accountId);
+  if (last !== undefined && store.tableChanges.isUnchanged(last.reads)) return last.value;
+  const listed = store.tableChanges.record(() => readPartners(store, accountId));
+  known.set(accountId, listed);
+  return listed.value;
+}
+
+/** Lists the others in the one-to-one chats of an account, latest chat first, excluding bots. */
+function listPeople(store: StoreDb, { accountId, source, isSelf }: ChatDriver) {
   const people: Array<string> = [];
-  for (const row of rows) {
+  for (const row of listPartners(store, accountId)) {
     if (row.isBot === 1 || isBotPersonKey(row.person)) {
       forgetPersonPresence(accountId, row.person);
       continue;

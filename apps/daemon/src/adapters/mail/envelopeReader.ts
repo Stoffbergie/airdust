@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type { DatabaseSync } from "node:sqlite";
 
-import { sqlAll, sqlGet } from "../../store/queryRows.ts";
+import { hasTable, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { buildMailboxCatalog, type CatalogMailbox, parseMailboxUrl } from "./mailboxCatalog.ts";
 import {
   identityOfCurrent,
@@ -10,6 +10,7 @@ import {
   type StoredMailIdentity,
 } from "./mailIdentity.ts";
 import { decodeMimeHeaderWord, nameSender } from "./mailSyncHelpers.ts";
+import { readNewestRowIds } from "./newestMailReader.ts";
 
 export { findEnvelopeIndex, resolveEmlxPath } from "./mailPaths.ts";
 export { withEnvelopeIndex } from "./sharedEnvelopeIndex.ts";
@@ -56,10 +57,6 @@ const PER_ACCOUNT_LIMIT = 400;
 
 /** How long work nobody waits for may hold up the daemon while Apple Mail has its index locked. */
 export const BACKGROUND_LOCK_WAIT_MS = 100;
-
-export function hasTable(db: DatabaseSync, name: string): boolean {
-  return sqlGet(db, `SELECT 1 FROM pragma_table_info(?)`, name) !== undefined;
-}
 
 function toEnvelopeRecord(row: RawEnvelopeRow): MailEnvelopeRecord | undefined {
   const accountId = parseMailboxUrl(row.mailboxUrl)?.accountId;
@@ -139,30 +136,6 @@ export function readMailboxCatalog(db: DatabaseSync): ReadonlyArray<CatalogMailb
   return lastCatalog.catalog;
 }
 
-/** Takes the newest of each mailbox first, which its index has in order. */
-function readNewestRowIds(
-  db: DatabaseSync,
-  mailboxIds: ReadonlyArray<number>,
-  limit: number,
-): Array<number> {
-  const mailboxes = mailboxIds.join(",");
-  const labelled = `
-    UNION
-    SELECT m.ROWID AS rowId, m.date_received AS receivedAt
-    FROM labels l JOIN messages m ON m.ROWID = l.message_id
-    WHERE m.deleted = 0 AND l.mailbox_id IN (${mailboxes})`;
-  return sqlAll<{ readonly rowId: number }>(
-    db,
-    `SELECT m.ROWID AS rowId, m.date_received AS receivedAt
-     FROM mailboxes mb JOIN messages m ON m.ROWID IN (
-       SELECT ROWID FROM messages WHERE mailbox = mb.ROWID AND deleted = 0
-       ORDER BY date_received DESC LIMIT ?1)
-     WHERE mb.ROWID IN (${mailboxes}) ${hasTable(db, "labels") ? labelled : ""}
-     ORDER BY receivedAt DESC LIMIT ?1`,
-    limit,
-  ).map((row) => row.rowId);
-}
-
 /**
  * The condition for messages outside trash, junk and drafts, by location and by Gmail label: Gmail
  * keeps a draft among all other mail and only labels it.
@@ -211,7 +184,7 @@ export function readMailEnvelopes(
   const mailboxes = readMailboxCatalog(db);
   const inboxes = mailboxes.filter(({ role }) => role === "inbox");
   const newestIds = inboxes.flatMap((inbox) =>
-    readNewestRowIds(db, [inbox.rowId], PER_ACCOUNT_LIMIT),
+    readNewestRowIds(db, [inbox], mailboxes, PER_ACCOUNT_LIMIT),
   );
   const inInbox = isInMailboxes(db, inboxes);
   const newest = new Set([...newestIds, ...readRestOfConversations(db, newestIds, inInbox)]);
@@ -304,14 +277,15 @@ export function readNewestRowId(db: DatabaseSync): number {
 /** Reads the newest messages of some mailboxes, by location or Gmail label. Newest first. */
 export function readFolderEnvelopes(
   db: DatabaseSync,
-  mailboxIds: ReadonlyArray<number>,
+  wanted: ReadonlyArray<CatalogMailbox>,
+  mailboxes: ReadonlyArray<CatalogMailbox>,
   limit: number,
 ): Array<MailEnvelopeRecord> {
   return sqlAll<RawEnvelopeRow>(
     db,
     `${envelopeSelect(db, "0")}
      WHERE m.ROWID IN (SELECT value FROM json_each(?)) ORDER BY m.date_received DESC`,
-    JSON.stringify(readNewestRowIds(db, mailboxIds, limit)),
+    JSON.stringify(readNewestRowIds(db, wanted, mailboxes, limit)),
   ).flatMap((row) => toEnvelopeRecord(row) ?? []);
 }
 

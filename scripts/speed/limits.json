@@ -1,7 +1,7 @@
 {
   "starting the window: bytes of script": 1765143,
   "starting the window: bytes of styles": 186204,
-  "storing one mail: SQLite steps": 813,
+  "storing one mail: SQLite steps": 896,
   "storing one mail: rows written": 16,
   "storing one mail: search index pages written": 0.29,
   "storing one mail again: SQLite steps": 871,

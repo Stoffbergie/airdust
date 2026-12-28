@@ -6,13 +6,13 @@ import { DatabaseSync } from "node:sqlite";
 
 import type { MailProvider } from "@airdust/contracts";
 
-import { sqlAll, sqlGet } from "../../store/queryRows.ts";
+import { hasTable, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import {
   decodeAccountsPlistValue,
   extractEmailAliasAddresses,
   extractPlistEmails,
 } from "./appleAccountsPlist.ts";
-import { hasTable, readMailboxCatalog } from "./envelopeReader.ts";
+import { readMailboxCatalog } from "./envelopeReader.ts";
 import { decodeUrlSegment } from "./mailPaths.ts";
 import { findProviderByMailbox, findProviderByType } from "./mailProvider.ts";
 

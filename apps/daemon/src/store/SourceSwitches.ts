@@ -37,7 +37,12 @@ export function writeSourceConfigs(store: StoreDb, configs: SourceConfigMap): vo
     .run(JSON.stringify(configs), Date.now());
 }
 
-function listAccountIds(store: StoreDb, sourceId: ConfiguredSourceId, enabled: boolean) {
+/** Lists the accounts of a source that are on, or off. Notes made in Airdust itself do not count. */
+export function listAccountIds(
+  store: StoreDb,
+  sourceId: ConfiguredSourceId,
+  enabled: boolean,
+): Array<string> {
   return sqlAll<{ readonly id: string }>(
     store.db,
     `SELECT id FROM accounts WHERE source = ? AND enabled = ? AND id NOT LIKE '%:detected' AND id <> ?`,

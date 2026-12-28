@@ -1,5 +1,5 @@
 import { toast } from "@ui-sdk/react/toast";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { callDaemonRpc, callDaemonRpcAtRevision } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView, ChatMessageView } from "@airdust/contracts";
@@ -174,6 +174,30 @@ function useUnreachedMessageNotice(
   return isUnreached;
 }
 
+/** How reading a conversation goes for as long as there is nothing of it to show. */
+export interface ChatLoading {
+  readonly visitId: string;
+  readonly hasFailed: boolean;
+  /** Whether it is being read now, also after it failed. */
+  readonly isTrying: boolean;
+  readonly tryAgain: () => void;
+}
+
+/** Everything a load depends on, as one value that changes whenever it has to be done again. */
+function useChatRequest(visit: ChatVisit, limit: number, revision: number) {
+  const { id, channelId, threadParentId, openedMessage, reachesBackToMs } = visit;
+  const [attempt, setAttempt] = useState(0);
+  const request = useMemo(
+    () => ({
+      visit: { id, channelId, threadParentId, openedMessage, reachesBackToMs },
+      reach: { limit, revision },
+      attempt,
+    }),
+    [id, channelId, threadParentId, openedMessage, reachesBackToMs, limit, revision, attempt],
+  );
+  return { request, tryAgain: () => setAttempt((prev) => prev + 1) };
+}
+
 /**
  * Keeps the open conversation loaded, and reaches further back when asked. Every visit starts from
  * what is stored then, because it may have been read elsewhere in the meantime.
@@ -188,20 +212,26 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
   const isUnreached = useUnreachedMessageNotice(loaded, openedMessage);
   const current = loaded.visitId === id ? loaded : EMPTY_CHAT;
   const { limit, showOlder } = useTimelineLimit(visit, current.messages.length);
+  const { request, tryAgain } = useChatRequest(visit, limit, revision);
+  const [failedRequest, setFailedRequest] = useState<typeof request>();
+  if (failedRequest !== undefined && failedRequest.visit.id !== id) setFailedRequest(undefined);
 
   useEffect(() => {
-    if (id.length === 0) return;
+    if (request.visit.id.length === 0) return;
     let active = true;
-    const asked = { id, channelId, threadParentId, openedMessage, reachesBackToMs };
-    void fetchChat(asked, { limit, revision })
+    void fetchChat(request.visit, request.reach)
       .then((bundle) => {
-        if (active) setLoaded(bundle);
+        if (!active) return;
+        setLoaded(bundle);
+        if (bundle.details === null) setFailedRequest(request);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) setFailedRequest(request);
+      });
     return () => {
       active = false;
     };
-  }, [id, channelId, threadParentId, limit, openedMessage, reachesBackToMs, revision]);
+  }, [request]);
 
   const loadOlderMessages = async (): Promise<void> => {
     const needsDownload = isUnreached || !current.hasMoreStored;
@@ -213,6 +243,12 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
     messages: current.messages,
     threadMessages: current.threadParentId === threadParentId ? current.thread : [],
     details: current.details,
+    loading: {
+      visitId: id,
+      hasFailed: failedRequest !== undefined,
+      isTrying: failedRequest !== request,
+      tryAgain,
+    },
     isCurrentVisitLoaded:
       current.details !== null &&
       current.reachesBackToMs === reachesBackToMs &&
