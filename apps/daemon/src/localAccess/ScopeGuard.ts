@@ -1,6 +1,14 @@
 // @effect-diagnostics globalDate:off
 import type { AgentUse } from "../store/AgentActivity.ts";
-import type { ScopedDb } from "../store/ScopedDb.ts";
+import { type ScopedDb, SEARCH_KINDS, type SearchRequest } from "../store/ScopedDb.ts";
+import {
+  ArgumentError,
+  readChoice,
+  readDate,
+  readExactText,
+  readLimit,
+  readText,
+} from "./callArguments.ts";
 import {
   describeDraft,
   describeList,
@@ -8,9 +16,6 @@ import {
   describeReply,
   describeSearch,
 } from "./describeUse.ts";
-
-const DEFAULT_LIST_LIMIT = 50;
-const MAX_LIST_LIMIT = 200;
 
 interface LocalAccessFailure {
   readonly ok: false;
@@ -37,41 +42,39 @@ function invalid(message: string): LocalAccessFailure {
   return { ok: false, code: "invalid", message };
 }
 
-function readExactText(params: Record<string, unknown>, key: string): string {
-  const value = params[key];
-  return typeof value === "string" ? value : "";
-}
-
-function readText(params: Record<string, unknown>, key: string): string {
-  return readExactText(params, key).trim();
-}
-
-function readLimit(params: Record<string, unknown>): number {
-  const value = params["limit"];
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return DEFAULT_LIST_LIMIT;
-  }
-  return Math.min(MAX_LIST_LIMIT, Math.max(1, Math.trunc(value)));
-}
-
-function isCalendarDay(day: string): boolean {
-  const timestampMs = Date.parse(day);
-  return !Number.isNaN(timestampMs) && new Date(timestampMs).toISOString().startsWith(day);
-}
-
-/** Reads an optional date in local time: undefined when left out, NaN when it is not a real date. */
-function readDate(params: Record<string, unknown>, key: string): number | undefined {
-  const text = String(params[key] ?? "").trim();
-  if (text.length === 0) {
-    return undefined;
-  }
-  const [, day, time = "T00:00"] = /^(\d{4}-\d{2}-\d{2})(T.+)?$/.exec(text) ?? [];
-  return day !== undefined && isCalendarDay(day) ? Date.parse(day + time) : Number.NaN;
-}
-
 function addDays(timestampMs: number, days: number): number {
   const date = new Date(timestampMs);
   return date.setDate(date.getDate() + days);
+}
+
+function readRange(params: Record<string, unknown>): SearchRequest["range"] {
+  const after = readDate(params, "after");
+  const before = readDate(params, "before");
+  if (after === undefined && before === undefined) return undefined;
+  const range = { fromMs: after ?? 0, toMs: before ?? Number.MAX_SAFE_INTEGER };
+  if (range.toMs > range.fromMs) return range;
+  throw new ArgumentError("before has to be a later date than after");
+}
+
+function readSearch(scoped: ScopedDb, params: Record<string, unknown>): SearchRequest {
+  const query = readText(params, "query");
+  const from = readText(params, "from") || undefined;
+  const range = readRange(params);
+  if (query === "" && from === undefined && range === undefined) {
+    throw new ArgumentError("Give words to search for in query, or a person in from, or a date");
+  }
+  if (from !== undefined && !/[\p{L}\p{N}]/u.test(from)) {
+    throw new ArgumentError("from has to be the name or address of a person");
+  }
+  const accountIds = scoped.accounts.map(({ id }) => id);
+  return {
+    query,
+    from,
+    range,
+    kind: readChoice(params, "kind", SEARCH_KINDS),
+    accountId: readChoice(params, "account", accountIds),
+    limit: readLimit(params),
+  };
 }
 
 const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
@@ -80,13 +83,9 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
     return { ok: true, data: { items }, use: describeList("inbox", items.length) };
   },
   search: async (scoped, params) => {
-    const query = readText(params, "query");
-    if (query.length === 0) return invalid("Give some words to search for");
-    return {
-      ok: true,
-      data: await scoped.search(query, readLimit(params)),
-      use: describeSearch(query),
-    };
+    const search = readSearch(scoped, params);
+    const { query, from = "" } = search;
+    return { ok: true, data: await scoped.search(search), use: describeSearch(query || from) };
   },
   read: (scoped, params) => {
     const item = scoped.read(readText(params, "id"));
@@ -102,9 +101,7 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   "calendar.list": (scoped, params) => {
     const fromMs = readDate(params, "from") ?? Date.now();
     const toMs = readDate(params, "to") ?? addDays(fromMs, 7);
-    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) {
-      return invalid("Give from and to as dates like 2026-12-08, with to after from");
-    }
+    if (toMs <= fromMs) return invalid("to has to be a later date than from");
     const list = scoped.listEvents({ fromMs, toMs });
     return { ok: true, data: list, use: describeList("calendar", list.events.length) };
   },
@@ -208,6 +205,22 @@ function findOperation(name: string): Operation | undefined {
   return Object.hasOwn(SEND_OPERATIONS, name) ? SEND_OPERATIONS[name] : undefined;
 }
 
+async function runOperation(
+  operation: Operation,
+  scoped: ScopedDb,
+  params: Record<string, unknown>,
+): Promise<LocalAccessResult> {
+  try {
+    const outcome = await operation(scoped, params);
+    if (!outcome.ok) return outcome;
+    scoped.recordUse(outcome.use);
+    return { ok: true, data: outcome.data };
+  } catch (error) {
+    if (error instanceof ArgumentError) return invalid(error.message);
+    throw error;
+  }
+}
+
 /** Executes a fail-closed `/local/call` operation strictly through `ScopedDb`. */
 export async function executeScopedLocalCall(options: {
   readonly token: string;
@@ -260,10 +273,5 @@ export async function executeScopedLocalCall(options: {
         "This connection may not send by itself. The person can allow that in Airdust, Agents.",
     };
   }
-  const outcome = await operation(scoped, options.params);
-  if (!outcome.ok) {
-    return outcome;
-  }
-  scoped.recordUse(outcome.use);
-  return { ok: true, data: outcome.data };
+  return runOperation(operation, scoped, options.params);
 }

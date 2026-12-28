@@ -23,6 +23,7 @@ import {
 import { searchCalendarMatches } from "./SearchEventQuery.ts";
 import { findItemRows, type FoundItemRow, type SearchNarrowing } from "./SearchItemQuery.ts";
 import { searchUnstoredMail } from "./SearchMailQuery.ts";
+import { isLimited, narrowSearch, type SearchLimits } from "./searchNarrowing.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
 import { correctSpelling } from "./SearchSpelling.ts";
 import { foldText, parseSearchTerms, type SearchTerm } from "./searchText.ts";
@@ -39,6 +40,8 @@ export interface ScopedSearchOptions {
   readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
   readonly limit?: number | undefined;
   readonly isConnectionSearch?: boolean | undefined;
+  /** What a connection limits its search to, besides words. */
+  readonly limits?: SearchLimits | undefined;
   /** Whether to search the mail Apple Mail keeps besides what Airdust stored itself. */
   readonly includesUnstoredMail?: boolean | undefined;
   /** Whether to filter fixture calendar tones using `calendar.cals` config. */
@@ -94,6 +97,7 @@ function mapFtsRowToHit(ctx: SearchContext, row: FoundItemRow, rankIndex: number
     subtitle: describeOrigin(ctx, row),
     snippet: row.snippet,
     time: formatSearchRecencyTime(row.created_at, ctx.nowMs),
+    atMs: ctx.isConnectionSearch ? row.created_at : undefined,
     initials: row.sender_initials,
     tint: row.sender_tint as AvatarTint,
     avatarUrl: findSenderAvatarUrl(ctx.findPicture, row),
@@ -158,7 +162,7 @@ function buildSearchContext(
   db: DatabaseSync,
   terms: ReadonlyArray<SearchTerm>,
   accountIds: ReadonlyArray<string>,
-  options: Pick<ScopedSearchOptions, "isConnectionSearch" | "isFixtureMode">,
+  options: Pick<ScopedSearchOptions, "isConnectionSearch" | "isFixtureMode" | "limits">,
 ): SearchContext {
   return {
     db,
@@ -170,23 +174,30 @@ function buildSearchContext(
     sharedTeamNames: accountIds.length > 0 ? readSharedTeamNames(db, accountIds) : new Set(),
     repeatedChats: readRepeatedChats(db),
     findPicture: readPictureUrls(db),
+    narrowing: options.limits && narrowSearch(db, accountIds, options.limits),
   };
 }
 
 function readEntityExtras(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
-  options: Pick<ScopedSearchOptions, "includesUnstoredMail">,
+  { includesUnstoredMail, limits }: Pick<ScopedSearchOptions, "includesUnstoredMail" | "limits">,
   isSuperseded: () => boolean,
 ) {
   if (accountIds.length === 0) return { unstored: [], channels: [], attachments: [] };
+  const isPlain = !isLimited(limits);
   const unstored =
-    options.includesUnstoredMail === true ? searchUnstoredMail(ctx, accountIds, isSuperseded) : [];
+    includesUnstoredMail === true ? searchUnstoredMail(ctx, accountIds, isSuperseded) : [];
   return {
     unstored,
-    channels: searchChannels(ctx, accountIds),
-    attachments: searchAttachments(ctx, accountIds),
+    channels: isPlain ? searchChannels(ctx, accountIds) : [],
+    attachments: isPlain ? searchAttachments(ctx, accountIds) : [],
   };
+}
+
+function cannotFind(terms: ReadonlyArray<SearchTerm>, options: ScopedSearchOptions): boolean {
+  if (terms.length === 0 && !isLimited(options.limits)) return true;
+  return options.isConnectionSearch === true && options.allowedAccounts.length === 0;
 }
 
 /** Runs an isolated per-account cross-source search with zero cross-account BM25 leakage. */
@@ -207,8 +218,7 @@ export function runScopedSearch(
     attachments: [],
   };
   const terms = parseSearchTerms(options.query);
-  const isConnectionSearch = options.isConnectionSearch === true;
-  if (terms.length === 0 || (accountIds.length === 0 && isConnectionSearch)) return emptyResponse;
+  if (cannotFind(terms, options)) return emptyResponse;
   const ctx = buildSearchContext(db, terms, accountIds, options);
   const hits = searchCalendarMatches(ctx, accountIds);
   for (const account of options.allowedAccounts) {

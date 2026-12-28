@@ -143,7 +143,10 @@ fn read_answer(reply: &str) -> Result<Vec<String>, String> {
     let parsed: Value =
         serde_json::from_str(reply).map_err(|err| format!("Unreadable reply: {err}"))?;
     let note = parsed["note"].as_str().map(str::to_string);
-    Ok([parsed["data"].to_string()].into_iter().chain(note).collect())
+    Ok([parsed["data"].to_string()]
+        .into_iter()
+        .chain(note)
+        .collect())
 }
 
 fn describe_tool(name: &str, description: &str, properties: Value, required: Value) -> Value {
@@ -189,9 +192,17 @@ fn tool_manifest() -> Value {
         ),
         describe_tool(
             "search",
-            "Search mail, chat, calendar, notes and reminders in the allowed accounts",
-            json!({ "query": { "type": "string" }, "limit": limit }),
-            json!(["query"])
+            "Search mail, chat, calendar, notes and reminders in the allowed accounts, by words, by person, by date, or together. With from, after or before, file names and channel names are not searched",
+            json!({
+                "query": { "type": "string", "description": "Words that all have to be in it" },
+                "from": { "type": "string", "description": "Name or address of who wrote it, or who organises the event" },
+                "after": date("From this date"),
+                "before": date("Until this date, not included"),
+                "kind": { "type": "string", "enum": ["mail", "chat", "event", "note", "reminder"] },
+                "account": { "type": "string", "description": "The id of one account, as whoami gives it" },
+                "limit": limit
+            }),
+            json!([])
         ),
         describe_tool(
             "read",

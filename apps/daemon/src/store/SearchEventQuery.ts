@@ -5,6 +5,7 @@ import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toPlainDescription } from "./eventDescription.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { SearchContext } from "./SearchEngine.ts";
+import { buildRangeCondition, limitFound } from "./SearchItemQuery.ts";
 import { formatEventStart, scoreSearchHit } from "./searchScoring.ts";
 import { foldText, matchesEveryTerm } from "./searchText.ts";
 
@@ -34,6 +35,14 @@ interface CalendarSearchRow extends EventText {
 function matchesEvent(row: EventText, foldedTerms: ReadonlyArray<string>): boolean {
   const text = [row.title, row.organizer_name, row.location_name ?? "", row.description].join("\n");
   return matchesEveryTerm(foldText(text), foldedTerms);
+}
+
+function isOrganizedBy({ narrowing }: SearchContext, row: EventText): boolean {
+  const names = narrowing?.sender ?? [];
+  const organizer = foldText(row.organizer_name);
+  return (
+    names.length === 0 || names.some(({ text }) => matchesEveryTerm(organizer, [foldText(text)]))
+  );
 }
 
 type EventMoment = Pick<CalendarSearchRow, "start_at" | "end_at" | "is_cancelled">;
@@ -86,6 +95,7 @@ function toEventHit(ctx: SearchContext, row: CalendarSearchRow, score: number): 
     subtitle: [row.organizer_name, duration, state].filter((part) => part.length > 0).join(" · "),
     snippet: describeEventMatch(row, ctx.foldedTerms),
     time: formatEventStart(row.start_at, isAllDay, ctx.nowMs),
+    atMs: ctx.isConnectionSearch ? row.start_at : undefined,
     calendarDayNum: row.day_of_month,
     targetSection: "calendar",
     targetId: row.id,
@@ -123,7 +133,7 @@ function findMatchingEvents(
   const textByRowid = new Map<number, EventText>();
   for (const { rowids, ...stored } of texts) {
     const text = { ...stored, description: toPlainDescription(stored.description) };
-    if (!matchesEvent(text, ctx.foldedTerms)) continue;
+    if (!matchesEvent(text, ctx.foldedTerms) || !isOrganizedBy(ctx, text)) continue;
     for (const rowid of parseJsonSafe<Array<number>>(rowids, [])) textByRowid.set(rowid, text);
   }
   const isFixture = ctx.isFixtureMode === true || isSample;
@@ -131,6 +141,7 @@ function findMatchingEvents(
     ctx.db,
     `SELECT rowid, id, account_id, calendar_id, ical_uid, day_of_month, duration_minutes, is_all_day, is_cancelled, start_at, end_at
      FROM calendar_events WHERE rowid IN (SELECT value FROM json_each(?))
+       AND ${buildRangeCondition("start_at", ctx.narrowing?.ranges)}
      ORDER BY account_id, calendar_id, provider_event_id, occurrence_key`,
     JSON.stringify([...textByRowid.keys()]),
   );
@@ -161,7 +172,7 @@ export function searchCalendarMatches(
   }
   const nextFirst = [...bySeries.values()]
     .sort((a, b) => compareToNow(a, b, ctx.nowMs))
-    .slice(0, MAX_EVENT_HITS);
+    .slice(0, limitFound(ctx, MAX_EVENT_HITS));
   const hits: Array<SearchHitView> = [];
   let highestLaterScore = 0;
   for (const row of nextFirst.toReversed()) {

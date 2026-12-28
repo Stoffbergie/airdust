@@ -38,6 +38,7 @@ function toMailHit(ctx: SearchContext, env: MailEnvelopeRecord, rankIndex: numbe
     subtitle: `${sender} · mail`,
     snippet,
     time: formatSearchRecencyTime(env.dateReceivedMs, ctx.nowMs),
+    atMs: ctx.isConnectionSearch ? env.dateReceivedMs : undefined,
     initials,
     tint: tint as AvatarTint,
     senderEmail: env.senderEmail || undefined,
