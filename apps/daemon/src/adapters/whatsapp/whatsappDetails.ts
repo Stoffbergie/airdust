@@ -1,0 +1,115 @@
+import type { ChatReactionView, ChatTextSpan } from "@airdust/contracts";
+
+import {
+  decodeProtobufText,
+  type ProtobufField,
+  readNestedMessage,
+  readProtobufFields,
+} from "../notes/protobufReader.ts";
+import type { WhatsAppPeople } from "./whatsappPeople.ts";
+
+/** Field numbers of the details WhatsApp keeps with a message. It publishes no names for them. */
+const QUOTED_ID = 5;
+const QUOTED_SENDER = 6;
+const MENTIONED = 8;
+const QUOTED_MESSAGE = 19;
+const REACTIONS = 7;
+
+/** Where the words of a quoted message are, and what it is called when it has none. */
+const QUOTED_KINDS = [
+  { path: [1], words: [], name: "" },
+  { path: [6], words: [1], name: "" },
+  { path: [3], words: [3], name: "Photo" },
+  { path: [9], words: [7], name: "Video" },
+  { path: [7], words: [8], name: "File" },
+  { path: [8], words: [0], name: "Voice message" },
+  { path: [26], words: [0], name: "Sticker" },
+  { path: [4], words: [1], name: "Contact" },
+  { path: [5], words: [3], name: "Location" },
+];
+
+/** The message that a message answers. */
+export interface WhatsAppQuote {
+  readonly externalId: string;
+  /** Empty for a message of the person themselves. */
+  readonly senderJid: string;
+  readonly text: string;
+}
+
+/** What a message has besides its text. */
+interface WhatsAppDetails {
+  readonly quote?: WhatsAppQuote | undefined;
+  readonly mentionedJids: ReadonlyArray<string>;
+}
+
+function readFields(blob: Uint8Array | null): ReadonlyArray<ProtobufField> {
+  const isOlderFormat = blob !== null && decodeProtobufText(blob.subarray(0, 6)) === "bplist";
+  return blob === null || isOlderFormat ? [] : readProtobufFields(blob);
+}
+
+function readText(fields: ReadonlyArray<ProtobufField>, number: number): string {
+  const found = fields.find(({ field }) => field === number);
+  return found === undefined ? "" : decodeProtobufText(found.bytes);
+}
+
+function describeQuoted(message: Uint8Array): string {
+  const kinds = new Set(readProtobufFields(message).map(({ field }) => field));
+  const kind = QUOTED_KINDS.find(({ path: [first = 0] }) => kinds.has(first));
+  if (kind === undefined) return "Message";
+  return decodeProtobufText(readNestedMessage(message, ...kind.path, ...kind.words)) || kind.name;
+}
+
+/** Reads which message is answered and who is mentioned. */
+export function readWhatsAppDetails(metadata: Uint8Array | null): WhatsAppDetails {
+  const fields = readFields(metadata);
+  const externalId = readText(fields, QUOTED_ID);
+  const quoted = fields.find(({ field }) => field === QUOTED_MESSAGE)?.bytes ?? new Uint8Array();
+  return {
+    quote:
+      externalId === ""
+        ? undefined
+        : { externalId, senderJid: readText(fields, QUOTED_SENDER), text: describeQuoted(quoted) },
+    mentionedJids: fields
+      .filter(({ field }) => field === MENTIONED)
+      .map(({ bytes }) => decodeProtobufText(bytes)),
+  };
+}
+
+/** Reads the names behind the numbers that stand for people in the text. */
+export function nameMentioned(
+  jids: ReadonlyArray<string>,
+  people: WhatsAppPeople,
+): ReadonlyMap<string, ChatTextSpan> {
+  return new Map(
+    jids.map((jid) => {
+      const personId = people.idOf(jid);
+      const text = `@${people.nameOf(personId)}`;
+      return [`@${jid.replace(/[:@].*$/, "")}`, { text, mention: true, personId }];
+    }),
+  );
+}
+
+/** Reads who reacted, the person's own reaction included, and counts them for each emoji. */
+export function readWhatsAppReactions(
+  receiptInfo: Uint8Array | null,
+  people: WhatsAppPeople,
+  selfId: string,
+): ReadonlyArray<ChatReactionView> {
+  const reactions = readFields(receiptInfo).find(({ field }) => field === REACTIONS);
+  const emojiByPerson = new Map<string, string>();
+  for (const { field, bytes } of readProtobufFields(reactions?.bytes ?? new Uint8Array())) {
+    const details = readProtobufFields(bytes);
+    if (field === 1) {
+      const sender = readText(details, 2);
+      emojiByPerson.set(sender === "" ? selfId : people.idOf(sender), readText(details, 3));
+    }
+    if (field === 2) emojiByPerson.set(selfId, readText(details, 2));
+  }
+  const peopleByEmoji = Map.groupBy(emojiByPerson, ([, emoji]) => emoji);
+  peopleByEmoji.delete("");
+  return [...peopleByEmoji].map(([emoji, entries]) => ({
+    emoji,
+    count: entries.length,
+    meReacted: entries.some(([person]) => person === selfId),
+  }));
+}

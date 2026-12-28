@@ -5,8 +5,18 @@ import type { ChatBodyBuilder } from "../chatBody.ts";
 
 type SpanStyle = Omit<ChatTextSpan, "text">;
 type ProseKind = "text" | "quote";
+/** What to show for the number that stands for someone in the text. */
+export type MentionedPeople = ReadonlyMap<string, ChatTextSpan>;
+
+interface StyledText {
+  readonly text: string;
+  readonly style: SpanStyle;
+  readonly mentioned: MentionedPeople;
+}
 
 const CODE_BLOCK_RE = /```([\s\S]+?)```/;
+/** Someone who is mentioned, also right behind another one. */
+const MENTION_RE = /(?=@)(?<=^|[^\p{L}\p{N}]|@\d+)(@\d+)(?![\p{L}\p{N}])/u;
 const QUOTED_LINE_RE = /^> ?(.*)$/;
 /** Words between two of the same signs, which are not inside a word themselves. */
 const STYLED_RE = /(?<![\p{L}\p{N}])([*_~`])(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/u;
@@ -24,14 +34,17 @@ const STYLES: Readonly<Record<string, SpanStyle>> = {
 function appendWords(
   body: ChatBodyBuilder,
   kind: ProseKind,
-  { text, style }: { readonly text: string; readonly style: SpanStyle },
+  { text, style, mentioned }: StyledText,
 ): void {
   for (const piece of splitWebLinks(text)) {
-    body.append(
-      kind,
-      piece.text,
-      piece.href === undefined ? style : { ...style, href: piece.href },
-    );
+    if (piece.href !== undefined) {
+      body.append(kind, piece.text, { ...style, href: piece.href });
+      continue;
+    }
+    for (const part of piece.text.split(MENTION_RE)) {
+      const { text: words, ...look } = mentioned.get(part) ?? { text: part };
+      body.append(kind, words, { ...style, ...look });
+    }
   }
 }
 
@@ -46,29 +59,29 @@ function findStyled(text: string): RegExpExecArray | null {
   return STYLED_RE.exec(withoutAddresses.join(""));
 }
 
-function appendLine(
-  body: ChatBodyBuilder,
-  kind: ProseKind,
-  { text, style }: { readonly text: string; readonly style: SpanStyle },
-): void {
-  let rest = text;
+function appendLine(body: ChatBodyBuilder, kind: ProseKind, line: StyledText): void {
+  let rest = line.text;
   let styled = findStyled(rest);
   while (styled !== null) {
     const [{ length }, sign = ""] = styled;
     const end = styled.index + length;
     const words = rest.slice(styled.index + 1, end - 1);
-    const inner = { text: words, style: { ...style, ...STYLES[sign] } };
-    appendWords(body, kind, { text: rest.slice(0, styled.index), style });
+    const inner = { ...line, text: words, style: { ...line.style, ...STYLES[sign] } };
+    appendWords(body, kind, { ...line, text: rest.slice(0, styled.index) });
     if (sign === "`") body.append(kind, words, inner.style);
     else appendLine(body, kind, inner);
     rest = rest.slice(end);
     styled = findStyled(rest);
   }
-  appendWords(body, kind, { text: rest, style });
+  appendWords(body, kind, { ...line, text: rest });
 }
 
 /** Adds the text of a message the way WhatsApp shows it, with its signs turned into looks. */
-export function appendWhatsAppText(body: ChatBodyBuilder, text: string): void {
+export function appendWhatsAppText(
+  body: ChatBodyBuilder,
+  text: string,
+  mentioned: MentionedPeople,
+): void {
   text.split(CODE_BLOCK_RE).forEach((part, index) => {
     if (index % 2 === 1) {
       body.startCode();
@@ -79,7 +92,7 @@ export function appendWhatsAppText(body: ChatBodyBuilder, text: string): void {
       const quoted = QUOTED_LINE_RE.exec(line)?.[1];
       const kind = quoted === undefined ? "text" : "quote";
       if (kind === "quote") body.startTypedQuote();
-      appendLine(body, kind, { text: quoted ?? line, style: {} });
+      appendLine(body, kind, { text: quoted ?? line, style: {}, mentioned });
       body.append(kind, "\n");
     }
   });

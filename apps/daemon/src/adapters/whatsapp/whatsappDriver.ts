@@ -23,6 +23,7 @@ import {
   whatsAppChatsPath,
   type WhatsAppSession,
 } from "./whatsappFolder.ts";
+import { createWhatsAppPeopleReader } from "./whatsappMembers.ts";
 import { dropWrittenMessages, readWhatsAppMessages } from "./whatsappMessage.ts";
 import { readWhatsAppContactsStamp, readWhatsAppPeople } from "./whatsappPeople.ts";
 
@@ -207,9 +208,10 @@ export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): 
     fetchOlderMessages: (conversation, before) =>
       fetchPage(store, account, conversation, before.ms),
     fetchPresence: async () => undefined,
-    fetchMemberIds: async () => ({ personIds: [], isComplete: false }),
-    fetchPeople: async () => undefined,
-    fetchPicture: async () => undefined,
+    ...createWhatsAppPeopleReader(
+      account.session,
+      (externalId) => listChats(store, account.session).get(externalId)?.sessionKeys ?? [],
+    ),
     fetchFile: () =>
       Promise.reject(
         new FileRefusedError({ message: "WhatsApp has no such file.", isAccessGone: false }),

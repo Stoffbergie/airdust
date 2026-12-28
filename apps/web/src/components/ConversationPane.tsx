@@ -122,7 +122,7 @@ function ConversationSideContent(props: {
       <ChatDetailsInspector
         key={channelId}
         details={pane.details}
-        isDirectMessage={heading?.isDirectMessage === true}
+        isOneToOne={heading?.isDirectMessage === true && heading.face?.isGroup !== true}
         revision={view.revision}
         messageBoxRef={messageBoxRef}
         onOpenChat={view.onOpenChat}
@@ -185,7 +185,7 @@ export function ConversationPane(props: ConversationPaneProps) {
   const hasThreads = heading?.isDirectMessage === false || heading?.source === "slack";
   const actions: ChatMessageActions = {
     onOpenThread: hasThreads ? selectThread : undefined,
-    onToggleReaction: props.onToggleReaction,
+    onToggleReaction: heading?.source === "whatsapp" ? undefined : props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
     onOpenQuoted: (quoted, isClick) =>
       conversation.openQuoted(quoted, {

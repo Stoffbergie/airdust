@@ -1,9 +1,16 @@
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
-import { sqlAll } from "../../store/queryRows.ts";
+import type { StoredChatBlock } from "../../store/chatQuotes.ts";
+import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { ChatBodyBuilder, chatBodyToText } from "../chatBody.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { toAppleSeconds, toEpochMs, type WhatsAppDb } from "./whatsappDatabase.ts";
+import {
+  nameMentioned,
+  readWhatsAppDetails,
+  readWhatsAppReactions,
+  type WhatsAppQuote,
+} from "./whatsappDetails.ts";
 import type { WhatsAppSession } from "./whatsappFolder.ts";
 import type { WhatsAppPeople } from "./whatsappPeople.ts";
 import { appendWhatsAppText } from "./whatsappText.ts";
@@ -35,6 +42,8 @@ interface MessageRow {
   readonly type: number;
   readonly text: string;
   readonly fromJid: string;
+  readonly metadata: Uint8Array | null;
+  readonly receiptInfo: Uint8Array | null;
 }
 
 /** What is needed to read the messages of one conversation. */
@@ -92,6 +101,15 @@ const KEYS_SQL = STARRED_SQL.map(
       AND ZMESSAGEDATE >= ?2 AND ZMESSAGEDATE < ?3`,
 ).join(" UNION ALL ");
 
+const ROWS_SQL = `SELECT COALESCE(m.ZSTANZAID, '') AS stanzaId,
+    COALESCE(${IS_WRITTEN_SQL}, 0) AS isWritten,
+    COALESCE(m.ZISFROMME, 0) AS isFromMe, m.ZMESSAGEDATE AS date, m.ZMESSAGETYPE AS type,
+    COALESCE(m.ZTEXT, '') AS text, COALESCE(g.ZMEMBERJID, m.ZFROMJID, '') AS fromJid,
+    f.ZMETADATA AS metadata, i.ZRECEIPTINFO AS receiptInfo
+  FROM ZWAMESSAGE m LEFT JOIN ZWAGROUPMEMBER g ON g.Z_PK = m.ZGROUPMEMBER
+  LEFT JOIN ZWAMEDIAITEM f ON f.Z_PK = m.ZMEDIAITEM
+  LEFT JOIN ZWAMESSAGEINFO i ON i.Z_PK = m.ZMESSAGEINFO`;
+
 function readRows(
   { db, sessionKeys }: WhatsAppMessageReader,
   fromSeconds: number,
@@ -99,11 +117,7 @@ function readRows(
 ): ReadonlyArray<MessageRow> {
   return sqlAll<MessageRow>(
     db,
-    `SELECT COALESCE(m.ZSTANZAID, '') AS stanzaId, COALESCE(${IS_WRITTEN_SQL}, 0) AS isWritten,
-       COALESCE(m.ZISFROMME, 0) AS isFromMe, m.ZMESSAGEDATE AS date, m.ZMESSAGETYPE AS type,
-       COALESCE(m.ZTEXT, '') AS text, COALESCE(g.ZMEMBERJID, m.ZFROMJID, '') AS fromJid
-     FROM ZWAMESSAGE m LEFT JOIN ZWAGROUPMEMBER g ON g.Z_PK = m.ZGROUPMEMBER
-     WHERE m.Z_PK IN (${KEYS_SQL})
+    `${ROWS_SQL} WHERE m.Z_PK IN (${KEYS_SQL})
      ORDER BY m.ZMESSAGEDATE, m.ZSORT, m.Z_PK`,
     JSON.stringify(sessionKeys),
     fromSeconds,
@@ -111,16 +125,53 @@ function readRows(
   );
 }
 
-function parseMessage(
+/** Whether Airdust shows a message. One of a kind it does not know has nothing to show. */
+function hasContent({ text }: MessageRow): boolean {
+  return text.trim() !== "";
+}
+
+/** Finds when the message that is answered was sent, unless it is gone or not shown. */
+function findDate({ db, sessionKeys }: WhatsAppMessageReader, quote: WhatsAppQuote | undefined) {
+  if (quote === undefined) return null;
+  const quoted = sqlGet<MessageRow>(
+    db,
+    `${ROWS_SQL} WHERE m.ZSTANZAID = ? AND ${IS_WRITTEN_SQL}
+       AND m.ZCHATSESSION IN (SELECT value FROM json_each(?)) LIMIT 1`,
+    quote.externalId,
+    JSON.stringify(sessionKeys),
+  );
+  return quoted !== undefined && hasContent(quoted) ? quoted.date : null;
+}
+
+/** Shows the message that is answered, with who wrote it on the first line. */
+function buildQuote(
   { people, session }: WhatsAppMessageReader,
+  quote: WhatsAppQuote | undefined,
+  quotedDate: number | null,
+): ReadonlyArray<StoredChatBlock> {
+  if (quote === undefined) return [];
+  const authorId = quote.senderJid === "" ? session.selfId : people.idOf(quote.senderJid);
+  const body = new ChatBodyBuilder();
+  body.startQuote(quote.externalId);
+  body.append("quote", people.nameOf(authorId), { bold: true });
+  body.append("quote", `\n${quote.text}`);
+  const quotedSentMs = quotedDate === null ? undefined : toEpochMs(quotedDate);
+  return body.build().map((block) => ({ ...block, quotedSentMs }));
+}
+
+function parseMessage(
+  reader: WhatsAppMessageReader,
   row: MessageRow,
   createdAtMs: number,
 ): ParsedChatMessage | undefined {
   if (row.isWritten === 0) return undefined;
+  const { people, session } = reader;
+  const { quote, mentionedJids } = readWhatsAppDetails(row.metadata);
   const body = new ChatBodyBuilder();
-  appendWhatsAppText(body, row.text);
-  const blocks = body.build();
-  if (blocks.length === 0) return undefined;
+  appendWhatsAppText(body, row.text, nameMentioned(mentionedJids, people));
+  const ownBlocks = body.build();
+  if (ownBlocks.length === 0) return undefined;
+  const blocks = [...buildQuote(reader, quote, findDate(reader, quote)), ...ownBlocks];
   const senderId = row.isFromMe === 1 ? session.selfId : people.idOf(row.fromJid);
   const senderName = people.nameOf(senderId);
   const visual = buildSenderVisual(senderName);
@@ -131,11 +182,11 @@ function parseMessage(
     senderInitials: visual.initials,
     senderTint: visual.tint,
     createdAtMs,
-    bodyText: chatBodyToText(blocks),
+    bodyText: chatBodyToText(ownBlocks),
     blocks,
-    isMention: false,
+    isMention: mentionedJids.some((jid) => people.idOf(jid) === session.selfId),
     replyCount: 0,
-    reactions: [],
+    reactions: readWhatsAppReactions(row.receiptInfo, people, session.selfId),
     files: [],
     links: [],
   };
