@@ -77,6 +77,7 @@ export function ChatScrollArea({
     channelId,
     threadParentId,
     newestMessageId: toKey(messages.findLast(isLoadedMessage)),
+    shownFromMs: messages.find(isLoadedMessage)?.createdAt,
     isNewestVisible: isOpened && !isCovered && scroll.isNewestVisible,
   });
   const hasSeenAll = scroll.isNewestVisible || (seenMessageId.length === 0 && !wasEmpty);

@@ -60,10 +60,35 @@ interface UnlockSessionOptions {
   readonly onSignedIn?: ((ids: ReadonlyArray<string>) => void) | undefined;
 }
 
+interface ChatUnlock {
+  readonly method:
+    | "sources.unlockTeamsSession"
+    | "sources.unlockSlackSession"
+    | "sources.unlockWhatsappSession";
+  readonly label: string;
+  /** Said when the app has other accounts than the one asked for. */
+  readonly elsewhere: string;
+}
+
+const TEAMS_UNLOCK: ChatUnlock = {
+  method: "sources.unlockTeamsSession",
+  label: "Microsoft Teams",
+  elsewhere: "Sign in to that workspace in Microsoft Teams first",
+};
+const SLACK_UNLOCK: ChatUnlock = {
+  method: "sources.unlockSlackSession",
+  label: "Slack",
+  elsewhere: "Sign in to that workspace in Slack first",
+};
+const WHATSAPP_UNLOCK: ChatUnlock = {
+  method: "sources.unlockWhatsappSession",
+  label: "WhatsApp",
+  elsewhere: "WhatsApp is signed in with another number",
+};
+
 async function runChatSessionUnlock(
   ctx: WorkspaceActionContext,
-  method: "sources.unlockTeamsSession" | "sources.unlockSlackSession",
-  label: string,
+  { method, label, elsewhere }: ChatUnlock,
   options?: UnlockSessionOptions,
 ): Promise<boolean> {
   try {
@@ -72,7 +97,7 @@ async function runChatSessionUnlock(
       readonly isReading: boolean;
       readonly signedInAccountIds?: ReadonlyArray<string> | undefined;
       readonly error?: string;
-    }>(method, {});
+    }>(method, { accountId: options?.accountId });
     await ctx.refreshSnapshot();
     if (!res.ok) {
       toast(res.error ?? `Could not connect ${label}`);
@@ -83,7 +108,7 @@ async function runChatSessionUnlock(
       res.signedInAccountIds !== undefined &&
       !res.signedInAccountIds.includes(options.accountId)
     ) {
-      toast(`Sign in to that workspace in ${label} first`);
+      toast(elsewhere);
       return false;
     }
     if (res.signedInAccountIds !== undefined) {
@@ -169,7 +194,7 @@ function tellNotSent(
   else onFailed(err instanceof Error ? err.message : NOT_SENT);
 }
 
-/** Chat message staging, reaction toggle, and explicit Teams/Slack session unlock actions. */
+/** Chat message staging, reaction toggle, and explicit session unlock actions. */
 export function createChatActions(ctx: WorkspaceActionContext) {
   return {
     /** Sends a message. `draftKey` names the box it was written in, when that is not the chat's. */
@@ -215,8 +240,10 @@ export function createChatActions(ctx: WorkspaceActionContext) {
       })();
     },
     unlockTeamsSession: (options?: UnlockSessionOptions) =>
-      runChatSessionUnlock(ctx, "sources.unlockTeamsSession", "Microsoft Teams", options),
+      runChatSessionUnlock(ctx, TEAMS_UNLOCK, options),
     unlockSlackSession: (options?: UnlockSessionOptions) =>
-      runChatSessionUnlock(ctx, "sources.unlockSlackSession", "Slack", options),
+      runChatSessionUnlock(ctx, SLACK_UNLOCK, options),
+    unlockWhatsappSession: (options?: UnlockSessionOptions) =>
+      runChatSessionUnlock(ctx, WHATSAPP_UNLOCK, options),
   };
 }

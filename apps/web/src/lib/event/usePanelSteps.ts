@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { CalendarAttachedItem, MeetingAnswer } from "@airdust/contracts";
+import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { formatClock } from "@airdust/shared/inboxTime";
 
-import { toEventSpan } from "../calendarEventTimes.ts";
+import { toEditedTimes, toEventSpan } from "../calendarEventTimes.ts";
 import { toastRpcError } from "../workspaceActionHelpers.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
+import { changeAtOnce, forgetRefusal } from "./eventChanges.ts";
 import { type EventForm, listInvited, listRooms } from "./eventForm.ts";
 import {
   answerMeeting,
@@ -17,7 +19,7 @@ import {
   sendAgain,
   takeBackSend,
 } from "./meetingSends.ts";
-import { saveEventForm } from "./saveEventForm.ts";
+import { saveEventForm, type SaveOptions } from "./saveEventForm.ts";
 import type { EventPanelView } from "./useEventPanel.ts";
 
 type Step = () => Promise<boolean>;
@@ -116,6 +118,18 @@ const needsMeetingLoad = (event: CalendarEventItem) =>
   !event.isCancelled &&
   (listInvited(event).length > 0 || listRooms(event).length > 0 || event.isUnsent === true);
 
+function deleteAtOnce(event: CalendarEventItem): Promise<boolean> {
+  return changeAtOnce(event, undefined, async (onFailed) => {
+    try {
+      await callDaemonRpc("calendar.deleteEvent", { eventId: event.id });
+      return true;
+    } catch (err) {
+      onFailed(err instanceof Error ? err.message : "The calendar did not answer");
+      return false;
+    }
+  });
+}
+
 /** Takes the event away, for everyone when others are in it. */
 function takeAway(
   event: CalendarEventItem,
@@ -141,7 +155,7 @@ function takeAway(
     }
     return cancelMeeting(event.id);
   }
-  return onDeleteEvent(event.id);
+  return isAllDayLike(event) ? onDeleteEvent(event.id) : deleteAtOnce(event);
 }
 
 /** Teams takes another time only together with maybe or no. */
@@ -169,7 +183,7 @@ function savePanelForm(
   event: CalendarEventItem,
   view: EventPanelView,
   form: EventForm,
-  options: StepOptions & { readonly forceReminder?: boolean | undefined },
+  options: StepOptions & Pick<SaveOptions, "forceReminder" | "onFailed">,
 ): Promise<boolean> {
   if (needsMeetingLoad(event) && !view.isLoaded) return Promise.resolve(false);
   const lastSend = view.meeting?.lastSend;
@@ -184,8 +198,29 @@ function savePanelForm(
     useUtc: options.useUtc,
     forceReminder: options.forceReminder,
     onSavedEventId: options.onSavedEventId,
+    onFailed: options.onFailed,
     waitingChangeId,
   });
+}
+
+/** Whether another time shows at once. Meetings and all-day events wait for their answer. */
+const canMoveAtOnce = (event: CalendarEventItem, view: EventPanelView) =>
+  view.isMoved &&
+  view.form.notes === view.saved.notes &&
+  !view.isMeeting &&
+  !needsMeetingLoad(event) &&
+  !isAllDayLike(event) &&
+  !isAllDayLike(view.form.times);
+
+/** Moves the event at once. It goes back when the calendar does not take that. */
+async function moveEvent(event: CalendarEventItem, view: EventPanelView, options: StepOptions) {
+  const times = toEditedTimes(view.form.times, options.useUtc);
+  const isMoved = await changeAtOnce(event, times, (onFailed) =>
+    savePanelForm(event, view, view.form, { ...options, onFailed }),
+  );
+  if (isMoved) view.markSaved({ times });
+  else view.undo({ times });
+  return isMoved;
 }
 
 /** Everything the panel can do with its event. */
@@ -206,11 +241,15 @@ export function usePanelSteps(
   const leavesPanel = !view.isMeeting || event.isCancelled || event.isUnsent === true;
   return {
     ...asked,
+    isBusy: asked.isBusy || view.isSaving,
     runAllowed,
     question: ask?.kind === "delete" ? describeDelete(event, view) : undefined,
     isAskingToAllow: ask?.kind === "allow",
     stopAsking: () => setAsk(undefined),
-    askToDelete: () => setAsk({ kind: "delete" }),
+    askToDelete: () => {
+      forgetRefusal(event.id);
+      setAsk({ kind: "delete" });
+    },
     remove: () => {
       const execute = async () => {
         const isGone = await takeAway(event, view, options.onDeleteEvent);
@@ -226,6 +265,7 @@ export function usePanelSteps(
     },
     save: () =>
       runAllowed(async () => {
+        if (canMoveAtOnce(event, view)) return moveEvent(event, view, options);
         const submitted = readSubmittedDraft(view);
         const isSaved = await save(view.form);
         if (isSaved) view.markSaved(submitted);

@@ -26,6 +26,7 @@ function ChatBlock(props: {
   readonly block: ChatBodyBlock;
   readonly isEdited: boolean;
   readonly markerLength: number | undefined;
+  readonly isAnswered: boolean;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenQuoted: OpenQuoted;
 }) {
@@ -50,6 +51,7 @@ function ChatBlock(props: {
     return (
       <QuotedMessage
         quoted={quoted}
+        isSmall={props.isAnswered}
         onOpen={canOpen ? (isClick) => onOpenQuoted(quoted, isClick) : undefined}
       >
         {words}
@@ -100,6 +102,7 @@ export function ChatMessageContent(props: {
             block={block}
             isEdited={block === editedText}
             markerLength={readMarkerLengthBefore(msg.blocks, index)}
+            isAnswered={index === 0 && msg.answersReply === true}
             onOpenChannel={props.onOpenChannel}
             onOpenQuoted={props.onOpenQuoted}
           />

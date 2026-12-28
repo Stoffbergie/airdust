@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { chatDraftKey } from "./chatDelivery.ts";
+import type { OwnLook } from "./chatPersonContext.ts";
 import { parseSaved, subscribe } from "./draftStorage.ts";
-import type { OwnLook } from "./ownLook.ts";
 import {
   findWrittenPlace,
   insertMessage,

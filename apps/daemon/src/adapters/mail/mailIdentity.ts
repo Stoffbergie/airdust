@@ -51,6 +51,18 @@ export function isSameMessage(stored: StoredMailIdentity, env: MailEnvelopeRecor
   return identityOfStored(stored) === identityOfCurrent(env);
 }
 
+/**
+ * Whether two rows of Apple Mail's index are one mail, which each account and folder it is in has a
+ * row for. Those can have come in at another moment, but the mail was sent at one.
+ */
+export function isSameMail(a: MailEnvelopeRecord, b: MailEnvelopeRecord): boolean {
+  return (
+    messageIdForms(a.rfcMessageId)[0] === messageIdForms(b.rfcMessageId)[0] &&
+    a.senderEmail.toLowerCase() === b.senderEmail.toLowerCase() &&
+    a.dateSent === b.dateSent
+  );
+}
+
 /** Whether Apple Mail's row is the stored message with a Message-ID or sender Mail lacked before. */
 export function isCompletedMessage(stored: StoredMailIdentity, env: MailEnvelopeRecord): boolean {
   const completed = {

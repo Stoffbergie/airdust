@@ -14,7 +14,7 @@ export const SourceKind = Schema.Literals([
 export type SourceKind = typeof SourceKind.Type;
 
 /** The apps whose conversations are shown as chats. */
-export const ChatSourceId = Schema.Literals(["teams", "slack"]);
+export const ChatSourceId = Schema.Literals(["teams", "slack", "whatsapp"]);
 export type ChatSourceId = typeof ChatSourceId.Type;
 
 /** Sources exposed in onboarding and settings configuration panels. */
@@ -25,6 +25,7 @@ export const ConfiguredSourceId = Schema.Literals([
   "notes",
   "reminders",
   "slack",
+  "whatsapp",
 ]);
 export type ConfiguredSourceId = typeof ConfiguredSourceId.Type;
 
@@ -188,6 +189,14 @@ export const SourceConfigMap = Schema.Struct({
     }),
     startMode: Schema.Literals(["zero", "unread"]),
     silenceBanners: Schema.Boolean,
+  }),
+  whatsapp: Schema.Struct({
+    ...SOURCE_SWITCHES,
+    choices: PART_CHOICES,
+    channels: Schema.Struct({
+      dms: Schema.Boolean,
+    }),
+    startMode: Schema.Literals(["zero", "unread"]),
   }),
 });
 export type SourceConfigMap = typeof SourceConfigMap.Type;

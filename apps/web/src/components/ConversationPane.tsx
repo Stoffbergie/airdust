@@ -3,9 +3,13 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import type { ChatHeading } from "../lib/chatHeading.ts";
-import { ChatPersonContext, resolveSelfPersonId } from "../lib/chatPersonContext.ts";
+import {
+  ChatPersonContext,
+  type OwnLook,
+  resolveSelfPersonId,
+  useOwnLook,
+} from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
-import { type OwnLook, useOwnLook } from "../lib/ownLook.ts";
 import { prefetchChatPerson } from "../lib/useChatPerson.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { isConversationCovered, useIsCovered } from "../lib/useIsCovered.ts";
@@ -19,6 +23,7 @@ import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
 import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { WhatsAppMessageBox } from "./WhatsAppMessageBox.tsx";
 
 /** What a conversation needs from the app, the same wherever it is shown. */
 export interface ConversationActions {
@@ -45,16 +50,18 @@ interface ConversationPaneProps extends ConversationActions {
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   /** Goes up when its row in the list is clicked, also when it is open already. */
   readonly clickCount: number;
+  readonly paneRef?: RefObject<HTMLElement | null>;
   readonly onOpenChat: (chatId: string) => void;
   readonly onOpenSources?: (() => void) | undefined;
 }
 
-/** The picked thread, once its first message or any of its replies is there to show. */
-function resolveOpenThread({ threadParentId, messages, threadMessages }: OpenConversation) {
+/** The picked thread, once some of it is there to show or reading it failed. */
+function resolveOpenThread(conversation: OpenConversation) {
+  const { threadParentId, messages, threadMessages, loading } = conversation;
   if (threadParentId === null) return undefined;
   const parentMessage = [...messages, ...threadMessages].find((msg) => msg.id === threadParentId);
   const replies = threadMessages.filter((msg) => msg.id !== threadParentId);
-  return parentMessage === undefined && replies.length === 0
+  return parentMessage === undefined && replies.length === 0 && !loading.hasThreadFailed
     ? undefined
     : { parentId: threadParentId, parentMessage, replies };
 }
@@ -124,7 +131,7 @@ function ConversationSideContent(props: {
       <ChatDetailsInspector
         key={channelId}
         details={pane.details}
-        isDirectMessage={heading?.isDirectMessage === true}
+        isOneToOne={heading?.isDirectMessage === true && heading.face?.isGroup !== true}
         revision={view.revision}
         messageBoxRef={messageBoxRef}
         onOpenChat={view.onOpenChat}
@@ -135,6 +142,9 @@ function ConversationSideContent(props: {
     );
   }
   if (pane.openThread === undefined) return null;
+  const { parentMessage } = pane.openThread;
+  const isThreadedByQuotes = heading?.isDirectMessage === true && heading.source === "teams";
+  const canQuoteStart = parentMessage !== undefined && parentMessage.isDeleted !== true;
   return (
     <ChatThreadDrawer
       key={pane.openThread.parentId}
@@ -144,7 +154,9 @@ function ConversationSideContent(props: {
       self={props.self}
       askedAtMs={conversation.threadAskedAtMs}
       allowSend={view.allowSend}
+      canReply={!isThreadedByQuotes || canQuoteStart}
       onEnableSend={view.onEnableSend}
+      loading={conversation.loading}
       isOpened={conversation.isOpened}
       focusCount={conversation.isThreadPicked ? view.clickCount + 1 : view.clickCount}
       focusedMessage={conversation.focusedMessage}
@@ -154,6 +166,32 @@ function ConversationSideContent(props: {
       messageBoxRef={messageBoxRef}
       onSendReply={view.onSendChatMessage}
       onClose={() => conversation.selectThread(null)}
+    />
+  );
+}
+
+/** Where a message is written. One for WhatsApp is finished and sent in WhatsApp itself. */
+function ConversationMessageBox({ view }: { readonly view: ConversationPaneProps }) {
+  const { heading, conversation } = view;
+  if (heading === undefined) return null;
+  const { channelId } = conversation;
+  const box = {
+    channelId,
+    messages: conversation.messages,
+    boxRef: view.messageBoxRef,
+    accountId: heading.accountId,
+    label: `Message ${heading.name}`,
+  };
+  if (heading.source === "whatsapp") {
+    return <WhatsAppMessageBox key={channelId} {...box} personId={heading.face?.email} />;
+  }
+  return (
+    <ChatMessageBox
+      key={channelId}
+      {...box}
+      allowSend={view.allowSend}
+      onEnableSend={view.onEnableSend}
+      onSend={view.onSendChatMessage}
     />
   );
 }
@@ -177,7 +215,7 @@ function usePrefetchDmPartner(
 
 /** A Teams or Slack conversation with its thread or details beside it, in Inbox and in Chats. */
 export function ConversationPane(props: ConversationPaneProps) {
-  const { conversation, heading, messageBoxRef } = props;
+  const { conversation, heading } = props;
   const { details, selectThread } = conversation;
   const channelId = heading === undefined ? "" : conversation.channelId;
   const conversationRef = useRef<HTMLDivElement>(null);
@@ -187,10 +225,10 @@ export function ConversationPane(props: ConversationPaneProps) {
   const self = useOwnLook(heading?.accountId ?? "", details);
   usePrefetchDmPartner(channelId, heading, conversation, props.revision);
   const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
-  const hasThreads = heading?.isDirectMessage === false || heading?.source === "slack";
+  const isWhatsApp = heading?.source === "whatsapp";
   const actions: ChatMessageActions = {
-    onOpenThread: hasThreads ? selectThread : undefined,
-    onToggleReaction: props.onToggleReaction,
+    onOpenThread: isWhatsApp ? undefined : selectThread,
+    onToggleReaction: isWhatsApp ? undefined : props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
     onOpenQuoted: (quoted, isClick) =>
       conversation.openQuoted(quoted, {
@@ -213,7 +251,10 @@ export function ConversationPane(props: ConversationPaneProps) {
         onOpenCalendarEvent: props.onOpenCalendarEvent,
       }}
     >
-      <main className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden">
+      <main
+        ref={props.paneRef}
+        className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden"
+      >
         <div
           ref={conversationRef}
           className={`@container flex min-w-0 flex-1 flex-col overflow-hidden ${pane.hasSidePane ? "@max-[700px]/chat:invisible" : ""}`}
@@ -248,19 +289,7 @@ export function ConversationPane(props: ConversationPaneProps) {
             />
           </ChatSpotlightContext>
           {props.notice}
-          {heading !== undefined && (
-            <ChatMessageBox
-              key={channelId}
-              channelId={channelId}
-              messages={conversation.messages}
-              boxRef={messageBoxRef}
-              accountId={heading.accountId}
-              label={`Message ${heading.name}`}
-              allowSend={props.allowSend}
-              onEnableSend={props.onEnableSend}
-              onSend={props.onSendChatMessage}
-            />
-          )}
+          <ConversationMessageBox view={props} />
         </div>
         <ConversationSideContent
           self={self}

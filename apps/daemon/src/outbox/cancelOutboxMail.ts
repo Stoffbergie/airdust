@@ -2,8 +2,7 @@ import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
-import { reopenUnsentDraft } from "../store/draftApprovals.ts";
-import { setInboxItemState } from "../store/InboxMutations.ts";
+import { returnToDraft } from "../store/draftApprovals.ts";
 import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -120,13 +119,7 @@ function cancelMail(store: StoreDb, outboxId: string) {
   if (!cancelled || row === undefined) return { cancelled };
   if (row.state !== "cancelled") return { cancelled, isHeld: true };
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
-  const { inboxId } = payload;
-  let reopenedDraftInboxId: string | undefined;
-  if (row.kind === "agent_draft_approve" && typeof inboxId === "string") {
-    setInboxItemState(store, { id: inboxId, state: "open" });
-    reopenUnsentDraft(store, inboxId);
-    reopenedDraftInboxId = inboxId;
-  }
+  const reopenedDraftInboxId = returnToDraft(store, payload);
   return {
     cancelled,
     mail: describeMail(store, { id: outboxId, kind: row.kind, payload }),

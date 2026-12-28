@@ -143,6 +143,13 @@ export function joinMentions(written: WrittenText): WrittenText {
   });
 }
 
+/** Puts a sign around words. It only sticks to words, so spaces at the edges stay outside it. */
+export function markWords(text: string, sign: string): string {
+  const words = text.trim();
+  if (words.length === 0) return text;
+  return text.replace(words, () => `${sign}${words}${sign}`);
+}
+
 function toChatSpan({ mentionId, emoji: _emoji, ...span }: WrittenSpan): ChatTextSpan {
   if (mentionId === undefined) return span;
   return { ...span, mention: true, personId: mentionId.toLowerCase() };

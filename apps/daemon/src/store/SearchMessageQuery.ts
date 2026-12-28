@@ -21,6 +21,7 @@ const KIND_OF_SOURCE: Record<string, SearchResultView["kind"]> = {
   mail: "mail",
   teams: "chat",
   slack: "chat",
+  whatsapp: "chat",
   notes: "note",
   reminders: "reminder",
 };

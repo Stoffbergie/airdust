@@ -3,6 +3,7 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import { mailFlagsMask } from "./mailIngest.ts";
 import { makeThreadAndInboxIds } from "./mailSyncHelpers.ts";
+import { listParts, readInParts } from "./readInParts.ts";
 
 /** What the store holds for one synced message, as far as Apple Mail's index can change it. */
 export interface StoredMailRow {
@@ -36,12 +37,22 @@ export interface MailSyncPlan {
   readonly removedIds: ReadonlyArray<string>;
 }
 
-export function readStoredMailRows(store: StoreDb): Array<StoredMailRow> {
-  return sqlAll<StoredMailRow>(
+/** Reads every stored message in steps, oldest first. */
+export function* readStoredMailRows(store: StoreDb): Generator<void, Array<StoredMailRow>> {
+  const rows = sqlAll<{ readonly rowid: number }>(
     store.db,
-    `SELECT id, external_id, account_id, thread_id, global_key, sender_name, sender_email,
-            created_at, subject, snippet, flags_mask, body_ref
-     FROM items WHERE source = 'mail' AND kind = 'mail'`,
+    `SELECT rowid FROM items WHERE source = 'mail' ORDER BY created_at`,
+  );
+  const rowids = rows.map(({ rowid }) => rowid);
+  return yield* readInParts(rowids, (part) =>
+    sqlAll<StoredMailRow>(
+      store.db,
+      `SELECT i.id, external_id, account_id, thread_id, global_key, sender_name, sender_email,
+              created_at, subject, snippet, flags_mask, body_ref
+       FROM json_each(?) part CROSS JOIN items i ON i.rowid = part.value
+       WHERE source = 'mail' AND kind = 'mail'`,
+      JSON.stringify(part),
+    ),
   );
 }
 
@@ -58,8 +69,8 @@ function hasSameContent(stored: StoredMailRow, env: MailEnvelopeRecord, threadId
   );
 }
 
-/** Works out which stored messages Apple Mail has added, changed or dropped. */
-export function planMailSync(
+/** Works out in steps which stored messages Apple Mail has added, changed or dropped. */
+export function* planMailSync(
   storedRows: ReadonlyArray<StoredMailRow>,
   envelopes: ReadonlyArray<MailEnvelopeRecord>,
   options: {
@@ -67,22 +78,22 @@ export function planMailSync(
     readonly isOutdated: boolean;
     readonly isBodyComplete: (env: MailEnvelopeRecord, bodyRef: string | null) => boolean;
   },
-): MailSyncPlan {
+): Generator<void, MailSyncPlan> {
   const storedByRowId = new Map(storedRows.map((row) => [row.external_id, row]));
   const added: Array<MailEnvelopeRecord> = [];
   const changed: Array<MailEnvelopeRecord> = [];
   const reread: Array<{ readonly env: MailEnvelopeRecord; readonly bodyRef: string | null }> = [];
   const reflag: Array<{ readonly id: string; readonly flagsMask: number }> = [];
-  for (const env of envelopes) {
+  const compare = (env: MailEnvelopeRecord): void => {
     const stored = storedByRowId.get(String(env.rowId));
     const { threadId } = makeThreadAndInboxIds(env, options.isFixture);
     if (stored === undefined) {
       added.push(env);
-      continue;
+      return;
     }
     if (!hasSameContent(stored, env, threadId)) {
       changed.push(env);
-      continue;
+      return;
     }
     if (options.isOutdated) reread.push({ env, bodyRef: null });
     else if (!options.isBodyComplete(env, stored.body_ref)) {
@@ -90,6 +101,10 @@ export function planMailSync(
     }
     const flagsMask = mailFlagsMask(env);
     if (flagsMask !== stored.flags_mask) reflag.push({ id: stored.id, flagsMask });
+  };
+  for (const part of listParts(envelopes)) {
+    part.forEach(compare);
+    yield;
   }
   const keptRowIds = new Set(envelopes.map((env) => String(env.rowId)));
   const removedIds = storedRows

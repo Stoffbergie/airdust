@@ -6,6 +6,7 @@ import type { ChatSourceId } from "@airdust/contracts";
 import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../store/chatAuthorId.ts";
 import { hasOutdatedReactions } from "../store/chatReactions.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
+import { readAnsweredExternalId } from "../store/quotedThreads.ts";
 import { DELETED_FLAG, MENTION_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatBodyToSearchText } from "./chatBody.ts";
@@ -97,13 +98,17 @@ function replaceMessageFiles(
 function applyProviderFields(
   store: StoreDb,
   message: ParsedChatMessage,
-  ids: { readonly itemId: string; readonly revision: string },
+  ids: {
+    readonly itemId: string;
+    readonly revision: string;
+    readonly answeredId: string | undefined;
+  },
 ): void {
   store.db
     .prepare(
       `UPDATE items
        SET sender_subject_id = ?, sender_name = ?, sender_initials = ?, sender_tint = ?,
-           created_at = ?, edited_at = ?, reply_count = ?, reactions_json = ?
+           created_at = ?, edited_at = ?, reply_count = ?, reactions_json = ?, answers_item_id = ?
        WHERE id = ?`,
     )
     .run(
@@ -115,6 +120,7 @@ function applyProviderFields(
       message.editedAtMs ?? null,
       message.replyCount,
       JSON.stringify(message.reactions),
+      ids.answeredId ?? null,
       ids.itemId,
     );
   store.db
@@ -149,7 +155,9 @@ function storeChatMessage(
   const parentId =
     message.parentExternalId !== undefined
       ? buildChatMessageId(target, message.parentExternalId)
-      : undefined;
+      : (stored?.parentId ?? undefined);
+  const answered = readAnsweredExternalId(message.blocks);
+  const answeredId = answered === undefined ? undefined : buildChatMessageId(target, answered);
   const threadId = parentId ?? target.containerId;
   const isSelf = target.isSelf(message.senderSubjectId);
   if (stored !== undefined) settleReplyRead(store, itemId, message, stored);
@@ -182,7 +190,7 @@ function storeChatMessage(
     },
     sourceRaw: message.unnamedSource,
   });
-  applyProviderFields(store, message, { itemId, revision });
+  applyProviderFields(store, message, { itemId, revision, answeredId });
   replaceMessageFiles(store, target, message, { itemId, threadId });
   return true;
 }

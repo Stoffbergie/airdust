@@ -1,65 +1,60 @@
-// @effect-diagnostics globalTimers:off
+// @effect-diagnostics globalTimers:off globalDate:off
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
+import { signMail } from "../outbox/mailSignature.ts";
+import { AGENT_GRACE_MS } from "../outbox/sendGrace.ts";
+import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
+import {
+  hasValidSignature,
+  readSignedRights,
+  type SignedConnectionRow,
+} from "../store/AgentConnectionQueries.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
 import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
 
 const USE_NOTICE_DELAY_MS = 1_000;
 
-function resolveScopedDb(store: StoreDb, rawToken: string): ScopedDb | undefined {
+/** The parts of the daemon that a connection works with. */
+interface AgentHost {
+  readonly store: StoreDb;
+  readonly dataDir: string;
+  readonly mode: "live" | "local-fixtures";
+}
+
+function resolveScopedDb(host: AgentHost, rawToken: string): ScopedDb | undefined {
+  const { store } = host;
   if (rawToken.length === 0) {
     return undefined;
   }
   const tokenHash = hashBearerToken(rawToken);
-  const row = sqlGet<{
-    readonly id: string;
-    readonly token_hash: string;
-    readonly account_ids_json: string;
-    readonly groups_json: string;
-    readonly send_policy: string;
-    readonly revoked: number;
-    readonly auth_generation: number;
-    readonly mac: string;
-  }>(
+  const row = sqlGet<SignedConnectionRow>(
     store.db,
     `SELECT id, token_hash, account_ids_json, groups_json, send_policy, revoked, auth_generation, mac
      FROM connections WHERE token_hash = ?`,
     tokenHash,
   );
-  if (row === undefined || row.revoked === 1) {
-    return undefined;
-  }
-  const valid = store.verifyConnectionRecord(
-    {
-      id: row.id,
-      tokenHash: row.token_hash,
-      accountIdsJson: row.account_ids_json,
-      groupsJson: row.groups_json,
-      sendPolicy: row.send_policy,
-      revoked: row.revoked,
-      authGeneration: row.auth_generation,
-    },
-    row.mac,
-  );
-  if (!valid) {
+  if (row === undefined || row.revoked === 1 || !hasValidSignature(store, row)) {
     return undefined;
   }
   return createScopedDb(store, {
     connectionId: row.id,
-    allowedAccountIds: JSON.parse(row.account_ids_json) as Array<string>,
-    groups: JSON.parse(row.groups_json) as Array<string>,
+    rights: readSignedRights(row),
+    sign: (accountId) => signMail(host, accountId, true),
   });
 }
 
 /** Answers token-holding assistants and tells the app, at most once a second, that they were active. */
 export class LocalAgentCalls {
-  private readonly store: StoreDb;
+  private readonly host: AgentHost;
+  private readonly outbox: { scheduleOutboxSweep(): void };
   private readonly onUsed: () => void;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(store: StoreDb, onUsed: () => void) {
-    this.store = store;
+  constructor(host: AgentHost, outbox: { scheduleOutboxSweep(): void }, onUsed: () => void) {
+    this.host = host;
+    this.outbox = outbox;
     this.onUsed = onUsed;
+    takeBackAgentReplies(host.store, { queuedBefore: Date.now() - AGENT_GRACE_MS });
   }
 
   run(call: {
@@ -67,12 +62,14 @@ export class LocalAgentCalls {
     readonly operation: string;
     readonly params: Record<string, unknown>;
   }): LocalAccessResult {
-    const revisionBefore = this.store.revision;
+    const { store } = this.host;
+    const revisionBefore = store.revision;
     const outcome = executeScopedLocalCall({
       ...call,
-      resolveScope: (token) => resolveScopedDb(this.store, token),
+      resolveScope: (token) => resolveScopedDb(this.host, token),
     });
-    if (this.store.revision !== revisionBefore) {
+    if (outcome.ok && call.operation === "replies.send") this.outbox.scheduleOutboxSweep();
+    if (store.revision !== revisionBefore) {
       this.scheduleNotice();
     }
     return outcome;

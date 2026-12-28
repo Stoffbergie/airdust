@@ -46,6 +46,9 @@ function returnFocus(opener: Element | null): void {
   });
 }
 
+/** What came up by itself takes a press at once, also while a menu is open. */
+const NOTICES = ".airdust-toasts, [data-undo-send], [data-incoming-call]";
+
 /** Lets a press beside a menu close it, without also pressing what is under the pointer. */
 function ignoreClickOfThisPress(): void {
   const press = new AbortController();
@@ -113,9 +116,8 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
       const opener = openerRef.current;
       const togglesMenu = opener?.ariaHasPopup === "menu" && opener.contains(target);
       if (menuRef.current?.contains(target) !== false || togglesMenu) return;
-      const isOnUndo =
-        target instanceof Element && target.closest(".airdust-toasts, [data-undo-send]") !== null;
-      if (event.button === 0 && !isOnUndo) ignoreClickOfThisPress();
+      const isOnNotice = target instanceof Element && target.closest(NOTICES) !== null;
+      if (event.button === 0 && !isOnNotice) ignoreClickOfThisPress();
       onCloseRef.current();
     };
     const onKeyDown = (event: KeyboardEvent) => {

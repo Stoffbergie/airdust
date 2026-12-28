@@ -2,8 +2,8 @@
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 import { toChatBlocks } from "@airdust/shared/writtenText";
 
+import type { OwnLook } from "./chatPersonContext.ts";
 import { toSentText } from "./draftText.ts";
-import type { OwnLook } from "./ownLook.ts";
 import type { AcceptedText, WaitingText } from "./sendReply.ts";
 import type { ChatEntry } from "./workspaceTypes.ts";
 

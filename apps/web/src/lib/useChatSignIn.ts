@@ -67,8 +67,8 @@ async function enableSignedInChatAccounts(options: {
 }
 
 /**
- * Starts reading Teams or Slack with the sign-in of its app on this Mac, for one account or for
- * every account when none is read. macOS may ask for the sign-in, so this can take a while.
+ * Starts reading a chat app with the sign-in of its app on this Mac, for one account or for every
+ * account when none is read. macOS may ask for the sign-in, so this can take a while.
  */
 export function useChatSignIn(ws: ReturnType<typeof useAirdustWorkspace>, source: ChatSourceId) {
   const signingInTarget = useSyncExternalStore(
@@ -76,8 +76,13 @@ export function useChatSignIn(ws: ReturnType<typeof useAirdustWorkspace>, source
     () => readSignInTarget(source),
     () => null,
   );
-  const unlock = source === "teams" ? ws.unlockTeamsSession : ws.unlockSlackSession;
+  const unlock = {
+    teams: ws.unlockTeamsSession,
+    slack: ws.unlockSlackSession,
+    whatsapp: ws.unlockWhatsappSession,
+  }[source];
   const signIn = (accountId?: string) => {
+    if (activeSignInTargets.has(source)) return;
     const key = accountId ?? "";
     const attempt: ActiveSignInAttempt = { key };
     const startGen = sourceCancelGen.get(source) ?? 0;
@@ -118,5 +123,26 @@ export function useChatSignIn(ws: ReturnType<typeof useAirdustWorkspace>, source
     signingInTarget,
     signIn,
     cancelSignIn,
+  };
+}
+
+/** The sign-in of every chat app, for a screen that shows them all. */
+export function useChatSignIns(ws: ReturnType<typeof useAirdustWorkspace>) {
+  return {
+    teams: useChatSignIn(ws, "teams"),
+    slack: useChatSignIn(ws, "slack"),
+    whatsapp: useChatSignIn(ws, "whatsapp"),
+  };
+}
+
+/** Which chat apps are being signed in to. */
+export function readSigningIn(
+  signIns: ReturnType<typeof useChatSignIns>,
+): Readonly<Record<ChatSourceId, boolean>> {
+  const { teams, slack, whatsapp } = signIns;
+  return {
+    teams: teams.isSigningIn,
+    slack: slack.isSigningIn,
+    whatsapp: whatsapp.isSigningIn,
   };
 }

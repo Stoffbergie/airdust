@@ -20,25 +20,30 @@ export function SoftChoices(props: {
     readonly picture?: ReactNode;
     /** What more there is to know, shown when the pointer rests on it. */
     readonly title?: string | undefined;
+    readonly isDisabled?: boolean | undefined;
   }>;
+  readonly isDisabled?: boolean | undefined;
   readonly onChange: (id: string) => void;
 }) {
   return (
     <RadioGroup
       aria-label={props.label}
       value={props.value}
+      disabled={props.isDisabled === true}
       onValueChange={(id) => {
         if (id !== null) props.onChange(id);
       }}
       className="flex min-w-0 flex-wrap items-center gap-1.5"
     >
-      {props.options.map(({ id, name, dotColor, icon, picture, title }) => (
+      {props.options.map(({ id, name, dotColor, icon, picture, title, isDisabled }) => (
         <Radio
           key={id}
           value={id}
+          disabled={isDisabled === true}
           render={
             <SoftChoice
               isOn={id === props.value}
+              disabled={props.isDisabled === true || isDisabled === true}
               aria-pressed={undefined}
               dotColor={dotColor}
               title={title}

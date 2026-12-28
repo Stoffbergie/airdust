@@ -3,8 +3,9 @@ import { Clock, MapPin, Users, Video } from "lucide-react";
 import { isAttended } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
-import { calendarEventCardStyle, isTentative } from "../lib/calendarColors.ts";
+import { calendarEventCardStyle, isTentative, tintEvent } from "../lib/calendarColors.ts";
 import { openCallLobby } from "../lib/callLobby.ts";
+import { useEventRefusal, useSavingStep } from "../lib/event/eventChanges.ts";
 import { type EventKind, findEventKind } from "../lib/event/eventKind.ts";
 import type { BlockGrip } from "../lib/event/useOpenEventDrag.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
@@ -156,7 +157,9 @@ export function CalendarEventBlock({
   const st = computeEventBlockState(ev, { hourHeight, compact });
   const joinUrl = compact ? undefined : findVideoCallUrl(ev);
   const { kind, label } = findEventKind(ev, ownAddresses);
-  const cardStyle = calendarEventCardStyle(calendarColor, {
+  const refusal = useEventRefusal(ev.id);
+  const color = useSavingStep(ev.id) ? tintEvent(calendarColor, 45) : calendarColor;
+  const cardStyle = calendarEventCardStyle(color, {
     past: ev.past,
     pending: st.isPending,
     attended: st.attended,
@@ -194,6 +197,7 @@ export function CalendarEventBlock({
                 compact ? "text-[11.5px] leading-[14px]" : "text-[13px] leading-[17px]"
               }`}
             >
+              {refusal !== undefined && `${refusal.title} · `}
               {ev.title}
             </span>
           </span>

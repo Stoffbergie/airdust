@@ -11,13 +11,15 @@ import { PaneDivider } from "./ui/pane-divider.tsx";
 export function ChatSidePane(props: {
   readonly title: string;
   readonly closeLabel: string;
+  /** Goes up each time it is picked itself: it takes the keyboard then, so that Escape closes it. */
+  readonly focusCount?: number;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   readonly onClose: () => void;
   readonly children: ReactNode;
 }) {
   const paneRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  useReturnedFocus(paneRef, closeButtonRef, props.messageBoxRef);
+  useReturnedFocus(paneRef, closeButtonRef, props.messageBoxRef, props.focusCount ?? 0);
   const closeOnEscape = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
     event.preventDefault();

@@ -6,6 +6,7 @@ import { toDateKey } from "../lib/calendarDates.ts";
 import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
 import { filterVisibleEvents, type useCalendarVisibility } from "../lib/calendarVisibility.ts";
+import { useChangedEvents } from "../lib/event/eventChanges.ts";
 import { foldCopies } from "../lib/event/eventCopies.ts";
 import { rememberCalendar, startNewEvent } from "../lib/event/newEvent.ts";
 import { useEventsAsPicked, useOpenEvent } from "../lib/event/openEvent.ts";
@@ -104,7 +105,8 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
 
   const visibleEvents = filterVisibleEvents(events, accounts, props.visibility);
   const openEventId = useOpenEvent()?.event.id;
-  const shownEvents = foldCopies(useEventsAsPicked(visibleEvents, props), openEventId);
+  const changedEvents = useChangedEvents(visibleEvents, props);
+  const shownEvents = foldCopies(useEventsAsPicked(changedEvents, props), openEventId);
   const datesWithEvents = new Set(events.map((ev) => ev.dateKey));
   const dayEvents = layoutDay(shownEvents.filter((ev) => ev.dateKey === selectedDateKey));
 

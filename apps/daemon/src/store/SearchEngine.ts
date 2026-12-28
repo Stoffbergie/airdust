@@ -74,7 +74,7 @@ function inferHitKind(source: string): SearchHitView["kind"] {
  * hide it, and its sender first for connections.
  */
 function describeOrigin(ctx: SearchContext, row: FoundItemRow): string {
-  if (row.source !== "teams" && row.source !== "slack") return `${row.sender_name} · ${row.source}`;
+  if (!isChatSource(row.source)) return `${row.sender_name} · ${row.source}`;
   const workspaceName = row.workspace_name ?? "";
   const team = readTeamName(row.source, workspaceName);
   const place = ctx.sharedTeamNames.has(team) ? workspaceName : team;

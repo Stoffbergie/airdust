@@ -26,6 +26,8 @@ import type { QuietMail } from "./QuietMail.ts";
 import { REMINDER_RPC_HANDLERS } from "./reminderRpcHandlers.ts";
 import { optStr, str } from "./rpcHelpers.ts";
 
+export { finishRunningReads } from "./chatReadRpcHandlers.ts";
+
 /** Context passed into the daemon RPC method dispatcher. */
 export interface DaemonRpcContext {
   readonly store: StoreDb;
@@ -44,7 +46,7 @@ export interface DaemonRpcContext {
     | undefined;
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
   readonly onConnectChat?:
-    | ((source: ChatSourceId) => Promise<ChatConnectResult> | undefined)
+    | ((source: ChatSourceId, wantedAccountId?: string) => Promise<ChatConnectResult> | undefined)
     | undefined;
   readonly connectivity: Connectivity;
   readonly mailTriage?: MailTriageWriteback | undefined;
@@ -118,13 +120,14 @@ export async function dispatchDaemonRpc(
         ? sqlAll<{ readonly id: string; readonly seq: number }>(
             ctx.store.db,
             `SELECT id, seq FROM accounts
-             WHERE enabled = 1 AND source IN (${rawSources.map(() => "?").join(", ")})
+             WHERE enabled = 1 AND id NOT LIKE '%:detected' AND source IN (${rawSources.map(() => "?").join(", ")})
              ORDER BY seq ASC`,
             ...rawSources,
           )
         : sqlAll<{ readonly id: string; readonly seq: number }>(
             ctx.store.db,
-            `SELECT id, seq FROM accounts WHERE enabled = 1 ORDER BY seq ASC`,
+            `SELECT id, seq FROM accounts
+             WHERE enabled = 1 AND id NOT LIKE '%:detected' ORDER BY seq ASC`,
           );
     return ctx.searchLane.searchAsync(
       str(params, "query"),

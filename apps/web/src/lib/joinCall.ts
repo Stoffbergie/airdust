@@ -1,0 +1,98 @@
+import type { AccountSummary } from "@airdust/contracts";
+import { isPlaceholderAccount, nameCallSignIn } from "@airdust/shared/accountKey";
+import { findCallApp, findTeamsMeetingLink, unwrapLink } from "@airdust/shared/calendarLinks";
+
+import { closeCallLobby, type LobbyCall } from "./callLobby.ts";
+import type { CallDeviceChoice } from "./calls/CallConnection.ts";
+import { startCall } from "./calls/liveCall.ts";
+import { openDesktopCall, openInCallApp } from "./desktopHost.ts";
+import type { CalendarEventItem } from "./workspaceTypes.ts";
+
+type Accounts = ReadonlyArray<AccountSummary>;
+
+/** Lists the accounts a link names: the tenant of a Teams meeting, or the workspace of a huddle. */
+function listNamedAccounts(link: string, candidates: Accounts): Accounts {
+  const words = unwrapLink(link).toLowerCase();
+  return candidates.filter(({ id }) => {
+    const [, ...parts] = id.toLowerCase().split(":");
+    return parts.some((part) => part.length > 0 && words.includes(part));
+  });
+}
+
+/** The addresses an event says are the person's own. That of a calendar is only sometimes one. */
+function listOwnAddresses(event: CalendarEventItem | undefined, accounts: Accounts): Set<string> {
+  const calendar = accounts.find(({ id }) => id === event?.accountId);
+  const own = event?.attendees.filter(({ role }) => role === "You") ?? [];
+  const addresses = [calendar?.address ?? "", ...own.map(({ email }) => email)];
+  return new Set(addresses.filter((address) => address !== "").map((text) => text.toLowerCase()));
+}
+
+/** Keeps one account for each sign-in, as the window for calls only knows sign-ins. */
+function mergeSignIns(accounts: Accounts): Accounts {
+  const signIns = new Map<string, AccountSummary>();
+  for (const account of accounts) {
+    const signIn = nameCallSignIn(account);
+    if (!signIns.has(signIn)) signIns.set(signIn, account);
+  }
+  return [...signIns.values()];
+}
+
+/**
+ * Lists whom a call can be joined as: whoever its event is for, and of those whoever its link
+ * names. More than one is left when neither tells them apart, which only the person can. Airdust
+ * itself joins with one account in one company, also when two have the same address.
+ */
+export function listCallAccounts(
+  link: string,
+  accounts: Accounts,
+  event: CalendarEventItem | undefined,
+): Accounts {
+  const app = findCallApp(link);
+  const candidates = accounts.filter(
+    (account) => account.source === app && account.enabled && !isPlaceholderAccount(account.id),
+  );
+  const ownAddresses = listOwnAddresses(event, accounts);
+  const owners = candidates.filter(({ address }) => ownAddresses.has(address.toLowerCase()));
+  const fitting = owners.length > 0 ? owners : candidates;
+  const ownLink = findTeamsMeetingLink(event ?? { joinUrl: link });
+  const named = listNamedAccounts(ownLink ?? link, fitting);
+  const choices = named.length > 0 ? named : fitting;
+  return ownLink === undefined ? mergeSignIns(choices) : choices;
+}
+
+/** A meeting that is about to be joined. */
+interface MeetingToJoin {
+  readonly lobby: LobbyCall;
+  readonly link: string | undefined;
+  readonly event: CalendarEventItem | undefined;
+  readonly account: AccountSummary | undefined;
+}
+
+/** Finds how Airdust itself joins a meeting, which takes a Teams account and where the meeting is. */
+function findOwnCall({ lobby, link = lobby.joinUrl, event, account }: MeetingToJoin) {
+  const joinUrl = findTeamsMeetingLink(event ?? { joinUrl: link });
+  if (account?.source !== "teams" || joinUrl === undefined) return undefined;
+  return { accountId: account.id, joinUrl };
+}
+
+/** Whether a meeting can only be joined in the Teams app. */
+export function needsTeamsApp(meeting: MeetingToJoin): boolean {
+  return findCallApp(meeting.link) === "teams" && findOwnCall(meeting) === undefined;
+}
+
+/** Joins a Teams meeting in Airdust or else in its app, and any other call in a window or browser. */
+export function joinCall(meeting: MeetingToJoin, devices: CallDeviceChoice): void {
+  const { lobby, link, account } = meeting;
+  if (link === undefined) return;
+  const ownCall = findOwnCall(meeting);
+  if (ownCall !== undefined) {
+    void startCall(lobby, { ...ownCall, ...devices });
+    return;
+  }
+  closeCallLobby();
+  if (needsTeamsApp(meeting)) {
+    openInCallApp(link);
+    return;
+  }
+  void openDesktopCall(link, account === undefined ? "" : nameCallSignIn(account));
+}

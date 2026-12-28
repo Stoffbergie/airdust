@@ -7,7 +7,6 @@ import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import { readMailCursor, writeMailCursor } from "./mailCursors.ts";
 import { mailItemId } from "./mailIngest.ts";
 import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";
-import type { StoredMailRow } from "./mailSyncPlan.ts";
 
 export function resolveStartCutoffMs(store: StoreDb, nowMs: number): number {
   const known = Number(readMailCursor(store, "start_cutoff"));
@@ -16,12 +15,16 @@ export function resolveStartCutoffMs(store: StoreDb, nowMs: number): number {
   return nowMs;
 }
 
-interface MailThreadSync {
-  readonly messages: ReadonlyArray<MailEnvelopeRecord>;
+/** What decides the inbox row of every conversation in a pass. */
+export interface MailTriagePass {
   readonly nowMs: number;
   readonly startMode: "zero" | "unread" | "all";
   readonly cutoffMs: number;
   readonly isFixture: boolean;
+}
+
+interface MailThreadSync extends MailTriagePass {
+  readonly messages: ReadonlyArray<MailEnvelopeRecord>;
 }
 
 type InboxRowValues = Readonly<Record<string, string | number | null>>;
@@ -209,26 +212,30 @@ function readStoredConversation(
   };
 }
 
-/** Reads all mail conversations in the inbox at once, to find the few that need work. */
+/** Reads many mail conversations of the inbox at once, to find the few that need work. */
 export function readStoredConversations(
   store: StoreDb,
-  messages: ReadonlyArray<StoredMailRow>,
+  inboxIds: ReadonlyArray<string>,
+  snippets: ReadonlyMap<string, string>,
 ): ReadonlyMap<string, StoredConversation> {
-  const snippets = new Map(messages.map((message) => [message.id, message.snippet]));
+  const wantedIds = JSON.stringify(inboxIds);
   const triages = sqlAll<StoredTriage & { readonly inbox_id: string }>(
     store.db,
     `SELECT t.inbox_id, ${TRIAGE_COLUMNS}
-     FROM local_triage_intent t JOIN inbox_items i ON i.id = t.inbox_id
-     WHERE i.source = 'mail' AND i.kind = 'mail'`,
+     FROM json_each(?) wanted
+     CROSS JOIN local_triage_intent t ON t.inbox_id = wanted.value
+     JOIN inbox_items i ON i.id = t.inbox_id`,
+    wantedIds,
   );
   const triageById = new Map(triages.map((triage) => [triage.inbox_id, triage]));
   const rows = sqlAll<InboxRowValues & { readonly id: string }>(
     store.db,
     `SELECT i.id, ${INBOX_ROW_COLUMNS.map((name) => `i.${name}`).join(", ")},
             coalesce(nullif(a.label, ''), nullif(a.address, ''), i.account_id) AS label_now
-     FROM inbox_items i
-     LEFT JOIN accounts a ON a.id = i.account_id
-     WHERE i.source = 'mail' AND i.kind = 'mail'`,
+     FROM json_each(?) wanted
+     CROSS JOIN inbox_items i ON i.id = wanted.value
+     LEFT JOIN accounts a ON a.id = i.account_id`,
+    wantedIds,
   );
   return new Map(
     rows.map((row) => [

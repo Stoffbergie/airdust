@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { SafetySwitches } from "@airdust/contracts";
 
+import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import { heldStateSql } from "./heldState.ts";
 import { discardWaitingMailWriteback } from "./MailWritebackQueue.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
@@ -92,7 +93,10 @@ export function updateSafetyPolicy(
          DO UPDATE SET cursor_value = excluded.cursor_value, updated_at = excluded.updated_at`,
       )
       .run(SAFETY_ACCOUNT_ID, SAFETY_CONTAINER_ID, JSON.stringify(next), now);
-    if (!next.allowSend) holdQueuedMessages(store.db);
+    if (!next.allowSend) {
+      holdQueuedMessages(store.db);
+      takeBackAgentReplies(store);
+    }
     if (!next.allowMailChanges) discardWaitingMailWriteback(store);
   });
   store.setSafetyPolicy(next);

@@ -239,6 +239,8 @@ export const MailThreadDetail = Schema.Struct({
       sendsAt: Schema.optional(Schema.Number),
       /** True when retrying an uncertain send that may already have been delivered. */
       mayHaveBeenSent: Schema.optional(Schema.Boolean),
+      /** The name of the agent that sends it by itself. */
+      sentBy: Schema.optional(Schema.String),
     }),
   ),
 });

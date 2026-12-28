@@ -7,10 +7,11 @@ import { IconButton } from "../ui/icon-button.tsx";
 export function EventPanelHeader(props: {
   readonly onEdit?: (() => void) | undefined;
   readonly onDelete?: (() => void) | undefined;
+  readonly isSaving?: boolean | undefined;
   readonly isDeleting?: boolean | undefined;
   readonly onClose: () => void;
 }) {
-  const { onEdit, onDelete } = props;
+  const { onEdit, onDelete } = props.isSaving === true ? {} : props;
   return (
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-end gap-0.5 px-3.5">
       {onEdit !== undefined && (

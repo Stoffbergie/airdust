@@ -3,26 +3,19 @@ import * as NodeCrypto from "node:crypto";
 
 import type { SafetySwitches } from "@airdust/contracts";
 
-import {
-  canWriteDrafts,
-  type GrantableAccount,
-  queryGrantableAccounts,
-  queryKnownAccounts,
-  requireGrantableAccounts,
-} from "../store/AgentConnectionQueries.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
+import { sqlAll } from "../store/queryRows.ts";
 import { SAMPLE_MODE_REFUSAL } from "../store/SafetyPolicy.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import {
+  type ConfirmationRequirement,
+  evaluateAgentChange,
+  evaluateConnect,
+  evaluateSetRevoked,
+} from "./agentConfirmation.ts";
 import { timingSafeTokenMatch } from "./httpHelpers.ts";
-import { readStringList } from "./rpcHelpers.ts";
 
 const CONFIRM_TTL_MS = 5 * 60_000;
 const MAX_PENDING_CONFIRMATIONS = 32;
-
-/** Outcome of evaluating whether an RPC invocation requires confirmation on the desktop. */
-export type ConfirmationRequirement =
-  | { readonly required: false }
-  | { readonly required: true; readonly reason: string; readonly fingerprint: string };
 
 interface PendingConfirmation {
   readonly method: string;
@@ -30,14 +23,6 @@ interface PendingConfirmation {
   readonly reason: string;
   readonly fingerprint: string;
   readonly expiresAt: number;
-}
-
-function sanitizeLabel(raw: unknown, fallback: string): string {
-  const text = typeof raw === "string" ? raw : "";
-  const cleaned = text
-    .replace(/[\x00-\x1f\x7f"\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, "")
-    .trim();
-  return cleaned.length > 0 ? cleaned.slice(0, 64) : fallback;
 }
 
 function serializeCanonicalJson(value: unknown): string {
@@ -55,132 +40,6 @@ function serializeCanonicalJson(value: unknown): string {
 
 function canonicalParamsHash(params: Record<string, unknown>): string {
   return NodeCrypto.createHash("sha256").update(serializeCanonicalJson(params)).digest("hex");
-}
-
-function loadConnectionSummary(store: StoreDb, agentId: string) {
-  store.requireMacSecret();
-  return sqlGet<{
-    readonly name: string;
-    readonly account_ids_json: string;
-    readonly groups_json: string;
-    readonly revoked: number;
-  }>(
-    store.db,
-    `SELECT name, account_ids_json, groups_json, revoked FROM connections WHERE id = ?`,
-    agentId,
-  );
-}
-
-const STATE_NOTES = { on: "", off: " (off now)", gone: " (no longer set up)" };
-
-function describeAccount(account: GrantableAccount): string {
-  const name = `"${sanitizeLabel(account.name, account.id)}"${STATE_NOTES[account.state]}`;
-  return account.isPrivate ? `private ${name}` : name;
-}
-
-function summarizeAccess(granted: ReadonlyArray<GrantableAccount>): string {
-  if (granted.length === 0) {
-    return "no account access";
-  }
-  const mustBeNamed = (acc: GrantableAccount) => acc.isPrivate || acc.state !== "on";
-  const named = granted.filter(mustBeNamed);
-  const ordered = [...named, ...granted.filter((acc) => !mustBeNamed(acc))];
-  const visibleCount = Math.max(3, named.length);
-  const shown = ordered.slice(0, visibleCount).map(describeAccount).join(", ");
-  const hiddenCount = granted.length - visibleCount;
-  return `access to ${shown}${hiddenCount > 0 ? ` (+${String(hiddenCount)} more)` : ""}`;
-}
-
-const DRAFTING_NOTE = " and let it write drafts for you";
-
-function evaluateConnectConfirmation(
-  store: StoreDb,
-  params: Record<string, unknown>,
-): ConfirmationRequirement {
-  store.requireMacSecret();
-  const clientLabel = sanitizeLabel(params["clientLabel"], "Local agent");
-  const requested = new Set(readStringList(params, "accountIds"));
-  const granted = queryGrantableAccounts(store.db).filter((acc) => requested.has(acc.id));
-  const drafting = params["canDraft"] === true ? DRAFTING_NOTE : "";
-  return {
-    required: true,
-    reason: `connect agent ${clientLabel} with ${summarizeAccess(granted)}${drafting}`,
-    fingerprint: JSON.stringify(granted),
-  };
-}
-
-function evaluateSetAccountsConfirmation(
-  store: StoreDb,
-  params: Record<string, unknown>,
-): ConfirmationRequirement {
-  if (params["enabled"] !== true) {
-    return { required: false };
-  }
-  const agentId = typeof params["agentId"] === "string" ? params["agentId"] : "";
-  const conn = loadConnectionSummary(store, agentId);
-  if (conn === undefined) {
-    throw new Error("This connection no longer exists");
-  }
-  const targets = requireGrantableAccounts(store.db, readStringList(params, "accountIds"));
-  const names = targets.map(describeAccount).join(", ");
-  const drafting = canWriteDrafts(conn.groups_json) ? DRAFTING_NOTE : "";
-  return {
-    required: true,
-    reason: `give ${sanitizeLabel(conn.name, "agent")} access to ${names}${drafting}`,
-    fingerprint: JSON.stringify([targets, conn.account_ids_json, conn.groups_json]),
-  };
-}
-
-/**
- * Reads a connection's saved accounts, including ones that would be readable again if they came
- * back.
- */
-function querySavedAccounts(store: StoreDb, accountIdsJson: string): Array<GrantableAccount> {
-  const known = new Map(queryKnownAccounts(store.db).map((acc) => [acc.id, acc]));
-  return parseJsonSafe<Array<string>>(accountIdsJson, []).map(
-    (id) => known.get(id) ?? { id, name: id, isPrivate: false, state: "gone" },
-  );
-}
-
-function evaluateSetDraftingConfirmation(
-  store: StoreDb,
-  params: Record<string, unknown>,
-): ConfirmationRequirement {
-  if (params["canDraft"] !== true) {
-    return { required: false };
-  }
-  const agentId = typeof params["agentId"] === "string" ? params["agentId"] : "";
-  const conn = loadConnectionSummary(store, agentId);
-  if (conn === undefined) {
-    throw new Error("This connection no longer exists");
-  }
-  const granted = querySavedAccounts(store, conn.account_ids_json);
-  return {
-    required: true,
-    reason: `let ${sanitizeLabel(conn.name, "agent")} write drafts for you, with ${summarizeAccess(granted)}`,
-    fingerprint: JSON.stringify([conn.revoked, conn.groups_json, granted]),
-  };
-}
-
-function evaluateSetRevokedConfirmation(
-  store: StoreDb,
-  params: Record<string, unknown>,
-): ConfirmationRequirement {
-  if (params["revoked"] === true) {
-    return { required: false };
-  }
-  const agentId = typeof params["agentId"] === "string" ? params["agentId"] : "";
-  const conn = loadConnectionSummary(store, agentId);
-  if (conn === undefined || conn.revoked === 0) {
-    return { required: false };
-  }
-  const granted = querySavedAccounts(store, conn.account_ids_json);
-  const drafting = canWriteDrafts(conn.groups_json) ? DRAFTING_NOTE : "";
-  return {
-    required: true,
-    reason: `restore ${sanitizeLabel(conn.name, "agent")} with ${summarizeAccess(granted)}${drafting}`,
-    fingerprint: JSON.stringify([agentId, conn.revoked, conn.groups_json, granted]),
-  };
 }
 
 const SAFETY_PROMPTS: Readonly<Record<keyof SafetySwitches, string>> = {
@@ -231,13 +90,11 @@ export function evaluateConfirmationRequirement(
 ): ConfirmationRequirement {
   switch (method) {
     case "agents.connect":
-      return evaluateConnectConfirmation(store, params);
-    case "agents.setAccounts":
-      return evaluateSetAccountsConfirmation(store, params);
-    case "agents.setDrafting":
-      return evaluateSetDraftingConfirmation(store, params);
+      return evaluateConnect(store, params);
+    case "agents.change":
+      return evaluateAgentChange(store, params);
     case "agents.setRevoked":
-      return evaluateSetRevokedConfirmation(store, params);
+      return evaluateSetRevoked(store, params);
     case "agents.startOver":
       return evaluateStartOverConfirmation(store);
     case "system.setSafetyMode":

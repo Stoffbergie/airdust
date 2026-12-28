@@ -29,12 +29,14 @@ const LAST_CHAT_KEY = "airdust.lastChat";
 
 function useOpenChatThread(countOpening: () => void) {
   const [activeThreadParentId, setRaw] = useState<string | null>(null);
+  const [isActiveThreadPicked, setIsPicked] = useState(true);
   const parentRef = useRef<string | null>(null);
   const setActiveThreadParentId = useCallback(
-    (parentId: string | null) => {
+    (parentId: string | null, { isPicked = true }: { readonly isPicked?: boolean } = {}) => {
       if (parentId !== parentRef.current) countOpening();
       parentRef.current = parentId;
       setRaw(parentId);
+      setIsPicked(isPicked);
     },
     [countOpening],
   );
@@ -42,7 +44,12 @@ function useOpenChatThread(countOpening: () => void) {
     parentRef.current = null;
     setRaw(null);
   }, []);
-  return { activeThreadParentId, setActiveThreadParentId, clearActiveThread };
+  return {
+    activeThreadParentId,
+    isActiveThreadPicked,
+    setActiveThreadParentId,
+    clearActiveThread,
+  };
 }
 
 /**
@@ -53,8 +60,7 @@ function useOpenPlace(countOpening: () => void) {
   const [section, setSectionRaw] = useState<NavSection>("inbox");
   const sectionRef = useRef<NavSection>("inbox");
   const [focusedChatMessage, setFocusedChatMessage] = useState<FocusedChatMessage | null>(null);
-  const { activeThreadParentId, setActiveThreadParentId, clearActiveThread } =
-    useOpenChatThread(countOpening);
+  const { clearActiveThread, ...activeThread } = useOpenChatThread(countOpening);
   const [pickedRowId, setPickedRowId] = useState<string | null>(null);
   const setSection = useCallback(
     (next: NavSection) => {
@@ -101,8 +107,7 @@ function useOpenPlace(countOpening: () => void) {
     chatOpenCount,
     focusedChatMessage,
     setFocusedChatMessage,
-    activeThreadParentId,
-    setActiveThreadParentId,
+    ...activeThread,
     pickedRowId,
     setPickedRowId,
   };

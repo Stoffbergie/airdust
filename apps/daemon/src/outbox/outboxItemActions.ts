@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
+import { returnToDraft } from "../store/draftApprovals.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import { hideQueuedChatMessage, showQueuedChatMessage } from "../store/queuedChatMessage.ts";
@@ -34,8 +35,9 @@ function readRow(store: StoreDb, outboxId: string): QueuedRow {
 
 /**
  * Changes the text of a message that has not gone out, in its place in the outbox. One that may
- * have gone out is refused, because two versions of it could arrive. The text it was sent with is
- * kept, to know it by when the app sends that again.
+ * have gone out is refused, because two versions of it could arrive. So is one that came from a
+ * draft, because stopping it brings back the draft as it was. The text it was sent with is kept, to
+ * know it by when the app sends that again.
  */
 export function changeOutboxText(store: StoreDb, outboxId: string, { body, written }: MessageText) {
   return store.transaction(() => {
@@ -56,6 +58,7 @@ export function changeOutboxText(store: StoreDb, outboxId: string, { body, writt
              json_object('body', ?, 'written', json(?)))
          WHERE id = ? AND state IN ('pending_undo', 'staged_no_send', 'failed')
            AND kind IN ('mail_new', 'mail_reply', 'chat_message', 'chat_thread_reply')
+           AND json_extract(payload_json, '$.draftId') IS NULL
            AND json_extract(payload_json, '$.mayHaveBeenSent') IS NOT 1`,
       )
       .run(Date.now(), body, JSON.stringify(written ?? null), outboxId);
@@ -68,11 +71,12 @@ export function changeOutboxText(store: StoreDb, outboxId: string, { body, writt
 
 /**
  * Takes a message out of the outbox. It is kept, so that it can be brought back. A reply is looked
- * at again then, because its conversation goes on meanwhile.
+ * at again then, because its conversation goes on meanwhile. One that came from a draft is that
+ * draft again.
  */
 export function discardOutboxItem(store: StoreDb, outboxId: string) {
   return store.transaction(() => {
-    const { kind } = readRow(store, outboxId);
+    const { kind, payload } = readRow(store, outboxId);
     rememberWhatIsAnswered(store, { outboxId });
     const discarded = store.db
       .prepare(
@@ -86,8 +90,9 @@ export function discardOutboxItem(store: StoreDb, outboxId: string) {
       throw new Error("This message is already being sent or has been sent");
     }
     if (CHAT_KINDS.has(kind)) hideQueuedChatMessage(store, outboxId);
+    const reopenedDraftInboxId = returnToDraft(store, payload);
     store.bumpRevision();
-    return { cancelled: true } as const;
+    return { cancelled: true, reopenedDraftInboxId } as const;
   });
 }
 

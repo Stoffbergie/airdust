@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { setInboxItemState } from "./InboxMutations.ts";
-import { sqlAll } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 interface DraftApproval {
@@ -13,7 +13,8 @@ function readDraftApprovals(store: StoreDb, inboxId: string): Array<DraftApprova
   return sqlAll(
     store.db,
     `SELECT id, state, json_extract(payload_json, '$.heldAs') AS held_as FROM outbox
-     WHERE kind = 'agent_draft_approve' AND json_extract(payload_json, '$.inboxId') = ?`,
+     WHERE kind IN ('agent_draft_approve', 'chat_message', 'chat_thread_reply')
+       AND json_extract(payload_json, '$.inboxId') = ?`,
     inboxId,
   );
 }
@@ -21,6 +22,16 @@ function readDraftApprovals(store: StoreDb, inboxId: string): Array<DraftApprova
 function isUnsent(approval: DraftApproval): boolean {
   if (approval.state === "failed") return true;
   return approval.state === "cancelled" && approval.held_as !== "uncertain";
+}
+
+/** Takes the message of a draft for a chat out of that chat, where it showed as on its way. */
+function hideChatMessage(store: StoreDb, outboxId: string): void {
+  const row = sqlGet<{ readonly itemId: string }>(
+    store.db,
+    `SELECT op_id AS itemId FROM outbox WHERE id = ? AND op_id LIKE 'msg-local-%'`,
+    outboxId,
+  );
+  if (row !== undefined) store.deleteItem(row.itemId);
 }
 
 function takeBackMail(store: StoreDb, outboxId: string): void {
@@ -31,6 +42,7 @@ function takeBackMail(store: StoreDb, outboxId: string): void {
        WHERE id = ?`,
     )
     .run(Date.now(), outboxId);
+  hideChatMessage(store, outboxId);
 }
 
 /**
@@ -60,6 +72,20 @@ export function reopenUnsentDraft(store: StoreDb, inboxId: string): boolean {
 }
 
 /**
+ * Has the draft of a message that was taken out of the outbox wait in the inbox again, and returns
+ * its id there. Returns nothing when it had no draft, or when some of it went out or still may.
+ */
+export function returnToDraft(
+  store: StoreDb,
+  { draftId, inboxId }: Readonly<Record<string, unknown>>,
+): string | undefined {
+  if (typeof draftId !== "string" || typeof inboxId !== "string") return undefined;
+  if (!reopenUnsentDraft(store, inboxId)) return undefined;
+  setInboxItemState(store, { id: inboxId, state: "open" });
+  return inboxId;
+}
+
+/**
  * Takes the held mail of a draft out of the outbox and has the draft wait in the inbox to be
  * changed, also when that mail may have been sent. It stays held when the draft cannot wait again.
  */
@@ -77,7 +103,7 @@ export function reopenDraftToEdit(store: StoreDb, inboxId: string, outboxId: str
 /** Stops the mail of an approved draft that has not gone out yet and lets the draft wait again. */
 export function withdrawApprovedDraft(store: StoreDb, inboxId: string): void {
   for (const approval of readDraftApprovals(store, inboxId)) {
-    if (approval.state === "dispatching") throw new Error("That mail is already being sent");
+    if (approval.state === "dispatching") throw new Error("That message is already being sent");
     store.cancelOutboxEntry(approval.id);
   }
   reopenUnsentDraft(store, inboxId);

@@ -1,4 +1,4 @@
-import { openExternalLink } from "../desktopHost.ts";
+import { openLink } from "../openLink.ts";
 import { selectWhole } from "./noteDeletion.ts";
 import { findLine, toNotePoint } from "./noteDom.ts";
 import { toggleTick } from "./noteFormatting.ts";
@@ -28,7 +28,7 @@ function openClickedLink(event: MouseEvent): void {
   const link = event.target instanceof Element ? event.target.closest("a") : null;
   if (link === null || link.href === "") return;
   event.preventDefault();
-  openExternalLink(link.href);
+  openLink(link.href);
 }
 
 /** Handles clicks inside the note body: ticks, item chips, whole blocks, triple-click, and links. */

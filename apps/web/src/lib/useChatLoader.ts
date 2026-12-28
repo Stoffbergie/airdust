@@ -4,16 +4,18 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { callDaemonRpc, callDaemonRpcAtRevision } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView, ChatMessageView } from "@airdust/contracts";
 
-import { chatDraftKey } from "./chatDelivery.ts";
 import { keepUnchanged } from "./keepUnchanged.ts";
 import { noteShownRevision } from "./messageEdits.ts";
-import { forgetAccepted } from "./sendReply.ts";
-import { settleStoredTexts } from "./storedTexts.ts";
+import { forgetLoadedTexts, settleStoredTexts } from "./storedTexts.ts";
+import { useTimelineLimit } from "./useTimelineLimit.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
 
-const FIRST_TIMELINE_LENGTH = 60;
-const OLDER_MESSAGES_STEP = 50;
+interface LoadedThread {
+  readonly parentId: string;
+  readonly messages: ReadonlyArray<ChatMessageView>;
+  readonly revision: number;
+}
 
 interface LoadedChatBundle {
   readonly revision: number;
@@ -29,6 +31,8 @@ interface LoadedChatBundle {
   readonly threadParentId: string | null;
   /** The message the open thread hangs under, then its replies. */
   readonly thread: ReadonlyArray<ChatMessageView>;
+  /** The thread that the first message of the open one is a reply in, loaded to go on to at once. */
+  readonly olderThread: Omit<LoadedThread, "revision"> | undefined;
   readonly details: ChannelDetailsView | null;
 }
 
@@ -43,6 +47,7 @@ const EMPTY_CHAT: LoadedChatBundle = {
   hasMoreStored: false,
   threadParentId: null,
   thread: [],
+  olderThread: undefined,
   details: null,
 };
 
@@ -62,24 +67,38 @@ async function readMessages(method: string, params: Record<string, unknown>) {
   return { messages: result as ReadonlyArray<ChatMessageView>, revision };
 }
 
+async function readThread(
+  channelId: string,
+  parentId: string | null | undefined,
+): Promise<LoadedThread | undefined> {
+  if (typeof parentId !== "string") return undefined;
+  const params = { channelId, parentId, includeParent: true };
+  return { parentId, ...(await readMessages("chat.getThread", params)) };
+}
+
+async function readThreadAndOlder(channelId: string, parentId: string | null) {
+  const thread = await readThread(channelId, parentId);
+  const firstMessage = thread?.messages.find(({ id }) => id === parentId);
+  return { thread, olderThread: await readThread(channelId, firstMessage?.parentId) };
+}
+
 /**
- * Keeps the newest messages up to a limit, or as many as it takes to include an opened one. A
- * message that waits to be sent can stand below newer ones.
+ * Whether there are more messages than a limit, or than it takes to include an opened one. All that
+ * came are shown: the first of them can have replies that nothing else tells of. A message that
+ * waits to be sent can stand below newer ones.
  */
-function takeNewestMessages(
+function hasMoreMessages(
   messages: ReadonlyArray<ChatMessageView>,
   limit: number,
   reach: { readonly messageId: string | undefined; readonly backToMs: number | undefined },
-): Pick<LoadedChatBundle, "messages" | "hasMoreStored"> {
+): boolean {
   const { messageId, backToMs = Infinity } = reach;
   const oldestFirst = messages.toSorted((a, b) => a.createdAt - b.createdAt);
   const reachedIndex = oldestFirst.findIndex(
     (message) => message.id === messageId || message.createdAt >= backToMs,
   );
   const countToReached = reachedIndex === -1 ? 0 : messages.length - reachedIndex;
-  const newest = new Set(oldestFirst.slice(-Math.max(limit, countToReached)));
-  const shown = messages.filter((message) => newest.has(message));
-  return { messages: shown, hasMoreStored: messages.length > shown.length };
+  return messages.length > Math.max(limit, countToReached);
 }
 
 async function fetchChat(
@@ -87,13 +106,10 @@ async function fetchChat(
   { limit, revision }: { readonly limit: number; readonly revision: number },
 ): Promise<LoadedChatBundle> {
   const { channelId, threadParentId, openedMessage, reachesBackToMs } = visit;
-  await Promise.all([
-    settleStoredTexts(channelId),
-    threadParentId === null ? undefined : settleStoredTexts(channelId, threadParentId),
-  ]);
+  await settleStoredTexts(visit);
   const askedAtMs = performance.now();
   const reachesMessageId = openedMessage?.threadParentId ?? openedMessage?.messageId;
-  const [stored, details, thread] = await Promise.all([
+  const [stored, details, { thread, olderThread }] = await Promise.all([
     readMessages("chat.getStream", {
       channelId,
       limit: limit + 1,
@@ -101,28 +117,44 @@ async function fetchChat(
       reachesBackToMs,
     }),
     callDaemonRpc<ChannelDetailsView | null>("chat.getDetails", { channelId }),
-    threadParentId === null
-      ? undefined
-      : readMessages("chat.getThread", {
-          channelId,
-          parentId: threadParentId,
-          includeParent: true,
-        }),
+    readThreadAndOlder(channelId, threadParentId),
   ]);
   const reach = { messageId: reachesMessageId, backToMs: reachesBackToMs };
-  const newest = takeNewestMessages(stored.messages, limit, reach);
   return {
     revision,
-    storeRevision: Math.min(stored.revision, thread?.revision ?? stored.revision),
+    storeRevision: Math.min(
+      stored.revision,
+      thread?.revision ?? stored.revision,
+      olderThread?.revision ?? stored.revision,
+    ),
     askedAtMs,
     visitId: visit.id,
     openedMessage,
     reachesBackToMs,
-    ...newest,
+    messages: stored.messages,
+    hasMoreStored: hasMoreMessages(stored.messages, limit, reach),
     threadParentId,
     details,
     thread: thread?.messages ?? [],
+    olderThread: olderThread && {
+      parentId: olderThread.parentId,
+      messages: olderThread.messages,
+    },
   };
+}
+
+/** Reads a conversation, without its open thread when that fails while nothing is shown yet. */
+async function fetchVisit(
+  visit: ChatVisit,
+  reach: Parameters<typeof fetchChat>[1],
+  isShown: () => boolean,
+): Promise<LoadedChatBundle> {
+  try {
+    return await fetchChat(visit, reach);
+  } catch (err) {
+    if (visit.threadParentId === null || isShown()) throw err;
+    return fetchChat({ ...visit, threadParentId: null }, reach);
+  }
 }
 
 /** Returns the shown conversation itself when reading it again brought nothing new to draw. */
@@ -131,11 +163,13 @@ function keepShownChat(shown: LoadedChatBundle, read: LoadedChatBundle): LoadedC
     ...read,
     messages: keepUnchanged(shown.messages, read.messages),
     thread: keepUnchanged(shown.thread, read.thread),
+    olderThread: keepUnchanged(shown.olderThread, read.olderThread),
     details: keepUnchanged(shown.details, read.details),
   };
   const isSame =
     next.messages === shown.messages &&
     next.thread === shown.thread &&
+    next.olderThread === shown.olderThread &&
     next.details === shown.details &&
     next.hasMoreStored === shown.hasMoreStored &&
     next.visitId === shown.visitId &&
@@ -146,12 +180,44 @@ function keepShownChat(shown: LoadedChatBundle, read: LoadedChatBundle): LoadedC
 }
 
 /** Lets go of what was kept until the conversation was read again, when that brought nothing new. */
-function noteReadAgain({ channelId, threadParentId }: ChatVisit, read: LoadedChatBundle): void {
+function noteReadAgain(visit: ChatVisit, read: LoadedChatBundle): void {
   noteShownRevision(read.storeRevision, read.askedAtMs);
-  forgetAccepted(chatDraftKey(channelId), read.askedAtMs);
-  if (threadParentId !== null) {
-    forgetAccepted(chatDraftKey(channelId, threadParentId), read.askedAtMs);
-  }
+  forgetLoadedTexts(visit, read.askedAtMs);
+}
+
+function isVisitLoaded(
+  loaded: LoadedChatBundle,
+  { reachesBackToMs, threadParentId }: ChatVisit,
+): boolean {
+  return (
+    loaded.details !== null &&
+    loaded.reachesBackToMs === reachesBackToMs &&
+    loaded.threadParentId === threadParentId
+  );
+}
+
+/** When a thread was asked for with the conversation, also when it came as the older one. */
+function readThreadAskedAtMs(loaded: LoadedChatBundle, parentId: string | null): number {
+  const isLoaded = [loaded.threadParentId, loaded.olderThread?.parentId].includes(parentId);
+  return isLoaded ? loaded.askedAtMs : EMPTY_CHAT.askedAtMs;
+}
+
+function findThread(
+  { threadParentId, thread, olderThread }: LoadedChatBundle,
+  parentId: string | null,
+): ReadonlyArray<ChatMessageView> {
+  if (threadParentId === parentId) return thread;
+  return olderThread?.parentId === parentId ? olderThread.messages : [];
+}
+
+/** Whether a conversation is shown without anything of its open thread, which failed to load. */
+function lacksFailedThread(
+  shown: LoadedChatBundle,
+  parentId: string | null,
+  failedVisit: ChatVisit | undefined,
+): boolean {
+  if (shown.details === null || failedVisit?.threadParentId !== parentId) return false;
+  return shown.threadParentId !== parentId && findThread(shown, parentId).length === 0;
 }
 
 /** Downloads earlier messages of a conversation, and says so when that failed. */
@@ -163,27 +229,6 @@ async function downloadOlderMessages(channelId: string): Promise<boolean> {
     toastRpcError(err, "Could not load earlier messages");
     return false;
   }
-}
-
-/**
- * How many messages to show during one visit to a conversation. Every visit starts over, and
- * opening another message during a visit never shows fewer, so the reader keeps their place.
- */
-function useTimelineLimit(
-  { id, openedMessage }: Pick<ChatVisit, "id" | "openedMessage">,
-  shownCount: number,
-) {
-  const [reach, setReach] = useState({ id, openedMessage, limit: FIRST_TIMELINE_LENGTH });
-  const isSameVisit = reach.id === id;
-  if (!isSameVisit || reach.openedMessage !== openedMessage) {
-    const limit = isSameVisit ? Math.max(reach.limit, shownCount) : FIRST_TIMELINE_LENGTH;
-    setReach({ id, openedMessage, limit });
-  }
-  const showOlder = () => {
-    const limit = Math.max(reach.limit, shownCount + OLDER_MESSAGES_STEP);
-    setReach((latest) => (latest === reach ? { ...reach, limit } : latest));
-  };
-  return { limit: reach.limit, showOlder };
 }
 
 /**
@@ -220,6 +265,8 @@ function useUnreachedMessageNotice(
 export interface ChatLoading {
   readonly visitId: string;
   readonly hasFailed: boolean;
+  /** Whether nothing of the open thread is there to show, because reading it failed. */
+  readonly hasThreadFailed: boolean;
   /** Whether it is being read now, also after it failed. */
   readonly isTrying: boolean;
   readonly tryAgain: () => void;
@@ -242,10 +289,11 @@ function useChatRequest(visit: ChatVisit, limit: number, revision: number) {
 
 /**
  * Keeps the open conversation loaded, and reaches further back when asked. Every visit starts from
- * what is stored then, because it may have been read elsewhere in the meantime.
+ * what is stored then, because it may have been read elsewhere in the meantime. When a load fails,
+ * what is shown stays as it is until the next one, and a new visit starts without its thread.
  */
 export function useChatLoader(visit: ChatVisit, revision: number) {
-  const { id, channelId, threadParentId, openedMessage, reachesBackToMs } = visit;
+  const { id, channelId, threadParentId, openedMessage } = visit;
   const [loaded, setLoaded] = useState<LoadedChatBundle>(EMPTY_CHAT);
   if (loaded !== EMPTY_CHAT && loaded.visitId !== id) setLoaded(EMPTY_CHAT);
   useEffect(() => {
@@ -257,6 +305,7 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
   const { request, tryAgain } = useChatRequest(visit, limit, revision);
   const [failedRequest, setFailedRequest] = useState<typeof request>();
   if (failedRequest !== undefined && failedRequest.visit.id !== id) setFailedRequest(undefined);
+  const isShown = useEffectEvent(() => loaded.visitId === id);
   const showRead = useEffectEvent((read: LoadedChatBundle) => {
     const next = keepShownChat(loaded, read);
     if (next === loaded) noteReadAgain(visit, read);
@@ -266,11 +315,12 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
   useEffect(() => {
     if (request.visit.id.length === 0) return;
     let active = true;
-    void fetchChat(request.visit, request.reach)
+    void fetchVisit(request.visit, request.reach, isShown)
       .then((bundle) => {
         if (!active) return;
         showRead(bundle);
-        if (bundle.details === null) setFailedRequest(request);
+        const isWhole = bundle.threadParentId === request.visit.threadParentId;
+        setFailedRequest(bundle.details === null || !isWhole ? request : undefined);
       })
       .catch(() => {
         if (active) setFailedRequest(request);
@@ -288,21 +338,18 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
 
   return {
     messages: current.messages,
-    threadMessages: current.threadParentId === threadParentId ? current.thread : [],
+    threadMessages: findThread(current, threadParentId),
     details: current.details,
     loading: {
       visitId: id,
       hasFailed: failedRequest !== undefined,
+      hasThreadFailed: lacksFailedThread(current, threadParentId, failedRequest?.visit),
       isTrying: failedRequest !== request,
       tryAgain,
     },
     askedAtMs: current.askedAtMs,
-    threadAskedAtMs:
-      current.threadParentId === threadParentId ? current.askedAtMs : EMPTY_CHAT.askedAtMs,
-    isCurrentVisitLoaded:
-      current.details !== null &&
-      current.reachesBackToMs === reachesBackToMs &&
-      current.threadParentId === threadParentId,
+    threadAskedAtMs: readThreadAskedAtMs(current, threadParentId),
+    isCurrentVisitLoaded: isVisitLoaded(current, visit),
     hasOlderMessages: current.hasMoreStored || current.details?.hasOlderMessages === true,
     loadOlderMessages,
   };

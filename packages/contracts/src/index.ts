@@ -16,10 +16,14 @@ export {
 } from "./accounts.ts";
 export {
   AgentActivityView,
+  AgentChange,
   AgentConnectionView,
   AgentConnectResult,
   AgentDraftDetailView,
   AgentKeyProblem,
+  AgentLevel,
+  AgentRights,
+  AgentSendPolicy,
   DraftCitationView,
   DraftClaimView,
 } from "./agents.ts";
@@ -52,6 +56,7 @@ export {
   ChatReactionView,
   ChatTextSpan,
   DirectMessageView,
+  IncomingCallView,
   MessageToEdit,
   QuotedMessageView,
   NewChatChannelOption,
@@ -84,6 +89,16 @@ export {
   RsvpStatus,
   SnoozePresetView,
 } from "./inbox.ts";
+export {
+  AnswerCallInput,
+  CallEvent,
+  CallPersonView,
+  CallRelay,
+  JoinCallInput,
+  MuteCallInput,
+  NoteCallInput,
+  PrepareCallInput,
+} from "./calls.ts";
 export { HoverPeekView } from "./peek.ts";
 export {
   BusyTimesView,

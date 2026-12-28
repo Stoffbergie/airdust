@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ChatSourceId } from "@airdust/contracts";
-import { isChatSource } from "@airdust/shared/chatSources";
+import { CHAT_SOURCE_NAMES, isChatSource } from "@airdust/shared/chatSources";
 
 import type { AccountSummary, DirectMessageThread } from "../../lib/workspaceTypes.ts";
 import { PresenceMark } from "./presence-mark.tsx";
@@ -16,8 +16,7 @@ export function chatAppOf(source: AccountSummary["source"]): AvatarApp | undefin
 }
 
 const APP_NAME: Record<AvatarApp, string> = {
-  teams: "Teams",
-  slack: "Slack",
+  ...CHAT_SOURCE_NAMES,
   mail: "Mail",
   claude: "Claude",
 };

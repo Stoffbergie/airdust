@@ -1,4 +1,7 @@
-import { createContext } from "react";
+import { createContext, useEffect } from "react";
+
+import type { ChannelDetailsView, ChannelMemberView } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 export interface ChatPersonContextValue {
   readonly channelId: string;
@@ -9,15 +12,14 @@ export interface ChatPersonContextValue {
   readonly onOpenCalendarEvent?: ((eventId: string) => void) | undefined;
 }
 
-/** Resolves the signed-in user's normalized person key for a Teams or Slack account id. */
+/** Resolves the signed-in user's normalized person key for the account id of a chat app. */
 export function resolveSelfPersonId(accountId: string | undefined): string | undefined {
   if (accountId === undefined) return undefined;
   const parts = accountId.toLowerCase().split(":");
   const ownId = parts.at(-1) ?? "";
   if (ownId.length === 0) return undefined;
   if (parts[0] === "teams") return `8:orgid:${ownId}`;
-  if (parts[0] === "slack") return ownId;
-  return undefined;
+  return isChatSource(parts[0]) ? ownId : undefined;
 }
 
 /** The message whose text is shown, for what only its source knows about it. */
@@ -29,3 +31,20 @@ export const ChatPersonContext = createContext<ChatPersonContextValue>({
   revision: 0,
   onOpenChat: () => undefined,
 });
+
+/** How a person looks on their messages. */
+export type OwnLook = Omit<ChannelMemberView, "isSelf" | "presence" | "dmId">;
+
+/** How the person last looked in each account, for chats they have not written in yet. */
+const knownLooks = new Map<string, OwnLook>();
+
+const NOT_KNOWN: OwnLook = { id: "", name: "You", initials: "YO", tint: "e" };
+
+/** How the person looks on a message they write in a chat of this account. */
+export function useOwnLook(accountId: string, details: ChannelDetailsView | null): OwnLook {
+  const own = details?.recentWriters.find((writer) => writer.isSelf);
+  useEffect(() => {
+    if (own !== undefined) knownLooks.set(accountId, own);
+  }, [accountId, own]);
+  return own ?? knownLooks.get(accountId) ?? NOT_KNOWN;
+}

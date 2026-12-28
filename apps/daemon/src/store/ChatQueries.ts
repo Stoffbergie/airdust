@@ -5,10 +5,16 @@ import type { AvatarTint, ChatMessageView } from "@airdust/contracts";
 import { readAuthorApp, readAuthorId } from "./chatAuthorId.ts";
 import { type ChatSenderRow, queryReplierAvatars, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { createChannelLinker } from "./chatChannelLinks.ts";
-import { describeChatDelivery, readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
+import {
+  type ChatOutboxRow,
+  describeAgentSend,
+  describeChatDelivery,
+  readUnsentState,
+  WITH_UNSENT_SQL,
+} from "./chatDelivery.ts";
 import { queryMessageFiles } from "./chatFiles.ts";
 import { readMessageBody } from "./chatMessageBody.ts";
-import { createQuoteLinker } from "./chatQuotes.ts";
+import { createQuoteLinker, describeAnswer } from "./chatQuotes.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import {
   type ChatClock,
@@ -18,6 +24,7 @@ import {
 } from "./chatTimeLabels.ts";
 import { keepWrittenOrder } from "./chatWrittenOrder.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
+import { isThreadedByQuotes } from "./quotedThreads.ts";
 import { DELETED_FLAG, FLAGGED_CHAT_FLAG } from "./shownInChannel.ts";
 
 export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
@@ -27,7 +34,7 @@ const LONGEST_REACH_BACK = 500;
 const NO_LIMIT = -1;
 const ALSO_IN_CHANNEL_FLAG = 128;
 
-interface RawChatItemRow extends ChatSenderRow {
+interface RawChatItemRow extends ChatSenderRow, ChatOutboxRow {
   readonly id: string;
   readonly container_id: string;
   readonly parent_item_id: string | null;
@@ -44,14 +51,6 @@ interface RawChatItemRow extends ChatSenderRow {
   readonly rich_codec: number | null;
   readonly rich_ir_blob: Uint8Array | null;
   readonly unsent_reply_waits: number | null;
-  readonly outbox_id: string | null;
-  readonly outbox_send_id: string | null;
-  readonly outbox_state: string | null;
-  readonly outbox_ref: string | null;
-  readonly outbox_has_uploads: number | null;
-  readonly outbox_is_shared: number | null;
-  readonly outbox_may_be_sent: number | null;
-  readonly outbox_is_meeting_ask: number | null;
 }
 
 const CHAT_ITEM_SELECT = `
@@ -63,7 +62,8 @@ const CHAT_ITEM_SELECT = `
           WHERE unsent.parent_item_id = i.id) AS unsent_reply_waits,
          o.id AS outbox_id,
          iif(json_extract(o.payload_json, '$.sendIdDetached') IS 1, NULL,
-           json_extract(o.payload_json, '$.sendId')) AS outbox_send_id, o.state AS outbox_state, o.provider_ref AS outbox_ref,
+           json_extract(o.payload_json, '$.sendId')) AS outbox_send_id,
+         o.state AS outbox_state, o.provider_ref AS outbox_ref,
          coalesce(json_array_length(o.payload_json, '$.uploadedFileIds'), 0) > 0
            AND (o.state = 'uncertain'
              OR json_extract(o.payload_json, '$.mayHaveBeenSent') = 1) AS outbox_has_uploads,
@@ -142,7 +142,7 @@ function hydrateChatMessageRow(
     replierAvatars: row.reply_count > 0 ? queryReplierAvatars(db, row.id) : [],
     reactions: parseChatReactions(row.reactions_json),
     attachments: queryMessageFiles(db, row.id),
-    delivery: describeChatDelivery(row),
+    delivery: describeAgentSend(db, describeChatDelivery(row)),
   };
 }
 
@@ -155,6 +155,29 @@ function isUpToMessageSql(parameter: string): string {
 function isTimelineRowVisibleSql(alias: string): string {
   return `(${alias}.created_at >= ?2 OR (${alias}.flags_mask & ${String(FLAGGED_CHAT_FLAG)}) != 0 OR ${alias}.id IN (?5, ?6)
     OR EXISTS (SELECT 1 FROM inbox_items n WHERE n.flagged = 1 AND (n.target_id = ${alias}.id OR n.thread_id = ${alias}.id)))`;
+}
+
+/**
+ * Adds the replies whose first message is further back than the ones shown, where a thread is made
+ * of quotes. Nothing else there would tell of them.
+ */
+function withRepliesToEarlier(
+  db: DatabaseSync,
+  channelId: string,
+  shown: ReadonlyArray<RawChatItemRow>,
+): ReadonlyArray<RawChatItemRow> {
+  const [oldest] = shown;
+  if (oldest === undefined || !isThreadedByQuotes(db, channelId)) return shown;
+  const shownIds = new Set(shown.map((row) => row.id));
+  const replies = sqlAll<RawChatItemRow>(
+    db,
+    `${CHAT_ITEM_SELECT} JOIN items first ON first.id = i.parent_item_id
+     WHERE i.container_id = ?1 AND i.created_at >= ?2 AND first.created_at < ?2`,
+    channelId,
+    oldest.created_at,
+  ).filter((row) => !shownIds.has(row.id));
+  if (replies.length === 0) return shown;
+  return [...shown, ...replies].toSorted((a, b) => a.created_at - b.created_at);
 }
 
 /**
@@ -183,7 +206,7 @@ function queryNewestTimelineRows(
      WHERE i.container_id = ?1
        AND ${isTimelineRowVisibleSql("i")}
        AND ${isUpToMessageSql("?6")}
-       AND (i.parent_item_id IS NULL OR (i.flags_mask & ${String(ALSO_IN_CHANNEL_FLAG)}) != 0
+       AND (i.parent_item_id IS NULL OR i.id = ?5 OR (i.flags_mask & ${String(ALSO_IN_CHANNEL_FLAG)}) != 0
          OR NOT EXISTS (SELECT 1 FROM items p WHERE p.id = i.parent_item_id AND p.created_at >= ?2))
      ORDER BY i.created_at DESC, i.external_id DESC
      LIMIT MAX(?3,
@@ -199,17 +222,19 @@ function queryNewestTimelineRows(
     reach.endsAtMessageId ?? null,
   );
   const returnedIds = new Set(rows.map((row) => row.id));
-  return rows
+  const shown = rows
     .filter(
       (row) =>
         row.parent_item_id === null ||
+        row.id === reach.messageId ||
         (row.flags_mask & ALSO_IN_CHANNEL_FLAG) !== 0 ||
         !returnedIds.has(row.parent_item_id),
     )
     .toReversed();
+  return reach.endsAtMessageId === undefined ? withRepliesToEarlier(db, channelId, shown) : shown;
 }
 
-/** Reads the replies of a thread, all of them or the newest few. */
+/** Reads the replies of a thread, all of them or the newest few. Its first message is among these. */
 function queryThreadRows(
   db: DatabaseSync,
   channelId: string,
@@ -222,17 +247,17 @@ function queryThreadRows(
 ): ReadonlyArray<RawChatItemRow> {
   return sqlAll<RawChatItemRow>(
     db,
-    `${CHAT_ITEM_SELECT}
+    `SELECT * FROM (${CHAT_ITEM_SELECT}
      WHERE i.container_id = ?1 AND (i.parent_item_id = ?2 OR (?3 AND i.id = ?2))
        AND ${isUpToMessageSql("?5")}
-     ORDER BY i.created_at DESC, i.external_id DESC
-     LIMIT ?4`,
+     ORDER BY i.id = ?2 DESC, i.created_at DESC, i.external_id DESC
+     LIMIT ?4) ORDER BY created_at, id = ?2 DESC, id`,
     channelId,
     thread.parentId,
     thread.includeParent ? 1 : 0,
     thread.limit ?? NO_LIMIT,
     thread.endsAtMessageId ?? null,
-  ).toReversed();
+  );
 }
 
 /** Two people can share a name, and the bots of a workspace can share an id. */
@@ -288,6 +313,8 @@ export function queryChatMessages(
 
   const linkChannels = createChannelLinker(db, options.channelId);
   const linkQuotes = createQuoteLinker(db, options.channelId, options.clock);
+  const isQuotedThread =
+    options.parentId !== undefined && isThreadedByQuotes(db, options.channelId);
   let prevSender = "";
   let prevAt = 0;
   let prevDayLabel = "";
@@ -299,7 +326,8 @@ export function queryChatMessages(
     prevSender = sender;
     prevAt = at;
     prevDayLabel = dayLabel;
-    const message = hydrateChatMessageRow(db, row, options.clock, compact);
+    const hydrated = hydrateChatMessageRow(db, row, options.clock, compact);
+    const message = isQuotedThread ? describeAnswer(hydrated) : hydrated;
     return {
       ...message,
       lastReply: row.parent_item_id === null ? readLastReply(db, row, options.clock) : undefined,

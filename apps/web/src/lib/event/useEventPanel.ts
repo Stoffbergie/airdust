@@ -7,6 +7,7 @@ import { addMonths, toDateKey } from "../calendarDates.ts";
 import type { EventSpan } from "../calendarEventTimes.ts";
 import { listVisibleEvents } from "../calendarVisibility.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
+import { useSavingStep } from "./eventChanges.ts";
 import { type EventForm, listInvited, listRooms, startEventForm } from "./eventForm.ts";
 import { listNearFree, type TimesToAvoid } from "./freeTimes.ts";
 import type { EventFormContext } from "./useEventForm.ts";
@@ -32,8 +33,8 @@ interface ExtrasState {
 /** Loads what can be done with the event and what is kept with it, again after every change. */
 function useEventExtras(event: CalendarEventItem) {
   const [state, setState] = useState<ExtrasState>({ hasFailed: false });
-  const [failedOn, setFailedOn] = useState<CalendarEventItem>();
-  if (failedOn !== undefined && failedOn !== event) {
+  const [failedOn, setFailedOn] = useState<CalendarEventItem["attendees"]>();
+  if (failedOn !== undefined && failedOn !== event.attendees) {
     setFailedOn(undefined);
     setState((current) => ({ ...current, hasFailed: false }));
   }
@@ -52,13 +53,13 @@ function useEventExtras(event: CalendarEventItem) {
       })
       .catch(() => {
         if (!isCurrent) return;
-        setFailedOn(event);
+        setFailedOn(event.attendees);
         setState((current) => ({ ...current, hasFailed: true }));
       });
     return () => {
       isCurrent = false;
     };
-  }, [event, state.hasFailed]);
+  }, [event.id, event.attendees, state.hasFailed]);
   const extras = state.eventId === event.id ? state.extras : undefined;
   return {
     extras,
@@ -300,6 +301,7 @@ export function useEventPanel(
   const isSpanRead = spanMonths.every(loaded.hasLoaded);
   const isBeforeRead = beforeMonths.every(loaded.hasLoaded);
   const isMoved = !isSameTime(form.times, base.times);
+  const savingStep = useSavingStep(event.id);
   return {
     form,
     /** The form as the event is now, including edits queued for Teams. */
@@ -320,6 +322,9 @@ export function useEventPanel(
     verdict: isSpanRead ? verdict : undefined,
     freeStarts: isSpanRead && isBeforeRead ? freeStarts : [],
     isMoved,
+    hasPickedTimes: draft.times !== undefined,
+    savingStep,
+    isSaving: savingStep !== undefined,
     hasChanges: isMoved || form.notes !== base.notes,
   };
 }

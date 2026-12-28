@@ -3,7 +3,8 @@ import type { ChatSourceId } from "@airdust/contracts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlGet } from "../store/queryRows.ts";
-import { IS_THREAD_REPLY_SQL } from "../store/shownInChannel.ts";
+import { isThreadedByQuotes } from "../store/quotedThreads.ts";
+import { DELETED_FLAG, IS_THREAD_REPLY_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   chatReadUpToMs,
@@ -32,14 +33,16 @@ function findNewestUnreadMessageId(
   const readUpToMs = chatReadUpToMs(meta) ?? 0;
   const bringUnread = querySourceConfigs(store.db)[source].startMode === "unread";
   const connectedAtMs = readConnectedAtMs(store, source);
-  const threadsReadUpToMs = Math.min(readUpToMs, connectedAtMs);
+  const threadsReadUpToMs = isThreadedByQuotes(store.db, containerId)
+    ? 0
+    : Math.min(readUpToMs, connectedAtMs);
   const afterMs = (readMs: number) => (bringUnread ? readMs : Math.max(readMs, connectedAtMs));
   return sqlGet<{ readonly id: string }>(
     store.db,
     `SELECT i.id FROM items i JOIN containers c ON c.id = i.container_id
      WHERE c.id = ? AND (i.id = ? OR (${IS_NOT_DONE_SQL}
          AND i.created_at > IIF(${IS_THREAD_REPLY_SQL}, ?, ?)))
-       AND (i.flags_mask & ${String(OWN_FLAG)}) = 0
+       AND (i.flags_mask & ${String(OWN_FLAG | DELETED_FLAG)}) = 0
        AND ${COMES_TO_INBOX_SQL}
      ORDER BY i.created_at DESC, i.external_id DESC LIMIT 1`,
     containerId,

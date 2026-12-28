@@ -15,6 +15,17 @@ export function isReadByWindow(mimeType: string): boolean {
   return isPdfType(mimeType) || isTextType(mimeType);
 }
 
+const IMAGE_EXTENSION_RE = /\.(?:png|jpe?g|gif|webp|bmp|svg|avif|heic|ico|tiff?)$/i;
+
+/** Gives the name of a picture the ending that fits what it is. */
+export function namePicture(name: string, mimeType: string): string {
+  const extension = mimeType
+    .slice("image/".length)
+    .replace("jpeg", "jpg")
+    .replace("svg+xml", "svg");
+  return `${name.replace(IMAGE_EXTENSION_RE, "")}.${extension}`;
+}
+
 const PDF_START = "%PDF-";
 const PDF_END = "%%EOF";
 /** Readers accept a PDF header or trailer within 1 KB of the start or end of the file. */

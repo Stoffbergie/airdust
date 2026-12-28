@@ -224,6 +224,7 @@ async function fetchPage(
     completeFromMs: keptCompleteFromMs,
     checkedTimes: [{ fromMs: history.checkedFromMs, beforeMs: Infinity }],
     hasMoreThreads: !threads.isCaughtUp,
+    hasCallNews: history.hasCallNews,
     findDeleted: (target) => findDeletedMessages(store, target, deletionPages, checkedUntilMs),
     onStored: (target) => {
       noteStoredThreads(reader, target, threads.pages);

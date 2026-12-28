@@ -242,10 +242,7 @@ function buildNewChatActions(args: {
 
 /** State, parsing, keyboard navigation, and submission for the New chat dialog. */
 export function useNewChat(input: UseNewChatInput) {
-  const { directory, isLoaded, loadFailed } = useNewChatDirectory(
-    input.directMessages,
-    input.channels,
-  );
+  const { directory, isLoaded, loadFailed } = useNewChatDirectory();
   const fields = usePromptFields();
   const derived = useDerivedNewChat({ directory, ...fields });
   const messageText = fields.ownMessage ?? resolveEffectiveInlineMessage(derived);

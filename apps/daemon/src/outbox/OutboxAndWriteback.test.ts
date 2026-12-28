@@ -154,7 +154,7 @@ describe("Single outbox dispatcher invariants", () => {
 
       const agent = connectNewAgent(store, {
         clientLabel: "Claude",
-        accountIds: ["mail:work@tidewell.co"],
+        rights: { read: ["mail:work@tidewell.co"], draft: [], write: [], sendPolicy: "known-only" },
       });
 
       const unknownInboxId = createLocalAgentDraft(store, {

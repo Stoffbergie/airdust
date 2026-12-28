@@ -9,9 +9,16 @@ import type { StoreDb } from "./StoreDb.ts";
 
 const KEPT_PER_CONNECTION = 200;
 const SHOWN_PER_CONNECTION = 12;
+const OUTBOX_ID_PREFIX = "outbox-";
+const UNDERWAY = new Set(["pending_undo", "dispatching", "uncertain"]);
 
 /** What a connection did when it left a draft. Its line stays, also when the draft is then read. */
 export const WROTE_A_DRAFT = "Wrote a draft";
+
+/** What a connection did when it queued a reply by itself, until it is known what became of it. */
+export function describeSentReply(receivers?: string): string {
+  return receivers === undefined ? "Sent a reply" : `Sent a reply to ${receivers}`;
+}
 
 /** What a connection did, and with what: the item it opened, the list it saw or its search. */
 export interface AgentUse {
@@ -21,6 +28,8 @@ export interface AgentUse {
   readonly accountId?: string | undefined;
   readonly inboxId?: string | undefined;
   readonly channelId?: string | undefined;
+  /** The message in the outbox this put there. The line has its id, to say what became of it. */
+  readonly outboxId?: string | undefined;
 }
 
 interface LatestActivityRow {
@@ -56,7 +65,8 @@ function saveActivity(store: StoreDb, connectionId: string, use: AgentUse, nowMs
      FROM activity_log WHERE connection_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
     connectionId,
   );
-  if (latest !== undefined && isRepeat(latest, use)) {
+  const isReply = use.outboxId !== undefined || latest?.id.startsWith(OUTBOX_ID_PREFIX) === true;
+  if (latest !== undefined && !isReply && isRepeat(latest, use)) {
     store.db
       .prepare(
         `UPDATE activity_log SET created_at = ?, description = ?, target_account_id = ? WHERE id = ?`,
@@ -72,7 +82,7 @@ function saveActivity(store: StoreDb, connectionId: string, use: AgentUse, nowMs
        ) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)`,
     )
     .run(
-      `act-${NodeCrypto.randomUUID()}`,
+      use.outboxId ?? `act-${NodeCrypto.randomUUID()}`,
       connectionId,
       use.title,
       use.description,
@@ -109,6 +119,41 @@ export function recordAgentUse(store: StoreDb, connectionId: string, use?: Agent
   }
 }
 
+/**
+ * Says what became of a reply that a connection queued by itself. One that was stopped, or that the
+ * person sent after all, is a draft.
+ */
+function describeOutcome(row: {
+  readonly description: string;
+  readonly outbox_state: string | null;
+  readonly sent_by_agent: number | null;
+}): string {
+  if (row.outbox_state === null) return row.description;
+  if (row.sent_by_agent !== 1) return WROTE_A_DRAFT;
+  if (row.outbox_state === "confirmed") return row.description;
+  if (!UNDERWAY.has(row.outbox_state)) return WROTE_A_DRAFT;
+  return row.description.replace(/^Sent/, "Is sending");
+}
+
+/** What a line opens. For a reply that became a draft, that is the draft. */
+function readTarget(
+  row: Parameters<typeof describeOutcome>[0] & {
+    readonly target_section: string;
+    readonly target_inbox_id: string | null;
+    readonly target_channel_id: string | null;
+    readonly draft_inbox_id: string | null;
+  },
+): Pick<AgentActivityView, "targetSection" | "targetInboxId" | "targetChannelId"> {
+  if (row.draft_inbox_id !== null && describeOutcome(row) === WROTE_A_DRAFT) {
+    return { targetSection: "inbox", targetInboxId: row.draft_inbox_id };
+  }
+  return {
+    targetSection: row.target_section as AgentActivityView["targetSection"],
+    targetInboxId: row.target_inbox_id ?? undefined,
+    targetChannelId: row.target_channel_id ?? undefined,
+  };
+}
+
 /** Lists the most recent things a connection did. */
 export function queryAgentActivity(
   db: DatabaseSync,
@@ -123,21 +168,25 @@ export function queryAgentActivity(
     readonly target_section: string;
     readonly target_inbox_id: string | null;
     readonly target_channel_id: string | null;
+    readonly outbox_state: string | null;
+    readonly sent_by_agent: number | null;
+    readonly draft_inbox_id: string | null;
   }>(
     db,
     `SELECT l.id, l.title, l.description, a.source, l.created_at, l.target_section, l.target_inbox_id,
-            l.target_channel_id
+            l.target_channel_id, o.state AS outbox_state,
+            o.payload_json ->> '$.sentByAgent' AS sent_by_agent,
+            o.payload_json ->> '$.inboxId' AS draft_inbox_id
      FROM activity_log l LEFT JOIN accounts a ON a.id = l.target_account_id
+     LEFT JOIN outbox o ON o.id = l.id
      WHERE l.connection_id = ? ORDER BY l.created_at DESC, l.rowid DESC LIMIT ${String(SHOWN_PER_CONNECTION)}`,
     connectionId,
   ).map((row) => ({
     id: row.id,
     title: row.title ?? undefined,
-    description: row.description,
+    description: describeOutcome(row),
     source: row.source ?? undefined,
     at: row.created_at,
-    targetSection: row.target_section as AgentActivityView["targetSection"],
-    targetInboxId: row.target_inbox_id ?? undefined,
-    targetChannelId: row.target_channel_id ?? undefined,
+    ...readTarget(row),
   }));
 }

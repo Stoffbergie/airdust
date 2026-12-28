@@ -84,6 +84,11 @@ export function readAccepted(draftKey: string): ReadonlyArray<AcceptedText> {
   return accepted.get(draftKey) ?? NONE_ACCEPTED;
 }
 
+/** Whether texts of a chat box stand in the conversation without having been loaded with it. */
+export function hasTextsInPlace(draftKey: string): boolean {
+  return readUnaccepted(draftKey) !== "" || readAccepted(draftKey).length > 0;
+}
+
 /** Lets go of the accepted texts that are in a conversation asked for at this time. */
 export function forgetAccepted(draftKey: string, askedAtMs: number): void {
   const texts = readAccepted(draftKey);

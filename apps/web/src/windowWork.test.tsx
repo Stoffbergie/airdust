@@ -81,7 +81,13 @@ it("builds no more than the limit to open a chat of 60 messages", () => {
         channelId="chat1"
         revision={1}
         isLoaded
-        loading={{ visitId: "chat1", hasFailed: false, isTrying: false, tryAgain: doNothing }}
+        loading={{
+          visitId: "chat1",
+          hasFailed: false,
+          hasThreadFailed: false,
+          isTrying: false,
+          tryAgain: doNothing,
+        }}
         isOpened
         isCovered={false}
         messages={MESSAGES}

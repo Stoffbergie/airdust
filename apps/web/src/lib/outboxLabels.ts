@@ -88,6 +88,11 @@ export function describeOutboxReason(
   isOffline: boolean,
   detailed = false,
 ): string {
+  const status = describeStatus(item, isOffline, detailed);
+  return detailed && item.sentBy !== undefined ? `Written by ${item.sentBy}. ${status}` : status;
+}
+
+function describeStatus(item: OutboxItemView, isOffline: boolean, detailed: boolean): string {
   if (isOffline && item.state === "waiting") return "You’re offline";
   const special = describeSpecialReason(item, detailed);
   if (special !== undefined) return special;

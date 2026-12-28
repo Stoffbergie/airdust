@@ -2,9 +2,10 @@ import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
 import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
+import type { OwnLook } from "../lib/chatPersonContext.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
-import type { OwnLook } from "../lib/ownLook.ts";
 import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
+import type { ChatLoading } from "../lib/useChatLoader.ts";
 import { useOpenedThread } from "../lib/useConversationReading.ts";
 import { useLitCount } from "../lib/useLitCount.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
@@ -12,6 +13,7 @@ import { useWithSending } from "../lib/useWithSending.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
+import { ChatLoadFailure } from "./ChatLoadFailure.tsx";
 import { ChatMessageBox } from "./ChatMessageBox.tsx";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
@@ -26,6 +28,7 @@ interface ChatThreadDrawerProps {
   readonly replies: ReadonlyArray<ChatEntry>;
   readonly self: OwnLook;
   readonly askedAtMs: number;
+  readonly loading: ChatLoading;
   readonly focusedMessage: FocusedChatMessage | null;
   /** False while it is only previewed. It stays unread then. */
   readonly isOpened: boolean;
@@ -36,6 +39,8 @@ interface ChatThreadDrawerProps {
   readonly focusCount: number;
   readonly revision: number;
   readonly allowSend: boolean;
+  /** False where a reply has to quote the first message, and that one is not here. */
+  readonly canReply: boolean;
   readonly notice?: ReactNode;
   readonly actions: ChatMessageActions;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
@@ -63,6 +68,19 @@ function describeMissingReplies(
     : undefined;
 }
 
+/** Puts the day of the first reply beside the reply count, when it is not that of the message. */
+function describeRepliesDay(
+  { parentMessage, replies }: ChatThreadDrawerProps,
+  hasEveryReply: boolean,
+) {
+  const parentDay = parentMessage?.dayLabel;
+  const firstReplyDay = replies[0]?.dayLabel ?? parentDay;
+  const isOtherDay = hasEveryReply && parentDay !== undefined && firstReplyDay !== parentDay;
+  return isOtherDay
+    ? { note: firstReplyDay, shownDay: firstReplyDay }
+    : { note: undefined, shownDay: parentDay };
+}
+
 /** Leaves the cursor alone when another box is being written in by the time the replies are here. */
 function useFocusedInput(focusCount: number) {
   const inputRef = useRef<HTMLDivElement>(null);
@@ -81,12 +99,10 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   useOlderFiles(channelId, parentMessage ? [parentMessage, ...replies] : replies, props.revision);
   const litCount = useLitCount(props.focusedMessage);
   const missingNote = describeMissingReplies(props, loadStatus);
+  const hasFailed = props.loading.hasThreadFailed;
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
   const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount);
-  const parentDay = parentMessage?.dayLabel;
-  const firstReplyDay = replies[0]?.dayLabel ?? parentDay;
-  const hasEveryReply = replyTotal > 0 && missingNote === undefined;
-  const isOtherDay = hasEveryReply && parentDay !== undefined && firstReplyDay !== parentDay;
+  const repliesDay = describeRepliesDay(props, replyTotal > 0 && missingNote === undefined);
   const threadActions = {
     ...props.actions,
     onOpenThread: undefined,
@@ -97,6 +113,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
     <ChatSidePane
       title="Thread"
       closeLabel="Close thread"
+      focusCount={props.focusCount}
       messageBoxRef={props.messageBoxRef}
       onClose={props.onClose}
     >
@@ -117,39 +134,38 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
           />
         )}
         {replyTotal > 0 && (
-          <ChatDividerLine
-            label={formatReplyCount(replyTotal)}
-            note={isOtherDay ? firstReplyDay : undefined}
-          />
+          <ChatDividerLine label={formatReplyCount(replyTotal)} note={repliesDay.note} />
         )}
-        {missingNote !== undefined && (
+        {(hasFailed || missingNote !== undefined) && (
           <p
-            className={`py-[11px] text-[13px] ${CHAT_TEXT_EDGE} text-ink-muted ${missingNote === LOADING_NOTE ? "airdust-late" : ""}`}
+            className={`py-[11px] text-[13px] ${CHAT_TEXT_EDGE} text-ink-muted ${!hasFailed && missingNote === LOADING_NOTE ? "airdust-late" : ""}`}
           >
-            {missingNote}
+            {hasFailed ? <ChatLoadFailure what="replies" loading={props.loading} /> : missingNote}
           </p>
         )}
         <ChatMessageList
           messages={replies}
-          shownDay={isOtherDay ? firstReplyDay : parentDay}
+          shownDay={repliesDay.shownDay}
           focusedMessage={props.focusedMessage}
           litCount={litCount}
           actions={threadActions}
         />
       </ChatScrollArea>
       {props.notice}
-      <ChatMessageBox
-        channelId={channelId}
-        parentId={parentId}
-        messages={parentMessage ? [parentMessage, ...replies] : replies}
-        isLoading={loadStatus === "loading" || missingNote === LOADING_NOTE}
-        boxRef={inputRef}
-        accountId={props.accountId}
-        label="Reply in thread"
-        allowSend={props.allowSend}
-        onEnableSend={props.onEnableSend}
-        onSend={props.onSendReply}
-      />
+      {props.canReply && (
+        <ChatMessageBox
+          channelId={channelId}
+          parentId={parentId}
+          messages={parentMessage ? [parentMessage, ...replies] : replies}
+          isLoading={loadStatus === "loading" || missingNote === LOADING_NOTE}
+          boxRef={inputRef}
+          accountId={props.accountId}
+          label="Reply in thread"
+          allowSend={props.allowSend}
+          onEnableSend={props.onEnableSend}
+          onSend={props.onSendReply}
+        />
+      )}
     </ChatSidePane>
   );
 }

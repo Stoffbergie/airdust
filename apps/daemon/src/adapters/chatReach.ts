@@ -1,5 +1,16 @@
 // @effect-diagnostics globalDate:off
-import { type ChatProblemKind, classifyChatProblem, readRetryAfterMs } from "./chatProblem.ts";
+import {
+  type ChatProblemKind,
+  classifyChatProblem,
+  didProviderAnswer,
+  readRetryAfterMs,
+} from "./chatProblem.ts";
+import { reportSyncError } from "./syncAllProviders.ts";
+
+/** Whether what this id belongs to is read from this Mac, which takes no connection. */
+function isReadOnThisMac(id: string): boolean {
+  return id.startsWith("whatsapp");
+}
 
 /** Whether each tenant or workspace answered the last time it was asked. */
 const answeredByAccount = new Map<string, boolean>();
@@ -28,10 +39,11 @@ export function forgetChatReach(): void {
   answeredByAccount.clear();
 }
 
-/** Whether any account answered the last time it was asked. */
+/** Whether any account that needs a connection answered the last time it was asked. */
 export function readChatReach(): "answered" | "silent" | "unasked" {
-  if (answeredByAccount.size === 0) return "unasked";
-  return [...answeredByAccount.values()].includes(true) ? "answered" : "silent";
+  const answers = [...answeredByAccount].filter(([accountId]) => !isReadOnThisMac(accountId));
+  if (answers.length === 0) return "unasked";
+  return answers.some(([, hasAnswered]) => hasAnswered) ? "answered" : "silent";
 }
 
 /** Stops or resumes all requests to Teams and Slack, for as long as Airdust is offline. */
@@ -41,13 +53,14 @@ export function pauseChatRequests(shouldPause: boolean): void {
   answeredByAccount.clear();
 }
 
-export function areChatRequestsPaused(): boolean {
-  return isPaused;
+/** Whether Airdust is offline, which does not matter to a source or chat read from this Mac. */
+export function areChatRequestsPaused(id = ""): boolean {
+  return isPaused && !isReadOnThisMac(id);
 }
 
 /** Whether Airdust is offline, or the provider asked to be left alone for now. */
 export function isChatAccountPaused(accountId: string): boolean {
-  return isPaused || Date.now() < (pausedUntilMs.get(accountId) ?? 0);
+  return areChatRequestsPaused(accountId) || Date.now() < (pausedUntilMs.get(accountId) ?? 0);
 }
 
 /** Whether the provider ever asked to be left alone. */
@@ -55,9 +68,14 @@ export function wasChatAccountLimited(accountId: string): boolean {
   return pausedUntilMs.has(accountId);
 }
 
-/** Sorts a failed call, and leaves the account alone for as long as its provider asked for. */
+/**
+ * Sorts a failed call, and leaves the account alone for as long as its provider asked for. WhatsApp
+ * is read from this Mac, so a failure there is no lost connection and goes in the log.
+ */
 export function noteChatProblem(accountId: string, err: unknown): ChatProblemKind {
   const kind = classifyChatProblem(err);
+  const isLocalRead = isReadOnThisMac(accountId) && !didProviderAnswer(err);
+  if (isLocalRead) reportSyncError("whatsapp", err);
   if (kind === "rate_limited") pausedUntilMs.set(accountId, Date.now() + readRetryAfterMs(err));
   return kind;
 }

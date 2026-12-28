@@ -12,7 +12,7 @@ import { SnapshotParts } from "../store/SnapshotParts.ts";
 import { StoreDb } from "../store/StoreDb.ts";
 import { openAgentKey } from "./agentKey.ts";
 import { Connectivity } from "./Connectivity.ts";
-import { dispatchDaemonRpc } from "./DaemonRpcHandlers.ts";
+import { dispatchDaemonRpc, finishRunningReads } from "./DaemonRpcHandlers.ts";
 import { LiveSyncEngine } from "./LiveSyncEngine.ts";
 import { LocalAgentCalls } from "./LocalAgentCalls.ts";
 import { WritebackCoordinator } from "./WritebackCoordinator.ts";
@@ -115,7 +115,7 @@ export class DaemonRuntime {
       this.syncFixtures();
     }
     this.searchLane = new SearchLane(this.store, { preparesMail: this.mode === "live" });
-    this.agentCalls = new LocalAgentCalls(this.store, () => this.notifyListeners());
+    this.agentCalls = new LocalAgentCalls(this, this.writeback, () => this.notifyListeners());
   }
 
   private catchUp(): void {
@@ -133,6 +133,11 @@ export class DaemonRuntime {
   /** Ends live syncing after the source being read now, so a shutdown is not held up by the rest. */
   stopLiveSync(): void {
     this.liveSync?.stop();
+  }
+
+  /** Resolves once what was read is told, so that a shutdown does not lose it. */
+  async finishReading(): Promise<void> {
+    await finishRunningReads();
   }
 
   nowMs(): number {
@@ -226,8 +231,10 @@ export class DaemonRuntime {
           this.store.bumpRevision();
           this.notifyListeners();
         },
-        onConnectChat: (source) =>
-          this.liveSync?.connectChat(source).finally(() => this.announceChatConnected()),
+        onConnectChat: (source, wantedAccountId) =>
+          this.liveSync
+            ?.connectChat(source, wantedAccountId)
+            .finally(() => this.announceChatConnected()),
         connectivity: this.connectivity,
         mailTriage: this.writeback.mailTriage,
         quietMail: this.writeback.quietMail,
