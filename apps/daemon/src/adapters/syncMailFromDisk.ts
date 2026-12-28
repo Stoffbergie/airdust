@@ -1,10 +1,9 @@
 import { formatDayLabel } from "@airdust/shared/inboxTime";
 
-import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
-import { settleFinishedMailMoves } from "../store/MailWritebackQueue.ts";
-import { sqlAll, sqlGet } from "../store/queryRows.ts";
+import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./mail/envelopeReader.ts";
+import { applyConversations } from "./mail/mailConversationSync.ts";
 import { readMailCursor, writeMailCursor } from "./mail/mailCursors.ts";
 import { renameFolderReplies } from "./mail/mailFolderEnvelope.ts";
 import {
@@ -13,47 +12,36 @@ import {
   readMailIndex,
 } from "./mail/mailIndexContents.ts";
 import {
+  findGoneRows,
   forgetMovedConversations,
   inGeneration,
-  listPreviousIds,
   readAwaitedMessages,
-  readMovedConversations,
   rememberMovedConversations,
   resolveIndexGeneration,
-  restoreMovedConversation,
 } from "./mail/mailIndexGeneration.ts";
-import {
-  ingestMailMessage,
-  mailItemId,
-  type OpenedMailFile,
-  openMailFile,
-} from "./mail/mailIngest.ts";
+import { ingestMailMessage, type OpenedMailFile, openMailFile } from "./mail/mailIngest.ts";
 import { findEnvelopeIndex, readIndexFileStamp } from "./mail/mailPaths.ts";
 import { removeStraySearchEntries } from "./mail/mailSearchRepair.ts";
-import {
-  inboxIdOfThread,
-  makeThreadAndInboxIds,
-  readMailAccounts,
-  readOwnAddress,
-  storeMailAccounts,
-} from "./mail/mailSyncHelpers.ts";
+import { readMailAccounts, readOwnAddress, storeMailAccounts } from "./mail/mailSyncHelpers.ts";
 import {
   type MailSyncPlan,
   planMailSync,
   readStoredMailRows,
   type StoredMailRow,
 } from "./mail/mailSyncPlan.ts";
-import {
-  isInboxRowSettled,
-  readStoredConversations,
-  removeInboxRow,
-  removeStaleInboxRows,
-  resolveStartCutoffMs,
-  syncMailInboxRow,
-} from "./mail/mailTriageSync.ts";
+import { readInParts } from "./mail/readInParts.ts";
 import { inSteps, runSteps } from "./storeSteps.ts";
 
 const MISSING_BODY_RETRY_MS = 60_000;
+/** Raised when messages have to be read again because reading them has changed. */
+const READER_VERSION = "2";
+
+interface MailSyncOptions {
+  readonly mailRoot?: string | undefined;
+  readonly nowMs: number;
+  readonly isFixture?: boolean | undefined;
+  readonly force?: boolean | undefined;
+}
 
 interface LastMailSync {
   readonly fileStamp: string;
@@ -85,113 +73,6 @@ function pruneRemovedMailAccounts(store: StoreDb, activeIds: ReadonlySet<string>
     }
     store.db.prepare(`DELETE FROM accounts WHERE id = ?`).run(acc.id);
   }
-}
-
-function groupByConversation(
-  envelopes: ReadonlyArray<MailEnvelopeRecord>,
-  isFixture: boolean,
-): Map<string, Array<MailEnvelopeRecord>> {
-  const conversations = new Map<string, Array<MailEnvelopeRecord>>();
-  for (const env of envelopes) {
-    const { inboxId } = makeThreadAndInboxIds(env, isFixture);
-    const messages = conversations.get(inboxId) ?? [];
-    messages.push(env);
-    conversations.set(inboxId, messages);
-  }
-  return conversations;
-}
-
-interface MailSyncOptions {
-  readonly mailRoot?: string | undefined;
-  readonly nowMs: number;
-  readonly isFixture?: boolean | undefined;
-  readonly force?: boolean | undefined;
-}
-
-/** Raised when messages have to be read again because reading them has changed. */
-const READER_VERSION = "2";
-
-/**
- * Takes a message's number away from the conversation that had it before. That conversation leaves
- * the inbox at the same moment, instead of staying there without its messages, unless it is one of
- * the current ones.
- */
-function releaseRowId(store: StoreDb, rowId: number, currentIds: ReadonlySet<string>): void {
-  const previous = sqlGet<{ readonly thread_id: string }>(
-    store.db,
-    `SELECT thread_id FROM items WHERE id = ?`,
-    mailItemId(rowId),
-  );
-  if (previous === undefined) return;
-  const inboxId = inboxIdOfThread(previous.thread_id);
-  if (!currentIds.has(inboxId)) removeInboxRow(store, inboxId);
-}
-
-function listInboxMessages(messages: ReadonlyArray<MailEnvelopeRecord>) {
-  return messages.filter((message) => message.inInbox);
-}
-
-/**
- * Brings one conversation after the other up to date. Messages new to the store go in one by one.
- * What takes a message away from another conversation happens together with the inbox row.
- */
-function* applyConversations(
-  store: StoreDb,
-  envelopes: ReadonlyArray<MailEnvelopeRecord>,
-  options: MailSyncOptions & {
-    readonly plan: MailSyncPlan;
-    readonly storedRows: ReadonlyArray<StoredMailRow>;
-    readonly indexWrittenAt: number;
-    readonly ingest: (env: MailEnvelopeRecord) => void;
-  },
-): Generator<void, number> {
-  const { nowMs, isFixture = false, plan, ingest } = options;
-  const startMode = querySourceConfigs(store.db).mail.startMode;
-  const cutoffMs = resolveStartCutoffMs(store, nowMs);
-  const conversations = groupByConversation(envelopes, isFixture);
-  const currentIds = new Set(
-    [...conversations]
-      .filter(([, messages]) => messages.some((message) => message.inInbox))
-      .map(([inboxId]) => inboxId),
-  );
-  const moved = readMovedConversations(store);
-  const previousIds = new Set([...moved.values()].flat());
-  const added = new Set(plan.added);
-  const changed = new Set(plan.changed);
-  const touched = new Set([...added, ...changed, ...plan.reread.map(({ env }) => env)]);
-  const stored = readStoredConversations(store, options.storedRows);
-  const { revision } = store;
-  let changedRows = 0;
-  const pass = { nowMs, startMode, cutoffMs, isFixture };
-  const isSettled = (inboxId: string, messages: ReadonlyArray<MailEnvelopeRecord>): boolean => {
-    const known = store.revision === revision ? stored.get(inboxId) : undefined;
-    if (known === undefined || messages.some((env) => touched.has(env))) return false;
-    if (previousIds.has(inboxId) || listPreviousIds(moved, inboxId, messages).size > 0)
-      return false;
-    return isInboxRowSettled(known, { ...pass, messages: listInboxMessages(messages) });
-  };
-  const finish = (inboxId: string, allMessages: ReadonlyArray<MailEnvelopeRecord>): void => {
-    for (const env of allMessages) {
-      if (!changed.has(env)) continue;
-      releaseRowId(store, env.rowId, currentIds);
-      ingest(env);
-    }
-    restoreMovedConversation(store, moved, inboxId, allMessages);
-    if (syncMailInboxRow(store, { ...pass, messages: listInboxMessages(allMessages) }))
-      changedRows += 1;
-  };
-  function* listWork(): Generator<() => void> {
-    for (const [inboxId, messages] of conversations) {
-      for (const env of messages) if (added.has(env)) yield () => ingest(env);
-      if (!isSettled(inboxId, messages)) yield () => finish(inboxId, messages);
-    }
-  }
-  yield* inSteps(store, listWork(), (work) => work());
-  store.transaction(() => {
-    changedRows += removeStaleInboxRows(store, currentIds);
-    if (settleFinishedMailMoves(store, options.indexWrittenAt)) changedRows += 1;
-  });
-  return changedRows;
 }
 
 /** Carries out a plan. What left the inbox goes last, once no conversation shows it any more. */
@@ -259,20 +140,23 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   const source = { ...found, mailRoot: options.mailRoot };
   const index = yield* readMailIndex(source, storedRows, awaited);
   yield;
-  const envelopes = index.envelopes.map((env) => inGeneration(env, generation.number));
+  const envelopes = yield* readInParts(index.envelopes, (part) =>
+    part.map((env) => inGeneration(env, generation.number)),
+  );
   const isOutdated = readMailCursor(store, "reader_version") !== READER_VERSION;
-  const plan = planMailSync(storedRows, envelopes, {
+  const plan = yield* planMailSync(storedRows, envelopes, {
     isFixture,
     isOutdated,
     isBodyComplete: index.isBodyComplete,
   });
+  const goneRows = yield* findGoneRows(storedRows, envelopes);
   const accountsBefore = readMailAccounts(store);
   store.transaction(() => {
     if (isOutdated) removeStraySearchEntries(store);
     if (!isFixture) {
       if (!generation.isKnown && !generation.isRebuilt)
         renameFolderReplies(store, found.indexPath, generation);
-      rememberMovedConversations(store, storedRows, envelopes, generation);
+      rememberMovedConversations(store, goneRows, envelopes, generation);
     }
     storeMailAccounts(store, index.accounts, isFixture);
   });
@@ -285,6 +169,7 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   });
   const hasNewRows = changed + plan.reread.length > 0;
   const rowsNow = hasNewRows ? yield* readStoredMailRows(store) : storedRows;
+  yield;
   lastMailSyncs.set(store, {
     fileStamp: generation.isRebuilt ? "" : fileStamp,
     atMs: nowMs,
