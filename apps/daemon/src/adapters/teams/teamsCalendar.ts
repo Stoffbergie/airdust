@@ -10,6 +10,7 @@ import {
 import { DAY_MS } from "../../store/queryRows.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
+import { isOtherCall, readCallKey } from "./teamsCallKey.ts";
 import { isTeamsApiError } from "./teamsHttp.ts";
 
 const PAGE_SIZE = 200;
@@ -17,7 +18,6 @@ const MAX_PAGES = 10;
 const HAS_ZONE_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 /** Teams can write the date of one meeting of a series in the id that the whole series has. */
 const DATED_UID_RE = /^(040000008200e00074c5b7101a82e008)[0-9a-f]{8}/;
-const CALL_KEY_RE = /19:meeting_[^@/?]+@thread\.v2|\/meet\/\d{6,}/i;
 
 /** Teams gave only a part of the calendar, so what is not in it can still be there. */
 class PartialCalendarError extends Schema.TaggedError<PartialCalendarError>()(
@@ -83,26 +83,6 @@ export function describeMade(event: TeamsCalendarEvent, joinUrl = event.joinUrl)
     icalUid: event.icalUid || undefined,
     joinUrl: joinUrl || undefined,
   };
-}
-
-/** The part of a join link that names the call, whichever way the link was written. */
-export function readCallKey(joinUrl: string | undefined): string | undefined {
-  if (joinUrl === undefined) return undefined;
-  let link = joinUrl;
-  try {
-    link = decodeURIComponent(joinUrl);
-  } catch {
-    link = joinUrl;
-  }
-  return CALL_KEY_RE.exec(link)?.[0].toLowerCase();
-}
-
-/** Whether two links are of two calls. Links of a different form can still be of the same one. */
-export function isOtherCall(joinUrl: string | undefined, otherUrl: string | undefined): boolean {
-  const key = readCallKey(joinUrl);
-  const otherKey = readCallKey(otherUrl);
-  if (key === undefined || otherKey === undefined || key === otherKey) return false;
-  return key.startsWith("/meet/") === otherKey.startsWith("/meet/");
 }
 
 /** Reads all pages. A full page that does not say where the next one is may not be everything. */

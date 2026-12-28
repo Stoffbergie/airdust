@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import * as Schema from "effect/Schema";
 
+import { isOtherCallKey, listCallKeys, readCallKey } from "../adapters/teams/teamsCallKey.ts";
 import { moveAttachedItems } from "./CalendarAttachedItems.ts";
 import {
   CATCH_UP_MS,
@@ -19,8 +20,6 @@ const isCreate = Schema.is(CreatePayload);
 
 /** How far the clocks of this Mac and of the calendar server may be apart. */
 const CLOCK_SLACK_MS = 60_000;
-/** What names the call in a link, also when the rest of the link is encoded. */
-const CALL_ID_RE = /meeting_[^@/?%]+|\/meet\/\d{6,}/i;
 
 interface MadeRow {
   readonly id: string;
@@ -82,14 +81,19 @@ function findCopy(
 ): CalendarCopy | undefined {
   const copies = listNewCopies(db, row, payload.meeting.calendarAccountId);
   if (copies.length === 0) return undefined;
-  const callId = CALL_ID_RE.exec(payload.made?.joinUrl ?? "")?.[0].toLowerCase();
-  if (callId !== undefined) {
-    return copies.find((copy) =>
-      `${copy.join_url ?? ""} ${copy.description}`.toLowerCase().includes(callId),
-    );
-  }
+  const madeKey = readCallKey(payload.made?.joinUrl);
+  const listLinks = (copy: CalendarCopy) => `${copy.join_url ?? ""} ${copy.description}`;
+  const sameCall = copies.find(
+    (copy) => madeKey !== undefined && listCallKeys(listLinks(copy)).includes(madeKey),
+  );
+  if (sameCall !== undefined) return sameCall;
   const { title, startAt } = readLatest(db, payload);
-  return copies.find((copy) => copy.title === title && copy.start_at === startAt);
+  return copies.find(
+    (copy) =>
+      copy.title === title &&
+      copy.start_at === startAt &&
+      !listCallKeys(listLinks(copy)).some((key) => isOtherCallKey(key, madeKey)),
+  );
 }
 
 /**

@@ -24,14 +24,13 @@ import {
 import {
   describeMade,
   findTeamsEvent,
-  isOtherCall,
   isSameStart,
   listTeamsEvents,
   parseTeamsEvent,
-  readCallKey,
   type TeamsCalendarEvent,
   toMidnight,
 } from "./teamsCalendar.ts";
+import { isOtherCall, readCallKey } from "./teamsCallKey.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked } from "./tokenStore.ts";
 
