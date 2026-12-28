@@ -271,8 +271,8 @@ function addMatches(
 
 /**
  * Finds archived, sent, filed and older mail by subject, sender or preview, and sent mail also by
- * who it went to, newest first. Mail found by its text comes after that, so that it never takes the
- * place of the others.
+ * who it went to, newest first. Mail found by its text comes after that with a limit of its own, so
+ * that it never keeps the others from being found.
  */
 export function searchAppleMail(query: MailSearchQuery): Array<MailEnvelopeRecord> {
   const index = findEnvelopeIndex();
