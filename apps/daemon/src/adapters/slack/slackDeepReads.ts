@@ -45,7 +45,8 @@ export function planChannelRead(store: StoreDb, containerId: string, isOlderPage
       if (isOlderPage) return;
       const next = isDeep && isCaughtUp ? now : threadsReadAtMs;
       if (isCaughtUp) threadsReadSinceStart.set(containerId, next);
-      const isSavedLately = savedAtMs !== undefined && next - savedAtMs < SAVE_THREADS_READ_MS;
+      const savedAgoMs = next - (savedAtMs ?? 0);
+      const isSavedLately = savedAgoMs >= 0 && savedAgoMs < SAVE_THREADS_READ_MS;
       if (readKeptFlags(store).keepChats && isSavedLately) return;
       updateChatContainerMeta(store, containerId, { threadsReadAtMs: next });
     },
