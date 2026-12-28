@@ -42,12 +42,12 @@ function FixtureWorkspaceCard(props: {
   readonly onConnect: () => void;
 }) {
   return (
-    <div className="mb-3.5 flex items-center justify-between rounded-[11px] border border-hairline-strong bg-surface-subtle px-4 py-2.5 text-[13.5px]">
+    <div className="mb-3.5 flex items-center justify-between rounded-[11px] bg-ink/4 px-4 py-2.5 text-[13.5px]">
       <div className="font-medium text-ink">Slack desktop · Acme Studio</div>
       {props.connected ? (
         <span className="text-[12px] font-semibold text-ok">Connected</span>
       ) : (
-        <ActionButton tone="secondary" size="sm" onClick={props.onConnect}>
+        <ActionButton tone="soft" size="sm" onClick={props.onConnect}>
           Connect
         </ActionButton>
       )}
@@ -61,7 +61,7 @@ function FixtureChannelsCard(props: {
   readonly onToggle: (key: keyof SlackSourceConfig["channels"]) => void;
 }) {
   return (
-    <div className="mb-3.5 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+    <div className="mb-3.5 overflow-hidden rounded-[11px] bg-ink/4">
       {FIXTURE_SLACK_CHANNELS.map((item) => (
         <div
           key={item.id}
@@ -136,19 +136,17 @@ export function SourceSlackPanel({
               type="button"
               disabled={!connected}
               onClick={() => setStartMode(opt.id)}
-              className={`cursor-pointer rounded-[10px] border-[1.5px] p-2.5 text-left transition-colors ${
-                startMode === opt.id
-                  ? "border-accent bg-surface-selected"
-                  : "border-hairline-strong bg-[var(--sheet-canvas)]"
+              className={`cursor-pointer rounded-[10px] p-2.5 text-left transition-colors ${
+                startMode === opt.id ? "bg-soft-strong" : "bg-ink/4 hover:bg-soft"
               }`}
             >
               <div className="text-[13px] font-semibold text-ink">{opt.title}</div>
-              <div className="mt-0.5 text-[11.5px] text-ink-muted">{opt.desc}</div>
+              <div className="mt-0.5 text-[11.5px] text-ink-secondary">{opt.desc}</div>
             </button>
           ))}
         </div>
         {!isLive && (
-          <div className="flex items-center justify-between rounded-[11px] border border-hairline-strong bg-surface-subtle px-4 py-2 text-[13px] text-ink">
+          <div className="flex items-center justify-between rounded-[11px] bg-ink/4 px-4 py-2 text-[13px] text-ink">
             <span>Silence duplicate Slack notifications</span>
             <ToggleSwitch
               checked={silenceBanners}

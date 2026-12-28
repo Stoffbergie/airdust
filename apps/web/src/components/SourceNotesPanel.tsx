@@ -47,11 +47,11 @@ function NotesFoldersSection(props: {
 }) {
   if (props.fdaDenied) {
     return (
-      <div className="mb-4 rounded-[11px] border border-hairline-strong bg-surface-subtle p-4 text-[13px]">
+      <div className="mb-4 rounded-[11px] bg-ink/4 p-4 text-[13px]">
         <div className="font-medium text-ink">Grant Full Disk Access to read Apple Notes</div>
         <div className="mt-2.5">
           <ActionButton
-            tone="secondary"
+            tone="soft"
             size="sm"
             onClick={() => void openDesktopSystemSettings("full-disk-access")}
           >
@@ -63,7 +63,7 @@ function NotesFoldersSection(props: {
   }
   if (props.isLive) {
     return (
-      <div className="mb-4 max-h-[190px] overflow-y-auto rounded-[11px] border border-hairline-strong bg-surface-subtle">
+      <div className="mb-4 max-h-[190px] overflow-y-auto rounded-[11px] bg-ink/4">
         {props.liveFolders.length === 0 ? (
           <div className="px-4 py-3 text-[13px] text-ink-muted">
             No unlocked Apple Notes found in your local NoteStore yet.
@@ -96,7 +96,7 @@ function NotesFoldersSection(props: {
     );
   }
   return (
-    <div className="mb-4 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+    <div className="mb-4 overflow-hidden rounded-[11px] bg-ink/4">
       {FIXTURE_NOTE_FOLDERS.map((item) => (
         <div
           key={item.id}
@@ -180,19 +180,17 @@ export function SourceNotesPanel({
             key={opt.id}
             type="button"
             onClick={() => setPlacement(opt.id)}
-            className={`cursor-pointer rounded-[10px] border-[1.5px] p-3 text-left transition-colors ${
-              placement === opt.id
-                ? "border-accent bg-surface-selected"
-                : "border-hairline-strong bg-[var(--sheet-canvas)]"
+            className={`cursor-pointer rounded-[10px] p-3 text-left transition-colors ${
+              placement === opt.id ? "bg-soft-strong" : "bg-ink/4 hover:bg-soft"
             }`}
           >
             <div className="text-[13.5px] font-semibold text-ink">{opt.title}</div>
-            <div className="mt-1 text-[12px] leading-[17px] text-ink-muted">{opt.desc}</div>
+            <div className="mt-1 text-[12px] leading-[17px] text-ink-secondary">{opt.desc}</div>
           </button>
         ))}
       </div>
       <div className="mt-auto flex items-center justify-between pt-5">
-        <ActionButton tone="secondary" size="lg" onClick={onBack}>
+        <ActionButton tone="soft" size="lg" onClick={onBack}>
           Back
         </ActionButton>
         <ActionButton

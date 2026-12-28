@@ -1,7 +1,7 @@
 import { Button as UiButton } from "@ui-sdk/react/button";
 import type { ComponentProps } from "react";
 
-type ActionButtonTone = "primary" | "soft" | "secondary" | "ghost" | "danger";
+type ActionButtonTone = "primary" | "soft" | "ghost" | "danger";
 type ActionButtonSize = "sm" | "md" | "lg";
 
 type UiButtonProps = ComponentProps<typeof UiButton>;
@@ -15,8 +15,6 @@ interface ActionButtonProps extends Omit<UiButtonProps, "onClick"> {
 const TONE_CLASSES: Record<ActionButtonTone, string> = {
   primary: "bg-accent text-accent-fg font-semibold enabled:hover:bg-accent-deep",
   soft: "bg-soft text-ink font-semibold hover:bg-soft-strong",
-  secondary:
-    "border border-hairline-strong bg-[var(--sheet-canvas)] text-ink font-semibold hover:bg-surface-hover",
   ghost: "bg-transparent text-ink-secondary font-semibold hover:bg-soft hover:text-ink",
   danger:
     "bg-[var(--danger-bg)] text-white font-semibold enabled:hover:bg-[color-mix(in_oklab,var(--danger-bg)_90%,black)]",

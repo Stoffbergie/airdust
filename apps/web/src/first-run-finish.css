@@ -43,16 +43,15 @@
 }
 .first-run-swatch-ring {
   display: block;
-  padding: 3px;
-  border-radius: 11px;
-  box-shadow: 0 0 0 1.5px transparent;
-  transition: box-shadow 0.15s ease-out;
+  padding: 6px;
+  border-radius: 13px;
+  transition: background-color 0.15s ease-out;
 }
 .first-run-theme-option:hover .first-run-swatch-ring {
-  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.14);
 }
 .first-run-theme-option[data-checked] .first-run-swatch-ring {
-  box-shadow: 0 0 0 2.5px #ffffff;
+  background: rgba(255, 255, 255, 0.34);
 }
 .first-run-theme-option:focus-visible .first-run-swatch-ring,
 .first-run-mode-option:focus-visible {
@@ -81,7 +80,6 @@
   aspect-ratio: 100 / 62;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.35);
 }
 .first-run-swatch-layer {
   position: absolute;
@@ -208,7 +206,6 @@
   padding: 3px;
   border-radius: 10px;
   background: rgba(14, 22, 66, 0.72);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
 }
 .first-run-mode-option {
   display: block;
@@ -268,7 +265,6 @@
   background: var(--sheet-canvas);
   font-family: var(--font-body);
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.18),
     0 80px 160px -30px rgba(6, 12, 44, 0.75),
     0 24px 60px -20px rgba(6, 12, 44, 0.5);
   transition: border-radius 0.72s cubic-bezier(0.3, 0, 0.1, 1);
@@ -533,9 +529,7 @@
   height: min(calc(396 * var(--u)), calc(100vh - 270 * var(--u) - 52 * var(--u) - 112px));
   border-radius: calc(24 * var(--u));
   background: rgba(14, 22, 66, 0.62);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
-    0 calc(34 * var(--u)) calc(70 * var(--u)) calc(-28 * var(--u)) rgba(6, 12, 44, 0.8);
+  box-shadow: 0 calc(34 * var(--u)) calc(70 * var(--u)) calc(-28 * var(--u)) rgba(6, 12, 44, 0.8);
   overflow: hidden;
 }
 .first-run-feed {
@@ -699,9 +693,7 @@
   padding: calc(12 * var(--u)) calc(18 * var(--u)) calc(14 * var(--u));
   border-radius: calc(18 * var(--u));
   background: rgba(14, 22, 66, 0.72);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
-    0 calc(18 * var(--u)) calc(40 * var(--u)) calc(-18 * var(--u)) rgba(6, 12, 44, 0.75);
+  box-shadow: 0 calc(18 * var(--u)) calc(40 * var(--u)) calc(-18 * var(--u)) rgba(6, 12, 44, 0.75);
 }
 .first-run-load-label {
   display: flex;

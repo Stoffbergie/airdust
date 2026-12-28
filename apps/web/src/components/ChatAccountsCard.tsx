@@ -66,14 +66,14 @@ export function ChatAccountsCard(props: {
     void props.onConnect().finally(() => setIsConnecting(false));
   };
   return (
-    <div className="mb-3.5 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+    <div className="mb-3.5 overflow-hidden rounded-[11px] bg-ink/4">
       <div className="flex items-center justify-between gap-3 px-4 py-2.5">
         <div className="min-w-0 text-[12.5px] text-ink-muted">
           {describeSignIn(appName, { isFound: props.isFound, isConnecting })}
         </div>
         {props.isFound && (
           <ActionButton
-            tone={accounts.length > 0 ? "secondary" : "primary"}
+            tone={accounts.length > 0 ? "soft" : "primary"}
             size="sm"
             disabled={isConnecting}
             onClick={connect}

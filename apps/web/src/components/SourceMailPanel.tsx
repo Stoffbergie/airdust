@@ -63,7 +63,7 @@ function DynamicMailAccountsCard(props: {
 }) {
   if (props.fdaDenied) {
     return (
-      <div className="mb-4 rounded-[11px] border border-hairline-strong bg-surface-subtle p-4 text-[13px]">
+      <div className="mb-4 rounded-[11px] bg-ink/4 p-4 text-[13px]">
         <div className="font-semibold text-ink">Full Disk Access is required</div>
         <p className="mt-1 text-[12px] text-ink-muted">
           Enable Airdust under Privacy &amp; Security → Full Disk Access to discover your Apple Mail
@@ -71,7 +71,7 @@ function DynamicMailAccountsCard(props: {
         </p>
         <div className="mt-3 flex items-center gap-2">
           <ActionButton
-            tone="secondary"
+            tone="soft"
             size="sm"
             onClick={() => void openDesktopSystemSettings("full-disk-access")}
           >
@@ -88,7 +88,7 @@ function DynamicMailAccountsCard(props: {
   }
   if (props.mailAccounts.length === 0) {
     return (
-      <div className="mb-4 rounded-[11px] border border-hairline-strong bg-surface-subtle px-4 py-3 text-[13px] text-ink-muted">
+      <div className="mb-4 rounded-[11px] bg-ink/4 px-4 py-3 text-[13px] text-ink-muted">
         {props.findingAccounts
           ? "Reading Apple Mail for the first time. Your accounts will appear here."
           : "No Apple Mail accounts found on this Mac yet. Open Apple Mail once to sync your accounts."}
@@ -96,7 +96,7 @@ function DynamicMailAccountsCard(props: {
     );
   }
   return (
-    <div className="mb-4 max-h-[240px] overflow-y-auto rounded-[11px] border border-hairline-strong bg-surface-subtle">
+    <div className="mb-4 max-h-[240px] overflow-y-auto rounded-[11px] bg-ink/4">
       {props.mailAccounts.map((acc) => {
         const state = props.edits[acc.id] ?? {
           enabled: acc.enabled,
@@ -123,7 +123,7 @@ function DynamicMailAccountsCard(props: {
               placeholder="Display name"
               value={state.label}
               onChange={(e) => props.onChangeEdit(acc.id, { label: e.target.value })}
-              className="w-full rounded-[6px] border border-hairline bg-[var(--sheet-canvas)] px-2 py-1 text-[12px] text-ink outline-none focus:border-hairline-strong focus-visible:outline-none"
+              className="w-full rounded-[6px] bg-soft px-2 py-1 text-[12px] text-ink outline-none focus:bg-soft-strong focus-visible:outline-none"
             />
             <CheckBox
               checked={state.enabled}
@@ -156,10 +156,10 @@ function MailStartModePicker(props: {
           <Radio
             key={opt.id}
             value={opt.id}
-            className="flex cursor-pointer flex-col items-start justify-start rounded-[10px] border-[1.5px] border-hairline-strong bg-[var(--sheet-canvas)] p-3 text-left transition-colors data-[checked]:border-accent data-[checked]:bg-surface-selected"
+            className="flex cursor-pointer flex-col items-start justify-start rounded-[10px] bg-ink/4 p-3 text-left transition-colors hover:bg-soft data-[checked]:bg-soft-strong"
           >
             <div className="text-[13.5px] font-semibold text-ink">{opt.title}</div>
-            <div className="mt-1 text-[12px] leading-[17px] text-ink-muted">{opt.desc}</div>
+            <div className="mt-1 text-[12px] leading-[17px] text-ink-secondary">{opt.desc}</div>
           </Radio>
         ))}
       </RadioGroup>

@@ -50,7 +50,7 @@ function RemindersListsCard(props: {
 }) {
   if (props.isLive) {
     return (
-      <div className="mb-4 max-h-[180px] overflow-y-auto rounded-[11px] border border-hairline-strong bg-surface-subtle">
+      <div className="mb-4 max-h-[180px] overflow-y-auto rounded-[11px] bg-ink/4">
         {props.liveLists.length === 0 ? (
           <div className="px-4 py-3 text-[13px] text-ink-muted">
             No Apple Reminders lists found in local storage yet.
@@ -84,7 +84,7 @@ function RemindersListsCard(props: {
     );
   }
   return (
-    <div className="mb-4 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+    <div className="mb-4 overflow-hidden rounded-[11px] bg-ink/4">
       {FIXTURE_LISTS.map((item) => (
         <div
           key={item.id}
@@ -133,14 +133,14 @@ export function SourceRemindersPanel({
         Keep due tasks searchable and optionally surface them in your Unified Inbox.
       </p>
       <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Reminders access</div>
-      <div className="mb-4 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+      <div className="mb-4 overflow-hidden rounded-[11px] bg-ink/4">
         <div className="flex items-center justify-between px-4 py-2.5 text-[13.5px]">
           <span className="font-medium text-ink">Apple Reminders on this Mac</span>
           {granted ? (
             <span className="text-[12px] font-semibold text-ok">Access granted</span>
           ) : (
             <ActionButton
-              tone="secondary"
+              tone="soft"
               size="sm"
               onClick={() => {
                 if (isLive) void openDesktopSystemSettings("full-disk-access");
@@ -162,7 +162,7 @@ export function SourceRemindersPanel({
           onToggle={toggle}
         />
         <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Inbox delivery</div>
-        <div className="overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+        <div className="overflow-hidden rounded-[11px] bg-ink/4">
           <div className="flex items-center justify-between px-4 py-2.5 text-[13.5px] text-ink">
             <span>Show due reminders in Unified Inbox</span>
             <ToggleSwitch
