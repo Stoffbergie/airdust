@@ -21,13 +21,14 @@ interface MentionedGroup {
 /** Picks who is shown: people with a picture first, as those are the ones the reader knows. */
 function pickPeople(store: StoreDb, accountId: string, personKeys: ReadonlyArray<string>) {
   const people = queryKnownPeople(store.db, accountId, personKeys);
-  const withPicture = people.filter(({ avatarUrl }) => avatarUrl !== undefined);
-  const others = people.filter(({ avatarUrl }) => avatarUrl === undefined);
+  const named = people.filter(({ name }) => name.length > 0);
+  const withPicture = named.filter(({ avatarUrl }) => avatarUrl !== undefined);
+  const others = named.filter(({ avatarUrl }) => avatarUrl === undefined);
   return [...withPicture, ...others].slice(0, PEOPLE_SHOWN);
 }
 
-/** Looks up a few more people when too few of the group are known to fill the card. */
-async function readUnknownPeople(
+/** Looks up a few more people when too few are known to fill the card, and missing pictures. */
+async function readShownPeople(
   store: StoreDb,
   conversation: ReachableChatConversation,
   {
@@ -43,16 +44,20 @@ async function readUnknownPeople(
   const personIds = personKeys
     .filter((key) => !knownKeys.has(key))
     .slice(0, PEOPLE_SHOWN - known.length);
-  if (personIds.length === 0) return;
-  await readPeople(store, conversation, {
-    containerId,
-    personIds,
-    shownIn: "list",
-    onChanged: () => undefined,
-  });
+  if (personIds.length > 0) {
+    await readPeople(store, conversation, {
+      containerId,
+      personIds,
+      shownIn: "list",
+      onChanged: () => undefined,
+    });
+  }
   const teamId = listed.workspaceTeamId;
+  const withoutPicture = pickPeople(store, driver.accountId, personKeys).filter(
+    ({ avatarUrl }) => avatarUrl === undefined,
+  );
   await Promise.all(
-    personIds.map((personId) => refreshPersonPicture(store, driver, { personId, teamId })),
+    withoutPicture.map(({ id }) => refreshPersonPicture(store, driver, { personId: id, teamId })),
   );
 }
 
@@ -84,8 +89,8 @@ export async function openChatGroup(
     const group = await driver.fetchMentionedGroup?.({ handle, messageId, workspaceTeamId });
     if (group === undefined) return undefined;
     const personKeys = group.personIds.map(toPersonKey);
-    await readUnknownPeople(store, conversation, { containerId, personKeys }).catch(
-      (err: unknown) => noteChatProblem(driver.accountId, err),
+    await readShownPeople(store, conversation, { containerId, personKeys }).catch((err: unknown) =>
+      noteChatProblem(driver.accountId, err),
     );
     return describeGroup(store, driver.accountId, group, personKeys);
   } catch (err) {

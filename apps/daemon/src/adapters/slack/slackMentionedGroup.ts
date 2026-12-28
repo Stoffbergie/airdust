@@ -7,7 +7,7 @@ import {
   STORED_SLACK_MESSAGE_SQL,
   type StoredSlackMessage,
 } from "./slackStoredMessage.ts";
-import { findSlackUserGroupId } from "./slackUserGroupCache.ts";
+import { listSlackUserGroupIds, UNNAMED_GROUP } from "./slackUserGroupCache.ts";
 import { resolveSlackUserGroup } from "./slackUserGroups.ts";
 
 const GROUP_ID = /(?:subteam\^|"usergroup_id":")(S[A-Z0-9]+)/g;
@@ -40,14 +40,14 @@ async function fetchMentionedGroup(
   { handle, messageId, workspaceTeamId }: ChatGroupQuestion,
   deps?: SlackApiDeps,
 ): Promise<ChatGroupFacts | undefined> {
-  const knownId = findSlackUserGroupId(session.accountId, handle);
-  const groupIds =
-    knownId === undefined
-      ? await listMentionedGroupIds(store, session, messageId, deps)
-      : [knownId];
+  const knownIds = listSlackUserGroupIds(session.accountId, handle);
+  const isCertain = knownIds.length === 1 && handle !== UNNAMED_GROUP;
+  const groupIds = isCertain
+    ? knownIds
+    : await listMentionedGroupIds(store, session, messageId, deps);
   for (const groupId of groupIds) {
     const group = await resolveSlackUserGroup(session, groupId, deps, workspaceTeamId);
-    if (group?.handle === handle) return group;
+    if (group?.handle === handle || groupIds.length === 1) return group;
   }
   return undefined;
 }

@@ -26,12 +26,10 @@ export function readSlackUserGroup(accountId: string, groupId: string): SlackUse
   return slackUserGroupCache.groups.get(`${accountId}:${groupId}`);
 }
 
-/** Finds the id of a remembered group by the name it is mentioned with. */
-export function findSlackUserGroupId(accountId: string, handle: string): string | undefined {
+/** Lists the ids of the remembered groups with this name. Each workspace can have its own one. */
+export function listSlackUserGroupIds(accountId: string, handle: string): ReadonlyArray<string> {
   const accountKey = `${accountId}:`;
-  const [key] =
-    [...slackUserGroupCache.groups].find(
-      ([groupKey, group]) => groupKey.startsWith(accountKey) && group.handle === handle,
-    ) ?? [];
-  return key?.slice(accountKey.length);
+  return [...slackUserGroupCache.groups]
+    .filter(([key, group]) => key.startsWith(accountKey) && group.handle === handle)
+    .map(([key]) => key.slice(accountKey.length));
 }

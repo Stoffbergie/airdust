@@ -120,7 +120,7 @@ function ChatSpan(props: {
       return <ChatPersonCard personId={span.personId} fallback={fallback} trigger={trigger} />;
     }
     if (isSlackGroup(accountId, span.text)) {
-      return <ChatGroupCard handle={name} trigger={trigger} />;
+      return <ChatGroupCard key={name} handle={name} trigger={trigger} />;
     }
   }
   return (

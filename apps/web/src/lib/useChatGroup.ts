@@ -22,7 +22,7 @@ const groupReads = new Map<string, GroupRead>();
 
 /** Asks who is in a group. An answer is kept for a while, and a failure is asked for again. */
 export function readChatGroup(mentioned: MentionedGroup): Promise<ChatGroupView | null> {
-  const key = `${mentioned.channelId} ${mentioned.handle}`;
+  const key = `${mentioned.messageId} ${mentioned.handle}`;
   const known = groupReads.get(key);
   if (known !== undefined && Date.now() - known.atMs < READ_AGAIN_AFTER_MS) return known.answer;
   const answer = callDaemonRpc<ChatGroupView | null>("chat.openGroup", { ...mentioned })
