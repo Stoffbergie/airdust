@@ -25,8 +25,6 @@ export function InboxReminderPane(props: {
   readonly tools: ReminderTools;
   /** The buttons for its row in the inbox. */
   readonly triage?: ReactNode;
-  /** True while New Message hides this pane behind it, so another reminder's done state stays. */
-  readonly isCovered?: boolean | undefined;
   /** Keeps the reminder open in the inbox pane when completing removes its inbox row. */
   readonly onKeepOpen?: ((id: string, isCompleted: boolean) => void) | undefined;
   /** Clears inbox history pinning when the reminder is deleted. */
@@ -45,10 +43,10 @@ export function InboxReminderPane(props: {
     activeIdRef.current = props.reminder.id;
   }, [props.reminder.id]);
   useEffect(() => {
-    if (!props.isCovered && justDoneId !== null && justDoneId !== props.reminder.id) {
+    if (justDoneId !== null && justDoneId !== props.reminder.id) {
       writeJustDoneId(null);
     }
-  }, [props.isCovered, justDoneId, props.reminder.id]);
+  }, [justDoneId, props.reminder.id]);
   const { reminders, change, remove } = useReminderChanges({
     reminders: [props.reminder],
     tools: props.tools,

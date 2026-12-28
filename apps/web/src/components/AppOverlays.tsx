@@ -5,6 +5,7 @@ import { useKeepSavedFiles } from "../lib/savedDraftEntries.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { CallLobby } from "./CallLobby.tsx";
 import { FirstRun } from "./first-run/FirstRun.tsx";
+import { NewMessageWindow } from "./NewMessageWindow.tsx";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { SearchWindow } from "./search/SearchWindow.tsx";
 import { SettingsModal } from "./SettingsModal.tsx";
@@ -55,6 +56,33 @@ function OpenCallLobby({ ws }: { readonly ws: Workspace }) {
       call={lobbyCall}
       fixedNowMs={fixedNowMs}
       revision={revision}
+    />
+  );
+}
+
+function OpenNewMessage({ ws }: { readonly ws: Workspace }) {
+  const { newMessage } = ws;
+  if (newMessage === undefined) return null;
+  return (
+    <NewMessageWindow
+      key={newMessage.sessionId}
+      daemonMode={ws.snapshot?.mode ?? "local-fixtures"}
+      accounts={ws.accounts}
+      accountId={newMessage.shownAccountId ?? null}
+      openedEmail={newMessage.email}
+      allowSend={ws.snapshot?.allowSend ?? false}
+      revision={ws.revision}
+      contacts={ws.contacts}
+      onStageEmail={ws.stageNewMail}
+      onEnableSend={
+        ws.snapshot?.mode === "local-fixtures"
+          ? undefined
+          : () => void ws.setSafetyMode({ allowSend: true })
+      }
+      onOpenMail={(inboxId) => ws.navigateTo("inbox", inboxId)}
+      onBindEmail={(email) => ws.bindNewMessageEmail(newMessage.sessionId, email)}
+      onStartAnother={ws.openCompose}
+      onClose={() => ws.closeNewMessage(newMessage)}
     />
   );
 }
@@ -113,6 +141,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
       <WindowDividers ws={ws} />
       <OpenCallLobby ws={ws} />
       <OverlayScrim />
+      <OpenNewMessage ws={ws} />
       <WorkspaceModals
         activeModal={ws.activeModal}
         daemonMode={ws.snapshot?.mode ?? "local-fixtures"}

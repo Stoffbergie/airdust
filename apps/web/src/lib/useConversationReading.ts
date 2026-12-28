@@ -74,11 +74,15 @@ export function useOpenedThread(
 export function useClickedConversationReading({
   channelId,
   isCurrentVisitLoaded,
-}: Pick<OpenConversation, "channelId" | "isCurrentVisitLoaded">): (channelId: string) => void {
+  isOpened,
+}: Pick<OpenConversation, "channelId" | "isCurrentVisitLoaded" | "isOpened">): (
+  channelId: string,
+) => void {
   const [click, setClick] = useState<{ readonly channelId: string } | null>(null);
   const sentClick = useRef<typeof click>(null);
   if (click !== null && click.channelId !== channelId) setClick(null);
-  const shownClick = click?.channelId === channelId && isCurrentVisitLoaded ? click : null;
+  const isShown = isCurrentVisitLoaded && isOpened;
+  const shownClick = click?.channelId === channelId && isShown ? click : null;
   useLayoutEffect(() => {
     if (shownClick === null || shownClick === sentClick.current) return;
     sentClick.current = shownClick;

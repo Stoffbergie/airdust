@@ -41,7 +41,7 @@ export function ReminderMailReply(props: {
   const { origin, draftKey, actions, onSent } = props;
   const thread = useMailThread(origin.inboxId, props.revision);
   const asked = findShownMessage(thread?.messages ?? [], origin.targetId);
-  const isRendered = thread !== null && asked !== undefined && actions.isHidden !== true;
+  const isRendered = thread !== null && asked !== undefined;
   useEffect(() => (isRendered ? markDraftOpen(draftKey) : undefined), [isRendered, draftKey]);
   if (thread === null || asked === undefined) return null;
   const { inboxId, accountId } = thread;

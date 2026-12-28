@@ -189,7 +189,9 @@ export function RecipientField(props: {
             {label}
           </span>
         )}
-        <span className="flex max-h-[104px] min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-y-auto">
+        <span
+          className={`flex max-h-[104px] min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-y-auto ${size === "lg" ? "min-h-9" : ""}`}
+        >
           {keyRecipients(chosen).map(({ key, recipient }) => (
             <RecipientPill
               key={key}
