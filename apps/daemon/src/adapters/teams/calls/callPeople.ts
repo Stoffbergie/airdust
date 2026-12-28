@@ -29,20 +29,14 @@ type Endpoint = Record<string, unknown>;
 
 const BOT_RE = /^28:/;
 
+function isSamePerson(id: string, otherId: string): boolean {
+  return id.toLowerCase() === otherId.toLowerCase();
+}
+
 /** Someone who only looks at the screen before a meeting is not in it yet. */
 function isInCall(endpoint: Endpoint): boolean {
   const properties = asRecord(asRecord(endpoint["endpointState"])["endpointProperties"]);
   return endpoint["call"] !== undefined && properties["preheatProperties"] !== 1;
-}
-
-/** The devices someone is in the call with. For this side that is only its own, once it is listed. */
-function listEndpoints(
-  entry: Record<string, unknown>,
-  ownEndpointId: string | undefined,
-): ReadonlyArray<Endpoint> {
-  const endpoints = asRecord(entry["endpoints"]);
-  const own = ownEndpointId === undefined ? undefined : endpoints[ownEndpointId];
-  return own === undefined ? Object.values(endpoints).map(asRecord) : [asRecord(own)];
 }
 
 function readPresence(
@@ -80,15 +74,15 @@ function readMember(
   before: CallMember | undefined,
   { selfId, selfEndpointId, findPicture }: CallMembersOptions,
 ): CallMember {
-  const isSelf = id.toLowerCase() === selfId.toLowerCase();
-  const listed = listEndpoints(entry, isSelf ? selfEndpointId : undefined);
+  const listed = Object.values(asRecord(entry["endpoints"])).map(asRecord);
   const endpoints = listed.filter(isInCall);
   const ownEndpoint = asRecord(asRecord(entry["endpoints"])[selfEndpointId]);
   const isKnown = entry["endpoints"] === undefined && before !== undefined;
   const view = {
     id,
     name: asString(asRecord(entry["details"])["displayName"]) || before?.view.name || "Someone",
-    isSelf,
+    isSelf: isSamePerson(id, selfId),
+    isOtherDevice: false,
     avatarUrl: before === undefined ? findPicture(id) : before.view.avatarUrl,
     isMuted: endpoints.length > 0 && endpoints.every(isMuted),
     soundIds: endpoints.flatMap(listSounds).map((stream) => Number(stream["sourceId"])),
@@ -106,6 +100,42 @@ function readMember(
   };
 }
 
+/**
+ * This side, and then each other device the same person is in the call with. Until Teams lists this
+ * device, one of the others stands for it.
+ */
+function readOwnMembers(
+  id: string,
+  entry: Record<string, unknown>,
+  before: CallMember | undefined,
+  options: CallMembersOptions,
+): ReadonlyArray<CallMember> {
+  const devices = Object.entries(asRecord(entry["endpoints"]));
+  const inCall = devices.filter(([, device]) => isInCall(asRecord(device)));
+  const own = devices.find(([deviceId]) => deviceId === options.selfEndpointId) ?? inCall[0];
+  if (own === undefined) return [readMember(id, entry, before, options)];
+  const readDevice = (device: readonly [string, unknown]) =>
+    readMember(id, { ...entry, endpoints: Object.fromEntries([device]) }, before, options);
+  const others = inCall.filter((device) => device !== own);
+  return [
+    readDevice(own),
+    ...others.map((device) => {
+      const member = readDevice(device);
+      const view = { ...member.view, id: `${id} ${device[0]}`, isSelf: false, isOtherDevice: true };
+      return { ...member, view };
+    }),
+  ];
+}
+
+/** News about the own person names all their devices, or none when it is about something else. */
+function forgetOtherDevices(
+  members: Map<string, CallMember>,
+  entry: Record<string, unknown>,
+): void {
+  if (entry["endpoints"] === undefined && entry["state"] !== "inactive") return;
+  for (const [id, { view }] of members) if (view.isOtherDevice) members.delete(id);
+}
+
 /** Works the news of Teams into who was known. It only names who came, changed or left. */
 export function updateCallMembers(
   known: CallMembers,
@@ -119,7 +149,15 @@ export function updateCallMembers(
     const entry = news === null ? { state: "inactive" } : asRecord(news);
     const version = Number(entry["version"] ?? roster["sequenceNumber"] ?? before?.version ?? 0);
     if (before !== undefined && version < before.version) continue;
-    members.set(id, readMember(id, { ...entry, version }, before, options));
+    const latest = { ...entry, version };
+    if (!isSamePerson(id, options.selfId)) {
+      members.set(id, readMember(id, latest, before, options));
+      continue;
+    }
+    forgetOtherDevices(members, latest);
+    for (const member of readOwnMembers(id, latest, before, options)) {
+      members.set(member.view.id, member);
+    }
   }
   return members;
 }
@@ -145,4 +183,33 @@ export function listCallPeople(members: CallMembers): Array<CallPersonView> {
   return [...members.values()]
     .filter(({ presence }) => presence === "here")
     .map(({ view }) => view);
+}
+
+/** Counts what one report of Teams said and what came of it, for the log. It names nobody. */
+export function describeRoster(
+  roster: Record<string, unknown>,
+  known: CallMembers,
+  members: CallMembers,
+  { selfId, selfEndpointId }: CallMembersOptions,
+): string {
+  const entries = Object.entries(asRecord(roster["participants"]));
+  const people = entries.map(([id]) => id).filter((id) => !BOT_RE.test(id));
+  const isOlder = (id: string) => known.has(id) && known.get(id) === members.get(id);
+  const count = (presence: CallMember["presence"]) =>
+    people.filter((id) => !isOlder(id) && members.get(id)?.presence === presence).length;
+  const own = asRecord(entries.find(([id]) => isSamePerson(id, selfId))?.[1])["endpoints"];
+  const isListed = asRecord(own)[selfEndpointId] !== undefined;
+  const ownDevices = `${String(Object.keys(asRecord(own)).length)} ${isListed ? "with" : "without"} this one`;
+  const total = asRecord(roster["participantCounts"])["totalParticipants"];
+  return [
+    `Teams named ${String(entries.length)}`,
+    `counts ${typeof total === "number" ? String(total) : "nothing"}`,
+    `${String(count("here"))} here`,
+    `${String(count("waiting"))} waiting`,
+    `${String(count("gone"))} gone`,
+    `${String(people.filter(isOlder).length)} older news`,
+    `${String(entries.length - people.length)} bots`,
+    `own devices ${own === undefined ? "not named" : ownDevices}`,
+    `shown ${String(listCallPeople(members).length)}`,
+  ].join(", ");
 }

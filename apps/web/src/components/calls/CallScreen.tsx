@@ -20,6 +20,11 @@ import { DeviceProblem } from "./DeviceProblem.tsx";
 const MOST_SHOWN = 24;
 const WAY_OUT = "airdust-press h-[38px] cursor-pointer rounded-full px-5 text-[14px] font-semibold";
 
+function describePerson({ isSelf, isOtherDevice, name }: CallPersonView): string {
+  if (isSelf) return "You";
+  return isOtherDevice ? "You, on another device" : name;
+}
+
 function PersonTile(props: { readonly person: CallPersonView; readonly isSpeaking: boolean }) {
   const { person, isSpeaking } = props;
   const { initials, tint } = buildSenderVisual(person.name);
@@ -32,7 +37,7 @@ function PersonTile(props: { readonly person: CallPersonView; readonly isSpeakin
     >
       <AvatarBadge initials={initials} tint={tint} avatarUrl={person.avatarUrl} size="xl" />
       <span className="flex max-w-full items-center gap-1.5 text-[14px] text-ink">
-        <span className="truncate">{person.isSelf ? "You" : person.name}</span>
+        <span className="truncate">{describePerson(person)}</span>
         {isSpeaking && <AudioLines size={15} strokeWidth={1.8} aria-label="Speaking" />}
         {person.isMuted && (
           <MicOff size={14} strokeWidth={1.8} aria-label="Muted" className="text-ink-muted" />
@@ -44,21 +49,27 @@ function PersonTile(props: { readonly person: CallPersonView; readonly isSpeakin
 
 function CallPeople({ call }: { readonly call: LiveCall }) {
   const others = call.people.filter((person) => !person.isSelf);
+  const self = call.people.find((person) => person.isSelf);
   const speakerIds = useSpeakers(others);
   if (call.status === "joining") return <p className="text-[15px] text-ink-muted">Joining…</p>;
   if (call.status === "waiting") {
     return <p className="text-[15px] text-ink-muted">Waiting for someone to let you in</p>;
   }
-  if (others.length === 0) {
-    return <p className="text-[15px] text-ink-muted">Nobody else is here yet</p>;
-  }
   return (
     <ul className="flex flex-wrap items-center justify-center gap-3">
+      {self !== undefined && (
+        <PersonTile person={{ ...self, isMuted: !call.isMicrophoneOn }} isSpeaking={false} />
+      )}
       {others.slice(0, MOST_SHOWN).map((person) => (
         <PersonTile key={person.id} person={person} isSpeaking={speakerIds.has(person.id)} />
       ))}
       {others.length > MOST_SHOWN && (
         <li className="px-4 text-[14px] text-ink-muted">and {others.length - MOST_SHOWN} more</li>
+      )}
+      {others.length === 0 && (
+        <li className="basis-full pt-3 text-center text-[15px] text-ink-muted">
+          Nobody else is here yet
+        </li>
       )}
     </ul>
   );

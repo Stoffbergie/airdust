@@ -17,6 +17,7 @@ import { CallLine, type CallLineOptions } from "./CallLine.ts";
 import { describeCodes, logCall, logCallFailure } from "./callLog.ts";
 import {
   type CallMembers,
+  describeRoster,
   findSelf,
   isMutedAnew,
   listCallPeople,
@@ -54,6 +55,7 @@ export class TeamsCall {
   private isMuted = true;
   private muteChanges = 0;
   private isWaiting = false;
+  private lastRosterNote = "";
   private isOver = false;
 
   constructor(options: TeamsCallOptions) {
@@ -243,17 +245,27 @@ export class TeamsCall {
   private updateMembers(roster: Record<string, unknown>): void {
     const { emit, findPicture } = this.options;
     const before = findSelf(this.members);
-    this.members = updateCallMembers(this.members, roster, {
+    const options = {
       selfId: this.line?.self.id ?? "",
       selfEndpointId: this.line?.self.endpointId ?? "",
       findPicture,
-    });
+    };
+    const known = this.members;
+    this.members = updateCallMembers(known, roster, options);
+    this.noteRoster(describeRoster(roster, known, this.members, options));
     const self = findSelf(this.members);
     if (self !== undefined && self !== before) {
       if (isMutedAnew(self, before)) emit({ kind: "muted" });
       if (self.presence !== "gone") this.setWaiting(self.presence === "waiting");
     }
     emit({ kind: "people", people: listCallPeople(this.members) });
+  }
+
+  /** The same news over and over is only written down once. */
+  private noteRoster(note: string): void {
+    if (note === this.lastRosterNote) return;
+    this.lastRosterNote = note;
+    logCall(`people: ${note}`);
   }
 
   private setWaiting(isWaiting: boolean): void {
