@@ -10,6 +10,8 @@ type PartName = keyof WorkspaceSnapshot;
 interface PartRead<Part> {
   /** Everything the part depends on that is not in the store, such as the day it is. */
   readonly inputs: ReadonlyArray<string>;
+  /** A table of which `inputs` has everything the part uses, so its other changes do not count. */
+  readonly tableInInputs?: string | undefined;
   readonly read: () => Part;
   /** When the part becomes different only because time passes. */
   readonly changesAtMs?: ((part: Part) => number) | undefined;
@@ -48,7 +50,7 @@ export class SnapshotParts {
   read<Name extends PartName>(
     name: Name,
     nowMs: number,
-    { inputs, read, changesAtMs }: PartRead<WorkspaceSnapshot[Name]>,
+    { inputs, tableInInputs, read, changesAtMs }: PartRead<WorkspaceSnapshot[Name]>,
   ): WorkspaceSnapshot[Name] {
     const before = this.kept.get(name);
     const inputKey = JSON.stringify(inputs);
@@ -64,7 +66,7 @@ export class SnapshotParts {
       json,
       tag: isSame ? before.tag : `${this.launchId}:${String(this.versionCount)}`,
       inputs: inputKey,
-      reads,
+      reads: new Map([...reads].filter(([table]) => table !== tableInInputs)),
       readAtMs: nowMs,
       changesAtMs: changesAtMs?.(value) ?? Number.POSITIVE_INFINITY,
     };
