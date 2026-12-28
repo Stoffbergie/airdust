@@ -5,7 +5,7 @@ import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
 import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmationGate.ts";
-import { handleConfirmHttpRequest } from "./confirmationHttp.ts";
+import { extractParams, handleConfirmHttpRequest } from "./confirmationHttp.ts";
 import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
 import {
   closeHttpServer,
@@ -14,6 +14,7 @@ import {
   parseRequestUrl,
   readJsonBody,
   sendJson,
+  sendWindowAnswer,
   timingSafeTokenMatch,
 } from "./httpHelpers.ts";
 import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
@@ -137,12 +138,7 @@ export class DaemonServer {
     try {
       const body = await readJsonBody(req, MAX_WINDOW_BODY_BYTES);
       const method = String(body["method"] ?? "");
-      const params =
-        typeof body["params"] === "object" &&
-        body["params"] !== null &&
-        !Array.isArray(body["params"])
-          ? (body["params"] as Record<string, unknown>)
-          : {};
+      const params = extractParams(body);
       if (this.requireHostConfirmation) {
         const reqConfirm = evaluateConfirmationRequirement(
           this.runtime.store,
@@ -160,7 +156,8 @@ export class DaemonServer {
         }
       }
       const result = await this.runtime.dispatchUiRpc(method, params);
-      sendJson(res, 200, { ok: true, result, revision: this.runtime.revisionForWindow() });
+      const revision = this.runtime.revisionForWindow();
+      sendWindowAnswer(res, { result, revision, heldTag: body["heldTag"] });
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : "RPC failed" });
     }
