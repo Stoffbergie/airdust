@@ -1,5 +1,8 @@
 // @effect-diagnostics globalDate:off
+import { readPlainText } from "@airdust/shared/writtenText";
+
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
+import { requireWhatsAppLength } from "../adapters/whatsapp/whatsappWritten.ts";
 import { returnToDraft } from "../store/draftApprovals.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
@@ -33,6 +36,12 @@ function readRow(store: StoreDb, outboxId: string): QueuedRow {
   return { ...row, payload: parseJsonSafe<Record<string, unknown>>(row.payload_json, {}) };
 }
 
+/** Refuses a text that is too long for the app it goes to. */
+function requireChatLength(accountId: string, { body, written }: MessageText): void {
+  if (accountId.startsWith("slack:") && written !== undefined) requireSlackLength(written);
+  if (accountId.startsWith("whatsapp:")) requireWhatsAppLength(written ?? readPlainText(body));
+}
+
 /**
  * Changes the text of a message that has not gone out, in its place in the outbox. One that may
  * have gone out is refused, because two versions of it could arrive. So is one that came from a
@@ -47,7 +56,7 @@ export function changeOutboxText(store: StoreDb, outboxId: string, { body, writt
       parseOutgoingFiles(payload["attachments"]).length > 0 ||
       (Array.isArray(payload["attachmentNames"]) && payload["attachmentNames"].length > 0);
     if (isChat && body.trim().length === 0 && !hasFiles) throw new Error("Write something first");
-    if (accountId.startsWith("slack:") && written !== undefined) requireSlackLength(written);
+    requireChatLength(accountId, { body, written });
     const changed = store.db
       .prepare(
         `UPDATE outbox SET updated_at = ?,

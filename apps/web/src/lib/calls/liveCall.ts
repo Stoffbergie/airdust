@@ -1,11 +1,18 @@
 // @effect-diagnostics globalDate:off
 import { useSyncExternalStore } from "react";
 
-import type { CallPersonView } from "@airdust/contracts";
+import type { CallPersonView, CallPictureKind, WantedPicture } from "@airdust/contracts";
 
 import { closeCallLobby, isCallShown, type LobbyCall } from "../callLobby.ts";
-import type { MediaProblem } from "../useMediaInput.ts";
-import type { CallConnection, CallRequest } from "./CallConnection.ts";
+import { announceDevices, findProblem, type MediaProblem } from "../useMediaInput.ts";
+import type {
+  CallConnection,
+  CallDeviceKind,
+  CallRequest,
+  ShownPicture,
+} from "./CallConnection.ts";
+import { OwnPicture, type OwnPictureView } from "./OwnPicture.ts";
+import { openCamera, openScreen } from "./ownVideo.ts";
 
 /** The call Airdust itself is in. */
 export interface LiveCall {
@@ -16,10 +23,28 @@ export interface LiveCall {
   readonly problem?: string | undefined;
   readonly joinedAtMs?: number | undefined;
   readonly people: ReadonlyArray<CallPersonView>;
+  readonly pictures: ReadonlyArray<ShownPicture>;
   readonly isMicrophoneOn: boolean;
   /** Why the microphone did not come on. */
   readonly microphoneProblem?: MediaProblem | undefined;
+  readonly camera: OwnPictureView;
+  readonly screen: OwnPictureView;
+  /** The last change to another device in this call. */
+  readonly latestChoice?: DeviceChoice | undefined;
 }
+
+/** Another device to use, and why that did not work. */
+export interface DeviceChoice {
+  readonly kind: CallDeviceKind;
+  readonly deviceId: string;
+  readonly problem?: MediaProblem;
+}
+
+const REQUEST_KEYS = {
+  Microphone: "microphoneId",
+  Camera: "cameraId",
+  Speaker: "speakerId",
+} as const;
 
 /** The pauses before each new try, which a network that comes back cuts short. */
 const PAUSES_MS = [0, 3000, 6000, 12_000, 24_000, 30_000, 60_000];
@@ -29,6 +54,7 @@ const STEADY_AFTER_MS = 10_000;
 
 let liveCall: LiveCall | null = null;
 let connection: CallConnection | undefined;
+let watched: ReadonlyArray<WantedPicture> = [];
 let connectedAtMs: number | undefined;
 let lostAtMs = 0;
 let triesSinceLoss = 0;
@@ -44,6 +70,49 @@ function show(call: LiveCall | null): void {
 
 function change(update: Partial<LiveCall>): void {
   if (liveCall !== null) show({ ...liveCall, ...update });
+}
+
+const camera = new OwnPicture({
+  open: () => openCamera(liveCall?.request.cameraId),
+  onChange: (view) => {
+    change({ camera: view });
+    if (!view.isOn || view.stream !== undefined) showOwnPictures();
+  },
+  onDevice: (deviceId) => takeDevice("Camera", deviceId),
+});
+
+const screen = new OwnPicture({
+  open: openScreen,
+  onChange: (view) => {
+    change({ screen: view });
+    showOwnPictures();
+  },
+});
+
+/** Remembers which device is used now. Its name is only known once it is. */
+function takeDevice(kind: CallDeviceKind, deviceId: string | undefined): void {
+  if (liveCall === null) return;
+  change({ request: { ...liveCall.request, [REQUEST_KEYS[kind]]: deviceId } });
+  announceDevices();
+}
+
+/** Others only see an own picture once this side is in the call. */
+function showOwnPicture(kind: CallPictureKind, picture: OwnPicture): void {
+  const { track } = picture;
+  void connection?.show(kind, track).catch((error: unknown) => {
+    const isInWords = error instanceof Error && !(error instanceof DOMException);
+    picture.giveUp(track, isInWords ? error.message : undefined);
+  });
+}
+
+function showOwnPictures(): void {
+  if (liveCall?.status !== "joined") return;
+  showOwnPicture("camera", camera);
+  showOwnPicture("screen", screen);
+}
+
+function isOtherSharing({ isSelf, isSharing }: CallPersonView): boolean {
+  return !isSelf && isSharing;
 }
 
 /** Closing or reloading the window would leave the call, so the window asks first. */
@@ -62,12 +131,16 @@ function letGo(): void {
   disconnect();
   triesSinceLoss = 0;
   connectedAtMs = undefined;
+  camera.turnOff();
+  screen.turnOff();
   window.removeEventListener("beforeunload", askBeforeLeaving);
 }
 
 function fail(problem: string): void {
+  if (liveCall === null) return;
+  const request = { ...liveCall.request, isCameraOn: liveCall.camera.isOn };
   letGo();
-  change({ status: "failed", problem });
+  change({ status: "failed", problem, request, pictures: [] });
 }
 
 /** Leaves the call, or takes away what is left of one that failed. */
@@ -85,13 +158,34 @@ function findCall(ownTry: number): LiveCall | undefined {
 
 /** The call starts with being let in, and with the sound: whichever comes last. */
 function enter(): void {
-  if (connectedAtMs === undefined) change({ status: "joining" });
-  else change({ status: "joined", joinedAtMs: liveCall?.joinedAtMs ?? Date.now() });
+  if (connectedAtMs === undefined) {
+    change({ status: "joining" });
+    return;
+  }
+  change({ status: "joined", joinedAtMs: liveCall?.joinedAtMs ?? Date.now() });
+  showOwnPictures();
+}
+
+/** Whoever is let in again may not expect that a screen is still shared. */
+function stayOutside(): void {
+  screen.turnOff();
+  change({ status: "waiting" });
 }
 
 function end(): void {
   if (liveCall?.status === "waiting") fail("Nobody let you in");
   else leaveCall();
+}
+
+/**
+ * One screen is shared at a time, so whoever starts to share takes over from this side. A choice
+ * that is still being made goes on, and then takes over from them.
+ */
+function takePeople(people: ReadonlyArray<CallPersonView>): void {
+  const before = new Set(liveCall?.people.filter(isOtherSharing).map(({ id }) => id));
+  const isTakenOver = people.some((person) => isOtherSharing(person) && !before.has(person.id));
+  if (isTakenOver && screen.track !== undefined) screen.turnOff();
+  change({ people });
 }
 
 /** Connects the call on screen. Gives back what went wrong, unless it no longer matters. */
@@ -107,15 +201,19 @@ async function connect(): Promise<string | undefined> {
     {
       onConnected: () => {
         connectedAtMs = Date.now();
+        connection?.watch(watched);
         if (liveCall?.status !== "waiting") enter();
       },
-      onPeople: (people) => change({ people }),
+      onPeople: takePeople,
+      onPictures: (pictures) => change({ pictures }),
       onMicrophone: (isOn, microphoneProblem) =>
         change({ isMicrophoneOn: isOn, microphoneProblem }),
-      onWaiting: (isWaiting) => (isWaiting ? change({ status: "waiting" }) : enter()),
+      onDevice: takeDevice,
+      onWaiting: (isWaiting) => (isWaiting ? stayOutside() : enter()),
       onEnded: end,
       onLost: () => void reconnect(),
-      onFailed: () => fail("Something went wrong on this side"),
+      onFailed: (problem = "Something went wrong on this side") => fail(problem),
+      onRefused: () => void joinWithSoundOnly(),
     },
   );
   try {
@@ -125,6 +223,22 @@ async function connect(): Promise<string | undefined> {
     if (ownTry !== latestTry) return undefined;
     return error instanceof Error ? error.message : "Something went wrong";
   }
+}
+
+/** Teams may not take the lines for pictures. A call with sound is better than none. */
+async function joinWithSoundOnly(): Promise<void> {
+  disconnect();
+  if (liveCall === null) return;
+  camera.turnOff();
+  const isComingBack = liveCall.joinedAtMs !== undefined;
+  change({
+    status: isComingBack ? "reconnecting" : "joining",
+    request: { ...liveCall.request, isSoundOnly: true },
+  });
+  const problem = await connect();
+  if (problem === undefined) return;
+  if (isComingBack) await reconnect();
+  else fail(problem);
 }
 
 /** Waits for the time given, or for the network when there is none. */
@@ -147,9 +261,14 @@ function pause(forMs: number): Promise<void> {
   });
 }
 
-/** Joins the same call again after the connection was lost, a few times. */
+/**
+ * Joins the same call again after the connection was lost, a few times. Hours can have passed on a
+ * computer that slept, so nobody is shown again without a click.
+ */
 async function reconnect(): Promise<void> {
   disconnect();
+  camera.turnOff();
+  screen.turnOff();
   const wasSteady = connectedAtMs !== undefined && Date.now() - connectedAtMs > STEADY_AFTER_MS;
   if (wasSteady) triesSinceLoss = 0;
   if (triesSinceLoss === 0) lostAtMs = Date.now();
@@ -161,7 +280,7 @@ async function reconnect(): Promise<void> {
     return;
   }
   triesSinceLoss += 1;
-  change({ status: "reconnecting" });
+  change({ status: "reconnecting", pictures: [] });
   const ownTry = latestTry;
   await pause(pauseMs);
   if (ownTry !== latestTry) return;
@@ -172,8 +291,10 @@ async function reconnect(): Promise<void> {
 /** Joins a Teams meeting with the sound of Airdust itself. It leaves the call it is in first. */
 export async function startCall(lobby: LobbyCall, request: CallRequest): Promise<void> {
   letGo();
-  const { isMicrophoneOn } = request;
-  show({ lobby, request, status: "joining", people: [], isMicrophoneOn });
+  const { isMicrophoneOn, isCameraOn } = request;
+  const nobody = { people: [], pictures: [], camera: { isOn: false }, screen: { isOn: false } };
+  show({ lobby, request, status: "joining", ...nobody, isMicrophoneOn });
+  if (isCameraOn) void camera.turnOn();
   window.addEventListener("beforeunload", askBeforeLeaving);
   const problem = await connect();
   if (problem !== undefined) fail(problem);
@@ -182,9 +303,48 @@ export async function startCall(lobby: LobbyCall, request: CallRequest): Promise
 /** Turns the microphone on or off in the call. */
 export function toggleMicrophone(): void {
   if (liveCall === null) return;
+  change({ latestChoice: undefined });
   const isMicrophoneOn = !liveCall.isMicrophoneOn;
   if (connection === undefined) change({ isMicrophoneOn });
-  else void connection.setMicrophone(isMicrophoneOn);
+  else void connection.microphone.turn(isMicrophoneOn);
+}
+
+/** Turns the camera on or off in the call. */
+export function toggleCamera(): void {
+  if (liveCall === null) return;
+  change({ latestChoice: undefined });
+  void camera.toggle();
+}
+
+async function moveTo({ kind, deviceId }: DeviceChoice): Promise<void> {
+  if (kind === "Microphone") await connection?.microphone.choose(deviceId);
+  else if (kind === "Speaker") await connection?.chooseSpeaker(deviceId);
+  else await camera.change();
+}
+
+/** Changes to another device. The call goes on with the one it has when that one does not work. */
+export async function chooseDevice({ kind, deviceId }: DeviceChoice): Promise<void> {
+  if (liveCall === null) return;
+  const choice = { kind, deviceId };
+  const request = { ...liveCall.request, [REQUEST_KEYS[kind]]: deviceId };
+  change({ request, latestChoice: choice });
+  try {
+    await moveTo(choice);
+  } catch (error) {
+    if (liveCall?.latestChoice !== choice) return;
+    change({ latestChoice: { ...choice, problem: findProblem(error) } });
+  }
+}
+
+/** Lets the person choose a screen to share once they are in the call, or stops sharing it. */
+export function toggleScreen(): void {
+  if (liveCall?.screen.isOn === true || liveCall?.status === "joined") void screen.toggle();
+}
+
+/** Says which pictures of others are on screen, and how large. */
+export function watchCall(pictures: ReadonlyArray<WantedPicture>): void {
+  watched = pictures;
+  connection?.watch(pictures);
 }
 
 /** Which sounds of the call are heard right now. */

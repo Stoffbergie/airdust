@@ -2,7 +2,7 @@ import type { ChatSourceId } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 import { isChatSource } from "@airdust/shared/chatSources";
 
-import { accountNeedsSignIn } from "./firstRunSources.ts";
+import { accountNeedsSignIn } from "./chatSignInWords.ts";
 import {
   computeSyncProgress,
   countForSource,

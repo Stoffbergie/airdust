@@ -6,6 +6,9 @@ const SDP_TYPE = "application/sdp-ngc-1.0";
 const ENDPOINT_CAPABILITIES = 73_463;
 const CLIENT_ENDPOINT_CAPABILITIES = 47_150_826;
 
+/** The lines of the connection over which the own pictures go out. */
+export const OWN_PICTURE_MIDS = { camera: "1", screen: "11" } as const;
+
 /** Who is in the call from this side. */
 export interface CallSelf {
   readonly id: string;
@@ -98,6 +101,40 @@ export function describeMute(self: CallSelf, isMuted: boolean, change: number) {
   };
 }
 
+/** How large a picture may be: in blocks, blocks a second and hundredths of a frame a second. */
+export interface PictureLimits {
+  readonly "max-fs": number;
+  readonly "max-mbps": number;
+  readonly "max-fps": number;
+}
+
+/** A line of the connection, and whose picture it carries, if anybody's. */
+interface PictureRequest {
+  readonly mid: string;
+  readonly streamId: number | undefined;
+  readonly sourceId?: number | undefined;
+  readonly limits?: PictureLimits | undefined;
+}
+
+const NO_SOURCE = -1;
+const NO_LIMITS: PictureLimits = { "max-fs": 920, "max-mbps": 27_600, "max-fps": 3000 };
+
+/** Asks for one picture over one line, or for nothing. `count` counts the requests, from one. */
+export function describePictureRequest(request: PictureRequest, count: number) {
+  const { mid, streamId, sourceId = NO_SOURCE, limits = NO_LIMITS } = request;
+  const controlInfo = {
+    sourceId,
+    streamMsid: streamId,
+    fmtParams: [{ ...limits, "profile-level-id": "64001f" }],
+  };
+  const control = { controlVideoStreaming: { sequenceNumber: count, controlInfo } };
+  return {
+    applyChannelParameters: {
+      multiChannelParameter: { mids: [mid], mediaParameter: JSON.stringify(control) },
+    },
+  };
+}
+
 /** Tells the meeting where Teams reaches this side, which also keeps it from ending the call. */
 export function describeMeetingAddress({ self, links }: Asker) {
   return { participants: { from: self }, roster: links.roster, links: links.conversation };
@@ -109,6 +146,42 @@ export function describeSoundAddress(links: CallLinks) {
     callParticipantUpdate: {
       links: { ...links.invitation, ...links.accepted },
       clientContentForMediaController: links.media,
+    },
+  };
+}
+
+/** Tells Teams whether an own picture goes out over its line. A new screen takes over from others. */
+export function describeOwnPicture(kind: "camera" | "screen", isOn: boolean, requestId: number) {
+  const mid = OWN_PICTURE_MIDS[kind];
+  const camera = { mid, direction: "sendrecv", label: "main-video" };
+  const screen = {
+    mid,
+    direction: "sendonly",
+    label: "applicationsharing-video",
+    replacementContext: { scope: "all" },
+  };
+  const sending = kind === "camera" ? camera : screen;
+  const descriptions = [isOn ? sending : { mid, direction: "recvonly" }];
+  return { UpdateMediaDescriptions: { mediaDescriptions: { descriptions, requestId } } };
+}
+
+/** Tells Teams how large the own camera can be, so it knows which sizes it can ask for. */
+export function describeCameraSize(width: number, height: number, sequenceNumber: number) {
+  const largestSide = Math.max(width, height);
+  const maxVideoSendCapabilities = {
+    "max-width": largestSide,
+    "max-height": largestSide,
+    "max-fps": 30,
+    "max-streams": 3,
+    "max-layers": 3,
+    "sequence-number": sequenceNumber,
+  };
+  return {
+    applyChannelParameters: {
+      multiChannelParameter: {
+        mids: [OWN_PICTURE_MIDS.camera],
+        mediaParameter: JSON.stringify({ maxVideoSendCapabilities }),
+      },
     },
   };
 }

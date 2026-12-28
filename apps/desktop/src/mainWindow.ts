@@ -4,8 +4,10 @@ import { openInBrowser } from "./browserLink.ts";
 import { askBeforeLeavingCall } from "./leaveCallPrompt.ts";
 import { askForDevices } from "./mediaAccess.ts";
 import { dressPdfViewer } from "./pdfViewer.ts";
+import { letPersonPickScreen } from "./screenPicker.ts";
 
-const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write"]);
+/** Asking to share a screen only opens the picker of macOS, where the person chooses. */
+const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write", "display-capture"]);
 const CALL_DEVICE_PERMISSIONS = new Set(["media", "speaker-selection"]);
 
 function isAppUrl(target: string, appUrl: URL): boolean {
@@ -47,6 +49,7 @@ function lockDownWindow(win: Electron.BrowserWindow, appUrl: URL): void {
     }
   });
   contents.on("will-attach-webview", (event) => event.preventDefault());
+  letPersonPickScreen(contents.session);
   contents.session.setPermissionRequestHandler((_contents, permission, callback, details) => {
     if (permission !== "media") {
       callback(ALLOWED_PERMISSIONS.has(permission));

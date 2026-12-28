@@ -140,7 +140,7 @@ export function PopMenu(props: {
         sideOffset={8}
         collisionPadding={8}
         {...(props.finalFocus === undefined ? {} : { finalFocus: props.finalFocus })}
-        className={`airdust-no-drag airdust-popover-enter airdust-pop isolate z-[70] overflow-y-auto p-1.5 outline-none ${widthClass}`}
+        className={`airdust-no-drag airdust-popover-enter airdust-pop isolate z-[70] max-h-(--available-height) overflow-y-auto p-1.5 outline-none ${widthClass}`}
       >
         <HoverGlide rows='[role^="menuitem"]' className="rounded-[9px] bg-soft" follows="focus" />
         {groupByLabel(props.items).map((group) => (

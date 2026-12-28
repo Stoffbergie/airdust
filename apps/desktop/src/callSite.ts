@@ -6,6 +6,7 @@ import * as Electron from "electron";
 import { unwrapLink } from "@airdust/shared/calendarLinks";
 
 import { askForDevices } from "./mediaAccess.ts";
+import { letPersonPickScreen } from "./screenPicker.ts";
 
 export type CallApp = "teams" | "slack";
 
@@ -112,8 +113,6 @@ export function openCallSession(app: CallApp, signIn: string): Electron.Session 
   session.setPermissionCheckHandler((_contents, permission, origin) => {
     return isCallPage(app, origin) && (permission === "media" || PAGE_PERMISSIONS.has(permission));
   });
-  session.setDisplayMediaRequestHandler((_request, callback) => callback({}), {
-    useSystemPicker: true,
-  });
+  letPersonPickScreen(session);
   return session;
 }

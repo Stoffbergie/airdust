@@ -58,8 +58,6 @@ export interface SavedReply extends DraftText {
   readonly movedFromNew?: boolean | undefined;
   /** Keeps this draft separate from any set-aside draft on resend failure or a second Undo. */
   readonly keepSeparate?: boolean | undefined;
-  /** The text as it was last taken to WhatsApp to be sent there, and when. */
-  readonly continued?: { readonly text: string; readonly atMs: number } | undefined;
   /** An unfinished reply to another message or other people, which comes back after this one. */
   readonly setAside?: SavedReply | undefined;
 }

@@ -62,9 +62,17 @@ export class CallLine {
     return buildCallLinks(this.trouter.address, this.options.callId);
   }
 
-  async post(url: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  /** `beforeAttempt` can still stop it, also when it is sent again with a new sign-in. */
+  async post(
+    url: string,
+    body: Record<string, unknown>,
+    beforeAttempt?: () => void,
+  ): Promise<Record<string, unknown>> {
     const { callId, openSession } = this.options;
-    return askSignedIn(openSession, (session) => postCallStep(session, { callId, url, body }));
+    return askSignedIn(openSession, (session) => {
+      beforeAttempt?.();
+      return postCallStep(session, { callId, url, body });
+    });
   }
 
   /** Speaks up in time, every time, so that Teams does not end a long call. */

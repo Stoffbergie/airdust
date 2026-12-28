@@ -13,6 +13,7 @@ export {
   SourceKind,
   SourcePartView,
   SourceStatusSummary,
+  WhatsAppSendingView,
 } from "./accounts.ts";
 export {
   AgentActivityView,
@@ -93,11 +94,17 @@ export {
   AnswerCallInput,
   CallEvent,
   CallPersonView,
+  CallPicture,
+  CallPictureKind,
+  CallPictureLayer,
   CallRelay,
   JoinCallInput,
   MuteCallInput,
   NoteCallInput,
   PrepareCallInput,
+  WantedPicture,
+  ShowPictureInput,
+  WatchCallInput,
 } from "./calls.ts";
 export { HoverPeekView } from "./peek.ts";
 export {

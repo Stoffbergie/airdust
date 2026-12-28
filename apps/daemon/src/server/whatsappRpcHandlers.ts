@@ -1,0 +1,20 @@
+import type { WhatsAppSendingView } from "@airdust/contracts";
+
+import { findSendShortcut, offerSendShortcut } from "../adapters/whatsapp/whatsappShortcut.ts";
+import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+
+type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
+
+async function readSending(ctx: DaemonRpcContext): Promise<WhatsAppSendingView> {
+  if (ctx.mode !== "live") return { hasShortcut: true };
+  return { hasShortcut: (await findSendShortcut()) !== undefined };
+}
+
+/** What sending with WhatsApp needs on this Mac, registered on `DaemonRpcHandlers`. */
+export const WHATSAPP_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "whatsapp.readSending": readSending,
+  "whatsapp.offerShortcut": async (ctx) => {
+    if (ctx.mode === "live") await offerSendShortcut();
+    return { ok: true };
+  },
+};

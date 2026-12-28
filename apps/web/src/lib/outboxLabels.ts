@@ -79,7 +79,7 @@ function describeSpecialReason(item: OutboxItemView, detailed: boolean): string 
       ? (describeHeldMail(item.state, item.reason) ?? "May have been sent")
       : "May have been sent";
   }
-  return undefined;
+  return item.state === "uncertain" ? item.reason : undefined;
 }
 
 /** Short status or problem label for a row, or full warning/guidance for the detail footer. */
@@ -110,6 +110,11 @@ function isUncertainChatDraft(item: OutboxItemView): boolean {
   return item.state === "uncertain" && item.kind === "agent-draft" && item.source !== "mail";
 }
 
+/** Whether the person has to look for it in the conversation, because it is not sent again. */
+function canOnlyBeLookedFor(item: OutboxItemView): boolean {
+  return item.canOnlyLook === true || isUncertainChatDraft(item);
+}
+
 /** Whether an item requires sending to be enabled before manual send while online. */
 export function needsAllowSend(item: OutboxItemView): boolean {
   return (
@@ -130,7 +135,7 @@ export function canRunPrimaryOutboxAction(
   },
 ): boolean {
   if (item.state === "sending" || item.state === "sent") return false;
-  if (isUncertainChatDraft(item)) return false;
+  if (canOnlyBeLookedFor(item)) return options.isOffline;
   if (!options.isOffline && item.state === "waiting" && item.reason !== LOOKING_FOR_ANSWERS) {
     return false;
   }
@@ -167,7 +172,7 @@ export function primaryOutboxActionLabel(
   const terminal = TERMINAL_ACTION_LABELS[item.state];
   if (terminal !== undefined) return terminal;
   if (options.isOffline) return "Try now";
-  if (isUncertainChatDraft(item)) return "Check chat";
+  if (canOnlyBeLookedFor(item)) return "Check chat";
   if (item.state === "waiting" && item.reason !== LOOKING_FOR_ANSWERS) return "Waiting";
   if (!options.allowSend && needsAllowSend(item) && options.canEnableSend !== false) {
     return "Turn on sending";

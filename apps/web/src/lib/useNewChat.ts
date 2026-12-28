@@ -108,7 +108,7 @@ function useDerivedNewChat(args: DerivedNewChatArgs) {
     () => listVisibleChoices({ allChoices, effectivePicks, pickedKeys, filter, isPinned }),
     [allChoices, effectivePicks, isPinned, filter, pickedKeys],
   );
-  const activeIndex = findActiveIndex(visibleChoices, activeKey);
+  const activeIndex = findActiveIndex(visibleChoices, activeKey, filter);
   const highlighted = activeIndex >= 0 ? visibleChoices[activeIndex] : undefined;
   const fallback = resolveFallbackChoice(prompt, visibleChoices, highlighted);
   const destination: NewChatDestination =

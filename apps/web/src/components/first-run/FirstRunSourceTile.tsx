@@ -3,6 +3,7 @@ import type { CSSProperties, Ref } from "react";
 
 import type { FirstRunSourceItem, FirstRunTileData } from "../../lib/firstRunSources.ts";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
+import { WhatsAppSetupLink } from "../WhatsAppSetupLink.tsx";
 
 interface FirstRunSourceTileProps {
   readonly tile: FirstRunTileData;
@@ -35,6 +36,16 @@ function TileBody({ tile }: { readonly tile: FirstRunTileData }) {
       </span>
       <TileCheckCircle />
     </>
+  );
+}
+
+/** What the app brings, or what is left to set up once WhatsApp was added. */
+function TileNote({ tile }: { readonly tile: FirstRunTileData }) {
+  const note = <span className="first-run-sub-label">{tile.staticLabel}</span>;
+  const isWhatsAppAdded = tile.id === "whatsapp" && !tile.isSignedOut && tile.isOn;
+  if (!isWhatsAppAdded || tile.isBlocked === true) return note;
+  return (
+    <WhatsAppSetupLink className="first-run-sub-label is-more airdust-no-drag" otherwise={note} />
   );
 }
 
@@ -117,7 +128,7 @@ export function FirstRunSourceTile(props: FirstRunSourceTileProps) {
           </div>
         </>
       ) : (
-        <span className="first-run-sub-label">{tile.staticLabel}</span>
+        <TileNote tile={tile} />
       )}
     </div>
   );

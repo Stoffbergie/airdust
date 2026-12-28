@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type {
   AvatarTint,
+  ChatSourceId,
   DirectMessageView,
   NewChatChannelOption,
   NewChatPersonOption,
@@ -9,9 +10,17 @@ import type {
 } from "@airdust/contracts";
 
 import { FROM_APP_FLAG } from "./chatAuthorId.ts";
+import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { toPersonKey } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
+
+/**
+ * Leaves out a WhatsApp account that this Mac is no longer signed in to. Another one took its
+ * place, so nothing can be sent there again.
+ */
+export const CAN_START_CHATS_SQL = `(accounts.source <> 'whatsapp'
+  OR accounts.freshness <> 'reconnect_required')`;
 
 export type NewChatPresence = DirectMessageView["presence"];
 
@@ -22,7 +31,7 @@ export interface TimedPresence {
 
 export interface AccountPerson extends TimedPresence {
   readonly accountId: string;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly workspaceName: string;
   readonly personId?: string | undefined;
   readonly name: string;
@@ -92,8 +101,12 @@ function createPersonGroup(person: AccountPerson): MergedPersonGroup {
   };
 }
 
-/** Whether someone may be the person of a group with the same name. */
+/**
+ * Whether someone may be the person of a group with the same name. WhatsApp only knows a number, so
+ * nobody there is taken for a colleague.
+ */
 function canMergeByName(group: MergedPersonGroup, person: AccountPerson): boolean {
+  if ([person, ...group.targets].some(({ source }) => source === "whatsapp")) return false;
   if (group.accounts.has(person.accountId)) return false;
   if (group.email !== undefined && person.email !== undefined) return false;
   return person.name.trim().includes(" ");
@@ -109,6 +122,20 @@ function fileUnder(
   else filed.push(group);
 }
 
+/**
+ * Finds names that several people in one account have. WhatsApp does not count, as nobody merges
+ * there.
+ */
+function findAmbiguousNames(entries: ReadonlyArray<AccountPerson>): ReadonlySet<string> {
+  const mergeable = entries.filter(({ source }) => source !== "whatsapp");
+  const byAccountAndName = Map.groupBy(
+    mergeable,
+    ({ accountId, name }) => `${accountId}\0${name.toLowerCase()}`,
+  );
+  const shared = [...byAccountAndName.values()].filter((people) => people.length > 1);
+  return new Set(shared.flatMap(([person]) => person?.name.toLowerCase() ?? []));
+}
+
 /** Merges the same person across separate chat accounts and sorts recent conversations first. */
 export function mergePeopleAcrossAccounts(
   entries: ReadonlyArray<AccountPerson>,
@@ -116,15 +143,7 @@ export function mergePeopleAcrossAccounts(
   const groups: Array<MergedPersonGroup> = [];
   const withEmail = entries.filter((person) => person.email !== undefined);
   const withoutEmail = entries.filter((person) => person.email === undefined);
-  const accountNameCounts = new Map<string, number>();
-  const ambiguousNames = new Set<string>();
-  for (const person of entries) {
-    const lowerName = person.name.toLowerCase();
-    const key = `${person.accountId}\0${lowerName}`;
-    const count = (accountNameCounts.get(key) ?? 0) + 1;
-    accountNameCounts.set(key, count);
-    if (count > 1) ambiguousNames.add(lowerName);
-  }
+  const ambiguousNames = findAmbiguousNames(entries);
   const groupsByEmail = new Map<string, Array<MergedPersonGroup>>();
   const groupsByName = new Map<string, Array<MergedPersonGroup>>();
   const addGroup = (person: AccountPerson): void => {
@@ -154,7 +173,7 @@ export function mergePeopleAcrossAccounts(
     );
 }
 
-function deriveAccountSelfKey(accountId: string, source: "teams" | "slack"): string {
+function deriveAccountSelfKey(accountId: string, source: ChatSourceId): string {
   const ownPart = accountId.toLowerCase().split(":").at(-1) ?? "";
   if (ownPart.length === 0) return "";
   return source === "teams" ? `8:orgid:${ownPart}` : ownPart;
@@ -164,7 +183,7 @@ function readCompleteChannelRosters(db: DatabaseSync): ReadonlyMap<string, Array
   const memberRows = sqlAll<{
     readonly container_id: string;
     readonly account_id: string;
-    readonly source: "teams" | "slack";
+    readonly source: ChatSourceId;
     readonly person_key: string;
   }>(
     db,
@@ -216,7 +235,7 @@ export function resolveTeamsDmPersonKey(args: {
 interface NewChatChannelRow {
   readonly id: string;
   readonly account_id: string;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly workspace_name: string;
   readonly name: string;
   readonly member_count: number;
@@ -239,20 +258,21 @@ export function readNewChatChannels(db: DatabaseSync): Array<NewChatChannelOptio
                ON p.account_id = c.account_id AND p.person_key = m.person_key
              WHERE m.container_id = c.id AND IFNULL(p.is_bot, 0) = 0) AS total_members,
             CASE WHEN c.external_id = '48:notes'
-              OR (c.source = 'slack' AND c.kind = 'dm' AND e.value_norm IS NOT NULL
+              OR (c.source IN ('slack', 'whatsapp') AND c.kind = 'dm' AND e.value_norm IS NOT NULL
                   AND (self_p.person_key IS NOT NULL
                        OR lower(c.account_id) LIKE '%:' || lower(e.value_norm)))
               THEN 1 ELSE 0 END AS is_self_dm
      FROM containers c
-     JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
+     JOIN accounts ON accounts.id = c.account_id AND accounts.enabled = 1
+       AND ${CAN_START_CHATS_SQL}
      LEFT JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
      LEFT JOIN chat_people self_p
        ON self_p.account_id = c.account_id AND self_p.is_self = 1
        AND lower(e.value_norm) = self_p.person_key
-     WHERE c.is_included = 1 AND c.source IN ('teams', 'slack')
+     WHERE c.is_included = 1 AND c.source IN (${CHAT_SOURCES_SQL})
        AND c.id NOT IN (${REPEATED_CHATS_SQL})
        AND (c.kind = 'channel' OR c.external_id = '48:notes'
-            OR (c.source = 'slack' AND c.kind = 'dm' AND e.value_norm IS NOT NULL
+            OR (c.source IN ('slack', 'whatsapp') AND c.kind = 'dm' AND e.value_norm IS NOT NULL
                 AND (self_p.person_key IS NOT NULL
                      OR lower(c.account_id) LIKE '%:' || lower(e.value_norm)))
             OR (c.kind = 'dm' AND e.value_norm = c.external_id

@@ -9,6 +9,12 @@ import { IS_WRITTEN_SQL } from "./whatsappMessage.ts";
 import type { WhatsAppPeople } from "./whatsappPeople.ts";
 
 const SECOND_MS = 1000;
+/** Set on a chat the person locked, which WhatsApp only shows after a fingerprint or code. */
+const LOCKED_FLAG = 0x20000;
+const IS_KEPT_SQL = `(COALESCE(s.ZHIDDEN, 0) <> 0
+  OR COALESCE(s.ZFLAGS, 0) & ${String(LOCKED_FLAG)} <> 0)`;
+/** Whether a chat is in the list of WhatsApp: not deleted, hidden or locked. */
+const IS_SHOWN_SQL = `COALESCE(s.ZREMOVED, 0) = 0 AND NOT ${IS_KEPT_SQL}`;
 
 interface SessionRow {
   readonly key: number;
@@ -23,7 +29,7 @@ interface SessionRow {
   readonly memberCount: number;
 }
 
-/** Leaves out what is not a chat: broadcasts, statuses, channels, and what was deleted or hidden. */
+/** Leaves out what is not a chat, such as broadcasts and channels, and what WhatsApp does not show. */
 const SESSIONS_SQL = `
   SELECT s.Z_PK AS key, s.ZCONTACTJID AS jid, COALESCE(s.ZPARTNERNAME, '') AS name,
     s.ZSESSIONTYPE = 1 AS isGroup, COALESCE(s.ZUNREADCOUNT, 0) AS unread,
@@ -33,7 +39,7 @@ const SESSIONS_SQL = `
       AS memberCount
   FROM ZWACHATSESSION s LEFT JOIN ZWACHATPUSHCONFIG p ON p.ZJID = s.ZCONTACTJID
   WHERE s.ZSESSIONTYPE IN (0, 1) AND s.ZCONTACTJID <> '' AND s.ZLASTMESSAGEDATE > 0
-    AND COALESCE(s.ZREMOVED, 0) = 0 AND COALESCE(s.ZHIDDEN, 0) = 0
+    AND ${IS_SHOWN_SQL}
   ORDER BY s.ZLASTMESSAGEDATE DESC`;
 
 /** Everything read until right before the oldest message WhatsApp counts as unread. */
@@ -64,8 +70,13 @@ function readUpToMs(db: WhatsAppDb, sessions: ReadonlyArray<SessionRow>): number
 }
 
 /** A person's own id belongs to them, so the chat with them gets another one. */
-function toChatId(personOrGroupId: string): string {
+export function toWhatsAppChatId(personOrGroupId: string): string {
   return isWhatsAppPerson(personOrGroupId) ? `dm:${personOrGroupId}` : personOrGroupId;
+}
+
+/** Every id the chat of a session may have in Airdust. */
+function listChatIds(jid: string, people: WhatsAppPeople): ReadonlyArray<string> {
+  return [...people.listIds(people.idOf(jid)), toWhatsAppId(jid)].map(toWhatsAppChatId);
 }
 
 /**
@@ -74,9 +85,29 @@ function toChatId(personOrGroupId: string): string {
  * chats already, they become one under the number.
  */
 function findChatId(jid: string, people: WhatsAppPeople, storedIds: ReadonlySet<string>): string {
-  const id = people.idOf(jid);
-  const ids = [...people.listIds(id), toWhatsAppId(jid)].map(toChatId);
-  return ids.find((chatId) => storedIds.has(chatId)) ?? toChatId(id);
+  const ids = listChatIds(jid, people);
+  return ids.find((chatId) => storedIds.has(chatId)) ?? toWhatsAppChatId(people.idOf(jid));
+}
+
+/**
+ * Lists the chats that are locked or hidden in WhatsApp, so Airdust cannot see what arrives there.
+ * One that was deleted is not among them: it comes back into the list with the next message.
+ */
+export function listKeptChatIds(db: WhatsAppDb, people: WhatsAppPeople): ReadonlySet<string> {
+  const sessions = sqlAll<{
+    readonly jid: string;
+    readonly isShown: number;
+    readonly isKept: number;
+  }>(
+    db,
+    `SELECT s.ZCONTACTJID AS jid, ${IS_SHOWN_SQL} AS isShown, ${IS_KEPT_SQL} AS isKept
+     FROM ZWACHATSESSION s
+     WHERE s.ZSESSIONTYPE IN (0, 1) AND s.ZCONTACTJID <> ''`,
+  );
+  const listIds = (rows: typeof sessions) => rows.flatMap(({ jid }) => listChatIds(jid, people));
+  const shownIds = new Set(listIds(sessions.filter(({ isShown }) => isShown === 1)));
+  const keptIds = listIds(sessions.filter(({ isKept }) => isKept === 1));
+  return new Set(keptIds.filter((id) => !shownIds.has(id)));
 }
 
 /** Whether messages came into a chat with a session it did not have when it was last read. */
@@ -91,6 +122,8 @@ export function hasNewSession(before: string, now: string): boolean {
 export interface WhatsAppChat {
   /** More than one when WhatsApp keeps a conversation with someone under both of their ids. */
   readonly sessionKeys: ReadonlyArray<number>;
+  /** Every id Airdust may have it under, as both ids of someone could be chats before. */
+  readonly chatIds: ReadonlyArray<string>;
   readonly listed: ListedChatConversation;
   /** When it makes itself heard again, or zero. */
   readonly mutedUntilMs: number;
@@ -133,7 +166,14 @@ export function listWhatsAppChats(
       readUpToMs: readUpToMs(db, sessions),
       isMuted: newest.isArchived === 1 || mutedUntilMs > Date.now(),
     };
-    return [{ sessionKeys: sessions.map(({ key }) => key), listed, mutedUntilMs }];
+    return [
+      {
+        sessionKeys: sessions.map(({ key }) => key),
+        chatIds: sessions.flatMap(({ jid }) => listChatIds(jid, people)),
+        listed,
+        mutedUntilMs,
+      },
+    ];
   };
   const chats = [...sessionsByChat].flatMap(([externalId, sessions]) =>
     listChat(externalId, sessions),

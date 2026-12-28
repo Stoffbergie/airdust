@@ -1,5 +1,8 @@
 import * as Electron from "electron";
 
+/** The first macOS whose own picker lets the person choose what to share. */
+const FIRST_WITH_SCREEN_PICKER = 15;
+
 Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP__", true);
 Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
   openSystemSettings: (
@@ -39,6 +42,9 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     Electron.ipcRenderer.invoke("airdust:save-page-as-pdf", name),
   openCall: (link: string, signIn: string): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:open-call", link, signIn),
+  canShareScreen:
+    process.platform === "darwin" &&
+    Number.parseInt(process.getSystemVersion(), 10) >= FIRST_WITH_SCREEN_PICKER,
   openInCallApp: (link: string): Promise<void> =>
     Electron.ipcRenderer.invoke("airdust:open-in-call-app", link),
   takeOpenedLink: (): Promise<string | undefined> =>

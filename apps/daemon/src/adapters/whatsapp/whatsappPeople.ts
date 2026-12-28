@@ -50,6 +50,7 @@ function readNumbers(path: string): Map<string, string> {
   return new Map(rows.map(({ hidden, phone }) => [toHiddenId(hidden), toPhoneId(phone)]));
 }
 
+/** Reads names, and the numbers that WhatsApp's own list of numbers lacks. */
 function readContacts(path: string, phoneIdByHiddenId: Map<string, string>): Map<string, string> {
   if (!NodeFS.existsSync(path)) return new Map();
   const rows = readWhatsAppDatabase(path, (db) =>
@@ -62,7 +63,9 @@ function readContacts(path: string, phoneIdByHiddenId: Map<string, string>): Map
   );
   const nameById = new Map<string, string>();
   for (const { phone, hidden, name } of rows) {
-    if (phone !== "" && hidden !== "") phoneIdByHiddenId.set(toHiddenId(hidden), toPhoneId(phone));
+    if (phone !== "" && hidden !== "" && !phoneIdByHiddenId.has(toHiddenId(hidden))) {
+      phoneIdByHiddenId.set(toHiddenId(hidden), toPhoneId(phone));
+    }
     if (name === "") continue;
     if (phone !== "") nameById.set(toPhoneId(phone), name);
     if (hidden !== "") nameById.set(toHiddenId(hidden), name);
@@ -91,6 +94,14 @@ function loadContacts(): WhatsAppContacts {
 /** Forgets the address book, once nobody uses WhatsApp in Airdust anymore. */
 export function forgetWhatsAppContacts(): void {
   known = undefined;
+}
+
+/**
+ * Lists who is in the address book of WhatsApp by their number. The same list while it is
+ * unchanged.
+ */
+export function readWhatsAppAddressBook(): ReadonlyMap<string, string> {
+  return loadContacts().nameById;
 }
 
 /** The name a chat or group shows for someone, or the one they gave themselves. Never a number. */

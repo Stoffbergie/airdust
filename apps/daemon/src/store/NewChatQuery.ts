@@ -5,8 +5,10 @@ import * as NodeTimersPromises from "node:timers/promises";
 import type { AvatarTint, NewChatDirectoryView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import {
   type AccountPerson,
+  CAN_START_CHATS_SQL,
   mergePeopleAcrossAccounts,
   type NewChatPresence,
   pickNewerPresence,
@@ -36,7 +38,8 @@ function readEnabledChatAccounts(db: DatabaseSync): ReadonlyArray<ChatAccountRow
   return sqlAll<ChatAccountRow>(
     db,
     `SELECT id, source, label, display_name FROM accounts
-     WHERE source IN ('teams', 'slack') AND enabled = 1
+     WHERE source IN (${CHAT_SOURCES_SQL}) AND enabled = 1
+       AND ${CAN_START_CHATS_SQL}
      ORDER BY CASE source WHEN 'teams' THEN 0 ELSE 1 END, id ASC`,
   );
 }

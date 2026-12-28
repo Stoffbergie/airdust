@@ -13,6 +13,9 @@ export interface CallMember {
     /** Which change of its own state this is, counted by this side. */
     readonly stateNumber: number;
   };
+  /** What their camera and shared screen are called while they send one. */
+  readonly cameraId: number | undefined;
+  readonly screenId: number | undefined;
   readonly view: CallPersonView;
 }
 
@@ -50,9 +53,22 @@ function readPresence(
   return endpoints.some((endpoint) => endpoint["lobby"] !== undefined) ? "waiting" : "gone";
 }
 
-function listSounds(endpoint: Endpoint): ReadonlyArray<Record<string, unknown>> {
+function listStreams(endpoint: Endpoint, type: string): ReadonlyArray<Record<string, unknown>> {
   const streams = asRecords(asRecord(endpoint["call"])["mediaStreams"]);
-  return streams.filter((stream) => stream["type"] === "audio");
+  return streams.filter((stream) => stream["type"] === type);
+}
+
+function listSounds(endpoint: Endpoint): ReadonlyArray<Record<string, unknown>> {
+  return listStreams(endpoint, "audio");
+}
+
+/** Finds the picture that someone sends now, on whichever of their devices. */
+function findPictureId(endpoints: ReadonlyArray<Endpoint>, type: string): number | undefined {
+  const streams = endpoints.flatMap((endpoint) => listStreams(endpoint, type));
+  const sent = streams.find(
+    ({ direction }) => direction === "sendrecv" || direction === "sendonly",
+  );
+  return sent === undefined ? undefined : Number(sent["sourceId"]);
 }
 
 function isMutedByOthers(endpoint: Endpoint): boolean {
@@ -76,27 +92,36 @@ function readMember(
 ): CallMember {
   const listed = Object.values(asRecord(entry["endpoints"])).map(asRecord);
   const endpoints = listed.filter(isInCall);
+  const name = asString(asRecord(entry["details"])["displayName"]);
+  const presence = readPresence(entry, listed, before);
+  const version = Number(entry["version"] ?? 0);
+  if (entry["endpoints"] === undefined && before !== undefined) {
+    const view = { ...before.view, name: name || before.view.name };
+    return { ...before, presence, version, view };
+  }
   const ownEndpoint = asRecord(asRecord(entry["endpoints"])[selfEndpointId]);
-  const isKnown = entry["endpoints"] === undefined && before !== undefined;
-  const view = {
-    id,
-    name: asString(asRecord(entry["details"])["displayName"]) || before?.view.name || "Someone",
-    isSelf: isSamePerson(id, selfId),
-    isOtherDevice: false,
-    avatarUrl: before === undefined ? findPicture(id) : before.view.avatarUrl,
-    isMuted: endpoints.length > 0 && endpoints.every(isMuted),
-    soundIds: endpoints.flatMap(listSounds).map((stream) => Number(stream["sourceId"])),
-  };
+  const cameraId = findPictureId(endpoints, "video");
+  const screenId = findPictureId(endpoints, "applicationsharing-video");
   return {
-    presence: readPresence(entry, listed, before),
-    version: Number(entry["version"] ?? 0),
-    mute: isKnown
-      ? before.mute
-      : {
-          isByOthers: isMutedByOthers(ownEndpoint),
-          stateNumber: readStateNumber(ownEndpoint),
-        },
-    view: isKnown ? { ...before.view, name: view.name } : view,
+    presence,
+    version,
+    mute: {
+      isByOthers: isMutedByOthers(ownEndpoint),
+      stateNumber: readStateNumber(ownEndpoint),
+    },
+    cameraId,
+    screenId,
+    view: {
+      id,
+      name: name || before?.view.name || "Someone",
+      isSelf: isSamePerson(id, selfId),
+      isOtherDevice: false,
+      avatarUrl: before === undefined ? findPicture(id) : before.view.avatarUrl,
+      isMuted: endpoints.length > 0 && endpoints.every(isMuted),
+      hasCamera: cameraId !== undefined,
+      isSharing: screenId !== undefined,
+      soundIds: endpoints.flatMap(listSounds).map((stream) => Number(stream["sourceId"])),
+    },
   };
 }
 
