@@ -19,7 +19,10 @@ export type ComparedEvent = Pick<
   | "joinUrl"
   | "locationName"
   | "description"
-> & { readonly dateKey?: string };
+> & {
+  /** Events with another one are not copies, as on another day. */
+  readonly dateKey?: string;
+};
 
 /**
  * What an event is called and when it is. Another calendar can have its own id for the same one. An
@@ -49,9 +52,9 @@ function splitByCall<Event extends ComparedEvent>(
 }
 
 /** Puts the better copy to show first. The reasons are in order of importance. */
-function sortCopies<Event extends ComparedEvent>(
+export function sortCopies<Event extends ComparedEvent>(
   copies: ReadonlyArray<Event>,
-  openEventId: string | undefined,
+  openEventId?: string,
 ): ReadonlyArray<Event> {
   const reasonsToShow: ReadonlyArray<(event: ComparedEvent) => boolean> = [
     isAttended,

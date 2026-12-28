@@ -17,8 +17,8 @@ function describeText(
   text: string,
   { subject, isWhole }: { readonly subject: string; readonly isWhole: boolean },
 ): Record<string, unknown> {
+  if (isWhole) return { text };
   const clean = withoutPadding(text);
-  if (isWhole) return { text: clean };
   const own = withoutHistory(clean, subject);
   return {
     text: own.slice(0, MAX_TEXT_LENGTH).toWellFormed(),

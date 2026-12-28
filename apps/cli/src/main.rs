@@ -351,9 +351,10 @@ fn usage() -> String {
          reply <id> <text> Send a reply to a mail or chat, if this token may, after one minute\n  \
          mcp               Serve these as MCP tools over stdio\n  \
          health            Check that Airdust is running\n\n\
-         inbox, search, chats and calendar give one page. --limit <number> says how much, and\n\
+         inbox, search, read, chats and calendar give one page. --limit <number> says how much, and\n\
          --offset <number> where to start: the nextOffset of the page before.\n\
          What comes after -- is no option: airdust search -- --limit.\n\
+         read leaves out repeated and very long text of mails. --full gives all of it.\n\
          The token is read from AIRDUST_TOKEN when --token is not given.\n\
          With draft and reply, --token and --socket go before the command.",
         format_banner()
@@ -433,6 +434,10 @@ fn take_page(operands: &[String]) -> (Vec<String>, Map<String, Value>) {
             TEXT_MARK => {
                 rest.extend(remaining.cloned());
                 break;
+            }
+            "--full" => {
+                page.insert("full".to_string(), json!(true));
+                continue;
             }
             _ => {
                 rest.push(operand.clone());

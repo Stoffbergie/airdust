@@ -10,7 +10,9 @@ const HEADER_FROM = /^\*?(?:from|van|von|de)\s*:\*?\s*\S/i;
 const HEADER_DATE = /^\*?(?:sent|date|gestuur|verzonden|datum|gesendet|envoyé|enviado)\s*:/i;
 const HEADER_SUBJECT = /^\*?(?:subject|onderwerp|betreff|objet|asunto)\s*:/i;
 const HEADER_LINES = 6;
+const HEADER_LINE = /^\*?[\p{L}][\p{L} -]{0,20}:/u;
 const INTRO_LINES = 3;
+const MIN_QUOTED_LINES = 3;
 
 function isQuoted(line: string): boolean {
   return line.startsWith(">");
@@ -42,19 +44,30 @@ function findLastAnsweredLine(lines: ReadonlyArray<string>): number {
   return lines.findLastIndex((line, index) => index < lastOwnLine && isQuoted(line));
 }
 
-function startsHistory({ lines, isReply, lastAnsweredLine }: MailText, index: number): boolean {
+/** Whether the mail below a mark or its headers is quoted, with answers in between. */
+function isAnsweredInside({ lines, lastAnsweredLine }: MailText, index: number): boolean {
+  const first = lines.findIndex((line, at) => at > index && line !== "" && !HEADER_LINE.test(line));
+  return first >= 0 && first <= lastAnsweredLine && isQuoted(lines[first] ?? "");
+}
+
+function startsHistory(mail: MailText, index: number): boolean {
+  const { lines, isReply, lastAnsweredLine } = mail;
   const line = lines[index] ?? "";
-  if (ORIGINAL_MARK.test(line)) return true;
+  if (ORIGINAL_MARK.test(line)) return !isAnsweredInside(mail, index);
   if (HEADER_FROM.test(line)) {
-    return isReply && isHeaderBlock(lines.slice(index, index + 2 * HEADER_LINES));
+    const isHeader = isReply && isHeaderBlock(lines.slice(index, index + 2 * HEADER_LINES));
+    return isHeader && !isAnsweredInside(mail, index);
   }
   if (index <= lastAnsweredLine) return false;
-  return isQuoted(line) || startsWithIntro(lines.slice(index, index + INTRO_LINES));
+  if (startsWithIntro(lines.slice(index, index + INTRO_LINES))) return true;
+  return (
+    isReply && isQuoted(line) && lines.slice(index).filter(isQuoted).length >= MIN_QUOTED_LINES
+  );
 }
 
 /**
  * Leaves out the earlier mails a mail repeats below its own text. What a mail forwards stays, and
- * so do quoted lines with answers in between.
+ * so do quoted lines with answers in between and a few quoted lines without an introduction.
  */
 export function withoutHistory(text: string, subject: string): string {
   if (FORWARD_SUBJECT.test(subject)) return text;
@@ -67,7 +80,7 @@ export function withoutHistory(text: string, subject: string): string {
   };
   const start = lines.findIndex((_, index) => startsHistory(mail, index));
   const own = start < 0 ? written : written.slice(0, start);
-  const lastLine = own.findLast((line) => line.trim() !== "");
-  if (lastLine === undefined || FORWARD_MARK.test(lastLine)) return text;
+  const isEmpty = own.every((line) => line.trim() === "");
+  if (isEmpty || own.some((line) => FORWARD_MARK.test(line))) return text;
   return own.join("\n").trimEnd();
 }

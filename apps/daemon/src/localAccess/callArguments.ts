@@ -5,6 +5,7 @@ import type { Page } from "../store/scopedPages.ts";
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 200;
 const MAX_MESSAGES = 50;
+const MAX_COUNT = 1_000_000;
 
 /** The arguments of a call, as the assistant gave them. */
 export type CallArguments = Readonly<Record<string, unknown>>;
@@ -24,6 +25,7 @@ export function readText(params: CallArguments, key: string): string {
 function readCount(params: CallArguments, key: string, least: number): number | undefined {
   const value = params[key];
   if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  if (value > MAX_COUNT) throw new ArgumentError(`${key} can be ${String(MAX_COUNT)} at most`);
   return Math.max(least, Math.trunc(value));
 }
 

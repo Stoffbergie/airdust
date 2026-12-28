@@ -18,11 +18,10 @@ import {
   type ScopedItem,
 } from "./ScopedItem.ts";
 import { readMailThread } from "./ScopedMailThread.ts";
-import { type Page, withoutPadding } from "./scopedPages.ts";
+import type { Page } from "./scopedPages.ts";
 import { queryNoteBody } from "./SnapshotExtrasQuery.ts";
 
-const CHAT_MESSAGES_BEFORE = 40;
-const CHAT_MESSAGES_AFTER = 10;
+const CHAT_MESSAGE_LIMIT = 40;
 
 interface ItemRow extends StoredMailIdentity {
   readonly id: string;
@@ -31,6 +30,24 @@ interface ItemRow extends StoredMailIdentity {
   readonly container_id: string | null;
   readonly subject: string;
   readonly snippet: string;
+}
+
+interface ChatMessageRow {
+  readonly id: string;
+  readonly sender_name: string;
+  readonly created_at: number;
+  readonly snippet: string;
+  readonly parent_item_id: string | null;
+}
+
+function describeChatMessage(message: ChatMessageRow): Record<string, unknown> {
+  return {
+    id: message.id,
+    from: message.sender_name,
+    at: formatLocalIso(message.created_at),
+    text: message.snippet,
+    replyTo: message.parent_item_id ?? undefined,
+  };
 }
 
 function readChat(
@@ -49,15 +66,9 @@ function readChat(
     ...accounts.ids,
   );
   if (container === undefined) return undefined;
-  const { offset = 0, limit = CHAT_MESSAGES_BEFORE } = target.request;
+  const { offset = 0, limit = CHAT_MESSAGE_LIMIT } = target.request;
   const readMessages = (condition: string, page: Page) =>
-    sqlAll<{
-      readonly id: string;
-      readonly sender_name: string;
-      readonly created_at: number;
-      readonly snippet: string;
-      readonly parent_item_id: string | null;
-    }>(
+    sqlAll<ChatMessageRow>(
       db,
       `SELECT id, sender_name, created_at, snippet, parent_item_id FROM items
        WHERE container_id = ? AND +account_id = ? AND created_at ${condition} LIMIT ? OFFSET ?`,
@@ -67,30 +78,27 @@ function readChat(
       page.limit + 1,
       page.offset,
     );
-  const earlier = readMessages("<= ? ORDER BY created_at DESC, rowid ASC", { offset, limit });
+  const mostLater = offset === 0 ? Math.floor(limit / 4) : 0;
   const later = readMessages("> ? ORDER BY created_at ASC, rowid DESC", {
     offset: 0,
-    limit: CHAT_MESSAGES_AFTER,
+    limit: mostLater,
   });
-  const messages = [
-    ...earlier.slice(0, limit).reverse(),
-    ...(offset === 0 ? later.slice(0, CHAT_MESSAGES_AFTER) : []),
-  ];
+  const shownLater = later.slice(0, mostLater);
+  const mostEarlier = limit - shownLater.length;
+  const earlier = readMessages("<= ? ORDER BY created_at DESC, rowid ASC", {
+    offset,
+    limit: mostEarlier,
+  });
+  const messages = [...earlier.slice(0, mostEarlier).reverse(), ...shownLater];
   return {
     kind: "chat",
     id: target.containerId,
     accountId: container.account_id,
     title: container.name,
-    hasEarlierMessages: earlier.length > limit,
-    hasLaterMessages: later.length > (offset === 0 ? CHAT_MESSAGES_AFTER : 0),
-    nextOffset: earlier.length > limit ? offset + limit : undefined,
-    messages: messages.map((message) => ({
-      id: message.id,
-      from: message.sender_name,
-      at: formatLocalIso(message.created_at),
-      text: message.snippet,
-      replyTo: message.parent_item_id ?? undefined,
-    })),
+    hasEarlierMessages: earlier.length > mostEarlier,
+    hasLaterMessages: offset > 0 || later.length > mostLater,
+    nextOffset: earlier.length > mostEarlier ? offset + mostEarlier : undefined,
+    messages: messages.map(describeChatMessage),
   };
 }
 
@@ -122,7 +130,7 @@ function readStoredItem(
   if (item.source === "notes") {
     const note = queryNoteBody(db, item.thread_id);
     if (note?.locked === true) return undefined;
-    const text = withoutPadding(note?.bodyText ?? item.snippet);
+    const text = note?.bodyText ?? item.snippet;
     return { kind: "note", ...base, text, updatedAt: formatLocalIso(item.created_at) };
   }
   if (item.source !== "reminders") return undefined;

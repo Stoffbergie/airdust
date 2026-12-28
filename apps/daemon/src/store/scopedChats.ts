@@ -1,7 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import type { InboxItemView } from "@airdust/contracts";
+
+import { queryInboxItems } from "./InboxQueries.ts";
 import { sqlAll } from "./queryRows.ts";
-import { readRepeatedChats } from "./repeatedChats.ts";
+import { mergeFoundCopies, readRepeatedChats, REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { filterAccounts, formatLocalIso } from "./ScopedItem.ts";
 
 /** Picks the chats that are in the allowed accounts and that the owner has not hidden. */
@@ -23,14 +26,14 @@ export function queryIncludedChatIds(
 }
 
 /**
- * Finds the chats that show under another account, as in the app. A connection that may not read
- * that other account still gets them.
+ * Finds the chats that show under another account, as in the app, so not one with an unsent
+ * message. A connection that may not read that other account still gets them.
  */
-export function listRepeatedChatIds(
-  db: DatabaseSync,
-  accountIds: ReadonlyArray<string>,
-): Array<string> {
-  const repeatedChats = [...readRepeatedChats(db)];
+function listRepeatedChatIds(db: DatabaseSync, accountIds: ReadonlyArray<string>): Array<string> {
+  const leftOut = new Set(
+    sqlAll<{ readonly id: string }>(db, REPEATED_CHATS_SQL).map(({ id }) => id),
+  );
+  const repeatedChats = [...readRepeatedChats(db)].filter(([id]) => leftOut.has(id));
   const shown = queryIncludedChatIds(
     db,
     accountIds,
@@ -39,6 +42,16 @@ export function listRepeatedChatIds(
   return repeatedChats
     .filter(([, twinIds]) => twinIds.some((twinId) => shown.has(twinId)))
     .map(([id]) => id);
+}
+
+/** Lists what is open in the inbox, a chat that is open under two accounts once. */
+export function listScopedInbox(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+): ReadonlyArray<InboxItemView> {
+  const limit = Number.MAX_SAFE_INTEGER;
+  const items = queryInboxItems(db, { accountIds, skipHiddenChats: true, limit });
+  return mergeFoundCopies(items, readRepeatedChats(db), ({ channelId }) => channelId);
 }
 
 /** Lists channels and direct messages in the allowed chat accounts, most recent first. */

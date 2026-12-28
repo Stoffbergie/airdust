@@ -2,7 +2,12 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarAttendeeView, CalendarEventView, CalendarTone } from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
-import { type ComparedEvent, foldCopies } from "@airdust/shared/eventCopies";
+import {
+  type ComparedEvent,
+  foldCopies,
+  sortCopies,
+  toScheduleKey,
+} from "@airdust/shared/eventCopies";
 
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -18,6 +23,9 @@ import type { TimeRange } from "./searchTimeWords.ts";
 interface EventRow {
   readonly id: string;
   readonly account_id: string;
+  readonly calendar_id: string;
+  readonly ical_uid: string;
+  readonly occurrence_key: string;
   readonly calendar_label: string;
   readonly title: string;
   readonly description: string;
@@ -62,7 +70,9 @@ function mapEvent(row: EventRow): ScopedItem {
   };
 }
 
-function toComparedEvent(row: EventRow): ComparedEvent & { readonly row: EventRow } {
+type ComparedRow = ComparedEvent & { readonly row: EventRow };
+
+function toComparedEvent(row: EventRow): ComparedRow {
   return {
     row,
     id: row.id,
@@ -78,6 +88,25 @@ function toComparedEvent(row: EventRow): ComparedEvent & { readonly row: EventRo
     locationName: row.location_name ?? undefined,
     description: row.description,
   };
+}
+
+/**
+ * Gives an event that is in several calendars once, as in the app. Two events of one calendar are
+ * never copies, whatever they are called.
+ */
+function foldCalendars(rows: ReadonlyArray<EventRow>): ReadonlyArray<ComparedRow> {
+  const occurrences = Map.groupBy(rows.map(toComparedEvent), ({ row }) =>
+    row.ical_uid === "" ? row.id : `${row.ical_uid}\n${row.occurrence_key}`,
+  );
+  const once = [...occurrences.values()].flatMap((copies) => sortCopies(copies).slice(0, 1));
+  const alikeByCalendar = new Map<string, number>();
+  const numbered = once.map((event) => {
+    const key = `${event.row.account_id}\n${event.row.calendar_id}\n${toScheduleKey(event)}`;
+    const alike = alikeByCalendar.get(key) ?? 0;
+    alikeByCalendar.set(key, alike + 1);
+    return { ...event, dateKey: String(alike) };
+  });
+  return foldCopies(numbered);
 }
 
 /** The earliest events in a time range, and whether there were too many to list. */
@@ -140,7 +169,7 @@ export function listScopedEvents(
     ...accounts.ids,
     ...(filter.allowedTones ?? []),
   );
-  const { items, nextOffset } = takePage(foldCopies(rows.map(toComparedEvent)), page);
+  const { items, nextOffset } = takePage(foldCalendars(rows), page);
   return {
     events: items.map(({ row }) => ({
       ...mapEvent(row),
