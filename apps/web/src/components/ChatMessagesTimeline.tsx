@@ -1,6 +1,8 @@
 import { MessageSquare } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
+import type { ChatLoading } from "../lib/useChatLoader.ts";
 import { useFirstUnread } from "../lib/useFirstUnread.ts";
 import { useLitCount } from "../lib/useLitCount.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
@@ -15,6 +17,7 @@ interface ChatMessagesTimelineProps {
   readonly revision: number;
   /** False until the conversation was read from the store once. */
   readonly isLoaded: boolean;
+  readonly loading: ChatLoading;
   readonly isOpened: boolean;
   readonly isCovered: boolean;
   readonly messages: ReadonlyArray<ChatEntry>;
@@ -28,7 +31,7 @@ interface ChatMessagesTimelineProps {
   readonly onOpenSources?: (() => void) | undefined;
 }
 
-function TimelineNote({ text }: { readonly text: string }) {
+function TimelineNote({ text }: { readonly text: ReactNode }) {
   return (
     <div className="flex-1">
       <div className={`pt-6 ${CHAT_COLUMN}`}>
@@ -54,6 +57,36 @@ function NotConnected({ onOpenSources }: Pick<ChatMessagesTimelineProps, "onOpen
         }
       />
     </div>
+  );
+}
+
+/** Says that the messages are on their way once that takes a moment, or that they could not be read. */
+function UnloadedTimeline({ loading }: Pick<ChatMessagesTimelineProps, "loading">) {
+  const { hasFailed, isTrying, tryAgain } = loading;
+  const [hasPressed, setHasPressed] = useState(false);
+  if (hasPressed && !isTrying) setHasPressed(false);
+  const retry = () => {
+    setHasPressed(true);
+    if (!isTrying || hasPressed) tryAgain();
+  };
+  if (!hasFailed) {
+    return <TimelineNote text={<span className="airdust-late">Loading messages…</span>} />;
+  }
+  return (
+    <TimelineNote
+      text={
+        <>
+          These messages could not be opened.{" "}
+          <button
+            type="button"
+            onClick={retry}
+            className="cursor-pointer font-semibold text-ink hover:underline"
+          >
+            {hasPressed ? "Trying again…" : "Try again"}
+          </button>
+        </>
+      }
+    />
   );
 }
 
@@ -94,6 +127,8 @@ export function ChatMessagesTimeline(props: ChatMessagesTimelineProps) {
       <NotConnected onOpenSources={props.onOpenSources} />
     );
   }
-  if (!props.isLoaded) return <div className="flex-1" />;
+  if (!props.isLoaded) {
+    return <UnloadedTimeline key={props.loading.visitId} loading={props.loading} />;
+  }
   return <VisitedTimeline key={props.channelId} {...props} />;
 }

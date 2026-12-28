@@ -226,6 +226,7 @@ export function ConversationPane(props: ConversationPaneProps) {
               channelId={channelId}
               revision={props.revision}
               isLoaded={details !== null}
+              loading={conversation.loading}
               isOpened={conversation.isOpened}
               isCovered={pane.isCovered}
               messages={conversation.messages}
