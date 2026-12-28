@@ -151,11 +151,10 @@ export function readMailFolderItems(
   const found = findEnvelopeIndex(options.mailRoot);
   if (found === undefined) throw new Error("Apple Mail cannot be read on this Mac.");
   return withEnvelopeIndex(found.indexPath, (db) => {
-    const mailboxIds = readMailboxCatalog(db)
-      .filter((mailbox) => matchesFolderQuery(mailbox, options))
-      .map((mailbox) => mailbox.rowId);
-    if (mailboxIds.length === 0) return [];
-    return readFolderEnvelopes(db, mailboxIds, options.limit);
+    const mailboxes = readMailboxCatalog(db);
+    const wanted = mailboxes.filter((mailbox) => matchesFolderQuery(mailbox, options));
+    if (wanted.length === 0) return [];
+    return readFolderEnvelopes(db, wanted, mailboxes, options.limit);
   }).map((env) => toFolderItem(env, options.accountLabels));
 }
 
