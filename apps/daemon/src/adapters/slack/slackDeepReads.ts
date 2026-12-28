@@ -11,8 +11,15 @@ const DEEP_READ_INTERVAL_MS = 15 * 60_000;
 /** How old the stored moment may get. With every chat kept, looking further back costs nothing. */
 const SAVE_THREADS_READ_MS = 86_400_000;
 
+/** Time servers move a clock by seconds, which is no reason to look through everything again. */
+const SMALL_CLOCK_STEP_MS = 60_000;
+
 /** When no changed thread was left in a channel, for those read since the start. */
 const threadsReadSinceStart = new Map<string, number>();
+
+function isAheadOfClock(atMs: number): boolean {
+  return atMs - Date.now() > SMALL_CLOCK_STEP_MS;
+}
 
 /** Saves the moment for a channel that is trimmed, or a restart fetches the trimmed threads again. */
 export function saveThreadsRead(store: StoreDb, containerId: string): void {
@@ -33,7 +40,7 @@ export function planChannelRead(store: StoreDb, containerId: string, isOlderPage
   const { completeToMs, threadsReadAtMs: savedAtMs } = readChatContainerMeta(store, containerId);
   const readSinceStartMs = threadsReadSinceStart.get(containerId);
   const markMs = readSinceStartMs ?? savedAtMs ?? completeToMs ?? now;
-  const isClockSetBack = markMs > now;
+  const isClockSetBack = isAheadOfClock(markMs);
   const threadsReadAtMs = isClockSetBack ? 0 : markMs;
   const isDue = readSinceStartMs === undefined || now - threadsReadAtMs >= DEEP_READ_INTERVAL_MS;
   const isDeep = isDue && !isOlderPage && completeToMs !== undefined;
@@ -46,8 +53,8 @@ export function planChannelRead(store: StoreDb, containerId: string, isOlderPage
     mayHaveNewReplies: (root: ParsedChatMessage, index: number) =>
       index < PAGE_SIZE || (root.latestReplyMs ?? 0) > newRepliesFromMs,
     noteThreadsRead: (isCaughtUp: boolean) => {
-      if (isOlderPage) return;
       const next = isDeep && isCaughtUp ? now : threadsReadAtMs;
+      if (isOlderPage || isAheadOfClock(next)) return;
       if (isCaughtUp || isClockSetBack) threadsReadSinceStart.set(containerId, next);
       const savedAgoMs = next - (savedAtMs ?? 0);
       const isSavedLately = savedAgoMs >= 0 && savedAgoMs < SAVE_THREADS_READ_MS;
