@@ -14,7 +14,6 @@ import { probeFullDiskAccess, resolveCalendarPermission } from "../adapters/perm
 import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toWallClock } from "./calendarDaySlices.ts";
-import { describeChatInboxRows, queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
 import { KINDS_DATED_BY_ARRIVAL, queryInboxCount, queryInboxItems } from "./InboxQueries.ts";
 import { queryNextEvent } from "./NextEventQuery.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
@@ -31,6 +30,7 @@ import {
 import type { SnapshotParts } from "./SnapshotParts.ts";
 import { summarizeFolderCounts, summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 import type { StoreDb } from "./StoreDb.ts";
+import { trackChatLists } from "./trackedChatLists.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -110,17 +110,12 @@ function readChatLists(db: DatabaseSync, options: SnapshotOptions) {
   const { mode, nowMs, parts } = options;
   const clock = { nowMs, useUtc: mode === "local-fixtures" };
   const day = describeDay(options);
-  const inboxRows = describeChatInboxRows(db);
+  const { channels, directMessages } = trackChatLists(db, clock);
   return {
-    channels: parts.read("channels", nowMs, {
-      inputs: [day, inboxRows],
-      tableInInputs: "inbox_items",
-      read: () => queryChatChannels(db, clock),
-    }),
-    directMessages: parts.read("directMessages", nowMs, {
-      inputs: [day, describeAllPresence(), inboxRows],
-      tableInInputs: "inbox_items",
-      read: () => queryDirectMessages(db, clock),
+    channels: parts.readList("channels", nowMs, { inputs: [day], list: channels }),
+    directMessages: parts.readList("directMessages", nowMs, {
+      inputs: [day, describeAllPresence()],
+      list: directMessages,
     }),
   };
 }

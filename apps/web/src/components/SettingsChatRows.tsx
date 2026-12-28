@@ -1,6 +1,7 @@
 import { AtSign } from "lucide-react";
 import { type RefObject, useEffect, useRef } from "react";
 
+import type { ChatSourceId } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
@@ -18,7 +19,7 @@ type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
 interface ChatRowsProps {
   readonly ws: Workspace;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
 }
 
 const DIRECT_LABEL = "Direct messages and mentions";
@@ -182,7 +183,7 @@ function ChatAccountRow(props: {
 }
 
 function EmptyChatAccountRow(props: {
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly isSigningIn: boolean;
   readonly onKeyboardSignIn: () => void;
   readonly onSignIn: () => void;

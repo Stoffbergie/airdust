@@ -89,7 +89,7 @@ function toWordMatch(start: string): string {
   return start.endsWith(" ") ? `"${start}"` : `"${start}"*`;
 }
 
-/** SQL for whether any mail can have a term. It holds for all at once, so it spares a look at each. */
+/** SQL for whether any mail can have a term. */
 function occursAnywhere(index: number): string {
   const inWords = ["subjects", "summaries", "addresses"].map(
     (table) =>
@@ -100,8 +100,25 @@ function occursAnywhere(index: number): string {
   return `(${[...inWords, inPrefixes].join(" OR ")})`;
 }
 
+function toTermParams(starts: ReadonlyArray<string>): Array<[string, string]> {
+  return starts.flatMap((start, index) => [
+    [`start${String(index)}`, ` ${start}`],
+    [`words${String(index)}`, toWordMatch(start)],
+  ]);
+}
+
+/** Whether every term is somewhere in the mail, which spares a look at each message when not. */
+function canAllOccur(db: DatabaseSync, starts: ReadonlyArray<string>): boolean {
+  if (starts.length === 0) return true;
+  const occurs = starts.map((_, index) => occursAnywhere(index)).join(" AND ");
+  const params = Object.fromEntries(toTermParams(starts));
+  return db.prepare(`SELECT 1 WHERE ${occurs}`).get(params) !== undefined;
+}
+
 /** Finds the numbers of the messages that contain every term, newest first, as they are needed. */
 function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generator<number> {
+  const starts = [...new Set(query.terms.map(toFoldedTerm))].slice(0, MAX_TERMS);
+  if (!canAllOccur(db, starts)) return;
   const mailboxes = readMailboxCatalog(db).filter(({ accountId }) =>
     query.accountIds.includes(accountId),
   );
@@ -113,18 +130,13 @@ function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generato
     JSON.stringify([...query.ownAddresses]),
   ).map(({ id }) => id);
   const isSent = `(${isInMailboxes(db, sentMailboxes)} OR m.sender IN (${ownIds.join(",")}))`;
-  const starts = [...new Set(query.terms.map(toFoldedTerm))].slice(0, MAX_TERMS);
   const senders = (query.narrowing?.sender ?? []).map(toFoldedTerm);
   const params = [
-    ...starts.flatMap((start, index) => [
-      [`start${String(index)}`, ` ${start}`],
-      [`words${String(index)}`, toWordMatch(start)],
-    ]),
+    ...toTermParams(starts),
     ...senders.map((start, index) => [`sender${String(index)}`, toWordMatch(start)]),
   ];
   const isTitleOnly = query.narrowing?.isTitleOnly === true;
   const conditions = [
-    ...starts.map((_, index) => occursAnywhere(index)),
     ...starts.map((_, index) =>
       isTitleOnly ? hasTermInSubject(db, index) : hasTerm(db, isSent, index),
     ),

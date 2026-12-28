@@ -1,4 +1,4 @@
-import type { AvatarTint } from "@airdust/contracts";
+import type { AvatarTint, ChatSourceId } from "@airdust/contracts";
 
 import { sqlGet } from "../store/queryRows.ts";
 import { IS_THREAD_REPLY_SQL, MENTION_FLAG, READ_FLAG } from "../store/shownInChannel.ts";
@@ -8,7 +8,7 @@ import { projectChatConversationToInbox, readConnectedAtMs } from "./chatInboxPr
 
 interface MentionRow {
   readonly itemId: string;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly accountId: string;
   readonly accountLabel: string;
   readonly containerId: string;

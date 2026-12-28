@@ -41,6 +41,13 @@ function selectRange(range: Range): void {
   selection?.addRange(range);
 }
 
+/** Lets nothing be typed inside of a name, also not in one that Redo brought back. */
+export function lockMentions(box: HTMLElement): void {
+  for (const name of box.querySelectorAll<HTMLElement>("[data-mention]")) {
+    name.contentEditable = "false";
+  }
+}
+
 /** Puts the cursor behind a name that was clicked: nothing can be typed inside of it. */
 export function leaveMention(box: HTMLElement): void {
   const node = selectionIn(box)?.commonAncestorContainer;
@@ -104,8 +111,9 @@ function insertFilled(box: HTMLElement, written: WrittenText): void {
   const [only] = written;
   const isOneRun = written.length === 1 && only?.kind === "text" && only.spans.length === 1;
   const span = isOneRun ? only.spans[0] : undefined;
-  if (span !== undefined && Object.keys(span).length === 1) change("insertText", span.text);
-  else change("insertHTML", writtenToHtml(written, box.dataset["accountId"]));
+  if (span !== undefined && Object.keys(span).length === 1) {
+    change("insertText", span.text);
+  } else change("insertHTML", writtenToHtml(written, box.dataset["accountId"]));
 }
 
 /**

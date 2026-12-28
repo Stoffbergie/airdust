@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
-import { useInboxCover } from "../lib/dismissMenus.ts";
 import type { ApproveDraftInput, DraftPatch } from "../lib/draftActions.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
@@ -9,6 +8,7 @@ import type { InboxLines } from "../lib/look.ts";
 import type { ChosenFolder } from "../lib/moveFolders.ts";
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import { showNewerFirst } from "../lib/showNewerFirst.ts";
+import { useInboxChatFocus } from "../lib/useInboxChatFocus.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
 import type { OpenedMention } from "../lib/useOpenInboxThread.ts";
@@ -30,11 +30,12 @@ import type { ConversationActions } from "./ConversationPane.tsx";
 import { InboxChatPane } from "./InboxChatPane.tsx";
 import type { OpenMailFolder } from "./InboxFeedEmpty.tsx";
 import { InboxFeedPane } from "./InboxFeedPane.tsx";
-import { type InboxZeroFacts, InboxZeroPane } from "./InboxZeroPane.tsx";
+import type { InboxZeroFacts } from "./InboxZeroPane.tsx";
 import { KnowledgeDetailPane } from "./KnowledgeDetailPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
 import type { AskActions } from "./MeetingDayLine.tsx";
 import { MeetingPane } from "./MeetingPane.tsx";
+import { NothingSelectedPane } from "./NothingSelectedPane.tsx";
 import type { OpenedReminder } from "./RemindersSection.tsx";
 
 interface InboxWorkspaceViewProps {
@@ -87,8 +88,6 @@ interface InboxWorkspaceViewProps {
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
-  /** The page of a new message, which stands in the place of the open item while it is written. */
-  readonly newMessage?: ReactNode;
   readonly onOpenSnooze: () => void;
   readonly onForwardMail: (inboxId: string, itemId?: string) => void;
   readonly onOpenSnoozeFor: (id: string) => void;
@@ -102,6 +101,8 @@ interface InboxWorkspaceViewProps {
   readonly onOpenCalendar: (eventId?: string) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly onNavigateCitation: JumpTo;
+  /** Shows a note in place of the open one, also behind a window. */
+  readonly onOpenNote: (noteId: string) => void;
   readonly onMailNote: NoteSharing["onSendAsMail"];
   readonly noteReminders: NoteSharing["reminders"];
 }
@@ -146,31 +147,15 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
   );
 }
 
-function NothingSelectedPane(props: InboxWorkspaceViewProps) {
-  if (props.mailFolder !== undefined && props.mailFolder.status !== "ready") {
-    return <main className="airdust-sheet-canvas" />;
-  }
-  return (
-    <InboxZeroPane
-      {...props.zeroFacts}
-      accountFilter={props.accountFilter ?? null}
-      folderLabel={props.folderLabel}
-      fixedNowMs={props.fixedNowMs}
-      onClearFilter={props.onClearFilter}
-    />
-  );
-}
-
 function ActiveInboxDetailPane(
   props: InboxWorkspaceViewProps & {
-    readonly isCovered: boolean;
-    readonly onOpenNote: (noteId: string) => void;
+    readonly chatFocus: ReturnType<typeof useInboxChatFocus>;
   },
 ) {
-  const { selectedItem, selectedKnowledgeItem = null, isCovered } = props;
+  const { selectedItem, selectedKnowledgeItem = null } = props;
   if (selectedKnowledgeItem !== null) {
     if (selectedKnowledgeItem.kind === "reminder") {
-      return props.renderReminder({ reminder: selectedKnowledgeItem.reminder, isCovered });
+      return props.renderReminder({ reminder: selectedKnowledgeItem.reminder });
     }
     return (
       <KnowledgeDetailPane
@@ -202,6 +187,8 @@ function ActiveInboxDetailPane(
         conversationActions={props.conversationActions}
         openedMention={props.openedMention}
         triage={props}
+        messageBoxRef={props.chatFocus.chatBoxRef}
+        clickCount={props.chatFocus.clickCount}
         onShowNewerMention={() => props.onSelectItem(selectedItem.id, { markRead: true })}
         onOpenChat={props.onOpenChannel}
       />
@@ -248,27 +235,24 @@ function ActiveInboxDetailPane(
       />
     );
   }
-  return props.renderReminder({ inboxItem: selectedItem, isCovered });
+  return props.renderReminder({ inboxItem: selectedItem });
 }
 
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */
 export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
-  const { selectedItem, selectedKnowledgeItem = null, openedMention, onSelectItem } = props;
-  const { onNavigateCitation } = props;
-  const isCovered = props.newMessage !== undefined;
-  const currentNoteId =
-    selectedKnowledgeItem?.kind === "note" ? selectedKnowledgeItem.note.id : null;
-  const handleOpenNote = useInboxCover({
-    isCovered,
-    currentNoteId,
-    pickCount: props.pickCount,
-    onNavigateNote: (noteId) => onNavigateCitation("inbox", noteId),
-  });
+  const { selectedItem, openedMention } = props;
+  const openThreadId = props.conversation.threadParentId;
+  const chatFocus = useInboxChatFocus({ ...props, openThreadId });
+  const { pickItem } = chatFocus;
   const openItemProps =
     selectedItem !== null && openedMention.hasNewer
-      ? { ...props, ...showNewerFirst(() => onSelectItem(selectedItem.id, { markRead: false })) }
+      ? { ...props, ...showNewerFirst(() => pickItem(selectedItem.id, { markRead: false })) }
       : props;
-  useInboxShortcuts({ ...openItemProps, enabled: props.shortcutsDisabled !== true });
+  useInboxShortcuts({
+    ...openItemProps,
+    onSelectItem: pickItem,
+    enabled: props.shortcutsDisabled !== true,
+  });
   return (
     <>
       <InboxFeedPane
@@ -279,12 +263,12 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         items={props.items}
         folder={props.mailFolder}
         readingFirstTime={props.zeroFacts.readingFirstTime}
-        selectedId={isCovered ? null : (selectedItem?.id ?? null)}
-        previewDisabled={isCovered}
+        selectedId={selectedItem?.id ?? null}
         rsvpById={props.rsvpById}
         accountFilterLabel={props.accountFilter}
         onClearFilter={props.onClearFilter}
-        onSelectItem={props.onSelectItem}
+        onSelectItem={pickItem}
+        onClickSelected={chatFocus.writeInChat}
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
         onArchive={props.onArchive}
@@ -295,14 +279,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
-      {props.newMessage}
-      <div className={isCovered ? "hidden" : "contents"} aria-hidden={isCovered || undefined}>
-        <ActiveInboxDetailPane
-          {...openItemProps}
-          isCovered={isCovered}
-          onOpenNote={handleOpenNote}
-        />
-      </div>
+      <ActiveInboxDetailPane {...openItemProps} chatFocus={chatFocus} />
     </>
   );
 }

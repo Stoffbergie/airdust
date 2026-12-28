@@ -1,3 +1,5 @@
+import type { ChatSourceId } from "@airdust/contracts";
+
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
@@ -37,11 +39,11 @@ export interface DaemonRpcContext {
   readonly isCalendarRead?: ((window: CalendarWindow) => boolean | undefined) | undefined;
   readonly onCalendarViewed?: ((window: CalendarWindow) => void) | undefined;
   readonly onSourcesChanged?:
-    | ((mailStartModeChanged: boolean, disabledChatSource?: "teams" | "slack") => void)
+    | ((mailStartModeChanged: boolean, disabledChatSource?: ChatSourceId) => void)
     | undefined;
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
   readonly onConnectChat?:
-    | ((source: "teams" | "slack") => Promise<ChatConnectResult> | undefined)
+    | ((source: ChatSourceId) => Promise<ChatConnectResult> | undefined)
     | undefined;
   readonly connectivity: Connectivity;
   readonly mailTriage?: MailTriageWriteback | undefined;
@@ -56,7 +58,7 @@ export interface DaemonRpcContext {
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
 const RPC_TABLE: Record<string, RpcHandler> = {
-  "workspace.snapshot": (ctx, { heldTags }) => {
+  "workspace.snapshot": (ctx, { heldTags, canTakeRows }) => {
     const now = ctx.nowMs();
     wakeDueSnoozedItems(ctx.store, now);
     const snapshot = queryWorkspaceSnapshot(ctx.store, {
@@ -68,7 +70,11 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       parts: ctx.snapshotParts,
     });
     if (typeof heldTags !== "object" || heldTags === null) return snapshot;
-    return ctx.snapshotParts.leaveOutHeld(snapshot, { ...heldTags });
+    return ctx.snapshotParts.leaveOutHeld(
+      snapshot,
+      { ...heldTags },
+      { canTakeRows: canTakeRows === true },
+    );
   },
   ...INBOX_TRIAGE_RPC_HANDLERS,
   "inbox.hoverPeek": (ctx, p) =>

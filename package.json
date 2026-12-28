@@ -16,6 +16,7 @@
     "react:doctor:audit": "react-doctor --yes --verbose --blocking none",
     "style:ratchet": "node scripts/styleRatchet.ts",
     "style:ratchet:check": "node scripts/styleRatchet.ts --check",
+    "speed:ratchet": "node scripts/speedRatchet.ts && pnpm --filter @airdust/web exec vp build && node scripts/windowSizeRatchet.ts",
     "style:check": "pnpm fmt:check && pnpm lint && pnpm style:ratchet:check && pnpm deadcode && pnpm react:doctor",
     "test": "vp test run"
   },

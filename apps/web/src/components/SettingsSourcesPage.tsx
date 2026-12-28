@@ -1,7 +1,9 @@
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import type { ChatSourceId } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useChatSignIn } from "../lib/useChatSignIn.ts";
@@ -15,7 +17,7 @@ type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
 function SignInButton(props: {
   readonly ws: Workspace;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly onKeyboardSignIn: () => void;
   readonly onSignInEnded: () => void;
 }) {
@@ -95,7 +97,7 @@ function SourceRow(props: {
           {source.summary}
         </span>
       </button>
-      {(id === "teams" || id === "slack") && source.state === "signed_out" && (
+      {isChatSource(id) && source.state === "signed_out" && (
         <div className="relative z-10 shrink-0">
           <SignInButton
             ws={props.ws}

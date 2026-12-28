@@ -146,6 +146,7 @@ function useOutboxKeyboardNav(options: {
   useEffect(() => {
     if (shortcutsDisabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       const inField =
         target?.tagName === "TEXTAREA" ||

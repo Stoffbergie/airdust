@@ -52,10 +52,12 @@ function isAccidentalRepeatClick(
   );
 }
 
-function handleLineActionClick(
+function handleRowClick(
   event: ReactMouseEvent,
   lastLeaveRef: RefObject<LastLeaveAction | null>,
   handlers: {
+    readonly selectedId: string | null;
+    readonly onClickSelected: (id: string) => void;
     readonly closeHover: () => void;
     readonly onSettle?: ((id: string) => void) | undefined;
     readonly onRestoreToInbox?: ((id: string) => void) | undefined;
@@ -64,7 +66,11 @@ function handleLineActionClick(
 ): void {
   const id = inboxIdAt(event);
   const button = (event.target as Element).closest<HTMLElement>("[data-line-action]");
-  if (id === null || button === null) return;
+  if (id === null) return;
+  if (button === null) {
+    if (id === handlers.selectedId) handlers.onClickSelected(id);
+    return;
+  }
   if (isAccidentalRepeatClick(event, lastLeaveRef.current)) {
     event.preventDefault();
     event.stopPropagation();
@@ -178,6 +184,8 @@ export function InboxFeedList(props: {
   readonly onRestoreToInbox?: ((id: string) => void) | undefined;
   readonly onOpenSnoozeFor?: ((id: string) => void) | undefined;
   readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
+  /** A click on the row that is open already. */
+  readonly onClickSelected: (id: string) => void;
   readonly onOpenContextMenu: (item: InboxItem, event: ReactMouseEvent) => void;
 }) {
   const { items, lines } = props;
@@ -214,7 +222,9 @@ export function InboxFeedList(props: {
       onHighlight={setFocusedId}
       onFocus={(event) => setFocusedId(inboxIdAt(event))}
       onClick={(event) =>
-        handleLineActionClick(event, lastLeaveRef, {
+        handleRowClick(event, lastLeaveRef, {
+          selectedId: props.selectedId,
+          onClickSelected: props.onClickSelected,
           closeHover: props.hoverController.close,
           onSettle: props.onSettle,
           onRestoreToInbox: props.onRestoreToInbox,

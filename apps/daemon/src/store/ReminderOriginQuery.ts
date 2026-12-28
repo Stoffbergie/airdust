@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, ReminderOriginView, SourceKind } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
@@ -63,7 +64,7 @@ function readStoredOrigin(db: DatabaseSync, itemId: string): ReminderOriginView 
     itemId,
   );
   if (row === undefined) return undefined;
-  const isChat = row.source === "teams" || row.source === "slack";
+  const isChat = isChatSource(row.source);
   const isOwnMail = row.source === "mail" && isOwnAddress(db, row.sender_email);
   const targetId = resolveSearchTargetId(row);
   return {

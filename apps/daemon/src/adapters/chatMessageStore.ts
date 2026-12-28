@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
+import type { ChatSourceId } from "@airdust/contracts";
+
 import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../store/chatAuthorId.ts";
 import { hasOutdatedReactions } from "../store/chatReactions.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
@@ -25,7 +27,7 @@ export const CAME_WITH_THREAD_SQL = `b.provider_rev != '${NOT_DOWNLOADED_REV}'
 
 /** The stored conversation a batch of messages belongs to. */
 export interface ChatMessageTarget {
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly accountId: string;
   readonly containerId: string;
   readonly containerExternalId: string;

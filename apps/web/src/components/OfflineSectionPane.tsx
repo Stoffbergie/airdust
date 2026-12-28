@@ -65,7 +65,7 @@ export function OfflineSectionPane({ ws }: { readonly ws: Workspace }) {
         isSyncing={network?.state === "syncing"}
         allowSend={ws.snapshot?.allowSend ?? false}
         revision={ws.revision}
-        shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
+        shortcutsDisabled={ws.isComposing || ws.activeModal !== null || ws.setupStep !== null}
         canOpenOutboxItem={(item) => canOpenOutboxTarget(ws, item)}
         onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
         onEditReply={(item) => {

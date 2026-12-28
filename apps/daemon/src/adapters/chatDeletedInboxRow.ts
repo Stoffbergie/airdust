@@ -1,3 +1,5 @@
+import type { ChatSourceId } from "@airdust/contracts";
+
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlGet } from "../store/queryRows.ts";
@@ -22,7 +24,7 @@ const OWN_FLAG = 8;
 
 function findNewestUnreadMessageId(
   store: StoreDb,
-  source: "teams" | "slack",
+  source: ChatSourceId,
   containerId: string,
 ): string | undefined {
   const meta = readChatContainerMeta(store, containerId);
@@ -71,7 +73,7 @@ function showMessageInInboxRow(store: StoreDb, containerId: string, itemId: stri
 export function removeUnwantedInboxMessage(store: StoreDb, containerId: string): boolean {
   const inboxId = buildChatInboxId(containerId);
   const row = sqlGet<{
-    readonly source: "teams" | "slack";
+    readonly source: ChatSourceId;
     readonly unread: number;
     readonly arrived_at: number;
   }>(
@@ -108,7 +110,7 @@ export function markProjectedChatMessageDeleted(
 ): void {
   const inboxId = buildChatInboxId(containerId);
   store.db.prepare(`UPDATE inbox_items SET rev = rev + 1 WHERE id = ?`).run(inboxId);
-  const row = sqlGet<{ readonly source: "teams" | "slack"; readonly unread: number }>(
+  const row = sqlGet<{ readonly source: ChatSourceId; readonly unread: number }>(
     store.db,
     `SELECT source, unread FROM inbox_items WHERE id = ? AND target_id = ?`,
     inboxId,

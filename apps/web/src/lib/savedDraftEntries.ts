@@ -192,7 +192,7 @@ export function useLocalDrafts(ws: Workspace): ReadonlyArray<LocalDraftEntry> {
   const { emails, replies } = useSavedDrafts();
   const isOutboxOpen = ws.section === "outbox";
   const isInboxShown = ws.section === "inbox";
-  const openReplyId = isInboxShown && !ws.isComposing ? ws.selectedInboxItem?.id : undefined;
+  const openReplyId = isInboxShown ? ws.selectedInboxItem?.id : undefined;
   const shownEmails = isOutboxOpen
     ? emails
     : emails.filter((email) => !isDraftOpen(`email:${email.id}`));

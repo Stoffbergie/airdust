@@ -37,6 +37,7 @@ Airdust is a fast, local-first macOS communication and calendar app, daemon, CLI
 - Full quality gate: `pnpm style:check && pnpm typecheck && pnpm test && pnpm build && pnpm test:rust`
 - `pnpm style:check` runs `fmt:check`, `lint`, `style:ratchet:check`, `deadcode` (Knip), and `react:doctor`.
 - When intentionally shrinking a ratcheted file or function, run `pnpm style:ratchet` to lower its ceiling permanently.
+- `pnpm test` counts the work Airdust does (`scripts/speed`) and `pnpm build` the size of the window. Both fail when it is more than `scripts/speed/limits.json` allows. When something got cheaper, run `pnpm speed:ratchet` to lower the limits.
 - Keep local verification focused during iteration; run the full gate before opening or updating a PR.
 
 ## Workflow & PRs

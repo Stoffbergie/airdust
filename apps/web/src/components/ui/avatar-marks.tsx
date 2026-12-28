@@ -1,15 +1,18 @@
 import type { ReactNode } from "react";
 
+import type { ChatSourceId } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
+
 import type { AccountSummary, DirectMessageThread } from "../../lib/workspaceTypes.ts";
 import { PresenceMark } from "./presence-mark.tsx";
 import { SourceBrandIcon } from "./source-brand-icon.tsx";
 
 /** App a person or conversation is in, or the agent behind a draft. */
-export type AvatarApp = "teams" | "slack" | "mail" | "claude";
+export type AvatarApp = ChatSourceId | "mail" | "claude";
 
 /** The app mark for something from this source, when it came from a chat app. */
 export function chatAppOf(source: AccountSummary["source"]): AvatarApp | undefined {
-  return source === "teams" || source === "slack" ? source : undefined;
+  return isChatSource(source) ? source : undefined;
 }
 
 const APP_NAME: Record<AvatarApp, string> = {

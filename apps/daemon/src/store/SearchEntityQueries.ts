@@ -7,6 +7,7 @@ import type {
   SourceKind,
 } from "@airdust/contracts";
 import { readTeamName } from "@airdust/shared/chatPlace";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
 import {
@@ -15,6 +16,7 @@ import {
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
+import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { toPlainDescription } from "./eventDescription.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
@@ -55,7 +57,7 @@ function sqlPlaceholders(values: ReadonlyArray<string>): string {
  * applies.
  */
 export function buildVisibleItemCondition(table: "i" | "a"): string {
-  return `(${table}.source NOT IN ('teams', 'slack')
+  return `(${table}.source NOT IN (${CHAT_SOURCES_SQL})
     OR ${table}.container_id IN (SELECT id FROM containers WHERE is_included = 1))
     AND NOT (${table}.source = 'mail' AND ${table}.thread_id IN (
       SELECT thread_id FROM inbox_items WHERE state = 'deleted' AND kind = 'mail'))`;
@@ -287,7 +289,7 @@ export function resolveSearchTargetId(
     readonly inbox_id: string | null;
   },
 ): string {
-  if (row.source === "teams" || row.source === "slack") return row.item_id;
+  if (isChatSource(row.source)) return row.item_id;
   if (row.source !== "mail") return row.inbox_id ?? row.item_id;
   if (row.inbox_id === null) return shownFolderIdOfStored(row);
   return shownMessageId({ ...row, id: row.item_id });
@@ -321,7 +323,7 @@ export function searchAttachments(
      FROM attachments a JOIN items i ON i.id = a.item_id WHERE a.id IN (${sqlPlaceholders(ids)}) ORDER BY a.created_at DESC`,
     ...ids,
   ).map((row) => {
-    const isChat = row.source === "teams" || row.source === "slack";
+    const isChat = isChatSource(row.source);
     return {
       id: row.id,
       source: row.source as SourceKind,

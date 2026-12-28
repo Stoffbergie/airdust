@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
+import { MessageBarsContext, useLaterMessageBars } from "../lib/messageBars.ts";
 import { useConversationReading } from "../lib/useConversationReading.ts";
 import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
@@ -41,6 +42,7 @@ export function ChatScrollArea({
   const isLoadingRef = useRef(false);
   const [seenMessageId, setSeenMessageId] = useState(newestMessageId);
   const [wasEmpty, setWasEmpty] = useState(false);
+  const hasBars = useLaterMessageBars();
   if (isLoadedEmpty && newestMessageId.length === 0 && !wasEmpty) {
     setWasEmpty(true);
   }
@@ -86,7 +88,7 @@ export function ChatScrollArea({
               Show earlier messages
             </button>
           )}
-          {children}
+          <MessageBarsContext value={hasBars}>{children}</MessageBarsContext>
         </div>
       </div>
       {!scroll.isNewestVisible && seenMessageId !== newestMessageId && (

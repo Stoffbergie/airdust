@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
-import type { ChatSourceId } from "../adapters/chatAccountHealth.ts";
+import type { ChatSourceId } from "@airdust/contracts";
+
 import { buildChatMessageId } from "../adapters/chatMessageStore.ts";
 import { slackTsToMs } from "../adapters/slack/slackMessage.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
@@ -187,7 +188,7 @@ interface UnsettledChatRow {
 
 function expectedParentExternalId(
   row: UnsettledChatRow,
-  arrived: { readonly source: "teams" | "slack"; readonly containerId: string },
+  arrived: { readonly source: ChatSourceId; readonly containerId: string },
 ): string | null {
   if (row.parent_external_id !== null) return row.parent_external_id;
   if (row.parent_item_id === null) return null;
@@ -198,7 +199,7 @@ function expectedParentExternalId(
 function matchesThread(
   row: UnsettledChatRow,
   message: ArrivedChatMessage,
-  arrived: { readonly source: "teams" | "slack"; readonly containerId: string },
+  arrived: { readonly source: ChatSourceId; readonly containerId: string },
 ): boolean {
   if (row.parent_item_id === null) return message.parentExternalId === undefined;
   const parentExt = expectedParentExternalId(row, arrived);
@@ -207,7 +208,7 @@ function matchesThread(
 
 function findArrivedMatch(
   arrived: {
-    readonly source: "teams" | "slack";
+    readonly source: ChatSourceId;
     readonly containerId: string;
     readonly isSelf: (senderSubjectId: string) => boolean;
     readonly messages: ReadonlyArray<ArrivedChatMessage>;
@@ -233,7 +234,7 @@ function findArrivedMatch(
 export function settleArrivedChatMessages(
   store: StoreDb,
   arrived: {
-    readonly source: "teams" | "slack";
+    readonly source: ChatSourceId;
     readonly accountId: string;
     readonly containerId: string;
     readonly containerExternalId: string;
@@ -250,9 +251,10 @@ export function settleArrivedChatMessages(
               AND json_extract(o.payload_json, '$.sendId') IS NULL
               AND coalesce(json_array_length(o.payload_json, '$.attachments'), 0) = 0 AS is_old
      FROM outbox o
-     JOIN items i ON i.id = o.op_id
+     CROSS JOIN items i ON i.id = o.op_id
      LEFT JOIN items parent ON parent.id = i.parent_item_id
-     WHERE i.container_id = ? AND o.state IN ('dispatching', 'uncertain', 'failed', 'staged_no_send', 'pending_undo')`,
+     WHERE i.container_id = ? AND o.state IN ('dispatching', 'uncertain', 'failed', 'staged_no_send', 'pending_undo')
+     ORDER BY i.created_at, i.rowid`,
     arrived.containerId,
   );
   let settled = false;

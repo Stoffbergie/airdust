@@ -1,6 +1,8 @@
-// @effect-diagnostics globalTimers:off
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
+import * as NodePath from "node:path";
 import * as NodeWorkerThreads from "node:worker_threads";
 
+import { keepMailWordIndexIn } from "../adapters/mail/mailWordIndex.ts";
 import { queryRelatedItems } from "./RelatedItemsQuery.ts";
 import { answerSearch } from "./SearchAnswerQuery.ts";
 import { runScopedSearch } from "./SearchEngine.ts";
@@ -47,6 +49,7 @@ NodeWorkerThreads.parentPort?.on("message", (request: SearchLaneRequest) => {
 });
 
 if (preparesMail) {
+  keepMailWordIndexIn(NodePath.join(NodePath.dirname(dbPath), "mail-words.sqlite"));
   prepareMailSearch(db);
   setInterval(() => prepareMailSearch(db), MAIL_REFRESH_INTERVAL_MS);
 }

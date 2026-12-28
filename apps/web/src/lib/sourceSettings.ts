@@ -10,9 +10,9 @@ import {
 } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { ConfiguredSourceId, SourcePartView } from "@airdust/contracts";
+import type { ChatSourceId, ConfiguredSourceId, SourcePartView } from "@airdust/contracts";
 
-type PartedSource = "teams" | "slack" | "notes" | "reminders";
+type PartedSource = ChatSourceId | "notes" | "reminders";
 
 interface PendingPartToggle {
   readonly isOn: boolean;

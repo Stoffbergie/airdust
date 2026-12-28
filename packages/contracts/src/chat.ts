@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { ChatSourceId } from "./accounts.ts";
 import { AvatarTint, AttachmentView, ChatPresence } from "./inbox.ts";
 import { WrittenText } from "./written.ts";
 
@@ -18,7 +19,7 @@ const ChatActivityView = Schema.Struct({
 export const ChatChannelView = Schema.Struct({
   id: Schema.String,
   accountId: Schema.String,
-  source: Schema.Literals(["teams", "slack"]),
+  source: ChatSourceId,
   workspaceName: Schema.String,
   name: Schema.String,
   topic: Schema.String,
@@ -41,7 +42,7 @@ export type ChatChannelView = typeof ChatChannelView.Type;
 export const DirectMessageView = Schema.Struct({
   id: Schema.String,
   accountId: Schema.String,
-  source: Schema.Literals(["teams", "slack"]),
+  source: ChatSourceId,
   workspaceName: Schema.String,
   name: Schema.String,
   isGroup: Schema.Boolean,
@@ -328,7 +329,7 @@ export type ChannelDetailsView = typeof ChannelDetailsView.Type;
 /** One account through which a person can be reached when starting a chat. */
 export const NewChatTargetOption = Schema.Struct({
   accountId: Schema.String,
-  source: Schema.Literals(["teams", "slack"]),
+  source: ChatSourceId,
   workspaceName: Schema.String,
   personId: Schema.optional(Schema.String),
   dmId: Schema.optional(Schema.String),
@@ -352,7 +353,7 @@ export type NewChatPersonOption = typeof NewChatPersonOption.Type;
 export const NewChatChannelOption = Schema.Struct({
   id: Schema.String,
   accountId: Schema.String,
-  source: Schema.Literals(["teams", "slack"]),
+  source: ChatSourceId,
   workspaceName: Schema.String,
   name: Schema.String,
   isGroup: Schema.Boolean,

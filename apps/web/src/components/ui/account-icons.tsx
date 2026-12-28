@@ -1,5 +1,7 @@
 import { Cloud } from "lucide-react";
 
+import { isChatSource } from "@airdust/shared/chatSources";
+
 import type { AccountGroup } from "../../lib/accountGroups.ts";
 import type { AccountSummary } from "../../lib/workspaceTypes.ts";
 import { SourceBrandIcon } from "./source-brand-icon.tsx";
@@ -20,7 +22,7 @@ export function AccountGroupIcon({ group }: { readonly group: AccountGroup }) {
       />
     );
   }
-  if (first?.source === "teams" || first?.source === "slack") {
+  if (isChatSource(first?.source)) {
     return <SourceBrandIcon kind={first.source} size={20} />;
   }
   return <Cloud size={19} strokeWidth={1.85} className={QUIET_ICON} />;

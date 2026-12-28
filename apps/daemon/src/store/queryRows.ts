@@ -24,6 +24,18 @@ export function sqlGet<T>(
   return rows[0];
 }
 
+/** SQL that keeps only the rows with an id in a list, when there is one. Goes after a `WHERE`. */
+export function filterByIds(
+  column: string,
+  ids: ReadonlyArray<string> | undefined,
+): { readonly sql: string; readonly params: ReadonlyArray<string> } {
+  if (ids === undefined) return { sql: "", params: [] };
+  return {
+    sql: `AND ${column} IN (SELECT value FROM json_each(?))`,
+    params: [JSON.stringify(ids)],
+  };
+}
+
 /** Formats a decimal hour (e.g. `13.5`) as `HH:MM`. */
 export function formatHour(hour: number): string {
   const h = Math.floor(hour);

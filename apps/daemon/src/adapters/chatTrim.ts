@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { CHAT_SOURCES_SQL } from "../store/chatSourcesSql.ts";
 import { keepSinceMs, readKeepRange, readKeptFlags } from "../store/keepRange.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -106,7 +107,7 @@ export class ChatTrimmer {
     const chats = sqlAll<{ readonly id: string }>(
       store.db,
       `SELECT c.id FROM containers c JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
-       WHERE a.source IN ('teams', 'slack') AND c.is_included = 1
+       WHERE a.source IN (${CHAT_SOURCES_SQL}) AND c.is_included = 1
          AND EXISTS (SELECT 1 FROM items i WHERE i.container_id = c.id AND i.created_at < ?)`,
       sinceMs,
     );

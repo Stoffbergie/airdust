@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import type { RefObject } from "react";
 
 import { describeUnlistedChat, findChatHeading } from "../lib/chatHeading.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -15,6 +15,8 @@ interface InboxChatPaneProps {
   readonly conversationActions: ConversationActions;
   readonly openedMention: OpenedMention;
   readonly triage: ChatTriage;
+  readonly messageBoxRef: RefObject<HTMLDivElement | null>;
+  readonly clickCount: number;
   readonly onShowNewerMention: () => void;
   readonly onOpenChat: (chatId: string) => void;
 }
@@ -22,7 +24,6 @@ interface InboxChatPaneProps {
 /** The conversation of an Inbox row. A mention in a thread has that thread open beside it. */
 export function InboxChatPane(props: InboxChatPaneProps) {
   const { item, conversation, openedMention } = props;
-  const messageBoxRef = useRef<HTMLDivElement>(null);
   const heading = findChatHeading(props, conversation.channelId) ?? describeUnlistedChat(item);
   return (
     <ConversationPane
@@ -43,7 +44,8 @@ export function InboxChatPane(props: InboxChatPaneProps) {
           </button>
         )
       }
-      messageBoxRef={messageBoxRef}
+      messageBoxRef={props.messageBoxRef}
+      clickCount={props.clickCount}
       onOpenChat={props.onOpenChat}
     />
   );

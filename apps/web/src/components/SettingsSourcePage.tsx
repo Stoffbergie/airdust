@@ -1,6 +1,8 @@
 import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { isChatSource } from "@airdust/shared/chatSources";
+
 import { setSourceOn } from "../lib/sourceSettings.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { cancelChatSignInSource } from "../lib/useChatSignIn.ts";
@@ -70,7 +72,7 @@ export function SettingsSourcePage(props: {
     value: state === "on",
     revision: ws.revision,
     onToggle: (next) => {
-      if (!next && (source === "teams" || source === "slack")) {
+      if (!next && isChatSource(source)) {
         cancelChatSignInSource(source);
       }
       return setSourceOn(source, next);

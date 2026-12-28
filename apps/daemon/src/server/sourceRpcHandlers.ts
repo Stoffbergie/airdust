@@ -1,4 +1,5 @@
-import type { ConfiguredSourceId, SourceConfigPatch } from "@airdust/contracts";
+import type { ChatSourceId, ConfiguredSourceId, SourceConfigPatch } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { applyChatStartMode } from "../adapters/chatStartMode.ts";
 import {
@@ -23,7 +24,7 @@ function mutate(ctx: DaemonRpcContext): unknown {
 }
 
 /** Reads the sign-in of Teams or Slack on this Mac. Sample data needs none. */
-function connectChat(ctx: DaemonRpcContext, source: "teams" | "slack"): unknown {
+function connectChat(ctx: DaemonRpcContext, source: ChatSourceId): unknown {
   if (ctx.mode === "local-fixtures") return { ok: true, isReading: true };
   const name = source === "teams" ? "Teams" : "Slack";
   return ctx.onConnectChat?.(source) ?? { ok: false, error: `${name} cannot be reached right now` };
@@ -41,7 +42,7 @@ export const SOURCE_RPC_HANDLERS: Record<string, RpcHandler> = {
       ctx.mode,
     );
     const next = querySourceConfigs(ctx.store.db);
-    if (sourceId === "teams" || sourceId === "slack") {
+    if (isChatSource(sourceId)) {
       const { startMode } = next[sourceId];
       if (startMode !== previous[sourceId].startMode) {
         applyChatStartMode(ctx.store, sourceId, startMode);
@@ -57,8 +58,7 @@ export const SOURCE_RPC_HANDLERS: Record<string, RpcHandler> = {
     const { sourceId } = parseSourceConfigPatch({ ...p, patch: {} });
     const enabled = p["enabled"] === true;
     setSourceEnabled(ctx.store, sourceId as ConfiguredSourceId, enabled);
-    const disabledChat =
-      !enabled && (sourceId === "teams" || sourceId === "slack") ? sourceId : undefined;
+    const disabledChat = !enabled && isChatSource(sourceId) ? sourceId : undefined;
     ctx.onSourcesChanged?.(false, disabledChat);
     return mutate(ctx);
   },
@@ -106,7 +106,7 @@ export const SOURCE_RPC_HANDLERS: Record<string, RpcHandler> = {
             accountId,
           )?.source
         : undefined;
-      const disabledChat = source === "teams" || source === "slack" ? source : undefined;
+      const disabledChat = isChatSource(source) ? source : undefined;
       ctx.onSourcesChanged?.(false, disabledChat);
     }
     return mutate(ctx);

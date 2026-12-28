@@ -1,3 +1,5 @@
+import type { ChatSourceId } from "@airdust/contracts";
+
 import { beginFirstChatRead, endFirstChatRead, isFirstChatRead } from "../store/firstChatReads.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb, UpsertAccountInput } from "../store/StoreDb.ts";
@@ -22,7 +24,7 @@ export interface ChatAccountJob {
 
 /** Every signed-in account of one chat source, and why any other connected account is missing. */
 export interface ChatSourceJobs {
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly jobs: ReadonlyArray<ChatAccountJob>;
   readonly missingProblem: ChatProblemKind;
   /** No connection could be made to find out which accounts are signed in. */

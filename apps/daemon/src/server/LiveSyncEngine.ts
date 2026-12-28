@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off globalTimers:off
-import type { ChatSourceId } from "../adapters/chatAccountHealth.ts";
+import type { ChatSourceId } from "@airdust/contracts";
+
 import { expectFirstChatListing } from "../adapters/chatOpenedConversations.ts";
 import { areChatRequestsPaused } from "../adapters/chatReach.ts";
 import {
@@ -128,7 +129,7 @@ export class LiveSyncEngine {
     return this.queuedPass;
   }
 
-  connectChat(source: "teams" | "slack"): Promise<ChatConnectResult> {
+  connectChat(source: ChatSourceId): Promise<ChatConnectResult> {
     return connectChatSource(this.options.store, source, this.notifyUnlessStopped);
   }
 

@@ -1,4 +1,9 @@
-import type { AccountSummary, AdapterFreshness, SourceStatusSummary } from "@airdust/contracts";
+import type {
+  AccountSummary,
+  AdapterFreshness,
+  SourceStatusSummary,
+  ChatSourceId,
+} from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
 import { findSourceState, plural, type SourceSummaryContext } from "./sourceSummaryContext.ts";
@@ -44,7 +49,7 @@ function summarizeAccounts(accounts: ReadonlyArray<AccountSummary>, channelCount
 
 function describeSource(
   ctx: SourceSummaryContext,
-  { source, state }: { readonly source: "teams" | "slack"; readonly state: string },
+  { source, state }: { readonly source: ChatSourceId; readonly state: string },
   known: ReadonlyArray<AccountSummary>,
 ): string {
   if (state === "off") return "Off";
@@ -60,7 +65,7 @@ function describeSource(
 /** Projects the row of Teams or Slack, with the reason when an account is no longer read. */
 export function buildChatSourceSummary(
   ctx: SourceSummaryContext,
-  source: "teams" | "slack",
+  source: ChatSourceId,
 ): SourceStatusSummary {
   const name = NAMES[source];
   const known = ctx.accounts.filter(

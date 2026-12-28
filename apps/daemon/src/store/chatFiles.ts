@@ -4,6 +4,7 @@ import type { AttachmentView } from "@airdust/contracts";
 
 import type { ChatTimeStretch } from "../adapters/chatDriver.ts";
 import type { ChatFilePlace } from "../adapters/chatMessage.ts";
+import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { IS_THREAD_REPLY_SQL } from "./shownInChannel.ts";
 
@@ -103,7 +104,7 @@ export interface StoredChatFile {
 export function isChatItem(db: DatabaseSync, itemId: string): boolean {
   const row = sqlGet(
     db,
-    `SELECT 1 FROM items WHERE id = ? AND source IN ('teams', 'slack')`,
+    `SELECT 1 FROM items WHERE id = ? AND source IN (${CHAT_SOURCES_SQL})`,
     itemId,
   );
   return row !== undefined;
@@ -120,7 +121,7 @@ export function findStoredChatFile(
     `SELECT ${COLUMNS}, a.account_id, a.container_id FROM attachments a
      JOIN accounts acc ON acc.id = a.account_id AND acc.enabled = 1
      JOIN containers c ON c.id = a.container_id AND c.is_included = 1
-     WHERE a.id = ? AND a.item_id = ? AND a.source IN ('teams', 'slack')`,
+     WHERE a.id = ? AND a.item_id = ? AND a.source IN (${CHAT_SOURCES_SQL})`,
     fileId,
     itemId,
   );
@@ -147,7 +148,7 @@ export function findUnplacedFile(
     db,
     `SELECT a.created_at, CASE WHEN ${IS_THREAD_REPLY_SQL} THEN i.parent_item_id END AS thread_id
      FROM attachments a JOIN items i ON i.id = a.item_id
-     WHERE a.item_id = ? AND a.container_id = ? AND a.source IN ('teams', 'slack')
+     WHERE a.item_id = ? AND a.container_id = ? AND a.source IN (${CHAT_SOURCES_SQL})
        AND a.storage_ref IS NULL`,
     itemId,
     containerId,

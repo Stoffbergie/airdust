@@ -42,6 +42,8 @@ interface ConversationPaneProps extends ConversationActions {
   /** Stands above the message box. */
   readonly notice?: ReactNode;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
+  /** Goes up when its row in the list is clicked, also when it is open already. */
+  readonly clickCount: number;
   readonly onOpenChat: (chatId: string) => void;
   readonly onOpenSources?: (() => void) | undefined;
 }
@@ -61,17 +63,18 @@ function resolveOpenThread({ threadParentId, messages, threadMessages }: OpenCon
  * conversation, going somewhere else closes the details, or they would hide what was picked.
  */
 function useSidePane(props: ConversationPaneProps, conversationRef: RefObject<HTMLElement | null>) {
-  const { heading, conversation } = props;
+  const { heading, conversation, clickCount } = props;
   const { channelId, focusedMessage } = conversation;
   const [wantsDetails, setWantsDetails] = useState(false);
-  const [place, setPlace] = useState({ channelId, focusedMessage });
+  const [place, setPlace] = useState({ channelId, focusedMessage, clickCount });
   const openThread = resolveOpenThread(conversation);
   const canShowDetails = openThread === undefined && heading !== undefined;
   const details = wantsDetails && canShowDetails ? conversation.details : null;
   const hasSidePane = details !== null || openThread !== undefined;
   const isCovered = useIsCovered(conversationRef, hasSidePane);
-  if (place.channelId !== channelId || place.focusedMessage !== focusedMessage) {
-    setPlace({ channelId, focusedMessage });
+  const hasMoved = place.channelId !== channelId || place.focusedMessage !== focusedMessage;
+  if (hasMoved || place.clickCount !== clickCount) {
+    setPlace({ channelId, focusedMessage, clickCount });
     if (isCovered) setWantsDetails(false);
   }
   return { openThread, details, setWantsDetails, hasSidePane, isCovered };
@@ -139,7 +142,7 @@ function ConversationSideContent(props: {
       allowSend={view.allowSend}
       onEnableSend={view.onEnableSend}
       isOpened={conversation.isOpened}
-      takesFocus={conversation.isThreadPicked}
+      focusCount={conversation.isThreadPicked ? view.clickCount + 1 : view.clickCount}
       focusedMessage={conversation.focusedMessage}
       notice={pane.isCovered ? view.notice : undefined}
       revision={view.revision}
