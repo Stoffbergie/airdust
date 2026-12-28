@@ -14,7 +14,7 @@ import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
 import { areChatRequestsPaused, keepChatReach, noteChatReach } from "./chatReach.ts";
 import { ensureOwnEmoji } from "./ownEmoji.ts";
-import { isTeamsRenewalExpected } from "./teams/teamsSignInRenewal.ts";
+import { isTeamsRenewalExpected, isTeamsSignInComing } from "./teams/teamsSignInRenewal.ts";
 
 /** A signed-in tenant or workspace and how to read it. */
 export interface ChatAccountJob {
@@ -70,9 +70,9 @@ export function storeSignedInAccounts(store: StoreDb, sourceJobs: ChatSourceJobs
   }
   if (jobs.length > 0) removeDetectedChatAccount(store, source);
   const signedInIds = jobs.map((job) => job.account.id);
-  const isBackSoon = source === "teams" && isTeamsRenewalExpected();
-  const session = { signedInIds, problem: isBackSoon ? "unreachable" : missingProblem };
-  return recordMissingChatSessions(store, source, session) || hasChanged;
+  const findProblem = (accountId: string) =>
+    isTeamsRenewalExpected(accountId) ? "unreachable" : missingProblem;
+  return recordMissingChatSessions(store, source, { signedInIds, findProblem }) || hasChanged;
 }
 
 async function finishHealthyChatSync(
@@ -83,6 +83,12 @@ async function finishHealthyChatSync(
 ): Promise<void> {
   endFirstChatRead(account.id);
   if (isStillOn() && (await ensureOwnEmoji(store, driver))) onStored();
+}
+
+/** Records how reading an account went. A sign-in that ended meanwhile may still be renewed. */
+function recordProblem(store: StoreDb, accountId: string, problem?: ChatProblemKind): boolean {
+  const isRenewalComing = problem === "signed_out" && isTeamsSignInComing(accountId);
+  return recordChatAccountHealth(store, accountId, isRenewalComing ? "unreachable" : problem);
 }
 
 async function syncJob(
@@ -107,7 +113,7 @@ async function syncJob(
     if (changed) onStored();
     return;
   }
-  const healthChanged = recordChatAccountHealth(store, account.id, problem);
+  const healthChanged = recordProblem(store, account.id, problem);
   if (problem === "signed_out") onSignedOut?.();
   if (changed || healthChanged) onStored();
   if (problem === undefined) {
