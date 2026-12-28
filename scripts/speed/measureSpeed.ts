@@ -8,6 +8,7 @@ import { measureAnswers } from "./answerWork.ts";
 import { measureChats } from "./chatWork.ts";
 import { buildMadeUpHome } from "./madeUpHome.ts";
 import { NOW_MS } from "./measurements.ts";
+import { measurePace } from "./paceWork.ts";
 import { measureSources } from "./sourceWork.ts";
 import { MADE_UP_HOME_PREFIX } from "./speedLimits.ts";
 import { startCounting } from "./workCounter.ts";
@@ -44,6 +45,7 @@ async function measureSpeed(): Promise<void> {
     ...(await measureSources(store, homeDir)),
     ...(await measureChats(store, homeDir)),
     ...(await measureAnswers(store, homeDir)),
+    ...(await measurePace(store)),
   };
   process.stdout.write(JSON.stringify(measured));
 }

@@ -23,6 +23,7 @@
   "looking again without news: bytes": 2881,
   "opening a mail: SQLite steps": 6059,
   "opening a mail: bytes": 1328,
+  "half an hour without a window: passes over all sources": 121,
   "opening a chat: SQLite steps": 7754,
   "opening a chat: bytes": 31201,
   "asking who is in a chat: SQLite steps": 5016,
