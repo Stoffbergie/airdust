@@ -49,7 +49,7 @@ export function EventPanelRows(props: RowsProps) {
       : view.meeting?.isAnswerForSeries === true;
   const callUrl = findVideoCallUrl(event);
   return (
-    <div className="mt-6 flex flex-col gap-3.5">
+    <div inert={view.isSaving} className="mt-6 flex flex-col gap-3.5">
       <EventPanelWhen event={event} view={view} useUtc={context.useUtc} />
       {showAnswer && (
         <EventAnswerRow

@@ -6,7 +6,7 @@ import { listPieces } from "./openEvent.ts";
 
 /** An event that was moved or deleted here. It counts until the month on screen was read after it. */
 interface EventChange {
-  /** Where a month can still have it: its old time, and those before it that were not read again. */
+  /** Where a month can still have it: its old time, and those before it. */
   readonly from: ReadonlyArray<EventSpan>;
   /** Absent when it was deleted. */
   readonly times: EventSpan | undefined;
@@ -22,6 +22,7 @@ export interface EventRefusal {
 
 let changes: ReadonlyMap<string, EventChange> = new Map();
 let monthReadAtMs = -1;
+let answerCount = 0;
 const refusals = new Map<string, EventRefusal>();
 const listeners = new Set<() => void>();
 
@@ -37,6 +38,11 @@ function replaceChange(eventId: string, change: EventChange | undefined): void {
 }
 
 const isUnread = ({ answeredAtMs = Infinity }: EventChange) => answeredAtMs >= monthReadAtMs;
+
+/** Goes up with every change the calendar took, so the month on screen is read after it. */
+export function useAnswerCount(): number {
+  return useSyncExternalStore(subscribe, () => answerCount);
+}
 
 /** Whether a change is on its way, or taken but not read back yet. */
 export function useIsSavingEvent(eventId: string): boolean {
@@ -83,6 +89,7 @@ export async function changeAtOnce(
   });
   if (changes.get(id) !== change) return isTaken;
   if (!isTaken) refusals.set(id, { title: times ? "Not moved" : "Not deleted", reason });
+  if (isTaken) answerCount += 1;
   replaceChange(id, isTaken ? { ...change, answeredAtMs: performance.now() } : previous);
   return isTaken;
 }

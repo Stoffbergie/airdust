@@ -4,7 +4,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { CalendarEventView } from "@airdust/contracts";
 
 import { addMonths, buildMonthCells, toDateKey, toWorkday } from "./calendarDates.ts";
-import { hasUnreadChanges, showMonthReadAt } from "./event/eventChanges.ts";
+import { hasUnreadChanges, showMonthReadAt, useAnswerCount } from "./event/eventChanges.ts";
 import { keepUnchanged } from "./keepUnchanged.ts";
 import type { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import type { CalendarViewMode } from "./workspaceTypes.ts";
@@ -173,16 +173,17 @@ export function useCalendarData(
     if (mode === "work-week" && isWeekend) ui.setSelectedDateKey(workday);
     ui.setCalendarViewMode(mode);
   };
+  const readRevision = revision + useAnswerCount();
   const { calendarEvents, hasCalendarFailed } = useCalendarMonthEvents({
     active: ui.section === "calendar",
     isTodayKnown,
     dateKey: selectedDateKey,
-    revision,
+    revision: readRevision,
   });
   const openedCalendarEvent = useOpenedCalendarEvent({
     active: ui.activeModal === "calendar-event",
     eventId: ui.selectedEventId,
-    revision,
+    revision: readRevision,
   });
   return {
     todayDateKey,

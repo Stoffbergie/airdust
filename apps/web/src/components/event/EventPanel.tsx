@@ -129,7 +129,7 @@ export function EventPanel(props: EventPanelProps) {
         onClose={props.onClose}
       />
       <div inert={!isCurrent} className="flex min-h-0 flex-1 flex-col">
-        <div inert={view.isSaving} className="min-h-0 flex-1 overflow-y-auto px-[22px] pt-1 pb-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-[22px] pt-1 pb-5">
           <h2
             className={`text-[27px] leading-[34px] font-[650] tracking-[-0.024em] text-balance [overflow-wrap:anywhere] ${
               event.isCancelled ? "text-ink-muted line-through" : "text-ink"
