@@ -1,8 +1,8 @@
-// @effect-diagnostics globalDate:off
 import { readKeptFlags } from "../../store/keepRange.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "../chatContainerMeta.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
+import { readSlackTime } from "./slackClock.ts";
 
 const PAGE_SIZE = 50;
 const DEEP_PAGE_SIZE = 200;
@@ -18,7 +18,7 @@ const SMALL_CLOCK_STEP_MS = 60_000;
 const threadsReadSinceStart = new Map<string, number>();
 
 function isAheadOfClock(atMs: number): boolean {
-  return atMs - Date.now() > SMALL_CLOCK_STEP_MS;
+  return atMs - readSlackTime() > SMALL_CLOCK_STEP_MS;
 }
 
 /** Saves the moment for a channel that is trimmed, or a restart fetches the trimmed threads again. */
@@ -35,7 +35,7 @@ export function saveThreadsRead(store: StoreDb, containerId: string): void {
  * new.
  */
 export function planChannelRead(store: StoreDb, containerId: string, isOlderPage: boolean) {
-  const now = Date.now();
+  const now = Math.floor(readSlackTime());
   const { keepChats } = readKeptFlags(store);
   const { completeToMs, threadsReadAtMs: savedAtMs } = readChatContainerMeta(store, containerId);
   const readSinceStartMs = threadsReadSinceStart.get(containerId);
