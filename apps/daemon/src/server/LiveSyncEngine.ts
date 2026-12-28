@@ -161,9 +161,12 @@ export class LiveSyncEngine {
     if (this.options.intervalMs > 0 && !this.stopped) void this.tick();
   }
 
-  /** Reads at once what was left out while no window was open. */
+  /** Reads at once what came in while no window was open, and the chats before the rest. */
   noteWindowOpened(): void {
-    if (this.pace.isBehind()) this.catchUp();
+    this.pace.noteWindowOpened();
+    if (this.options.intervalMs <= 0 || this.stopped || !this.pace.needsPassForWindow()) return;
+    this.syncTimer?.refresh();
+    void this.tick();
   }
 
   /** Brings what is on this Mac up to date for an assistant. Chats follow while it goes on. */
@@ -217,26 +220,31 @@ export class LiveSyncEngine {
   }
 
   private async syncEverything(): Promise<void> {
-    const { connectivity } = this.options;
+    const { connectivity, store } = this.options;
     connectivity.checkLink();
     const startedAtMs = performance.now();
     const startedWallMs = Date.now();
     if (this.timeZone.followChange()) this.calendar.reapplyEverything();
-    const calendarRefresh = this.calendar.refresh();
     const chatsPaused = areChatRequestsPaused();
     const chatRefresh = chatsPaused ? Promise.resolve() : this.refreshChat();
     const isWanted = () => !this.stopped && !areChatRequestsPaused() && this.options.isWindowOpen();
-    if (isWanted()) void refreshChatPeople(this.options.store, isWanted, this.notifyUnlessStopped);
-    const providerSync = this.requestProviderSync({ reingestMail: false });
+    const localTurn = this.pace.waitForLocalTurn(chatRefresh);
+    const readInTurn = (read: () => Promise<void>) =>
+      localTurn.then(() => (this.stopped ? undefined : read()));
+    void readInTurn(async () => {
+      if (isWanted()) await refreshChatPeople(store, isWanted, this.notifyUnlessStopped);
+    });
+    const calendarRefresh = readInTurn(() => this.calendar.refresh());
+    const providerSync = readInTurn(() => this.requestProviderSync({ reingestMail: false }));
     this.pace.notePass([providerSync, calendarRefresh]);
     await providerSync;
     if (!this.stopped) await this.options.runOutboxTick();
     await chatRefresh;
     if (this.stopped) return;
     if (!connectivity.isOffline()) {
-      const beforeTrim = this.options.store.revision;
-      await this.trimmer.step(this.options.store, () => connectivity.isOffline());
-      if (this.options.store.revision !== beforeTrim && !this.stopped) {
+      const beforeTrim = store.revision;
+      await this.trimmer.step(store, () => connectivity.isOffline());
+      if (store.revision !== beforeTrim && !this.stopped) {
         this.options.onChanged();
       }
     }

@@ -1,5 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { buildMailboxCatalog, type CatalogMailbox, parseMailboxUrl } from "./mailboxCatalog.ts";
@@ -12,6 +12,7 @@ import {
 import { decodeMimeHeaderWord, nameSender } from "./mailSyncHelpers.ts";
 
 export { findEnvelopeIndex, resolveEmlxPath } from "./mailPaths.ts";
+export { withEnvelopeIndex } from "./sharedEnvelopeIndex.ts";
 
 /** One envelope metadata row projected read-only from Apple Mail's `Envelope Index`. */
 export interface MailEnvelopeRecord {
@@ -55,20 +56,6 @@ const PER_ACCOUNT_LIMIT = 400;
 
 /** How long work nobody waits for may hold up the daemon while Apple Mail has its index locked. */
 export const BACKGROUND_LOCK_WAIT_MS = 100;
-
-/** Opens Apple Mail's index read-only for the duration of `read`. */
-export function withEnvelopeIndex<T>(
-  indexPath: string,
-  read: (db: DatabaseSync) => T,
-  lockWaitMs = 2000,
-): T {
-  const db = new DatabaseSync(indexPath, { readOnly: true, timeout: lockWaitMs });
-  try {
-    return read(db);
-  } finally {
-    db.close();
-  }
-}
 
 export function hasTable(db: DatabaseSync, name: string): boolean {
   return sqlGet(db, `SELECT 1 FROM pragma_table_info(?)`, name) !== undefined;
@@ -134,14 +121,22 @@ function envelopeSelect(db: DatabaseSync, inInbox: string): string {
   LEFT JOIN message_global_data mgd ON mgd.ROWID = m.global_message_id`;
 }
 
-/** Reads every mailbox of every mail account with the job Apple Mail uses it for. */
-export function readMailboxCatalog(db: DatabaseSync): Array<CatalogMailbox> {
-  return buildMailboxCatalog(
-    sqlAll<{ readonly rowId: number; readonly url: string }>(
-      db,
-      `SELECT ROWID AS rowId, url FROM mailboxes WHERE url IS NOT NULL`,
-    ),
+let lastCatalog:
+  | { readonly key: string; readonly catalog: ReadonlyArray<CatalogMailbox> }
+  | undefined;
+
+/**
+ * Reads every mailbox of every mail account with the job Apple Mail uses it for. Working that out
+ * takes much longer than reading the mailboxes, so it is only done again when those changed.
+ */
+export function readMailboxCatalog(db: DatabaseSync): ReadonlyArray<CatalogMailbox> {
+  const mailboxes = sqlAll<{ readonly rowId: number; readonly url: string }>(
+    db,
+    `SELECT ROWID AS rowId, url FROM mailboxes WHERE url IS NOT NULL`,
   );
+  const key = JSON.stringify(mailboxes);
+  if (lastCatalog?.key !== key) lastCatalog = { key, catalog: buildMailboxCatalog(mailboxes) };
+  return lastCatalog.catalog;
 }
 
 /** Takes the newest of each mailbox first, which its index has in order. */

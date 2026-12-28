@@ -33,6 +33,9 @@ const DEFAULT_FIXTURE_NOW_MS = Date.UTC(2026, 11, 8, 9, 45);
 /** How often everything is read. */
 export const DEFAULT_LIVE_SYNC_INTERVAL_MS = 15_000;
 const CHAT_NEWS_GAP_MS = 2000;
+/** Someone who just opened the window waits for its news, so chats then follow each other sooner. */
+const CHAT_NEWS_GAP_AT_OPENING_MS = 250;
+const WINDOW_OPENING_MS = 3000;
 
 /** Core daemon runtime coordinating `StoreDb`, `SearchLane`, `ScopeGuard`, and provider sync. */
 export class DaemonRuntime {
@@ -46,6 +49,7 @@ export class DaemonRuntime {
   private readonly listeners = new Set<(revision: number) => void>();
   private windowRevision = -1;
   private lastChatNewsAtMs = Number.NEGATIVE_INFINITY;
+  private windowOpenedAtMs = Number.NEGATIVE_INFINITY;
   private chatNewsTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly connectivity: Connectivity;
   private readonly writeback: WritebackCoordinator;
@@ -153,8 +157,12 @@ export class DaemonRuntime {
   /** Tells windows at once, or together with what else arrives while many chats are read. */
   private announceChatNews(): void {
     this.raiseRevisionForNews();
-    if (this.chatNewsTimer !== undefined) return;
-    const waitMs = Math.max(0, this.lastChatNewsAtMs + CHAT_NEWS_GAP_MS - performance.now());
+    const nowMs = performance.now();
+    const isOpening = nowMs - this.windowOpenedAtMs < WINDOW_OPENING_MS;
+    if (this.chatNewsTimer !== undefined && !isOpening) return;
+    clearTimeout(this.chatNewsTimer);
+    const gapMs = isOpening ? CHAT_NEWS_GAP_AT_OPENING_MS : CHAT_NEWS_GAP_MS;
+    const waitMs = Math.max(0, this.lastChatNewsAtMs + gapMs - nowMs);
     this.chatNewsTimer = setTimeout(() => this.sendRevision(), waitMs);
     this.chatNewsTimer.unref();
   }
@@ -237,6 +245,7 @@ export class DaemonRuntime {
 
   /** A window connected, which can be long after the last one closed. */
   noteWindowOpened(): void {
+    this.windowOpenedAtMs = performance.now();
     this.liveSync?.noteWindowOpened();
   }
 
