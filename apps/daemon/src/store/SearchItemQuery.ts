@@ -118,15 +118,11 @@ function queryNewestRows(
 
 /** Counts what matches, up to one more than can be ranked. */
 function countMatches(ctx: SearchContext, bodyTable: string, ftsExpr: string): number {
-  const ranges = ctx.narrowing?.ranges;
-  const inRange =
-    ranges === undefined
-      ? ""
-      : `AND EXISTS (SELECT 1 FROM items i WHERE i.rowid = ${bodyTable}.rowid
-           AND ${buildRangeCondition("i.created_at", ranges)})`;
+  const isInRange = buildRangeCondition("i.created_at", ctx.narrowing?.ranges);
   return sqlAll<{ readonly rowid: number }>(
     ctx.db,
-    `SELECT rowid FROM ${bodyTable} WHERE ${bodyTable} MATCH ? ${inRange} LIMIT ?`,
+    `SELECT ${bodyTable}.rowid FROM ${bodyTable} CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
+     WHERE ${bodyTable} MATCH ? AND ${isInRange} LIMIT ?`,
     ftsExpr,
     MAX_RANKED_MATCHES + 1,
   ).length;
