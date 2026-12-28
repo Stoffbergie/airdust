@@ -28,7 +28,8 @@ const TEXT_TABLES = {
 /** Goes up when the tables or the way texts are folded change, so that a kept index is made anew. */
 const WORD_INDEX_VERSION = 1;
 
-let wordIndexFile = IN_MEMORY;
+let wordIndexFile: string | undefined;
+let canUseFile = true;
 let wordIndex: DatabaseSync | undefined;
 let indexedVersion: string | undefined;
 let comparedAt = 0;
@@ -40,7 +41,7 @@ export function keepMailWordIndexIn(file: string): void {
 }
 
 function removeWordIndexFile(): void {
-  if (wordIndexFile === IN_MEMORY) return;
+  if (wordIndexFile === undefined) return;
   for (const suffix of ["", "-wal", "-shm"]) {
     NodeFS.rmSync(`${wordIndexFile}${suffix}`, { force: true });
   }
@@ -62,9 +63,9 @@ function createWordTables(db: DatabaseSync): void {
 }
 
 /** Opens the kept word index, or nothing when it is damaged or from another version. */
-function openKeptIndex(): DatabaseSync | undefined {
-  if (!NodeFS.existsSync(wordIndexFile)) return undefined;
-  const db = new DatabaseSync(wordIndexFile, { timeout: BACKGROUND_LOCK_WAIT_MS });
+function openKeptIndex(file: string): DatabaseSync | undefined {
+  if (!NodeFS.existsSync(file)) return undefined;
+  const db = new DatabaseSync(file, { timeout: BACKGROUND_LOCK_WAIT_MS });
   try {
     if (readWordIndexVersion(db) === WORD_INDEX_VERSION) return db;
   } catch {}
@@ -72,12 +73,12 @@ function openKeptIndex(): DatabaseSync | undefined {
   return undefined;
 }
 
-function createWordIndex(): DatabaseSync {
+function createKeptIndex(file: string): DatabaseSync {
   removeWordIndexFile();
-  const db = new DatabaseSync(wordIndexFile, { timeout: BACKGROUND_LOCK_WAIT_MS });
+  const db = new DatabaseSync(file, { timeout: BACKGROUND_LOCK_WAIT_MS });
   try {
     db.exec("PRAGMA journal_mode = WAL");
-    if (wordIndexFile !== IN_MEMORY) tightenSqliteFilePermissions(wordIndexFile);
+    tightenSqliteFilePermissions(file);
     createWordTables(db);
     return db;
   } catch (error) {
@@ -87,12 +88,16 @@ function createWordIndex(): DatabaseSync {
 }
 
 function openFileOrMemory(): DatabaseSync {
-  try {
-    return openKeptIndex() ?? createWordIndex();
-  } catch {
-    wordIndexFile = IN_MEMORY;
-    return createWordIndex();
+  if (wordIndexFile !== undefined && canUseFile) {
+    try {
+      return openKeptIndex(wordIndexFile) ?? createKeptIndex(wordIndexFile);
+    } catch {
+      canUseFile = false;
+    }
   }
+  const db = new DatabaseSync(IN_MEMORY, { timeout: BACKGROUND_LOCK_WAIT_MS });
+  createWordTables(db);
+  return db;
 }
 
 /**
@@ -176,14 +181,21 @@ function indexChangedTexts(db: DatabaseSync): void {
   db.exec(`INSERT OR IGNORE INTO prefixes SELECT DISTINCT ${subjectPrefixOf(db)} FROM messages m`);
 }
 
-/** Removes the word index, for when there is no Apple Mail to search. */
-export function dropMailWordIndex(): void {
+function closeWordIndex(): void {
   wordIndex?.close();
   wordIndex = undefined;
-  removeWordIndexFile();
   indexedVersion = undefined;
   comparedAt = 0;
   comparedStamp = undefined;
+}
+
+/**
+ * Removes the word index, for when there is no Apple Mail to search. Its file goes too when the
+ * index is in memory by now. Throws while the file cannot be removed.
+ */
+export function dropMailWordIndex(): void {
+  closeWordIndex();
+  removeWordIndexFile();
 }
 
 function readWithWordIndex<T>(
@@ -236,10 +248,17 @@ export function withMailWordIndex<T>(
   try {
     return readWithWordIndex(indexPath, read, newEnoughSince);
   } catch (error) {
-    const canUseMemory = wordIndexFile !== IN_MEMORY && hasSqliteCode(error, UNWRITABLE_FILE_CODES);
-    if (canUseMemory || hasSqliteCode(error, DAMAGED_FILE_CODES)) dropMailWordIndex();
-    if (!canUseMemory) throw error;
-    wordIndexFile = IN_MEMORY;
+    const isUnwritable =
+      wordIndexFile !== undefined && canUseFile && hasSqliteCode(error, UNWRITABLE_FILE_CODES);
+    if (!isUnwritable && !hasSqliteCode(error, DAMAGED_FILE_CODES)) throw error;
+    closeWordIndex();
+    try {
+      removeWordIndexFile();
+    } catch {
+      canUseFile = false;
+    }
+    if (!isUnwritable) throw error;
+    canUseFile = false;
     return readWithWordIndex(indexPath, read, newEnoughSince);
   }
 }
