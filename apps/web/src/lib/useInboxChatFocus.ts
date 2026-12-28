@@ -25,6 +25,7 @@ export function useInboxChatFocus(picking: InboxPicking): {
   const { items, selectedItem, openThreadId } = picking;
   const chatBoxRef = useRef<HTMLDivElement>(null);
   const [clicks, setClicks] = useState<{ readonly id: string; readonly count: number }>();
+  if (clicks !== undefined && clicks.id !== selectedItem?.id) setClicks(undefined);
   const findThread = (id: string) =>
     id === selectedItem?.id ? openThreadId : items.find((item) => item.id === id)?.threadParentId;
   const writeInChat = (id: string) => {
@@ -34,7 +35,7 @@ export function useInboxChatFocus(picking: InboxPicking): {
   };
   return {
     chatBoxRef,
-    clickCount: clicks !== undefined && clicks.id === selectedItem?.id ? clicks.count : 0,
+    clickCount: clicks?.count ?? 0,
     pickItem: (id, options) => {
       picking.onSelectItem(id, options);
       if (options.markRead) writeInChat(id);

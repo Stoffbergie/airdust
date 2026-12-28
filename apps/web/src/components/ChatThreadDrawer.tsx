@@ -3,6 +3,7 @@ import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
+import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
 import { useOpenedThread } from "../lib/useConversationReading.ts";
 import { useLitCount } from "../lib/useLitCount.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
@@ -58,10 +59,11 @@ function describeMissingReplies(
     : undefined;
 }
 
+/** Leaves the cursor alone when another box is being written in by the time the replies are here. */
 function useFocusedInput(focusCount: number) {
   const inputRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (focusCount > 0) inputRef.current?.focus();
+    if (focusCount > 0) focusUnlessTyping(inputRef.current);
   }, [focusCount]);
   return inputRef;
 }
