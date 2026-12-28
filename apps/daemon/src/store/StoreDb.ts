@@ -79,7 +79,7 @@ export class StoreDb {
       NodeFS.mkdirSync(NodePath.dirname(options.dbPath), { recursive: true, mode: 0o700 });
       NodeFS.chmodSync(NodePath.dirname(options.dbPath), 0o700);
     }
-    const connection = new StoreConnection(options.dbPath, { timeout: 2000 });
+    const connection = new StoreConnection(options.dbPath, { timeout: 10_000 });
     this.db = connection;
     this.searchWrites = new SearchEntryWrites(connection);
     this.db.exec(`
