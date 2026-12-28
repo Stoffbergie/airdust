@@ -8,9 +8,11 @@ import type { DraftText } from "../lib/draftText.ts";
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
 import { useFollowedMessage } from "../lib/openedMessage.ts";
 import { isStarted, type ReplyMode, useSavedReply } from "../lib/savedDrafts.ts";
+import { useIsReplyUnread } from "../lib/useIsReplyUnread.ts";
 import { useMailMessage } from "../lib/useMailMessage.ts";
 import type { AttachedFileItem, ContactSuggestionView, InboxItem } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
+import { MailSendOnlyNote } from "./MailSendOnlyNote.tsx";
 import { MailSignature } from "./MailSignature.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
@@ -47,7 +49,7 @@ function ReplyNotice(props: {
  * opened from search has left the thread it answers nobody until asked to.
  */
 export function MailReplyBar(props: {
-  readonly item: Pick<InboxItem, "id" | "accountId">;
+  readonly item: Pick<InboxItem, "id" | "accountId" | "senderEmail">;
   /** Names the box, when it is not the one of the thread. */
   readonly draftKey?: string | undefined;
   readonly column?: string | undefined;
@@ -61,6 +63,8 @@ export function MailReplyBar(props: {
   readonly allowSend: boolean;
   readonly inputRef?: RefObject<HTMLDivElement | null> | undefined;
   readonly onEnableSend: () => void;
+  /** Asks for the box under a mail that a machine sent. Left out where it always shows. */
+  readonly onAskForBox?: (() => void) | undefined;
   readonly onSendReply: (text: DraftText, target: MailReplyTarget) => Promise<boolean>;
   readonly onSendStarted?: ((sending: Promise<boolean>) => void) | undefined;
 }) {
@@ -73,6 +77,11 @@ export function MailReplyBar(props: {
   const unstartedId = props.isOpenedGone ? undefined : newest?.id;
   const answered = useFollowedMessage(props.messages, answeredItemId ?? unstartedId);
   const opened = useMailMessage(props.item.id, answered, true);
+  const { senderEmail } = answered ?? props.item;
+  const isUnread = useIsReplyUnread(reply, opened.message, senderEmail);
+  if (isUnread && !opened.hasFailed && props.onAskForBox !== undefined) {
+    return <MailSendOnlyNote onReply={props.onAskForBox} />;
+  }
   return (
     <LockedComposerBar
       draftKey={draftKey}

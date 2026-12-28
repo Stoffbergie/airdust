@@ -1,4 +1,5 @@
 import type { MailProvider } from "@airdust/contracts";
+import { nameMailbox } from "@airdust/shared/automaticMail";
 
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
@@ -101,6 +102,11 @@ function decodeEncodedWordRun(run: string): string {
 export function decodeMimeHeaderWord(input: string): string {
   if (!input.includes("=?")) return input;
   return input.replace(RFC2047_RUN_RE, (run) => decodeEncodedWordRun(run));
+}
+
+/** What to call the sender of a mail in Apple Mail's index, which has the address of a nameless one. */
+export function nameSender(name: string, email: string): string {
+  return nameMailbox(decodeMimeHeaderWord(name), email.trim());
 }
 
 const MAX_NAME_LENGTH = 200;

@@ -2,6 +2,7 @@ import { AlignLeft, ExternalLink, Paperclip, Pencil, Users } from "lucide-react"
 import { type RefObject, useRef, useState } from "react";
 
 import type { OutboxItemView, OutboxPersonView } from "@airdust/contracts";
+import { showAddress } from "@airdust/shared/automaticMail";
 
 import { discardOutboxWithUndo } from "../lib/networkActions.ts";
 import {
@@ -60,6 +61,7 @@ function RecipientsRow({
           people.map((person) => (
             <span
               key={person.address ?? person.name}
+              title={person.address}
               className="inline-flex items-center gap-2 rounded-full bg-surface-selected py-0.5 pr-3 pl-0.5 text-[13.5px] font-medium text-ink"
             >
               <AvatarBadge
@@ -72,8 +74,10 @@ function RecipientsRow({
             </span>
           ))
         )}
-        {single?.address !== undefined && single.address !== single.name && (
-          <span className="truncate text-[13px] text-ink-muted">{single.address}</span>
+        {single?.address !== undefined && showAddress(single.address) !== single.name && (
+          <span title={single.address} className="truncate text-[13px] text-ink-muted">
+            {showAddress(single.address)}
+          </span>
         )}
       </div>
     </div>

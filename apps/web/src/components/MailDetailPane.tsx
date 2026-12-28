@@ -1,5 +1,6 @@
 import { toast } from "@ui-sdk/react/toast";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import type { DraftText } from "../lib/draftText.ts";
 import type { ChosenFolder } from "../lib/moveFolders.ts";
@@ -107,10 +108,16 @@ export function MailDetailPane({
   const subject = loadedDetail?.subject ?? item.title;
   const isFolderRow = item.id.startsWith("folder-row-");
 
+  const replyKey = `${item.id}:${openedMessageId ?? ""}`;
+  const [askedReplyKey, setAskedReplyKey] = useState<string>();
+  const handleReply = () => {
+    flushSync(() => setAskedReplyKey(replyKey));
+    composerRef.current?.focus();
+  };
   const handleCopyRef = () => copyRef(loadedDetail?.handle ?? `airdust:mail/${item.id}`);
 
   useSingleKeyShortcuts(!shortcutsDisabled, {
-    r: () => composerRef.current?.focus(),
+    r: handleReply,
     f: handleForward,
     c: () => void handleCopyRef(),
   });
@@ -145,7 +152,7 @@ export function MailDetailPane({
       />
 
       <MailReplyBar
-        key={`${item.id}:${openedMessageId ?? ""}`}
+        key={replyKey}
         item={item}
         messages={messages}
         messageToAnswerId={messageToAnswerId}
@@ -153,6 +160,7 @@ export function MailDetailPane({
         accountAddress={accountAddress}
         {...replyActions}
         inputRef={composerRef}
+        onAskForBox={askedReplyKey === replyKey ? undefined : handleReply}
         onSendReply={onSendReply}
       />
     </main>

@@ -1,4 +1,5 @@
 import type { MailReplyTargets, MailThreadDetail, MailThreadMessage } from "@airdust/contracts";
+import { isSentByMachine, isUnreadAddress } from "@airdust/shared/automaticMail";
 import {
   formatMailAddresses,
   type MailAddress,
@@ -69,6 +70,7 @@ function resolveReplyTargets(
   parties: MailParties,
   accountAddresses: ReadonlySet<string>,
   author: MailAuthor,
+  isByMachine: boolean,
 ): Omit<MailReplyTargets, "subject"> {
   const { sender, to, cc } = parties;
   const isSenderMe = author === "sent" && !namesAddress([...to, ...cc], sender.address);
@@ -83,6 +85,9 @@ function resolveReplyTargets(
     replyAllTo: formatMailAddresses(allTo),
     replyAllCc: formatMailAddresses(allCc),
     replyAllCount: allTo.length + allCc.length,
+    isSendOnly: reply.every(
+      ({ address }) => isUnreadAddress(address) || (isByMachine && namesAddress([sender], address)),
+    ),
   };
 }
 
@@ -95,7 +100,12 @@ export function queryReplyTargets(
   const headers = readMessageHeaders(store, message.id);
   const parties = readMailParties(headers, message.senderEmail);
   if (parties === undefined) return undefined;
-  const targets = resolveReplyTargets(parties, queryOwnMailAddresses(store.db), message.author);
+  const targets = resolveReplyTargets(
+    parties,
+    queryOwnMailAddresses(store.db),
+    message.author,
+    isSentByMachine(headers),
+  );
   const { subject } = readThreading(store, message.id, headers, fallbackSubject);
   return {
     ...targets,

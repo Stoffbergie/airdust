@@ -1,6 +1,8 @@
 import { toast } from "@ui-sdk/react/toast";
 import { AlignLeft, Paperclip, Users } from "lucide-react";
 
+import { hideGeneratedAddresses } from "@airdust/shared/automaticMail";
+
 import { discardLocalDraftWithUndo, type LocalDraftEntry } from "../lib/savedDraftEntries.ts";
 import { PaneDivider } from "./ui/pane-divider.tsx";
 
@@ -33,8 +35,11 @@ export function OutboxDraftPane(props: {
         {draft.recipients.length > 0 && (
           <div className="flex items-start gap-3.5">
             <Users size={17} strokeWidth={1.85} className="mt-1 shrink-0 text-ink-muted" />
-            <span className="min-w-0 flex-1 text-[14px] font-medium break-words text-ink">
-              {draft.recipients}
+            <span
+              title={draft.recipients}
+              className="min-w-0 flex-1 text-[14px] font-medium break-words text-ink"
+            >
+              {hideGeneratedAddresses(draft.recipients)}
             </span>
           </div>
         )}

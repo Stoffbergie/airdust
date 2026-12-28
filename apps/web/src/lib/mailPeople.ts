@@ -1,4 +1,5 @@
 import type { MailPerson, MailThreadMessage } from "@airdust/contracts";
+import { nameMailbox } from "@airdust/shared/automaticMail";
 
 const NAMED_AT_MOST = 3;
 const NAMED_OF_MANY = 2;
@@ -69,7 +70,7 @@ export function describeTypedRecipients(recipients: string): string {
     const entry = typed.trim();
     const [, typedName = "", email = entry] = /^(.*)<([^<>]*)>$/.exec(entry) ?? [];
     const unquoted = typedName.trim().replace(/^"(.*)"$/, "$1");
-    const name = unquoted.replaceAll(/\\(.)/g, "$1") || email;
+    const name = nameMailbox(unquoted.replaceAll(/\\(.)/g, "$1"), email);
     return { name, email, initials: "", isMe: false };
   });
   return `to ${listNames(people, nameInThread)}`;

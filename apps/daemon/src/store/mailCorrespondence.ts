@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { MailPerson, MailThreadMessage } from "@airdust/contracts";
+import { nameMailbox } from "@airdust/shared/automaticMail";
 
 import type { MailConversation } from "../adapters/mail/mailConversation.ts";
 import type { MailRecipients } from "../adapters/mail/mailFolderEnvelope.ts";
@@ -70,7 +71,7 @@ export function matchCorrespondence(
 function toMailPerson(written: string, ownAddresses: ReadonlySet<string>): MailPerson {
   const [, writtenName = "", bracketed = written] = /^(.*)<([^<>]*)>$/s.exec(written) ?? [];
   const email = bracketed.trim();
-  const name = writtenName.trim() || email;
+  const name = nameMailbox(writtenName.trim(), email);
   return {
     name,
     email,

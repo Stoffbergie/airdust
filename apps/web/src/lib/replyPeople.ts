@@ -1,6 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import type { MailReplyTargets } from "@airdust/contracts";
+import { nameMailbox } from "@airdust/shared/automaticMail";
 import {
   isSameMailPeople,
   type MailAddress,
@@ -52,13 +53,13 @@ export function warnMissingRecipient(people: MailPeople): void {
 }
 
 function firstName({ name, address }: MailAddress): string {
-  const givenName = /,\s*(\S+)/.exec(name)?.[1] ?? name.trim().split(/\s+/)[0];
-  return givenName || address;
+  const shownName = nameMailbox(name.trim(), address);
+  return /,\s*(\S+)/.exec(shownName)?.[1] ?? shownName.split(/\s+/)[0] ?? shownName;
 }
 
 /** Calls people by their first name, by their full name when two share it, or else by address. */
 export function shortNames(people: ReadonlyArray<MailAddress>): ReadonlyArray<string> {
-  const fullName = ({ name, address }: MailAddress) => name || address;
+  const fullName = ({ name, address }: MailAddress) => nameMailbox(name, address);
   const isShared = (person: MailAddress, nameOf: (other: MailAddress) => string) =>
     people.filter((other) => nameOf(other) === nameOf(person)).length > 1;
   return people.map((person) => {
@@ -74,7 +75,7 @@ export function describePerson(
 ): MentionPerson {
   const id = address.toLowerCase();
   const contact = contacts.find(({ email }) => email.toLowerCase() === id);
-  const shownName = name || contact?.name || address;
+  const shownName = nameMailbox(name || (contact?.name ?? ""), address);
   const { initials, tint } = contact ?? buildSenderVisual(shownName);
   return { id, name: shownName, initials, tint, avatarUrl: contact?.avatarUrl };
 }

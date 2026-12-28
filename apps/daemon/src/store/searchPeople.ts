@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint } from "@airdust/contracts";
+import { isUnreadAddress } from "@airdust/shared/automaticMail";
 
 import { toPersonKey } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
@@ -8,8 +9,8 @@ import { foldText, type SearchTerm } from "./searchText.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
 
 const RECENT_MAILS_PER_ACCOUNT = 500;
-const AUTOMATED_ADDRESS =
-  /^(no-?reply|do-?not-?reply|notifications?|mailer-daemon|postmaster|bounces?|newsletters?|alerts?)\b/i;
+const ANNOUNCING_ADDRESS =
+  /^(notifications?|mailer-daemon|postmaster|bounces?|newsletters?|alerts?)\b/i;
 const HONORIFIC_TITLE = /^(dr|mr|mrs|ms|miss|prof|sir|rev)$/;
 const CHAT_ID = /^\d+:/;
 const MIN_FIRST_NAME_LENGTH = 2;
@@ -35,6 +36,10 @@ export interface KnownPerson {
   readonly tint: AvatarTint;
   /** When something last came from them, or `0` when that is not known. */
   readonly lastSeenMs: number;
+}
+
+function isAutomated(address: string): boolean {
+  return isUnreadAddress(address) || ANNOUNCING_ADDRESS.test(address);
 }
 
 interface PersonRow {
@@ -130,7 +135,7 @@ export function readKnownPeople(db: DatabaseSync): Array<KnownPerson> {
     .flatMap((row) => {
       const chatPerson = chatPeople.get(`${row.account_id} ${toPersonKey(row.subject_id)}`);
       const email = readAddress(row, chatPerson);
-      const isPerson = isPersonName(row.display_name) && !AUTOMATED_ADDRESS.test(email ?? "");
+      const isPerson = isPersonName(row.display_name) && !isAutomated(email ?? "");
       if (!isPerson || chatPerson?.is_bot === 1) return [];
       const lastMailMs =
         row.source === "mail" && email !== undefined

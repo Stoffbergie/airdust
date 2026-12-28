@@ -7,6 +7,7 @@ import {
 } from "@ui-sdk/react/autocomplete";
 import { type KeyboardEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
 
+import { showAddress } from "@airdust/shared/automaticMail";
 import type { TypedRecipient } from "@airdust/shared/mailAddresses";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
@@ -59,7 +60,9 @@ function SuggestedContacts(props: { readonly contacts: ReadonlyArray<ContactSugg
               <span className="block truncate text-[13.5px] font-medium text-ink">
                 {contact.name}
               </span>
-              <span className="block truncate text-[12px] text-ink-muted">{contact.email}</span>
+              <span title={contact.email} className="block truncate text-[12px] text-ink-muted">
+                {showAddress(contact.email)}
+              </span>
             </span>
           </AutocompleteItem>
         ))}
