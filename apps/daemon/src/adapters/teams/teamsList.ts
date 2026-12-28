@@ -36,6 +36,7 @@ const readMarkCounts = new Map<string, number>();
 /** Forgets every list, so the next one is read as a whole. */
 export function clearTeamsLists(): void {
   knownLists.clear();
+  readMarkCounts.clear();
   clearCount += 1;
 }
 
@@ -81,7 +82,7 @@ async function readNewest(
   const readMarksBefore = readMarkCounts.get(accountKey);
   const { rows: newest, nextUrl } = await readPage(NEWEST_SIZE);
   if (nextUrl === "") return;
-  const oldestReadMs = Math.min(...listMessageTimes(newest));
+  const oldestReadMs = Math.min(...listMessageTimes(newest.slice(0, NEWEST_SIZE)));
   const reachesKnown = oldestReadMs >= lastOfNewestMs && oldestReadMs < newestKnownMs;
   if (!reachesKnown || clearCount !== clearCountBefore) return;
   if (readMarkCounts.get(accountKey) !== readMarksBefore) return;
