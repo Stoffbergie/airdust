@@ -6,6 +6,7 @@ import { findProblem, type MediaProblem } from "../useMediaInput.ts";
 import {
   findSpeakingSounds,
   gatherAddresses,
+  hasAddress,
   limitSound,
   openMicrophone,
   preferPlainOpus,
@@ -110,6 +111,7 @@ export class CallConnection {
     await peer.setLocalDescription();
     const sdp = await gatherAddresses(peer);
     if (this.isClosed) return;
+    note(hasAddress(peer, "relay") ? "ready with a relay" : "ready without a relay");
     const isMuted = this.isMuted();
     this.isToldMuted = isMuted;
     this.expectSound();
