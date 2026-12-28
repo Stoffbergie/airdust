@@ -1,7 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
-import type { WorkspaceSnapshot, WorkspaceSnapshotUpdate } from "@airdust/contracts";
+import type {
+  SnapshotRowRun,
+  WorkspaceSnapshot,
+  WorkspaceSnapshotUpdate,
+} from "@airdust/contracts";
 
 import type { TableChanges, TableReads } from "./TableChanges.ts";
 
@@ -17,14 +21,53 @@ interface PartRead<Part> {
   readonly changesAtMs?: ((part: Part) => number) | undefined;
 }
 
-interface KeptPart {
-  readonly value: unknown;
-  readonly json: string | undefined;
+/** The JSON of each row of a list, or of the whole value of a part that is not a list. */
+type EncodedRows = ReadonlyArray<string | undefined>;
+
+interface PartVersion {
   readonly tag: string;
+  readonly rows: EncodedRows;
+}
+
+interface KeptPart extends PartVersion {
+  readonly value: unknown;
+  readonly versionBefore: PartVersion | undefined;
   readonly inputs: string;
   readonly reads: TableReads;
   readonly readAtMs: number;
   readonly changesAtMs: number;
+}
+
+function encodeRows(value: unknown): EncodedRows {
+  const rows: ReadonlyArray<unknown> = Array.isArray(value) ? value : [value];
+  return rows.map((row) => JSON.stringify(row));
+}
+
+function areSameRows(rows: EncodedRows, others: EncodedRows): boolean {
+  return rows.length === others.length && rows.every((row, index) => row === others[index]);
+}
+
+/** Describes a list as runs of rows that a window holds, with the rows that it lacks in between. */
+function listRowRuns(
+  list: ReadonlyArray<unknown>,
+  rows: EncodedRows,
+  heldRows: EncodedRows,
+): ReadonlyArray<SnapshotRowRun> {
+  const heldPlaces = new Map(heldRows.map((row, place) => [row, place]));
+  const runs: Array<{ heldFrom: number; heldTo: number } | { rows: Array<unknown> }> = [];
+  for (const [index, row] of rows.entries()) {
+    const place = heldPlaces.get(row);
+    const run = runs.at(-1);
+    if (place === undefined) {
+      if (run !== undefined && "rows" in run) run.rows.push(list[index]);
+      else runs.push({ rows: [list[index]] });
+    } else if (run !== undefined && "heldTo" in run && run.heldTo === place) {
+      run.heldTo += 1;
+    } else {
+      runs.push({ heldFrom: place, heldTo: place + 1 });
+    }
+  }
+  return runs;
 }
 
 /**
@@ -58,12 +101,14 @@ export class SnapshotParts {
       return before.value as WorkspaceSnapshot[Name];
     }
     const { value, reads } = this.changes.record(read);
-    const json = JSON.stringify(value);
-    const isSame = before !== undefined && before.json === json;
+    const rows = encodeRows(value);
+    const isSame = before !== undefined && areSameRows(before.rows, rows);
     if (!isSame) this.versionCount += 1;
+    const replaced = before && { tag: before.tag, rows: before.rows };
     const next: KeptPart = {
       value: isSame ? before.value : value,
-      json,
+      rows,
+      versionBefore: isSame ? before.versionBefore : replaced,
       tag: isSame ? before.tag : `${this.launchId}:${String(this.versionCount)}`,
       inputs: inputKey,
       reads: new Map([...reads].filter(([table]) => table !== tableInInputs)),
@@ -74,19 +119,30 @@ export class SnapshotParts {
     return next.value as WorkspaceSnapshot[Name];
   }
 
-  /** Leaves out the parts that a window holds, as told by the tags it was given with them. */
+  /**
+   * Leaves out the parts that a window holds, as told by the tags it was given with them. When it
+   * holds the version before of a list and can take rows, only the rows that differ are sent.
+   */
   leaveOutHeld(
     snapshot: WorkspaceSnapshot,
     heldTags: Readonly<Record<string, unknown>>,
+    options: { readonly canTakeRows: boolean },
   ): WorkspaceSnapshotUpdate {
-    const isHeld = (name: string) => {
-      const tag = this.kept.get(name)?.tag;
-      return tag !== undefined && heldTags[name] === tag;
-    };
-    const withValue = [...this.kept].filter(([, { value }]) => value !== undefined);
-    return {
-      tags: Object.fromEntries(withValue.map(([name, { tag }]) => [name, tag])),
-      changed: Object.fromEntries(Object.entries(snapshot).filter(([name]) => !isHeld(name))),
-    };
+    const tags: Record<string, string> = {};
+    const changedRows: Record<string, ReadonlyArray<SnapshotRowRun>> = {};
+    const heldNames = new Set<string>();
+    for (const [name, { value, tag, rows, versionBefore }] of this.kept) {
+      if (value === undefined) continue;
+      tags[name] = tag;
+      const heldTag = heldTags[name];
+      if (heldTag === tag) heldNames.add(name);
+      const holdsVersionBefore = versionBefore !== undefined && heldTag === versionBefore.tag;
+      if (options.canTakeRows && holdsVersionBefore && Array.isArray(value)) {
+        changedRows[name] = listRowRuns(value, rows, versionBefore.rows);
+        heldNames.add(name);
+      }
+    }
+    const changed = Object.entries(snapshot).filter(([name]) => !heldNames.has(name));
+    return { tags, changed: Object.fromEntries(changed), changedRows };
   }
 }

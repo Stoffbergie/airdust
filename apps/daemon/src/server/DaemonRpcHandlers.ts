@@ -56,7 +56,7 @@ export interface DaemonRpcContext {
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
 const RPC_TABLE: Record<string, RpcHandler> = {
-  "workspace.snapshot": (ctx, { heldTags }) => {
+  "workspace.snapshot": (ctx, { heldTags, canTakeRows }) => {
     const now = ctx.nowMs();
     wakeDueSnoozedItems(ctx.store, now);
     const snapshot = queryWorkspaceSnapshot(ctx.store, {
@@ -68,7 +68,11 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       parts: ctx.snapshotParts,
     });
     if (typeof heldTags !== "object" || heldTags === null) return snapshot;
-    return ctx.snapshotParts.leaveOutHeld(snapshot, { ...heldTags });
+    return ctx.snapshotParts.leaveOutHeld(
+      snapshot,
+      { ...heldTags },
+      { canTakeRows: canTakeRows === true },
+    );
   },
   ...INBOX_TRIAGE_RPC_HANDLERS,
   "inbox.hoverPeek": (ctx, p) =>

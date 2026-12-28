@@ -137,6 +137,7 @@ export {
   SafetySwitches,
   SystemPermissionsState,
   WorkspaceSnapshot,
+  type SnapshotRowRun,
   type WorkspaceSnapshotUpdate,
 } from "./workspace.ts";
 export { WrittenLine, WrittenSpan, WrittenText } from "./written.ts";
