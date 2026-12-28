@@ -14,9 +14,16 @@ interface NotifyRule {
 /** What the person chose to see of a conversation in the inbox. */
 export interface ChatNotifyChoice extends NotifyRule {
   readonly quietFor?: "hour" | "tomorrow" | undefined;
+  /** For a quiet time: whether they had chosen the reach that comes after it. */
+  readonly isReachChosen?: boolean | undefined;
   /** Moment of the newest message stored when it was chosen, and what counted up to there. */
   readonly chosenMs?: number | undefined;
   readonly before?: NotifyRule | undefined;
+}
+
+/** Whether they chose what comes in, and not only a quiet time. */
+export function hasChosenReach({ quietFor, isReachChosen }: ChatNotifyChoice): boolean {
+  return quietFor === undefined || isReachChosen === true;
 }
 
 type DefaultNotifyReach = "everything" | "mentions";

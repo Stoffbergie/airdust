@@ -70,10 +70,15 @@ function readReactions(
     .filter((reaction) => reaction.key.length > 0 && reaction.count > 0);
 }
 
-function isForEveryone(properties: Record<string, unknown>): boolean {
-  return asRecords(properties["mentions"]).some((mention) =>
-    SHARED_MENTION_TYPES.has(asString(mention["mentionType"]).toLowerCase()),
-  );
+/** Whether a message names all who are here. One that points to another channel does not. */
+function isForEveryone(raw: Record<string, unknown>): boolean {
+  const place = asString(raw["conversationid"]) || asString(raw["conversationLink"]);
+  return asRecords(asRecord(raw["properties"])["mentions"]).some((mention) => {
+    const type = asString(mention["mentionType"]).toLowerCase();
+    const isElsewhere =
+      type === "channel" && place.length > 0 && !place.includes(asString(mention["mri"]));
+    return SHARED_MENTION_TYPES.has(type) && !isElsewhere;
+  });
 }
 
 function isMentioned(properties: Record<string, unknown>, selfMri: string): boolean {
@@ -163,7 +168,7 @@ export function parseTeamsMessage(
     bodyText: chatBodyToText(blocks),
     blocks,
     isMention: isMentioned(properties, selfMri),
-    isForEveryone: isForEveryone(properties),
+    isForEveryone: isForEveryone(raw),
     replyCount: 0,
     reactions: readReactions(properties, selfMri),
     files,

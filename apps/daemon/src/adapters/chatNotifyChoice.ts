@@ -3,6 +3,7 @@ import { timeOnDay } from "@airdust/shared/inboxTime";
 
 import {
   type ChatNotifyChoice,
+  hasChosenReach,
   readChosenReach,
   readDefaultNotifyReach,
 } from "../store/chatNotify.ts";
@@ -69,7 +70,9 @@ function buildChoice(
   }
   const isReachKept = known !== undefined && known.reach !== "nothing";
   const reachAfter = isReachKept ? known.reach : defaultReach;
-  return { reach: reachAfter, quietFor, fromMs: endOfQuiet(quietFor, clock), chosenMs, before };
+  const isReachChosen = isReachKept && hasChosenReach(known);
+  const fromMs = endOfQuiet(quietFor, clock);
+  return { reach: reachAfter, quietFor, isReachChosen, fromMs, chosenMs, before };
 }
 
 /**

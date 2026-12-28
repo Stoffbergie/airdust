@@ -1,12 +1,19 @@
+import { hasChosenReach } from "../store/chatNotify.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readChatContainerMeta } from "./chatContainerMeta.ts";
 import { dropDeletedMessages } from "./chatDeletedMessages.ts";
 import type { ParsedChatMessage } from "./chatMessage.ts";
 import type { ChatMessageTarget } from "./chatMessageStore.ts";
 
-/** Whether a message to everyone counts as a mention here. In a muted chat only their name does. */
+/**
+ * Whether a message to everyone counts as a mention here. In a chat muted in Teams or Slack only
+ * their name does, unless they chose in Airdust what comes in.
+ */
 export function isEveryoneMentionHeard(store: StoreDb, containerId: string): boolean {
-  return readChatContainerMeta(store, containerId).providerMuted !== true;
+  const { providerMuted, notify } = readChatContainerMeta(store, containerId);
+  if (providerMuted !== true) return true;
+  if (notify === undefined || notify.reach === "nothing") return false;
+  return hasChosenReach(notify);
 }
 
 /** Reads what was downloaded. A message to everyone mentions the person too, where that counts. */
