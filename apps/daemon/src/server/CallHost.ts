@@ -45,12 +45,12 @@ class CallHost {
     });
   }
 
-  /** Connects a call to the Teams account it is made with. */
-  prepare(
+  /** Gives a call the Teams account it is made with. */
+  openTeamsCall(
     callId: string,
     accountId: string,
     findPicture: (personId: string) => string | undefined,
-  ) {
+  ): TeamsCall {
     const hosted = this.require(callId);
     const identity = parseTeamsAccountId(accountId);
     if (identity === undefined) throw new Error("This account cannot join calls");
@@ -62,7 +62,7 @@ class CallHost {
       findPicture,
       emit: (event) => hosted.stream.write(writeCallEvent(event)),
     });
-    return hosted.teams.prepare();
+    return hosted.teams;
   }
 
   requireTeamsCall(callId: string): TeamsCall {

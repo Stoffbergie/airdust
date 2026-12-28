@@ -7,6 +7,7 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { closeCallLobby } from "../../lib/callLobby.ts";
 import { leaveCall, type LiveCall, startCall, toggleMicrophone } from "../../lib/calls/liveCall.ts";
+import { useSpeakers } from "../../lib/calls/useSpeakers.ts";
 import { openInCallApp } from "../../lib/desktopHost.ts";
 import { AvatarBadge } from "../ui/avatar-badge.tsx";
 import { CloseButton } from "../ui/close-button.tsx";
@@ -43,19 +44,15 @@ function PersonTile(props: { readonly person: CallPersonView; readonly isSpeakin
 
 function CallPeople({ call }: { readonly call: LiveCall }) {
   const others = call.people.filter((person) => !person.isSelf);
+  const speakerIds = useSpeakers(others);
   if (call.status === "joining") return <p className="text-[15px] text-ink-muted">Joining…</p>;
   if (others.length === 0) {
     return <p className="text-[15px] text-ink-muted">Nobody else is here yet</p>;
   }
-  const speakerId = call.speakerId?.toLowerCase();
   return (
     <ul className="flex flex-wrap items-center justify-center gap-3">
       {others.slice(0, MOST_SHOWN).map((person) => (
-        <PersonTile
-          key={person.id}
-          person={person}
-          isSpeaking={!person.isMuted && person.id.toLowerCase() === speakerId}
-        />
+        <PersonTile key={person.id} person={person} isSpeaking={speakerIds.has(person.id)} />
       ))}
       {others.length > MOST_SHOWN && (
         <li className="px-4 text-[14px] text-ink-muted">and {others.length - MOST_SHOWN} more</li>

@@ -3,7 +3,13 @@ import { callDaemonRpc, openCallStream } from "@airdust/client-runtime/daemonCli
 import type { CallEvent, CallPersonView, CallRelay } from "@airdust/contracts";
 
 import { findProblem, type MediaProblem } from "../useMediaInput.ts";
-import { gatherAddresses, limitSound, openMicrophone, preferPlainOpus } from "./ownSound.ts";
+import {
+  findSpeakingSounds,
+  gatherAddresses,
+  limitSound,
+  openMicrophone,
+  preferPlainOpus,
+} from "./ownSound.ts";
 
 /** Short gaps mend themselves, so only a longer one counts as lost. */
 const LOST_AFTER_MS = 5000;
@@ -25,7 +31,6 @@ export interface CallRequest extends CallDeviceChoice {
 export interface CallListener {
   readonly onConnected: () => void;
   readonly onPeople: (people: ReadonlyArray<CallPersonView>) => void;
-  readonly onSpeaker: (personId: string) => void;
   readonly onMicrophone: (isOn: boolean, problem?: MediaProblem) => void;
   readonly onEnded: () => void;
   readonly onLost: () => void;
@@ -68,7 +73,7 @@ export class CallConnection {
     if (this.stopIfClosed()) return;
     const { relays } = await callDaemonRpc<{ readonly relays: ReadonlyArray<CallRelay> }>(
       "calls.prepare",
-      { callId, accountId },
+      { callId, accountId, joinUrl },
     );
     if (this.stopIfClosed()) return;
     if (speakerId !== undefined) await this.player.setSinkId(speakerId).catch(() => undefined);
@@ -77,7 +82,7 @@ export class CallConnection {
     await peer.setLocalDescription();
     const sdp = await gatherAddresses(peer);
     if (this.stopIfClosed()) return;
-    await callDaemonRpc("calls.join", { callId, joinUrl, sdp });
+    await callDaemonRpc("calls.join", { callId, sdp });
   }
 
   /** Mutes or unmutes. The microphone is only opened the first time it is turned on. */
@@ -91,6 +96,11 @@ export class CallConnection {
       });
       await this.microphoneOpening;
     }
+  }
+
+  listSpeakingSounds(): ReadonlyArray<number> {
+    const { peer } = this;
+    return peer === undefined ? [] : peer.getReceivers().flatMap(findSpeakingSounds);
   }
 
   close(): void {
@@ -165,7 +175,6 @@ export class CallConnection {
 
   private async receive(event: CallEvent): Promise<void> {
     if (event.kind === "people") this.listener.onPeople(event.people);
-    if (event.kind === "speaker") this.listener.onSpeaker(event.personId);
     if (event.kind === "answer") await this.takeAnswer(event.sdp);
     if (event.kind === "offer") await this.takeOffer(event.sdp);
     if (event.kind === "failed") {

@@ -2,70 +2,102 @@ import type { CallPersonView } from "@airdust/contracts";
 
 import { asRecord, asRecords, asString } from "../../jsonValue.ts";
 
-export type CallPeople = ReadonlyMap<string, CallPersonView>;
+/** Someone Teams told about. Who left is kept, so that older news cannot bring them back. */
+export interface CallMember {
+  readonly presence: "here" | "waiting" | "gone";
+  readonly version: number;
+  /** Whether an organizer muted them, instead of they themselves. */
+  readonly isMutedByOthers: boolean;
+  readonly view: CallPersonView;
+}
 
-export interface CallPeopleOptions {
+export type CallMembers = ReadonlyMap<string, CallMember>;
+
+export interface CallMembersOptions {
   readonly selfId: string;
   readonly findPicture: (personId: string) => string | undefined;
 }
 
-function listEntries(people: unknown): Array<readonly [string, Record<string, unknown> | null]> {
-  if (Array.isArray(people)) {
-    return asRecords(people).map((entry) => [asString(entry["id"]), entry]);
-  }
-  return Object.entries(asRecord(people)).map(([id, entry]) => [
-    id,
-    entry === null ? null : asRecord(entry),
-  ]);
+type Endpoint = Record<string, unknown>;
+
+const BOT_RE = /^28:/;
+
+/** Someone who only looks at the screen before a meeting is not in it yet. */
+function isInCall(endpoint: Endpoint): boolean {
+  const properties = asRecord(asRecord(endpoint["endpointState"])["endpointProperties"]);
+  return endpoint["call"] !== undefined && properties["preheatProperties"] !== 1;
 }
 
-/** Someone without a single device left in the call is gone. */
-function hasLeft(entry: Record<string, unknown> | null): entry is null {
-  if (entry === null) return true;
-  const endpoints = entry["endpoints"];
-  return endpoints !== undefined && Object.keys(asRecord(endpoints)).length === 0;
+function readPresence(
+  entry: Record<string, unknown>,
+  before: CallMember | undefined,
+): CallMember["presence"] {
+  if (entry["state"] === "inactive") return "gone";
+  if (entry["endpoints"] === undefined) return before?.presence ?? "here";
+  const endpoints = Object.values(asRecord(entry["endpoints"])).map(asRecord);
+  if (endpoints.some(isInCall)) return "here";
+  return endpoints.some((endpoint) => endpoint["lobby"] !== undefined) ? "waiting" : "gone";
 }
 
-function readMuted(entry: Record<string, unknown>): boolean | undefined {
-  const states = [...Object.values(asRecord(entry["endpoints"])).map(asRecord), entry]
-    .map((state) => state["isMuted"])
-    .filter((isMuted) => typeof isMuted === "boolean");
-  return states.length === 0 ? undefined : states.every((isMuted) => isMuted);
+function listSounds(endpoint: Endpoint): ReadonlyArray<Record<string, unknown>> {
+  const streams = asRecords(asRecord(endpoint["call"])["mediaStreams"]);
+  return streams.filter((stream) => stream["type"] === "audio");
 }
 
-function describePerson(
+function isMutedByOthers(endpoint: Endpoint): boolean {
+  return listSounds(endpoint).some((stream) => stream["serverMuted"] === true);
+}
+
+function isMuted(endpoint: Endpoint): boolean {
+  const state = asRecord(asRecord(endpoint["endpointState"])["state"]);
+  return state["isMuted"] === true || isMutedByOthers(endpoint);
+}
+
+function readMember(
   id: string,
   entry: Record<string, unknown>,
-  before: CallPersonView | undefined,
-  { selfId, findPicture }: CallPeopleOptions,
-): CallPersonView {
-  const name = asString(asRecord(entry["details"] ?? entry)["displayName"]);
-  return {
+  before: CallMember | undefined,
+  { selfId, findPicture }: CallMembersOptions,
+): CallMember {
+  const endpoints = Object.values(asRecord(entry["endpoints"])).map(asRecord).filter(isInCall);
+  const isKnown = entry["endpoints"] === undefined && before !== undefined;
+  const view = {
     id,
-    name: name || before?.name || "Someone",
+    name: asString(asRecord(entry["details"])["displayName"]) || before?.view.name || "Someone",
     isSelf: id.toLowerCase() === selfId.toLowerCase(),
-    isMuted: readMuted(entry) ?? before?.isMuted ?? false,
-    avatarUrl: before === undefined ? findPicture(id) : before.avatarUrl,
+    avatarUrl: before === undefined ? findPicture(id) : before.view.avatarUrl,
+    isMuted: endpoints.length > 0 && endpoints.every(isMuted),
+    soundIds: endpoints.flatMap(listSounds).map((stream) => Number(stream["sourceId"])),
+  };
+  return {
+    presence: readPresence(entry, before),
+    version: Number(entry["version"] ?? 0),
+    isMutedByOthers: isKnown ? before.isMutedByOthers : endpoints.some(isMutedByOthers),
+    view: isKnown ? { ...before.view, name: view.name } : view,
   };
 }
 
-/** Works a roster of Teams into who was known. Most only name who came, changed or left. */
-export function updateCallPeople(
-  known: CallPeople,
-  update: Record<string, unknown>,
-  options: CallPeopleOptions,
-): CallPeople {
-  const roster = asRecord(update["roster"] ?? update);
-  const isWhole = asString(roster["type"]).toLowerCase() === "full";
-  const people = new Map(isWhole ? [] : known);
-  for (const [key, entry] of listEntries(roster["participants"] ?? update["participants"])) {
-    if (hasLeft(entry)) {
-      people.delete(key.toLowerCase());
-      continue;
-    }
-    const id = asString(asRecord(entry["details"])["id"]) || asString(entry["id"]) || key;
-    if (id === "") continue;
-    people.set(id.toLowerCase(), describePerson(id, entry, known.get(id.toLowerCase()), options));
+/** Works the news of Teams into who was known. It only names who came, changed or left. */
+export function updateCallMembers(
+  known: CallMembers,
+  roster: Record<string, unknown>,
+  options: CallMembersOptions,
+): CallMembers {
+  const members = new Map(known);
+  for (const [id, news] of Object.entries(asRecord(roster["participants"]))) {
+    if (BOT_RE.test(id)) continue;
+    const before = known.get(id);
+    const entry = news === null ? { state: "inactive" } : asRecord(news);
+    const version = Number(entry["version"] ?? roster["sequenceNumber"] ?? before?.version ?? 0);
+    if (before !== undefined && version < before.version) continue;
+    members.set(id, readMember(id, { ...entry, version }, before, options));
   }
-  return people;
+  return members;
+}
+
+/** Those who are in the call itself, for on screen. */
+export function listCallPeople(members: CallMembers): Array<CallPersonView> {
+  return [...members.values()]
+    .filter(({ presence }) => presence === "here")
+    .map(({ view }) => view);
 }

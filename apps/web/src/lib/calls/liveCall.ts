@@ -15,7 +15,6 @@ export interface LiveCall {
   readonly problem?: string | undefined;
   readonly joinedAtMs?: number | undefined;
   readonly people: ReadonlyArray<CallPersonView>;
-  readonly speakerId?: string | undefined;
   readonly isMicrophoneOn: boolean;
   /** Why the microphone did not come on. */
   readonly microphoneProblem?: MediaProblem | undefined;
@@ -98,7 +97,6 @@ async function connect(): Promise<string | undefined> {
         change({ status: "joined", joinedAtMs: liveCall?.joinedAtMs ?? connectedAtMs });
       },
       onPeople: (people) => change({ people }),
-      onSpeaker: (speakerId) => change({ speakerId }),
       onMicrophone: (isOn, microphoneProblem) =>
         change({ isMicrophoneOn: isOn, microphoneProblem }),
       onEnded: leaveCall,
@@ -144,7 +142,7 @@ async function reconnect(): Promise<void> {
     return;
   }
   triesSinceLoss += 1;
-  change({ status: "reconnecting", speakerId: undefined });
+  change({ status: "reconnecting" });
   const ownTry = latestTry;
   await pause(pauseMs);
   if (ownTry !== latestTry) return;
@@ -168,6 +166,11 @@ export function toggleMicrophone(): void {
   const isMicrophoneOn = !liveCall.isMicrophoneOn;
   if (connection === undefined) change({ isMicrophoneOn });
   else void connection.setMicrophone(isMicrophoneOn);
+}
+
+/** Which sounds of the call are heard right now. */
+export function listSpeakingSounds(): ReadonlyArray<number> {
+  return connection?.listSpeakingSounds() ?? [];
 }
 
 export function useLiveCall(): LiveCall | null {

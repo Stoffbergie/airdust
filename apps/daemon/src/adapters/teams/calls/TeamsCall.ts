@@ -5,19 +5,21 @@ import type { CallEvent, CallRelay } from "@airdust/contracts";
 
 import { asRecord, asString } from "../../jsonValue.ts";
 import type { TeamsAuthSession } from "../teamsApi.ts";
-import { buildCallLinks, type CallLinks } from "./callLinks.ts";
-import { type CallPeople, updateCallPeople } from "./callPeople.ts";
-import { fetchCallRelays } from "./callRelays.ts";
 import {
   type CallSelf,
+  describeGoodbye,
+  describeJoin,
+  describeLookup,
   describeMedia,
-  joinMeeting,
-  leaveMeeting,
-  postCallStep,
-} from "./callRequests.ts";
+  type MeetingRequest,
+} from "./callBodies.ts";
+import { buildCallLinks, readCallEvent } from "./callLinks.ts";
+import { type CallMembers, listCallPeople, updateCallMembers } from "./callPeople.ts";
+import { fetchCallRelays } from "./callRelays.ts";
 import { fromTeamsSdp, toTeamsSdp } from "./callSdp.ts";
+import { postCallStep } from "./callService.ts";
 import { insistOnGoodbye } from "./goodbye.ts";
-import type { MeetingPlace } from "./meetingPlace.ts";
+import { locateMeeting, type Meeting } from "./meeting.ts";
 import type { TrouterRequest } from "./trouterFrames.ts";
 import { TrouterSocket } from "./TrouterSocket.ts";
 
@@ -33,17 +35,19 @@ export interface TeamsCallOptions {
 
 interface Connected {
   readonly trouter: TrouterSocket;
-  readonly links: CallLinks;
-  readonly self: CallSelf;
+  readonly request: MeetingRequest;
 }
 
 /** One Teams call, from the moment it is prepared until it is left. */
 export class TeamsCall {
   private readonly options: TeamsCallOptions;
   private connected: Connected | undefined;
-  private people: CallPeople = new Map();
+  private readonly mediaLegId = NodeCrypto.randomUUID();
+  private members: CallMembers = new Map();
+  /** Where to post what, as Teams last said for the meeting. */
+  private meetingLinks: Record<string, unknown> = {};
+  private found: Promise<Record<string, unknown>> | undefined;
   private ownSdp = "";
-  private leaveUrl: string | undefined;
   private answerUrl: string | undefined;
   private isOver = false;
 
@@ -51,8 +55,11 @@ export class TeamsCall {
     this.options = options;
   }
 
-  /** Opens the connection to Teams, and finds the servers the sound can go through. */
-  async prepare(): Promise<Array<CallRelay>> {
+  /**
+   * Opens the connection to Teams, and finds the servers the sound can go through. The meeting is
+   * looked up meanwhile, while the window gets its sound ready.
+   */
+  async prepare(meeting: Meeting): Promise<Array<CallRelay>> {
     const session = await this.options.openSession();
     const [foundRelays, opened] = await Promise.allSettled([
       fetchCallRelays(session),
@@ -76,29 +83,35 @@ export class TeamsCall {
       participantId: NodeCrypto.randomUUID(),
       languageId: "en-US",
     };
-    this.connected = { trouter, links: buildCallLinks(trouter.address, this.options.callId), self };
+    const links = buildCallLinks(trouter.address, this.options.callId);
+    this.connected = { trouter, request: { meeting, self, links } };
+    this.found = this.askMeeting(session.callService, describeLookup({ meeting, self, links }));
+    this.found.catch(() => undefined);
     return foundRelays.value;
   }
 
-  async join(place: MeetingPlace, sdp: string): Promise<void> {
+  /** Goes into the meeting with the sound the window offers. */
+  async join(sdp: string): Promise<void> {
+    const found = await this.found;
     const { connected } = this;
-    if (connected === undefined || this.isOver) throw new Error("The call was left");
-    const { links, self } = connected;
-    const { callId } = this.options;
+    if (connected === undefined || found === undefined) throw new Error("The call was left");
+    const { request } = connected;
+    const meeting = locateMeeting(request.meeting, found);
     this.ownSdp = sdp;
-    const session = await this.options.openSession();
-    const joined = await joinMeeting(session, callId, {
-      place,
-      self,
-      links,
-      sdp: toTeamsSdp(sdp),
-    });
-    this.leaveUrl ??= joined.leaveUrl;
-    if (this.isOver) {
-      await this.tellTeamsGoodbye(self);
-      return;
-    }
-    if (joined.acceptance !== undefined) await this.accept(joined.acceptance);
+    const media = describeMedia(toTeamsSdp(sdp), this.mediaLegId);
+    await this.askMeeting(
+      asString(found["conversationController"]),
+      describeJoin({ ...request, meeting }, media),
+    );
+    if (this.isOver) await this.tellTeamsGoodbye(request.self);
+  }
+
+  /** Every answer about the meeting also says where to post next, and who is there. */
+  private async askMeeting(url: string, body: Record<string, unknown>) {
+    const answer = await this.post(url, body);
+    this.meetingLinks = { ...this.meetingLinks, ...asRecord(answer["links"]) };
+    if (!this.isOver) this.updateMembers(asRecord(answer["roster"]));
+    return answer;
   }
 
   /** Sends what the window answered to the last offer of Teams. */
@@ -109,8 +122,8 @@ export class TeamsCall {
     this.ownSdp = sdp;
     await this.post(url, {
       mediaAnswer: {
-        sender: this.connected.self,
-        mediaContent: describeMedia(toTeamsSdp(sdp)),
+        sender: this.connected.request.self,
+        mediaContent: describeMedia(toTeamsSdp(sdp), this.mediaLegId),
       },
     });
   }
@@ -120,14 +133,13 @@ export class TeamsCall {
     if (this.isOver) return;
     const { connected } = this;
     this.close();
-    if (connected !== undefined) await this.tellTeamsGoodbye(connected.self);
+    if (connected !== undefined) await this.tellTeamsGoodbye(connected.request.self);
   }
 
   private async tellTeamsGoodbye(self: CallSelf): Promise<void> {
-    const { leaveUrl } = this;
-    if (leaveUrl === undefined) return;
-    const { callId, openSession } = this.options;
-    await insistOnGoodbye(async () => leaveMeeting(await openSession(), callId, leaveUrl, self));
+    const leaveUrl = asString(this.meetingLinks["leave"]);
+    if (leaveUrl === "") return;
+    await insistOnGoodbye(() => this.post(leaveUrl, describeGoodbye(self)));
   }
 
   private close(): void {
@@ -142,18 +154,19 @@ export class TeamsCall {
     this.options.emit({ kind: "ended" });
   }
 
-  private async post(url: string, body: Record<string, unknown>): Promise<void> {
-    await postCallStep(await this.options.openSession(), this.options.callId, url, body);
+  private async post(url: string, body: Record<string, unknown>) {
+    const { callId, openSession } = this.options;
+    return postCallStep(await openSession(), { callId, url, body });
   }
 
   private async receive({ url, body }: TrouterRequest): Promise<void> {
     if (this.isOver) return;
-    if (/\/(?:end|convEnd)\//.test(url)) this.end();
-    else if (url.includes("/rosterUpdate/")) this.updatePeople(body);
-    else if (url.includes("/mediaRenegotiation/")) this.takeOffer(body);
-    else if (/\/(?:acceptance|mediaAnswer)\//.test(url)) {
-      await this.accept(asRecord(body["callAcceptance"] ?? body["mediaAnswer"] ?? body));
-    } else this.updateSpeaker(body);
+    const event = readCallEvent(url);
+    if (event === "end" || event === "conversationEnd") this.end();
+    if (event === "rosterUpdate") this.updateMembers(body);
+    if (event === "mediaRenegotiation") this.takeOffer(body);
+    if (event === "acceptance") await this.accept(asRecord(body["callAcceptance"]));
+    if (event === "mediaAnswer") await this.accept(asRecord(body["mediaAnswer"]));
   }
 
   private async accept(acceptance: Record<string, unknown>): Promise<void> {
@@ -162,7 +175,7 @@ export class TeamsCall {
       this.options.emit({ kind: "answer", sdp: fromTeamsSdp(blob, this.ownSdp) });
     }
     const receiptUrl = asString(asRecord(acceptance["links"])["acknowledgement"]);
-    const links = this.connected?.links;
+    const links = this.connected?.request.links;
     if (receiptUrl === "" || links === undefined) return;
     const receipt = { callAcceptanceAcknowledgement: { links: links.accepted } };
     await this.post(receiptUrl, receipt).catch(() => undefined);
@@ -177,19 +190,11 @@ export class TeamsCall {
     this.options.emit({ kind: "offer", sdp: fromTeamsSdp(blob, this.ownSdp) });
   }
 
-  private updatePeople(body: Record<string, unknown>): void {
-    const leaveUrl = asString(asRecord(body["links"])["leave"]);
-    if (leaveUrl !== "") this.leaveUrl = leaveUrl;
-    this.people = updateCallPeople(this.people, body, {
-      selfId: this.connected?.self.id ?? "",
+  private updateMembers(roster: Record<string, unknown>): void {
+    this.members = updateCallMembers(this.members, roster, {
+      selfId: this.connected?.request.self.id ?? "",
       findPicture: this.options.findPicture,
     });
-    this.options.emit({ kind: "people", people: [...this.people.values()] });
-  }
-
-  private updateSpeaker(body: Record<string, unknown>): void {
-    const history = asRecord(body["dominantSpeakerInformation"])["dominantSpeakerHistory"];
-    const personId = Array.isArray(history) ? asString(history[0]) : "";
-    if (personId !== "") this.options.emit({ kind: "speaker", personId });
+    this.options.emit({ kind: "people", people: listCallPeople(this.members) });
   }
 }

@@ -14,6 +14,8 @@ export const CallPersonView = Schema.Struct({
   isSelf: Schema.Boolean,
   isMuted: Schema.Boolean,
   avatarUrl: Schema.optional(Schema.String),
+  /** What their sound is called inside the one stream everybody is mixed into. */
+  soundIds: Schema.Array(Schema.Number),
 });
 export type CallPersonView = typeof CallPersonView.Type;
 
@@ -24,7 +26,6 @@ export const CallEvent = Schema.Union([
   /** Teams wants to change the connection, which the window answers with `calls.answer`. */
   Schema.Struct({ kind: Schema.Literal("offer"), sdp: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("people"), people: Schema.Array(CallPersonView) }),
-  Schema.Struct({ kind: Schema.Literal("speaker"), personId: Schema.String }),
   /** Teams can no longer reach Airdust, while the meeting may well go on. */
   Schema.Struct({ kind: Schema.Literal("lost") }),
   /** Airdust itself cannot go on, while the meeting does. The window then leaves it. */
@@ -36,15 +37,11 @@ export type CallEvent = typeof CallEvent.Type;
 export const PrepareCallInput = Schema.Struct({
   callId: Schema.NonEmptyString,
   accountId: Schema.NonEmptyString,
-});
-
-export const JoinMeetingInput = Schema.Struct({
-  callId: Schema.NonEmptyString,
   joinUrl: Schema.NonEmptyString,
-  sdp: Schema.NonEmptyString,
 });
 
-export const AnswerCallOfferInput = Schema.Struct({
+/** What the window describes of its side of the connection, as an offer or an answer. */
+export const CallSdpInput = Schema.Struct({
   callId: Schema.NonEmptyString,
   sdp: Schema.NonEmptyString,
 });

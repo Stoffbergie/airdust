@@ -135,17 +135,25 @@ export function findVideoCallUrl(ev: CallLinkSource): string | undefined {
   return findCallLink(ev.joinUrl) ?? findCallLink(ev.locationName) ?? findCallLink(ev.description);
 }
 
-const MEETING_PLACE_RE = /\/l\/meetup-join\/.+[?&]context=/i;
+const WORK_MEETING_RES = [/^\/l\/meetup-join\/.+[?&]context=/i, /^\/meet\/[\da-z-]+/i];
 
 /**
- * Finds the link that says where a Teams meeting is. The short one people see does not, but nearly
- * every invite has both.
+ * Finds the link with which Airdust itself joins a Teams meeting. Most invites have two, of which
+ * the long one says where the meeting is and the short one has to be looked up.
  */
 export function findTeamsMeetingLink(ev: Partial<CallLinkSource>): string | undefined {
-  return [ev.joinUrl, ev.locationName, ev.description]
+  const links = [ev.joinUrl, ev.locationName, ev.description]
     .flatMap((text) => listLinks(text ?? ""))
     .map(unwrapLink)
-    .find((link) => findCallApp(link) === "teams" && MEETING_PLACE_RE.test(link));
+    .filter((link) => findCallApp(link) === "teams" && !link.includes("teams.live.com"));
+  for (const form of WORK_MEETING_RES) {
+    const found = links.find((link) => {
+      const { pathname, search } = new URL(link);
+      return form.test(pathname + search);
+    });
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 /** The chat app that holds the call behind a link, when it is one Airdust knows. */

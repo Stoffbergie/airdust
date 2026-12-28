@@ -1,5 +1,8 @@
 const MAX_BITS_PER_SECOND = 40_000;
 const GATHERING_LIMIT_MS = 2500;
+const SPOKE_WITHIN_MS = 400;
+/** Sixty decibels below the loudest, under which nobody hears a voice. */
+const QUIET_LEVEL = 0.001;
 
 /** Opens the microphone, or the usual one when the chosen one is gone. */
 export async function openMicrophone(deviceId: string | undefined): Promise<MediaStreamTrack> {
@@ -28,6 +31,21 @@ export async function limitSound(sender: RTCRtpSender): Promise<void> {
     encoding.networkPriority = "high";
   }
   await sender.setParameters(parameters);
+}
+
+/**
+ * Finds whose sound is heard right now. A meeting names everyone it mixes in, and a call between
+ * two only has the other side.
+ */
+export function findSpeakingSounds(receiver: RTCRtpReceiver): ReadonlyArray<number> {
+  if (receiver.track.kind !== "audio") return [];
+  const mixed = receiver.getContributingSources();
+  const sources = mixed.length > 0 ? mixed : receiver.getSynchronizationSources();
+  const now = performance.now();
+  return sources
+    .filter(({ timestamp }) => now - timestamp <= SPOKE_WITHIN_MS)
+    .filter(({ audioLevel }) => (audioLevel ?? 1) > QUIET_LEVEL)
+    .map(({ source }) => source);
 }
 
 /** Waits for the addresses this side can be reached at, which go along with the offer. */
