@@ -1,17 +1,27 @@
-import { Loader, Pencil } from "lucide-react";
-import { useState } from "react";
+import { Inbox, Loader, Pencil } from "lucide-react";
+import { useRef, useState } from "react";
 
-import { type AccountGroup, groupAccounts, nameApp } from "../lib/accountGroups.ts";
+import type { AgentChange, AgentRights } from "@airdust/contracts";
+import { AGENT_LEVELS, levelOf, withoutLooseRights } from "@airdust/shared/agentRights";
+
+import { groupAccounts } from "../lib/accountGroups.ts";
+import { previewChange } from "../lib/agentAccess.ts";
+import {
+  describeExceptions,
+  describePrivate,
+  filterGroups,
+  offerLevels,
+  startReading,
+} from "../lib/agentLevels.ts";
 import { type AgentRequest, ASSISTANT_CLIENTS } from "../lib/agentSetup.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
-import { AccountGroupIcon, AppIcon } from "./ui/account-icons.tsx";
+import { AgentAdvanced } from "./AgentAdvanced.tsx";
+import { AgentAdvancedToggle } from "./AgentAdvancedToggle.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { FieldRow } from "./ui/field-row.tsx";
 import { PaneDialog } from "./ui/pane-dialog.tsx";
-import { SoftChoice } from "./ui/soft-choice.tsx";
 import { SoftChoices } from "./ui/soft-choices.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
-import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 const CLIENT_CHOICES = ASSISTANT_CLIENTS.map(({ icon, label }) => ({
   id: icon,
@@ -19,81 +29,71 @@ const CLIENT_CHOICES = ASSISTANT_CLIENTS.map(({ icon, label }) => ({
   icon: icon === "other" ? undefined : <SourceBrandIcon kind={icon} size={18} />,
 }));
 
-const DRAFTING_CHOICES = [
-  { id: "read", name: "Only reads" },
-  { id: "draft", name: "Writes drafts too" },
-];
-
-/** An account with a switch for all of it, and its apps to choose one by one. */
-function AccountChoice(props: {
-  readonly group: AccountGroup;
-  readonly chosenIds: ReadonlySet<string>;
-  readonly onChange: (accountIds: ReadonlyArray<string>, isChosen: boolean) => void;
+/** What the new connection may do: a level, and behind Advanced the accounts of each. */
+function RightsFields(props: {
+  readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly rights: AgentRights;
+  readonly onChange: (change: AgentChange) => void;
 }) {
-  const { group, chosenIds, onChange } = props;
+  const { rights, onChange } = props;
+  const [isOpen, setIsOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const groups = groupAccounts(props.accounts);
+  const { levels, sentence: levelSentence } = offerLevels(rights, props.accounts);
+  const readCount = filterGroups(groups, ({ id }) => rights.read.includes(id)).length;
+  const { sentence, names } = describePrivate(rights, groups);
   return (
-    <FieldRow icon={<AccountGroupIcon group={group} />}>
-      <div className="flex h-9 w-full min-w-0 items-center gap-2.5 pl-[13px] text-[14px]">
-        <span className="truncate font-semibold text-ink">{group.name}</span>
-        <span className="min-w-0 flex-1 shrink-[2] truncate text-[13.5px] text-ink-muted">
-          {group.address}
-        </span>
-        <ToggleSwitch
-          size="sm"
-          label={`Read ${group.name}`}
-          checked={group.accounts.some(({ id }) => chosenIds.has(id))}
-          onChange={(isOn) =>
-            onChange(
-              group.accounts.map(({ id }) => id),
-              isOn,
-            )
-          }
+    <>
+      <FieldRow icon={<Pencil size={17} strokeWidth={1.85} />}>
+        <SoftChoices
+          label="What it may do"
+          value={levelOf(rights)}
+          options={levels}
+          onChange={(id) => {
+            const level = AGENT_LEVELS.find((one) => one === id);
+            if (level !== undefined) onChange({ level });
+          }}
         />
-      </div>
-      {group.accounts.map((account) => {
-        const isOn = chosenIds.has(account.id);
-        const baseApp = nameApp(account);
-        const hasSameApp = group.accounts.some(
-          (other) => other.id !== account.id && other.source === account.source,
-        );
-        const label = hasSameApp ? `${baseApp}: ${account.displayName}` : baseApp;
-        const ariaLabel = account.isPersonal
-          ? `${label} of ${group.name}, private`
-          : `${label} of ${group.name}`;
-        return (
-          <SoftChoice
-            key={account.id}
-            isOn={isOn}
-            aria-label={ariaLabel}
-            title={account.isPersonal ? "Private" : undefined}
-            onClick={() => onChange([account.id], !isOn)}
-          >
-            <span className={isOn ? "" : "opacity-[.38] grayscale"}>
-              <AppIcon source={account.source} size={18} />
+        <p className="w-full pl-[13px] text-[13.5px] leading-5 text-ink-muted">{levelSentence}</p>
+      </FieldRow>
+      {!isOpen && (
+        <FieldRow icon={<Inbox size={17} strokeWidth={1.85} />}>
+          <p className="flex min-w-0 items-baseline gap-2.5 pl-[13px] text-[14px] text-ink">
+            <span className="shrink-0 font-semibold">
+              {readCount === 1 ? "1 account" : `${String(readCount)} accounts`}
             </span>
-            {label}
-          </SoftChoice>
-        );
-      })}
-    </FieldRow>
+            <span title={names} className="truncate text-[13.5px] text-ink-muted">
+              {sentence}
+            </span>
+          </p>
+        </FieldRow>
+      )}
+      <AgentAdvancedToggle
+        buttonRef={toggleRef}
+        place="dialog"
+        isOpen={isOpen}
+        note={describeExceptions(rights, groups)}
+        onToggle={() => setIsOpen(!isOpen)}
+      />
+      {isOpen && (
+        <div className="-mt-3.5">
+          <AgentAdvanced
+            place="dialog"
+            toggleRef={toggleRef}
+            rights={rights}
+            groups={groups}
+            onChange={onChange}
+          />
+        </div>
+      )}
+    </>
   );
 }
 
-function resolveSelection(
-  groups: ReadonlyArray<AccountGroup>,
-  chosenIds: ReadonlySet<string>,
-): { readonly activeChosenIds: ReadonlySet<string>; readonly hasMail: boolean } {
-  const availableIds = new Set<string>(
-    groups.flatMap(({ accounts }) => accounts.map(({ id }) => id)),
-  );
-  const activeChosenIds = new Set([...chosenIds].filter((id) => availableIds.has(id)));
-  const hasMail = groups.some(({ accounts }) =>
-    accounts.some(({ id, source }) => source === "mail" && activeChosenIds.has(id)),
-  );
-  return { activeChosenIds, hasMail };
-}
-
-/** Asks which app to connect, what it may read and whether it writes drafts. Nothing is on yet. */
+/**
+ * Asks which app to connect and what it may do. It starts with reading every account that is
+ * switched on and not private.
+ */
 export function ConnectAgentDialog(props: {
   readonly accounts: ReadonlyArray<AccountSummary>;
   /** Goes to the step before this one, during the first setup. */
@@ -102,30 +102,26 @@ export function ConnectAgentDialog(props: {
   readonly onConnect: (request: AgentRequest) => Promise<unknown>;
 }) {
   const [clientIcon, setClientIcon] = useState<string>(ASSISTANT_CLIENTS[0].icon);
-  const [chosenIds, setChosenIds] = useState<ReadonlySet<string>>(new Set<string>());
-  const [canDraft, setCanDraft] = useState(false);
+  const [chosen, setChosen] = useState<AgentRights>();
   const [isBusy, setIsBusy] = useState(false);
-  const groups = groupAccounts(props.accounts.filter(({ enabled }) => enabled));
-  const { activeChosenIds, hasMail } = resolveSelection(groups, chosenIds);
-  const needsMailForDrafts = canDraft && activeChosenIds.size > 0 && !hasMail;
-
-  const changeAccounts = (accountIds: ReadonlyArray<string>, isChosen: boolean) =>
-    setChosenIds((before) => {
-      const changed = new Set(accountIds);
-      return isChosen ? before.union(changed) : before.difference(changed);
-    });
+  const accounts = props.accounts.filter(({ enabled }) => enabled);
+  const chosenOrUsual = chosen ?? startReading(accounts);
+  const rights = withoutLooseRights({
+    ...chosenOrUsual,
+    read: chosenOrUsual.read.filter((id) => accounts.some((account) => account.id === id)),
+  });
 
   const connect = async () => {
     const client = ASSISTANT_CLIENTS.find(({ icon }) => icon === clientIcon);
-    if (client === undefined || activeChosenIds.size === 0 || needsMailForDrafts) return;
+    if (client === undefined || rights.read.length === 0) return;
     setIsBusy(true);
     try {
       await props.onConnect({
         clientLabel: client.connectionName,
-        accountIds: [...activeChosenIds],
-        draftIds: canDraft ? [...activeChosenIds] : [],
-        sendIds: [],
-        sendPolicy: "known-only",
+        accountIds: rights.read,
+        draftIds: rights.draft,
+        sendIds: rights.write,
+        sendPolicy: rights.sendPolicy,
       });
     } finally {
       setIsBusy(false);
@@ -148,11 +144,7 @@ export function ConnectAgentDialog(props: {
           <ActionButton tone="ghost" size="lg" onClick={props.onClose}>
             Cancel
           </ActionButton>
-          <ActionButton
-            type="submit"
-            size="lg"
-            disabled={activeChosenIds.size === 0 || needsMailForDrafts}
-          >
+          <ActionButton type="submit" size="lg" disabled={rights.read.length === 0}>
             Connect
           </ActionButton>
         </>
@@ -166,30 +158,11 @@ export function ConnectAgentDialog(props: {
           onChange={setClientIcon}
         />
       </FieldRow>
-      {groups.map((group) => (
-        <AccountChoice
-          key={group.key}
-          group={group}
-          chosenIds={activeChosenIds}
-          onChange={changeAccounts}
-        />
-      ))}
-      {groups.length === 0 && (
-        <p className="pl-[47px] text-[14px] text-ink-muted">No accounts are set up yet</p>
-      )}
-      <FieldRow icon={<Pencil size={17} strokeWidth={1.85} />}>
-        <SoftChoices
-          label="Drafts"
-          value={canDraft ? "draft" : "read"}
-          options={DRAFTING_CHOICES}
-          onChange={(id) => setCanDraft(id === "draft")}
-        />
-        {needsMailForDrafts && (
-          <p className="w-full pl-[13px] text-[13px] text-ink-muted">
-            Drafts only work with a mail account
-          </p>
-        )}
-      </FieldRow>
+      <RightsFields
+        accounts={accounts}
+        rights={rights}
+        onChange={(change) => setChosen(previewChange(rights, change, accounts))}
+      />
     </PaneDialog>
   );
 }
