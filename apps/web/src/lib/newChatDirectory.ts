@@ -14,17 +14,32 @@ import { listPhones } from "./newChatPhones.ts";
 import { foldSearch } from "./newChatSearch.ts";
 import { needsCreateConversation } from "./useNewChatSubmit.ts";
 
+/** Whether another WhatsApp account took its place on this Mac, so nothing can be sent there. */
+function isReplaced({ source, freshness }: AccountSummary): boolean {
+  return source === "whatsapp" && freshness === "reconnect_required";
+}
+
 /** Whether there is anyone to write to: a chat, or an account that knows people. */
 export function canStartChats(workspace: {
   readonly accounts: ReadonlyArray<AccountSummary>;
-  readonly channels: ReadonlyArray<unknown>;
-  readonly directMessages: ReadonlyArray<unknown>;
+  readonly channels: ReadonlyArray<{ readonly accountId: string }>;
+  readonly directMessages: ReadonlyArray<{ readonly accountId: string }>;
 }): boolean {
   const { accounts, channels, directMessages } = workspace;
+  const replacedIds: ReadonlySet<string> = new Set(accounts.filter(isReplaced).map(({ id }) => id));
   const hasAccount = accounts.some(
-    ({ id, source, enabled }) => isChatSource(source) && enabled && !id.endsWith(":detected"),
+    ({ id, source, enabled }) =>
+      isChatSource(source) && enabled && !id.endsWith(":detected") && !replacedIds.has(id),
   );
-  return hasAccount || channels.length + directMessages.length > 0;
+  const chats = [...channels, ...directMessages];
+  return hasAccount || chats.some(({ accountId }) => !replacedIds.has(accountId));
+}
+
+/** Where in Settings somebody without a chat app gets one: at the WhatsApp to sign in to again. */
+export function findChatSourceToConnect(
+  accounts: ReadonlyArray<AccountSummary>,
+): "whatsapp" | "teams" {
+  return accounts.some(isReplaced) ? "whatsapp" : "teams";
 }
 
 const NOBODY_YET: NewChatDirectoryView = { people: [], channels: [] };

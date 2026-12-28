@@ -11,7 +11,9 @@ import { chatDraftKey } from "./chatDelivery.ts";
 import type { NewChatChoice, NewChatDestination } from "./newChatInput.ts";
 import { foldSearch, matchesChoiceQuery, rankChoiceMatch } from "./newChatSearch.ts";
 import { type PinnedPeopleByName, resolveActiveFilter } from "./newChatTail.ts";
+import { restoreChatText } from "./restoreDraft.ts";
 import { sendWrittenText } from "./sendReply.ts";
+import { checkWhatsAppSetup } from "./whatsappSending.ts";
 import { sendTextTo, type StageChatMessageInput } from "./workspaceChatActions.ts";
 import type { ChatChannel, DirectMessageThread } from "./workspaceTypes.ts";
 
@@ -221,6 +223,11 @@ function buildOpenPayload(
   return { accountId, personIds };
 }
 
+function readAccountId(destination: NewChatDestination): string | undefined {
+  if (destination.kind === "channel") return destination.channel.accountId;
+  return destination.kind === "people" ? destination.selectedAccount.accountId : undefined;
+}
+
 async function refreshIfNeeded(
   opened: OpenOrCreateChatResult,
   knownChannelIds: ReadonlySet<string>,
@@ -232,17 +239,39 @@ async function refreshIfNeeded(
   }
 }
 
-/** Handles opening or creating the chosen chat and sending any optional first message. */
-export function useNewChatSubmit(args: {
+interface FirstMessagePlace {
   readonly destination: NewChatDestination;
-  readonly messageText: string;
   readonly allowSend: boolean;
-  readonly isBlocked: boolean;
-  readonly knownChannelIds: ReadonlySet<string>;
-  readonly onRefreshSnapshot?: (() => Promise<void>) | undefined;
   readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
-  readonly onOpened: (channelId: string, sentMessage: boolean) => void;
-}) {
+}
+
+/** Sends the first message, or puts it in the box of the chat while it cannot go out from there. */
+async function placeFirstMessage(
+  channelId: string,
+  text: string,
+  { destination, allowSend, onSendChatMessage }: FirstMessagePlace,
+): Promise<boolean> {
+  if (text.length === 0) return false;
+  const draftKey = chatDraftKey(channelId);
+  if (allowSend && (await checkWhatsAppSetup(readAccountId(destination)))) {
+    restoreChatText(draftKey, { text, written: undefined, keepSeparate: true });
+    return false;
+  }
+  const message = { id: undefined, text, keepSeparate: true };
+  void sendWrittenText(draftKey, message, sendTextTo({ channelId }, onSendChatMessage));
+  return true;
+}
+
+/** Handles opening or creating the chosen chat and sending any optional first message. */
+export function useNewChatSubmit(
+  args: FirstMessagePlace & {
+    readonly messageText: string;
+    readonly isBlocked: boolean;
+    readonly knownChannelIds: ReadonlySet<string>;
+    readonly onRefreshSnapshot?: (() => Promise<void>) | undefined;
+    readonly onOpened: (channelId: string, sentMessage: boolean) => void;
+  },
+) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submittingRef = useRef(false);
@@ -258,15 +287,8 @@ export function useNewChatSubmit(args: {
     try {
       const opened = await callDaemonRpc<OpenOrCreateChatResult>("chat.openOrCreate", payload);
       await refreshIfNeeded(opened, args.knownChannelIds, args.onRefreshSnapshot);
-      if (trimmed.length > 0) {
-        const { channelId } = opened;
-        void sendWrittenText(
-          chatDraftKey(channelId),
-          { id: undefined, text: trimmed, keepSeparate: true },
-          sendTextTo({ channelId }, args.onSendChatMessage),
-        );
-      }
-      args.onOpened(opened.channelId, trimmed.length > 0);
+      const hasSent = await placeFirstMessage(opened.channelId, trimmed, args);
+      args.onOpened(opened.channelId, hasSent);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open that chat.");
       submittingRef.current = false;

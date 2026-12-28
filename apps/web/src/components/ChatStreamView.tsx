@@ -1,13 +1,14 @@
 import { useRef, useState } from "react";
 
 import { findChatHeading } from "../lib/chatHeading.ts";
-import { canStartChats } from "../lib/newChatDirectory.ts";
+import { canStartChats, findChatSourceToConnect } from "../lib/newChatDirectory.ts";
 import { useClickedConversationReading } from "../lib/useConversationReading.ts";
 import { hasRoomBeside } from "../lib/useIsCovered.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
 import type {
   AccountSummary,
   ChatChannel,
+  ConfiguredSourceId,
   DirectMessageThread,
   InboxItem,
 } from "../lib/workspaceTypes.ts";
@@ -35,7 +36,7 @@ interface ChatStreamViewProps {
   /** Its unread thread opens along with it when asked to. */
   readonly onSelectChannel: (id: string, withUnreadThread: boolean) => void;
   readonly onRefreshSnapshot?: (() => Promise<void>) | undefined;
-  readonly onOpenSources: () => void;
+  readonly onOpenSources: (source: ConfiguredSourceId) => void;
 }
 
 /** Leads to a thread with an unread reply while that is closed, as it is in a narrow window. */
@@ -97,8 +98,8 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     setClickCount((count) => count + 1);
     window.requestAnimationFrame(() => messageBoxRef.current?.focus());
   };
-  const handleNewChatMessage = () =>
-    canStartChats(props) ? props.onChangePicking(true) : props.onOpenSources();
+  const openSources = () => props.onOpenSources(findChatSourceToConnect(props.accounts));
+  const startChat = () => (canStartChats(props) ? props.onChangePicking(true) : openSources());
   const handleOpenedNewChat = (id: string, sentMessage: boolean) => {
     if (sentMessage) selectConversation(id);
     else writeInConversation(id);
@@ -125,7 +126,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
           markClickedRead(id);
         }}
         onOpenSearch={props.conversationActions.onOpenSearch}
-        onOpenCompose={handleNewChatMessage}
+        onOpenCompose={startChat}
       />
       <ConversationPane
         {...props.conversationActions}
@@ -138,7 +139,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         clickCount={clickCount}
         paneRef={paneRef}
         onOpenChat={writeInConversation}
-        onOpenSources={props.onOpenSources}
+        onOpenSources={openSources}
       />
       {props.isPicking && (
         <NewChatModal

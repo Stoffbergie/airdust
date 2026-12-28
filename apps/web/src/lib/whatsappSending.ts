@@ -60,6 +60,12 @@ export function needsWhatsAppSetup(accountId: string | undefined): boolean {
   return isWhatsApp(accountId) && sending.view?.hasShortcut === false;
 }
 
+/** Finds that out for an account whose chats were not opened yet. */
+export async function checkWhatsAppSetup(accountId: string | undefined): Promise<boolean> {
+  if (isWhatsApp(accountId)) await look();
+  return needsWhatsAppSetup(accountId);
+}
+
 /** Somebody who comes back without the shortcut can ask for it again. */
 async function lookOnReturn(): Promise<void> {
   await look();
