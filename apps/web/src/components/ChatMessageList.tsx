@@ -46,6 +46,22 @@ function describeStart(props: ChatMessageListProps, index: number) {
   };
 }
 
+/** The one line above a message, also when a day and the unread ones both start there. */
+function StartLine(props: {
+  readonly day: string | undefined;
+  readonly isUnreadStart: boolean;
+  readonly lastLooked: string | undefined;
+}) {
+  const { day, isUnreadStart, lastLooked } = props;
+  if (!isUnreadStart) return day !== undefined && <ChatDividerLine label={day} />;
+  if (day === undefined) {
+    const looked = lastLooked === undefined ? undefined : `Last looked ${lastLooked}`;
+    return <ChatDividerLine label="New" note={looked} />;
+  }
+  const looked = lastLooked === undefined ? "New" : `New, last looked ${lastLooked}`;
+  return <ChatDividerLine label={day} note={looked} />;
+}
+
 /** Steps back while someone else is pointed out. */
 function SpotlitMessage(props: { readonly msg: ChatEntry; readonly children: ReactNode }) {
   const { msg, children } = props;
@@ -69,19 +85,16 @@ export function ChatMessageList(props: ChatMessageListProps) {
   const { messages, focusedMessage, unreadStart, shownDay } = props;
   const litId = focusedMessage?.isUnmarked === true ? undefined : focusedMessage?.messageId;
   const firstDay = shownDay ?? messages[0]?.dayLabel;
-  const lastLooked = unreadStart?.lastLooked;
   return messages.map((msg, index) => {
     const start = describeStart(props, index);
     const needsDay = shownDay === undefined && msg.dayLabel === firstDay;
     return (
       <div key={msg.id}>
-        {start.isNewDay && <ChatDividerLine label={msg.dayLabel} />}
-        {start.isUnreadStart && (
-          <ChatDividerLine
-            label="New"
-            note={lastLooked === undefined ? undefined : `Last looked ${lastLooked}`}
-          />
-        )}
+        <StartLine
+          day={start.isNewDay ? msg.dayLabel : undefined}
+          isUnreadStart={start.isUnreadStart}
+          lastLooked={unreadStart?.lastLooked}
+        />
         <SpotlitMessage msg={msg}>
           <ChatMessageRow
             msg={msg}

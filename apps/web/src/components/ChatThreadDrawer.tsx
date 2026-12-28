@@ -73,6 +73,9 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const missingNote = describeMissingReplies(props, loadStatus);
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
   const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount);
+  const parentDay = parentMessage?.dayLabel;
+  const firstReplyDay = replies[0]?.dayLabel ?? parentDay;
+  const isOtherDay = replyTotal > 0 && parentDay !== undefined && firstReplyDay !== parentDay;
   const threadActions = {
     ...props.actions,
     onOpenThread: undefined,
@@ -102,7 +105,12 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
             actions={threadActions}
           />
         )}
-        {replyTotal > 0 && <ChatDividerLine label={formatReplyCount(replyTotal)} />}
+        {replyTotal > 0 && (
+          <ChatDividerLine
+            label={formatReplyCount(replyTotal)}
+            note={isOtherDay ? firstReplyDay : undefined}
+          />
+        )}
         {missingNote !== undefined && (
           <p
             className={`py-[11px] text-[13px] ${CHAT_TEXT_EDGE} text-ink-muted ${missingNote === LOADING_NOTE ? "airdust-late" : ""}`}
@@ -112,7 +120,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         )}
         <ChatMessageList
           messages={replies}
-          shownDay={parentMessage?.dayLabel}
+          shownDay={isOtherDay ? firstReplyDay : parentDay}
           focusedMessage={props.focusedMessage}
           litCount={litCount}
           actions={threadActions}
