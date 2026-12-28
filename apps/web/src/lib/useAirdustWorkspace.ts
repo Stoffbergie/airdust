@@ -214,11 +214,12 @@ export function useAirdustWorkspace() {
   useRefusedChangeNotices(revision);
   if (isShownAccountOff(snapshot, ui)) ui.showEveryAccount();
   const slices = deriveSnapshotSlices(snapshot, ui.accountFilter);
+  const { directMessages } = slices;
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
   const { isListed, leaveList, showNewestThread, ...feed } = useInboxFeed(ui, slices, revision);
   const conversation = useOpenChat(
     { ...ui, activeChannelId: resolveActiveChatId(snapshot, ui) },
-    { feed, revision, isPaused: isChatReadingPaused(ui, setupStep) },
+    { feed, directMessages, revision, isPaused: isChatReadingPaused(ui, setupStep) },
   );
   const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
   const isItemOnScreen =
