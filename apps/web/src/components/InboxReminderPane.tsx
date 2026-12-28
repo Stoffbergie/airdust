@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 
+import { changeMark, useAskedFlag } from "../lib/inboxMarks.ts";
 import type { ReminderTools } from "../lib/reminderTools.ts";
 import {
   claimJustDoneToken,
@@ -9,7 +10,7 @@ import {
   writeJustDoneId,
 } from "../lib/useReadyReply.ts";
 import { useReminderChanges } from "../lib/useReminderChanges.ts";
-import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
+import type { InboxItem, ReminderSummaryView } from "../lib/workspaceTypes.ts";
 import { ReminderPane } from "./ReminderPane.tsx";
 
 function nextDoneState(current: string | null, id: string, isCompleted: boolean): string | null {
@@ -23,6 +24,8 @@ export function InboxReminderPane(props: {
   /** The list it is in, when there is more than one. */
   readonly listName: string | undefined;
   readonly tools: ReminderTools;
+  /** Its row in the inbox. */
+  readonly inboxItem?: InboxItem | undefined;
   /** The buttons for its row in the inbox. */
   readonly triage?: ReactNode;
   /** Keeps the reminder open in the inbox pane when completing removes its inbox row. */
@@ -30,6 +33,7 @@ export function InboxReminderPane(props: {
   /** Clears inbox history pinning when the reminder is deleted. */
   readonly onRemoved?: ((id: string) => void) | undefined;
 }) {
+  const askedFlag = useAskedFlag(props.inboxItem);
   const justDoneId = useSyncExternalStore(subscribeJustDoneId, readJustDoneId);
   const isMountedRef = useRef(true);
   const activeIdRef = useRef(props.reminder.id);
@@ -67,15 +71,23 @@ export function InboxReminderPane(props: {
       return () => writeJustDoneId(nextDoneState(readJustDoneId(), id, isCompleted), token);
     },
   });
+  const reminder = reminders[0] ?? props.reminder;
+  const { inboxItem, tools } = props;
+  const flagWithRow = (id: string, isFlagged: boolean) =>
+    inboxItem === undefined
+      ? tools.onFlag(id, isFlagged)
+      : changeMark(inboxItem, { name: "flagged", isOn: isFlagged }, (isOn) =>
+          tools.onFlag(id, isOn),
+        );
   return (
     <ReminderPane
-      reminder={reminders[0] ?? props.reminder}
+      reminder={{ ...reminder, flagged: askedFlag ?? reminder.flagged }}
       listName={props.listName}
-      tools={props.tools}
+      tools={{ ...tools, onFlag: flagWithRow }}
       isJustDone={justDoneId === props.reminder.id}
       triage={props.triage}
-      onChange={(reminder, asked) => void change(reminder, asked)}
-      onDelete={(reminder) => void remove(reminder)}
+      onChange={(changed, asked) => void change(changed, asked)}
+      onDelete={(removed) => void remove(removed)}
     />
   );
 }

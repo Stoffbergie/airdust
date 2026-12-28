@@ -101,6 +101,7 @@ function OpenedReminderPane({
       tools={tools}
       onKeepOpen={keepOpen}
       onRemoved={clearPinned}
+      inboxItem={inboxItem}
       triage={
         <>
           {inboxItem.triageState === "snoozed" && (

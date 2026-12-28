@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import type { DraftText } from "../lib/draftText.ts";
+import { useMarkedItem } from "../lib/inboxMarks.ts";
 import type { ChosenFolder } from "../lib/moveFolders.ts";
 import { useFollowedMessage } from "../lib/openedMessage.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
@@ -92,6 +93,7 @@ export function MailDetailPane({
   replyActions,
   onSendReply,
 }: MailDetailPaneProps) {
+  const markedItem = useMarkedItem(item);
   const composerRef = useRef<HTMLDivElement>(null);
   const loadedDetail = detail !== null && detail.inboxId === item.id ? detail : undefined;
   const messages = loadedDetail?.messages ?? [];
@@ -124,14 +126,14 @@ export function MailDetailPane({
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
       <MailActionHeader
-        item={item}
+        item={markedItem}
         subject={subject}
         detail={loadedDetail}
         messageId={shownMessageId}
         isSettledOrSnoozed={isSettledOrSnoozed}
         onForward={handleForward}
         onArchive={() => onArchive(item.id)}
-        filing={createFiling(item, filing)}
+        filing={createFiling(markedItem, filing)}
         onSettle={() => onSettle(item.id)}
         onRestoreToInbox={onRestoreToInbox && (() => onRestoreToInbox(item.id))}
         onToggleFlag={() => onToggleFlag(item.id)}

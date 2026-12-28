@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { isFolderRow, isPutAway } from "./inboxItems.ts";
+import { readMarkedItem } from "./inboxMarks.ts";
 import { type KeyActions, useSingleKeyShortcuts } from "./useSingleKeyShortcuts.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
 
@@ -17,12 +18,9 @@ interface InboxShortcutOptions {
   readonly onOpenSnooze: () => void;
 }
 
-function buildTriageKeys(
-  options: InboxShortcutOptions,
-  item: InboxItem,
-  toggleUnread: () => void,
-): KeyActions {
+function buildTriageKeys(options: InboxShortcutOptions, item: InboxItem): KeyActions {
   const remove = () => options.onDelete(item.id);
+  const toggleUnread = () => void options.onSetUnread(item.id, !readMarkedItem(item).unread);
   return {
     e: isPutAway(item) ? undefined : () => options.onSettle(item.id),
     a: () => options.onArchive(item.id),
@@ -31,22 +29,6 @@ function buildTriageKeys(
     u: item.kind === "reminder" ? undefined : toggleUnread,
     backspace: remove,
     delete: remove,
-  };
-}
-
-function useUnreadToggle({ selectedItem, onSetUnread }: InboxShortcutOptions): () => void {
-  const [requested, setRequested] = useState<Pick<InboxItem, "id" | "rev" | "unread"> | null>(null);
-  const isPending =
-    requested !== null && requested.id === selectedItem?.id && requested.rev === selectedItem.rev;
-  if (requested !== null && !isPending) setRequested(null);
-  return () => {
-    if (selectedItem === null) return;
-    const { id, rev } = selectedItem;
-    const request = { id, rev, unread: !(isPending ? requested : selectedItem).unread };
-    setRequested(request);
-    void onSetUnread(id, request.unread).then((isDone) => {
-      if (!isDone) setRequested((prev) => (prev === request ? null : prev));
-    });
   };
 }
 
@@ -59,7 +41,6 @@ function findMoveTargetIndex(index: number, removedIndex: number, step: number):
 /** Binds the keys that move through the list and act on whatever kind of item is open. */
 export function useInboxShortcuts(options: InboxShortcutOptions): void {
   const { items, selectedItem } = options;
-  const toggleUnread = useUnreadToggle(options);
   const lastSelectedRef = useRef<{ readonly id: string; readonly index: number } | null>(null);
   const selectedId = selectedItem?.id;
   const currentIndex = items.findIndex((item) => item.id === selectedId);
@@ -90,7 +71,7 @@ export function useInboxShortcuts(options: InboxShortcutOptions): void {
   const triageKeys =
     selectedItem === null || isFolderRow(selectedItem)
       ? {}
-      : buildTriageKeys(options, selectedItem, toggleUnread);
+      : buildTriageKeys(options, selectedItem);
   useSingleKeyShortcuts(options.enabled, {
     ...triageKeys,
     j: () => move(1),

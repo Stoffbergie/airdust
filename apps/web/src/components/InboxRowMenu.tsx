@@ -2,6 +2,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { Archive, Check, Clock, Copy, Flag, Inbox, Mail, MailOpen, Trash2 } from "lucide-react";
 
 import { isFolderRow, isPutAway } from "../lib/inboxItems.ts";
+import { useMarkedItem } from "../lib/inboxMarks.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { ContextMenu } from "./ui/context-menu.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
@@ -20,8 +21,11 @@ interface InboxRowMenuProps {
   readonly onClose: () => void;
 }
 
-function appendTriageEntries(entries: Array<MenuEntry>, props: InboxRowMenuProps): void {
-  const { item } = props;
+function appendTriageEntries(
+  entries: Array<MenuEntry>,
+  item: InboxItem,
+  props: InboxRowMenuProps,
+): void {
   if (isPutAway(item) && props.onRestoreToInbox !== undefined) {
     entries.push({
       type: "item",
@@ -80,10 +84,10 @@ function appendTriageEntries(entries: Array<MenuEntry>, props: InboxRowMenuProps
 
 /** Right-click context menu for Unified Inbox and folder feed rows. */
 export function InboxRowMenu(props: InboxRowMenuProps) {
-  const { item } = props;
+  const item = useMarkedItem(props.item);
   const isFromFolder = isFolderRow(item);
   const entries: Array<MenuEntry> = [];
-  if (!isFromFolder) appendTriageEntries(entries, props);
+  if (!isFromFolder) appendTriageEntries(entries, item, props);
   entries.push({
     type: "item",
     id: "copy-ref",
