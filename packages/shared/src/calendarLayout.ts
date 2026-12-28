@@ -11,7 +11,7 @@ export function isAllDayLike(
 
 /** A title as copies of an event in different calendars share it. */
 export function toComparedTitle(title: string): string {
-  return title.trim().replaceAll("’", "'").toLowerCase();
+  return title.normalize("NFC").trim().replaceAll("’", "'").toLowerCase();
 }
 
 /** Whether two events are copies of one occurrence, in the same or in different calendars. */
