@@ -13,7 +13,7 @@ function buildRankSql(account: string): string {
 
 /** `CROSS JOIN` has SQLite start from the few accounts instead of from every chat. */
 const REPEATED_PAIRS_SQL = `FROM accounts here
-  CROSS JOIN accounts other ON other.source = 'slack' AND other.enabled = 1
+  CROSS JOIN accounts other ON other.id <> here.id AND other.source = 'slack' AND other.enabled = 1
     AND other.meta_json ->> '$.enterpriseId' = here.meta_json ->> '$.enterpriseId'
     AND other.meta_json ->> '$.userId' = here.meta_json ->> '$.userId'
   CROSS JOIN containers c ON c.account_id = here.id
