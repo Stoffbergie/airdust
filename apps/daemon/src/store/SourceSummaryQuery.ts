@@ -144,7 +144,8 @@ function withProblem(ctx: SourceSummaryContext, source: SourceStatusSummary): So
     (a) => a.source === source.id && a.id !== OWN_NOTES_ACCOUNT_ID && a.enabled,
   );
   if (source.freshness === "permission_required") {
-    return { ...source, notice: describeLostAccess(ctx, source.id, hasEnabledAccount) };
+    const notice = describeLostAccess(ctx, source.id, hasEnabledAccount) ?? source.notice;
+    return { ...source, notice };
   }
   if (source.state === "off" || !ctx.failingSources.includes(source.id)) return source;
   const notice = `${source.name} has stopped updating. Airdust keeps trying.`;
@@ -161,6 +162,7 @@ export function summarizeWorkspaceSources(ctx: SourceSummaryContext): Array<Sour
     buildFolderSourceSummary(ctx, { id: "notes", count: ctx.noteFolderCount }, fdaDenied),
     buildFolderSourceSummary(ctx, { id: "reminders", count: ctx.reminderListCount }, fdaDenied),
     buildChatSourceSummary(ctx, "slack"),
+    ...(ctx.mode === "live" ? [buildChatSourceSummary(ctx, "whatsapp")] : []),
   ];
   return sources.map((source) => withProblem(ctx, source));
 }

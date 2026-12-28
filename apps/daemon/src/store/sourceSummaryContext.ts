@@ -56,9 +56,10 @@ export function findSourceState(
   return accounts.length > 0 ? "off" : "on";
 }
 
-/** Whether a Teams tenant or Slack workspace has no sign-in that still works. */
-function needsSignIn(account: AccountSummary): boolean {
-  return account.freshness === "reconnect_required" || account.freshness === "permission_required";
+/** Whether a chat account has no sign-in that still works. WhatsApp needs Full Disk Access instead. */
+function needsSignIn({ source, freshness }: AccountSummary): boolean {
+  const isKeychainLocked = freshness === "permission_required" && source !== "whatsapp";
+  return freshness === "reconnect_required" || isKeychainLocked;
 }
 
 /** Writes a number with its noun, such as "2 channels". */

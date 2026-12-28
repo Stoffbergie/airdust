@@ -64,7 +64,10 @@ function summarizeAccounts(
   if (accounts.some((account) => account.freshness === "unavailable")) {
     return "Getting conversations…";
   }
-  if (source === "whatsapp") return plural(chatCount, "chat");
+  if (source === "whatsapp") {
+    const isDenied = accounts.some((account) => account.freshness === "permission_required");
+    return isDenied ? "Full Disk Access required" : plural(chatCount, "chat");
+  }
   const names = accounts.map((account) => account.label || account.displayName);
   return `${names.join(", ")}, ${plural(chatCount, "channel")}`;
 }
@@ -105,13 +108,14 @@ export function buildChatSourceSummary(
       ? describeWhatsAppProblem(freshness)
       : describeProblem(name, freshness, affectedNames);
   const state = findSourceState(ctx, source);
+  const isKeychainLocked = freshness === "permission_required" && source !== "whatsapp";
   return {
     id: source,
     name,
     summary: describeSource(ctx, { source, state }, known),
     configured: known.length > 0,
     state,
-    freshness: freshness === "permission_required" ? "reconnect_required" : freshness,
+    freshness: isKeychainLocked ? "reconnect_required" : freshness,
     ...(notice !== undefined ? { notice } : {}),
   };
 }

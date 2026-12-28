@@ -12,7 +12,7 @@ import {
 } from "../../lib/firstRunSync.ts";
 import { formatMonthLabel } from "../../lib/inboxItems.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
-import { useChatSignIn } from "../../lib/useChatSignIn.ts";
+import { readSigningIn, useChatSignIns } from "../../lib/useChatSignIn.ts";
 import { FirstRunBringingPanes } from "./FirstRunBringingPanes.tsx";
 import { SkyButton } from "./SkyButton.tsx";
 
@@ -171,8 +171,7 @@ export function FirstRunBringing({ ws, onDone }: FirstRunBringingProps) {
   const [skippedReconnectKeys, setSkippedReconnectKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const teamsSignIn = useChatSignIn(ws, "teams");
-  const slackSignIn = useChatSignIn(ws, "slack");
+  const signIns = useChatSignIns(ws);
   const firstSyncPending = ws.snapshot?.firstSyncPending ?? false;
   const calendarFirstSyncPending = ws.snapshot?.calendarFirstSyncPending ?? false;
   const state = buildFirstRunSyncState({
@@ -188,10 +187,7 @@ export function FirstRunBringing({ ws, onDone }: FirstRunBringingProps) {
     firstSyncPending,
     calendarFirstSyncPending,
     isOffline: ws.snapshot?.network?.state === "offline",
-    signingInSources: {
-      teams: teamsSignIn.isSigningIn,
-      slack: slackSignIn.isSigningIn,
-    },
+    signingInSources: readSigningIn(signIns),
     skippedReconnectKeys,
   });
   const mode = resolvePauseMode(state, firstSyncPending || calendarFirstSyncPending);
@@ -202,8 +198,7 @@ export function FirstRunBringing({ ws, onDone }: FirstRunBringingProps) {
   const calendarMonth = formatMonthLabel(ws.nowMs);
 
   const handleSignIn = (target: FirstRunReconnectTarget) => {
-    if (target.sourceId === "teams") teamsSignIn.signIn(target.accountId);
-    else if (target.sourceId === "slack") slackSignIn.signIn(target.accountId);
+    if (isChatSource(target.sourceId)) signIns[target.sourceId].signIn(target.accountId);
     else void ws.recheckPermissions();
   };
 

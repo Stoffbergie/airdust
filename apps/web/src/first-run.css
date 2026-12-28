@@ -578,6 +578,15 @@
   grid-template-columns: repeat(3, 1fr);
   gap: calc(20 * var(--u));
 }
+.first-run-grid:has(> :nth-child(7)) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: min(calc(1248 * var(--u)), calc(100% - 64 * var(--u)));
+}
+.first-run-grid:has(> :nth-child(7)) > .first-run-tile {
+  width: calc((100% - 60 * var(--u)) / 4);
+}
 .first-run-grid:has(.first-run-tile.is-open) {
   z-index: 20;
 }
@@ -680,7 +689,7 @@
   line-height: calc(30 * var(--u));
   color: rgba(255, 255, 255, 0.84);
   pointer-events: none;
-  max-width: calc(196 * var(--u));
+  max-width: min(calc(196 * var(--u)), calc(100% - 118 * var(--u)));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -702,6 +711,11 @@
 .first-run-tile.is-open .first-run-sub-label.is-more {
   background: rgba(255, 255, 255, 0.16);
   color: var(--on-sky);
+}
+.first-run-sub-label.is-more > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .first-run-sub-label.is-more svg {
   flex: none;
@@ -731,7 +745,9 @@
     transform 0.22s var(--glide),
     visibility 0s 0.16s;
 }
-.first-run-tile:nth-child(n + 4) .first-run-pop {
+/* Below the first row, which has four tiles once there are seven. */
+:where(.first-run-grid:not(:has(> :nth-child(7)))) > .first-run-tile:nth-child(4) .first-run-pop,
+.first-run-tile:nth-child(n + 5) .first-run-pop {
   top: auto;
   bottom: calc(100% + 8 * var(--u));
   max-height: min(calc(280 * var(--u)), calc(438 * var(--u) - 32px));

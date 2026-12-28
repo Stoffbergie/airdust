@@ -226,8 +226,10 @@ export class DaemonRuntime {
           this.store.bumpRevision();
           this.notifyListeners();
         },
-        onConnectChat: (source) =>
-          this.liveSync?.connectChat(source).finally(() => this.announceChatConnected()),
+        onConnectChat: (source, wantedAccountId) =>
+          this.liveSync
+            ?.connectChat(source, wantedAccountId)
+            .finally(() => this.announceChatConnected()),
         connectivity: this.connectivity,
         mailTriage: this.writeback.mailTriage,
         quietMail: this.writeback.quietMail,

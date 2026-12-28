@@ -1,0 +1,68 @@
+import type { ChatSourceId } from "@airdust/contracts";
+
+import type { AccountSummary } from "./workspaceTypes.ts";
+
+/** What the buttons and notes of an account in a chat app say. */
+interface ChatSignInWords {
+  /** On the button of an app that was never signed in to. */
+  readonly first: string;
+  readonly signIn: string;
+  readonly signInTo: string;
+  /** On the button of an account that is on and lost its access. */
+  readonly retry: string;
+  readonly retryWith: string;
+  readonly signOut: string;
+  readonly signOutOf: string;
+  readonly busyLabel: string;
+  readonly signedOut: string;
+  /** What an account that is on needs before it can be read again. */
+  readonly signInLost: string;
+  readonly permissionLost: string;
+  /** Shown while macOS may be asking for the sign-in. */
+  readonly busyNote?: string | undefined;
+}
+
+const SIGN_IN: ChatSignInWords = {
+  first: "Sign in",
+  signIn: "Sign in",
+  signInTo: "Sign in to",
+  retry: "Sign in",
+  retryWith: "Sign in to",
+  signOut: "Sign out",
+  signOutOf: "Sign out of",
+  busyLabel: "Signing in",
+  signedOut: "Not signed in",
+  signInLost: "Not signed in",
+  permissionLost: "Not signed in",
+  busyNote: "If macOS asks, choose Always Allow",
+};
+
+/** Airdust reads what WhatsApp keeps on this Mac, so nobody signs in or out. */
+const TURN_ON: ChatSignInWords = {
+  first: "Add WhatsApp",
+  signIn: "Turn on",
+  signInTo: "Turn on",
+  retry: "Try again",
+  retryWith: "Try again with",
+  signOut: "Turn off",
+  signOutOf: "Turn off",
+  busyLabel: "Adding",
+  signedOut: "Off",
+  signInLost: "Signed out in WhatsApp",
+  permissionLost: "Needs Full Disk Access",
+};
+
+export const CHAT_SIGN_IN_WORDS: Readonly<Record<ChatSourceId, ChatSignInWords>> = {
+  teams: SIGN_IN,
+  slack: { ...SIGN_IN, first: "Add Slack" },
+  whatsapp: TURN_ON,
+};
+
+/** What a chat account that cannot be read says under its name. */
+export function describeSignedOut(
+  { enabled, freshness }: AccountSummary,
+  words: ChatSignInWords,
+): string {
+  if (!enabled) return words.signedOut;
+  return freshness === "permission_required" ? words.permissionLost : words.signInLost;
+}

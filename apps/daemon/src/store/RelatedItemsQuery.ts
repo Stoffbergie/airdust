@@ -219,7 +219,8 @@ export function queryRelatedItems(
   const accounts = sqlAll<{ readonly id: string; readonly seq: number; readonly source: string }>(
     db,
     `SELECT id, seq, source FROM accounts
-     WHERE enabled = 1 AND source IN ('mail', ${CHAT_SOURCES_SQL}) ORDER BY seq`,
+     WHERE enabled = 1 AND id NOT LIKE '%:detected' AND source IN ('mail', ${CHAT_SOURCES_SQL})
+     ORDER BY seq`,
   );
   const messages: Array<MessageRow> = [];
   for (const account of accounts) {

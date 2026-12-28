@@ -53,7 +53,7 @@ export function FirstRunSourceTile(props: FirstRunSourceTileProps) {
           ref={mainRef as Ref<HTMLButtonElement>}
           type="button"
           className="first-run-pickall airdust-no-drag"
-          aria-label={`Sign in to add ${tile.title}`}
+          aria-label={tile.id === "whatsapp" ? "Add WhatsApp" : `Sign in to add ${tile.title}`}
           onClick={() => props.onToggleTile(true)}
         >
           <TileBody tile={tile} />

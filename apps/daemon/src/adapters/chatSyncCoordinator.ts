@@ -64,10 +64,16 @@ const userUnlockedUntilMs = new Map<ChatSourceId, number>();
 /** Sources unlocked since launch, by hand or on its own, because macOS may ask for the Keychain. */
 const triedSources = new Set<ChatSourceId>();
 
+interface ChatConnectOptions {
+  readonly onChanged: () => void;
+  /** The one account to turn on, so that others found on the way stay off. */
+  readonly wantedAccountId?: string | undefined;
+}
+
 async function unlockAndStartSync(
   store: StoreDb,
   source: ChatSourceId,
-  onChanged: () => void,
+  { onChanged, wantedAccountId }: ChatConnectOptions,
 ): Promise<ChatConnectResult> {
   const { unlock, isUnlocked, listJobs } = SOURCES[source];
   const { ok, error, problem = "signed_out" } = await unlock();
@@ -75,8 +81,8 @@ async function unlockAndStartSync(
   let signedInAccountIds: ReadonlyArray<string> | undefined;
   if (isUnlocked()) {
     const found = listJobs(store);
-    storeSignedInAccounts(store, found);
     signedInAccountIds = found.jobs.map((job) => job.account.id);
+    storeSignedInAccounts(store, found, wantedAccountId);
     isReading = listEnabledJobs(store, found).length > 0;
     if (found.jobs.length > 0) readConnectedAtMs(store, source);
     if (isReading || !ok) userUnlockedUntilMs.delete(source);
@@ -100,7 +106,7 @@ async function unlockAndStartSync(
 export function connectChatSource(
   store: StoreDb,
   source: ChatSourceId,
-  onChanged: () => void,
+  options: ChatConnectOptions,
   isUserConnect = true,
 ): Promise<ChatConnectResult> {
   if (isUserConnect) {
@@ -110,7 +116,7 @@ export function connectChatSource(
   const running = runningConnects.get(source);
   if (running !== undefined) return running;
   triedSources.add(source);
-  const started = unlockAndStartSync(store, source, onChanged).finally(() => {
+  const started = unlockAndStartSync(store, source, options).finally(() => {
     runningConnects.delete(source);
     if (pendingForgetSources.delete(source)) forgetUnusedSignIns(store, source, true);
   });
@@ -129,7 +135,7 @@ async function reconnectChatSource(
   source: ChatSourceId,
   onChanged: () => void,
 ): Promise<void> {
-  if (shouldReconnect(store, source)) await connectChatSource(store, source, onChanged, false);
+  if (shouldReconnect(store, source)) await connectChatSource(store, source, { onChanged }, false);
 }
 
 /** Forgets the sign-ins of a source once its last account was signed out or switched off. */

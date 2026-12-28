@@ -24,10 +24,14 @@ function mutate(ctx: DaemonRpcContext): unknown {
 }
 
 /** Reads the sign-in of a chat app on this Mac. Sample data needs none. */
-function connectChat(ctx: DaemonRpcContext, source: ChatSourceId): unknown {
+function connectChat(
+  ctx: DaemonRpcContext,
+  source: ChatSourceId,
+  p: Record<string, unknown>,
+): unknown {
   if (ctx.mode === "local-fixtures") return { ok: true, isReading: true };
   const error = `${CHAT_SOURCE_NAMES[source]} cannot be reached right now`;
-  return ctx.onConnectChat?.(source) ?? { ok: false, error };
+  return ctx.onConnectChat?.(source, optStr(p, "accountId")) ?? { ok: false, error };
 }
 
 /** What Settings changes about the sources and their accounts, registered on `DaemonRpcHandlers`. */
@@ -111,7 +115,7 @@ export const SOURCE_RPC_HANDLERS: Record<string, RpcHandler> = {
     }
     return mutate(ctx);
   },
-  "sources.unlockTeamsSession": (ctx) => connectChat(ctx, "teams"),
-  "sources.unlockSlackSession": (ctx) => connectChat(ctx, "slack"),
-  "sources.unlockWhatsappSession": (ctx) => connectChat(ctx, "whatsapp"),
+  "sources.unlockTeamsSession": (ctx, p) => connectChat(ctx, "teams", p),
+  "sources.unlockSlackSession": (ctx, p) => connectChat(ctx, "slack", p),
+  "sources.unlockWhatsappSession": (ctx, p) => connectChat(ctx, "whatsapp", p),
 };

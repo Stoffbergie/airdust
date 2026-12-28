@@ -166,3 +166,9 @@ export function ensureAccountPartitions(db: DatabaseSync, seq: number): void {
     );
   `);
 }
+
+export function dropAccountPartitions(db: DatabaseSync, seq: number): void {
+  for (const kind of ["body", "head"] as const) {
+    db.exec(`DROP TABLE IF EXISTS ${toPartitionTableName(kind, seq)}`);
+  }
+}

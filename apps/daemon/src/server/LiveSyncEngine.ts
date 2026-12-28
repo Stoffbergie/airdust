@@ -133,8 +133,9 @@ export class LiveSyncEngine {
     return this.queuedPass;
   }
 
-  connectChat(source: ChatSourceId): Promise<ChatConnectResult> {
-    return connectChatSource(this.options.store, source, this.notifyUnlessStopped);
+  connectChat(source: ChatSourceId, wantedAccountId?: string): Promise<ChatConnectResult> {
+    const onChanged = this.notifyUnlessStopped;
+    return connectChatSource(this.options.store, source, { onChanged, wantedAccountId });
   }
 
   /** Applies chat account switch changes right away, locking unused sign-ins even offline. */

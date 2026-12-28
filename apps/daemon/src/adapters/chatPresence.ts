@@ -1,9 +1,12 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
-import { sqlGet } from "../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { detectSlackInstallFlavor } from "./slack/slackProfile.ts";
 import { hasTeamsLocalProfile } from "./teams/tokenStore.ts";
+import { hasWhatsAppChats } from "./whatsapp/whatsappFolder.ts";
+
+const DETECTED_WHATSAPP_ID = "whatsapp:local:detected";
 
 function hasConnectedAccount(store: StoreDb, source: ChatSourceId): boolean {
   const row = sqlGet<{ readonly id: string }>(
@@ -16,7 +19,9 @@ function hasConnectedAccount(store: StoreDb, source: ChatSourceId): boolean {
 
 /** Drops the "found on this Mac" row of a source once a real account took its place. */
 export function removeDetectedChatAccount(store: StoreDb, source: ChatSourceId): void {
-  store.db.prepare(`DELETE FROM accounts WHERE source = ? AND id LIKE '%:detected'`).run(source);
+  const sql = `SELECT id FROM accounts WHERE source = ? AND id LIKE '%:detected'`;
+  const offered = sqlAll<{ readonly id: string }>(store.db, sql, source);
+  for (const { id } of offered) store.removeEmptyAccount(id);
 }
 
 function syncTeamsPresence(store: StoreDb): void {
@@ -50,8 +55,29 @@ function syncSlackPresence(store: StoreDb): void {
   });
 }
 
-/** Offers Teams 2 and Slack Desktop when they are installed and nothing is connected yet. */
+function syncWhatsAppPresence(store: StoreDb): void {
+  if (hasConnectedAccount(store, "whatsapp")) return removeDetectedChatAccount(store, "whatsapp");
+  const isFound = hasWhatsAppChats();
+  const sql = `SELECT 1 FROM accounts WHERE id = ?`;
+  const isOffered = sqlGet(store.db, sql, DETECTED_WHATSAPP_ID) !== undefined;
+  if (isFound === isOffered) return;
+  store.bumpRevision();
+  if (!isFound) return removeDetectedChatAccount(store, "whatsapp");
+  store.upsertAccount({
+    id: DETECTED_WHATSAPP_ID,
+    source: "whatsapp",
+    displayName: "WhatsApp (unlock to sync)",
+    label: "WhatsApp",
+    address: "WhatsApp on this Mac",
+    isPersonal: true,
+    freshness: "unavailable",
+    enabled: true,
+  });
+}
+
+/** Offers Teams 2, Slack Desktop and WhatsApp when they are here and nothing is connected yet. */
 export function syncChatPresence(store: StoreDb): void {
   syncTeamsPresence(store);
   syncSlackPresence(store);
+  syncWhatsAppPresence(store);
 }
