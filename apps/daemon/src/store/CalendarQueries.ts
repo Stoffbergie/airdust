@@ -16,6 +16,7 @@ import {
 
 import { formatEventTimeRange, sliceEventByDay, toWallClock } from "./calendarDaySlices.ts";
 import { loadMeetingOverlay } from "./MeetingOverlay.ts";
+import { MEETING_KINDS, NEW_MEETING_PREFIX } from "./meetingPayload.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 /** One stored event. */
@@ -165,13 +166,30 @@ function findMovedEvent(db: DatabaseSync, oldId: string): CalendarRowSql | undef
   return rows.length === 1 ? rows[0] : undefined;
 }
 
+/** Finds what a new meeting became in Apple Calendar, for a panel that was opened before that. */
+function findArrivedMeeting(db: DatabaseSync, id: string): CalendarRowSql | undefined {
+  if (!id.startsWith(NEW_MEETING_PREFIX)) return undefined;
+  return sqlGet<CalendarRowSql>(
+    db,
+    `${CAL_SELECT} WHERE (account_id, lower(ical_uid)) IN (
+       SELECT payload_json ->> '$.meeting.calendarAccountId',
+         lower(payload_json ->> '$.made.icalUid')
+       FROM outbox WHERE kind = ? AND payload_json ->> '$.target.eventId' = ?)`,
+    MEETING_KINDS.create,
+    id,
+  );
+}
+
 /** Reads one event as a whole, not cut into days. */
 export function queryCalendarEvent(
   db: DatabaseSync,
   options: { readonly id: string; readonly nowMs: number; readonly useUtc: boolean },
 ): CalendarEventView | undefined {
   const overlay = loadMeetingOverlay(db);
-  const stored = findStoredEvent(db, options.id) ?? findMovedEvent(db, options.id);
+  const stored =
+    findStoredEvent(db, options.id) ??
+    findMovedEvent(db, options.id) ??
+    findArrivedMeeting(db, options.id);
   const row =
     stored === undefined
       ? overlay.newMeetings.find((meeting) => meeting.id === options.id)

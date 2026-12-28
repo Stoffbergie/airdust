@@ -33,37 +33,45 @@ interface CalendarCopy {
   readonly start_at: number;
   readonly description: string;
   readonly join_url: string | null;
+  readonly location_name: string | null;
 }
 
-/** How a new meeting is after the changes that Teams took before Apple Calendar knew it. */
-function readLatest(
+/**
+ * The titles and times a new meeting had before Apple Calendar knew it, also while a change is
+ * sent.
+ */
+function listStates(
   db: DatabaseSync,
   { meeting, target }: CreatePayload,
-): Pick<MeetingContent, "title" | "startAt"> {
+): Array<Pick<MeetingContent, "title" | "startAt">> {
   const changes = sqlAll<{ readonly payload_json: string }>(
     db,
     `SELECT payload_json FROM outbox
-     WHERE kind = ? AND state = 'confirmed' AND payload_json ->> '$.target.eventId' = ?
+     WHERE kind = ? AND state IN ('dispatching', 'uncertain', 'confirmed')
+       AND payload_json ->> '$.target.eventId' = ?
      ORDER BY created_at, rowid`,
     MEETING_KINDS.change,
     target.eventId,
   );
   let latest = { title: meeting.title, startAt: meeting.startAt };
+  const states = [latest];
   for (const { payload_json } of changes) {
     const payload = parseJsonSafe<unknown>(payload_json, undefined);
     if (!isChange(payload)) continue;
     const { title = latest.title, startAt = latest.startAt } = payload.change;
     latest = { title, startAt };
+    states.push(latest);
   }
-  return latest;
+  return states;
 }
 
 /** Events of the person's own that came into this calendar since, and that no other row made. */
 function listNewCopies(db: DatabaseSync, row: MadeRow, calendarAccountId: string) {
   return sqlAll<CalendarCopy>(
     db,
-    `SELECT ical_uid, title, start_at, description, join_url FROM calendar_events
-     WHERE account_id = ? AND can_edit = 1 AND changed_at >= ?
+    `SELECT ical_uid, title, start_at, description, join_url, location_name
+     FROM calendar_events
+     WHERE account_id = ? AND can_edit = 1 AND (changed_at IS NULL OR changed_at >= ?)
        AND lower(ical_uid) NOT IN (
          SELECT lower(payload_json ->> '$.made.icalUid') FROM outbox
          WHERE kind = ? AND payload_json ->> '$.made.icalUid' IS NOT NULL)
@@ -74,6 +82,9 @@ function listNewCopies(db: DatabaseSync, row: MadeRow, calendarAccountId: string
   ).filter((copy) => isAppleUid(copy.ical_uid));
 }
 
+const listCopyKeys = (copy: CalendarCopy) =>
+  listCallKeys([copy.join_url, copy.location_name, copy.description].join(" "));
+
 function findCopy(
   db: DatabaseSync,
   row: MadeRow,
@@ -82,18 +93,16 @@ function findCopy(
   const copies = listNewCopies(db, row, payload.meeting.calendarAccountId);
   if (copies.length === 0) return undefined;
   const madeKey = readCallKey(payload.made?.joinUrl);
-  const listLinks = (copy: CalendarCopy) => `${copy.join_url ?? ""} ${copy.description}`;
-  const sameCall = copies.find(
-    (copy) => madeKey !== undefined && listCallKeys(listLinks(copy)).includes(madeKey),
-  );
-  if (sameCall !== undefined) return sameCall;
-  const { title, startAt } = readLatest(db, payload);
-  return copies.find(
-    (copy) =>
-      copy.title === title &&
-      copy.start_at === startAt &&
-      !listCallKeys(listLinks(copy)).some((key) => isOtherCallKey(key, madeKey)),
-  );
+  if (madeKey !== undefined) {
+    const sameCall = copies.find((copy) => listCopyKeys(copy).includes(madeKey));
+    if (sameCall !== undefined) return sameCall;
+  }
+  const states = listStates(db, payload);
+  const isSameMeeting = (copy: CalendarCopy) =>
+    states.some(({ title, startAt }) => copy.title === title && copy.start_at === startAt);
+  const isOtherMeeting = (copy: CalendarCopy) =>
+    listCopyKeys(copy).some((key) => madeKey === undefined || isOtherCallKey(key, madeKey));
+  return copies.find((copy) => isSameMeeting(copy) && !isOtherMeeting(copy));
 }
 
 /**

@@ -35,7 +35,7 @@ export function describeTarget(event: CalendarEventView, db?: DatabaseSync): Mee
     isAllDay: event.isAllDay,
     isRecurring: event.isRecurring,
     organizerEmail: event.organizerEmail || (db ? readCalendarAddress(db, event) : undefined) || "",
-    joinUrl: event.joinUrl ?? findVideoCallUrl(event),
+    joinUrl: findVideoCallUrl(event) ?? event.joinUrl,
     isAlone: event.attendees.every(({ role }) => role === "You"),
     changedAt: event.changedAt ?? null,
     rsvpStatus: event.rsvpStatus,
