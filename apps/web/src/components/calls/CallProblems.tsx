@@ -34,6 +34,7 @@ export function CallProblems({ call }: { readonly call: LiveCall }) {
           size="sm"
           color="var(--overlap)"
           label="Your screen could not be shared"
+          detail={screen.reason === undefined ? undefined : `· ${screen.reason}`}
           wayOut={{ label: "Try again", onClick: toggleScreen }}
         />
       )}

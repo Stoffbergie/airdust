@@ -6,7 +6,7 @@ import type * as Electron from "electron";
  * nothing.
  */
 export function letPersonPickScreen(session: Electron.Session): void {
-  session.setDisplayMediaRequestHandler((_request, callback) => callback({}), {
+  session.setDisplayMediaRequestHandler((_request, callback) => callback(null), {
     useSystemPicker: true,
   });
 }

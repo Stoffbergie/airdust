@@ -37,7 +37,7 @@ export class SentPictures {
     if (isOn) this.told.add(kind);
     else this.told.delete(kind);
     const { width = 0, height = 0 } = latest?.getSettings() ?? {};
-    const size = isOn ? { size: { width, height } } : {};
+    const size = isOn && kind === "camera" ? { size: { width, height } } : {};
     await callDaemonRpc("calls.show", { callId: this.callId, kind, isOn, ...size });
   }
 

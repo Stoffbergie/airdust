@@ -93,6 +93,8 @@ interface DesktopBridgeApi extends DesktopFilesApi {
     | undefined;
   readonly savePageAsPdf?: ((name: string) => Promise<boolean>) | undefined;
   readonly openCall?: ((link: string, signIn: string) => Promise<boolean>) | undefined;
+  /** Whether macOS has a picker for what to share. */
+  readonly canShareScreen?: boolean | undefined;
   readonly openInCallApp?: ((link: string) => Promise<void>) | undefined;
   readonly takeOpenedLink?: (() => Promise<string | undefined>) | undefined;
   readonly onLinkOpened?: ((listener: () => void) => () => void) | undefined;
@@ -115,6 +117,11 @@ function desktopBridge(): DesktopBridgeApi | undefined {
 /** Returns true when the UI is running inside the packaged macOS Electron shell. */
 export function isDesktopHost(): boolean {
   return typeof window !== "undefined" && Boolean(window.__AIRDUST_DESKTOP__);
+}
+
+/** Whether a screen can be shared from here. A browser brings its own picker. */
+export function canShareScreen(): boolean {
+  return !isDesktopHost() || desktopBridge()?.canShareScreen === true;
 }
 
 /** Opens the matching macOS Privacy & Security System Settings pane via the Electron host. */

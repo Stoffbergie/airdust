@@ -135,15 +135,25 @@ function enter(): void {
   showOwnPictures();
 }
 
+/** Whoever is let in again may not expect that a screen is still shared. */
+function stayOutside(): void {
+  screen.turnOff();
+  change({ status: "waiting" });
+}
+
 function end(): void {
   if (liveCall?.status === "waiting") fail("Nobody let you in");
   else leaveCall();
 }
 
-/** One screen is shared at a time, so whoever starts to share takes over from this side. */
+/**
+ * One screen is shared at a time, so whoever starts to share takes over from this side. A choice
+ * that is still being made goes on, and then takes over from them.
+ */
 function takePeople(people: ReadonlyArray<CallPersonView>): void {
   const before = new Set(liveCall?.people.filter(isOtherSharing).map(({ id }) => id));
-  if (people.some((person) => isOtherSharing(person) && !before.has(person.id))) screen.turnOff();
+  const isTakenOver = people.some((person) => isOtherSharing(person) && !before.has(person.id));
+  if (isTakenOver && screen.track !== undefined) screen.turnOff();
   change({ people });
 }
 
@@ -167,7 +177,7 @@ async function connect(): Promise<string | undefined> {
       onPictures: (pictures) => change({ pictures }),
       onMicrophone: (isOn, microphoneProblem) =>
         change({ isMicrophoneOn: isOn, microphoneProblem }),
-      onWaiting: (isWaiting) => (isWaiting ? change({ status: "waiting" }) : enter()),
+      onWaiting: (isWaiting) => (isWaiting ? stayOutside() : enter()),
       onEnded: end,
       onLost: () => void reconnect(),
       onFailed: (problem = "Something went wrong on this side") => fail(problem),
@@ -271,9 +281,9 @@ export function toggleCamera(): void {
   if (liveCall !== null) void camera.toggle();
 }
 
-/** Lets the person choose a screen to share, or stops sharing it. */
+/** Lets the person choose a screen to share once they are in the call, or stops sharing it. */
 export function toggleScreen(): void {
-  if (liveCall !== null) void screen.toggle();
+  if (liveCall?.screen.isOn === true || liveCall?.status === "joined") void screen.toggle();
 }
 
 /** Says which pictures of others are on screen, and how large. */

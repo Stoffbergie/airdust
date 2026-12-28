@@ -16,6 +16,7 @@ import {
   toggleMicrophone,
   toggleScreen,
 } from "../../lib/calls/liveCall.ts";
+import { canShareScreen } from "../../lib/desktopHost.ts";
 
 /** One of the round buttons. A loud one stands out, for what is worth to know during a call. */
 function DeviceButton(props: {
@@ -23,15 +24,17 @@ function DeviceButton(props: {
   readonly icon: LucideIcon;
   readonly isLoud: boolean;
   readonly isSmall: boolean;
+  readonly isDisabled?: boolean;
   readonly onClick: () => void;
 }) {
-  const { label, icon: Icon, isLoud, isSmall, onClick } = props;
+  const { label, icon: Icon, isLoud, isSmall, isDisabled = false, onClick } = props;
   return (
     <button
       type="button"
       aria-label={label}
+      disabled={isDisabled}
       onClick={onClick}
-      className={`airdust-press flex shrink-0 cursor-pointer items-center justify-center rounded-full ${
+      className={`airdust-press flex shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-40 ${
         isSmall ? "h-8 w-8" : "h-[46px] w-[46px]"
       } ${isLoud ? "bg-ink text-[var(--sheet-canvas)] hover:bg-ink/85" : "bg-soft text-ink hover:bg-soft-strong"}`}
     >
@@ -40,11 +43,44 @@ function DeviceButton(props: {
   );
 }
 
+interface ButtonsProps {
+  readonly call: LiveCall;
+  readonly isSmall?: boolean;
+}
+
+function CameraButton({ call, isSmall = false }: ButtonsProps) {
+  const { isOn } = call.camera;
+  if (isSmall && !isOn) return null;
+  return (
+    <DeviceButton
+      label={isOn ? "Turn camera off" : "Turn camera on"}
+      icon={isOn ? Video : VideoOff}
+      isLoud={false}
+      isSmall={isSmall}
+      onClick={toggleCamera}
+    />
+  );
+}
+
+/** Nothing can be shared before this side is in the call, where nobody would see it. */
+function ScreenButton({ call, isSmall = false }: ButtonsProps) {
+  const { isOn } = call.screen;
+  if (!canShareScreen() || (isSmall && !isOn)) return null;
+  return (
+    <DeviceButton
+      label={isOn ? "Stop sharing" : "Share screen"}
+      icon={isOn ? ScreenShareOff : ScreenShare}
+      isLoud={isOn}
+      isSmall={isSmall}
+      isDisabled={!isOn && call.status !== "joined"}
+      onClick={toggleScreen}
+    />
+  );
+}
+
 /** Mutes, shows and leaves. `isSmall` is for the bar, where a camera and screen only go off. */
-export function CallButtons(props: { readonly call: LiveCall; readonly isSmall?: boolean }) {
-  const { call, isSmall = false } = props;
-  const { isMicrophoneOn, camera, screen, request } = call;
-  const hasPictures = request.isSoundOnly !== true;
+export function CallButtons({ call, isSmall = false }: ButtonsProps) {
+  const { isMicrophoneOn, screen, request } = call;
   return (
     <>
       <DeviceButton
@@ -54,23 +90,11 @@ export function CallButtons(props: { readonly call: LiveCall; readonly isSmall?:
         isSmall={isSmall}
         onClick={toggleMicrophone}
       />
-      {hasPictures && (camera.isOn || !isSmall) && (
-        <DeviceButton
-          label={camera.isOn ? "Turn camera off" : "Turn camera on"}
-          icon={camera.isOn ? Video : VideoOff}
-          isLoud={false}
-          isSmall={isSmall}
-          onClick={toggleCamera}
-        />
-      )}
-      {(screen.isOn || !isSmall) && (
-        <DeviceButton
-          label={screen.isOn ? "Stop sharing" : "Share screen"}
-          icon={screen.isOn ? ScreenShareOff : ScreenShare}
-          isLoud={screen.isOn}
-          isSmall={isSmall}
-          onClick={toggleScreen}
-        />
+      {request.isSoundOnly !== true && (
+        <>
+          <CameraButton call={call} isSmall={isSmall} />
+          <ScreenButton call={call} isSmall={isSmall} />
+        </>
       )}
       <button
         type="button"
