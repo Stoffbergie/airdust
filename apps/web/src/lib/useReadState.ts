@@ -10,13 +10,19 @@ import { toastRpcError } from "./workspaceActionHelpers.ts";
 
 const DWELL_MS = 2_000;
 
-/** Marks an item read because it was opened, after what is still on its way for it. */
+/**
+ * Marks an item read because it was opened, after what is still on its way for it. It also carries
+ * an unread mark that is asked for meanwhile, which is not refused without a word.
+ */
 export function markOpenedRead(item: InboxItemView): void {
   if (!readMarkedItem(item).unread) return;
   const store = (isUnread: boolean) =>
     callDaemonRpc(isUnread ? "inbox.markUnread" : "inbox.markRead", { id: item.id }).then(
       () => true,
-      () => false,
+      (err: unknown) => {
+        if (isUnread) toastRpcError(err, "That could not be changed");
+        return false;
+      },
     );
   void changeMark(item, { name: "unread", isOn: false }, store);
 }
