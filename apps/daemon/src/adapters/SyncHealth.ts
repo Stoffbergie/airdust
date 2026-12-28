@@ -2,9 +2,12 @@
 import type { ConfiguredSourceId } from "@airdust/contracts";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
+import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
 const FAILURES_BEFORE_REPORTING = 2;
+/** While someone reads, each source is read every 15 seconds. */
+const CURRENT_FOR_MS = 60_000;
 /** The sources on this Mac, which an assistant is given as they are now. */
 const LOCAL_SOURCES = [
   { id: "mail", name: "Mail" },
@@ -12,6 +15,10 @@ const LOCAL_SOURCES = [
   { id: "notes", name: "Notes" },
   { id: "reminders", name: "Reminders" },
 ] as const;
+
+function hasAccount(store: StoreDb, source: ConfiguredSourceId): boolean {
+  return sqlGet(store.db, "SELECT 1 FROM accounts WHERE source = ? LIMIT 1", source) !== undefined;
+}
 
 /** Remembers which local sources keep failing so the window can say so instead of looking current. */
 export class SyncHealth {
@@ -31,26 +38,32 @@ export class SyncHealth {
     this.failuresInARow.set(source, (this.failuresInARow.get(source) ?? 0) + 1);
   }
 
-  /** Syncs one source, remembers how that went and leaves its error to the caller. */
-  async track(source: ConfiguredSourceId, syncSource: () => void | Promise<void>): Promise<void> {
+  /**
+   * Syncs one source, remembers how that went and leaves its error to the caller. A source that
+   * answers with false was not there to read, so what is stored for it may be old.
+   */
+  async track(
+    source: ConfiguredSourceId,
+    syncSource: () => void | Promise<void | boolean>,
+  ): Promise<void> {
     const startedAtMs = Date.now();
     try {
-      await syncSource();
+      const wasRead = await syncSource();
       this.recordSuccess(source);
-      this.noteCurrent(source, startedAtMs);
+      if (wasRead !== false) this.noteCurrent(source, startedAtMs);
     } catch (err) {
       this.recordFailure(source);
       throw err;
     }
   }
 
-  /** Says which sources a late pass did not read yet, or nothing when it is not late. */
+  /** Says which sources a late pass did not read yet, or were not read for another reason. */
   describeOutdated(store: StoreDb, lateFromMs: number | undefined): string | undefined {
-    if (lateFromMs === undefined) return undefined;
+    const currentFromMs = lateFromMs ?? Date.now() - CURRENT_FOR_MS;
     const configs = querySourceConfigs(store.db);
     const outdated = LOCAL_SOURCES.filter(({ id }) => {
-      const isCurrent = (this.currentAtMs.get(id) ?? 0) >= lateFromMs;
-      return !isCurrent && configs[id].isOff !== true;
+      const isCurrent = (this.currentAtMs.get(id) ?? 0) >= currentFromMs;
+      return !isCurrent && configs[id].isOff !== true && hasAccount(store, id);
     });
     if (outdated.length === 0) return undefined;
     return outdated.map((source) => this.describeLastRead(source)).join(" ");

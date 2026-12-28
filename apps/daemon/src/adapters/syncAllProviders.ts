@@ -92,22 +92,25 @@ export async function runLiveSyncPass(
   },
 ): Promise<void> {
   const { nowMs, health, reingestMail } = options;
-  const protectedSources: ReadonlyArray<readonly [ConfiguredSourceId, () => void | Promise<void>]> =
+  const protectedSources: ReadonlyArray<
+    readonly [ConfiguredSourceId, () => void | Promise<void | boolean>]
+  > = [
+    ["notes", () => syncChangedNotes(store)],
+    ["reminders", () => syncChangedReminders(store)],
     [
-      ["notes", () => syncChangedNotes(store)],
-      ["reminders", () => syncChangedReminders(store)],
-      [
-        "mail",
-        async () => {
-          await syncMailInSteps(store, {
-            nowMs,
-            force: reingestMail,
-            shouldStop: options.shouldStop,
-          });
-          if (findEnvelopeIndex() !== undefined) options.onMailRead();
-        },
-      ],
-    ];
+      "mail",
+      async () => {
+        await syncMailInSteps(store, {
+          nowMs,
+          force: reingestMail,
+          shouldStop: options.shouldStop,
+        });
+        const wasRead = findEnvelopeIndex() !== undefined;
+        if (wasRead) options.onMailRead();
+        return wasRead;
+      },
+    ],
+  ];
   const trackedSources = protectedSources.map(
     ([source, syncSource]) => [source, () => health.track(source, syncSource)] as const,
   );
