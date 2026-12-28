@@ -35,6 +35,17 @@ export function nextSendAt(store: StoreDb, nowMs: number): number | undefined {
   return next?.at ?? undefined;
 }
 
+/** Whether a message should have left by now, and so waits for something else than its undo. */
+export function hasOverdueMessage(store: StoreDb, nowMs: number): boolean {
+  const overdue = sqlGet(
+    store.db,
+    `SELECT 1 FROM outbox
+     WHERE state IN ('pending_undo', 'dispatching') AND ${SENDS_AT_SQL} <= ? LIMIT 1`,
+    nowMs,
+  );
+  return overdue !== undefined;
+}
+
 /** When a queued message goes out by itself. Nothing while it waits for a connection. */
 export function readSendsAt(store: StoreDb, outboxId: string): number | undefined {
   const row = sqlGet<{ readonly at: number | null }>(
