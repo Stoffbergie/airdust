@@ -109,6 +109,7 @@ const COUNTERS: Readonly<
   notes: countNotes,
   reminders: countReminders,
   slack: countChat,
+  whatsapp: countChat,
 };
 
 /** Returns the real synced count and display label for one source on the first-run sync screen. */

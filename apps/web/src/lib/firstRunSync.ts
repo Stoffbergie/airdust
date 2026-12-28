@@ -2,6 +2,7 @@ import type { ChatSourceId } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 import { isChatSource } from "@airdust/shared/chatSources";
 
+import { accountNeedsSignIn } from "./firstRunSources.ts";
 import {
   computeSyncProgress,
   countForSource,
@@ -81,6 +82,7 @@ const SOURCE_ORDER: ReadonlyArray<ConfiguredSourceId> = [
   "notes",
   "reminders",
   "slack",
+  "whatsapp",
 ];
 
 const SOURCE_TITLES: Readonly<Record<ConfiguredSourceId, string>> = {
@@ -90,6 +92,7 @@ const SOURCE_TITLES: Readonly<Record<ConfiguredSourceId, string>> = {
   notes: "Notes",
   reminders: "Reminders",
   slack: "Slack",
+  whatsapp: "WhatsApp",
 };
 
 function activeAccountsFor(
@@ -105,18 +108,14 @@ function activeAccountsFor(
   );
 }
 
-function accountNeedsReconnect(account: AccountSummary): boolean {
-  return account.freshness === "reconnect_required" || account.freshness === "permission_required";
-}
-
 function collectReconnectTargets(
   id: ConfiguredSourceId,
   source: SourceStatusSummary | undefined,
   matching: ReadonlyArray<AccountSummary>,
   skipped: ReadonlySet<string>,
 ): Array<FirstRunReconnectTarget> {
-  if (id !== "teams" && id !== "slack") return [];
-  const expiredAccounts = matching.filter(accountNeedsReconnect);
+  if (!isChatSource(id)) return [];
+  const expiredAccounts = matching.filter(accountNeedsSignIn);
   if (expiredAccounts.length > 0) {
     return expiredAccounts
       .filter((account) => !skipped.has(account.id))
@@ -191,7 +190,7 @@ function buildSyncingRow(
   measured: { readonly label: string; readonly count: number },
   isOffline: boolean,
 ): FirstRunSyncRow {
-  if (isOffline && isChatSource(id)) {
+  if (isOffline && isChatSource(id) && id !== "whatsapp") {
     return {
       id,
       title: SOURCE_TITLES[id],
@@ -230,7 +229,7 @@ function buildProblemRow(
 
 function isPendingInitialRead(id: ConfiguredSourceId, args: FirstRunSyncInput): boolean {
   if (id === "calendar") return args.calendarFirstSyncPending;
-  return id !== "teams" && id !== "slack" && args.firstSyncPending;
+  return !isChatSource(id) && args.firstSyncPending;
 }
 
 function buildSourceRow(
@@ -248,7 +247,7 @@ function buildSourceRow(
   if (activeReconnects.length > 0) {
     return { id, title, countLabel: "Signed out", status: "needs_sign_in", ratio: 1 };
   }
-  const healthyAccounts = matching.filter((account) => !accountNeedsReconnect(account));
+  const healthyAccounts = matching.filter((account) => !accountNeedsSignIn(account));
   const readingSoFar = readMessagesSoFar(healthyAccounts);
   const isReading =
     isPendingInitialRead(id, args) ||

@@ -16,10 +16,14 @@ import { isChatAccountOn } from "./chatSourceSync.ts";
 
 const REFUSED_PAUSE_MS = 30 * 60_000;
 
-/** Teams answers for everyone at once, Slack for one person at a time and about 50 a minute. */
+/**
+ * Teams answers for everyone at once, Slack for one person at a time and about 50 a minute.
+ * WhatsApp keeps nothing about it on this Mac.
+ */
 const PACE = {
   teams: { everyMs: 60_000, maxPeople: 200, maxPeoplePerMinute: 1000 },
   slack: { everyMs: 120_000, maxPeople: 20, maxPeoplePerMinute: 40 },
+  whatsapp: { everyMs: 600_000, maxPeople: 0, maxPeoplePerMinute: 0 },
 };
 const MINUTE_MS = 60_000;
 
@@ -149,7 +153,8 @@ export async function refreshPeoplePresence(
   nextReadMs.set(accountId, Date.now() + PACE[source].everyMs);
   const hasRunOut = people.map((person) => forgetOldPresence(accountId, person)).includes(true);
   const before = people.map((person) => readPersonPresence(accountId, person));
-  const isStillWanted = () => isWanted() && isChatAccountOn(store, accountId);
+  const isStillWanted = () =>
+    isWanted() && isChatAccountOn(store, accountId) && !isChatAccountPaused(accountId);
   const onSeen: PresenceQuestion["onSeen"] = (person, presence, lastActiveMs) =>
     rememberPersonPresence(accountId, person, presence, lastActiveMs);
   await askPeoplePresence(driver, people, { isWanted: isStillWanted, onSeen });

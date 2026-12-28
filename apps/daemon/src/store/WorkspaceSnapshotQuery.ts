@@ -278,6 +278,7 @@ export function queryWorkspaceSnapshot(
       channelCounts: {
         teams: chats.channels.filter((channel) => channel.source === "teams").length,
         slack: chats.channels.filter((channel) => channel.source === "slack").length,
+        whatsapp: chats.directMessages.filter((chat) => chat.source === "whatsapp").length,
       },
     }),
     sourceConfigs,

@@ -4,6 +4,7 @@ import {
   isPlainWritten,
   joinMentions,
   linkAddresses,
+  markWords,
   toPlainText,
   type WrittenRun,
 } from "@airdust/shared/writtenText";
@@ -88,13 +89,6 @@ function toRichTextPart({ kind, lines }: WrittenRun): RichTextElement {
   return { type: SECTION_TYPES[kind], elements: fillEmpty(elements) };
 }
 
-/** Marks only stick to words, so spaces at the edges go around them. */
-function mark(text: string, sign: string): string {
-  return text.replace(/^(\s*)([^]*?)(\s*)$/, (all, before: string, words: string, after: string) =>
-    words.length === 0 ? all : `${before}${sign}${words}${sign}${after}`,
-  );
-}
-
 function toMarkup(span: WrittenSpan): string {
   const { href } = span;
   const userId = readUserId(span);
@@ -104,8 +98,8 @@ function toMarkup(span: WrittenSpan): string {
     const isBare = href === span.text;
     text = isBare ? `<${escapeSlackText(href)}>` : `<${escapeSlackText(href)}|${text}>`;
   }
-  if (span.italic === true) text = mark(text, "_");
-  return span.bold === true ? mark(text, "*") : text;
+  if (span.italic === true) text = markWords(text, "_");
+  return span.bold === true ? markWords(text, "*") : text;
 }
 
 /**

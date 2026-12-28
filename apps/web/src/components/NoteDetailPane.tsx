@@ -28,6 +28,7 @@ const ITEM_SECTIONS = {
   mail: "inbox",
   teams: "chats",
   slack: "chats",
+  whatsapp: "chats",
   calendar: "calendar",
   reminders: "reminders",
 } as const;

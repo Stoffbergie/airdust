@@ -69,7 +69,10 @@ function takeRecheckTurn(accountId: string): boolean {
   return true;
 }
 
-/** Picks what one pass downloads: everything new, and a few quiet ones for edits and reactions. */
+/**
+ * Picks what one pass downloads: everything new, and a few quiet ones for edits and reactions. The
+ * activity of WhatsApp says all of that, so nothing quiet is read again there.
+ */
 export function pickConversationsToDownload(
   metas: ChatMetas,
   conversations: ReadonlyArray<ListedChatConversation>,
@@ -88,6 +91,7 @@ export function pickConversationsToDownload(
     !hasNewActivity(metas, listed);
   const recentSinceMs = Date.now() - RECHECK_WINDOW_MS;
   const rechecked = conversations
+    .filter(({ container }) => container.source !== "whatsapp")
     .filter((listed) => !changed.includes(listed) && (isTurnOfQuietOnes || !canWait(listed)))
     .filter(
       (listed) =>

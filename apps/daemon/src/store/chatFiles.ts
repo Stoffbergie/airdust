@@ -11,6 +11,7 @@ import { IS_THREAD_REPLY_SQL } from "./shownInChannel.ts";
 interface ChatFileRow {
   readonly id: string;
   readonly item_id: string;
+  readonly source: string;
   readonly filename: string;
   readonly mime_type: string;
   readonly size_bytes: number;
@@ -18,7 +19,7 @@ interface ChatFileRow {
   readonly file_hosts: string | null;
 }
 
-const COLUMNS = `a.id, a.item_id, a.filename, a.mime_type, a.size_bytes, a.storage_ref,
+const COLUMNS = `a.id, a.item_id, a.source, a.filename, a.mime_type, a.size_bytes, a.storage_ref,
   (SELECT json_extract(meta_json, '$.fileHosts') FROM accounts WHERE id = a.account_id)
     AS file_hosts`;
 const RECENT_FILES_LIMIT = 8;
@@ -43,6 +44,12 @@ function isOnReadableHost(webUrl: string | undefined, fileHosts: string | null):
   return host !== undefined && readable.includes(host);
 }
 
+/** Says how large a file is, or why it cannot be opened yet. */
+function describeSize({ source, size_bytes: bytes }: ChatFileRow, place: ChatFilePlace): string {
+  if (source === "whatsapp" && place.url === undefined) return "Not downloaded in WhatsApp";
+  return bytes > 0 ? formatBytesLabel(bytes) : "";
+}
+
 function toAttachment(row: ChatFileRow): AttachmentView {
   const isOnItsWay = row.item_id.startsWith("msg-local-");
   const place = parseJsonSafe<ChatFilePlace>(row.storage_ref, {});
@@ -54,7 +61,7 @@ function toAttachment(row: ChatFileRow): AttachmentView {
     name: row.filename,
     mimeType: row.mime_type,
     sizeBytes: row.size_bytes,
-    sizeLabel: row.size_bytes > 0 ? formatBytesLabel(row.size_bytes) : "",
+    sizeLabel: describeSize(row, place),
     isInline: false,
     isDownloaded: place.url !== undefined || isShared,
     isPlaceMissing: row.storage_ref === null && !isOnItsWay ? true : undefined,

@@ -1,7 +1,9 @@
+import { CHAT_SOURCES } from "@airdust/shared/chatSources";
+
 import { NOTE_ICON_ATTRIBUTE } from "../lib/notes/noteItemLinks.ts";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
-const SOURCES = ["mail", "teams", "slack", "calendar", "reminders"] as const;
+const SOURCES = ["mail", ...CHAT_SOURCES, "calendar", "reminders"] as const;
 
 /** The app icons that linked mail, chats and events in the text are drawn with. */
 export function NoteItemIcons() {

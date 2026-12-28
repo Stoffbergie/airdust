@@ -122,7 +122,7 @@ function buildCallUrl(
     if (email.length === 0) return undefined;
     return `https://teams.microsoft.com/l/call/0/0?users=${encodeURIComponent(email)}`;
   }
-  if (dm === undefined) return undefined;
+  if (row.source !== "slack" || dm === undefined) return undefined;
   const account = parseJsonSafe<{ readonly teamId?: string }>(row.account_meta, {});
   const { workspaceTeamId } = parseJsonSafe<ChatContainerMeta>(dm.meta_json, {});
   const teamId = workspaceTeamId ?? account.teamId;

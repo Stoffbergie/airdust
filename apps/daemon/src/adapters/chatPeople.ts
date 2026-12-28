@@ -26,7 +26,7 @@ const ASK_AGAIN_AFTER_MS = 10 * 60_000;
 /** Only for a card. A long list would use up the questions the one-to-one chats need. */
 const CARD_PRESENCE_ASK_AGAIN_AFTER_MS = 30_000;
 /** Few enough that a person whose card opens next still gets a turn within the same minute. */
-const MAX_PRESENCE_READS = { teams: 200, slack: 15 };
+const MAX_PRESENCE_READS = { teams: 200, slack: 15, whatsapp: 0 };
 
 /**
  * When a person nobody knows was last asked about, so they are not looked up at every visit. Kept

@@ -4,6 +4,7 @@ import { type KeyboardEvent, useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { CalendarAttachedItem, GlobalSearchResponse } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { listAttachables, toItemKey } from "../../lib/event/attachables.ts";
 import { Chip } from "../ui/chip.tsx";
@@ -21,7 +22,7 @@ const MAX_ATTACHED = 20;
 const BRANDS = { mail: "mail", note: "notes", reminder: "reminders", channel: undefined } as const;
 
 const readChatBrand = (source: CalendarAttachedItem["source"]) =>
-  source === "slack" || source === "teams" ? source : "other";
+  isChatSource(source) ? source : "other";
 
 function ItemIcon({ item }: { readonly item: CalendarAttachedItem }) {
   if (item.kind === "attachment")

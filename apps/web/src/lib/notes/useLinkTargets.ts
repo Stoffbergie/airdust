@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { GlobalSearchResponse, NoteLinkTarget, SearchHitView } from "@airdust/contracts";
-import { isChatSource } from "@airdust/shared/chatSources";
+import { CHAT_SOURCES, isChatSource } from "@airdust/shared/chatSources";
 
 const MAX_FOUND = 8;
 const TYPING_PAUSE_MS = 120;
@@ -44,7 +44,7 @@ function listFound(
   );
 }
 
-const LINK_SOURCES = ["mail", "teams", "slack", "calendar"] as const;
+const LINK_SOURCES = ["mail", ...CHAT_SOURCES, "calendar"] as const;
 
 async function findTargets(
   words: string,

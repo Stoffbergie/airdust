@@ -18,6 +18,7 @@ import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
 import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { WhatsAppMessageBox } from "./WhatsAppMessageBox.tsx";
 
 /** What a conversation needs from the app, the same wherever it is shown. */
 export interface ConversationActions {
@@ -122,7 +123,7 @@ function ConversationSideContent(props: {
       <ChatDetailsInspector
         key={channelId}
         details={pane.details}
-        isDirectMessage={heading?.isDirectMessage === true}
+        isOneToOne={heading?.isDirectMessage === true && heading.face?.isGroup !== true}
         revision={view.revision}
         messageBoxRef={messageBoxRef}
         onOpenChat={view.onOpenChat}
@@ -154,6 +155,32 @@ function ConversationSideContent(props: {
   );
 }
 
+/** Where a message is written. One for WhatsApp is finished and sent in WhatsApp itself. */
+function ConversationMessageBox({ view }: { readonly view: ConversationPaneProps }) {
+  const { heading, conversation } = view;
+  if (heading === undefined) return null;
+  const { channelId } = conversation;
+  const box = {
+    channelId,
+    messages: conversation.messages,
+    boxRef: view.messageBoxRef,
+    accountId: heading.accountId,
+    label: `Message ${heading.name}`,
+  };
+  if (heading.source === "whatsapp") {
+    return <WhatsAppMessageBox key={channelId} {...box} personId={heading.face?.email} />;
+  }
+  return (
+    <ChatMessageBox
+      key={channelId}
+      {...box}
+      allowSend={view.allowSend}
+      onEnableSend={view.onEnableSend}
+      onSend={view.onSendChatMessage}
+    />
+  );
+}
+
 function usePrefetchDmPartner(
   channelId: string,
   heading: ConversationPaneProps["heading"],
@@ -173,7 +200,7 @@ function usePrefetchDmPartner(
 
 /** A Teams or Slack conversation with its thread or details beside it, in Inbox and in Chats. */
 export function ConversationPane(props: ConversationPaneProps) {
-  const { conversation, heading, messageBoxRef } = props;
+  const { conversation, heading } = props;
   const { details, selectThread } = conversation;
   const channelId = heading === undefined ? "" : conversation.channelId;
   const conversationRef = useRef<HTMLDivElement>(null);
@@ -185,7 +212,7 @@ export function ConversationPane(props: ConversationPaneProps) {
   const hasThreads = heading?.isDirectMessage === false || heading?.source === "slack";
   const actions: ChatMessageActions = {
     onOpenThread: hasThreads ? selectThread : undefined,
-    onToggleReaction: props.onToggleReaction,
+    onToggleReaction: heading?.source === "whatsapp" ? undefined : props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
     onOpenQuoted: (quoted, isClick) =>
       conversation.openQuoted(quoted, {
@@ -241,19 +268,7 @@ export function ConversationPane(props: ConversationPaneProps) {
             />
           </ChatSpotlightContext>
           {props.notice}
-          {heading !== undefined && (
-            <ChatMessageBox
-              key={channelId}
-              channelId={channelId}
-              messages={conversation.messages}
-              boxRef={messageBoxRef}
-              accountId={heading.accountId}
-              label={`Message ${heading.name}`}
-              allowSend={props.allowSend}
-              onEnableSend={props.onEnableSend}
-              onSend={props.onSendChatMessage}
-            />
-          )}
+          <ConversationMessageBox view={props} />
         </div>
         <ConversationSideContent
           view={props}

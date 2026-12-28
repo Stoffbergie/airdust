@@ -4,7 +4,7 @@ import type { PersonPicture } from "../store/personPictures.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { readRetryAfterMs } from "./chatProblem.ts";
-import { areChatRequestsPaused, isChatAccountPaused } from "./chatReach.ts";
+import { isChatAccountPaused } from "./chatReach.ts";
 import { fetchSlackEmojiPicture } from "./slack/slackEmoji.ts";
 
 const READ_AGAIN_AFTER_MS = 15_000;
@@ -20,7 +20,7 @@ export async function refreshOwnEmoji(
   store: StoreDb,
   { accountId, fetchOwnEmoji }: ChatDriver,
 ): Promise<boolean> {
-  if (fetchOwnEmoji === undefined || areChatRequestsPaused() || isChatAccountPaused(accountId)) {
+  if (fetchOwnEmoji === undefined || isChatAccountPaused(accountId)) {
     return false;
   }
   const inFlight = pendingRefreshes.get(accountId);
@@ -63,7 +63,7 @@ export async function readOwnEmojiPicture(
   if (emoji === undefined) return undefined;
   const { pictureUrl, contentType, bytes } = emoji;
   if (contentType !== null && bytes !== null) return { contentType, bytes };
-  if (areChatRequestsPaused() || isChatAccountPaused(accountId)) return undefined;
+  if (isChatAccountPaused(accountId)) return undefined;
   const picture = await fetchSlackEmojiPicture(pictureUrl, signal).catch(() => undefined);
   if (picture !== undefined) saveOwnEmojiPicture(store.db, { accountId, pictureUrl }, picture);
   return picture;

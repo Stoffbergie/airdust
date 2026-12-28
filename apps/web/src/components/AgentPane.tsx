@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ChatSourceId } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { AccountGroup } from "../lib/accountGroups.ts";
 import { canChangeAccess } from "../lib/agentAccess.ts";
@@ -70,7 +71,8 @@ function PaneRow(props: {
 }
 
 function draftSource(draft: AgentDraftDetailView): "mail" | ChatSourceId {
-  if (draft.accountId.startsWith("slack:")) return "slack";
+  const [app] = draft.accountId.split(":");
+  if (isChatSource(app)) return app;
   return draft.kind === "chat" ? "teams" : "mail";
 }
 

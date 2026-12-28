@@ -107,6 +107,7 @@ function OpenPage(props: {
     case "reminders":
     case "teams":
     case "slack":
+    case "whatsapp":
       return (
         <SettingsSourcePage key={page} ws={ws} source={page} onBack={() => onOpen("sources")} />
       );

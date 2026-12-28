@@ -1,11 +1,12 @@
 import type { ChatSourceId } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { ChatChannel, DirectMessageThread, InboxItem } from "./workspaceTypes.ts";
 
 /** What is needed to draw the person or the people a conversation is with. */
 export type ChatFace = Pick<
   DirectMessageThread,
-  "initials" | "tint" | "avatarUrl" | "presence" | "groupAvatars" | "isGroup"
+  "initials" | "tint" | "avatarUrl" | "presence" | "groupAvatars" | "isGroup" | "email"
 >;
 
 /** Who or what a conversation is with, and the app and workspace it is in. */
@@ -38,7 +39,7 @@ export function describeUnlistedChat(item: InboxItem): ChatHeading {
   return {
     accountId: item.accountId,
     name: isChannel ? item.title.slice(1) : item.title,
-    source: item.source === "slack" ? "slack" : "teams",
+    source: isChatSource(item.source) ? item.source : "teams",
     workspaceName: item.account,
     isDirectMessage: !isChannel,
   };

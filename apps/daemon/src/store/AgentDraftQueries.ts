@@ -58,6 +58,10 @@ const DEFAULT_SOURCE_CONFIGS: SourceConfigMap = {
     startMode: "unread",
     silenceBanners: true,
   },
+  whatsapp: {
+    channels: { dms: true },
+    startMode: "unread",
+  },
 };
 
 function mergeSourceSection<T extends Record<string, unknown>>(defaults: T, raw: unknown): T {
@@ -95,6 +99,13 @@ export function querySourceConfigs(db: DatabaseSync): SourceConfigMap {
     slack: {
       ...mergeSourceSection(DEFAULT_SOURCE_CONFIGS.slack, parsed.slack),
       channels: mergeSourceSection(DEFAULT_SOURCE_CONFIGS.slack.channels, parsed.slack?.channels),
+    },
+    whatsapp: {
+      ...mergeSourceSection(DEFAULT_SOURCE_CONFIGS.whatsapp, parsed.whatsapp),
+      channels: mergeSourceSection(
+        DEFAULT_SOURCE_CONFIGS.whatsapp.channels,
+        parsed.whatsapp?.channels,
+      ),
     },
   };
 }

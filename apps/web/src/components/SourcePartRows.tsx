@@ -12,6 +12,7 @@ import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 const NOTHING_FOUND = {
   teams: undefined,
   slack: undefined,
+  whatsapp: undefined,
   notes: "No notes found",
   reminders: "No lists found",
 };

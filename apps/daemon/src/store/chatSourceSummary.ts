@@ -5,10 +5,11 @@ import type {
   ChatSourceId,
 } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
+import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 
 import { findSourceState, plural, type SourceSummaryContext } from "./sourceSummaryContext.ts";
 
-const NAMES = { teams: "Microsoft Teams", slack: "Slack" };
+const NAMES = { ...CHAT_SOURCE_NAMES, teams: "Microsoft Teams" };
 
 /** What needs the person most comes first. */
 const FRESHNESS_BY_URGENCY: ReadonlyArray<AdapterFreshness> = [
@@ -39,12 +40,36 @@ function describeProblem(
   }
 }
 
-function summarizeAccounts(accounts: ReadonlyArray<AccountSummary>, channelCount: number): string {
+/** WhatsApp has one account and no sign-in of its own to ask for. */
+function describeWhatsAppProblem(freshness: AdapterFreshness): string | undefined {
+  switch (freshness) {
+    case "permission_required":
+      return "Airdust needs Full Disk Access to read WhatsApp.";
+    case "reconnect_required":
+      return "WhatsApp is signed out on this Mac. Open it and sign in, and Airdust picks it up.";
+    case "degraded":
+    case "stale":
+      return "WhatsApp cannot be read right now. Airdust keeps trying.";
+    case "live":
+    case "unavailable":
+      return undefined;
+  }
+}
+
+function summarizeAccounts(
+  source: ChatSourceId,
+  accounts: ReadonlyArray<AccountSummary>,
+  chatCount: number,
+): string {
   if (accounts.some((account) => account.freshness === "unavailable")) {
     return "Getting conversations…";
   }
+  if (source === "whatsapp") {
+    const isDenied = accounts.some((account) => account.freshness === "permission_required");
+    return isDenied ? "Full Disk Access required" : plural(chatCount, "chat");
+  }
   const names = accounts.map((account) => account.label || account.displayName);
-  return `${names.join(", ")}, ${plural(channelCount, "channel")}`;
+  return `${names.join(", ")}, ${plural(chatCount, "channel")}`;
 }
 
 function describeSource(
@@ -57,12 +82,13 @@ function describeSource(
     return source === "teams" || known.length > 0 ? "Signed out" : "";
   }
   return summarizeAccounts(
+    source,
     known.filter((account) => account.enabled),
     ctx.channelCounts[source],
   );
 }
 
-/** Projects the row of Teams or Slack, with the reason when an account is no longer read. */
+/** Projects the row of a chat app, with the reason when an account is no longer read. */
 export function buildChatSourceSummary(
   ctx: SourceSummaryContext,
   source: ChatSourceId,
@@ -76,19 +102,20 @@ export function buildChatSourceSummary(
     FRESHNESS_BY_URGENCY.find((level) => accounts.some((a) => a.freshness === level)) ??
     "unavailable";
   const affected = accounts.filter((account) => account.freshness === freshness);
-  const notice = describeProblem(
-    name,
-    freshness,
-    affected.map((account) => account.label).join(" and "),
-  );
+  const affectedNames = affected.map((account) => account.label).join(" and ");
+  const notice =
+    source === "whatsapp"
+      ? describeWhatsAppProblem(freshness)
+      : describeProblem(name, freshness, affectedNames);
   const state = findSourceState(ctx, source);
+  const isKeychainLocked = freshness === "permission_required" && source !== "whatsapp";
   return {
     id: source,
     name,
     summary: describeSource(ctx, { source, state }, known),
     configured: known.length > 0,
     state,
-    freshness: freshness === "permission_required" ? "reconnect_required" : freshness,
+    freshness: isKeychainLocked ? "reconnect_required" : freshness,
     ...(notice !== undefined ? { notice } : {}),
   };
 }

@@ -1,5 +1,5 @@
 import type { ChatSourceId, ConfiguredSourceId, SourceConfigPatch } from "@airdust/contracts";
-import { isChatSource } from "@airdust/shared/chatSources";
+import { CHAT_SOURCE_NAMES, isChatSource } from "@airdust/shared/chatSources";
 
 import { applyChatStartMode } from "../adapters/chatStartMode.ts";
 import {
@@ -23,11 +23,15 @@ function mutate(ctx: DaemonRpcContext): unknown {
   return { ok: true };
 }
 
-/** Reads the sign-in of Teams or Slack on this Mac. Sample data needs none. */
-function connectChat(ctx: DaemonRpcContext, source: ChatSourceId): unknown {
+/** Reads the sign-in of a chat app on this Mac. Sample data needs none. */
+function connectChat(
+  ctx: DaemonRpcContext,
+  source: ChatSourceId,
+  p: Record<string, unknown>,
+): unknown {
   if (ctx.mode === "local-fixtures") return { ok: true, isReading: true };
-  const name = source === "teams" ? "Teams" : "Slack";
-  return ctx.onConnectChat?.(source) ?? { ok: false, error: `${name} cannot be reached right now` };
+  const error = `${CHAT_SOURCE_NAMES[source]} cannot be reached right now`;
+  return ctx.onConnectChat?.(source, optStr(p, "accountId")) ?? { ok: false, error };
 }
 
 /** What Settings changes about the sources and their accounts, registered on `DaemonRpcHandlers`. */
@@ -111,6 +115,7 @@ export const SOURCE_RPC_HANDLERS: Record<string, RpcHandler> = {
     }
     return mutate(ctx);
   },
-  "sources.unlockTeamsSession": (ctx) => connectChat(ctx, "teams"),
-  "sources.unlockSlackSession": (ctx) => connectChat(ctx, "slack"),
+  "sources.unlockTeamsSession": (ctx, p) => connectChat(ctx, "teams", p),
+  "sources.unlockSlackSession": (ctx, p) => connectChat(ctx, "slack", p),
+  "sources.unlockWhatsappSession": (ctx, p) => connectChat(ctx, "whatsapp", p),
 };

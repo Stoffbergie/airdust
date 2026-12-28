@@ -1,10 +1,11 @@
 import type { NoteBlock, NoteLinkTarget, NoteSpan } from "@airdust/contracts";
 
-const ITEM_LINK_PATTERN = /^airdust:\/\/(mail|teams|slack|calendar|reminders)\/\?(.*)$/;
+const ITEM_LINK_PATTERN = /^airdust:\/\/(mail|teams|slack|whatsapp|calendar|reminders)\/\?(.*)$/;
 const ITEM_SOURCES: Readonly<Record<string, NoteItemPlace["source"]>> = {
   mail: "mail",
   teams: "teams",
   slack: "slack",
+  whatsapp: "whatsapp",
   calendar: "calendar",
   reminders: "reminders",
 };

@@ -1,6 +1,7 @@
 import type { ChatSourceId, SourcePartView } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
+import { CHAT_SIGN_IN_WORDS } from "./chatSignInWords.ts";
 import type {
   AccountSummary,
   ConfiguredSourceId,
@@ -34,6 +35,7 @@ const TILE_TITLES: Readonly<Record<ConfiguredSourceId, string>> = {
   notes: "Notes",
   reminders: "Reminders",
   slack: "Slack",
+  whatsapp: "WhatsApp",
 };
 
 const SOURCE_ORDER: ReadonlyArray<ConfiguredSourceId> = [
@@ -43,6 +45,7 @@ const SOURCE_ORDER: ReadonlyArray<ConfiguredSourceId> = [
   "notes",
   "reminders",
   "slack",
+  "whatsapp",
 ];
 
 function formatCountLabel(
@@ -174,8 +177,22 @@ function buildPartTile(args: {
   };
 }
 
-function accountNeedsSignIn(account: AccountSummary): boolean {
-  return account.freshness === "reconnect_required" || account.freshness === "permission_required";
+const FIRST_STEPS: Readonly<Record<ChatSourceId, string>> = {
+  teams: "Sign in to add",
+  slack: "Sign in to add",
+  whatsapp: "Click to add",
+};
+
+/** Signing in again also asks for the Keychain, but WhatsApp needs Full Disk Access instead. */
+export function accountNeedsSignIn({ source, freshness }: AccountSummary): boolean {
+  const isKeychainLocked = freshness === "permission_required" && source !== "whatsapp";
+  return freshness === "reconnect_required" || isKeychainLocked;
+}
+
+function describeOnlyAccount(account: AccountSummary, title: string): string {
+  if (account.enabled && account.freshness === "permission_required") return "Full Disk Access off";
+  const label = account.label || account.displayName;
+  return label === title ? account.address || label : label;
 }
 
 function buildChatTile(args: {
@@ -194,19 +211,19 @@ function buildChatTile(args: {
       title: TILE_TITLES[id],
       isOn: false,
       isSignedOut: true,
-      staticLabel: isSigningIn ? "Signing in" : "Sign in to add",
+      staticLabel: isSigningIn ? CHAT_SIGN_IN_WORDS[id].busyLabel : FIRST_STEPS[id],
       items: [],
     };
   }
   const anyNeedsSignIn = chatAccounts.some(accountNeedsSignIn);
-  if (chatAccounts.length === 1 && !anyNeedsSignIn) {
-    const [only] = chatAccounts;
+  const [only] = chatAccounts;
+  if (only !== undefined && chatAccounts.length === 1 && !anyNeedsSignIn) {
     return {
       id,
       title: TILE_TITLES[id],
-      isOn: only?.enabled === true,
+      isOn: only.enabled,
       isSignedOut: false,
-      staticLabel: only?.label || only?.displayName || TILE_TITLES[id],
+      staticLabel: describeOnlyAccount(only, TILE_TITLES[id]),
       items: [],
     };
   }
@@ -222,12 +239,13 @@ function buildChatTile(args: {
       isOn: account.enabled,
     };
   });
+  const noun = id === "whatsapp" ? "account" : "workspace";
   return {
     id,
     title: TILE_TITLES[id],
     isOn: items.some((item) => item.isOn),
     isSignedOut: false,
-    countLabel: formatCountLabel(items, "workspace", "workspaces"),
+    countLabel: formatCountLabel(items, noun, `${noun}s`),
     staticLabel: source?.summary ?? "",
     items,
   };
@@ -246,14 +264,15 @@ export interface FirstRunTilesArgs {
   readonly remindersParts: ReadonlyArray<SourcePartView> | undefined;
   readonly remindersError?: string | undefined;
   readonly remindersRetrying?: boolean | undefined;
-  readonly signingInTeams: boolean;
-  readonly signingInSlack: boolean;
+  readonly signingIn: Readonly<Record<ChatSourceId, boolean>>;
 }
 
-/** Builds the six source tiles shown in onboarding from live workspace accounts and parts. */
+/** Builds the source tiles shown in onboarding. WhatsApp has one when it is on this Mac. */
 export function buildFirstRunTiles(args: FirstRunTilesArgs): Array<FirstRunTileData> {
   const byId = new Map(args.sources.map((source) => [source.id, source]));
-  return SOURCE_ORDER.map((id) => {
+  const hasWhatsApp = args.accounts.some(({ source }) => source === "whatsapp");
+  const shown = SOURCE_ORDER.filter((id) => id !== "whatsapp" || hasWhatsApp);
+  return shown.map((id) => {
     const source = byId.get(id);
     if (id === "mail") {
       return buildMailTile({
@@ -293,7 +312,7 @@ export function buildFirstRunTiles(args: FirstRunTilesArgs): Array<FirstRunTileD
       id,
       source,
       accounts: args.accounts,
-      isSigningIn: id === "teams" ? args.signingInTeams : args.signingInSlack,
+      isSigningIn: args.signingIn[id],
     });
   });
 }

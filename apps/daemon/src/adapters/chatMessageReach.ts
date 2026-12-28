@@ -15,7 +15,8 @@ interface ReachedChatMessage {
 
 /**
  * Finds a message of a conversation, and downloads earlier ones until it is there. After a restart
- * Teams goes through what is stored again first, so a page may reach no further back.
+ * Teams goes through what is stored again first, so a page may reach no further back. The id of a
+ * message in WhatsApp does not say when it was sent, so that is looked for until the start.
  */
 export async function reachChatMessage(
   store: StoreDb,
@@ -32,7 +33,8 @@ export async function reachChatMessage(
     );
     if (stored !== undefined) return { state: "found", threadParentId: stored.parent_item_id };
     const { completeFromMs = 0 } = readChatContainerMeta(store, containerId);
-    if (!(sentMs < completeFromMs)) return { state: "gone", threadParentId: null };
+    const isAllHere = completeFromMs === 0 || sentMs >= completeFromMs;
+    if (isAllHere) return { state: "gone", threadParentId: null };
     if (page === MAX_PAGES_PER_SEARCH) return { state: "further-back", threadParentId: null };
     await loadOlderChatMessages(store, containerId);
   }

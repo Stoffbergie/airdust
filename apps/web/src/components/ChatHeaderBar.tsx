@@ -1,12 +1,14 @@
 import { BellOff } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
+
 import type { ChatHeading } from "../lib/chatHeading.ts";
 import { ChatFaceAvatar } from "./ui/chat-avatar.tsx";
 import { presenceLabel } from "./ui/presence-mark.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
-const APP_NAME = { teams: "Microsoft Teams", slack: "Slack" };
+const APP_NAME = { ...CHAT_SOURCE_NAMES, teams: "Microsoft Teams" };
 
 /** Picture of the person or group. A channel has none and shows the app it is in. */
 function HeadingPicture(props: { readonly heading: ChatHeading }) {
