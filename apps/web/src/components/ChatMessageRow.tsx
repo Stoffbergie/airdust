@@ -1,4 +1,4 @@
-import { Bell } from "lucide-react";
+import { Bell, CornerUpRight } from "lucide-react";
 import { type ReactElement, useContext, useRef, useState } from "react";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
@@ -120,7 +120,11 @@ function RowHeading(props: {
   );
 }
 
-/** The face of whoever wrote it, or the time under the pointer when that is shown above. */
+/**
+ * The face of whoever wrote it, or the time under the pointer when that is shown above. An arrow
+ * takes its place while the pointer is on a quote of this message, and stays in view beside a long
+ * one.
+ */
 function RowStart({
   msg,
   isGroupStart,
@@ -128,16 +132,30 @@ function RowStart({
   readonly msg: ChatEntry;
   readonly isGroupStart: boolean;
 }) {
+  const isPointedAt = useIsPointedAt(msg.id);
   return (
-    <div className="w-9 shrink-0">
+    <div className="relative w-9 shrink-0">
+      {isPointedAt && (
+        <span className="pointer-events-none absolute inset-0 text-[var(--link)] transition duration-150 starting:-translate-x-1 starting:opacity-0">
+          <span
+            className={`sticky top-2 flex items-center justify-center ${isGroupStart ? "h-9" : "h-[22px]"}`}
+          >
+            <CornerUpRight size={isGroupStart ? 24 : 20} strokeWidth={2.4} aria-hidden="true" />
+          </span>
+        </span>
+      )}
       {isGroupStart ? (
-        <AuthorFace msg={msg} />
+        <div className={`transition-opacity duration-150 ${isPointedAt ? "opacity-0" : ""}`}>
+          <AuthorFace msg={msg} />
+        </div>
       ) : (
         <span className="relative block text-center text-[11px] leading-[22px] text-ink-muted tabular-nums">
           <span className="absolute inset-0 inline-flex items-center justify-center group-focus-within:opacity-0 group-hover:opacity-0">
-            <InboxMark msg={msg} />
+            {!isPointedAt && <InboxMark msg={msg} />}
           </span>
-          <span className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+          <span
+            className={`opacity-0 ${isPointedAt ? "" : "group-focus-within:opacity-100 group-hover:opacity-100"}`}
+          >
             {msg.time}
           </span>
         </span>
@@ -202,10 +220,9 @@ export function ChatMessageRow(props: {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const isSending = msg.delivery?.state === "sending";
   const isDelivered = msg.delivery === undefined;
-  const isPointedAt = useIsPointedAt(msg.id);
   return (
     <div
-      className={`group relative -mx-3 flex gap-3 rounded-[12px] px-3 hover:bg-ink/[0.035] ${isPointedAt ? "bg-ink/[0.035]" : ""} ${describeRowSpace(props)}`}
+      className={`group relative -mx-3 flex gap-3 rounded-[12px] px-3 hover:bg-ink/[0.035] ${describeRowSpace(props)}`}
     >
       {props.litKey !== undefined && (
         <span
