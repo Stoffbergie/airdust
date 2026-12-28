@@ -11,6 +11,7 @@ import {
 } from "./mailIdentity.ts";
 import { decodeMimeHeaderWord, nameSender } from "./mailSyncHelpers.ts";
 import { readNewestRowIds } from "./newestMailReader.ts";
+import { readInParts } from "./readInParts.ts";
 
 export { findEnvelopeIndex, resolveEmlxPath } from "./mailPaths.ts";
 export { withEnvelopeIndex } from "./sharedEnvelopeIndex.ts";
@@ -174,36 +175,47 @@ function readRestOfConversations(
  * Reads the newest inbox messages of every account with the rest of their conversations, plus every
  * stored message Mail still keeps under its number, so it keeps following Apple Mail after newer
  * mail has pushed it out of the newest ones. Those in `awaited` have a new number by now and are
- * found by what they are. Newest first.
+ * found by what they are. Newest first, in steps.
  */
-export function readMailEnvelopes(
+export function* readMailEnvelopes(
   db: DatabaseSync,
   storedRows: ReadonlyArray<StoredMailIdentity>,
   awaited: ReadonlyArray<StoredMailIdentity>,
-): Array<MailEnvelopeRecord> {
+): Generator<void, Array<MailEnvelopeRecord>> {
   const mailboxes = readMailboxCatalog(db);
   const inboxes = mailboxes.filter(({ role }) => role === "inbox");
-  const newestIds = inboxes.flatMap((inbox) =>
-    readNewestRowIds(db, [inbox], mailboxes, PER_ACCOUNT_LIMIT),
-  );
+  const newestIds: Array<number> = [];
+  for (const inbox of inboxes) {
+    newestIds.push(...readNewestRowIds(db, [inbox], mailboxes, PER_ACCOUNT_LIMIT));
+    yield;
+  }
   const inInbox = isInMailboxes(db, inboxes);
-  const newest = new Set([...newestIds, ...readRestOfConversations(db, newestIds, inInbox)]);
+  const restIds = yield* readInParts(newestIds, (part) =>
+    readRestOfConversations(db, part, inInbox),
+  );
+  const newest = new Set([...newestIds, ...restIds]);
   const storedByRowId = new Map(storedRows.map((row) => [Number(row.external_id), row]));
-  const awaitedRowIds = readEnvelopesByMessageId(
-    db,
-    awaited.map((row) => row.global_key),
-  ).map((env) => env.rowId);
-  const envelopes = sqlAll<RawEnvelopeRow>(
-    db,
-    `${envelopeSelect(db, inInbox)}
-     WHERE m.ROWID IN (SELECT value FROM json_each(?)) AND ${isShownMail(db, mailboxes)}
-     ORDER BY m.date_received DESC`,
-    JSON.stringify([...newest, ...storedByRowId.keys(), ...awaitedRowIds]),
-  ).flatMap((row) => toEnvelopeRecord(row) ?? []);
-  const tracked = envelopes.filter((env) => {
-    const stored = storedByRowId.get(env.rowId);
-    return newest.has(env.rowId) || (stored !== undefined && isCompletedMessage(stored, env));
-  });
+  const awaitedKeys = awaited.map((row) => row.global_key);
+  const awaitedRowIds = yield* readInParts(awaitedKeys, (part) =>
+    readEnvelopesByMessageId(db, part).map((env) => env.rowId),
+  );
+  const rowIds = new Set([...newest, ...storedByRowId.keys(), ...awaitedRowIds]);
+  const selectShown = `${envelopeSelect(db, inInbox)}
+     WHERE m.ROWID IN (SELECT value FROM json_each(?)) AND ${isShownMail(db, mailboxes)}`;
+  const rows = yield* readInParts(
+    [...rowIds].toSorted((a, b) => a - b),
+    (part) => sqlAll<RawEnvelopeRow>(db, selectShown, JSON.stringify(part)),
+  );
+  rows.sort((a, b) => b.dateReceived - a.dateReceived);
+  const envelopes = yield* readInParts(rows, (part) =>
+    part.flatMap((row) => toEnvelopeRecord(row) ?? []),
+  );
+  const tracked = yield* readInParts(envelopes, (part) =>
+    part.filter((env) => {
+      const stored = storedByRowId.get(env.rowId);
+      return newest.has(env.rowId) || (stored !== undefined && isCompletedMessage(stored, env));
+    }),
+  );
   const found = new Set(tracked);
   for (const env of findAwaitedMessages(envelopes, tracked, awaited)) found.add(env);
   return envelopes.filter((env) => found.has(env));
@@ -215,6 +227,7 @@ function findAwaitedMessages(
   tracked: ReadonlyArray<MailEnvelopeRecord>,
   awaited: ReadonlyArray<StoredMailIdentity>,
 ): ReadonlyArray<MailEnvelopeRecord> {
+  if (awaited.length === 0) return [];
   const missing = new Set(awaited.map(identityOfStored));
   for (const env of tracked) missing.delete(identityOfCurrent(env));
   return envelopes

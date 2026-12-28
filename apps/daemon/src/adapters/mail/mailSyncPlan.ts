@@ -3,6 +3,7 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import { mailFlagsMask } from "./mailIngest.ts";
 import { makeThreadAndInboxIds } from "./mailSyncHelpers.ts";
+import { readInParts } from "./readInParts.ts";
 
 /** What the store holds for one synced message, as far as Apple Mail's index can change it. */
 export interface StoredMailRow {
@@ -36,12 +37,22 @@ export interface MailSyncPlan {
   readonly removedIds: ReadonlyArray<string>;
 }
 
-export function readStoredMailRows(store: StoreDb): Array<StoredMailRow> {
-  return sqlAll<StoredMailRow>(
+/** Reads every stored message in steps, oldest first. */
+export function* readStoredMailRows(store: StoreDb): Generator<void, Array<StoredMailRow>> {
+  const rows = sqlAll<{ readonly rowid: number }>(
     store.db,
-    `SELECT id, external_id, account_id, thread_id, global_key, sender_name, sender_email,
-            created_at, subject, snippet, flags_mask, body_ref
-     FROM items WHERE source = 'mail' AND kind = 'mail'`,
+    `SELECT rowid FROM items WHERE source = 'mail' ORDER BY created_at`,
+  );
+  const rowids = rows.map(({ rowid }) => rowid);
+  return yield* readInParts(rowids, (part) =>
+    sqlAll<StoredMailRow>(
+      store.db,
+      `SELECT i.id, external_id, account_id, thread_id, global_key, sender_name, sender_email,
+              created_at, subject, snippet, flags_mask, body_ref
+       FROM json_each(?) part CROSS JOIN items i ON i.rowid = part.value
+       WHERE source = 'mail' AND kind = 'mail'`,
+      JSON.stringify(part),
+    ),
   );
 }
 

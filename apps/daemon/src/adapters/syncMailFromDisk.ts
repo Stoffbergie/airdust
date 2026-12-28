@@ -253,10 +253,11 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   const isUpToDate = last?.fileStamp === fileStamp && !isDueAnyway(last, nowMs);
   if (options.force !== true && isUpToDate) return 0;
 
-  const storedRows = readStoredMailRows(store);
+  const storedRows = yield* readStoredMailRows(store);
   const generation = resolveIndexGeneration(store, found, isFixture);
   const awaited = generation.isRebuilt ? storedRows : readAwaitedMessages(store);
-  const index = readMailIndex({ ...found, mailRoot: options.mailRoot }, storedRows, awaited);
+  const source = { ...found, mailRoot: options.mailRoot };
+  const index = yield* readMailIndex(source, storedRows, awaited);
   yield;
   const envelopes = index.envelopes.map((env) => inGeneration(env, generation.number));
   const isOutdated = readMailCursor(store, "reader_version") !== READER_VERSION;
@@ -282,7 +283,8 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
     if (!generation.isRebuilt) forgetMovedConversations(store, envelopes);
     writeMailCursor(store, "reader_version", READER_VERSION);
   });
-  const rowsNow = changed + plan.reread.length > 0 ? readStoredMailRows(store) : storedRows;
+  const hasNewRows = changed + plan.reread.length > 0;
+  const rowsNow = hasNewRows ? yield* readStoredMailRows(store) : storedRows;
   lastMailSyncs.set(store, {
     fileStamp: generation.isRebuilt ? "" : fileStamp,
     atMs: nowMs,
