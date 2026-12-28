@@ -23,7 +23,7 @@ export function FileStartTile(props: {
   return (
     <div
       ref={ref}
-      className={`w-[min(560px,100%)] transition-[height,margin] duration-200 motion-reduce:transition-none ${hasFailed ? "h-0" : heldRoom}`}
+      className={`w-[min(560px,100%)] transition-[height,margin] duration-200 motion-reduce:transition-none ${hasFailed ? "-mt-0.5 h-0" : heldRoom}`}
     >
       {!hasFailed && (
         <button
