@@ -67,16 +67,43 @@ export function persistChatAttachments(
   }
 }
 
-function readOwnSenderLook(store: StoreDb, accountId: string) {
-  return sqlGet<{
-    readonly sender_name: string;
-    readonly sender_initials: string;
-    readonly sender_tint: string;
-  }>(
+/** How many of the newest messages are read before the older ones are looked up in an index. */
+const NEWEST_MESSAGES = 200;
+
+interface SenderLook {
+  readonly sender_name: string;
+  readonly sender_initials: string;
+  readonly sender_tint: string;
+}
+
+/**
+ * Finds how the person looks in the last message they wrote with an account. When that is long ago
+ * the index of senders finds it, as reading all older messages takes long.
+ */
+function readOwnSenderLook(store: StoreDb, accountId: string): SenderLook | undefined {
+  const older = sqlGet<{ readonly created_at: number }>(
+    store.db,
+    `SELECT created_at FROM items WHERE account_id = ? ORDER BY created_at DESC LIMIT 1 OFFSET ?`,
+    accountId,
+    NEWEST_MESSAGES,
+  );
+  const recentLook = sqlGet<SenderLook>(
     store.db,
     `SELECT sender_name, sender_initials, sender_tint FROM items
-     WHERE account_id = ? AND (flags_mask & 8) != 0 AND id NOT LIKE 'msg-local-%'
+     WHERE account_id = ? AND created_at >= ? AND (flags_mask & 8) != 0
+       AND id NOT LIKE 'msg-local-%'
      ORDER BY created_at DESC LIMIT 1`,
+    accountId,
+    older?.created_at ?? 0,
+  );
+  if (recentLook !== undefined || older === undefined) return recentLook;
+  return sqlGet<SenderLook>(
+    store.db,
+    `SELECT sender_name, sender_initials, sender_tint FROM items WHERE rowid =
+       (SELECT i.rowid FROM containers c CROSS JOIN items i ON i.container_id = c.id
+        WHERE c.account_id = ? AND (i.flags_mask & 8) != 0
+          AND i.rowid NOT IN (SELECT rowid FROM items WHERE id GLOB 'msg-local-*')
+        ORDER BY i.created_at DESC, i.rowid LIMIT 1)`,
     accountId,
   );
 }
