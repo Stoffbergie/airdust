@@ -43,7 +43,7 @@ import {
   markShownRepliesRead,
 } from "./chatReadMarks.ts";
 
-function buildTarget(driver: ChatDriver, container: SyncedChatContainer): ChatMessageTarget {
+export function buildTarget(driver: ChatDriver, container: SyncedChatContainer): ChatMessageTarget {
   return {
     source: container.source,
     accountId: container.accountId,
@@ -54,7 +54,8 @@ function buildTarget(driver: ChatDriver, container: SyncedChatContainer): ChatMe
   };
 }
 
-function nameFromStoredMessages(
+/** Names a listed conversation, for some after the people who wrote in it. */
+export function nameFromStoredMessages(
   store: StoreDb,
   driver: ChatDriver,
   listed: ListedChatConversation,
