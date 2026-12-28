@@ -2,7 +2,7 @@ import { useContext } from "react";
 
 import type { ChatBodyBlock, ChatLinkView, QuotedMessageView } from "@airdust/contracts";
 
-import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { ChatMessageIdContext, ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
 import { isOnlyEmoji } from "../lib/emojiOnly.ts";
 import { useOwnEmojiCatalog } from "../lib/ownEmoji.ts";
@@ -93,16 +93,18 @@ export function ChatMessageContent(props: {
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
     <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>
-      {msg.blocks.map((block, index) => (
-        <ChatBlock
-          key={`${msg.id}-${String(index)}`}
-          block={block}
-          isEdited={block === editedText}
-          markerLength={readMarkerLengthBefore(msg.blocks, index)}
-          onOpenChannel={props.onOpenChannel}
-          onOpenQuoted={props.onOpenQuoted}
-        />
-      ))}
+      <ChatMessageIdContext value={msg.id}>
+        {msg.blocks.map((block, index) => (
+          <ChatBlock
+            key={`${msg.id}-${String(index)}`}
+            block={block}
+            isEdited={block === editedText}
+            markerLength={readMarkerLengthBefore(msg.blocks, index)}
+            onOpenChannel={props.onOpenChannel}
+            onOpenQuoted={props.onOpenQuoted}
+          />
+        ))}
+      </ChatMessageIdContext>
       {keyedLinks(msg.links).map(({ key, link }) => (
         <LinkPreview key={key} itemId={msg.id} link={link} />
       ))}

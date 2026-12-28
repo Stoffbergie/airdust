@@ -6,6 +6,12 @@ import type { UpsertItemInput } from "../../store/StoreFtsHelpers.ts";
 import { chatBodyToSearchText, chatBodyToText } from "../chatBody.ts";
 import { refreshChatInboxRow } from "../chatInboxProjection.ts";
 import { asRecord } from "../jsonValue.ts";
+import {
+  asRecords,
+  type SlackApiDeps,
+  slackPostForWorkspace,
+  type SlackWorkspaceSession,
+} from "./slackHttp.ts";
 
 /** Reads messages the way they can be stored again. A condition on `items` goes behind it. */
 export const STORED_SLACK_MESSAGE_SQL = `
@@ -29,6 +35,33 @@ export interface StoredSlackMessage extends UpsertItemInput {
   readonly body: Uint8Array;
   /** The workspace inside an Enterprise Grid organisation. */
   readonly teamId: string | null;
+}
+
+function askForMessage({ kind, threadId, externalId: ts }: StoredSlackMessage) {
+  if (kind !== "chat_reply") {
+    return { method: "conversations.history", params: { latest: ts, limit: "1" } };
+  }
+  const rootTs = threadId.split(":").at(-1) ?? "";
+  const params = { ts: rootTs, oldest: ts, latest: ts, limit: "2" };
+  return { method: "conversations.replies", params };
+}
+
+/** Asks Slack for a stored message again, as Slack itself writes it. */
+export async function fetchStoredSlackMessage(
+  session: SlackWorkspaceSession,
+  row: StoredSlackMessage,
+  deps?: SlackApiDeps,
+): Promise<unknown> {
+  const { method, params } = askForMessage(row);
+  const channel = row.containerId.split(":").at(-1) ?? "";
+  const data = await slackPostForWorkspace({
+    method,
+    session,
+    params: { ...params, channel, inclusive: "true" },
+    workspaceTeamId: row.teamId ?? undefined,
+    deps,
+  });
+  return asRecords(data["messages"]).find((message) => message["ts"] === row.externalId);
 }
 
 /** Reads the styled text of a stored message, with what is kept beside it. */

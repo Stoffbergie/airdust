@@ -21,6 +21,14 @@ const FAILED_PAUSE_MS = 5 * 60_000;
 const FRESH_MS = 10 * 60_000;
 const WITH_PEOPLE = { include_users: "true", include_disabled: "true" };
 
+const UNKNOWN_GROUP: SlackUserGroup = {
+  handle: UNNAMED_GROUP,
+  isOwn: false,
+  name: "",
+  description: "",
+  personIds: [],
+};
+
 const { groups: knownGroups, pendingRequests, freshUntilMs, pausedUntilMs } = slackUserGroupCache;
 
 /** Whether an id Slack puts in a message names a group and not a person. */
@@ -42,8 +50,14 @@ function rememberGroups(session: SlackWorkspaceSession, groups: unknown): void {
   for (const group of asRecords(groups)) {
     const handle = asString(group["handle"]) || asString(group["name"]);
     if (handle.length === 0) continue;
-    const isOwn = Array.isArray(group["users"]) && group["users"].includes(session.userId);
-    rememberGroup(session.accountId, asString(group["id"]), { handle, isOwn });
+    const personIds = Array.isArray(group["users"]) ? group["users"].map(asString) : [];
+    rememberGroup(session.accountId, asString(group["id"]), {
+      handle,
+      isOwn: personIds.includes(session.userId),
+      name: asString(group["name"]),
+      description: asString(group["description"]),
+      personIds,
+    });
   }
 }
 
@@ -95,8 +109,7 @@ async function readUserGroup(
     }
   }
   if (isFresh(groupKey)) return;
-  const known = readSlackUserGroup(accountId, groupId) ?? { handle: UNNAMED_GROUP, isOwn: false };
-  rememberGroup(accountId, groupId, known);
+  rememberGroup(accountId, groupId, readSlackUserGroup(accountId, groupId) ?? UNKNOWN_GROUP);
 }
 
 /**

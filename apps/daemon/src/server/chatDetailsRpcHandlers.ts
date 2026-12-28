@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { ChatNotifyView } from "@airdust/contracts";
 
+import { openChatGroup } from "../adapters/chatGroups.ts";
 import { chooseChatNotify } from "../adapters/chatNotifyChoice.ts";
 import { refreshChatMembers, refreshChatPerson } from "../adapters/chatPeople.ts";
 import { queryChatMembers } from "../store/ChatMembersQuery.ts";
@@ -39,6 +40,14 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
       person: queryChatPerson(ctx.store.db, person, chatClock(ctx)) ?? null,
       isReached,
     };
+  },
+  "chat.openGroup": async (ctx, p) => {
+    const mentioned = {
+      containerId: str(p, "channelId"),
+      messageId: str(p, "messageId"),
+      handle: str(p, "handle"),
+    };
+    return (await openChatGroup(ctx.store, mentioned)) ?? null;
   },
   "chat.setNotify": (ctx, p) => {
     chooseChatNotify(ctx.store, str(p, "channelId"), readNotifyView(p["notify"]), chatClock(ctx));

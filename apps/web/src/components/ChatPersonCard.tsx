@@ -1,12 +1,13 @@
 import { toast } from "@ui-sdk/react/toast";
 import { Calendar, Clock } from "lucide-react";
-import { type ReactElement, useContext, useState } from "react";
+import { type ReactElement, useContext } from "react";
 
 import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { openExternalLink } from "../lib/desktopHost.ts";
 import { prefetchChatPerson, useChatPerson } from "../lib/useChatPerson.ts";
+import { useSoleCard } from "../lib/useSoleCard.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
 import { presenceLabel, presenceTextTone } from "./ui/presence-mark.tsx";
@@ -207,8 +208,6 @@ function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFa
   };
 }
 
-let replaceOpenCard = () => {};
-
 /** Card showing who someone is, their availability, next event together, and supported actions. */
 export function ChatPersonCard(props: {
   readonly personId: string;
@@ -217,15 +216,7 @@ export function ChatPersonCard(props: {
 }) {
   const { personId, fallback } = props;
   const ctx = useContext(ChatPersonContext);
-  const [stage, setStage] = useState<"closed" | "open" | "replaced">("closed");
-  const isOpen = stage === "open";
-  const setIsOpen = (next: boolean) => {
-    if (next) {
-      replaceOpenCard();
-      replaceOpenCard = () => setStage("replaced");
-    }
-    setStage(next ? "open" : "closed");
-  };
+  const { isOpen, isReplaced, setIsOpen } = useSoleCard();
   const prefetch = () => prefetchChatPerson(ctx.channelId, personId, ctx.revision);
   const person = useChatPerson({
     channelId: ctx.channelId,
@@ -263,7 +254,7 @@ export function ChatPersonCard(props: {
       isOpen={isOpen}
       onOpenChange={setIsOpen}
       openOnHover
-      returnsFocus={stage !== "replaced"}
+      returnsFocus={!isReplaced}
       onTriggerPointerEnter={prefetch}
       onTriggerFocus={prefetch}
       side="bottom"

@@ -1,3 +1,4 @@
+import type { StoreDb } from "../../store/StoreDb.ts";
 import type {
   ChatConversationRef,
   ChatDriver,
@@ -15,6 +16,7 @@ import {
   slackPostForWorkspace,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
+import { createSlackGroupReader } from "./slackMentionedGroup.ts";
 import { fetchSlackPicture } from "./slackPicture.ts";
 import { fetchSlackPresence } from "./slackPresence.ts";
 
@@ -143,10 +145,15 @@ async function fetchSlackPeople(
 
 /** Reads the people of a workspace: who is where, who they are, how they look, if they are there. */
 export function createSlackPeopleReader(
+  store: StoreDb,
   session: SlackWorkspaceSession,
   deps?: SlackApiDeps,
-): Pick<ChatDriver, "fetchMemberIds" | "fetchPeople" | "fetchPicture" | "fetchPresence"> {
+): Pick<
+  ChatDriver,
+  "fetchMemberIds" | "fetchMentionedGroup" | "fetchPeople" | "fetchPicture" | "fetchPresence"
+> {
   return {
+    ...createSlackGroupReader(store, session, deps),
     fetchMemberIds: (channel) => fetchSlackMemberIds(session, channel, deps),
     fetchPeople: (userIds, question) => fetchSlackPeople(session, userIds, question, deps),
     fetchPicture: (userId, workspaceTeamId) =>

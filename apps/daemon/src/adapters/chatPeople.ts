@@ -85,7 +85,7 @@ async function readPresence(
 }
 
 /** Looks up who people are, keeps and tells every answer that came in, and passes on a failure. */
-async function readPeople(
+export async function readPeople(
   store: StoreDb,
   { driver, listed }: ReachableChatConversation,
   question: {

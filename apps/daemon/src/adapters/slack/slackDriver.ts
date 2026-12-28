@@ -272,7 +272,7 @@ export function createSlackDriver(
     fetchOlderMessages: (channel, before) => fetchPage({ store, session, channel, deps }, before),
     fetchThread: (channel, rootExternalId, reachesMs) =>
       fetchThread({ store, session, channel, deps }, rootExternalId, reachesMs),
-    ...createSlackPeopleReader(session, deps),
+    ...createSlackPeopleReader(store, session, deps),
     fetchFile: (url, request) => fetchSlackFile(session, url, request, deps),
     fetchOwnEmoji: () => fetchSlackOwnEmoji(session, deps),
     addEmojiUrl: session.domain && `https://${session.domain}.slack.com/customize/emoji`,

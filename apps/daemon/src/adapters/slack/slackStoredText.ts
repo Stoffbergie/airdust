@@ -15,11 +15,11 @@ import { replaceSlackShortcodes } from "./slackEmoji.ts";
 import {
   isWithoutSlackAnswer,
   type SlackApiDeps,
-  slackPostForWorkspace,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
 import { parseSlackMessage } from "./slackMessage.ts";
 import {
+  fetchStoredSlackMessage,
   readStoredSlackBlocks,
   saveStoredSlackBody,
   STORED_SLACK_MESSAGE_SQL,
@@ -141,15 +141,6 @@ function listUnnamedGroupMessages(
   return rows;
 }
 
-function askForMessage({ kind, threadId, externalId: ts }: StoredSlackMessage) {
-  if (kind !== "chat_reply") {
-    return { method: "conversations.history", params: { latest: ts, limit: "1" } };
-  }
-  const rootTs = threadId.split(":").at(-1) ?? "";
-  const params = { ts: rootTs, oldest: ts, latest: ts, limit: "2" };
-  return { method: "conversations.replies", params };
-}
-
 async function readMessageAgain(
   store: StoreDb,
   session: SlackWorkspaceSession,
@@ -159,16 +150,7 @@ async function readMessageAgain(
   const { accountId, containerId, subject } = row;
   const containerExternalId = containerId.split(":").at(-1) ?? "";
   const workspaceTeamId = row.teamId ?? undefined;
-  const { method, params } = askForMessage(row);
-  const data = await slackPostForWorkspace({
-    method,
-    session,
-    params: { ...params, channel: containerExternalId, inclusive: "true" },
-    workspaceTeamId,
-    deps,
-  });
-  const found = Array.isArray(data["messages"]) ? data["messages"] : [];
-  const raw = found.find((message) => message.ts === row.externalId);
+  const raw = await fetchStoredSlackMessage(session, row, deps);
   const message = await parseSlackMessage({ session, raw, workspaceTeamId, deps });
   const isStillOn = isChatContainerActive(store, accountId, containerId);
   if (message === undefined || !isStillOn) return false;
