@@ -50,6 +50,8 @@ export interface SlackMessagePage {
    * workspace hides them, another one can share its millisecond with the oldest that came.
    */
   readonly checkedFromMs: number;
+  /** Whether a huddle started, changed or stopped waiting for the person. */
+  readonly hasCallNews?: boolean;
 }
 
 /** Part of a thread without gaps up to `readToTs`, which is its newest reply when `isEnd`. */
@@ -157,8 +159,9 @@ export async function fetchSlackHistory(
     workspaceTeamId,
     deps,
   });
-  noteSlackHuddles(data["messages"], { session, channelId, workspaceTeamId });
-  return parseSlackMessagePage(data, { session, workspaceTeamId, deps });
+  const hasCallNews = noteSlackHuddles(data["messages"], { session, channelId, workspaceTeamId });
+  const page = await parseSlackMessagePage(data, { session, workspaceTeamId, deps });
+  return { ...page, hasCallNews };
 }
 
 /** Fetches a Slack root message and its replies, or only those after `afterTs`, oldest first. */

@@ -8,6 +8,8 @@ import { sqlGet } from "./queryRows.ts";
 
 /** How long someone waits before a call that just started counts as missed. */
 const RINGS_FOR_MS = 60_000;
+/** A call nobody told the end of is not kept for longer. */
+const FORGET_AFTER_MS = 24 * 3_600_000;
 
 /** A call someone else started, as its provider told it. */
 interface StartedCall {
@@ -21,19 +23,40 @@ interface StartedCall {
   readonly url: string;
 }
 
+interface KnownCall extends StartedCall {
+  /** When it started, or when the person was asked into one that already went on. */
+  readonly ringsFromMs: number;
+}
+
 /** Lives in memory only: after a restart no call of before still rings. */
-const startedCalls = new Map<string, StartedCall>();
+const knownCalls = new Map<string, KnownCall>();
 
-export function rememberStartedCall(call: StartedCall): void {
-  startedCalls.set(call.id, call);
+/** Remembers a call for as long as it goes on. Returns whether something about it is new. */
+export function rememberStartedCall(call: StartedCall, nowMs: number): boolean {
+  const before = knownCalls.get(call.id);
+  const isAskedNow = before !== undefined && call.isInvited && !before.isInvited;
+  const ringsFromMs = isAskedNow ? nowMs : (before?.ringsFromMs ?? call.startedAtMs);
+  knownCalls.set(call.id, { ...call, ringsFromMs });
+  return before?.isInvited !== call.isInvited;
 }
 
-/** Forgets a call that ended, or that the person is in already. */
-export function forgetStartedCall(callId: string): void {
-  startedCalls.delete(callId);
+/** Forgets a call that no longer waits for the person. Returns whether it was known. */
+export function forgetStartedCall(callId: string): boolean {
+  return knownCalls.delete(callId);
 }
 
-function toIncomingCall(db: DatabaseSync, call: StartedCall): IncomingCallView | undefined {
+function isRinging(call: KnownCall, nowMs: number): boolean {
+  return nowMs < call.ringsFromMs + RINGS_FOR_MS;
+}
+
+/** Says whether a call in a conversation rings, or goes on without the person. */
+export function readCallState(containerId: string, nowMs: number): "rings" | "goes-on" | undefined {
+  const calls = [...knownCalls.values()].filter((call) => call.containerId === containerId);
+  if (calls.length === 0) return undefined;
+  return calls.some((call) => isRinging(call, nowMs)) ? "rings" : "goes-on";
+}
+
+function toIncomingCall(db: DatabaseSync, call: KnownCall): IncomingCallView | undefined {
   const row = sqlGet<{
     readonly source: "teams" | "slack";
     readonly address: string;
@@ -50,14 +73,15 @@ function toIncomingCall(db: DatabaseSync, call: StartedCall): IncomingCallView |
     toPersonKey(call.callerId),
   );
   if (row === undefined || (row.kind === "channel" && !call.isInvited)) return undefined;
+  const unnamed = row.kind === "channel" ? `Someone in ${row.place}` : row.place;
   return {
     id: call.id,
     source: row.source,
-    callerName: row.caller || row.place,
+    callerName: row.caller || unnamed,
     avatarUrl: readPersonPictureUrl(db, call.accountId, call.callerId),
     url: call.url,
     signIn: nameCallSignIn({ id: call.accountId, source: row.source, address: row.address }),
-    ringsUntil: call.startedAtMs + RINGS_FOR_MS,
+    ringsUntil: call.ringsFromMs + RINGS_FOR_MS,
   };
 }
 
@@ -66,10 +90,11 @@ export function listIncomingCalls(
   db: DatabaseSync,
   nowMs: number,
 ): ReadonlyArray<IncomingCallView> {
-  for (const call of startedCalls.values()) {
-    if (call.startedAtMs + RINGS_FOR_MS <= nowMs) startedCalls.delete(call.id);
+  for (const call of knownCalls.values()) {
+    if (call.startedAtMs + FORGET_AFTER_MS <= nowMs) knownCalls.delete(call.id);
   }
-  return [...startedCalls.values()]
-    .toSorted((a, b) => b.startedAtMs - a.startedAtMs)
+  return [...knownCalls.values()]
+    .filter((call) => isRinging(call, nowMs))
+    .toSorted((a, b) => b.ringsFromMs - a.ringsFromMs)
     .flatMap((call) => toIncomingCall(db, call) ?? []);
 }
