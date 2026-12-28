@@ -139,7 +139,7 @@ function readInbox(
     inboxItems: parts.readList("inboxItems", nowMs, {
       inputs: [describeDay(options), describeAllPresence(), ...accountIds],
       list: trackInboxItems(db, { accountIds, liveNowMs }),
-      changesAtMs: (items) => (hasItemFromLater(items, nowMs) ? nextMinuteMs(nowMs) : Infinity),
+      changesAtMs: (rows) => (hasItemFromLater(rows, nowMs) ? nextMinuteMs(nowMs) : Infinity),
     }),
   };
 }

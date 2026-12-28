@@ -67,7 +67,7 @@ export function trackInboxCount(
   };
 }
 
-/** Whether an item is dated ahead of this Mac's clock, so that it shows the time it is now. */
-export function hasItemFromLater(items: ReadonlyArray<InboxItemView>, nowMs: number): boolean {
-  return items.some((item) => KINDS_DATED_BY_ARRIVAL.has(item.kind) && item.arrivedAt > nowMs);
+/** Whether an item came ahead of this Mac's clock, so that it shows the time it is now. */
+export function hasItemFromLater(rows: ReadonlyArray<PlacedInboxItem>, nowMs: number): boolean {
+  return rows.some(({ item, cameAt }) => KINDS_DATED_BY_ARRIVAL.has(item.kind) && cameAt > nowMs);
 }
