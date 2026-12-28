@@ -62,6 +62,8 @@ export const DirectMessageView = Schema.Struct({
   ),
   lastMessage: ChatActivityView,
   unread: Schema.Number,
+  /** The thread to open with it, because its newest unread reply is only there. */
+  unreadThreadId: Schema.optional(Schema.String),
   /** Set while a message written here was not delivered, or waits for a connection. */
   unsent: Schema.optional(UnsentState),
   /** True for a copy that lists leave out because the chat shows under another account. */
@@ -217,6 +219,10 @@ export const ChatMessageView = Schema.Struct({
   edited: Schema.optional(Schema.Boolean),
   /** True for what stays in the place of a deleted message. */
   isDeleted: Schema.optional(Schema.Boolean),
+  /** Set where the quote it starts with is left out, because its thread already says that. */
+  hasHiddenAnswer: Schema.optional(Schema.Boolean),
+  /** Set in a thread where the quote it starts with is of another reply there. */
+  answersReply: Schema.optional(Schema.Boolean),
   highlighted: Schema.Boolean,
   /** Counts delivered replies only. */
   replyCount: Schema.Number,

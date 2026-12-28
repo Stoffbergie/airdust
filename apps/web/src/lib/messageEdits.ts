@@ -61,6 +61,15 @@ export function endEdit(edit: EditKey): void {
   if (edits.delete(toKey(edit))) tellListeners();
 }
 
+/** Takes the edits of a thread along to the one that its messages are in now. */
+export function moveEdits(fromBoxKey: string, toBoxKey: string): void {
+  for (const edit of edits.values()) {
+    if (edit.boxKey !== fromBoxKey || edit.isSaving) continue;
+    edits.delete(toKey(edit));
+    setEdit({ ...edit, boxKey: toBoxKey });
+  }
+}
+
 /** Lets an edit on the screen be found again, and returns what ends that. */
 export function noteShownEdit(edit: EditKey, box: HTMLElement): () => void {
   const key = toKey(edit);

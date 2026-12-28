@@ -215,6 +215,11 @@ export interface ChatDriver {
    * it. Refuses any other address. A part past the end of the file comes back as HTTP 416.
    */
   readonly fetchFile: (url: string, request: ChatFileRequest) => Promise<Response>;
+  /**
+   * Improves messages stored by older versions, a few at a time. Runs once a sync is done and
+   * shown, so what it brought does not wait. Returns whether any changed.
+   */
+  readonly improveOlderMessages?: () => Promise<boolean>;
   /** Lists the emoji people of the workspace made. Absent when the provider does not tell. */
   readonly fetchOwnEmoji?: () => Promise<ReadonlyArray<OwnEmoji>>;
   /** The page where people add emoji to the workspace. */

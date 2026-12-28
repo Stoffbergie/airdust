@@ -97,16 +97,18 @@ export function useConversationReading(options: {
   readonly channelId: string;
   readonly threadParentId?: string | undefined;
   readonly newestMessageId: string;
+  /** When the oldest message was written that is shown. */
+  readonly shownFromMs: number | undefined;
   readonly isNewestVisible: boolean;
 }): void {
-  const { channelId, threadParentId, newestMessageId, isNewestVisible } = options;
+  const { channelId, threadParentId, newestMessageId, shownFromMs, isNewestVisible } = options;
   const isFocused = useWindowFocus();
   useEffect(() => {
     if (!isFocused || !isNewestVisible || newestMessageId.length === 0) return;
     const marked =
       threadParentId === undefined
-        ? callDaemonRpc("chat.markRead", { channelId })
+        ? callDaemonRpc("chat.markRead", { channelId, shownFromMs })
         : callDaemonRpc("chat.markThreadRead", { channelId, parentId: threadParentId });
     void marked.catch(() => undefined);
-  }, [channelId, threadParentId, newestMessageId, isNewestVisible, isFocused]);
+  }, [channelId, threadParentId, newestMessageId, shownFromMs, isNewestVisible, isFocused]);
 }

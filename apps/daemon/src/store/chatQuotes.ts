@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AvatarTint, ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
+import type { AvatarTint, ChatBodyBlock, ChatMessageView, ChatTextSpan } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { UNNAMED_PERSON } from "../adapters/chatMessage.ts";
@@ -153,6 +153,21 @@ function locateQuoted(
     ...location,
     place: passedOnFrom && describePlace(passedOnFrom, origin.row),
   };
+}
+
+/**
+ * Tells what a reply in a thread of quotes answers. Leaves out the quote it starts with when all
+ * that says is which thread the reply is in.
+ */
+export function describeAnswer(message: ChatMessageView): ChatMessageView {
+  const [start, ...rest]: ReadonlyArray<StoredChatBlock> = message.blocks;
+  const isAnswer = start?.quotedExternalId !== undefined && start.passedOnFrom === undefined;
+  if (!isAnswer || message.parentId === undefined) return message;
+  if (!message.parentId.endsWith(`:${start.quotedExternalId}`)) {
+    return { ...message, answersReply: true };
+  }
+  const saysMore = rest.length > 0 || message.attachments.length > 0;
+  return saysMore ? { ...message, blocks: rest, hasHiddenAnswer: true } : message;
 }
 
 /**

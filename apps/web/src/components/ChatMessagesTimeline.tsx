@@ -1,5 +1,5 @@
 import { MessageSquare } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import type { ChatLoading } from "../lib/useChatLoader.ts";
@@ -8,6 +8,7 @@ import { useLitCount } from "../lib/useLitCount.ts";
 import { useNewestFirst } from "../lib/useNewestFirst.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
+import { ChatLoadFailure } from "./ChatLoadFailure.tsx";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -63,32 +64,12 @@ function NotConnected({ onOpenSources }: Pick<ChatMessagesTimelineProps, "onOpen
 
 /** Says that the messages are on their way once that takes a moment, or that they could not be read. */
 function UnloadedTimeline({ loading }: Pick<ChatMessagesTimelineProps, "loading">) {
-  const { hasFailed, isTrying, tryAgain } = loading;
-  const [hasPressed, setHasPressed] = useState(false);
-  if (hasPressed && !isTrying) setHasPressed(false);
-  const retry = () => {
-    setHasPressed(true);
-    if (!isTrying || hasPressed) tryAgain();
-  };
-  if (!hasFailed) {
-    return <TimelineNote text={<span className="airdust-late">Loading messages…</span>} />;
-  }
-  return (
-    <TimelineNote
-      text={
-        <>
-          These messages could not be opened.{" "}
-          <button
-            type="button"
-            onClick={retry}
-            className="cursor-pointer font-semibold text-ink hover:underline"
-          >
-            {hasPressed ? "Trying again…" : "Try again"}
-          </button>
-        </>
-      }
-    />
+  const note = loading.hasFailed ? (
+    <ChatLoadFailure what="messages" loading={loading} />
+  ) : (
+    <span className="airdust-late">Loading messages…</span>
   );
+  return <TimelineNote text={note} />;
 }
 
 /** One visit to a conversation. The line above the unread messages stays put until it ends. */

@@ -88,6 +88,7 @@ async function finishHealthyChatSync(
 ): Promise<void> {
   endFirstChatRead(account.id);
   if (isStillOn() && (await ensureOwnEmoji(store, driver))) onStored();
+  if (isStillOn() && (await driver.improveOlderMessages?.()) === true) onStored();
 }
 
 async function syncJob(

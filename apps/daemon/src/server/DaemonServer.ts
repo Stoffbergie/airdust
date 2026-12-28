@@ -309,6 +309,7 @@ export class DaemonServer {
     endChatFiles();
     await closeHttpServer(this.httpServer);
     await closeHttpServer(this.unixServer);
+    await this.runtime.finishReading();
     this.runtime.close();
     for (const file of [
       this.socketPath,

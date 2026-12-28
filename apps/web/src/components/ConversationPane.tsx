@@ -45,16 +45,18 @@ interface ConversationPaneProps extends ConversationActions {
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   /** Goes up when its row in the list is clicked, also when it is open already. */
   readonly clickCount: number;
+  readonly paneRef?: RefObject<HTMLElement | null>;
   readonly onOpenChat: (chatId: string) => void;
   readonly onOpenSources?: (() => void) | undefined;
 }
 
-/** The picked thread, once its first message or any of its replies is there to show. */
-function resolveOpenThread({ threadParentId, messages, threadMessages }: OpenConversation) {
+/** The picked thread, once some of it is there to show or reading it failed. */
+function resolveOpenThread(conversation: OpenConversation) {
+  const { threadParentId, messages, threadMessages, loading } = conversation;
   if (threadParentId === null) return undefined;
   const parentMessage = [...messages, ...threadMessages].find((msg) => msg.id === threadParentId);
   const replies = threadMessages.filter((msg) => msg.id !== threadParentId);
-  return parentMessage === undefined && replies.length === 0
+  return parentMessage === undefined && replies.length === 0 && !loading.hasThreadFailed
     ? undefined
     : { parentId: threadParentId, parentMessage, replies };
 }
@@ -134,6 +136,9 @@ function ConversationSideContent(props: {
     );
   }
   if (pane.openThread === undefined) return null;
+  const { parentMessage } = pane.openThread;
+  const isThreadedByQuotes = heading?.isDirectMessage === true && heading.source === "teams";
+  const canQuoteStart = parentMessage !== undefined && parentMessage.isDeleted !== true;
   return (
     <ChatThreadDrawer
       key={pane.openThread.parentId}
@@ -141,7 +146,9 @@ function ConversationSideContent(props: {
       accountId={heading?.accountId}
       {...pane.openThread}
       allowSend={view.allowSend}
+      canReply={!isThreadedByQuotes || canQuoteStart}
       onEnableSend={view.onEnableSend}
+      loading={conversation.loading}
       isOpened={conversation.isOpened}
       focusCount={conversation.isThreadPicked ? view.clickCount + 1 : view.clickCount}
       focusedMessage={conversation.focusedMessage}
@@ -209,10 +216,10 @@ export function ConversationPane(props: ConversationPaneProps) {
   const selfPersonId = resolveSelfPersonId(heading?.accountId);
   usePrefetchDmPartner(channelId, heading, conversation, props.revision);
   const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
-  const hasThreads = heading?.isDirectMessage === false || heading?.source === "slack";
+  const isWhatsApp = heading?.source === "whatsapp";
   const actions: ChatMessageActions = {
-    onOpenThread: hasThreads ? selectThread : undefined,
-    onToggleReaction: heading?.source === "whatsapp" ? undefined : props.onToggleReaction,
+    onOpenThread: isWhatsApp ? undefined : selectThread,
+    onToggleReaction: isWhatsApp ? undefined : props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
     onOpenQuoted: (quoted, isClick) =>
       conversation.openQuoted(quoted, {
@@ -235,7 +242,10 @@ export function ConversationPane(props: ConversationPaneProps) {
         onOpenCalendarEvent: props.onOpenCalendarEvent,
       }}
     >
-      <main className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden">
+      <main
+        ref={props.paneRef}
+        className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden"
+      >
         <div
           ref={conversationRef}
           className={`@container flex min-w-0 flex-1 flex-col overflow-hidden ${pane.hasSidePane ? "@max-[700px]/chat:invisible" : ""}`}

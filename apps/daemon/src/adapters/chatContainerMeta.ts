@@ -39,6 +39,11 @@ export interface ChatContainerMeta {
   /** Stored messages have no gaps between these two moments. */
   readonly completeFromMs?: number | undefined;
   readonly completeToMs?: number | undefined;
+  /** Where that began before older messages, which had been read, were cleaned up. */
+  readonly cleanedFromMs?: number | undefined;
+  /** The conversation was read past messages between these moments that were not here yet. */
+  readonly skippedFromMs?: number | undefined;
+  readonly skippedToMs?: number | undefined;
   /** Moment back to which unread messages were looked for beyond the first page. */
   readonly unreadSearchedFromMs?: number | undefined;
   /** When its members were last read, and whether that was all of them. */
@@ -176,6 +181,16 @@ export function chatLookedAtMs(meta: ChatContainerMeta): number | undefined {
   return known.length > 0 ? Math.max(...known) : undefined;
 }
 
+/** Whether no message since a moment is missing. Ones that were cleaned up had been read. */
+export function isCompleteSince({ completeFromMs, cleanedFromMs }: ChatContainerMeta, ms: number) {
+  return Math.min(completeFromMs ?? Infinity, cleanedFromMs ?? Infinity) <= ms;
+}
+
+/** Whether every message since the read mark in Teams or Slack itself is here. */
+export function isCompleteSinceReadMark(meta: ChatContainerMeta): boolean {
+  return isCompleteSince(meta, meta.providerReadMs ?? meta.assumedReadMs ?? 0);
+}
+
 /** Adds the times a download covers to those of the ones before it, when they meet. */
 export function extendCompleteRange(
   meta: ChatContainerMeta,
@@ -189,5 +204,6 @@ export function extendCompleteRange(
   return {
     completeFromMs: Math.min(page.completeFromMs, storedFromMs ?? page.completeFromMs),
     completeToMs: Math.max(newestMs, meta.completeToMs ?? 0),
+    cleanedFromMs: reachesStored ? meta.cleanedFromMs : undefined,
   };
 }

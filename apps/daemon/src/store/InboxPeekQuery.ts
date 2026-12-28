@@ -139,8 +139,9 @@ function readMailPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
 }
 
 /**
- * The last few messages, or the ones up to the row's own when newer ones pushed it out. Returns
- * nothing when that message is gone, so that the row can say so.
+ * The last few messages, or the ones up to the row's own when newer ones pushed it out. The first
+ * message of a thread makes room for the row's own. Returns nothing when that message is gone, so
+ * that the row can say so.
  */
 function readChannelPeek(
   db: DatabaseSync,
@@ -149,21 +150,22 @@ function readChannelPeek(
   clock: PeekClock,
 ): HoverPeekView | undefined {
   const isInThread = row.id.startsWith("chat-inbox:") && row.thread_id !== channelId;
-  const readLast = (endsAtMessageId?: string) =>
+  const readLast = (options: { includeParent: boolean; endsAtMessageId?: string }) =>
     queryChatMessages(db, {
       channelId,
       parentId: isInThread ? row.thread_id : undefined,
-      includeParent: true,
       limit: PEEK_MESSAGE_COUNT,
-      endsAtMessageId,
+      ...options,
       clock,
-    });
+    }).slice(-PEEK_MESSAGE_COUNT);
   const hasOwn = (messages: ReadonlyArray<ChatMessageView>) =>
     messages.some((message) => message.id === row.target_id);
-  const newest = readLast();
+  const newest = readLast({ includeParent: true });
   const isAboutWholeChat = row.target_id === channelId && newest.length > 0;
   if (isAboutWholeChat || hasOwn(newest)) return { kind: "channel", messages: newest };
-  const upToOwn = readLast(row.target_id);
+  const newestReplies = readLast({ includeParent: false });
+  if (hasOwn(newestReplies)) return { kind: "channel", messages: newestReplies };
+  const upToOwn = readLast({ includeParent: true, endsAtMessageId: row.target_id });
   return hasOwn(upToOwn) ? { kind: "channel", messages: upToOwn } : undefined;
 }
 

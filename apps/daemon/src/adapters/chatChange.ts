@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 
 import { sqlGet } from "../store/queryRows.ts";
-import { DELETED_FLAG } from "../store/shownInChannel.ts";
+import { DELETED_FLAG, hasQuotedThreads } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isChatContainerActive } from "./chatContainerStore.ts";
 import { isChatEditRefusal } from "./chatEditRefusal.ts";
@@ -59,7 +59,7 @@ function describeUnreachableConversation(containerId: string): string {
 /** A delivered message and where its provider has it. */
 export interface ChatChangeTarget extends ReachableChatConversation {
   readonly externalId: string;
-  /** The first message of its thread, for a reply. */
+  /** The first message of its thread, for a reply that its provider has in one too. */
   readonly rootExternalId: string | undefined;
   readonly isOwn: boolean;
 }
@@ -96,10 +96,11 @@ export function findChatChangeTarget(
   if (conversation === undefined) {
     throw refuse(describeUnreachableConversation(message.container_id));
   }
+  const hasRoot = !hasQuotedThreads(conversation.listed.container);
   return {
     ...conversation,
     externalId: message.external_id,
-    rootExternalId: message.parent_item_id?.split(":").at(-1),
+    rootExternalId: hasRoot ? message.parent_item_id?.split(":").at(-1) : undefined,
     isOwn: message.is_own === 1,
   };
 }

@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { toPartitionTableName } from "@airdust/shared/accountKey";
 
 import { sqlAll, sqlGet } from "./queryRows.ts";
+import { noteOlderChats, threadStoredQuotes } from "./quotedThreads.ts";
 import { CALENDAR_SCHEMA_SQL } from "./schemaCalendar.ts";
 import { CORE_ENTITY_SCHEMA_SQL } from "./schemaCore.ts";
 import { DOMAIN_SCHEMA_SQL } from "./schemaDomain.ts";
@@ -69,6 +70,7 @@ const ADDED_COLUMNS = [
   { table: "drafts", column: "closing_written_json", type: "TEXT" },
   { table: "drafts", column: "reply_json", type: "TEXT" },
   { table: "drafts", column: "with_signature", type: "INTEGER" },
+  { table: "items", column: "answers_item_id", type: "TEXT" },
   { table: "local_calendar_overrides", column: "provider_base", type: "TEXT" },
   { table: "local_triage_intent", column: "seen_arrived_at", type: "INTEGER" },
   { table: "local_triage_intent", column: "seen_due_at", type: "INTEGER" },
@@ -83,6 +85,12 @@ const ADDED_COLUMNS = [
   { table: "reminders_index", column: "is_included", type: "INTEGER NOT NULL DEFAULT 1" },
   { table: "reminders_index", column: "created_at", type: "INTEGER NOT NULL DEFAULT 0" },
 ] as const;
+
+/** Indexes that need an added column, or that only a few messages are in. */
+const ADDED_INDEXES_SQL = `
+CREATE INDEX IF NOT EXISTS idx_items_replies ON items(container_id, created_at, flags_mask)
+  WHERE answers_item_id IS NOT NULL OR parent_item_id IS NOT NULL;
+`;
 
 /** Adds columns introduced after a table first shipped, so stores from older versions keep working. */
 function ensureAddedColumns(db: DatabaseSync): void {
@@ -143,10 +151,13 @@ function resetNegativeBotPictureCache(db: DatabaseSync): void {
 export function applyStoreSchema(db: DatabaseSync): void {
   db.exec(CORE_SCHEMA_SQL);
   ensureAddedColumns(db);
+  db.exec(ADDED_INDEXES_SQL);
   dropOldAttachmentIndexes(db);
   resetNegativeBotPictureCache(db);
   const queue = sqlGet(db, `SELECT 1 FROM sqlite_master WHERE name = 'search_reindex_queue'`);
   if (queue === undefined) db.exec(SEARCH_REINDEX_MIGRATION_SQL);
+  threadStoredQuotes(db);
+  noteOlderChats(db);
 }
 
 /** Ensures isolated per-account `detail=full` FTS5 partitions exist for `seq`. */
