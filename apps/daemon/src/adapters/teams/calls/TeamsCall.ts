@@ -10,10 +10,17 @@ import {
   describeLookup,
   describeMedia,
   describeMeetingAddress,
+  describeMute,
   describeSoundAddress,
 } from "./callBodies.ts";
 import { CallLine, type CallLineOptions } from "./CallLine.ts";
-import { type CallMembers, listCallPeople, updateCallMembers } from "./callPeople.ts";
+import {
+  type CallMembers,
+  findSelf,
+  isMutedAnew,
+  listCallPeople,
+  updateCallMembers,
+} from "./callPeople.ts";
 import { fetchCallRelays } from "./callRelays.ts";
 import { fromTeamsSdp, toTeamsSdp } from "./callSdp.ts";
 import { askSignedIn } from "./callService.ts";
@@ -43,6 +50,9 @@ export class TeamsCall {
   private soundLinks: Record<string, unknown> = {};
   private ownSdp = "";
   private answerUrl: string | undefined;
+  private isMuted = true;
+  private muteChanges = 0;
+  private isWaiting = false;
   private isOver = false;
 
   constructor(options: TeamsCallOptions) {
@@ -89,7 +99,8 @@ export class TeamsCall {
   }
 
   /** Goes into the meeting with the sound the window offers. */
-  async join(sdp: string): Promise<void> {
+  async join(sdp: string, isMuted: boolean): Promise<void> {
+    this.isMuted = isMuted;
     const found = await this.found;
     const { line, meeting } = this;
     if (line === undefined || meeting === undefined || found === undefined) {
@@ -101,6 +112,7 @@ export class TeamsCall {
       describeJoin(locateMeeting(meeting, found), line, this.describeSound(sdp)),
     );
     if (this.isOver) await this.sayGoodbye(line);
+    else await this.tellMuted().catch(() => undefined);
   }
 
   /** Sends what the window answered to the last offer of Teams. */
@@ -112,6 +124,12 @@ export class TeamsCall {
     await line.post(answerUrl, {
       mediaAnswer: { sender: line.self, mediaContent: this.describeSound(sdp) },
     });
+  }
+
+  /** Lets the others see whether this side is muted. */
+  async mute(isMuted: boolean): Promise<void> {
+    this.isMuted = isMuted;
+    await this.tellMuted();
   }
 
   /** Leaves the call and closes everything that was opened for it. */
@@ -131,6 +149,13 @@ export class TeamsCall {
     this.meetingLinks = { ...this.meetingLinks, ...asRecord(answer["links"]) };
     if (!this.isOver) this.updateMembers(asRecord(answer["roster"]));
     return answer;
+  }
+
+  private async tellMuted(): Promise<void> {
+    const url = asString(this.meetingLinks["updateEndpointState"]);
+    if (url === "" || this.line === undefined) return;
+    this.muteChanges += 1;
+    await this.line.post(url, describeMute(this.line.self, this.isMuted, this.muteChanges));
   }
 
   private async tellAddress(): Promise<void> {
@@ -179,6 +204,7 @@ export class TeamsCall {
     }
     const links = asRecord(acceptance["links"]);
     this.soundLinks = { ...this.soundLinks, ...links };
+    if (acceptance["controllerName"] === "lobby") this.setWaiting(true);
     line?.keepAlive(Number(acceptance["callKeepAliveInterval"]) || undefined);
     const receiptUrl = asString(links["acknowledgement"]);
     if (receiptUrl === "" || line === undefined) return;
@@ -197,8 +223,20 @@ export class TeamsCall {
 
   private updateMembers(roster: Record<string, unknown>): void {
     const { emit, findPicture } = this.options;
+    const before = findSelf(this.members);
     const selfId = this.line?.self.id ?? "";
     this.members = updateCallMembers(this.members, roster, { selfId, findPicture });
+    const self = findSelf(this.members);
+    if (self !== undefined && self !== before) {
+      if (isMutedAnew(self, before)) emit({ kind: "muted" });
+      this.setWaiting(self.presence === "waiting");
+    }
     emit({ kind: "people", people: listCallPeople(this.members) });
+  }
+
+  private setWaiting(isWaiting: boolean): void {
+    if (isWaiting === this.isWaiting) return;
+    this.isWaiting = isWaiting;
+    this.options.emit({ kind: "waiting", isWaiting });
   }
 }

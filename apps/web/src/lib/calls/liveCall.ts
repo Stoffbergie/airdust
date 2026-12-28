@@ -11,7 +11,8 @@ import type { CallConnection, CallRequest } from "./CallConnection.ts";
 export interface LiveCall {
   readonly lobby: LobbyCall;
   readonly request: CallRequest;
-  readonly status: "joining" | "joined" | "reconnecting" | "failed";
+  /** `waiting` is until someone in the meeting lets this side in. */
+  readonly status: "joining" | "waiting" | "joined" | "reconnecting" | "failed";
   readonly problem?: string | undefined;
   readonly joinedAtMs?: number | undefined;
   readonly people: ReadonlyArray<CallPersonView>;
@@ -82,6 +83,17 @@ function findCall(ownTry: number): LiveCall | undefined {
   return ownTry === latestTry ? (liveCall ?? undefined) : undefined;
 }
 
+/** The call starts with being let in, and with the sound: whichever comes last. */
+function enter(): void {
+  if (connectedAtMs === undefined) change({ status: "joining" });
+  else change({ status: "joined", joinedAtMs: liveCall?.joinedAtMs ?? Date.now() });
+}
+
+function end(): void {
+  if (liveCall?.status === "waiting") fail("Nobody let you in");
+  else leaveCall();
+}
+
 /** Connects the call on screen. Gives back what went wrong, unless it no longer matters. */
 async function connect(): Promise<string | undefined> {
   const ownTry = latestTry;
@@ -95,12 +107,13 @@ async function connect(): Promise<string | undefined> {
     {
       onConnected: () => {
         connectedAtMs = Date.now();
-        change({ status: "joined", joinedAtMs: liveCall?.joinedAtMs ?? connectedAtMs });
+        if (liveCall?.status !== "waiting") enter();
       },
       onPeople: (people) => change({ people }),
       onMicrophone: (isOn, microphoneProblem) =>
         change({ isMicrophoneOn: isOn, microphoneProblem }),
-      onEnded: leaveCall,
+      onWaiting: (isWaiting) => (isWaiting ? change({ status: "waiting" }) : enter()),
+      onEnded: end,
       onLost: () => void reconnect(),
       onFailed: () => fail("Something went wrong on this side"),
     },
@@ -142,7 +155,7 @@ async function reconnect(): Promise<void> {
   if (triesSinceLoss === 0) lostAtMs = Date.now();
   connectedAtMs = undefined;
   const pauseMs = PAUSES_MS[triesSinceLoss];
-  if (liveCall?.joinedAtMs === undefined || pauseMs === undefined) {
+  if (liveCall?.status === "joining" || pauseMs === undefined) {
     fail("The connection was lost");
     return;
   }

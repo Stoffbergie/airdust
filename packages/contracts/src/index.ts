@@ -85,7 +85,15 @@ export {
   RsvpStatus,
   SnoozePresetView,
 } from "./inbox.ts";
-export { CallSdpInput, CallEvent, CallPersonView, CallRelay, PrepareCallInput } from "./calls.ts";
+export {
+  AnswerCallInput,
+  CallEvent,
+  CallPersonView,
+  CallRelay,
+  JoinCallInput,
+  MuteCallInput,
+  PrepareCallInput,
+} from "./calls.ts";
 export { HoverPeekView } from "./peek.ts";
 export {
   BusyTimesView,

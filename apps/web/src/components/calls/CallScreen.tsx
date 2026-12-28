@@ -46,6 +46,9 @@ function CallPeople({ call }: { readonly call: LiveCall }) {
   const others = call.people.filter((person) => !person.isSelf);
   const speakerIds = useSpeakers(others);
   if (call.status === "joining") return <p className="text-[15px] text-ink-muted">Joining…</p>;
+  if (call.status === "waiting") {
+    return <p className="text-[15px] text-ink-muted">Waiting for someone to let you in</p>;
+  }
   if (others.length === 0) {
     return <p className="text-[15px] text-ink-muted">Nobody else is here yet</p>;
   }

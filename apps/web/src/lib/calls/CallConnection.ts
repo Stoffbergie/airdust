@@ -34,6 +34,7 @@ export interface CallListener {
   readonly onConnected: () => void;
   readonly onPeople: (people: ReadonlyArray<CallPersonView>) => void;
   readonly onMicrophone: (isOn: boolean, problem?: MediaProblem) => void;
+  readonly onWaiting: (isWaiting: boolean) => void;
   readonly onEnded: () => void;
   readonly onLost: () => void;
   /** This side cannot go on, while the meeting does. */
@@ -56,6 +57,7 @@ export class CallConnection {
   private lostTimer: number | undefined;
   private startTimer: number | undefined;
   private isMicrophoneWanted: boolean;
+  private isToldMuted: boolean | undefined;
   private isClosed = false;
 
   constructor(request: CallRequest, listener: CallListener) {
@@ -86,14 +88,17 @@ export class CallConnection {
     await peer.setLocalDescription();
     const sdp = await gatherAddresses(peer);
     if (this.isClosed) return;
+    const isMuted = this.isMuted();
+    this.isToldMuted = isMuted;
     this.startTimer = window.setTimeout(() => this.lose(), START_LIMIT_MS);
-    await callDaemonRpc("calls.join", { callId, sdp });
+    await callDaemonRpc("calls.join", { callId, sdp, isMuted });
+    this.tellMuted();
   }
 
   /** Mutes or unmutes. The microphone is only opened the first time it is turned on. */
   async setMicrophone(isOn: boolean): Promise<void> {
     this.isMicrophoneWanted = isOn;
-    this.listener.onMicrophone(isOn);
+    this.showMicrophone(isOn);
     if (this.microphone !== undefined) this.microphone.enabled = isOn;
     else if (isOn && this.peer !== undefined) {
       this.microphoneOpening ??= this.openOwnSound().finally(() => {
@@ -118,6 +123,25 @@ export class CallConnection {
     this.peer?.close();
     this.peer = undefined;
     this.player.srcObject = null;
+  }
+
+  private showMicrophone(isOn: boolean, problem?: MediaProblem): void {
+    this.isMicrophoneWanted = isOn;
+    this.listener.onMicrophone(isOn, problem);
+    this.tellMuted();
+  }
+
+  private isMuted(): boolean {
+    return !this.isMicrophoneWanted || this.microphone === undefined;
+  }
+
+  /** Lets the others see that this side is muted, or no longer is, once it is in the call. */
+  private tellMuted(): void {
+    const isMuted = this.isMuted();
+    if (this.isToldMuted === undefined || this.isToldMuted === isMuted) return;
+    this.isToldMuted = isMuted;
+    const { callId } = this;
+    void callDaemonRpc("calls.mute", { callId, isMuted }).catch(() => undefined);
   }
 
   private lose(): void {
@@ -160,7 +184,7 @@ export class CallConnection {
 
   private async openOwnSound(): Promise<void> {
     const track = await openMicrophone(this.request.microphoneId).catch((error: unknown) => {
-      if (!this.isClosed) this.listener.onMicrophone(false, findProblem(error));
+      if (!this.isClosed) this.showMicrophone(false, findProblem(error));
     });
     const sender = this.peer?.getSenders()[0];
     if (track === undefined || sender === undefined) {
@@ -169,9 +193,10 @@ export class CallConnection {
     }
     track.enabled = this.isMicrophoneWanted;
     this.microphone = track;
+    this.tellMuted();
     track.addEventListener("ended", () => {
       this.microphone = undefined;
-      this.listener.onMicrophone(false, "missing");
+      this.showMicrophone(false, "missing");
     });
     await sender.replaceTrack(track);
     await limitSound(sender);
@@ -179,6 +204,8 @@ export class CallConnection {
 
   private async receive(event: CallEvent): Promise<void> {
     if (event.kind === "people") this.listener.onPeople(event.people);
+    if (event.kind === "waiting") this.listener.onWaiting(event.isWaiting);
+    if (event.kind === "muted") await this.setMicrophone(false);
     if (event.kind === "answer") await this.takeAnswer(event.sdp);
     if (event.kind === "offer") await this.takeOffer(event.sdp);
     if (event.kind === "failed") {

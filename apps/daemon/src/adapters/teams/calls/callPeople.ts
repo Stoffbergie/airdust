@@ -8,6 +8,8 @@ export interface CallMember {
   readonly version: number;
   /** Whether an organizer muted them, instead of they themselves. */
   readonly isMutedByOthers: boolean;
+  /** Which change of their own state this is, counted by their side. */
+  readonly stateNumber: number;
   readonly view: CallPersonView;
 }
 
@@ -53,6 +55,10 @@ function isMuted(endpoint: Endpoint): boolean {
   return state["isMuted"] === true || isMutedByOthers(endpoint);
 }
 
+function readStateNumber(endpoint: Endpoint): number {
+  return Number(asRecord(endpoint["endpointState"])["endpointStateSequenceNumber"] ?? 0);
+}
+
 function readMember(
   id: string,
   entry: Record<string, unknown>,
@@ -73,6 +79,7 @@ function readMember(
     presence: readPresence(entry, before),
     version: Number(entry["version"] ?? 0),
     isMutedByOthers: isKnown ? before.isMutedByOthers : endpoints.some(isMutedByOthers),
+    stateNumber: isKnown ? before.stateNumber : Math.max(0, ...endpoints.map(readStateNumber)),
     view: isKnown ? { ...before.view, name: view.name } : view,
   };
 }
@@ -93,6 +100,20 @@ export function updateCallMembers(
     members.set(id, readMember(id, { ...entry, version }, before, options));
   }
   return members;
+}
+
+/** This side of the call, as Teams sees it. */
+export function findSelf(members: CallMembers): CallMember | undefined {
+  return [...members.values()].find(({ view }) => view.isSelf);
+}
+
+/**
+ * Whether others mute this side now. Teams can still say so in its answer to an unmute, which is
+ * the first report with a new state number, and that must not undo it.
+ */
+export function isMutedAnew(self: CallMember, before: CallMember | undefined): boolean {
+  const isAnswer = before?.isMutedByOthers === true && self.stateNumber !== before.stateNumber;
+  return self.isMutedByOthers && !isAnswer;
 }
 
 /** Those who are in the call itself, for on screen. */

@@ -34,8 +34,9 @@ function describeConversation(links: CallLinks, events: Record<string, string>) 
   };
 }
 
+const FIRST_STATE_NUMBER = 2;
 const FIRST_STATE = {
-  endpointStateSequenceNumber: 2,
+  endpointStateSequenceNumber: FIRST_STATE_NUMBER,
   endpointProperties: {
     additionalEndpointProperties: { infoShownInReportMode: "FullInformation" },
   },
@@ -85,6 +86,15 @@ export function describeJoin(
       clientContentForMediaController: links.media,
       mediaContent: { ...mediaContent, mediaDescriptions: { descriptions: [], requestId: 1 } },
     },
+  };
+}
+
+/** Tells the others whether `self` is muted. `change` counts the changes, from one. */
+export function describeMute(self: CallSelf, isMuted: boolean, change: number) {
+  const endpointStateSequenceNumber = FIRST_STATE_NUMBER + change;
+  return {
+    from: self,
+    endpointState: { ...FIRST_STATE, endpointStateSequenceNumber, state: { isMuted } },
   };
 }
 

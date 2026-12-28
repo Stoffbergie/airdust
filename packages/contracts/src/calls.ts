@@ -26,6 +26,10 @@ export const CallEvent = Schema.Union([
   /** Teams wants to change the connection, which the window answers with `calls.answer`. */
   Schema.Struct({ kind: Schema.Literal("offer"), sdp: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("people"), people: Schema.Array(CallPersonView) }),
+  /** Whether this side waits to be let in. */
+  Schema.Struct({ kind: Schema.Literal("waiting"), isWaiting: Schema.Boolean }),
+  /** An organizer muted this side. */
+  Schema.Struct({ kind: Schema.Literal("muted") }),
   /** Teams can no longer reach Airdust, while the meeting may well go on. */
   Schema.Struct({ kind: Schema.Literal("lost") }),
   /** Airdust itself cannot go on, while the meeting does. The window then leaves it. */
@@ -40,8 +44,20 @@ export const PrepareCallInput = Schema.Struct({
   joinUrl: Schema.NonEmptyString,
 });
 
-/** What the window describes of its side of the connection, as an offer or an answer. */
-export const CallSdpInput = Schema.Struct({
+/** The side of the connection that the window describes, as an offer. */
+export const JoinCallInput = Schema.Struct({
   callId: Schema.NonEmptyString,
   sdp: Schema.NonEmptyString,
+  isMuted: Schema.Boolean,
+});
+
+/** The same, as an answer to an offer of Teams. */
+export const AnswerCallInput = Schema.Struct({
+  callId: Schema.NonEmptyString,
+  sdp: Schema.NonEmptyString,
+});
+
+export const MuteCallInput = Schema.Struct({
+  callId: Schema.NonEmptyString,
+  isMuted: Schema.Boolean,
 });

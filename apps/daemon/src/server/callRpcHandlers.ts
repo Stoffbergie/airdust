@@ -1,6 +1,11 @@
 import * as Schema from "effect/Schema";
 
-import { CallSdpInput, PrepareCallInput } from "@airdust/contracts";
+import {
+  AnswerCallInput,
+  JoinCallInput,
+  MuteCallInput,
+  PrepareCallInput,
+} from "@airdust/contracts";
 
 import { readMeeting } from "../adapters/teams/calls/meeting.ts";
 import { readPersonPictureUrl } from "../store/personPictures.ts";
@@ -11,7 +16,9 @@ import { requireActiveAccountId } from "./rpcHelpers.ts";
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
 const decodePrepare = Schema.decodeUnknownSync(PrepareCallInput);
-const decodeSdp = Schema.decodeUnknownSync(CallSdpInput);
+const decodeMute = Schema.decodeUnknownSync(MuteCallInput);
+const decodeJoin = Schema.decodeUnknownSync(JoinCallInput);
+const decodeAnswer = Schema.decodeUnknownSync(AnswerCallInput);
 
 /** Handlers for the call the window is in. The call itself lives in `CallHost`. */
 export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
@@ -28,12 +35,17 @@ export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
     return { relays: await call.prepare(meeting) };
   },
   "calls.join": async (_ctx, p) => {
-    const { callId, sdp } = decodeSdp(p);
-    await callHost.requireTeamsCall(callId).join(sdp);
+    const { callId, sdp, isMuted } = decodeJoin(p);
+    await callHost.requireTeamsCall(callId).join(sdp, isMuted);
+    return { ok: true };
+  },
+  "calls.mute": async (_ctx, p) => {
+    const { callId, isMuted } = decodeMute(p);
+    await callHost.requireTeamsCall(callId).mute(isMuted);
     return { ok: true };
   },
   "calls.answer": async (_ctx, p) => {
-    const { callId, sdp } = decodeSdp(p);
+    const { callId, sdp } = decodeAnswer(p);
     await callHost.requireTeamsCall(callId).answer(sdp);
     return { ok: true };
   },
