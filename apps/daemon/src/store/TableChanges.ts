@@ -35,6 +35,15 @@ function findFirstPlace(name: string): number {
   return TRACKED_TABLES.indexOf(name) * MAX_ROW_CHANGES;
 }
 
+/** The places of the changes after one count, up to and including another. */
+function listPlaces(name: string, after: number, until: number): ReadonlyArray<number> {
+  const firstPlace = findFirstPlace(name);
+  return Array.from(
+    { length: until - after },
+    (_, index) => firstPlace + ((after + 1 + index) % MAX_ROW_CHANGES),
+  );
+}
+
 /** SQL that notes which row changed, in the place of the change that was `MAX_ROW_CHANGES` ago. */
 function buildRowNoteSql(name: string, change: string): string {
   const keys = Object.entries(ROW_KEYS).find(([table]) => table === name)?.[1];
@@ -120,16 +129,18 @@ export class TableChanges {
     const readAt = reads.get(table);
     const count = this.listCounts().get(table);
     if (readAt === undefined) return { ids: [], chatIds: [] };
-    if (count === undefined) return undefined;
+    if (count === undefined || count < readAt || count - readAt > MAX_ROW_CHANGES) {
+      return undefined;
+    }
     const rows = sqlAll<
       Readonly<Record<"old_id" | "old_chat_id" | "id" | "chat_id", string | null>>
     >(
       this.db,
       `SELECT old_id, old_chat_id, id, chat_id FROM row_changes
-       WHERE place >= ? AND place < ? AND count > ?`,
-      findFirstPlace(table),
-      findFirstPlace(table) + MAX_ROW_CHANGES,
+       WHERE place IN (SELECT value FROM json_each(?)) AND count > ? AND count <= ?`,
+      JSON.stringify(listPlaces(table, readAt, count)),
       readAt,
+      count,
     );
     if (rows.length !== count - readAt) return undefined;
     const listKnown = (ids: ReadonlyArray<string | null>) => [

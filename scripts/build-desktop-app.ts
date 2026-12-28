@@ -60,7 +60,7 @@ function buildDaemonSeaBinary(): string {
     output: outBin,
     executable: strippedNode,
     disableExperimentalSEAWarning: true,
-    useCodeCache: false,
+    useCodeCache: true,
     assets: { "searchLaneWorker.mjs": NodePath.join(daemonDir, "dist/searchLaneWorker.mjs") },
   });
   try {

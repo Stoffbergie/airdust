@@ -7,7 +7,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import { File as FileIcon, Image, Paperclip } from "lucide-react";
+import { File as FileIcon, Image, Plus } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
@@ -45,7 +45,7 @@ export function ComposerAttachMenu(props: {
   ];
   return (
     <Menu open={isOpen} onOpenChange={setIsOpen}>
-      <MenuTrigger render={<ComposerTool label="Attach" icon={Paperclip} isActive={isOpen} />} />
+      <MenuTrigger render={<ComposerTool label="Attach" icon={Plus} isActive={isOpen} />} />
       <MenuContent
         side="top"
         align="start"

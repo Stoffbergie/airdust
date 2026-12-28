@@ -4,6 +4,8 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { WAITS_FOR_NETWORK_SQL } from "./waitReasons.ts";
 
 const MAIL_GRACE_MS = 8_000;
+/** How long a message without a confirmation is looked for in each pass. */
+const CONFIRMATION_WAIT_MS = 10 * 60_000;
 const CHAT_GRACE_MS = 5_000;
 
 const IS_MAIL_SQL = `(kind IN ('mail_new', 'mail_reply') OR kind LIKE 'mail_meeting_%'
@@ -33,6 +35,19 @@ export function nextSendAt(store: StoreDb, nowMs: number): number | undefined {
     nowMs,
   );
   return next?.at ?? undefined;
+}
+
+/** Whether a message should have left by now, or was sent lately without a confirmation. */
+export function hasMessageUnderway(store: StoreDb, nowMs: number): boolean {
+  const underway = sqlGet(
+    store.db,
+    `SELECT 1 FROM outbox
+     WHERE (state IN ('pending_undo', 'dispatching') AND ${SENDS_AT_SQL} <= ?)
+       OR (state = 'uncertain' AND updated_at > ?) LIMIT 1`,
+    nowMs,
+    nowMs - CONFIRMATION_WAIT_MS,
+  );
+  return underway !== undefined;
 }
 
 /** When a queued message goes out by itself. Nothing while it waits for a connection. */
