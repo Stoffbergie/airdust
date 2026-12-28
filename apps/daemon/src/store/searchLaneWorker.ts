@@ -3,6 +3,7 @@ import * as NodePath from "node:path";
 import * as NodeWorkerThreads from "node:worker_threads";
 
 import { keepMailWordIndexIn } from "../adapters/mail/mailWordIndex.ts";
+import { ensureLaterIndexes } from "./laterIndexes.ts";
 import { queryRelatedItems } from "./RelatedItemsQuery.ts";
 import { answerSearch } from "./SearchAnswerQuery.ts";
 import { runScopedSearch } from "./SearchEngine.ts";
@@ -13,7 +14,6 @@ import type {
   SearchLaneWorkerData,
 } from "./SearchLane.ts";
 import { prepareMailSearch } from "./SearchMailQuery.ts";
-import { ensureSenderNameIndex } from "./senderNameIndex.ts";
 import { StoreConnection } from "./StoreConnection.ts";
 
 const MAIL_REFRESH_INTERVAL_MS = 15_000;
@@ -51,7 +51,7 @@ NodeWorkerThreads.parentPort?.on("message", (request: SearchLaneRequest) => {
   NodeWorkerThreads.parentPort?.postMessage(answer(request));
 });
 
-setTimeout(() => void ensureSenderNameIndex(dbPath), INDEX_DELAY_MS);
+setTimeout(() => void ensureLaterIndexes(dbPath), INDEX_DELAY_MS);
 if (preparesMail) {
   keepMailWordIndexIn(NodePath.join(NodePath.dirname(dbPath), "mail-words.sqlite"));
   prepareMailSearch(db);

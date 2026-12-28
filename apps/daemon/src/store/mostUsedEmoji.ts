@@ -4,12 +4,15 @@ import type { DatabaseSync } from "node:sqlite";
 import { type BodyRow, hasOwnWords } from "./chatMessageBody.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
+import { isUsedEmojiIndexMade, MAY_USE_EMOJI_SQL } from "./laterIndexes.ts";
 import { listOwnEmoji } from "./ownEmoji.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 
 /** How far back in an account is counted, so that counting stays quick and habits stay current. */
 const COUNTED_MESSAGES = 10_000;
 const COUNT_AGAIN_AFTER_MS = 600_000;
+/** Without its index a count reads every message, so it waits until that can have been made. */
+const COUNT_WITHOUT_INDEX_AFTER_MS = 120_000;
 const FAVOURITES = ["👍", "❤️", "😂"];
 const SHOWN = 3;
 const EMOJI = /\p{RGI_Emoji}/gv;
@@ -56,16 +59,21 @@ function countEmoji(db: DatabaseSync, accountId: string): ReadonlyMap<string, nu
   if (known !== undefined && Date.now() - known.countedAtMs < COUNT_AGAIN_AFTER_MS) {
     return known.byEmoji;
   }
+  if (performance.now() < COUNT_WITHOUT_INDEX_AFTER_MS && !isUsedEmojiIndexMade(db)) {
+    return known?.byEmoji ?? new Map();
+  }
   const rows = sqlAll<CountedMessage>(
     db,
-    `SELECT latest.*, b.rich_codec, b.rich_ir_blob FROM (
-       SELECT rowid AS item, (flags_mask & 8) != 0 AS isSelf, snippet, reactions_json AS reactions
-       FROM items WHERE account_id = ? AND id NOT LIKE 'msg-local-%'
-       ORDER BY created_at DESC LIMIT ?
-     ) latest LEFT JOIN item_blobs b ON b.item_rowid = latest.item
-     WHERE isSelf OR instr(reactions, '"meReacted":true') > 0`,
+    `SELECT (flags_mask & 8) != 0 AS isSelf, snippet, reactions_json AS reactions,
+       b.rich_codec, b.rich_ir_blob
+     FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
+     WHERE account_id = ?1 AND ${MAY_USE_EMOJI_SQL} AND id NOT LIKE 'msg-local-%'
+       AND created_at >= coalesce((SELECT created_at FROM items WHERE account_id = ?1
+         ORDER BY created_at DESC LIMIT 1 OFFSET ?2 + (
+           SELECT count(*) FROM items WHERE id GLOB 'msg-local-*' AND +account_id = ?1)), 0)
+     ORDER BY created_at DESC`,
     accountId,
-    COUNTED_MESSAGES,
+    COUNTED_MESSAGES - 1,
   );
   const byEmoji = new Map<string, number>();
   for (const emoji of rows.flatMap((row) => [...listEmojiOfMessage(row)])) {
