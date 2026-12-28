@@ -5,38 +5,111 @@ import * as NodeURL from "node:url";
 
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { foldText } from "../../store/searchText.ts";
+import { tightenSqliteFilePermissions } from "../../store/sqliteFilePermissions.ts";
 import { BACKGROUND_LOCK_WAIT_MS, subjectPrefixOf } from "./envelopeReader.ts";
 
 const MAX_TEXT_LENGTH = 2000;
 const INDEX_BATCH_SIZE = 2000;
 const SETTLE_TIME_MS = 2000;
+const IN_MEMORY = ":memory:";
+const SQLITE_READONLY = 8;
+const SQLITE_IOERR = 10;
+const SQLITE_CORRUPT = 11;
+const SQLITE_FULL = 13;
+const SQLITE_NOTADB = 26;
+const DAMAGED_FILE_CODES = new Set([SQLITE_CORRUPT, SQLITE_NOTADB]);
+const UNWRITABLE_FILE_CODES = new Set([SQLITE_READONLY, SQLITE_IOERR, SQLITE_FULL]);
 const TEXT_TABLES = {
   subjects: "subject",
   summaries: "summary",
   addresses: "concat_ws(' ', comment, address)",
 };
 
+/** Goes up when the tables or the way texts are folded change, so that a kept index is made anew. */
+const WORD_INDEX_VERSION = 1;
+
+let wordIndexFile: string | undefined;
+let canUseFile = true;
 let wordIndex: DatabaseSync | undefined;
 let indexedVersion: string | undefined;
 let comparedAt = 0;
 let comparedStamp: string | undefined;
 
-/**
- * Opens the word index over the texts of Apple Mail. It lives in memory only, next to a copy of
- * each text that shows which ones changed. Folded text is words and single spaces, which is how the
- * `ascii` tokenizer splits it.
- */
-function openWordIndex(): DatabaseSync {
-  if (wordIndex !== undefined) return wordIndex;
-  const db = new DatabaseSync(":memory:", { timeout: BACKGROUND_LOCK_WAIT_MS });
-  db.function("fold", (text) => foldText(String(text)));
-  db.exec("CREATE TABLE prefixes (text TEXT PRIMARY KEY)");
+/** Keeps the word index in a file, so that the next start only has to index what changed. */
+export function keepMailWordIndexIn(file: string): void {
+  wordIndexFile = file;
+}
+
+function removeWordIndexFile(): void {
+  if (wordIndexFile === undefined) return;
+  for (const suffix of ["", "-wal", "-shm"]) {
+    NodeFS.rmSync(`${wordIndexFile}${suffix}`, { force: true });
+  }
+}
+
+function readWordIndexVersion(db: DatabaseSync): number | undefined {
+  return sqlGet<{ readonly user_version: number }>(db, "PRAGMA user_version")?.user_version;
+}
+
+function createWordTables(db: DatabaseSync): void {
+  db.exec("BEGIN; CREATE TABLE prefixes (text TEXT PRIMARY KEY)");
   for (const table of Object.keys(TEXT_TABLES)) {
     db.exec(`
       CREATE TABLE known_${table} (id INTEGER PRIMARY KEY, text TEXT);
       CREATE VIRTUAL TABLE words_${table} USING fts5(
         text, content = '', contentless_delete = 1, tokenize = 'ascii')`);
   }
+  db.exec(`PRAGMA user_version = ${String(WORD_INDEX_VERSION)}; COMMIT`);
+}
+
+/** Opens the kept word index, or nothing when it is damaged or from another version. */
+function openKeptIndex(file: string): DatabaseSync | undefined {
+  if (!NodeFS.existsSync(file)) return undefined;
+  const db = new DatabaseSync(file, { timeout: BACKGROUND_LOCK_WAIT_MS });
+  try {
+    if (readWordIndexVersion(db) === WORD_INDEX_VERSION) return db;
+  } catch {}
+  db.close();
+  return undefined;
+}
+
+function createKeptIndex(file: string): DatabaseSync {
+  removeWordIndexFile();
+  const db = new DatabaseSync(file, { timeout: BACKGROUND_LOCK_WAIT_MS });
+  try {
+    db.exec("PRAGMA journal_mode = WAL");
+    tightenSqliteFilePermissions(file);
+    createWordTables(db);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+function openFileOrMemory(): DatabaseSync {
+  if (wordIndexFile !== undefined && canUseFile) {
+    try {
+      return openKeptIndex(wordIndexFile) ?? createKeptIndex(wordIndexFile);
+    } catch {
+      canUseFile = false;
+    }
+  }
+  const db = new DatabaseSync(IN_MEMORY, { timeout: BACKGROUND_LOCK_WAIT_MS });
+  createWordTables(db);
+  return db;
+}
+
+/**
+ * Opens the word index over the texts of Apple Mail, next to a copy of each text that shows which
+ * ones changed. Folded text is words and single spaces, which is how the `ascii` tokenizer splits
+ * it. Without a file that can be used, it is made in memory.
+ */
+function openWordIndex(): DatabaseSync {
+  if (wordIndex !== undefined) return wordIndex;
+  const db = openFileOrMemory();
+  db.function("fold", (text) => foldText(String(text)));
+  db.exec("PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = 0");
   wordIndex = db;
   return db;
 }
@@ -108,8 +181,7 @@ function indexChangedTexts(db: DatabaseSync): void {
   db.exec(`INSERT OR IGNORE INTO prefixes SELECT DISTINCT ${subjectPrefixOf(db)} FROM messages m`);
 }
 
-/** Frees the word index, for when there is no Apple Mail to search. */
-export function dropMailWordIndex(): void {
+function closeWordIndex(): void {
   wordIndex?.close();
   wordIndex = undefined;
   indexedVersion = undefined;
@@ -118,15 +190,18 @@ export function dropMailWordIndex(): void {
 }
 
 /**
- * Reads Apple Mail's index, opened read-only, next to a word index of its texts that is up to date
- * with it: `words_subjects`, `words_summaries` and `words_addresses` by row number, and the
- * `prefixes` that subjects have. Mail writes its index all the time, so a caller that reads more
- * than once can tell since when a comparison is new enough, as a moment of `performance.now()`.
+ * Removes the word index, for when there is no Apple Mail to search. Its file goes too when the
+ * index is in memory by now. Throws while the file cannot be removed.
  */
-export function withMailWordIndex<T>(
+export function dropMailWordIndex(): void {
+  closeWordIndex();
+  removeWordIndexFile();
+}
+
+function readWithWordIndex<T>(
   indexPath: string,
   read: (db: DatabaseSync) => T,
-  newEnoughSince = Number.POSITIVE_INFINITY,
+  newEnoughSince: number,
 ): T {
   const db = openWordIndex();
   const { stamp, settledVersion } = readIndexStamp(indexPath);
@@ -149,5 +224,41 @@ export function withMailWordIndex<T>(
   } finally {
     if (db.isTransaction) db.exec("ROLLBACK");
     db.exec("DETACH mail");
+  }
+}
+
+function hasSqliteCode(error: unknown, codes: ReadonlySet<number>): boolean {
+  const code = error instanceof Error && "errcode" in error ? Number(error.errcode) : 0;
+  return codes.has(code & 0xff);
+}
+
+/**
+ * Reads Apple Mail's index, opened read-only, next to a word index of its texts that is up to date
+ * with it: `words_subjects`, `words_summaries` and `words_addresses` by row number, and the
+ * `prefixes` that subjects have. Mail writes its index all the time, so a caller that reads more
+ * than once can tell since when a comparison is new enough, as a moment of `performance.now()`. A
+ * damaged word index is removed, so the next call makes a new one. One that can no longer be
+ * written, as on a full disk, is made again in memory.
+ */
+export function withMailWordIndex<T>(
+  indexPath: string,
+  read: (db: DatabaseSync) => T,
+  newEnoughSince = Number.POSITIVE_INFINITY,
+): T {
+  try {
+    return readWithWordIndex(indexPath, read, newEnoughSince);
+  } catch (error) {
+    const isUnwritable =
+      wordIndexFile !== undefined && canUseFile && hasSqliteCode(error, UNWRITABLE_FILE_CODES);
+    if (!isUnwritable && !hasSqliteCode(error, DAMAGED_FILE_CODES)) throw error;
+    closeWordIndex();
+    try {
+      removeWordIndexFile();
+    } catch {
+      canUseFile = false;
+    }
+    if (!isUnwritable) throw error;
+    canUseFile = false;
+    return readWithWordIndex(indexPath, read, newEnoughSince);
   }
 }

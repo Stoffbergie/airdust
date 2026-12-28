@@ -82,8 +82,8 @@ function isMailEnabled(db: DatabaseSync): boolean {
 }
 
 /**
- * Indexes the words of the mail in Apple Mail ahead of the next search, and frees that memory while
- * mail is switched off. While Mail's index cannot be read, everything stays as it is.
+ * Indexes the words of the mail in Apple Mail ahead of the next search, and removes that index
+ * while mail is switched off. While Mail's index cannot be read, everything stays as it is.
  */
 export function prepareMailSearch(db: DatabaseSync): void {
   try {
