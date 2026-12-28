@@ -14,7 +14,7 @@ import { probeFullDiskAccess, resolveCalendarPermission } from "../adapters/perm
 import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toWallClock } from "./calendarDaySlices.ts";
-import { queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
+import { describeChatInboxRows, queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
 import { queryInboxItems, queryOpenInboxCount, queryPutAwayCounts } from "./InboxQueries.ts";
 import { queryNextEvent } from "./NextEventQuery.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
@@ -110,13 +110,16 @@ function readChatLists(db: DatabaseSync, options: SnapshotOptions) {
   const { mode, nowMs, parts } = options;
   const clock = { nowMs, useUtc: mode === "local-fixtures" };
   const day = describeDay(options);
+  const inboxRows = describeChatInboxRows(db);
   return {
     channels: parts.read("channels", nowMs, {
-      inputs: [day],
+      inputs: [day, inboxRows],
+      tableInInputs: "inbox_items",
       read: () => queryChatChannels(db, clock),
     }),
     directMessages: parts.read("directMessages", nowMs, {
-      inputs: [day, describeAllPresence()],
+      inputs: [day, describeAllPresence(), inboxRows],
+      tableInInputs: "inbox_items",
       read: () => queryDirectMessages(db, clock),
     }),
   };
