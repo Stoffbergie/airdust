@@ -291,6 +291,19 @@ export const ChatPersonView = Schema.Struct({
 });
 export type ChatPersonView = typeof ChatPersonView.Type;
 
+/** Someone who is calling right now. */
+export const IncomingCallView = Schema.Struct({
+  id: Schema.String,
+  source: Schema.Literals(["teams", "slack"]),
+  callerName: Schema.String,
+  avatarUrl: Schema.optional(Schema.String),
+  /** Joins the call, with the sign-in named by `signIn`. */
+  url: Schema.String,
+  signIn: Schema.String,
+  ringsUntil: Schema.Number,
+});
+export type IncomingCallView = typeof IncomingCallView.Type;
+
 /** What of a conversation comes into the inbox. */
 export const ChatNotifyView = Schema.Struct({
   reach: Schema.Literals(["everything", "mentions", "nothing"]),

@@ -5,6 +5,7 @@ import { useKeepSavedFiles } from "../lib/savedDraftEntries.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { CallLobby } from "./CallLobby.tsx";
 import { FirstRun } from "./first-run/FirstRun.tsx";
+import { IncomingCall } from "./IncomingCall.tsx";
 import { NewMessageWindow } from "./NewMessageWindow.tsx";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { SearchWindow } from "./search/SearchWindow.tsx";
@@ -141,6 +142,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
     <>
       <WindowDividers ws={ws} />
       <OpenCallLobby ws={ws} />
+      <IncomingCall calls={ws.snapshot?.incomingCalls ?? []} />
       <OverlayScrim />
       <OpenNewMessage ws={ws} />
       <WorkspaceModals

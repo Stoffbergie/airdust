@@ -23,6 +23,7 @@ import {
   slackPostForWorkspace,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
+import { noteSlackHuddles } from "./slackHuddles.ts";
 import { parseSlackMessage, slackTsToMs, toSlackTs } from "./slackMessage.ts";
 
 export {
@@ -156,6 +157,7 @@ export async function fetchSlackHistory(
     workspaceTeamId,
     deps,
   });
+  noteSlackHuddles(data["messages"], { session, channelId, workspaceTeamId });
   return parseSlackMessagePage(data, { session, workspaceTeamId, deps });
 }
 
