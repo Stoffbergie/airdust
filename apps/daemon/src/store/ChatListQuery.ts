@@ -72,6 +72,16 @@ const DM_UNREAD_SQL = `MAX(
     WHERE i.container_id = c.id AND i.parent_item_id IS NULL AND (i.flags_mask & 8) = 0
       AND i.created_at > ${DM_READ_UP_TO_SQL})))`;
 
+/** Everything the chat lists use from the inbox, as text that differs when any of it does. */
+export function describeChatInboxRows(db: DatabaseSync): string {
+  const rows = sqlAll(
+    db,
+    `SELECT id, target_id, thread_id, arrived_at, state, unread FROM inbox_items
+     WHERE id >= 'chat-inbox:' AND id < 'chat-inbox;' ORDER BY id`,
+  );
+  return JSON.stringify(rows);
+}
+
 /** Columns with the last message `m` of a chat. */
 export const LAST_MESSAGE_COLUMNS_SQL = `m.created_at AS last_ms, m.sender_name AS last_sender,
   (m.flags_mask & 8) != 0 AS last_is_own,

@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS identity_endpoints (
   PRIMARY KEY (account_id, source, subject_id)
 );
 CREATE INDEX IF NOT EXISTS idx_identity_acc_val ON identity_endpoints(account_id, value_norm);
+CREATE INDEX IF NOT EXISTS idx_identity_dm ON identity_endpoints(dm_id, account_id, value_norm)
+  WHERE dm_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS threads (
   id TEXT PRIMARY KEY,
