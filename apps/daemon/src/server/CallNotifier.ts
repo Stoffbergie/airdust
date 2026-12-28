@@ -144,8 +144,12 @@ export class CallNotifier {
     const { post, removed, ringing, missed } = changes;
     if (post.length === 0 && removed.length === 0) return;
     const oldestMs = Date.now() - MISSED_FOR_MS;
-    const canComeAgain = Object.entries(this.kept.told).filter(([, until]) => until > oldestMs);
-    const nowTold = [...removed, ...missed, ...ringing];
+    const removedIds = removed.map(({ id }) => id);
+    const canComeAgain = Object.entries(this.kept.told).filter(
+      ([id, until]) => until > oldestMs && !removedIds.includes(id),
+    );
+    const answered = removed.filter(({ id }) => wasSilenced(id));
+    const nowTold = [...answered, ...missed, ...ringing];
     this.kept = {
       ringing,
       missed: missed.filter(({ ringsUntil }) => ringsUntil > oldestMs),
@@ -155,6 +159,6 @@ export class CallNotifier {
       ]),
     };
     saveKept(this.store, KEPT_ID, this.kept);
-    changeMacNotes({ post, remove: removed.map(({ id }) => id) });
+    changeMacNotes({ post, remove: removedIds });
   }
 }

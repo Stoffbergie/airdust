@@ -48,6 +48,7 @@ export function useOpenedLinks(ws: {
     ws.navigateTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId);
   };
   const openCall = async (callId: string) => {
+    await ws.reloadSnapshot();
     const call = await findToldCall(callId);
     if (call === null) ws.navigateTo("inbox");
     else answerCall(call);
