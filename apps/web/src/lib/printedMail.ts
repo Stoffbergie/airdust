@@ -131,7 +131,7 @@ function wrapMailBody(html: string): string {
 function writeMailContent(mail: MailThreadMessage): string {
   if (mail.bodyHtml !== undefined) return wrapMailBody(settleMediaRules(mail.bodyHtml));
   const paragraphs = mail.bodyParagraphs.map(
-    (paragraph) => `<p>${escapeHtml(paragraph).replaceAll("\n", "<br>")}</p>`,
+    (paragraph) => `<p style="white-space: pre-wrap">${escapeHtml(paragraph)}</p>`,
   );
   return `<mail-body>${paragraphs.join("")}</mail-body>`;
 }
