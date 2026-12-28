@@ -587,6 +587,10 @@
     }
   }
 
+  .airdust-toasts::backdrop {
+    display: none;
+  }
+
   .airdust-dialog {
     --room-for-toasts: 88px;
     max-height: max(100vh - 2 * var(--room-for-toasts), min(100vh - 48px, 480px));
@@ -1023,6 +1027,7 @@
 .airdust-no-drag,
 .airdust-pop,
 .airdust-toasts,
+.airdust-scrim[data-shown="true"],
 [role="dialog"],
 [data-slot$="-backdrop"],
 .airdust-drag-region
