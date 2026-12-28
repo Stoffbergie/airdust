@@ -23,30 +23,36 @@ import { moveInEmojiGrid } from "../lib/emojiGrid.ts";
 import { useOwnEmoji } from "../lib/ownEmoji.ts";
 import { useReactionChoices } from "../lib/reactionChoices.ts";
 import { listRecentEmoji } from "../lib/recentEmoji.ts";
+import { useUsedEmoji } from "../lib/usedEmoji.ts";
 import { EmojiGrid } from "./EmojiGrid.tsx";
 import { EmojiPicture } from "./EmojiPicture.tsx";
 
-/** All emoji for one account, with those picked last in front. */
+/** All emoji for one account, with recent ones in front. */
 function useEmojiGroups(accountId: string | undefined, question: string, isForReaction: boolean) {
   const standard = useStandardEmoji();
   const isOffered = useReactionChoices(isForReaction ? accountId : undefined);
   const own = useOwnEmoji(accountId);
+  const used = useUsedEmoji(accountId);
+  const isKnown = isOffered !== undefined && used !== undefined;
   const all = useMemo(() => {
     const ownGroup = own && toOwnGroup(accountId, own);
     const everything = ownGroup === undefined ? standard : [ownGroup, ...standard];
     const groups = everything.map((group) => ({
       ...group,
-      choices: isOffered === undefined ? [] : group.choices.filter(isOffered),
+      choices: isKnown ? group.choices.filter(isOffered) : [],
     }));
-    const recent = listRecentEmoji(groups.flatMap(({ choices }) => choices));
+    const recent = listRecentEmoji(
+      groups.flatMap(({ choices }) => choices),
+      used ?? [],
+    );
     return { groups, recent: toRecentGroup(recent) };
-  }, [accountId, own, standard, isOffered]);
+  }, [accountId, own, standard, isOffered, used, isKnown]);
   const shown = useMemo(() => {
     const found = searchEmoji(all.groups, question);
     const groups = question.trim() === "" ? [all.recent, ...found] : found;
     return groups.filter(({ choices }) => choices.length > 0);
   }, [all, question]);
-  return { shown, isLoaded: standard.length > 0 && isOffered !== undefined, addUrl: own?.addUrl };
+  return { shown, isLoaded: standard.length > 0 && isKnown, addUrl: own?.addUrl };
 }
 
 /** A group and the place of its first emoji among all that are shown. */

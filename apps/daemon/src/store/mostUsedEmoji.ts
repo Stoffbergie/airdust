@@ -42,7 +42,7 @@ interface CountedMessage extends BodyRow {
   readonly reactions: string;
 }
 
-function listUsedEmoji(row: CountedMessage): ReadonlySet<string> {
+function listEmojiOfMessage(row: CountedMessage): ReadonlySet<string> {
   const given = parseChatReactions(row.reactions).filter(({ meReacted }) => meReacted);
   const written = row.isSelf === 1 ? listWrittenEmoji(row.snippet) : [];
   const own = written.length > 0 && hasOwnWords(row) ? written : [];
@@ -67,7 +67,7 @@ function countEmoji(db: DatabaseSync, accountId: string): ReadonlyMap<string, nu
     COUNTED_MESSAGES,
   );
   const byEmoji = new Map<string, number>();
-  for (const emoji of rows.flatMap((row) => [...listUsedEmoji(row)])) {
+  for (const emoji of rows.flatMap((row) => [...listEmojiOfMessage(row)])) {
     byEmoji.set(emoji, (byEmoji.get(emoji) ?? 0) + 1);
   }
   countByAccount.set(accountId, { countedAtMs: Date.now(), byEmoji });
@@ -75,14 +75,10 @@ function countEmoji(db: DatabaseSync, accountId: string): ReadonlyMap<string, nu
 }
 
 /**
- * Lists the emoji the person uses most, most used first. Standard ones count over all chat
- * accounts, and those a workspace made only in that workspace.
+ * Lists the emoji the person has used, most used first. Standard ones count over all chat accounts,
+ * and those a workspace made only in that workspace.
  */
-export function listMostUsedEmoji(
-  db: DatabaseSync,
-  accountId: string,
-  canReactWith: (emoji: string) => boolean,
-): ReadonlyArray<string> {
+export function listUsedEmoji(db: DatabaseSync, accountId: string): ReadonlyArray<string> {
   const accounts = sqlAll<{ readonly id: string }>(
     db,
     `SELECT id FROM accounts WHERE enabled = 1 AND source IN ('teams', 'slack')`,
@@ -96,6 +92,15 @@ export function listMostUsedEmoji(
       if (isUsableHere) total.set(emoji, (total.get(emoji) ?? 0) + count);
     }
   }
-  const mostUsed = [...total].toSorted(([, a], [, b]) => b - a).map(([emoji]) => emoji);
-  return [...new Set([...mostUsed, ...FAVOURITES])].filter(canReactWith).slice(0, SHOWN);
+  return [...total].toSorted(([, a], [, b]) => b - a).map(([emoji]) => emoji);
+}
+
+/** Lists the few emoji to offer first as a reaction. */
+export function listMostUsedEmoji(
+  db: DatabaseSync,
+  accountId: string,
+  canReactWith: (emoji: string) => boolean,
+): ReadonlyArray<string> {
+  const used = listUsedEmoji(db, accountId);
+  return [...new Set([...used, ...FAVOURITES])].filter(canReactWith).slice(0, SHOWN);
 }
