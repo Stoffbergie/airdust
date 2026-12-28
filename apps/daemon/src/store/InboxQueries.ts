@@ -232,7 +232,10 @@ export function queryInboxItems(db: DatabaseSync, options: InboxListOptions): Ar
   return rows.map((row) => mapInboxRow(row, options.liveNowMs, findPicture));
 }
 
-/** Reads items in specific triage states, with snoozed items in the order they come back. */
+/**
+ * Reads the snoozed items in the order they come back, or those in other states newest first. Each
+ * state is read on its own, because the index has the newest of a state first.
+ */
 export function queryInboxItemsByStates(
   db: DatabaseSync,
   options: {
@@ -242,25 +245,25 @@ export function queryInboxItemsByStates(
     readonly limit?: number | undefined;
   },
 ): Array<InboxItemView> {
-  const { states, accountId } = options;
-  if (states.length === 0) return [];
-  const params: Array<string> = [...states];
-  const accountClause = accountId !== undefined ? " AND i.account_id = ?" : "";
-  if (accountId !== undefined) params.push(accountId);
-  const rows = sqlAll<InboxRowSql>(
-    db,
-    `${INBOX_SELECT}
-     JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-     WHERE i.state IN (${states.map(() => "?").join(", ")})${accountClause}
-       AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
-       AND ${NOT_SWITCHED_OFF_SQL}
-     ORDER BY CASE WHEN i.state = 'snoozed' THEN t.snoozed_until END ASC, i.arrived_at DESC
-     LIMIT ?`,
-    ...params,
-    options.limit ?? MAX_LISTED_ITEMS,
+  const { states, accountId, limit = MAX_LISTED_ITEMS } = options;
+  const isSnoozed = states.includes("snoozed");
+  const rows = states.flatMap((state) =>
+    sqlAll<InboxRowSql>(
+      db,
+      `${INBOX_SELECT}
+       JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
+       WHERE i.state = ? AND i.account_id = ifnull(?, i.account_id) AND ${NOT_SWITCHED_OFF_SQL}
+         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
+       ORDER BY ${isSnoozed ? "t.snoozed_until ASC," : ""} i.arrived_at DESC
+       LIMIT ?`,
+      state,
+      accountId ?? null,
+      limit,
+    ),
   );
+  if (!isSnoozed) rows.sort((a, b) => b.arrived_at - a.arrived_at);
   const findPicture = readPictureUrls(db);
-  return rows.map((row) => mapInboxRow(row, options.liveNowMs, findPicture));
+  return rows.slice(0, limit).map((row) => mapInboxRow(row, options.liveNowMs, findPicture));
 }
 
 /** Counts uncapped open inbox items across enabled accounts. */
