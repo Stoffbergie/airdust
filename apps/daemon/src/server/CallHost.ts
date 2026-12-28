@@ -25,11 +25,16 @@ function writeCallEvent(event: CallEvent): string {
  */
 class CallHost {
   private hosted: HostedCall | undefined;
+  private isStopped = false;
 
   /** Starts the stream of a new call. It takes the place of the call that is going on. */
   open(req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse, callId: string): void {
     if (callId === "") {
       sendJson(res, 400, { ok: false, error: "A call needs an id" });
+      return;
+    }
+    if (this.isStopped) {
+      sendJson(res, 503, { ok: false, error: "Airdust is stopping" });
       return;
     }
     const before = this.hosted;
@@ -74,6 +79,7 @@ class CallHost {
   /** Leaves the call before Airdust stops, so nobody keeps seeing someone who is gone. */
   async stop(): Promise<void> {
     const { hosted } = this;
+    this.isStopped = true;
     this.hosted = undefined;
     hosted?.stream.end();
     await hosted?.teams?.leave().catch(() => undefined);

@@ -23,6 +23,9 @@ export function openInCallApp(link: string): void {
   const address = findAppAddress(link);
   const isInstalled =
     address !== undefined && Electron.app.getApplicationNameForProtocol(address) !== "";
-  if (isInstalled) void Electron.shell.openExternal(address);
-  else openInBrowser(link);
+  if (!isInstalled) {
+    openInBrowser(link);
+    return;
+  }
+  Electron.shell.openExternal(address).catch(() => openInBrowser(link));
 }

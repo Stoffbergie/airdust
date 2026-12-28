@@ -116,9 +116,13 @@ async function connect(): Promise<string | undefined> {
 /** Waits for the time given, or for the network when there is none. */
 function pause(forMs: number): Promise<void> {
   return new Promise((resolve) => {
-    const timer = navigator.onLine ? window.setTimeout(goOn, forMs) : undefined;
+    const timer = navigator.onLine ? window.setTimeout(goOnline, forMs) : undefined;
     window.addEventListener("online", goOn);
     endPause = goOn;
+
+    function goOnline(): void {
+      if (navigator.onLine) goOn();
+    }
 
     function goOn(): void {
       window.clearTimeout(timer);

@@ -1,5 +1,7 @@
 const MAX_BITS_PER_SECOND = 40_000;
 const GATHERING_LIMIT_MS = 2500;
+const RELAY_LIMIT_MS = 8000;
+const LOOK_AGAIN_MS = 50;
 const SPOKE_WITHIN_MS = 400;
 /** Sixty decibels below the loudest, under which nobody hears a voice. */
 const QUIET_LEVEL = 0.001;
@@ -48,17 +50,20 @@ export function findSpeakingSounds(receiver: RTCRtpReceiver): ReadonlyArray<numb
     .map(({ source }) => source);
 }
 
-/** Waits for the addresses this side can be reached at, which go along with the offer. */
+function hasEnoughAddresses(peer: RTCPeerConnection, waitedMs: number): boolean {
+  if (peer.iceGatheringState === "complete") return true;
+  const hasRelay = peer.localDescription?.sdp.includes(" typ relay") === true;
+  return waitedMs > (hasRelay ? GATHERING_LIMIT_MS : RELAY_LIMIT_MS);
+}
+
+/**
+ * Waits for the addresses this side can be reached at, which go along with the offer. The one of a
+ * relay gets more time, since some networks leave no other way.
+ */
 export async function gatherAddresses(peer: RTCPeerConnection): Promise<string> {
-  if (peer.iceGatheringState !== "complete") {
-    await new Promise<void>((resolve) => {
-      const timer = window.setTimeout(resolve, GATHERING_LIMIT_MS);
-      peer.addEventListener("icegatheringstatechange", () => {
-        if (peer.iceGatheringState !== "complete") return;
-        window.clearTimeout(timer);
-        resolve();
-      });
-    });
+  const startedAtMs = performance.now();
+  while (!hasEnoughAddresses(peer, performance.now() - startedAtMs)) {
+    await new Promise((resolve) => window.setTimeout(resolve, LOOK_AGAIN_MS));
   }
   return peer.localDescription?.sdp ?? "";
 }

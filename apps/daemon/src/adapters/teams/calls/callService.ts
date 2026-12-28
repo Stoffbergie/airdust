@@ -2,8 +2,8 @@
 import * as NodeCrypto from "node:crypto";
 
 import { asRecord } from "../../jsonValue.ts";
-import type { TeamsAuthSession } from "../teamsApi.ts";
-import { assertTeamsResponse, pinnedTeamsFetch } from "../teamsHttp.ts";
+import { renewTeamsSession, type TeamsAuthSession } from "../teamsApi.ts";
+import { assertTeamsResponse, isTeamsApiError, pinnedTeamsFetch } from "../teamsHttp.ts";
 
 const CALLING_CLIENT =
   "SkypeSpaces/1415/26070217343/os=mac; osVer=15; deviceType=computer; browser=chrome; browserVer=136.0.0.0/TsCallingVersion=2026.24.01.6/Ovb=0";
@@ -20,6 +20,20 @@ function toPublicUrl(session: TeamsAuthSession, url: string): string {
   if (!new URL(url).hostname.endsWith(".skype.com")) return url;
   const { origin } = new URL(session.callService);
   return url.replace(/^https:\/\//, `${origin}/api/v2/ep/`);
+}
+
+/** Asks Teams something, and once more with a new sign-in when it refuses the one at hand. */
+export async function askSignedIn<T>(
+  openSession: () => Promise<TeamsAuthSession>,
+  ask: (session: TeamsAuthSession) => Promise<T>,
+): Promise<T> {
+  const session = await openSession();
+  try {
+    return await ask(session);
+  } catch (error) {
+    if (!isTeamsApiError(error) || error.status !== 401) throw error;
+    return ask(await renewTeamsSession(session));
+  }
 }
 
 /** Posts one step of a call and gives back what Teams says to it. */

@@ -84,7 +84,7 @@ function FailedCall({ call }: { readonly call: LiveCall }) {
           type="button"
           onClick={() => {
             leaveCall();
-            openInCallApp(lobby.joinUrl);
+            openInCallApp(request.joinUrl);
           }}
           className={`${WAY_OUT} bg-soft text-ink hover:bg-soft-strong`}
         >

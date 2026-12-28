@@ -22,7 +22,7 @@ export function CallButtons(props: { readonly call: LiveCall; readonly isSmall?:
       <button
         type="button"
         onClick={leaveCall}
-        className={`airdust-press flex cursor-pointer items-center gap-2 rounded-full bg-[var(--danger-bg)] font-semibold text-white hover:brightness-110 ${
+        className={`airdust-press flex cursor-pointer items-center gap-2 rounded-full bg-[var(--danger-bg)] font-semibold text-white hover:bg-[color-mix(in_oklab,var(--danger-bg)_90%,black)] ${
           isSmall ? "h-8 flex-1 justify-center text-[13px]" : "h-[46px] px-6 text-[15px]"
         }`}
       >

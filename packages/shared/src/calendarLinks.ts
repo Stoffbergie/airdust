@@ -135,25 +135,30 @@ export function findVideoCallUrl(ev: CallLinkSource): string | undefined {
   return findCallLink(ev.joinUrl) ?? findCallLink(ev.locationName) ?? findCallLink(ev.description);
 }
 
-const WORK_MEETING_RES = [/^\/l\/meetup-join\/.+[?&]context=/i, /^\/meet\/[\da-z-]+/i];
+const MEETING_PLACE_RE = /^\/l\/meetup-join\/.+[?&]context=/i;
+const MEETING_CODE_RE = /^\/meet\/[\da-z-]+/i;
+
+function isWorkMeetingLink(link: string, form: RegExp): boolean {
+  const url = parseUrl(link);
+  if (url === undefined || !TEAMS_HOST_RE.test(url.hostname)) return false;
+  return url.hostname !== "teams.live.com" && form.test(url.pathname + url.search);
+}
 
 /**
- * Finds the link with which Airdust itself joins a Teams meeting. Most invites have two, of which
- * the long one says where the meeting is and the short one has to be looked up.
+ * Finds the link with which Airdust itself joins the Teams meeting of an event, which is the one
+ * Join shows. A short link has to be looked up, so the long one of the same invite goes first.
  */
 export function findTeamsMeetingLink(ev: Partial<CallLinkSource>): string | undefined {
-  const links = [ev.joinUrl, ev.locationName, ev.description]
-    .flatMap((text) => listLinks(text ?? ""))
-    .map(unwrapLink)
-    .filter((link) => findCallApp(link) === "teams" && !link.includes("teams.live.com"));
-  for (const form of WORK_MEETING_RES) {
-    const found = links.find((link) => {
-      const { pathname, search } = new URL(link);
-      return form.test(pathname + search);
-    });
-    if (found !== undefined) return found;
-  }
-  return undefined;
+  const texts = [ev.joinUrl, ev.locationName, ev.description];
+  const joinLink = unwrapLink(texts.map(findCallLink).find((link) => link !== undefined) ?? "");
+  if (isWorkMeetingLink(joinLink, MEETING_PLACE_RE)) return joinLink;
+  if (!isWorkMeetingLink(joinLink, MEETING_CODE_RE)) return undefined;
+  const notes = ev.description ?? "";
+  const invite = findJoinText(notes);
+  if (invite === undefined) return joinLink;
+  const links = listLinks(notes.slice(invite.start, invite.end)).map(unwrapLink);
+  if (!links.includes(joinLink)) return joinLink;
+  return links.find((link) => isWorkMeetingLink(link, MEETING_PLACE_RE)) ?? joinLink;
 }
 
 /** The chat app that holds the call behind a link, when it is one Airdust knows. */

@@ -11,6 +11,7 @@ const WORLD_URL = "https://go.trouter.teams.microsoft.com/v4/a";
 const EUROPE_URL = "https://go-eu.trouter.teams.microsoft.com/v4/a";
 const CLIENT_INFO = { cv: "2024.23.01.2", ua: "TeamsCDL", hr: "", v: "27/1.0.0.2026040101" };
 const PING_INTERVAL_MS = 30_000;
+const CONNECT_LIMIT_MS = 15_000;
 
 /** Where Teams can reach this side while the connection is open. */
 export interface TrouterAddress {
@@ -77,12 +78,13 @@ async function openSocket(session: TeamsAuthSession, { server, query }: Allocati
   const url = `${server}socket.io/1/websocket/${encodeURIComponent(socketId)}?${query}`;
   if (socketId === "" || !isTrustedTeamsUrl(url)) throw new Error("Teams opened no connection");
   const socket = openWithHeaders(url.replace(/^https:/, "wss:"), headers);
+  const limit = setTimeout(() => socket.close(), CONNECT_LIMIT_MS);
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener("open", () => resolve(), { once: true });
     socket.addEventListener("close", () => reject(new Error("Teams closed the connection")), {
       once: true,
     });
-  });
+  }).finally(() => clearTimeout(limit));
   return socket;
 }
 
@@ -117,6 +119,7 @@ export class TrouterSocket {
     socket.addEventListener("message", ({ data }) => {
       const frame = String(data);
       if (frame.startsWith("1::")) trouter.signIn(session, authToken, allocation);
+      if (frame.startsWith("2:")) socket.send("2::");
       if (!frame.startsWith("3:")) return;
       const request = readTrouterRequest(frame);
       if (request === undefined) return;

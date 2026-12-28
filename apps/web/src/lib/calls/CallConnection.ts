@@ -13,6 +13,8 @@ import {
 
 /** Short gaps mend themselves, so only a longer one counts as lost. */
 const LOST_AFTER_MS = 5000;
+/** Teams answers a join within seconds, or not at all. */
+const START_LIMIT_MS = 30_000;
 
 /** What was chosen before a call. */
 export interface CallDeviceChoice {
@@ -52,6 +54,7 @@ export class CallConnection {
   private closeStream: (() => void) | undefined;
   private microphoneOpening: Promise<void> | undefined;
   private lostTimer: number | undefined;
+  private startTimer: number | undefined;
   private isMicrophoneWanted: boolean;
   private isClosed = false;
 
@@ -65,23 +68,25 @@ export class CallConnection {
   async join(): Promise<void> {
     const { accountId, joinUrl, speakerId } = this.request;
     const { callId } = this;
-    this.closeStream = await openCallStream(
+    const stream = openCallStream(
       callId,
       (event) => void this.receive(event as CallEvent).catch(() => this.lose()),
       () => this.lose(),
     );
-    if (this.stopIfClosed()) return;
+    this.closeStream = stream.close;
+    await stream.opened;
     const { relays } = await callDaemonRpc<{ readonly relays: ReadonlyArray<CallRelay> }>(
       "calls.prepare",
       { callId, accountId, joinUrl },
     );
-    if (this.stopIfClosed()) return;
     if (speakerId !== undefined) await this.player.setSinkId(speakerId).catch(() => undefined);
+    if (this.isClosed) return;
     const peer = this.openPeer(relays);
-    if (this.isMicrophoneWanted) await this.setMicrophone(true);
+    if (this.isMicrophoneWanted) void this.setMicrophone(true);
     await peer.setLocalDescription();
     const sdp = await gatherAddresses(peer);
-    if (this.stopIfClosed()) return;
+    if (this.isClosed) return;
+    this.startTimer = window.setTimeout(() => this.lose(), START_LIMIT_MS);
     await callDaemonRpc("calls.join", { callId, sdp });
   }
 
@@ -106,17 +111,13 @@ export class CallConnection {
   close(): void {
     this.isClosed = true;
     window.clearTimeout(this.lostTimer);
+    window.clearTimeout(this.startTimer);
     this.closeStream?.();
     this.microphone?.stop();
     this.microphone = undefined;
     this.peer?.close();
     this.peer = undefined;
     this.player.srcObject = null;
-  }
-
-  private stopIfClosed(): boolean {
-    if (this.isClosed) this.closeStream?.();
-    return this.isClosed;
   }
 
   private lose(): void {
@@ -147,7 +148,10 @@ export class CallConnection {
 
   private watch(state: RTCPeerConnectionState): void {
     window.clearTimeout(this.lostTimer);
-    if (state === "connected") this.listener.onConnected();
+    if (state === "connected") {
+      window.clearTimeout(this.startTimer);
+      this.listener.onConnected();
+    }
     if (state === "disconnected") {
       this.lostTimer = window.setTimeout(() => this.lose(), LOST_AFTER_MS);
     }

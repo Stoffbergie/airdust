@@ -162,11 +162,11 @@ export function openCallStream(
   onEvent: (event: unknown) => void,
   onLost: () => void,
   baseUrl = "/api",
-): Promise<() => void> {
+): { readonly opened: Promise<void>; readonly close: () => void } {
   const query = new URLSearchParams({ callId, uiToken: resolveEmbeddedUiToken() ?? "" });
   const source = new EventSource(`${baseUrl}/events?${query.toString()}`);
   source.onmessage = (event: MessageEvent<string>) => onEvent(JSON.parse(event.data));
-  return new Promise((resolve, reject) => {
+  const opened = new Promise<void>((resolve, reject) => {
     source.onerror = () => {
       source.close();
       reject(new Error("Airdust could not start the call"));
@@ -176,9 +176,10 @@ export function openCallStream(
         source.close();
         onLost();
       };
-      resolve(() => source.close());
+      resolve();
     };
   });
+  return { opened, close: () => source.close() };
 }
 
 /**
