@@ -3,7 +3,8 @@ import * as NodeCrypto from "node:crypto";
 
 import type { EventKitExportedEvent } from "./eventKitBridge.ts";
 
-const MAX_SEEN_VERSIONS = 8;
+/** Enough for a new version on every pass between two long reads, also when one of those fails. */
+const MAX_SEEN_VERSIONS = 64;
 
 /** What was last stored for an event, and the latest versions of it that Apple Calendar has listed. */
 export interface AppliedEvent {

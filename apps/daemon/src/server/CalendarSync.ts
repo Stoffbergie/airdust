@@ -95,6 +95,7 @@ export class CalendarSync {
   private lastNearRead: NearRead | undefined;
   private lastWideRead: Omit<NearRead, "fromMs"> | undefined;
   private writesFinished = 0;
+  private isOwnChangeUnread = false;
   private access: CalendarAccess = "unknown";
   private hasCompletedImport = false;
   private hasWideReadFailed = false;
@@ -133,6 +134,7 @@ export class CalendarSync {
     spans: ReadonlyArray<CalendarWindow>,
   ): Promise<void> {
     this.writesFinished += 1;
+    this.isOwnChangeUnread = true;
     this.lastNearRead = undefined;
     const known = eventId === undefined ? undefined : this.applied.get(eventId);
     if (eventId !== undefined && known !== undefined) {
@@ -262,6 +264,7 @@ export class CalendarSync {
     if (read.near !== undefined) this.recordHealth(read.near);
     if (read.near?.ok !== true) return;
     this.hasCompletedImport = true;
+    this.isOwnChangeUnread = false;
     this.lastNearRead = { stamp, fromMs: nearWindow.fromMs, atMs: Date.now() };
   }
 
@@ -334,7 +337,9 @@ export class CalendarSync {
     if (!read.ok) return read;
     this.noteCalendars(read.calendars);
     const applied = applyEventKitRead(this.options.store, read, { window, applied: this.applied });
-    if (applied.mayReachFurther && !this.isWideReadCurrent()) this.hastenWideRead(isOwnChange);
+    if (applied.mayReachFurther && !this.isWideReadCurrent()) {
+      this.hastenWideRead(isOwnChange || this.isOwnChangeUnread);
+    }
     const isNews = this.recordReadWindow(window);
     if (applied.changed || isNews) this.options.onChanged();
     return read;

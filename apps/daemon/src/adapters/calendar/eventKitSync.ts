@@ -295,9 +295,13 @@ export function applyEventKitRead(
   const removedIds = findRemovedRowIds(storedRows, read, window);
   const keptRows = storedRows.filter((row) => !removedIds.has(row.id));
   const entries = assignRowIds(listRowOwners(store, keptRows), read.events);
-  const changed = keepOneCopyEach(entries, applied).filter(
+  const chosen = keepOneCopyEach(entries, applied);
+  const changed = chosen.filter(
     (entry) => removedIds.has(entry.id) || applied.get(entry.id)?.print !== entry.print,
   );
+  for (const { id, print, seen } of chosen) {
+    if (applied.get(id)?.print === print) applied.set(id, { print, seen });
+  }
   if (!calendarsChanged && changed.length === 0 && removedIds.size === 0) return NOTHING_APPLIED;
 
   store.transaction(() => {
