@@ -71,10 +71,6 @@ export function MessageEditor(props: {
         onSend={() => void saveEdit(edit)}
         actions={
           <div className="ml-auto flex items-center gap-0.5">
-            <span
-              aria-hidden="true"
-              className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong @max-[420px]:hidden"
-            />
             <ComposerTool
               label="Cancel"
               icon={X}
