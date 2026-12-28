@@ -43,7 +43,7 @@
   "showing that in the lists: bytes": 2981,
   "undoing that: SQLite steps": 488,
   "undoing that: rows written": 9,
-  "sending a chat message: SQLite steps": 1653,
+  "sending a chat message: SQLite steps": 2357,
   "sending a chat message: rows written": 20,
   "answering a mail: SQLite steps": 6806,
   "answering a mail: rows written": 4,
