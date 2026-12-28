@@ -6,6 +6,7 @@ import { parseChatReactions } from "./chatReactions.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { listOwnEmoji } from "./ownEmoji.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
+import { MAY_USE_EMOJI_SQL } from "./schemaCore.ts";
 
 /** How far back in an account is counted, so that counting stays quick and habits stay current. */
 const COUNTED_MESSAGES = 10_000;
@@ -58,14 +59,15 @@ function countEmoji(db: DatabaseSync, accountId: string): ReadonlyMap<string, nu
   }
   const rows = sqlAll<CountedMessage>(
     db,
-    `SELECT latest.*, b.rich_codec, b.rich_ir_blob FROM (
-       SELECT rowid AS item, (flags_mask & 8) != 0 AS isSelf, snippet, reactions_json AS reactions
-       FROM items WHERE account_id = ? AND id NOT LIKE 'msg-local-%'
-       ORDER BY created_at DESC LIMIT ?
-     ) latest LEFT JOIN item_blobs b ON b.item_rowid = latest.item
-     WHERE isSelf OR instr(reactions, '"meReacted":true') > 0`,
+    `SELECT (flags_mask & 8) != 0 AS isSelf, snippet, reactions_json AS reactions,
+       b.rich_codec, b.rich_ir_blob
+     FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
+     WHERE account_id = ?1 AND ${MAY_USE_EMOJI_SQL} AND id NOT LIKE 'msg-local-%'
+       AND created_at >= coalesce((SELECT created_at FROM items WHERE account_id = ?1
+         ORDER BY created_at DESC LIMIT 1 OFFSET ?2), 0)
+     ORDER BY created_at DESC`,
     accountId,
-    COUNTED_MESSAGES,
+    COUNTED_MESSAGES - 1,
   );
   const byEmoji = new Map<string, number>();
   for (const emoji of rows.flatMap((row) => [...listEmojiOfMessage(row)])) {
