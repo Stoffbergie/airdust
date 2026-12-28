@@ -164,14 +164,20 @@ export function noteStoredThreads(
   }
 }
 
+/** A moment in the future was noted before the clock was corrected, so it does not count. */
+function isWithinLast(atMs: number, durationMs: number): boolean {
+  const agoMs = Date.now() - atMs;
+  return agoMs >= 0 && agoMs < durationMs;
+}
+
 function wasRefusedLately(rootId: string): boolean {
-  return Date.now() - (refusedAtMs.get(rootId) ?? 0) < REFUSED_THREAD_REST_MS;
+  return isWithinLast(refusedAtMs.get(rootId) ?? 0, REFUSED_THREAD_REST_MS);
 }
 
 /** Slack does not say when a reply gets its text later, so such a thread is read again now and then. */
 function isSettled(rootId: string, replies: string): boolean {
   const settled = settledThreads.get(rootId);
-  return settled?.replies === replies && Date.now() - settled.readAtMs < SETTLED_THREAD_REST_MS;
+  return settled?.replies === replies && isWithinLast(settled.readAtMs, SETTLED_THREAD_REST_MS);
 }
 
 function describeReplies(root: ParsedChatMessage): string {
