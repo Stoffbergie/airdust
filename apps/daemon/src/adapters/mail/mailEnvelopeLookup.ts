@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { DatabaseSync } from "node:sqlite";
 
-import { hasTable } from "../../store/queryRows.ts";
+import { hasTable, sqlGet } from "../../store/queryRows.ts";
 import {
   type MailEnvelopeRecord,
   readEnvelopesByMessageId,
@@ -263,4 +263,13 @@ export function hasSentCopyByMessageId(
 /** Checks whether Sent has a copy of a mail that went out from this account. */
 export function hasSentCopy(messageId: string, accountId: string): boolean | undefined {
   return hasSentCopyByMessageId(messageId, undefined, accountId);
+}
+
+/** The highest number the index has given a message, or nothing when it does not keep that. */
+export function readHighestRowId(db: DatabaseSync): number | undefined {
+  if (!hasTable(db, "sqlite_sequence")) return undefined;
+  return sqlGet<{ readonly seq: number }>(
+    db,
+    `SELECT seq FROM sqlite_sequence WHERE name = 'messages'`,
+  )?.seq;
 }
