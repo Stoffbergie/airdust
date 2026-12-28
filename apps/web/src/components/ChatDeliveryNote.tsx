@@ -5,6 +5,7 @@ import {
   takeBackChatMessage,
 } from "../lib/chatDelivery.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { ChatSendUndo } from "./ChatSendUndo.tsx";
 
 const NOTE_ACTION = "cursor-pointer font-semibold text-ink hover:underline";
 
@@ -13,10 +14,18 @@ function describeReason(delivery: NonNullable<ChatEntry["delivery"]>): string {
   return delivery.reason ?? "";
 }
 
-/** Says under a message that it was not delivered, with the ways out. Others show nothing. */
-export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
+/**
+ * Says under a message that it was not delivered, with the ways out. One on its way has only Undo.
+ * Others show nothing.
+ */
+export function ChatDeliveryNote(props: {
+  readonly msg: ChatEntry;
+  readonly isGroupStart: boolean;
+}) {
+  const { msg } = props;
   const { delivery } = msg;
-  if (delivery === undefined || delivery.state === "sending") return null;
+  if (delivery === undefined) return null;
+  if (delivery.state === "sending") return <ChatSendUndo {...props} />;
   const { outboxId } = delivery;
   const draftKey = chatDraftKey(msg.channelId, msg.parentId);
   const cannotCancel = delivery.hasUploadedFiles === true;
@@ -51,12 +60,7 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
       <button
         type="button"
         className={NOTE_ACTION}
-        onClick={() =>
-          void sendChatMessageAgain(outboxId, draftKey, {
-            canUndo: !cannotCancel,
-            isUncertain: delivery.state === "uncertain",
-          })
-        }
+        onClick={() => void sendChatMessageAgain(outboxId)}
       >
         Send again
       </button>

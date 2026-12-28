@@ -245,7 +245,7 @@ export function ChatMessageRow(props: {
           />
         )}
         <RowBody msg={msg} actions={actions} />
-        <ChatDeliveryNote msg={msg} />
+        <ChatDeliveryNote msg={msg} isGroupStart={isGroupStart} />
         {changeableIn !== undefined && isAskingToDelete && (
           <DeleteMessageQuestion
             itemId={msg.id}
