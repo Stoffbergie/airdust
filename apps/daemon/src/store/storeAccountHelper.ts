@@ -31,6 +31,20 @@ export interface UpsertAccountFields {
   readonly metaJson?: string | undefined;
 }
 
+/** SQL for the label an account has once new fields for it are stored. */
+const NEXT_LABEL_SQL = `CASE
+  WHEN accounts.label = '' OR accounts.label = accounts.address OR accounts.label = accounts.display_name
+    OR (accounts.source = 'slack' AND accounts.display_name = accounts.label || ' (' || accounts.address || ')')
+    THEN excluded.label
+  ELSE accounts.label
+END`;
+
+/** SQL for whether the new fields differ. Accounts are stored in each pass, mostly as they were. */
+const HAS_NEW_FIELDS_SQL = `accounts.display_name != excluded.display_name
+  OR accounts.address != excluded.address OR accounts.freshness != excluded.freshness
+  OR (excluded.meta_json != '{}' AND accounts.meta_json != excluded.meta_json)
+  OR accounts.label != ${NEXT_LABEL_SQL}`;
+
 /**
  * Upserts an account row, upgrades stale UUID inbox labels, and provisions FTS5 partitions. A Slack
  * label that is the display name without its "(address)" ending was given by default, so it follows
@@ -53,17 +67,13 @@ function writeAccount(db: DatabaseSync, input: UpsertAccountFields): number {
      ON CONFLICT(id) DO UPDATE SET
        display_name = excluded.display_name,
        address = excluded.address,
-       label = CASE
-         WHEN accounts.label = '' OR accounts.label = accounts.address OR accounts.label = accounts.display_name
-           OR (accounts.source = 'slack' AND accounts.display_name = accounts.label || ' (' || accounts.address || ')')
-         THEN excluded.label
-         ELSE accounts.label
-       END,
+       label = ${NEXT_LABEL_SQL},
        freshness = excluded.freshness,
        meta_json = CASE
          WHEN excluded.meta_json != '{}' THEN excluded.meta_json
          ELSE accounts.meta_json
-       END`,
+       END
+     WHERE ${HAS_NEW_FIELDS_SQL}`,
   ).run(
     input.id,
     input.source,
