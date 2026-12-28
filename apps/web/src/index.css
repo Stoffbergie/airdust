@@ -356,6 +356,8 @@
   --raised-danger: light-dark(var(--danger), color-mix(in oklab, var(--ink) 18%, var(--danger)));
 }
 
+@custom-variant stacked (@media (max-width: 719px) or (max-height: 459px));
+
 @theme inline {
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hanken Grotesk Variable", sans-serif;

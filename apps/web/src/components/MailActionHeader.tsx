@@ -8,11 +8,14 @@ import {
   Forward,
   Inbox,
   MoreVertical,
+  Printer,
   Trash2,
 } from "lucide-react";
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useCallback, useEffect, useState } from "react";
 
-import type { InboxItem } from "../lib/workspaceTypes.ts";
+import { isDesktopHost } from "../lib/desktopHost.ts";
+import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
+import { MailPrintDialog } from "./MailPrintDialog.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
@@ -31,6 +34,9 @@ interface MailActionHeaderProps {
   readonly onForward: () => void;
   readonly onMoveToFolder: () => void;
   readonly onDelete: () => void;
+  /** The conversation once it is read, with the mail that is meant when only one is. */
+  readonly detail: MailThreadDetail | undefined;
+  readonly messageId: string | undefined;
   readonly onCopyRef: () => void;
   readonly onSettle: () => void;
   readonly onRestoreToInbox?: (() => void) | undefined;
@@ -52,10 +58,11 @@ function useIsScrolledAway(ref: RefObject<HTMLElement | null>): boolean {
 }
 
 function MailOverflowMenu(props: {
+  readonly onPrint: (() => void) | undefined;
   readonly onCopyRef: () => void;
   readonly onDelete: (() => void) | undefined;
 }) {
-  const { onDelete } = props;
+  const { onPrint, onDelete } = props;
   return (
     <PopMenu
       label="More actions"
@@ -65,6 +72,17 @@ function MailOverflowMenu(props: {
         </IconButton>
       }
       items={[
+        ...(onPrint === undefined
+          ? []
+          : [
+              {
+                type: "item",
+                id: "print",
+                label: "Print…",
+                icon: <Printer size={16} strokeWidth={1.7} />,
+                onSelect: onPrint,
+              } as const,
+            ]),
         {
           type: "item",
           id: "copy-ref",
@@ -140,8 +158,13 @@ function TriageButtons(props: MailActionHeaderProps) {
  * then the window can be dragged by the place of the title.
  */
 export function MailActionHeader(props: MailActionHeaderProps) {
-  const { item } = props;
+  const { item, detail } = props;
   const isTitleShown = useIsScrolledAway(props.subjectRef);
+  const [printingInboxId, setPrintingInboxId] = useState<string | null>(null);
+  if (printingInboxId !== null && printingInboxId !== detail?.inboxId) setPrintingInboxId(null);
+  const closePrint = useCallback(() => setPrintingInboxId(null), []);
+  const isPrinting = detail !== undefined && printingInboxId === detail.inboxId;
+  const canPrint = detail !== undefined && isDesktopHost();
   return (
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 pr-[18px] pl-6">
       <div
@@ -186,10 +209,14 @@ export function MailActionHeader(props: MailActionHeaderProps) {
           </>
         )}
         <MailOverflowMenu
+          onPrint={canPrint ? () => setPrintingInboxId(detail.inboxId) : undefined}
           onCopyRef={props.onCopyRef}
           onDelete={props.isFolderRow ? undefined : props.onDelete}
         />
       </Toolbar>
+      {isPrinting && (
+        <MailPrintDialog detail={detail} messageId={props.messageId} onClose={closePrint} />
+      )}
     </header>
   );
 }
