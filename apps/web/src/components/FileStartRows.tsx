@@ -52,7 +52,7 @@ function StartOfTable({ start, size }: StartProps) {
             key={`${String(row)} ${String(column)}`}
             className={`truncate border-hairline ${cell} ${row === 0 ? "font-semibold" : "border-t"}`}
           >
-            {cells[column]?.text.slice(0, MAX_LETTERS.cell)}
+            {cutText(cells[column]?.text ?? "", MAX_LETTERS.cell).shown}
           </span>
         )),
       )}
@@ -61,12 +61,12 @@ function StartOfTable({ start, size }: StartProps) {
 }
 
 function StartOfText({ start, size }: StartProps) {
-  const lines = cutText(start.text).shown.split("\n", SIZES[size].lines);
+  const lines = cutText(start.text, MAX_LETTERS.text).shown.split("\n", SIZES[size].lines);
   return (
     <span
       className={`block font-mono [overflow-wrap:anywhere] whitespace-pre-wrap ${SIZES[size].text}`}
     >
-      {lines.join("\n").slice(0, MAX_LETTERS.text).trimEnd()}
+      {lines.join("\n").trimEnd()}
     </span>
   );
 }
