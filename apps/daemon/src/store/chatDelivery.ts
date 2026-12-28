@@ -98,6 +98,11 @@ function describeFailure(providerRef: string | null): string {
   return FAILURE_REASONS[code] ?? `It was refused (${code || "no reason given"}).`;
 }
 
+function describeDoubt(providerRef: string | null): string | undefined {
+  const code = (providerRef ?? "").replace(/^error:/, "");
+  return UNCERTAIN_REASONS[code] ?? FAILURE_REASONS[code];
+}
+
 function readDeliveryFlags(row: {
   readonly outbox_send_id?: string | null | undefined;
   readonly outbox_has_uploads?: number | null | undefined;
@@ -155,7 +160,7 @@ export function describeChatDelivery(row: ChatOutboxRow): ChatDeliveryView | und
       return {
         outboxId,
         state: "uncertain",
-        reason: UNCERTAIN_REASONS[row.outbox_ref ?? ""],
+        reason: describeDoubt(row.outbox_ref),
         ...(row.outbox_ref === LOOK_IN_WHATSAPP && { canOnlyLook: true as const }),
         ...extra,
       };
