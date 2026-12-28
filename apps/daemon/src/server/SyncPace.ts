@@ -67,9 +67,9 @@ export class SyncPace {
     giveUp.abort();
   }
 
-  /** The next pass reads the chats before what is on this Mac. */
+  /** The pass that a window needs reads the chats before what is on this Mac. */
   noteWindowOpened(): void {
-    this.isWindowNew = true;
+    this.isWindowNew = this.lastPassAtMs === undefined || this.needsPassForWindow();
   }
 
   /** Resolves when a pass may read what is on this Mac. Each pass waits while the chats go first. */
