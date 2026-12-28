@@ -164,6 +164,7 @@ function FolderSearch(props: {
   };
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing || event.key === "Process") return;
+    if (event.key === "Enter" && event.repeat) return;
     const keys: Record<string, () => void> = {
       Enter: pickActive,
       ArrowDown: () => step(1),

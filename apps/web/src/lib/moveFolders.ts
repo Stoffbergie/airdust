@@ -31,8 +31,8 @@ export function findFolders(
   folders: ReadonlyArray<MailMoveFolder>,
   query: string,
 ): ReadonlyArray<MailMoveFolder> {
-  const wanted = query.trim().toLowerCase();
-  return folders.filter((folder) => folder.name.toLowerCase().includes(wanted));
+  const wanted = query.trim().normalize("NFC").toLowerCase();
+  return folders.filter((folder) => folder.name.normalize("NFC").toLowerCase().includes(wanted));
 }
 
 /** Says who already has mail in a folder, as in "3 from Annelie". */
