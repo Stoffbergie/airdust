@@ -163,7 +163,12 @@ export function readKnownPeople(db: DatabaseSync): Array<KnownPerson> {
         },
       ];
     })
-    .sort((a, b) => b.lastSeenMs - a.lastSeenMs || a.name.localeCompare(b.name));
+    .sort(
+      (a, b) =>
+        b.lastSeenMs - a.lastSeenMs ||
+        a.name.localeCompare(b.name) ||
+        a.subjectId.localeCompare(b.subjectId),
+    );
 }
 
 function mergeNameWords(
