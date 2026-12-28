@@ -68,7 +68,7 @@ export function persistChatAttachments(
 }
 
 /** How many of the newest messages are read before the older ones are looked up in an index. */
-const NEWEST_MESSAGES = 200;
+const NEWEST_MESSAGES = 1000;
 
 interface SenderLook {
   readonly sender_name: string;
