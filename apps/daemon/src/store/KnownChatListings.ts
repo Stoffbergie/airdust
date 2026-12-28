@@ -53,6 +53,14 @@ export class KnownChatListings {
     this.known.clear();
   }
 
+  /**
+   * Whether nothing was stored about a conversation since it was listed. Call `forgetChanged`
+   * first.
+   */
+  isUntouched(containerId: string): boolean {
+    return this.known.has(containerId);
+  }
+
   isKnown(containerId: string, listed: object): boolean {
     return this.known.get(containerId) === JSON.stringify(listed);
   }
