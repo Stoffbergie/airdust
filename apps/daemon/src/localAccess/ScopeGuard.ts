@@ -220,6 +220,7 @@ const describeConnection: Operation = (scoped) => {
 
 const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   catchUp: ["since", "limit"],
+  person: ["who", "limit"],
   "inbox.list": ["limit", "offset"],
   search: ["query", "from", "after", "before", "kind", "account", "limit", "offset"],
   read: ["id", "limit", "offset", "full"],

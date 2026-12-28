@@ -29,7 +29,10 @@ export function queryIncludedChatIds(
  * Finds the chats that show under another account, as in the app, so not one with an unsent
  * message. A connection that may not read that other account still gets them.
  */
-function listRepeatedChatIds(db: DatabaseSync, accountIds: ReadonlyArray<string>): Array<string> {
+export function listRepeatedChatIds(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+): Array<string> {
   const leftOut = new Set(
     sqlAll<{ readonly id: string }>(db, REPEATED_CHATS_SQL).map(({ id }) => id),
   );

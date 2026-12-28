@@ -49,7 +49,7 @@ function formatDay(timestampMs: number): string {
 
 /** Describes a search by its words, and by what it was limited to besides them. */
 export function describeSearch(
-  { query, from, range, kind }: SearchRequest,
+  { query, from, range, kind }: Omit<SearchRequest, "page">,
   account?: string,
 ): AgentUse {
   const limits = [

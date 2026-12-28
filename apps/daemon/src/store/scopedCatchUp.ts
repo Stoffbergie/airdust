@@ -8,8 +8,8 @@ import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
 import { startOfDay } from "./calendarDaySlices.ts";
 import { type PlacedInboxItem, readInboxRows } from "./InboxQueries.ts";
 import { leaveOutCopies } from "./scopedChats.ts";
-import { listScopedEvents } from "./ScopedEvents.ts";
-import { formatLocalIso, type ScopedItem } from "./ScopedItem.ts";
+import { describeMeeting, listScopedEvents } from "./ScopedEvents.ts";
+import { formatLocalIso } from "./ScopedItem.ts";
 import { excerpt } from "./scopedPages.ts";
 import type { StoreDb } from "./StoreDb.ts";
 import { doesSomebodyWait, readOpenInboxRows } from "./whoWaits.ts";
@@ -17,7 +17,6 @@ import { doesSomebodyWait, readOpenInboxRows } from "./whoWaits.ts";
 /** An invitation always waits for an answer, and a draft is the person's own. */
 const NOT_COME_IN: ReadonlySet<string> = new Set(["calendar", "agent"]);
 const STEP = 5;
-const DETAILS_OF_A_MEETING = ["notes", "attendees", "link", "calendar"];
 
 /** Describes an entry of the inbox for an assistant. */
 export function describeInboxItem(item: InboxItemView): Record<string, unknown> {
@@ -53,12 +52,6 @@ export interface CatchUp {
   readonly hasMoreNew: boolean;
   readonly today: ReadonlyArray<Record<string, unknown>>;
   readonly hasMoreToday: boolean;
-}
-
-function describeMeeting(event: ScopedItem): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(event).filter(([detail]) => !DETAILS_OF_A_MEETING.includes(detail)),
-  );
 }
 
 /**

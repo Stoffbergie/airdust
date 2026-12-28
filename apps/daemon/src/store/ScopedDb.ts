@@ -13,6 +13,7 @@ import { listScopedChats, listScopedInbox, queryIncludedChatIds } from "./scoped
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
 import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
 import { excerpt, type Page, type PageOf, takePage } from "./scopedPages.ts";
+import { type PersonOutcome, type PersonRequest, readScopedPerson } from "./scopedPerson.ts";
 import { readScopedItem } from "./ScopedReads.ts";
 import { NAMES_SHOWN } from "./SearchEntityQueries.ts";
 import type { SearchLane } from "./SearchLane.ts";
@@ -31,6 +32,7 @@ export interface ScopedDb {
   lastReadAt(account: GrantableAccount): string | undefined;
   recordUse(use?: AgentUse): void;
   catchUp(request: Parameters<typeof catchUpScoped>[2]): Promise<CatchUp>;
+  readPerson(request: PersonRequest): Promise<PersonOutcome>;
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
   read(request: ReadRequest): ScopedItem | undefined;
@@ -89,6 +91,9 @@ function describeSearchHit(hit: SearchHitView): Record<string, unknown> {
     at: hit.atMs === undefined ? undefined : formatLocalIso(hit.atMs),
   };
 }
+
+/** Search gives the best first, so the newest are picked from this many. */
+const MAX_MAIL_COMPARED = 200;
 
 interface ScopedDbHost {
   readonly store: StoreDb;
@@ -175,6 +180,20 @@ async function searchAccounts(
   };
 }
 
+/** Finds the newest mail with these words, or that went to an address in them. */
+async function searchNewestMail(
+  host: ScopedDbHost,
+  accounts: ReadonlyArray<GrantableAccount>,
+  query: string,
+  limit: number,
+): Promise<ScopedSearchResult["results"]> {
+  const page = { offset: 0, limit: MAX_MAIL_COMPARED };
+  const { results } = await searchAccounts(host, accounts, { query, kind: "mail", page });
+  return results
+    .toSorted((a, b) => Date.parse(String(b["at"])) - Date.parse(String(a["at"])))
+    .slice(0, limit);
+}
+
 /** Creates a fail-closed `ScopedDb` bound to currently enabled accounts inside an authorized grant. */
 export function createScopedDb(
   host: ScopedDbHost,
@@ -201,6 +220,11 @@ export function createScopedDb(
     },
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     catchUp: (request) => catchUpScoped(store, accountIds, request),
+    readPerson: (request) =>
+      readScopedPerson(store, accountIds, {
+        ...request,
+        searchMail: async (words) => searchNewestMail(host, accounts, words, request.limit),
+      }),
     listInbox: (page) => {
       const { items, nextOffset } = takePage(listScopedInbox(store.db, accountIds), page);
       return { items: items.map(describeInboxItem), nextOffset };

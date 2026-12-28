@@ -139,23 +139,29 @@ function toEventKey(row: CalendarRowSql): string {
   return [row.account_id, row.calendar_id, row.provider_event_id, row.occurrence_key].join("\n");
 }
 
+/** Reads the events overlapping a time range in the allowed calendars, earliest first. */
+function readEvents(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  range: TimeRange,
+): ReadonlyArray<CalendarRowSql> {
+  const filter = readScopedCalendarFilter(db);
+  if (filter.isOff || filter.allowedTones?.length === 0) return [];
+  return listEventRows(db, { rangeStartMs: range.fromMs, rangeEndMs: range.toMs })
+    .filter((row) => isReadable(row, accountIds, filter) && row.is_unsent !== 1)
+    .toSorted((a, b) => a.start_at - b.start_at || toEventKey(a).localeCompare(toEventKey(b)));
+}
+
 /**
- * Lists events overlapping a time range in the allowed calendars, earliest first, with short notes.
- * One that is in several calendars is there once, as in the app.
+ * Lists the events of a time range in the allowed calendars, earliest first, with short notes. One
+ * that is in several calendars is there once, as in the app.
  */
 export function listScopedEvents(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   { range, page }: { readonly range: TimeRange; readonly page: Page },
 ): ScopedEventList {
-  const filter = readScopedCalendarFilter(db);
-  if (filter.isOff || filter.allowedTones?.length === 0) {
-    return { events: [], hasMoreEvents: false };
-  }
-  const rows = listEventRows(db, { rangeStartMs: range.fromMs, rangeEndMs: range.toMs })
-    .filter((row) => isReadable(row, accountIds, filter) && row.is_unsent !== 1)
-    .toSorted((a, b) => a.start_at - b.start_at || toEventKey(a).localeCompare(toEventKey(b)));
-  const { items, nextOffset } = takePage(foldCalendars(rows), page);
+  const { items, nextOffset } = takePage(foldCalendars(readEvents(db, accountIds, range)), page);
   return {
     events: items.map(({ row }) => ({
       ...mapEvent(row),
@@ -164,6 +170,33 @@ export function listScopedEvents(
     hasMoreEvents: nextOffset !== undefined,
     nextOffset,
   };
+}
+
+/** Leaves out the longer details of a meeting, which `read` gives. */
+export function describeMeeting(event: ScopedItem): Record<string, unknown> {
+  const { notes: _notes, attendees: _attendees, link: _link, calendar: _calendar, ...rest } = event;
+  return rest;
+}
+
+type Attendee = Pick<CalendarAttendeeView, "name" | "email">;
+
+/** Whether someone is at an event. Its organizer need not be on the list of who was asked. */
+function isWith(row: CalendarRowSql, isThem: (person: Attendee) => boolean): boolean {
+  const attendees = parseJsonSafe<ReadonlyArray<CalendarAttendeeView>>(row.attendees_json, []);
+  const attendee = attendees.find(isThem);
+  if (attendee !== undefined) return attendee.responseStatus !== "declined";
+  return isThem({ name: row.organizer_name, email: row.organizer_email });
+}
+
+/** Lists the meetings of a time range with one person, earliest first. */
+export function listScopedMeetingsWith(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  { range, isThem }: { readonly range: TimeRange; readonly isThem: (one: Attendee) => boolean },
+): ReadonlyArray<{ readonly endMs: number; readonly meeting: Record<string, unknown> }> {
+  return foldCalendars(readEvents(db, accountIds, range))
+    .filter(({ row }) => isWith(row, isThem))
+    .map(({ row }) => ({ endMs: row.end_at, meeting: describeMeeting(mapEvent(row)) }));
 }
 
 /** Opens one calendar event in the allowed calendars. */
