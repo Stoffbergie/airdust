@@ -62,14 +62,15 @@ function select(range: Range): void {
   selection?.addRange(range);
 }
 
-/** Names a person in place of what is typed behind the at sign. */
+/** Names a person in place of what is typed behind the at sign. A word that was there stays. */
 export function insertMention(box: HTMLElement | null, person: MentionPerson): void {
   const typed = readTypedMention(box);
   if (typed === undefined) return;
-  const { range } = typed;
+  const { name, range } = typed;
   if (range.endContainer instanceof Text) {
     const tail = WORD_TAIL_RE.exec(range.endContainer.data.slice(range.endOffset))?.[0] ?? "";
-    if (tail.length > 0) range.setEnd(range.endContainer, range.endOffset + tail.length);
+    const isRestOfName = findMentions([person], name + tail).length > 0;
+    if (isRestOfName) range.setEnd(range.endContainer, range.endOffset + tail.length);
   }
   select(range);
   const spans = [{ text: `@${person.name}`, mentionId: person.id }, { text: " " }];

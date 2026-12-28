@@ -23,7 +23,7 @@
   --mention-bg: color-mix(in oklab, var(--link) 11%, transparent);
   --mention-bg-hover: color-mix(in oklab, var(--link) 18%, transparent);
   --composer-bg: color-mix(in oklab, var(--ink) 5%, var(--sheet-canvas));
-  --composer-strip: color-mix(in oklab, var(--ink) 4%, transparent);
+  --composer-strip: color-mix(in oklab, var(--ink) 3%, transparent);
   --composer-divider: color-mix(in oklab, var(--ink) 8%, transparent);
   --text-highlight: rgba(255, 216, 77, 0.46);
   --text-selection: rgba(74, 134, 255, 0.3);

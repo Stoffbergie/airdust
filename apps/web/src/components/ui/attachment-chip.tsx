@@ -17,7 +17,9 @@ export function AttachmentChip({ name, size, onRemove }: AttachmentChipProps) {
       onRemove={onRemove}
     >
       <FileName name={name} />
-      <span className="shrink-0 text-[13px] font-normal text-ink-muted tabular-nums">{size}</span>
+      <span className="shrink-0 text-[13px] font-normal text-ink-secondary tabular-nums">
+        {size}
+      </span>
     </Chip>
   );
 }
