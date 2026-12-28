@@ -25,12 +25,13 @@ function countMailByAccount(items: Workspace["inboxItems"]): Record<string, numb
   return counts;
 }
 
-function useUnreadChats({ channels, directMessages, accounts }: Workspace): number {
-  return useMemo(
-    () =>
-      listChatRows(channels, directMessages, accounts).reduce((sum, chat) => sum + chat.unread, 0),
-    [channels, directMessages, accounts],
-  );
+/** The unread chats, or none while the sidebar is collapsed and does not show them. */
+function useUnreadChats({ sidebarOpen, channels, directMessages, accounts }: Workspace): number {
+  return useMemo(() => {
+    if (!sidebarOpen) return 0;
+    const rows = listChatRows(channels, directMessages, accounts);
+    return rows.reduce((sum, chat) => sum + chat.unread, 0);
+  }, [sidebarOpen, channels, directMessages, accounts]);
 }
 
 function buildSidebarCounts(ws: Workspace, chats: number, mailByAccount: Record<string, number>) {
