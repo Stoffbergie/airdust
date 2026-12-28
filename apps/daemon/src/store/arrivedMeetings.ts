@@ -34,6 +34,7 @@ interface CalendarCopy {
   readonly description: string;
   readonly join_url: string | null;
   readonly location_name: string | null;
+  readonly changed_at: number | null;
 }
 
 /**
@@ -69,7 +70,7 @@ function listStates(
 function listNewCopies(db: DatabaseSync, row: MadeRow, calendarAccountId: string) {
   return sqlAll<CalendarCopy>(
     db,
-    `SELECT ical_uid, title, start_at, description, join_url, location_name
+    `SELECT ical_uid, title, start_at, description, join_url, location_name, changed_at
      FROM calendar_events
      WHERE account_id = ? AND can_edit = 1 AND (changed_at IS NULL OR changed_at >= ?)
        AND lower(ical_uid) NOT IN (
@@ -100,9 +101,15 @@ function findCopy(
   const states = listStates(db, payload);
   const isSameMeeting = (copy: CalendarCopy) =>
     states.some(({ title, startAt }) => copy.title === title && copy.start_at === startAt);
+  const { locationName, description } = payload.meeting;
+  const typedKeys = listCallKeys(`${locationName} ${description}`);
   const isOtherMeeting = (copy: CalendarCopy) =>
-    listCopyKeys(copy).some((key) => madeKey === undefined || isOtherCallKey(key, madeKey));
-  return copies.find((copy) => isSameMeeting(copy) && !isOtherMeeting(copy));
+    listCopyKeys(copy)
+      .filter((key) => !typedKeys.includes(key))
+      .some((key) => madeKey === undefined || isOtherCallKey(key, madeKey));
+  return copies.find(
+    (copy) => copy.changed_at !== null && isSameMeeting(copy) && !isOtherMeeting(copy),
+  );
 }
 
 /**
