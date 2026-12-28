@@ -106,8 +106,11 @@ function readChat(
       container.account_id,
       target.aroundMs,
     );
-  const earlier = readMessages("<= ? ORDER BY created_at DESC", CHAT_MESSAGES_BEFORE + 1);
-  const later = readMessages("> ? ORDER BY created_at ASC", CHAT_MESSAGES_AFTER + 1);
+  const earlier = readMessages(
+    "<= ? ORDER BY created_at DESC, rowid ASC",
+    CHAT_MESSAGES_BEFORE + 1,
+  );
+  const later = readMessages("> ? ORDER BY created_at ASC, rowid DESC", CHAT_MESSAGES_AFTER + 1);
   const messages = [
     ...earlier.slice(0, CHAT_MESSAGES_BEFORE).reverse(),
     ...later.slice(0, CHAT_MESSAGES_AFTER),
