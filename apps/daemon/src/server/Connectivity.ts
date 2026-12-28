@@ -8,6 +8,7 @@ import {
   readChatReach,
 } from "../adapters/chatReach.ts";
 import { doesNetworkAnswer, type NetworkLink, readNetworkLink } from "../adapters/networkLink.ts";
+import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import {
   forgetTriedAccounts,
   holdForNetwork,
@@ -130,6 +131,15 @@ export class Connectivity {
     const hasInternet = await this.findInternet();
     if (this.isStopped || linkChanges !== this.linkChanges) return;
     if (hasInternet !== this.hasInternet) this.change(() => (this.hasInternet = hasInternet));
+  }
+
+  /** Between two passes. While offline, also asks whether the network leads anywhere again. */
+  noticeConnection(): void {
+    if (this.isOffline()) {
+      void this.check().catch((err: unknown) => reportSyncError("connection", err));
+      return;
+    }
+    this.checkLink();
   }
 
   /** The store closes now, so an answer that is still on its way changes nothing any more. */

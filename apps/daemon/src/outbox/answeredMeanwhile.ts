@@ -96,7 +96,8 @@ function readNewestFromOthers(store: StoreDb, row: WaitedRow): number | undefine
   const payload = parseJsonSafe<Payload>(row.payload_json, {});
   if (row.kind === "mail_reply") return readNewestMail(store, row, payload);
   if (payload["meetingAsk"] !== undefined) return undefined;
-  const isChat = row.kind === "chat_message" || row.kind === "chat_thread_reply";
+  const isChatDraft = row.kind === "agent_draft_approve" && payload["kind"] === "chat";
+  const isChat = row.kind === "chat_message" || row.kind === "chat_thread_reply" || isChatDraft;
   return isChat ? readNewestChat(store, payload) : undefined;
 }
 

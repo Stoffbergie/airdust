@@ -51,6 +51,7 @@ export class LiveSyncEngine {
   private readonly timeZone = new SystemTimeZone();
   private firstSyncTimer: ReturnType<typeof setTimeout> | undefined;
   private syncTimer: ReturnType<typeof setInterval> | undefined;
+  private stopKeepingTeams: (() => void) | undefined;
   private runningPass: Promise<void> | undefined;
   private queuedPass: Promise<void> | undefined;
   private mailReingestRequests = 0;
@@ -87,14 +88,12 @@ export class LiveSyncEngine {
   start(): boolean {
     if (this.options.intervalMs <= 0) return false;
     expectFirstChatListing();
-    this.firstSyncTimer = setTimeout(() => {
-      this.renewTeams();
-      void this.tick();
-    }, FIRST_SYNC_DELAY_MS);
-    this.syncTimer = setInterval(() => {
-      this.renewTeams();
-      this.syncWhenDue();
-    }, this.options.intervalMs).unref();
+    this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
+    this.syncTimer = setInterval(() => this.syncWhenDue(), this.options.intervalMs).unref();
+    this.stopKeepingTeams = keepTeamsSignedIn({
+      ...this.options,
+      refreshChat: () => this.refreshChat(),
+    });
     return true;
   }
 
@@ -104,6 +103,7 @@ export class LiveSyncEngine {
     this.calendar.stop();
     clearTimeout(this.firstSyncTimer);
     clearInterval(this.syncTimer);
+    this.stopKeepingTeams?.();
     lockAllChatSessions();
   }
 
@@ -194,21 +194,11 @@ export class LiveSyncEngine {
     }
     this.pace.noteLeftOutPass();
     try {
-      this.noticeConnection();
+      this.options.connectivity.noticeConnection();
       wakeDueSnoozedItems(this.options.store, Date.now());
     } catch (err) {
       reportSyncError("sync", err);
     }
-  }
-
-  /** While offline, also asks whether the network leads anywhere again, as a pass would. */
-  private noticeConnection(): void {
-    const { connectivity } = this.options;
-    if (!connectivity.isOffline()) {
-      connectivity.checkLink();
-      return;
-    }
-    void connectivity.check().catch((err: unknown) => reportSyncError("connection", err));
   }
 
   /** Whether every pass counts: someone looks, or something still has to arrive or go out. */
@@ -336,15 +326,6 @@ export class LiveSyncEngine {
     if (summary === this.notifiedProblems || this.stopped) return;
     this.notifiedProblems = summary;
     this.options.onChanged();
-  }
-
-  /** Runs beside the passes, as a sign-in also ends on time while nobody looks. */
-  private renewTeams(): void {
-    void keepTeamsSignedIn({
-      ...this.options,
-      isStopped: () => this.stopped,
-      refreshChat: () => this.refreshChat(),
-    });
   }
 
   /** Teams and Slack each go on by themselves, so the slower one never holds up the other. */
