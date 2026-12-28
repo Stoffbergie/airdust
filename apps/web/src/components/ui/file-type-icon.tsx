@@ -32,12 +32,18 @@ const OUTLINES: ReadonlyArray<readonly [RegExp, Outline]> = [
 ];
 
 /** Shows what kind of file something is, by its name. */
-export function FileTypeIcon({ name }: { readonly name: string }) {
+export function FileTypeIcon({
+  name,
+  size = 20,
+}: {
+  readonly name: string;
+  readonly size?: number;
+}) {
   const extension = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
   const page = PAGES.get(extension);
   if (page !== undefined) {
     return (
-      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" className="shrink-0">
+      <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" className="shrink-0">
         <path d="M5 1h7l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2Z" fill={page.color} />
         <path d="M12 1l5 5h-4a1 1 0 0 1-1-1Z" fill="var(--file-letter)" fillOpacity=".45" />
         <text
@@ -55,8 +61,12 @@ export function FileTypeIcon({ name }: { readonly name: string }) {
   }
   const Icon: Outline = OUTLINES.find(([pattern]) => pattern.test(extension))?.[1] ?? File;
   return (
-    <span aria-hidden="true" className="flex w-5 shrink-0 justify-center text-ink-muted">
-      <Icon size={19} strokeWidth={1.6} />
+    <span
+      aria-hidden="true"
+      className="flex shrink-0 justify-center text-ink-muted"
+      style={{ width: size }}
+    >
+      <Icon size={size - 1} strokeWidth={1.6} />
     </span>
   );
 }

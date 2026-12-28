@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { AttachmentView } from "@airdust/contracts";
 
 import { groupFiles } from "../lib/messageFiles.ts";
-import { findShownKind } from "../lib/shownFiles.ts";
+import { findShownKind, findStartKind } from "../lib/shownFiles.ts";
 import { FilePreview } from "./FilePreview.tsx";
 import { FileStartTile } from "./FileStartTile.tsx";
 import { PhotoGrid } from "./PhotoGrid.tsx";
@@ -31,7 +31,7 @@ function FileEntry(props: {
 }) {
   const { itemId, file, onView } = props;
   const kind = file.isDownloaded ? findShownKind(file) : undefined;
-  const isReadable = kind === "table" || kind === "text";
+  const startKind = props.hasStart ? findStartKind(file) : undefined;
   return (
     <>
       <FileRow
@@ -40,8 +40,13 @@ function FileEntry(props: {
         retryUndownloaded={props.retryUndownloaded}
         onView={kind === undefined ? undefined : onView}
       />
-      {props.hasStart && isReadable && (
-        <FileStartTile itemId={itemId} file={file} isTable={kind === "table"} onOpen={onView} />
+      {startKind !== undefined && (
+        <FileStartTile
+          itemId={itemId}
+          file={file}
+          isTable={startKind === "table"}
+          onOpen={onView}
+        />
       )}
     </>
   );

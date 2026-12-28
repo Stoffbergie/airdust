@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { HoverPeekView } from "@airdust/contracts";
 
+import { preloadFileStarts } from "./fileStarts.ts";
 import { isFolderRow } from "./inboxItems.ts";
 import { prefetchMailDetail } from "./useWorkspaceLoaders.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
@@ -31,6 +32,26 @@ function toPeekKey(item: InboxItem, revision: number): string {
   return [item.rev, item.arrivedAt, item.unread, item.avatarUrl, revision].join(":");
 }
 
+function createKeptPeeks() {
+  const peeks = new Map<string, KeptPeek>();
+  return {
+    get: (id: string) => peeks.get(id),
+    /** An invite is kept only for a moment, as the events it overlaps can change without it. */
+    find: (item: InboxItem, revision: number) => {
+      const kept = peeks.get(item.id);
+      if (kept?.key !== toPeekKey(item, revision)) return undefined;
+      const isTooOld = performance.now() - kept.loadedAt > MAX_INVITE_AGE_MS;
+      return item.kind === "calendar" && isTooOld ? undefined : kept.peek;
+    },
+    keep: (id: string, key: string, peek: HoverPeekView) => {
+      peeks.delete(id);
+      peeks.set(id, { key, peek, loadedAt: performance.now() });
+      const [oldestId] = peeks.keys();
+      if (peeks.size > MAX_KEPT_PEEKS && oldestId !== undefined) peeks.delete(oldestId);
+    },
+  };
+}
+
 /**
  * The row the card is for, with its peek. React draws a store before the next frame, which is when
  * the card moves. The first answer stays until the row itself changes, so an open card keeps its
@@ -38,28 +59,20 @@ function toPeekKey(item: InboxItem, revision: number): string {
  */
 function createHoveredRow() {
   let row: HoveredRow | null = null;
-  const keptPeeks = new Map<string, KeptPeek>();
+  let latestLoad = 0;
+  const keptPeeks = createKeptPeeks();
   const listeners = new Set<() => void>();
   const update = (next: HoveredRow) => {
     row = next;
     for (const listener of listeners) listener();
-  };
-  /** An invite is kept only for a moment, as the events it overlaps can change without it. */
-  const findKept = (item: InboxItem, revision: number) => {
-    const kept = keptPeeks.get(item.id);
-    if (kept?.key !== toPeekKey(item, revision)) return undefined;
-    const isTooOld = performance.now() - kept.loadedAt > MAX_INVITE_AGE_MS;
-    return item.kind === "calendar" && isTooOld ? undefined : kept.peek;
   };
   const load = async (id: string, key: string): Promise<HoverPeekView | null> => {
     const peek = await callDaemonRpc<HoverPeekView | null>("inbox.hoverPeek", { id }).catch(
       () => null,
     );
     if (peek === null) return null;
-    keptPeeks.delete(id);
-    keptPeeks.set(id, { key, peek, loadedAt: performance.now() });
-    const [oldestId] = keptPeeks.keys();
-    if (keptPeeks.size > MAX_KEPT_PEEKS && oldestId !== undefined) keptPeeks.delete(oldestId);
+    keptPeeks.keep(id, key, peek);
+    if (peek.kind === "channel") await preloadFileStarts(peek.messages);
     if (row?.item.id === id && row.key === key && row.peek === undefined) update({ ...row, peek });
     return peek;
   };
@@ -73,22 +86,29 @@ function createHoveredRow() {
       update({
         item,
         key: toPeekKey(item, revision),
-        peek: isFolderRow(item) ? null : findKept(item, revision),
+        peek: isFolderRow(item) ? null : keptPeeks.find(item, revision),
       });
     },
     preload: (item: InboxItem, revision: number) => {
-      if (!isFolderRow(item) && findKept(item, revision) === undefined) {
-        void load(item.id, toPeekKey(item, revision));
-      }
+      if (isFolderRow(item)) return;
+      const kept = keptPeeks.find(item, revision);
+      if (kept === undefined) void load(item.id, toPeekKey(item, revision));
+      else if (kept.kind === "channel") void preloadFileStarts(kept.messages);
     },
     loadOpened: (id: string, key: string) => {
+      latestLoad += 1;
+      const thisLoad = latestLoad;
       void load(id, key).then((peek) => {
+        if (thisLoad !== latestLoad) return;
         if (row?.item.id !== id || (row.peek !== undefined && row.key === key)) return;
         update({ ...row, key, peek: peek ?? row.peek ?? null });
       });
     },
     stopWaiting: (id: string) => {
-      if (row?.item.id === id && row.peek === undefined) update({ ...row, peek: null });
+      if (row?.item.id !== id || row.peek !== undefined) return;
+      const kept = keptPeeks.get(id);
+      const isWaitingForFiles = kept?.key === row.key && kept.peek.kind === "channel";
+      update({ ...row, peek: isWaitingForFiles ? kept.peek : null });
     },
   };
 }

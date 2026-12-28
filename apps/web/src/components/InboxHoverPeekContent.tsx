@@ -1,4 +1,3 @@
-import { File } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
@@ -9,6 +8,7 @@ import type { HoverPeekView, InboxItem } from "../lib/workspaceTypes.ts";
 import { InboxChatPeek } from "./InboxChatPeek.tsx";
 import { PeekDay } from "./PeekDay.tsx";
 import { FileName } from "./ui/file-name.tsx";
+import { FileTypeIcon } from "./ui/file-type-icon.tsx";
 
 type PeekOf<TKind extends HoverPeekView["kind"]> = Extract<HoverPeekView, { readonly kind: TKind }>;
 type PeekAttachmentFile = NonNullable<PeekOf<"mail">["file"]>;
@@ -16,7 +16,7 @@ type PeekAttachmentFile = NonNullable<PeekOf<"mail">["file"]>;
 function PeekFileRow({ file }: { readonly file: PeekAttachmentFile }) {
   return (
     <p className="mt-[11px] flex min-w-0 items-center gap-[7px] text-[12px] leading-[17px] text-ink-muted">
-      <File size={13} aria-hidden="true" className="shrink-0" />
+      <FileTypeIcon name={file.name} size={17} />
       <FileName name={file.name} className="font-medium text-ink" />
       {file.sizeLabel !== undefined && <span className="shrink-0">{file.sizeLabel}</span>}
     </p>

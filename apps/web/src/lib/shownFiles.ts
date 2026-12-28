@@ -22,6 +22,13 @@ export function findShownKind(file: AttachmentView) {
   return TABLE_NAME.test(file.name) || TABLE_TYPES.has(type) ? "table" : "text";
 }
 
+/** What can be shown of the start of a file: rows, lines, or nothing. */
+export function findStartKind(file: AttachmentView): "table" | "text" | undefined {
+  if (!file.isDownloaded) return undefined;
+  const kind = findShownKind(file);
+  return kind === "pdf" ? undefined : kind;
+}
+
 /** Reads the text of a file, and calls `onFail` with whether it was refused when that does not work. */
 export function useFileText(
   { itemId, partId }: { readonly itemId: string; readonly partId: string },
