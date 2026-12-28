@@ -21,12 +21,7 @@ import { applyStoreSchema, ensureAccountPartitions } from "./schema.ts";
 import { tightenSqliteFilePermissions } from "./sqliteFilePermissions.ts";
 import { upsertAccountRecord } from "./storeAccountHelper.ts";
 import { StoreConnection } from "./StoreConnection.ts";
-import {
-  deleteAccountFtsItem,
-  indexAccountFtsItem,
-  persistItemRow,
-  type UpsertItemInput,
-} from "./StoreFtsHelpers.ts";
+import { persistItemRow, SearchEntryWrites, type UpsertItemInput } from "./StoreFtsHelpers.ts";
 import { TableChanges } from "./TableChanges.ts";
 
 export { type ConnectionMacRecord, hashBearerToken };
@@ -67,6 +62,7 @@ export class StoreDb {
   readonly dbPath: string;
   readonly tableChanges: TableChanges;
   readonly chatListings: KnownChatListings;
+  private readonly searchWrites: SearchEntryWrites;
   private macKey: MacKeyState;
   private sendingStopCount = 0;
   private switches: SafetySwitches;
@@ -85,6 +81,7 @@ export class StoreDb {
     }
     const connection = new StoreConnection(options.dbPath, { timeout: 2000 });
     this.db = connection;
+    this.searchWrites = new SearchEntryWrites(connection);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
@@ -139,6 +136,7 @@ export class StoreDb {
     this.inTx = true;
     try {
       const result = fn();
+      this.searchWrites.apply();
       this.db.exec("COMMIT");
       return result;
     } catch (err) {
@@ -146,6 +144,7 @@ export class StoreDb {
       this.loadAccountSequences();
       throw err;
     } finally {
+      this.searchWrites.clear();
       this.inTx = false;
     }
   }
@@ -248,7 +247,7 @@ export class StoreDb {
       );
       const rowid = existing?.rowid ?? this.allocateEventRowid(input.createdAt);
       persistItemRow(this.db, rowid, input);
-      indexAccountFtsItem(this.db, {
+      this.searchWrites.index({
         seq,
         rowid,
         subject: input.subject,
@@ -271,7 +270,7 @@ export class StoreDb {
         | undefined;
       if (existing === undefined) return false;
       const seq = this.seqByAccount.get(existing.account_id);
-      if (seq !== undefined) deleteAccountFtsItem(this.db, seq, existing.rowid);
+      if (seq !== undefined) this.searchWrites.remove(seq, existing.rowid);
       for (const [sql, param] of [
         [`DELETE FROM item_blobs WHERE item_rowid = ?`, existing.rowid],
         [`DELETE FROM item_containers WHERE item_id = ?`, itemId],

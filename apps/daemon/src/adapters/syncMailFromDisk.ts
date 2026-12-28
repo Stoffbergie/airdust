@@ -107,8 +107,11 @@ interface MailSyncOptions {
   readonly force?: boolean | undefined;
 }
 
-/** Lets the daemon answer requests in between by never holding on for much longer than this. */
-const STEP_BUDGET_MS = 25;
+/**
+ * Lets the daemon answer requests in between. Writing the search entries and the commit come on top
+ * of this, and take about as long again.
+ */
+const STEP_BUDGET_MS = 15;
 /** Raised when messages have to be read again because reading them has changed. */
 const READER_VERSION = "2";
 
