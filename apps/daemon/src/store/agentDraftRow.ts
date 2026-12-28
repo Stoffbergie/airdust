@@ -13,20 +13,20 @@ interface AgentDraft {
   readonly accountAddress: string;
   readonly subject: string;
   readonly text: string;
-  /** Who the reply is for, the way the list names a draft. */
+  /** Who it is for, the way the list names a draft. */
   readonly receiver: string;
   readonly toJson: string;
-  /** The message it answers, shown above the draft. */
-  readonly answeredJson: string;
+  /** The message it answers, shown above the draft. Nothing for a new message. */
+  readonly answeredJson?: string | undefined;
   /** What it needs to go out as a reply to that message. */
-  readonly replyJson: string;
+  readonly replyJson?: string | undefined;
   /** The conversation it is written in. Left out for a mail. */
   readonly chat?:
     | { readonly id: string; readonly name: string; readonly source: ChatSourceId }
     | undefined;
 }
 
-/** Has a reply of a connection wait in the inbox for the person, and returns its id there. */
+/** Has a message of a connection wait in the inbox for the person, and returns its id there. */
 export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
   const { chat, accountId, accountAddress, subject, text } = draft;
   const short = NodeCrypto.randomUUID().slice(-12);
@@ -63,9 +63,9 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
         chat?.id ?? null,
         chat?.name ?? null,
         draft.toJson,
-        draft.answeredJson,
+        draft.answeredJson ?? null,
         text,
-        draft.replyJson,
+        draft.replyJson ?? null,
         now,
       );
     insertDraftInboxRow(store, {

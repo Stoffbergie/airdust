@@ -6,7 +6,7 @@ import {
   ArgumentError,
   readChoice,
   readDate,
-  readExactText,
+  readMessageText,
   readId,
   readPage,
   readRequest,
@@ -20,6 +20,7 @@ import {
   describeReply,
   describeSearch,
 } from "./describeUse.ts";
+import { draftMessage } from "./newMessage.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
 import { readAttachment } from "./readAttachment.ts";
 
@@ -118,8 +119,6 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   },
 };
 
-const MAX_DRAFT_LENGTH = 50_000;
-
 const DRAFT_PROBLEMS = {
   notFound: { ok: false, code: "notFound", message: "Nothing with that id can be answered" },
   unknownMessage: {
@@ -177,19 +176,9 @@ const SEND_PROBLEMS = {
   },
 } as const;
 
-function readReplyText(params: Record<string, unknown>): string | LocalAccessFailure {
-  const text = readExactText(params, "text").replace(/\r\n?/g, "\n");
-  if (text.trim().length === 0) return invalid("Give the text of the reply");
-  if (text.length > MAX_DRAFT_LENGTH) {
-    return invalid("This reply is too long. Keep it under 50,000 characters");
-  }
-  return text;
-}
-
 const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
   "replies.send": (scoped, params) => {
-    const text = readReplyText(params);
-    if (typeof text !== "string") return text;
+    const text = readMessageText(params);
     const outcome = scoped.sendReply(readId(params, "the message to answer"), text);
     if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
@@ -200,14 +189,14 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
   "drafts.reply": (scoped, params) => {
-    const text = readReplyText(params);
-    if (typeof text !== "string") return text;
+    const text = readMessageText(params);
     const outcome = scoped.draftReply(readId(params, "the message to answer"), text);
     if (!outcome.ok) return DRAFT_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
     const data = { id, accountId, to, subject, state: "waiting for the person to approve it" };
     return { ok: true, data, use: describeDraft(outcome) };
   },
+  "drafts.message": draftMessage,
 };
 
 const describeConnection: Operation = (scoped) => {
@@ -231,6 +220,7 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "chats.list": ["limit", "offset"],
   "calendar.list": ["from", "to", "limit", "offset"],
   "drafts.reply": ["id", "text"],
+  "drafts.message": ["to", "subject", "text", "account"],
   "replies.send": ["id", "text"],
 };
 

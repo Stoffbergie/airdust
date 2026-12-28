@@ -4,6 +4,11 @@ import { levelInAccount, levelOf, withoutLooseRights } from "@airdust/shared/age
 import type { SignedMail } from "../outbox/mailSignature.ts";
 import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
 import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
+import {
+  createAgentMessageDraft,
+  type DraftMessageOutcome,
+  type MessageRequest,
+} from "./AgentMessageDraft.ts";
 import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
 import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import { sendAgentReply, type SendReplyOutcome } from "./AgentReplySend.ts";
@@ -50,6 +55,10 @@ export interface ScopedDb {
   listEvents(range: TimeRange, page: Page): ScopedEventList;
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
   draftReply(itemId: string, text: string): DraftReplyOutcome;
+  /** Leaves a message of its own waiting for the person, at every level that may write drafts. */
+  draftMessage(
+    message: Omit<MessageRequest, "connectionId" | "accountIds" | "allowedIds">,
+  ): DraftMessageOutcome;
   /** Sends a reply without asking, in an account the connection may send from. */
   sendReply(itemId: string, text: string): SendReplyOutcome;
 }
@@ -113,6 +122,13 @@ export function createScopedDb(
         allowedIds: rights.draft,
         itemId,
         text,
+      }),
+    draftMessage: (message) =>
+      createAgentMessageDraft(store, {
+        ...message,
+        connectionId: grant.connectionId,
+        accountIds,
+        allowedIds: rights.draft,
       }),
     sendReply: (itemId, text) => sendAgentReply(store, { ...grant, accountIds, itemId, text }),
   };
