@@ -1,19 +1,16 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
-
+// @effect-diagnostics globalDate:off
+import { readCalendarStamp } from "../adapters/calendar/calendarStamp.ts";
 import {
   type EventKitReadResult,
   readEventKitEventsAsync,
   stopCalendarHelperChildren,
 } from "../adapters/calendar/eventKitBridge.ts";
-import type { AppliedEvent } from "../adapters/calendar/eventKitRows.ts";
-import { applyEventKitRead, type CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
+import type { AppliedEvent, CalendarWindow } from "../adapters/calendar/eventKitRows.ts";
+import { type AppliedRead, applyEventKitReadInSteps } from "../adapters/calendar/eventKitSync.ts";
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
+import { finishSteps } from "../adapters/finishSteps.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import type { SyncHealth } from "../adapters/SyncHealth.ts";
-import { readDatabaseStamp } from "../adapters/unchangedSource.ts";
 import { startOfDay } from "../store/calendarDaySlices.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
@@ -27,22 +24,6 @@ const VIEWED_WINDOW_FRESH_MS = 10_000;
 const MAX_VIEWED_WINDOWS = 2;
 /** The days around today are read again after this, even when macOS seems to have changed nothing. */
 const UNCHANGED_READ_EVERY_MS = 5 * 60_000;
-
-/** Where macOS keeps the calendar, on this version and the ones before. */
-const CALENDAR_DATABASES = [
-  ["Library", "Group Containers", "group.com.apple.calendar", "Calendar.sqlitedb"],
-  ["Library", "Calendars", "Calendar.sqlitedb"],
-].map((parts) => NodePath.join(NodeOS.homedir(), ...parts));
-
-/** Changes whenever macOS has written to the calendar. Nothing when that cannot be told. */
-function readCalendarStamp(): string | undefined {
-  try {
-    const existing = CALENDAR_DATABASES.filter((path) => NodeFS.existsSync(path));
-    return existing.length === 0 ? undefined : readDatabaseStamp(existing);
-  } catch {
-    return undefined;
-  }
-}
 
 /** The state of the calendar that the days around today were last read in. */
 interface NearRead {
@@ -319,6 +300,30 @@ export class CalendarSync {
     this.nextWideReadAtMs = isOwnChange ? 0 : Math.min(this.nextWideReadAtMs, pauseEndsAtMs);
   }
 
+  private noteAccess(read: EventKitReadResult): void {
+    if (read.ok) this.access = "granted";
+    else if (read.refusal !== undefined) {
+      this.access = read.refusal;
+      this.hasWideReadFailed = false;
+    }
+  }
+
+  /**
+   * Stores a read in steps, answering waiting requests in between. Returns nothing when a change
+   * made in Airdust came in between, because the rest of the read may be older than that.
+   */
+  private async storeRead(
+    read: EventKitReadResult,
+    window: CalendarWindow,
+  ): Promise<AppliedRead | undefined> {
+    const writesBefore = this.writesFinished;
+    const options = { window, applied: this.applied };
+    return finishSteps(
+      applyEventKitReadInSteps(this.options.store, read, options),
+      () => this.stopped || writesBefore !== this.writesFinished,
+    );
+  }
+
   /** Reads and stores one stretch of time. Returns nothing when the answer came too late to use. */
   private async readWindow(
     window: CalendarWindow,
@@ -332,14 +337,16 @@ export class CalendarSync {
       void this.refresh();
       return undefined;
     }
-    if (read.ok) this.access = "granted";
-    else if (read.refusal !== undefined) {
-      this.access = read.refusal;
-      this.hasWideReadFailed = false;
-    }
+    this.noteAccess(read);
     if (!read.ok) return read;
     this.noteCalendars(read.calendars);
-    const applied = applyEventKitRead(this.options.store, read, { window, applied: this.applied });
+    const applied = await this.storeRead(read, window);
+    if (applied === undefined) {
+      if (this.stopped) return undefined;
+      this.options.onChanged();
+      void this.refresh();
+      return undefined;
+    }
     if (applied.mayReachFurther && !this.isWideReadCurrent()) {
       this.hastenWideRead(isOwnChange || this.isOwnChangeUnread);
     }

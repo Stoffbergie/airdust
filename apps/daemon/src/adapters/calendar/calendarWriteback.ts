@@ -12,7 +12,7 @@ import {
   resolveCalendarHelperPath,
   runEventKitCommandAsync,
 } from "./eventKitBridge.ts";
-import type { CalendarWindow } from "./eventKitSync.ts";
+import type { CalendarWindow } from "./eventKitRows.ts";
 
 /** Runs one command against EventKit. Tests pass their own. */
 export type EventKitWriteExecutor = (

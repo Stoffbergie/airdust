@@ -5,14 +5,19 @@ import { followNewUid } from "../../store/CalendarAttachedItems.ts";
 import { rememberArrivedMeetings } from "../../store/MeetingOverlay.ts";
 import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { listParts, readInParts } from "../readInParts.ts";
 import { storeAccountsWithNames } from "../returningAccountNames.ts";
 import type { EventKitExportedEvent, EventKitReadResult } from "./eventKitBridge.ts";
 import { classifyCalendarTone, upsertEventKitCalendarAccount } from "./eventKitProjection.ts";
 import {
   type AppliedEvent,
   assignRowIds,
+  type CalendarWindow,
+  findRemovedRowIds,
   fingerprint,
   keepOneCopyEach,
+  listRowOwners,
+  listStoredRows,
   toEventRowId,
 } from "./eventKitRows.ts";
 import { toInviteId } from "./inviteInbox.ts";
@@ -25,12 +30,6 @@ interface LocalCalendarOverrideRow {
   readonly end_at: number | null;
   readonly location_name: string | null;
   readonly provider_base: string | null;
-}
-
-/** Stretch of time read from Apple Calendar in one go. */
-export interface CalendarWindow {
-  readonly fromMs: number;
-  readonly toMs: number;
 }
 
 /** What one read of Apple Calendar did to the store. */
@@ -64,24 +63,6 @@ WHERE (${UPDATED_COLUMNS.join(", ")})
   IS NOT (${UPDATED_COLUMNS.map((name) => `excluded.${name}`).join(", ")})`;
 
 const CALENDARS_KEY = "calendars";
-
-interface StoredEventRow {
-  readonly id: string;
-  readonly account_id: string;
-  readonly provider_event_id: string;
-  readonly occurrence_key: string;
-  readonly provider_start_at: number;
-}
-
-/** Names the calendar behind every row id in use. A hidden event has no row, only its kept edit. */
-function listRowOwners(store: StoreDb, rows: ReadonlyArray<StoredEventRow>): Map<string, string> {
-  const kept = sqlAll<{ readonly id: string; readonly account_id: string }>(
-    store.db,
-    `SELECT event_id AS id, json_extract(provider_base, '$[5]') AS account_id
-     FROM local_calendar_overrides WHERE provider_base IS NOT NULL`,
-  );
-  return new Map([...kept, ...rows].map((row) => [row.id, row.account_id]));
-}
 
 function deleteEventRow(store: StoreDb, eventRowId: string): void {
   store.db.prepare(`DELETE FROM calendar_events WHERE id = ?`).run(eventRowId);
@@ -224,42 +205,6 @@ function upsertEvent(
   );
 }
 
-function listStoredRows(store: StoreDb): Array<StoredEventRow> {
-  return sqlAll<StoredEventRow>(
-    store.db,
-    `SELECT id, account_id, provider_event_id, occurrence_key,
-            COALESCE(json_extract(kept.provider_base, '$[2]'), calendar_events.start_at) AS provider_start_at
-     FROM calendar_events LEFT JOIN local_calendar_overrides kept ON kept.event_id = id
-     WHERE id LIKE 'ek-%'`,
-  );
-}
-
-function findRemovedRowIds(
-  rows: ReadonlyArray<StoredEventRow>,
-  read: EventKitReadResult,
-  window: CalendarWindow,
-): Set<string> {
-  const toEventKey = (accountId: string, providerEventId: string) =>
-    `${accountId} ${providerEventId}`;
-  const present = new Set(
-    read.events.map((ev) => `${toEventKey(ev.accountId, ev.providerEventId)} ${ev.occurrenceKey}`),
-  );
-  const calendarIds = new Set(read.calendars.map((calendar) => calendar.accountId));
-  const singleEvents = new Set(
-    read.events
-      .filter((ev) => ev.isRecurring === false)
-      .map((ev) => toEventKey(ev.accountId, ev.providerEventId)),
-  );
-  const removed = rows.filter((row) => {
-    const eventKey = toEventKey(row.account_id, row.provider_event_id);
-    if (present.has(`${eventKey} ${row.occurrence_key}`)) return false;
-    if (!calendarIds.has(row.account_id)) return true;
-    const wasRead = row.provider_start_at >= window.fromMs && row.provider_start_at < window.toMs;
-    return singleEvents.has(eventKey) || wasRead;
-  });
-  return new Set(removed.map((row) => row.id));
-}
-
 function replaceCalendars(store: StoreDb, read: EventKitReadResult): void {
   const present = new Set(read.calendars.map((calendar) => calendar.accountId));
   storeAccountsWithNames(store, "calendar", {
@@ -279,24 +224,43 @@ function replaceCalendars(store: StoreDb, read: EventKitReadResult): void {
   }
 }
 
-/**
- * Brings the store in line with one read of Apple Calendar. Only what differs from the last read is
- * written, and only events that start inside the window can be removed.
- */
+interface ApplyOptions {
+  readonly window: CalendarWindow;
+  readonly applied: Map<string, AppliedEvent>;
+}
+
+/** Brings the store in line with one read of Apple Calendar in one go. */
 export function applyEventKitRead(
   store: StoreDb,
   read: EventKitReadResult,
-  options: { readonly window: CalendarWindow; readonly applied: Map<string, AppliedEvent> },
+  options: ApplyOptions,
 ): AppliedRead {
+  const steps = applyEventKitReadInSteps(store, read, options);
+  let step = steps.next();
+  while (step.done !== true) step = steps.next();
+  return step.value;
+}
+
+/**
+ * Brings the store in line with one read of Apple Calendar. Only what differs from the last read is
+ * written, and only events that start inside the window can be removed. A normal change is stored
+ * at once, and a large one in steps that each leave the store consistent.
+ */
+export function* applyEventKitReadInSteps(
+  store: StoreDb,
+  read: EventKitReadResult,
+  options: ApplyOptions,
+): Generator<void, AppliedRead> {
   const { window, applied } = options;
   if (read.calendars.length === 0) return NOTHING_APPLIED;
   const calendarsPrint = fingerprint(read.calendars);
   const calendarsChanged = applied.get(CALENDARS_KEY)?.print !== calendarsPrint;
-  const storedRows = listStoredRows(store);
-  const removedIds = findRemovedRowIds(storedRows, read, window);
+  const storedRows = yield* listStoredRows(store);
+  const removedIds = yield* findRemovedRowIds(storedRows, read, window);
   const keptRows = storedRows.filter((row) => !removedIds.has(row.id));
-  const entries = assignRowIds(listRowOwners(store, keptRows), read.events);
-  const chosen = keepOneCopyEach(entries, applied);
+  const owners = listRowOwners(store, keptRows);
+  const entries = yield* readInParts(read.events, (part) => assignRowIds(owners, part));
+  const chosen = yield* keepOneCopyEach(entries, applied);
   const changed = chosen.filter(
     (entry) => removedIds.has(entry.id) || applied.get(entry.id)?.print !== entry.print,
   );
@@ -305,18 +269,27 @@ export function applyEventKitRead(
   }
   if (!calendarsChanged && changed.length === 0 && removedIds.size === 0) return NOTHING_APPLIED;
 
+  const insert = store.db.prepare(EVENTKIT_UPSERT_SQL);
+  const [firstPart = [], ...otherParts] = listParts(changed);
   store.transaction(() => {
     rememberArrivedMeetings(store.db);
     if (calendarsChanged) replaceCalendars(store, read);
-    const insert = store.db.prepare(EVENTKIT_UPSERT_SQL);
     for (const id of removedIds) deleteEventRow(store, id);
     shareKeptEdits(store, changed);
-    for (const { ev, id } of changed) upsertEvent(store, insert, ev, id);
+    for (const { ev, id } of firstPart) upsertEvent(store, insert, ev, id);
   });
   applied.set(CALENDARS_KEY, { print: calendarsPrint, seen: new Set() });
   for (const id of removedIds) applied.delete(id);
-  for (const { id, print, seen } of changed) applied.set(id, { print, seen });
+  for (const { id, print, seen } of firstPart) applied.set(id, { print, seen });
   store.bumpRevision();
+  for (const part of otherParts) {
+    yield;
+    store.transaction(() => {
+      for (const { ev, id } of part) upsertEvent(store, insert, ev, id);
+    });
+    for (const { id, print, seen } of part) applied.set(id, { print, seen });
+    store.bumpRevision();
+  }
   const seriesChanged = changed.some(({ ev }) => ev.isRecurring === true);
   return { changed: true, mayReachFurther: seriesChanged || removedIds.size > 0 };
 }

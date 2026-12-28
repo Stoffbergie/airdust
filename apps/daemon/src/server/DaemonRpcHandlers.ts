@@ -1,7 +1,7 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
-import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
+import type { CalendarWindow } from "../adapters/calendar/eventKitRows.ts";
 import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
 import type { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
 import { queryMailThreadWithReplyTargets } from "../outbox/replyContext.ts";

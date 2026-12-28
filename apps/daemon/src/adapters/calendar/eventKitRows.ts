@@ -1,10 +1,19 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
-import type { EventKitExportedEvent } from "./eventKitBridge.ts";
+import { sqlAll } from "../../store/queryRows.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import { listParts, readInParts } from "../readInParts.ts";
+import type { EventKitExportedEvent, EventKitReadResult } from "./eventKitBridge.ts";
 
 /** Enough for a new version on every pass between two long reads, also when one of those fails. */
 const MAX_SEEN_VERSIONS = 64;
+
+/** Stretch of time read from Apple Calendar in one go. */
+export interface CalendarWindow {
+  readonly fromMs: number;
+  readonly toMs: number;
+}
 
 /** What was last stored for an event, and the latest versions of it that Apple Calendar has listed. */
 export interface AppliedEvent {
@@ -37,21 +46,90 @@ export function assignRowIds(
 }
 
 /**
- * Picks the copy to store of an event that is listed twice: the one with news, or else the stored
- * one.
+ * Picks in steps the copy to store of an event that is listed twice: the one with news, or else the
+ * stored one.
  */
-export function keepOneCopyEach(
+export function* keepOneCopyEach(
   entries: ReturnType<typeof assignRowIds>,
   applied: ReadonlyMap<string, AppliedEvent>,
 ) {
   const copies = Map.groupBy(entries, (entry) => entry.id);
-  return [...copies].flatMap(([id, listed]) => {
-    const known = applied.get(id);
-    const news = listed.findLast((entry) => known?.seen.has(entry.print) !== true);
-    const stored = listed.find((entry) => entry.print === known?.print);
-    const chosen = news ?? stored ?? listed.at(-1);
-    if (chosen === undefined) return [];
-    const versions = new Set([...listed.map((entry) => entry.print), ...(known?.seen ?? [])]);
-    return [{ ...chosen, seen: new Set([...versions].slice(0, MAX_SEEN_VERSIONS)) }];
-  });
+  return yield* readInParts([...copies], (part) =>
+    part.flatMap(([id, listed]) => {
+      const known = applied.get(id);
+      const news = listed.findLast((entry) => known?.seen.has(entry.print) !== true);
+      const stored = listed.find((entry) => entry.print === known?.print);
+      const chosen = news ?? stored ?? listed.at(-1);
+      if (chosen === undefined) return [];
+      const versions = new Set([...listed.map((entry) => entry.print), ...(known?.seen ?? [])]);
+      return [{ ...chosen, seen: new Set([...versions].slice(0, MAX_SEEN_VERSIONS)) }];
+    }),
+  );
+}
+
+interface StoredEventRow {
+  readonly id: string;
+  readonly account_id: string;
+  readonly provider_event_id: string;
+  readonly occurrence_key: string;
+  readonly provider_start_at: number;
+}
+
+/** Names the calendar behind every row id in use. A hidden event has no row, only its kept edit. */
+export function listRowOwners(
+  store: StoreDb,
+  rows: ReadonlyArray<StoredEventRow>,
+): Map<string, string> {
+  const kept = sqlAll<{ readonly id: string; readonly account_id: string }>(
+    store.db,
+    `SELECT event_id AS id, json_extract(provider_base, '$[5]') AS account_id
+     FROM local_calendar_overrides WHERE provider_base IS NOT NULL`,
+  );
+  return new Map([...kept, ...rows].map((row) => [row.id, row.account_id]));
+}
+
+export function* listStoredRows(store: StoreDb): Generator<void, Array<StoredEventRow>> {
+  const rows = sqlAll<{ readonly rowid: number }>(store.db, `SELECT rowid FROM calendar_events`);
+  const rowids = rows.map(({ rowid }) => rowid);
+  return yield* readInParts(rowids, (part) =>
+    sqlAll<StoredEventRow>(
+      store.db,
+      `SELECT e.id, e.account_id, e.provider_event_id, e.occurrence_key,
+              COALESCE(json_extract(kept.provider_base, '$[2]'), e.start_at) AS provider_start_at
+       FROM json_each(?) part CROSS JOIN calendar_events e ON e.rowid = part.value
+       LEFT JOIN local_calendar_overrides kept ON kept.event_id = e.id
+       WHERE e.id LIKE 'ek-%'`,
+      JSON.stringify(part),
+    ),
+  );
+}
+
+/** Finds in steps the rows of events that a read shows are gone from Apple Calendar. */
+export function* findRemovedRowIds(
+  rows: ReadonlyArray<StoredEventRow>,
+  read: EventKitReadResult,
+  window: CalendarWindow,
+): Generator<void, Set<string>> {
+  const toEventKey = (accountId: string, providerEventId: string) =>
+    `${accountId} ${providerEventId}`;
+  const calendarIds = new Set(read.calendars.map((calendar) => calendar.accountId));
+  const present = new Set<string>();
+  const singleEvents = new Set<string>();
+  for (const part of listParts(read.events)) {
+    for (const ev of part) {
+      const eventKey = toEventKey(ev.accountId, ev.providerEventId);
+      present.add(`${eventKey} ${ev.occurrenceKey}`);
+      if (ev.isRecurring === false) singleEvents.add(eventKey);
+    }
+    yield;
+  }
+  const isRemoved = (row: StoredEventRow): boolean => {
+    const eventKey = toEventKey(row.account_id, row.provider_event_id);
+    if (present.has(`${eventKey} ${row.occurrence_key}`)) return false;
+    if (!calendarIds.has(row.account_id)) return true;
+    const wasRead = row.provider_start_at >= window.fromMs && row.provider_start_at < window.toMs;
+    return singleEvents.has(eventKey) || wasRead;
+  };
+  const removed = yield* readInParts(rows, (part) => part.filter(isRemoved));
+  return new Set(removed.map((row) => row.id));
 }
