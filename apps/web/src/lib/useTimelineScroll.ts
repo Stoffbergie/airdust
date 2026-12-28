@@ -82,6 +82,11 @@ function showRow(viewport: HTMLElement, row: Element): void {
   viewport.scrollTop += measureTop(viewport, row) - Math.max(0, spareHeight / 2);
 }
 
+function showOpened(viewport: HTMLElement, row: Element, opened: FocusedChatMessage | null): void {
+  if (opened?.opensAtEnd === true) showEnd(viewport, null);
+  else showRow(viewport, row);
+}
+
 /** Runs a callback whenever the timeline or its content changes size. */
 function useResizeEffect(
   onResize: () => void,
@@ -134,7 +139,7 @@ export function useTimelineScroll(options: {
       followHeldRow(viewport, content, heldRowRef.current);
     } else {
       const { lastSeenId } = followingRef.current;
-      if (openedRow !== null) showRow(viewport, openedRow);
+      if (openedRow !== null) showOpened(viewport, openedRow, openedMessage);
       else showEnd(viewport, openedMessage === null ? null : findRow(content, lastSeenId));
       if (openedRow !== null) shownMessageRef.current = openedMessage;
       followingRef.current = readFollowing(viewport, newestMessageId);

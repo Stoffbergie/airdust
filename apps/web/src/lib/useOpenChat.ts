@@ -116,14 +116,14 @@ function useRowMessage(
   loaded: Pick<OpenConversation, "messages" | "threadMessages">,
   opensAtEnd: boolean,
 ): FocusedChatMessage | null {
-  const isOfRow = (message: ChatEntry) =>
-    !opensAtEnd && message.createdAt === visit.reachesBackToMs;
+  const isOfRow = (message: ChatEntry) => message.createdAt === visit.reachesBackToMs;
   const inThread = loaded.threadMessages.find(isOfRow);
   const messageId = (inThread ?? loaded.messages.find(isOfRow))?.id;
   const threadParentId = inThread !== undefined ? visit.threadParentId : null;
   return useMemo(
-    () => (messageId === undefined ? null : { messageId, threadParentId, isUnmarked: true }),
-    [messageId, threadParentId],
+    () =>
+      messageId === undefined ? null : { messageId, threadParentId, isUnmarked: true, opensAtEnd },
+    [messageId, threadParentId, opensAtEnd],
   );
 }
 
