@@ -75,7 +75,8 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount);
   const parentDay = parentMessage?.dayLabel;
   const firstReplyDay = replies[0]?.dayLabel ?? parentDay;
-  const isOtherDay = replyTotal > 0 && parentDay !== undefined && firstReplyDay !== parentDay;
+  const hasEveryReply = replyTotal > 0 && missingNote === undefined;
+  const isOtherDay = hasEveryReply && parentDay !== undefined && firstReplyDay !== parentDay;
   const threadActions = {
     ...props.actions,
     onOpenThread: undefined,
