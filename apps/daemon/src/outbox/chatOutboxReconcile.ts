@@ -96,7 +96,7 @@ export function reconcileChatOutboxItem(
   store.db
     .prepare(
       `UPDATE items SET id = ?, external_id = ?, global_key = ?, created_at = ?,
-                        flags_mask = flags_mask & ~64
+                        flags_mask = flags_mask & ~64, answers_item_id = parent_item_id
        WHERE id = ?`,
     )
     .run(canonical.id, canonical.externalId, canonical.id, canonical.sentAtMs, itemId);
@@ -249,6 +249,7 @@ export function settleArrivedChatMessages(
             parent.external_id AS parent_external_id,
             o.state = 'uncertain'
               AND json_extract(o.payload_json, '$.sendId') IS NULL
+              AND json_extract(o.payload_json, '$.draftId') IS NULL
               AND coalesce(json_array_length(o.payload_json, '$.attachments'), 0) = 0 AS is_old
      FROM outbox o
      CROSS JOIN items i ON i.id = o.op_id

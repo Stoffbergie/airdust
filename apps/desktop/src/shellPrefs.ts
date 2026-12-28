@@ -83,6 +83,26 @@ export function applyDesktopAppearance(appearance: DesktopAppearance): void {
   Electron.nativeTheme.themeSource = appearance === "auto" ? "system" : appearance;
 }
 
+/** Shows how much is unread on the Dock icon, or nothing for zero. */
+export function showDockUnreadCount(count: number): void {
+  Electron.app.dock?.setBadge(count > 0 ? String(count) : "");
+}
+
+/** Keeps the number right while the window is closed or hidden. The notifier tells each new one. */
+export function followUnreadCount(): void {
+  if (process.platform !== "darwin") return;
+  Electron.systemPreferences.subscribeNotification(
+    "dev.stoff.airdust.unread",
+    (_event, _userInfo, unread) => showDockUnreadCount(Number(unread)),
+  );
+}
+
+/** Calls back when something done on a notification found that the background service has stopped. */
+export function onServiceStopped(startAgain: () => void): void {
+  if (process.platform !== "darwin") return;
+  Electron.systemPreferences.subscribeNotification("dev.stoff.airdust.service-stopped", startAgain);
+}
+
 /** In points, twice what the Dock shows at most. A larger picture only takes up more memory. */
 const DOCK_ICON_SIZE = { width: 256, height: 256 };
 

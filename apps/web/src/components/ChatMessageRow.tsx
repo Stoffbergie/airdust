@@ -112,7 +112,7 @@ function RowHeading(props: {
         <span className="shrink-0 text-[12.5px] text-ink-muted">{msg.app.label}</span>
       )}
       <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">
-        {props.isSending ? "Sending" : props.time}
+        {props.isSending ? <span className="airdust-after-a-second">Sending</span> : props.time}
       </span>
       <InboxMark msg={msg} />
     </div>
@@ -170,13 +170,18 @@ function describeRowSpace(props: { readonly isGroupStart: boolean; readonly isGr
   return `${props.isGroupStart ? "pt-2" : "pt-px"} ${props.isGroupEnd ? "pb-2" : "pb-px"}`;
 }
 
-/** What can be done with a message. One not delivered yet, or deleted, has only its thread. */
+/**
+ * What can be done with a message. One not delivered yet has only its thread, a deleted one only
+ * its replies.
+ */
 function listRowActions(msg: ChatEntry, actions: ChatMessageActions) {
   const { onOpenThread, onToggleReaction, allowSend, boxKey } = actions;
   const canReact =
     onToggleReaction !== undefined && msg.delivery === undefined && msg.isDeleted !== true;
+  const openThread = onOpenThread && (() => onOpenThread(msg.parentId ?? msg.id));
   return {
-    openThread: onOpenThread && (() => onOpenThread(msg.parentId ?? msg.id)),
+    openThread,
+    replyInThread: msg.isDeleted === true ? undefined : openThread,
     react: canReact ? (emoji: string) => onToggleReaction(msg.id, emoji) : undefined,
     changeableIn: canReact && allowSend && msg.isSelf ? boxKey : undefined,
   };
@@ -195,7 +200,7 @@ export function ChatMessageRow(props: {
   readonly actions: ChatMessageActions;
 }) {
   const { msg, isGroupStart, actions } = props;
-  const { openThread, react, changeableIn } = listRowActions(msg, actions);
+  const { openThread, replyInThread, react, changeableIn } = listRowActions(msg, actions);
   const [isAskingToDelete, setIsAskingToDelete] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const isSending = msg.delivery?.state === "sending";
@@ -236,7 +241,7 @@ export function ChatMessageRow(props: {
       </div>
       {isDelivered && (
         <ChatMessageToolbar
-          onOpenThread={openThread}
+          onOpenThread={replyInThread}
           isAboveRow={!isGroupStart}
           onReact={react}
           reactions={msg.reactions}

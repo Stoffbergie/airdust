@@ -4,7 +4,7 @@ import { type ReactElement, useContext } from "react";
 import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
-import { openExternalLink } from "../lib/desktopHost.ts";
+import { openDesktopCall } from "../lib/desktopHost.ts";
 import { prefetchChatPerson, useChatPerson } from "../lib/useChatPerson.ts";
 import { useCopied } from "../lib/useCopied.ts";
 import { useSoleCard } from "../lib/useSoleCard.ts";
@@ -203,6 +203,7 @@ function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFa
     nextEvent: person?.nextEvent,
     dmId: isSelf ? undefined : person?.dmId,
     callUrl: isSelf ? undefined : person?.callUrl,
+    callSignIn: person?.callSignIn ?? "",
   };
 }
 
@@ -241,7 +242,7 @@ export function ChatPersonCard(props: {
     card.callUrl !== undefined
       ? () => {
           setIsOpen(false);
-          openExternalLink(card.callUrl ?? "");
+          void openDesktopCall(card.callUrl ?? "", card.callSignIn);
         }
       : undefined;
 

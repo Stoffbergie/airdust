@@ -2,9 +2,9 @@ import { Trash2 } from "lucide-react";
 import { type KeyboardEvent, useCallback, useRef, useState } from "react";
 
 import type { NoteDocument } from "@airdust/contracts";
+import type { ItemPlace } from "@airdust/shared/itemLink";
 
 import { deleteNote } from "../lib/notes/noteActions.ts";
-import type { NoteItemPlace } from "../lib/notes/noteItemLinks.ts";
 import type { SaveProblem } from "../lib/notes/noteSaver.ts";
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import { useLineDragging } from "../lib/notes/useLineDragging.ts";
@@ -30,7 +30,7 @@ interface NoteWriterProps {
   readonly onDeleted: () => void;
   readonly onRestored?: (() => void) | undefined;
   readonly sharing: NoteSharing;
-  readonly onOpenItem: (place: NoteItemPlace) => void;
+  readonly onOpenItem: (place: ItemPlace) => void;
 }
 
 /** A note made in Airdust, open for writing. */

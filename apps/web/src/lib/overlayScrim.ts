@@ -29,6 +29,26 @@ export function useOverlayScrim(): ScrimState {
   return useSyncExternalStore(subscribe, () => scrim);
 }
 
+function findFrontDialog(): Element {
+  return (
+    [...document.querySelectorAll(`[role="dialog"][aria-modal="true"]`)].at(-1) ?? document.body
+  );
+}
+
+/** Announces a dialog that dims the app itself, for whoever follows the one in front. */
+export function useOwnBackdrop(): void {
+  useLayoutEffect(() => {
+    updateScrim({ ...scrim });
+    return () => updateScrim({ ...scrim });
+  }, []);
+}
+
+/** The dialog in front, or else the page. What is outside that dialog takes no clicks or keys. */
+export function useFrontDialog(): Element {
+  useOverlayScrim();
+  return useSyncExternalStore(subscribe, findFrontDialog);
+}
+
 /**
  * Dims the app while a dialog is open. Says how the dialog appears: at once when it takes over from
  * another one, or when it never animates. A dialog in front of another one dims that one itself.

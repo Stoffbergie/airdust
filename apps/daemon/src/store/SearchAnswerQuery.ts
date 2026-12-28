@@ -64,7 +64,8 @@ function openView(
   const startedAt = performance.now();
   const accounts = sqlAll<AnswerContext["accounts"][number]>(
     db,
-    `SELECT id, seq, source FROM accounts WHERE enabled = 1 AND id = coalesce(?, id) ORDER BY seq`,
+    `SELECT id, seq, source FROM accounts
+     WHERE enabled = 1 AND id NOT LIKE '%:detected' AND id = coalesce(?, id) ORDER BY seq`,
     accountId ?? null,
   );
   const shelf = readSearchShelf(db);

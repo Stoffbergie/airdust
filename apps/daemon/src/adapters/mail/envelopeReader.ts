@@ -11,6 +11,7 @@ import {
 } from "./mailIdentity.ts";
 import { decodeMimeHeaderWord, nameSender } from "./mailSyncHelpers.ts";
 import { readNewestRowIds } from "./newestMailReader.ts";
+import { readInParts } from "./readInParts.ts";
 
 export { findEnvelopeIndex, resolveEmlxPath } from "./mailPaths.ts";
 export { withEnvelopeIndex } from "./sharedEnvelopeIndex.ts";
@@ -28,6 +29,8 @@ export interface MailEnvelopeRecord {
   readonly subject: string;
   readonly summary: string;
   readonly dateReceivedMs: number;
+  /** When its sender says it was sent, in the numbers of Apple Mail. Zero when that is unknown. */
+  readonly dateSent: number;
   readonly read: boolean;
   readonly flagged: boolean;
   readonly inInbox: boolean;
@@ -39,6 +42,7 @@ interface RawEnvelopeRow {
   readonly globalId: number;
   readonly convId: number;
   readonly dateReceived: number;
+  readonly dateSent: number;
   readonly read: number;
   readonly flagged: number;
   readonly mailboxUrl: string;
@@ -74,6 +78,7 @@ function toEnvelopeRecord(row: RawEnvelopeRow): MailEnvelopeRecord | undefined {
     subject: decodeMimeHeaderWord(`${row.subjectPrefix}${row.subject}`),
     summary: row.summary.trim(),
     dateReceivedMs: isPlausibleDate ? rawDateMs : 0,
+    dateSent: row.dateSent,
     read: row.read === 1,
     flagged: row.flagged === 1,
     inInbox: row.inInbox === 1,
@@ -91,19 +96,22 @@ export function isInMailboxes(db: DatabaseSync, mailboxes: ReadonlyArray<Catalog
   return `(m.mailbox IN (${ids})${labelled})`;
 }
 
+/** SQL for a column of a message `m` that not every version of Apple Mail has. */
+function columnOrElse(db: DatabaseSync, name: string, missing: string): string {
+  const column = sqlGet(db, `SELECT 1 FROM pragma_table_info('messages') WHERE name = ?`, name);
+  return column === undefined ? missing : `coalesce(m.${name}, ${missing})`;
+}
+
 /** The "Re: " or "Fwd: " that Apple Mail keeps apart from the subject, for a message `m`. */
 export function subjectPrefixOf(db: DatabaseSync): string {
-  const hasPrefix =
-    sqlGet(db, `SELECT 1 FROM pragma_table_info('messages') WHERE name = 'subject_prefix'`) !==
-    undefined;
-  return hasPrefix ? "coalesce(m.subject_prefix, '')" : "''";
+  return columnOrElse(db, "subject_prefix", "''");
 }
 
 function envelopeSelect(db: DatabaseSync, inInbox: string): string {
   const sentMailboxes = readMailboxCatalog(db).filter(({ role }) => role === "sent");
   return `
   SELECT m.ROWID AS rowId, m.global_message_id AS globalId, m.conversation_id AS convId,
-         m.date_received AS dateReceived, m.read, m.flagged, mb.url AS mailboxUrl,
+         m.date_received AS dateReceived, ${columnOrElse(db, "date_sent", "0")} AS dateSent, m.read, m.flagged, mb.url AS mailboxUrl,
          coalesce(a.address, '') AS senderEmail,
          coalesce(nullif(trim(a.comment), ''), nullif(trim(a.address), ''), 'Unknown') AS senderName,
          ${subjectPrefixOf(db)} AS subjectPrefix,
@@ -174,36 +182,47 @@ function readRestOfConversations(
  * Reads the newest inbox messages of every account with the rest of their conversations, plus every
  * stored message Mail still keeps under its number, so it keeps following Apple Mail after newer
  * mail has pushed it out of the newest ones. Those in `awaited` have a new number by now and are
- * found by what they are. Newest first.
+ * found by what they are. Newest first, in steps.
  */
-export function readMailEnvelopes(
+export function* readMailEnvelopes(
   db: DatabaseSync,
   storedRows: ReadonlyArray<StoredMailIdentity>,
   awaited: ReadonlyArray<StoredMailIdentity>,
-): Array<MailEnvelopeRecord> {
+): Generator<void, Array<MailEnvelopeRecord>> {
   const mailboxes = readMailboxCatalog(db);
   const inboxes = mailboxes.filter(({ role }) => role === "inbox");
-  const newestIds = inboxes.flatMap((inbox) =>
-    readNewestRowIds(db, [inbox], mailboxes, PER_ACCOUNT_LIMIT),
-  );
+  const newestIds: Array<number> = [];
+  for (const inbox of inboxes) {
+    newestIds.push(...readNewestRowIds(db, [inbox], mailboxes, PER_ACCOUNT_LIMIT));
+    yield;
+  }
   const inInbox = isInMailboxes(db, inboxes);
-  const newest = new Set([...newestIds, ...readRestOfConversations(db, newestIds, inInbox)]);
+  const restIds = yield* readInParts(newestIds, (part) =>
+    readRestOfConversations(db, part, inInbox),
+  );
+  const newest = new Set([...newestIds, ...restIds]);
   const storedByRowId = new Map(storedRows.map((row) => [Number(row.external_id), row]));
-  const awaitedRowIds = readEnvelopesByMessageId(
-    db,
-    awaited.map((row) => row.global_key),
-  ).map((env) => env.rowId);
-  const envelopes = sqlAll<RawEnvelopeRow>(
-    db,
-    `${envelopeSelect(db, inInbox)}
-     WHERE m.ROWID IN (SELECT value FROM json_each(?)) AND ${isShownMail(db, mailboxes)}
-     ORDER BY m.date_received DESC`,
-    JSON.stringify([...newest, ...storedByRowId.keys(), ...awaitedRowIds]),
-  ).flatMap((row) => toEnvelopeRecord(row) ?? []);
-  const tracked = envelopes.filter((env) => {
-    const stored = storedByRowId.get(env.rowId);
-    return newest.has(env.rowId) || (stored !== undefined && isCompletedMessage(stored, env));
-  });
+  const awaitedKeys = awaited.map((row) => row.global_key);
+  const awaitedRowIds = yield* readInParts(awaitedKeys, (part) =>
+    readEnvelopesByMessageId(db, part).map((env) => env.rowId),
+  );
+  const rowIds = new Set([...newest, ...storedByRowId.keys(), ...awaitedRowIds]);
+  const selectShown = `${envelopeSelect(db, inInbox)}
+     WHERE m.ROWID IN (SELECT value FROM json_each(?)) AND ${isShownMail(db, mailboxes)}`;
+  const rows = yield* readInParts(
+    [...rowIds].toSorted((a, b) => a - b),
+    (part) => sqlAll<RawEnvelopeRow>(db, selectShown, JSON.stringify(part)),
+  );
+  rows.sort((a, b) => b.dateReceived - a.dateReceived);
+  const envelopes = yield* readInParts(rows, (part) =>
+    part.flatMap((row) => toEnvelopeRecord(row) ?? []),
+  );
+  const tracked = yield* readInParts(envelopes, (part) =>
+    part.filter((env) => {
+      const stored = storedByRowId.get(env.rowId);
+      return newest.has(env.rowId) || (stored !== undefined && isCompletedMessage(stored, env));
+    }),
+  );
   const found = new Set(tracked);
   for (const env of findAwaitedMessages(envelopes, tracked, awaited)) found.add(env);
   return envelopes.filter((env) => found.has(env));
@@ -215,6 +234,7 @@ function findAwaitedMessages(
   tracked: ReadonlyArray<MailEnvelopeRecord>,
   awaited: ReadonlyArray<StoredMailIdentity>,
 ): ReadonlyArray<MailEnvelopeRecord> {
+  if (awaited.length === 0) return [];
   const missing = new Set(awaited.map(identityOfStored));
   for (const env of tracked) missing.delete(identityOfCurrent(env));
   return envelopes
@@ -222,20 +242,12 @@ function findAwaitedMessages(
     .filter((env) => missing.delete(identityOfCurrent(env)));
 }
 
-/** The highest number the index has given a message, or nothing when it does not keep that. */
-export function readHighestRowId(db: DatabaseSync): number | undefined {
-  if (!hasTable(db, "sqlite_sequence")) return undefined;
-  return sqlGet<{ readonly seq: number }>(
-    db,
-    `SELECT seq FROM sqlite_sequence WHERE name = 'messages'`,
-  )?.seq;
-}
-
 function readEnvelopesWhere(
   db: DatabaseSync,
   condition: string,
   values: ReadonlyArray<number | string>,
 ): Array<MailEnvelopeRecord> {
+  if (values.length === 0) return [];
   return sqlAll<RawEnvelopeRow>(
     db,
     `${envelopeSelect(db, "0")}
@@ -289,10 +301,14 @@ export function readFolderEnvelopes(
   ).flatMap((row) => toEnvelopeRecord(row) ?? []);
 }
 
-/** Reads the conversation a message is in, within its account and outside trash, junk and drafts. */
+/**
+ * Reads the conversation a message is in, outside trash, junk and drafts, and within its account
+ * unless those of all accounts are asked for.
+ */
 export function readConversationEnvelopes(
   db: DatabaseSync,
   rowId: number,
+  options: { readonly ofAllAccounts?: boolean } = {},
 ): Array<MailEnvelopeRecord> {
   const mailboxes = readMailboxCatalog(db);
   const home = sqlGet<{ readonly mailbox: number }>(
@@ -301,13 +317,15 @@ export function readConversationEnvelopes(
     rowId,
   )?.mailbox;
   const accountId = mailboxes.find((mailbox) => mailbox.rowId === home)?.accountId;
-  const ofAccount = mailboxes.filter((mailbox) => mailbox.accountId === accountId);
+  const wanted = mailboxes.filter(
+    (mailbox) => options.ofAllAccounts === true || mailbox.accountId === accountId,
+  );
   return sqlAll<RawEnvelopeRow>(
     db,
     `${envelopeSelect(db, "0")}
      WHERE (m.ROWID = ? OR m.conversation_id =
          (SELECT conversation_id FROM messages WHERE ROWID = ? AND conversation_id > 0))
-       AND ${isShownMail(db, ofAccount)}
+       AND ${isShownMail(db, wanted)}
      ORDER BY m.date_received ASC`,
     rowId,
     rowId,

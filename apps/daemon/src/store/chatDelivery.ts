@@ -1,5 +1,8 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import type { ChatDeliveryView, UnsentState } from "@airdust/contracts";
 
+import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
 import {
   ANSWERED_MEANWHILE,
   LOOKING_FOR_ANSWERS,
@@ -7,6 +10,7 @@ import {
   WAITING_FOR_NETWORK,
   WAITS_FOR_NETWORK_SQL,
 } from "../outbox/waitReasons.ts";
+import { sqlGet } from "./queryRows.ts";
 
 /** Outbox states of a message that was not delivered, as an SQL list. */
 const UNSENT_STATES_SQL = `'staged_no_send', 'failed', 'uncertain'`;
@@ -18,7 +22,8 @@ const UNSENT_STATES_SQL = `'staged_no_send', 'failed', 'uncertain'`;
  */
 export const WITH_UNSENT_SQL = `WITH unsent AS MATERIALIZED (
   SELECT i.rowid AS row, i.container_id, i.parent_item_id, i.created_at, u.is_waiting
-  FROM (SELECT op_id, state, ${WAITS_FOR_NETWORK_SQL} AS is_waiting FROM outbox) u
+  FROM (SELECT op_id, state, (${WAITS_FOR_NETWORK_SQL}
+    OR (state = 'pending_undo' AND payload_json ->> '$.sentByAgent' IS 1)) AS is_waiting FROM outbox) u
   CROSS JOIN items i ON i.id = u.op_id
   WHERE u.is_waiting OR u.state IN (${UNSENT_STATES_SQL}))`;
 
@@ -29,6 +34,9 @@ export function readUnsentState(isWaiting: number | null): UnsentState | undefin
 }
 
 const FAILURE_REASONS: Record<string, string> = {
+  agent_account_not_scoped: "The agent that wrote this may no longer use this account.",
+  agent_mac_invalid: "The agent that wrote this was changed outside Airdust.",
+  agent_revoked: "The agent that wrote this has no access any more.",
   account_disabled: "This account is turned off in Settings.",
   channel_disabled: "This channel is turned off in Settings.",
   attachments_unsupported: "Files cannot be sent from here yet.",
@@ -54,6 +62,7 @@ const FAILURE_REASONS: Record<string, string> = {
 };
 
 const HELD_REASONS: Record<string, string> = {
+  "": "Sending is off.",
   [ANSWERED_MEANWHILE]: "Someone wrote here before this went out.",
   [NOT_LOOKED_AT]: "Airdust could not check whether someone wrote here since.",
 };
@@ -66,10 +75,12 @@ function describeFailure(providerRef: string | null): string {
 }
 
 function readDeliveryFlags(row: {
+  readonly outbox_send_id?: string | null | undefined;
   readonly outbox_has_uploads?: number | null | undefined;
   readonly outbox_is_shared?: number | null | undefined;
 }) {
   return {
+    ...(typeof row.outbox_send_id === "string" && { sendId: row.outbox_send_id }),
     ...(row.outbox_has_uploads === 1 && { hasUploadedFiles: true as const }),
     ...(row.outbox_is_shared === 1 && { isShared: true as const }),
   };
@@ -90,16 +101,20 @@ function describeQueued(row: {
   };
 }
 
-/** Tells how far a message written here has come, or nothing once it was delivered. */
-export function describeChatDelivery(row: {
+/** What the outbox has about a stored message. */
+export interface ChatOutboxRow {
   readonly outbox_id: string | null;
+  readonly outbox_send_id?: string | null | undefined;
   readonly outbox_state: string | null;
   readonly outbox_ref: string | null;
   readonly outbox_has_uploads?: number | null | undefined;
   readonly outbox_is_shared?: number | null | undefined;
   readonly outbox_may_be_sent?: number | null | undefined;
   readonly outbox_is_meeting_ask?: number | null | undefined;
-}): ChatDeliveryView | undefined {
+}
+
+/** Tells how far a message written here has come, or nothing once it was delivered. */
+export function describeChatDelivery(row: ChatOutboxRow): ChatDeliveryView | undefined {
   const outboxId = row.outbox_id;
   if (outboxId === null) return undefined;
   const extra = readDeliveryFlags(row);
@@ -118,4 +133,30 @@ export function describeChatDelivery(row: {
     default:
       return undefined;
   }
+}
+
+/**
+ * Names the agent that sends a message without having asked, while it can still be stopped. Its
+ * text goes back to the draft then, and not to the box of the person.
+ */
+export function describeAgentSend(
+  db: DatabaseSync,
+  delivery: ChatDeliveryView | undefined,
+): ChatDeliveryView | undefined {
+  if (delivery?.state !== "sending" && delivery?.state !== "waiting") return delivery;
+  const written = sqlGet<{ readonly name: string | null; readonly sendsAt: number | null }>(
+    db,
+    `SELECT (SELECT agent_name FROM drafts WHERE id = payload_json ->> '$.draftId') AS name,
+       ${KNOWN_SENDS_AT_SQL} AS sendsAt
+     FROM outbox
+     WHERE id = ? AND state = 'pending_undo' AND payload_json ->> '$.sentByAgent' = 1`,
+    delivery.outboxId,
+  );
+  if (written === undefined) return delivery;
+  const { name, sendsAt } = written;
+  return {
+    ...delivery,
+    canTakeBack: false,
+    sentBy: { name: name ?? "an agent", sendsAt: sendsAt ?? undefined },
+  };
 }

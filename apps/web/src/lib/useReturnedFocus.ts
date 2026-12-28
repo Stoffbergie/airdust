@@ -1,5 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 
+import { focusUnlessTyping } from "./textBoxFocus.ts";
+
 function focusFirst(candidates: ReadonlyArray<Element | null>): void {
   const target = candidates.find(
     (candidate) =>
@@ -12,13 +14,14 @@ function focusFirst(candidates: ReadonlyArray<Element | null>): void {
 
 /**
  * Keeps the keyboard in reach while a pane opens and closes. Closing it from within goes back to
- * what opened it, or to the message box once that is gone. A pane that covers what opened it takes
- * the focus itself.
+ * what opened it, or to the message box once that is gone. A pane takes the focus itself when it
+ * covers what opened it, or when it was picked.
  */
 export function useReturnedFocus(
   paneRef: RefObject<HTMLElement | null>,
   closeButtonRef: RefObject<HTMLElement | null>,
   messageBoxRef: RefObject<HTMLElement | null>,
+  focusCount: number,
 ): void {
   const openerRef = useRef<Element | null>(null);
   useLayoutEffect(() => {
@@ -27,11 +30,14 @@ export function useReturnedFocus(
     const isOpenerCovered =
       openerRef.current?.checkVisibility({ visibilityProperty: true }) === false;
     if (isOpenerCovered) closeButtonRef.current?.focus();
+    else if (focusCount > 0) focusUnlessTyping(closeButtonRef.current);
     return () => {
       if (pane?.contains(document.activeElement) !== true) return;
       requestAnimationFrame(() => {
-        if (!pane.isConnected) focusFirst([openerRef.current, messageBoxRef.current]);
+        const isFocusLost = document.activeElement === document.body;
+        if (!pane.isConnected && isFocusLost)
+          focusFirst([openerRef.current, messageBoxRef.current]);
       });
     };
-  }, [paneRef, closeButtonRef, messageBoxRef]);
+  }, [paneRef, closeButtonRef, messageBoxRef, focusCount]);
 }

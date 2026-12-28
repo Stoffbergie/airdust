@@ -40,7 +40,8 @@ export function MessageEditor(props: {
   const { isSaving, problem } = edit;
   const { accountId, channelId } = useContext(ChatPersonContext);
   const boxRef = useEditorFocus(edit);
-  const answered = msg.blocks.slice(0, edit.answeredCount);
+  const shownCount = edit.answeredCount - (msg.hasHiddenAnswer === true ? 1 : 0);
+  const answered = msg.blocks.slice(0, Math.max(0, shownCount));
   const above = { ...msg, blocks: answered, links: [], attachments: [], edited: false };
   const below = { ...msg, blocks: [], edited: false };
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

@@ -34,7 +34,7 @@ export function AppIcon(props: {
   readonly size: number;
 }) {
   const { source, size } = props;
-  if (source === "whatsapp" || source === "safari") {
+  if (source === "safari") {
     return <AccountGlyph size={size} className={QUIET_ICON} />;
   }
   return <SourceBrandIcon kind={source} size={size} />;

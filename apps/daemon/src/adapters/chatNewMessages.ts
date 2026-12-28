@@ -27,7 +27,7 @@ export async function fetchNewMessages(
   let fromMs = newest.completeFromMs;
   const hasGap = () => Number.isFinite(fromMs) && fromMs > (completeToMs ?? fromMs);
   while (hasGap() && pages.length < MAX_CATCH_UP_PAGES) {
-    if (areChatRequestsPaused() || isStillOn?.() === false) return undefined;
+    if (areChatRequestsPaused(accountId) || isStillOn?.() === false) return undefined;
     const page = await driver.fetchOlderMessages(conversation, { ms: fromMs });
     pages.push(page);
     fromMs = Math.min(fromMs, page.completeFromMs);
@@ -36,6 +36,8 @@ export async function fetchNewMessages(
     messages: pages.flatMap((page) => page.messages),
     completeFromMs: fromMs,
     hasMoreThreads: newest.hasMoreThreads,
+    hasCallNews: pages.some((page) => page.hasCallNews === true),
+    startsOver: newest.startsOver,
     findDeleted: (target) => pages.flatMap((page) => page.findDeleted(target)),
     onStored: (target) => pages.forEach((page) => page.onStored?.(target)),
   };

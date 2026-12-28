@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 
 import type { NoteLinkTarget } from "@airdust/contracts";
+import { writeItemLink } from "@airdust/shared/itemLink";
 
-import { writeItemLink } from "../lib/notes/noteItemLinks.ts";
 import type { NoteChoice } from "../lib/notes/noteKindChoices.ts";
 import { useLinkTargets } from "../lib/notes/useLinkTargets.ts";
 import { NoteChoiceList } from "./NoteChoiceList.tsx";

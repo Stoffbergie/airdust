@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AvatarTint, ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
+import type { AvatarTint, ChatBodyBlock, ChatMessageView, ChatTextSpan } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { UNNAMED_PERSON } from "../adapters/chatMessage.ts";
@@ -23,6 +23,8 @@ interface PassedOnFrom {
 /** A block as it is stored. A quote then has the id its provider gave the message it repeats. */
 export interface StoredChatBlock extends Omit<ChatBodyBlock, "quoted"> {
   readonly quotedExternalId?: string | undefined;
+  /** When that message was sent, where its id does not say so. */
+  readonly quotedSentMs?: number | undefined;
   /** Only for a message that was passed on. */
   readonly passedOnFrom?: PassedOnFrom | undefined;
 }
@@ -132,14 +134,15 @@ function findOrigin(db: DatabaseSync, here: ConversationRow, from: PassedOnFrom 
 function locateQuoted(
   db: DatabaseSync,
   here: ConversationRow,
-  { quotedExternalId = "", passedOnFrom }: StoredChatBlock,
+  { quotedExternalId = "", passedOnFrom, ...quoted }: StoredChatBlock,
 ) {
   const origin = findOrigin(db, here, passedOnFrom);
   const messageId = `${here.source}-msg:${origin.id}:${quotedExternalId}`;
   const stored = origin.row && findQuoted(db, messageId, origin.id);
   const isDeleted = stored?.is_deleted === 1;
   const row = isDeleted ? undefined : stored;
-  const sentMs = stored?.created_at ?? readSentMs(quotedExternalId);
+  const { quotedSentMs = readSentMs(quotedExternalId) } = quoted;
+  const sentMs = stored?.created_at ?? quotedSentMs;
   const isEarlier = !isDeleted && sentMs > 0 && sentMs < (origin.row?.complete_from_ms ?? 0);
   const canBeReached = row !== undefined || (isEarlier && passedOnFrom?.isReply !== true);
   const location = canBeReached ? { messageId, channelId: origin.id } : {};
@@ -150,6 +153,21 @@ function locateQuoted(
     ...location,
     place: passedOnFrom && describePlace(passedOnFrom, origin.row),
   };
+}
+
+/**
+ * Tells what a reply in a thread of quotes answers. Leaves out the quote it starts with when all
+ * that says is which thread the reply is in.
+ */
+export function describeAnswer(message: ChatMessageView): ChatMessageView {
+  const [start, ...rest]: ReadonlyArray<StoredChatBlock> = message.blocks;
+  const isAnswer = start?.quotedExternalId !== undefined && start.passedOnFrom === undefined;
+  if (!isAnswer || message.parentId === undefined) return message;
+  if (!message.parentId.endsWith(`:${start.quotedExternalId}`)) {
+    return { ...message, answersReply: true };
+  }
+  const saysMore = rest.length > 0 || message.attachments.length > 0;
+  return saysMore ? { ...message, blocks: rest, hasHiddenAnswer: true } : message;
 }
 
 /**
@@ -164,7 +182,7 @@ export function createQuoteLinker(
   const here = findConversation(db, channelId);
 
   const linkQuote = (stored: StoredChatBlock): ChatBodyBlock => {
-    const { quotedExternalId, passedOnFrom, ...block } = stored;
+    const { quotedExternalId, quotedSentMs: _, passedOnFrom, ...block } = stored;
     const isOfMessage = quotedExternalId !== undefined || passedOnFrom !== undefined;
     if (here === undefined || !isOfMessage) return block;
     const { row, sentMs, ...location } = locateQuoted(db, here, stored);

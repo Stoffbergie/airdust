@@ -4,9 +4,17 @@ import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
 import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 import { sqlGet } from "./queryRows.ts";
-import { ensureAccountPartitions } from "./schema.ts";
+import { dropAccountPartitions, ensureAccountPartitions } from "./schema.ts";
 
-const SWITCHABLE_SOURCES = new Set(["mail", "calendar", "notes", "reminders", "teams", "slack"]);
+const SWITCHABLE_SOURCES = new Set([
+  "mail",
+  "calendar",
+  "notes",
+  "reminders",
+  "teams",
+  "slack",
+  "whatsapp",
+]);
 
 function isSourceSwitchedOff(db: DatabaseSync, source: string): boolean {
   if (!SWITCHABLE_SOURCES.has(source)) return false;
@@ -129,4 +137,16 @@ export function upsertAccountRecord(
     }
     throw error;
   }
+}
+
+/** Removes an account with its search tables. Nothing else may belong to it. */
+export function removeAccountRecord(
+  db: DatabaseSync,
+  seqByAccount: Map<string, number>,
+  accountId: string,
+): void {
+  const seq = seqByAccount.get(accountId);
+  if (seq !== undefined) dropAccountPartitions(db, seq);
+  seqByAccount.delete(accountId);
+  db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
 }

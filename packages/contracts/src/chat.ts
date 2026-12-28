@@ -62,6 +62,8 @@ export const DirectMessageView = Schema.Struct({
   ),
   lastMessage: ChatActivityView,
   unread: Schema.Number,
+  /** The thread to open with it, because its newest unread reply is only there. */
+  unreadThreadId: Schema.optional(Schema.String),
   /** Set while a message written here was not delivered, or waits for a connection. */
   unsent: Schema.optional(UnsentState),
   /** True for a copy that lists leave out because the chat shows under another account. */
@@ -167,6 +169,8 @@ export type OwnEmojiList = typeof OwnEmojiList.Type;
 /** How far a message written in Airdust has come. Absent once Teams or Slack has it. */
 export const ChatDeliveryView = Schema.Struct({
   outboxId: Schema.String,
+  /** The name the message box gave it. The window shows it under that name before it is stored. */
+  sendId: Schema.optional(Schema.String),
   /** `waiting` is for a connection, after which it goes out on its own. */
   state: Schema.Literals(["sending", "waiting", "held", "failed", "uncertain"]),
   reason: Schema.optional(Schema.String),
@@ -178,6 +182,13 @@ export const ChatDeliveryView = Schema.Struct({
   isUncertainRetry: Schema.optional(Schema.Boolean),
   /** True for the few seconds in which a message on its way can still be taken back. */
   canTakeBack: Schema.optional(Schema.Boolean),
+  /**
+   * The agent that sends this without having asked, and when it goes out unless it is stopped.
+   * Nobody knows that moment while it waits for a connection.
+   */
+  sentBy: Schema.optional(
+    Schema.Struct({ name: Schema.String, sendsAt: Schema.optional(Schema.Number) }),
+  ),
 });
 export type ChatDeliveryView = typeof ChatDeliveryView.Type;
 
@@ -210,6 +221,10 @@ export const ChatMessageView = Schema.Struct({
   edited: Schema.optional(Schema.Boolean),
   /** True for what stays in the place of a deleted message. */
   isDeleted: Schema.optional(Schema.Boolean),
+  /** Set where the quote it starts with is left out, because its thread already says that. */
+  hasHiddenAnswer: Schema.optional(Schema.Boolean),
+  /** Set in a thread where the quote it starts with is of another reply there. */
+  answersReply: Schema.optional(Schema.Boolean),
   highlighted: Schema.Boolean,
   /** Counts delivered replies only. */
   replyCount: Schema.Number,
@@ -286,8 +301,25 @@ export const ChatPersonView = Schema.Struct({
   dmId: Schema.optional(Schema.String),
   /** Starts a call in Teams or Slack. */
   callUrl: Schema.optional(Schema.String),
+  /** The sign-in that call is made with. */
+  callSignIn: Schema.optional(Schema.String),
 });
 export type ChatPersonView = typeof ChatPersonView.Type;
+
+/** Someone who is calling right now. */
+export const IncomingCallView = Schema.Struct({
+  id: Schema.String,
+  source: Schema.Literals(["teams", "slack"]),
+  /** The conversation it is in. */
+  channelId: Schema.String,
+  callerName: Schema.String,
+  avatarUrl: Schema.optional(Schema.String),
+  /** Joins the call, with the sign-in named by `signIn`. */
+  url: Schema.String,
+  signIn: Schema.String,
+  ringsUntil: Schema.Number,
+});
+export type IncomingCallView = typeof IncomingCallView.Type;
 
 /** What of a conversation comes into the inbox. */
 export const ChatNotifyView = Schema.Struct({

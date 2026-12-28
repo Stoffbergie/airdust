@@ -5,5 +5,5 @@ import { teamsEmojiToReactionKey } from "./teams/teamsReactions.ts";
 export function canReactWith(accountId: string, emoji: string): boolean {
   if (accountId.startsWith("teams:")) return teamsEmojiToReactionKey(emoji) !== undefined;
   if (accountId.startsWith("slack:")) return slackEmojiToShortcode(emoji) !== undefined;
-  return true;
+  return !accountId.startsWith("whatsapp:");
 }

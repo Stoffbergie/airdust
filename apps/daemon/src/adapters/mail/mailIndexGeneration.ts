@@ -8,10 +8,10 @@ import {
   findEnvelopeIndex,
   type MailEnvelopeRecord,
   readEnvelopesByRowId,
-  readHighestRowId,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
 import { readMailCursor, writeMailCursor } from "./mailCursors.ts";
+import { readHighestRowId } from "./mailEnvelopeLookup.ts";
 import { isNumberedMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import {
   inboxIdOfThread,
@@ -19,6 +19,7 @@ import {
   migrateConversationThreadRefs,
 } from "./mailSyncHelpers.ts";
 import type { StoredMailRow } from "./mailSyncPlan.ts";
+import { readInParts } from "./readInParts.ts";
 
 /** Tells two index files apart, so a rebuilt index is noticed even at the same path. */
 function readIndexIdentity(found: {
@@ -167,25 +168,40 @@ function messageKey(
   return JSON.stringify([...key, generation]);
 }
 
+/** Finds in steps the stored messages whose conversation Apple Mail no longer lists. */
+export function* findGoneRows(
+  storedRows: ReadonlyArray<StoredMailRow>,
+  envelopes: ReadonlyArray<MailEnvelopeRecord>,
+): Generator<void, Array<StoredMailRow>> {
+  const currentIds = new Set(
+    yield* readInParts(envelopes, (part) =>
+      part.map((env) => makeThreadAndInboxIds(env, false).inboxId),
+    ),
+  );
+  return yield* readInParts(storedRows, (part) =>
+    part.filter((row) => !currentIds.has(inboxIdOfThread(row.thread_id))),
+  );
+}
+
 /**
  * Remembers by message which conversation the user's decisions belong to before its id goes away,
  * and that it is in the inbox: mail read elsewhere only stays there because it was there already.
  */
 export function rememberMovedConversations(
   store: StoreDb,
-  storedRows: ReadonlyArray<StoredMailRow>,
+  goneRows: ReadonlyArray<StoredMailRow>,
   envelopes: ReadonlyArray<MailEnvelopeRecord>,
   generation: IndexGeneration,
 ): void {
   writeMailCursor(store, "index_identity", generation.identity);
   writeMailCursor(store, "index_generation", String(generation.number));
-  const currentIds = new Set<string>();
-  const currentKeys = new Set<string>();
-  for (const env of envelopes) {
-    const { inboxId } = makeThreadAndInboxIds(env, false);
-    currentIds.add(inboxId);
-    currentKeys.add(`${env.accountId} ${messageKey(env, inboxId)}`);
-  }
+  if (goneRows.length === 0) return;
+  const currentKeys = new Set(
+    envelopes.map((env) => {
+      const { inboxId } = makeThreadAndInboxIds(env, false);
+      return `${env.accountId} ${messageKey(env, inboxId)}`;
+    }),
+  );
   const remember = store.db.prepare(
     `INSERT OR IGNORE INTO mail_moved_conversations(account_id, message_key, inbox_id)
      VALUES (?, ?, ?)`,
@@ -194,9 +210,8 @@ export function rememberMovedConversations(
     `INSERT OR IGNORE INTO local_triage_intent(inbox_id, state, updated_at, seen_arrived_at)
      SELECT id, state, arrived_at, arrived_at FROM inbox_items WHERE id = ? AND state = 'open'`,
   );
-  for (const row of storedRows) {
+  for (const row of goneRows) {
     const inboxId = inboxIdOfThread(row.thread_id);
-    if (currentIds.has(inboxId)) continue;
     const key = messageKey(
       {
         rfcMessageId: row.global_key,
@@ -240,6 +255,18 @@ export function readMovedConversations(store: StoreDb): Map<string, Array<string
   return moved;
 }
 
+/** The earlier ids of a conversation, found by its messages. */
+export function listPreviousIds(
+  moved: ReadonlyMap<string, ReadonlyArray<string>>,
+  inboxId: string,
+  messages: ReadonlyArray<MailEnvelopeRecord>,
+): ReadonlySet<string> {
+  if (moved.size === 0) return new Set();
+  return new Set(
+    messages.flatMap((env) => moved.get(`${env.accountId} ${messageKey(env, inboxId)}`) ?? []),
+  );
+}
+
 /**
  * Hands a conversation the latest triage and everything queued for it under its earlier ids. A flag
  * set on either of them stays.
@@ -250,13 +277,7 @@ export function restoreMovedConversation(
   inboxId: string,
   messages: ReadonlyArray<MailEnvelopeRecord>,
 ): void {
-  const previousIds = new Set<string>();
-  for (const env of messages) {
-    const key = messageKey(env, inboxId);
-    for (const previousId of moved.get(`${env.accountId} ${key}`) ?? []) {
-      previousIds.add(previousId);
-    }
-  }
+  const previousIds = listPreviousIds(moved, inboxId, messages);
   for (const previousId of previousIds) {
     store.db
       .prepare(

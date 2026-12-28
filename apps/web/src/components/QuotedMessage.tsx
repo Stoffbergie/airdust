@@ -31,20 +31,29 @@ function useHasMore(isOpen: boolean) {
   return { wordsRef, hasMore };
 }
 
-function QuotedHeading({ quoted }: { readonly quoted: QuotedMessageView }) {
+function QuotedHeading({
+  quoted,
+  isSmall,
+}: {
+  readonly quoted: QuotedMessageView;
+  readonly isSmall: boolean;
+}) {
   const { author, isSelf, initials, tint, avatarUrl, time, place } = quoted;
   const hasPlace = place !== undefined;
+  const fullSize = hasPlace ? "lg" : "reply";
   return (
     <div className={`flex items-center ${hasPlace ? "gap-2.5" : "gap-2"}`}>
       <AvatarBadge
         initials={initials}
         tint={tint}
         avatarUrl={avatarUrl}
-        size={hasPlace ? "lg" : "reply"}
+        size={isSmall ? "xs" : fullSize}
       />
       <div className="min-w-0 leading-[18px]">
         <p className="flex items-baseline gap-2">
-          <span className="truncate text-[13.5px] font-semibold text-ink">
+          <span
+            className={`truncate font-semibold text-ink ${isSmall ? "text-[12.5px]" : "text-[13.5px]"}`}
+          >
             {isSelf ? "You" : author}
           </span>
           <span className="shrink-0 text-[12px] text-ink-muted tabular-nums">{time}</span>
@@ -59,10 +68,12 @@ function QuotedHeading({ quoted }: { readonly quoted: QuotedMessageView }) {
 export function QuotedMessage(props: {
   readonly quoted: QuotedMessageView;
   readonly children: ReactNode;
+  /** For a reply in a thread that answers another one there. */
+  readonly isSmall: boolean;
   /** A click on the words may still become a double click, which selects one. */
   readonly onOpen?: ((isClick: boolean) => Promise<void>) | undefined;
 }) {
-  const { quoted, onOpen } = props;
+  const { quoted, isSmall, onOpen } = props;
   const { messageId } = quoted;
   const [isLooking, setIsLooking] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -95,8 +106,8 @@ export function QuotedMessage(props: {
     flushSync(() => setIsOpen(true));
     target.scrollIntoView({ block: "nearest" });
   };
-  const look =
-    "relative mt-0.5 mb-1.5 w-fit max-w-[min(100%,680px)] rounded-[12px] bg-ink/[0.035] [&_a_.font-mono]:bg-transparent";
+  const look = `relative mt-0.5 ${isSmall ? "" : "mb-1.5"} w-fit max-w-[min(100%,680px)] rounded-[12px] bg-ink/[0.035] [&_a_.font-mono]:bg-transparent`;
+  const foldedLook = isSmall ? "line-clamp-2 [&_ul]:block" : "max-h-[100px] overflow-hidden";
   const cursor = isLooking ? "cursor-progress" : "cursor-pointer";
   return (
     <blockquote
@@ -124,13 +135,13 @@ export function QuotedMessage(props: {
         role="presentation"
         onMouseDown={onOpen && dropOldSelection}
         onClick={onOpen && openFromWords}
-        className="relative px-3.5 py-2.5"
+        className={`relative ${isSmall ? "px-3 py-1.5" : "px-3.5 py-2.5"}`}
       >
-        <QuotedHeading quoted={quoted} />
+        <QuotedHeading quoted={quoted} isSmall={isSmall} />
         <div
           ref={wordsRef}
           onFocus={showFocused}
-          className={`mt-1.5 text-[14px] leading-5 text-ink ${isOpen ? "" : "max-h-[100px] overflow-hidden"}`}
+          className={`text-ink ${isSmall ? "mt-0.5 text-[13px] leading-[18px]" : "mt-1.5 text-[14px] leading-5"} ${isOpen ? "" : foldedLook}`}
         >
           {props.children}
         </div>

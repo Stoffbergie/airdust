@@ -40,15 +40,45 @@ export function isTeamsAppRunningOnMac(): Promise<boolean> {
 
 const TEAMS_BUNDLE_ID = "com.microsoft.teams2";
 const ASK_MAC_TIMEOUT_MS = 10_000;
+const START_TIMEOUT_MS = 15_000;
 /** Reading `terminate` calls it. That is the Quit of the menu, which macOS lets every app ask for. */
 const QUIT_WHEN_HIDDEN_SCRIPT = `ObjC.import("AppKit");
 $.NSRunningApplication.runningApplicationsWithBundleIdentifier("${TEAMS_BUNDLE_ID}").js
   .filter((app) => app.hidden && !app.active)
   .forEach((app) => app.terminate);`;
 
-function askMac(program: string, args: ReadonlyArray<string>): Promise<string> {
+/**
+ * Teams comes to the front once while it starts, also when it was asked to start hidden. This hides
+ * it at that moment and gives the keyboard back. A Teams that somebody opens later is left alone.
+ */
+const KEEP_HIDDEN_SCRIPT = `ObjC.import("AppKit");
+const workspace = $.NSWorkspace.sharedWorkspace;
+const endsAtMs = Date.now() + ${String(START_TIMEOUT_MS)};
+let appBefore = workspace.frontmostApplication;
+let wasInFront = false;
+let isDone = false;
+while (!isDone && Date.now() < endsAtMs) {
+  $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.02));
+  const teams = $.NSRunningApplication.runningApplicationsWithBundleIdentifier("${TEAMS_BUNDLE_ID}").js[0];
+  if (teams === undefined) continue;
+  if (!teams.active) {
+    appBefore = workspace.frontmostApplication;
+    isDone = wasInFront && teams.hidden;
+  }
+  if (!teams.hidden) teams.hide;
+  if (teams.active) {
+    wasInFront = true;
+    appBefore.activateWithOptions(0);
+  }
+}`;
+
+function askMac(
+  program: string,
+  args: ReadonlyArray<string>,
+  timeoutMs = ASK_MAC_TIMEOUT_MS,
+): Promise<string> {
   return new Promise((resolve, reject) => {
-    NodeChildProcess.execFile(program, args, { timeout: ASK_MAC_TIMEOUT_MS }, (error, stdout) => {
+    NodeChildProcess.execFile(program, args, { timeout: timeoutMs }, (error, stdout) => {
       if (error === null) resolve(stdout);
       else reject(error);
     });
@@ -71,9 +101,11 @@ export async function findTeamsRun(): Promise<TeamsRun | undefined> {
   return { id, isShown: shown.includes(`${id}:`) };
 }
 
-/** Starts Teams without a window and without taking the keyboard. */
+/** Starts Teams and keeps it out of sight. Resolves when it has settled in the background. */
 export async function openTeamsHidden(): Promise<void> {
   await askMac("/usr/bin/open", ["-g", "-j", "-b", TEAMS_BUNDLE_ID]);
+  const watch = ["-l", "JavaScript", "-e", KEEP_HIDDEN_SCRIPT];
+  await askMac("/usr/bin/osascript", watch, START_TIMEOUT_MS + ASK_MAC_TIMEOUT_MS);
 }
 
 /** Has Teams quit, unless it can be seen by then. */

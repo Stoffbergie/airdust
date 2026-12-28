@@ -7,12 +7,12 @@ import type {
   OpenOrCreateChatResult,
 } from "@airdust/contracts";
 
-import { toSentText } from "./draftText.ts";
+import { chatDraftKey } from "./chatDelivery.ts";
 import type { NewChatChoice, NewChatDestination } from "./newChatInput.ts";
 import { foldSearch, matchesChoiceQuery, rankChoiceMatch } from "./newChatSearch.ts";
 import { type PinnedPeopleByName, resolveActiveFilter } from "./newChatTail.ts";
-import { newDraftId } from "./savedDrafts.ts";
-import type { StageChatMessageInput } from "./workspaceChatActions.ts";
+import { sendWrittenText } from "./sendReply.ts";
+import { sendTextTo, type StageChatMessageInput } from "./workspaceChatActions.ts";
 import type { ChatChannel, DirectMessageThread } from "./workspaceTypes.ts";
 
 /** Collects all channel and DM IDs currently present in the workspace snapshot. */
@@ -34,39 +34,11 @@ export function nextPickedChoices(
   return [...picks, choice];
 }
 
-function findPinnedPersonChoice(
+function findPersonChoice(
   allChoices: ReadonlyArray<NewChatChoice>,
-  pinned: NewChatPersonOption,
+  { id }: NewChatPersonOption,
 ): NewChatChoice | undefined {
-  const accountIds = new Set(pinned.targets.map((t) => t.accountId));
-  const sharesAccount = (c: NewChatChoice) =>
-    c.kind === "person" && c.person.targets.some((t) => accountIds.has(t.accountId));
-  const exact = allChoices.find(
-    (c) => sharesAccount(c) && c.kind === "person" && c.person.id === pinned.id,
-  );
-  if (exact !== undefined) return exact;
-  const dmIds = new Set(
-    pinned.targets.map((t) => t.dmId).filter((id): id is string => id !== undefined),
-  );
-  if (dmIds.size > 0) {
-    const byDm = allChoices.find(
-      (c) =>
-        sharesAccount(c) &&
-        c.kind === "person" &&
-        c.person.targets.some((t) => t.dmId !== undefined && dmIds.has(t.dmId)),
-    );
-    if (byDm !== undefined) return byDm;
-  }
-  if (pinned.email !== undefined) {
-    const byEmail = allChoices.find(
-      (c) => sharesAccount(c) && c.kind === "person" && c.person.email === pinned.email,
-    );
-    if (byEmail !== undefined) return byEmail;
-  }
-  const lowerName = pinned.name.toLowerCase();
-  return allChoices.find(
-    (c) => sharesAccount(c) && c.kind === "person" && c.person.name.toLowerCase() === lowerName,
-  );
+  return allChoices.find((choice) => choice.kind === "person" && choice.person.id === id);
 }
 
 function isLongerNameExtension(candidate: string, baseName: string): boolean {
@@ -107,7 +79,7 @@ function resolveMappedPick(
   const pinnedList = pinnedByName?.get(foldedName);
   if (pinnedList === undefined || pinnedList.length === 0) return pick;
   for (const pinned of pinnedList) {
-    const hit = findPinnedPersonChoice(allChoices, pinned);
+    const hit = findPersonChoice(allChoices, pinned);
     if (hit !== undefined && !seen.has(hit.key)) return hit;
   }
   if (!seen.has(pick.key)) return pick;
@@ -138,10 +110,7 @@ function appendMappedPicks(args: {
   }
 }
 
-/**
- * Resolves effective picks, honoring explicitly clicked channel or person selections over text
- * re-parse even when the daemon directory replaces the initial sidebar list.
- */
+/** Resolves who is picked, where a clicked person or channel counts over what the text says. */
 export function resolveEffectivePicks(args: {
   readonly allChoices: ReadonlyArray<NewChatChoice>;
   readonly parsedPicks: ReadonlyArray<NewChatChoice>;
@@ -164,7 +133,7 @@ export function resolveEffectivePicks(args: {
       ? pinnedPeople.slice(0, -1)
       : pinnedPeople;
     for (const pinned of keptPinned) {
-      const hit = findPinnedPersonChoice(allChoices, pinned);
+      const hit = findPersonChoice(allChoices, pinned);
       if (hit !== undefined && !seen.has(hit.key)) {
         seen.add(hit.key);
         resolved.push(hit);
@@ -250,16 +219,6 @@ function buildOpenPayload(
   return { accountId, personIds };
 }
 
-function destinationSendKey(destination: NewChatDestination): string {
-  if (destination.kind === "channel") return `c:${destination.channel.id}`;
-  if (destination.kind !== "people") return "";
-  const ids = destination.people
-    .map((person) => person.id)
-    .toSorted()
-    .join(",");
-  return `p:${destination.selectedAccount.accountId}:${ids}`;
-}
-
 async function refreshIfNeeded(
   opened: OpenOrCreateChatResult,
   knownChannelIds: ReadonlySet<string>,
@@ -285,7 +244,6 @@ export function useNewChatSubmit(args: {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submittingRef = useRef(false);
-  const sendIdRef = useRef<{ readonly key: string; readonly id: string } | null>(null);
   const submit = async () => {
     if (submittingRef.current || args.isBlocked) return;
     if (!args.allowSend && needsCreateConversation(args.destination)) return;
@@ -299,21 +257,12 @@ export function useNewChatSubmit(args: {
       const opened = await callDaemonRpc<OpenOrCreateChatResult>("chat.openOrCreate", payload);
       await refreshIfNeeded(opened, args.knownChannelIds, args.onRefreshSnapshot);
       if (trimmed.length > 0) {
-        const draftKey = `${destinationSendKey(args.destination)}\0${trimmed}`;
-        if (sendIdRef.current?.key !== draftKey) {
-          sendIdRef.current = { key: draftKey, id: newDraftId("reply") };
-        }
-        const isSent = await args.onSendChatMessage({
-          sendId: sendIdRef.current.id,
-          channelId: opened.channelId,
-          ...toSentText({ text: trimmed }, "plain"),
-          keepSeparate: true,
-        });
-        if (!isSent) {
-          submittingRef.current = false;
-          setIsSubmitting(false);
-          return;
-        }
+        const { channelId } = opened;
+        void sendWrittenText(
+          chatDraftKey(channelId),
+          { id: undefined, text: trimmed, keepSeparate: true },
+          sendTextTo({ channelId }, args.onSendChatMessage),
+        );
       }
       args.onOpened(opened.channelId, trimmed.length > 0);
     } catch (err) {

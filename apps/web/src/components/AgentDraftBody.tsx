@@ -251,12 +251,12 @@ export function AgentDraftBody(props: AgentDraftBodyProps) {
         isDisabled={isLocked}
         onChange={props.onChangeWritten}
         sendKey="modifier-enter"
-        allowSend={props.allowSend || isChatDraft}
+        allowSend={props.allowSend}
         canSend={canApprove}
         onSend={() => {
           if (canApprove) props.onApprove();
         }}
-        onEnableSend={isChatDraft || draft.isAgentRevoked ? undefined : props.onEnableSend}
+        onEnableSend={draft.isAgentRevoked ? undefined : props.onEnableSend}
         top={
           <DraftComposerTop
             inboxId={props.inboxId}

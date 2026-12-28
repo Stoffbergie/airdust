@@ -2,10 +2,9 @@
 import * as NodePath from "node:path";
 
 import {
+  changeAgent,
   connectNewAgent,
   removeAgent,
-  setAgentAccounts,
-  setAgentDrafting,
   setAgentRevoked,
 } from "../store/AgentSourceMutations.ts";
 import { markOnboardingCompleted } from "../store/OnboardingState.ts";
@@ -13,8 +12,9 @@ import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { retryAgentKey, startAgentsOver } from "./agentKey.ts";
 import { describeAgentSetup } from "./agentSetup.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { NOTIFICATION_RPC_HANDLERS } from "./notificationRpcHandlers.ts";
 import { OUTBOX_RPC_HANDLERS } from "./outboxRpcHandlers.ts";
-import { readStringList, str } from "./rpcHelpers.ts";
+import { decodeAgentChange, readNewRights, str } from "./rpcHelpers.ts";
 import { SOURCE_RPC_HANDLERS } from "./sourceRpcHandlers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
@@ -27,16 +27,8 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
 /** Agent, source, safety, and outbox RPC handlers registered on `DaemonRpcHandlers`. */
 export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   ...SOURCE_RPC_HANDLERS,
-  "agents.setAccounts": (ctx, p) => {
-    setAgentAccounts(ctx.store, {
-      agentId: str(p, "agentId"),
-      accountIds: readStringList(p, "accountIds"),
-      enabled: p["enabled"] === true,
-    });
-    return mutate(ctx);
-  },
-  "agents.setDrafting": (ctx, p) => {
-    setAgentDrafting(ctx.store, { agentId: str(p, "agentId"), canDraft: p["canDraft"] === true });
+  "agents.change": (ctx, p) => {
+    changeAgent(ctx.store, str(p, "agentId"), decodeAgentChange(p["change"]));
     return mutate(ctx);
   },
   "agents.setRevoked": (ctx, p) => {
@@ -58,8 +50,7 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   "agents.connect": (ctx, p) => {
     const minted = connectNewAgent(ctx.store, {
       clientLabel: str(p, "clientLabel", "Claude Desktop"),
-      accountIds: readStringList(p, "accountIds"),
-      canDraft: p["canDraft"] === true,
+      rights: readNewRights(p),
     });
     return mutate(ctx, {
       ...minted,
@@ -73,5 +64,6 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   "system.setSafetyMode": (ctx, p) => {
     return mutate(ctx, updateSafetyPolicy(ctx.store, ctx.mode, p));
   },
+  ...NOTIFICATION_RPC_HANDLERS,
   ...OUTBOX_RPC_HANDLERS,
 };

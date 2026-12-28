@@ -1,12 +1,7 @@
 import type { NoteSpan } from "@airdust/contracts";
+import { type ItemPlace, readItemLink, writeItemLink } from "@airdust/shared/itemLink";
 
-import {
-  isItemSpan,
-  NOTE_ICON_ATTRIBUTE,
-  type NoteItemPlace,
-  readItemLink,
-  writeItemLink,
-} from "./noteItemLinks.ts";
+import { isItemSpan, NOTE_ICON_ATTRIBUTE } from "./noteItemLinks.ts";
 
 const OPENABLE_SCHEMES = ["https:", "http:", "mailto:"];
 const FORMAT_TAGS = [
@@ -37,7 +32,7 @@ function createLinkElement(href: string): HTMLElement {
 }
 
 /** Makes the button for a mail, chat or event. The caret goes past it as if it were one letter. */
-function createItemElement(place: NoteItemPlace): HTMLElement {
+function createItemElement(place: ItemPlace): HTMLElement {
   const element = document.createElement("a");
   element.className = "note-item";
   element.contentEditable = "false";

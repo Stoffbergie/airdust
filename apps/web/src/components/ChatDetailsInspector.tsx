@@ -17,7 +17,7 @@ const ICON = { size: 18, strokeWidth: 1.6 };
 interface ChatDetailsInspectorProps {
   readonly details: ChannelDetailsView;
   /** With one other person or a few. */
-  readonly isDirectMessage: boolean;
+  readonly isOneToOne: boolean;
   readonly revision: number;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   readonly onOpenChat: (chatId: string) => void;
@@ -97,7 +97,7 @@ function MembersRow(
   const people = hasNamedMembers ? members : details.recentWriters;
   const reportedTotal = Math.max(total, details.memberCount);
   const memberTotal = Math.max(people.length, reportedTotal);
-  const isBetweenTwo = props.isDirectMessage && memberTotal <= 2;
+  const isBetweenTwo = props.isOneToOne && memberTotal <= 2;
   if (isAwaited || isBetweenTwo || (people.length === 0 && total === 0)) return null;
   return (
     <FieldRow icon={<UsersRound {...ICON} />}>

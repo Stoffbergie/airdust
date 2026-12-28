@@ -2,11 +2,11 @@ import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NoteDocument, NoteFile } from "@airdust/contracts";
+import type { ItemPlace } from "@airdust/shared/itemLink";
 
 import { toastRpcError } from "../workspaceActionHelpers.ts";
 import { addPicturesAt, capturePictureTarget, type PictureTarget } from "./noteAdding.ts";
 import { NoteEditor } from "./noteEditor.ts";
-import type { NoteItemPlace } from "./noteItemLinks.ts";
 import type { MergedText, NoteText } from "./noteMerge.ts";
 import { uploadPicture } from "./notePictures.ts";
 import { NoteSaver, type SaveProblem } from "./noteSaver.ts";
@@ -19,7 +19,7 @@ interface NoteWritingListeners {
   readonly onTitleChange: (title: string) => void;
   readonly onProblem: (problem: SaveProblem | undefined) => void;
   readonly onSelect: (state: NoteState | undefined) => void;
-  readonly onOpenItem: (place: NoteItemPlace) => void;
+  readonly onOpenItem: (place: ItemPlace) => void;
   readonly onFilesChange?: () => void;
 }
 

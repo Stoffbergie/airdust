@@ -9,6 +9,10 @@ export interface DaemonRpcEnvelope<TResult> {
   readonly ok: boolean;
   readonly result?: TResult;
   readonly revision?: number;
+  /** Names this answer, so it need not be sent again while it stays the same. */
+  readonly tag?: string;
+  /** The answer is still the one the request named with `heldTag`. */
+  readonly isHeld?: boolean;
   readonly error?: string;
 }
 
@@ -44,6 +48,54 @@ export function followDaemonRevisions(onRevision: (revision: number) => void): (
   };
 }
 
+interface HeldAnswer {
+  readonly tag: string;
+  readonly result: unknown;
+}
+
+const MAX_HELD_ANSWERS = 30;
+/**
+ * What an open window reads again at every change. Other answers are always new objects, because
+ * some screens take a new object as the sign to read more.
+ */
+const HELD_METHODS = new Set([
+  "chat.getStream",
+  "chat.getThread",
+  "chat.getDetails",
+  "chat.getPerson",
+  "calendar.listDays",
+]);
+
+/** The latest long answers by what was asked, the least recently used first. */
+const heldAnswers = new Map<string, HeldAnswer>();
+
+function holdAnswer(question: string, answer: HeldAnswer): void {
+  heldAnswers.delete(question);
+  heldAnswers.set(question, answer);
+  for (const oldest of heldAnswers.keys()) {
+    if (heldAnswers.size <= MAX_HELD_ANSWERS) return;
+    heldAnswers.delete(oldest);
+  }
+}
+
+/** Reads an answer, which is the very object of the last time while it stays the same. */
+function readAnswer(
+  question: string | undefined,
+  held: HeldAnswer | undefined,
+  payload: DaemonRpcEnvelope<unknown>,
+): unknown {
+  if (question === undefined) return payload.result;
+  const answer =
+    payload.tag === undefined ? undefined : { tag: payload.tag, result: payload.result };
+  const latest = payload.isHeld === true ? held : answer;
+  if (latest === undefined) {
+    heldAnswers.delete(question);
+    return payload.result;
+  }
+  holdAnswer(question, latest);
+  return latest.result;
+}
+
 /** Invokes a typed RPC method and also returns the store revision its answer was read at. */
 export async function callDaemonRpcAtRevision(
   method: string,
@@ -55,7 +107,11 @@ export async function callDaemonRpcAtRevision(
   if (token !== undefined) {
     headers["x-airdust-ui-token"] = token;
   }
-  const request = { method: "POST", headers, body: JSON.stringify({ method, params }) };
+  const question = HELD_METHODS.has(method) ? JSON.stringify([baseUrl, method, params]) : undefined;
+  const held = question === undefined ? undefined : heldAnswers.get(question);
+  const heldTag = question === undefined ? undefined : (held?.tag ?? "");
+  const body = JSON.stringify({ method, params, heldTag });
+  const request = { method: "POST", headers, body };
   const payload = await fetch(`${baseUrl}/rpc`, request)
     .then((response) => response.json() as Promise<DaemonRpcEnvelope<unknown>>)
     .catch(() => {
@@ -65,7 +121,7 @@ export async function callDaemonRpcAtRevision(
     throw new Error(payload.error ?? `Daemon RPC ${method} failed`);
   }
   reportRevision(payload.revision);
-  return { result: payload.result, revision: payload.revision ?? 0 };
+  return { result: readAnswer(question, held, payload), revision: payload.revision ?? 0 };
 }
 
 /** Invokes a typed RPC method against `airdustd` over `/api/rpc`. */
@@ -95,6 +151,35 @@ function readRevision(data: string): number | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Opens the stream a call lives on, and gives back how to close it, which leaves the call. `onLost`
+ * runs when the daemon ends it, after which the call is over too.
+ */
+export function openCallStream(
+  callId: string,
+  onEvent: (event: unknown) => void,
+  onLost: () => void,
+  baseUrl = "/api",
+): { readonly opened: Promise<void>; readonly close: () => void } {
+  const query = new URLSearchParams({ callId, uiToken: resolveEmbeddedUiToken() ?? "" });
+  const source = new EventSource(`${baseUrl}/events?${query.toString()}`);
+  source.onmessage = (event: MessageEvent<string>) => onEvent(JSON.parse(event.data));
+  const opened = new Promise<void>((resolve, reject) => {
+    source.onerror = () => {
+      source.close();
+      reject(new Error("Airdust could not start the call"));
+    };
+    source.onopen = () => {
+      source.onerror = () => {
+        source.close();
+        onLost();
+      };
+      resolve();
+    };
+  });
+  return { opened, close: () => source.close() };
 }
 
 /**

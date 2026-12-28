@@ -39,6 +39,7 @@ import { NothingSelectedPane } from "./NothingSelectedPane.tsx";
 import type { OpenedReminder } from "./RemindersSection.tsx";
 
 interface InboxWorkspaceViewProps {
+  readonly mailClosedNote: ReactNode;
   readonly folderLabel: string | null;
   readonly calendars: ShownCalendars;
   readonly items: ReadonlyArray<InboxItem>;
@@ -262,6 +263,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         lines={props.lines}
         items={props.items}
         folder={props.mailFolder}
+        mailClosedNote={props.mailClosedNote}
         readingFirstTime={props.zeroFacts.readingFirstTime}
         selectedId={selectedItem?.id ?? null}
         rsvpById={props.rsvpById}

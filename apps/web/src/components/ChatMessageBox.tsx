@@ -1,10 +1,10 @@
 import { type RefObject, useEffect, useRef } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
-import { toDraftText, toSentText } from "../lib/draftText.ts";
+import { toDraftText } from "../lib/draftText.ts";
 import { endEdit, startLastEdit, useEditCount, useStrandedEdit } from "../lib/messageEdits.ts";
 import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
-import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
+import { sendTextTo, type StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 
@@ -73,16 +73,7 @@ export function ChatMessageBox(props: {
       onEnableSend={props.onEnableSend}
       notice={!props.isLoading && <StrandedEdit boxKey={boxKey} messages={props.messages} />}
       onEditLast={props.allowSend ? () => startLastEdit(boxKey, props.messages) : undefined}
-      onSend={(text, options) =>
-        props.onSend({
-          sendId: options?.sendId,
-          channelId,
-          parentId,
-          attachments: options?.attachments,
-          keepSeparate: options?.keepSeparate,
-          ...toSentText(text, "plain"),
-        })
-      }
+      onSend={sendTextTo({ channelId, parentId }, props.onSend)}
     />
   );
 }

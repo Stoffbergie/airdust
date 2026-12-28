@@ -4,12 +4,15 @@ import {
   isPlainWritten,
   joinMentions,
   linkAddresses,
+  markWords,
   toPlainText,
   type WrittenRun,
 } from "@airdust/shared/writtenText";
 
 /** Slack refuses blocks with more text than this. */
 const MAX_BLOCK_TEXT = 12_000;
+/** Slack cuts off a message with more text than this. */
+const MAX_TEXT = 40_000;
 const USER_ID_RE = /^[UW][A-Z0-9]+$/;
 const TYPED_EMOJI_RE = /(?<![^\s]):(?<name>[a-z0-9_+'-]*[a-z+][a-z0-9_+'-]*|-1|100):(?![^\s])/g;
 const LIST_MARKS = { text: "", item: "• ", quote: "> " } as const;
@@ -88,13 +91,6 @@ function toRichTextPart({ kind, lines }: WrittenRun): RichTextElement {
   return { type: SECTION_TYPES[kind], elements: fillEmpty(elements) };
 }
 
-/** Marks only stick to words, so spaces at the edges go around them. */
-function mark(text: string, sign: string): string {
-  return text.replace(/^(\s*)([^]*?)(\s*)$/, (all, before: string, words: string, after: string) =>
-    words.length === 0 ? all : `${before}${sign}${words}${sign}${after}`,
-  );
-}
-
 function toMarkup(span: WrittenSpan): string {
   const { href } = span;
   const userId = readUserId(span);
@@ -104,8 +100,8 @@ function toMarkup(span: WrittenSpan): string {
     const isBare = href === span.text;
     text = isBare ? `<${escapeSlackText(href)}>` : `<${escapeSlackText(href)}|${text}>`;
   }
-  if (span.italic === true) text = mark(text, "_");
-  return span.bold === true ? mark(text, "*") : text;
+  if (span.italic === true) text = markWords(text, "_");
+  return span.bold === true ? markWords(text, "*") : text;
 }
 
 /**
@@ -124,10 +120,11 @@ export function toSlackContent(written: WrittenText): SlackContent {
   };
 }
 
-/** Refuses formatting Slack would refuse, while its text is still in the box it was written in. */
+/** Refuses what Slack would refuse or cut off, while it is still in the box it was written in. */
 export function requireSlackLength(written: WrittenText): void {
   const { length } = toPlainText(written);
-  if (length <= MAX_BLOCK_TEXT || isPlainWritten(written)) return;
-  const [most, given] = [MAX_BLOCK_TEXT, length].map((count) => count.toLocaleString("en-US"));
+  const limit = isPlainWritten(written) ? MAX_TEXT : MAX_BLOCK_TEXT;
+  if (length <= limit) return;
+  const [most, given] = [limit, length].map((count) => count.toLocaleString("en-US"));
   throw new Error(`Slack takes ${most} characters in one message. This one has ${given}.`);
 }

@@ -39,6 +39,11 @@ export interface ChatContainerMeta {
   /** Stored messages have no gaps between these two moments. */
   readonly completeFromMs?: number | undefined;
   readonly completeToMs?: number | undefined;
+  /** Where that began before older messages, which had been read, were cleaned up. */
+  readonly cleanedFromMs?: number | undefined;
+  /** The conversation was read past messages between these moments that were not here yet. */
+  readonly skippedFromMs?: number | undefined;
+  readonly skippedToMs?: number | undefined;
   /** Moment back to which unread messages were looked for beyond the first page. */
   readonly unreadSearchedFromMs?: number | undefined;
   /** When its members were last read, and whether that was all of them. */
@@ -176,7 +181,20 @@ export function chatLookedAtMs(meta: ChatContainerMeta): number | undefined {
   return known.length > 0 ? Math.max(...known) : undefined;
 }
 
-/** Adds the times a download covers to those of the ones before it, when they meet. */
+/** Whether no message since a moment is missing. Ones that were cleaned up had been read. */
+export function isCompleteSince({ completeFromMs, cleanedFromMs }: ChatContainerMeta, ms: number) {
+  return Math.min(completeFromMs ?? Infinity, cleanedFromMs ?? Infinity) <= ms;
+}
+
+/** Whether every message since the read mark in Teams or Slack itself is here. */
+export function isCompleteSinceReadMark(meta: ChatContainerMeta): boolean {
+  return isCompleteSince(meta, meta.providerReadMs ?? meta.assumedReadMs ?? 0);
+}
+
+/**
+ * Adds the times a download covers to those of the ones before it, when they meet. One that starts
+ * over stands alone, and unread messages have to be looked for again.
+ */
 export function extendCompleteRange(
   meta: ChatContainerMeta,
   page: ChatMessagePage,
@@ -184,10 +202,13 @@ export function extendCompleteRange(
   if (page.completeFromMs === Infinity) return meta;
   const timeline = page.messages.filter((message) => message.parentExternalId === undefined);
   const newestMs = Math.max(0, ...timeline.map((message) => message.createdAtMs));
-  const reachesStored = meta.completeToMs !== undefined && page.completeFromMs <= meta.completeToMs;
+  const startsOver = page.startsOver === true;
+  const reachesStored = !startsOver && page.completeFromMs <= (meta.completeToMs ?? -Infinity);
   const storedFromMs = reachesStored ? meta.completeFromMs : undefined;
   return {
     completeFromMs: Math.min(page.completeFromMs, storedFromMs ?? page.completeFromMs),
     completeToMs: Math.max(newestMs, meta.completeToMs ?? 0),
+    cleanedFromMs: reachesStored ? meta.cleanedFromMs : undefined,
+    unreadSearchedFromMs: startsOver ? undefined : meta.unreadSearchedFromMs,
   };
 }

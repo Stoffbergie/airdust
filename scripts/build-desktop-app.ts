@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { buildIcns } from "./lib/icon.ts";
+import { assembleNotifierApp, buildDockTilePlugin } from "./lib/notifierApp.ts";
 import {
   configuredDeveloperIdentity,
   configuredNotaryCredentials,
@@ -18,9 +19,12 @@ const APP_ID = "dev.stoff.airdust";
 const repoRoot = NodePath.join(import.meta.dirname, "..");
 const desktopDir = NodePath.join(repoRoot, "apps/desktop");
 const daemonDir = NodePath.join(repoRoot, "apps/daemon");
+const notifierDir = NodePath.join(repoRoot, "apps/notifier");
 const releaseDir = NodePath.join(repoRoot, "release");
 const stageDir = NodePath.join(releaseDir, "stage");
 const stageResources = NodePath.join(stageDir, "resources");
+const stagedNotifierApp = NodePath.join(stageDir, "notifier/Airdust.app");
+const stagedDockTilePlugin = NodePath.join(stageDir, "dock-tile/AirdustDockTile.plugin");
 const electronDir = NodePath.join(desktopDir, "node_modules/electron");
 const entitlementsMac = NodePath.join(desktopDir, "resources/entitlements.mac.plist");
 
@@ -102,6 +106,7 @@ function buildNativeArtifacts(): {
     "--package-path",
     NodePath.join(repoRoot, "apps/calendar-helper"),
   ]);
+  run("build Swift notifier", "swift", ["build", "-c", "release", "--package-path", notifierDir]);
   return {
     daemonBin,
     cliBin: NodePath.join(repoRoot, "apps/cli/target/release/airdust"),
@@ -121,6 +126,7 @@ function buildExtraResources(artifacts: {
     { from: artifacts.daemonBin, to: "daemon/airdustd" },
     { from: artifacts.cliBin, to: "cli/airdust" },
     { from: artifacts.helperBin, to: "calendar-helper/airdust-calendar-helper" },
+    { from: stagedNotifierApp, to: "notifier/Airdust.app" },
     { from: NodePath.join(repoRoot, "apps/web/dist"), to: "web", filter: ["**/*", "!**/*.map"] },
     { from: NodePath.join(desktopDir, "resources"), to: "icons", filter: ["icon-*.png"] },
     { from: NodePath.join(repoRoot, "LICENSE"), to: "LICENSE" },
@@ -128,6 +134,7 @@ function buildExtraResources(artifacts: {
 }
 
 const MAC_EXTEND_INFO = {
+  NSDockTilePlugIn: "AirdustDockTile.plugin",
   NSCalendarsUsageDescription:
     "Airdust reads your local Apple Calendars to show meetings and RSVP conflicts.",
   NSCalendarsFullAccessUsageDescription:
@@ -137,9 +144,11 @@ const MAC_EXTEND_INFO = {
   NSRemindersFullAccessUsageDescription:
     "Airdust ticks off, moves and deletes reminders when you do so in Airdust.",
   NSCameraUsageDescription:
-    "Airdust shows you your own picture before you join a call, once you turn the camera on.",
+    "Airdust shows you your own picture before a call and sends it to the call, once you turn the camera on.",
   NSMicrophoneUsageDescription:
-    "Airdust shows that your microphone hears you before you join a call, once you turn it on.",
+    "Airdust lets the people in a call hear you, once you turn the microphone on.",
+  NSAudioCaptureUsageDescription:
+    "Airdust sends the sound of your Mac to a call when you share it with your screen.",
 };
 
 function buildElectronBuilderConfig(options: {
@@ -162,6 +171,7 @@ function buildElectronBuilderConfig(options: {
     directories: { output: options.packDir, buildResources: stageResources },
     files: ["dist-electron/**/*", "!dist-electron/**/*.map", "package.json"],
     extraResources: buildExtraResources(options.artifacts),
+    extraFiles: [{ from: stagedDockTilePlugin, to: "PlugIns/AirdustDockTile.plugin" }],
     asar: true,
     electronFuses: {
       runAsNode: false,
@@ -217,6 +227,16 @@ function stageElectronApp(
     stageResources,
     "build:desktop",
   );
+  assembleNotifierApp({
+    packageDir: notifierDir,
+    iconPath: NodePath.join(stageResources, "icon.icns"),
+    targetApp: stagedNotifierApp,
+  });
+  buildDockTilePlugin({
+    packageDir: notifierDir,
+    targetPlugin: stagedDockTilePlugin,
+    developerIdentity,
+  });
   const packDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "airdust-pack-"));
   const afterPackPath = NodePath.join(stageDir, "after-pack.cjs");
   NodeFS.writeFileSync(afterPackPath, AFTER_PACK_SOURCE);

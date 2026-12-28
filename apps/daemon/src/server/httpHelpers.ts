@@ -56,13 +56,42 @@ export function parseRequestUrl(req: NodeHttp.IncomingMessage): URL | null {
 
 /** Sends a non-cached JSON response with explicit content-length. */
 export function sendJson(res: NodeHttp.ServerResponse, status: number, payload: unknown): void {
-  const body = JSON.stringify(payload);
+  sendJsonText(res, status, JSON.stringify(payload));
+}
+
+function sendJsonText(res: NodeHttp.ServerResponse, status: number, body: string): void {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "content-length": String(Buffer.byteLength(body)),
     "cache-control": "no-store",
   });
   res.end(body);
+}
+
+/** Shorter answers cost no more to send again than to recognise. */
+const MIN_TAGGED_LENGTH = 2_000;
+
+/**
+ * Answers a window. When it sends the tag of the answer it holds, or an empty one, a long answer
+ * comes with a tag, and is left out when that is the one it holds.
+ */
+export function sendWindowAnswer(
+  res: NodeHttp.ServerResponse,
+  answer: { readonly result: unknown; readonly revision: number; readonly heldTag: unknown },
+): void {
+  const { result, revision, heldTag } = answer;
+  const text = typeof heldTag === "string" ? JSON.stringify(result) : undefined;
+  if (text === undefined || text.length < MIN_TAGGED_LENGTH) {
+    sendJson(res, 200, { ok: true, result, revision });
+    return;
+  }
+  const tag = NodeCrypto.createHash("sha256").update(text).digest("base64");
+  if (tag === heldTag) {
+    sendJson(res, 200, { ok: true, isHeld: true, revision });
+    return;
+  }
+  const head = JSON.stringify({ ok: true, revision, tag }).slice(0, -1);
+  sendJsonText(res, 200, `${head},"result":${text}}`);
 }
 
 /** Compares two UTF-8 bearer tokens in constant time. */

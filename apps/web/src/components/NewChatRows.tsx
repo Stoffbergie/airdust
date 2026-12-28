@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
+import { useMemo } from "react";
 
-import { describeNewChatPresence } from "../lib/newChatDirectory.ts";
+import { describeNamesake, describeNewChatPresence } from "../lib/newChatDirectory.ts";
 import type { NewChatChoice } from "../lib/newChatInput.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
@@ -49,22 +50,35 @@ function describeChannelMeta(
   return count;
 }
 
+function describeRow(choice: NewChatChoice, isNameShared: boolean): string {
+  if (choice.kind === "channel") return describeChannelMeta(choice.channel, isNameShared);
+  return isNameShared ? describeNamesake(choice.person) : describeNewChatPresence(choice.person);
+}
+
+function nameKeyOf(choice: NewChatChoice): string {
+  const { name } = choice.kind === "person" ? choice.person : choice.channel;
+  return `${choice.kind}:${name.trim().toLowerCase()}`;
+}
+
+function findSharedNames(choices: ReadonlyArray<NewChatChoice>): ReadonlySet<string> {
+  const byName = Map.groupBy(choices, nameKeyOf);
+  return new Set([...byName].filter(([, named]) => named.length > 1).map(([key]) => key));
+}
+
 /** Scrollable list of people and channels inside the New chat dialog. */
 export function NewChatRows(props: {
   readonly listId: string;
   readonly choices: ReadonlyArray<NewChatChoice>;
+  /** Everyone, also those the search leaves out, to know which names are shared. */
+  readonly allChoices: ReadonlyArray<NewChatChoice>;
   readonly pickedKeys: ReadonlySet<string>;
   readonly activeIndex: number;
   readonly hasFilter: boolean;
   readonly onHoverIndex: (index: number) => void;
   readonly onToggle: (choice: NewChatChoice) => void;
 }) {
-  const channelCounts = new Map<string, number>();
-  for (const choice of props.choices) {
-    if (choice.kind !== "channel") continue;
-    const key = choice.channel.name.trim().toLowerCase();
-    channelCounts.set(key, (channelCounts.get(key) ?? 0) + 1);
-  }
+  const { allChoices } = props;
+  const sharedNames = useMemo(() => findSharedNames(allChoices), [allChoices]);
   return (
     <div
       id={props.listId}
@@ -90,13 +104,9 @@ export function NewChatRows(props: {
         const isShaded = isChecked && !props.hasFilter;
         const ground = readGround({ isActive, isShaded });
         const label = choice.kind === "person" ? choice.person.name : choice.channel.name;
-        const isDuplicateChannel =
-          choice.kind === "channel" &&
-          (channelCounts.get(choice.channel.name.trim().toLowerCase()) ?? 0) > 1;
-        const meta =
-          choice.kind === "person"
-            ? describeNewChatPresence(choice.person)
-            : describeChannelMeta(choice.channel, isDuplicateChannel);
+        const isNameShared = sharedNames.has(nameKeyOf(choice));
+        const isNamesake = isNameShared && choice.kind === "person";
+        const meta = describeRow(choice, isNameShared);
         return (
           <button
             key={choice.key}
@@ -120,12 +130,13 @@ export function NewChatRows(props: {
           >
             <RowEmblem choice={choice} />
             <span className="min-w-0 flex-1 truncate text-ink">{label}</span>
-            {isChecked ? (
-              <Check size={15} strokeWidth={2.4} className="shrink-0 text-ink" aria-hidden="true" />
-            ) : (
-              <span className="shrink-0 text-[13px] font-normal text-ink-muted tabular-nums">
+            {(!isChecked || isNamesake) && (
+              <span className="max-w-[60%] shrink-0 truncate text-[13px] font-normal text-ink-muted tabular-nums">
                 {meta}
               </span>
+            )}
+            {isChecked && (
+              <Check size={15} strokeWidth={2.4} className="shrink-0 text-ink" aria-hidden="true" />
             )}
           </button>
         );

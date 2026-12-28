@@ -5,7 +5,8 @@ export type DesktopSystemSettingsPane =
   | "calendars"
   | "reminders"
   | "camera"
-  | "microphone";
+  | "microphone"
+  | "notifications";
 export type DesktopIconVariant = "cobalt" | "carbon" | "stone";
 
 export interface DesktopUpdateCheckResult {
@@ -82,6 +83,7 @@ interface DesktopBridgeApi extends DesktopFilesApi {
   readonly setAppearance?: ((appearance: Appearance) => Promise<boolean>) | undefined;
   readonly setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
   readonly setUnloadOnClose: (enabled: boolean) => Promise<boolean>;
+  readonly setUnreadCount?: ((count: number) => Promise<void>) | undefined;
   readonly getShellPrefs?: (() => Promise<DesktopShellPrefsView>) | undefined;
   readonly confirmPrivilegedAction?:
     | ((input: {
@@ -90,6 +92,8 @@ interface DesktopBridgeApi extends DesktopFilesApi {
       }) => Promise<DesktopConfirmationResult>)
     | undefined;
   readonly savePageAsPdf?: ((name: string) => Promise<boolean>) | undefined;
+  readonly openCall?: ((link: string, signIn: string) => Promise<boolean>) | undefined;
+  readonly openInCallApp?: ((link: string) => Promise<void>) | undefined;
   readonly takeOpenedLink?: (() => Promise<string | undefined>) | undefined;
   readonly onLinkOpened?: ((listener: () => void) => () => void) | undefined;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
@@ -125,6 +129,20 @@ export function openExternalLink(url: string): void {
   }
 }
 
+/** Opens a call in a window of Airdust, or as a link when Airdust cannot hold that call. */
+export async function openDesktopCall(link: string, signIn: string): Promise<void> {
+  const openCall = desktopBridge()?.openCall;
+  const isOpen = openCall !== undefined && (await openCall(link, signIn).catch(() => false));
+  if (!isOpen) openExternalLink(link);
+}
+
+/** Opens a call in the app of Teams or Slack. Only a Mac without that app gets the browser. */
+export function openInCallApp(link: string): void {
+  const openInApp = desktopBridge()?.openInCallApp;
+  if (openInApp === undefined) openExternalLink(link);
+  else void openInApp(link);
+}
+
 /** Gracefully stops the local daemon and relaunches the desktop app to pick up new TCC grants. */
 export async function relaunchDesktopApp(): Promise<boolean> {
   return (await desktopBridge()?.relaunchApp()) ?? false;
@@ -138,6 +156,11 @@ export async function setDesktopAppIcon(theme: DesktopIconVariant): Promise<bool
 /** Makes the native window, menus and dialogs light or dark like the app. */
 export async function setDesktopAppearance(appearance: Appearance): Promise<boolean> {
   return (await desktopBridge()?.setAppearance?.(appearance)) ?? false;
+}
+
+/** Shows a number on the Dock icon, or none for zero. */
+export async function setDesktopUnreadCount(count: number): Promise<void> {
+  await desktopBridge()?.setUnreadCount?.(count);
 }
 
 /** Updates macOS Launch-at-Login registration via the Electron desktop shell. */

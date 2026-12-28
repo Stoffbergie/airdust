@@ -10,7 +10,6 @@ import type {
 } from "../../outbox/outboxPolicy.ts";
 import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { readWritten } from "../../outbox/writtenContent.ts";
-import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { classifyChatProblem } from "../chatProblem.ts";
@@ -28,6 +27,7 @@ import {
 } from "./teamsApi.ts";
 import { pinnedTeamsFetch } from "./teamsHttp.ts";
 import { isTeamsPicture, uploadTeamsPictures } from "./teamsPictures.ts";
+import { findTeamsReplyPlace, type TeamsReplyQuote } from "./teamsReplyPlace.ts";
 import { toTeamsContent } from "./teamsWritten.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked } from "./tokenStore.ts";
@@ -66,6 +66,7 @@ function validateTeamsTarget(
       readonly ok: true;
       readonly externalId: string;
       readonly parentExternalId?: string | undefined;
+      readonly quote?: TeamsReplyQuote | undefined;
       readonly written: WrittenText;
     }
   | { readonly ok: false; readonly reason: string } {
@@ -85,18 +86,15 @@ function validateTeamsTarget(
   }
   const { accountId } = row;
   const parentId = asString(row.payload["parentId"]);
-  const parentExternalId =
-    parentId.length > 0 ? findChatThreadRoot(store, { channelId, accountId, parentId }) : undefined;
-  if (parentId.length > 0 && parentExternalId === undefined) {
-    return { ok: false, reason: "error:parent_channel_mismatch" };
-  }
+  const place = findTeamsReplyPlace(store, { channelId, accountId, parentId });
+  if (place === undefined) return { ok: false, reason: "error:parent_channel_mismatch" };
   const bodyText = resolveChatBody(row);
   if (bodyText.length === 0 && row.files === undefined)
     return { ok: false, reason: "error:empty_message_body" };
   return {
     ok: true,
     externalId: container.external_id,
-    parentExternalId,
+    ...place,
     written: readWritten(row.payload["written"]) ?? readPlainText(bodyText),
   };
 }
@@ -106,6 +104,7 @@ async function postTeamsMessageDirect(
   args: {
     readonly conversationId: string;
     readonly written: WrittenText;
+    readonly quote: TeamsReplyQuote | undefined;
     readonly pictures: { readonly ids: ReadonlyArray<string>; readonly html: string };
     readonly rootMessageId?: string | undefined;
     readonly clientMessageId: string;
@@ -128,7 +127,7 @@ async function postTeamsMessageDirect(
         "User-Agent": TEAMS_USER_AGENT,
       },
       body: JSON.stringify({
-        content: `${content}${args.pictures.html}`,
+        content: `${args.quote?.html ?? ""}${content}${args.pictures.html}`,
         messagetype: "RichText/Html",
         contenttype: "RichText/Html",
         amsreferences: args.pictures.ids,
@@ -137,6 +136,7 @@ async function postTeamsMessageDirect(
         properties: {
           importance: "",
           ...(mentions.length > 0 && { mentions: JSON.stringify(mentions) }),
+          ...(args.quote && { qtdMsgs: args.quote.quotedMessages }),
         },
       }),
     },
@@ -200,6 +200,7 @@ export async function sendTeamsOutboxRow(
       {
         conversationId: target.externalId,
         written: target.written,
+        quote: target.quote,
         pictures,
         rootMessageId: target.parentExternalId,
         clientMessageId: buildChatClientMessageId("teams", row.id),

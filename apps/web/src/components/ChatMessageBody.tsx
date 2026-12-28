@@ -18,8 +18,9 @@ export function ChatMessageBody({
   if (edit !== undefined && msg.isDeleted !== true) {
     return <MessageEditor msg={msg} edit={edit} onOpenChannel={onOpenChannel} />;
   }
-  const tone = msg.delivery?.state === "sending" ? "text-ink-muted" : "text-ink";
-  const roomForUndo = msg.delivery?.canTakeBack === true ? "pr-16" : "";
+  const isSending = msg.delivery?.state === "sending";
+  const tone = isSending ? "text-ink-muted" : "text-ink";
+  const roomForUndo = isSending ? "pr-16" : "";
   return (
     <div
       className={`relative text-[15px] leading-[22px] tracking-[-0.003em] [text-wrap:pretty] ${tone} ${roomForUndo}`}

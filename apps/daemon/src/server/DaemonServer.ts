@@ -1,11 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
+import { callHost } from "./CallHost.ts";
 import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmationGate.ts";
-import { handleConfirmHttpRequest } from "./confirmationHttp.ts";
+import { extractParams, handleConfirmHttpRequest } from "./confirmationHttp.ts";
 import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
 import {
   closeHttpServer,
@@ -14,13 +14,14 @@ import {
   parseRequestUrl,
   readJsonBody,
   sendJson,
+  sendWindowAnswer,
   timingSafeTokenMatch,
 } from "./httpHelpers.ts";
 import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
 import { receiveNotePicture } from "./noteFileHttp.ts";
 import { receiveOutgoingFile } from "./outgoingFileHttp.ts";
-import { prepareDataDir } from "./prepareDataDir.ts";
+import { chooseToken, prepareDataDir, writeTokenFile } from "./prepareDataDir.ts";
 import { endChatFiles, findFileRoute } from "./storedFileHttp.ts";
 import { WindowEventStream } from "./WindowEventStream.ts";
 
@@ -75,14 +76,8 @@ export class DaemonServer {
     this.actualPort = this.port;
     this.socketPath = options.socketPath ?? NodePath.join(this.runtime.dataDir, "d.sock");
     this.onShutdownRequest = options.onShutdownRequest;
-    this.uiToken =
-      options.uiToken !== undefined && options.uiToken.trim().length > 0
-        ? options.uiToken.trim()
-        : NodeCrypto.randomBytes(32).toString("hex");
-    this.confirmToken =
-      options.confirmToken !== undefined && options.confirmToken.trim().length > 0
-        ? options.confirmToken.trim()
-        : NodeCrypto.randomBytes(32).toString("hex");
+    this.uiToken = chooseToken(options.uiToken);
+    this.confirmToken = chooseToken(options.confirmToken);
     this.requireHostConfirmation =
       options.requireHostConfirmation ?? process.env["AIRDUST_REQUIRE_CONFIRMATION"] === "1";
 
@@ -137,12 +132,7 @@ export class DaemonServer {
     try {
       const body = await readJsonBody(req, MAX_WINDOW_BODY_BYTES);
       const method = String(body["method"] ?? "");
-      const params =
-        typeof body["params"] === "object" &&
-        body["params"] !== null &&
-        !Array.isArray(body["params"])
-          ? (body["params"] as Record<string, unknown>)
-          : {};
+      const params = extractParams(body);
       if (this.requireHostConfirmation) {
         const reqConfirm = evaluateConfirmationRequirement(
           this.runtime.store,
@@ -160,7 +150,8 @@ export class DaemonServer {
         }
       }
       const result = await this.runtime.dispatchUiRpc(method, params);
-      sendJson(res, 200, { ok: true, result, revision: this.runtime.revisionForWindow() });
+      const revision = this.runtime.revisionForWindow();
+      sendWindowAnswer(res, { result, revision, heldTag: body["heldTag"] });
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : "RPC failed" });
     }
@@ -182,13 +173,18 @@ export class DaemonServer {
     });
   }
 
-  private handleUiEventsRequest(
+  private handleUiStreamRequest(
     req: NodeHttp.IncomingMessage,
     res: NodeHttp.ServerResponse,
     parsedUrl: URL,
   ): void {
     const qTok = parsedUrl.searchParams.get("uiToken") ?? undefined;
     if (!this.verifyUiRequestBoundary(req, res, false, qTok)) return;
+    const callId = parsedUrl.searchParams.get("callId");
+    if (callId !== null) {
+      callHost.open(req, res, callId);
+      return;
+    }
     this.windowEvents.add(req, res, this.runtime.revisionForWindow());
     this.runtime.noteWindowOpened();
   }
@@ -204,7 +200,7 @@ export class DaemonServer {
       return true;
     }
     if (pathname === "/api/events") {
-      this.handleUiEventsRequest(req, res, parsedUrl);
+      this.handleUiStreamRequest(req, res, parsedUrl);
       return true;
     }
     const serveFile = findFileRoute(pathname);
@@ -271,12 +267,8 @@ export class DaemonServer {
     readonly uiToken: string;
     readonly confirmToken: string;
   }> {
-    const uiTokenPath = NodePath.join(this.runtime.dataDir, "ui.token");
-    NodeFS.writeFileSync(uiTokenPath, this.uiToken, { mode: 0o600 });
-    NodeFS.chmodSync(uiTokenPath, 0o600);
-    const confirmTokenPath = NodePath.join(this.runtime.dataDir, "confirm.token");
-    NodeFS.writeFileSync(confirmTokenPath, this.confirmToken, { mode: 0o600 });
-    NodeFS.chmodSync(confirmTokenPath, 0o600);
+    writeTokenFile(this.runtime.dataDir, "ui.token", this.uiToken);
+    writeTokenFile(this.runtime.dataDir, "confirm.token", this.confirmToken);
 
     if (NodeFS.existsSync(this.socketPath)) {
       NodeFS.unlinkSync(this.socketPath);
@@ -311,11 +303,13 @@ export class DaemonServer {
   }
 
   async stop(): Promise<void> {
+    await callHost.stop();
     this.runtime.stopLiveSync();
     this.windowEvents.stop();
     endChatFiles();
     await closeHttpServer(this.httpServer);
     await closeHttpServer(this.unixServer);
+    await this.runtime.finishReading();
     this.runtime.close();
     for (const file of [
       this.socketPath,

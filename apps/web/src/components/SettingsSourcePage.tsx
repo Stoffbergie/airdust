@@ -37,6 +37,7 @@ function SourceRows({
       return <SettingsRemindersRows ws={ws} />;
     case "teams":
     case "slack":
+    case "whatsapp":
       return <SettingsChatRows ws={ws} source={source} />;
   }
 }

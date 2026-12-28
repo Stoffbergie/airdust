@@ -10,7 +10,6 @@ import {
   fetchTeamsMessages,
   type TeamsApiDeps,
 } from "./teamsApi.ts";
-import { resetStaleTeamsCardContainers } from "./teamsCardsRepair.ts";
 import { listUnnamedPeople, nameConversation } from "./teamsConversationNames.ts";
 import { type ParsedTeamsConversation, resolveTeamsTenantName } from "./teamsConversations.ts";
 import { fetchTeamsFile } from "./teamsFiles.ts";
@@ -24,6 +23,7 @@ import { openTeamsConversation, readProtectedTeamsExternalIds } from "./teamsOpe
 import { fetchTeamsMemberIds, fetchTeamsPeople, lookUpTeamsPeople } from "./teamsPeople.ts";
 import { fetchTeamsPicture } from "./teamsPicture.ts";
 import { fetchTeamsPresence } from "./teamsPresence.ts";
+import { linkOlderQuotes, resetStaleTeamsCardContainers } from "./teamsStoredMessages.ts";
 import {
   type DiscoveredTeamsAccount,
   discoverUnlockedTeamsAccounts,
@@ -175,6 +175,7 @@ function createTeamsDriver(
       const page = await fetchTeamsThread(await openSession(), thread, deps);
       return { ...page, findDeleted: () => page.deletedExternalIds };
     },
+    improveOlderMessages: () => linkOlderQuotes(store, account.accountId, openSession, deps),
     fetchPresence: async (mris, { onSeen }) =>
       fetchTeamsPresence(await openSession(), mris, onSeen, deps),
     fetchMemberIds: async ({ externalId }) =>

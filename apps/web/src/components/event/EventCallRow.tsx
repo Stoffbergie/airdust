@@ -2,8 +2,8 @@ import { Check, Link, MapPin, Video } from "lucide-react";
 
 import { findCallApp, isLink } from "@airdust/shared/calendarLinks";
 
-import { openExternalLink } from "../../lib/desktopHost.ts";
 import { type EventPlace, nameLink } from "../../lib/event/eventForm.ts";
+import { openLink } from "../../lib/openLink.ts";
 import { useCopied } from "../../lib/useCopied.ts";
 import { Chip } from "../ui/chip.tsx";
 import { FieldRow } from "../ui/field-row.tsx";
@@ -42,7 +42,7 @@ function CallChip({
       <Chip
         shape="thing"
         title={callUrl}
-        onOpen={() => (onOpenCall ? onOpenCall(callUrl) : openExternalLink(callUrl))}
+        onOpen={() => (onOpenCall ? onOpenCall(callUrl) : openLink(callUrl))}
         picture={picture}
       >
         {nameLink(callUrl)}
@@ -58,7 +58,7 @@ function PlaceChip({ place }: { readonly place: EventPlace }) {
     <Chip
       shape="thing"
       title={place.url ?? place.address ?? place.name}
-      onOpen={place.url === undefined ? undefined : () => openExternalLink(place.url!)}
+      onOpen={place.url === undefined ? undefined : () => openLink(place.url!)}
     >
       <span className="truncate">
         {place.name}
@@ -89,7 +89,7 @@ export function EventCallRow(props: {
         <Chip
           shape="thing"
           title={extraLink}
-          onOpen={() => openExternalLink(extraLink)}
+          onOpen={() => openLink(extraLink)}
           picture={<Link size={16} strokeWidth={1.7} aria-hidden="true" />}
         >
           <span className="truncate">{nameLink(extraLink)}</span>

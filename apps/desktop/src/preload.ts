@@ -3,11 +3,19 @@ import * as Electron from "electron";
 Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP__", true);
 Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
   openSystemSettings: (
-    pane: "full-disk-access" | "calendars" | "reminders" | "camera" | "microphone",
+    pane:
+      | "full-disk-access"
+      | "calendars"
+      | "reminders"
+      | "camera"
+      | "microphone"
+      | "notifications",
   ): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:open-system-settings", pane),
   relaunchApp: (): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:relaunch-app"),
   setAppIcon: (theme: "cobalt" | "carbon" | "stone"): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:set-app-icon", theme),
+  setUnreadCount: (count: number): Promise<void> =>
+    Electron.ipcRenderer.invoke("airdust:set-unread-count", count),
   setAppearance: (appearance: "auto" | "light" | "dark"): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:set-appearance", appearance),
   setLaunchAtLogin: (enabled: boolean): Promise<boolean> =>
@@ -29,6 +37,10 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
   }> => Electron.ipcRenderer.invoke("airdust:confirm-privileged-action", input),
   savePageAsPdf: (name: string): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:save-page-as-pdf", name),
+  openCall: (link: string, signIn: string): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:open-call", link, signIn),
+  openInCallApp: (link: string): Promise<void> =>
+    Electron.ipcRenderer.invoke("airdust:open-in-call-app", link),
   takeOpenedLink: (): Promise<string | undefined> =>
     Electron.ipcRenderer.invoke("airdust:take-opened-link"),
   onLinkOpened: (listener: () => void): (() => void) => {

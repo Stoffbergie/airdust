@@ -33,6 +33,23 @@ interface ConversationLooksOptions {
   readonly onChanged: () => void;
 }
 
+/** A chat, or a thread in it. */
+interface ChatPlace {
+  readonly channelId: string;
+  readonly thread: string | undefined;
+}
+
+/** The thread that a message is in. A reply in a direct message is answered outside of it. */
+function findThreadOf(store: StoreDb, messageId: unknown): string | undefined {
+  if (typeof messageId !== "string") return undefined;
+  const message = sqlGet<{ readonly parentId: string | null }>(
+    store.db,
+    `SELECT parent_item_id AS parentId FROM items WHERE id = ?`,
+    messageId,
+  );
+  return message?.parentId ?? undefined;
+}
+
 /** Whether a message to this account is refused anyway, with a reason that says more. */
 function isRefusedAnyway(store: StoreDb, accountId: string): boolean {
   const account = sqlGet<{ readonly enabled: number; readonly freshness: string }>(
@@ -50,7 +67,7 @@ function isRefusedAnyway(store: StoreDb, accountId: string): boolean {
 async function readConversation(
   store: StoreDb,
   accountId: string,
-  { channelId, thread }: { readonly channelId: string; readonly thread: string | undefined },
+  { channelId, thread }: ChatPlace,
 ): Promise<number | undefined> {
   if (findUsableConversation(channelId, store) === undefined) {
     const isMissing = hasChatAccountAnswered(accountId) && !isChatAccountPaused(accountId);
@@ -140,22 +157,48 @@ export class ConversationLooks {
 
   private async lookAtChat(row: WaitedRow, reads: Map<string, number | undefined>): Promise<Look> {
     const { store } = this.options;
-    const { channelId, parentId } = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
+    const { channelId, parentId, answeredItemId } = parseJsonSafe<Record<string, unknown>>(
+      row.payload_json,
+      {},
+    );
     const thread = typeof parentId === "string" ? parentId : undefined;
     if (thread?.startsWith("msg-local-") === true) return "read";
     const place = { channelId: String(channelId), thread };
+    const answeredThread = findThreadOf(store, answeredItemId);
+    const isElsewhere = answeredThread !== undefined && answeredThread !== thread;
+    const places = isElsewhere ? [place, { ...place, thread: answeredThread }] : [place];
     if (!isChatContainerActive(store, row.account_id, place.channelId)) {
       return isRefusedAnyway(store, row.account_id) ? "read" : "paused";
     }
     sayLooking(store, row);
-    const key = JSON.stringify(place);
-    if (!reads.has(key)) reads.set(key, await readConversation(store, row.account_id, place));
+    const completeFromMs = await this.readPlaces(row.account_id, places, reads);
     if (!this.canGoOn()) return "later";
-    const completeFromMs = reads.get(key);
     if (completeFromMs !== undefined && completeFromMs <= row.created_at) return "read";
+    return this.judgeGap(row, completeFromMs);
+  }
+
+  /** Decides on a message of which the conversation could not be read back far enough. */
+  private judgeGap(row: WaitedRow, completeFromMs: number | undefined): Look {
     if (isTeamsSignInComing(row.account_id)) return "later";
-    if (isRefusedAnyway(store, row.account_id)) return "read";
+    if (isRefusedAnyway(this.options.store, row.account_id)) return "read";
     return completeFromMs === undefined ? "later" : "refused";
+  }
+
+  /** Reads each place that was not read yet, and returns from when on all of them are known. */
+  private async readPlaces(
+    accountId: string,
+    places: ReadonlyArray<ChatPlace>,
+    reads: Map<string, number | undefined>,
+  ): Promise<number | undefined> {
+    for (const place of places) {
+      const key = JSON.stringify(place);
+      if (reads.has(key)) continue;
+      reads.set(key, await readConversation(this.options.store, accountId, place));
+    }
+    const known = places
+      .map((place) => reads.get(JSON.stringify(place)))
+      .filter((fromMs) => fromMs !== undefined);
+    return known.length < places.length ? undefined : Math.max(...known);
   }
 
   private lookAtMail(row: WaitedRow): Look {

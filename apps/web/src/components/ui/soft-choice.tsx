@@ -19,7 +19,7 @@ export function SoftChoice({ isOn, dotColor, children, ...button }: SoftChoicePr
       className={`inline-flex h-9 max-w-full shrink-0 cursor-pointer items-center gap-2 rounded-[10px] px-[13px] text-[14px] transition-colors disabled:cursor-not-allowed ${
         isOn
           ? "bg-soft font-semibold text-ink hover:bg-soft-strong"
-          : "font-medium text-ink-muted hover:text-ink"
+          : "font-medium text-ink-muted enabled:hover:text-ink disabled:opacity-50"
       }`}
     >
       {dotColor !== undefined && (

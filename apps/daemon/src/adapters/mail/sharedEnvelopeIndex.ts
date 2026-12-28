@@ -15,6 +15,24 @@ export function shareEnvelopeIndex<T>(read: () => T): T {
   }
 }
 
+/**
+ * Opens Apple Mail's index read-only for something that reads it in steps. All of them see the
+ * index as it was at the first one.
+ */
+export function* readEnvelopeIndexInSteps<T>(
+  indexPath: string,
+  read: (db: DatabaseSync) => Generator<void, T>,
+  lockWaitMs: number,
+): Generator<void, T> {
+  const db = new DatabaseSync(indexPath, { readOnly: true, timeout: lockWaitMs });
+  try {
+    db.exec("BEGIN");
+    return yield* read(db);
+  } finally {
+    db.close();
+  }
+}
+
 /** Opens Apple Mail's index read-only for the duration of `read`, or uses the shared one. */
 export function withEnvelopeIndex<T>(
   indexPath: string,

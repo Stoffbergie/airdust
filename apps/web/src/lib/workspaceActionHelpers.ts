@@ -2,6 +2,7 @@ import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
+  AgentChange,
   CalendarEventMutationInput,
   ConfiguredSourceId,
   RsvpHorizonView,
@@ -170,6 +171,19 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
   };
 }
 
+function createAppleMailActions(ctx: WorkspaceActionContext) {
+  return {
+    showAppleMail: (isShown: boolean): Promise<boolean> =>
+      runRpcWithToast(ctx, { method: "mail.setAppShown", params: { isShown } }),
+    restartAppleMail: (): Promise<boolean> =>
+      runRpcWithToast(ctx, {
+        method: "mail.restartApp",
+        params: {},
+        toastText: "Apple Mail restarted",
+      }),
+  };
+}
+
 function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
   return {
     saveSourceConfig: <K extends ConfiguredSourceId>(
@@ -191,6 +205,7 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
         params: { ...input },
         requiresConfirmation: false,
       }),
+    ...createAppleMailActions(ctx),
     recheckPermissions: () => recheckPermissions(ctx),
     askForCalendarAccess: (options?: { readonly enableOnGrant?: boolean | undefined }) =>
       askForCalendarAccess(ctx, options),
@@ -226,18 +241,11 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
 
 export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
   return {
-    setAgentAccounts: (agentId: string, accountIds: ReadonlyArray<string>, enabled: boolean) => {
+    changeAgent: (agentId: string, change: AgentChange, isWidening: boolean) => {
       void runPrivilegedAction(ctx, {
-        method: "agents.setAccounts",
-        params: { agentId, accountIds, enabled },
-        requiresConfirmation: enabled,
-      });
-    },
-    setAgentDrafting: (agentId: string, canDraft: boolean) => {
-      void runPrivilegedAction(ctx, {
-        method: "agents.setDrafting",
-        params: { agentId, canDraft },
-        requiresConfirmation: canDraft,
+        method: "agents.change",
+        params: { agentId, change },
+        requiresConfirmation: isWidening,
       });
     },
     setAgentRevoked: (agentId: string, revoked: boolean): Promise<boolean> =>

@@ -14,17 +14,59 @@ interface PickedThread {
   readonly parentId: string | null;
 }
 
+function describeRow(id = "", threadParentId = ""): string {
+  return `${id} ${threadParentId}`;
+}
+
 /** The thread beside the conversation: the one the row is for, until another is picked or none. */
 function useRowThread(item: InboxItemView | null) {
   const [picked, setPicked] = useState<PickedThread | null>(null);
-  const rowKey = `${item?.id ?? ""} ${item?.threadParentId ?? ""}`;
+  const rowKey = describeRow(item?.id, item?.threadParentId);
   const isRowThreadPicked = picked?.rowKey === rowKey;
   return {
     rowThreadId: isRowThreadPicked ? picked.parentId : (item?.threadParentId ?? null),
     isRowThreadPicked,
     pickRowThread: (parentId: string | null) => setPicked({ rowKey, parentId }),
+    /** The same thread, by the message it turned out to start with. */
+    pickMovedThread: (parentId: string) =>
+      setPicked({ rowKey: describeRow(item?.id, parentId), parentId }),
     forgetPicked: () => setPicked(null),
   };
+}
+
+/**
+ * Whether a row is still open as it was. Going to what its message quotes can put that message in a
+ * thread, which is opened then.
+ */
+function isSameOpening(
+  opened: InboxItemView | null,
+  selected: InboxItemView | null,
+  goneToId: string | null,
+): boolean {
+  const isInQuotedThread =
+    opened?.arrivedAt === selected?.arrivedAt &&
+    opened?.threadParentId === undefined &&
+    selected?.threadParentId === goneToId;
+  return opened?.id === selected?.id && !isInQuotedThread;
+}
+
+/** A newer reply in the thread of the row is elsewhere too, once that thread was closed. */
+function describeOpenedMention(
+  selected: InboxItemView | null,
+  opened: {
+    readonly at: number | undefined;
+    readonly isInOtherThread: boolean;
+    readonly seenUpTo: number;
+    readonly shownThreadId: string | null;
+  },
+): OpenedMention {
+  const { at, isInOtherThread, seenUpTo, shownThreadId } = opened;
+  if (selected === null) return { at, hasNewer: false, isNewerElsewhere: false };
+  const { kind, unread, arrivedAt, threadParentId } = selected;
+  const isNewerHere = kind === "channel" && unread && arrivedAt > seenUpTo;
+  const isThreadClosed = threadParentId !== undefined && threadParentId !== shownThreadId;
+  const isNewerElsewhere = (isInOtherThread && at !== arrivedAt) || (isNewerHere && isThreadClosed);
+  return { at, hasNewer: isNewerElsewhere || isNewerHere, isNewerElsewhere };
 }
 
 /**
@@ -35,32 +77,46 @@ function useRowThread(item: InboxItemView | null) {
 export function useOpenInboxThread(selected: InboxItemView | null) {
   const [opened, setOpened] = useState<InboxItemView | null>(selected);
   const [readAt, setReadAt] = useState(0);
-  const isSameRow = opened?.id === selected?.id;
-  if (!isSameRow) {
+  const [goneToId, noteGoneTo] = useState<string | null>(null);
+  const isStillOpen = isSameOpening(opened, selected, goneToId);
+  if (!isStillOpen) {
     setOpened(selected);
     setReadAt(0);
+    noteGoneTo(null);
   }
   if (selected !== null && !selected.unread && selected.arrivedAt !== readAt) {
     setReadAt(selected.arrivedAt);
   }
-  const { threadParentId, arrivedAt: at } = (isSameRow ? opened : selected) ?? {};
-  const isNewerElsewhere = threadParentId !== selected?.threadParentId;
-  const seenUpTo = Math.max(at ?? Infinity, readAt);
-  const isNewerHere =
-    selected?.kind === "channel" && selected.unread && selected.arrivedAt > seenUpTo;
-  const openedMention: OpenedMention = {
-    at,
-    hasNewer: isNewerElsewhere || isNewerHere,
-    isNewerElsewhere,
-  };
+  const { threadParentId, arrivedAt: at } = (isStillOpen ? opened : selected) ?? {};
+  const isInOtherThread = threadParentId !== selected?.threadParentId;
   const openItem = useMemo(
-    () => (selected !== null && isNewerElsewhere ? { ...selected, threadParentId } : selected),
-    [selected, isNewerElsewhere, threadParentId],
+    () => (selected !== null && isInOtherThread ? { ...selected, threadParentId } : selected),
+    [selected, isInOtherThread, threadParentId],
   );
-  const { forgetPicked, ...rowThread } = useRowThread(openItem);
+  const { forgetPicked, pickMovedThread, ...rowThread } = useRowThread(openItem);
+  const openedMention = describeOpenedMention(selected, {
+    at,
+    isInOtherThread,
+    seenUpTo: Math.max(at ?? Infinity, readAt),
+    shownThreadId: rowThread.rowThreadId,
+  });
+  const followRowThread = (parentId: string) => {
+    const isOfRow =
+      rowThread.rowThreadId === openItem?.threadParentId || parentId === selected?.threadParentId;
+    if (!isOfRow) return rowThread.pickRowThread(parentId);
+    setOpened((item) => item && { ...item, threadParentId: parentId });
+    pickMovedThread(parentId);
+  };
   const showNewestThread = () => {
     setOpened(null);
     forgetPicked();
   };
-  return { openItem, openedMention, showNewestThread, ...rowThread };
+  return {
+    openItem,
+    openedMention,
+    showNewestThread,
+    noteGoneTo,
+    followRowThread,
+    ...rowThread,
+  };
 }

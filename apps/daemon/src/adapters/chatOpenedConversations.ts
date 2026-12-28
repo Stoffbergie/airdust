@@ -73,7 +73,7 @@ export async function waitForFirstChatListing(
   const isAwaited = () =>
     !reachable.has(containerId) &&
     !signal.aborted &&
-    !areChatRequestsPaused() &&
+    !areChatRequestsPaused(containerId) &&
     performance.now() < firstListingUntilMs;
   while (isAwaited()) await NodeTimersPromises.setTimeout(LOOK_AGAIN_MS);
 }

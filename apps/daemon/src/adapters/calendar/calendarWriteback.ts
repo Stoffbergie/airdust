@@ -36,8 +36,7 @@ const FAILURE_MESSAGES: Record<string, string> = {
     "Airdust does not have access to your calendar yet. Click Allow Calendar Access in Settings to turn it on.",
   calendar_not_writable: "This calendar is gone or cannot be changed",
   event_not_found: "This event is no longer in Apple Calendar",
-  calendar_helper_timeout:
-    "Apple Calendar did not answer in time. Check the event before you try again.",
+  helper_timeout: "Apple Calendar did not answer in time. Check the event before you try again.",
 };
 
 /** An event after it was saved. */

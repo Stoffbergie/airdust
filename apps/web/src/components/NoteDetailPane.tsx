@@ -6,6 +6,7 @@ import { editCopy, openInNotes, readNote } from "../lib/notes/noteActions.ts";
 import { isKnownReminder } from "../lib/notes/noteReminders.ts";
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import { useNoteDocument } from "../lib/notes/useNoteDocument.ts";
+import { ITEM_SECTIONS } from "../lib/openedLinks.ts";
 import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { NoteHeader } from "./NoteHeader.tsx";
 import { NoteReader } from "./NoteReader.tsx";
@@ -23,14 +24,6 @@ interface NoteDetailPaneProps {
   readonly onJumpTo: JumpTo;
   readonly sharing: NoteSharing;
 }
-
-const ITEM_SECTIONS = {
-  mail: "inbox",
-  teams: "chats",
-  slack: "chats",
-  calendar: "calendar",
-  reminders: "reminders",
-} as const;
 
 function OwnNote({
   note,

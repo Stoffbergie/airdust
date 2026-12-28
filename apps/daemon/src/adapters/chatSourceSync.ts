@@ -57,16 +57,23 @@ export function listEnabledJobs(
 }
 
 /**
- * Adds or refreshes the signed-in accounts. A new one is "unavailable" until it was read once.
- * Returns whether one of them changed, or another connected account turned out to have no sign-in.
+ * Adds or refreshes the signed-in accounts. A new one is "unavailable" until it was read once, and
+ * stays off when another one was asked for. Returns whether one of them changed, or another
+ * connected account turned out to have no sign-in.
  */
-export function storeSignedInAccounts(store: StoreDb, sourceJobs: ChatSourceJobs): boolean {
+export function storeSignedInAccounts(
+  store: StoreDb,
+  sourceJobs: ChatSourceJobs,
+  wantedAccountId?: string,
+): boolean {
   const { source, jobs, missingProblem } = sourceJobs;
   let hasChanged = false;
   for (const { account } of jobs) {
     const row = readAccountRow(store, account.id);
     if (row !== undefined && row.meta_json !== account.metaJson) hasChanged = true;
-    store.upsertAccount({ ...account, freshness: row?.freshness ?? "unavailable" });
+    const isWanted = wantedAccountId === undefined || wantedAccountId === account.id;
+    const enabled = account.enabled && (row !== undefined || isWanted);
+    store.upsertAccount({ ...account, enabled, freshness: row?.freshness ?? "unavailable" });
   }
   if (jobs.length > 0) removeDetectedChatAccount(store, source);
   const signedInIds = jobs.map((job) => job.account.id);
@@ -83,6 +90,7 @@ async function finishHealthyChatSync(
 ): Promise<void> {
   endFirstChatRead(account.id);
   if (isStillOn() && (await ensureOwnEmoji(store, driver))) onStored();
+  if (isStillOn() && (await driver.improveOlderMessages?.()) === true) onStored();
 }
 
 /** Records how reading an account went. A sign-in that ended meanwhile may still be renewed. */
@@ -99,7 +107,7 @@ async function syncJob(
   const freshness = readAccountRow(store, account.id)?.freshness ?? "";
   if (freshness === "unavailable") beginFirstChatRead(account.id);
   const isAnswerAwaited = AWAITING_ANSWER.has(freshness) || isFirstChatRead(account.id);
-  const isStillOn = () => isChatAccountOn(store, account.id) && !areChatRequestsPaused();
+  const isStillOn = () => isChatAccountOn(store, account.id) && !areChatRequestsPaused(account.id);
   const showProgress = () => {
     if (freshness !== "stale") recordChatAccountAnswered(store, account.id);
     onStored();

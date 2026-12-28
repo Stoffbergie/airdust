@@ -41,10 +41,7 @@ export function ReminderOrigin({
       className="group relative -mx-3 mt-6 block w-[calc(100%+24px)] cursor-pointer rounded-[12px] px-3 pt-3.5 pb-[13px] text-left before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-hairline hover:bg-surface-hover hover:before:opacity-0"
     >
       <span className="mb-3.5 flex items-center gap-2 text-[13px] leading-[18px] font-medium text-ink-muted">
-        <SourceBrandIcon
-          kind={source === "whatsapp" || source === "safari" ? "other" : source}
-          size={16}
-        />
+        <SourceBrandIcon kind={source === "safari" ? "other" : source} size={16} />
         <span className="truncate">{origin.placeName}</span>
         <ArrowUpRight
           size={15}

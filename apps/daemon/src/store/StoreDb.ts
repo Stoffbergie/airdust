@@ -19,7 +19,7 @@ import { sqlAll, sqlGet } from "./queryRows.ts";
 import { ALL_OFF } from "./SafetyPolicy.ts";
 import { applyStoreSchema, ensureAccountPartitions } from "./schema.ts";
 import { tightenSqliteFilePermissions } from "./sqliteFilePermissions.ts";
-import { upsertAccountRecord } from "./storeAccountHelper.ts";
+import { removeAccountRecord, upsertAccountRecord } from "./storeAccountHelper.ts";
 import { StoreConnection } from "./StoreConnection.ts";
 import { persistItemRow, SearchEntryWrites, type UpsertItemInput } from "./StoreFtsHelpers.ts";
 import { TableChanges } from "./TableChanges.ts";
@@ -229,6 +229,11 @@ export class StoreDb {
       throw new Error(`Packed rowid tie-breaker exhausted for timestamp ${String(createdAtMs)}`);
     }
     return row.maxRow + 1;
+  }
+
+  /** Removes an account that never had anything in it, together with its search tables. */
+  removeEmptyAccount(accountId: string): void {
+    removeAccountRecord(this.db, this.seqByAccount, accountId);
   }
 
   upsertAccount(input: UpsertAccountInput): number {

@@ -57,6 +57,12 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
     ctx.onMutate();
     return { ok: true };
   },
+  "mail.restartApp": async (ctx) => {
+    const isRestarted = await ctx.quietMail?.restart();
+    if (isRestarted !== true)
+      throw new Error("Apple Mail was not restarted. It is no longer hidden, or is sending a mail");
+    return { ok: true };
+  },
   "mail.listFolder": (ctx, p) =>
     listMailFolderRpc(ctx.store, ctx.mode === "live" ? ctx.nowMs() : undefined, p),
   "mail.listMoveFolders": (ctx, p) => listMoveFolders(ctx, str(p, "inboxId")),

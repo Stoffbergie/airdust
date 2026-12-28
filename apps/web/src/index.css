@@ -861,6 +861,10 @@
   animation: airdust-appear 0ms 150ms both;
 }
 
+.airdust-after-a-second {
+  animation: airdust-appear 0ms 1s both;
+}
+
 .airdust-side-drawer {
   --slide-out: translateX(calc(100% + 48px));
   transform: var(--slide-out);

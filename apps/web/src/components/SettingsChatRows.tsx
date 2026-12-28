@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import type { ChatSourceId } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
+import { CHAT_SIGN_IN_WORDS, describeSignedOut } from "../lib/chatSignInWords.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useChatSignIn } from "../lib/useChatSignIn.ts";
 import { useOptimisticToggle } from "../lib/useOptimisticToggle.ts";
@@ -23,8 +24,6 @@ interface ChatRowsProps {
 }
 
 const DIRECT_LABEL = "Direct messages and mentions";
-const FIRST_SIGN_IN = { teams: "Sign in", slack: "Add Slack" };
-const KEYCHAIN_NOTE = "If macOS asks, choose Always Allow";
 
 function DirectMessagesRow({ ws, source }: ChatRowsProps) {
   const config = ws.sourceConfigs?.[source];
@@ -51,16 +50,21 @@ function isSignedIn({ enabled, freshness }: AccountSummary): boolean {
 }
 
 function AccountSignInAction(props: {
+  readonly source: ChatSourceId;
   readonly targetLabel: string;
+  readonly isOn: boolean;
   readonly isSigningInThis: boolean;
   readonly isAnySigningIn: boolean;
   readonly buttonRef: RefObject<HTMLButtonElement | null>;
   readonly onSignIn: () => void;
 }) {
+  const words = CHAT_SIGN_IN_WORDS[props.source];
+  const label = props.isOn ? words.retry : words.signIn;
+  const spokenLabel = `${props.isOn ? words.retryWith : words.signInTo} ${props.targetLabel}`;
   if (props.isSigningInThis) {
     return (
       <span aria-live="polite" className="px-2 text-[13.5px] font-medium text-ink-muted">
-        Signing in
+        {words.busyLabel}
       </span>
     );
   }
@@ -69,20 +73,16 @@ function AccountSignInAction(props: {
       <button
         type="button"
         disabled
-        aria-label={`Sign in to ${props.targetLabel}`}
+        aria-label={spokenLabel}
         className="inline-flex h-[34px] shrink-0 cursor-not-allowed items-center justify-center rounded-full bg-soft px-[15px] text-[13.5px] font-semibold whitespace-nowrap text-ink-muted"
       >
-        Sign in
+        {label}
       </button>
     );
   }
   return (
-    <ActionButton
-      ref={props.buttonRef}
-      aria-label={`Sign in to ${props.targetLabel}`}
-      onClick={props.onSignIn}
-    >
-      Sign in
+    <ActionButton ref={props.buttonRef} aria-label={spokenLabel} onClick={props.onSignIn}>
+      {label}
     </ActionButton>
   );
 }
@@ -116,6 +116,7 @@ function useRestoreAccountActionFocus(isBusy: boolean, signedIn: boolean, enable
 }
 
 function ChatAccountRow(props: {
+  readonly source: ChatSourceId;
   readonly account: AccountSummary;
   readonly isNameShared: boolean;
   readonly isSigningInThis: boolean;
@@ -124,6 +125,7 @@ function ChatAccountRow(props: {
   readonly onSignOut: () => void;
 }) {
   const { account, isNameShared, isSigningInThis, isAnySigningIn } = props;
+  const words = CHAT_SIGN_IN_WORDS[props.source];
   const signedIn = isSignedIn(account);
   const { buttonRef, rememberActionFocus, rememberSignInFocus } = useRestoreAccountActionFocus(
     isSigningInThis,
@@ -139,19 +141,19 @@ function ChatAccountRow(props: {
         <ActionButton
           ref={buttonRef}
           tone="soft"
-          aria-label={`Sign out of ${targetLabel}`}
+          aria-label={`${words.signOutOf} ${targetLabel}`}
           onClick={(event) => {
             rememberActionFocus(event.currentTarget);
             props.onSignOut();
           }}
         >
-          Sign out
+          {words.signOut}
         </ActionButton>
       </SettingRow>
     );
   }
-  const status = isSigningInThis ? KEYCHAIN_NOTE : "Not signed in";
-  const note = isNameShared && detail !== undefined ? `${detail} · ${status}` : status;
+  const status = isSigningInThis ? words.busyNote : describeSignedOut(account, words);
+  const note = [isNameShared ? detail : undefined, status].filter(Boolean).join(" · ");
   return (
     <SettingRow name={name} note={note}>
       <div className="flex items-center gap-2">
@@ -168,7 +170,9 @@ function ChatAccountRow(props: {
           </ActionButton>
         )}
         <AccountSignInAction
+          source={props.source}
           targetLabel={targetLabel}
+          isOn={account.enabled}
           isSigningInThis={isSigningInThis}
           isAnySigningIn={isAnySigningIn}
           buttonRef={buttonRef}
@@ -189,11 +193,12 @@ function EmptyChatAccountRow(props: {
   readonly onSignIn: () => void;
 }) {
   const { buttonRef, rememberFocus } = useRestoreButtonFocus(props.isSigningIn);
+  const words = CHAT_SIGN_IN_WORDS[props.source];
   return (
-    <SettingRow name="Not signed in" note={props.isSigningIn ? KEYCHAIN_NOTE : undefined}>
+    <SettingRow name={words.signedOut} note={props.isSigningIn ? words.busyNote : undefined}>
       {props.isSigningIn ? (
         <span aria-live="polite" className="px-2 text-[13.5px] font-medium text-ink-muted">
-          Signing in
+          {words.busyLabel}
         </span>
       ) : (
         <ActionButton
@@ -203,7 +208,7 @@ function EmptyChatAccountRow(props: {
             props.onSignIn();
           }}
         >
-          {FIRST_SIGN_IN[props.source]}
+          {words.first}
         </ActionButton>
       )}
     </SettingRow>
@@ -255,10 +260,12 @@ function ChatAccountsGroup({ ws, source }: ChatRowsProps) {
             (other) =>
               other.id !== account.id && (other.label || other.displayName) === accountName,
           );
-          const canRestoreLocally = !account.enabled && !needsFreshSignIn(account) && isOffline;
+          const canRestoreLocally =
+            !account.enabled && !needsFreshSignIn(account) && isOffline && source !== "whatsapp";
           return (
             <ChatAccountRow
               key={account.id}
+              source={source}
               account={account}
               isNameShared={isNameShared}
               isSigningInThis={signingInTarget === account.id || signingInTarget === ""}
@@ -288,7 +295,7 @@ function ChatAccountsGroup({ ws, source }: ChatRowsProps) {
   );
 }
 
-/** What of Teams or Slack comes in, what others are told, and which accounts are signed in. */
+/** What of a chat app comes in, what others are told, and which accounts are signed in. */
 export function SettingsChatRows({ ws, source }: ChatRowsProps) {
   return (
     <>
@@ -296,9 +303,11 @@ export function SettingsChatRows({ ws, source }: ChatRowsProps) {
         <DirectMessagesRow ws={ws} source={source} />
         <SourcePartRows source={source} revision={ws.revision} />
       </SettingGroup>
-      <SettingGroup heading="Notifications">
-        <SafetySwitchRow ws={ws} permission="allowChatReadMarks" />
-      </SettingGroup>
+      {source !== "whatsapp" && (
+        <SettingGroup heading="Notifications">
+          <SafetySwitchRow ws={ws} permission="allowChatReadMarks" />
+        </SettingGroup>
+      )}
       <ChatAccountsGroup ws={ws} source={source} />
     </>
   );

@@ -10,7 +10,7 @@ import {
 } from "../../lib/firstRunSources.ts";
 import { setSourceOn, useSourceParts } from "../../lib/sourceSettings.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
-import { useChatSignIn } from "../../lib/useChatSignIn.ts";
+import { readSigningIn, useChatSignIns } from "../../lib/useChatSignIn.ts";
 import type { ConfiguredSourceId } from "../../lib/workspaceTypes.ts";
 import { FirstRunSourceTile } from "./FirstRunSourceTile.tsx";
 import { SkyButton } from "./SkyButton.tsx";
@@ -172,14 +172,13 @@ function isMailDiscovering(ws: Workspace, isMailOff: boolean): boolean {
   );
 }
 
-/** Shows the six apps found on this Mac so the person can exclude apps or pick individual accounts. */
+/** Shows the apps found on this Mac so the person can exclude apps or pick individual accounts. */
 export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
   const popover = useOpenSourcePopover();
   const activation = usePartActivation();
   const notes = useSourceParts("notes", ws.revision);
   const reminders = useSourceParts("reminders", ws.revision);
-  const teamsSignIn = useChatSignIn(ws, "teams");
-  const slackSignIn = useChatSignIn(ws, "slack");
+  const signIns = useChatSignIns(ws);
 
   const isMailOff =
     ws.sourceConfigs?.mail.isOff === true ||
@@ -206,16 +205,14 @@ export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
     remindersParts: reminders.parts,
     remindersError: reminders.loadError,
     remindersRetrying: reminders.isRetrying,
-    signingInTeams: teamsSignIn.isSigningIn,
-    signingInSlack: slackSignIn.isSigningIn,
+    signingIn: readSigningIn(signIns),
   });
 
   const markRetrying = usePickerRetryFocus(tiles, popover);
 
   const handleToggleTile = (tile: FirstRunTileData, next: boolean) => {
     if (tile.isSignedOut && isChatSource(tile.id)) {
-      if (tile.id === "teams") teamsSignIn.signIn();
-      else slackSignIn.signIn();
+      signIns[tile.id].signIn();
       return;
     }
     if (tile.id === "notes" || tile.id === "reminders") activation.cancel(tile.id);

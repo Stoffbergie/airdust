@@ -1,12 +1,12 @@
-import type { InboxItemView, SearchHitView } from "@airdust/contracts";
+import type { AgentLevel, AgentRights, InboxItemView, SearchHitView } from "@airdust/contracts";
+import { levelInAccount, levelOf, withoutLooseRights } from "@airdust/shared/agentRights";
 
+import type { SignedMail } from "../outbox/mailSignature.ts";
 import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
-import {
-  DRAFTING_GROUP,
-  type GrantableAccount,
-  queryGrantableAccounts,
-} from "./AgentConnectionQueries.ts";
-import { createAgentReplyDraft, type DraftReplyOutcome } from "./AgentReplyDraft.ts";
+import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
+import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
+import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
+import { sendAgentReply, type SendReplyOutcome } from "./AgentReplySend.ts";
 import { queryInboxItems } from "./InboxQueries.ts";
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
 import { formatLocalIso, type ScopedItem } from "./ScopedItem.ts";
@@ -18,16 +18,19 @@ import type { StoreDb } from "./StoreDb.ts";
 export interface ScopedDb {
   readonly connectionId: string;
   readonly accounts: ReadonlyArray<GrantableAccount>;
-  readonly canDraft: boolean;
-  readonly groups: ReadonlyArray<string>;
+  readonly level: AgentLevel;
+  /** What it may do in one of its accounts. */
+  levelIn(accountId: string): AgentLevel;
   recordUse(use?: AgentUse): void;
   listInbox(limit: number): ReadonlyArray<Record<string, unknown>>;
   search(query: string, limit: number): ScopedSearchResult;
   read(id: string): ScopedItem | undefined;
   listChats(): ReadonlyArray<Record<string, unknown>>;
   listEvents(range: { readonly fromMs: number; readonly toMs: number }): ScopedEventList;
-  /** Leaves a reply waiting for the person. Only callable by a connection that may write drafts. */
-  draftReply(mailId: string, text: string): DraftReplyOutcome;
+  /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
+  draftReply(itemId: string, text: string): DraftReplyOutcome;
+  /** Sends a reply without asking, in an account the connection may send from. */
+  sendReply(itemId: string, text: string): SendReplyOutcome;
 }
 
 /** Search results with ids that `read` accepts. */
@@ -123,18 +126,20 @@ export function createScopedDb(
   store: StoreDb,
   grant: {
     readonly connectionId: string;
-    readonly allowedAccountIds: ReadonlyArray<string>;
-    readonly groups: ReadonlyArray<string>;
+    readonly rights: AgentRights;
+    readonly sign: (accountId: string) => SignedMail;
   },
 ): ScopedDb {
-  const granted = new Set(grant.allowedAccountIds);
-  const accounts = queryGrantableAccounts(store.db).filter((account) => granted.has(account.id));
+  const accounts = queryGrantableAccounts(store.db).filter(({ id }) =>
+    grant.rights.read.includes(id),
+  );
   const accountIds = accounts.map((account) => account.id);
+  const rights = withoutLooseRights({ ...grant.rights, read: accountIds });
   return {
     connectionId: grant.connectionId,
     accounts,
-    canDraft: grant.groups.includes(DRAFTING_GROUP),
-    groups: [...grant.groups],
+    level: levelOf(rights),
+    levelIn: (accountId) => levelInAccount(rights, accountId),
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     listInbox: (limit) =>
       queryInboxItems(store.db, { accountIds, skipHiddenChats: true, limit }).map(
@@ -144,14 +149,14 @@ export function createScopedDb(
     read: (id) => readScopedItem(store.db, accountIds, id),
     listChats: () => listScopedChats(store.db, accountIds),
     listEvents: (range) => listScopedEvents(store.db, accountIds, range),
-    draftReply: (mailId, text) => {
-      if (!grant.groups.includes(DRAFTING_GROUP)) throw new Error("Drafting is not allowed");
-      return createAgentReplyDraft(store, {
+    draftReply: (itemId, text) =>
+      createAgentReplyDraft(store, {
         connectionId: grant.connectionId,
         accountIds,
-        mailId,
+        allowedIds: rights.draft,
+        itemId,
         text,
-      });
-    },
+      }),
+    sendReply: (itemId, text) => sendAgentReply(store, { ...grant, accountIds, itemId, text }),
   };
 }

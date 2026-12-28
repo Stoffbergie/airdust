@@ -87,7 +87,8 @@ function tryClaimCandidate(
 ): ClaimedOutboxRow | "refused" | undefined {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   if (waitWithConversation(store, { ...row, payload }, waiting)) return undefined;
-  const refusal = findRefusal(store, { accountId: row.account_id, kind: row.kind, payload });
+  const message = { id: row.id, accountId: row.account_id, kind: row.kind, payload };
+  const refusal = findRefusal(store, message);
   if (refusal !== undefined) return failPreClaimRow(store, row, payload, refusal);
   if (isMail(row.kind, payload) && holdUnansweredMail(store, row.id, options.checkMail))
     return undefined;
@@ -100,13 +101,7 @@ function tryClaimCandidate(
   if (updated.changes === 0) {
     return undefined;
   }
-  return {
-    id: row.id,
-    accountId: row.account_id,
-    accountAddress: row.account_address,
-    kind: row.kind,
-    payload,
-  };
+  return { ...message, accountAddress: row.account_address };
 }
 
 /**

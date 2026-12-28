@@ -1,15 +1,25 @@
 import { Unplug } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { AgentLevel } from "@airdust/contracts";
+
 import { type AccountGroup, nameApp } from "../lib/accountGroups.ts";
+import { type AgentRowPlace, ROW_CLASSES } from "../lib/agentRows.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { AccountGroupIcon, AppIcon } from "./ui/account-icons.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 type SetAccounts = (accountIds: ReadonlyArray<string>, isAllowed: boolean) => void;
 
+const RIGHT_VERBS: Record<AgentLevel, string> = {
+  read: "Read",
+  draft: "Write drafts in",
+  write: "Send from",
+};
+
 function AppButton(props: {
   readonly account: AccountSummary;
+  readonly right: AgentLevel;
   readonly groupName: string;
   readonly hasSameApp: boolean;
   readonly isAllowed: boolean;
@@ -20,16 +30,14 @@ function AppButton(props: {
   const baseApp = nameApp(account);
   const app = props.hasSameApp ? `${baseApp}: ${account.displayName}` : baseApp;
   const isOff = !account.enabled;
+  const words = [account.isPersonal && "private", isOff && "switched off in Airdust"];
+  const describe = (name: string) => [name, ...words].filter((word) => word !== false).join(", ");
   return (
     <button
       type="button"
       aria-pressed={isAllowed}
-      aria-label={
-        isOff
-          ? `${app} of ${props.groupName}, switched off in Airdust`
-          : `${app} of ${props.groupName}`
-      }
-      title={isOff ? `${app}, switched off in Airdust` : app}
+      aria-label={describe(`${RIGHT_VERBS[props.right]} ${app} of ${props.groupName}`)}
+      title={describe(app)}
       disabled={props.isDisabled || (isOff && !isAllowed)}
       onClick={() => props.onChange([account.id], !isAllowed)}
       className={`flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-[9px] transition-[opacity,filter] duration-150 enabled:hover:bg-soft enabled:hover:opacity-100 disabled:cursor-default ${
@@ -42,6 +50,8 @@ function AppButton(props: {
 }
 
 function AccountRow(props: {
+  readonly place: AgentRowPlace;
+  readonly right: AgentLevel;
   readonly icon: ReactNode;
   readonly name: string;
   readonly address: string | undefined;
@@ -50,11 +60,17 @@ function AccountRow(props: {
   readonly isDisabled: boolean;
   readonly onSwitch: (isOn: boolean) => void;
 }) {
+  const { row, icon } = ROW_CLASSES[props.place];
+  const verb = RIGHT_VERBS[props.right];
   const switchLabel =
-    props.address === undefined ? `Read ${props.name}` : `Read ${props.name} (${props.address})`;
+    props.address === undefined
+      ? `${verb} ${props.name}`
+      : `${verb} ${props.name} (${props.address})`;
   return (
-    <div className="flex min-h-[50px] items-center gap-3 border-b border-hairline text-[14.5px] leading-5 last:border-b-0">
-      <span className="flex w-6 shrink-0 justify-center">{props.icon}</span>
+    <div
+      className={`flex items-center border-b border-hairline text-[14.5px] leading-5 last:border-b-0 ${row}`}
+    >
+      <span className={`flex shrink-0 justify-center ${icon}`}>{props.icon}</span>
       <span className="flex min-w-[100px] flex-1 items-baseline gap-3">
         <span className="truncate font-semibold text-ink">{props.name}</span>
         {props.address !== undefined && (
@@ -63,7 +79,7 @@ function AccountRow(props: {
           </span>
         )}
       </span>
-      <span className="mr-3.5 flex max-w-[55%] min-w-0 flex-wrap items-center justify-end gap-1 py-1.5">
+      <span className="mr-[26px] ml-3 flex max-w-[55%] min-w-0 flex-wrap items-center justify-end gap-1 py-1.5">
         {props.apps}
       </span>
       <ToggleSwitch
@@ -77,14 +93,22 @@ function AccountRow(props: {
   );
 }
 
+/** The address of an account, or that it is private. Two private ones are told apart by both. */
+function describeAddress({ accounts, address }: AccountGroup): string | undefined {
+  if (!accounts.every((one) => one.isPersonal)) return address;
+  return address === undefined ? "Private" : `Private, ${address}`;
+}
+
 /** Each account once: its apps on or off one by one, and a switch for the whole account. */
 export function AgentAccounts(props: {
+  readonly place: AgentRowPlace;
+  readonly right: AgentLevel;
   readonly groups: ReadonlyArray<AccountGroup>;
   readonly allowedIds: ReadonlyArray<string>;
   readonly isDisabled: boolean;
   readonly onChange: SetAccounts;
 }) {
-  const { isDisabled, onChange } = props;
+  const { place, right, isDisabled, onChange } = props;
   const allowed = new Set<string>(props.allowedIds);
   const shown = props.groups.filter(({ accounts }) =>
     accounts.some(({ id, enabled }) => enabled || allowed.has(id)),
@@ -105,9 +129,11 @@ export function AgentAccounts(props: {
         return (
           <AccountRow
             key={group.key}
+            place={place}
+            right={right}
             icon={<AccountGroupIcon group={group} />}
             name={group.name}
-            address={group.address}
+            address={describeAddress(group)}
             isAllowed={isAllowed}
             isDisabled={isDisabled}
             onSwitch={(isOn) =>
@@ -120,7 +146,10 @@ export function AgentAccounts(props: {
               <AppButton
                 key={account.id}
                 account={account}
-                groupName={group.name}
+                right={right}
+                groupName={
+                  group.address === undefined ? group.name : `${group.name} (${group.address})`
+                }
                 hasSameApp={group.accounts.some(
                   (other) => other.id !== account.id && other.source === account.source,
                 )}
@@ -135,6 +164,8 @@ export function AgentAccounts(props: {
       {goneIds.map((id) => (
         <AccountRow
           key={id}
+          place={place}
+          right={right}
           icon={<Unplug size={18} strokeWidth={1.85} className="shrink-0 text-ink-muted" />}
           name="No longer set up"
           address={id}

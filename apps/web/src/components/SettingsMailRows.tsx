@@ -94,6 +94,25 @@ function MailAccountRow({
   );
 }
 
+/** Whether Apple Mail is an app in the Dock, or fetches mail in the background. */
+function ShowAppleMailRow({ ws }: { readonly ws: Workspace }) {
+  const state = ws.snapshot?.appleMail;
+  const { checked, toggle } = useOptimisticToggle({
+    key: "apple-mail",
+    value: state === "shown",
+    revision: ws.revision,
+    onToggle: ws.showAppleMail,
+  });
+  if (state === undefined) return null;
+  return (
+    <SettingGroup>
+      <SettingRow name="Show Apple Mail" note={state === "closed" ? "Closed" : undefined}>
+        <ToggleSwitch checked={checked} onChange={toggle} label="Show Apple Mail" />
+      </SettingRow>
+    </SettingGroup>
+  );
+}
+
 /** The accounts of Apple Mail with their names, and what Airdust may do with mail. */
 export function SettingsMailRows({ ws }: { readonly ws: Workspace }) {
   const { canReadFiles } = usePermissionChecks(ws, { scope: "none" });
@@ -110,6 +129,7 @@ export function SettingsMailRows({ ws }: { readonly ws: Workspace }) {
           <SettingRow name={isReading ? "Reading Apple Mail" : "No accounts in Apple Mail yet"} />
         )}
       </SettingGroup>
+      <ShowAppleMailRow ws={ws} />
       <SettingGroup heading="Airdust can do">
         <SafetySwitchRow ws={ws} permission="allowMailChanges" />
       </SettingGroup>

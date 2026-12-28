@@ -1,8 +1,11 @@
 import { IS_UNREAD_SQL } from "../store/ChatListQuery.ts";
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlAll } from "../store/queryRows.ts";
+import { IS_SKIPPED_SQL } from "../store/quotedThreads.ts";
 import {
+  HAS_QUOTED_THREADS_SQL,
   MENTION_FLAG,
+  isShownFromSql,
   READ_FLAG,
   SHOWN_IN_CHANNEL_SQL,
   UNNAMED_FLAG,
@@ -27,7 +30,7 @@ function markRead(
   const result = store.db
     .prepare(
       `UPDATE items AS i SET flags_mask = i.flags_mask | ${String(READ_FLAG)}
-       FROM containers c WHERE c.id = ? AND i.container_id = c.id
+       FROM containers c WHERE c.id = ?1 AND i.container_id = c.id
          AND ${IS_UNREAD_FOR_PERSON_SQL} AND ${matchSql}`,
     )
     .run(containerId, ...params);
@@ -48,10 +51,31 @@ export function listReadMessages(
 }
 
 /**
- * Marks the replies read that a conversation shows now, up to where the person has read it. One
- * that only comes into the conversation later was not seen there.
+ * Marks the replies read that a window shows now, up to where the person has read. One that only
+ * comes into the conversation later was not seen there, and one that waits there for the message it
+ * answers was.
  */
 export function markShownRepliesRead(
+  store: StoreDb,
+  containerId: string,
+  shown: { readonly fromMs: number; readonly upToMs: number },
+): boolean {
+  return markRead(
+    store,
+    containerId,
+    `(i.answers_item_id IS NOT NULL OR i.parent_item_id IS NOT NULL)
+     AND (i.parent_item_id IS NOT NULL OR NOT ${IS_SKIPPED_SQL})
+     AND i.created_at <= ?2 AND ${isShownFromSql("?3")}`,
+    shown.upToMs,
+    shown.fromMs,
+  );
+}
+
+/**
+ * Marks the replies read that somebody saw in Teams or Slack itself, which had them read up to
+ * here. Where threads are made of quotes, its conversation shows every reply.
+ */
+export function markProviderReadReplies(
   store: StoreDb,
   containerId: string,
   readUpToMs: number,
@@ -59,7 +83,8 @@ export function markShownRepliesRead(
   return markRead(
     store,
     containerId,
-    `i.parent_item_id IS NOT NULL AND i.created_at <= ? AND ${SHOWN_IN_CHANNEL_SQL}`,
+    `i.parent_item_id IS NOT NULL AND i.created_at <= ?
+     AND (${HAS_QUOTED_THREADS_SQL} OR ${SHOWN_IN_CHANNEL_SQL})`,
     readUpToMs,
   );
 }
@@ -114,7 +139,8 @@ export function markThreadRepliesRead(
 
 /**
  * Takes replies from before the account was added as read, except those the conversation shows as
- * unread. Looks at all stored replies when none are given.
+ * unread. Where threads are made of quotes, the provider says how far they were read. Looks at all
+ * stored replies when none are given.
  */
 export function markOldRepliesRead(
   store: StoreDb,
@@ -123,13 +149,16 @@ export function markOldRepliesRead(
 ): void {
   if (ids?.length === 0) return;
   const meta = readChatContainerMeta(store, containerId);
+  const { assumedReadMs = 0, providerReadMs } = meta;
   const isGiven = ids === undefined ? "?" : "i.id IN (SELECT value FROM json_each(?))";
   markRead(
     store,
     containerId,
-    `i.parent_item_id IS NOT NULL AND i.created_at <= ? AND ${isGiven}
+    `i.parent_item_id IS NOT NULL AND i.created_at <= IIF(${HAS_QUOTED_THREADS_SQL}, ?, ?)
+     AND ${isGiven}
      AND NOT (i.created_at > ? AND ${SHOWN_IN_CHANNEL_SQL})`,
-    meta.assumedReadMs ?? 0,
+    providerReadMs ?? assumedReadMs,
+    assumedReadMs,
     ids === undefined ? 1 : JSON.stringify(ids),
     chatReadUpToMs(meta) ?? 0,
   );

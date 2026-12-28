@@ -52,10 +52,10 @@ export function storeNewestChatPage(
   chatListings.forgetChanged();
   if (chatListings.isPageKnown(target.containerId, fingerprint)) {
     page.onStored?.(target);
-    return false;
+    return page.hasCallNews === true;
   }
   const isChanged = storeChatPage(store, driver, newest);
   chatListings.forgetChanged();
   if (!isChanged) chatListings.rememberPage(target.containerId, fingerprint);
-  return isChanged;
+  return isChanged || page.hasCallNews === true;
 }

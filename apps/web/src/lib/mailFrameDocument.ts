@@ -1,4 +1,4 @@
-import { openExternalLink } from "./desktopHost.ts";
+import { openLink } from "./openLink.ts";
 
 const FRAME_CSP =
   "default-src 'none'; img-src data: https:; media-src data: https:; font-src data:; style-src 'unsafe-inline'";
@@ -99,7 +99,7 @@ function followLink(doc: Document, href: string): void {
       (isTop ? doc.documentElement : undefined);
     target?.scrollIntoView();
   } else if (URL.canParse(href)) {
-    openExternalLink(href);
+    openLink(href);
   }
 }
 

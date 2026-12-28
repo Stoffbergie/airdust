@@ -30,10 +30,11 @@ export const WAITS_FOR_NETWORK_SQL = `(state = 'pending_undo'
  * SQL for what is kept of a message the person sends from the outbox. Sending a reply that is being
  * checked, or that was held by that check, also decides that it needs none. Trying again after
  * something else went wrong does not. It also remembers when the message was written, because its
- * place in the outbox starts over.
+ * place in the outbox starts over. What a connection sent by itself is the person's from then on.
  */
 export const SENT_BY_PERSON_SQL = `json_set(json_remove(payload_json,
-    '$.newestSeenAt', '$.heldAt', '$.heldByAnswer', '$.backOnlineDismissed'),
+    '$.newestSeenAt', '$.heldAt', '$.heldByAnswer', '$.backOnlineDismissed',
+    '$.sentByAgent'),
   '$.sendAnyway', CASE
     WHEN state = 'pending_undo' OR provider_ref IN ('${ANSWERED_MEANWHILE}', '${NOT_LOOKED_AT}') THEN 1
     ELSE json_extract(payload_json, '$.sendAnyway') END,

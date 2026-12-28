@@ -2,6 +2,7 @@
 import * as NodeTimersPromises from "node:timers/promises";
 
 import type { ChatSourceId } from "@airdust/contracts";
+import { CHAT_SOURCES } from "@airdust/shared/chatSources";
 
 import type { StoreDb } from "../store/StoreDb.ts";
 import { listConnectedChatAccountIds, recordMissingChatSessions } from "./chatAccountHealth.ts";
@@ -10,42 +11,10 @@ import { readConnectedAtMs, refreshChatInboxLabels } from "./chatInboxProjection
 import { forgetReachableChatConversations } from "./chatOpenedConversations.ts";
 import { refreshPeoplePictures } from "./chatPeoplePictures.ts";
 import { refreshPeoplePresence } from "./chatPeoplePresence.ts";
-import { keepChatReach } from "./chatReach.ts";
+import { areChatRequestsPaused, keepChatReach } from "./chatReach.ts";
 import { listEnabledJobs, storeSignedInAccounts } from "./chatSourceSync.ts";
-import {
-  isSlackSessionUnlocked,
-  lockSlackSession,
-  unlockSlackSession,
-} from "./slack/slackSessionReader.ts";
-import { listSlackJobs, syncLiveSlackAsync } from "./slack/syncSlack.ts";
+import { SOURCES } from "./liveChatSources.ts";
 import { reportSyncError } from "./syncAllProviders.ts";
-import { listTeamsJobs, syncLiveTeamsAsync } from "./teams/syncTeams.ts";
-import { clearTeamsApiSessions } from "./teams/teamsApi.ts";
-import {
-  isTeamsSessionUnlocked,
-  lockTeamsSession,
-  unlockTeamsSession,
-} from "./teams/tokenStore.ts";
-
-const SOURCES = {
-  teams: {
-    unlock: () => unlockTeamsSession(),
-    isUnlocked: isTeamsSessionUnlocked,
-    lock: () => {
-      clearTeamsApiSessions();
-      lockTeamsSession();
-    },
-    listJobs: listTeamsJobs,
-    sync: syncLiveTeamsAsync,
-  },
-  slack: {
-    unlock: () => unlockSlackSession(),
-    isUnlocked: isSlackSessionUnlocked,
-    lock: lockSlackSession,
-    listJobs: listSlackJobs,
-    sync: syncLiveSlackAsync,
-  },
-};
 
 const lastSyncs = new Map<ChatSourceId, Promise<void>>();
 const waitingSyncs = new Map<ChatSourceId, Promise<void>>();
@@ -95,10 +64,16 @@ const userUnlockedUntilMs = new Map<ChatSourceId, number>();
 /** Sources unlocked since launch, by hand or on its own, because macOS may ask for the Keychain. */
 const triedSources = new Set<ChatSourceId>();
 
+interface ChatConnectOptions {
+  readonly onChanged: () => void;
+  /** The one account to turn on, so that others found on the way stay off. */
+  readonly wantedAccountId?: string | undefined;
+}
+
 async function unlockAndStartSync(
   store: StoreDb,
   source: ChatSourceId,
-  onChanged: () => void,
+  { onChanged, wantedAccountId }: ChatConnectOptions,
 ): Promise<ChatConnectResult> {
   const { unlock, isUnlocked, listJobs } = SOURCES[source];
   const { ok, error, problem = "signed_out" } = await unlock();
@@ -106,8 +81,8 @@ async function unlockAndStartSync(
   let signedInAccountIds: ReadonlyArray<string> | undefined;
   if (isUnlocked()) {
     const found = listJobs(store);
-    storeSignedInAccounts(store, found);
     signedInAccountIds = found.jobs.map((job) => job.account.id);
+    storeSignedInAccounts(store, found, wantedAccountId);
     isReading = listEnabledJobs(store, found).length > 0;
     if (found.jobs.length > 0) readConnectedAtMs(store, source);
     if (isReading || !ok) userUnlockedUntilMs.delete(source);
@@ -131,7 +106,7 @@ async function unlockAndStartSync(
 export function connectChatSource(
   store: StoreDb,
   source: ChatSourceId,
-  onChanged: () => void,
+  options: ChatConnectOptions,
   isUserConnect = true,
 ): Promise<ChatConnectResult> {
   if (isUserConnect) {
@@ -141,7 +116,7 @@ export function connectChatSource(
   const running = runningConnects.get(source);
   if (running !== undefined) return running;
   triedSources.add(source);
-  const started = unlockAndStartSync(store, source, onChanged).finally(() => {
+  const started = unlockAndStartSync(store, source, options).finally(() => {
     runningConnects.delete(source);
     if (pendingForgetSources.delete(source)) forgetUnusedSignIns(store, source, true);
   });
@@ -160,7 +135,7 @@ async function reconnectChatSource(
   source: ChatSourceId,
   onChanged: () => void,
 ): Promise<void> {
-  if (shouldReconnect(store, source)) await connectChatSource(store, source, onChanged, false);
+  if (shouldReconnect(store, source)) await connectChatSource(store, source, { onChanged }, false);
 }
 
 /** Forgets the sign-ins of a source once its last account was signed out or switched off. */
@@ -188,14 +163,18 @@ function forgetUnusedSignIns(
   if (SOURCES[source].isUnlocked()) SOURCES[source].lock();
 }
 
-/** Locks Teams or Slack immediately once its last account is switched off. */
+/** Locks a chat app immediately once its last account is switched off. */
 export function forgetUnusedChatSignIns(store: StoreDb, disabledSource?: ChatSourceId): void {
   if (disabledSource !== undefined) {
     forgetUnusedSignIns(store, disabledSource, true);
     return;
   }
-  forgetUnusedSignIns(store, "teams", false);
-  forgetUnusedSignIns(store, "slack", false);
+  for (const source of CHAT_SOURCES) forgetUnusedSignIns(store, source, false);
+}
+
+/** The chat apps whose sign-ins still have to be read after launch, which is all of them. */
+export function listUnreadSignIns(): Set<ChatSourceId> {
+  return new Set(CHAT_SOURCES);
 }
 
 async function refreshChatSource(
@@ -203,6 +182,7 @@ async function refreshChatSource(
   source: ChatSourceId,
   { onChanged, onSignInsRead }: ChatSyncListeners,
 ): Promise<void> {
+  if (areChatRequestsPaused(source)) return;
   forgetUnusedSignIns(store, source);
   if (SOURCES[source].isUnlocked()) {
     onSignInsRead(source);
@@ -220,26 +200,22 @@ export interface ChatSyncListeners {
 }
 
 /**
- * Refreshes Teams and Slack side by side. After a restart, or once an account is turned on again,
- * this first picks up the sign-ins of a source that was connected before.
+ * Refreshes the chat apps side by side, those that need a connection only while there is one. After
+ * a restart, or once an account is turned on again, this first picks up the sign-ins of a source
+ * that was connected before.
  */
 export async function syncChatProviders(
   store: StoreDb,
   listeners: ChatSyncListeners,
 ): Promise<void> {
-  await Promise.all([
-    refreshChatSource(store, "teams", listeners),
-    refreshChatSource(store, "slack", listeners),
-  ]);
+  await Promise.all(CHAT_SOURCES.map((source) => refreshChatSource(store, source, listeners)));
   if (!refreshChatInboxLabels(store)) return;
   store.bumpRevision();
   listeners.onChanged();
 }
 
 function sourceOfAccount(accountId: string): ChatSourceId | undefined {
-  if (accountId.startsWith("slack:")) return "slack";
-  if (accountId.startsWith("teams:")) return "teams";
-  return undefined;
+  return CHAT_SOURCES.find((source) => accountId.startsWith(`${source}:`));
 }
 
 /** Finds an account that is signed in and turned on. */

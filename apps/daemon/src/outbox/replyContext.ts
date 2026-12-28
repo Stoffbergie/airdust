@@ -37,6 +37,11 @@ function readMessageHeaders(store: StoreDb, itemId: string): ReadonlyMap<string,
   return readShownMessage(store, itemId)?.headers ?? new Map();
 }
 
+/** Whether a mail is complete enough to say who asks for the answer to it. */
+export function canReadHeaders(store: StoreDb, itemId: string): boolean {
+  return readMessageHeaders(store, itemId).size > 0;
+}
+
 /**
  * Who a reply goes to. A Reply-To naming someone else wins, also on a website form sent in my name,
  * but not on a mail I wrote to other people. My own mail is followed up with the people it went to.

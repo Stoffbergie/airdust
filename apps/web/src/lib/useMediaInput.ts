@@ -20,7 +20,8 @@ const PROBLEMS: Readonly<Record<string, MediaProblem>> = {
   AbortError: "busy",
 };
 
-function findProblem(error: unknown): MediaProblem {
+/** Reads why a camera or microphone could not be opened. */
+export function findProblem(error: unknown): MediaProblem {
   return (error instanceof Error ? PROBLEMS[error.name] : undefined) ?? "failed";
 }
 

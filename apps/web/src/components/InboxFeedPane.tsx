@@ -1,5 +1,5 @@
 import { HoverCard, HoverCardContent } from "@ui-sdk/react/hover-card";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import type { InboxLines } from "../lib/look.ts";
@@ -19,6 +19,7 @@ interface InboxFeedPaneProps {
   readonly lines: InboxLines;
   readonly items: ReadonlyArray<InboxItem>;
   readonly folder?: OpenMailFolder | undefined;
+  readonly mailClosedNote: ReactNode;
   readonly readingFirstTime: boolean;
   readonly selectedId: string | null;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
@@ -111,6 +112,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
         </HoverCard>
       )}
       <MailFolderFailure title={title} folder={props.folder} />
+      {props.mailClosedNote}
       {contextMenu !== null && (
         <InboxRowMenu
           item={contextMenu.item}

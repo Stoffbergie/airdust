@@ -5,6 +5,7 @@ import type { ChatSourceId } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 import { isChatSource } from "@airdust/shared/chatSources";
 
+import { CHAT_SIGN_IN_WORDS } from "../lib/chatSignInWords.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useChatSignIn } from "../lib/useChatSignIn.ts";
 import { useRestoreButtonFocus } from "../lib/useRestoreButtonFocus.ts";
@@ -35,14 +36,15 @@ function SignInButton(props: {
   const isNew = !props.ws.accounts.some(
     (account) => account.source === props.source && !isPlaceholderAccount(account.id),
   );
+  const words = CHAT_SIGN_IN_WORDS[props.source];
   if (isSigningIn) {
     return (
       <span aria-live="polite" className="px-2 text-[13.5px] font-medium text-ink-muted">
-        Signing in
+        {words.busyLabel}
       </span>
     );
   }
-  const label = props.source === "slack" && isNew ? "Add" : "Sign in";
+  const label = props.source !== "teams" && isNew ? "Add" : words.signIn;
   return (
     <ActionButton
       ref={buttonRef}

@@ -39,12 +39,18 @@ interface OutboxItemRow {
   readonly source: string | null;
   readonly chat_name: string | null;
   readonly inbox_subject: string | null;
+  /** The connection that sends it by itself, and the conversation that is in. */
+  readonly sending_agent: string | null;
+  readonly answered_inbox_id: string | null;
 }
 
 type ReadText = (key: string) => string;
 
-function readState({ state, provider_ref }: OutboxItemRow): OutboxItemView["state"] {
-  if (state === "pending_undo") return provider_ref === null ? "sending" : "waiting";
+/** A reply that a connection sends by itself waits a minute first, and can be stopped until then. */
+function readState(row: OutboxItemRow): OutboxItemView["state"] {
+  const { state, provider_ref, sending_agent } = row;
+  const isWaiting = provider_ref !== null || sending_agent !== null;
+  if (state === "pending_undo") return isWaiting ? "waiting" : "sending";
   return STATES[state] ?? "held";
 }
 
@@ -116,7 +122,7 @@ function mapMail(row: OutboxItemRow, payload: Record<string, unknown>, text: Rea
     subject: readMailSubject(row, text),
     people,
     fileNames: readMailFileNames(row, payload, text),
-    inboxId: text("inboxId") || undefined,
+    inboxId: row.answered_inbox_id ?? (text("inboxId") || undefined),
   } as const;
 }
 
@@ -167,10 +173,12 @@ function mapItem(row: OutboxItemRow): OutboxItemView {
     accountId: row.account_id,
     accountAddress: row.account_address,
     state,
+    sentBy: row.sending_agent ?? undefined,
     text: readBody(row, text),
     written: readWritten(payload["written"]),
     canChange:
       row.kind !== "agent_draft_approve" &&
+      payload["draftId"] === undefined &&
       !mayBeSent &&
       state !== "sent" &&
       row.state !== "dispatching",
@@ -188,8 +196,14 @@ export function queryOutboxItemsWhere(
   return sqlAll<OutboxItemRow>(
     db,
     `SELECT o.id, o.account_id, o.account_address, o.kind, o.state, o.provider_ref,
-       o.payload_json, o.created_at, c.source, c.name AS chat_name, ii.title AS inbox_subject
+       o.payload_json, o.created_at, c.source, c.name AS chat_name, ii.title AS inbox_subject,
+       d.agent_name AS sending_agent,
+       (SELECT m.id FROM inbox_items m WHERE d.kind = 'mail' AND m.kind = 'mail'
+         AND m.account_id = o.account_id AND m.thread_id = o.payload_json ->> '$.threadId'
+         AND m.state <> 'deleted' LIMIT 1) AS answered_inbox_id
      FROM outbox o
+     LEFT JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
+       AND o.payload_json ->> '$.sentByAgent' = 1
      LEFT JOIN containers c ON c.id = json_extract(o.payload_json, '$.channelId')
      LEFT JOIN inbox_items ii ON ii.id = json_extract(o.payload_json, '$.inboxId')
      WHERE (${condition})

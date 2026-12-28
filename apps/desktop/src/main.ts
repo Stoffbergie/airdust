@@ -6,6 +6,7 @@ import * as Electron from "electron";
 import { APP_URL, handleAppProtocol, registerAppSchemePrivileges } from "./appProtocol.ts";
 import { clearAttachmentTempDir } from "./attachmentDownload.ts";
 import { registerAttachmentIpcHandlers } from "./attachmentsIpc.ts";
+import { registerCallIpcHandler } from "./callWindow.ts";
 import { registerConfirmationIpcHandlers } from "./confirmationIpc.ts";
 import { DaemonConnection } from "./DaemonConnection.ts";
 import { type DaemonEndpoint, requestAuthenticatedDaemonShutdown } from "./daemonProcess.ts";
@@ -19,9 +20,12 @@ import {
   applySavedDockIcon,
   DEFAULT_PREFS,
   type DesktopShellPrefs,
+  followUnreadCount,
+  onServiceStopped,
   isDesktopAppearance,
   loadDesktopShellPrefs,
   saveDesktopShellPrefs,
+  showDockUnreadCount,
 } from "./shellPrefs.ts";
 
 const SYSTEM_SETTINGS_URLS: Readonly<Record<string, string>> = {
@@ -30,6 +34,8 @@ const SYSTEM_SETTINGS_URLS: Readonly<Record<string, string>> = {
   reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
   camera: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",
   microphone: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+  notifications:
+    "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=dev.stoff.airdust.notifier",
 };
 
 function resolveResource(...segments: ReadonlyArray<string>): string {
@@ -46,6 +52,7 @@ function buildResourcePaths() {
       iconsDir: resolveResource("icons"),
       daemonBinaryPath: resolveResource("daemon", "airdustd"),
       calendarHelperPath: resolveResource("calendar-helper", "airdust-calendar-helper"),
+      notifierPath: resolveResource("notifier/Airdust.app/Contents/MacOS/airdust-notifier"),
     };
   }
   return {
@@ -58,6 +65,7 @@ function buildResourcePaths() {
       "release",
       "airdust-calendar-helper",
     ),
+    notifierPath: resolveResource("notifier/.build/release/airdust-notifier"),
   };
 }
 
@@ -156,6 +164,10 @@ function registerDesktopIpcHandlers(args: {
     return applyDesktopDockIcon(args.iconsDir, theme);
   });
 
+  Electron.ipcMain.handle("airdust:set-unread-count", (_event, count: unknown) => {
+    if (typeof count === "number") showDockUnreadCount(count);
+  });
+
   Electron.ipcMain.handle("airdust:set-appearance", (_event, appearance: unknown) => {
     if (!isDesktopAppearance(appearance)) return false;
     args.updatePrefs({ appearance });
@@ -234,6 +246,7 @@ if (!isOnlyInstance) {
   });
   registerConfirmationIpcHandlers(() => connection.current());
   registerPagePdfIpcHandler();
+  registerCallIpcHandler();
   registerOpenedLinks({
     showWindow: () => {
       userActivated = true;
@@ -253,7 +266,7 @@ if (!isOnlyInstance) {
   Electron.app.on("window-all-closed", () => {
     if (process.platform === "darwin" && !shellPrefs.unloadOnClose) return;
     void connection.reach().then(() => {
-      if (mainWindow === null) Electron.app.quit();
+      if (Electron.BrowserWindow.getAllWindows().length === 0) Electron.app.quit();
     });
   });
 
@@ -267,6 +280,7 @@ if (!isOnlyInstance) {
       shellPrefs = loadDesktopShellPrefs();
       applyDesktopAppearance(shellPrefs.appearance);
       applySavedDockIcon(paths.iconsDir, shellPrefs.appIcon);
+      followUnreadCount();
       const devUrl = process.env["VITE_DEV_SERVER_URL"]?.trim();
       if (devUrl === undefined || devUrl.length === 0) {
         handleAppProtocol(paths.webDir, connection);
@@ -277,6 +291,7 @@ if (!isOnlyInstance) {
       const launchedInBackground = isBackgroundLaunch();
       if (!launchedInBackground || userActivated) openOrFocusMainWindow();
       await opening;
+      onServiceStopped(() => void connection.recover());
       if (launchedInBackground && !userActivated && shellPrefs.unloadOnClose) Electron.app.quit();
     })
     .catch((error: unknown) => {

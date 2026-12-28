@@ -7,6 +7,7 @@ import type { AttachmentView } from "@airdust/contracts";
 
 import { openExternalLink } from "../lib/desktopHost.ts";
 import { cancelFile, type FileTransfer, useFileTransfer } from "../lib/fileTransfers.ts";
+import { useOwnBackdrop } from "../lib/overlayScrim.ts";
 import { FileName } from "./ui/file-name.tsx";
 import { DISMISS_MENUS_EVENT } from "./ui/menu-entry.tsx";
 
@@ -122,6 +123,7 @@ export function MailImageLightbox(props: {
   readonly onOpenExternal?: (() => void) | undefined;
   readonly onClose: () => void;
 }) {
+  useOwnBackdrop();
   const [failedSrcs, setFailedSrcs] = useState<ReadonlySet<string>>(new Set());
   const onCloseRef = useRef(props.onClose);
   useEffect(() => {

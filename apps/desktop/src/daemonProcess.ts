@@ -124,6 +124,7 @@ function openDaemonLogFd(dataDir: string): number | "ignore" {
 function spawnDetachedDaemon(options: {
   readonly daemonBinaryPath: string;
   readonly calendarHelperPath: string;
+  readonly notifierPath: string;
   readonly dataDir: string;
   readonly port: number;
   readonly buildId: string | null;
@@ -133,6 +134,7 @@ function spawnDetachedDaemon(options: {
     AIRDUST_DATA_DIR: options.dataDir,
     AIRDUST_PORT: String(options.port),
     AIRDUST_CALENDAR_HELPER: options.calendarHelperPath,
+    AIRDUST_NOTIFIER: options.notifierPath,
     AIRDUST_REQUIRE_CONFIRMATION: process.platform === "darwin" ? "1" : "0",
   };
   if (options.buildId !== null) {
@@ -201,6 +203,7 @@ async function waitForReadyDaemon(
 export async function ensureDaemonRunning(options: {
   readonly daemonBinaryPath: string;
   readonly calendarHelperPath: string;
+  readonly notifierPath: string;
 }): Promise<DaemonEndpoint> {
   const dataDir = defaultDataDir({
     platform: process.platform,
@@ -233,6 +236,7 @@ export async function ensureDaemonRunning(options: {
   const child = spawnDetachedDaemon({
     daemonBinaryPath: options.daemonBinaryPath,
     calendarHelperPath: options.calendarHelperPath,
+    notifierPath: options.notifierPath,
     dataDir,
     port,
     buildId: expectedBuildId,

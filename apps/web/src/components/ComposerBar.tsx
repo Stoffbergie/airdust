@@ -1,6 +1,7 @@
 import { ArrowUp, Bold, Italic, List, type LucideIcon, Underline } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 
+import { canUnderline } from "../lib/draftText.ts";
 import { useIsOffline } from "../lib/networkContext.ts";
 import type { AcceptedFiles, PickedFile } from "../lib/outgoingFiles.ts";
 import { useActiveFormats } from "../lib/useActiveFormats.ts";
@@ -71,6 +72,9 @@ function SendButton(props: Pick<ComposerBarProps, "allowSend" | "canSend" | "onS
 export function ComposerBar(props: ComposerBarProps) {
   const { boxRef, isDisabled = false, onAttachFiles, onEnableSend } = props;
   const active = useActiveFormats(boxRef);
+  const tools = FORMAT_TOOLS.filter(
+    ({ format }) => format !== "underline" || canUnderline(props.accountId),
+  );
   return (
     <div
       role="toolbar"
@@ -89,7 +93,7 @@ export function ComposerBar(props: ComposerBarProps) {
         <ComposerEmojiTool boxRef={boxRef} accountId={props.accountId} />
         {props.mentions !== undefined && <ComposerMentionTool mentions={props.mentions} />}
         <span aria-hidden="true" className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong" />
-        {FORMAT_TOOLS.map(({ format, label, icon, shortcut }) => (
+        {tools.map(({ format, label, icon, shortcut }) => (
           <ComposerTool
             key={format}
             label={label}
