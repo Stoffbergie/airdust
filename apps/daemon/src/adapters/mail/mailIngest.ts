@@ -91,26 +91,40 @@ function ingestAttachments(store: StoreDb, ingest: MailIngest, parsed: ParsedEml
   }
 }
 
+/**
+ * Stores who sent a message, unless the store says exactly that already. An address that several
+ * accounts know is always stored again, because the row written last gives the name to suggest.
+ */
 function upsertSenderEndpoint(store: StoreDb, ingest: MailIngest): void {
   const { env, isFixture, ownAddress } = ingest;
   const meta = personMeta(env.senderEmail, env.senderName, isFixture);
-  const subjectId = env.senderEmail.toLowerCase();
+  const address = env.senderEmail.toLowerCase();
   store.db
     .prepare(
       `INSERT OR REPLACE INTO identity_endpoints(
          account_id, source, subject_id, kind, value_norm, display_name, initials, tint, avatar_url, is_self, presence
-       ) VALUES (?, 'mail', ?, 'email', ?, ?, ?, ?, ?, ?, 'unknown')`,
+       )
+       SELECT :accountId, 'mail', :address, 'email', :address, :name, :initials, :tint, :avatar, :isSelf, 'unknown'
+       WHERE NOT EXISTS (
+           SELECT 1 FROM identity_endpoints
+           WHERE account_id = :accountId AND source = 'mail' AND subject_id = :address
+             AND display_name = :name AND initials = :initials AND tint = :tint
+             AND avatar_url IS :avatar AND is_self = :isSelf)
+         OR EXISTS (
+           SELECT 1 FROM accounts a
+           CROSS JOIN identity_endpoints e
+             ON e.account_id = a.id AND e.source = 'mail' AND e.subject_id = :address
+           WHERE a.source = 'mail' AND a.id <> :accountId)`,
     )
-    .run(
-      env.accountId,
-      subjectId,
-      subjectId,
-      env.senderName,
-      meta.initials,
-      meta.tint,
-      meta.avatar ?? null,
-      subjectId === ownAddress ? 1 : 0,
-    );
+    .run({
+      accountId: env.accountId,
+      address,
+      name: env.senderName,
+      initials: meta.initials,
+      tint: meta.tint,
+      avatar: meta.avatar ?? null,
+      isSelf: address === ownAddress ? 1 : 0,
+    });
 }
 
 /**
