@@ -37,6 +37,15 @@ export interface AppliedRead {
 
 const NOTHING_APPLIED: AppliedRead = { changed: false, mayReachFurther: false };
 
+const UPDATED_COLUMNS = `
+  account_id, calendar_id, calendar_label, title, description, start_at, end_at, day_of_month,
+  start_hour, duration_minutes, is_all_day, is_long, organizer_name, organizer_email,
+  ical_uid, rsvp_status, proposed_slot_label, invite_id, location_name, join_url,
+  attendees_json, is_recurring, is_cancelled, can_edit, reminder_minutes, repeats, changed_at`
+  .trim()
+  .split(/,\s+/);
+
+/** Leaves an event alone that is stored like this already, as after every start most are. */
 const EVENTKIT_UPSERT_SQL = `INSERT INTO calendar_events(
   id, account_id, source, calendar_id, calendar_label, provider_event_id, occurrence_key, ical_uid,
   title, description, start_at, end_at, day_of_month, start_hour, duration_minutes, is_all_day, is_long,
@@ -45,17 +54,9 @@ const EVENTKIT_UPSERT_SQL = `INSERT INTO calendar_events(
   repeats, changed_at
 ) VALUES (?, ?, 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'calendar_handoff', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
-  account_id = excluded.account_id, calendar_id = excluded.calendar_id, calendar_label = excluded.calendar_label,
-  title = excluded.title, description = excluded.description, start_at = excluded.start_at,
-  end_at = excluded.end_at, day_of_month = excluded.day_of_month, start_hour = excluded.start_hour,
-  duration_minutes = excluded.duration_minutes, is_all_day = excluded.is_all_day, is_long = excluded.is_long,
-  organizer_name = excluded.organizer_name, organizer_email = excluded.organizer_email,
-  ical_uid = excluded.ical_uid, rsvp_status = excluded.rsvp_status,
-  proposed_slot_label = excluded.proposed_slot_label,
-  invite_id = excluded.invite_id, location_name = excluded.location_name,
-  join_url = excluded.join_url, attendees_json = excluded.attendees_json,
-  is_recurring = excluded.is_recurring, is_cancelled = excluded.is_cancelled, can_edit = excluded.can_edit,
-  reminder_minutes = excluded.reminder_minutes, repeats = excluded.repeats, changed_at = excluded.changed_at`;
+  ${UPDATED_COLUMNS.map((name) => `${name} = excluded.${name}`).join(", ")}
+WHERE (${UPDATED_COLUMNS.join(", ")})
+  IS NOT (${UPDATED_COLUMNS.map((name) => `excluded.${name}`).join(", ")})`;
 
 const CALENDARS_KEY = "calendars";
 
