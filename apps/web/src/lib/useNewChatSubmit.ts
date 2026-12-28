@@ -34,39 +34,11 @@ export function nextPickedChoices(
   return [...picks, choice];
 }
 
-function findPinnedPersonChoice(
+function findPersonChoice(
   allChoices: ReadonlyArray<NewChatChoice>,
-  pinned: NewChatPersonOption,
+  { id }: NewChatPersonOption,
 ): NewChatChoice | undefined {
-  const accountIds = new Set(pinned.targets.map((t) => t.accountId));
-  const sharesAccount = (c: NewChatChoice) =>
-    c.kind === "person" && c.person.targets.some((t) => accountIds.has(t.accountId));
-  const exact = allChoices.find(
-    (c) => sharesAccount(c) && c.kind === "person" && c.person.id === pinned.id,
-  );
-  if (exact !== undefined) return exact;
-  const dmIds = new Set(
-    pinned.targets.map((t) => t.dmId).filter((id): id is string => id !== undefined),
-  );
-  if (dmIds.size > 0) {
-    const byDm = allChoices.find(
-      (c) =>
-        sharesAccount(c) &&
-        c.kind === "person" &&
-        c.person.targets.some((t) => t.dmId !== undefined && dmIds.has(t.dmId)),
-    );
-    if (byDm !== undefined) return byDm;
-  }
-  if (pinned.email !== undefined) {
-    const byEmail = allChoices.find(
-      (c) => sharesAccount(c) && c.kind === "person" && c.person.email === pinned.email,
-    );
-    if (byEmail !== undefined) return byEmail;
-  }
-  const lowerName = pinned.name.toLowerCase();
-  return allChoices.find(
-    (c) => sharesAccount(c) && c.kind === "person" && c.person.name.toLowerCase() === lowerName,
-  );
+  return allChoices.find((choice) => choice.kind === "person" && choice.person.id === id);
 }
 
 function isLongerNameExtension(candidate: string, baseName: string): boolean {
@@ -107,7 +79,7 @@ function resolveMappedPick(
   const pinnedList = pinnedByName?.get(foldedName);
   if (pinnedList === undefined || pinnedList.length === 0) return pick;
   for (const pinned of pinnedList) {
-    const hit = findPinnedPersonChoice(allChoices, pinned);
+    const hit = findPersonChoice(allChoices, pinned);
     if (hit !== undefined && !seen.has(hit.key)) return hit;
   }
   if (!seen.has(pick.key)) return pick;
@@ -138,10 +110,7 @@ function appendMappedPicks(args: {
   }
 }
 
-/**
- * Resolves effective picks, honoring explicitly clicked channel or person selections over text
- * re-parse even when the daemon directory replaces the initial sidebar list.
- */
+/** Resolves who is picked, where a clicked person or channel counts over what the text says. */
 export function resolveEffectivePicks(args: {
   readonly allChoices: ReadonlyArray<NewChatChoice>;
   readonly parsedPicks: ReadonlyArray<NewChatChoice>;
@@ -164,7 +133,7 @@ export function resolveEffectivePicks(args: {
       ? pinnedPeople.slice(0, -1)
       : pinnedPeople;
     for (const pinned of keptPinned) {
-      const hit = findPinnedPersonChoice(allChoices, pinned);
+      const hit = findPersonChoice(allChoices, pinned);
       if (hit !== undefined && !seen.has(hit.key)) {
         seen.add(hit.key);
         resolved.push(hit);

@@ -149,22 +149,6 @@ export function usePromptFields() {
 
 export type PromptFields = ReturnType<typeof usePromptFields>;
 
-function syncChosenAccount(
-  fields: PromptFields,
-  nextPicksCount: number,
-  nextPeople: ReadonlyArray<NewChatPersonOption> | null,
-): void {
-  if (nextPicksCount === 0) {
-    fields.setChosenAccountId(null);
-    return;
-  }
-  if (fields.chosenAccountId !== null || nextPeople?.length !== 1) return;
-  const [only] = nextPeople;
-  if (only !== undefined && only.targets.length === 1) {
-    fields.setChosenAccountId(only.targets[0]?.accountId ?? null);
-  }
-}
-
 function finishPromptChoice(
   fields: PromptFields,
   nextPrompt: string,
@@ -229,7 +213,7 @@ export function applyChoiceToggle(args: {
           .map((item) => item.person)
       : null;
   const nextPrompt = formatPickedNames(nextPicks, allChoices);
-  syncChosenAccount(fields, nextPicks.length, nextPeople);
+  if (nextPicks.length === 0) fields.setChosenAccountId(null);
   fields.setPinnedExisting(nextChannel);
   fields.setPinnedPeople(nextPeople);
   fields.setPinnedByName(buildPinnedByName(nextPeople));

@@ -1,113 +1,27 @@
-import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import { type KeyboardEvent, useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
   NewChatChannelOption,
   NewChatDirectoryView,
   NewChatPersonOption,
-  NewChatTargetOption,
 } from "@airdust/contracts";
 
 import type { NewChatChoice, NewChatDestination } from "./newChatInput.ts";
 import { foldSearch } from "./newChatSearch.ts";
 import { needsCreateConversation } from "./useNewChatSubmit.ts";
-import type { ChatChannel, DirectMessageThread } from "./workspaceTypes.ts";
 
-function addSidebarPerson(people: Array<NewChatPersonOption>, dm: DirectMessageThread): void {
-  const personId = (dm.email ?? dm.name).toLowerCase();
-  const target: NewChatTargetOption = {
-    accountId: dm.accountId,
-    source: dm.source,
-    workspaceName: dm.workspaceName,
-    personId,
-    dmId: dm.id,
-  };
-  const match = people.find(
-    (existing) =>
-      !existing.targets.some((t) => t.accountId === dm.accountId) &&
-      existing.name.toLowerCase() === dm.name.toLowerCase(),
-  );
-  if (match === undefined) {
-    people.push({
-      id: `${dm.accountId}:${personId}`,
-      name: dm.name,
-      email: dm.email?.includes("@") ? dm.email : undefined,
-      initials: dm.initials,
-      tint: dm.tint,
-      avatarUrl: dm.avatarUrl,
-      presence: dm.presence,
-      targets: [target],
-    });
-    return;
-  }
-  people[people.indexOf(match)] = { ...match, targets: [...match.targets, target] };
-}
+const NOBODY_YET: NewChatDirectoryView = { people: [], channels: [] };
 
-function isSelfChat(dm: DirectMessageThread): boolean {
-  if (dm.source === "teams") return dm.id.endsWith(":48:notes") || dm.email === "48:notes";
-  if (dm.email === undefined || dm.email.length === 0) return false;
-  const ownPart = dm.accountId.toLowerCase().split(":").at(-1) ?? "";
-  return ownPart.length > 0 && dm.email.toLowerCase() === ownPart;
-}
-
-function toDmChannelOption(dm: DirectMessageThread, isGroup: boolean): NewChatChannelOption {
-  return {
-    id: dm.id,
-    accountId: dm.accountId,
-    source: dm.source,
-    workspaceName: dm.workspaceName,
-    name: dm.name,
-    isGroup,
-    memberCount: isGroup ? 0 : 1,
-    memberPersonIds: [],
-  };
-}
-
-function buildInitialNewChatDirectory(
-  directMessages: ReadonlyArray<DirectMessageThread>,
-  channels: ReadonlyArray<ChatChannel>,
-): NewChatDirectoryView {
-  const people: Array<NewChatPersonOption> = [];
-  const groupChannels: Array<NewChatChannelOption> = [];
-  for (const dm of directMessages) {
-    if (dm.isRepeated || dm.source === "whatsapp") continue;
-    if (dm.isGroup || isSelfChat(dm)) {
-      groupChannels.push(toDmChannelOption(dm, dm.isGroup));
-    } else addSidebarPerson(people, dm);
-  }
-  return {
-    people,
-    channels: [
-      ...channels
-        .filter((ch) => !ch.isRepeated)
-        .map((ch) => ({
-          id: ch.id,
-          accountId: ch.accountId,
-          source: ch.source,
-          workspaceName: ch.workspaceName,
-          name: ch.name,
-          isGroup: false,
-          memberCount: ch.memberCount,
-          memberPersonIds: [],
-        })),
-      ...groupChannels,
-    ],
-  };
-}
-
-/** Loads the daemon New chat directory, seeding immediately from the sidebar lists. */
-export function useNewChatDirectory(
-  directMessages: ReadonlyArray<DirectMessageThread>,
-  channels: ReadonlyArray<ChatChannel>,
-): {
+/**
+ * Loads everyone a chat can go to. Nobody is offered before that, because only the daemon can tell
+ * people with the same name apart.
+ */
+export function useNewChatDirectory(): {
   readonly directory: NewChatDirectoryView;
   readonly isLoaded: boolean;
   readonly loadFailed: boolean;
 } {
-  const fallback = useMemo(
-    () => buildInitialNewChatDirectory(directMessages, channels),
-    [channels, directMessages],
-  );
   const [loaded, setLoaded] = useState<NewChatDirectoryView | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   useEffect(() => {
@@ -126,7 +40,7 @@ export function useNewChatDirectory(
       alive = false;
     };
   }, []);
-  return { directory: loaded ?? fallback, isLoaded: loaded !== null, loadFailed };
+  return { directory: loaded ?? NOBODY_YET, isLoaded: loaded !== null, loadFailed };
 }
 
 function findSameConversation(
@@ -214,14 +128,9 @@ export function resolveNewChatDestination(
   };
 }
 
-function describeFallbackDirectoryNotice(
-  isFallbackGroup: boolean,
-  loadFailed: boolean,
-): string | null {
-  if (!isFallbackGroup) return null;
-  return loadFailed
-    ? "Could not load workspace people. Reopen to try again."
-    : "Loading workspace people…";
+function describeLoading(isLoaded: boolean, loadFailed: boolean): string | null {
+  if (isLoaded) return null;
+  return loadFailed ? "Could not load people. Reopen to try again." : "Loading people…";
 }
 
 /** Computes submission readiness, workspace choices, and blocking notices for New chat. */
@@ -235,27 +144,32 @@ export function describeNewChatStatus(args: {
 }) {
   const { destination, filter, hasPendingJoin, isLoaded, loadFailed, allowSend } = args;
   const needsCreate = needsCreateConversation(destination);
+  const directoryNotice = describeLoading(isLoaded, loadFailed);
   if (destination.kind !== "people") {
     return {
       needsCreate,
       isBlocked: false,
-      directoryNotice: null,
+      directoryNotice,
       viaOptions: [],
       activeAccountId: null,
       canSubmit: destination.kind === "channel" && (allowSend || !needsCreate),
     };
   }
-  const hasUnfinishedRecipient = filter.length > 0 || hasPendingJoin;
-  const isFallbackGroup = !isLoaded && destination.people.length > 1;
-  const isBlocked = hasUnfinishedRecipient || isFallbackGroup;
+  const isBlocked = filter.length > 0 || hasPendingJoin;
   return {
     needsCreate,
     isBlocked,
-    directoryNotice: describeFallbackDirectoryNotice(isFallbackGroup, loadFailed),
+    directoryNotice,
     viaOptions: destination.accountOptions.length >= 2 ? destination.accountOptions : [],
     activeAccountId: destination.selectedAccount.accountId,
     canSubmit: !isBlocked && (allowSend || !needsCreate),
   };
+}
+
+/** Tells people with the same name apart. */
+export function describeNamesake({ targets, email }: NewChatPersonOption): string {
+  const workspaces = new Set(targets.map(({ workspaceName }) => workspaceName));
+  return [...workspaces, email ?? ""].filter((part) => part !== "").join(" · ");
 }
 
 /** Human-readable status shown at the right of a person row when unchecked. */
