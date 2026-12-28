@@ -12,9 +12,13 @@ const MAX_TEXT_LENGTH = 2000;
 const INDEX_BATCH_SIZE = 2000;
 const SETTLE_TIME_MS = 2000;
 const IN_MEMORY = ":memory:";
+const SQLITE_READONLY = 8;
+const SQLITE_IOERR = 10;
 const SQLITE_CORRUPT = 11;
+const SQLITE_FULL = 13;
 const SQLITE_NOTADB = 26;
 const DAMAGED_FILE_CODES = new Set([SQLITE_CORRUPT, SQLITE_NOTADB]);
+const UNWRITABLE_FILE_CODES = new Set([SQLITE_READONLY, SQLITE_IOERR, SQLITE_FULL]);
 const TEXT_TABLES = {
   subjects: "subject",
   summaries: "summary",
@@ -42,14 +46,6 @@ function removeWordIndexFile(): void {
   }
 }
 
-function connectToWordIndex(): DatabaseSync {
-  const db = new DatabaseSync(wordIndexFile, { timeout: BACKGROUND_LOCK_WAIT_MS });
-  db.function("fold", (text) => foldText(String(text)));
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = 0");
-  if (wordIndexFile !== IN_MEMORY) tightenSqliteFilePermissions(wordIndexFile);
-  return db;
-}
-
 function readWordIndexVersion(db: DatabaseSync): number | undefined {
   return sqlGet<{ readonly user_version: number }>(db, "PRAGMA user_version")?.user_version;
 }
@@ -65,20 +61,50 @@ function createWordTables(db: DatabaseSync): void {
   db.exec(`PRAGMA user_version = ${String(WORD_INDEX_VERSION)}; COMMIT`);
 }
 
+/** Opens the kept word index, or nothing when it is damaged or from another version. */
+function openKeptIndex(): DatabaseSync | undefined {
+  if (!NodeFS.existsSync(wordIndexFile)) return undefined;
+  const db = new DatabaseSync(wordIndexFile, { timeout: BACKGROUND_LOCK_WAIT_MS });
+  try {
+    if (readWordIndexVersion(db) === WORD_INDEX_VERSION) return db;
+  } catch {}
+  db.close();
+  return undefined;
+}
+
+function createWordIndex(): DatabaseSync {
+  removeWordIndexFile();
+  const db = new DatabaseSync(wordIndexFile, { timeout: BACKGROUND_LOCK_WAIT_MS });
+  try {
+    db.exec("PRAGMA journal_mode = WAL");
+    if (wordIndexFile !== IN_MEMORY) tightenSqliteFilePermissions(wordIndexFile);
+    createWordTables(db);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+function openFileOrMemory(): DatabaseSync {
+  try {
+    return openKeptIndex() ?? createWordIndex();
+  } catch {
+    wordIndexFile = IN_MEMORY;
+    return createWordIndex();
+  }
+}
+
 /**
  * Opens the word index over the texts of Apple Mail, next to a copy of each text that shows which
  * ones changed. Folded text is words and single spaces, which is how the `ascii` tokenizer splits
- * it.
+ * it. Without a file that can be used, it is made in memory.
  */
 function openWordIndex(): DatabaseSync {
   if (wordIndex !== undefined) return wordIndex;
-  let db = connectToWordIndex();
-  if (readWordIndexVersion(db) !== WORD_INDEX_VERSION) {
-    db.close();
-    removeWordIndexFile();
-    db = connectToWordIndex();
-    createWordTables(db);
-  }
+  const db = openFileOrMemory();
+  db.function("fold", (text) => foldText(String(text)));
+  db.exec("PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = 0");
   wordIndex = db;
   return db;
 }
@@ -189,9 +215,9 @@ function readWithWordIndex<T>(
   }
 }
 
-function isDamagedFile(error: unknown): boolean {
+function hasSqliteCode(error: unknown, codes: ReadonlySet<number>): boolean {
   const code = error instanceof Error && "errcode" in error ? Number(error.errcode) : 0;
-  return DAMAGED_FILE_CODES.has(code & 0xff);
+  return codes.has(code & 0xff);
 }
 
 /**
@@ -199,7 +225,8 @@ function isDamagedFile(error: unknown): boolean {
  * with it: `words_subjects`, `words_summaries` and `words_addresses` by row number, and the
  * `prefixes` that subjects have. Mail writes its index all the time, so a caller that reads more
  * than once can tell since when a comparison is new enough, as a moment of `performance.now()`. A
- * damaged word index is removed, so the next call makes a new one.
+ * damaged word index is removed, so the next call makes a new one. One that can no longer be
+ * written, as on a full disk, is made again in memory.
  */
 export function withMailWordIndex<T>(
   indexPath: string,
@@ -209,7 +236,10 @@ export function withMailWordIndex<T>(
   try {
     return readWithWordIndex(indexPath, read, newEnoughSince);
   } catch (error) {
-    if (isDamagedFile(error)) dropMailWordIndex();
-    throw error;
+    const canUseMemory = wordIndexFile !== IN_MEMORY && hasSqliteCode(error, UNWRITABLE_FILE_CODES);
+    if (canUseMemory || hasSqliteCode(error, DAMAGED_FILE_CODES)) dropMailWordIndex();
+    if (!canUseMemory) throw error;
+    wordIndexFile = IN_MEMORY;
+    return readWithWordIndex(indexPath, read, newEnoughSince);
   }
 }
