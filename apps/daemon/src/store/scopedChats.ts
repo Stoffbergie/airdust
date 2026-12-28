@@ -51,7 +51,10 @@ export function listScopedInbox(
 ): ReadonlyArray<InboxItemView> {
   const limit = Number.MAX_SAFE_INTEGER;
   const items = queryInboxItems(db, { accountIds, skipHiddenChats: true, limit });
-  return mergeFoundCopies(items, readRepeatedChats(db), ({ channelId }) => channelId);
+  const once = new Set(
+    mergeFoundCopies(items, readRepeatedChats(db), ({ channelId }) => channelId),
+  );
+  return items.filter((item) => once.has(item));
 }
 
 /** Lists channels and direct messages in the allowed chat accounts, most recent first. */

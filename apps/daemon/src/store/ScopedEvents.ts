@@ -106,7 +106,7 @@ function foldCalendars(rows: ReadonlyArray<EventRow>): ReadonlyArray<ComparedRow
     alikeByCalendar.set(key, alike + 1);
     return { ...event, dateKey: String(alike) };
   });
-  return foldCopies(numbered);
+  return foldCopies(numbered).toSorted((a, b) => a.startAt - b.startAt);
 }
 
 /** The earliest events in a time range, and whether there were too many to list. */
