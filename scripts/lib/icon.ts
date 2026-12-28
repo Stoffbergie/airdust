@@ -14,8 +14,8 @@ function run(name: string, command: string, args: ReadonlyArray<string>, logPref
 
 /**
  * Turns a 1024 px source PNG into a macOS `.icns` bundle using `sips` and `iconutil`. The source
- * has no light edge, because macOS adds one. The `icon-*.png` files the app shows itself need their
- * own.
+ * has no light edge, because macOS adds one. The `icon-*.png` files the app shows itself are what
+ * macOS draws for such an icon, edge and shadow included, taken with `NSWorkspace.icon(forFile:)`.
  */
 export function buildIcns(
   sourcePng: string,

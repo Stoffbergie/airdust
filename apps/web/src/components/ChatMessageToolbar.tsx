@@ -2,6 +2,7 @@ import { MessageCircle, SmilePlus } from "lucide-react";
 import { useContext, useState } from "react";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { MessageBarsContext } from "../lib/messageBars.ts";
 import { useMostUsedEmoji } from "../lib/mostUsedEmoji.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { EmojiPicker } from "./EmojiPicker.tsx";
@@ -47,8 +48,9 @@ export function ChatMessageToolbar(props: {
   const { onOpenThread, onReact } = props;
   const { accountId } = useContext(ChatPersonContext);
   const [isPicking, setIsPicking] = useState(false);
+  const isDrawn = useContext(MessageBarsContext);
   const hasActions = [onOpenThread, onReact, props.ownMenu].some(Boolean);
-  if (!hasActions) return null;
+  if (!isDrawn || !hasActions) return null;
   return (
     <div
       data-message-bar=""

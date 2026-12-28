@@ -190,6 +190,7 @@ export class DaemonServer {
     const qTok = parsedUrl.searchParams.get("uiToken") ?? undefined;
     if (!this.verifyUiRequestBoundary(req, res, false, qTok)) return;
     this.windowEvents.add(req, res, this.runtime.revisionForWindow());
+    this.runtime.noteWindowOpened();
   }
 
   private handleUiGetRequest(

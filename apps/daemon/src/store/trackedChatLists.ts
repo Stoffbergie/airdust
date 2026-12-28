@@ -1,0 +1,68 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import type { ChatChannelView, DirectMessageView } from "@airdust/contracts";
+
+import { queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
+import type { ChatClock } from "./chatTimeLabels.ts";
+import { sqlAll } from "./queryRows.ts";
+import type { ChangesByTable, TrackedList } from "./trackedList.ts";
+
+const CHAT_LIST_TABLES = ["items", "containers", "inbox_items"] as const;
+
+const CHAT_INBOX_PREFIX = "chat-inbox:";
+
+/**
+ * Finds the chats that changes can have touched, with their copies under other accounts because one
+ * copy decides whether another shows. Of a chat that is gone the copies are not known.
+ */
+function findTouchedChats(
+  db: DatabaseSync,
+  { items, containers, inbox_items: inboxItems }: ChangesByTable,
+): ReadonlyArray<string> | undefined {
+  const changedIds = JSON.stringify(containers?.ids ?? []);
+  const copies = sqlAll<{ readonly chat_id: string; readonly id: string }>(
+    db,
+    `SELECT c.id AS chat_id, a.id || ':' || c.external_id AS id
+     FROM containers c CROSS JOIN accounts a WHERE c.id IN (SELECT value FROM json_each(?))`,
+    changedIds,
+  );
+  const found = new Set(copies.map((copy) => copy.chat_id));
+  if (containers?.ids.some((id) => !found.has(id)) === true) return undefined;
+  const inboxChatIds = (inboxItems?.ids ?? [])
+    .filter((id) => id.startsWith(CHAT_INBOX_PREFIX))
+    .map((id) => id.slice(CHAT_INBOX_PREFIX.length));
+  const ids = [
+    ...found,
+    ...copies.map((copy) => copy.id),
+    ...(items?.chatIds ?? []),
+    ...inboxChatIds,
+  ];
+  return [...new Set(ids)];
+}
+
+/** Tells how to read the channels and the direct messages, all of them or only what changed. */
+export function trackChatLists(
+  db: DatabaseSync,
+  clock: ChatClock,
+): {
+  readonly channels: TrackedList<ChatChannelView, ReadonlyArray<ChatChannelView>>;
+  readonly directMessages: TrackedList<DirectMessageView, ReadonlyArray<DirectMessageView>>;
+} {
+  const findTouched = (changes: ChangesByTable) => findTouchedChats(db, changes);
+  return {
+    channels: {
+      tables: CHAT_LIST_TABLES,
+      findTouched,
+      readRows: (ids) => queryChatChannels(db, clock, ids),
+      readPlace: (channel) => `${channel.source} ${channel.name}`,
+      show: (channels) => channels,
+    },
+    directMessages: {
+      tables: CHAT_LIST_TABLES,
+      findTouched,
+      readRows: (ids) => queryDirectMessages(db, clock, ids),
+      readPlace: (chat) => chat.lastMessage.atMs,
+      show: (chats) => chats,
+    },
+  };
+}

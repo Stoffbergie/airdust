@@ -85,6 +85,7 @@ export class StoreDb {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
+      PRAGMA journal_size_limit = 8388608;
       PRAGMA mmap_size = 0;
       PRAGMA temp_store = MEMORY;
       PRAGMA cache_size = -16000;

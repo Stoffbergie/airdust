@@ -1,8 +1,10 @@
-import { Popover, PopoverContent } from "@ui-sdk/react/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
+import { AtSign } from "lucide-react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
 import { useDismissOnCover } from "../lib/dismissMenus.ts";
 import type { Mentions } from "../lib/useMentions.ts";
+import { ComposerTool } from "./ComposerTool.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 
@@ -11,7 +13,7 @@ function scrollToActive(row: HTMLElement | null): void {
 }
 
 /** Whoever can be named. The text box says which of them is active. */
-function PeopleToMention({ mentions }: { readonly mentions: Mentions }) {
+function MentionList({ mentions }: { readonly mentions: Mentions }) {
   const { listId, people, activeIndex, onPoint, onChoose } = mentions;
   if (people.length === 0) {
     return <p className="px-2.5 py-2 text-[13.5px] text-ink-muted">Nobody to mention</p>;
@@ -64,12 +66,15 @@ function PeopleToMention({ mentions }: { readonly mentions: Mentions }) {
   );
 }
 
-/** The list of people a message can name, which opens behind a typed at sign. */
-export function ComposerMentionList({ mentions }: { readonly mentions: Mentions }) {
-  const { isOpen, readPlace, onClose } = mentions;
+/** The at sign, with the list of people a message can name. */
+export function ComposerMentionTool({ mentions }: { readonly mentions: Mentions }) {
+  const { isOpen, readPlace, onClose, onToggle } = mentions;
   useDismissOnCover(isOpen, onClose);
   return (
     <Popover open={isOpen} onOpenChange={(next) => (next ? undefined : onClose())}>
+      <PopoverTrigger
+        render={<ComposerTool label="Mention" icon={AtSign} isActive={isOpen} onClick={onToggle} />}
+      />
       <PopoverContent
         anchor={{ getBoundingClientRect: readPlace }}
         side="top"
@@ -81,7 +86,7 @@ export function ComposerMentionList({ mentions }: { readonly mentions: Mentions 
         aria-label="Mention"
         className={`max-h-[236px] w-[236px] overflow-y-auto p-[5px] ${COMPOSER_POPOVER}`}
       >
-        <PeopleToMention mentions={mentions} />
+        <MentionList mentions={mentions} />
       </PopoverContent>
     </Popover>
   );
