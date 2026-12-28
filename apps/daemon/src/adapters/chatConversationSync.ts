@@ -43,7 +43,7 @@ import {
   markShownRepliesRead,
 } from "./chatReadMarks.ts";
 
-function buildTarget(driver: ChatDriver, container: SyncedChatContainer): ChatMessageTarget {
+export function buildTarget(driver: ChatDriver, container: SyncedChatContainer): ChatMessageTarget {
   return {
     source: container.source,
     accountId: container.accountId,

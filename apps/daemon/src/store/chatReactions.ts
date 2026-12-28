@@ -56,13 +56,18 @@ export function readChatReactions(store: StoreDb, itemId: string): ReadonlyArray
   return parseChatReactions(readStoredReactions(store, itemId));
 }
 
+/** Whether the person reacted here just now, so a download may not show it yet. */
+export function isOwnReactionSettling(itemId: string): boolean {
+  return Date.now() - (setAtMsByItem.get(itemId) ?? 0) < SETTLES_WITHIN_MS;
+}
+
 /** Whether the stored reactions differ from the downloaded ones and were not set here just now. */
 export function hasOutdatedReactions(
   store: StoreDb,
   itemId: string,
   downloaded: ReadonlyArray<ChatReactionView>,
 ): boolean {
-  if (Date.now() - (setAtMsByItem.get(itemId) ?? 0) < SETTLES_WITHIN_MS) return false;
+  if (isOwnReactionSettling(itemId)) return false;
   return readStoredReactions(store, itemId) !== JSON.stringify(downloaded);
 }
 
