@@ -164,7 +164,7 @@ export function CalendarEventBlock({
         >
           <span className="inline-flex min-w-0 items-center gap-1.5">
             {!compact && (
-              <span className="shrink-0 text-[11.5px] font-medium tabular-nums opacity-75">
+              <span className="shrink-0 text-[11.5px] font-medium tabular-nums opacity-85">
                 {st.startOnly}
               </span>
             )}
@@ -186,7 +186,7 @@ export function CalendarEventBlock({
         </div>
         {!st.isShort && (
           <span
-            className={`truncate opacity-75 ${
+            className={`truncate opacity-85 ${
               compact ? "text-[10.5px] leading-3.5 tabular-nums" : "text-[11.5px] leading-4"
             }`}
           >
