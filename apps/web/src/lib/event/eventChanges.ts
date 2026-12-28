@@ -1,10 +1,10 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 import type { EventSpan } from "../calendarEventTimes.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
 import { listPieces } from "./openEvent.ts";
 
-/** An event that was moved or deleted here. It counts until the month on screen was read after it. */
+/** An event that was moved or deleted here. It counts where the event was not read after it. */
 interface EventChange {
   /** Where a month can still have it: its old time, and those before it. */
   readonly from: ReadonlyArray<EventSpan>;
@@ -22,7 +22,6 @@ export interface EventRefusal {
 
 let changes: ReadonlyMap<string, EventChange> = new Map();
 let monthReadAtMs = -1;
-let answerCount = 0;
 const refusals = new Map<string, EventRefusal>();
 const listeners = new Set<() => void>();
 
@@ -37,18 +36,19 @@ function replaceChange(eventId: string, change: EventChange | undefined): void {
   for (const listener of listeners) listener();
 }
 
-const isUnread = ({ answeredAtMs = Infinity }: EventChange) => answeredAtMs >= monthReadAtMs;
+const isUnread = ({ answeredAtMs = Infinity }: EventChange, readAtMs = monthReadAtMs) =>
+  answeredAtMs >= readAtMs;
 
-/** Goes up with every change the calendar took, so the month on screen is read after it. */
-export function useAnswerCount(): number {
-  return useSyncExternalStore(subscribe, () => answerCount);
-}
+const isWhereItWas = ({ startAt, endAt }: EventSpan, { from }: EventChange) =>
+  from.some((times) => times.startAt === startAt && times.endAt === endAt);
 
-/** Whether a change is on its way, or taken but not read back yet. */
-export function useIsSavingEvent(eventId: string): boolean {
+/** The change that is on its way: a move until it is answered, a delete until it is read back. */
+export function useSavingStep(eventId: string): "move" | "delete" | undefined {
   return useSyncExternalStore(subscribe, () => {
     const change = changes.get(eventId);
-    return change !== undefined && isUnread(change);
+    if (change === undefined || !isUnread(change)) return undefined;
+    if (change.times === undefined) return "delete";
+    return change.answeredAtMs === undefined ? "move" : undefined;
   });
 }
 
@@ -61,7 +61,7 @@ export function forgetRefusal(eventId: string): void {
 }
 
 export function hasUnreadChanges(): boolean {
-  return [...changes.values()].some(isUnread);
+  return [...changes.values()].some((change) => isUnread(change));
 }
 
 /** Tells when the month on screen was read. What the calendar took before that is in it. */
@@ -89,9 +89,21 @@ export async function changeAtOnce(
   });
   if (changes.get(id) !== change) return isTaken;
   if (!isTaken) refusals.set(id, { title: times ? "Not moved" : "Not deleted", reason });
-  if (isTaken) answerCount += 1;
   replaceChange(id, isTaken ? { ...change, answeredAtMs: performance.now() } : previous);
   return isTaken;
+}
+
+/** The opened event at the time it was moved to, until it was read after that. */
+export function useMovedEvent(
+  event: CalendarEventItem | null | undefined,
+  readAtMs: number,
+): CalendarEventItem | null | undefined {
+  const change = useSyncExternalStore(subscribe, () => changes.get(event?.id ?? ""));
+  return useMemo(() => {
+    if (!event || change?.times === undefined) return event;
+    if (!isUnread(change, readAtMs) || !isWhereItWas(event, change)) return event;
+    return { ...event, ...change.times };
+  }, [event, change, readAtMs]);
 }
 
 /**
@@ -106,12 +118,9 @@ export function useChangedEvents(
   let shown = events;
   for (const [eventId, change] of latestChanges) {
     if (!isUnread(change)) continue;
-    const { from, times } = change;
+    const { times } = change;
     const loaded = shown.find(({ id }) => id === eventId);
-    const isWhereItWas = from.some(
-      ({ startAt, endAt }) => loaded?.startAt === startAt && loaded.endAt === endAt,
-    );
-    if (loaded === undefined || (times !== undefined && !isWhereItWas)) continue;
+    if (loaded === undefined || (times !== undefined && !isWhereItWas(loaded, change))) continue;
     const moved = times && { ...loaded, ...times, past: times.endAt <= nowMs };
     const pieces = moved === undefined ? [] : listPieces(moved, useUtc);
     shown = [...shown.filter(({ id }) => id !== eventId), ...pieces];

@@ -105,8 +105,8 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
 
   const visibleEvents = filterVisibleEvents(events, accounts, props.visibility);
   const openEventId = useOpenEvent()?.event.id;
-  const pickedEvents = useEventsAsPicked(visibleEvents, props);
-  const shownEvents = foldCopies(useChangedEvents(pickedEvents, props), openEventId);
+  const changedEvents = useChangedEvents(visibleEvents, props);
+  const shownEvents = foldCopies(useEventsAsPicked(changedEvents, props), openEventId);
   const datesWithEvents = new Set(events.map((ev) => ev.dateKey));
   const dayEvents = layoutDay(shownEvents.filter((ev) => ev.dateKey === selectedDateKey));
 

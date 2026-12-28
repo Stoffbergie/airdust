@@ -4,10 +4,10 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { CalendarEventView } from "@airdust/contracts";
 
 import { addMonths, buildMonthCells, toDateKey, toWorkday } from "./calendarDates.ts";
-import { hasUnreadChanges, showMonthReadAt, useAnswerCount } from "./event/eventChanges.ts";
+import { hasUnreadChanges, showMonthReadAt, useMovedEvent } from "./event/eventChanges.ts";
 import { keepUnchanged } from "./keepUnchanged.ts";
 import type { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
-import type { CalendarViewMode } from "./workspaceTypes.ts";
+import type { CalendarEventItem, CalendarViewMode } from "./workspaceTypes.ts";
 
 const MAX_CACHED_MONTHS = 12;
 
@@ -129,20 +129,22 @@ function useOpenedCalendarEvent(options: {
   readonly active: boolean;
   readonly eventId: string;
   readonly revision: number;
-}): CalendarEventView | null | undefined {
+}): CalendarEventItem | null | undefined {
   const { active, eventId, revision } = options;
   const [loaded, setLoaded] = useState<{
     readonly eventId: string;
     readonly revision: number;
+    readonly askedAtMs: number;
     readonly event: CalendarEventView | null;
-  }>({ eventId: "", revision: -1, event: null });
+  }>({ eventId: "", revision: -1, askedAtMs: -1, event: null });
 
   useEffect(() => {
     if (!active || eventId.length === 0) return;
     let current = true;
+    const askedAtMs = performance.now();
     void callDaemonRpc<CalendarEventView | null>("calendar.getEvent", { eventId })
       .then((event) => {
-        if (current) setLoaded({ eventId, revision, event });
+        if (current) setLoaded({ eventId, revision, askedAtMs, event });
       })
       .catch(() => {
         void 0;
@@ -152,7 +154,7 @@ function useOpenedCalendarEvent(options: {
     };
   }, [active, eventId, revision]);
 
-  return loaded.eventId === eventId ? loaded.event : undefined;
+  return useMovedEvent(loaded.eventId === eventId ? loaded.event : undefined, loaded.askedAtMs);
 }
 
 /**
@@ -173,17 +175,16 @@ export function useCalendarData(
     if (mode === "work-week" && isWeekend) ui.setSelectedDateKey(workday);
     ui.setCalendarViewMode(mode);
   };
-  const readRevision = revision + useAnswerCount();
   const { calendarEvents, hasCalendarFailed } = useCalendarMonthEvents({
     active: ui.section === "calendar",
     isTodayKnown,
     dateKey: selectedDateKey,
-    revision: readRevision,
+    revision,
   });
   const openedCalendarEvent = useOpenedCalendarEvent({
     active: ui.activeModal === "calendar-event",
     eventId: ui.selectedEventId,
-    revision: readRevision,
+    revision,
   });
   return {
     todayDateKey,

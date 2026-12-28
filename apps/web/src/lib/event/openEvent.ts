@@ -53,19 +53,21 @@ export function useShowInCalendar(
     readonly form: { readonly times: EventSpan };
     readonly isMoved: boolean;
     readonly canMove: boolean;
-    readonly isSaving: boolean;
+    readonly savingStep: "move" | "delete" | undefined;
     readonly change: (next: { readonly times: EventSpan }) => void;
   },
   isCurrent: boolean,
   useUtc: boolean,
 ): void {
   const { startAt, endAt, isAllDay } = panel.form.times;
-  const { isMoved, change } = panel;
-  const canMove = panel.canMove && !panel.isSaving;
+  const { isMoved, savingStep, change } = panel;
+  const canMove = panel.canMove && savingStep === undefined;
   const moveTimes = useCallback((times: EventSpan) => change({ times }), [change]);
   const hasMovedFromBooked =
     !event.isCancelled &&
+    savingStep !== "delete" &&
     (isMoved ||
+      savingStep === "move" ||
       !isSameSpan(toEventSpan({ startAt, endAt, isAllDay }, useUtc), toEventSpan(event, useUtc)));
   useEffect(() => {
     if (!isCurrent) return;

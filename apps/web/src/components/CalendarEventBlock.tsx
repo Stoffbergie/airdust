@@ -5,7 +5,7 @@ import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { calendarEventCardStyle, isTentative, tintEvent } from "../lib/calendarColors.ts";
 import { openCallLobby } from "../lib/callLobby.ts";
-import { useEventRefusal, useIsSavingEvent } from "../lib/event/eventChanges.ts";
+import { useEventRefusal, useSavingStep } from "../lib/event/eventChanges.ts";
 import { type EventKind, findEventKind } from "../lib/event/eventKind.ts";
 import type { BlockGrip } from "../lib/event/useOpenEventDrag.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
@@ -157,7 +157,7 @@ export function CalendarEventBlock({
   const st = computeEventBlockState(ev, { hourHeight, compact });
   const joinUrl = compact ? undefined : findVideoCallUrl(ev);
   const { kind, label } = findEventKind(ev, ownAddresses);
-  const isSaving = useIsSavingEvent(ev.id);
+  const isSaving = useSavingStep(ev.id) !== undefined;
   const refusal = useEventRefusal(ev.id);
   const color = isSaving ? tintEvent(calendarColor, 45) : calendarColor;
   const cardStyle = calendarEventCardStyle(color, {
