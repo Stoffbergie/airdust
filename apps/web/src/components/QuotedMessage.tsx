@@ -95,7 +95,7 @@ export function QuotedMessage(props: {
     flushSync(() => setIsOpen(true));
     target.scrollIntoView({ block: "nearest" });
   };
-  const look = "relative mt-0.5 mb-1.5 w-fit max-w-[min(100%,680px)] rounded-[12px] border";
+  const look = "relative mt-0.5 mb-1.5 w-fit max-w-[min(100%,680px)] rounded-[12px] bg-ink/4";
   const cursor = isLooking ? "cursor-progress" : "cursor-pointer";
   return (
     <blockquote
@@ -103,10 +103,10 @@ export function QuotedMessage(props: {
       onPointerLeave={followPointing}
       onFocus={followPointing}
       onBlur={followPointing}
-      className={`${look} border-hairline-strong transition-colors ${onOpen ? `hover:border-ink/25 ${cursor}` : ""}`}
+      className={`${look} transition-colors ${onOpen ? `hover:bg-ink/6 ${cursor}` : ""}`}
     >
       {isLooking && (
-        <span className="absolute inset-y-3 -left-px w-0.5 animate-[airdust-appear_0ms_450ms_both]">
+        <span className="absolute inset-y-3 left-0 w-0.5 animate-[airdust-appear_0ms_450ms_both]">
           <span className="block h-full animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
         </span>
       )}
@@ -116,7 +116,7 @@ export function QuotedMessage(props: {
           aria-label="Go to the quoted message"
           aria-disabled={isLooking}
           onClick={() => open(false)}
-          className="absolute inset-0 cursor-[inherit] rounded-[11px]"
+          className="absolute inset-0 cursor-[inherit] rounded-[12px]"
         />
       )}
       <div
