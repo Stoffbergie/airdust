@@ -5,10 +5,21 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView } from "@airdust/contracts";
 
 import { isFolderRow } from "./inboxItems.ts";
-import { changeMark } from "./inboxMarks.ts";
+import { changeMark, readMarkedItem } from "./inboxMarks.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 
 const DWELL_MS = 2_000;
+
+/** Marks an item read because it was opened, after what is still on its way for it. */
+export function markOpenedRead(item: InboxItemView): void {
+  if (!readMarkedItem(item).unread) return;
+  const store = (isUnread: boolean) =>
+    callDaemonRpc(isUnread ? "inbox.markUnread" : "inbox.markRead", { id: item.id }).then(
+      () => true,
+      () => false,
+    );
+  void changeMark(item, { name: "unread", isOn: false }, store);
+}
 
 /**
  * Marks the open item read once it has been on screen in a focused window for a moment, unless it

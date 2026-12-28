@@ -101,13 +101,16 @@ export function useAskedFlag(item: InboxItem | undefined): boolean | undefined {
   return item !== undefined && isShown(item, mark) ? mark.isOn : undefined;
 }
 
-/** Stores a mark, and once more when it changed meanwhile, so the last one asked for stays. */
+/**
+ * Stores a mark, and once more when it changed meanwhile, so the last one asked for stays. An
+ * unread mark without an answer may have been stored, so the next one is always sent.
+ */
 async function storeMark(
   item: InboxItem,
-  { key, wasOn }: { readonly key: string; readonly wasOn: boolean },
+  { key, name, wasOn }: { readonly key: string; readonly name: MarkName; readonly wasOn: boolean },
   store: (isOn: boolean) => Promise<boolean>,
 ): Promise<boolean> {
-  let storedIsOn = wasOn;
+  let storedIsOn: boolean | undefined = wasOn;
   for (;;) {
     const asked = marks.get(key);
     const isOn = asked?.isOn === true;
@@ -117,8 +120,10 @@ async function storeMark(
     } else if (marks.get(key) === asked) {
       setMark(key, undefined);
       return false;
+    } else if (name === "unread") {
+      storedIsOn = undefined;
     }
-    if (marks.get(key)?.isOn === storedIsOn) {
+    if (storedIsOn !== undefined && marks.get(key)?.isOn === storedIsOn) {
       setMark(key, { isOn: storedIsOn, storedInRev: storedRevs.get(item.id) ?? item.rev });
       return true;
     }
@@ -135,7 +140,8 @@ export function changeMark(
   const wasOn = readMarkedItem(item)[change.name];
   setMark(key, { isOn: change.isOn, storedInRev: undefined });
   const running =
-    storing.get(key) ?? storeMark(item, { key, wasOn }, store).finally(() => storing.delete(key));
+    storing.get(key) ??
+    storeMark(item, { key, name: change.name, wasOn }, store).finally(() => storing.delete(key));
   storing.set(key, running);
   return running;
 }

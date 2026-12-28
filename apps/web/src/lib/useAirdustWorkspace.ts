@@ -9,7 +9,7 @@ import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
 import { useInboxFeed } from "./useInboxFeed.ts";
 import { type OpenConversation, useOpenChat } from "./useOpenChat.ts";
 import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
-import { useReadState } from "./useReadState.ts";
+import { markOpenedRead, useReadState } from "./useReadState.ts";
 import { useRefusedChangeNotices } from "./useRefusedChangeNotices.ts";
 import { useInboxItemLoader } from "./useWorkspaceLoaders.ts";
 import { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
@@ -141,8 +141,9 @@ function createSelectionHelpers(
       ui.setSelectedInboxId(id);
       if (!markRead) return;
       const item = visibleInboxItems.find((entry) => entry.id === id);
-      if (item?.unread === false || id.startsWith("folder-row-")) return;
-      if (item?.kind === "channel") ui.setPickedRowId(id);
+      if (id.startsWith("folder-row-")) return;
+      if (item?.kind === "channel" && item.unread) ui.setPickedRowId(id);
+      else if (item !== undefined) markOpenedRead(item);
       else void callDaemonRpc("inbox.markRead", { id }).catch(() => undefined);
     },
   };
