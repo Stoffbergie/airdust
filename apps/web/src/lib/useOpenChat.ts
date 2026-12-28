@@ -117,7 +117,8 @@ function useRowMessage(
   opensAtEnd: boolean,
 ): FocusedChatMessage | null {
   const isOfRow = (message: ChatEntry) => message.createdAt === visit.reachesBackToMs;
-  const inThread = loaded.threadMessages.find(isOfRow);
+  const replies = loaded.threadMessages.filter(({ id }) => id !== visit.threadParentId);
+  const inThread = replies.find(isOfRow);
   const messageId = (inThread ?? loaded.messages.find(isOfRow))?.id;
   const threadParentId = inThread !== undefined ? visit.threadParentId : null;
   return useMemo(
