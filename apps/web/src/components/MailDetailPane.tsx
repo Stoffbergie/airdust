@@ -93,7 +93,6 @@ export function MailDetailPane({
   onSendReply,
 }: MailDetailPaneProps) {
   const composerRef = useRef<HTMLDivElement>(null);
-  const subjectRef = useRef<HTMLHeadingElement>(null);
   const loadedDetail = detail !== null && detail.inboxId === item.id ? detail : undefined;
   const messages = loadedDetail?.messages ?? [];
   const opened = useFollowedMessage(messages, openedMessageId);
@@ -123,11 +122,10 @@ export function MailDetailPane({
   });
 
   return (
-    <main className="airdust-sheet-canvas airdust-mail flex min-w-0 flex-col overflow-hidden">
+    <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
       <MailActionHeader
         item={item}
-        title={subject}
-        subjectRef={subjectRef}
+        subject={subject}
         detail={loadedDetail}
         messageId={shownMessageId}
         isSettledOrSnoozed={isSettledOrSnoozed}
@@ -143,7 +141,6 @@ export function MailDetailPane({
       <MailConversation
         item={item}
         subject={subject}
-        subjectRef={subjectRef}
         detail={loadedDetail}
         opened={opened}
         pick={`${item.id}:${openedMessageId ?? ""}:${String(pickCount)}`}

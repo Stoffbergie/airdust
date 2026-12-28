@@ -42,7 +42,7 @@ Direct messages, group chats and channels that mentioned the user stand in one l
 
 ## Mail
 
-- **The mail is the page.** Its subject stands large at the top, then the face, who it is from, who it went to and when. The text starts on the edge of the pane, in no box of its own. Only the pane scrolls. Once the subject is scrolled away it shows in the top bar.
+- **The mail is the page.** Its subject stands in the top bar, next to the buttons, on up to four lines when it is long. Below it come the face, who it is from, who it went to and when. The text starts on the edge of the pane, in no box of its own. Only the pane scrolls.
 - **Every mail wears the theme.** The sender's paper gives way to the pane, panels and lines take our steps, and text takes our ink and type, in light and in dark (`lib/mailTheme.ts`). Brand colours, pictures and coloured text stay, with the text readable where it lands. It starts from the light design a mail brings, never its dark one.
 - **Marks stay visible.** A black or white logo that came with the mail is turned over when its ground changes. One from the web cannot be looked at, so it keeps the ground it was made for behind it.
 - **A wide mail** wraps, then gets smaller, down to 70%. Only what is wider than that scrolls sideways.
