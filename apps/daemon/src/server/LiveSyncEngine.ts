@@ -25,6 +25,7 @@ import { CalendarSync } from "./CalendarSync.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { SyncPace } from "./SyncPace.ts";
 import { SystemTimeZone } from "./systemTimeZone.ts";
+import { keepTeamsSignedIn } from "./teamsSignInLook.ts";
 
 const FIRST_SYNC_DELAY_MS = 3000;
 
@@ -86,8 +87,14 @@ export class LiveSyncEngine {
   start(): boolean {
     if (this.options.intervalMs <= 0) return false;
     expectFirstChatListing();
-    this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
-    this.syncTimer = setInterval(() => this.syncWhenDue(), this.options.intervalMs).unref();
+    this.firstSyncTimer = setTimeout(() => {
+      this.renewTeams();
+      void this.tick();
+    }, FIRST_SYNC_DELAY_MS);
+    this.syncTimer = setInterval(() => {
+      this.renewTeams();
+      this.syncWhenDue();
+    }, this.options.intervalMs).unref();
     return true;
   }
 
@@ -329,6 +336,15 @@ export class LiveSyncEngine {
     if (summary === this.notifiedProblems || this.stopped) return;
     this.notifiedProblems = summary;
     this.options.onChanged();
+  }
+
+  /** Runs beside the passes, as a sign-in also ends on time while nobody looks. */
+  private renewTeams(): void {
+    void keepTeamsSignedIn({
+      ...this.options,
+      isStopped: () => this.stopped,
+      refreshChat: () => this.refreshChat(),
+    });
   }
 
   /** Teams and Slack each go on by themselves, so the slower one never holds up the other. */

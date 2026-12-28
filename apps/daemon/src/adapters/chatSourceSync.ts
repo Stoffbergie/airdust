@@ -14,6 +14,7 @@ import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
 import { areChatRequestsPaused, keepChatReach, noteChatReach } from "./chatReach.ts";
 import { ensureOwnEmoji } from "./ownEmoji.ts";
+import { isTeamsRenewalExpected } from "./teams/teamsSignInRenewal.ts";
 
 /** A signed-in tenant or workspace and how to read it. */
 export interface ChatAccountJob {
@@ -69,7 +70,8 @@ export function storeSignedInAccounts(store: StoreDb, sourceJobs: ChatSourceJobs
   }
   if (jobs.length > 0) removeDetectedChatAccount(store, source);
   const signedInIds = jobs.map((job) => job.account.id);
-  const session = { signedInIds, problem: missingProblem };
+  const isBackSoon = source === "teams" && isTeamsRenewalExpected();
+  const session = { signedInIds, problem: isBackSoon ? "unreachable" : missingProblem };
   return recordMissingChatSessions(store, source, session) || hasChanged;
 }
 

@@ -40,9 +40,9 @@ export function readNetworkLink(): JoinedNetworks {
  * sign-in page of a Wi-Fi network answers everything else. Apple Mail trusts the certificate of a
  * company network that Airdust does not know, so that one leads somewhere.
  */
-export async function doesNetworkAnswer(): Promise<boolean> {
+export async function doesNetworkAnswer(page = KNOWN_PAGE): Promise<boolean> {
   try {
-    await fetch(KNOWN_PAGE, {
+    await fetch(page, {
       method: "HEAD",
       redirect: "manual",
       signal: AbortSignal.timeout(ANSWER_MS),
