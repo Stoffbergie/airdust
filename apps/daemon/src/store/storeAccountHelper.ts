@@ -31,19 +31,33 @@ export interface UpsertAccountFields {
   readonly metaJson?: string | undefined;
 }
 
-/** SQL for the label an account has once new fields for it are stored. */
+const INSERT_ACCOUNT_SQL = `INSERT INTO accounts(display_name, label, address, freshness, meta_json, id, source, is_personal, enabled)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
 const NEXT_LABEL_SQL = `CASE
   WHEN accounts.label = '' OR accounts.label = accounts.address OR accounts.label = accounts.display_name
     OR (accounts.source = 'slack' AND accounts.display_name = accounts.label || ' (' || accounts.address || ')')
-    THEN excluded.label
+    THEN new.label
   ELSE accounts.label
 END`;
 
-/** SQL for whether the new fields differ. Accounts are stored in each pass, mostly as they were. */
-const HAS_NEW_FIELDS_SQL = `accounts.display_name != excluded.display_name
-  OR accounts.address != excluded.address OR accounts.freshness != excluded.freshness
-  OR (excluded.meta_json != '{}' AND accounts.meta_json != excluded.meta_json)
-  OR accounts.label != ${NEXT_LABEL_SQL}`;
+/**
+ * Leaves an account alone that is stored like this already, as it is in most passes. One that is
+ * read for the first time is always written, so that its message count goes on.
+ */
+const UPDATE_ACCOUNT_SQL = `UPDATE accounts SET
+    display_name = new.display_name,
+    address = new.address,
+    label = ${NEXT_LABEL_SQL},
+    freshness = new.freshness,
+    meta_json = CASE WHEN new.meta_json != '{}' THEN new.meta_json ELSE accounts.meta_json END
+  FROM (SELECT ? AS display_name, ? AS label, ? AS address, ? AS freshness, ? AS meta_json) AS new
+  WHERE accounts.id = ? AND (
+    accounts.display_name != new.display_name OR accounts.address != new.address
+    OR accounts.freshness != new.freshness OR new.freshness = 'unavailable'
+    OR (new.meta_json != '{}' AND accounts.meta_json != new.meta_json)
+    OR accounts.label != ${NEXT_LABEL_SQL}
+  )`;
 
 /**
  * Upserts an account row, upgrades stale UUID inbox labels, and provisions FTS5 partitions. A Slack
@@ -56,35 +70,27 @@ function writeAccount(db: DatabaseSync, input: UpsertAccountFields): number {
     `SELECT label FROM accounts WHERE id = ?`,
     input.id,
   );
-  const initialEnabled =
-    input.enabled &&
-    (input.id === OWN_NOTES_ACCOUNT_ID ||
-      isPlaceholderAccount(input.id) ||
-      !isSourceSwitchedOff(db, input.source));
-  db.prepare(
-    `INSERT INTO accounts(id, source, display_name, label, address, is_personal, freshness, enabled, meta_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET
-       display_name = excluded.display_name,
-       address = excluded.address,
-       label = ${NEXT_LABEL_SQL},
-       freshness = excluded.freshness,
-       meta_json = CASE
-         WHEN excluded.meta_json != '{}' THEN excluded.meta_json
-         ELSE accounts.meta_json
-       END
-     WHERE ${HAS_NEW_FIELDS_SQL}`,
-  ).run(
-    input.id,
-    input.source,
+  const newFields = [
     input.displayName,
     input.label,
     input.address,
-    input.isPersonal ? 1 : 0,
     input.freshness,
-    initialEnabled ? 1 : 0,
     input.metaJson ?? "{}",
-  );
+    input.id,
+  ];
+  if (prev === undefined) {
+    const initialEnabled =
+      input.enabled &&
+      (input.id === OWN_NOTES_ACCOUNT_ID ||
+        isPlaceholderAccount(input.id) ||
+        !isSourceSwitchedOff(db, input.source));
+    db.prepare(INSERT_ACCOUNT_SQL).run(
+      ...newFields,
+      input.source,
+      input.isPersonal ? 1 : 0,
+      initialEnabled ? 1 : 0,
+    );
+  } else db.prepare(UPDATE_ACCOUNT_SQL).run(...newFields);
   const updated = sqlGet<{ readonly seq: number; readonly label: string }>(
     db,
     `SELECT seq, label FROM accounts WHERE id = ?`,
