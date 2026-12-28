@@ -85,15 +85,25 @@ function listRowOwners(store: StoreDb, rows: ReadonlyArray<StoredEventRow>): Map
   return new Map([...kept, ...rows].map((row) => [row.id, row.account_id]));
 }
 
-/** Gives every event its row. A copy of the same event in a second calendar gets one of its own. */
+/**
+ * Gives every event its row. A copy of the same event in a second calendar gets one of its own.
+ * When one calendar holds the same occurrence twice, the first one gets the row, as it is the one
+ * that edits go to.
+ */
 function assignRowIds(owners: Map<string, string>, events: ReadonlyArray<EventKitExportedEvent>) {
-  return events.map((ev) => {
+  const entries = events.map((ev) => {
     const sharedId = toEventRowId(ev);
     const ownId = `${sharedId}@${ev.accountId}`;
     const isShared = (owners.get(sharedId) ?? ev.accountId) !== ev.accountId;
     const id = isShared || owners.has(ownId) ? ownId : sharedId;
     owners.set(id, ev.accountId);
     return { ev, id, print: fingerprint(ev) };
+  });
+  const usedIds = new Set<string>();
+  return entries.filter(({ id }) => {
+    const isFirst = !usedIds.has(id);
+    usedIds.add(id);
+    return isFirst;
   });
 }
 
