@@ -84,6 +84,11 @@ function untouchedMailState(
   return isNewMail ? "open" : "settled";
 }
 
+/** Whether mail came in after the user last decided about the conversation. */
+function hasNewerMail(newest: MailEnvelopeRecord, triage: StoredTriage): boolean {
+  return newest.dateReceivedMs > triage.seen_arrived_at;
+}
+
 function readProviderMarks(messages: ReadonlyArray<MailEnvelopeRecord>) {
   return {
     unread: messages.some((message) => !message.read) ? 1 : 0,
@@ -98,7 +103,7 @@ function resolveMailTriageState(
   const provider = readProviderMarks(options.messages);
   if (triage === undefined) return { state: untouchedMailState(options, row), ...provider };
   const flagged = triage.flagged_override ?? provider.flagged;
-  if (options.newest.dateReceivedMs > triage.seen_arrived_at) {
+  if (hasNewerMail(options.newest, triage)) {
     return { state: "open", unread: provider.unread, flagged };
   }
   return { state: triage.state, unread: triage.unread_override ?? provider.unread, flagged };
@@ -124,24 +129,24 @@ interface MailInboxRow {
   readonly flagged: number;
 }
 
-const INBOX_ROW_COLUMNS = [
-  "account_id",
-  "account_label",
-  "target_id",
-  "thread_id",
-  "sender",
-  "title",
-  "snippet",
-  "time_label",
-  "group_label",
-  "arrived_at",
-  "initials",
-  "tint",
-  "avatar_url",
-  "state",
-  "unread",
-  "flagged",
-] as const satisfies ReadonlyArray<keyof MailInboxRow>;
+const INBOX_ROW_COLUMNS = Object.keys({
+  account_id: true,
+  account_label: true,
+  target_id: true,
+  thread_id: true,
+  sender: true,
+  title: true,
+  snippet: true,
+  time_label: true,
+  group_label: true,
+  arrived_at: true,
+  initials: true,
+  tint: true,
+  avatar_url: true,
+  state: true,
+  unread: true,
+  flagged: true,
+} satisfies Record<keyof MailInboxRow, true>) as ReadonlyArray<keyof MailInboxRow>;
 
 function isSameRow(stored: InboxRowValues | undefined, row: MailInboxRow): boolean {
   return stored !== undefined && INBOX_ROW_COLUMNS.every((name) => stored[name] === row[name]);
@@ -268,7 +273,7 @@ export function isInboxRowSettled(stored: StoredConversation, options: MailThrea
     triage === undefined ||
     (triage.unread_override !== provider.unread &&
       triage.flagged_override !== provider.flagged &&
-      newest.dateReceivedMs <= triage.seen_arrived_at);
+      !hasNewerMail(newest, triage));
   return isTriageSettled && isSameRow(stored.row, buildInboxRow({ ...options, newest }, stored));
 }
 
@@ -281,7 +286,7 @@ export function syncMailInboxRow(store: StoreDb, options: MailThreadSync): boole
   const stored = readStoredConversation(store, inboxId, newest);
   if (stored.triage !== undefined) {
     dropMatchedOverrides(store, inboxId, readProviderMarks(messages));
-    if (newest.dateReceivedMs > stored.triage.seen_arrived_at) {
+    if (hasNewerMail(newest, stored.triage)) {
       reopenForNewMail(store, inboxId, newest.dateReceivedMs);
     }
   }

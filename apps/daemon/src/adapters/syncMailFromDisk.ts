@@ -306,12 +306,13 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
     if (!generation.isRebuilt) forgetMovedConversations(store, envelopes);
     writeMailCursor(store, "reader_version", READER_VERSION);
   });
+  const rowsNow = changed + plan.reread.length > 0 ? readStoredMailRows(store) : storedRows;
   lastMailSyncs.set(store, {
     fileStamp: generation.isRebuilt ? "" : fileStamp,
     atMs: nowMs,
     newestRowId: index.newestRowId,
     folders: index.folders,
-    hasMissingBodies: hasMissingBodies(changed > 0 ? readStoredMailRows(store) : storedRows, index),
+    hasMissingBodies: hasMissingBodies(rowsNow, index),
   });
   const isChangedElsewhere =
     last?.newestRowId !== index.newestRowId || last.folders !== index.folders;
