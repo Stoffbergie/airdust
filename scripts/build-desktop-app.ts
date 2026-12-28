@@ -51,20 +51,32 @@ function writeJson(filePath: string, value: unknown): void {
 function buildDaemonSeaBinary(): string {
   const entry = NodePath.join(daemonDir, "dist/bin.mjs");
   const outBin = NodePath.join(daemonDir, "dist/airdustd");
+  const strippedNode = NodePath.join(daemonDir, "dist/node");
   const seaConfig = NodePath.join(daemonDir, "dist/sea-config.json");
   NodeFS.rmSync(outBin, { force: true });
   writeJson(seaConfig, {
     main: entry,
     mainFormat: "module",
     output: outBin,
+    executable: strippedNode,
     disableExperimentalSEAWarning: true,
     useCodeCache: false,
     assets: { "searchLaneWorker.mjs": NodePath.join(daemonDir, "dist/searchLaneWorker.mjs") },
   });
-  run("build standalone Node 26 SEA daemon (airdustd)", process.execPath, [
-    "--build-sea",
-    seaConfig,
-  ]);
+  try {
+    run("leave the names of internal functions out of Node", "strip", [
+      "-x",
+      "-o",
+      strippedNode,
+      process.execPath,
+    ]);
+    run("build standalone Node 26 SEA daemon (airdustd)", process.execPath, [
+      "--build-sea",
+      seaConfig,
+    ]);
+  } finally {
+    NodeFS.rmSync(strippedNode, { force: true });
+  }
   NodeFS.chmodSync(outBin, 0o755);
   return outBin;
 }
