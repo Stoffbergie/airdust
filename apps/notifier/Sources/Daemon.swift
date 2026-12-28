@@ -39,7 +39,7 @@ enum AirdustApp {
 
 /// The background service of Airdust on this Mac.
 enum Daemon {
-    private static let mostTries = 30
+    private static let mostTries = 75
     private static let triesBetweenStarts = 10
     private static let secondBetweenTries: UInt64 = 1_000_000_000
 

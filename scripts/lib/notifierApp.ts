@@ -61,12 +61,12 @@ export function buildDockTilePlugin(options: {
     ],
     "build:desktop",
   );
-  if (options.developerIdentity === null) return;
-  const signing = ["--force", "--options", "runtime", "--timestamp"];
+  const signing = ["--force", "--options", "runtime"];
+  if (options.developerIdentity !== null) signing.push("--timestamp");
   runCommand(
     "sign Dock tile plug-in",
     "codesign",
-    [...signing, "--sign", options.developerIdentity, options.targetPlugin],
+    [...signing, "--sign", options.developerIdentity ?? "-", options.targetPlugin],
     "build:desktop",
   );
 }

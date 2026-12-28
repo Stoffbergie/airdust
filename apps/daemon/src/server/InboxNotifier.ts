@@ -290,7 +290,9 @@ export class InboxNotifier {
     if (item.id === inboxId) return true;
     if (item.channelId === undefined || item.channelId !== channelId) return false;
     const itemThreadId = readThreadParentId(item);
-    if (itemThreadId === undefined) return isTimelineHidden !== true;
+    if (itemThreadId === undefined) {
+      return isTimelineHidden !== true || item.targetId === threadParentId;
+    }
     return itemThreadId === threadParentId;
   }
 
