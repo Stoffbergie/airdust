@@ -19,7 +19,10 @@ export function LinkPreview(props: { readonly itemId: string; readonly link: Cha
   return (
     <a
       href={url}
+      target="_blank"
+      rel="noreferrer"
       onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
         event.preventDefault();
         openLink(url);
       }}

@@ -35,6 +35,7 @@ export class CallLine {
   readonly self: CallSelf;
   private readonly options: CallLineOptions;
   private trouter: TrouterSocket | undefined;
+  private keepAliveS = KEEP_ALIVE_S;
   private keepAliveTimer: ReturnType<typeof setTimeout> | undefined;
   private isClosed = false;
 
@@ -67,9 +68,10 @@ export class CallLine {
   }
 
   /** Speaks up in time, every time, so that Teams does not end a long call. */
-  keepAlive(everySeconds = KEEP_ALIVE_S, msPerSecond = KEEP_ALIVE_MS_PER_S): void {
+  keepAlive(everySeconds = this.keepAliveS, msPerSecond = KEEP_ALIVE_MS_PER_S): void {
     clearTimeout(this.keepAliveTimer);
     if (this.isClosed) return;
+    this.keepAliveS = everySeconds;
     this.keepAliveTimer = setTimeout(() => {
       void this.options.tellAddress().then(
         () => this.keepAlive(everySeconds),
@@ -93,6 +95,7 @@ export class CallLine {
         onLost: () => void this.reconnect(),
       }),
     );
+    this.trouter?.close();
     this.trouter = trouter;
     if (this.isClosed) trouter.close();
   }
@@ -102,13 +105,14 @@ export class CallLine {
     for (const pauseMs of REACHABLE_PAUSES_MS) {
       await NodeTimersPromises.setTimeout(pauseMs);
       if (this.isClosed) return;
-      const isReachable = await logCallFailure("reconnect", () => this.connect()).then(
+      const isReachable = await logCallFailure("reconnect", async () => {
+        await this.connect();
+        await this.options.tellAddress();
+      }).then(
         () => true,
         () => false,
       );
-      if (!isReachable) continue;
-      await this.options.tellAddress().catch(this.options.onLost);
-      return;
+      if (isReachable) return;
     }
     this.options.onLost();
   }

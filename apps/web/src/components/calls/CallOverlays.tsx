@@ -1,3 +1,4 @@
+import { isSameCall } from "../../lib/callLobby.ts";
 import { useLiveCall } from "../../lib/calls/liveCall.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { CallLobby } from "../CallLobby.tsx";
@@ -11,7 +12,7 @@ type Workspace = ReturnType<typeof useAirdustWorkspace>;
 function OpenCall({ ws }: { readonly ws: Workspace }) {
   const { lobbyCall, snapshot, nowMs, revision } = ws;
   const liveCall = useLiveCall();
-  if (liveCall !== null && lobbyCall?.joinUrl === liveCall.lobby.joinUrl) {
+  if (liveCall !== null && lobbyCall !== null && isSameCall(lobbyCall, liveCall.lobby)) {
     return <CallScreen call={liveCall} />;
   }
   const fixedNowMs = snapshot?.mode === "local-fixtures" ? nowMs : undefined;
@@ -20,7 +21,7 @@ function OpenCall({ ws }: { readonly ws: Workspace }) {
       {liveCall !== null && <CallBar call={liveCall} />}
       {lobbyCall !== null && (
         <CallLobby
-          key={lobbyCall.joinUrl}
+          key={`${lobbyCall.eventId ?? ""} ${lobbyCall.joinUrl}`}
           call={lobbyCall}
           accounts={ws.accounts}
           fixedNowMs={fixedNowMs}

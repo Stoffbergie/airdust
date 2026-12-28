@@ -109,12 +109,17 @@ export class TeamsCall {
       throw new Error("The call was left");
     }
     this.ownSdp = sdp;
+    const address = line.links.roster.rosterUpdate;
     await this.askMeeting(
       asString(found["conversationController"]),
       describeJoin(locateMeeting(meeting, found), line, this.describeSound(sdp)),
     );
-    if (this.isOver) await this.sayGoodbye(line);
-    else await this.tellMuted().catch(() => undefined);
+    if (this.isOver) {
+      await this.sayGoodbye(line);
+      return;
+    }
+    if (line.links.roster.rosterUpdate !== address) await this.tellAddress();
+    await this.tellMuted().catch(() => undefined);
   }
 
   /** Sends what the window answered to the last offer of Teams. */
@@ -161,13 +166,14 @@ export class TeamsCall {
     await this.line.post(url, describeMute(this.line.self, this.isMuted, this.muteChanges));
   }
 
+  /** Before Teams has said where to post this, the join itself gives the address. */
   private async tellAddress(): Promise<void> {
     const { line } = this;
     if (line === undefined) return;
     const meetingUrl = asString(this.meetingLinks["notificationLinks"]);
     const soundUrl = asString(this.soundLinks["callLeg"]);
     await Promise.all([
-      this.askMeeting(meetingUrl, describeMeetingAddress(line)),
+      meetingUrl === "" ? undefined : this.askMeeting(meetingUrl, describeMeetingAddress(line)),
       soundUrl === "" ? undefined : line.post(soundUrl, describeSoundAddress(line.links)),
     ]);
   }
@@ -231,12 +237,15 @@ export class TeamsCall {
   private updateMembers(roster: Record<string, unknown>): void {
     const { emit, findPicture } = this.options;
     const before = findSelf(this.members);
-    const selfId = this.line?.self.id ?? "";
-    this.members = updateCallMembers(this.members, roster, { selfId, findPicture });
+    this.members = updateCallMembers(this.members, roster, {
+      selfId: this.line?.self.id ?? "",
+      selfEndpointId: this.line?.self.endpointId ?? "",
+      findPicture,
+    });
     const self = findSelf(this.members);
     if (self !== undefined && self !== before) {
       if (isMutedAnew(self, before)) emit({ kind: "muted" });
-      this.setWaiting(self.presence === "waiting");
+      if (self.presence !== "gone") this.setWaiting(self.presence === "waiting");
     }
     emit({ kind: "people", people: listCallPeople(this.members) });
   }

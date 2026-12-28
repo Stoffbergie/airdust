@@ -15,6 +15,7 @@ import {
 const LOST_AFTER_MS = 5000;
 /** Teams answers a join within seconds, or not at all. */
 const START_LIMIT_MS = 30_000;
+const TELL_AGAIN_AFTER_MS = 3000;
 
 /**
  * Has the daemon write down what only the window sees of a call. The message of an error can quote
@@ -111,7 +112,7 @@ export class CallConnection {
     if (this.isClosed) return;
     const isMuted = this.isMuted();
     this.isToldMuted = isMuted;
-    this.startTimer = window.setTimeout(() => this.lose("no sound came"), START_LIMIT_MS);
+    this.expectSound();
     await callDaemonRpc("calls.join", { callId, sdp, isMuted });
     this.tellMuted();
   }
@@ -159,10 +160,25 @@ export class CallConnection {
   /** Lets the others see that this side is muted, or no longer is, once it is in the call. */
   private tellMuted(): void {
     const isMuted = this.isMuted();
-    if (this.isToldMuted === undefined || this.isToldMuted === isMuted) return;
+    if (this.isClosed || this.isToldMuted === undefined || this.isToldMuted === isMuted) return;
     this.isToldMuted = isMuted;
     const { callId } = this;
-    void callDaemonRpc("calls.mute", { callId, isMuted }).catch(() => undefined);
+    void callDaemonRpc("calls.mute", { callId, isMuted }).catch(() => {
+      if (this.isToldMuted === isMuted) this.isToldMuted = !isMuted;
+      window.setTimeout(() => this.tellMuted(), TELL_AGAIN_AFTER_MS);
+    });
+  }
+
+  private expectSound(): void {
+    if (this.peer?.connectionState === "connected") return;
+    this.startTimer = window.setTimeout(() => this.lose("no sound came"), START_LIMIT_MS);
+  }
+
+  /** Being let in can take as long as it takes. Only after that does the sound have to come. */
+  private wait(isWaiting: boolean): void {
+    window.clearTimeout(this.startTimer);
+    if (!isWaiting) this.expectSound();
+    this.listener.onWaiting(isWaiting);
   }
 
   private lose(reason: string, error?: unknown): void {
@@ -229,7 +245,7 @@ export class CallConnection {
 
   private async receive(event: CallEvent): Promise<void> {
     if (event.kind === "people") this.listener.onPeople(event.people);
-    if (event.kind === "waiting") this.listener.onWaiting(event.isWaiting);
+    if (event.kind === "waiting") this.wait(event.isWaiting);
     if (event.kind === "muted") await this.setMicrophone(false);
     if (event.kind === "answer") await this.takeAnswer(event.sdp);
     if (event.kind === "offer") await this.takeOffer(event.sdp);

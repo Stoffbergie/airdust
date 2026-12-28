@@ -155,7 +155,8 @@ async function reconnect(): Promise<void> {
   if (triesSinceLoss === 0) lostAtMs = Date.now();
   connectedAtMs = undefined;
   const pauseMs = PAUSES_MS[triesSinceLoss];
-  if (liveCall?.status === "joining" || pauseMs === undefined) {
+  const wasEverIn = liveCall?.joinedAtMs !== undefined;
+  if ((liveCall?.status === "joining" && !wasEverIn) || pauseMs === undefined) {
     fail("The connection was lost");
     return;
   }
