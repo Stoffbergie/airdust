@@ -79,7 +79,8 @@ function describeSpecialReason(item: OutboxItemView, detailed: boolean): string 
       ? (describeHeldMail(item.state, item.reason) ?? "May have been sent")
       : "May have been sent";
   }
-  return item.state === "uncertain" ? item.reason : undefined;
+  const isExplained = item.state === "uncertain" && item.reason !== undefined;
+  return detailed && isExplained ? `May have been sent. ${item.reason}` : undefined;
 }
 
 /** Short status or problem label for a row, or full warning/guidance for the detail footer. */

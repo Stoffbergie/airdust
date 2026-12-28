@@ -53,11 +53,12 @@ function lookOnceBack(): void {
   stopWaiting = followDaemonRevisions(() => {
     stopWaiting?.();
     stopWaiting = undefined;
-    void look();
+    void lookAtWhatsAppSetup();
   });
 }
 
-async function look(): Promise<void> {
+/** Looks at what is set up on this Mac to send with WhatsApp. */
+export async function lookAtWhatsAppSetup(): Promise<void> {
   latestLook += 1;
   const thisLook = latestLook;
   try {
@@ -104,7 +105,7 @@ export function findMissingWhatsAppSetup(
 
 /** Finds out whether a text can go out from an account whose chats were not opened yet. */
 export async function checkWhatsAppSetup(accountId: string | undefined): Promise<boolean> {
-  if (isWhatsApp(accountId)) await look();
+  if (isWhatsApp(accountId)) await lookAtWhatsAppSetup();
   const text = { hasText: true, hasFiles: false, isAnswer: false };
   return findMissingWhatsAppSetup(accountId, text) !== undefined;
 }
@@ -112,7 +113,7 @@ export async function checkWhatsAppSetup(accountId: string | undefined): Promise
 /** Looks when a box opens only while something is missing, as each look starts two programs. */
 async function lookForMissing(): Promise<void> {
   const { view } = sending;
-  if (view?.hasShortcut !== true || !view.mayUseWindow) await look();
+  if (view?.hasShortcut !== true || !view.mayUseWindow) await lookAtWhatsAppSetup();
 }
 
 /**
@@ -120,7 +121,7 @@ async function lookForMissing(): Promise<void> {
  * for again then, and what is wrong with the access stays shown until it is there.
  */
 async function lookOnReturn(): Promise<void> {
-  await look();
+  await lookAtWhatsAppSetup();
   change({ isAdding: false });
 }
 
@@ -177,13 +178,13 @@ export function useWhatsAppSending({ isChecking = false } = {}): WhatsAppSending
   const { isAwaited } = current;
   useEffect(() => {
     const onReturn = () => void lookOnReturn();
-    void (isChecking ? look() : lookForMissing());
+    void (isChecking ? lookAtWhatsAppSetup() : lookForMissing());
     window.addEventListener("focus", onReturn);
     return () => window.removeEventListener("focus", onReturn);
   }, [isChecking]);
   useEffect(() => {
     if (!isAwaited) return;
-    const timer = window.setInterval(() => void look(), LOOK_AGAIN_MS);
+    const timer = window.setInterval(() => void lookAtWhatsAppSetup(), LOOK_AGAIN_MS);
     return () => window.clearInterval(timer);
   }, [isAwaited]);
   return current;

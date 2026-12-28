@@ -7,6 +7,7 @@ import { hasWords } from "../lib/draftText.ts";
 import {
   findMissingWhatsAppSetup,
   isWhatsApp,
+  lookAtWhatsAppSetup,
   useWhatsAppSending,
   type WhatsAppMessageParts,
 } from "../lib/whatsappSending.ts";
@@ -110,9 +111,10 @@ export function useWhatsAppSetupStop(box: {
   if (stoppedKey !== undefined && !parts.hasText && !parts.hasFiles) setStoppedKey(undefined);
   return {
     stopsSend: () => {
-      const isStopped = findStop({ accountId, allowSend, parts }) !== undefined;
-      if (isStopped) setStoppedKey(messageKey);
-      return isStopped;
+      if (findStop({ accountId, allowSend, parts }) === undefined) return false;
+      setStoppedKey(messageKey);
+      void lookAtWhatsAppSetup();
+      return true;
     },
     notice: isWhatsApp(accountId) && (
       <WhatsAppSetupNotice

@@ -38,7 +38,7 @@ export interface QueuedChatRow {
   readonly meetingAsk: string | null;
   readonly answersId: string | null;
   readonly isChanged: number;
-  /** Whether its other files were queued as messages of their own. */
+  /** Whether its other files were queued as messages of their own, so that they never go twice. */
   readonly isSplit: number;
   readonly mayHaveBeenSent: number | null;
   readonly hasUploads: number;
@@ -73,10 +73,6 @@ function matchHeldChat(
   flags: { readonly isSame: boolean; readonly isShared: boolean },
   cancel: CancelStagedChat,
 ): QueuedChatMatch {
-  if (queued.isSplit === 1 && !flags.isSame) {
-    forgetSendId(store, queued.outboxId);
-    return "replaced";
-  }
   if (queued.isChanged === 1) return flags.isSame ? queued : "edited";
   if (flags.isSame) {
     const result = cancel(store, queued);
@@ -100,6 +96,7 @@ function matchQueuedChat(
     forgetSendId(store, queued.outboxId);
     return flags.isSame ? "discarded" : "continue";
   }
+  if (queued.isSplit === 1) return flags.isSame ? queued : "replaced";
   if (queued.state === "staged_no_send" || queued.state === "failed") {
     return matchHeldChat(store, queued, flags, cancel);
   }
