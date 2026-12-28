@@ -8,7 +8,18 @@ const PAGE_SIZE = 50;
 const DEEP_PAGE_SIZE = 200;
 const DEEP_READ_INTERVAL_MS = 15 * 60_000;
 
-const caughtUpSinceStart = new Set<string>();
+/** How old the stored moment may get. With every chat kept, looking further back costs nothing. */
+const SAVE_THREADS_READ_MS = 86_400_000;
+
+/** When no changed thread was left in a channel, for those read since the start. */
+const threadsReadSinceStart = new Map<string, number>();
+
+/** Saves the moment for a channel that is trimmed, or a restart fetches the trimmed threads again. */
+export function saveThreadsRead(store: StoreDb, containerId: string): void {
+  const threadsReadAtMs = threadsReadSinceStart.get(containerId);
+  if (threadsReadAtMs === undefined) return;
+  updateChatContainerMeta(store, containerId, { threadsReadAtMs });
+}
 
 /**
  * Plans how much of a channel to read. Slack does not say when an older thread gets a reply, so
@@ -17,12 +28,10 @@ const caughtUpSinceStart = new Set<string>();
 export function planChannelRead(store: StoreDb, containerId: string, isOlderPage: boolean) {
   const now = Date.now();
   const { keepChats } = readKeptFlags(store);
-  const { completeToMs, threadsReadAtMs = completeToMs ?? now } = readChatContainerMeta(
-    store,
-    containerId,
-  );
-  const isDue =
-    !caughtUpSinceStart.has(containerId) || now - threadsReadAtMs >= DEEP_READ_INTERVAL_MS;
+  const { completeToMs, threadsReadAtMs: savedAtMs } = readChatContainerMeta(store, containerId);
+  const readSinceStartMs = threadsReadSinceStart.get(containerId);
+  const threadsReadAtMs = readSinceStartMs ?? savedAtMs ?? completeToMs ?? now;
+  const isDue = readSinceStartMs === undefined || now - threadsReadAtMs >= DEEP_READ_INTERVAL_MS;
   const isDeep = isDue && !isOlderPage && completeToMs !== undefined;
   const newRepliesFromMs = threadsReadAtMs - DEEP_READ_INTERVAL_MS;
   return {
@@ -34,8 +43,10 @@ export function planChannelRead(store: StoreDb, containerId: string, isOlderPage
       index < PAGE_SIZE || (root.latestReplyMs ?? 0) > newRepliesFromMs,
     noteThreadsRead: (isCaughtUp: boolean) => {
       if (isOlderPage) return;
-      if (isCaughtUp) caughtUpSinceStart.add(containerId);
       const next = isDeep && isCaughtUp ? now : threadsReadAtMs;
+      if (isCaughtUp) threadsReadSinceStart.set(containerId, next);
+      const isSavedLately = savedAtMs !== undefined && next - savedAtMs < SAVE_THREADS_READ_MS;
+      if (readKeptFlags(store).keepChats && isSavedLately) return;
       updateChatContainerMeta(store, containerId, { threadsReadAtMs: next });
     },
   };

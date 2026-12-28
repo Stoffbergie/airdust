@@ -12,6 +12,7 @@ export function readMailCursor(store: Pick<StoreDb, "db">, name: string): string
 }
 
 export function writeMailCursor(store: StoreDb, name: string, value: string): void {
+  if (readMailCursor(store, name) === value) return;
   store.db
     .prepare(
       `INSERT OR REPLACE INTO sync_cursors(account_id, container_id, cursor_value, updated_at)

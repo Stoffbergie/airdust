@@ -8,6 +8,7 @@ import {
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
 import type { ChatMessagePage } from "./chatDriver.ts";
+import { saveThreadsRead } from "./slack/slackDeepReads.ts";
 
 const REMOVED_AT_ONCE = 500;
 const VACUUM_FREELIST_MIN = 64;
@@ -186,6 +187,7 @@ export function removeVerifiedTrimBatch(store: StoreDb, current: TrimWalk): bool
         if (completeFromMs !== undefined && completeFromMs < edgeMs) {
           updateChatContainerMeta(store, containerId, { completeFromMs: edgeMs });
         }
+        saveThreadsRead(store, containerId);
       }
     });
     if (deletedAny) {
