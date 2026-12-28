@@ -268,11 +268,11 @@ export async function refreshChatPeople(
       if (await refresh(store, driver, isWanted)) onChanged();
     }),
   );
-  const running: Array<Promise<void>> = [];
-  for (const refresh of refreshes) {
-    await NodeTimersPromises.setImmediate();
-    running.push(refresh());
-  }
+  let turn: Promise<void> = Promise.resolve();
+  const running = refreshes.map((refresh) => {
+    turn = turn.then(() => NodeTimersPromises.setImmediate());
+    return turn.then(() => (isWanted() ? refresh() : undefined));
+  });
   await Promise.all(running);
 }
 

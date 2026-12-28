@@ -233,7 +233,7 @@ export class LiveSyncEngine {
       localTurn.then(() => (this.stopped ? undefined : read()));
     void readInTurn(async () => {
       if (isWanted()) await refreshChatPeople(store, isWanted, this.notifyUnlessStopped);
-    });
+    }).catch((err: unknown) => reportSyncError("chat-people", err));
     const calendarRefresh = readInTurn(() => this.calendar.refresh());
     const providerSync = readInTurn(() => this.requestProviderSync({ reingestMail: false }));
     this.pace.notePass([providerSync, calendarRefresh]);
