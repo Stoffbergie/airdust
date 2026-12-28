@@ -70,7 +70,9 @@ function listUnreadMail(db: DatabaseSync, mail: ReadableMail): Array<UnreadMail>
   return sqlAll<UnreadMail>(
     db,
     `SELECT m.ROWID AS id, m.global_message_id AS globalId, m.date_received AS receivedAt, m.summary,
-            iif(known.summary IS m.summary, coalesce(known.failed_reads, 0), 0) AS failedReads
+            iif(known.global_id IS m.global_message_id AND known.received_at IS m.date_received
+                  AND known.summary IS m.summary,
+                coalesce(known.failed_reads, 0), 0) AS failedReads
      FROM messages m NOT INDEXED LEFT JOIN known_texts known ON known.id = m.ROWID
      WHERE m.ROWID IN (
          SELECT one.ROWID FROM messages one NOT INDEXED LEFT JOIN known_texts ON id = one.ROWID
@@ -182,6 +184,7 @@ export async function indexNewMailTexts(findMail: () => ReadableMail | undefined
   if (mail === undefined) return;
   const state = describeState(mail);
   if (state === indexedState) return;
+  indexedState = undefined;
   const canGoOn = () =>
     isMailWordIndexKept() && findMail()?.accountIds.join(" ") === mail.accountIds.join(" ");
   const change = <T>(work: (db: DatabaseSync, readable: ReadableMail) => T): T | undefined =>
