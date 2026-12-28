@@ -3,6 +3,7 @@ import type { InboxItemView, WorkspaceSnapshot } from "@airdust/contracts";
 
 import { useOpenedNoteLinks } from "./notes/noteAddress.ts";
 import { openEventById } from "./openEventById.ts";
+import { useMissingIconsAfterOffline } from "./senderIconCache.ts";
 import { useCalendarData } from "./useCalendarLoaders.ts";
 import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
 import { useInboxFeed } from "./useInboxFeed.ts";
@@ -229,6 +230,7 @@ export function useAirdustWorkspace() {
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
   const calendar = useCalendarData(ui, slices, revision, snapshot !== null);
+  useMissingIconsAfterOffline(snapshot?.network?.state === "offline");
   const actions = buildActionsForWorkspace({
     allowSend: snapshot?.allowSend ?? false,
     isOffline: snapshot?.network?.state === "offline",

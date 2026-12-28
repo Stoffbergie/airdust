@@ -56,8 +56,13 @@ const TRY_AGAIN_AFTER_MS = 30 * 60 * 1000;
 const NO_ICON_FOR_MS = 24 * 60 * 60 * 1000;
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
 
-const iconCache = new Map<string, CachedSenderIcon | { readonly expiresAt: number }>();
-const inflight = new Map<string, Promise<CachedSenderIcon | null>>();
+interface MissingIcon {
+  readonly answer: "none" | "unanswered";
+  readonly expiresAt: number;
+}
+
+const iconCache = new Map<string, CachedSenderIcon | MissingIcon>();
+const inflight = new Map<string, Promise<IconAnswer>>();
 let wereFilesKept: boolean | undefined;
 
 /** Forgets icons fetched while files were not kept, so they are kept from now on. */
@@ -118,7 +123,14 @@ function storeCache(domain: string, icon: IconAnswer): void {
     if (oldest !== undefined) iconCache.delete(oldest);
   }
   const waitMs = icon === "none" ? NO_ICON_FOR_MS : TRY_AGAIN_AFTER_MS;
-  iconCache.set(domain, isIcon(icon) ? icon : { expiresAt: Date.now() + waitMs });
+  iconCache.set(domain, isIcon(icon) ? icon : { answer: icon, expiresAt: Date.now() + waitMs });
+}
+
+/** Has icons that nobody answered for asked for again, once there is a connection. */
+export function forgetUnansweredIcons(): void {
+  for (const [domain, icon] of iconCache) {
+    if ("answer" in icon && icon.answer === "unanswered") iconCache.delete(domain);
+  }
 }
 
 async function readKeptIcon(place: KeptFilePlace) {
@@ -157,21 +169,18 @@ async function findDomainIcon(source: KeptFilesSource, domain: string): Promise<
   return { ...kept, expiresAt: isOld ? Date.now() + TRY_AGAIN_AFTER_MS : readAgainAtMs };
 }
 
-async function loadCachedDomainIcon(
-  source: KeptFilesSource,
-  domain: string,
-): Promise<CachedSenderIcon | null> {
+async function loadCachedDomainIcon(source: KeptFilesSource, domain: string): Promise<IconAnswer> {
   forgetIconsOnSwitch(source);
   const hit = iconCache.get(domain);
   if (hit !== undefined && hit.expiresAt > Date.now()) {
-    return "bytes" in hit ? hit : null;
+    return "answer" in hit ? hit.answer : hit;
   }
   const existing = inflight.get(domain);
   if (existing !== undefined) return existing;
   const promise = findDomainIcon(source, domain)
     .then((icon) => {
       storeCache(domain, icon);
-      return isIcon(icon) ? icon : null;
+      return icon;
     })
     .finally(() => {
       inflight.delete(domain);
@@ -183,11 +192,12 @@ async function loadCachedDomainIcon(
 /** Sends a small picture the window can only show, or an empty answer when there is none. */
 export function writeIconResponse(
   res: NodeHttp.ServerResponse,
-  icon: Pick<CachedSenderIcon, "contentType" | "bytes"> | null,
+  icon: Pick<CachedSenderIcon, "contentType" | "bytes"> | "none" | "unanswered",
 ): void {
   if (res.writableEnded) return;
-  if (icon === null) {
-    res.writeHead(204, { "cache-control": "private, max-age=1800" });
+  if (typeof icon === "string") {
+    const cacheControl = icon === "none" ? "private, max-age=1800" : "no-store";
+    res.writeHead(204, { "cache-control": cacheControl });
     res.end();
     return;
   }
@@ -210,7 +220,7 @@ export async function serveSenderIconHttpRequest(
   const address = parsedUrl.searchParams.get("address") ?? "";
   const domain = extractDomain(address);
   if (domain === null) {
-    writeIconResponse(res, null);
+    writeIconResponse(res, "none");
     return;
   }
   const icon = await loadCachedDomainIcon(source, domain);

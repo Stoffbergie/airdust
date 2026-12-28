@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 const settledUrls = new Map<string, string | null>();
 const inflightDomains = new Set<string>();
@@ -39,6 +39,18 @@ function startImagePreload(domain: string, address: string): void {
   };
   img.onerror = () => finish(null);
   img.src = url;
+}
+
+function askForMissingIcons(): void {
+  for (const [domain, url] of settledUrls) if (url === null) settledUrls.delete(domain);
+  for (const domain of listenersByDomain.keys()) startImagePreload(domain, `icon@${domain}`);
+}
+
+/** Asks again for the icons that were not found, once there is a connection to find them with. */
+export function useMissingIconsAfterOffline(isOffline: boolean): void {
+  useEffect(() => {
+    if (!isOffline) askForMissingIcons();
+  }, [isOffline]);
 }
 
 /** Resolves a pre-decoded sender domain icon URL with zero layout shift or flicker. */
