@@ -13,6 +13,7 @@ const RECHECK_EVERY_MS = 60_000;
 
 const checkedAtMs = new Map<string, number>();
 const nextRecheckAtMs = new Map<string, number>();
+const withMoreThreads = new Set<string>();
 const refusedActivity = new Map<string, string>();
 
 /** The id a listed conversation is stored under. */
@@ -23,12 +24,13 @@ export function containerIdOf(listed: ListedChatConversation): string {
 /** Remembers when a conversation was read, so that others get their turn before it. */
 export function noteConversationChecked(containerId: string): void {
   checkedAtMs.set(containerId, Date.now());
+  withMoreThreads.delete(containerId);
 }
 
 /** Has the next pass read a conversation again, because threads are left in it. */
-export function readAgainInNextPass(accountId: string, containerId: string): void {
+export function readAgainInNextPass(containerId: string): void {
   checkedAtMs.delete(containerId);
-  nextRecheckAtMs.delete(accountId);
+  withMoreThreads.add(containerId);
 }
 
 /** Leaves a conversation the provider refused alone until something new happens in it. */
@@ -75,10 +77,15 @@ export function pickConversationsToDownload(
     .sort((a, b) => Number(isOnScreen(b)) - Number(isOnScreen(a)) || b.latestMs - a.latestMs)
     .slice(0, maxChanged);
   const knowsActivity = conversations.some((listed) => listed.activityKey !== undefined);
-  const isTheirTurn = !knowsActivity || takeRecheckTurn(accountId);
+  const isTurnOfQuietOnes = takeRecheckTurn(accountId);
+  const canWait = (listed: ListedChatConversation) =>
+    listed.activityKey !== undefined &&
+    !isOnScreen(listed) &&
+    !withMoreThreads.has(containerIdOf(listed)) &&
+    !hasNewActivity(metas, listed);
   const recentSinceMs = Date.now() - RECHECK_WINDOW_MS;
   const rechecked = conversations
-    .filter((listed) => !changed.includes(listed) && (isTheirTurn || isOnScreen(listed)))
+    .filter((listed) => !changed.includes(listed) && (isTurnOfQuietOnes || !canWait(listed)))
     .filter(
       (listed) =>
         listed.activityKey === undefined || listed.latestMs > recentSinceMs || isOnScreen(listed),

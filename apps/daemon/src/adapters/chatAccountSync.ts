@@ -79,7 +79,7 @@ export async function syncChatConversation(
     const page = await fetchNewMessages(store, driver, listed, checkStillOn);
     if (page === undefined || !checkStillOn()) return NOTHING_READ;
     const changed = storeChatPage(store, driver, { listed, page });
-    if (page.hasMoreThreads === true) readAgainInNextPass(driver.accountId, containerId);
+    if (page.hasMoreThreads === true) readAgainInNextPass(containerId);
     const { completeFromMs } = readChatContainerMeta(store, containerId);
     return { changed, completeFromMs: completeFromMs ?? page.completeFromMs };
   } catch (err) {
@@ -99,7 +99,9 @@ function findChatWithOlderUnread(
   conversations: ReadonlyArray<ListedChatConversation>,
 ): ListedChatConversation | undefined {
   const metas = readAccountChatMetas(store, accountId);
-  if (conversations.some((listed) => hasNewActivity(metas, listed))) return undefined;
+  const isBehind = (listed: ListedChatConversation) =>
+    hasNewActivity(metas, listed) && isChatContainerIncluded(store, containerIdOf(listed));
+  if (conversations.some(isBehind)) return undefined;
   return conversations.find((listed) => {
     const containerId = containerIdOf(listed);
     const meta = metas.get(containerId) ?? {};
