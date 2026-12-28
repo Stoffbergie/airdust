@@ -80,7 +80,9 @@ interface DownloadBackOptions {
 
 /**
  * Downloads earlier messages until none are missing and every new reply is in its thread, or as
- * many as go with one visit. Two that ask for the same page share it.
+ * many as go with one visit. Stops when the provider refuses even the newest ones, but not after a
+ * page without news: after a restart Teams goes through what is stored again first. Two that ask
+ * for the same page share it.
  */
 async function downloadBack(
   store: StoreDb,
@@ -92,6 +94,7 @@ async function downloadBack(
   for (let count = 0; count < maxPages; count += 1) {
     const meta = readChatContainerMeta(store, containerId);
     const { completeFromMs = Infinity } = meta;
+    if (count > 0 && completeFromMs === Infinity) return;
     if (isComplete(meta) && !hasReplyToEarlier(store, containerId, completeFromMs)) {
       const nothingSkipped = { skippedFromMs: undefined, skippedToMs: undefined };
       updateChatContainerMeta(store, containerId, nothingSkipped);

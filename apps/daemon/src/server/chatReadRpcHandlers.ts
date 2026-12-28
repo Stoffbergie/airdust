@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeTimersPromises from "node:timers/promises";
+
 import type { ChatPosition } from "../adapters/chatDriver.ts";
 import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
 import {
@@ -13,6 +16,8 @@ import { str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
+const LONGEST_FINISH_MS = 5000;
+
 const runningReads = new Set<Promise<void>>();
 
 /** Goes on after the answer, because it can take many downloads and would keep other clicks waiting. */
@@ -23,9 +28,10 @@ function runInBackground(work: Promise<void>): void {
   runningReads.add(running);
 }
 
-/** Resolves once the reading that goes on in the background is done. */
+/** Resolves once the reading that goes on in the background is done, or has taken too long. */
 export async function finishRunningReads(): Promise<void> {
-  await Promise.all(runningReads);
+  const tooLong = NodeTimersPromises.setTimeout(LONGEST_FINISH_MS, undefined, { ref: false });
+  await Promise.race([Promise.all(runningReads), tooLong]);
 }
 
 async function finishReading(

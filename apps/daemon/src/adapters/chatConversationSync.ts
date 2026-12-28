@@ -317,7 +317,7 @@ export function storeChatPage(
     };
     if (olderThanMs !== Infinity) {
       const unreadChanged = projectOlderUnreadMentions(store, arrived);
-      return messagesChanged || recounted || unreadChanged;
+      return messagesChanged || recounted || unreadChanged || page.completeFromMs < olderThanMs;
     }
     if (listed.activityKey !== undefined) {
       updateChatContainerMeta(store, target.containerId, { activityKey: listed.activityKey });
