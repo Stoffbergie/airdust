@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 const OPEN_MENU = '[aria-haspopup][aria-expanded="true"]';
 
@@ -12,6 +12,7 @@ function isEmptyCalendarSpace(target: EventTarget | null): boolean {
  * neither is a click that closes a menu.
  */
 export function useCloseOnEmptySpace(isActive: boolean, onClose: () => void): void {
+  const close = useEffectEvent(onClose);
   useEffect(() => {
     if (!isActive) return;
     let hasStarted = false;
@@ -21,14 +22,19 @@ export function useCloseOnEmptySpace(isActive: boolean, onClose: () => void): vo
         isEmptyCalendarSpace(event.target) &&
         document.querySelector(OPEN_MENU) === null;
     };
+    const onPointerUp = (event: PointerEvent) => {
+      hasStarted &&= isEmptyCalendarSpace(event.target);
+    };
     const onClick = (event: MouseEvent) => {
-      if (hasStarted && isEmptyCalendarSpace(event.target)) onClose();
+      if (hasStarted && isEmptyCalendarSpace(event.target)) close();
     };
     window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", onPointerUp, true);
     window.addEventListener("click", onClick);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", onPointerUp, true);
       window.removeEventListener("click", onClick);
     };
-  }, [onClose, isActive]);
+  }, [isActive]);
 }

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CalendarAttachedItem } from "@airdust/contracts";
 
 import type { EventFormTarget } from "../lib/event/eventForm.ts";
+import { useCloseOnEmptySpace } from "../lib/event/useCloseOnEmptySpace.ts";
 import type { EventFormContext } from "../lib/event/useEventForm.ts";
 import { useShownEvent } from "../lib/useShownEvent.ts";
 import type { CalendarEventItem, CalendarEventMutationInput } from "../lib/workspaceTypes.ts";
@@ -90,6 +91,7 @@ function EventDetails(props: {
   });
   const editorEvent = isOpen ? editing : null;
   useCloseOnEscape(isOpen && editorEvent === null, view.onClose);
+  useCloseOnEmptySpace(isOpen && event === null, view.onClose);
 
   return (
     <>
@@ -141,6 +143,7 @@ function EventDetails(props: {
 export function CalendarEventModal(props: CalendarEventModalProps) {
   const { isOpen, event, contentKey } = useShownEvent(props.isOpen, props.eventId, props.event);
   useCloseOnEscape(props.isOpen && !isOpen, props.onClose);
+  useCloseOnEmptySpace(props.isOpen && !isOpen, props.onClose);
   return (
     <SideDrawer isOpen={isOpen} label={event?.title ?? "Event not found"}>
       {event !== undefined && (
