@@ -5,6 +5,8 @@ import { useCopied } from "../lib/useCopied.ts";
 
 const COLORS = { word: "text-[var(--code-word)]", text: "text-[var(--code-text)]" };
 
+const FAILED_LABEL =
+  "absolute top-2 right-[37px] rounded-[7px] bg-[var(--sheet-canvas)] px-2 text-[12px] leading-[25px] text-ink-muted";
 const RESULT_ICONS = { copied: Check, failed: X };
 
 /** Code in a message, with its words coloured and a button that copies it. */
@@ -14,7 +16,7 @@ export function CodeBlock(props: {
 }) {
   const { code, language } = props;
   const languageName = nameCodeLanguage(language);
-  const { copy, result, resultLabel } = useCopied();
+  const { copy, result, resultLabel } = useCopied(code);
   const Icon = result === undefined ? Copy : RESULT_ICONS[result];
   return (
     <div className="relative w-[min(560px,100%)] rounded-[12px] bg-ink/4">
@@ -37,12 +39,12 @@ export function CodeBlock(props: {
         type="button"
         aria-label="Copy code"
         title={resultLabel ?? "Copy"}
-        onClick={() => void copy(code)}
+        onClick={() => void copy()}
         className="absolute top-2 right-2 inline-flex h-[25px] w-[25px] cursor-pointer items-center justify-center rounded-[7px] text-ink-muted hover:bg-ink/7 hover:text-ink"
       >
         <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
       </button>
-      <span role="status" className="sr-only">
+      <span role="status" className={result === "failed" ? FAILED_LABEL : "sr-only"}>
         {resultLabel}
       </span>
     </div>

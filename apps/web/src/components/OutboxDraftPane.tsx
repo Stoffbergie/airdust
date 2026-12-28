@@ -12,7 +12,7 @@ export function OutboxDraftPane(props: {
   readonly onOpen: (draft: LocalDraftEntry) => void;
 }) {
   const { draft } = props;
-  const { copy, resultLabel } = useCopied();
+  const { copy, resultLabel } = useCopied(draft.preview);
   return (
     <section
       aria-label="Unfinished draft"
@@ -79,7 +79,7 @@ export function OutboxDraftPane(props: {
         ) : (
           <button
             type="button"
-            onClick={() => void copy(draft.preview)}
+            onClick={() => void copy()}
             className="airdust-press inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-[13.5px] font-semibold text-accent-fg hover:bg-accent-deep"
           >
             <span role="status">{resultLabel ?? "Copy text"}</span>

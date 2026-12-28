@@ -11,9 +11,9 @@ import { SoftChoice } from "../ui/soft-choice.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 
 function CopyLink({ url }: { readonly url: string }) {
-  const { copy, result, resultLabel } = useCopied();
+  const { copy, result, resultLabel } = useCopied(url);
   return (
-    <SoftChoice onClick={() => void copy(url)}>
+    <SoftChoice onClick={() => void copy()}>
       {result === "copied" ? (
         <Check size={16} strokeWidth={2} aria-hidden="true" />
       ) : (

@@ -41,13 +41,13 @@ function tintFromName(name: string): AvatarTint {
 }
 
 function CopyAddress({ email }: { readonly email: string }) {
-  const { copy, resultLabel } = useCopied();
+  const { copy, resultLabel } = useCopied(email);
   return (
     <button
       type="button"
       title="Copy"
-      onClick={() => void copy(email)}
-      className="max-w-full cursor-pointer self-start truncate text-[13px] leading-[18px] text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+      onClick={() => void copy()}
+      className="w-full cursor-pointer truncate text-left text-[13px] leading-[18px] text-ink-muted underline-offset-2 hover:text-ink hover:underline"
     >
       <span aria-live="polite">{resultLabel ?? email}</span>
     </button>

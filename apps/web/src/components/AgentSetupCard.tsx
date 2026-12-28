@@ -14,7 +14,7 @@ interface AgentSetupCardProps {
 /** Shows the one-time setup for a new connection until the user is done with it. */
 export function AgentSetupCard({ agent, connection, onDone }: AgentSetupCardProps) {
   const setup = buildAssistantSetup(agent, connection);
-  const { copy, resultLabel } = useCopied();
+  const { copy, resultLabel } = useCopied(setup.snippet);
 
   return (
     <section
@@ -32,7 +32,7 @@ export function AgentSetupCard({ agent, connection, onDone }: AgentSetupCardProp
         <ActionButton tone="ghost" onClick={onDone}>
           Done
         </ActionButton>
-        <ActionButton onClick={() => void copy(setup.snippet)}>
+        <ActionButton onClick={() => void copy()}>
           <span role="status">{resultLabel ?? "Copy"}</span>
         </ActionButton>
       </div>
