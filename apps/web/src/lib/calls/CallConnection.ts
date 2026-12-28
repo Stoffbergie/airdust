@@ -179,7 +179,7 @@ export class CallConnection {
 
   private expectSound(): void {
     window.clearTimeout(this.startTimer);
-    if (this.isWaiting || this.peer?.connectionState === "connected") return;
+    if (this.isClosed || this.isWaiting || this.peer?.connectionState === "connected") return;
     this.startTimer = window.setTimeout(() => this.lose("no sound came"), START_LIMIT_MS);
   }
 
