@@ -102,3 +102,12 @@ export function applyDesktopDockIcon(iconsDir: string, theme: DesktopAppIcon): b
   Electron.app.dock.setIcon(image);
   return true;
 }
+
+/**
+ * Shows the chosen Dock icon when the app starts. The installed app has the carbon one of its own,
+ * whose edge and shadow macOS draws like those of every other app.
+ */
+export function applySavedDockIcon(iconsDir: string, theme: DesktopAppIcon): void {
+  const isOwnIcon = Electron.app.isPackaged && theme === DEFAULT_PREFS.appIcon;
+  if (!isOwnIcon) applyDesktopDockIcon(iconsDir, theme);
+}
