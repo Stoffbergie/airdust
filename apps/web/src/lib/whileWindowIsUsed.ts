@@ -17,6 +17,7 @@ export function whileWindowIsUsed(start: () => () => void): () => void {
     if (document.visibilityState === "hidden") restTimer = setTimeout(rest, REST_AFTER_HIDDEN_MS);
     else stop ??= start();
   };
+  followVisibility();
   document.addEventListener("visibilitychange", followVisibility);
   return () => {
     document.removeEventListener("visibilitychange", followVisibility);
