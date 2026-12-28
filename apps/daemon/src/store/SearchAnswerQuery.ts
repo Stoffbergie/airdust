@@ -3,15 +3,13 @@ import type { DatabaseSync } from "node:sqlite";
 import type { CloseSearchView, SearchAnswerView, SearchPartKind } from "@airdust/contracts";
 
 import { queryOwnMailAddresses } from "./ownMail.ts";
-import { readPictureUrls } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
-import { mergeFoundCopies, readRepeatedChats } from "./repeatedChats.ts";
+import { mergeFoundCopies } from "./repeatedChats.ts";
 import { findMessages } from "./SearchMessageQuery.ts";
 import {
   countCommaNameWords,
   countNameWords,
   findPeopleNamed,
-  type KnownPerson,
   senderTermsOf,
 } from "./searchPeople.ts";
 import {
@@ -55,7 +53,6 @@ type ViewContext = Omit<
   | "asTypedScore"
 > & {
   readonly clock: SearchClock;
-  readonly people: ReadonlyArray<KnownPerson>;
 };
 
 /** Reads the accounts in view. A switched off account is in no view, also when it is asked for. */
@@ -80,9 +77,9 @@ function openView(
     accountIds,
     ownAddresses: queryOwnMailAddresses(db),
     shelf,
-    people: listPeopleInView({ shelf, accountIds }),
-    repeatedChats: readRepeatedChats(db),
-    findPicture: readPictureUrls(db),
+    people: listPeopleInView(shelf, accountIds),
+    repeatedChats: shelf.repeatedChats,
+    findPicture: shelf.findPicture,
     isSuperseded,
     startedAt,
   };

@@ -8,7 +8,9 @@ import { findVideoCallUrl, unwrapLink } from "@airdust/shared/calendarLinks";
 import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
 import { type CalendarRowSql, listAllCalendarRows } from "./CalendarQueries.ts";
 import { toPlainDescription } from "./eventDescription.ts";
+import { type FindPictureUrl, readPictureUrls } from "./personPictures.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { readRepeatedChats, type RepeatedChats } from "./repeatedChats.ts";
 import { buildVisibleItemCondition } from "./SearchEntityQueries.ts";
 import { type KnownPerson, readKnownPeople } from "./searchPeople.ts";
 import { foldText } from "./searchText.ts";
@@ -53,11 +55,23 @@ export interface ShelvedFile {
   readonly chatName: string;
 }
 
+/** A chat with its text ready to compare. */
+export interface ShelvedChat {
+  readonly id: string;
+  readonly accountId: string;
+  readonly name: string;
+  readonly topic: string;
+  readonly workspace: string;
+}
+
 /** What is not in the full-text index, kept in memory because typing compares it on every key. */
 export interface SearchShelf {
   readonly events: ReadonlyArray<ShelvedEvent>;
   readonly files: ReadonlyArray<ShelvedFile>;
   readonly people: ReadonlyArray<KnownPerson>;
+  readonly chats: ReadonlyArray<ShelvedChat>;
+  readonly repeatedChats: RepeatedChats;
+  readonly findPicture: FindPictureUrl;
 }
 
 type EventText = Pick<ShelvedEvent, "title" | "organizer" | "fields"> & { readonly call: string };
@@ -188,6 +202,27 @@ function readFiles(db: DatabaseSync): Array<ShelvedFile> {
   }));
 }
 
+function readChats(db: DatabaseSync): Array<ShelvedChat> {
+  return sqlAll<{
+    readonly id: string;
+    readonly account_id: string;
+    readonly kind: string;
+    readonly name: string;
+    readonly topic: string;
+    readonly workspace_name: string;
+  }>(
+    db,
+    `SELECT id, account_id, kind, name, topic, workspace_name FROM containers
+     WHERE kind IN ('channel', 'dm') AND is_included = 1`,
+  ).map((chat) => ({
+    id: chat.id,
+    accountId: chat.account_id,
+    name: foldText(chat.name),
+    topic: foldText(chat.topic),
+    workspace: chat.kind === "channel" ? foldText(chat.workspace_name) : "",
+  }));
+}
+
 /** Changes with every write to the store, by this connection or another one. */
 function readStoreVersion(db: DatabaseSync): { readonly others: number; readonly own: number } {
   const others = sqlGet<{ readonly data_version: number }>(db, "PRAGMA data_version");
@@ -222,13 +257,20 @@ function isStillGood(kept: KeptShelf, version: KeptShelf["version"], nowMs: numb
   );
 }
 
-/** Reads the events, files and people of every account, again only after the store changed. */
+/** Reads the events, files, people and chats of every account, again only after the store changed. */
 export function readSearchShelf(db: DatabaseSync): SearchShelf {
   const nowMs = Date.now();
   const version = readStoreVersion(db);
   const kept = shelves.get(db);
   if (kept !== undefined && isStillGood(kept, version, nowMs)) return kept.shelf;
-  const shelf = { events: readEvents(db), files: readFiles(db), people: readKnownPeople(db) };
+  const shelf: SearchShelf = {
+    events: readEvents(db),
+    files: readFiles(db),
+    people: readKnownPeople(db),
+    chats: readChats(db),
+    repeatedChats: readRepeatedChats(db),
+    findPicture: readPictureUrls(db),
+  };
   shelves.set(db, {
     version,
     overlayExpiresAtMs: readNextOverlayExpiryMs(db, nowMs),
