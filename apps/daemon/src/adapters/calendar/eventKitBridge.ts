@@ -51,6 +51,8 @@ export interface EventKitExportedEvent {
   readonly url?: string | undefined;
   /** How long before the start it reminds. Negative when that is after it, on an all-day event. */
   readonly reminderMinutes?: number | undefined;
+  /** When macOS last announces it before the start. */
+  readonly alertMs?: number | undefined;
   readonly repeats?: CalendarRepeat | undefined;
   readonly changedMs?: number | undefined;
   readonly attendees: ReadonlyArray<{

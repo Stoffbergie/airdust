@@ -28,21 +28,30 @@ export interface NotificationState {
 
 const OFF: NotificationState = { isOn: false, sinceMs: 0, seen: {}, shown: [] };
 
-export function loadNotificationState(store: StoreDb): NotificationState {
+/** Reads what was kept under a name for the next start. */
+export function loadKept<Kept>(store: StoreDb, id: string, fallback: Kept): Kept {
   const row = sqlGet<{ readonly config_json: string }>(
     store.db,
     `SELECT config_json FROM source_settings WHERE id = ?`,
-    SETTING_ID,
+    id,
   );
-  return parseJsonSafe<NotificationState>(row?.config_json, OFF);
+  return parseJsonSafe<Kept>(row?.config_json, fallback);
 }
 
-export function saveNotificationState(store: StoreDb, state: NotificationState): void {
+export function saveKept(store: StoreDb, id: string, kept: object): void {
   store.db
     .prepare(
       `INSERT INTO source_settings(id, config_json, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json,
          updated_at = excluded.updated_at`,
     )
-    .run(SETTING_ID, JSON.stringify(state), Date.now());
+    .run(id, JSON.stringify(kept), Date.now());
+}
+
+export function loadNotificationState(store: StoreDb): NotificationState {
+  return loadKept(store, SETTING_ID, OFF);
+}
+
+export function saveNotificationState(store: StoreDb, state: NotificationState): void {
+  saveKept(store, SETTING_ID, state);
 }

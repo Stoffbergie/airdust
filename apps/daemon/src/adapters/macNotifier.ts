@@ -14,6 +14,8 @@ export interface MacNote {
   readonly body?: string | undefined;
   /** Changes what is shown without another sound or banner. */
   readonly isQuiet?: boolean | undefined;
+  /** When it is too late to show it, if macOS did not take it before. */
+  readonly untilMs?: number | undefined;
   /** What a click opens in Airdust. */
   readonly link: string;
 }

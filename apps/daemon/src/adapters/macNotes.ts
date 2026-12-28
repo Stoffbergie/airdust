@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off
+// @effect-diagnostics globalDate:off globalTimers:off
 import { type MacNote, NOTIFIER_TIMEOUT_MS, runNotifier } from "./macNotifier.ts";
 import { reportSyncError } from "./syncAllProviders.ts";
 
@@ -43,7 +43,8 @@ function isWorthRetrying(label: string, { ok, error = "unknown" }: ChangeResult)
 
 /** Has macOS show and take away what waits. Keeps what failed, unless something newer waits. */
 async function applyNotes(): Promise<boolean> {
-  const notes = [...waitingNotes];
+  const nowMs = Date.now();
+  const notes = [...waitingNotes].filter(([, note]) => (note?.untilMs ?? nowMs) >= nowMs);
   waitingNotes.clear();
   if (notes.length === 0) return true;
   const result = await change("--send", {

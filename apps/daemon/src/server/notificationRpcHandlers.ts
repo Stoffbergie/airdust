@@ -29,6 +29,7 @@ export const NOTIFICATION_RPC_HANDLERS: Record<string, RpcHandler> = {
   "notifications.set": (ctx, p) => {
     if (p["isOn"] === true) return turnOn(ctx);
     ctx.notifier?.turn(false);
+    ctx.onMutate();
     return readView(ctx);
   },
   "notifications.setInView": (ctx, p) => {

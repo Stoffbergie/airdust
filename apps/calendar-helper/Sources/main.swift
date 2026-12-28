@@ -46,6 +46,7 @@ struct ExportedEvent: Encodable {
     let location: String?
     let url: String?
     let reminderMinutes: Int?
+    let alertMs: Int64?
     let repeats: String?
     let changedMs: Int64?
     let attendees: [ExportedAttendee]
@@ -155,6 +156,17 @@ func shownAlarm(of event: EKEvent) -> EKAlarm? {
 
 func reminderMinutes(of event: EKEvent) -> Int? {
     shownAlarm(of: event).map { Int(-$0.relativeOffset / 60) }
+}
+
+/// When macOS last announces an event before it starts, also at a fixed time. An alert at a place has
+/// no time.
+func lastAlertMs(of event: EKEvent) -> Int64? {
+    let times = (event.alarms ?? []).compactMap { alarm -> Date? in
+        if let date = alarm.absoluteDate { return date }
+        return isBeforeStart(alarm) ? event.startDate.addingTimeInterval(alarm.relativeOffset) : nil
+    }
+    let last = times.filter { $0 <= event.startDate }.max()
+    return last.map { Int64($0.timeIntervalSince1970 * 1000) }
 }
 
 /// Whether a rule says more than "every week", "every month" or "every year" can tell, such as Monday
@@ -321,6 +333,7 @@ func runSnapshot(from start: Date, to end: Date) {
                 location: ev.location,
                 url: ev.url?.absoluteString,
                 reminderMinutes: reminderMinutes(of: ev),
+                alertMs: lastAlertMs(of: ev),
                 repeats: describeRepeat(of: ev),
                 changedMs: ev.lastModifiedDate.map { Int64($0.timeIntervalSince1970 * 1000) },
                 attendees: attendees
