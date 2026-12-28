@@ -214,6 +214,8 @@ export const ChatMessageView = Schema.Struct({
   isDeleted: Schema.optional(Schema.Boolean),
   /** Set where the quote it starts with is left out, because its thread already says that. */
   hasHiddenAnswer: Schema.optional(Schema.Boolean),
+  /** Set in a thread where the quote it starts with is of another reply there. */
+  answersReply: Schema.optional(Schema.Boolean),
   highlighted: Schema.Boolean,
   /** Counts delivered replies only. */
   replyCount: Schema.Number,
