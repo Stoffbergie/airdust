@@ -93,7 +93,7 @@ function FilesRow({ fileNames }: { readonly fileNames: ReadonlyArray<string> }) 
         {fileNames.map((name) => (
           <span
             key={name}
-            className="bg-surface rounded-[8px] border border-hairline px-2.5 py-1 text-[12.5px] font-medium text-ink-secondary"
+            className="rounded-[8px] bg-soft px-2.5 py-1 text-[12.5px] font-medium text-ink-secondary"
           >
             {name}
           </span>
@@ -283,7 +283,7 @@ export function OutboxDetailPane(props: OutboxDetailPaneProps) {
                 placeholder="Write a message"
                 isDisabled={busy}
                 takesFiles={false}
-                className="focus-within:bg-surface min-h-[120px] rounded-[10px] text-[14.5px] leading-[1.6] focus:px-3 focus:py-2 focus:ring-1 focus:ring-hairline-strong"
+                className="min-h-[120px] rounded-[10px] text-[14.5px] leading-[1.6] focus:bg-soft focus:px-3 focus:py-2"
                 onChange={handleChange}
               />
             </div>

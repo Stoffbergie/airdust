@@ -83,7 +83,7 @@ export function AskOrganizerCard(props: AskOrganizerCardProps) {
     <form
       onSubmit={onSubmit}
       aria-label={`Ask ${props.organizerName}`}
-      className="mt-3 max-w-[560px] rounded-[14px] border border-hairline-strong bg-[var(--composer-bg)] p-3"
+      className="mt-3 max-w-[560px] rounded-[14px] bg-ink/4 p-3"
     >
       <p className="flex items-center gap-2 px-1 text-[13px] text-ink-muted">
         <SourceBrandIcon kind={route.kind} size={15} />

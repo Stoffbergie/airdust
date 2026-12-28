@@ -40,7 +40,7 @@ export function MailPdfCard(props: { readonly itemId: string; readonly file: Att
         aria-label={`Preview ${file.name}`}
         onClick={preview}
         style={{ background: "var(--deck-grad)" }}
-        className="flex h-[142px] w-full cursor-pointer flex-col justify-between rounded-[10px] p-4 text-left text-white shadow-[0_8px_22px_-8px_rgba(24,36,96,0.28),inset_0_0_0_1px_rgba(255,255,255,0.12)]"
+        className="flex h-[142px] w-full cursor-pointer flex-col justify-between rounded-[10px] p-4 text-left text-white shadow-[0_8px_22px_-8px_rgba(24,36,96,0.28)]"
       >
         <span className="flex items-center justify-between text-[10px] tracking-[0.06em] text-white/75 uppercase">
           <span>PDF Document</span>

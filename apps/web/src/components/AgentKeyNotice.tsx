@@ -37,12 +37,7 @@ export function AgentKeyNotice(props: {
   const canStartOver = props.problem !== "unreadable";
   const actions = isConfirming ? (
     <>
-      <ActionButton
-        tone="secondary"
-        size="md"
-        disabled={isBusy}
-        onClick={() => setIsConfirming(false)}
-      >
+      <ActionButton tone="soft" size="md" disabled={isBusy} onClick={() => setIsConfirming(false)}>
         Cancel
       </ActionButton>
       <ActionButton
@@ -65,12 +60,7 @@ export function AgentKeyNotice(props: {
         Try again
       </ActionButton>
       {canStartOver && (
-        <ActionButton
-          tone="secondary"
-          size="md"
-          disabled={isBusy}
-          onClick={() => setIsConfirming(true)}
-        >
+        <ActionButton tone="soft" size="md" disabled={isBusy} onClick={() => setIsConfirming(true)}>
           Start over
         </ActionButton>
       )}

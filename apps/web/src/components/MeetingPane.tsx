@@ -58,7 +58,7 @@ function UnreadMeeting(props: {
       <div className="mt-8 flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[14.5px]">
         <span role="status">The rest of this meeting could not be read.</span>
         <ActionButton
-          tone="secondary"
+          tone="soft"
           onClick={() => {
             setHasRetried(true);
             onRetry?.();

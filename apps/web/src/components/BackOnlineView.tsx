@@ -261,7 +261,7 @@ export function BackOnlineView(props: BackOnlineViewProps) {
               <button
                 type="button"
                 onClick={retry}
-                className="cursor-pointer rounded-[8px] border border-hairline px-3 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:bg-surface-hover"
+                className="cursor-pointer rounded-[8px] bg-soft px-3 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:bg-soft-strong"
               >
                 Try again
               </button>

@@ -36,7 +36,7 @@ export function InboxChatPane(props: InboxChatPaneProps) {
           <button
             type="button"
             onClick={props.onShowNewerMention}
-            className="airdust-press mx-auto mb-2 flex max-w-[668px] cursor-pointer gap-1.5 rounded-[8px] border border-hairline-strong px-3 py-1.5 text-[12.5px] text-ink"
+            className="airdust-press mx-auto mb-2 flex max-w-[668px] cursor-pointer gap-1.5 rounded-[8px] bg-soft px-3 py-1.5 text-[12.5px] text-ink hover:bg-soft-strong"
           >
             <span className="shrink-0 font-medium">New from {item.sender}</span>
             <span className="truncate text-ink-secondary">{item.snippet}</span>

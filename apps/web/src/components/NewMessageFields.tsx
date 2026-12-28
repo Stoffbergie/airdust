@@ -35,7 +35,7 @@ function LikelyPeople(props: {
             title={label}
             aria-label={`Add ${label}`}
             onClick={() => props.onAdd(person)}
-            className="airdust-press cursor-pointer rounded-full transition-shadow hover:ring-2 hover:ring-ink/20 focus-visible:ring-2 focus-visible:ring-accent"
+            className="airdust-press cursor-pointer rounded-full transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-accent"
           >
             <AvatarBadge
               initials={face.initials}

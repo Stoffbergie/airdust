@@ -55,7 +55,7 @@ function AccountNameField(props: {
         event.stopPropagation();
         setTyped(undefined);
       }}
-      className="h-[34px] w-32 shrink-0 rounded-[10px] border-0 bg-soft px-3 text-[14.5px] font-semibold text-ellipsis text-ink placeholder:font-medium placeholder:text-ink-muted"
+      className="h-[34px] w-32 shrink-0 rounded-[10px] border-0 bg-soft px-3 text-[14.5px] font-semibold text-ellipsis text-ink outline-none placeholder:font-medium placeholder:text-ink-muted focus:bg-soft-strong"
     />
   );
 }

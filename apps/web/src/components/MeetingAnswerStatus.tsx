@@ -39,7 +39,7 @@ const TAKE_BACK_LABELS: Partial<Readonly<Record<MeetingSendView["state"], string
 const NO_RETRY_PROBLEMS = new Set<MeetingProblem>(["not_found", "over"]);
 
 const STATUS_BUTTON_CLASS =
-  "airdust-press h-7 shrink-0 cursor-pointer rounded-full bg-ink/7 px-[11px] text-[12.5px] font-semibold whitespace-nowrap text-ink hover:bg-ink/12 disabled:cursor-default disabled:opacity-50";
+  "airdust-press h-7 shrink-0 cursor-pointer rounded-full bg-ink/7 px-[11px] text-[12.5px] font-semibold whitespace-nowrap text-ink hover:bg-soft-strong disabled:cursor-default disabled:opacity-50";
 
 interface StatusSummary {
   readonly message: string;

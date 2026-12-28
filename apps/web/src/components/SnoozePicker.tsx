@@ -107,7 +107,7 @@ function TimeField(props: {
         if (!isUnclear) onType(undefined);
       }}
       onChange={(event) => onType(event.target.value)}
-      className="h-[34px] w-[62px] shrink-0 rounded-[9px] bg-ink/6 text-center text-[14px] font-semibold text-ink tabular-nums"
+      className="h-[34px] w-[62px] shrink-0 rounded-[9px] bg-ink/6 text-center text-[14px] font-semibold text-ink tabular-nums outline-none focus:bg-ink/10"
     />
   );
 }

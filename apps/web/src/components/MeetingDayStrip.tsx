@@ -161,7 +161,7 @@ export function MeetingDayStrip(props: MeetingDayStripProps) {
       {startHour !== target.startHour && (
         <div
           style={placeSpan(scale, target.startHour, endOf(target))}
-          className={`@container absolute top-[30px] flex h-11 items-center overflow-hidden rounded-[10px] border border-dashed border-hairline-strong px-2 text-[12px] whitespace-nowrap text-ink-muted ${
+          className={`@container absolute top-[30px] flex h-11 items-center overflow-hidden rounded-[10px] bg-ink/4 px-2 text-[12px] whitespace-nowrap text-ink-muted ${
             hidesOwnStart ? "justify-end" : ""
           }`}
         >
@@ -176,7 +176,7 @@ export function MeetingDayStrip(props: MeetingDayStripProps) {
           aria-label={`Move the meeting to ${formatHourOfDay(freeSlot.startHour)}, when you are free`}
           onClick={() => props.onPickFree(freeSlot.startHour)}
           style={placeSpan(scale, freeSlot.startHour, endOf(freeSlot))}
-          className="absolute top-[30px] flex h-11 cursor-pointer items-center justify-center rounded-[10px] border border-dashed border-ok/55 bg-[color-mix(in_srgb,var(--ok)_10%,var(--sheet-canvas))] text-[13px] font-semibold text-ok hover:bg-[color-mix(in_srgb,var(--ok)_16%,var(--sheet-canvas))] disabled:pointer-events-none"
+          className="absolute top-[30px] flex h-11 cursor-pointer items-center justify-center rounded-[10px] bg-[color-mix(in_srgb,var(--ok)_10%,var(--sheet-canvas))] text-[13px] font-semibold text-ok hover:bg-[color-mix(in_srgb,var(--ok)_16%,var(--sheet-canvas))] disabled:pointer-events-none"
         >
           Free
         </button>

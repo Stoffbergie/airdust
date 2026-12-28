@@ -132,7 +132,7 @@ export function DayTimeBar(props: DayTimeBarProps) {
           style={{ transform: `translateX(${String(percent)}%)` }}
           className="group pointer-events-none absolute inset-0 transition-transform duration-[180ms] ease-out peer-active:transition-none peer-focus-visible:[&>i]:outline-2"
         >
-          <i className="absolute top-[5px] -left-[9px] flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[var(--sheet-canvas)] shadow-[0_0_0_1px_var(--hairline-strong),var(--shadow-chip)] outline-offset-2 outline-[var(--focus-ring)]">
+          <i className="absolute top-[5px] -left-[9px] flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[var(--sheet-canvas)] shadow-[var(--shadow-chip)] outline-offset-2 outline-[var(--focus-ring)]">
             <span className="h-2 w-2 rounded-full bg-ink" />
           </i>
           {labels === "time" && (

@@ -48,7 +48,7 @@ function describeExternalHost(webUrl: string | undefined): string | undefined {
 function ProgressLine(props: { readonly transfer: RunningTransfer; readonly totalBytes: number }) {
   const share = props.totalBytes > 0 ? props.transfer.receivedBytes / props.totalBytes : 0;
   return (
-    <span className="absolute right-[34px] bottom-0.5 left-9 h-0.5 overflow-hidden rounded-[1px] bg-ink/12">
+    <span className="absolute right-[34px] bottom-0.5 left-9 h-0.5 overflow-hidden rounded-[1px] bg-soft-strong">
       <span
         className="block h-full origin-left bg-ink transition-transform duration-200 ease-linear"
         style={{ transform: `scaleX(${String(Math.min(1, share))})` }}

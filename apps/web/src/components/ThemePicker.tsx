@@ -8,7 +8,7 @@ function ThemeSwatch({ id }: { readonly id: ThemeId }) {
     <span
       data-theme={id}
       aria-hidden="true"
-      className="grid h-[70px] grid-cols-[30%_1fr] overflow-hidden rounded-[12px] bg-[var(--sheet-canvas)] shadow-[0_0_0_1px_color-mix(in_oklab,var(--ink)_12%,transparent)] transition-shadow group-hover:shadow-[0_0_0_1px_color-mix(in_oklab,var(--ink)_30%,transparent)] group-data-[checked]:shadow-none group-data-[checked]:outline-2 group-data-[checked]:outline-offset-2 group-data-[checked]:outline-[var(--accent)]"
+      className="grid h-[70px] grid-cols-[30%_1fr] overflow-hidden rounded-[8px] bg-[var(--sheet-canvas)]"
     >
       <span className="flex flex-col gap-[5px] bg-[var(--sidebar-bg)] px-2 py-2.5">
         <span className="h-1 rounded-[2px] bg-[var(--sidebar-muted)] opacity-55" />
@@ -43,7 +43,7 @@ export function ThemePicker(props: {
         <Radio
           key={theme.id}
           value={theme.id}
-          className="group flex cursor-pointer flex-col gap-[9px] rounded-[14px] text-center text-[13px] leading-[18px] font-medium text-ink-muted data-[checked]:font-semibold data-[checked]:text-ink"
+          className="flex cursor-pointer flex-col gap-[9px] rounded-[14px] bg-ink/4 p-2 text-center text-[13px] leading-[18px] font-medium text-ink-muted transition-colors hover:bg-soft data-[checked]:bg-soft-strong data-[checked]:font-semibold data-[checked]:text-ink"
         >
           <ThemeSwatch id={theme.id} />
           {theme.name}

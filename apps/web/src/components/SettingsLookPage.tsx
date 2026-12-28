@@ -26,7 +26,7 @@ function AppIconChoice(props: {
       onValueChange={(next) => {
         if (next !== null) props.onChange(next);
       }}
-      className="flex gap-3 py-3.5"
+      className="-mr-1.5 flex gap-1 py-2"
     >
       {APP_ICONS.map((icon) => (
         <Radio
@@ -34,7 +34,7 @@ function AppIconChoice(props: {
           value={icon.id}
           aria-label={icon.name}
           title={icon.name}
-          className="flex cursor-pointer rounded-[9.5px] data-[checked]:shadow-[0_0_0_2px_var(--sheet-canvas),0_0_0_4px_var(--accent)]"
+          className="flex cursor-pointer rounded-[13px] p-1.5 transition-colors hover:bg-soft data-[checked]:bg-soft-strong"
         >
           <AppIconTile theme={icon.id} />
         </Radio>

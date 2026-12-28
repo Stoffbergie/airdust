@@ -98,7 +98,7 @@ export function MessageComposer(props: MessageComposerProps) {
   return (
     <div
       ref={areaRef}
-      className="@container flex max-h-full min-h-0 flex-col overflow-hidden rounded-[16px] bg-[var(--composer-bg)] shadow-[0_0_0_1px_var(--composer-border),var(--shadow-chip)] transition-shadow focus-within:shadow-[0_0_0_1.5px_var(--color-ink-muted),var(--shadow-chip)]"
+      className="@container flex max-h-full min-h-0 flex-col overflow-hidden rounded-[16px] bg-[var(--composer-bg)] shadow-[0_0_0_1px_var(--composer-border),var(--shadow-chip)] transition-shadow focus-within:shadow-[0_0_0_1px_color-mix(in_oklab,var(--ink)_20%,var(--composer-bg)),var(--shadow-chip)]"
       {...(files !== undefined && fileDropHandlers(files.onAttach))}
     >
       <div className="min-h-0 flex-1 overflow-y-auto">
