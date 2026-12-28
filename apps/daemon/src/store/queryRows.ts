@@ -36,6 +36,11 @@ export function filterByIds(
   };
 }
 
+/** Whether a database has a table, as Apple's databases differ between versions of macOS. */
+export function hasTable(db: DatabaseSync, name: string): boolean {
+  return sqlGet(db, `SELECT 1 FROM pragma_table_info(?)`, name) !== undefined;
+}
+
 /** Formats a decimal hour (e.g. `13.5`) as `HH:MM`. */
 export function formatHour(hour: number): string {
   const h = Math.floor(hour);

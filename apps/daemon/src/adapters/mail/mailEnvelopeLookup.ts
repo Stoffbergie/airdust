@@ -1,8 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { DatabaseSync } from "node:sqlite";
 
+import { hasTable } from "../../store/queryRows.ts";
 import {
-  hasTable,
   type MailEnvelopeRecord,
   readEnvelopesByMessageId,
   readEnvelopesByRowId,
