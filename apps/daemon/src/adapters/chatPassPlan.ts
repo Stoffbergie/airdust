@@ -24,11 +24,14 @@ export function containerIdOf(listed: ListedChatConversation): string {
 /** Remembers when a conversation was read, so that others get their turn before it. */
 export function noteConversationChecked(containerId: string): void {
   checkedAtMs.set(containerId, Date.now());
-  withMoreThreads.delete(containerId);
 }
 
-/** Has the next pass read a conversation again, because threads are left in it. */
-export function readAgainInNextPass(containerId: string): void {
+/** Has the next passes read a conversation again for as long as threads are left in it. */
+export function noteThreadsLeft(containerId: string, hasMoreThreads: boolean): void {
+  if (!hasMoreThreads) {
+    withMoreThreads.delete(containerId);
+    return;
+  }
   checkedAtMs.delete(containerId);
   withMoreThreads.add(containerId);
 }

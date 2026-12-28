@@ -22,8 +22,8 @@ import {
   hasNewActivity,
   noteConversationChecked,
   noteRefusedConversation,
+  noteThreadsLeft,
   pickConversationsToDownload,
-  readAgainInNextPass,
 } from "./chatPassPlan.ts";
 import {
   type ChatProblemKind,
@@ -79,12 +79,13 @@ export async function syncChatConversation(
     const page = await fetchNewMessages(store, driver, listed, checkStillOn);
     if (page === undefined || !checkStillOn()) return NOTHING_READ;
     const changed = storeChatPage(store, driver, { listed, page });
-    if (page.hasMoreThreads === true) readAgainInNextPass(containerId);
+    noteThreadsLeft(containerId, page.hasMoreThreads === true);
     const { completeFromMs } = readChatContainerMeta(store, containerId);
     return { changed, completeFromMs: completeFromMs ?? page.completeFromMs };
   } catch (err) {
     if (classifyChatProblem(err) !== "refused") throw err;
     noteRefusedConversation(listed);
+    noteThreadsLeft(containerId, false);
     return NOTHING_READ;
   }
 }
