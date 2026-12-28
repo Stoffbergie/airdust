@@ -41,8 +41,9 @@ export function MessageEditor(props: {
   const { accountId, channelId } = useContext(ChatPersonContext);
   const boxRef = useEditorFocus(edit);
   const hasOwnQuoteFirst = edit.original[0]?.kind === "quote";
-  const ownStart = hasOwnQuoteFirst ? 0 : msg.blocks.findIndex(({ kind }) => kind !== "quote");
-  const answered = msg.blocks.slice(0, Math.max(ownStart, 0));
+  const ownStart = msg.blocks.findIndex(({ kind }) => kind !== "quote");
+  const quotes = ownStart === -1 ? msg.blocks : msg.blocks.slice(0, ownStart);
+  const answered = hasOwnQuoteFirst ? [] : quotes;
   const above = { ...msg, blocks: answered, links: [], attachments: [], edited: false };
   const below = { ...msg, blocks: [], edited: false };
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

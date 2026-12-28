@@ -1,6 +1,7 @@
 import {
   type MouseEvent,
   type ReactNode,
+  type SyntheticEvent,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -70,20 +71,28 @@ export function QuotedMessage(props: {
     setIsLooking(true);
     void onOpen?.(isClick).finally(() => setIsLooking(false));
   };
-  const openFromWords = (event: MouseEvent<HTMLElement>) => {
-    const isOnOther = event.target instanceof Element && event.target.closest("a, button") !== null;
-    const isSelecting = event.detail > 1 || getSelection()?.isCollapsed === false;
+  const followPointing = ({ currentTarget: card }: SyntheticEvent<HTMLElement>) => {
+    if (card.matches(":hover, :has(:focus-visible)")) pointAtMessage(messageId);
+    else stopPointingAt(messageId);
+  };
+  const openFromWords = ({ currentTarget, target, detail }: MouseEvent<HTMLElement>) => {
+    if (!(target instanceof Element) || !currentTarget.contains(target)) return;
+    const isOnOther = target.closest("a, button") !== null;
+    const isSelecting = detail > 1 || getSelection()?.isCollapsed === false;
     if (!isOnOther && !isSelecting) open(true);
   };
   const dropOldSelection = (event: MouseEvent<HTMLElement>) => {
-    if (event.detail === 1 && !event.shiftKey) getSelection()?.removeAllRanges();
+    const isPlainPress = event.button === 0 && !event.ctrlKey && !event.shiftKey;
+    if (event.detail === 1 && isPlainPress) getSelection()?.removeAllRanges();
   };
   const look = "relative mt-0.5 mb-1.5 w-fit max-w-[min(100%,680px)] rounded-[12px] border";
   const cursor = isLooking ? "cursor-progress" : "cursor-pointer";
   return (
     <blockquote
-      onPointerEnter={() => pointAtMessage(messageId)}
-      onPointerLeave={() => stopPointingAt(messageId)}
+      onPointerEnter={followPointing}
+      onPointerLeave={followPointing}
+      onFocus={followPointing}
+      onBlur={followPointing}
       className={`${look} border-hairline-strong transition-colors ${onOpen ? `hover:border-ink/25 ${cursor}` : ""}`}
     >
       {isLooking && (
@@ -97,10 +106,6 @@ export function QuotedMessage(props: {
           aria-label="Go to the quoted message"
           aria-disabled={isLooking}
           onClick={() => open(false)}
-          onFocus={(event) => {
-            if (event.currentTarget.matches(":focus-visible")) pointAtMessage(messageId);
-          }}
-          onBlur={() => stopPointingAt(messageId)}
           className="absolute inset-0 cursor-[inherit] rounded-[11px]"
         />
       )}
@@ -113,6 +118,9 @@ export function QuotedMessage(props: {
         <QuotedHeading quoted={quoted} />
         <div
           ref={wordsRef}
+          onFocus={(event) => {
+            if (hasMore && event.target.matches(":focus-visible")) setIsOpen(true);
+          }}
           className={`mt-1.5 text-[14px] leading-5 text-ink ${isOpen ? "" : "max-h-[100px] overflow-hidden"}`}
         >
           {props.children}

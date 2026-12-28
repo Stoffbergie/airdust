@@ -3,10 +3,12 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AvatarTint, ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import { UNNAMED_PERSON } from "../adapters/chatMessage.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
 import { readPersonPictureUrl } from "./personPictures.ts";
 import { sqlGet } from "./queryRows.ts";
+import { DELETED_FLAG } from "./shownInChannel.ts";
 
 /** What is known of where a message that somebody passed on is from. */
 interface PassedOnFrom {
@@ -14,6 +16,8 @@ interface PassedOnFrom {
   readonly channelName?: string | undefined;
   readonly personId?: string | undefined;
   readonly isReply: boolean;
+  /** Set when its words do not start with who wrote them. */
+  readonly isUnnamed?: boolean | undefined;
 }
 
 /** A block as it is stored. A quote then has the id its provider gave the message it repeats. */
@@ -28,6 +32,7 @@ interface QuotedRow extends ChatSenderRow {
   readonly sender_initials: string;
   readonly sender_tint: string;
   readonly created_at: number;
+  readonly is_deleted: number;
 }
 
 interface ConversationRow {
@@ -81,7 +86,8 @@ function findQuoted(
   return sqlGet<QuotedRow>(
     db,
     `SELECT account_id, sender_subject_id, sender_name, sender_initials, sender_tint,
-       sender_avatar_url, (flags_mask & 8) != 0 AS is_self, created_at
+       sender_avatar_url, (flags_mask & 8) != 0 AS is_self, created_at,
+       (flags_mask & ${String(DELETED_FLAG)}) != 0 AS is_deleted
      FROM items WHERE id = ? AND container_id = ?`,
     messageId,
     containerId,
@@ -98,7 +104,12 @@ function describeStoredAuthor(db: DatabaseSync, row: QuotedRow) {
   };
 }
 
-function describeNamedAuthor(db: DatabaseSync, accountId: string, name: string, personId = "") {
+function describeNamedAuthor(
+  db: DatabaseSync,
+  accountId: string,
+  name = UNNAMED_PERSON,
+  personId = "",
+) {
   const avatarUrl = readPersonPictureUrl(db, accountId, personId);
   return { author: name, isSelf: false, ...buildSenderVisual(name), avatarUrl };
 }
@@ -125,9 +136,11 @@ function locateQuoted(
 ) {
   const origin = findOrigin(db, here, passedOnFrom);
   const messageId = `${here.source}-msg:${origin.id}:${quotedExternalId}`;
-  const row = origin.row && findQuoted(db, messageId, origin.id);
-  const sentMs = row?.created_at ?? readSentMs(quotedExternalId);
-  const isEarlier = sentMs > 0 && sentMs < (origin.row?.complete_from_ms ?? 0);
+  const stored = origin.row && findQuoted(db, messageId, origin.id);
+  const isDeleted = stored?.is_deleted === 1;
+  const row = isDeleted ? undefined : stored;
+  const sentMs = stored?.created_at ?? readSentMs(quotedExternalId);
+  const isEarlier = !isDeleted && sentMs > 0 && sentMs < (origin.row?.complete_from_ms ?? 0);
   const canBeReached = row !== undefined || (isEarlier && passedOnFrom?.isReply !== true);
   const location = canBeReached ? { messageId, channelId: origin.id } : {};
   if (origin.id === here.id) return { row, sentMs, ...location, channelId: undefined };
@@ -156,12 +169,12 @@ export function createQuoteLinker(
     if (here === undefined || !isOfMessage) return block;
     const { row, sentMs, ...location } = locateQuoted(db, here, stored);
     if (location.messageId === undefined && passedOnFrom === undefined) return block;
-    const said = splitAuthor(block.spans);
+    const said = passedOnFrom?.isUnnamed === true ? null : splitAuthor(block.spans);
+    if (said === null && location.messageId === undefined) return block;
     const author =
       row === undefined
-        ? said && describeNamedAuthor(db, here.account_id, said.name, passedOnFrom?.personId)
+        ? describeNamedAuthor(db, here.account_id, said?.name, passedOnFrom?.personId)
         : describeStoredAuthor(db, row);
-    if (author === null) return block;
     const time = sentMs > 0 ? formatChatActivityTime(sentMs, clock) : "";
     return {
       ...block,

@@ -54,6 +54,7 @@ function appendSharedMessage(body: ChatBodyBuilder, attachment: Fields, names: S
     channelName: channelId && names.channelName(channelId),
     personId: asString(attachment["author_id"]) || undefined,
     isReply: isSharedReply(attachment),
+    isUnnamed: author.length === 0 || undefined,
   });
   if (author.length > 0) body.append("quote", `${author}\n`, { bold: true });
   body.appendQuoted(readSharedText(attachment, names));
