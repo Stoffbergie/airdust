@@ -177,6 +177,7 @@ export const WorkspaceSnapshot = Schema.Struct({
   firstSyncPending: Schema.Boolean,
   calendarFirstSyncPending: Schema.optional(Schema.Boolean),
   openInboxCount: Schema.optional(Schema.Number),
+  unreadInboxCount: Schema.optional(Schema.Number),
   syncedMailCount: Schema.optional(Schema.Number),
   syncedCalendarEventCount: Schema.optional(Schema.Number),
   ...SafetySwitches.fields,

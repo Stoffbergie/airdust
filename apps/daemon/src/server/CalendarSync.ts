@@ -6,11 +6,11 @@ import * as NodePath from "node:path";
 import {
   type EventKitReadResult,
   readEventKitEventsAsync,
-  stopCalendarHelperChildren,
 } from "../adapters/calendar/eventKitBridge.ts";
 import type { AppliedEvent } from "../adapters/calendar/eventKitRows.ts";
 import { applyEventKitRead, type CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
+import { stopWaitingMacHelpers } from "../adapters/macHelper.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import type { SyncHealth } from "../adapters/SyncHealth.ts";
 import { readDatabaseStamp } from "../adapters/unchangedSource.ts";
@@ -98,6 +98,7 @@ export class CalendarSync {
   private isOwnChangeUnread = false;
   private access: CalendarAccess = "unknown";
   private hasCompletedImport = false;
+  private hasReadInvites = false;
   private hasWideReadFailed = false;
   private stopped = false;
 
@@ -112,6 +113,11 @@ export class CalendarSync {
   get isInitialImportPending(): boolean {
     if (this.access === "denied" || this.access === "not_asked") return false;
     return !this.hasCompletedImport;
+  }
+
+  /** Whether the inbox has every invite the calendar has, which it does not before the first read. */
+  get knowsInvites(): boolean {
+    return this.hasReadInvites;
   }
 
   refresh(): Promise<void> {
@@ -180,7 +186,7 @@ export class CalendarSync {
 
   stop(): void {
     this.stopped = true;
-    stopCalendarHelperChildren();
+    stopWaitingMacHelpers();
   }
 
   private enqueue(task: () => Promise<void>): Promise<void> {
@@ -262,6 +268,7 @@ export class CalendarSync {
     const stamp = readCalendarStamp();
     const read = await this.readAroundToday(nearWindow);
     this.refreshInvites();
+    if (read.near?.ok === true && !this.hasWideReadFailed) this.hasReadInvites = true;
     if (read.hasWideFailed) throw new Error("The calendar helper gave no usable answer");
     if (read.near !== undefined) this.recordHealth(read.near);
     if (read.near?.ok !== true) return;

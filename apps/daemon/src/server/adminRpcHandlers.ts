@@ -12,6 +12,7 @@ import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { retryAgentKey, startAgentsOver } from "./agentKey.ts";
 import { describeAgentSetup } from "./agentSetup.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { NOTIFICATION_RPC_HANDLERS } from "./notificationRpcHandlers.ts";
 import { OUTBOX_RPC_HANDLERS } from "./outboxRpcHandlers.ts";
 import { decodeAgentChange, readNewRights, str } from "./rpcHelpers.ts";
 import { SOURCE_RPC_HANDLERS } from "./sourceRpcHandlers.ts";
@@ -63,5 +64,6 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   "system.setSafetyMode": (ctx, p) => {
     return mutate(ctx, updateSafetyPolicy(ctx.store, ctx.mode, p));
   },
+  ...NOTIFICATION_RPC_HANDLERS,
   ...OUTBOX_RPC_HANDLERS,
 };

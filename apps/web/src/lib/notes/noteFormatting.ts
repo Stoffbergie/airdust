@@ -1,6 +1,6 @@
 import type { NoteBlock, NoteSpan } from "@airdust/contracts";
+import { readItemLink, writeItemLink } from "@airdust/shared/itemLink";
 
-import { readItemLink, writeItemLink } from "./noteItemLinks.ts";
 import {
   caretAt,
   type NotePoint,

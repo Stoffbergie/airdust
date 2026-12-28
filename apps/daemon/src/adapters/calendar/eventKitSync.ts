@@ -47,7 +47,8 @@ const UPDATED_COLUMNS = `
   account_id, calendar_id, calendar_label, title, description, start_at, end_at, day_of_month,
   start_hour, duration_minutes, is_all_day, is_long, organizer_name, organizer_email,
   ical_uid, rsvp_status, proposed_slot_label, invite_id, location_name, join_url,
-  attendees_json, is_recurring, is_cancelled, can_edit, reminder_minutes, repeats, changed_at`
+  attendees_json, is_recurring, is_cancelled, can_edit, reminder_minutes, alert_at, repeats,
+  changed_at`
   .trim()
   .split(/,\s+/);
 
@@ -57,8 +58,8 @@ const EVENTKIT_UPSERT_SQL = `INSERT INTO calendar_events(
   title, description, start_at, end_at, day_of_month, start_hour, duration_minutes, is_all_day, is_long,
   organizer_name, organizer_email, rsvp_status, proposed_slot_label, rsvp_capability, invite_id,
   location_name, join_url, attendees_json, is_recurring, is_cancelled, can_edit, reminder_minutes,
-  repeats, changed_at
-) VALUES (?, ?, 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'calendar_handoff', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  alert_at, repeats, changed_at
+) VALUES (?, ?, 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'calendar_handoff', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   ${UPDATED_COLUMNS.map((name) => `${name} = excluded.${name}`).join(", ")}
 WHERE (${UPDATED_COLUMNS.join(", ")})
@@ -179,6 +180,7 @@ function describeState(ev: EventKitExportedEvent) {
     ev.isCancelled === true ? 1 : 0,
     ev.canEdit === false ? 0 : 1,
     ev.reminderMinutes ?? null,
+    ev.alertMs ?? null,
     ev.repeats ?? null,
     ev.changedMs ?? null,
   ];

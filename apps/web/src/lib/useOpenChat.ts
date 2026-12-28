@@ -10,6 +10,7 @@ import { isStarted, useSavedReply } from "./savedDrafts.ts";
 import { isInTextBox } from "./textBoxFocus.ts";
 import { type ChatLoading, type ChatVisit, useChatLoader } from "./useChatLoader.ts";
 import type { useInboxFeed } from "./useInboxFeed.ts";
+import { useItemInView } from "./useItemInView.ts";
 import type {
   ChatEntry,
   DirectMessageThread,
@@ -52,6 +53,9 @@ export interface OpenConversation {
   readonly hasOlderMessages: boolean;
   readonly loadOlderMessages: () => Promise<void>;
   readonly selectThread: (parentId: string | null) => void;
+  /** Whether a thread or the details lie over its messages, as in a narrow window. */
+  readonly isTimelineHidden: boolean;
+  readonly setIsTimelineHidden: (isHidden: boolean) => void;
   /** Goes to one of its messages and lights it up. */
   readonly showMessage: (message: FocusedChatMessage) => void;
   /**
@@ -163,6 +167,13 @@ function usePickedRowReading(place: OpenChatPlace, visit: ChatVisit, isLoaded: b
   }, [isShown, pickedRowId, setPickedRowId]);
 }
 
+function isWithOnePerson(
+  directMessages: ReadonlyArray<DirectMessageThread>,
+  { channelId }: { readonly channelId: string },
+): boolean {
+  return directMessages.some(({ id, isGroup }) => id === channelId && !isGroup);
+}
+
 /**
  * Follows the open thread when its first message turns out to be a reply in an older one. Waits
  * while something is written in its box, which belongs to the thread that is open.
@@ -191,7 +202,7 @@ function createThreadFollower(place: OpenChatPlace, feed: InboxFeed): (parentId:
   };
 }
 
-/** Keeps the conversation that is open in Chats or in the Inbox loaded. */
+/** Keeps the conversation that is open in Chats or in the Inbox loaded, and says what is open. */
 export function useOpenChat(
   place: OpenChatPlace,
   options: {
@@ -206,15 +217,12 @@ export function useOpenChat(
   const { pickedMessage, pickMessage } = usePickedMessage(opened, feed.noteGoneTo);
   const visit = { ...opened, openedMessage: pickedMessage ?? opened.openedMessage };
   const loaded = useChatLoader(visit, revision);
-  const isWithOnePerson = directMessages.some(
-    ({ id, isGroup }) => id === visit.channelId && !isGroup,
-  );
-  const rowMessage = useRowMessage(visit, loaded, isWithOnePerson);
-  usePickedRowReading(
-    place,
-    visit,
-    !isPaused && loaded.isCurrentVisitLoaded && !feed.openedMention.isNewerElsewhere,
-  );
+  const rowMessage = useRowMessage(visit, loaded, isWithOnePerson(directMessages, visit));
+  const { isNewerElsewhere } = feed.openedMention;
+  const isLoaded = !isPaused && loaded.isCurrentVisitLoaded && !isNewerElsewhere;
+  usePickedRowReading(place, visit, isLoaded);
+  const [isTimelineHidden, setIsTimelineHidden] = useState(false);
+  useItemInView(revision > 0, { ...place, ...feed, ...visit, isPaused, isTimelineHidden });
   const { openQuoted, forgetPress } = useQuotedMessage(visit);
   const isInChats = place.section === "chats";
   const isUnread = feed.selectedInboxItem?.unread === true;
@@ -233,7 +241,7 @@ export function useOpenChat(
   return {
     ...loaded,
     channelId: visit.channelId,
-    isOpened: !isPaused && (isInChats || (!isUnread && !feed.openedMention.isNewerElsewhere)),
+    isOpened: !isPaused && (isInChats || (!isUnread && !isNewerElsewhere)),
     threadParentId: visit.threadParentId,
     isThreadPicked: isInChats ? place.isActiveThreadPicked : feed.isRowThreadPicked,
     focusedMessage: visit.openedMessage ?? rowMessage,
@@ -241,6 +249,8 @@ export function useOpenChat(
       if (parentId !== null) forgetPress();
       selectThread(parentId);
     },
+    isTimelineHidden,
+    setIsTimelineHidden,
     showMessage,
     openQuoted: (quoted, { isClick, isCovered, showElsewhere }) =>
       openQuoted(quoted, {

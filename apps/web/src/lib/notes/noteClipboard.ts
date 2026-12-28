@@ -1,11 +1,12 @@
 import { isNoteBlocks, type NoteBlock, type NoteSpan } from "@airdust/contracts";
+import { readItemLink } from "@airdust/shared/itemLink";
 import { blocksToText, spansToText } from "@airdust/shared/noteText";
 
 import { parseSaved } from "../draftStorage.ts";
 import { createBlockElement } from "./noteBlocks.ts";
 import { deleteSelected } from "./noteDeletion.ts";
 import { readReminderSpanId } from "./noteFormatting.ts";
-import { isItemSpan, readItemLink, withoutItemLinks } from "./noteItemLinks.ts";
+import { isItemSpan, withoutItemLinks } from "./noteItemLinks.ts";
 import { linkSelected } from "./noteLook.ts";
 import { readPastedPage } from "./notePaste.ts";
 import { insertBlocks, takeSelected } from "./notePieces.ts";

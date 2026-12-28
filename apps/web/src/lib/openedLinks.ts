@@ -1,0 +1,70 @@
+import { useEffect, useEffectEvent } from "react";
+
+import type { WorkspaceSnapshot } from "@airdust/contracts";
+import { INBOX_LINK, type ItemPlace, readCallLink, readItemLink } from "@airdust/shared/itemLink";
+
+import { followOpenedLinks } from "./desktopHost.ts";
+import { answerCall, findToldCall } from "./incomingCall.ts";
+import { readNoteAddress } from "./notes/noteAddress.ts";
+import type { JumpTo, NoteSummaryView } from "./workspaceTypes.ts";
+
+/** The part of Airdust that shows what comes from each app. */
+export const ITEM_SECTIONS = {
+  mail: "inbox",
+  teams: "chats",
+  slack: "chats",
+  whatsapp: "chats",
+  calendar: "calendar",
+  reminders: "reminders",
+} as const;
+
+function hasChat(
+  { channels, directMessages }: Pick<WorkspaceSnapshot, "channels" | "directMessages">,
+  chatId: string,
+): boolean {
+  return [...channels, ...directMessages].some(({ id }) => id === chatId);
+}
+
+/** Opens what is clicked in a notification or in another app, as soon as there is a workspace. */
+export function useOpenedLinks(ws: {
+  readonly snapshot: WorkspaceSnapshot | null;
+  readonly reloadSnapshot: () => Promise<void>;
+  readonly libraryNotes: ReadonlyArray<NoteSummaryView>;
+  readonly navigateTo: JumpTo;
+  readonly setActiveModal: (modal: null) => void;
+  readonly closeCompose: () => void;
+  readonly setOpenNoteId: (noteId: string) => void;
+}): void {
+  const isReady = ws.snapshot !== null;
+  const openNote = (noteId: string) => {
+    const isListed = ws.libraryNotes.some((note) => note.id === noteId);
+    ws.navigateTo(isListed ? "notes" : "inbox", noteId);
+    if (isListed) ws.setOpenNoteId(noteId);
+  };
+  const openPlace = async ({ source, targetId, channelId, threadParentId }: ItemPlace) => {
+    const isNewChat =
+      channelId !== undefined && ws.snapshot !== null && !hasChat(ws.snapshot, channelId);
+    if (isNewChat) await ws.reloadSnapshot();
+    ws.navigateTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId);
+  };
+  const openCall = async (callId: string) => {
+    await ws.reloadSnapshot();
+    const call = await findToldCall(callId);
+    if (call === null) ws.navigateTo("inbox");
+    else answerCall(call);
+  };
+  const open = useEffectEvent((link: string) => {
+    const noteId = readNoteAddress(link);
+    const callId = readCallLink(link);
+    const place = readItemLink(link);
+    const isKnown = noteId !== undefined || callId !== undefined || place !== undefined;
+    if (!isKnown && link !== INBOX_LINK) return;
+    ws.setActiveModal(null);
+    ws.closeCompose();
+    if (noteId !== undefined) openNote(noteId);
+    else if (callId !== undefined) void openCall(callId);
+    else if (place === undefined) ws.navigateTo("inbox");
+    else void openPlace(place);
+  });
+  useEffect(() => (isReady ? followOpenedLinks(open) : undefined), [isReady]);
+}

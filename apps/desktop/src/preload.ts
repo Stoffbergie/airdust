@@ -3,11 +3,19 @@ import * as Electron from "electron";
 Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP__", true);
 Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
   openSystemSettings: (
-    pane: "full-disk-access" | "calendars" | "reminders" | "camera" | "microphone",
+    pane:
+      | "full-disk-access"
+      | "calendars"
+      | "reminders"
+      | "camera"
+      | "microphone"
+      | "notifications",
   ): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:open-system-settings", pane),
   relaunchApp: (): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:relaunch-app"),
   setAppIcon: (theme: "cobalt" | "carbon" | "stone"): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:set-app-icon", theme),
+  setUnreadCount: (count: number): Promise<void> =>
+    Electron.ipcRenderer.invoke("airdust:set-unread-count", count),
   setAppearance: (appearance: "auto" | "light" | "dark"): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:set-appearance", appearance),
   setLaunchAtLogin: (enabled: boolean): Promise<boolean> =>

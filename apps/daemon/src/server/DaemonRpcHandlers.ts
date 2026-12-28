@@ -14,9 +14,11 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
 import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
+import type { CallNotifier } from "./CallNotifier.ts";
 import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { DRAFT_RPC_HANDLERS } from "./draftRpcHandlers.ts";
+import type { InboxNotifier } from "./InboxNotifier.ts";
 import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
 import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
 import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
@@ -24,6 +26,7 @@ import { NOTE_RPC_HANDLERS } from "./noteRpcHandlers.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
 import type { QuietMail } from "./QuietMail.ts";
 import { REMINDER_RPC_HANDLERS } from "./reminderRpcHandlers.ts";
+import type { ReplyNotifier } from "./ReplyNotifier.ts";
 import { optStr, str } from "./rpcHelpers.ts";
 
 export { finishRunningReads } from "./chatReadRpcHandlers.ts";
@@ -51,6 +54,9 @@ export interface DaemonRpcContext {
   readonly connectivity: Connectivity;
   readonly mailTriage?: MailTriageWriteback | undefined;
   readonly quietMail?: QuietMail | undefined;
+  readonly notifier?: InboxNotifier | undefined;
+  readonly replies?: ReplyNotifier | undefined;
+  readonly calls?: CallNotifier | undefined;
   readonly calendarWriteback?: CalendarWriteback | undefined;
   readonly reminderWriteback?: ReminderWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;
@@ -64,7 +70,7 @@ type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown
 const RPC_TABLE: Record<string, RpcHandler> = {
   "workspace.snapshot": (ctx, { heldTags, canTakeRows }) => {
     const now = ctx.nowMs();
-    wakeDueSnoozedItems(ctx.store, now);
+    if (wakeDueSnoozedItems(ctx.store, now) > 0) ctx.onMutate();
     const snapshot = ctx.store.tableChanges.readTogether(() =>
       queryWorkspaceSnapshot(ctx.store, {
         daemonVersion: ctx.daemonVersion,

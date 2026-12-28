@@ -172,6 +172,11 @@ export function forgetUnusedChatSignIns(store: StoreDb, disabledSource?: ChatSou
   for (const source of CHAT_SOURCES) forgetUnusedSignIns(store, source, false);
 }
 
+/** The chat apps whose sign-ins still have to be read after launch, which is all of them. */
+export function listUnreadSignIns(): Set<ChatSourceId> {
+  return new Set(CHAT_SOURCES);
+}
+
 async function refreshChatSource(
   store: StoreDb,
   source: ChatSourceId,

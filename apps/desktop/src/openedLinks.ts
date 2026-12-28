@@ -1,11 +1,13 @@
 import * as Electron from "electron";
 
-const SUPPORTED_LINK_PREFIX = "airdust://note/";
+const SUPPORTED_LINK =
+  /^airdust:\/\/(note|mail|teams|slack|whatsapp|calendar|reminders|inbox|call)(\/|$)/;
 const waitingLinks: Array<string> = [];
 
 /**
- * Takes in `airdust://` links that are opened in other apps. Supported links queue here until the
- * window asks for them, which it does when it is ready and whenever it hears of a new one.
+ * Takes in `airdust://` links that are opened in other apps or in notifications. Supported links
+ * queue here until the window asks for them, which it does when it is ready and whenever it hears
+ * of a new one.
  */
 export function registerOpenedLinks(options: {
   readonly showWindow: () => void;
@@ -13,7 +15,7 @@ export function registerOpenedLinks(options: {
 }): void {
   Electron.app.on("open-url", (event, url) => {
     event.preventDefault();
-    if (!url.startsWith(SUPPORTED_LINK_PREFIX)) return;
+    if (!SUPPORTED_LINK.test(url)) return;
     waitingLinks.push(url);
     options.showWindow();
     options.getWindow()?.webContents.send("airdust:link-opened");

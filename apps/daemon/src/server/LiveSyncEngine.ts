@@ -1,6 +1,5 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 import type { ChatSourceId } from "@airdust/contracts";
-import { CHAT_SOURCES } from "@airdust/shared/chatSources";
 
 import { expectFirstChatListing } from "../adapters/chatOpenedConversations.ts";
 import { areChatRequestsPaused } from "../adapters/chatReach.ts";
@@ -8,6 +7,7 @@ import {
   type ChatConnectResult,
   connectChatSource,
   forgetUnusedChatSignIns,
+  listUnreadSignIns,
   lockAllChatSessions,
   refreshChatPeople,
   syncChatProviders,
@@ -24,6 +24,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
 import { CalendarSync } from "./CalendarSync.ts";
 import type { Connectivity } from "./Connectivity.ts";
+import { Notifiers } from "./Notifiers.ts";
 import { SyncPace } from "./SyncPace.ts";
 import { SystemTimeZone } from "./systemTimeZone.ts";
 
@@ -43,6 +44,7 @@ interface LiveSyncEngineOptions {
 /** Keeps the store in step with local macOS sources while the daemon keeps answering requests. */
 export class LiveSyncEngine {
   readonly calendar: CalendarSync;
+  readonly notifiers: Notifiers;
   private readonly options: LiveSyncEngineOptions;
   private readonly health = new SyncHealth();
   private readonly trimmer = new ChatTrimmer();
@@ -65,7 +67,8 @@ export class LiveSyncEngine {
   constructor(options: LiveSyncEngineOptions) {
     this.options = options;
     this.pace = new SyncPace({ isWatched: () => this.isWatched() });
-    this.heldChats = new Set(options.intervalMs > 0 ? CHAT_SOURCES : []);
+    this.notifiers = new Notifiers(options, () => this.calendar.knowsInvites);
+    this.heldChats = options.intervalMs > 0 ? listUnreadSignIns() : new Set();
     this.persistedFirstSync = hasFinishedFirstSync(options.store);
     this.hadInitialSyncAtLaunch = this.persistedFirstSync;
     this.providerFirstSyncDone = this.persistedFirstSync;
@@ -76,6 +79,7 @@ export class LiveSyncEngine {
       onPassFinished: () => {
         this.maybePersistFirstSync();
         this.notifyWhenProblemsChange();
+        this.notifiers.inbox.noteCalendarRead();
       },
     });
   }
@@ -86,6 +90,7 @@ export class LiveSyncEngine {
    */
   start(): boolean {
     if (this.options.intervalMs <= 0) return false;
+    this.notifiers.start();
     expectFirstChatListing();
     this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
     this.syncTimer = setInterval(() => this.syncWhenDue(), this.options.intervalMs).unref();
@@ -96,6 +101,7 @@ export class LiveSyncEngine {
     this.stopped = true;
     this.options.connectivity.stop();
     this.calendar.stop();
+    this.notifiers.stop();
     clearTimeout(this.firstSyncTimer);
     clearInterval(this.syncTimer);
     lockAllChatSessions();
@@ -188,28 +194,20 @@ export class LiveSyncEngine {
       return;
     }
     this.pace.noteLeftOutPass();
+    const { connectivity, store } = this.options;
+    void connectivity.noticeChange().catch((err) => reportSyncError("connection", err));
     try {
-      this.noticeConnection();
-      wakeDueSnoozedItems(this.options.store, Date.now());
+      if (wakeDueSnoozedItems(store, Date.now()) > 0) this.options.onChanged();
     } catch (err) {
       reportSyncError("sync", err);
     }
   }
 
-  /** While offline, also asks whether the network leads anywhere again, as a pass would. */
-  private noticeConnection(): void {
-    const { connectivity } = this.options;
-    if (!connectivity.isOffline()) {
-      connectivity.checkLink();
-      return;
-    }
-    void connectivity.check().catch((err: unknown) => reportSyncError("connection", err));
-  }
-
-  /** Whether every pass counts: someone looks, or something still has to arrive or go out. */
+  /** Whether every pass counts: someone looks or wants to be told, or something is under way. */
   private isWatched(): boolean {
     return (
       this.options.isWindowOpen() ||
+      this.notifiers.inbox.isOn ||
       (!this.providerFirstSyncDone && this.fullDiskAccess !== "denied") ||
       this.options.connectivity.view().state === "syncing" ||
       hasMessageUnderway(this.options.store, Date.now())

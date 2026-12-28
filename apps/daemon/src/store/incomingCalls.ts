@@ -10,6 +10,8 @@ import { sqlGet } from "./queryRows.ts";
 const RINGS_FOR_MS = 60_000;
 /** A call nobody told the end of is not kept for longer. */
 const FORGET_AFTER_MS = 24 * 3_600_000;
+/** How long ago a call can have been and still be told as missed. */
+export const MISSED_FOR_MS = 12 * 3_600_000;
 
 /** A call someone else started, as its provider told it. */
 interface StartedCall {
@@ -20,6 +22,7 @@ interface StartedCall {
   /** Asked by name. Without that, only a call in a direct message is meant for the person. */
   readonly isInvited: boolean;
   readonly startedAtMs: number;
+  readonly isOver: boolean;
   readonly url: string;
 }
 
@@ -30,28 +33,58 @@ interface KnownCall extends StartedCall {
 
 /** Lives in memory only: after a restart no call of before still rings. */
 const knownCalls = new Map<string, KnownCall>();
+const silencedCalls = new Set<string>();
+const callMessageIds = new Set<string>();
 
-/** Remembers a call for as long as it goes on. Returns whether something about it is new. */
+/** Remembers that a message only says that there is a call. */
+export function noteCallMessage(messageId: string): void {
+  callMessageIds.add(messageId);
+}
+
+export function isCallMessage(messageId: string): boolean {
+  return callMessageIds.has(messageId);
+}
+
+function isForgotten({ startedAtMs }: StartedCall, nowMs: number): boolean {
+  return startedAtMs + FORGET_AFTER_MS <= nowMs;
+}
+
+/** Remembers a call the person is not in. Returns whether something about it is new. */
 export function rememberStartedCall(call: StartedCall, nowMs: number): boolean {
+  if (isForgotten(call, nowMs)) return false;
   const before = knownCalls.get(call.id);
   const isAskedNow = before !== undefined && call.isInvited && !before.isInvited;
   const ringsFromMs = isAskedNow ? nowMs : (before?.ringsFromMs ?? call.startedAtMs);
+  if (isAskedNow) silencedCalls.delete(call.id);
   knownCalls.set(call.id, { ...call, ringsFromMs });
-  return before?.isInvited !== call.isInvited;
+  return before?.isInvited !== call.isInvited || before.isOver !== call.isOver;
 }
 
-/** Forgets a call that no longer waits for the person. Returns whether it was known. */
+/** Stops a call from ringing in Airdust, until the person is asked into it again. */
+export function silenceCall(callId: string): void {
+  silencedCalls.add(callId);
+}
+
+/** Whether a call was answered or declined. */
+export function wasSilenced(callId: string): boolean {
+  return silencedCalls.has(callId);
+}
+
+/** Forgets a call the person answered or declined. Returns whether it was known. */
 export function forgetStartedCall(callId: string): boolean {
+  silenceCall(callId);
   return knownCalls.delete(callId);
 }
 
-function isRinging(call: KnownCall, nowMs: number): boolean {
-  return nowMs < call.ringsFromMs + RINGS_FOR_MS;
+function isRinging({ isOver, ringsFromMs }: KnownCall, nowMs: number): boolean {
+  return !isOver && nowMs < ringsFromMs + RINGS_FOR_MS;
 }
 
 /** Says whether a call in a conversation rings, or goes on without the person. */
 export function readCallState(containerId: string, nowMs: number): "rings" | "goes-on" | undefined {
-  const calls = [...knownCalls.values()].filter((call) => call.containerId === containerId);
+  const calls = [...knownCalls.values()].filter(
+    (call) => call.containerId === containerId && !call.isOver,
+  );
   if (calls.length === 0) return undefined;
   return calls.some((call) => isRinging(call, nowMs)) ? "rings" : "goes-on";
 }
@@ -76,6 +109,7 @@ function toIncomingCall(db: DatabaseSync, call: KnownCall): IncomingCallView | u
   const unnamed = row.kind === "channel" ? `Someone in ${row.place}` : row.place;
   return {
     id: call.id,
+    channelId: call.containerId,
     source: row.source,
     callerName: row.caller || unnamed,
     avatarUrl: readPersonPictureUrl(db, call.accountId, call.callerId),
@@ -85,16 +119,29 @@ function toIncomingCall(db: DatabaseSync, call: KnownCall): IncomingCallView | u
   };
 }
 
+function listCalls(
+  db: DatabaseSync,
+  isWanted: (call: KnownCall) => boolean,
+): ReadonlyArray<IncomingCallView> {
+  return [...knownCalls.values()]
+    .filter((call) => !silencedCalls.has(call.id) && isWanted(call))
+    .toSorted((a, b) => b.ringsFromMs - a.ringsFromMs)
+    .flatMap((call) => toIncomingCall(db, call) ?? []);
+}
+
 /** Lists the calls that ring right now, the newest first. */
 export function listIncomingCalls(
   db: DatabaseSync,
   nowMs: number,
 ): ReadonlyArray<IncomingCallView> {
   for (const call of knownCalls.values()) {
-    if (call.startedAtMs + FORGET_AFTER_MS <= nowMs) knownCalls.delete(call.id);
+    if (isForgotten(call, nowMs)) knownCalls.delete(call.id);
   }
-  return [...knownCalls.values()]
-    .filter((call) => isRinging(call, nowMs))
-    .toSorted((a, b) => b.ringsFromMs - a.ringsFromMs)
-    .flatMap((call) => toIncomingCall(db, call) ?? []);
+  return listCalls(db, (call) => isRinging(call, nowMs));
+}
+
+/** Lists the calls of the last hours that the person was not in, the newest first. */
+export function listMissedCalls(db: DatabaseSync, nowMs: number): ReadonlyArray<IncomingCallView> {
+  const sinceMs = nowMs - MISSED_FOR_MS;
+  return listCalls(db, (call) => !isRinging(call, nowMs) && call.ringsFromMs > sinceMs);
 }

@@ -1,8 +1,8 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 import type { NoteDocument } from "@airdust/contracts";
+import type { ItemPlace } from "@airdust/shared/itemLink";
 
-import type { NoteItemPlace } from "./noteItemLinks.ts";
 import type { SaveProblem } from "./noteSaver.ts";
 import type { NoteState } from "./noteState.ts";
 import { NoteWriting } from "./noteWriting.ts";
@@ -16,7 +16,7 @@ export function useNoteWriting(
   document: NoteDocument,
   listeners: {
     readonly onSelect: (state: NoteState | undefined) => void;
-    readonly onOpenItem: (place: NoteItemPlace) => void;
+    readonly onOpenItem: (place: ItemPlace) => void;
   },
 ) {
   const { onSelect, onOpenItem } = listeners;

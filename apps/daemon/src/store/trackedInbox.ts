@@ -57,11 +57,12 @@ export function trackInboxItems(
 export function trackInboxCount(
   db: DatabaseSync,
   states: ReadonlyArray<string>,
+  options: { readonly onlyUnread?: boolean } = {},
 ): TrackedList<ListRow, number> {
   return {
     tables: INBOX_TABLES,
     findTouched: (changes) => findTouchedRows(db, changes),
-    readRows: (ids) => readInboxIds(db, states, ids),
+    readRows: (ids) => readInboxIds(db, states, { ...options, ids }),
     readPlace: () => undefined,
     show: (rows) => rows.length,
   };

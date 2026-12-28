@@ -1,8 +1,9 @@
 import type { NoteLinkTarget } from "@airdust/contracts";
+import { writeItemLink } from "@airdust/shared/itemLink";
 
 import { type AddRequest, readAddRequest } from "./noteAdding.ts";
 import { deleteSelected } from "./noteDeletion.ts";
-import { isItemSpan, writeItemLink } from "./noteItemLinks.ts";
+import { isItemSpan } from "./noteItemLinks.ts";
 import { isCollapsed, isTextLine, type NoteState } from "./noteState.ts";
 import { insertSpans } from "./noteTyping.ts";
 import { readCharacters, sliceSpans } from "./spanEdits.ts";
