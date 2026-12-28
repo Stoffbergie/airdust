@@ -113,7 +113,12 @@ export class CallConnection {
     const isMuted = this.isMuted();
     this.isToldMuted = isMuted;
     this.expectSound();
-    await callDaemonRpc("calls.join", { callId, sdp, isMuted });
+    const { isMuteTold } = await callDaemonRpc<{ readonly isMuteTold: boolean }>("calls.join", {
+      callId,
+      sdp,
+      isMuted,
+    });
+    if (!isMuteTold) this.isToldMuted = !this.isMuted();
     this.tellMuted();
   }
 

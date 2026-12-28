@@ -100,8 +100,11 @@ export class TeamsCall {
     return line;
   }
 
-  /** Goes into the meeting with the sound the window offers. */
-  async join(sdp: string, isMuted: boolean): Promise<void> {
+  /**
+   * Goes into the meeting with the sound the window offers. Says whether the others also see if
+   * this side is muted, as the call goes on without that.
+   */
+  async join(sdp: string, isMuted: boolean): Promise<boolean> {
     this.isMuted = isMuted;
     const found = await this.found;
     const { line, meeting } = this;
@@ -116,10 +119,13 @@ export class TeamsCall {
     );
     if (this.isOver) {
       await this.sayGoodbye(line);
-      return;
+      return false;
     }
     if (line.links.roster.rosterUpdate !== address) await this.tellAddress();
-    await this.tellMuted().catch(() => undefined);
+    return this.tellMuted().then(
+      () => true,
+      () => false,
+    );
   }
 
   /** Sends what the window answered to the last offer of Teams. */
