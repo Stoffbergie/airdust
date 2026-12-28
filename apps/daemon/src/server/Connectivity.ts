@@ -25,7 +25,8 @@ import {
 } from "../store/timeAway.ts";
 
 const ASK_AGAIN_MS = 60_000;
-const SAVE_AGAIN_MS = 60_000;
+/** Going offline and stopping save it as well, so this only counts after a crash. */
+const SAVE_AGAIN_MS = 15 * 60_000;
 /** How long Mail gets to fetch what came in, once there is a connection and Mail is open. */
 const MAIL_FETCH_MS = 20_000;
 
@@ -132,6 +133,7 @@ export class Connectivity {
 
   /** The store closes now, so an answer that is still on its way changes nothing any more. */
   stop(): void {
+    if (!this.isStopped) this.save();
     this.isStopped = true;
   }
 
