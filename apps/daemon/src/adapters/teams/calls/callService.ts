@@ -4,10 +4,19 @@ import * as NodeCrypto from "node:crypto";
 import { asRecord } from "../../jsonValue.ts";
 import { renewTeamsSession, type TeamsAuthSession } from "../teamsApi.ts";
 import { assertTeamsResponse, isTeamsApiError, pinnedTeamsFetch } from "../teamsHttp.ts";
-import { describeCodes, logCall } from "./callLog.ts";
+import { describeCodes, logCall, readCode } from "./callLog.ts";
 
 const CALLING_CLIENT =
   "SkypeSpaces/1415/26070217343/os=mac; osVer=15; deviceType=computer; browser=chrome; browserVer=136.0.0.0/TsCallingVersion=2026.24.01.6/Ovb=0";
+
+/** The answers that say a connection is not acceptable as offered, and not that joining is refused. */
+const OFFER_REFUSED = new Set([400, 415, 422, 488]);
+
+/** Whether Teams, in a failed request or in the end of a call, only refuses the offered connection. */
+export function isOfferRefused(reason: unknown): boolean {
+  const code = isTeamsApiError(reason) ? reason.status : readCode(asRecord(reason));
+  return code !== undefined && OFFER_REFUSED.has(code);
+}
 
 /** One step of a call: where it goes and what it says. */
 export interface CallStep {
