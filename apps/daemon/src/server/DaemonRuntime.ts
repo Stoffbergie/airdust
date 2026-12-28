@@ -211,7 +211,7 @@ export class DaemonRuntime {
           this.liveSync?.requestChatSync();
           await Promise.all([
             this.liveSync?.requestProviderSync({ reingestMail: false }),
-            this.liveSync?.calendar.refresh(),
+            this.liveSync?.calendar.recheckAccess(),
           ]);
           this.store.bumpRevision();
           this.notifyListeners();

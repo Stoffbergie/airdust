@@ -6,7 +6,7 @@ import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
-import { indexAccountFtsItem } from "./StoreFtsHelpers.ts";
+import { indexAccountFtsItem, resetLastInsertRowid } from "./StoreFtsHelpers.ts";
 
 const ITEMS_PER_PASS = 200;
 const NOT_IN_MAIL_FILE = `q.item_rowid NOT IN (SELECT rowid FROM items WHERE body_ref IS NOT NULL)`;
@@ -91,6 +91,7 @@ export function reindexQueuedItems(
         isUpdate: true,
       });
     }
+    resetLastInsertRowid(store.db);
     store.db
       .prepare(`DELETE FROM search_reindex_queue AS q WHERE q.item_rowid >= ? AND ${isReadable}`)
       .run(oldestQueued);

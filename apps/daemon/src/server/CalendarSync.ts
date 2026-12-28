@@ -1,4 +1,8 @@
-// @effect-diagnostics globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
 import {
   type EventKitReadResult,
   readEventKitEventsAsync,
@@ -8,6 +12,7 @@ import { applyEventKitRead, type CalendarWindow } from "../adapters/calendar/eve
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import type { SyncHealth } from "../adapters/SyncHealth.ts";
+import { readDatabaseStamp } from "../adapters/unchangedSource.ts";
 import { startOfDay } from "../store/calendarDaySlices.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
@@ -18,6 +23,31 @@ const WIDE_READ_RETRY_MS = 5 * 60_000;
 const VIEWED_WINDOW_KEPT_MS = 2 * 60_000;
 const VIEWED_WINDOW_FRESH_MS = 10_000;
 const MAX_VIEWED_WINDOWS = 2;
+/** The days around today are read again after this, even when macOS seems to have changed nothing. */
+const UNCHANGED_READ_EVERY_MS = 5 * 60_000;
+
+/** Where macOS keeps the calendar, on this version and the ones before. */
+const CALENDAR_DATABASES = [
+  ["Library", "Group Containers", "group.com.apple.calendar", "Calendar.sqlitedb"],
+  ["Library", "Calendars", "Calendar.sqlitedb"],
+].map((parts) => NodePath.join(NodeOS.homedir(), ...parts));
+
+/** Changes whenever macOS has written to the calendar. Nothing when that cannot be told. */
+function readCalendarStamp(): string | undefined {
+  try {
+    const existing = CALENDAR_DATABASES.filter((path) => NodeFS.existsSync(path));
+    return existing.length === 0 ? undefined : readDatabaseStamp(existing);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The state of the calendar that the days around today were last read in. */
+interface NearRead {
+  readonly stamp: string | undefined;
+  readonly fromMs: number;
+  readonly atMs: number;
+}
 
 interface ViewedWindow {
   readonly window: CalendarWindow;
@@ -60,6 +90,7 @@ export class CalendarSync {
   private readWindows: ReadonlyArray<CalendarWindow> = [];
   private knownCalendars = new Set<string>();
   private nextWideReadAtMs = 0;
+  private lastNearRead: NearRead | undefined;
   private writesFinished = 0;
   private access: CalendarAccess = "unknown";
   private hasCompletedImport = false;
@@ -87,12 +118,19 @@ export class CalendarSync {
     return this.queuedRefresh;
   }
 
+  /** Reads again although macOS wrote nothing, since access can change without that. */
+  recheckAccess(): Promise<void> {
+    this.lastNearRead = undefined;
+    return this.refresh();
+  }
+
   /** Reads the days an event was on and is on now, so a change shows before the next pass. */
   async readAfterWrite(
     eventId: string | undefined,
     spans: ReadonlyArray<CalendarWindow>,
   ): Promise<void> {
     this.writesFinished += 1;
+    this.lastNearRead = undefined;
     if (eventId !== undefined) this.applied.delete(eventId);
     for (const span of spans) {
       await this.readWindow({
@@ -106,6 +144,7 @@ export class CalendarSync {
 
   reapplyEverything(): void {
     this.applied.clear();
+    this.lastNearRead = undefined;
     this.nextWideReadAtMs = 0;
     this.hasWideReadFailed = false;
   }
@@ -176,12 +215,29 @@ export class CalendarSync {
       const read = await this.readWindow(entry.window);
       if (read?.ok === true) entry.readAtMs = Date.now();
     }
-    const near = await this.readWindow(windowAroundToday(NEAR_DAYS));
+    if (this.isNearReadCurrent()) {
+      this.refreshInvites();
+      return;
+    }
+    const nearWindow = windowAroundToday(NEAR_DAYS);
+    const stamp = readCalendarStamp();
+    const near = await this.readWindow(nearWindow);
     const wideFailed = near?.ok === true ? await this.readWideWindowIfDue() : false;
     this.refreshInvites();
     if (wideFailed) throw new Error("The calendar helper gave no usable answer");
     if (near !== undefined) this.recordHealth(near);
-    if (near?.ok === true) this.hasCompletedImport = true;
+    if (near?.ok !== true) return;
+    this.hasCompletedImport = true;
+    this.lastNearRead = { stamp, fromMs: nearWindow.fromMs, atMs: Date.now() };
+  }
+
+  /** Whether macOS wrote nothing to the calendar since the days around today were read. */
+  private isNearReadCurrent(): boolean {
+    const last = this.lastNearRead;
+    if (last?.stamp === undefined || Date.now() >= this.nextWideReadAtMs) return false;
+    const isRecent = Date.now() - last.atMs < UNCHANGED_READ_EVERY_MS;
+    const isSameDay = last.fromMs === windowAroundToday(NEAR_DAYS).fromMs;
+    return isRecent && isSameDay && last.stamp === readCalendarStamp();
   }
 
   /** Rebuilds calendar invite rows in the inbox after calendars are switched on or off. */
