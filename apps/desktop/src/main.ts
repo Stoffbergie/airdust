@@ -257,6 +257,9 @@ if (!isOnlyInstance) {
     });
   });
 
+  const opening = connection.open();
+  opening.catch(() => undefined);
+
   void Electron.app
     .whenReady()
     .then(async () => {
@@ -265,7 +268,6 @@ if (!isOnlyInstance) {
       applyDesktopAppearance(shellPrefs.appearance);
       applySavedDockIcon(paths.iconsDir, shellPrefs.appIcon);
       const devUrl = process.env["VITE_DEV_SERVER_URL"]?.trim();
-      const opening = connection.open();
       if (devUrl === undefined || devUrl.length === 0) {
         handleAppProtocol(paths.webDir, connection);
       } else {
