@@ -3,7 +3,9 @@ import * as NodeCrypto from "node:crypto";
 
 import type { EventKitExportedEvent } from "./eventKitBridge.ts";
 
-/** What was last stored for an event, and every version of it that Apple Calendar has listed. */
+const MAX_SEEN_VERSIONS = 8;
+
+/** What was last stored for an event, and the latest versions of it that Apple Calendar has listed. */
 export interface AppliedEvent {
   /** Nothing when the event has to be stored again. */
   readonly print: string | undefined;
@@ -48,7 +50,7 @@ export function keepOneCopyEach(
     const stored = listed.find((entry) => entry.print === known?.print);
     const chosen = news ?? stored ?? listed.at(-1);
     if (chosen === undefined) return [];
-    const seen = new Set([...(known?.seen ?? []), ...listed.map((entry) => entry.print)]);
-    return [{ ...chosen, seen }];
+    const versions = new Set([...listed.map((entry) => entry.print), ...(known?.seen ?? [])]);
+    return [{ ...chosen, seen: new Set([...versions].slice(0, MAX_SEEN_VERSIONS)) }];
   });
 }
