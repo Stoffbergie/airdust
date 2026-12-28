@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import * as NodeTimersPromises from "node:timers/promises";
 
 import type { TeamsApiDeps } from "../../apps/daemon/src/adapters/teams/teamsApi.ts";
 import { deriveChromiumCookieKeys } from "../../apps/daemon/src/adapters/teams/tokenCrypto.ts";
@@ -125,12 +126,13 @@ export async function signInToMadeUpTeams(
   const { ok } = await unlockTeamsSession(tokenStoreDeps);
   if (!ok) throw new Error("The made-up Teams sign-in could not be read");
   const traffic = { requests: 0, bytes: 0 };
-  const fetchImpl: typeof fetch = (input) => {
+  const fetchImpl: typeof fetch = async (input) => {
+    await NodeTimersPromises.setImmediate();
     const url = new URL(input instanceof Request ? input.url : input);
     const body = JSON.stringify(answer(url, chatCount, nowMs));
     traffic.requests += 1;
     traffic.bytes += body.length;
-    return Promise.resolve(new Response(body));
+    return new Response(body);
   };
   return { deps: { fetchImpl, tokenStoreDeps }, traffic };
 }
