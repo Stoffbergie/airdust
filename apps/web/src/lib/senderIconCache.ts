@@ -5,6 +5,8 @@ import { whileWindowIsUsed } from "./whileWindowIsUsed.ts";
 const settledUrls = new Map<string, string | null>();
 const inflightImages = new Map<string, HTMLImageElement>();
 const listenersByDomain = new Map<string, Set<() => void>>();
+/** Part of the address, so that an icon asked for again does not get the answer still on its way. */
+let round = 0;
 
 function extractDomainKey(email: string | undefined): string | null {
   if (email === undefined) return null;
@@ -23,7 +25,7 @@ function notifyDomain(domain: string): void {
 
 function startImagePreload(domain: string, address: string): void {
   if (settledUrls.has(domain) || inflightImages.has(domain)) return;
-  const url = `/api/sender-icon?address=${encodeURIComponent(address)}`;
+  const url = `/api/sender-icon?address=${encodeURIComponent(address)}&round=${String(round)}`;
   const img = new Image();
   inflightImages.set(domain, img);
   const finish = (resolved: string | null) => {
@@ -45,6 +47,7 @@ function startImagePreload(domain: string, address: string): void {
 }
 
 function askForMissingIcons(): void {
+  round += 1;
   inflightImages.clear();
   for (const [domain, url] of settledUrls) if (url === null) settledUrls.delete(domain);
   for (const domain of listenersByDomain.keys()) startImagePreload(domain, `icon@${domain}`);
