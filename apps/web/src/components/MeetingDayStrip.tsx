@@ -61,7 +61,7 @@ function OtherEvent(props: {
         height: rowHeight - (block.rowCount > 1 ? 2 : 0),
         background: tintEvent(color),
       }}
-      className="absolute flex items-center overflow-hidden rounded-[10px] px-2 text-[13px] font-medium text-ink"
+      className="absolute flex items-center overflow-hidden rounded-[10px] px-2 text-[13px] font-medium text-ink shadow-[0_0_0_1px_var(--sheet-canvas)]"
     >
       {block.rowCount <= 2 && <span className="truncate">{block.title}</span>}
     </div>

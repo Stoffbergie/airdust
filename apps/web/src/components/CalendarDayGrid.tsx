@@ -98,6 +98,7 @@ export function CalendarDayGrid({
   });
   const totalHeight = HOURS_PER_DAY * CALENDAR_HOUR_HEIGHT + 4;
   const nowTopPx = now.hour * CALENDAR_HOUR_HEIGHT;
+  const ownAddresses = [...accountsById.values()].map(({ address }) => address);
   const showNowLine = selectedDateKey === todayDateKey;
 
   return (
@@ -151,6 +152,7 @@ export function CalendarDayGrid({
                 key={ev.id}
                 ev={ev}
                 calendarColor={resolveEventCalendarColor(ev, accountsById, hiddenAccountIds)}
+                ownAddresses={ownAddresses}
                 grip={grip?.eventId === ev.id ? grip : undefined}
                 onClick={() => onOpenEventModal(ev.id)}
               />

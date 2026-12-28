@@ -117,7 +117,7 @@ function matchBookedRoom(
 }
 
 /** The place of an event. Where that only says it is a Teams call, it is the room, if any. */
-function readPlace(event: CalendarEventItem): EventPlace | undefined {
+export function readPlace(event: CalendarEventItem): EventPlace | undefined {
   const name = event.locationName ?? "";
   const rooms = listRooms(event);
   const isTeamsOnly =
