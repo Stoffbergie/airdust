@@ -100,9 +100,8 @@ export function useMovedEvent(
 ): CalendarEventItem | null | undefined {
   const change = useSyncExternalStore(subscribe, () => changes.get(event?.id ?? ""));
   return useMemo(() => {
-    if (!event || change?.times === undefined) return event;
-    if (!isUnread(change, readAtMs) || !isWhereItWas(event, change)) return event;
-    return { ...event, ...change.times };
+    if (!event || !change || !isUnread(change, readAtMs)) return event;
+    return isWhereItWas(event, change) ? { ...event, ...change.times } : event;
   }, [event, change, readAtMs]);
 }
 

@@ -93,14 +93,6 @@ function listChoices({ event, context, isInNoCalendar }: EventPanelProps, view: 
   };
 }
 
-/** Says that a change is on its way, once that takes a moment. */
-const SavingNote = ({ isSaving }: { readonly isSaving: boolean }) =>
-  isSaving && (
-    <span className="airdust-late" style={{ animationDelay: "1s" }}>
-      {" · Saving"}
-    </span>
-  );
-
 /** The event that was clicked, in the rows of the form. What is changed here is saved below. */
 export function EventPanel(props: EventPanelProps) {
   const { event, context, isCurrent } = props;
@@ -139,7 +131,9 @@ export function EventPanel(props: EventPanelProps) {
           </h2>
           <p className="mt-[3px] text-[14px] leading-5 text-ink-muted">
             {describeMoment(event, view.isMoved ? view.form.times : undefined, context)}
-            <SavingNote isSaving={view.isSaving} />
+            <span hidden={!view.isSaving} className="airdust-late" style={{ animationDelay: "1s" }}>
+              {" · Saving"}
+            </span>
           </p>
           <EventSendTrouble
             send={view.meeting?.lastSend}

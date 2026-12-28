@@ -7,7 +7,7 @@ import type { CalendarAttachedItem, MeetingAnswer } from "@airdust/contracts";
 import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { formatClock } from "@airdust/shared/inboxTime";
 
-import { toEventSpan } from "../calendarEventTimes.ts";
+import { toEditedTimes, toEventSpan } from "../calendarEventTimes.ts";
 import { toastRpcError } from "../workspaceActionHelpers.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
 import { changeAtOnce, forgetRefusal } from "./eventChanges.ts";
@@ -214,7 +214,7 @@ const canMoveAtOnce = (event: CalendarEventItem, view: EventPanelView) =>
 
 /** Moves the event at once. It goes back when the calendar does not take that. */
 async function moveEvent(event: CalendarEventItem, view: EventPanelView, options: StepOptions) {
-  const { times } = view.form;
+  const times = toEditedTimes(view.form.times, options.useUtc);
   const isMoved = await changeAtOnce(event, times, (onFailed) =>
     savePanelForm(event, view, view.form, { ...options, onFailed }),
   );

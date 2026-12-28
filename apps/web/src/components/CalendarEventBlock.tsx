@@ -157,9 +157,8 @@ export function CalendarEventBlock({
   const st = computeEventBlockState(ev, { hourHeight, compact });
   const joinUrl = compact ? undefined : findVideoCallUrl(ev);
   const { kind, label } = findEventKind(ev, ownAddresses);
-  const isSaving = useSavingStep(ev.id) !== undefined;
   const refusal = useEventRefusal(ev.id);
-  const color = isSaving ? tintEvent(calendarColor, 45) : calendarColor;
+  const color = useSavingStep(ev.id) ? tintEvent(calendarColor, 45) : calendarColor;
   const cardStyle = calendarEventCardStyle(color, {
     past: ev.past,
     pending: st.isPending,
