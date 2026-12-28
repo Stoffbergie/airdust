@@ -16,6 +16,12 @@ const LOST_AFTER_MS = 5000;
 /** Teams answers a join within seconds, or not at all. */
 const START_LIMIT_MS = 30_000;
 
+/** Has the daemon write down what only the window sees of a call. */
+function note(text: string, error?: unknown): void {
+  const reason = error instanceof DOMException ? `${error.name}: ${error.message}` : "";
+  void callDaemonRpc("calls.note", { note: `${text} ${reason}` }).catch(() => undefined);
+}
+
 /** What was chosen before a call. */
 export interface CallDeviceChoice {
   readonly isMicrophoneOn: boolean;
@@ -68,12 +74,24 @@ export class CallConnection {
 
   /** Joins the meeting. Fails when Teams does not let this side in. */
   async join(): Promise<void> {
+    try {
+      await this.start();
+    } catch (error) {
+      if (error instanceof DOMException) note("could not start", error);
+      throw error;
+    }
+  }
+
+  private async start(): Promise<void> {
     const { accountId, joinUrl, speakerId } = this.request;
     const { callId } = this;
     const stream = openCallStream(
       callId,
-      (event) => void this.receive(event as CallEvent).catch(() => this.lose()),
-      () => this.lose(),
+      (event) =>
+        void this.receive(event as CallEvent).catch((error: unknown) => {
+          this.lose("could not follow Teams", error);
+        }),
+      () => this.lose("lost the daemon"),
     );
     this.closeStream = stream.close;
     await stream.opened;
@@ -90,7 +108,7 @@ export class CallConnection {
     if (this.isClosed) return;
     const isMuted = this.isMuted();
     this.isToldMuted = isMuted;
-    this.startTimer = window.setTimeout(() => this.lose(), START_LIMIT_MS);
+    this.startTimer = window.setTimeout(() => this.lose("no sound came"), START_LIMIT_MS);
     await callDaemonRpc("calls.join", { callId, sdp, isMuted });
     this.tellMuted();
   }
@@ -144,8 +162,9 @@ export class CallConnection {
     void callDaemonRpc("calls.mute", { callId, isMuted }).catch(() => undefined);
   }
 
-  private lose(): void {
+  private lose(reason: string, error?: unknown): void {
     if (this.isClosed) return;
+    note(reason, error);
     this.close();
     this.listener.onLost();
   }
@@ -174,12 +193,15 @@ export class CallConnection {
     window.clearTimeout(this.lostTimer);
     if (state === "connected") {
       window.clearTimeout(this.startTimer);
+      note("sound connected");
       this.listener.onConnected();
     }
     if (state === "disconnected") {
-      this.lostTimer = window.setTimeout(() => this.lose(), LOST_AFTER_MS);
+      this.lostTimer = window.setTimeout(() => this.lose("sound stopped"), LOST_AFTER_MS);
     }
-    if (state === "failed") this.lose();
+    if (state === "failed") {
+      this.lose(`sound failed, route ${this.peer?.iceConnectionState ?? "gone"}`);
+    }
   }
 
   private async openOwnSound(): Promise<void> {
@@ -212,7 +234,7 @@ export class CallConnection {
       this.close();
       this.listener.onFailed();
     }
-    if (event.kind === "lost") this.lose();
+    if (event.kind === "lost") this.lose("Teams cannot reach Airdust");
     if (event.kind === "ended") {
       this.close();
       this.listener.onEnded();

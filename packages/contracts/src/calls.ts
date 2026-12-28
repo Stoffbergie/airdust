@@ -61,3 +61,6 @@ export const MuteCallInput = Schema.Struct({
   callId: Schema.NonEmptyString,
   isMuted: Schema.Boolean,
 });
+
+/** What the window saw go right or wrong, for the log. */
+export const NoteCallInput = Schema.Struct({ note: Schema.NonEmptyString });

@@ -4,6 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import { asRecord } from "../../jsonValue.ts";
 import { renewTeamsSession, type TeamsAuthSession } from "../teamsApi.ts";
 import { assertTeamsResponse, isTeamsApiError, pinnedTeamsFetch } from "../teamsHttp.ts";
+import { describeCodes, logCall } from "./callLog.ts";
 
 const CALLING_CLIENT =
   "SkypeSpaces/1415/26070217343/os=mac; osVer=15; deviceType=computer; browser=chrome; browserVer=136.0.0.0/TsCallingVersion=2026.24.01.6/Ovb=0";
@@ -57,6 +58,10 @@ export async function postCallStep(
     },
     fetch,
   );
+  const answer = asRecord(await response.json().catch(() => ({})));
+  if (!response.ok) {
+    logCall(`Teams refused with HTTP ${String(response.status)}, ${describeCodes(answer)}`);
+  }
   assertTeamsResponse("call", response);
-  return asRecord(await response.json().catch(() => ({})));
+  return answer;
 }

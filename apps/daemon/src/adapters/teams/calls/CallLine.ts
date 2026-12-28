@@ -5,6 +5,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 import type { TeamsAuthSession } from "../teamsApi.ts";
 import type { CallSelf } from "./callBodies.ts";
 import { buildCallLinks, type CallLinks, readCallEvent } from "./callLinks.ts";
+import { logCall, logCallFailure } from "./callLog.ts";
 import { askSignedIn, postCallStep } from "./callService.ts";
 import { TrouterSocket } from "./TrouterSocket.ts";
 
@@ -97,10 +98,11 @@ export class CallLine {
   }
 
   private async reconnect(): Promise<void> {
+    logCall("Teams closed the connection");
     for (const pauseMs of REACHABLE_PAUSES_MS) {
       await NodeTimersPromises.setTimeout(pauseMs);
       if (this.isClosed) return;
-      const isReachable = await this.connect().then(
+      const isReachable = await logCallFailure("reconnect", () => this.connect()).then(
         () => true,
         () => false,
       );

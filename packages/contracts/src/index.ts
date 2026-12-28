@@ -92,6 +92,7 @@ export {
   CallRelay,
   JoinCallInput,
   MuteCallInput,
+  NoteCallInput,
   PrepareCallInput,
 } from "./calls.ts";
 export { HoverPeekView } from "./peek.ts";

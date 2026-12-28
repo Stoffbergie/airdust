@@ -14,6 +14,7 @@ import {
   describeSoundAddress,
 } from "./callBodies.ts";
 import { CallLine, type CallLineOptions } from "./CallLine.ts";
+import { describeCodes, logCall, logCallFailure } from "./callLog.ts";
 import {
   type CallMembers,
   findSelf,
@@ -88,7 +89,8 @@ export class TeamsCall {
       openSession,
       readAuthToken,
       onEvent: (event, body) => {
-        void this.receive(event, body).catch(() => emit({ kind: "failed" }));
+        const received = logCallFailure("follow Teams", () => this.receive(event, body));
+        void received.catch(() => emit({ kind: "failed" }));
       },
       tellAddress: () => this.tellAddress(),
       onLost: () => emit({ kind: "lost" }),
@@ -135,6 +137,7 @@ export class TeamsCall {
   /** Leaves the call and closes everything that was opened for it. */
   async leave(): Promise<void> {
     const { line, isOver } = this;
+    if (!isOver) logCall("left");
     this.close();
     if (line !== undefined && !isOver) await this.sayGoodbye(line);
   }
@@ -189,7 +192,10 @@ export class TeamsCall {
 
   private async receive(event: string, body: Record<string, unknown>): Promise<void> {
     if (this.isOver) return;
-    if (event === "end" || event === "conversationEnd") this.end();
+    if (event === "end" || event === "conversationEnd") {
+      logCall(`Teams ended it, ${describeCodes(body)}`);
+      this.end();
+    }
     if (event === "rosterUpdate") this.updateMembers(body);
     if (event === "mediaRenegotiation") this.takeOffer(body);
     if (event === "acceptance") await this.accept(asRecord(body["callAcceptance"]));
@@ -200,6 +206,7 @@ export class TeamsCall {
     const { line } = this;
     const blob = asString(asRecord(acceptance["mediaContent"])["blob"]);
     if (blob !== "") {
+      logCall("Teams answered the sound");
       this.options.emit({ kind: "answer", sdp: fromTeamsSdp(blob, this.ownSdp) });
     }
     const links = asRecord(acceptance["links"]);
@@ -237,6 +244,7 @@ export class TeamsCall {
   private setWaiting(isWaiting: boolean): void {
     if (isWaiting === this.isWaiting) return;
     this.isWaiting = isWaiting;
+    logCall(isWaiting ? "waiting to be let in" : "let in");
     this.options.emit({ kind: "waiting", isWaiting });
   }
 }
