@@ -251,9 +251,10 @@ export function settleArrivedChatMessages(
               AND json_extract(o.payload_json, '$.sendId') IS NULL
               AND coalesce(json_array_length(o.payload_json, '$.attachments'), 0) = 0 AS is_old
      FROM outbox o
-     JOIN items i ON i.id = o.op_id
+     CROSS JOIN items i ON i.id = o.op_id
      LEFT JOIN items parent ON parent.id = i.parent_item_id
-     WHERE i.container_id = ? AND o.state IN ('dispatching', 'uncertain', 'failed', 'staged_no_send', 'pending_undo')`,
+     WHERE i.container_id = ? AND o.state IN ('dispatching', 'uncertain', 'failed', 'staged_no_send', 'pending_undo')
+     ORDER BY i.created_at, i.rowid`,
     arrived.containerId,
   );
   let settled = false;

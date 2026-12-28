@@ -251,6 +251,8 @@ CREATE TABLE IF NOT EXISTS outbox (
   updated_at INTEGER NOT NULL,
   send_at INTEGER
 );
+CREATE INDEX IF NOT EXISTS idx_outbox_unsettled ON outbox(op_id)
+  WHERE state IN ('dispatching', 'uncertain', 'failed', 'staged_no_send', 'pending_undo');
 
 CREATE TABLE IF NOT EXISTS sync_cursors (
   account_id TEXT NOT NULL,
