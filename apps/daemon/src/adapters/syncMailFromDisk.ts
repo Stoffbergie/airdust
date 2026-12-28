@@ -1,7 +1,8 @@
 import { formatDayLabel } from "@airdust/shared/inboxTime";
 
-import { sqlAll } from "../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { TableReads } from "../store/TableChanges.ts";
 import type { MailEnvelopeRecord } from "./mail/envelopeReader.ts";
 import { applyConversations } from "./mail/mailConversationSync.ts";
 import { readMailCursor, writeMailCursor } from "./mail/mailCursors.ts";
@@ -119,11 +120,22 @@ function isDueAnyway(last: LastMailSync, nowMs: number): boolean {
   return last.hasMissingBodies && nowMs - last.atMs >= MISSING_BODY_RETRY_MS;
 }
 
+/** Whether messages or folders changed since the last sync, also outside the inbox. */
+function isChangedElsewhere(last: LastMailSync | undefined, index: MailIndexContents): boolean {
+  return last?.newestRowId !== index.newestRowId || last.folders !== index.folders;
+}
+
+/** Tells how often the user's decisions, such as flags and archived mail, have changed by now. */
+function readDecisionChanges(store: StoreDb): TableReads {
+  const readOne = () => sqlGet(store.db, `SELECT 1 FROM local_triage_intent LIMIT 1`);
+  return store.tableChanges.record(readOne).reads;
+}
+
 /**
  * Brings the store up to date with Apple Mail's inbox, read-only, and returns how much it changed.
  * Each step leaves the store consistent; when the steps are not run to the end, the next sync finds
- * what is still missing. A rebuilt index is gone through twice, to pick up what the user did to
- * conversations while they moved.
+ * what is still missing. A rebuilt index is gone through twice, and so is one during which
+ * decisions about conversations changed, to pick up what the user did to them meanwhile.
  */
 function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<void, number> {
   const { nowMs, isFixture = false } = options;
@@ -134,6 +146,7 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   const isUpToDate = last?.fileStamp === fileStamp && !isDueAnyway(last, nowMs);
   if (options.force !== true && isUpToDate) return 0;
 
+  const decisionsBefore = readDecisionChanges(store);
   const storedRows = yield* readStoredMailRows(store);
   const generation = resolveIndexGeneration(store, found, isFixture);
   const awaited = generation.isRebuilt ? storedRows : readAwaitedMessages(store);
@@ -170,16 +183,15 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   const hasNewRows = changed + plan.reread.length > 0;
   const rowsNow = hasNewRows ? yield* readStoredMailRows(store) : storedRows;
   yield;
+  const isSecondLookDue = generation.isRebuilt || !store.tableChanges.isUnchanged(decisionsBefore);
   lastMailSyncs.set(store, {
-    fileStamp: generation.isRebuilt ? "" : fileStamp,
+    fileStamp: isSecondLookDue ? "" : fileStamp,
     atMs: nowMs,
     newestRowId: index.newestRowId,
     folders: index.folders,
     hasMissingBodies: hasMissingBodies(rowsNow, index),
   });
-  const isChangedElsewhere =
-    last?.newestRowId !== index.newestRowId || last.folders !== index.folders;
-  const isShownAnew = isChangedElsewhere || readMailAccounts(store) !== accountsBefore;
+  const isShownAnew = isChangedElsewhere(last, index) || readMailAccounts(store) !== accountsBefore;
   if (changed > 0 || isShownAnew) store.bumpRevision();
   return changed;
 }
