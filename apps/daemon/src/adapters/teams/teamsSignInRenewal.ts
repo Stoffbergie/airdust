@@ -1,0 +1,276 @@
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import * as NodeTimersPromises from "node:timers/promises";
+
+import {
+  forgetStartedTeams,
+  readStartedTeams,
+  rememberStartedTeams,
+} from "../../store/startedTeams.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import { listConnectedChatAccountIds } from "../chatAccountHealth.ts";
+import { areChatRequestsPaused } from "../chatReach.ts";
+import { doesNetworkAnswer } from "../networkLink.ts";
+import {
+  findTeamsRun,
+  isSomeoneAtMac,
+  keepTeamsHidden,
+  openTeamsHidden,
+  quitHiddenTeams,
+  type TeamsRun,
+} from "./teamsApp.ts";
+import { parseTeamsAccountId } from "./tokenCrypto.ts";
+import { getUnlockedTeamsAuthToken, isTeamsSessionUnlocked } from "./tokenStore.ts";
+
+/** Microsoft's sign-in library hands out the old sign-in until five minutes before its end. */
+const RENEW_BEFORE_END_MS = 4 * 60_000;
+const LOOK_EVERY_MS = 1000;
+const MAX_LOOKS = 360;
+const MAX_QUITS = 10;
+/** Three minutes, as there is a look every 15 seconds while the Mac is awake. */
+const MAX_LOOKS_AT_OPEN_TEAMS = 12;
+const WAITS_AFTER_FAILURE_MS = [5 * 60_000, 30 * 60_000, 2 * 60 * 60_000];
+const SIGN_IN_PAGE = "https://login.microsoftonline.com/";
+
+interface FailedTries {
+  /** Stays the same the first time somebody opens Teams meanwhile, as that may be by chance. */
+  readonly count: number;
+  readonly wasTakenOver: boolean;
+  /** Never again when it failed too often, until Teams has a new sign-in. */
+  readonly tryAgainAtMs: number;
+}
+
+const failedTries = new Map<string, FailedTries>();
+let isTeamsOpen = false;
+/** How often an open Teams could have renewed the sign-in of an account that is over. */
+let looksAtOpenTeams: ReadonlyMap<string, number> = new Map();
+/** Accounts Teams was started for, until their chats are read with the new sign-in. */
+let renewingIds: ReadonlyArray<string> = [];
+let isRenewing = false;
+let loggedEnds = "";
+
+/**
+ * Whether the sign-in of a Teams account gets renewed by itself, so nobody has to do anything yet.
+ * Airdust sees to that while Teams is closed. A Teams that somebody opened does it soon or not at
+ * all.
+ */
+export function isTeamsRenewalExpected(accountId: string): boolean {
+  if (process.platform !== "darwin" || !accountId.startsWith("teams:")) return false;
+  if (renewingIds.includes(accountId)) return true;
+  if (!isTeamsOpen) return (failedTries.get(accountId)?.count ?? 0) === 0;
+  return (looksAtOpenTeams.get(accountId) ?? 0) < MAX_LOOKS_AT_OPEN_TEAMS;
+}
+
+function readSignInEnd(accountId: string): number | undefined {
+  const identity = parseTeamsAccountId(accountId);
+  if (identity === undefined) return undefined;
+  return getUnlockedTeamsAuthToken(identity.tenantId, identity.oid)?.expiresAtMs;
+}
+
+/** Lists the accounts whose sign-in is over or nearly so. */
+function listEndingAccounts(store: StoreDb): ReadonlyArray<string> {
+  return listConnectedChatAccountIds(store, "teams").filter((accountId) => {
+    const endsAtMs = readSignInEnd(accountId) ?? 0;
+    const isEnding = endsAtMs - Date.now() <= RENEW_BEFORE_END_MS;
+    if (!isEnding) failedTries.delete(accountId);
+    return isEnding;
+  });
+}
+
+function hasNewSignIn(accountId: string): boolean {
+  try {
+    return (readSignInEnd(accountId) ?? 0) - Date.now() > RENEW_BEFORE_END_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** Lists which of these accounts are still turned on and have no new sign-in. */
+function listNotRenewed(store: StoreDb, accountIds: ReadonlyArray<string>): ReadonlyArray<string> {
+  const connectedIds = listConnectedChatAccountIds(store, "teams");
+  return accountIds.filter((id) => connectedIds.includes(id) && !hasNewSignIn(id));
+}
+
+/** Whether an account cannot be used only until its sign-in is renewed. */
+export function isTeamsSignInComing(accountId: string): boolean {
+  if (!isTeamsSessionUnlocked()) return false;
+  if (renewingIds.includes(accountId)) return true;
+  return isTeamsRenewalExpected(accountId) && !hasNewSignIn(accountId);
+}
+
+/** Says when the sign-ins are over and nothing else about them, each time that changes. */
+function logSignInEnds(store: StoreDb): void {
+  const ends = listConnectedChatAccountIds(store, "teams")
+    .map((accountId) => readSignInEnd(accountId))
+    .map((endsAtMs) => (endsAtMs === undefined ? "over" : new Date(endsAtMs).toISOString()))
+    .join(", ");
+  if (ends === loggedEnds) return;
+  loggedEnds = ends;
+  process.stderr.write(`[airdustd] Teams sign-ins end: ${ends}\n`);
+}
+
+function noteFailedTry(accountId: string, wasTakenOver: boolean): void {
+  const lastTry = failedTries.get(accountId);
+  const isFirstTakeOver = wasTakenOver && lastTry?.wasTakenOver !== true;
+  const count = (lastTry?.count ?? 0) + (isFirstTakeOver ? 0 : 1);
+  const waitMs = WAITS_AFTER_FAILURE_MS[Math.max(count - 1, 0)] ?? Infinity;
+  failedTries.set(accountId, { count, wasTakenOver, tryAgainAtMs: Date.now() + waitMs });
+}
+
+function isSignInPageUp(): Promise<boolean> {
+  return doesNetworkAnswer({ page: SIGN_IN_PAGE, countsOutages: false });
+}
+
+async function canTeamsRenew(): Promise<boolean> {
+  if (areChatRequestsPaused() || !(await isSomeoneAtMac())) return false;
+  return isSignInPageUp();
+}
+
+/**
+ * Gives an open Teams its time per account, from the end of the sign-in. Only a look at which Teams
+ * could renew it counts, so not while the Mac sleeps or Microsoft cannot be reached.
+ */
+async function noteOpenTeams(endingIds: ReadonlyArray<string>): Promise<void> {
+  isTeamsOpen = true;
+  const looks = endingIds
+    .filter((accountId) => (readSignInEnd(accountId) ?? 0) <= Date.now())
+    .map((accountId) => [accountId, looksAtOpenTeams.get(accountId) ?? 0] as const);
+  const isWaiting = looks.some(([, count]) => count < MAX_LOOKS_AT_OPEN_TEAMS);
+  const added = isWaiting && (await canTeamsRenew().catch(() => true)) ? 1 : 0;
+  looksAtOpenTeams = new Map(looks.map(([accountId, count]) => [accountId, count + added]));
+}
+
+function noteClosedTeams(): void {
+  isTeamsOpen = false;
+  looksAtOpenTeams = new Map();
+}
+
+/**
+ * Has the Teams that Airdust started quit, also one left from before a restart. It is no longer
+ * Airdust's once somebody opened it, or when it does not quit after being asked a few times.
+ */
+async function quitStartedTeams(store: StoreDb): Promise<void> {
+  const startedId = readStartedTeams(store);
+  if (startedId === undefined) return;
+  for (let ask = 0; ask < MAX_QUITS; ask += 1) {
+    const run = await findTeamsRun();
+    if (run === undefined || run.id !== startedId || run.isShown) break;
+    await quitHiddenTeams().catch(() => undefined);
+    await NodeTimersPromises.setTimeout(LOOK_EVERY_MS);
+  }
+  forgetStartedTeams(store);
+}
+
+async function rememberTeamsRun(store: StoreDb): Promise<TeamsRun | undefined> {
+  const run = await findTeamsRun().catch(() => undefined);
+  if (run !== undefined) rememberStartedTeams(store, run.id);
+  return run;
+}
+
+/** A look that fails says nothing, so Teams still counts as open then. */
+async function findStartedRun(
+  store: StoreDb,
+  startedId: string | undefined,
+): Promise<TeamsRun | undefined> {
+  if (startedId === undefined) return rememberTeamsRun(store);
+  return findTeamsRun().catch(() => ({ id: startedId, isShown: false }));
+}
+
+/**
+ * Waits for Teams to renew the sign-ins and has it quit. From the moment somebody opens Teams it is
+ * theirs, and stays open.
+ */
+async function waitForSignIns(
+  store: StoreDb,
+  accountIds: ReadonlyArray<string>,
+  isWanted: () => boolean,
+): Promise<"renewed" | "failed" | "taken_over"> {
+  let startedId = (await rememberTeamsRun(store))?.id;
+  await keepTeamsHidden().catch((err: unknown) => {
+    process.stderr.write(`[airdustd] Teams could not be kept hidden: ${String(err)}\n`);
+  });
+  let isOver = false;
+  for (let look = 0; look < MAX_LOOKS && !isOver; look += 1) {
+    await NodeTimersPromises.setTimeout(LOOK_EVERY_MS);
+    const run = await findStartedRun(store, startedId);
+    startedId ??= run?.id;
+    if (run !== undefined && (run.isShown || run.id !== startedId)) {
+      forgetStartedTeams(store);
+      await noteOpenTeams(accountIds);
+      return "taken_over";
+    }
+    const isAwaited = isWanted() && listNotRenewed(store, accountIds).length > 0;
+    isOver = startedId !== undefined && (run === undefined || !isAwaited);
+  }
+  await quitStartedTeams(store).catch(() => undefined);
+  return listNotRenewed(store, accountIds).length === 0 ? "renewed" : "failed";
+}
+
+async function canStartTeams(): Promise<boolean> {
+  return (await canTeamsRenew()) && (await findTeamsRun()) === undefined;
+}
+
+/** A try without a connection at its end says nothing about the sign-ins, so it does not count. */
+async function startTeamsFor(
+  store: StoreDb,
+  accountIds: ReadonlyArray<string>,
+  isWanted: () => boolean,
+): Promise<void> {
+  const startedAtMs = Date.now();
+  renewingIds = accountIds;
+  const result = await openTeamsHidden().then(
+    () => waitForSignIns(store, accountIds, isWanted),
+    () => "failed" as const,
+  );
+  if (isWanted() && (await isSignInPageUp())) {
+    listNotRenewed(store, accountIds).forEach((accountId) =>
+      noteFailedTry(accountId, result === "taken_over"),
+    );
+  }
+  renewingIds = accountIds.filter(hasNewSignIn);
+  const seconds = Math.round((Date.now() - startedAtMs) / 1000);
+  process.stderr.write(
+    `[airdustd] Teams was started for ${String(accountIds.length)} sign-ins: ${result} after ${String(seconds)} s\n`,
+  );
+}
+
+async function renewEndingSignIns(store: StoreDb, isWanted: () => boolean): Promise<boolean> {
+  const endingIds = listEndingAccounts(store);
+  if (endingIds.length > 0 && (await findTeamsRun()) !== undefined) {
+    await noteOpenTeams(endingIds);
+    return false;
+  }
+  noteClosedTeams();
+  const accountIds = endingIds.filter(
+    (accountId) => Date.now() >= (failedTries.get(accountId)?.tryAgainAtMs ?? 0),
+  );
+  if (accountIds.length === 0 || !(await canStartTeams()) || !isWanted()) return false;
+  await startTeamsFor(store, accountIds, isWanted);
+  return true;
+}
+
+/**
+ * Keeps Teams readable while its app is closed. Only that app can renew its sign-ins, so shortly
+ * before one is over the app is started hidden, and quits once it has new ones. Has the chats read
+ * after that, and returns whether it was started. Does nothing while somebody has Teams open, or
+ * while nobody uses this Mac, as the people in Teams see when it runs.
+ */
+export async function renewTeamsSignIns(
+  store: StoreDb,
+  isWanted: () => boolean,
+  readChats: () => Promise<void>,
+): Promise<boolean> {
+  if (process.platform !== "darwin" || isRenewing) return false;
+  const isStillWanted = () => isWanted() && isTeamsSessionUnlocked();
+  isRenewing = true;
+  try {
+    await quitStartedTeams(store);
+    if (!isStillWanted()) return false;
+    logSignInEnds(store);
+    const wasStarted = await renewEndingSignIns(store, isStillWanted);
+    if (wasStarted) await readChats();
+    return wasStarted;
+  } finally {
+    renewingIds = [];
+    isRenewing = false;
+  }
+}

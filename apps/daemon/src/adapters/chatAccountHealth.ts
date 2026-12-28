@@ -77,10 +77,13 @@ export function listConnectedChatAccountIds(
 export function recordMissingChatSessions(
   store: StoreDb,
   source: ChatSourceId,
-  missing: { readonly signedInIds: ReadonlyArray<string>; readonly problem: ChatProblemKind },
+  missing: {
+    readonly signedInIds: ReadonlyArray<string>;
+    readonly findProblem: (accountId: string) => ChatProblemKind;
+  },
 ): boolean {
   const changed = listConnectedChatAccountIds(store, source)
     .filter((accountId) => !missing.signedInIds.includes(accountId))
-    .map((accountId) => recordChatAccountHealth(store, accountId, missing.problem));
+    .map((accountId) => recordChatAccountHealth(store, accountId, missing.findProblem(accountId)));
   return changed.includes(true);
 }

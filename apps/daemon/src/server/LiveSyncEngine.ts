@@ -19,9 +19,9 @@ import { SyncHealth } from "../adapters/SyncHealth.ts";
 import { hasMessageUnderway } from "../outbox/sendGrace.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncState.ts";
-import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
+import { BetweenPasses } from "./BetweenPasses.ts";
 import { CalendarSync } from "./CalendarSync.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { Notifiers } from "./Notifiers.ts";
@@ -53,6 +53,7 @@ export class LiveSyncEngine {
   private readonly timeZone = new SystemTimeZone();
   private firstSyncTimer: ReturnType<typeof setTimeout> | undefined;
   private syncTimer: ReturnType<typeof setInterval> | undefined;
+  private readonly betweenPasses: BetweenPasses;
   private runningPass: Promise<void> | undefined;
   private queuedPass: Promise<void> | undefined;
   private mailReingestRequests = 0;
@@ -67,6 +68,7 @@ export class LiveSyncEngine {
   constructor(options: LiveSyncEngineOptions) {
     this.options = options;
     this.pace = new SyncPace({ isWatched: () => this.isWatched() });
+    this.betweenPasses = new BetweenPasses(options);
     this.notifiers = new Notifiers(options, () => this.calendar.knowsInvites);
     this.heldChats = options.intervalMs > 0 ? listUnreadSignIns() : new Set();
     this.persistedFirstSync = hasFinishedFirstSync(options.store);
@@ -94,6 +96,7 @@ export class LiveSyncEngine {
     expectFirstChatListing();
     this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
     this.syncTimer = setInterval(() => this.syncWhenDue(), this.options.intervalMs).unref();
+    this.betweenPasses.start(() => this.refreshChat());
     return true;
   }
 
@@ -104,6 +107,7 @@ export class LiveSyncEngine {
     this.notifiers.stop();
     clearTimeout(this.firstSyncTimer);
     clearInterval(this.syncTimer);
+    this.betweenPasses.stop();
     lockAllChatSessions();
   }
 
@@ -187,20 +191,13 @@ export class LiveSyncEngine {
     return this.health.describeOutdated(this.options.store, await this.pace.waitForCatchUp());
   }
 
-  /** What is on time by itself, such as a snoozed item, does not wait for the next pass. */
   private syncWhenDue(): void {
     if (this.pace.isPassDue()) {
       void this.tick();
       return;
     }
     this.pace.noteLeftOutPass();
-    const { connectivity, store } = this.options;
-    void connectivity.noticeChange().catch((err) => reportSyncError("connection", err));
-    try {
-      if (wakeDueSnoozedItems(store, Date.now()) > 0) this.options.onChanged();
-    } catch (err) {
-      reportSyncError("sync", err);
-    }
+    this.betweenPasses.look();
   }
 
   /** Whether every pass counts: someone looks or wants to be told, or something is under way. */

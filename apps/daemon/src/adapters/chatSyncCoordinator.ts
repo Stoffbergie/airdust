@@ -91,7 +91,7 @@ async function unlockAndStartSync(
     }
   } else {
     userUnlockedUntilMs.delete(source);
-    recordMissingChatSessions(store, source, { signedInIds: [], problem });
+    recordMissingChatSessions(store, source, { signedInIds: [], findProblem: () => problem });
   }
   store.bumpRevision();
   onChanged();

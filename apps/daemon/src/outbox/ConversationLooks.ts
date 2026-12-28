@@ -5,6 +5,7 @@ import {
   noteChatProblem,
 } from "../adapters/chatReach.ts";
 import { findUsableConversation, readChatAgain } from "../adapters/chatReading.ts";
+import { isTeamsSignInComing } from "../adapters/teams/teamsSignInRenewal.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
@@ -173,7 +174,13 @@ export class ConversationLooks {
     const completeFromMs = await this.readPlaces(row.account_id, places, reads);
     if (!this.canGoOn()) return "later";
     if (completeFromMs !== undefined && completeFromMs <= row.created_at) return "read";
-    if (isRefusedAnyway(store, row.account_id)) return "read";
+    return this.judgeGap(row, completeFromMs);
+  }
+
+  /** Decides on a message of which the conversation could not be read back far enough. */
+  private judgeGap(row: WaitedRow, completeFromMs: number | undefined): Look {
+    if (isTeamsSignInComing(row.account_id)) return "later";
+    if (isRefusedAnyway(this.options.store, row.account_id)) return "read";
     return completeFromMs === undefined ? "later" : "refused";
   }
 
@@ -204,14 +211,16 @@ export class ConversationLooks {
   }
 
   /**
-   * An account that does not answer at all, or that asked to be left alone, is waited for, as
-   * nothing can be sent there either.
+   * An account that does not answer at all, that asked to be left alone, or whose sign-in is being
+   * renewed, is waited for, as nothing can be sent there either.
    */
   private hasFailedTooLong(row: WaitedRow): boolean {
     const { id, account_id: accountId, updated_at: updatedAt } = row;
     const isAnswering = accountId.startsWith("mail:")
       ? this.options.checkMail() === "answered"
-      : hasChatAccountAnswered(accountId) && !isChatAccountPaused(accountId);
+      : hasChatAccountAnswered(accountId) &&
+        !isChatAccountPaused(accountId) &&
+        !isTeamsSignInComing(accountId);
     const known = this.failing.get(id);
     if (!isAnswering || known?.updatedAt !== updatedAt) {
       this.failing.set(id, { updatedAt, sinceMs: performance.now() });
