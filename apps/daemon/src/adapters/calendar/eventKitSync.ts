@@ -1,6 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off
-import * as NodeCrypto from "node:crypto";
-
+// @effect-diagnostics globalDate:off
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { followNewUid } from "../../store/CalendarAttachedItems.ts";
@@ -10,6 +8,7 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import { storeAccountsWithNames } from "../returningAccountNames.ts";
 import type { EventKitExportedEvent, EventKitReadResult } from "./eventKitBridge.ts";
 import { classifyCalendarTone, upsertEventKitCalendarAccount } from "./eventKitProjection.ts";
+import { assignRowIds, fingerprint, keepOneCopyEach, toEventRowId } from "./eventKitRows.ts";
 import { toInviteId } from "./inviteInbox.ts";
 
 interface LocalCalendarOverrideRow {
@@ -59,14 +58,6 @@ ON CONFLICT(id) DO UPDATE SET
 
 const CALENDARS_KEY = "calendars";
 
-function fingerprint(value: unknown): string {
-  return NodeCrypto.hash("sha1", JSON.stringify(value), "base64");
-}
-
-function toEventRowId(ev: EventKitExportedEvent): string {
-  return `ek-${ev.providerEventId}-${ev.occurrenceKey}`;
-}
-
 interface StoredEventRow {
   readonly id: string;
   readonly account_id: string;
@@ -83,18 +74,6 @@ function listRowOwners(store: StoreDb, rows: ReadonlyArray<StoredEventRow>): Map
      FROM local_calendar_overrides WHERE provider_base IS NOT NULL`,
   );
   return new Map([...kept, ...rows].map((row) => [row.id, row.account_id]));
-}
-
-/** Gives every event its row. A copy of the same event in a second calendar gets one of its own. */
-function assignRowIds(owners: Map<string, string>, events: ReadonlyArray<EventKitExportedEvent>) {
-  return events.map((ev) => {
-    const sharedId = toEventRowId(ev);
-    const ownId = `${sharedId}@${ev.accountId}`;
-    const isShared = (owners.get(sharedId) ?? ev.accountId) !== ev.accountId;
-    const id = isShared || owners.has(ownId) ? ownId : sharedId;
-    owners.set(id, ev.accountId);
-    return { ev, id, print: fingerprint(ev) };
-  });
 }
 
 function deleteEventRow(store: StoreDb, eventRowId: string): void {
@@ -309,7 +288,8 @@ export function applyEventKitRead(
   const storedRows = listStoredRows(store);
   const removedIds = findRemovedRowIds(storedRows, read, window);
   const keptRows = storedRows.filter((row) => !removedIds.has(row.id));
-  const changed = assignRowIds(listRowOwners(store, keptRows), read.events).filter(
+  const entries = assignRowIds(listRowOwners(store, keptRows), read.events);
+  const changed = keepOneCopyEach(entries, applied).filter(
     (entry) => removedIds.has(entry.id) || applied.get(entry.id) !== entry.print,
   );
   if (!calendarsChanged && changed.length === 0 && removedIds.size === 0) return NOTHING_APPLIED;
