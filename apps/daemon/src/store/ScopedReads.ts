@@ -29,15 +29,19 @@ interface ItemRow extends StoredMailIdentity {
   readonly snippet: string;
 }
 
-/** Finds the chats in the allowed accounts that the owner has not hidden. */
+/** Picks the chats that are in the allowed accounts and that the owner has not hidden. */
 export function queryIncludedChatIds(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
+  chatIds: ReadonlyArray<string>,
 ): Set<string> {
   const accounts = filterAccounts(accountIds);
   const rows = sqlAll<{ readonly id: string }>(
     db,
-    `SELECT id FROM containers WHERE ${accounts.sql} AND kind IN ('channel', 'dm') AND is_included = 1`,
+    `SELECT id FROM containers
+     WHERE id IN (SELECT value FROM json_each(?)) AND +${accounts.sql}
+       AND kind IN ('channel', 'dm') AND is_included = 1`,
+    JSON.stringify(chatIds),
     ...accounts.ids,
   );
   return new Set(rows.map((row) => row.id));
@@ -264,7 +268,8 @@ function readInboxEntry(
   }
   if (entry.kind === "calendar") return findEvent(db, accounts, entry.target_id);
   const isInHiddenChat =
-    entry.channel_id !== null && !queryIncludedChatIds(db, accounts.ids).has(entry.channel_id);
+    entry.channel_id !== null &&
+    !queryIncludedChatIds(db, accounts.ids, [entry.channel_id]).has(entry.channel_id);
   if (isInHiddenChat) return undefined;
   if (entry.kind === "agent") {
     return {
