@@ -6,11 +6,11 @@ import { asRecord, asRecords, asString } from "../../jsonValue.ts";
 export interface CallMember {
   readonly presence: "here" | "waiting" | "gone";
   readonly version: number;
-  /** The last that Teams said about it. */
+  /** The last that Teams said about this device. For everyone else it says nothing. */
   readonly mute: {
-    /** Whether an organizer muted them, instead of they themselves. */
+    /** Whether an organizer muted it, instead of the person. */
     readonly isByOthers: boolean;
-    /** Which change of their own state this is, counted by their side. */
+    /** Which change of its own state this is, counted by this side. */
     readonly stateNumber: number;
   };
   readonly view: CallPersonView;
@@ -83,6 +83,7 @@ function readMember(
   const isSelf = id.toLowerCase() === selfId.toLowerCase();
   const listed = listEndpoints(entry, isSelf ? selfEndpointId : undefined);
   const endpoints = listed.filter(isInCall);
+  const ownEndpoint = asRecord(asRecord(entry["endpoints"])[selfEndpointId]);
   const isKnown = entry["endpoints"] === undefined && before !== undefined;
   const view = {
     id,
@@ -98,8 +99,8 @@ function readMember(
     mute: isKnown
       ? before.mute
       : {
-          isByOthers: endpoints.some(isMutedByOthers),
-          stateNumber: Math.max(0, ...endpoints.map(readStateNumber)),
+          isByOthers: isMutedByOthers(ownEndpoint),
+          stateNumber: readStateNumber(ownEndpoint),
         },
     view: isKnown ? { ...before.view, name: view.name } : view,
   };
