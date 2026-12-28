@@ -1,3 +1,5 @@
+import { openChosen } from "./openChosen.ts";
+
 const MAX_BITS_PER_SECOND = 40_000;
 const GATHERING_LIMIT_MS = 2500;
 const RELAY_LIMIT_MS = 8000;
@@ -9,8 +11,7 @@ const QUIET_LEVEL = 0.001;
 /** Opens the microphone, or the usual one when the chosen one is gone. */
 export async function openMicrophone(deviceId: string | undefined): Promise<MediaStreamTrack> {
   const cleaning = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  const chosen = deviceId === undefined ? {} : { deviceId: { ideal: deviceId } };
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...cleaning, ...chosen } });
+  const stream = await openChosen(deviceId, (chosen) => ({ audio: { ...cleaning, ...chosen } }));
   const [track] = stream.getAudioTracks();
   if (track === undefined) throw new Error("There is no microphone");
   return track;
