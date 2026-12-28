@@ -138,10 +138,12 @@ fn call_daemon(connection: &Connection, method: &str, params: &Value) -> Result<
     )
 }
 
-fn read_data(reply: &str) -> Result<String, String> {
+/// Returns the data as text, followed by a note when some of it may be out of date.
+fn read_answer(reply: &str) -> Result<Vec<String>, String> {
     let parsed: Value =
         serde_json::from_str(reply).map_err(|err| format!("Unreadable reply: {err}"))?;
-    Ok(parsed["data"].to_string())
+    let note = parsed["note"].as_str().map(str::to_string);
+    Ok([parsed["data"].to_string()].into_iter().chain(note).collect())
 }
 
 fn describe_tool(name: &str, description: &str, properties: Value, required: Value) -> Value {
@@ -243,8 +245,14 @@ fn call_tool(connection: &Connection, id: &Value, params: &Value) -> Value {
         return rpc_error(id, -32602, &format!("Unknown tool: {tool}"));
     };
     let reply = call_daemon(connection, method, &params["arguments"]);
-    let result = match reply.and_then(|body| read_data(&body)) {
-        Ok(data) => json!({ "content": [{ "type": "text", "text": data }] }),
+    let result = match reply.and_then(|body| read_answer(&body)) {
+        Ok(texts) => {
+            let content: Vec<Value> = texts
+                .iter()
+                .map(|text| json!({ "type": "text", "text": text }))
+                .collect();
+            json!({ "content": content })
+        }
         Err(message) => {
             json!({ "isError": true, "content": [{ "type": "text", "text": message }] })
         }

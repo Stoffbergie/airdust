@@ -248,11 +248,13 @@ export class CalendarSync {
   }
 
   private async readDueWindows(): Promise<void> {
+    const startedAtMs = Date.now();
     for (const entry of this.viewedWindowsDue(Date.now())) {
       const read = await this.readWindow(entry.window);
       if (read?.ok === true) entry.readAtMs = Date.now();
     }
     if (this.isNearReadCurrent()) {
+      this.options.health.noteCurrent("calendar", startedAtMs);
       this.refreshInvites();
       return;
     }
@@ -264,6 +266,7 @@ export class CalendarSync {
     if (read.near !== undefined) this.recordHealth(read.near);
     if (read.near?.ok !== true) return;
     this.hasCompletedImport = true;
+    this.options.health.noteCurrent("calendar", startedAtMs);
     this.isOwnChangeUnread = false;
     this.lastNearRead = { stamp, fromMs: nearWindow.fromMs, atMs: Date.now() };
   }
