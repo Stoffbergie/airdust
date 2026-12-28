@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { foldCopies } from "./event/eventCopies.ts";
 import { readStoredText, storeText } from "./storedPreference.ts";
 import type { AccountSummary, CalendarEventItem, CalendarViewMode } from "./workspaceTypes.ts";
 
@@ -47,6 +48,15 @@ export function filterVisibleEvents(
   return events.filter((event) =>
     matchesVisibleCalendars(event, visibleCals, hiddenAccountIds, useRealCalendars),
   );
+}
+
+/** The events of the calendars that are switched on, each of them once. */
+export function listVisibleEvents(
+  events: ReadonlyArray<CalendarEventItem>,
+  accounts: ReadonlyArray<AccountSummary>,
+  visibility: Visibility,
+): ReadonlyArray<CalendarEventItem> {
+  return foldCopies(filterVisibleEvents(events, accounts, visibility));
 }
 
 function readHiddenCalendars(): ReadonlySet<string> {

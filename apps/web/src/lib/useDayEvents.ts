@@ -5,6 +5,7 @@ import { isAttended } from "@airdust/shared/calendarLayout";
 
 import { addDays } from "./calendarDates.ts";
 import { isRealCalendar, matchesVisibleCalendars } from "./calendarVisibility.ts";
+import { foldCopies } from "./event/eventCopies.ts";
 import type { AccountSummary, CalendarEventItem } from "./workspaceTypes.ts";
 
 type DayEvents = ReadonlyArray<CalendarEventItem>;
@@ -103,6 +104,6 @@ export function useDayEvents(
     const visible = busy.filter((event) =>
       matchesVisibleCalendars(event, visibleCals, hiddenAccountIds, hasRealCalendars),
     );
-    return { busy, shown: visible };
+    return { busy, shown: foldCopies(visible) };
   };
 }

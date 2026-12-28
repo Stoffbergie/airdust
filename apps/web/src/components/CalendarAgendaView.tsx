@@ -6,8 +6,9 @@ import { toDateKey } from "../lib/calendarDates.ts";
 import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
 import { filterVisibleEvents, type useCalendarVisibility } from "../lib/calendarVisibility.ts";
+import { foldCopies } from "../lib/event/eventCopies.ts";
 import { rememberCalendar, startNewEvent } from "../lib/event/newEvent.ts";
-import { useEventsAsPicked } from "../lib/event/openEvent.ts";
+import { useEventsAsPicked, useOpenEvent } from "../lib/event/openEvent.ts";
 import type {
   AccountSummary,
   CalendarEventItem,
@@ -101,17 +102,18 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
   const writableCalendars = accountList.filter(isWritableCalendar);
   const accountsById = new Map(accountList.map((acc) => [acc.id, acc]));
 
-  const pickedEvents = useEventsAsPicked(events, props);
-  const filteredEvents = filterVisibleEvents(pickedEvents, accounts, props.visibility);
-  const datesWithEvents = new Set(pickedEvents.map((ev) => ev.dateKey));
-  const dayEvents = layoutDay(filteredEvents.filter((ev) => ev.dateKey === selectedDateKey));
+  const visibleEvents = filterVisibleEvents(events, accounts, props.visibility);
+  const openEventId = useOpenEvent()?.event.id;
+  const shownEvents = foldCopies(useEventsAsPicked(visibleEvents, props), openEventId);
+  const datesWithEvents = new Set(events.map((ev) => ev.dateKey));
+  const dayEvents = layoutDay(shownEvents.filter((ev) => ev.dateKey === selectedDateKey));
 
   return (
     <>
       <CalendarSidebarPane
         todayDateKey={todayDateKey}
         selectedDateKey={selectedDateKey}
-        events={filteredEvents}
+        events={shownEvents}
         accounts={accounts}
         onSelectDate={onSelectDate}
         visibleCals={visibleCals}
@@ -144,7 +146,7 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
             todayDateKey={todayDateKey}
             viewMode={viewMode}
             selectedDateKey={selectedDateKey}
-            events={filteredEvents}
+            events={shownEvents}
             datesWithEvents={datesWithEvents}
             accountsById={accountsById}
             hiddenAccountIds={hiddenAccountIds}

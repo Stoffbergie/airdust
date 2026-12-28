@@ -3,7 +3,7 @@ import { type Dispatch, type SetStateAction, useMemo, useState } from "react";
 import { addDays, addMonths, toDateKey } from "../calendarDates.ts";
 import { isWritableCalendar } from "../calendarEventDraft.ts";
 import { toEventSpan } from "../calendarEventTimes.ts";
-import { filterVisibleEvents, type useCalendarVisibility } from "../calendarVisibility.ts";
+import { listVisibleEvents, type useCalendarVisibility } from "../calendarVisibility.ts";
 import type { AccountSummary, ContactSuggestionView } from "../workspaceTypes.ts";
 import type { EventForm, EventFormTarget, EventPerson } from "./eventForm.ts";
 import { collectPeople, toFirstName } from "./eventPeople.ts";
@@ -197,6 +197,7 @@ function useFormSurroundings(
       addMonths(shownMonth, 1),
     ],
     revision,
+    target.event,
   );
   const ownAddresses = useMemo(() => accounts.map(({ address }) => address), [accounts]);
   const people = useMemo(
@@ -207,13 +208,9 @@ function useFormSurroundings(
     () => filterPlacesForCompany(setup?.places ?? [], companyAddress),
     [setup?.places, companyAddress],
   );
-  const ownEvents = useMemo(
-    () => loaded.all.filter(({ id }) => id !== target.event?.id),
-    [loaded.all, target.event?.id],
-  );
   const events = useMemo(
-    () => filterVisibleEvents(ownEvents, accounts, visibility),
-    [ownEvents, accounts, visibility],
+    () => listVisibleEvents(loaded.others, accounts, visibility),
+    [loaded.others, accounts, visibility],
   );
   return {
     form,
@@ -225,7 +222,8 @@ function useFormSurroundings(
     places,
     inviter,
     people,
-    ownEvents,
+    /** The ones that are drawn come first, so that a clash names one of them when it can. */
+    ownEvents: [...events, ...loaded.others],
     events,
     hasVerdictLoaded: spanMonths.every(loaded.hasLoaded),
     hasGoodLoaded: loaded.hasLoaded(options.goodFromKey) && loaded.hasLoaded(goodEndKey),
