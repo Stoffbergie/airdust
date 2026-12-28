@@ -126,8 +126,9 @@ function storeCache(domain: string, icon: IconAnswer): void {
   iconCache.set(domain, isIcon(icon) ? icon : { answer: icon, expiresAt: Date.now() + waitMs });
 }
 
-/** Has icons that nobody answered for asked for again, once there is a connection. */
+/** Has icons that nobody answered for, or not yet, asked for again once there is a connection. */
 export function forgetUnansweredIcons(): void {
+  inflight.clear();
   for (const [domain, icon] of iconCache) {
     if ("answer" in icon && icon.answer === "unanswered") iconCache.delete(domain);
   }
@@ -179,11 +180,11 @@ async function loadCachedDomainIcon(source: KeptFilesSource, domain: string): Pr
   if (existing !== undefined) return existing;
   const promise = findDomainIcon(source, domain)
     .then((icon) => {
-      storeCache(domain, icon);
+      if (inflight.get(domain) === promise) storeCache(domain, icon);
       return icon;
     })
     .finally(() => {
-      inflight.delete(domain);
+      if (inflight.get(domain) === promise) inflight.delete(domain);
     });
   inflight.set(domain, promise);
   return promise;
