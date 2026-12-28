@@ -18,9 +18,9 @@ import {
   nameFoundItem,
   resolveSearchTargetId,
   searchAttachments,
-  searchCalendarMatches,
   searchChannels,
 } from "./SearchEntityQueries.ts";
+import { searchCalendarMatches } from "./SearchEventQuery.ts";
 import { findItemRows, type FoundItemRow, type SearchNarrowing } from "./SearchItemQuery.ts";
 import { searchUnstoredMail } from "./SearchMailQuery.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";

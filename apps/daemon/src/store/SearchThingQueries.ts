@@ -10,12 +10,8 @@ import {
 import { describeEvent } from "./describeEvent.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
-import {
-  buildVisibleItemCondition,
-  compareOccurrences,
-  compareToNow,
-  resolveSearchTargetId,
-} from "./SearchEntityQueries.ts";
+import { buildVisibleItemCondition, resolveSearchTargetId } from "./SearchEntityQueries.ts";
+import { compareOccurrences, compareToNow } from "./SearchEventQuery.ts";
 import {
   type AnswerContext,
   isNamedPerson,
