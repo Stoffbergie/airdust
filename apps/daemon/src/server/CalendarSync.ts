@@ -139,10 +139,11 @@ export class CalendarSync {
       this.applied.set(eventId, { ...known, print: undefined });
     }
     for (const span of spans) {
-      await this.readWindow({
+      const days = {
         fromMs: startOfDay(span.fromMs, false),
         toMs: startOfDay(Math.max(span.fromMs, span.toMs - 1), false, 1),
-      });
+      };
+      await this.readWindow(days, { isOwnChange: true });
     }
     this.refreshInvites();
     if (this.nextWideReadAtMs === 0) void this.refresh();
@@ -306,8 +307,17 @@ export class CalendarSync {
     return true;
   }
 
+  /** Asks for the years at once after a change made in Airdust, and else after a pause. */
+  private hastenWideRead(isOwnChange: boolean): void {
+    const pauseEndsAtMs = (this.lastWideRead?.atMs ?? 0) + WIDE_READ_RETRY_MS;
+    this.nextWideReadAtMs = isOwnChange ? 0 : Math.min(this.nextWideReadAtMs, pauseEndsAtMs);
+  }
+
   /** Reads and stores one stretch of time. Returns nothing when the answer came too late to use. */
-  private async readWindow(window: CalendarWindow): Promise<EventKitReadResult | undefined> {
+  private async readWindow(
+    window: CalendarWindow,
+    { isOwnChange = false } = {},
+  ): Promise<EventKitReadResult | undefined> {
     if (this.stopped) return undefined;
     const writesBefore = this.writesFinished;
     const read = await readEventKitEventsAsync(window);
@@ -324,7 +334,7 @@ export class CalendarSync {
     if (!read.ok) return read;
     this.noteCalendars(read.calendars);
     const applied = applyEventKitRead(this.options.store, read, { window, applied: this.applied });
-    if (applied.mayReachFurther && !this.isWideReadCurrent()) this.nextWideReadAtMs = 0;
+    if (applied.mayReachFurther && !this.isWideReadCurrent()) this.hastenWideRead(isOwnChange);
     const isNews = this.recordReadWindow(window);
     if (applied.changed || isNews) this.options.onChanged();
     return read;
