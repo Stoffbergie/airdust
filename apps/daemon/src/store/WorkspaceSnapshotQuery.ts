@@ -14,7 +14,6 @@ import { probeFullDiskAccess, resolveCalendarPermission } from "../adapters/perm
 import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toWallClock } from "./calendarDaySlices.ts";
-import { KINDS_DATED_BY_ARRIVAL, queryInboxCount, queryInboxItems } from "./InboxQueries.ts";
 import { queryNextEvent } from "./NextEventQuery.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { readUnsentItems } from "./OutboxItemsQuery.ts";
@@ -31,6 +30,7 @@ import type { SnapshotParts } from "./SnapshotParts.ts";
 import { summarizeFolderCounts, summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 import type { StoreDb } from "./StoreDb.ts";
 import { trackChatLists } from "./trackedChatLists.ts";
+import { hasItemFromLater, trackInboxCount, trackInboxItems } from "./trackedInbox.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -127,28 +127,19 @@ function readInbox(
 ) {
   const { mode, nowMs, parts } = options;
   const accountIds = accounts.filter((account) => account.enabled).map((account) => account.id);
+  const liveNowMs = mode === "live" ? nowMs : undefined;
+  const countOf = (states: ReadonlyArray<string>) => ({
+    inputs: [],
+    list: trackInboxCount(db, states),
+  });
   return {
-    snoozedCount: parts.read("snoozedCount", nowMs, {
-      inputs: [],
-      read: () => queryInboxCount(db, ["snoozed"]),
-    }),
-    settledCount: parts.read("settledCount", nowMs, {
-      inputs: [],
-      read: () => queryInboxCount(db, ["settled", "archived"]),
-    }),
-    inboxItems: parts.read("inboxItems", nowMs, {
+    openInboxCount: parts.readList("openInboxCount", nowMs, countOf(["open"])),
+    snoozedCount: parts.readList("snoozedCount", nowMs, countOf(["snoozed"])),
+    settledCount: parts.readList("settledCount", nowMs, countOf(["settled", "archived"])),
+    inboxItems: parts.readList("inboxItems", nowMs, {
       inputs: [describeDay(options), describeAllPresence(), ...accountIds],
-      read: () =>
-        queryInboxItems(db, {
-          accountIds,
-          skipHiddenChats: true,
-          skipRepeatedChats: true,
-          liveNowMs: mode === "live" ? nowMs : undefined,
-        }),
-      changesAtMs: (items) =>
-        items.some((item) => KINDS_DATED_BY_ARRIVAL.has(item.kind) && item.arrivedAt > nowMs)
-          ? nextMinuteMs(nowMs)
-          : Infinity,
+      list: trackInboxItems(db, { accountIds, liveNowMs }),
+      changesAtMs: (items) => (hasItemFromLater(items, nowMs) ? nextMinuteMs(nowMs) : Infinity),
     }),
   };
 }
@@ -225,10 +216,6 @@ function readSyncedCounts(
 ) {
   const { nowMs, parts } = options;
   return {
-    openInboxCount: parts.read("openInboxCount", nowMs, {
-      inputs: [],
-      read: () => queryInboxCount(db, ["open"]),
-    }),
     syncedMailCount: onboardingCompleted
       ? undefined
       : parts.read("syncedMailCount", nowMs, {

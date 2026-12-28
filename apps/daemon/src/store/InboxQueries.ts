@@ -11,8 +11,13 @@ import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import { INBOX_PEER_COLUMNS_SQL, readPersonPresenceForRow } from "./peoplePresence.ts";
-import { type FindPictureUrl, readPersonPictureUrl, readPictureUrls } from "./personPictures.ts";
-import { sqlAll, sqlGet } from "./queryRows.ts";
+import {
+  findPicturesFor,
+  type FindPictureUrl,
+  readPersonPictureUrl,
+  readPictureUrls,
+} from "./personPictures.ts";
+import { filterByIds, sqlAll, sqlGet } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { QUIET_CHAT_SOURCES_SQL, SWITCHED_OFF_CHATS_SQL } from "./SourceSwitches.ts";
 
@@ -132,6 +137,7 @@ function mapInboxRow(
 
 const MAX_LISTED_ITEMS = 2_000;
 const MIN_LISTED_PER_ACCOUNT = 200;
+const NO_LIMIT = -1;
 
 const INBOX_SELECT = `
   SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id, i.thread_id,
@@ -174,51 +180,67 @@ interface InboxListOptions {
   readonly limit?: number | undefined;
 }
 
+/** The state to search by. With ids, the `+` has SQLite look those up instead of a whole state. */
+function readStateColumn(ids: ReadonlyArray<string> | undefined): string {
+  return ids === undefined ? "i.state" : "+i.state";
+}
+
 /** Builds the query for the listed rows, each with the time it came. */
-function buildListedRowsSql(options: InboxListOptions): string {
+function buildListedRowsSql(
+  options: InboxListOptions,
+  ids: ReadonlyArray<string> | undefined,
+): string {
   const whereParts: Array<string> = [NOT_SWITCHED_OFF_SQL];
-  if (options.includeSettled !== true) whereParts.push("i.state = 'open'");
+  if (options.includeSettled !== true) whereParts.push(`${readStateColumn(ids)} = 'open'`);
   if (options.accountIds !== undefined) {
     whereParts.push(`i.account_id IN (${options.accountIds.map(() => "?").join(", ")})`);
   }
   if (options.skipHiddenChats === true) whereParts.push(NOT_A_HIDDEN_CHAT_SQL);
   if (options.skipRepeatedChats === true) whereParts.push(NOT_A_REPEATED_CHAT_SQL);
   return `SELECT *, ${CAME_AT_SQL} AS came_at
-    FROM (${INBOX_SELECT} WHERE ${whereParts.join(" AND ")})`;
+    FROM (${INBOX_SELECT} WHERE ${whereParts.join(" AND ")}
+      ${filterByIds("i.id", ids).sql})`;
 }
 
-function readNewestRows(
+/** A row of the inbox with what decides its place and whether it is listed. */
+export interface PlacedInboxItem {
+  readonly id: string;
+  readonly accountId: string;
+  readonly cameAt: number;
+  readonly item: InboxItemView;
+}
+
+/** Reads all rows of the inbox newest first, or only those with certain ids. */
+export function readInboxRows(
   db: DatabaseSync,
   options: InboxListOptions,
-  limit: number,
-): Array<ListedRowSql> {
-  return sqlAll<ListedRowSql>(
+  ids?: ReadonlyArray<string>,
+): Array<PlacedInboxItem> {
+  const rows = sqlAll<ListedRowSql>(
     db,
-    `${buildListedRowsSql(options)} ORDER BY came_at DESC LIMIT ?`,
+    `${buildListedRowsSql(options, ids)} ORDER BY came_at DESC, arrived_at DESC LIMIT ?`,
     ...(options.accountIds ?? []),
-    limit,
+    ...filterByIds("i.id", ids).params,
+    options.limit ?? NO_LIMIT,
   );
+  const findPicture = findPicturesFor(db, ids);
+  return rows.map((row) => ({
+    id: row.id,
+    accountId: row.account_id,
+    cameAt: row.came_at,
+    item: mapInboxRow(row, options.liveNowMs, findPicture),
+  }));
 }
 
-function addQuietAccounts(
-  db: DatabaseSync,
-  options: InboxListOptions,
-  listed: ReadonlyArray<ListedRowSql>,
-): ReadonlyArray<ListedRowSql> {
-  const quietAccountIds = (options.accountIds ?? []).filter(
-    (id) => listed.filter((row) => row.account_id === id).length < MIN_LISTED_PER_ACCOUNT,
-  );
-  const newestOfEach = sqlAll<ListedRowSql>(
-    db,
-    `SELECT * FROM (
-       SELECT *, row_number() OVER (PARTITION BY account_id ORDER BY came_at DESC) AS place
-       FROM (${buildListedRowsSql({ ...options, accountIds: quietAccountIds })}))
-     WHERE place <= ?`,
-    ...quietAccountIds,
-    MIN_LISTED_PER_ACCOUNT,
-  );
-  const rows = new Map([...listed, ...newestOfEach].map((row) => [row.id, row]));
-  return [...rows.values()].sort((a, b) => b.came_at - a.came_at);
+/** Lists the newest items, with the newest of every account however old those are. */
+export function listNewestItems(rows: ReadonlyArray<PlacedInboxItem>): Array<InboxItemView> {
+  const seen = new Map<string, number>();
+  const listed = rows.filter(({ accountId }, index) => {
+    const placeInAccount = seen.get(accountId) ?? 0;
+    seen.set(accountId, placeInAccount + 1);
+    return index < MAX_LISTED_ITEMS || placeInAccount < MIN_LISTED_PER_ACCOUNT;
+  });
+  return listed.map(({ item }) => item);
 }
 
 /**
@@ -226,11 +248,8 @@ function addQuietAccounts(
  * limit of its own, a full list still has the newest items of every account.
  */
 export function queryInboxItems(db: DatabaseSync, options: InboxListOptions): Array<InboxItemView> {
-  const newest = readNewestRows(db, options, options.limit ?? MAX_LISTED_ITEMS);
-  const isCutShort = options.limit === undefined && newest.length === MAX_LISTED_ITEMS;
-  const rows = isCutShort ? addQuietAccounts(db, options, newest) : newest;
-  const findPicture = readPictureUrls(db);
-  return rows.map((row) => mapInboxRow(row, options.liveNowMs, findPicture));
+  const rows = readInboxRows(db, options);
+  return options.limit === undefined ? listNewestItems(rows) : rows.map(({ item }) => item);
 }
 
 /**
@@ -267,19 +286,23 @@ export function queryInboxItemsByStates(
   return rows.slice(0, limit).map((row) => mapInboxRow(row, options.liveNowMs, findPicture));
 }
 
-/** Counts all items of enabled accounts in some triage states, however many are listed. */
-export function queryInboxCount(db: DatabaseSync, states: ReadonlyArray<string>): number {
-  return (
-    sqlGet<{ readonly c: number }>(
-      db,
-      `SELECT count(*) AS c
-       FROM inbox_items i
-       JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-       WHERE i.state IN (${states.map(() => "?").join(", ")})
-         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
-       AND ${NOT_SWITCHED_OFF_SQL}`,
-      ...states,
-    )?.c ?? 0
+/** Reads the ids of all items of enabled accounts in some triage states, however many are listed. */
+export function readInboxIds(
+  db: DatabaseSync,
+  states: ReadonlyArray<string>,
+  ids?: ReadonlyArray<string>,
+): Array<{ readonly id: string }> {
+  const filter = filterByIds("i.id", ids);
+  return sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT i.id
+     FROM inbox_items i
+     JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
+     WHERE ${readStateColumn(ids)} IN (${states.map(() => "?").join(", ")})
+       AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
+       AND ${NOT_SWITCHED_OFF_SQL} ${filter.sql}`,
+    ...states,
+    ...filter.params,
   );
 }
 
