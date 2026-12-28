@@ -7,16 +7,19 @@ const CONVERSATION_ID_SQL: ReadonlyArray<readonly [table: string, id: (row: stri
   ["items", (row) => `${row}.container_id`],
   ["identity_endpoints", (row) => `${row}.dm_id`],
   ["inbox_items", (row) => `IIF(${row}.id LIKE 'chat-inbox:%', substr(${row}.id, 12), NULL)`],
+  ["outbox", (row) => `(SELECT container_id FROM items WHERE id = ${row}.op_id)`],
 ];
 
 /**
- * Remembers what Teams and Slack last listed for each conversation, until anything about that
- * conversation changes in the store, however it is written. Listing the same again then does
- * nothing, so it can be skipped. The changes live in this connection, the only one that writes.
+ * Remembers what Teams and Slack last listed for each conversation and the newest messages they
+ * gave, until anything about that conversation changes in the store, however it is written. Storing
+ * the same again then does nothing, so it can be skipped. The changes live in this connection, the
+ * only one that writes.
  */
 export class KnownChatListings {
   private readonly db: DatabaseSync;
   private readonly known = new Map<string, string>();
+  private readonly knownPages = new Map<string, string>();
 
   constructor(db: DatabaseSync) {
     this.db = db;
@@ -40,17 +43,21 @@ export class KnownChatListings {
   forgetChanged(): void {
     const changed = sqlAll<{ readonly id: string }>(this.db, `SELECT id FROM changed_chats`);
     if (changed.length === 0) return;
-    for (const { id } of changed) this.known.delete(id);
+    this.forget(changed.map(({ id }) => id));
     this.db.exec(`DELETE FROM changed_chats`);
   }
 
   /** Forgets specific conversations, even when their container row did not change. */
   forget(containerIds: ReadonlyArray<string>): void {
-    for (const id of containerIds) this.known.delete(id);
+    for (const id of containerIds) {
+      this.known.delete(id);
+      this.knownPages.delete(id);
+    }
   }
 
   forgetAll(): void {
     this.known.clear();
+    this.knownPages.clear();
   }
 
   /**
@@ -67,5 +74,14 @@ export class KnownChatListings {
 
   remember(containerId: string, listed: object): void {
     this.known.set(containerId, JSON.stringify(listed));
+  }
+
+  /** Whether storing these newest messages changed nothing before. Call `forgetChanged` first. */
+  isPageKnown(containerId: string, fingerprint: string): boolean {
+    return this.knownPages.get(containerId) === fingerprint;
+  }
+
+  rememberPage(containerId: string, fingerprint: string): void {
+    this.knownPages.set(containerId, fingerprint);
   }
 }

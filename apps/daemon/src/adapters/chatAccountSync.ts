@@ -15,6 +15,7 @@ import {
 import { storeChatPage } from "./chatConversationSync.ts";
 import type { ChatDriver, ListedChatConversation } from "./chatDriver.ts";
 import { storeNamedListing } from "./chatListingStore.ts";
+import { storeNewestChatPage } from "./chatNewestPage.ts";
 import { fetchNewMessages, MAX_CATCH_UP_PAGES } from "./chatNewMessages.ts";
 import { endWaitForChatConversations, rememberChatListing } from "./chatOpenedConversations.ts";
 import {
@@ -78,7 +79,7 @@ export async function syncChatConversation(
   try {
     const page = await fetchNewMessages(store, driver, listed, checkStillOn);
     if (page === undefined || !checkStillOn()) return NOTHING_READ;
-    const changed = storeChatPage(store, driver, { listed, page });
+    const changed = storeNewestChatPage(store, driver, { listed, page });
     noteThreadsLeft(containerId, page.hasMoreThreads === true);
     const { completeFromMs } = readChatContainerMeta(store, containerId);
     return { changed, completeFromMs: completeFromMs ?? page.completeFromMs };

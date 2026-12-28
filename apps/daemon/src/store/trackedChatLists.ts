@@ -7,7 +7,8 @@ import type { ChatClock } from "./chatTimeLabels.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { ChangesByTable, TrackedList } from "./trackedList.ts";
 
-const CHAT_LIST_TABLES = ["items", "containers", "inbox_items"] as const;
+/** The tables that the chat lists can follow row by row. */
+export const CHAT_LIST_TABLES = ["items", "containers", "inbox_items"] as const;
 
 const CHAT_INBOX_PREFIX = "chat-inbox:";
 
@@ -15,7 +16,7 @@ const CHAT_INBOX_PREFIX = "chat-inbox:";
  * Finds the chats that changes can have touched, with their copies under other accounts because one
  * copy decides whether another shows. Of a chat that is gone the copies are not known.
  */
-function findTouchedChats(
+export function findTouchedChats(
   db: DatabaseSync,
   { items, containers, inbox_items: inboxItems }: ChangesByTable,
 ): ReadonlyArray<string> | undefined {
