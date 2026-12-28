@@ -18,14 +18,21 @@ interface PinnedAddress {
   readonly family: 4 | 6;
 }
 
-type FetchStepResult =
-  | { readonly kind: "icon"; readonly icon: CachedSenderIcon }
-  | { readonly kind: "redirect"; readonly location: string }
-  | { readonly kind: "miss" };
+/** An icon, or why there is none: the site has none, or it did not say. */
+export type IconAnswer = CachedSenderIcon | "none" | "unanswered";
+
+/** Whether an answer is an icon, and not why there is none. */
+export function isIcon(answer: IconAnswer): answer is CachedSenderIcon {
+  return typeof answer !== "string";
+}
+
+type FetchStepResult = IconAnswer | { readonly location: string };
 
 const MAX_ICON_BYTES = 262_144;
 const POSITIVE_TTL_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 3500;
+const PICTURE_START_BYTES = 16;
+const NO_ANSWER_STATUSES = new Set([408, 425, 429]);
 
 const PRIVATE_V4_RANGES: ReadonlyArray<readonly [number, number, number, number]> = [
   [0, 0, 0, 255],
@@ -99,54 +106,49 @@ function createPinnedLookup(
   };
 }
 
+function isAnswerAboutIcon(status: number): boolean {
+  return status < 500 && !NO_ANSWER_STATUSES.has(status);
+}
+
+/** Reads an icon, and ends the download as soon as it turns out to be something else. */
 function readPinnedResponse(
   res: NodeHttp.IncomingMessage,
   req: NodeHttp.ClientRequest,
   done: (result: FetchStepResult) => void,
 ): void {
+  const stopWith = (result: FetchStepResult) => {
+    done(result);
+    req.destroy();
+  };
   const status = res.statusCode ?? 0;
   if (status >= 300 && status < 400 && typeof res.headers.location === "string") {
-    res.resume();
-    done({ kind: "redirect", location: res.headers.location });
+    stopWith({ location: res.headers.location });
     return;
   }
   if (status !== 200) {
-    res.resume();
-    done({ kind: "miss" });
+    stopWith(isAnswerAboutIcon(status) ? "none" : "unanswered");
     return;
   }
   const declared = Number(res.headers["content-length"] ?? "0");
   if (declared > MAX_ICON_BYTES) {
-    res.destroy();
-    req.destroy();
-    done({ kind: "miss" });
+    stopWith("none");
     return;
   }
-  const chunks: Array<Buffer> = [];
-  let total = 0;
+  let received: Buffer = Buffer.alloc(0);
   res.on("data", (chunk: Buffer) => {
-    total += chunk.byteLength;
-    if (total > MAX_ICON_BYTES) {
-      res.destroy();
-      req.destroy();
-      done({ kind: "miss" });
-      return;
-    }
-    chunks.push(chunk);
+    received = Buffer.concat([received, chunk]);
+    const isOther = received.length >= PICTURE_START_BYTES && sniffRasterImage(received) === null;
+    if (isOther || received.length > MAX_ICON_BYTES) stopWith("none");
   });
   res.on("end", () => {
-    const raw = Buffer.concat(chunks);
-    const contentType = sniffRasterImage(raw);
+    const contentType = sniffRasterImage(received);
     done(
       contentType === null
-        ? { kind: "miss" }
-        : {
-            kind: "icon",
-            icon: { contentType, bytes: raw, expiresAt: Date.now() + POSITIVE_TTL_MS },
-          },
+        ? "none"
+        : { contentType, bytes: received, expiresAt: Date.now() + POSITIVE_TTL_MS },
     );
   });
-  res.on("error", () => done({ kind: "miss" }));
+  res.on("error", () => done("unanswered"));
 }
 
 function fetchPinnedHttps(parsed: URL, pinned: PinnedAddress): Promise<FetchStepResult> {
@@ -176,9 +178,9 @@ function fetchPinnedHttps(parsed: URL, pinned: PinnedAddress): Promise<FetchStep
     );
     req.setTimeout(FETCH_TIMEOUT_MS, () => {
       req.destroy();
-      finish({ kind: "miss" });
+      finish("unanswered");
     });
-    req.on("error", () => finish({ kind: "miss" }));
+    req.on("error", () => finish("unanswered"));
     req.end();
   });
 }
@@ -187,26 +189,22 @@ function fetchPinnedHttps(parsed: URL, pinned: PinnedAddress): Promise<FetchStep
 export async function fetchPinnedIconCandidate(
   url: string,
   allowGoogleRedirects = false,
-): Promise<CachedSenderIcon | null> {
+): Promise<IconAnswer> {
   try {
     let currentUrl = url;
     for (let hop = 0; hop < 3; hop += 1) {
       const parsed = new URL(currentUrl);
-      if (parsed.protocol !== "https:") return null;
+      if (parsed.protocol !== "https:") return "none";
       const pinned = await resolvePublicAddress(parsed.hostname);
-      if (pinned === null) return null;
+      if (pinned === null) return "unanswered";
       const step = await fetchPinnedHttps(parsed, pinned);
-      if (step.kind === "icon") return step.icon;
-      if (step.kind === "redirect") {
-        const nextUrl = resolveAllowedRedirect(step.location, currentUrl, allowGoogleRedirects);
-        if (nextUrl === null) return null;
-        currentUrl = nextUrl;
-        continue;
-      }
-      return null;
+      if (typeof step === "string" || !("location" in step)) return step;
+      const nextUrl = resolveAllowedRedirect(step.location, currentUrl, allowGoogleRedirects);
+      if (nextUrl === null) return "none";
+      currentUrl = nextUrl;
     }
-    return null;
+    return "none";
   } catch {
-    return null;
+    return "unanswered";
   }
 }

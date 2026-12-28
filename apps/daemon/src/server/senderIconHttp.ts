@@ -11,7 +11,12 @@ import {
   readKeptFile,
   readKeptFileClearCount,
 } from "../store/keptFiles.ts";
-import { type CachedSenderIcon, fetchPinnedIconCandidate } from "./senderIconFetch.ts";
+import {
+  type CachedSenderIcon,
+  fetchPinnedIconCandidate,
+  type IconAnswer,
+  isIcon,
+} from "./senderIconFetch.ts";
 
 const PUBLIC_PROVIDERS = new Set([
   "aol.com",
@@ -48,6 +53,7 @@ const SHARED_ENDINGS = new Set(["ac", "co", "com", "edu", "go", "gov", "ne", "ne
 const MAX_CACHE = 500;
 const READ_AGAIN_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 const TRY_AGAIN_AFTER_MS = 30 * 60 * 1000;
+const NO_ICON_FOR_MS = 24 * 60 * 60 * 1000;
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
 
 const iconCache = new Map<string, CachedSenderIcon | { readonly expiresAt: number }>();
@@ -83,28 +89,31 @@ function toCompanyDomain(host: string): string {
   return parts.slice(hasSharedEnding ? -3 : -2).join(".");
 }
 
-async function fetchDomainIcon(domain: string): Promise<CachedSenderIcon | null> {
+async function fetchDomainIcon(domain: string): Promise<IconAnswer> {
   const direct = await fetchPinnedIconCandidate(`https://${domain}/apple-touch-icon.png`);
-  if (direct !== null) return direct;
+  if (isIcon(direct)) return direct;
   const fallback = await fetchPinnedIconCandidate(
     `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
     true,
   );
-  return fallback !== null && fallback.bytes.length >= 256 ? fallback : null;
+  const isTooSmall = isIcon(fallback) && fallback.bytes.length < 256;
+  return isTooSmall ? "none" : fallback;
 }
 
-async function resolveDomainIcon(domain: string): Promise<CachedSenderIcon | null> {
+async function resolveDomainIcon(domain: string): Promise<IconAnswer> {
   const icon = await fetchDomainIcon(domain);
   const companyDomain = toCompanyDomain(domain);
-  return icon ?? (companyDomain === domain ? null : fetchDomainIcon(companyDomain));
+  const isFinal = isIcon(icon) || companyDomain === domain;
+  return isFinal ? icon : fetchDomainIcon(companyDomain);
 }
 
-function storeCache(domain: string, icon: CachedSenderIcon | null): void {
+function storeCache(domain: string, icon: IconAnswer): void {
   if (iconCache.size >= MAX_CACHE) {
     const oldest = iconCache.keys().next().value;
     if (oldest !== undefined) iconCache.delete(oldest);
   }
-  iconCache.set(domain, icon ?? { expiresAt: Date.now() + TRY_AGAIN_AFTER_MS });
+  const waitMs = icon === "none" ? NO_ICON_FOR_MS : TRY_AGAIN_AFTER_MS;
+  iconCache.set(domain, isIcon(icon) ? icon : { expiresAt: Date.now() + waitMs });
 }
 
 async function readKeptIcon(place: KeptFilePlace) {
@@ -114,23 +123,17 @@ async function readKeptIcon(place: KeptFilePlace) {
   return bytes && { contentType: kept.mimeType, bytes, keptAtMs: kept.keptAtMs };
 }
 
-async function fetchAndKeepIcon(
-  place: KeptFilePlace,
-  domain: string,
-): Promise<CachedSenderIcon | null> {
+async function fetchAndKeepIcon(place: KeptFilePlace, domain: string): Promise<IconAnswer> {
   const clearCount = readKeptFileClearCount(place);
   const icon = await resolveDomainIcon(domain);
-  if (icon === null) return null;
+  if (!isIcon(icon)) return icon;
   const { contentType: mimeType, bytes } = icon;
   await keepFile(place, { filename: "icon", mimeType, bytes }, clearCount);
   return icon;
 }
 
 /** Finds the icon kept on this Mac, and looks for a newer one behind it when it is old. */
-async function findDomainIcon(
-  source: KeptFilesSource,
-  domain: string,
-): Promise<CachedSenderIcon | null> {
+async function findDomainIcon(source: KeptFilesSource, domain: string): Promise<IconAnswer> {
   const place = { source, owner: EVERYBODY, name: `icon ${domain}` };
   const kept = await readKeptIcon(place);
   if (kept === undefined) return fetchAndKeepIcon(place, domain);
@@ -138,7 +141,7 @@ async function findDomainIcon(
   const isOld = readAgainAtMs < Date.now();
   if (isOld) {
     void fetchAndKeepIcon(place, domain).then((icon) => {
-      if (icon !== null) storeCache(domain, icon);
+      if (isIcon(icon)) storeCache(domain, icon);
     });
   }
   return { ...kept, expiresAt: isOld ? Date.now() + TRY_AGAIN_AFTER_MS : readAgainAtMs };
@@ -158,7 +161,7 @@ async function loadCachedDomainIcon(
   const promise = findDomainIcon(source, domain)
     .then((icon) => {
       storeCache(domain, icon);
-      return icon;
+      return isIcon(icon) ? icon : null;
     })
     .finally(() => {
       inflight.delete(domain);
