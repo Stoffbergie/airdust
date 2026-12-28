@@ -193,3 +193,11 @@ export function readShownFolderMessage(shownId: string): FolderEnvelopeDetailRow
   const env = readMailFolderEnvelopeById(Number(rowId));
   return env !== undefined && shownFolderMessageId(env) === shownId ? env : undefined;
 }
+
+/** Whether a message the app knows is in the trash, junk or drafts of Apple Mail by now. */
+export function isFiledOutOfSight(shownId: string): boolean {
+  const env = readShownFolderMessage(shownId.replace(/^mail-row-/, "folder-row-"));
+  const found = env && findEnvelopeIndex();
+  if (env === undefined || found === undefined) return false;
+  return withEnvelopeIndex(found.indexPath, (db) => keepShownMail(db, [env]).length === 0);
+}

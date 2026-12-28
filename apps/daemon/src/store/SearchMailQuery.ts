@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, SearchHitView } from "@airdust/contracts";
+import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
 import {
@@ -8,18 +9,24 @@ import {
   shownFolderMessageId,
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
-import { readInboxIdNaming } from "../adapters/mail/mailIndexGeneration.ts";
+import {
+  inGeneration,
+  readCurrentGeneration,
+  readInboxIdNaming,
+} from "../adapters/mail/mailIndexGeneration.ts";
 import { findEnvelopeIndex } from "../adapters/mail/mailPaths.ts";
 import { searchAppleMail } from "../adapters/mail/mailSearchReader.ts";
-import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
+import { makeThreadAndInboxIds, personMeta } from "../adapters/mail/mailSyncHelpers.ts";
 import { dropMailWordIndex, withMailWordIndex } from "../adapters/mail/mailWordIndex.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { SearchContext } from "./SearchEngine.ts";
+import { buildRangeCondition, limitFound } from "./SearchItemQuery.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 const MAX_SHOWN_LENGTH = 500;
+const MAX_MATCHES = 40;
 
 function toMailHit(ctx: SearchContext, env: MailEnvelopeRecord, rankIndex: number): SearchHitView {
   const id = shownFolderMessageId(env);
@@ -36,6 +43,7 @@ function toMailHit(ctx: SearchContext, env: MailEnvelopeRecord, rankIndex: numbe
     subtitle: `${sender} · mail`,
     snippet,
     time: formatSearchRecencyTime(env.dateReceivedMs, ctx.nowMs),
+    atMs: ctx.isConnectionSearch ? env.dateReceivedMs : undefined,
     initials,
     tint: tint as AvatarTint,
     senderEmail: env.senderEmail || undefined,
@@ -50,6 +58,11 @@ function toMailHit(ctx: SearchContext, env: MailEnvelopeRecord, rankIndex: numbe
       sender,
     }),
   };
+}
+
+/** Whether a conversation is found once, by its newest mail, as for a connection's date alone. */
+function isOneOfEach({ isConnectionSearch, terms, narrowing }: SearchContext): boolean {
+  return isConnectionSearch && terms.length === 0 && (narrowing?.sender ?? []).length === 0;
 }
 
 /** Finds out which messages belong to a conversation deleted in Airdust. */
@@ -74,6 +87,25 @@ function readStoredCheck(db: DatabaseSync): (env: MailEnvelopeRecord) => boolean
     const stored: unknown = receivedThen.all(env.accountId, env.dateReceivedMs);
     return (stored as ReadonlyArray<StoredMailIdentity>).some((mail) => isSameMessage(mail, env));
   };
+}
+
+function readThreadNaming(db: DatabaseSync): (env: MailEnvelopeRecord) => string {
+  const generation = readCurrentGeneration({ db });
+  return (env) => makeThreadAndInboxIds(inGeneration(env, generation), false).threadId;
+}
+
+/** Finds out which messages Airdust has stored a newer one of the conversation of, from that time. */
+function readNewerStoredCheck({
+  db,
+  narrowing,
+}: SearchContext): (env: MailEnvelopeRecord) => boolean {
+  const newerInConversation = db.prepare(
+    `SELECT 1 FROM items i WHERE i.thread_id = ? AND i.account_id = ? AND i.created_at >= ?
+       AND ${buildRangeCondition("i.created_at", narrowing?.ranges)} LIMIT 1`,
+  );
+  const threadIdOf = readThreadNaming(db);
+  return (env) =>
+    newerInConversation.get(threadIdOf(env), env.accountId, env.dateReceivedMs) !== undefined;
 }
 
 function isMailEnabled(db: DatabaseSync): boolean {
@@ -106,18 +138,41 @@ export function findUnstoredMail(
   try {
     const isStored = readStoredCheck(ctx.db);
     const isDeleted = readDeletedCheck(ctx);
+    const isOnePerConversation = isOneOfEach(ctx);
+    const hasNewerStored = isOnePerConversation ? readNewerStoredCheck(ctx) : () => false;
     return searchAppleMail({
       terms: ctx.terms,
       accountIds,
       ownAddresses: queryOwnMailAddresses(ctx.db),
       narrowing: ctx.narrowing,
-      isLeftOut: (env) => isStored(env) || isDeleted(env),
+      isLeftOut: (env) => isStored(env) || isDeleted(env) || hasNewerStored(env),
+      isOnePerConversation,
       isSuperseded,
       startedAt: ctx.startedAt,
+      limit: limitFound(ctx, MAX_MATCHES),
     });
   } catch {
     return [];
   }
+}
+
+/** Finds out which stored mail only Apple Mail has something newer of in the same conversation. */
+function readNewerElsewhereCheck(
+  ctx: SearchContext,
+  newer: ReadonlyArray<MailEnvelopeRecord>,
+): (hit: SearchHitView) => boolean {
+  if (newer.length === 0 || !isOneOfEach(ctx)) return () => false;
+  const threadIds = new Set(newer.map(readThreadNaming(ctx.db)));
+  const readThread = ctx.db.prepare(`SELECT thread_id AS threadId FROM items WHERE id = ?`);
+  return ({ id, kind }) =>
+    kind === "mail" &&
+    threadIds.has(String(readThread.get(rowIdOfShownMessage(id))?.["threadId"] ?? ""));
+}
+
+/** Mail that only Apple Mail has, and which stored mail it takes the place of. */
+export interface UnstoredMail {
+  readonly hits: ReadonlyArray<SearchHitView>;
+  readonly replaces: (stored: SearchHitView) => boolean;
 }
 
 /** Searches the mail that only Apple Mail has. */
@@ -125,8 +180,10 @@ export function searchUnstoredMail(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
   isSuperseded: () => boolean,
-): Array<SearchHitView> {
-  return findUnstoredMail(ctx, accountIds, isSuperseded).map((env, rankIndex) =>
-    toMailHit(ctx, env, rankIndex),
-  );
+): UnstoredMail {
+  const found = findUnstoredMail(ctx, accountIds, isSuperseded);
+  return {
+    hits: found.map((env, rankIndex) => toMailHit(ctx, env, rankIndex)),
+    replaces: readNewerElsewhereCheck(ctx, found),
+  };
 }

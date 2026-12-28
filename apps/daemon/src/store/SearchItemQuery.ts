@@ -9,6 +9,7 @@ import { buildFtsExpression, type SearchTerm } from "./searchText.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
 
 const MAX_RANKED_MATCHES = 500;
+const MAX_FOR_CONNECTION = 200;
 
 /** What a search from the window limits its results to, besides its words. */
 export interface SearchNarrowing {
@@ -16,10 +17,25 @@ export interface SearchNarrowing {
   readonly sender: ReadonlyArray<SearchTerm>;
   /** Display-name aliases applied only when searching the account where they belong. */
   readonly senderByAccount?: ReadonlyMap<string, ReadonlyArray<SearchTerm>> | undefined;
+  /** The whole address that was given for the sender. Its words are also in a longer one. */
+  readonly address?: string | undefined;
   /** The times it can be from, or nothing for any time. */
   readonly ranges: ReadonlyArray<TimeRange> | undefined;
   /** Whether only a title can match. */
   readonly isTitleOnly: boolean;
+}
+
+/** How much is found in one place. A connection is given more of it than a window shows. */
+export function limitFound(ctx: Pick<SearchContext, "isConnectionSearch">, usual: number): number {
+  return ctx.isConnectionSearch ? MAX_FOR_CONNECTION : usual;
+}
+
+/** Whether some place may have more than a connection's search was given of it. */
+export function mayHaveMore(
+  ctx: Pick<SearchContext, "isConnectionSearch">,
+  places: ReadonlyArray<ReadonlyArray<unknown>>,
+): boolean {
+  return ctx.isConnectionSearch && places.some((found) => found.length >= MAX_FOR_CONNECTION);
 }
 
 /** One stored message, note or reminder that a search found. */
@@ -189,7 +205,7 @@ export function findItemRows(
   terms: ReadonlyArray<SearchTerm>,
 ): Array<FoundItemRow> {
   const ftsExpr = buildNarrowedExpression(ctx, account.id, terms);
-  if (ftsExpr === "") return queryRowsWithoutWords(ctx, account, 40);
+  if (ftsExpr === "") return queryRowsWithoutWords(ctx, account, limitFound(ctx, 40));
   const bodyTable = toPartitionTableName("body", account.seq);
   const headTable = toPartitionTableName("head", account.seq);
   const matchCount = countMatches(ctx, bodyTable, ftsExpr);
@@ -199,7 +215,7 @@ export function findItemRows(
   for (const row of [
     ...(canRank ? queryMostRelevantRows(ctx, bodyTable, ftsExpr) : []),
     ...queryNewestRows(ctx, headTable, ftsExpr, 20),
-    ...queryNewestRows(ctx, bodyTable, ftsExpr, 40),
+    ...queryNewestRows(ctx, bodyTable, ftsExpr, limitFound(ctx, 40)),
   ]) {
     if (row.account_id !== account.id) continue;
     if (!rows.has(row.rowid)) rows.set(row.rowid, row);

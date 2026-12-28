@@ -20,6 +20,18 @@ export interface CurrentMailMessage extends MailEnvelopeRecord {
   readonly emlxPath: string | undefined;
 }
 
+/** Describes a message of Apple Mail's index as if it were stored. */
+export function toStoredMailFile(env: MailEnvelopeRecord): StoredMailFile {
+  return {
+    external_id: String(env.rowId),
+    account_id: env.accountId,
+    global_key: env.rfcMessageId,
+    sender_email: env.senderEmail,
+    created_at: env.dateReceivedMs,
+    body_ref: null,
+  };
+}
+
 /** Adds to messages of Apple Mail's index the files Mail keeps them in. */
 export function withFiles(
   envelopes: ReadonlyArray<MailEnvelopeRecord>,

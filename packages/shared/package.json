@@ -11,6 +11,7 @@
     "./chatSources": "./src/chatSources.ts",
     "./chatPlace": "./src/chatPlace.ts",
     "./dataDir": "./src/dataDir.ts",
+    "./eventCopies": "./src/eventCopies.ts",
     "./eventNotes": "./src/eventNotes.ts",
     "./fileTypes": "./src/fileTypes.ts",
     "./inboxTime": "./src/inboxTime.ts",

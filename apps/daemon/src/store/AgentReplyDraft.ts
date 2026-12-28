@@ -10,8 +10,10 @@ import { createAgentChatDraft } from "./AgentChatDraft.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
 import { type DraftReplyOutcome, findObstacle, type ReplyRequest } from "./agentReplyRequest.ts";
 import { findChatToAnswer } from "./chatToAnswer.ts";
+import { findFolderMail } from "./FolderMailQuery.ts";
 import {
   type AuthoredMailMessage,
+  type MailThreadKey,
   queryShownThread,
   queryThreadMessages,
 } from "./MailThreadMessages.ts";
@@ -33,9 +35,7 @@ export interface DraftReplyLink {
   readonly references: string;
 }
 
-interface AnswerableMail {
-  readonly threadId: string;
-  readonly accountId: string;
+interface AnswerableMail extends MailThreadKey {
   readonly subject: string;
   readonly address: string;
   /** The message that was named. Nothing when the whole conversation was. */
@@ -75,6 +75,21 @@ function findNamedMessage(
   };
 }
 
+/** Finds a mail that only Apple Mail has, such as an archived one. */
+function findNamedFolderMail(
+  store: StoreDb,
+  accountIds: ReadonlyArray<string>,
+  id: string,
+): AnswerableMail | undefined {
+  const mail = findFolderMail(store.db, accountIds, id);
+  const account = sqlGet<{ readonly address: string }>(
+    store.db,
+    `SELECT address FROM accounts WHERE id = ? AND enabled = 1 AND address != ''`,
+    mail?.accountId ?? "",
+  );
+  return mail && account && { ...mail, address: account.address };
+}
+
 function findNamedConversation(
   store: StoreDb,
   accountIds: ReadonlyArray<string>,
@@ -92,6 +107,18 @@ function findNamedConversation(
   );
 }
 
+function findMailToAnswer(
+  store: StoreDb,
+  accountIds: ReadonlyArray<string>,
+  id: string,
+): AnswerableMail | undefined {
+  return (
+    findNamedMessage(store, accountIds, id) ??
+    findNamedFolderMail(store, accountIds, id) ??
+    findNamedConversation(store, accountIds, id)
+  );
+}
+
 /** The message that was named, or the one Reply acts on in a conversation. */
 function readAnsweredMessage(
   store: StoreDb,
@@ -99,8 +126,9 @@ function readAnsweredMessage(
 ): AuthoredMailMessage | undefined {
   const context = { db: store.db, nowMs: Date.now() };
   if (mail.messageId !== undefined) {
-    const [named] = queryThreadMessages(context, mail, new Set([mail.messageId]));
-    return named;
+    const { messages } = queryShownThread(context, mail);
+    const { id = "" } = findShownMessage(messages, mail.messageId) ?? {};
+    return queryThreadMessages(context, mail, new Set([id]))[0];
   }
   const { messages, messageToAnswerId = "" } = queryShownThread(context, mail);
   return findShownMessage(messages, messageToAnswerId);
@@ -182,11 +210,10 @@ function areAllowed(
 
 function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutcome {
   const { connectionId, accountIds, itemId, text, sendPolicy } = request;
-  const mail =
-    findNamedMessage(store, accountIds, itemId) ?? findNamedConversation(store, accountIds, itemId);
+  const mail = findMailToAnswer(store, accountIds, itemId);
   const answered = mail && readAnsweredMessage(store, mail);
   if (mail === undefined || answered === undefined) {
-    const isMessageId = itemId.startsWith("mail-row-");
+    const isMessageId = /^(?:mail|folder)-row-/.test(itemId);
     return { ok: false, problem: isMessageId ? "unknownMessage" : "notFound" };
   }
   if (!request.allowedIds.includes(mail.accountId)) return { ok: false, problem: "notAllowedHere" };

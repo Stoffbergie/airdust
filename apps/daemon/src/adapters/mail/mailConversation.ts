@@ -9,7 +9,7 @@ import {
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
 import { type MailRecipients, readRecipients } from "./mailFolderEnvelope.ts";
-import { isSameMail, isSameMessage, messageIdForms } from "./mailIdentity.ts";
+import { identityOfStored, isSameMail, isSameMessage, messageIdForms } from "./mailIdentity.ts";
 import { isIndexOfLastSync } from "./mailIndexGeneration.ts";
 import {
   type CurrentMailMessage,
@@ -112,4 +112,34 @@ export function readConversationOfAllAccounts(
   } catch {
     return [];
   }
+}
+
+/** Picks one copy of every message, one Apple Mail has downloaded if there is any. */
+export function pickCopies(
+  conversation: ReadonlyArray<CurrentMailMessage>,
+): Map<string, CurrentMailMessage> {
+  const copies = new Map<string, CurrentMailMessage>();
+  for (const live of conversation) {
+    const picked = copies.get(live.rfcMessageId);
+    if (picked === undefined || (picked.emlxPath === undefined && live.emlxPath !== undefined)) {
+      copies.set(live.rfcMessageId, live);
+    }
+  }
+  return copies;
+}
+
+/** The message that was asked for, when another one with its Message-ID shows instead. */
+export function findLeftOut(
+  asked: StoredMailFile | undefined,
+  conversation: {
+    readonly rows: ReadonlyArray<StoredMailFile>;
+    readonly picked: ReadonlyArray<CurrentMailMessage>;
+    readonly messages: ReadonlyArray<CurrentMailMessage>;
+  },
+): CurrentMailMessage | undefined {
+  if (asked === undefined) return undefined;
+  const { rows, picked, messages } = conversation;
+  const isAsked = (live: CurrentMailMessage) => isSameMessage(asked, live);
+  const isStored = rows.some((row) => identityOfStored(row) === identityOfStored(asked));
+  return isStored || picked.some(isAsked) ? undefined : messages.find(isAsked);
 }

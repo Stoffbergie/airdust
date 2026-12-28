@@ -315,11 +315,12 @@ function addAccountAliases(
 export function senderTermsOf(
   people: ReadonlyArray<KnownPerson>,
   who: ReadonlyArray<SearchTerm>,
+  knownByAddress: ReadonlyArray<KnownPerson> = [],
 ): SenderFilter {
   const typed = who.map((term) => term.text).join(" ");
   const globalSeen = new Set([foldText(typed)]);
   const global: Array<SearchTerm> = [{ text: typed, isPhrase: true }];
-  const matched = findPeopleNamed(people, who);
+  const matched = [...findPeopleNamed(people, who), ...knownByAddress];
   for (const person of matched) {
     const foldedEmail = foldText(person.email ?? "");
     if (foldedEmail === "" || globalSeen.has(foldedEmail)) continue;

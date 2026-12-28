@@ -1,5 +1,12 @@
-import type { AgentLevel, AgentRights, InboxItemView, SearchHitView } from "@airdust/contracts";
+import type {
+  AgentLevel,
+  AgentRights,
+  InboxItemView,
+  SearchHitView,
+  SourceKind,
+} from "@airdust/contracts";
 import { levelInAccount, levelOf, withoutLooseRights } from "@airdust/shared/agentRights";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { SignedMail } from "../outbox/mailSignature.ts";
 import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
@@ -7,11 +14,15 @@ import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnection
 import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
 import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import { sendAgentReply, type SendReplyOutcome } from "./AgentReplySend.ts";
-import { queryInboxItems } from "./InboxQueries.ts";
+import { listScopedChats, listScopedInbox, queryIncludedChatIds } from "./scopedChats.ts";
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
-import { formatLocalIso, type ScopedItem } from "./ScopedItem.ts";
-import { listScopedChats, queryIncludedChatIds, readScopedItem } from "./ScopedReads.ts";
-import { runScopedSearch } from "./SearchEngine.ts";
+import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
+import { excerpt, type Page, type PageOf, takePage } from "./scopedPages.ts";
+import { readScopedItem } from "./ScopedReads.ts";
+import { NAMES_SHOWN } from "./SearchEntityQueries.ts";
+import type { SearchLane } from "./SearchLane.ts";
+import type { SearchLimits } from "./searchNarrowing.ts";
+import type { TimeRange } from "./searchTimeWords.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** Fail-closed, account-scoped database facade exposed to `localAccess` handlers. */
@@ -21,16 +32,37 @@ export interface ScopedDb {
   readonly level: AgentLevel;
   /** What it may do in one of its accounts. */
   levelIn(accountId: string): AgentLevel;
+  /** When an account was last read, or nothing when it was not since Airdust started. */
+  lastReadAt(account: GrantableAccount): string | undefined;
   recordUse(use?: AgentUse): void;
-  listInbox(limit: number): ReadonlyArray<Record<string, unknown>>;
-  search(query: string, limit: number): ScopedSearchResult;
-  read(id: string): ScopedItem | undefined;
-  listChats(): ReadonlyArray<Record<string, unknown>>;
-  listEvents(range: { readonly fromMs: number; readonly toMs: number }): ScopedEventList;
+  listInbox(page: Page): PageOf<Record<string, unknown>>;
+  search(search: SearchRequest): Promise<ScopedSearchResult>;
+  read(request: ReadRequest): ScopedItem | undefined;
+  listChats(page: Page): PageOf<Record<string, unknown>>;
+  listEvents(range: TimeRange, page: Page): ScopedEventList;
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
   draftReply(itemId: string, text: string): DraftReplyOutcome;
   /** Sends a reply without asking, in an account the connection may send from. */
   sendReply(itemId: string, text: string): SendReplyOutcome;
+}
+
+/** What a connection can limit a search to one kind of. */
+export const SEARCH_KINDS = ["mail", "chat", "event", "note", "reminder"] as const;
+
+const KIND_OF_HIT = {
+  mail: "mail",
+  chat: "channel",
+  event: "calendar",
+  note: "note",
+  reminder: "reminder",
+} as const;
+
+/** What a connection searches for, and in what. */
+export interface SearchRequest extends Omit<SearchLimits, "kind"> {
+  readonly query: string;
+  readonly kind?: (typeof SEARCH_KINDS)[number] | undefined;
+  readonly accountId?: string | undefined;
+  readonly page: Page;
 }
 
 /** Search results with ids that `read` accepts. */
@@ -39,7 +71,14 @@ export interface ScopedSearchResult {
   readonly results: ReadonlyArray<Record<string, unknown>>;
   readonly channels: ReadonlyArray<Record<string, unknown>>;
   readonly attachments: ReadonlyArray<Record<string, unknown>>;
+  readonly nextOffset: number | undefined;
+  readonly moreNotShown: string | undefined;
 }
+
+const MORE_NOT_SHOWN =
+  "More may match than the pages of this search give. Narrow it by date, person or account to see the rest";
+const MORE_NAMES_NOT_SHOWN =
+  "More files or channels have a name like this. Give more words of the name to see the right one";
 
 function describeInboxItem(item: InboxItemView): Record<string, unknown> {
   const isInvite = item.kind === "calendar";
@@ -50,7 +89,7 @@ function describeInboxItem(item: InboxItemView): Record<string, unknown> {
     from: isInvite ? item.title : item.sender,
     fromEmail: item.senderEmail,
     title: isInvite ? item.sender : item.title,
-    snippet: item.snippet,
+    snippet: excerpt(item.snippet),
     at: formatLocalIso(item.arrivedAt),
     unread: item.unread,
     flagged: item.flagged,
@@ -65,9 +104,16 @@ function describeSearchHit(hit: SearchHitView): Record<string, unknown> {
     title: hit.title,
     from: hit.subtitle,
     fromEmail: hit.senderEmail,
-    snippet: hit.snippet,
+    snippet: excerpt(hit.snippet),
     time: hit.time,
+    at: hit.atMs === undefined ? undefined : formatLocalIso(hit.atMs),
   };
+}
+
+interface ScopedDbHost {
+  readonly store: StoreDb;
+  readonly searchLane: Pick<SearchLane, "searchForConnection">;
+  lastReadAtMs(account: GrantableAccount): number | undefined;
 }
 
 function isVisible(
@@ -77,39 +123,65 @@ function isVisible(
   return item.kind !== "channel" || includedChats.has(item.channelId ?? "");
 }
 
-function searchAccounts(
-  store: StoreDb,
-  accountIds: ReadonlyArray<string>,
-  query: string,
-  limit: number,
-): ScopedSearchResult {
-  const allowedAccounts = accountIds.flatMap((id) => {
+/** Whether an account can have a kind of thing. Any can have events, as Teams has meetings. */
+function canHave(source: SourceKind | undefined, kind: SearchRequest["kind"]): boolean {
+  if (kind === undefined || kind === "event") return true;
+  if (kind === "chat") return isChatSource(source);
+  if (kind === "note") return source === "notes";
+  return source === (kind === "reminder" ? "reminders" : "mail");
+}
+
+function describeMore(hasMoreResults: boolean, hasMoreNames: boolean): string | undefined {
+  const notes = [
+    ...(hasMoreResults ? [MORE_NOT_SHOWN] : []),
+    ...(hasMoreNames ? [MORE_NAMES_NOT_SHOWN] : []),
+  ];
+  return notes.length === 0 ? undefined : notes.join(". ");
+}
+
+async function searchAccounts(
+  { store, searchLane }: ScopedDbHost,
+  accounts: ReadonlyArray<GrantableAccount>,
+  { query, kind, accountId, page, ...limits }: SearchRequest,
+): Promise<ScopedSearchResult> {
+  const searched = accounts
+    .filter(({ id }) => accountId === undefined || id === accountId)
+    .filter(({ source }) => canHave(source, kind));
+  const accountIds = searched.map(({ id }) => id);
+  const allowedAccounts = searched.flatMap(({ id, source }) => {
     const seq = store.getAccountSeq(id);
-    return seq === undefined ? [] : [{ id, seq }];
+    return seq === undefined ? [] : [{ id, seq, source }];
   });
-  const found = runScopedSearch(store.db, {
+  const found = await searchLane.searchForConnection({
     query,
     allowedAccounts,
-    limit,
+    limit: page.offset + page.limit + 1,
+    limits: { ...limits, kind: kind && KIND_OF_HIT[kind] },
     isConnectionSearch: true,
   });
   const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];
+  const { items, nextOffset } = takePage(hits, page);
+  const isFirstPage = page.offset === 0;
+  const channels = isFirstPage ? found.channels.slice(0, NAMES_SHOWN.channels) : [];
+  const attachments = isFirstPage ? found.attachments.slice(0, NAMES_SHOWN.files) : [];
+  const hasMoreNames =
+    found.channels.length > channels.length || found.attachments.length > attachments.length;
   const foundChatIds = [
-    ...found.channels.map((channel) => channel.id),
-    ...[...hits, ...found.attachments].flatMap(({ channelId }) => channelId ?? []),
+    ...channels.map((channel) => channel.id),
+    ...[...hits, ...attachments].flatMap(({ channelId }) => channelId ?? []),
   ];
   const includedChats = queryIncludedChatIds(store.db, accountIds, foundChatIds);
   return {
     query,
-    results: hits.filter((hit) => isVisible(hit, includedChats)).map(describeSearchHit),
-    channels: found.channels
+    results: items.filter((hit) => isVisible(hit, includedChats)).map(describeSearchHit),
+    channels: channels
       .filter((channel) => includedChats.has(channel.id))
       .map((channel) => ({
         id: channel.id,
         name: channel.name,
         workspace: channel.workspaceName,
       })),
-    attachments: found.attachments
+    attachments: attachments
       .filter(
         (attachment) =>
           attachment.targetSection !== "chats" || includedChats.has(attachment.channelId ?? ""),
@@ -118,18 +190,21 @@ function searchAccounts(
         name: attachment.name,
         foundIn: attachment.channelId ?? attachment.itemId,
       })),
+    nextOffset,
+    moreNotShown: describeMore(found.mayHaveMore === true, isFirstPage && hasMoreNames),
   };
 }
 
 /** Creates a fail-closed `ScopedDb` bound to currently enabled accounts inside an authorized grant. */
 export function createScopedDb(
-  store: StoreDb,
+  host: ScopedDbHost,
   grant: {
     readonly connectionId: string;
     readonly rights: AgentRights;
     readonly sign: (accountId: string) => SignedMail;
   },
 ): ScopedDb {
+  const { store } = host;
   const accounts = queryGrantableAccounts(store.db).filter(({ id }) =>
     grant.rights.read.includes(id),
   );
@@ -140,15 +215,19 @@ export function createScopedDb(
     accounts,
     level: levelOf(rights),
     levelIn: (accountId) => levelInAccount(rights, accountId),
+    lastReadAt: (account) => {
+      const atMs = host.lastReadAtMs(account);
+      return atMs === undefined ? undefined : formatLocalIso(atMs);
+    },
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
-    listInbox: (limit) =>
-      queryInboxItems(store.db, { accountIds, skipHiddenChats: true, limit }).map(
-        describeInboxItem,
-      ),
-    search: (query, limit) => searchAccounts(store, accountIds, query, limit),
-    read: (id) => readScopedItem(store.db, accountIds, id),
-    listChats: () => listScopedChats(store.db, accountIds),
-    listEvents: (range) => listScopedEvents(store.db, accountIds, range),
+    listInbox: (page) => {
+      const { items, nextOffset } = takePage(listScopedInbox(store.db, accountIds), page);
+      return { items: items.map(describeInboxItem), nextOffset };
+    },
+    search: async (search) => searchAccounts(host, accounts, search),
+    read: (request) => readScopedItem(store.db, accountIds, request),
+    listChats: (page) => takePage(listScopedChats(store.db, accountIds), page),
+    listEvents: (range, page) => listScopedEvents(store.db, accountIds, { range, page }),
     draftReply: (itemId, text) =>
       createAgentReplyDraft(store, {
         connectionId: grant.connectionId,

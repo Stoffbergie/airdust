@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { foldCopies } from "./event/eventCopies.ts";
+import { foldCopies } from "@airdust/shared/eventCopies";
+
 import { readStoredText, storeText } from "./storedPreference.ts";
 import type { AccountSummary, CalendarEventItem, CalendarViewMode } from "./workspaceTypes.ts";
 

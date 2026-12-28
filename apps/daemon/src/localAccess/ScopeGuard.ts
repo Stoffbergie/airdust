@@ -1,6 +1,17 @@
 // @effect-diagnostics globalDate:off
 import type { AgentUse } from "../store/AgentActivity.ts";
-import type { ScopedDb } from "../store/ScopedDb.ts";
+import { type ScopedDb, SEARCH_KINDS, type SearchRequest } from "../store/ScopedDb.ts";
+import {
+  ArgumentError,
+  readChoice,
+  readDate,
+  readExactText,
+  readId,
+  readPage,
+  readRequest,
+  readText,
+  refuseUnknownArguments,
+} from "./callArguments.ts";
 import {
   describeDraft,
   describeList,
@@ -8,9 +19,6 @@ import {
   describeReply,
   describeSearch,
 } from "./describeUse.ts";
-
-const DEFAULT_LIST_LIMIT = 50;
-const MAX_LIST_LIMIT = 200;
 
 interface LocalAccessFailure {
   readonly ok: false;
@@ -24,45 +32,17 @@ export type LocalAccessResult = { readonly ok: true; readonly data: unknown } | 
 /** Resolver callback provided by daemon wiring so `localAccess` never imports `StoreDb`. */
 export type ScopeResolver = (token: string) => ScopedDb | undefined;
 
+type OperationOutcome =
+  | { readonly ok: true; readonly data: unknown; readonly use?: AgentUse | undefined }
+  | LocalAccessFailure;
+
 type Operation = (
   scoped: ScopedDb,
   params: Record<string, unknown>,
-) => { readonly ok: true; readonly data: unknown; readonly use: AgentUse } | LocalAccessFailure;
+) => OperationOutcome | Promise<OperationOutcome>;
 
 function invalid(message: string): LocalAccessFailure {
   return { ok: false, code: "invalid", message };
-}
-
-function readExactText(params: Record<string, unknown>, key: string): string {
-  const value = params[key];
-  return typeof value === "string" ? value : "";
-}
-
-function readText(params: Record<string, unknown>, key: string): string {
-  return readExactText(params, key).trim();
-}
-
-function readLimit(params: Record<string, unknown>): number {
-  const value = params["limit"];
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return DEFAULT_LIST_LIMIT;
-  }
-  return Math.min(MAX_LIST_LIMIT, Math.max(1, Math.trunc(value)));
-}
-
-function isCalendarDay(day: string): boolean {
-  const timestampMs = Date.parse(day);
-  return !Number.isNaN(timestampMs) && new Date(timestampMs).toISOString().startsWith(day);
-}
-
-/** Reads an optional date in local time: undefined when left out, NaN when it is not a real date. */
-function readDate(params: Record<string, unknown>, key: string): number | undefined {
-  const text = String(params[key] ?? "").trim();
-  if (text.length === 0) {
-    return undefined;
-  }
-  const [, day, time = "T00:00"] = /^(\d{4}-\d{2}-\d{2})(T.+)?$/.exec(text) ?? [];
-  return day !== undefined && isCalendarDay(day) ? Date.parse(day + time) : Number.NaN;
 }
 
 function addDays(timestampMs: number, days: number): number {
@@ -70,38 +50,64 @@ function addDays(timestampMs: number, days: number): number {
   return date.setDate(date.getDate() + days);
 }
 
+const ALWAYS = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
+
+function readRange(params: Record<string, unknown>): SearchRequest["range"] {
+  const after = readDate(params, "after");
+  const before = readDate(params, "before");
+  if (after === undefined && before === undefined) return undefined;
+  const range = { fromMs: after ?? ALWAYS.fromMs, toMs: before ?? ALWAYS.toMs };
+  if (range.toMs > range.fromMs) return range;
+  throw new ArgumentError("before has to be a later date than after");
+}
+
+function readSearch(scoped: ScopedDb, params: Record<string, unknown>): SearchRequest {
+  const query = readText(params, "query");
+  const from = readText(params, "from") || undefined;
+  const accountIds = scoped.accounts.map(({ id }) => id);
+  const kind = readChoice(params, "kind", SEARCH_KINDS);
+  const accountId = readChoice(params, "account", accountIds);
+  const isAnyTime = query === "" && from === undefined && (kind ?? accountId) !== undefined;
+  const range = readRange(params) ?? (isAnyTime ? ALWAYS : undefined);
+  if (query === "" && from === undefined && range === undefined) {
+    throw new ArgumentError("Give words to search for in query, or a person in from, or a date");
+  }
+  if (from !== undefined && !/[\p{L}\p{N}]/u.test(from)) {
+    throw new ArgumentError("from has to be the name or address of a person");
+  }
+  return { query, from, range, kind, accountId, page: readPage(params) };
+}
+
 const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   "inbox.list": (scoped, params) => {
-    const items = scoped.listInbox(readLimit(params));
-    return { ok: true, data: { items }, use: describeList("inbox", items.length) };
+    const { items, nextOffset } = scoped.listInbox(readPage(params));
+    return { ok: true, data: { items, nextOffset }, use: describeList("inbox", items.length) };
   },
-  search: (scoped, params) => {
-    const query = readText(params, "query");
-    if (query.length === 0) return invalid("Give some words to search for");
-    return {
-      ok: true,
-      data: scoped.search(query, readLimit(params)),
-      use: describeSearch(query),
-    };
+  search: async (scoped, params) => {
+    const search = readSearch(scoped, params);
+    const account = scoped.accounts.find(({ id }) => id === search.accountId)?.name;
+    return { ok: true, data: await scoped.search(search), use: describeSearch(search, account) };
   },
   read: (scoped, params) => {
-    const item = scoped.read(readText(params, "id"));
+    const item = scoped.read(readRequest(params));
     if (item === undefined) {
-      return { ok: false, code: "notFound", message: "Nothing with that id is available" };
+      return {
+        ok: false,
+        code: "notFound",
+        message: "Nothing with that id is available. Ask for a new id with search or a list",
+      };
     }
     return { ok: true, data: item, use: describeRead(item) };
   },
-  "chats.list": (scoped) => {
-    const chats = scoped.listChats();
-    return { ok: true, data: { chats }, use: describeList("chats", chats.length) };
+  "chats.list": (scoped, params) => {
+    const { items: chats, nextOffset } = scoped.listChats(readPage(params));
+    return { ok: true, data: { chats, nextOffset }, use: describeList("chats", chats.length) };
   },
   "calendar.list": (scoped, params) => {
     const fromMs = readDate(params, "from") ?? Date.now();
     const toMs = readDate(params, "to") ?? addDays(fromMs, 7);
-    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) {
-      return invalid("Give from and to as dates like 2026-12-08, with to after from");
-    }
-    const list = scoped.listEvents({ fromMs, toMs });
+    if (toMs <= fromMs) return invalid("to has to be a later date than from");
+    const list = scoped.listEvents({ fromMs, toMs }, readPage(params));
     return { ok: true, data: list, use: describeList("calendar", list.events.length) };
   },
 };
@@ -129,7 +135,7 @@ const DRAFT_PROBLEMS = {
   ),
   noRecipient: invalid("This mail has no address to answer"),
   incomplete: invalid(
-    "Apple Mail has not loaded all of this mail, so who to answer is not certain. Leave a draft with drafts.reply",
+    "Apple Mail has not loaded all of this mail, so who to answer is not certain. Leave a draft with draft_reply",
   ),
   tooLong: invalid("This is too long for one message in Slack"),
   unknownRecipient: invalid(
@@ -149,19 +155,19 @@ const SEND_PROBLEMS = {
   notAllowedHere: {
     ok: false,
     code: "forbidden",
-    message: "This connection may not send from this account. Leave a draft with drafts.reply",
+    message: "This connection may not send from this account. Leave a draft with draft_reply",
   },
   unknownRecipient: {
     ok: false,
     code: "forbidden",
     message:
-      "You may only send to people the person has written to before, so nothing was sent. Leave a draft with drafts.reply",
+      "You may only send to people the person has written to before, so nothing was sent. Leave a draft with draft_reply",
   },
   sendingOff: {
     ok: false,
     code: "forbidden",
     message:
-      "Sending is turned off in Airdust, so nothing was sent. Leave a draft with drafts.reply, or ask the person to turn sending on in Settings",
+      "Sending is turned off in Airdust, so nothing was sent. Leave a draft with draft_reply, or ask the person to turn sending on in Settings",
   },
 } as const;
 
@@ -178,7 +184,7 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
   "replies.send": (scoped, params) => {
     const text = readReplyText(params);
     if (typeof text !== "string") return text;
-    const outcome = scoped.sendReply(readText(params, "id"), text);
+    const outcome = scoped.sendReply(readId(params, "the message to answer"), text);
     if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
     const state = "goes out in one minute, unless the person stops it";
@@ -190,12 +196,33 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
   "drafts.reply": (scoped, params) => {
     const text = readReplyText(params);
     if (typeof text !== "string") return text;
-    const outcome = scoped.draftReply(readText(params, "id"), text);
+    const outcome = scoped.draftReply(readId(params, "the message to answer"), text);
     if (!outcome.ok) return DRAFT_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
     const data = { id, accountId, to, subject, state: "waiting for the person to approve it" };
     return { ok: true, data, use: describeDraft(outcome) };
   },
+};
+
+const describeConnection: Operation = (scoped) => {
+  const { connectionId, level } = scoped;
+  const accounts = scoped.accounts.map((account) => ({
+    id: account.id,
+    name: account.name,
+    level: scoped.levelIn(account.id),
+    lastReadAt: scoped.lastReadAt(account),
+  }));
+  return { ok: true, data: { connectionId, level, access: ACCESS_NOTES[level], accounts } };
+};
+
+const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "inbox.list": ["limit", "offset"],
+  search: ["query", "from", "after", "before", "kind", "account", "limit", "offset"],
+  read: ["id", "limit", "offset", "full"],
+  "chats.list": ["limit", "offset"],
+  "calendar.list": ["from", "to", "limit", "offset"],
+  "drafts.reply": ["id", "text"],
+  "replies.send": ["id", "text"],
 };
 
 function findOperation(name: string): Operation | undefined {
@@ -204,13 +231,30 @@ function findOperation(name: string): Operation | undefined {
   return Object.hasOwn(SEND_OPERATIONS, name) ? SEND_OPERATIONS[name] : undefined;
 }
 
+async function runOperation(
+  { name, run }: { readonly name: string; readonly run: Operation },
+  scoped: ScopedDb,
+  params: Record<string, unknown>,
+): Promise<LocalAccessResult> {
+  try {
+    refuseUnknownArguments(params, KNOWN_ARGUMENTS[name] ?? []);
+    const outcome = await run(scoped, params);
+    if (!outcome.ok) return outcome;
+    scoped.recordUse(outcome.use);
+    return { ok: true, data: outcome.data };
+  } catch (error) {
+    if (error instanceof ArgumentError) return invalid(error.message);
+    throw error;
+  }
+}
+
 /** Executes a fail-closed `/local/call` operation strictly through `ScopedDb`. */
-export function executeScopedLocalCall(options: {
+export async function executeScopedLocalCall(options: {
   readonly token: string;
   readonly operation: string;
   readonly params: Record<string, unknown>;
   readonly resolveScope: ScopeResolver;
-}): LocalAccessResult {
+}): Promise<LocalAccessResult> {
   const scoped = options.resolveScope(options.token);
   if (scoped === undefined) {
     return {
@@ -220,14 +264,7 @@ export function executeScopedLocalCall(options: {
     };
   }
   if (options.operation === "whoami") {
-    scoped.recordUse();
-    const { connectionId, level } = scoped;
-    const accounts = scoped.accounts.map(({ id, name }) => ({
-      id,
-      name,
-      level: scoped.levelIn(id),
-    }));
-    return { ok: true, data: { connectionId, level, access: ACCESS_NOTES[level], accounts } };
+    return runOperation({ name: "whoami", run: describeConnection }, scoped, options.params);
   }
   const operation = findOperation(options.operation);
   if (operation === undefined) {
@@ -256,10 +293,5 @@ export function executeScopedLocalCall(options: {
         "This connection may not send by itself. The person can allow that in Airdust, Agents.",
     };
   }
-  const outcome = operation(scoped, options.params);
-  if (!outcome.ok) {
-    return outcome;
-  }
-  scoped.recordUse(outcome.use);
-  return { ok: true, data: outcome.data };
+  return runOperation({ name: options.operation, run: operation }, scoped, options.params);
 }

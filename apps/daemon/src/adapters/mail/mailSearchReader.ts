@@ -15,7 +15,6 @@ import {
 import { identityOfCurrent } from "./mailIdentity.ts";
 import { withMailWordIndex } from "./mailWordIndex.ts";
 
-const MAX_MATCHES = 40;
 const BATCH_SIZE = 200;
 const MAX_TERMS = 30;
 
@@ -27,6 +26,9 @@ export interface MailSearchQuery {
   readonly narrowing?: SearchNarrowing | undefined;
   readonly isLeftOut: (env: MailEnvelopeRecord) => boolean;
   readonly isSuperseded: () => boolean;
+  readonly limit: number;
+  /** Whether only the newest message of each conversation counts. */
+  readonly isOnePerConversation?: boolean | undefined;
   /** Since when a comparison with the words in Apple Mail is new enough. */
   readonly startedAt?: number | undefined;
 }
@@ -178,11 +180,18 @@ export function searchAppleMail(query: MailSearchQuery): Array<MailEnvelopeRecor
         .filter((env) => !query.isLeftOut(env))
         .sort((a, b) => b.dateReceivedMs - a.dateReceivedMs);
       for (const env of batch) {
-        if (!matches.some((match) => areCopies(match, env))) matches.push(env);
+        const isFound = matches.some(
+          (match) =>
+            areCopies(match, env) ||
+            (query.isOnePerConversation === true &&
+              match.accountId === env.accountId &&
+              match.conversationId === env.conversationId),
+        );
+        if (!isFound) matches.push(env);
       }
-      if (matches.length >= MAX_MATCHES || query.isSuperseded()) break;
+      if (matches.length >= query.limit || query.isSuperseded()) break;
     }
-    return matches.slice(0, MAX_MATCHES);
+    return matches.slice(0, query.limit);
   };
   return withMailWordIndex(found.indexPath, search, query.startedAt);
 }

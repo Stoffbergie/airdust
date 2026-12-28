@@ -1,6 +1,6 @@
 import type { AgentSendPolicy } from "@airdust/contracts";
 
-import { hasWrittenTo } from "../adapters/mail/peopleWrittenTo.ts";
+import { hasMailFrom, hasWrittenTo } from "../adapters/mail/peopleWrittenTo.ts";
 import {
   hasValidSignature,
   readSignedRights,
@@ -33,7 +33,9 @@ export function isKnownCorrespondent(store: StoreDb, accountId: string, email: s
     accountId,
     email,
   );
-  return row !== undefined || hasOwnerWrittenTo(store, accountId, email);
+  return (
+    row !== undefined || hasMailFrom(accountId, email) || hasOwnerWrittenTo(store, accountId, email)
+  );
 }
 
 /** The mails that connections sent by themselves, which do not make anybody known to the owner. */

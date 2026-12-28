@@ -29,14 +29,7 @@ function run({ task, seq, slot }: SearchLaneRequest): SearchLaneResponse {
   const isSuperseded = () => seq < Atomics.load(latestSeqBySlot, slot);
   if (task.kind === "related") return queryRelatedItems(db, task.look, isSuperseded);
   if (task.kind === "answer") return answerSearch(db, task.request, isSuperseded);
-  const { query, allowedAccounts, isFixtureMode } = task;
-  return runScopedSearch(db, {
-    query,
-    allowedAccounts,
-    isFixtureMode,
-    includesUnstoredMail: true,
-    isSuperseded,
-  });
+  return runScopedSearch(db, { ...task, includesUnstoredMail: true, isSuperseded });
 }
 
 function answer(request: SearchLaneRequest): SearchLaneReply {

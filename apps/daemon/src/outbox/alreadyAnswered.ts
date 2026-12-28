@@ -2,9 +2,12 @@ import { isSameShownMessage, messageMarkOf } from "@airdust/shared/mailMessageId
 
 import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
 import { readConversationOfAllAccounts } from "../adapters/mail/mailConversation.ts";
-import { readMailByMessageId } from "../adapters/mail/mailFolderEnvelope.ts";
+import {
+  readMailByMessageId,
+  readShownFolderMessage,
+} from "../adapters/mail/mailFolderEnvelope.ts";
 import { isSameMail, shownFolderMessageId } from "../adapters/mail/mailIdentity.ts";
-import type { StoredMailFile } from "../adapters/mail/storedMailFiles.ts";
+import { type StoredMailFile, toStoredMailFile } from "../adapters/mail/storedMailFiles.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { DELETED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -31,7 +34,7 @@ interface LastMessage {
 /** The mails of a conversation in every account, as Apple Mail has them. None if it is unreadable. */
 function readConversation(
   store: StoreDb,
-  { accountId, threadId }: AnsweredMessage,
+  { accountId, threadId, answeredItemId }: AnsweredMessage,
 ): ReadonlyArray<MailEnvelopeRecord> {
   const stored = sqlAll<StoredMailFile>(
     store.db,
@@ -40,7 +43,10 @@ function readConversation(
     accountId,
     threadId ?? "",
   );
-  return readConversationOfAllAccounts(stored);
+  const unstored = stored.length === 0 ? readShownFolderMessage(answeredItemId) : undefined;
+  return readConversationOfAllAccounts(
+    unstored?.accountId === accountId ? [toStoredMailFile(unstored)] : stored,
+  );
 }
 
 /** Lists the marks a mail has in every account and folder it is in, also in the trash. */

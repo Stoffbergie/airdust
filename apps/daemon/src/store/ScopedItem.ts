@@ -8,6 +8,16 @@ export interface ScopedItem {
   readonly [detail: string]: unknown;
 }
 
+/** What to open, and which part of a long conversation. */
+export interface ReadRequest {
+  readonly id: string;
+  /** How many of the newest messages to skip. */
+  readonly offset: number | undefined;
+  readonly limit: number | undefined;
+  /** Gives texts with the earlier mails they repeat, however long. */
+  readonly isFull: boolean;
+}
+
 /** SQL condition that limits a query to the allowed accounts. */
 export interface AccountFilter {
   readonly sql: string;

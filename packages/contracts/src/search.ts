@@ -13,6 +13,8 @@ export const SearchHitView = Schema.Struct({
   subtitle: Schema.String,
   snippet: Schema.String,
   time: Schema.String,
+  /** Only for a connection. */
+  atMs: Schema.optional(Schema.Number),
   initials: Schema.optional(Schema.String),
   tint: Schema.optional(AvatarTint),
   avatarUrl: Schema.optional(Schema.String),
@@ -34,6 +36,8 @@ export const GlobalSearchResponse = Schema.Struct({
   sourceCount: Schema.Number,
   bestMatch: Schema.optional(SearchHitView),
   related: Schema.Array(SearchHitView),
+  /** Whether more may match than a connection's search can page to. */
+  mayHaveMore: Schema.optional(Schema.Boolean),
   channels: Schema.Array(
     Schema.Struct({
       id: Schema.String,

@@ -46,7 +46,7 @@ export class LiveSyncEngine {
   readonly calendar: CalendarSync;
   readonly notifiers: Notifiers;
   private readonly options: LiveSyncEngineOptions;
-  private readonly health = new SyncHealth();
+  readonly health = new SyncHealth();
   private readonly trimmer = new ChatTrimmer();
   private readonly pace: SyncPace;
   private notifiedProblems = "";

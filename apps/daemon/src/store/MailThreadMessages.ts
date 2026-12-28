@@ -3,7 +3,11 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AttachmentView, AvatarTint, MailThreadMessage } from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
-import { readMailConversation } from "../adapters/mail/mailConversation.ts";
+import {
+  findLeftOut,
+  pickCopies,
+  readMailConversation,
+} from "../adapters/mail/mailConversation.ts";
 import type { FolderEnvelopeDetailRow } from "../adapters/mail/mailFolderEnvelope.ts";
 import {
   identityOfCurrent,
@@ -101,6 +105,8 @@ function resolveAttachments(
 export interface MailThreadKey {
   readonly threadId: string;
   readonly accountId: string;
+  /** A message of it in Apple Mail, for a conversation Airdust may have stored nothing of. */
+  readonly known?: StoredMailFile | undefined;
 }
 
 function formatMessageTime(createdAt: number, nowMs: number): string {
@@ -188,27 +194,15 @@ function withCurrentFile(row: RawMailItemRow, emlxPath: string | undefined): Raw
   return { ...row, body_state: 0, body_ref: emlxPath };
 }
 
-/** Picks one copy of every message, one Apple Mail has downloaded if there is any. */
-function pickCopies(
-  conversation: ReadonlyArray<CurrentMailMessage>,
-): Map<string, CurrentMailMessage> {
-  const copies = new Map<string, CurrentMailMessage>();
-  for (const live of conversation) {
-    const picked = copies.get(live.rfcMessageId);
-    if (picked === undefined || (picked.emlxPath === undefined && live.emlxPath !== undefined)) {
-      copies.set(live.rfcMessageId, live);
-    }
-  }
-  return copies;
-}
-
-interface ThreadEntry {
+/** A message of a thread before its text is read. */
+export interface ThreadEntry {
   readonly id: string;
   readonly accountId: string;
   readonly messageId: string;
   readonly createdAt: number;
   readonly author: MailAuthor;
   readonly senderEmail: string;
+  readonly subject: string;
   readonly snippet: string;
   readonly locateFile: () => string | undefined;
   readonly read: (withBody: boolean) => AuthoredMailMessage;
@@ -226,13 +220,18 @@ function toLiveEntry(
     createdAt: live.dateReceivedMs,
     author: correspondence.author,
     senderEmail: live.senderEmail,
+    subject: live.subject,
     snippet: live.summary,
     locateFile: () => live.emlxPath,
     read: (withBody) => mapLiveMessage(context, live, { ...correspondence, withBody }),
   };
 }
 
-function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): Array<ThreadEntry> {
+/** Lists the messages of a thread, oldest first, each to be read when needed. */
+export function listThreadEntries(
+  context: MailDetailContext,
+  thread: MailThreadKey,
+): Array<ThreadEntry> {
   const rows = sqlAll<RawMailItemRow>(
     context.db,
     `SELECT rowid, id, external_id, account_id, global_key, sender_name, sender_email, sender_initials,
@@ -241,7 +240,8 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
     thread.threadId,
     thread.accountId,
   );
-  const conversation = readMailConversation(context, rows);
+  const known = thread.known === undefined ? rows : [...rows, thread.known];
+  const conversation = readMailConversation(context, known);
   const { messages, locateFile } = conversation;
   const correspondenceOf = matchCorrespondence(context.db, thread.accountId, conversation);
   const copies = pickCopies(messages);
@@ -251,6 +251,7 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
       messageId: row.global_key,
       senderEmail: row.sender_email,
       locateFile: () => locateFile(row),
+      isUnstored: false,
     });
     return {
       id: shownMessageId(row),
@@ -259,6 +260,7 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
       createdAt: row.created_at,
       author: correspondence.author,
       senderEmail: row.sender_email,
+      subject: row.subject,
       snippet: row.snippet,
       locateFile: () => locateFile(row),
       read: (withBody) => {
@@ -268,12 +270,15 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
     };
   });
   for (const row of rows) copies.delete(row.global_key);
-  for (const live of copies.values()) {
+  const picked = [...copies.values()];
+  const leftOut = findLeftOut(thread.known, { rows, picked, messages });
+  for (const live of leftOut === undefined ? picked : [...picked, leftOut]) {
     const correspondence = correspondenceOf({
       identity: identityOfCurrent(live),
       messageId: live.rfcMessageId,
       senderEmail: live.senderEmail,
       locateFile: () => live.emlxPath,
+      isUnstored: true,
     });
     entries.push(toLiveEntry(context, live, correspondence));
   }
@@ -290,22 +295,16 @@ export interface ShownThread {
 
 /**
  * The thread's messages, oldest first: the stored ones and the rest Apple Mail keeps elsewhere.
- * Only the newest message, the one to answer and as many of the newest as asked for carry their
- * body; the others are deferred.
+ * Only the newest message and the one to answer carry their body; the others are deferred.
  */
-export function queryShownThread(
-  context: MailDetailContext,
-  thread: MailThreadKey,
-  options: { readonly newestWithBody: number } = { newestWithBody: 0 },
-): ShownThread {
+export function queryShownThread(context: MailDetailContext, thread: MailThreadKey): ShownThread {
   const entries = listThreadEntries(context, thread);
   const newest = entries.at(-1);
   const ownAddresses = queryOwnMailAddresses(context.db);
   const toAnswer = pickMailToAnswer(entries, (entry) => isFormForMe(entry, ownAddresses));
   const linkTo = createMailLinker(context.db, entries);
-  const firstWithBody = entries.length - options.newestWithBody;
-  const messages = entries.map((entry, index) => ({
-    ...entry.read(index >= firstWithBody || entry === newest || entry === toAnswer),
+  const messages = entries.map((entry) => ({
+    ...entry.read(entry === newest || entry === toAnswer),
     link: linkTo(entry.messageId),
   }));
   return {

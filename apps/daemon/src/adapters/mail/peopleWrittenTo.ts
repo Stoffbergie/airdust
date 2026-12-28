@@ -2,6 +2,7 @@ import { hasTable, sqlGet } from "../../store/queryRows.ts";
 import {
   findEnvelopeIndex,
   isInMailboxes,
+  isShownMail,
   readMailboxCatalog,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
@@ -37,6 +38,31 @@ export function hasWrittenTo(
         JSON.stringify(exceptMessageIds.flatMap(messageIdForms)),
       );
       return sent !== undefined;
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether an address has written to a mail account: whether Apple Mail has a mail from it there,
+ * outside trash and junk. False as well when its index cannot tell.
+ */
+export function hasMailFrom(accountId: string, address: string): boolean {
+  try {
+    const found = findEnvelopeIndex();
+    if (found === undefined) return false;
+    return withEnvelopeIndex(found.indexPath, (db) => {
+      const catalog = readMailboxCatalog(db);
+      const mailboxes = catalog.filter((mailbox) => mailbox.accountId === accountId);
+      const received = sqlGet(
+        db,
+        `SELECT 1 FROM addresses a JOIN messages m ON m.sender = a.ROWID
+         WHERE a.address = ? COLLATE NOCASE AND ${isInMailboxes(db, mailboxes)}
+           AND ${isShownMail(db, catalog)} LIMIT 1`,
+        address.trim(),
+      );
+      return received !== undefined;
     });
   } catch {
     return false;

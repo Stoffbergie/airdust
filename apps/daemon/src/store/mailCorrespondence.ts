@@ -45,15 +45,21 @@ export function matchCorrespondence(
 ) {
   const accountAddresses = queryOwnMailAddresses(db, accountId);
   const ownAddresses = queryOwnMailAddresses(db);
-  const sentIds = new Set(messages.filter((live) => live.inSent).map((live) => live.rfcMessageId));
+  const sentMails = messages.filter((live) => live.inSent);
   return (mail: {
     readonly identity: string;
     readonly messageId: string;
     readonly senderEmail: string;
     readonly locateFile: () => string | undefined;
+    /** Whether only Apple Mail has it. Then somebody else's mail can share the id of a sent one. */
+    readonly isUnstored: boolean;
   }): MailCorrespondence => {
     const { senderEmail } = mail;
-    const inSent = sentIds.has(mail.messageId);
+    const inSent = sentMails.some(
+      (sent) =>
+        sent.rfcMessageId === mail.messageId &&
+        (!mail.isUnstored || sent.senderEmail.toLowerCase() === senderEmail.toLowerCase()),
+    );
     const author = resolveMailAuthor({ senderEmail, inSent }, accountAddresses, ownAddresses);
     const wentTo = recipients.get(mail.identity);
     return {

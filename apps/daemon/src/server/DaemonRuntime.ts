@@ -6,6 +6,7 @@ import { removeDeletedNotes } from "../adapters/notes/ownNoteFiles.ts";
 import { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
+import type { GrantableAccount } from "../store/AgentConnectionQueries.ts";
 import { holdQueuedMessages, loadSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { SearchLane } from "../store/SearchLane.ts";
 import { SnapshotParts } from "../store/SnapshotParts.ts";
@@ -267,11 +268,15 @@ export class DaemonRuntime {
     return this.liveSync?.catchUpForReader();
   }
 
-  dispatchLocalAgentCall(
+  lastReadAtMs(account: GrantableAccount): number | undefined {
+    return this.liveSync?.health.lastReadAtMs(account);
+  }
+
+  async dispatchLocalAgentCall(
     token: string,
     operation: string,
     params: Record<string, unknown>,
-  ): LocalAccessResult {
+  ): Promise<LocalAccessResult> {
     return this.agentCalls.run({ token, operation, params });
   }
 

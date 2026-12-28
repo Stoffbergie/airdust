@@ -1,0 +1,107 @@
+// @effect-diagnostics globalDate:off extendsNativeError:off
+import type { ReadRequest } from "../store/ScopedItem.ts";
+import type { Page } from "../store/scopedPages.ts";
+
+const DEFAULT_LIST_LIMIT = 50;
+const MAX_LIST_LIMIT = 200;
+const MAX_MESSAGES = 50;
+const MAX_COUNT = 1_000_000;
+
+/** The arguments of a call, as the assistant gave them. */
+export type CallArguments = Readonly<Record<string, unknown>>;
+
+/** Says what is wrong with an argument, in words the assistant can act on. */
+export class ArgumentError extends Error {}
+
+/** Refuses arguments an operation does not have, so that none is ignored without a word. */
+export function refuseUnknownArguments(params: CallArguments, known: ReadonlyArray<string>): void {
+  const unknown = Object.keys(params).filter((key) => !known.includes(key));
+  if (unknown.length === 0) return;
+  const rest = known.length === 0 ? "It takes no arguments" : `Use only ${known.join(", ")}`;
+  throw new ArgumentError(`There is no ${unknown.join(", ")} here. ${rest}`);
+}
+
+export function readExactText(params: CallArguments, key: string): string {
+  const value = params[key] ?? "";
+  if (typeof value !== "string") throw new ArgumentError(`${key} has to be text`);
+  return value;
+}
+
+export function readText(params: CallArguments, key: string): string {
+  return readExactText(params, key).trim();
+}
+
+/** Reads the id a call cannot do without. */
+export function readId(params: CallArguments, purpose: string): string {
+  const id = readText(params, "id");
+  if (id !== "") return id;
+  throw new ArgumentError(
+    `Give the id of ${purpose}. search, inbox_list, chats_list and calendar_list give ids`,
+  );
+}
+
+function readCount(params: CallArguments, key: string, least: number): number | undefined {
+  const value = params[key] ?? undefined;
+  if (value === undefined) return undefined;
+  if (typeof value === "number" && value > MAX_COUNT) {
+    throw new ArgumentError(`${key} can be ${String(MAX_COUNT)} at most`);
+  }
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= least) return value;
+  throw new ArgumentError(`${key} has to be a whole number, ${String(least)} or more`);
+}
+
+function readSwitch(params: CallArguments, key: string): boolean {
+  const value = params[key] ?? false;
+  if (typeof value !== "boolean") throw new ArgumentError(`${key} has to be true or false`);
+  return value;
+}
+
+function isCalendarDay(day: string): boolean {
+  const timestampMs = Date.parse(day);
+  return !Number.isNaN(timestampMs) && new Date(timestampMs).toISOString().startsWith(day);
+}
+
+/** Reads which part of a list to give. */
+export function readPage(params: CallArguments): Page {
+  return {
+    offset: readCount(params, "offset", 0) ?? 0,
+    limit: Math.min(MAX_LIST_LIMIT, readCount(params, "limit", 1) ?? DEFAULT_LIST_LIMIT),
+  };
+}
+
+/** Reads what to open, and which part of it. */
+export function readRequest(params: CallArguments): ReadRequest {
+  const limit = readCount(params, "limit", 1);
+  return {
+    id: readId(params, "what to read"),
+    offset: readCount(params, "offset", 0),
+    limit: limit && Math.min(MAX_MESSAGES, limit),
+    isFull: readSwitch(params, "full"),
+  };
+}
+
+/** Reads an optional date in local time. */
+export function readDate(params: CallArguments, key: string): number | undefined {
+  const text = String(params[key] ?? "").trim();
+  if (text.length === 0) return undefined;
+  const [, day, time = "T00:00"] = /^(\d{4}-\d{2}-\d{2})(T.+)?$/.exec(text) ?? [];
+  const date = day !== undefined && isCalendarDay(day) ? Date.parse(day + time) : Number.NaN;
+  if (Number.isNaN(date)) {
+    throw new ArgumentError(`${key} has to be a date like 2026-12-08 or 2026-12-08T14:00`);
+  }
+  return date;
+}
+
+/** Reads an optional argument that has to be one of a few words. */
+export function readChoice<Choice extends string>(
+  params: CallArguments,
+  key: string,
+  choices: ReadonlyArray<Choice>,
+): Choice | undefined {
+  const value = params[key] ?? undefined;
+  if (value === undefined) return undefined;
+  const choice = choices.find((one) => one === value);
+  if (choice === undefined)
+    throw new ArgumentError(`${key} has to be one of ${choices.join(", ")}`);
+  return choice;
+}
