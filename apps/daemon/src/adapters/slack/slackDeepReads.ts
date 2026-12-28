@@ -30,7 +30,8 @@ export function planChannelRead(store: StoreDb, containerId: string, isOlderPage
   const { keepChats } = readKeptFlags(store);
   const { completeToMs, threadsReadAtMs: savedAtMs } = readChatContainerMeta(store, containerId);
   const readSinceStartMs = threadsReadSinceStart.get(containerId);
-  const threadsReadAtMs = readSinceStartMs ?? savedAtMs ?? completeToMs ?? now;
+  const isPast = (ms: number | undefined) => ms !== undefined && ms <= now;
+  const threadsReadAtMs = [readSinceStartMs, savedAtMs, completeToMs].find(isPast) ?? now;
   const isDue = readSinceStartMs === undefined || now - threadsReadAtMs >= DEEP_READ_INTERVAL_MS;
   const isDeep = isDue && !isOlderPage && completeToMs !== undefined;
   const newRepliesFromMs = threadsReadAtMs - DEEP_READ_INTERVAL_MS;
