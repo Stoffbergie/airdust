@@ -98,10 +98,10 @@
   --sheet-canvas: light-dark(#fcfcfc, #0d0d0d);
   --surface-subtle: light-dark(#f6f6f6, #121212);
   --surface-sunk: light-dark(#eeeeee, #050505);
-  --surface-hover: light-dark(#f4f4f4, #121212);
-  --surface-selected: light-dark(#ededed, #171717);
-  --sidebar-active: light-dark(#ededed, #171717);
-  --sidebar-hover: light-dark(#f4f4f4, #121212);
+  --surface-hover: light-dark(#f4f4f4, #191919);
+  --surface-selected: light-dark(#ededed, #222222);
+  --sidebar-active: light-dark(#ededed, #222222);
+  --sidebar-hover: light-dark(#f4f4f4, #191919);
   --ink: light-dark(#141414, #eeeeee);
   --ink-secondary: light-dark(#404040, #b6b6b6);
   --ink-muted: light-dark(#666666, #8f8f8f);
