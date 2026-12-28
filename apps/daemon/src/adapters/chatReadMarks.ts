@@ -1,6 +1,7 @@
 import { IS_UNREAD_SQL } from "../store/ChatListQuery.ts";
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlAll } from "../store/queryRows.ts";
+import { IS_SKIPPED_SQL } from "../store/quotedThreads.ts";
 import {
   HAS_QUOTED_THREADS_SQL,
   MENTION_FLAG,
@@ -50,7 +51,8 @@ export function listReadMessages(
 
 /**
  * Marks the replies read that a conversation shows now, up to where the person has read it. One
- * that only comes into the conversation later was not seen there.
+ * that only comes into the conversation later was not seen there, and one that waits there for the
+ * message it answers was.
  */
 export function markShownRepliesRead(
   store: StoreDb,
@@ -60,7 +62,9 @@ export function markShownRepliesRead(
   return markRead(
     store,
     containerId,
-    `i.parent_item_id IS NOT NULL AND i.created_at <= ? AND ${SHOWN_IN_CHANNEL_SQL}`,
+    `(i.answers_item_id IS NOT NULL OR i.parent_item_id IS NOT NULL)
+     AND (i.parent_item_id IS NOT NULL OR NOT ${IS_SKIPPED_SQL})
+     AND i.created_at <= ? AND ${SHOWN_IN_CHANNEL_SQL}`,
     readUpToMs,
   );
 }
@@ -133,7 +137,8 @@ export function markThreadRepliesRead(
 
 /**
  * Takes replies from before the account was added as read, except those the conversation shows as
- * unread. Looks at all stored replies when none are given.
+ * unread. Where threads are made of quotes, the provider says how far they were read. Looks at all
+ * stored replies when none are given.
  */
 export function markOldRepliesRead(
   store: StoreDb,
@@ -142,13 +147,16 @@ export function markOldRepliesRead(
 ): void {
   if (ids?.length === 0) return;
   const meta = readChatContainerMeta(store, containerId);
+  const { assumedReadMs = 0, providerReadMs } = meta;
   const isGiven = ids === undefined ? "?" : "i.id IN (SELECT value FROM json_each(?))";
   markRead(
     store,
     containerId,
-    `i.parent_item_id IS NOT NULL AND i.created_at <= ? AND ${isGiven}
+    `i.parent_item_id IS NOT NULL AND i.created_at <= IIF(${HAS_QUOTED_THREADS_SQL}, ?, ?)
+     AND ${isGiven}
      AND NOT (i.created_at > ? AND ${SHOWN_IN_CHANNEL_SQL})`,
-    meta.assumedReadMs ?? 0,
+    providerReadMs ?? assumedReadMs,
+    assumedReadMs,
     ids === undefined ? 1 : JSON.stringify(ids),
     chatReadUpToMs(meta) ?? 0,
   );

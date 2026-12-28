@@ -7,6 +7,22 @@ import { sqlAll, sqlGet } from "./queryRows.ts";
 import { HAS_QUOTED_THREADS_SQL, READ_FLAG } from "./shownInChannel.ts";
 
 const STORED_QUOTES_KEY = "quoted_threads_v1";
+/**
+ * How far direct message `c`, with inbox row `n`, was read in Teams, or else is taken as read. A
+ * message `i` that was here before older ones were cleaned up goes by how far it was read here.
+ */
+const PROVIDER_READ_UP_TO_SQL = `IIF(i.created_at >= c.meta_json ->> '$.cleanedFromMs',
+  ${DM_READ_UP_TO_SQL},
+  COALESCE(c.meta_json ->> '$.providerReadMs', c.meta_json ->> '$.assumedReadMs', 0))`;
+/**
+ * SQL that is true for a message `i` that was missing when conversation `c` was read past it. Not
+ * once Teams says it was read, nor when it was here before older messages were cleaned up.
+ */
+export const IS_SKIPPED_SQL = `(
+  i.created_at < IFNULL(c.meta_json ->> '$.skippedToMs', 0)
+  AND i.created_at < IFNULL(c.meta_json ->> '$.cleanedFromMs', i.created_at + 1)
+  AND i.created_at > MAX(IFNULL(c.meta_json ->> '$.skippedFromMs', 0),
+    IFNULL(c.meta_json ->> '$.providerReadMs', 0)))`;
 /** What the notes start with about chats that were stored before quotes said what they repeat. */
 export const OLDER_QUOTES_KEY = "teams_older_quotes_v1";
 
@@ -60,12 +76,16 @@ function findMovedReplies(db: DatabaseSync, containerId: string): ReadonlyArray<
 }
 
 /** Puts replies in a thread. One that was read in the conversation stays read. */
-function moveReplies(db: DatabaseSync, replies: ReadonlyArray<MovedReply>): void {
+function moveReplies(
+  db: DatabaseSync,
+  replies: ReadonlyArray<MovedReply>,
+  readUpToSql: string,
+): void {
   const move = db.prepare(
     `UPDATE items AS i
      SET parent_item_id = ?1, thread_id = ?1, kind = 'chat_reply',
          flags_mask = i.flags_mask | IIF(i.parent_item_id IS NULL
-           AND i.created_at <= ${DM_READ_UP_TO_SQL}, ${String(READ_FLAG)}, 0)
+           AND i.created_at <= ${readUpToSql} AND NOT ${IS_SKIPPED_SQL}, ${String(READ_FLAG)}, 0)
      FROM containers c LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
      WHERE i.id = ?2 AND c.id = i.container_id`,
   );
@@ -102,12 +122,17 @@ function followThreads(db: DatabaseSync, containerId: string): void {
 
 /**
  * Makes threads of the quotes in a conversation whose provider has none. One of a message that is
- * not stored stays in the conversation until that message is.
+ * not stored stays in the conversation until that message is. Replies count as read up to where the
+ * person read the conversation, or only up to where Teams says so.
  */
-export function threadQuotedReplies(db: DatabaseSync, containerId: string): boolean {
+export function threadQuotedReplies(
+  db: DatabaseSync,
+  containerId: string,
+  countsReadHere = true,
+): boolean {
   const moved = findMovedReplies(db, containerId);
   if (moved.length === 0) return false;
-  moveReplies(db, moved);
+  moveReplies(db, moved, countsReadHere ? DM_READ_UP_TO_SQL : PROVIDER_READ_UP_TO_SQL);
   followThreads(db, containerId);
   return true;
 }

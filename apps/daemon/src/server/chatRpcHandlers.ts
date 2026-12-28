@@ -1,4 +1,3 @@
-import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
 import { reachChatMessage } from "../adapters/chatMessageReach.ts";
 import { readOlderFiles } from "../adapters/chatOlderFiles.ts";
 import { isChatConversationAwaited } from "../adapters/chatOpenedConversations.ts";
@@ -12,9 +11,6 @@ import { toggleProviderReaction } from "../adapters/chatReactions.ts";
 import {
   findUsableConversation,
   loadOlderChatMessages,
-  markChatRead,
-  markProviderChatRead,
-  markProviderThreadsRead,
   refreshOpenedChat,
   refreshOpenedThread,
   refreshThreadStart,
@@ -27,6 +23,7 @@ import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts
 import { forgetEmojiCount } from "../store/mostUsedEmoji.ts";
 import { hasStoredReplies } from "../store/storedReplies.ts";
 import { CHAT_DETAILS_RPC_HANDLERS } from "./chatDetailsRpcHandlers.ts";
+import { CHAT_READ_RPC_HANDLERS } from "./chatReadRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { chatClock, optStr, str } from "./rpcHelpers.ts";
 
@@ -63,6 +60,7 @@ async function loadOpenedThread(
 /** Teams and Slack conversation RPC handlers registered on `DaemonRpcHandlers`. */
 export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
   ...CHAT_DETAILS_RPC_HANDLERS,
+  ...CHAT_READ_RPC_HANDLERS,
   "chat.getStream": (ctx, p) =>
     queryChatMessages(ctx.store.db, {
       channelId: str(p, "channelId"),
@@ -114,22 +112,6 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     } finally {
       ctx.onMutate();
     }
-  },
-  "chat.markRead": async (ctx, p) => {
-    const channelId = str(p, "channelId");
-    const { isChanged, threads } = markChatRead(ctx.store, channelId, {
-      nowMs: ctx.nowMs(),
-      includeThreads: p["includeThreads"] === true,
-    });
-    if (isChanged) ctx.onMutate();
-    if (!ctx.store.safety.allowChatReadMarks) return { ok: true };
-    await markProviderChatRead(ctx.store, channelId);
-    await markProviderThreadsRead(ctx.store, channelId, threads);
-    return { ok: true };
-  },
-  "chat.markThreadRead": (ctx, p) => {
-    const changed = markChatThreadRead(ctx.store, str(p, "channelId"), str(p, "parentId"));
-    return changed ? mutate(ctx) : { ok: true };
   },
   "chat.stageMessage": (ctx, p) => {
     const res = stageChatOutboxMessage(ctx.store, ctx.dataDir, {

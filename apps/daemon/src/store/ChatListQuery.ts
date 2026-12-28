@@ -39,7 +39,7 @@ const READ_UP_TO_SQL = `COALESCE(
   c.meta_json ->> '$.assumedReadMs', ${String(NEVER_READ_MS)})`;
 
 /** Moment up to which the mentions of a conversation were settled in the inbox. */
-const SETTLED_UP_TO_SQL = `MAX(IFNULL(c.meta_json ->> '$.inboxPutAwayMs', 0),
+export const SETTLED_UP_TO_SQL = `MAX(IFNULL(c.meta_json ->> '$.inboxPutAwayMs', 0),
   IIF(n.state NOT IN ('open', 'snoozed'), n.arrived_at, 0))`;
 
 /**

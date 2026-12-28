@@ -192,9 +192,12 @@ export function removeVerifiedTrimBatch(store: StoreDb, current: TrimWalk): bool
         deletedAny = true;
       }
       if (deletedAny) {
-        const { completeFromMs } = readChatContainerMeta(store, containerId);
+        const { completeFromMs, cleanedFromMs } = readChatContainerMeta(store, containerId);
         if (completeFromMs !== undefined && completeFromMs < edgeMs) {
-          updateChatContainerMeta(store, containerId, { completeFromMs: edgeMs });
+          updateChatContainerMeta(store, containerId, {
+            completeFromMs: edgeMs,
+            cleanedFromMs: Math.min(completeFromMs, cleanedFromMs ?? Infinity),
+          });
         }
         saveThreadsRead(store, containerId);
       }
