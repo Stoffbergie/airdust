@@ -164,7 +164,8 @@ function toTask(
 }
 
 interface HandOverSteps {
-  readonly findRefusal: SendCheck;
+  /** Finds out whether it may go to the chat as WhatsApp lists that now. */
+  readonly findRefusal: (chat: SeenChat) => string | undefined;
   /** Called when everything is ready. Notes that WhatsApp is about to get it, and may say no. */
   readonly start: (chat: SeenChat) => boolean;
 }
@@ -177,7 +178,12 @@ function findStop(
 ): string | undefined {
   if (chat === undefined) return "error:whatsapp_unreadable";
   if (findSent(message, chat) !== undefined) return ARRIVED;
-  return findRefusal() ?? (start(chat) ? undefined : SETTLED.reason);
+  return findRefusal(chat) ?? (start(chat) ? undefined : SETTLED.reason);
+}
+
+/** Whether the person can still send the file, or another one that looks the same to Airdust. */
+function isPreviewLeft({ file }: OutgoingMessage, isLeft: boolean): boolean {
+  return isLeft && file !== undefined;
 }
 
 /**
@@ -206,7 +212,8 @@ async function runWhenFree(
     isLeft ||= answer.isLeft === true;
     if (reason === undefined) return { mayBeSent };
     waitsFor = `error:${reason}`;
-    if (mayBeSent || !NOT_FREE.has(reason) || Date.now() >= deadline) {
+    const canWait = NOT_FREE.has(reason) && !isPreviewLeft(message, isLeft);
+    if (mayBeSent || !canWait || Date.now() >= deadline) {
       return { reason: waitsFor, mayBeSent, isLeft };
     }
     if (!message.wasHandedOver && !isLeft) forgetHandedOver(message.store, message.outboxId);
@@ -227,16 +234,27 @@ async function passOn(
   return { mayBeSent: true, ...(!hasWorked && { reason: "shortcut_failed" }) };
 }
 
+/**
+ * Says what a message is that this try did not send. The person may still send what is left. A file
+ * is not looked for then, as another one they send themselves would be taken for it.
+ */
+async function settleUnsent(
+  message: OutgoingMessage,
+  { reason, isLeft }: { readonly reason: string; readonly isLeft: boolean },
+): Promise<OutboxDeliveryOutcome> {
+  if (reason === ARRIVED) return (await lookForMessage(message, 0)) ?? SETTLED;
+  if (isPreviewLeft(message, isLeft) || (!isLeft && !message.wasHandedOver)) {
+    forgetHandedOver(message.store, message.outboxId);
+  }
+  return { status: isLeft ? "uncertain" : "failed", reason };
+}
+
 /** Finds out what became of a message that was given to WhatsApp. */
 async function settle(
   message: OutgoingMessage,
   { reason, mayBeSent, isLeft = false }: WindowAnswer,
 ): Promise<OutboxDeliveryOutcome> {
-  if (reason === ARRIVED && !mayBeSent) return (await lookForMessage(message, 0)) ?? SETTLED;
-  if (reason !== undefined && !mayBeSent) {
-    if (!message.wasHandedOver && !isLeft) forgetHandedOver(message.store, message.outboxId);
-    return { status: "failed", reason };
-  }
+  if (reason !== undefined && !mayBeSent) return settleUnsent(message, { reason, isLeft });
   const lookAfterMs = message.file === undefined ? LOOK_AFTER_SEND_MS : LOOK_AFTER_FILE_MS;
   const lookForMs = reason === undefined ? lookAfterMs : LOOK_AFTER_TROUBLE_MS;
   const sent = await lookForMessage(message, lookForMs);
@@ -258,8 +276,9 @@ export async function handOver(
   if (chat === undefined) return { status: "failed", reason: "error:whatsapp_unreadable" };
   const earlier = findSent(message, chat);
   if (earlier !== undefined) return earlier;
-  const findAnyRefusal = () => findRefusal() ?? findRefusalThere(message, chat.listedId);
-  const refusal = findAnyRefusal();
+  const findAnyRefusal = ({ listedId }: SeenChat) =>
+    findRefusal() ?? findRefusalThere(message, listedId);
+  const refusal = findAnyRefusal(chat);
   if (refusal !== undefined) return { status: "failed", reason: refusal };
   let isStarted: boolean | undefined;
   const start = ({ newest: inChat, isInSight }: SeenChat) => {

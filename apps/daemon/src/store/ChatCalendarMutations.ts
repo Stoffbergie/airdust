@@ -14,13 +14,17 @@ import { describeAnswered, quoteStoredMessage } from "./chatQuotes.ts";
 import { findChatThreadRoot } from "./chatThreadRoot.ts";
 import { returnToDraft } from "./draftApprovals.ts";
 import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import {
   loadChatContainer,
   persistChatAttachments,
   persistStagedChatItem,
 } from "./queuedChatMessage.ts";
-import { findQueuedChatMessage, unwrapQueuedChatOutcome } from "./queuedChatSend.ts";
+import {
+  findQueuedChatMessage,
+  listSentFileIds,
+  unwrapQueuedChatOutcome,
+} from "./queuedChatSend.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 export {
@@ -65,21 +69,6 @@ interface StageChatMessageOptions extends MessageToSend {
   readonly sentByAgent?: 1 | undefined;
   readonly beforeStage?: (() => void) | undefined;
   readonly verifyAttachments?: ((sentIds: ReadonlySet<string>) => Array<OutgoingFile>) | undefined;
-}
-
-function listSentFileIds(store: StoreDb, sendId: string | undefined): ReadonlySet<string> {
-  if (sendId === undefined) return new Set();
-  const rows = sqlAll<{ readonly fileId: string }>(
-    store.db,
-    `SELECT json_extract(att.value, '$.id') AS fileId
-     FROM outbox o, json_each(o.payload_json, '$.attachments') att
-     WHERE json_extract(o.payload_json, '$.sendId') = ?
-       AND json_extract(o.payload_json, '$.sendIdDetached') IS NOT 1
-       AND o.state IN ('confirmed', 'dispatching', 'uncertain')
-       AND o.kind IN ('chat_message', 'chat_thread_reply')`,
-    sendId,
-  );
-  return new Set(rows.map((row) => row.fileId));
 }
 
 function findSentChatBySendId(
@@ -149,13 +138,20 @@ function writeNewStagedChat(
     channelId: options.channelId,
     now,
   });
+  const givenFiles = options.attachments ?? [];
+  const allFileIds = givenFiles.map(({ id }) => id).join(",");
   const staged = store.stageOutboxAction({
     opId: itemId,
     accountId: ch.account_id,
     accountAddress: senderAddress,
     kind: options.parentId !== undefined ? "chat_thread_reply" : "chat_message",
     summary: `Post to ${ch.name}`,
-    payload: { itemId, ...options, attachments },
+    payload: {
+      itemId,
+      ...options,
+      attachments,
+      ...(attachments.length < givenFiles.length && { allFileIds }),
+    },
   });
   return { itemId, outboxId: staged.id, state: staged.state };
 }

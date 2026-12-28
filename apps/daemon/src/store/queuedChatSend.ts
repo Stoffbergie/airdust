@@ -38,7 +38,7 @@ export interface QueuedChatRow {
   readonly meetingAsk: string | null;
   readonly answersId: string | null;
   readonly isChanged: number;
-  /** Whether its other files were queued as messages of their own. */
+  /** Whether its other files were queued as messages of their own, so that they never go twice. */
   readonly isSplit: number;
   readonly mayHaveBeenSent: number | null;
   readonly hasUploads: number;
@@ -73,10 +73,6 @@ function matchHeldChat(
   flags: { readonly isSame: boolean; readonly isShared: boolean },
   cancel: CancelStagedChat,
 ): QueuedChatMatch {
-  if (queued.isSplit === 1 && !flags.isSame) {
-    forgetSendId(store, queued.outboxId);
-    return "replaced";
-  }
   if (queued.isChanged === 1) return flags.isSame ? queued : "edited";
   if (flags.isSame) {
     const result = cancel(store, queued);
@@ -90,16 +86,34 @@ function matchHeldChat(
   return "continue";
 }
 
+/** Lets a new text go out by itself when the old one certainly did not, as the files went already. */
+function matchSplitChat(
+  store: StoreDb,
+  queued: QueuedChatRow,
+  flags: { readonly isSame: boolean; readonly isOnlyTextNew: boolean },
+): QueuedChatMatch {
+  if (flags.isSame) return queued;
+  const isUnsent = queued.state === "staged_no_send" || queued.state === "failed";
+  if (!isUnsent || queued.mayHaveBeenSent === 1 || !flags.isOnlyTextNew) return "replaced";
+  forgetSendId(store, queued.outboxId);
+  return "continue";
+}
+
 function matchQueuedChat(
   store: StoreDb,
   queued: QueuedChatRow,
-  flags: { readonly isSame: boolean; readonly isShared: boolean },
+  flags: {
+    readonly isSame: boolean;
+    readonly isOnlyTextNew: boolean;
+    readonly isShared: boolean;
+  },
   cancel: CancelStagedChat,
 ): QueuedChatMatch {
   if (queued.state === "cancelled") {
     forgetSendId(store, queued.outboxId);
     return flags.isSame ? "discarded" : "continue";
   }
+  if (queued.isSplit === 1) return matchSplitChat(store, queued, flags);
   if (queued.state === "staged_no_send" || queued.state === "failed") {
     return matchHeldChat(store, queued, flags, cancel);
   }
@@ -148,16 +162,40 @@ function readQueuedUnder(store: StoreDb, sendId: string, sent: SentChatText) {
   const written = sent.written === undefined ? null : JSON.stringify(sent.written);
   const meetingAsk = sent.meetingAsk === undefined ? null : JSON.stringify(sent.meetingAsk);
   const fileIds = (sent.attachments ?? []).map(({ id }) => id).join(",");
-  return newestFirst.map((queued) => ({
-    queued,
-    isSame:
-      queued.body === sent.body &&
-      queued.written === written &&
-      (queued.fileIds ?? "") === fileIds &&
-      queued.channelId === sent.channelId &&
-      queued.meetingAsk === meetingAsk &&
-      queued.answersId === (sent.answersId ?? null),
-  }));
+  return newestFirst.map((queued) => {
+    const hasSameFiles = (queued.fileIds ?? "") === fileIds && queued.channelId === sent.channelId;
+    return {
+      queued,
+      isSame:
+        hasSameFiles &&
+        queued.body === sent.body &&
+        queued.written === written &&
+        queued.meetingAsk === meetingAsk &&
+        queued.answersId === (sent.answersId ?? null),
+      isOnlyTextNew: hasSameFiles && queued.body.trim() !== "" && sent.body.trim() !== "",
+    };
+  });
+}
+
+/** Lists the files that went out already, also as messages of their own. */
+export function listSentFileIds(store: StoreDb, sendId: string | undefined): ReadonlySet<string> {
+  if (sendId === undefined) return new Set();
+  const rows = sqlAll<{ readonly fileId: string }>(
+    store.db,
+    `SELECT json_extract(att.value, '$.id') AS fileId
+     FROM outbox o, json_each(o.payload_json, '$.attachments') att
+     WHERE json_extract(o.payload_json, '$.sendId') = ?1
+       AND json_extract(o.payload_json, '$.sendIdDetached') IS NOT 1
+       AND o.state IN ('confirmed', 'dispatching', 'uncertain')
+       AND o.kind IN ('chat_message', 'chat_thread_reply')
+     UNION
+     SELECT split.value FROM outbox o,
+       json_each('["' || replace(o.payload_json ->> '$.allFileIds', ',', '","') || '"]') split
+     WHERE json_extract(o.payload_json, '$.sendId') = ?1
+       AND json_array_length(o.payload_json, '$.attachments') = 0`,
+    sendId,
+  );
+  return new Set(rows.map((row) => row.fileId));
 }
 
 /** Whether a message is in the outbox or was sent from there. */
@@ -178,11 +216,11 @@ export function findQueuedChatMessage(
   options: SentChatText & { readonly isShared?: boolean | undefined },
   cancel: CancelStagedChat,
 ): Exclude<QueuedChatMatch, "continue"> | undefined {
-  for (const { queued, isSame } of readQueuedUnder(store, sendId, options)) {
+  for (const { queued, ...flags } of readQueuedUnder(store, sendId, options)) {
     const match = matchQueuedChat(
       store,
       queued,
-      { isSame, isShared: options.isShared === true },
+      { ...flags, isShared: options.isShared === true },
       cancel,
     );
     if (match !== "continue") return match;

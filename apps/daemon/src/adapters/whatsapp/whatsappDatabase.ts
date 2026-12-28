@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeFS from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import * as NodeURL from "node:url";
@@ -7,6 +7,8 @@ import * as NodeURL from "node:url";
 export type WhatsAppDb = DatabaseSync;
 
 const BUSY_TIMEOUT_MS = 2000;
+/** SQLite writes a change to the file first, and lets others see it a moment later. */
+const SETTLED_AFTER_MS = 1000;
 
 /** WhatsApp counts seconds from 2001, as Apple's own databases do. */
 const APPLE_EPOCH_MS = Date.UTC(2001, 0, 1);
@@ -25,10 +27,16 @@ export function toAppleSeconds(epochMs: number): number {
 
 function describeFile(path: string): string {
   const stat = NodeFS.statSync(path, { throwIfNoEntry: false });
-  return stat === undefined ? "none" : [stat.ino, stat.size, stat.mtimeMs].join(":");
+  if (stat === undefined) return "none";
+  const nowMs = Date.now();
+  const isSettled = Math.abs(nowMs - stat.mtimeMs) > SETTLED_AFTER_MS;
+  return [stat.ino, stat.size, stat.mtimeMs, ...(isSettled ? [] : [nowMs])].join(":");
 }
 
-/** Changes whenever WhatsApp wrote to a database. */
+/**
+ * Changes whenever WhatsApp wrote to a database. What is read right after that may lack the change,
+ * so the stamp is another one each time until a moment later.
+ */
 export function readDatabaseStamp(path: string): string {
   return `${describeFile(path)} ${describeFile(`${path}-wal`)}`;
 }

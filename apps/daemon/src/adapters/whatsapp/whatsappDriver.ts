@@ -7,7 +7,12 @@ import { ChatEditRefusal } from "../chatEditRefusal.ts";
 import { listKeptChatIds, toWhatsAppChatId } from "./whatsappChats.ts";
 import { fetchWhatsAppFile } from "./whatsappFiles.ts";
 import { readWhatsAppChats, type WhatsAppSession } from "./whatsappFolder.ts";
-import { findWhatsAppChat, listWhatsAppChatsNow, readWhatsAppListing } from "./whatsappListing.ts";
+import {
+  findListedChatId,
+  findWhatsAppChat,
+  listWhatsAppChatsNow,
+  readWhatsAppListing,
+} from "./whatsappListing.ts";
 import { createWhatsAppPeopleReader } from "./whatsappMembers.ts";
 import { readWhatsAppPage, type WhatsAppAccount } from "./whatsappPages.ts";
 import { readWhatsAppPeople } from "./whatsappPeople.ts";
@@ -80,8 +85,10 @@ export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): 
     externalId,
     known: findWhatsAppChat(store, session, externalId),
   });
-  const isChatActive = (externalId: string) =>
+  const isActive = (externalId: string) =>
     isChatContainerActive(store, accountId, buildChatContainerId(accountId, externalId));
+  const isChatActive = (externalId: string) =>
+    isActive(externalId) && isActive(findListedChatId(store, session, externalId) ?? externalId);
   return {
     source: "whatsapp",
     accountId,
@@ -101,7 +108,7 @@ export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): 
     markRead: ({ externalId }, { ms: upToMs }) =>
       markReadInWhatsApp(session, findPlace(externalId), {
         upToMs,
-        mayTell: () => store.safety.allowChatReadMarks,
+        mayTell: () => store.safety.allowChatReadMarks && isChatActive(externalId),
       }),
     reactionKeyOf: (emoji) => emoji,
     takesOneReaction: true,
