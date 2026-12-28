@@ -199,12 +199,11 @@ export class LiveSyncEngine {
 
   /** Whether every pass counts: someone looks, or something still has to arrive or go out. */
   private isWatched(): boolean {
-    const { state } = this.options.connectivity.view();
     return (
       this.options.isWindowOpen() ||
       (!this.providerFirstSyncDone && this.fullDiskAccess !== "denied") ||
-      state === "syncing" ||
-      (state === "online" && hasMessageUnderway(this.options.store, Date.now()))
+      this.options.connectivity.view().state === "syncing" ||
+      hasMessageUnderway(this.options.store, Date.now())
     );
   }
 
