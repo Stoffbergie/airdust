@@ -75,10 +75,10 @@ async function readNewest(
   if (known.rows.size <= NEWEST_SIZE) return;
   const changeCountBefore = changeCount;
   const newest = (await readPage(NEWEST_SIZE)).rows;
-  const newestMs = listMessageTimes(newest);
-  const newestKnownMs = Math.max(...listMessageTimes(known.rows.values()));
-  const isSorted = newestMs.every((ms, index) => index === 0 || ms <= newestMs[index - 1]!);
-  const reachesKnown = isSorted && Math.min(...newestMs) < newestKnownMs;
+  const knownMs = [...listMessageTimes(known.rows.values())].toSorted((a, b) => b - a);
+  const oldestReadMs = Math.min(...listMessageTimes(newest));
+  const isNewest = oldestReadMs >= (knownMs[NEWEST_SIZE - 1] ?? Number.POSITIVE_INFINITY);
+  const reachesKnown = isNewest && oldestReadMs < knownMs[0]!;
   if (!reachesKnown || changeCount !== changeCountBefore) return;
   for (const row of newest) known.rows.set(asString(row["id"]), row);
   return [...known.rows.values()];
