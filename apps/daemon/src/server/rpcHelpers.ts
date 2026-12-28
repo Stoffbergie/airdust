@@ -143,7 +143,7 @@ export function listMailFolderRpc(
   }
   if (role === "settled") {
     return queryInboxItemsByStates(store.db, {
-      states: ["settled", "archived"],
+      states: ["archived", "settled"],
       accountId,
       liveNowMs,
       limit,

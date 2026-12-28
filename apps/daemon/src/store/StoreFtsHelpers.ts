@@ -39,6 +39,17 @@ export interface UpsertItemInput {
   readonly containerIds?: ReadonlyArray<string> | undefined;
 }
 
+/** The words of one item that search can find. */
+export interface SearchEntry {
+  readonly seq: number;
+  readonly rowid: number | bigint;
+  readonly subject: string;
+  readonly senderName: string;
+  readonly senderEmail: string;
+  readonly bodyText: string;
+  readonly isUpdate: boolean;
+}
+
 /**
  * Resets SQLite's `last_insert_rowid()` after FTS5 shadow-table writes that exceed
  * `MAX_SAFE_INTEGER`.
@@ -49,8 +60,8 @@ export function resetLastInsertRowid(db: DatabaseSync): void {
   stmt.run();
 }
 
-/** Removes an item's contentless-delete FTS5 entries from both `body` and `head` partitions. */
-export function deleteAccountFtsItem(db: DatabaseSync, seq: number, rowid: number | bigint): void {
+/** Removes an item's entries from both search tables. Afterwards `resetLastInsertRowid` is due. */
+function deleteAccountFtsItem(db: DatabaseSync, seq: number, rowid: number | bigint): void {
   const bodyTable = toPartitionTableName("body", seq);
   const headTable = toPartitionTableName("head", seq);
   const delBody = db.prepare(`DELETE FROM ${bodyTable} WHERE rowid = ?`);
@@ -59,22 +70,10 @@ export function deleteAccountFtsItem(db: DatabaseSync, seq: number, rowid: numbe
   const delHead = db.prepare(`DELETE FROM ${headTable} WHERE rowid = ?`);
   delHead.setReadBigInts(true);
   delHead.run(rowid);
-  resetLastInsertRowid(db);
 }
 
-/** Writes a contentless-delete `detail=full` FTS5 entry using `setReadBigInts(true)` safely. */
-export function indexAccountFtsItem(
-  db: DatabaseSync,
-  options: {
-    readonly seq: number;
-    readonly rowid: number | bigint;
-    readonly subject: string;
-    readonly senderName: string;
-    readonly senderEmail: string;
-    readonly bodyText: string;
-    readonly isUpdate: boolean;
-  },
-): void {
+/** Writes an item's entries to both search tables. Afterwards `resetLastInsertRowid` is due. */
+export function indexAccountFtsItem(db: DatabaseSync, options: SearchEntry): void {
   const bodyTable = toPartitionTableName("body", options.seq);
   const headTable = toPartitionTableName("head", options.seq);
   if (options.isUpdate) {
@@ -91,7 +90,48 @@ export function indexAccountFtsItem(
   const insHead = db.prepare(`INSERT INTO ${headTable}(rowid, subject, sender) VALUES (?, ?, ?)`);
   insHead.setReadBigInts(true);
   insHead.run(options.rowid, subject, sender);
-  resetLastInsertRowid(db);
+}
+
+interface WaitingWrite {
+  readonly rowid: number | bigint;
+  readonly write: () => void;
+}
+
+/**
+ * Keeps the search entries of a transaction until its end and writes them in one go, oldest item
+ * first. In between other writes, or out of order, SQLite would write its search index out for
+ * nearly every entry.
+ */
+export class SearchEntryWrites {
+  private readonly db: DatabaseSync;
+  private waiting: Array<WaitingWrite> = [];
+
+  constructor(db: DatabaseSync) {
+    this.db = db;
+  }
+
+  index(entry: SearchEntry): void {
+    this.waiting.push({
+      rowid: entry.rowid,
+      write: () => indexAccountFtsItem(this.db, entry),
+    });
+  }
+
+  remove(seq: number, rowid: number | bigint): void {
+    this.waiting.push({ rowid, write: () => deleteAccountFtsItem(this.db, seq, rowid) });
+  }
+
+  /** Has to run before the transaction is committed. */
+  apply(): void {
+    if (this.waiting.length === 0) return;
+    this.waiting.sort((a, b) => Number(a.rowid) - Number(b.rowid));
+    for (const { write } of this.waiting) write();
+    resetLastInsertRowid(this.db);
+  }
+
+  clear(): void {
+    this.waiting = [];
+  }
 }
 
 function persistItemExtras(db: DatabaseSync, rowid: number | bigint, input: UpsertItemInput): void {

@@ -5,12 +5,10 @@ import type { ChatMembersView } from "@airdust/contracts";
 
 import {
   findMentions,
-  insertAtSign,
   insertMention,
   type MentionPerson,
   type MentionSource,
   readTypedMention,
-  removeAtSign,
 } from "./mentions.ts";
 
 /** Who is in a chat, once somebody is about to be named: those known here, then all of them. */
@@ -83,26 +81,9 @@ export interface Mentions {
   readonly readPlace: () => DOMRect;
   readonly onPoint: (index: number) => void;
   readonly onChoose: (person: MentionPerson) => void;
-  /** Opens the list from its button, or closes it. */
-  readonly onToggle: () => void;
   readonly onClose: () => void;
   /** Uses a key for the list. Tells whether it did, so that it does nothing else. */
   readonly takeKey: (event: KeyboardEvent) => boolean;
-}
-
-function toggleMentions(
-  box: HTMLElement | null,
-  isOpen: boolean,
-  typed: string | undefined,
-  clearClosed: () => void,
-): void {
-  if (isOpen) {
-    removeAtSign(box);
-    return;
-  }
-  clearClosed();
-  if (typed === undefined) insertAtSign(box);
-  else box?.focus();
 }
 
 const PENDING_KEYS = new Set(["Enter", "Escape"]);
@@ -167,7 +148,7 @@ function computeMentionState(options: {
   return { people, isPending, isOpen, activeIndex: foundIndex === -1 ? 0 : foundIndex };
 }
 
-/** Lets a text box name people, with a list that opens behind an at sign or from a button. */
+/** Lets a text box name people, with a list that opens behind an at sign. */
 export function useMentions(
   boxRef: RefObject<HTMLElement | null>,
   source: MentionSource | undefined,
@@ -201,8 +182,6 @@ export function useMentions(
     setActive({ name: undefined, id: undefined });
     insertMention(boxRef.current, person);
   };
-  const onToggle = () =>
-    toggleMentions(boxRef.current, isOpen, typed, () => setClosedFor(undefined));
   const onStep = (by: number) => onPoint((activeIndex + by + people.length) % people.length);
   const takeKey = (event: KeyboardEvent) =>
     handleMentionKey(event, {
@@ -221,7 +200,6 @@ export function useMentions(
     readPlace,
     onPoint,
     onChoose,
-    onToggle,
     onClose,
     takeKey,
   };

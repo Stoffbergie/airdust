@@ -266,6 +266,11 @@ function listStoreFiles(storesDir: string): Array<string> {
   return NodeFS.readdirSync(storesDir).filter((name) => /^Data-.*\.sqlite$/.test(name));
 }
 
+/** Lists the databases Apple Reminders keeps, one for each account. */
+export function listReminddFiles(storesDir = DEFAULT_REMINDERS_DIR): ReadonlyArray<string> {
+  return listStoreFiles(storesDir).map((file) => NodePath.join(storesDir, file));
+}
+
 /**
  * Reads reminders across all accounts. A store that cannot be read does not hide the others.
  * `undefined` when there is no store at all.

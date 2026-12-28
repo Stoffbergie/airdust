@@ -62,84 +62,17 @@ function select(range: Range): void {
   selection?.addRange(range);
 }
 
-/** Names a person in place of what is typed behind the at sign. */
+/** Names a person in place of what is typed behind the at sign. A word that was there stays. */
 export function insertMention(box: HTMLElement | null, person: MentionPerson): void {
   const typed = readTypedMention(box);
   if (typed === undefined) return;
-  const { range } = typed;
+  const { name, range } = typed;
   if (range.endContainer instanceof Text) {
     const tail = WORD_TAIL_RE.exec(range.endContainer.data.slice(range.endOffset))?.[0] ?? "";
-    if (tail.length > 0) range.setEnd(range.endContainer, range.endOffset + tail.length);
+    const isRestOfName = findMentions([person], name + tail).length > 0;
+    if (isRestOfName) range.setEnd(range.endContainer, range.endOffset + tail.length);
   }
   select(range);
   const spans = [{ text: `@${person.name}`, mentionId: person.id }, { text: " " }];
   insertWritten(box, [{ kind: "text", spans }]);
-}
-
-function moveOutOfSelectionAndLink(box: HTMLElement): void {
-  const cursor = selectionIn(box);
-  if (cursor === undefined) return;
-  const next = cursor.cloneRange();
-  if (!next.collapsed) next.collapse(false);
-  const node = next.startContainer;
-  const element = node instanceof Element ? node : node.parentElement;
-  const link = element?.closest("a");
-  if (link instanceof HTMLElement && box.contains(link)) {
-    const after = link.nextSibling instanceof Text ? link.nextSibling : document.createTextNode("");
-    if (after.parentNode === null) link.after(after);
-    next.setStart(after, 0);
-    next.collapse(true);
-  }
-  select(next);
-}
-
-function textBeforeCursor(box: HTMLElement | null): string {
-  const cursor = box === null ? undefined : selectionIn(box);
-  if (cursor === undefined) return box?.textContent ?? "";
-  if (cursor.startContainer instanceof Text) {
-    return cursor.startContainer.data.slice(0, cursor.startOffset);
-  }
-  const previous = cursor.startContainer.childNodes[cursor.startOffset - 1];
-  return previous?.textContent ?? "";
-}
-
-function textAfterCursor(box: HTMLElement | null): string {
-  const cursor = box === null ? undefined : selectionIn(box);
-  if (cursor === undefined) return "";
-  if (cursor.startContainer instanceof Text) {
-    return cursor.startContainer.data.slice(cursor.startOffset);
-  }
-  const following = cursor.startContainer.childNodes[cursor.startOffset];
-  return following?.textContent ?? "";
-}
-
-function stepCursorBack(box: HTMLElement): void {
-  const cursor = selectionIn(box);
-  if (cursor === undefined || !cursor.collapsed) return;
-  if (cursor.startContainer instanceof Text && cursor.startOffset > 0) {
-    const next = cursor.cloneRange();
-    next.setStart(cursor.startContainer, cursor.startOffset - 1);
-    next.collapse(true);
-    select(next);
-  }
-}
-
-/** Types an at sign where the cursor is, apart from surrounding words. */
-export function insertAtSign(box: HTMLElement | null): void {
-  if (box !== null) moveOutOfSelectionAndLink(box);
-  const before = textBeforeCursor(box);
-  const after = textAfterCursor(box);
-  const prefix = /\S$/u.test(before) ? " @" : "@";
-  const needsTrailingSpace = WORD_TAIL_RE.test(after);
-  const text = needsTrailingSpace ? `${prefix} ` : prefix;
-  insertWritten(box, [{ kind: "text", spans: [{ text }] }]);
-  if (needsTrailingSpace && box !== null) stepCursorBack(box);
-}
-
-/** Takes an at sign back that nothing was typed behind. */
-export function removeAtSign(box: HTMLElement | null): void {
-  const typed = readTypedMention(box);
-  if (typed?.name !== "") return;
-  select(typed.range);
-  document.execCommand("delete");
 }

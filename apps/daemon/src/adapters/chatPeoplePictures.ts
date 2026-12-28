@@ -18,6 +18,7 @@ import { isTemporaryPictureError } from "./teams/teamsBotPicture.ts";
 const MAX_PEOPLE_PER_PASS = 40;
 const REFUSED_PAUSE_MS = 30 * 60_000;
 const FAILED_PERSON_PAUSE_MS = 10 * 60_000;
+const NOBODY_MISSING_PAUSE_MS = 60_000;
 
 /** Accounts being read right now, so a slow pass is not started twice. */
 const runningAccounts = new Set<string>();
@@ -25,6 +26,8 @@ const runningAccounts = new Set<string>();
 const runningPeople = new Map<string, Promise<boolean>>();
 /** Until when an account, or one person in it, is not asked about again. */
 const pausedUntilMs = new Map<string, number>();
+/** When to look again for people without a picture, after everyone had one. */
+const lookAgainAtMs = new Map<string, number>();
 
 function extendPause(key: string, untilMs: number): void {
   pausedUntilMs.set(key, Math.max(pausedUntilMs.get(key) ?? 0, untilMs));
@@ -108,6 +111,10 @@ async function readMissingPictures(
   const missing = [...listPeople(store, driver)].filter(
     ([personKey]) => !fresh.has(personKey) && !isPaused(`${accountId}:${personKey}`),
   );
+  if (missing.length === 0) {
+    lookAgainAtMs.set(accountId, Date.now() + NOBODY_MISSING_PAUSE_MS);
+    return false;
+  }
   let isChanged = false;
   for (const [personKey, listed] of missing.slice(0, MAX_PEOPLE_PER_PASS)) {
     if (!isWanted() || !isChatAccountOn(store, accountId) || isChatAccountPaused(accountId)) break;
@@ -119,7 +126,7 @@ async function readMissingPictures(
       if (!handlePictureFailure(accountId, personKey, err)) break;
     }
   }
-  if (missing.length === 0 || !isWanted()) return isChanged;
+  if (!isWanted()) return isChanged;
   return deleteOldPersonPictures(store.db, accountId) || isChanged;
 }
 
@@ -191,6 +198,7 @@ export async function refreshPeoplePictures(
   const { accountId } = driver;
   if (runningAccounts.has(accountId) || isPaused(accountId)) return false;
   if (isChatAccountPaused(accountId)) return false;
+  if (Date.now() < (lookAgainAtMs.get(accountId) ?? 0)) return false;
   runningAccounts.add(accountId);
   try {
     return await readMissingPictures(store, driver, isWanted);

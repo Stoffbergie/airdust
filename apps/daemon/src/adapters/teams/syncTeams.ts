@@ -77,13 +77,15 @@ function nameConversation(
   return resolveTeamsConversationName(conv, knownName === undefined ? [] : [knownName]);
 }
 
-function resolveStoredBotPeerMri(
+/** Who the messages of a chat said it is with, by chat, for the person that Teams lists. */
+const knownPeers = new Map<string, { readonly listed: string; readonly peer: string }>();
+
+function findStoredBotPeerMri(
   store: StoreDb,
   accountId: string,
   containerId: string,
-  peerMri: string | undefined,
-): string | undefined {
-  if (peerMri === undefined || !peerMri.startsWith("8:orgid:")) return peerMri;
+  peerMri: string,
+): string {
   const saved = store.db
     .prepare(`SELECT value_norm FROM identity_endpoints WHERE account_id = ? AND dm_id = ? LIMIT 1`)
     .get(accountId, containerId) as { readonly value_norm: string } | undefined;
@@ -99,6 +101,24 @@ function resolveStoredBotPeerMri(
     )
     .get(containerId, `%${botMri}`);
   return row === undefined ? peerMri : botMri;
+}
+
+/** A bot can be listed like a person. Its messages tell, so they are read again once some arrived. */
+function resolveStoredBotPeerMri(
+  store: StoreDb,
+  accountId: string,
+  containerId: string,
+  peerMri: string | undefined,
+): string | undefined {
+  if (peerMri === undefined || !peerMri.startsWith("8:orgid:")) {
+    knownPeers.delete(containerId);
+    return peerMri;
+  }
+  const known = knownPeers.get(containerId);
+  if (known?.listed === peerMri && store.chatListings.isUntouched(containerId)) return known.peer;
+  const peer = findStoredBotPeerMri(store, accountId, containerId, peerMri);
+  knownPeers.set(containerId, { listed: peerMri, peer });
+  return peer;
 }
 
 function listConversation(
@@ -148,6 +168,7 @@ async function listTeamsConversations(
   const fetchedAtMs = Date.now();
   const session = await openSession();
   const listing = await fetchTeamsConversations(session, deps);
+  store.chatListings.forgetChanged();
   const conversations = listing.conversations.map((conv) => {
     const containerId = buildChatContainerId(account.accountId, conv.externalId);
     const peerMri = resolveStoredBotPeerMri(store, account.accountId, containerId, conv.peerMri);

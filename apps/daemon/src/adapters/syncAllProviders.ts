@@ -10,11 +10,14 @@ import { syncChatPresence } from "./chatPresence.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
 import { findEnvelopeIndex } from "./mail/mailPaths.ts";
 import { applyNoteAndReminderSettings } from "./noteReminderSettings.ts";
+import { DEFAULT_NOTES_DB } from "./notes/noteStoreReader.ts";
+import { listReminddFiles } from "./reminders/reminddReader.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
 import type { SyncHealth } from "./SyncHealth.ts";
 import { syncMailFromDisk, syncMailInSteps } from "./syncMailFromDisk.ts";
 import { syncNotesFromDisk, syncRemindersFromDisk } from "./syncNotesReminders.ts";
+import { syncWhenChanged } from "./unchangedSource.ts";
 
 const lastSyncErrorByLabel = new Map<string, string>();
 
@@ -43,6 +46,16 @@ async function runSafelyInSteps(label: string, task: () => void | Promise<void>)
   } catch (err) {
     reportSyncError(label, err);
   }
+}
+
+function syncChangedNotes(store: StoreDb): void {
+  const source = { name: "notes", databases: [DEFAULT_NOTES_DB] };
+  syncWhenChanged(store, source, () => syncNotesFromDisk(store));
+}
+
+function syncChangedReminders(store: StoreDb): void {
+  const source = { name: "reminders", databases: listReminddFiles() };
+  syncWhenChanged(store, source, () => syncRemindersFromDisk(store));
 }
 
 /** Loads the seeded demo sources used by the local fixture mode. */
@@ -81,8 +94,8 @@ export async function runLiveSyncPass(
   const { nowMs, health, reingestMail } = options;
   const protectedSources: ReadonlyArray<readonly [ConfiguredSourceId, () => void | Promise<void>]> =
     [
-      ["notes", () => syncNotesFromDisk(store, undefined, false)],
-      ["reminders", () => syncRemindersFromDisk(store, undefined, false)],
+      ["notes", () => syncChangedNotes(store)],
+      ["reminders", () => syncChangedReminders(store)],
       [
         "mail",
         async () => {

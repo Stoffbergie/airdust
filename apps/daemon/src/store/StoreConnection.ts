@@ -2,6 +2,9 @@ import { constants, DatabaseSync, type DatabaseSyncOptions, type StatementSync }
 
 const MAX_KEPT_STATEMENTS = 500;
 
+/** SQLite names this as a table, but it only takes apart a value that came from elsewhere. */
+const JSON_VALUES_TABLE = "json_each";
+
 interface KeptStatement {
   readonly statement: StatementSync;
   readonly tables: ReadonlySet<string>;
@@ -18,7 +21,8 @@ export class StoreConnection extends DatabaseSync {
   constructor(path: string, options: DatabaseSyncOptions) {
     super(path, options);
     this.setAuthorizer((action, table) => {
-      if (action === constants.SQLITE_READ && table !== null) this.tablesRead.add(table);
+      const isTableRead = action === constants.SQLITE_READ && table !== JSON_VALUES_TABLE;
+      if (isTableRead && table !== null) this.tablesRead.add(table);
       return constants.SQLITE_OK;
     });
   }
