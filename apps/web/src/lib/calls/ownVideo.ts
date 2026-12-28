@@ -17,7 +17,10 @@ const MOST: Record<CallPictureKind, { readonly bits: number; readonly frames: nu
 
 /** Until Teams says who watches at which size, a camera is not made larger than 640 by 360. */
 export const FIRST_LAYERS: Record<CallPictureKind, ReadonlyArray<CallPictureLayer>> = {
-  camera: [{ rid: "1" }, { rid: "2" }],
+  camera: [
+    { rid: "1", blocks: 240 },
+    { rid: "2", blocks: 920 },
+  ],
   screen: [{}],
 };
 

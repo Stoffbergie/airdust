@@ -11,6 +11,8 @@ import type {
 
 import { findProblem, type MediaProblem } from "../useMediaInput.ts";
 import { ConnectionLines } from "./ConnectionLines.ts";
+import { createPeer } from "./createPeer.ts";
+import { noteCall } from "./noteCall.ts";
 import {
   findSpeakingSounds,
   gatherAddresses,
@@ -27,15 +29,6 @@ const LOST_AFTER_MS = 5000;
 /** Teams answers a join within seconds, or not at all. */
 const START_LIMIT_MS = 30_000;
 const TELL_AGAIN_AFTER_MS = 3000;
-
-/**
- * Has the daemon write down what only the window sees of a call. The message of an error can quote
- * what Teams sent, so only its name goes along.
- */
-function note(text: string, error?: unknown): void {
-  const reason = error instanceof DOMException ? error.name : "";
-  void callDaemonRpc("calls.note", { note: `${text} ${reason}` }).catch(() => undefined);
-}
 
 /** What was chosen before a call. */
 export interface CallDeviceChoice {
@@ -114,7 +107,7 @@ export class CallConnection {
     try {
       await this.start();
     } catch (error) {
-      if (error instanceof DOMException) note("could not start", error);
+      if (error instanceof DOMException) noteCall("could not start", error);
       throw error;
     }
   }
@@ -140,7 +133,7 @@ export class CallConnection {
     if (speakerId !== undefined) await this.player.setSinkId(speakerId).catch(() => undefined);
     if (this.isClosed) return;
     if (problem !== undefined) {
-      this.fail(problem);
+      this.finish(() => this.listener.onFailed(problem));
       return;
     }
     const peer = this.openPeer(relays);
@@ -148,7 +141,7 @@ export class CallConnection {
     await peer.setLocalDescription();
     const sdp = await gatherAddresses(peer);
     if (this.isClosed) return;
-    note(hasAddress(peer, "relay") ? "ready with a relay" : "ready without a relay");
+    noteCall(hasAddress(peer, "relay") ? "ready with a relay" : "ready without a relay");
     const isMuted = this.isMuted();
     this.isToldMuted = isMuted;
     const { isMuteTold } = await callDaemonRpc<{ readonly isMuteTold: boolean }>("calls.join", {
@@ -228,7 +221,7 @@ export class CallConnection {
     try {
       await step();
     } catch (error) {
-      note("a picture failed", error);
+      noteCall("a picture failed", error);
     }
   }
 
@@ -247,25 +240,18 @@ export class CallConnection {
 
   private lose(reason: string, error?: unknown): void {
     if (this.isClosed) return;
-    note(reason, error);
+    noteCall(reason, error);
     this.close();
     this.listener.onLost();
   }
 
-  private fail(problem: string | undefined): void {
+  private finish(tell: () => void): void {
     this.close();
-    this.listener.onFailed(problem);
+    tell();
   }
 
   private openPeer(relays: ReadonlyArray<CallRelay>): RTCPeerConnection {
-    const peer = new RTCPeerConnection({
-      iceServers: relays.map(({ urls, username = "", credential = "" }) => ({
-        urls: [...urls],
-        username,
-        credential,
-      })),
-      bundlePolicy: "max-bundle",
-    });
+    const peer = createPeer(relays);
     this.peer = peer;
     this.lines = new ConnectionLines(peer);
     preferPlainOpus(peer.addTransceiver("audio", { direction: "sendrecv" }));
@@ -284,7 +270,7 @@ export class CallConnection {
     window.clearTimeout(this.lostTimer);
     if (state === "connected") {
       window.clearTimeout(this.startTimer);
-      note("sound connected");
+      noteCall("sound connected");
       this.listener.onConnected();
     }
     if (state === "disconnected") {
@@ -327,16 +313,10 @@ export class CallConnection {
     if (event.kind === "muted") await this.setMicrophone(false);
     if (event.kind === "answer") await this.lines?.takeAnswer(event.sdp);
     if (event.kind === "offer") await this.takeOffer(event.sdp);
-    if (event.kind === "failed") this.fail(event.problem);
-    if (event.kind === "refused") {
-      this.close();
-      this.listener.onRefused();
-    }
+    if (event.kind === "failed") this.finish(() => this.listener.onFailed(event.problem));
+    if (event.kind === "refused") this.finish(this.listener.onRefused);
     if (event.kind === "lost") this.lose("Teams cannot reach Airdust");
-    if (event.kind === "ended") {
-      this.close();
-      this.listener.onEnded();
-    }
+    if (event.kind === "ended") this.finish(this.listener.onEnded);
   }
 
   private findStreams(pictures: ReadonlyArray<CallPicture>): ReadonlyArray<ShownPicture> {

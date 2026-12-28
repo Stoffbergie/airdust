@@ -7,16 +7,18 @@ import { ClashLine } from "../ui/clash-line.tsx";
 export function DeviceProblem(props: {
   readonly kind: MediaKind;
   readonly problem: MediaProblem;
+  readonly reason?: string | undefined;
   readonly onTryAgain: () => void;
 }) {
-  const { kind, problem, onTryAgain } = props;
+  const { kind, problem, reason, onTryAgain } = props;
   const isDesktopBlocked = problem === "blocked" && isDesktopHost();
+  const more = isDesktopBlocked ? "Reopen Airdust after allowing it" : reason;
   return (
     <ClashLine
       size="sm"
       color="var(--overlap)"
       label={describeProblem(kind, problem)}
-      detail={isDesktopBlocked ? "Reopen Airdust after allowing it" : undefined}
+      detail={more === undefined ? undefined : `· ${more}`}
       wayOut={
         isDesktopBlocked
           ? { label: "Open Settings", onClick: () => void openDesktopSystemSettings(kind) }

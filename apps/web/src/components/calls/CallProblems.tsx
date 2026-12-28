@@ -14,7 +14,12 @@ export function CallProblems({ call }: { readonly call: LiveCall }) {
         />
       )}
       {camera.problem !== undefined && (
-        <DeviceProblem kind="camera" problem={camera.problem} onTryAgain={toggleCamera} />
+        <DeviceProblem
+          kind="camera"
+          problem={camera.problem}
+          reason={camera.reason}
+          onTryAgain={toggleCamera}
+        />
       )}
     </>
   );

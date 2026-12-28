@@ -6,6 +6,7 @@ import type { CallEvent, CallPictureLayer, ShowPictureInput } from "@airdust/con
 import { asRecord, asRecords } from "../../jsonValue.ts";
 import { describeCameraSize, describeOwnPicture } from "./callBodies.ts";
 import type { CallMember } from "./callPeople.ts";
+import { keepTrying } from "./keepTrying.ts";
 
 const MOST_TRIES = 4;
 const AGAIN_AFTER_MS = 1000;
@@ -14,7 +15,13 @@ const FRAME_UNITS = 100;
 const BITS_PER_UNIT = 1200;
 
 type Kind = ShowPictureInput["kind"];
-type Post = (link: string, body: Record<string, unknown>) => Promise<void>;
+
+/** Where the own pictures are told. `isStop` is for what only ends one. */
+export interface OwnPictureOutlet {
+  readonly post: (link: string, body: Record<string, unknown>, isStop: boolean) => Promise<unknown>;
+  /** Throws when Airdust may no longer send as this account. */
+  readonly requireAllowed: () => void;
+}
 
 /** Teams writes the wishes for one size as `max-fs=920;max-br=208`, or as an object. */
 function readSettings(value: unknown): Record<string, unknown> {
@@ -44,42 +51,63 @@ function listLayers(info: Record<string, unknown>): Array<CallPictureLayer> {
 
 /** What this side shows of itself, and how large Teams wants it. */
 export class OwnPictures {
-  private readonly post: Post;
+  private readonly outlet: OwnPictureOutlet;
   private readonly shown = new Set<Kind>();
   private readonly latestChange = new Map<Kind, number>();
   private readonly latestWish = new Map<Kind, number>();
   /** The join itself was the first. */
   private changes = 1;
 
-  constructor(post: Post) {
-    this.post = post;
+  constructor(outlet: OwnPictureOutlet) {
+    this.outlet = outlet;
   }
 
-  /** Starts or stops a picture. Teams refuses that while it moves the call, so it is tried again. */
+  /**
+   * Starts or stops a picture. Teams refuses that while it moves the call, so it is tried again. A
+   * stop goes on trying for as long as the call lasts, or the others keep seeing a tile.
+   */
   async show({ kind, isOn, size }: ShowPictureInput): Promise<void> {
+    if (isOn) this.outlet.requireAllowed();
+    else if (!this.shown.has(kind)) return;
     this.changes += 1;
     const change = this.changes;
     this.latestChange.set(kind, change);
-    if (isOn) this.shown.add(kind);
-    else this.shown.delete(kind);
+    if (isOn) await this.start(kind, change, size);
+    else await this.stop(kind, change);
+  }
+
+  close(): void {
+    this.latestChange.clear();
+  }
+
+  private async tell(kind: Kind, isOn: boolean, change: number): Promise<boolean> {
     const body = describeOwnPicture(kind, isOn, change);
-    for (let tries = 1; this.latestChange.get(kind) === change; tries += 1) {
-      const isLast = tries === MOST_TRIES;
-      const isTaken = await this.post("updateMediaDescriptions", body).then(
-        () => true,
-        (error: unknown) => {
-          if (isLast) throw error;
-          return false;
-        },
-      );
-      if (isTaken) break;
+    return this.outlet.post("updateMediaDescriptions", body, !isOn).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  private async start(kind: Kind, change: number, size: ShowPictureInput["size"]): Promise<void> {
+    this.shown.add(kind);
+    const isLatest = () => this.latestChange.get(kind) === change;
+    let isTaken = await this.tell(kind, true, change);
+    for (let tries = 1; !isTaken && isLatest(); tries += 1) {
+      this.outlet.requireAllowed();
+      if (tries === MOST_TRIES) throw new Error("Teams did not take it");
       await NodeTimersPromises.setTimeout(AGAIN_AFTER_MS);
+      isTaken = isLatest() && (await this.tell(kind, true, change));
     }
-    if (!isOn || size === undefined) return;
-    await this.post(
-      "applyChannelParameters",
-      describeCameraSize(size.width, size.height, change),
-    ).catch(() => undefined);
+    if (size === undefined || !isLatest()) return;
+    const limits = describeCameraSize(size.width, size.height, change);
+    await this.outlet.post("applyChannelParameters", limits, false).catch(() => undefined);
+  }
+
+  private async stop(kind: Kind, change: number): Promise<void> {
+    this.shown.delete(kind);
+    const isSettled = async () =>
+      this.latestChange.get(kind) !== change || (await this.tell(kind, false, change));
+    if (!(await isSettled())) void keepTrying(isSettled);
   }
 
   /** Reads which sizes Teams wants of which picture, unless it already said something newer. */

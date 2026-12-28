@@ -6,6 +6,8 @@ export interface OwnPictureView {
   readonly stream?: MediaStream;
   /** Why it did not come on, or went off by itself. */
   readonly problem?: MediaProblem;
+  /** The same in words, when the others could not get it. */
+  readonly reason?: string | undefined;
 }
 
 /**
@@ -49,9 +51,16 @@ export class OwnPicture {
     }
   }
 
-  turnOff(problem?: MediaProblem): void {
+  turnOff(): void {
     this.track?.stop();
-    this.show(problem === undefined ? { isOn: false } : { isOn: false, problem });
+    this.show({ isOn: false });
+  }
+
+  /** Turns `track` off because the others do not get it, unless another one took its place. */
+  giveUp(track: MediaStreamTrack | undefined, reason: string | undefined): void {
+    if (track === undefined || this.track !== track) return;
+    track.stop();
+    this.show({ isOn: false, problem: "failed", reason });
   }
 
   private show(view: OwnPictureView): OwnPictureView {

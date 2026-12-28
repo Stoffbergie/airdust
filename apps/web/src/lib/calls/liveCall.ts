@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { useSyncExternalStore } from "react";
 
-import type { CallPersonView, WantedPicture } from "@airdust/contracts";
+import type { CallPersonView, CallPictureKind, WantedPicture } from "@airdust/contracts";
 
 import { closeCallLobby, isCallShown, type LobbyCall } from "../callLobby.ts";
 import type { MediaProblem } from "../useMediaInput.ts";
@@ -60,13 +60,17 @@ const camera = new OwnPicture(
 );
 
 /** Others only see an own picture once this side is in the call. */
+function showOwnPicture(kind: CallPictureKind, picture: OwnPicture): void {
+  const { track } = picture;
+  void connection?.show(kind, track).catch((error: unknown) => {
+    const isInWords = error instanceof Error && !(error instanceof DOMException);
+    picture.giveUp(track, isInWords ? error.message : undefined);
+  });
+}
+
 function showOwnPictures(): void {
-  const current = connection;
-  if (liveCall?.status !== "joined" || current === undefined) return;
-  const giveUp = (picture: OwnPicture) => {
-    if (current === connection) picture.turnOff("failed");
-  };
-  void current.show("camera", camera.track).catch(() => giveUp(camera));
+  if (liveCall?.status !== "joined") return;
+  showOwnPicture("camera", camera);
 }
 
 /** Closing or reloading the window would leave the call, so the window asks first. */
@@ -164,6 +168,7 @@ async function connect(): Promise<string | undefined> {
 async function joinWithSoundOnly(): Promise<void> {
   disconnect();
   if (liveCall === null) return;
+  camera.turnOff();
   const isComingBack = liveCall.joinedAtMs !== undefined;
   change({
     status: isComingBack ? "reconnecting" : "joining",

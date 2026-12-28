@@ -23,6 +23,7 @@ import { CallRoster } from "./CallRoster.ts";
 import { askSignedIn, isOfferRefused } from "./callService.ts";
 import { fromTeamsSdp } from "./fromTeamsSdp.ts";
 import { insistOnGoodbye } from "./goodbye.ts";
+import { readAcceptance, readOffer, type TeamsAcceptance, type TeamsOffer } from "./mediaNews.ts";
 import { locateMeeting, type Meeting } from "./meeting.ts";
 import { OwnPictures } from "./ownPictures.ts";
 import { toTeamsSdp } from "./toTeamsSdp.ts";
@@ -51,7 +52,7 @@ export class TeamsCall {
   /** The same for the side of Teams that carries the sound. */
   private soundLinks: Record<string, unknown> = {};
   private ownSdp = "";
-  private offered: { readonly answerUrl: string; readonly blob: string } | undefined;
+  private offered: TeamsOffer | undefined;
   private readonly pictures = new CallPictures({
     post: (request, isStop) => this.postPicture("applyChannelParameters", request, isStop),
     onChange: (pictures) => this.options.emit({ kind: "pictures", pictures }),
@@ -252,6 +253,7 @@ export class TeamsCall {
   private close(): void {
     this.isOver = true;
     this.pictures.close();
+    this.ownPictures.close();
     this.line?.close();
     this.line = undefined;
   }
@@ -279,23 +281,21 @@ export class TeamsCall {
     }
     if (event === "rosterUpdate") this.updateMembers(body);
     if (event === "controlVideoStreaming") this.limitOwnPictures(body);
-    if (event === "mediaRenegotiation") this.takeOffer(body);
-    if (event === "acceptance") await this.accept(asRecord(body["callAcceptance"]));
-    if (event === "mediaAnswer") await this.accept(asRecord(body["mediaAnswer"]));
+    if (event === "mediaRenegotiation") this.takeOffer(readOffer(body));
+    if (event === "acceptance") await this.accept(readAcceptance(body["callAcceptance"]));
+    if (event === "mediaAnswer") await this.accept(readAcceptance(body["mediaAnswer"]));
   }
 
-  private async accept(acceptance: Record<string, unknown>): Promise<void> {
+  private async accept({ blob, links, ...rest }: TeamsAcceptance): Promise<void> {
     const { line } = this;
-    const blob = asString(asRecord(acceptance["mediaContent"])["blob"]);
     if (blob !== "") {
       logCall("Teams answered the sound");
       this.isAnswered = true;
       this.options.emit({ kind: "answer", sdp: fromTeamsSdp(blob, this.ownSdp, "answer") });
     }
-    const links = asRecord(acceptance["links"]);
     this.soundLinks = { ...this.soundLinks, ...links };
-    if (acceptance["controllerName"] === "lobby") this.setWaiting(true);
-    line?.keepAlive(Number(acceptance["callKeepAliveInterval"]) || undefined);
+    if (rest.isInLobby) this.setWaiting(true);
+    line?.keepAlive(rest.keepAliveSeconds);
     if (blob !== "") this.pictures.takeLines(blob);
     const receiptUrl = asString(links["acknowledgement"]);
     if (receiptUrl === "" || line === undefined) return;
@@ -303,13 +303,10 @@ export class TeamsCall {
     await line.post(receiptUrl, receipt).catch(() => undefined);
   }
 
-  private takeOffer(body: Record<string, unknown>): void {
-    const offer = asRecord(body["mediaNegotiation"] ?? body);
-    const blob = asString(asRecord(offer["mediaContent"])["blob"]);
-    const answerUrl = asString(asRecord(offer["links"])["mediaAnswer"]);
-    if (blob === "" || answerUrl === "") return;
-    this.offered = { answerUrl, blob };
-    this.options.emit({ kind: "offer", sdp: fromTeamsSdp(blob, this.ownSdp, "offer") });
+  private takeOffer(offer: TeamsOffer | undefined): void {
+    if (offer === undefined) return;
+    this.offered = offer;
+    this.options.emit({ kind: "offer", sdp: fromTeamsSdp(offer.blob, this.ownSdp, "offer") });
   }
 
   private updateMembers(news: Record<string, unknown>): void {

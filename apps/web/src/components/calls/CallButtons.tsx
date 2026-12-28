@@ -33,7 +33,8 @@ function DeviceButton(props: {
 /** Mutes, shows and leaves. `isSmall` is for the bar, where a camera only goes off. */
 export function CallButtons(props: { readonly call: LiveCall; readonly isSmall?: boolean }) {
   const { call, isSmall = false } = props;
-  const { isMicrophoneOn, camera } = call;
+  const { isMicrophoneOn, camera, request } = call;
+  const hasPictures = request.isSoundOnly !== true;
   return (
     <>
       <DeviceButton
@@ -43,7 +44,7 @@ export function CallButtons(props: { readonly call: LiveCall; readonly isSmall?:
         isSmall={isSmall}
         onClick={toggleMicrophone}
       />
-      {(camera.isOn || !isSmall) && (
+      {hasPictures && (camera.isOn || !isSmall) && (
         <DeviceButton
           label={camera.isOn ? "Turn camera off" : "Turn camera on"}
           icon={camera.isOn ? Video : VideoOff}
