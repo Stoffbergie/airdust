@@ -17,6 +17,7 @@ import {
 import { findEnvelopeIndex } from "../adapters/mail/mailPaths.ts";
 import { searchAppleMail } from "../adapters/mail/mailSearchReader.ts";
 import { makeThreadAndInboxIds, personMeta } from "../adapters/mail/mailSyncHelpers.ts";
+import { indexNewMailTexts, type ReadableMail } from "../adapters/mail/mailTextIndex.ts";
 import { dropMailWordIndex, withMailWordIndex } from "../adapters/mail/mailWordIndex.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
@@ -113,16 +114,43 @@ function isMailEnabled(db: DatabaseSync): boolean {
   return account !== undefined;
 }
 
+/** Finds Apple Mail with the accounts that are switched on, or nothing when none is. */
+function findReadableMail(db: DatabaseSync): ReadableMail | undefined {
+  const accountIds = sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT id FROM accounts WHERE source = 'mail' AND enabled = 1 ORDER BY id`,
+  ).map(({ id }) => id);
+  const found = accountIds.length === 0 ? undefined : findEnvelopeIndex();
+  return found && { ...found, accountIds };
+}
+
 /**
  * Indexes the words of the mail in Apple Mail ahead of the next search, and removes that index
  * while mail is switched off. While Mail's index cannot be read, everything stays as it is.
  */
 export function prepareMailSearch(db: DatabaseSync): void {
   try {
-    const found = isMailEnabled(db) ? findEnvelopeIndex() : undefined;
+    const found = findReadableMail(db);
     if (found === undefined) dropMailWordIndex();
     else withMailWordIndex(found.indexPath, () => undefined);
   } catch {}
+}
+
+let isIndexingTexts = false;
+
+/**
+ * Indexes the text inside new mail of the accounts that are on, and the first time inside all of
+ * it. What fails, such as when Mail's index cannot be read, is done the next time.
+ */
+export async function indexMailTexts(db: DatabaseSync): Promise<void> {
+  if (isIndexingTexts) return;
+  isIndexingTexts = true;
+  try {
+    await indexNewMailTexts(() => findReadableMail(db));
+  } catch {
+  } finally {
+    isIndexingTexts = false;
+  }
 }
 
 /**

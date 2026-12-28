@@ -13,7 +13,7 @@ import type {
   SearchLaneResponse,
   SearchLaneWorkerData,
 } from "./SearchLane.ts";
-import { prepareMailSearch } from "./SearchMailQuery.ts";
+import { indexMailTexts, prepareMailSearch } from "./SearchMailQuery.ts";
 import { StoreConnection } from "./StoreConnection.ts";
 
 const MAIL_REFRESH_INTERVAL_MS = 15_000;
@@ -48,5 +48,8 @@ setTimeout(() => void ensureLaterIndexes(dbPath), INDEX_DELAY_MS);
 if (preparesMail) {
   keepMailWordIndexIn(NodePath.join(NodePath.dirname(dbPath), "mail-words.sqlite"));
   prepareMailSearch(db);
-  setInterval(() => prepareMailSearch(db), MAIL_REFRESH_INTERVAL_MS);
+  setInterval(() => {
+    prepareMailSearch(db);
+    void indexMailTexts(db);
+  }, MAIL_REFRESH_INTERVAL_MS);
 }

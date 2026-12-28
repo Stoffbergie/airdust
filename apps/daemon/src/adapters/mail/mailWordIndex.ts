@@ -26,7 +26,9 @@ const TEXT_TABLES = {
 };
 
 /** Goes up when the tables or the way texts are folded change, so that a kept index is made anew. */
-const WORD_INDEX_VERSION = 1;
+const WORD_INDEX_VERSION = 2;
+/** Has the same tables, but none for the text inside mail, so that only those are added. */
+const VERSION_WITHOUT_MAIL_TEXT = 1;
 
 let wordIndexFile: string | undefined;
 let canUseFile = true;
@@ -34,6 +36,7 @@ let wordIndex: DatabaseSync | undefined;
 let indexedVersion: string | undefined;
 let comparedAt = 0;
 let comparedStamp: string | undefined;
+let comparisonCount = 0;
 
 /** Keeps the word index in a file, so that the next start only has to index what changed. */
 export function keepMailWordIndexIn(file: string): void {
@@ -59,7 +62,21 @@ function createWordTables(db: DatabaseSync): void {
       CREATE VIRTUAL TABLE words_${table} USING fts5(
         text, content = '', contentless_delete = 1, tokenize = 'ascii')`);
   }
-  db.exec(`PRAGMA user_version = ${String(WORD_INDEX_VERSION)}; COMMIT`);
+  db.exec(`PRAGMA user_version = ${String(VERSION_WITHOUT_MAIL_TEXT)}; COMMIT`);
+  addMailTextTables(db);
+}
+
+/** Adds the words inside mail by message number, and which message each number was when read. */
+function addMailTextTables(db: DatabaseSync): void {
+  db.exec(`
+    BEGIN;
+    CREATE TABLE known_texts (
+      id INTEGER PRIMARY KEY, global_id INTEGER, received_at INTEGER, summary INTEGER,
+      failed_reads INTEGER, retry_at INTEGER);
+    CREATE VIRTUAL TABLE words_texts USING fts5(
+      text, content = '', contentless_delete = 1, tokenize = 'ascii');
+    PRAGMA user_version = ${String(WORD_INDEX_VERSION)};
+    COMMIT`);
 }
 
 /** Opens the kept word index, or nothing when it is damaged or from another version. */
@@ -67,7 +84,9 @@ function openKeptIndex(file: string): DatabaseSync | undefined {
   if (!NodeFS.existsSync(file)) return undefined;
   const db = new DatabaseSync(file, { timeout: BACKGROUND_LOCK_WAIT_MS });
   try {
-    if (readWordIndexVersion(db) === WORD_INDEX_VERSION) return db;
+    const version = readWordIndexVersion(db);
+    if (version === VERSION_WITHOUT_MAIL_TEXT) addMailTextTables(db);
+    if (version === VERSION_WITHOUT_MAIL_TEXT || version === WORD_INDEX_VERSION) return db;
   } catch {}
   db.close();
   return undefined;
@@ -138,8 +157,8 @@ function readIndexStamp(indexPath: string): {
  * Changes the word index. `run` would also read the last row number, and those of full-text tables
  * can be too large for a JavaScript number.
  */
-function writeIndex(db: DatabaseSync, sql: string, ids: ReadonlyArray<number>): void {
-  sqlAll(db, sql, JSON.stringify(ids));
+export function writeIndex(db: DatabaseSync, sql: string, rows: ReadonlyArray<unknown>): void {
+  sqlAll(db, sql, JSON.stringify(rows));
 }
 
 function countRows(db: DatabaseSync, table: string): number {
@@ -150,6 +169,7 @@ function countRows(db: DatabaseSync, table: string): number {
 
 /** Brings the word index in line with every text that Mail added, changed or removed. */
 function indexChangedTexts(db: DatabaseSync): void {
+  comparisonCount += 1;
   for (const [table, text] of Object.entries(TEXT_TABLES)) {
     const changed = sqlAll<{ readonly id: number }>(
       db,
@@ -179,6 +199,16 @@ function indexChangedTexts(db: DatabaseSync): void {
     }
   }
   db.exec(`INSERT OR IGNORE INTO prefixes SELECT DISTINCT ${subjectPrefixOf(db)} FROM messages m`);
+}
+
+/** How often the word index was compared with a changed Apple Mail, to notice that it did. */
+export function countMailComparisons(): number {
+  return comparisonCount;
+}
+
+/** Whether the word index is in its file. In memory it would take too much with the text of mail. */
+export function isMailWordIndexKept(): boolean {
+  return wordIndexFile !== undefined && canUseFile;
 }
 
 function closeWordIndex(): void {
@@ -234,11 +264,11 @@ function hasSqliteCode(error: unknown, codes: ReadonlySet<number>): boolean {
 
 /**
  * Reads Apple Mail's index, opened read-only, next to a word index of its texts that is up to date
- * with it: `words_subjects`, `words_summaries` and `words_addresses` by row number, and the
- * `prefixes` that subjects have. Mail writes its index all the time, so a caller that reads more
- * than once can tell since when a comparison is new enough, as a moment of `performance.now()`. A
- * damaged word index is removed, so the next call makes a new one. One that can no longer be
- * written, as on a full disk, is made again in memory.
+ * with it: `words_subjects`, `words_summaries` and `words_addresses` by row number, the `prefixes`
+ * that subjects have, and in `words_texts` the text of the mail that was read so far. Mail writes
+ * its index all the time, so a caller that reads more than once can tell since when a comparison is
+ * new enough, as a moment of `performance.now()`. A damaged word index is removed, so the next call
+ * makes a new one. One that can no longer be written, as on a full disk, is made again in memory.
  */
 export function withMailWordIndex<T>(
   indexPath: string,

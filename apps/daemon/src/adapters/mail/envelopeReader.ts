@@ -242,6 +242,7 @@ function findAwaitedMessages(
     .filter((env) => missing.delete(identityOfCurrent(env)));
 }
 
+/** The `+` has SQLite look the messages up, where it would go through all that are not deleted. */
 function readEnvelopesWhere(
   db: DatabaseSync,
   condition: string,
@@ -251,7 +252,7 @@ function readEnvelopesWhere(
   return sqlAll<RawEnvelopeRow>(
     db,
     `${envelopeSelect(db, "0")}
-     WHERE m.deleted = 0 AND ${condition}`,
+     WHERE +m.deleted = 0 AND ${condition}`,
     JSON.stringify(values),
   ).flatMap((row) => toEnvelopeRecord(row) ?? []);
 }
