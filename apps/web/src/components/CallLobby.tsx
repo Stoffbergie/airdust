@@ -1,115 +1,34 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import type { AccountSummary } from "@airdust/contracts";
 import { findCallApp, findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { closeCallLobby, type LobbyCall } from "../lib/callLobby.ts";
-import {
-  describeOthers,
-  describeProblem,
-  describeStart,
-  listOthers,
-} from "../lib/describeLobby.ts";
-import { isDesktopHost, openDesktopSystemSettings, openExternalLink } from "../lib/desktopHost.ts";
-import { stopTestTone } from "../lib/playTestTone.ts";
-import { type Clock, useClock } from "../lib/useClock.ts";
-import { type LobbyEventState, useLobbyEvent } from "../lib/useLobbyEvent.ts";
-import { type MediaKind, useMediaInput } from "../lib/useMediaInput.ts";
+import { joinCall, listCallAccounts, needsTeamsApp } from "../lib/joinCall.ts";
+import { useClock } from "../lib/useClock.ts";
+import { type LobbyEventState, useLobbyEvent, useOnceRead } from "../lib/useLobbyEvent.ts";
+import { useMediaInput } from "../lib/useMediaInput.ts";
+import { CallAccountPicker } from "./CallAccountPicker.tsx";
+import { CallDeviceNote } from "./CallDeviceNote.tsx";
 import { CallDevicePickers } from "./CallDevicePickers.tsx";
 import { CallPreview } from "./CallPreview.tsx";
-import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { ClashLine } from "./ui/clash-line.tsx";
+import { LobbyMeeting } from "./LobbyMeeting.tsx";
 import { CloseButton } from "./ui/close-button.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
-const APP_NAMES = { teams: "Teams", slack: "Slack" } as const;
-
-/** Who was invited and when it starts. It keeps its place while the event is read. */
-function LobbyMeeting(props: { readonly loaded: LobbyEventState; readonly clock: Clock }) {
-  const { loaded, clock } = props;
-  if (loaded.status === "loading") return <div className="h-[38px] flex-1" />;
-  if (loaded.status === "missing") {
-    return (
-      <p className="min-w-0 flex-1 text-[14px] leading-5 text-ink-muted">
-        This meeting was removed from your calendar
-      </p>
-    );
-  }
-  const { event } = loaded;
-  const others = listOthers(event);
-  const [first] = others;
-  const start = describeStart(event, clock);
-  const people = describeOthers(others);
-  return (
-    <>
-      {first !== undefined && (
-        <AvatarBadge
-          initials={first.initials}
-          tint={first.tint}
-          avatarUrl={first.avatarUrl}
-          size="lg"
-        />
-      )}
-      <p className="min-w-0 flex-1 text-[15px] leading-5 text-ink">
-        {people !== undefined && <span className="block truncate">{people}</span>}
-        <span className="block truncate text-[13px] leading-[18px] text-ink-muted">{start}</span>
-      </p>
-    </>
-  );
-}
-
-/** Says why the camera or microphone is off, or else that these choices do not go along to the call. */
-function DeviceNote(props: {
-  readonly joinUrl: string | undefined;
-  readonly controls: Readonly<Record<MediaKind, ReturnType<typeof useMediaInput>>>;
-}) {
-  const { controls, joinUrl } = props;
-  const failed = (["camera", "microphone"] as const).flatMap((kind) => {
-    const problem = controls[kind].input.problem;
-    return problem === undefined ? [] : [{ kind, problem }];
-  });
-  if (failed.length === 0) {
-    const app = joinUrl === undefined ? undefined : findCallApp(joinUrl);
-    return (
-      <p className="flex min-h-[34px] items-center text-[12.5px] text-ink-muted">
-        {app === undefined ? "The call" : APP_NAMES[app]} uses its own settings
-      </p>
-    );
-  }
-  return (
-    <div className="flex flex-col items-end gap-1">
-      {failed.map(({ kind, problem }) => {
-        const isDesktopBlocked = problem === "blocked" && isDesktopHost();
-        return (
-          <ClashLine
-            key={kind}
-            size="sm"
-            color="var(--overlap)"
-            label={describeProblem(kind, problem)}
-            detail={isDesktopBlocked ? "Reopen Airdust after allowing it" : undefined}
-            wayOut={
-              isDesktopBlocked
-                ? { label: "Open Settings", onClick: () => void openDesktopSystemSettings(kind) }
-                : { label: "Try again", onClick: () => void controls[kind].turnOn() }
-            }
-          />
-        );
-      })}
-    </div>
-  );
-}
-
 function resolveJoinUrl(loaded: LobbyEventState, initialUrl: string): string | undefined {
-  if (loaded.status === "loading") return initialUrl;
+  if (loaded.status === "loading" || loaded.status === "none") return initialUrl;
   if (loaded.status === "missing" || loaded.event.isCancelled) return undefined;
   return findVideoCallUrl(loaded.event);
 }
 
 /**
  * The last look before a call: how the camera and microphone come across, who was invited and when
- * it starts. Both start off and only come on with a click. Join opens the call in its own app.
+ * it starts. Both start off and only come on with a click.
  */
 export function CallLobby(props: {
   readonly call: LobbyCall;
+  readonly accounts: ReadonlyArray<AccountSummary>;
   /** Sample data stands still at this time. */
   readonly fixedNowMs: number | undefined;
   readonly revision: number;
@@ -122,6 +41,12 @@ export function CallLobby(props: {
   const liveUrl = resolveJoinUrl(loaded, joinUrl);
   const camera = useMediaInput("camera");
   const microphone = useMediaInput("microphone");
+  const [speakerId, setSpeakerId] = useState<string>();
+  const callAccounts = listCallAccounts(liveUrl ?? joinUrl, props.accounts, event);
+  const [accountId, setAccountId] = useState<string>();
+  const account = callAccounts.find(({ id }) => id === accountId) ?? callAccounts[0];
+  const lobby = { ...props.call, title: liveTitle };
+  const meeting = { lobby, link: liveUrl, event, account };
   const joinRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => joinRef.current?.focus(), []);
@@ -131,21 +56,20 @@ export function CallLobby(props: {
       if (document.querySelector('[role="menu"]') !== null) return;
       keyEvent.preventDefault();
       keyEvent.stopPropagation();
-      stopTestTone();
       closeCallLobby();
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
-  const join = () => {
-    if (liveUrl === undefined) return;
-    stopTestTone();
-    camera.turnOff();
-    microphone.turnOff();
-    openExternalLink(liveUrl);
-    closeCallLobby();
-  };
+  /** The event says whom to join as, so a Join that comes before it waits for it. */
+  const join = useOnceRead(loaded, () => {
+    joinCall(meeting, {
+      isMicrophoneOn: microphone.input.status !== "off",
+      microphoneId: microphone.deviceId,
+      speakerId,
+    });
+  });
 
   return (
     <dialog
@@ -159,13 +83,7 @@ export function CallLobby(props: {
           {liveTitle}
         </h2>
         <span className="ml-auto inline-flex shrink-0">
-          <CloseButton
-            label="Close"
-            onClick={() => {
-              stopTestTone();
-              closeCallLobby();
-            }}
-          />
+          <CloseButton label="Close" onClick={closeCallLobby} />
         </span>
       </header>
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-[22px] overflow-y-auto px-8 pt-5 pb-9">
@@ -183,12 +101,20 @@ export function CallLobby(props: {
             onClick={join}
             className="airdust-press h-11 shrink-0 cursor-pointer rounded-full bg-accent px-[30px] text-[15px] font-semibold text-accent-fg hover:bg-accent-deep disabled:cursor-default disabled:opacity-40"
           >
-            Join
+            {needsTeamsApp(meeting) ? "Open in Teams" : "Join"}
           </button>
         </div>
         <div className="-mt-1.5 flex w-full max-w-[760px] flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <CallDevicePickers camera={camera} microphone={microphone} />
-          <DeviceNote joinUrl={liveUrl} controls={{ camera, microphone }} />
+          <CallDevicePickers
+            camera={camera}
+            microphone={microphone}
+            speakerId={speakerId}
+            onChooseSpeaker={setSpeakerId}
+          />
+          {loaded.status !== "loading" && callAccounts.length > 1 && (
+            <CallAccountPicker accounts={callAccounts} chosen={account} onChoose={setAccountId} />
+          )}
+          <CallDeviceNote controls={{ camera, microphone }} />
         </div>
       </div>
     </dialog>

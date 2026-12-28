@@ -1,10 +1,12 @@
 import * as Electron from "electron";
 
+import { openInBrowser } from "./browserLink.ts";
+import { askBeforeLeavingCall } from "./leaveCallPrompt.ts";
+import { askForDevices } from "./mediaAccess.ts";
 import { dressPdfViewer } from "./pdfViewer.ts";
 
 const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write"]);
 const CALL_DEVICE_PERMISSIONS = new Set(["media", "speaker-selection"]);
-const ALLOWED_EXTERNAL_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
 function isAppUrl(target: string, appUrl: URL): boolean {
   try {
@@ -12,17 +14,6 @@ function isAppUrl(target: string, appUrl: URL): boolean {
     return parsed.protocol === appUrl.protocol && parsed.host === appUrl.host;
   } catch {
     return false;
-  }
-}
-
-function openExternalIfAllowed(url: string): void {
-  try {
-    const parsed = new URL(url);
-    if (ALLOWED_EXTERNAL_PROTOCOLS.has(parsed.protocol)) {
-      void Electron.shell.openExternal(parsed.toString());
-    }
-  } catch {
-    void 0;
   }
 }
 
@@ -35,25 +26,20 @@ async function allowCallDevices(
   appUrl: URL,
 ): Promise<boolean> {
   const { mediaTypes = [], isMainFrame, requestingUrl } = details;
-  if (!isMainFrame || !isAppUrl(requestingUrl, appUrl) || mediaTypes.length === 0) return false;
-  if (process.platform !== "darwin") return true;
-  for (const mediaType of mediaTypes) {
-    const device = mediaType === "video" ? "camera" : "microphone";
-    if (!(await Electron.systemPreferences.askForMediaAccess(device))) return false;
-  }
-  return true;
+  if (!isMainFrame || !isAppUrl(requestingUrl, appUrl)) return false;
+  return askForDevices(mediaTypes);
 }
 
 function lockDownWindow(win: Electron.BrowserWindow, appUrl: URL): void {
   const contents = win.webContents;
   contents.setWindowOpenHandler(({ url }) => {
-    openExternalIfAllowed(url);
+    openInBrowser(url);
     return { action: "deny" };
   });
   contents.on("will-navigate", (event, url) => {
     if (isAppUrl(url, appUrl)) return;
     event.preventDefault();
-    openExternalIfAllowed(url);
+    openInBrowser(url);
   });
   contents.on("will-redirect", (event, url) => {
     if (!isAppUrl(url, appUrl)) {
@@ -106,6 +92,7 @@ export function createMainWindow(options: {
     },
   });
   lockDownWindow(win, options.appUrl);
+  askBeforeLeavingCall(win);
   dressPdfViewer(win.webContents, options.appUrl.href);
   const matchBackground = () => win.setBackgroundColor(windowBackground());
   Electron.nativeTheme.on("updated", matchBackground);

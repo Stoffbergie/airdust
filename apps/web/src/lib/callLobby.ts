@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 
 /** A call the reader is about to join. */
 export interface LobbyCall {
-  readonly eventId: string;
+  /** The event in the calendar, unless the call comes from a link in a text. */
+  readonly eventId?: string | undefined;
   readonly title: string;
   readonly joinUrl: string;
 }
@@ -24,6 +25,20 @@ function subscribe(listener: () => void): () => void {
 /** Whether the screen before a call is currently open. */
 export function isCallLobbyOpen(): boolean {
   return shownCall !== null;
+}
+
+/**
+ * Whether two are the same call. Every time of a meeting that repeats has the same link, and a link
+ * in a text does not say which time it is about.
+ */
+export function isSameCall(one: LobbyCall, other: LobbyCall): boolean {
+  if (one.joinUrl !== other.joinUrl) return false;
+  return one.eventId === undefined || other.eventId === undefined || one.eventId === other.eventId;
+}
+
+/** Whether this call is the one on screen, before it or during it. */
+export function isCallShown(call: LobbyCall): boolean {
+  return shownCall !== null && isSameCall(shownCall, call);
 }
 
 /** Shows the screen before a call. Every Join in the app goes through it. */

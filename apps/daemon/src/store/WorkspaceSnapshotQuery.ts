@@ -11,12 +11,11 @@ import type {
 } from "@airdust/contracts";
 
 import { discoverMailFolders } from "../adapters/mail/mailFolders.ts";
-import { probeFullDiskAccess, resolveCalendarPermission } from "../adapters/permissionsProbe.ts";
 import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toWallClock } from "./calendarDaySlices.ts";
+import { listIncomingCalls } from "./incomingCalls.ts";
 import { queryNextEvent } from "./NextEventQuery.ts";
-import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { readUnsentItems } from "./OutboxItemsQuery.ts";
 import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 import { describeAllPresence } from "./peoplePresence.ts";
@@ -28,6 +27,7 @@ import {
   trackReminders,
 } from "./SnapshotExtrasQuery.ts";
 import type { SnapshotParts } from "./SnapshotParts.ts";
+import { buildPermissionsState } from "./snapshotPermissions.ts";
 import { summarizeFolderCounts, summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 import type { StoreDb } from "./StoreDb.ts";
 import { trackChatLists } from "./trackedChatLists.ts";
@@ -51,19 +51,6 @@ function queryRsvpById(db: DatabaseSync): Record<string, RsvpStatus> {
      ORDER BY rsvp_status <> 'pending'`,
   );
   return Object.fromEntries(invites.map((invite) => [invite.invite_id, invite.rsvp_status]));
-}
-
-function buildPermissionsState(
-  db: DatabaseSync,
-  mode: "live" | "local-fixtures",
-  accounts: ReadonlyArray<AccountSummary>,
-  liveSync: LiveSyncState | undefined,
-): SystemPermissionsState {
-  return {
-    fullDiskAccess: probeFullDiskAccess(mode),
-    calendar: resolveCalendarPermission(mode, accounts, liveSync?.eventKitStatus ?? "unknown"),
-    onboardingCompleted: queryOnboardingCompleted(db, mode),
-  };
 }
 
 interface SnapshotOptions {
@@ -242,7 +229,7 @@ export function queryWorkspaceSnapshot(
   const { mode, nowMs, liveSync, parts } = options;
   const accounts = parts.read("accounts", nowMs, { inputs: [], read: () => queryAccounts(db) });
   const sourceConfigs = querySourceConfigs(db);
-  const permissions = buildPermissionsState(db, mode, accounts, liveSync);
+  const permissions = buildPermissionsState(db, mode, accounts, liveSync?.eventKitStatus);
   const { notes, reminders } = readNotesAndReminders(db, options);
   const chats = readChatLists(db, options);
   return {
@@ -290,6 +277,7 @@ export function queryWorkspaceSnapshot(
     ...chats,
     ...readInbox(db, accounts, options),
     ...readContactsAndDrafts(db, options),
+    incomingCalls: listIncomingCalls(db, nowMs),
     nextUpcomingEvent: readNextUpcomingEvent(db, options),
   };
 }

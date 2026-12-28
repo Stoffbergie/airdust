@@ -45,3 +45,16 @@ export function packEventRowid(createdAtMs: number, tie: number): number {
 export function isPlaceholderAccount(accountId: string): boolean {
   return accountId.endsWith(":detected");
 }
+
+/**
+ * Names the sign-in that calls of a chat account are made with. The tenants of one person in Teams
+ * share a sign-in, so it goes by their address, and in Slack every account has its own.
+ */
+export function nameCallSignIn(account: {
+  readonly id: string;
+  readonly source: string;
+  readonly address: string;
+}): string {
+  const { id, source, address } = account;
+  return source === "teams" && address !== "" ? address.toLowerCase() : id;
+}

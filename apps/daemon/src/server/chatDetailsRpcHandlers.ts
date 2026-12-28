@@ -11,6 +11,7 @@ import { readMessageText } from "../outbox/writtenContent.ts";
 import { queryChatMembers } from "../store/ChatMembersQuery.ts";
 import { queryChatPerson } from "../store/ChatPersonQuery.ts";
 import { queryChannelDetails } from "../store/ChatQueries.ts";
+import { CALL_RPC_HANDLERS } from "./callRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { chatClock, str } from "./rpcHelpers.ts";
 
@@ -20,6 +21,7 @@ const readNotifyView = Schema.decodeUnknownSync(ChatNotifyView);
 
 /** Handlers for a conversation as a whole and the people in it. */
 export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
+  ...CALL_RPC_HANDLERS,
   "chat.getDetails": (ctx, p) =>
     queryChannelDetails(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
   "chat.getMembers": (ctx, p) => queryChatMembers(ctx.store.db, str(p, "channelId")) ?? null,

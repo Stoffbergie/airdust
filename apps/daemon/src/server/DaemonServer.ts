@@ -1,9 +1,9 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
+import { callHost } from "./CallHost.ts";
 import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmationGate.ts";
 import { extractParams, handleConfirmHttpRequest } from "./confirmationHttp.ts";
 import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
@@ -21,7 +21,7 @@ import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
 import { receiveNotePicture } from "./noteFileHttp.ts";
 import { receiveOutgoingFile } from "./outgoingFileHttp.ts";
-import { prepareDataDir } from "./prepareDataDir.ts";
+import { chooseToken, prepareDataDir, writeTokenFile } from "./prepareDataDir.ts";
 import { endChatFiles, findFileRoute } from "./storedFileHttp.ts";
 import { WindowEventStream } from "./WindowEventStream.ts";
 
@@ -76,14 +76,8 @@ export class DaemonServer {
     this.actualPort = this.port;
     this.socketPath = options.socketPath ?? NodePath.join(this.runtime.dataDir, "d.sock");
     this.onShutdownRequest = options.onShutdownRequest;
-    this.uiToken =
-      options.uiToken !== undefined && options.uiToken.trim().length > 0
-        ? options.uiToken.trim()
-        : NodeCrypto.randomBytes(32).toString("hex");
-    this.confirmToken =
-      options.confirmToken !== undefined && options.confirmToken.trim().length > 0
-        ? options.confirmToken.trim()
-        : NodeCrypto.randomBytes(32).toString("hex");
+    this.uiToken = chooseToken(options.uiToken);
+    this.confirmToken = chooseToken(options.confirmToken);
     this.requireHostConfirmation =
       options.requireHostConfirmation ?? process.env["AIRDUST_REQUIRE_CONFIRMATION"] === "1";
 
@@ -179,13 +173,18 @@ export class DaemonServer {
     });
   }
 
-  private handleUiEventsRequest(
+  private handleUiStreamRequest(
     req: NodeHttp.IncomingMessage,
     res: NodeHttp.ServerResponse,
     parsedUrl: URL,
   ): void {
     const qTok = parsedUrl.searchParams.get("uiToken") ?? undefined;
     if (!this.verifyUiRequestBoundary(req, res, false, qTok)) return;
+    const callId = parsedUrl.searchParams.get("callId");
+    if (callId !== null) {
+      callHost.open(req, res, callId);
+      return;
+    }
     this.windowEvents.add(req, res, this.runtime.revisionForWindow());
     this.runtime.noteWindowOpened();
   }
@@ -201,7 +200,7 @@ export class DaemonServer {
       return true;
     }
     if (pathname === "/api/events") {
-      this.handleUiEventsRequest(req, res, parsedUrl);
+      this.handleUiStreamRequest(req, res, parsedUrl);
       return true;
     }
     const serveFile = findFileRoute(pathname);
@@ -268,12 +267,8 @@ export class DaemonServer {
     readonly uiToken: string;
     readonly confirmToken: string;
   }> {
-    const uiTokenPath = NodePath.join(this.runtime.dataDir, "ui.token");
-    NodeFS.writeFileSync(uiTokenPath, this.uiToken, { mode: 0o600 });
-    NodeFS.chmodSync(uiTokenPath, 0o600);
-    const confirmTokenPath = NodePath.join(this.runtime.dataDir, "confirm.token");
-    NodeFS.writeFileSync(confirmTokenPath, this.confirmToken, { mode: 0o600 });
-    NodeFS.chmodSync(confirmTokenPath, 0o600);
+    writeTokenFile(this.runtime.dataDir, "ui.token", this.uiToken);
+    writeTokenFile(this.runtime.dataDir, "confirm.token", this.confirmToken);
 
     if (NodeFS.existsSync(this.socketPath)) {
       NodeFS.unlinkSync(this.socketPath);
@@ -308,6 +303,7 @@ export class DaemonServer {
   }
 
   async stop(): Promise<void> {
+    await callHost.stop();
     this.runtime.stopLiveSync();
     this.windowEvents.stop();
     endChatFiles();

@@ -1,0 +1,63 @@
+import * as Schema from "effect/Schema";
+
+import {
+  AnswerCallInput,
+  JoinCallInput,
+  MuteCallInput,
+  NoteCallInput,
+  PrepareCallInput,
+} from "@airdust/contracts";
+
+import { logCall, logCallFailure, logCallNote } from "../adapters/teams/calls/callLog.ts";
+import { readMeeting } from "../adapters/teams/calls/meeting.ts";
+import { readPersonPictureUrl } from "../store/personPictures.ts";
+import { callHost } from "./CallHost.ts";
+import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { requireActiveAccountId } from "./rpcHelpers.ts";
+
+type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
+
+const decodePrepare = Schema.decodeUnknownSync(PrepareCallInput);
+const decodeMute = Schema.decodeUnknownSync(MuteCallInput);
+const decodeJoin = Schema.decodeUnknownSync(JoinCallInput);
+const decodeAnswer = Schema.decodeUnknownSync(AnswerCallInput);
+const decodeNote = Schema.decodeUnknownSync(NoteCallInput);
+
+/** Handlers for the call the window is in. The call itself lives in `CallHost`. */
+export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "calls.prepare": async (ctx, p) => {
+    const { callId, joinUrl } = decodePrepare(p);
+    if (ctx.mode !== "live") throw new Error("Sample data has no calls");
+    if (!ctx.store.allowSend) throw new Error("Turn on sending first");
+    const accountId = requireActiveAccountId(ctx.store, p);
+    const meeting = readMeeting(joinUrl);
+    if (meeting === undefined) throw new Error("This link does not join a Teams meeting");
+    const findPicture = (personId: string) =>
+      readPersonPictureUrl(ctx.store.db, accountId, personId);
+    const call = callHost.openTeamsCall(callId, accountId, findPicture);
+    logCall("starts");
+    return { relays: await logCallFailure("prepare", () => call.prepare(meeting)) };
+  },
+  "calls.join": async (_ctx, p) => {
+    const { callId, sdp, isMuted } = decodeJoin(p);
+    const call = callHost.requireTeamsCall(callId);
+    const isMuteTold = await logCallFailure("join", () => call.join(sdp, isMuted));
+    logCall("Teams took the request to join");
+    return { isMuteTold };
+  },
+  "calls.mute": async (_ctx, p) => {
+    const { callId, isMuted } = decodeMute(p);
+    await callHost.requireTeamsCall(callId).mute(isMuted);
+    return { ok: true };
+  },
+  "calls.answer": async (_ctx, p) => {
+    const { callId, sdp } = decodeAnswer(p);
+    const call = callHost.requireTeamsCall(callId);
+    await logCallFailure("answer Teams", () => call.answer(sdp));
+    return { ok: true };
+  },
+  "calls.note": (_ctx, p) => {
+    logCallNote(decodeNote(p).note);
+    return { ok: true };
+  },
+};

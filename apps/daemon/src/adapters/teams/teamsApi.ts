@@ -22,6 +22,7 @@ const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
 const DEFAULT_MEDIA_SERVICE = "https://api.asm.skype.com";
 const DEFAULT_MIDDLE_TIER = "https://teams.microsoft.com/api/mt/emea";
 const DEFAULT_PRESENCE_SERVICE = "https://presence.teams.microsoft.com";
+const DEFAULT_CALL_SERVICE = "https://api.flightproxy.teams.microsoft.com/api/v2/epconv";
 const DEFAULT_CHAT_SERVICE = "https://emea.ng.msg.teams.microsoft.com";
 const MESSAGE_PAGE_SIZE = 50;
 
@@ -43,6 +44,9 @@ export interface TeamsAuthSession {
   readonly presenceService: string;
   /** Where Teams keeps the pictures in messages. */
   readonly mediaService: string;
+  /** Where Teams lets people into calls. */
+  readonly callService: string;
+  readonly region: string;
   readonly expiresAtMs: number;
 }
 
@@ -119,6 +123,8 @@ function buildAuthSessionFromPayload(args: {
     middleTier: middleTier.replace(/\/+$/, ""),
     presenceService: presenceService.replace(/\/+$/, ""),
     mediaService: mediaService.replace(/\/+$/, ""),
+    callService: asString(services["calling_conversationServiceUrl"]) || DEFAULT_CALL_SERVICE,
+    region: asString(args.body["region"]),
     expiresAtMs: args.nowMs + Math.max(120, expiresIn) * 1000,
   };
 }

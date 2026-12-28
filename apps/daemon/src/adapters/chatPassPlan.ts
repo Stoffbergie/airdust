@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { readCallState } from "../store/incomingCalls.ts";
 import type { readAccountChatMetas } from "./chatContainerMeta.ts";
 import { buildChatContainerId } from "./chatContainerStore.ts";
 import type { ListedChatConversation } from "./chatDriver.ts";
@@ -52,9 +53,14 @@ export function hasNewActivity(metas: ChatMetas, listed: ListedChatConversation)
   return metas.get(containerId)?.activityKey !== listed.activityKey;
 }
 
-/** The conversation on screen first, then those with threads left, then by longest ago. */
+/**
+ * The conversation on screen first, then those with a call, then those with threads left, then by
+ * longest ago.
+ */
 function recheckOrder(containerId: string): number {
-  return wasChatConversationJustOpened(containerId) ? -1 : (checkedAtMs.get(containerId) ?? 0);
+  if (wasChatConversationJustOpened(containerId)) return -2;
+  if (readCallState(containerId, Date.now()) !== undefined) return -1;
+  return checkedAtMs.get(containerId) ?? 0;
 }
 
 function isOnScreen(listed: ListedChatConversation): boolean {
@@ -88,6 +94,7 @@ export function pickConversationsToDownload(
     listed.activityKey !== undefined &&
     !isOnScreen(listed) &&
     !withMoreThreads.has(containerIdOf(listed)) &&
+    readCallState(containerIdOf(listed), Date.now()) !== "rings" &&
     !hasNewActivity(metas, listed);
   const recentSinceMs = Date.now() - RECHECK_WINDOW_MS;
   const rechecked = conversations

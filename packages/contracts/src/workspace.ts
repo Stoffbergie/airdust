@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { AccountSummary, SourceConfigMap, SourceKind, SourceStatusSummary } from "./accounts.ts";
 import { AgentConnectionView, AgentDraftDetailView, AgentKeyProblem } from "./agents.ts";
-import { ChatChannelView, DirectMessageView } from "./chat.ts";
+import { ChatChannelView, DirectMessageView, IncomingCallView } from "./chat.ts";
 import {
   AttachmentView,
   AvatarTint,
@@ -205,6 +205,7 @@ export const WorkspaceSnapshot = Schema.Struct({
   outbox: Schema.Array(OutboxEntryView),
   unsentMail: Schema.optional(Schema.Array(UnsentMailView)),
   outboxItems: Schema.optional(Schema.Array(OutboxItemView)),
+  incomingCalls: Schema.optional(Schema.Array(IncomingCallView)),
   nextUpcomingEvent: Schema.optional(
     Schema.Struct({
       eventId: Schema.String,

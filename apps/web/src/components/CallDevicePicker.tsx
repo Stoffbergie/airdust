@@ -1,0 +1,52 @@
+import { ChevronDown, type LucideIcon } from "lucide-react";
+
+import type { CallDevice, CallDevices } from "../lib/useCallDevices.ts";
+import type { MenuEntry } from "./ui/menu-entry.tsx";
+import { PopMenu } from "./ui/pop-menu.tsx";
+
+/** One choice under the picture before a call: a device, or whom to join as. */
+export function CallDevicePicker(props: {
+  readonly label: string;
+  readonly Icon: LucideIcon;
+  readonly devices: CallDevices;
+  readonly chosenId: string | undefined;
+  /** Shown when the system does not say which devices there are. */
+  readonly emptyText?: string;
+  readonly reselect?: boolean;
+  readonly onChoose: (device: CallDevice) => void;
+}) {
+  const { label, Icon, devices, onChoose, reselect = false } = props;
+  const { choices, usual } = devices;
+  const chosen = choices.find((choice) => choice.id === props.chosenId) ?? usual;
+  const entries: ReadonlyArray<MenuEntry> =
+    choices.length === 0
+      ? [{ type: "label", id: "empty", label: props.emptyText ?? label }]
+      : choices.map((choice) => ({
+          type: "item",
+          id: choice.id,
+          label: choice.name,
+          isChosen: choice.id === chosen?.id,
+          onSelect: () => onChoose(choice),
+        }));
+  return (
+    <PopMenu
+      label={label}
+      side="top"
+      align="start"
+      widthClass="w-[250px]"
+      reselect={reselect}
+      items={entries}
+      trigger={
+        <button
+          type="button"
+          aria-label={chosen === undefined ? label : `${label}: ${chosen.name}`}
+          className="airdust-press flex h-[34px] max-w-[190px] min-w-0 cursor-pointer items-center gap-2 rounded-[10px] px-[11px] text-[13px] font-medium text-ink-secondary hover:bg-soft aria-expanded:bg-soft"
+        >
+          <Icon size={16} strokeWidth={1.7} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">{chosen?.name ?? label}</span>
+          <ChevronDown size={12} strokeWidth={2.4} aria-hidden="true" className="shrink-0" />
+        </button>
+      }
+    />
+  );
+}
