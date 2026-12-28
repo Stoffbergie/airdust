@@ -16,9 +16,12 @@ const LOST_AFTER_MS = 5000;
 /** Teams answers a join within seconds, or not at all. */
 const START_LIMIT_MS = 30_000;
 
-/** Has the daemon write down what only the window sees of a call. */
+/**
+ * Has the daemon write down what only the window sees of a call. The message of an error can quote
+ * what Teams sent, so only its name goes along.
+ */
 function note(text: string, error?: unknown): void {
-  const reason = error instanceof DOMException ? `${error.name}: ${error.message}` : "";
+  const reason = error instanceof DOMException ? error.name : "";
   void callDaemonRpc("calls.note", { note: `${text} ${reason}` }).catch(() => undefined);
 }
 

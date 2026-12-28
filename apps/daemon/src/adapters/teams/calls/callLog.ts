@@ -40,11 +40,8 @@ export async function logCallFailure<T>(step: string, run: () => Promise<T>): Pr
   }
 }
 
-/** Writes down what the window saw. A description of a connection it quotes is cut off. */
+/** Writes down what the window saw. */
 export function logCallNote(note: string): void {
-  const text = note
-    .replace(/[a-z]=.*/s, "…")
-    .replace(/\s+/g, " ")
-    .trim();
+  const text = note.replace(/\s+/g, " ").trim();
   logCall(`window: ${text.slice(0, LONGEST_NOTE)}`);
 }
