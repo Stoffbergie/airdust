@@ -17,6 +17,8 @@ import { withMailWordIndex } from "./mailWordIndex.ts";
 
 const BATCH_SIZE = 200;
 const MAX_TERMS = 30;
+/** Too many texts have a word that starts with fewer letters, which makes typing slow. */
+const MIN_TEXT_PREFIX_LENGTH = 4;
 const TITLE_PLACES: ReadonlySet<string> = new Set(["subjects", "prefixes"]);
 
 /** Search over the mail Apple Mail keeps, leaving out what the caller already has or hides. */
@@ -63,12 +65,13 @@ function buildNarrowing(narrowing: SearchNarrowing | undefined): string {
 
 /** SQL for the rows with a term, by where in mail it is. */
 function listPlaces(index: number) {
-  const rowsIn = (table: string): string =>
-    `(SELECT rowid FROM ${table} WHERE ${table} MATCH :words${String(index)})`;
+  const rowsIn = (table: string, match: string): string =>
+    `(SELECT rowid FROM ${table} WHERE ${table} MATCH :${match}${String(index)})`;
   return {
-    subjects: rowsIn("words_subjects"),
-    summaries: rowsIn("words_summaries"),
-    addresses: rowsIn("words_addresses"),
+    subjects: rowsIn("words_subjects", "words"),
+    summaries: rowsIn("words_summaries", "words"),
+    addresses: rowsIn("words_addresses", "words"),
+    texts: rowsIn("words_texts", "text"),
     prefixes: `(SELECT text FROM prefixes
       WHERE instr(' ' || fold(text) || ' ', :start${String(index)}))`,
   };
@@ -105,6 +108,7 @@ function hasTerm(
       `m.sender IN ${rows.addresses}`,
       ...(hasTable(db, "recipients") ? [isToFoundPerson] : []),
     ],
+    texts: [`m.ROWID IN ${rows.texts}`],
     prefixes: [`${subjectPrefixOf(db)} IN ${rows.prefixes}`],
   };
   const conditions = Object.entries(isFound).flatMap(([place, sql]) =>
@@ -117,10 +121,16 @@ function toWordMatch(start: string): string {
   return start.endsWith(" ") ? `"${start}"` : `"${start}"*`;
 }
 
+/** Matches a short term in the text of mail only as a whole word. */
+function toTextMatch(start: string): string {
+  return start.length < MIN_TEXT_PREFIX_LENGTH ? `"${start}"` : toWordMatch(start);
+}
+
 function toTermParams(starts: ReadonlyArray<string>): Record<string, string> {
   const params = starts.flatMap((start, index) => [
     [`start${String(index)}`, ` ${start}`],
     [`words${String(index)}`, toWordMatch(start)],
+    [`text${String(index)}`, toTextMatch(start)],
   ]);
   return Object.fromEntries(params) as Record<string, string>;
 }
@@ -180,8 +190,8 @@ function* inBatches(rowIds: Iterable<number>): Generator<Array<number>> {
 }
 
 /**
- * Finds archived, sent, filed and older mail by subject, sender or preview, and sent mail also by
- * who it went to. Newest first.
+ * Finds archived, sent, filed and older mail by subject, sender, preview or text, and sent mail
+ * also by who it went to. Newest first.
  */
 export function searchAppleMail(query: MailSearchQuery): Array<MailEnvelopeRecord> {
   const found = findEnvelopeIndex();
