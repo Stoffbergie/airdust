@@ -47,10 +47,10 @@ function PersonLane(props: {
       <span className="absolute top-1.5 left-1/2 -ml-[11px] h-[22px] w-[22px]">
         <PersonFace
           person={person}
-          className={`h-[22px] w-[22px] rounded-full ${isKnown ? "" : "opacity-55"}`}
+          className={`h-[22px] w-[22px] rounded-full ${isKnown ? "" : "grayscale"}`}
         />
         {isBusy && (
-          <span className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full bg-flag shadow-[0_0_0_2px_var(--color-pane)]" />
+          <span className="absolute -bottom-0.5 left-0 h-2 w-2 rounded-full bg-flag shadow-[0_0_0_2px_var(--color-pane)]" />
         )}
       </span>
       {lane.busy.map((span) => (
