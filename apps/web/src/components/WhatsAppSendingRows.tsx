@@ -1,10 +1,50 @@
-import { addWhatsAppShortcut, useWhatsAppSending } from "../lib/whatsappSending.ts";
+import { openDesktopSystemSettings } from "../lib/desktopHost.ts";
+import {
+  addWhatsAppShortcut,
+  allowWhatsAppWindow,
+  useWhatsAppSending,
+} from "../lib/whatsappSending.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 
+const WINDOW_ROW = "Files, replies and reactions";
+const WINDOW_NOTES = {
+  refused: "Turn on Airdust under Accessibility",
+  failed: "macOS could not be asked for access",
+};
+
+function WindowRow() {
+  const { view, windowProblem } = useWhatsAppSending();
+  if (view?.mayUseWindow === true) {
+    return (
+      <SettingRow name={WINDOW_ROW}>
+        <span className="px-2 text-[13.5px] text-ink-muted">Ready</span>
+      </SettingRow>
+    );
+  }
+  const note =
+    windowProblem === undefined ? "Needs Accessibility access" : WINDOW_NOTES[windowProblem];
+  return (
+    <SettingRow name={WINDOW_ROW} note={note}>
+      {windowProblem === "refused" ? (
+        <ActionButton onClick={() => void openDesktopSystemSettings("accessibility")}>
+          Open Settings
+        </ActionButton>
+      ) : (
+        <ActionButton
+          aria-label="Allow files, replies and reactions"
+          onClick={() => void allowWhatsAppWindow()}
+        >
+          {windowProblem === undefined ? "Allow" : "Try again"}
+        </ActionButton>
+      )}
+    </SettingRow>
+  );
+}
+
 /** What messages from Airdust need to go out with WhatsApp, and what is ready on this Mac. */
 export function WhatsAppSendingRows() {
-  const { view, isAdding, hasFailed } = useWhatsAppSending();
+  const { view, isAdding, hasFailed } = useWhatsAppSending({ isChecking: true });
   if (view === undefined) return null;
   return (
     <SettingGroup heading="Sending">
@@ -29,6 +69,7 @@ export function WhatsAppSendingRows() {
           </ActionButton>
         )}
       </SettingRow>
+      <WindowRow />
     </SettingGroup>
   );
 }

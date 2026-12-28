@@ -175,13 +175,14 @@ function describeRowSpace(props: { readonly isGroupStart: boolean; readonly isGr
  * its replies.
  */
 function listRowActions(msg: ChatEntry, actions: ChatMessageActions) {
-  const { onOpenThread, onToggleReaction, allowSend, boxKey } = actions;
-  const canReact =
-    onToggleReaction !== undefined && msg.delivery === undefined && msg.isDeleted !== true;
+  const { onOpenThread, onToggleReaction, onReply, allowSend, boxKey } = actions;
+  const isThere = msg.delivery === undefined && msg.isDeleted !== true;
+  const canReact = onToggleReaction !== undefined && isThere;
   const openThread = onOpenThread && (() => onOpenThread(msg.parentId ?? msg.id));
   return {
     openThread,
     replyInThread: msg.isDeleted === true ? undefined : openThread,
+    reply: onReply !== undefined && isThere ? () => onReply(msg) : undefined,
     react: canReact ? (emoji: string) => onToggleReaction(msg.id, emoji) : undefined,
     changeableIn: canReact && allowSend && msg.isSelf ? boxKey : undefined,
   };
@@ -200,7 +201,7 @@ export function ChatMessageRow(props: {
   readonly actions: ChatMessageActions;
 }) {
   const { msg, isGroupStart, actions } = props;
-  const { openThread, replyInThread, react, changeableIn } = listRowActions(msg, actions);
+  const { openThread, replyInThread, reply, react, changeableIn } = listRowActions(msg, actions);
   const [isAskingToDelete, setIsAskingToDelete] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const isSending = msg.delivery?.state === "sending";
@@ -242,6 +243,7 @@ export function ChatMessageRow(props: {
       {isDelivered && (
         <ChatMessageToolbar
           onOpenThread={replyInThread}
+          onReply={reply}
           isAboveRow={!isGroupStart}
           onReact={react}
           reactions={msg.reactions}

@@ -8,8 +8,9 @@ import type { StageChatMessageInput } from "./workspaceChatActions.ts";
 
 /** Whether the daemon has a message, for when its answer to sending it did not arrive. */
 export function isChatStored(message: StageChatMessageInput): Promise<boolean> {
-  const { sendId, channelId, body, written, attachments } = message;
-  return callDaemonRpc("chat.isStored", { sendId, channelId, body, written, attachments });
+  const { sendId, channelId, answersId, body, written, attachments } = message;
+  const params = { sendId, channelId, answersId, body, written, attachments };
+  return callDaemonRpc("chat.isStored", params);
 }
 
 /** A conversation, and the thread that is open in it. */
@@ -32,8 +33,10 @@ async function settleBox(channelId: string, boxKey: string): Promise<void> {
   const texts = parseSaved<ReadonlyArray<WaitingText>>(readUnaccepted(boxKey), []);
   const answers = await Promise.all(
     texts.map(async (text) => {
-      const { id: sendId, attachments } = text;
-      const message = { sendId, channelId, attachments, ...toSentText(text, "plain") };
+      const { id: sendId, attachments, answered } = text;
+      const answersId = answered?.messageId;
+      const place = { sendId, channelId, answersId, attachments };
+      const message = { ...place, ...toSentText(text, "plain") };
       return { text, isStored: await isChatStored(message).catch(() => false) };
     }),
   );

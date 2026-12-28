@@ -1,13 +1,10 @@
 // @effect-diagnostics globalDate:off
+import type { AnsweredMessage } from "@airdust/contracts";
+
 import { sendDraft } from "./draftActivity.ts";
 import { notify, parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
 import { type DraftText, joinDraftTexts } from "./draftText.ts";
-import {
-  MAX_MERGED_BYTES,
-  restoreCancelledMail,
-  restoreChatText,
-  totalFileBytes,
-} from "./restoreDraft.ts";
+import { restoreCancelledMail, restoreChatText, totalFileBytes } from "./restoreDraft.ts";
 import {
   EMPTY_REPLY,
   isTied,
@@ -19,6 +16,7 @@ import {
   saveReply,
   type useSavedReply,
 } from "./savedDrafts.ts";
+import { splitWaitingForRestore, toSetAsideChain } from "./waitingTexts.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 export interface ComposerRecipients {
@@ -35,6 +33,8 @@ export interface SendReplyOptions {
   readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
   readonly sendId?: string | undefined;
   readonly keepSeparate?: boolean | undefined;
+  /** Names the message of the chat that the text answers with a quote. */
+  readonly answersId?: string | undefined;
   /** Called with why it was not sent, by a chat that says so on the message itself. */
   readonly onFailed?: ((reason: string) => void) | undefined;
   /** Called with its place in the outbox, when it can be taken back from there. */
@@ -49,6 +49,7 @@ export interface WaitingText extends DraftText {
   readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
   readonly keepSeparate?: boolean | undefined;
   readonly isSuggested?: boolean | undefined;
+  readonly answered?: AnsweredMessage | undefined;
   /** True once it, or one before it, was not taken. It then only goes out when asked to. */
   readonly isHeld?: boolean | undefined;
   /** Why it was not taken. Absent while it only waits behind one that was not. */
@@ -118,43 +119,6 @@ function saveWaiting(draftKey: string, texts: ReadonlyArray<WaitingText>): void 
   writeRaw(`waiting:${draftKey}`, texts.length === 0 ? "" : JSON.stringify(texts));
 }
 
-function toSetAsideChain(entries: ReadonlyArray<WaitingText>): SavedReply | undefined {
-  let tail: SavedReply | undefined;
-  for (let i = entries.length - 1; i >= 0; i -= 1) {
-    const entry = entries[i];
-    if (entry === undefined) continue;
-    tail = {
-      ...EMPTY_REPLY,
-      id: entry.id,
-      text: entry.text,
-      written: entry.written,
-      attachments: entry.attachments ?? [],
-      keepSeparate: entry.keepSeparate,
-      setAside: tail,
-    };
-  }
-  return tail;
-}
-
-function splitWaitingForRestore(
-  waiting: ReadonlyArray<WaitingText>,
-  currentBytes: number,
-): { readonly merged: ReadonlyArray<WaitingText>; readonly overflow: ReadonlyArray<WaitingText> } {
-  const merged: Array<WaitingText> = [];
-  let bytes = currentBytes;
-  const firstFixed =
-    (waiting[0]?.attachments?.length ?? 0) > 0 || waiting[0]?.keepSeparate === true;
-  for (const entry of waiting) {
-    const entryFiles = entry.attachments ?? [];
-    const entryBytes = totalFileBytes(entryFiles);
-    const keepSeparate = firstFixed || entryFiles.length > 0 || entry.keepSeparate === true;
-    if (merged.length > 0 && (keepSeparate || bytes + entryBytes > MAX_MERGED_BYTES)) break;
-    merged.push(entry);
-    bytes += entryBytes;
-  }
-  return { merged, overflow: waiting.slice(merged.length) };
-}
-
 /** Puts texts that were sent but never accepted back in their box, also after a restart. */
 export function restoreWaitingTexts(
   draftKey: string,
@@ -175,6 +139,7 @@ export function restoreWaitingTexts(
     id: first?.id,
     attachments: merged.flatMap(({ attachments = [] }) => attachments),
     keepSeparate: first?.keepSeparate,
+    answered: first?.answered,
     isSuggested: canKeepSuggested ? first?.isSuggested : undefined,
     setAside: toSetAsideChain(overflow),
   });
@@ -208,12 +173,13 @@ function readNextToSend(draftKey: string): WaitingText | undefined {
 async function handOverWaiting(draftKey: string, onSend: SendReply): Promise<boolean> {
   let next = readNextToSend(draftKey);
   while (next !== undefined) {
-    const { id, attachments, keepSeparate } = next;
+    const { id, attachments, keepSeparate, answered } = next;
     const answer: { reason?: string; outboxId?: string } = {};
     const ok = await onSend(next, {
       attachments,
       sendId: id,
       keepSeparate,
+      answersId: answered?.messageId,
       onFailed: (reason) => {
         answer.reason = reason;
       },
@@ -280,10 +246,10 @@ export async function sendChatText(
   saved: ReturnType<typeof useSavedReply>,
   onSend: SendReply,
 ): Promise<boolean> {
-  const { id, text, written, attachments, keepSeparate, isSuggested } = saved;
+  const { id, text, written, attachments, keepSeparate, isSuggested, answered } = saved;
   const sending = sendWrittenText(
     draftKey,
-    { id, text, written, attachments, keepSeparate, isSuggested },
+    { id, text, written, attachments, keepSeparate, isSuggested, answered },
     onSend,
   );
   saved.clearSent(saved);
@@ -305,9 +271,9 @@ export function sendHeldText(draftKey: string, id: string): void {
 export function editHeldText(draftKey: string, id: string): void {
   const held = readWaiting(draftKey).find((text) => text.id === id && text.isHeld === true);
   if (held === undefined) return;
-  const { text, written, attachments, keepSeparate } = held;
+  const { text, written, attachments, keepSeparate, answered } = held;
   removeWaiting(draftKey, held);
-  restoreChatText(draftKey, { id, text, written, attachments, keepSeparate });
+  restoreChatText(draftKey, { id, text, written, attachments, keepSeparate, answered });
 }
 
 /** Takes out one reply, and keeps what is in front of it and behind it. */

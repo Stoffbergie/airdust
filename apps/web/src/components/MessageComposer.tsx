@@ -47,6 +47,8 @@ export interface MessageComposerProps {
   /** Arrow up, for as long as there is nothing in the box. */
   readonly onEditLast?: (() => void) | undefined;
   readonly files?: ComposerFiles | undefined;
+  /** Whether it goes out with a quote of the message it answers. */
+  readonly isAnswer?: boolean | undefined;
   /** Shown above the text, such as who gets it. */
   readonly top?: ReactNode;
   /** Shown inside the scrolling text area above the editable text. */
@@ -154,6 +156,7 @@ export function MessageComposer(props: MessageComposerProps) {
         canSend={props.canSend}
         accountId={props.accountId}
         isDisabled={props.isDisabled}
+        setupOffer={setup.offer}
         acceptedFiles={files?.accepted}
         onAttachFiles={files?.onAttach}
         onEnableSend={props.onEnableSend}

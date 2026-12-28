@@ -20,9 +20,8 @@ export type PickedFile = File | RecentFile;
 /** Which files a conversation takes. Teams keeps all others in SharePoint, out of reach here. */
 export type AcceptedFiles = "any" | "pictures";
 
-/** Says which files an account can send, or nothing for WhatsApp, which only gets text from here. */
-export function findAcceptedFiles(accountId: string | undefined): AcceptedFiles | undefined {
-  if (accountId?.startsWith("whatsapp:") === true) return undefined;
+/** Says which files an account can send. */
+export function findAcceptedFiles(accountId: string | undefined): AcceptedFiles {
   return accountId?.startsWith("teams:") === true ? "pictures" : "any";
 }
 

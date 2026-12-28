@@ -15,6 +15,8 @@ interface WhatsAppSending {
   readonly isAwaited: boolean;
   /** The shortcut could not be made the last time. */
   readonly hasFailed: boolean;
+  /** What came of asking macOS for the window of WhatsApp the last time, when not access. */
+  readonly windowProblem: "refused" | "failed" | undefined;
 }
 
 /** Whether messages of an account go out with WhatsApp. */
@@ -27,7 +29,10 @@ let sending: WhatsAppSending = {
   isAdding: false,
   isAwaited: false,
   hasFailed: false,
+  windowProblem: undefined,
 };
+let latestLook = 0;
+let shownLook = 0;
 let giveUpTimer: number | undefined;
 let stopWaiting: (() => void) | undefined;
 const listeners = new Set<() => void>();
@@ -53,15 +58,20 @@ function lookOnceBack(): void {
 }
 
 async function look(): Promise<void> {
+  latestLook += 1;
+  const thisLook = latestLook;
   try {
     const view = await callDaemonRpc<WhatsAppSendingView>("whatsapp.readSending", {});
-    const { isAdding, isAwaited, hasFailed } = sending;
+    if (thisLook < shownLook) return;
+    shownLook = thisLook;
+    const { isAdding, isAwaited, hasFailed, windowProblem } = sending;
     const isMissing = !view.hasShortcut;
     change({
       view,
       isAdding: isAdding && isMissing,
       isAwaited: isAwaited && isMissing,
       hasFailed: hasFailed && isMissing,
+      windowProblem: view.mayUseWindow ? undefined : windowProblem,
     });
   } catch {
     change({ isAdding: false });
@@ -69,18 +79,46 @@ async function look(): Promise<void> {
   }
 }
 
-/** Whether a text for this account has to stay in its box, until sending with WhatsApp is set up. */
-export function needsWhatsAppSetup(accountId: string | undefined): boolean {
-  return isWhatsApp(accountId) && sending.view?.hasShortcut === false;
+/** What a message is made of, as far as that decides what has to be set up for it. */
+export interface WhatsAppMessageParts {
+  readonly hasText: boolean;
+  readonly hasFiles: boolean;
+  readonly isAnswer: boolean;
 }
 
-/** Finds that out for an account whose chats were not opened yet. */
+/**
+ * What a message for this account waits for, so that it has to stay in its box until then. Files
+ * and answers also wait for the first look at this Mac.
+ */
+export function findMissingWhatsAppSetup(
+  accountId: string | undefined,
+  { hasText, hasFiles, isAnswer }: WhatsAppMessageParts,
+): "shortcut" | "window" | "look" | undefined {
+  const { view } = sending;
+  if (!isWhatsApp(accountId)) return undefined;
+  const needsWindow = hasFiles || isAnswer;
+  if (view === undefined) return needsWindow ? "look" : undefined;
+  if (needsWindow && !view.mayUseWindow) return "window";
+  return hasText && !isAnswer && !view.hasShortcut ? "shortcut" : undefined;
+}
+
+/** Finds out whether a text can go out from an account whose chats were not opened yet. */
 export async function checkWhatsAppSetup(accountId: string | undefined): Promise<boolean> {
   if (isWhatsApp(accountId)) await look();
-  return needsWhatsAppSetup(accountId);
+  const text = { hasText: true, hasFiles: false, isAnswer: false };
+  return findMissingWhatsAppSetup(accountId, text) !== undefined;
 }
 
-/** Somebody who comes back without the shortcut can ask for it again. */
+/** Looks when a box opens only while something is missing, as each look starts two programs. */
+async function lookForMissing(): Promise<void> {
+  const { view } = sending;
+  if (view?.hasShortcut !== true || !view.mayUseWindow) await look();
+}
+
+/**
+ * Somebody who comes back may have taken the shortcut or the access away. The shortcut can be asked
+ * for again then, and what is wrong with the access stays shown until it is there.
+ */
 async function lookOnReturn(): Promise<void> {
   await look();
   change({ isAdding: false });
@@ -101,16 +139,48 @@ export async function addWhatsAppShortcut(): Promise<void> {
   }
 }
 
-/** Whether messages can go out with WhatsApp from this Mac, looked at again while that is set up. */
-export function useWhatsAppSending(): WhatsAppSending {
+/**
+ * Asks macOS to let Airdust use the window of WhatsApp, for what no shortcut can do: files, replies
+ * with a quote, reactions and marking read.
+ */
+export async function allowWhatsAppWindow(): Promise<boolean> {
+  change({ windowProblem: undefined });
+  try {
+    const { isAllowed } = await callDaemonRpc<{ readonly isAllowed: boolean }>(
+      "whatsapp.askForWindow",
+      {},
+    );
+    if (sending.view !== undefined) {
+      latestLook += 1;
+      shownLook = latestLook;
+      change({ view: { ...sending.view, mayUseWindow: isAllowed } });
+    }
+    if (!isAllowed) change({ windowProblem: "refused" });
+    return isAllowed;
+  } catch {
+    change({ windowProblem: "failed" });
+    return false;
+  }
+}
+
+/** Does something with the window of WhatsApp, once that is allowed. */
+export async function withWhatsAppWindow(run: () => void): Promise<void> {
+  if (sending.view?.mayUseWindow === true || (await allowWhatsAppWindow())) run();
+}
+
+/**
+ * Whether messages can go out with WhatsApp from this Mac, looked at again while that is set up, or
+ * once more where somebody wants to check it.
+ */
+export function useWhatsAppSending({ isChecking = false } = {}): WhatsAppSending {
   const current = useSyncExternalStore(subscribe, () => sending);
   const { isAwaited } = current;
   useEffect(() => {
     const onReturn = () => void lookOnReturn();
-    void look();
+    void (isChecking ? look() : lookForMissing());
     window.addEventListener("focus", onReturn);
     return () => window.removeEventListener("focus", onReturn);
-  }, []);
+  }, [isChecking]);
   useEffect(() => {
     if (!isAwaited) return;
     const timer = window.setInterval(() => void look(), LOOK_AGAIN_MS);

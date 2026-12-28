@@ -23,6 +23,8 @@ export interface StageChatMessageInput {
   readonly sendId?: string | undefined;
   readonly channelId: string;
   readonly parentId?: string | undefined;
+  /** The message it answers with a quote. */
+  readonly answersId?: string | undefined;
   readonly body: string;
   readonly written?: WrittenText | undefined;
   readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
@@ -47,6 +49,7 @@ export function sendTextTo(
     onSend({
       ...place,
       sendId: options?.sendId,
+      answersId: options?.answersId,
       attachments: options?.attachments,
       keepSeparate: options?.keepSeparate,
       onFailed: options?.onFailed,

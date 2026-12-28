@@ -124,6 +124,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         onNewNote={() => void ws.startNote()}
         onJumpTo={ws.navigateTo}
         sharing={{
+          allowSend: ws.snapshot?.allowSend === true,
           accounts: ws.accounts,
           channels: ws.channels,
           directMessages: ws.directMessages,

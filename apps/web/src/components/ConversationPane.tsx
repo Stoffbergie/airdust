@@ -14,6 +14,7 @@ import { prefetchChatPerson } from "../lib/useChatPerson.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { isConversationCovered, useCoverWatch } from "../lib/useIsCovered.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
+import { listWhatsAppActions } from "../lib/whatsappActions.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
@@ -186,7 +187,10 @@ function usePrefetchDmPartner(
   }, [channelId, dmPartnerId, revision]);
 }
 
-/** A Teams or Slack conversation with its thread or details beside it, in Inbox and in Chats. */
+/**
+ * A Teams, Slack or WhatsApp conversation with its thread or details beside it, in Inbox and in
+ * Chats.
+ */
 export function ConversationPane(props: ConversationPaneProps) {
   const { conversation, heading, messageBoxRef } = props;
   const { details, selectThread } = conversation;
@@ -198,10 +202,9 @@ export function ConversationPane(props: ConversationPaneProps) {
   const self = useOwnLook(heading?.accountId ?? "", details);
   usePrefetchDmPartner(channelId, heading, conversation, props.revision);
   const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
-  const isWhatsApp = heading?.source === "whatsapp";
   const actions: ChatMessageActions = {
-    onOpenThread: isWhatsApp ? undefined : selectThread,
-    onToggleReaction: isWhatsApp ? undefined : props.onToggleReaction,
+    onOpenThread: selectThread,
+    onToggleReaction: props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
     onOpenQuoted: (quoted, isClick) =>
       conversation.openQuoted(quoted, {
@@ -211,6 +214,7 @@ export function ConversationPane(props: ConversationPaneProps) {
       }),
     allowSend: props.allowSend,
     boxKey: chatDraftKey(channelId),
+    ...(heading?.source === "whatsapp" && listWhatsAppActions(channelId, props)),
   };
 
   return (

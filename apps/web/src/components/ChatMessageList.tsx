@@ -13,6 +13,8 @@ import { ChatMessageRow } from "./ChatMessageRow.tsx";
 export interface ChatMessageActions {
   readonly onOpenThread?: ((parentId: string) => void) | undefined;
   readonly onToggleReaction?: ((messageId: string, emoji: string) => void) | undefined;
+  /** Starts a text that answers a message with a quote, in an app without threads. */
+  readonly onReply?: ((msg: ChatEntry) => void) | undefined;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenQuoted?:
     | ((quoted: QuotedMessageView, isClick: boolean) => Promise<void>)

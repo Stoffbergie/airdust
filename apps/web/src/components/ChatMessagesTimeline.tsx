@@ -53,11 +53,11 @@ function NotConnected({ onOpenSources }: Pick<ChatMessagesTimelineProps, "onOpen
       <EmptyState
         icon={<MessageSquare size={20} strokeWidth={1.75} />}
         title="No chat channels connected"
-        description="Connect Microsoft Teams or Slack to read and reply to channels here."
+        description="Connect Teams, Slack or WhatsApp to read and reply to your chats here."
         actions={
           onOpenSources !== undefined ? (
             <ActionButton tone="primary" size="md" onClick={onOpenSources}>
-              Connect Teams or Slack
+              Connect a chat app
             </ActionButton>
           ) : undefined
         }
