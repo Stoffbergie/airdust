@@ -29,8 +29,9 @@ function RingingCall(props: { readonly call: IncomingCallView; readonly onGone: 
       ref={comeToFront}
       popover="manual"
       role="alert"
+      data-incoming-call
       aria-label={`${callerName} is calling`}
-      className="airdust-pop fixed inset-auto top-4 right-4 m-0 flex w-[340px] items-center gap-3 border-0 p-3"
+      className="airdust-pop pointer-events-auto fixed inset-auto top-4 right-4 m-0 flex w-[340px] items-center gap-3 border-0 p-3"
     >
       <AvatarBadge initials={initials} tint={tint} avatarUrl={call.avatarUrl} size="lg" />
       <div className="min-w-0 flex-1">
@@ -58,22 +59,28 @@ function RingingCall(props: { readonly call: IncomingCallView; readonly onGone: 
   );
 }
 
+/** Tells one ringing from another, as the same call can ring again after an invitation. */
+function nameRing({ id, ringsUntil }: IncomingCallView): string {
+  return `${id} ${String(ringsUntil)}`;
+}
+
 /**
  * Shows who is calling until the call is answered, dismissed or no longer rings. It comes along
  * into a dialog, so it can be answered from there too.
  */
 export function IncomingCall({ calls }: { readonly calls: ReadonlyArray<IncomingCallView> }) {
-  const [goneIds, setGoneIds] = useState<ReadonlySet<string>>(new Set());
+  const [goneRings, setGoneRings] = useState<ReadonlySet<string>>(new Set());
   const front = useFrontDialog();
-  const stillKnownIds = calls.map(({ id }) => id).filter((id) => goneIds.has(id));
-  if (stillKnownIds.length < goneIds.size) setGoneIds(new Set(stillKnownIds));
-  const call = calls.find(({ id }) => !goneIds.has(id));
+  const stillKnownRings = calls.map(nameRing).filter((ring) => goneRings.has(ring));
+  if (stillKnownRings.length < goneRings.size) setGoneRings(new Set(stillKnownRings));
+  const call = calls.find((known) => !goneRings.has(nameRing(known)));
   if (call === undefined) return null;
+  const ring = nameRing(call);
   return createPortal(
     <RingingCall
-      key={call.id}
+      key={ring}
       call={call}
-      onGone={() => setGoneIds((before) => new Set([...before, call.id]))}
+      onGone={() => setGoneRings((before) => new Set([...before, ring]))}
     />,
     front,
   );

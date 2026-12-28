@@ -30,7 +30,17 @@ export function useOverlayScrim(): ScrimState {
 }
 
 function findFrontDialog(): Element {
-  return [...document.querySelectorAll(`[role="dialog"]`)].at(-1) ?? document.body;
+  return (
+    [...document.querySelectorAll(`[role="dialog"][aria-modal="true"]`)].at(-1) ?? document.body
+  );
+}
+
+/** Announces a dialog that dims the app itself, for whoever follows the one in front. */
+export function useOwnBackdrop(): void {
+  useLayoutEffect(() => {
+    updateScrim({ ...scrim });
+    return () => updateScrim({ ...scrim });
+  }, []);
 }
 
 /** The dialog in front, or else the page. What is outside that dialog takes no clicks or keys. */
