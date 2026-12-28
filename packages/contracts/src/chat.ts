@@ -137,6 +137,8 @@ export type ChatBodyBlock = typeof ChatBodyBlock.Type;
 /** A message of the person as its text box opens, read from Teams or Slack at that moment. */
 export const MessageToEdit = Schema.Struct({
   written: WrittenText,
+  /** How many blocks at its start are messages it answers. They stay, and are not in the text. */
+  answeredCount: Schema.Number,
 });
 export type MessageToEdit = typeof MessageToEdit.Type;
 

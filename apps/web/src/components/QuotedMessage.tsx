@@ -1,4 +1,5 @@
 import {
+  type FocusEvent,
   type MouseEvent,
   type ReactNode,
   type SyntheticEvent,
@@ -7,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 
 import type { QuotedMessageView } from "@airdust/contracts";
 
@@ -85,6 +87,14 @@ export function QuotedMessage(props: {
     const isPlainPress = event.button === 0 && !event.ctrlKey && !event.shiftKey;
     if (event.detail === 1 && isPlainPress) getSelection()?.removeAllRanges();
   };
+  const showFocused = ({ currentTarget: words, target }: FocusEvent<HTMLElement>) => {
+    const isCutOff =
+      words.scrollTop > 0 ||
+      target.getBoundingClientRect().bottom > words.getBoundingClientRect().bottom;
+    if (!hasMore || !isCutOff || !target.matches(":focus-visible")) return;
+    flushSync(() => setIsOpen(true));
+    target.scrollIntoView({ block: "nearest" });
+  };
   const look = "relative mt-0.5 mb-1.5 w-fit max-w-[min(100%,680px)] rounded-[12px] border";
   const cursor = isLooking ? "cursor-progress" : "cursor-pointer";
   return (
@@ -118,9 +128,7 @@ export function QuotedMessage(props: {
         <QuotedHeading quoted={quoted} />
         <div
           ref={wordsRef}
-          onFocus={(event) => {
-            if (hasMore && event.target.matches(":focus-visible")) setIsOpen(true);
-          }}
+          onFocus={showFocused}
           className={`mt-1.5 text-[14px] leading-5 text-ink ${isOpen ? "" : "max-h-[100px] overflow-hidden"}`}
         >
           {props.children}

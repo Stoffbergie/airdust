@@ -170,7 +170,6 @@ export function createQuoteLinker(
     const { row, sentMs, ...location } = locateQuoted(db, here, stored);
     if (location.messageId === undefined && passedOnFrom === undefined) return block;
     const said = passedOnFrom?.isUnnamed === true ? null : splitAuthor(block.spans);
-    if (said === null && location.messageId === undefined) return block;
     const author =
       row === undefined
         ? describeNamedAuthor(db, here.account_id, said?.name, passedOnFrom?.personId)

@@ -133,6 +133,11 @@ export class ChatBodyBuilder {
     this.blocks.push({ kind: "quote", spans: [], quotedExternalId });
   }
 
+  /** Keeps a quote the writer typed apart from the message quoted right before it. */
+  startTypedQuote(): void {
+    if (this.blocks.at(-1)?.quotedExternalId !== undefined) this.startQuote();
+  }
+
   /** Starts a quote of a message somebody passed on, with where that is as far as it is known. */
   startPassedOn(
     quotedExternalId: string | undefined,

@@ -96,7 +96,11 @@ function readCodeLanguage(element: Element): string | undefined {
 function startOwnBlock(body: ChatBodyBuilder, element: Element, outer: Context): void {
   if (outer.kind === "code") return;
   if (["pre", "codeblock"].includes(element.tagName)) body.startCode(readCodeLanguage(element));
-  if (element.tagName !== "blockquote" || readAttribute(element, "itemtype") !== REPLY_TYPE) return;
+  if (element.tagName !== "blockquote") return;
+  if (readAttribute(element, "itemtype") !== REPLY_TYPE) {
+    if (outer.kind !== "quote") body.startTypedQuote();
+    return;
+  }
   const messageId = readAttribute(element, "itemid");
   if (MESSAGE_ID.test(messageId)) body.startQuote(messageId);
 }

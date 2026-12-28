@@ -122,5 +122,5 @@ export async function openSlackMessage(
     const changed = { ...raw, text, blocks, edited: editedNow, ...asRecord(answer["message"]) };
     return parseSlackMessage({ session, raw: changed, workspaceTeamId, deps });
   };
-  return { text: { written }, send };
+  return { text: { written, answeredCount: 0 }, send };
 }

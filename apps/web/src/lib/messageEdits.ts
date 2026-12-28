@@ -16,6 +16,8 @@ export interface MessageEdit {
   /** The text as Teams or Slack had it when the box opened. */
   readonly original: WrittenText;
   readonly written: WrittenText;
+  /** How many blocks at the start of the message stay above the box. */
+  readonly answeredCount: number;
   /** From when it is saved until the conversation shows the new text. Nothing changes meanwhile. */
   readonly isSaving: boolean;
   /** Why it was not saved. */
@@ -109,8 +111,8 @@ export async function startEdit(boxKey: string, itemId: string): Promise<void> {
     if (!isWanted() || findEditToKeep(boxKey, itemId) !== undefined) return;
     leaveEmptyBox(askedFrom);
     for (const shown of listShownEdits(boxKey)) edits.delete(toKey(shown));
-    const { written } = text;
-    setEdit({ boxKey, itemId, original: written, written, isSaving: false });
+    const { written, answeredCount } = text;
+    setEdit({ boxKey, itemId, original: written, written, answeredCount, isSaving: false });
   } catch (err) {
     if (isWanted()) toastRpcError(err, "The message could not be opened.");
   } finally {
