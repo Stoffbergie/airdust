@@ -208,8 +208,12 @@ fn tool_manifest() -> Value {
         ),
         describe_tool(
             "read",
-            "Read one mail thread, chat, event, note or reminder, using an id from another tool. A chat gives its newest messages; read the id of the first one to go further back",
-            json!({ "id": { "type": "string" } }),
+            "Read one mail thread, chat, event, note or reminder, using an id from another tool. A mail thread or chat gives its newest messages, in the order they came; go further back with offset",
+            json!({
+                "id": { "type": "string" },
+                "limit": { "type": "integer", "description": "How many messages, 20 for mail and 40 for chat unless given, 50 at most" },
+                "offset": { "type": "integer", "description": "How many of the newest messages to skip: the nextOffset of the answer before" },
+            }),
             json!(["id"])
         ),
         describe_tool(

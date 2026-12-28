@@ -1,8 +1,10 @@
 // @effect-diagnostics globalDate:off extendsNativeError:off
+import type { ReadRequest } from "../store/ScopedItem.ts";
 import type { Page } from "../store/scopedPages.ts";
 
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 200;
+const MAX_MESSAGES = 50;
 
 /** The arguments of a call, as the assistant gave them. */
 export type CallArguments = Readonly<Record<string, unknown>>;
@@ -19,12 +21,10 @@ export function readText(params: CallArguments, key: string): string {
   return readExactText(params, key).trim();
 }
 
-function readLimit(params: CallArguments): number {
-  const value = params["limit"];
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return DEFAULT_LIST_LIMIT;
-  }
-  return Math.min(MAX_LIST_LIMIT, Math.max(1, Math.trunc(value)));
+function readCount(params: CallArguments, key: string, least: number): number | undefined {
+  const value = params[key];
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  return Math.max(least, Math.trunc(value));
 }
 
 function isCalendarDay(day: string): boolean {
@@ -32,14 +32,22 @@ function isCalendarDay(day: string): boolean {
   return !Number.isNaN(timestampMs) && new Date(timestampMs).toISOString().startsWith(day);
 }
 
-function readOffset(params: CallArguments): number {
-  const value = params["offset"];
-  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
-}
-
 /** Reads which part of a list to give. */
 export function readPage(params: CallArguments): Page {
-  return { offset: readOffset(params), limit: readLimit(params) };
+  return {
+    offset: readCount(params, "offset", 0) ?? 0,
+    limit: Math.min(MAX_LIST_LIMIT, readCount(params, "limit", 1) ?? DEFAULT_LIST_LIMIT),
+  };
+}
+
+/** Reads what to open, and which part of it. */
+export function readRequest(params: CallArguments): ReadRequest {
+  const limit = readCount(params, "limit", 1);
+  return {
+    id: readText(params, "id"),
+    offset: readCount(params, "offset", 0),
+    limit: limit && Math.min(MAX_MESSAGES, limit),
+  };
 }
 
 /** Reads an optional date in local time. */

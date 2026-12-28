@@ -194,7 +194,8 @@ function withCurrentFile(row: RawMailItemRow, emlxPath: string | undefined): Raw
   return { ...row, body_state: 0, body_ref: emlxPath };
 }
 
-interface ThreadEntry {
+/** A message of a thread before its text is read. */
+export interface ThreadEntry {
   readonly id: string;
   readonly accountId: string;
   readonly messageId: string;
@@ -224,7 +225,11 @@ function toLiveEntry(
   };
 }
 
-function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): Array<ThreadEntry> {
+/** Lists the messages of a thread, oldest first, each to be read when needed. */
+export function listThreadEntries(
+  context: MailDetailContext,
+  thread: MailThreadKey,
+): Array<ThreadEntry> {
   const rows = sqlAll<RawMailItemRow>(
     context.db,
     `SELECT rowid, id, external_id, account_id, global_key, sender_name, sender_email, sender_initials,

@@ -23,7 +23,7 @@ export function takePage<Item>(all: ReadonlyArray<Item>, { offset, limit }: Page
 }
 
 /** Removes the invisible characters newsletters fill space with. A joiner within an emoji stays. */
-function withoutPadding(text: string): string {
+export function withoutPadding(text: string): string {
   return text.replace(BLANK_RUN, (run) => {
     const space = run.replace(INVISIBLE, "");
     if (space === run || JOINERS.has(run)) return run;

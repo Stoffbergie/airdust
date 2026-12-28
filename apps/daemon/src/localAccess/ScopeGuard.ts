@@ -7,6 +7,7 @@ import {
   readDate,
   readExactText,
   readPage,
+  readRequest,
   readText,
 } from "./callArguments.ts";
 import {
@@ -86,7 +87,7 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
     return { ok: true, data: await scoped.search(search), use: describeSearch(search, account) };
   },
   read: (scoped, params) => {
-    const item = scoped.read(readText(params, "id"));
+    const item = scoped.read(readRequest(params));
     if (item === undefined) {
       return { ok: false, code: "notFound", message: "Nothing with that id is available" };
     }

@@ -16,7 +16,7 @@ import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import { sendAgentReply, type SendReplyOutcome } from "./AgentReplySend.ts";
 import { queryInboxItems } from "./InboxQueries.ts";
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
-import { formatLocalIso, type ScopedItem } from "./ScopedItem.ts";
+import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
 import { excerpt, type Page, type PageOf, takePage } from "./scopedPages.ts";
 import { listScopedChats, queryIncludedChatIds, readScopedItem } from "./ScopedReads.ts";
 import type { SearchLane } from "./SearchLane.ts";
@@ -34,7 +34,7 @@ export interface ScopedDb {
   recordUse(use?: AgentUse): void;
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
-  read(id: string): ScopedItem | undefined;
+  read(request: ReadRequest): ScopedItem | undefined;
   listChats(page: Page): PageOf<Record<string, unknown>>;
   listEvents(range: TimeRange, page: Page): ScopedEventList;
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
@@ -198,7 +198,7 @@ export function createScopedDb(
       return takePage(items.map(describeInboxItem), page);
     },
     search: async (search) => searchAccounts(host, accounts, search),
-    read: (id) => readScopedItem(store.db, accountIds, id),
+    read: (request) => readScopedItem(store.db, accountIds, request),
     listChats: (page) => takePage(listScopedChats(store.db, accountIds), page),
     listEvents: (range, page) => listScopedEvents(store.db, accountIds, { range, page }),
     draftReply: (itemId, text) =>
