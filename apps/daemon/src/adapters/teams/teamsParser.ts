@@ -75,8 +75,9 @@ function isForEveryone(raw: Record<string, unknown>): boolean {
   const place = asString(raw["conversationid"]) || asString(raw["conversationLink"]);
   return asRecords(asRecord(raw["properties"])["mentions"]).some((mention) => {
     const type = asString(mention["mentionType"]).toLowerCase();
-    const isElsewhere =
-      type === "channel" && place.length > 0 && !place.includes(asString(mention["mri"]));
+    const mri = asString(mention["mri"]);
+    const isHere = place.includes(mri) || place.includes(encodeURIComponent(mri));
+    const isElsewhere = type === "channel" && place.length > 0 && !isHere;
     return SHARED_MENTION_TYPES.has(type) && !isElsewhere;
   });
 }
