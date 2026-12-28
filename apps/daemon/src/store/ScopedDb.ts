@@ -90,8 +90,12 @@ function searchAccounts(
     limit,
     isConnectionSearch: true,
   });
-  const includedChats = queryIncludedChatIds(store.db, accountIds);
   const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];
+  const foundChatIds = [
+    ...found.channels.map((channel) => channel.id),
+    ...[...hits, ...found.attachments].flatMap(({ channelId }) => channelId ?? []),
+  ];
+  const includedChats = queryIncludedChatIds(store.db, accountIds, foundChatIds);
   return {
     query,
     results: hits.filter((hit) => isVisible(hit, includedChats)).map(describeSearchHit),
