@@ -29,6 +29,8 @@ export interface AnswerContext extends SearchContext {
   readonly accountIds: ReadonlySet<string>;
   readonly ownAddresses: ReadonlySet<string>;
   readonly shelf: SearchShelf;
+  /** The people the accounts in view know, the one heard from last first. */
+  readonly people: ReadonlyArray<KnownPerson>;
   readonly isSuperseded: () => boolean;
   /** What a result scores extra when it is looked for with the typed text as it is. */
   readonly asTypedScore?: number | undefined;
@@ -187,9 +189,21 @@ function toPersonResult(ctx: AnswerContext, person: KnownPerson): SearchResultVi
   };
 }
 
-/** Lists the people the accounts in view know, the one heard from last first. */
-export function listPeopleInView(ctx: Pick<AnswerContext, "shelf" | "accountIds">) {
-  return joinSamePeople(ctx.shelf.people.filter(({ accountId }) => ctx.accountIds.has(accountId)));
+const peopleByView = new WeakMap<SearchShelf, Map<string, ReadonlyArray<KnownPerson>>>();
+
+/** Lists the people these accounts know, once for as long as the shelf stays the same. */
+export function listPeopleInView(
+  shelf: SearchShelf,
+  accountIds: ReadonlySet<string>,
+): ReadonlyArray<KnownPerson> {
+  const views = peopleByView.get(shelf) ?? new Map<string, ReadonlyArray<KnownPerson>>();
+  peopleByView.set(shelf, views);
+  const viewKey = JSON.stringify([...accountIds]);
+  const known = views.get(viewKey);
+  if (known !== undefined) return known;
+  const people = joinSamePeople(shelf.people.filter(({ accountId }) => accountIds.has(accountId)));
+  views.set(viewKey, people);
+  return people;
 }
 
 /**
@@ -198,7 +212,7 @@ export function listPeopleInView(ctx: Pick<AnswerContext, "shelf" | "accountIds"
  */
 export function findPeople(ctx: AnswerContext): Array<RankedResult> {
   if (ctx.reading.when !== undefined || ctx.reading.isFromWho) return [];
-  return listPeopleInView(ctx)
+  return ctx.people
     .filter(({ allNameWords }) =>
       allNameWords.some((words) => matchesEverySearchTerm(words.join(" "), ctx.terms)),
     )

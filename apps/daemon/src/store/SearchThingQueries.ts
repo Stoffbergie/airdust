@@ -25,7 +25,6 @@ import {
 } from "./searchRanking.ts";
 import type { ShelvedEvent, ShelvedFile } from "./searchShelf.ts";
 import {
-  foldText,
   matchesEverySearchTerm,
   matchesEverySearchTermInFields,
   matchesFilenameTerms,
@@ -235,26 +234,10 @@ function pickChats(ctx: AnswerContext): {
   readonly ids: Array<string>;
   readonly matchTier: ReadonlyMap<string, number>;
 } {
-  const chats = sqlAll<{
-    readonly id: string;
-    readonly kind: string;
-    readonly name: string;
-    readonly topic: string;
-    readonly workspace_name: string;
-  }>(
-    ctx.db,
-    `SELECT id, kind, name, topic, workspace_name FROM containers
-     WHERE account_id ${PICK_BY_ID} AND kind IN ('channel', 'dm') AND is_included = 1`,
-    JSON.stringify([...ctx.accountIds]),
-  ).map((chat) => ({
-    id: chat.id,
-    name: foldText(chat.name),
-    topic: foldText(chat.topic),
-    workspace: chat.kind === "channel" ? foldText(chat.workspace_name) : "",
-  }));
   const isTitleOnly = ctx.narrowing?.isTitleOnly === true;
   const matchTier = new Map<string, number>();
-  for (const { id, name, topic, workspace } of chats) {
+  for (const { id, accountId, name, topic, workspace } of ctx.shelf.chats) {
+    if (!ctx.accountIds.has(accountId)) continue;
     if (matchesEverySearchTerm(name, ctx.terms)) matchTier.set(id, 2);
     else if (!isTitleOnly && matchesEverySearchTermInFields([name, topic], ctx.terms)) {
       matchTier.set(id, 1);
