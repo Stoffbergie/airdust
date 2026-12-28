@@ -212,6 +212,8 @@ export function ChatMessageRow(props: {
   /** False when it follows another message of the same person closely. */
   readonly isGroupStart: boolean;
   readonly isGroupEnd: boolean;
+  /** The first and the last one always have their hover bar, so that the keyboard finds it. */
+  readonly isAtEdge: boolean;
   /** Non-undefined when this message was jumped to; increments on repeat jumps to re-flash. */
   readonly litKey?: number | undefined;
   readonly actions: ChatMessageActions;
@@ -219,11 +221,13 @@ export function ChatMessageRow(props: {
   const { msg, isGroupStart, actions } = props;
   const { openThread, react, changeableIn } = listRowActions(msg, actions);
   const [isAskingToDelete, setIsAskingToDelete] = useState(false);
+  const [wasHovered, setWasHovered] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const isSending = msg.delivery?.state === "sending";
   const isDelivered = msg.delivery === undefined;
   return (
     <div
+      onPointerOver={() => setWasHovered(true)}
       className={`group relative -mx-3 flex gap-3 rounded-[12px] px-3 hover:bg-ink/[0.035] ${describeRowSpace(props)}`}
     >
       {props.litKey !== undefined && (
@@ -258,6 +262,7 @@ export function ChatMessageRow(props: {
       </div>
       {isDelivered && (
         <ChatMessageToolbar
+          isReached={props.isAtEdge || wasHovered}
           onOpenThread={openThread}
           isAboveRow={!isGroupStart}
           onReact={react}
