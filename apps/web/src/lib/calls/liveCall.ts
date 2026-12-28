@@ -6,6 +6,8 @@ import type { CallPersonView, WantedPicture } from "@airdust/contracts";
 import { closeCallLobby, isCallShown, type LobbyCall } from "../callLobby.ts";
 import type { MediaProblem } from "../useMediaInput.ts";
 import type { CallConnection, CallRequest, ShownPicture } from "./CallConnection.ts";
+import { OwnPicture, type OwnPictureView } from "./OwnPicture.ts";
+import { openCamera } from "./ownVideo.ts";
 
 /** The call Airdust itself is in. */
 export interface LiveCall {
@@ -20,6 +22,7 @@ export interface LiveCall {
   readonly isMicrophoneOn: boolean;
   /** Why the microphone did not come on. */
   readonly microphoneProblem?: MediaProblem | undefined;
+  readonly camera: OwnPictureView;
 }
 
 /** The pauses before each new try, which a network that comes back cuts short. */
@@ -48,6 +51,24 @@ function change(update: Partial<LiveCall>): void {
   if (liveCall !== null) show({ ...liveCall, ...update });
 }
 
+const camera = new OwnPicture(
+  () => openCamera(liveCall?.request.cameraId),
+  (view) => {
+    change({ camera: view });
+    if (!view.isOn || view.stream !== undefined) showOwnPictures();
+  },
+);
+
+/** Others only see an own picture once this side is in the call. */
+function showOwnPictures(): void {
+  const current = connection;
+  if (liveCall?.status !== "joined" || current === undefined) return;
+  const giveUp = (picture: OwnPicture) => {
+    if (current === connection) picture.turnOff("failed");
+  };
+  void current.show("camera", camera.track).catch(() => giveUp(camera));
+}
+
 /** Closing or reloading the window would leave the call, so the window asks first. */
 function askBeforeLeaving(event: BeforeUnloadEvent): void {
   event.preventDefault();
@@ -64,12 +85,15 @@ function letGo(): void {
   disconnect();
   triesSinceLoss = 0;
   connectedAtMs = undefined;
+  camera.turnOff();
   window.removeEventListener("beforeunload", askBeforeLeaving);
 }
 
 function fail(problem: string): void {
+  if (liveCall === null) return;
+  const request = { ...liveCall.request, isCameraOn: liveCall.camera.isOn };
   letGo();
-  change({ status: "failed", problem, pictures: [] });
+  change({ status: "failed", problem, request, pictures: [] });
 }
 
 /** Leaves the call, or takes away what is left of one that failed. */
@@ -87,8 +111,12 @@ function findCall(ownTry: number): LiveCall | undefined {
 
 /** The call starts with being let in, and with the sound: whichever comes last. */
 function enter(): void {
-  if (connectedAtMs === undefined) change({ status: "joining" });
-  else change({ status: "joined", joinedAtMs: liveCall?.joinedAtMs ?? Date.now() });
+  if (connectedAtMs === undefined) {
+    change({ status: "joining" });
+    return;
+  }
+  change({ status: "joined", joinedAtMs: liveCall?.joinedAtMs ?? Date.now() });
+  showOwnPictures();
 }
 
 function end(): void {
@@ -167,9 +195,13 @@ function pause(forMs: number): Promise<void> {
   });
 }
 
-/** Joins the same call again after the connection was lost, a few times. */
+/**
+ * Joins the same call again after the connection was lost, a few times. Hours can have passed on a
+ * computer that slept, so nobody is shown again without a click.
+ */
 async function reconnect(): Promise<void> {
   disconnect();
+  camera.turnOff();
   const wasSteady = connectedAtMs !== undefined && Date.now() - connectedAtMs > STEADY_AFTER_MS;
   if (wasSteady) triesSinceLoss = 0;
   if (triesSinceLoss === 0) lostAtMs = Date.now();
@@ -192,8 +224,10 @@ async function reconnect(): Promise<void> {
 /** Joins a Teams meeting with the sound of Airdust itself. It leaves the call it is in first. */
 export async function startCall(lobby: LobbyCall, request: CallRequest): Promise<void> {
   letGo();
-  const { isMicrophoneOn } = request;
-  show({ lobby, request, status: "joining", people: [], pictures: [], isMicrophoneOn });
+  const { isMicrophoneOn, isCameraOn } = request;
+  const nobody = { people: [], pictures: [], camera: { isOn: false } };
+  show({ lobby, request, status: "joining", ...nobody, isMicrophoneOn });
+  if (isCameraOn) void camera.turnOn();
   window.addEventListener("beforeunload", askBeforeLeaving);
   const problem = await connect();
   if (problem !== undefined) fail(problem);
@@ -205,6 +239,11 @@ export function toggleMicrophone(): void {
   const isMicrophoneOn = !liveCall.isMicrophoneOn;
   if (connection === undefined) change({ isMicrophoneOn });
   else void connection.setMicrophone(isMicrophoneOn);
+}
+
+/** Turns the camera on or off in the call. */
+export function toggleCamera(): void {
+  if (liveCall !== null) void camera.toggle();
 }
 
 /** Says which pictures of others are on screen, and how large. */

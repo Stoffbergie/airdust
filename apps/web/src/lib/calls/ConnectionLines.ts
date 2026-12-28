@@ -18,7 +18,7 @@ function restPictures(sdp: string, usedMids: ReadonlySet<string>): string {
 export class ConnectionLines {
   private readonly peer: RTCPeerConnection;
   private latest: { readonly type: "answer" | "offer"; readonly sdp: string } | undefined;
-  private usedMids: ReadonlySet<string> = new Set();
+  private readonly used = new Map<"in" | "out", ReadonlyArray<string>>();
   /** Two changes at once would get in each other's way. */
   private lastChange: Promise<void> = Promise.resolve();
 
@@ -31,7 +31,7 @@ export class ConnectionLines {
     if (this.latest !== undefined) return;
     this.latest = { type: "answer", sdp };
     await this.inTurn(() =>
-      this.peer.setRemoteDescription({ type: "answer", sdp: restPictures(sdp, this.usedMids) }),
+      this.peer.setRemoteDescription({ type: "answer", sdp: restPictures(sdp, this.listUsed()) }),
     );
   }
 
@@ -50,19 +50,23 @@ export class ConnectionLines {
     await this.inTurn(() => this.applyAgain());
   }
 
-  /** Opens the lines of these pictures and lets the others rest. */
-  async use(mids: ReadonlyArray<string>): Promise<void> {
-    const before = this.usedMids;
-    this.usedMids = new Set(mids);
+  /** Opens the lines of these pictures, coming in or going out, and lets the others rest. */
+  async use(way: "in" | "out", mids: ReadonlyArray<string>): Promise<void> {
+    const before = new Set(this.used.get(way));
+    this.used.set(way, mids);
     if (mids.length === before.size && mids.every((mid) => before.has(mid))) return;
     await this.inTurn(() => this.applyAgain());
   }
 
   /** Does this once every earlier change to the connection is done. */
-  private inTurn(change: () => Promise<void>): Promise<void> {
+  inTurn(change: () => Promise<void>): Promise<void> {
     const next = this.lastChange.then(change);
     this.lastChange = next.catch(() => undefined);
     return next;
+  }
+
+  private listUsed(): ReadonlySet<string> {
+    return new Set([...this.used.values()].flat());
   }
 
   private async applyAgain(): Promise<void> {
@@ -70,7 +74,7 @@ export class ConnectionLines {
     if (latest === undefined || peer.signalingState === "closed") return;
     const isAnswer = latest.type === "answer";
     if (isAnswer) await peer.setLocalDescription();
-    const sdp = restPictures(latest.sdp, this.usedMids);
+    const sdp = restPictures(latest.sdp, this.listUsed());
     await peer.setRemoteDescription({ type: latest.type, sdp });
     if (!isAnswer) await peer.setLocalDescription();
   }

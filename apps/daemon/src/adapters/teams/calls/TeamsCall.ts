@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
-import type { CallEvent, CallRelay, WantedPicture } from "@airdust/contracts";
+import type { CallEvent, CallRelay, ShowPictureInput, WantedPicture } from "@airdust/contracts";
 
 import { asRecord, asString } from "../../jsonValue.ts";
 import type { TeamsAuthSession } from "../teamsApi.ts";
@@ -24,6 +24,7 @@ import { askSignedIn, isOfferRefused } from "./callService.ts";
 import { fromTeamsSdp } from "./fromTeamsSdp.ts";
 import { insistOnGoodbye } from "./goodbye.ts";
 import { locateMeeting, type Meeting } from "./meeting.ts";
+import { OwnPictures } from "./ownPictures.ts";
 import { toTeamsSdp } from "./toTeamsSdp.ts";
 
 /** What a call needs from outside: whose it is, and where its news goes. */
@@ -54,6 +55,10 @@ export class TeamsCall {
   private readonly pictures = new CallPictures({
     post: (request, isStop) => this.postPicture("applyChannelParameters", request, isStop),
     onChange: (pictures) => this.options.emit({ kind: "pictures", pictures }),
+  });
+  private readonly ownPictures = new OwnPictures({
+    post: (link, body, isStop) => this.postPicture(link, body, isStop),
+    requireAllowed: () => this.options.requireAllowed(),
   });
   private isMuted = true;
   private muteChanges = 0;
@@ -177,6 +182,11 @@ export class TeamsCall {
     this.pictures.watch(pictures);
   }
 
+  /** Starts or stops showing the own camera or screen to the others. */
+  show(picture: ShowPictureInput): Promise<void> {
+    return this.ownPictures.show(picture);
+  }
+
   /** Leaves the call and closes everything that was opened for it. */
   async leave(): Promise<void> {
     const { line, isOver } = this;
@@ -268,6 +278,7 @@ export class TeamsCall {
       if (this.isAnswered || !this.giveUpPictures(body)) this.end();
     }
     if (event === "rosterUpdate") this.updateMembers(body);
+    if (event === "controlVideoStreaming") this.limitOwnPictures(body);
     if (event === "mediaRenegotiation") this.takeOffer(body);
     if (event === "acceptance") await this.accept(asRecord(body["callAcceptance"]));
     if (event === "mediaAnswer") await this.accept(asRecord(body["mediaAnswer"]));
@@ -314,6 +325,11 @@ export class TeamsCall {
     }
     emit({ kind: "people", people: this.roster.listPeople() });
     this.pictures.follow(this.roster.members);
+  }
+
+  private limitOwnPictures(body: Record<string, unknown>): void {
+    const limits = this.ownPictures.readLimits(body, this.roster.self);
+    if (limits !== undefined) this.options.emit(limits);
   }
 
   /** Ending a picture stays possible when Airdust may no longer send. */

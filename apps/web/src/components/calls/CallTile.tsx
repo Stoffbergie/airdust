@@ -64,8 +64,8 @@ export function CallTile(props: {
       {hasPicture && (
         <StreamPicture
           stream={stream}
-          label={`Camera of ${person.name}`}
-          className="absolute inset-0 h-full w-full object-cover"
+          label={person.isSelf ? "Your camera" : `Camera of ${person.name}`}
+          className={`absolute inset-0 h-full w-full object-cover ${person.isSelf ? "-scale-x-100" : ""}`}
         />
       )}
       {name}

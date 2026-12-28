@@ -45,6 +45,16 @@ export const WantedPicture = Schema.Struct({
 });
 export type WantedPicture = typeof WantedPicture.Type;
 
+/** One size of an own picture that Teams wants, in blocks of 16 by 16 pixels. */
+export const CallPictureLayer = Schema.Struct({
+  rid: Schema.optional(Schema.String),
+  blocks: Schema.optional(Schema.Number),
+  blocksPerSecond: Schema.optional(Schema.Number),
+  framesPerSecond: Schema.optional(Schema.Number),
+  bitsPerSecond: Schema.optional(Schema.Number),
+});
+export type CallPictureLayer = typeof CallPictureLayer.Type;
+
 /** What the daemon tells the window that is in a call. */
 export const CallEvent = Schema.Union([
   /** The other side of the connection the window offered. */
@@ -54,6 +64,12 @@ export const CallEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("people"), people: Schema.Array(CallPersonView) }),
   /** Which pictures come in now, or are asked for. */
   Schema.Struct({ kind: Schema.Literal("pictures"), pictures: Schema.Array(CallPicture) }),
+  /** Which sizes of an own picture somebody watches. The others need not be made. */
+  Schema.Struct({
+    kind: Schema.Literal("limits"),
+    picture: CallPictureKind,
+    layers: Schema.Array(CallPictureLayer),
+  }),
   /** Whether this side waits to be let in. */
   Schema.Struct({ kind: Schema.Literal("waiting"), isWaiting: Schema.Boolean }),
   /** An organizer muted this side. */
@@ -94,6 +110,15 @@ export const MuteCallInput = Schema.Struct({
 
 /** What the window saw go right or wrong, for the log. */
 export const NoteCallInput = Schema.Struct({ note: Schema.NonEmptyString });
+
+/** Starts or stops an own picture. `size` is that of the camera. */
+export const ShowPictureInput = Schema.Struct({
+  callId: Schema.NonEmptyString,
+  kind: CallPictureKind,
+  isOn: Schema.Boolean,
+  size: Schema.optional(Schema.Struct({ width: Schema.Number, height: Schema.Number })),
+});
+export type ShowPictureInput = typeof ShowPictureInput.Type;
 
 /** Everything the window shows of the others. What it leaves out is not sent here. */
 export const WatchCallInput = Schema.Struct({

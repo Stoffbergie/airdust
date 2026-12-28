@@ -1,0 +1,98 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeTimersPromises from "node:timers/promises";
+
+import type { CallEvent, CallPictureLayer, ShowPictureInput } from "@airdust/contracts";
+
+import { asRecord, asRecords } from "../../jsonValue.ts";
+import { describeCameraSize, describeOwnPicture } from "./callBodies.ts";
+import type { CallMember } from "./callPeople.ts";
+
+const MOST_TRIES = 4;
+const AGAIN_AFTER_MS = 1000;
+/** Teams counts frames in hundredths, and bits in packets of this many. */
+const FRAME_UNITS = 100;
+const BITS_PER_UNIT = 1200;
+
+type Kind = ShowPictureInput["kind"];
+type Post = (link: string, body: Record<string, unknown>) => Promise<void>;
+
+/** Teams writes the wishes for one size as `max-fs=920;max-br=208`, or as an object. */
+function readSettings(value: unknown): Record<string, unknown> {
+  if (typeof value !== "string") return asRecord(value);
+  return Object.fromEntries(value.split(";").map((pair) => pair.trim().split("=")));
+}
+
+function readLayer(value: unknown): CallPictureLayer {
+  const settings = readSettings(value);
+  const read = (name: string, unit = 1) => {
+    const amount = Number(settings[name]) * unit;
+    return amount > 0 ? amount : undefined;
+  };
+  return {
+    rid: settings["rid"] === undefined ? undefined : String(settings["rid"]),
+    blocks: read("max-fs"),
+    blocksPerSecond: read("max-mbps"),
+    framesPerSecond: read("max-fps", 1 / FRAME_UNITS),
+    bitsPerSecond: read("max-br", BITS_PER_UNIT),
+  };
+}
+
+function listLayers(info: Record<string, unknown>): Array<CallPictureLayer> {
+  const wishes = info["fmtParamsList"] ?? info["fmtParams"] ?? [];
+  return (Array.isArray(wishes) ? wishes : [wishes]).map(readLayer);
+}
+
+/** What this side shows of itself, and how large Teams wants it. */
+export class OwnPictures {
+  private readonly post: Post;
+  private readonly shown = new Set<Kind>();
+  private readonly latestChange = new Map<Kind, number>();
+  private readonly latestWish = new Map<Kind, number>();
+  /** The join itself was the first. */
+  private changes = 1;
+
+  constructor(post: Post) {
+    this.post = post;
+  }
+
+  /** Starts or stops a picture. Teams refuses that while it moves the call, so it is tried again. */
+  async show({ kind, isOn, size }: ShowPictureInput): Promise<void> {
+    this.changes += 1;
+    const change = this.changes;
+    this.latestChange.set(kind, change);
+    if (isOn) this.shown.add(kind);
+    else this.shown.delete(kind);
+    const body = describeOwnPicture(kind, isOn, change);
+    for (let tries = 1; this.latestChange.get(kind) === change; tries += 1) {
+      const isLast = tries === MOST_TRIES;
+      const isTaken = await this.post("updateMediaDescriptions", body).then(
+        () => true,
+        (error: unknown) => {
+          if (isLast) throw error;
+          return false;
+        },
+      );
+      if (isTaken) break;
+      await NodeTimersPromises.setTimeout(AGAIN_AFTER_MS);
+    }
+    if (!isOn || size === undefined) return;
+    await this.post(
+      "applyChannelParameters",
+      describeCameraSize(size.width, size.height, change),
+    ).catch(() => undefined);
+  }
+
+  /** Reads which sizes Teams wants of which picture, unless it already said something newer. */
+  readLimits(body: Record<string, unknown>, self: CallMember | undefined): CallEvent | undefined {
+    const control = asRecord(body["controlVideoStreaming"] ?? body);
+    const [info = asRecord(control["controlInfo"])] = asRecords(control["controlInfo"]);
+    const layers = listLayers(info);
+    const isOfScreen = self?.screenId !== undefined && info["sourceId"] === self.screenId;
+    const isScreen = isOfScreen || !this.shown.has("camera");
+    const picture = isScreen ? "screen" : "camera";
+    const wish = Number(control["sequenceNumber"] ?? 0);
+    if (layers.length === 0 || wish < (this.latestWish.get(picture) ?? 0)) return undefined;
+    this.latestWish.set(picture, wish);
+    return { kind: "limits", picture, layers };
+  }
+}

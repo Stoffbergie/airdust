@@ -1,24 +1,57 @@
-import { Mic, MicOff, PhoneOff } from "lucide-react";
+import { type LucideIcon, Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
 
-import { leaveCall, type LiveCall, toggleMicrophone } from "../../lib/calls/liveCall.ts";
+import {
+  leaveCall,
+  type LiveCall,
+  toggleCamera,
+  toggleMicrophone,
+} from "../../lib/calls/liveCall.ts";
 
-/** Mutes and leaves the call. `isSmall` is for the bar, which has little room. */
+/** One of the round buttons. A loud one stands out, for what is worth to know during a call. */
+function DeviceButton(props: {
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly isLoud: boolean;
+  readonly isSmall: boolean;
+  readonly onClick: () => void;
+}) {
+  const { label, icon: Icon, isLoud, isSmall, onClick } = props;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={`airdust-press flex shrink-0 cursor-pointer items-center justify-center rounded-full ${
+        isSmall ? "h-8 w-8" : "h-[46px] w-[46px]"
+      } ${isLoud ? "bg-ink text-[var(--sheet-canvas)] hover:bg-ink/85" : "bg-soft text-ink hover:bg-soft-strong"}`}
+    >
+      <Icon size={isSmall ? 16 : 20} strokeWidth={1.7} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Mutes, shows and leaves. `isSmall` is for the bar, where a camera only goes off. */
 export function CallButtons(props: { readonly call: LiveCall; readonly isSmall?: boolean }) {
   const { call, isSmall = false } = props;
-  const { isMicrophoneOn } = call;
-  const Icon = isMicrophoneOn ? Mic : MicOff;
+  const { isMicrophoneOn, camera } = call;
   return (
     <>
-      <button
-        type="button"
-        aria-label={isMicrophoneOn ? "Mute" : "Unmute"}
+      <DeviceButton
+        label={isMicrophoneOn ? "Mute" : "Unmute"}
+        icon={isMicrophoneOn ? Mic : MicOff}
+        isLoud={!isMicrophoneOn}
+        isSmall={isSmall}
         onClick={toggleMicrophone}
-        className={`airdust-press flex cursor-pointer items-center justify-center rounded-full ${
-          isSmall ? "h-8 w-8" : "h-[46px] w-[46px]"
-        } ${isMicrophoneOn ? "bg-soft text-ink hover:bg-soft-strong" : "bg-ink text-[var(--sheet-canvas)] hover:bg-ink/85"}`}
-      >
-        <Icon size={isSmall ? 16 : 20} strokeWidth={1.7} aria-hidden="true" />
-      </button>
+      />
+      {(camera.isOn || !isSmall) && (
+        <DeviceButton
+          label={camera.isOn ? "Turn camera off" : "Turn camera on"}
+          icon={camera.isOn ? Video : VideoOff}
+          isLoud={false}
+          isSmall={isSmall}
+          onClick={toggleCamera}
+        />
+      )}
       <button
         type="button"
         onClick={leaveCall}

@@ -4,15 +4,16 @@ import { useEffect, useRef } from "react";
 import { findCallApp } from "@airdust/shared/calendarLinks";
 
 import { closeCallLobby } from "../../lib/callLobby.ts";
-import { leaveCall, type LiveCall, startCall, toggleMicrophone } from "../../lib/calls/liveCall.ts";
+import { leaveCall, type LiveCall, startCall } from "../../lib/calls/liveCall.ts";
+import { useEscapeFrom } from "../../lib/calls/useEscapeFrom.ts";
 import { openInCallApp } from "../../lib/desktopHost.ts";
 import { CloseButton } from "../ui/close-button.tsx";
 import { IconButton } from "../ui/icon-button.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { CallButtons } from "./CallButtons.tsx";
+import { CallProblems } from "./CallProblems.tsx";
 import { CallStage } from "./CallStage.tsx";
 import { CallTime } from "./CallTime.tsx";
-import { DeviceProblem } from "./DeviceProblem.tsx";
 
 const WAY_OUT = "airdust-press h-[38px] cursor-pointer rounded-full px-5 text-[14px] font-semibold";
 
@@ -57,17 +58,13 @@ export function CallScreen({ call }: { readonly call: LiveCall }) {
   const goAway = hasFailed ? leaveCall : closeCallLobby;
   const screenRef = useRef<HTMLDialogElement>(null);
   useEffect(() => screenRef.current?.focus(), []);
+  useEscapeFrom(screenRef, goAway);
   return (
     <dialog
       open
       ref={screenRef}
       tabIndex={-1}
       aria-label={lobby.title}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.stopPropagation();
-        goAway();
-      }}
       className="airdust-sheet-canvas absolute inset-0 z-[45] col-[2/-1] row-start-1 m-0 flex h-auto max-h-none w-auto max-w-none min-w-0 flex-col border-0 p-0 text-ink outline-none"
     >
       <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-4 pl-6">
@@ -98,13 +95,7 @@ export function CallScreen({ call }: { readonly call: LiveCall }) {
       )}
       {!hasFailed && (
         <footer className="flex shrink-0 flex-col items-center gap-3 px-6 pb-7">
-          {call.microphoneProblem !== undefined && (
-            <DeviceProblem
-              kind="microphone"
-              problem={call.microphoneProblem}
-              onTryAgain={toggleMicrophone}
-            />
-          )}
+          <CallProblems call={call} />
           <div className="flex items-center gap-2.5">
             <CallButtons call={call} />
           </div>

@@ -6,7 +6,7 @@ const SDP_TYPE = "application/sdp-ngc-1.0";
 const ENDPOINT_CAPABILITIES = 73_463;
 const CLIENT_ENDPOINT_CAPABILITIES = 47_150_826;
 
-/** The lines of the connection that Teams keeps for the own pictures. */
+/** The lines of the connection over which the own pictures go out. */
 export const OWN_PICTURE_MIDS = { camera: "1", screen: "11" } as const;
 
 /** Who is in the call from this side. */
@@ -146,6 +146,42 @@ export function describeSoundAddress(links: CallLinks) {
     callParticipantUpdate: {
       links: { ...links.invitation, ...links.accepted },
       clientContentForMediaController: links.media,
+    },
+  };
+}
+
+/** Tells Teams whether an own picture goes out over its line. A new screen takes over from others. */
+export function describeOwnPicture(kind: "camera" | "screen", isOn: boolean, requestId: number) {
+  const mid = OWN_PICTURE_MIDS[kind];
+  const camera = { mid, direction: "sendrecv", label: "main-video" };
+  const screen = {
+    mid,
+    direction: "sendonly",
+    label: "applicationsharing-video",
+    replacementContext: { scope: "all" },
+  };
+  const sending = kind === "camera" ? camera : screen;
+  const descriptions = [isOn ? sending : { mid, direction: "recvonly" }];
+  return { UpdateMediaDescriptions: { mediaDescriptions: { descriptions, requestId } } };
+}
+
+/** Tells Teams how large the own camera can be, so it knows which sizes it can ask for. */
+export function describeCameraSize(width: number, height: number, sequenceNumber: number) {
+  const largestSide = Math.max(width, height);
+  const maxVideoSendCapabilities = {
+    "max-width": largestSide,
+    "max-height": largestSide,
+    "max-fps": 30,
+    "max-streams": 3,
+    "max-layers": 3,
+    "sequence-number": sequenceNumber,
+  };
+  return {
+    applyChannelParameters: {
+      multiChannelParameter: {
+        mids: [OWN_PICTURE_MIDS.camera],
+        mediaParameter: JSON.stringify({ maxVideoSendCapabilities }),
+      },
     },
   };
 }

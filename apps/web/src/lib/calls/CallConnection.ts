@@ -4,6 +4,7 @@ import type {
   CallEvent,
   CallPersonView,
   CallPicture,
+  CallPictureKind,
   CallRelay,
   WantedPicture,
 } from "@airdust/contracts";
@@ -19,6 +20,7 @@ import {
   preferPlainOpus,
 } from "./ownSound.ts";
 import { addPictureLines } from "./pictureLines.ts";
+import { SentPictures } from "./SentPictures.ts";
 
 /** Short gaps mend themselves, so only a longer one counts as lost. */
 const LOST_AFTER_MS = 5000;
@@ -39,6 +41,8 @@ function note(text: string, error?: unknown): void {
 export interface CallDeviceChoice {
   readonly isMicrophoneOn: boolean;
   readonly microphoneId: string | undefined;
+  readonly isCameraOn: boolean;
+  readonly cameraId: string | undefined;
   readonly speakerId: string | undefined;
 }
 
@@ -88,6 +92,7 @@ export class CallConnection {
   private readonly streams = new Map<string, MediaStream>();
   private peer: RTCPeerConnection | undefined;
   private lines: ConnectionLines | undefined;
+  private sent: SentPictures | undefined;
   private microphone: MediaStreamTrack | undefined;
   private closeStream: (() => void) | undefined;
   private microphoneOpening: Promise<void> | undefined;
@@ -172,6 +177,11 @@ export class CallConnection {
   /** Says which pictures of others are on screen. Only those are sent here. */
   watch(pictures: ReadonlyArray<WantedPicture>): void {
     void callDaemonRpc("calls.watch", { callId: this.callId, pictures }).catch(() => undefined);
+  }
+
+  /** Shows the own camera or screen to the others, or stops that when there is none. */
+  async show(kind: CallPictureKind, track: MediaStreamTrack | undefined): Promise<void> {
+    await this.sent?.show(kind, track);
   }
 
   listSpeakingSounds(): ReadonlyArray<number> {
@@ -259,7 +269,8 @@ export class CallConnection {
     this.peer = peer;
     this.lines = new ConnectionLines(peer);
     preferPlainOpus(peer.addTransceiver("audio", { direction: "sendrecv" }));
-    if (this.request.isSoundOnly !== true) addPictureLines(peer);
+    const ownLines = this.request.isSoundOnly === true ? {} : addPictureLines(peer);
+    this.sent = new SentPictures(this.callId, this.lines, ownLines);
     peer.addEventListener("track", ({ track }) => {
       if (track.kind !== "audio") return;
       this.player.srcObject = new MediaStream([track]);
@@ -309,6 +320,9 @@ export class CallConnection {
     if (event.kind === "pictures") {
       await this.tryPicture(() => this.takePictures(event.pictures));
     }
+    if (event.kind === "limits") {
+      await this.tryPicture(() => this.sent?.limit(event.picture, event.layers));
+    }
     if (event.kind === "waiting") this.wait(event.isWaiting);
     if (event.kind === "muted") await this.setMicrophone(false);
     if (event.kind === "answer") await this.lines?.takeAnswer(event.sdp);
@@ -338,7 +352,10 @@ export class CallConnection {
 
   private async takePictures(pictures: ReadonlyArray<CallPicture>): Promise<void> {
     this.listener.onPictures(this.findStreams(pictures));
-    await this.lines?.use(pictures.map(({ mid }) => mid));
+    await this.lines?.use(
+      "in",
+      pictures.map(({ mid }) => mid),
+    );
   }
 
   private async takeOffer(sdp: string): Promise<void> {

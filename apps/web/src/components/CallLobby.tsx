@@ -67,6 +67,8 @@ export function CallLobby(props: {
     joinCall(meeting, {
       isMicrophoneOn: microphone.input.status !== "off",
       microphoneId: microphone.deviceId,
+      isCameraOn: camera.input.status !== "off",
+      cameraId: camera.deviceId,
       speakerId,
     });
   });

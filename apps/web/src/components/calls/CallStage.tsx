@@ -48,10 +48,10 @@ function describeStage(call: LiveCall, hasOthers: boolean): string | undefined {
 
 /** The own tile. It follows the buttons at once, without waiting for Teams. */
 function findSelf(call: LiveCall) {
-  const { people, isMicrophoneOn } = call;
+  const { people, camera, isMicrophoneOn } = call;
   const self = people.find(({ isSelf }) => isSelf);
   if (self === undefined || !isInCall(call)) return undefined;
-  return { ...self, isMuted: !isMicrophoneOn, hasCamera: false };
+  return { ...self, isMuted: !isMicrophoneOn, hasCamera: camera.stream !== undefined };
 }
 
 function pickTileSize(people: ReadonlyArray<CallPersonView>, isShared: boolean, room: Size): Size {
@@ -89,8 +89,15 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
   return (
     <div
       ref={stageRef}
-      className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto px-8 py-6"
+      className="relative flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto px-8 py-6"
     >
+      {self === undefined && call.camera.stream !== undefined && (
+        <StreamPicture
+          stream={call.camera.stream}
+          label="Your camera"
+          className="absolute right-6 bottom-3 z-10 h-[108px] w-[192px] -scale-x-100 rounded-[14px] bg-soft object-cover"
+        />
+      )}
       {sharer !== undefined && (
         <div className="flex min-h-0 w-full flex-1 items-center justify-center">
           {screen === undefined ? (
@@ -115,7 +122,7 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
               key={person.id}
               person={person}
               isSpeaking={speakerIds.has(person.id)}
-              stream={findStream(person.id, "camera")}
+              stream={person.isSelf ? call.camera.stream : findStream(person.id, "camera")}
               width={tile.width}
               height={tile.height}
             />
