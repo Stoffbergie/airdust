@@ -1,6 +1,7 @@
 import * as Electron from "electron";
 
 import { openInBrowser } from "./browserLink.ts";
+import { askBeforeLeavingCall } from "./leaveCallPrompt.ts";
 import { askForDevices } from "./mediaAccess.ts";
 import { dressPdfViewer } from "./pdfViewer.ts";
 
@@ -91,6 +92,7 @@ export function createMainWindow(options: {
     },
   });
   lockDownWindow(win, options.appUrl);
+  askBeforeLeavingCall(win);
   dressPdfViewer(win.webContents, options.appUrl.href);
   const matchBackground = () => win.setBackgroundColor(windowBackground());
   Electron.nativeTheme.on("updated", matchBackground);

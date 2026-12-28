@@ -1,0 +1,186 @@
+// @effect-diagnostics cryptoRandomUUID:off
+import { callDaemonRpc, openCallStream } from "@airdust/client-runtime/daemonClient";
+import type { CallEvent, CallPersonView, CallRelay } from "@airdust/contracts";
+
+import { findProblem, type MediaProblem } from "../useMediaInput.ts";
+import { gatherAddresses, limitSound, openMicrophone, preferPlainOpus } from "./ownSound.ts";
+
+/** What was chosen before a call. */
+export interface CallDeviceChoice {
+  readonly isMicrophoneOn: boolean;
+  readonly microphoneId: string | undefined;
+  readonly speakerId: string | undefined;
+}
+
+/** How a Teams meeting is joined. */
+export interface CallRequest extends CallDeviceChoice {
+  readonly accountId: string;
+  readonly joinUrl: string;
+}
+
+/** What happens in a call, for the screen that shows it. */
+export interface CallListener {
+  readonly onConnected: () => void;
+  readonly onPeople: (people: ReadonlyArray<CallPersonView>) => void;
+  readonly onSpeaker: (personId: string) => void;
+  readonly onMicrophone: (isOn: boolean, problem?: MediaProblem) => void;
+  readonly onEnded: () => void;
+  readonly onLost: () => void;
+  /** This side cannot go on, while the meeting does. */
+  readonly onFailed: () => void;
+}
+
+/**
+ * The sound of one call. Everything it opens is closed by `close`, and nothing of it exists before
+ * or after a call.
+ */
+export class CallConnection {
+  private readonly callId = crypto.randomUUID();
+  private readonly request: CallRequest;
+  private readonly listener: CallListener;
+  private readonly player = new Audio();
+  private peer: RTCPeerConnection | undefined;
+  private microphone: MediaStreamTrack | undefined;
+  private closeStream: (() => void) | undefined;
+  private microphoneOpening: Promise<void> | undefined;
+  private isMicrophoneWanted: boolean;
+  private isClosed = false;
+
+  constructor(request: CallRequest, listener: CallListener) {
+    this.request = request;
+    this.isMicrophoneWanted = request.isMicrophoneOn;
+    this.listener = listener;
+  }
+
+  /** Joins the meeting. Fails when Teams does not let this side in. */
+  async join(): Promise<void> {
+    const { accountId, joinUrl, speakerId } = this.request;
+    const { callId } = this;
+    this.closeStream = await openCallStream(
+      callId,
+      (event) => void this.receive(event as CallEvent).catch(() => this.lose()),
+      () => this.lose(),
+    );
+    if (this.stopIfClosed()) return;
+    const { relays } = await callDaemonRpc<{ readonly relays: ReadonlyArray<CallRelay> }>(
+      "calls.prepare",
+      { callId, accountId },
+    );
+    if (this.stopIfClosed()) return;
+    if (speakerId !== undefined) await this.player.setSinkId(speakerId).catch(() => undefined);
+    const peer = this.openPeer(relays);
+    if (this.isMicrophoneWanted) await this.setMicrophone(true);
+    await peer.setLocalDescription();
+    const sdp = await gatherAddresses(peer);
+    if (this.stopIfClosed()) return;
+    await callDaemonRpc("calls.join", { callId, joinUrl, sdp });
+  }
+
+  /** Mutes or unmutes. The microphone is only opened the first time it is turned on. */
+  async setMicrophone(isOn: boolean): Promise<void> {
+    this.isMicrophoneWanted = isOn;
+    this.listener.onMicrophone(isOn);
+    if (this.microphone !== undefined) this.microphone.enabled = isOn;
+    else if (isOn && this.peer !== undefined) {
+      this.microphoneOpening ??= this.openOwnSound().finally(() => {
+        this.microphoneOpening = undefined;
+      });
+      await this.microphoneOpening;
+    }
+  }
+
+  close(): void {
+    this.isClosed = true;
+    this.closeStream?.();
+    this.microphone?.stop();
+    this.microphone = undefined;
+    this.peer?.close();
+    this.peer = undefined;
+    this.player.srcObject = null;
+  }
+
+  private stopIfClosed(): boolean {
+    if (this.isClosed) this.closeStream?.();
+    return this.isClosed;
+  }
+
+  private lose(): void {
+    if (this.isClosed) return;
+    this.close();
+    this.listener.onLost();
+  }
+
+  private openPeer(relays: ReadonlyArray<CallRelay>): RTCPeerConnection {
+    const peer = new RTCPeerConnection({
+      iceServers: relays.map(({ urls, username = "", credential = "" }) => ({
+        urls: [...urls],
+        username,
+        credential,
+      })),
+      bundlePolicy: "max-bundle",
+    });
+    this.peer = peer;
+    preferPlainOpus(peer.addTransceiver("audio", { direction: "sendrecv" }));
+    peer.addEventListener("track", ({ track }) => {
+      if (track.kind !== "audio") return;
+      this.player.srcObject = new MediaStream([track]);
+      void this.player.play().catch(() => undefined);
+    });
+    peer.addEventListener("connectionstatechange", () => {
+      if (peer.connectionState === "connected") this.listener.onConnected();
+      if (peer.connectionState === "failed") this.lose();
+    });
+    return peer;
+  }
+
+  private async openOwnSound(): Promise<void> {
+    const track = await openMicrophone(this.request.microphoneId).catch((error: unknown) => {
+      if (!this.isClosed) this.listener.onMicrophone(false, findProblem(error));
+    });
+    const sender = this.peer?.getSenders()[0];
+    if (track === undefined || sender === undefined) {
+      track?.stop();
+      return;
+    }
+    track.enabled = this.isMicrophoneWanted;
+    this.microphone = track;
+    track.addEventListener("ended", () => {
+      this.microphone = undefined;
+      this.listener.onMicrophone(false, "missing");
+    });
+    await sender.replaceTrack(track);
+    await limitSound(sender);
+  }
+
+  private async receive(event: CallEvent): Promise<void> {
+    if (event.kind === "people") this.listener.onPeople(event.people);
+    if (event.kind === "speaker") this.listener.onSpeaker(event.personId);
+    if (event.kind === "answer") await this.takeAnswer(event.sdp);
+    if (event.kind === "offer") await this.takeOffer(event.sdp);
+    if (event.kind === "failed") {
+      this.close();
+      this.listener.onFailed();
+    }
+    if (event.kind === "ended") {
+      this.close();
+      this.listener.onEnded();
+    }
+  }
+
+  /** Teams can say the same answer twice, of which only the first is news. */
+  private async takeAnswer(sdp: string): Promise<void> {
+    if (this.peer?.signalingState !== "have-local-offer") return;
+    await this.peer.setRemoteDescription({ type: "answer", sdp });
+  }
+
+  private async takeOffer(sdp: string): Promise<void> {
+    const { peer, callId } = this;
+    if (peer === undefined) return;
+    await peer.setRemoteDescription({ type: "offer", sdp });
+    for (const transceiver of peer.getTransceivers()) {
+      if (transceiver.receiver.track.kind === "video") transceiver.direction = "inactive";
+    }
+    await peer.setLocalDescription();
+    await callDaemonRpc("calls.answer", { callId, sdp: await gatherAddresses(peer) });
+  }
+}

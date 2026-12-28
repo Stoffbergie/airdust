@@ -4,8 +4,7 @@ import type { AccountSummary } from "@airdust/contracts";
 import { findCallApp, findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { closeCallLobby, type LobbyCall } from "../lib/callLobby.ts";
-import { joinCall, listCallAccounts } from "../lib/joinCall.ts";
-import { stopTestTone } from "../lib/playTestTone.ts";
+import { joinCall, listCallAccounts, needsTeamsApp } from "../lib/joinCall.ts";
 import { useClock } from "../lib/useClock.ts";
 import { type LobbyEventState, useLobbyEvent, useOnceRead } from "../lib/useLobbyEvent.ts";
 import { useMediaInput } from "../lib/useMediaInput.ts";
@@ -42,9 +41,12 @@ export function CallLobby(props: {
   const liveUrl = resolveJoinUrl(loaded, joinUrl);
   const camera = useMediaInput("camera");
   const microphone = useMediaInput("microphone");
+  const [speakerId, setSpeakerId] = useState<string>();
   const callAccounts = listCallAccounts(liveUrl ?? joinUrl, props.accounts, event);
   const [accountId, setAccountId] = useState<string>();
   const account = callAccounts.find(({ id }) => id === accountId) ?? callAccounts[0];
+  const lobby = { ...props.call, title: liveTitle };
+  const meeting = { lobby, link: liveUrl, event, account };
   const joinRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => joinRef.current?.focus(), []);
@@ -54,7 +56,6 @@ export function CallLobby(props: {
       if (document.querySelector('[role="menu"]') !== null) return;
       keyEvent.preventDefault();
       keyEvent.stopPropagation();
-      stopTestTone();
       closeCallLobby();
     };
     window.addEventListener("keydown", onKeyDown, true);
@@ -63,12 +64,11 @@ export function CallLobby(props: {
 
   /** The event says whom to join as, so a Join that comes before it waits for it. */
   const join = useOnceRead(loaded, () => {
-    if (liveUrl === undefined) return;
-    stopTestTone();
-    camera.turnOff();
-    microphone.turnOff();
-    closeCallLobby();
-    joinCall(liveUrl, account);
+    joinCall(meeting, {
+      isMicrophoneOn: microphone.input.status !== "off",
+      microphoneId: microphone.deviceId,
+      speakerId,
+    });
   });
 
   return (
@@ -83,13 +83,7 @@ export function CallLobby(props: {
           {liveTitle}
         </h2>
         <span className="ml-auto inline-flex shrink-0">
-          <CloseButton
-            label="Close"
-            onClick={() => {
-              stopTestTone();
-              closeCallLobby();
-            }}
-          />
+          <CloseButton label="Close" onClick={closeCallLobby} />
         </span>
       </header>
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-[22px] overflow-y-auto px-8 pt-5 pb-9">
@@ -107,11 +101,16 @@ export function CallLobby(props: {
             onClick={join}
             className="airdust-press h-11 shrink-0 cursor-pointer rounded-full bg-accent px-[30px] text-[15px] font-semibold text-accent-fg hover:bg-accent-deep disabled:cursor-default disabled:opacity-40"
           >
-            Join
+            {needsTeamsApp(meeting) ? "Open in Teams" : "Join"}
           </button>
         </div>
         <div className="-mt-1.5 flex w-full max-w-[760px] flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <CallDevicePickers camera={camera} microphone={microphone} />
+          <CallDevicePickers
+            camera={camera}
+            microphone={microphone}
+            speakerId={speakerId}
+            onChooseSpeaker={setSpeakerId}
+          />
           {callAccounts.length > 1 && (
             <CallAccountPicker accounts={callAccounts} chosen={account} onChoose={setAccountId} />
           )}

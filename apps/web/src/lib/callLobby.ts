@@ -26,6 +26,11 @@ export function isCallLobbyOpen(): boolean {
   return shownCall !== null;
 }
 
+/** Whether this call is the one on screen, before it or during it. */
+export function isCallShown({ eventId }: LobbyCall): boolean {
+  return shownCall?.eventId === eventId;
+}
+
 /** Shows the screen before a call. Every Join in the app goes through it. */
 export function openCallLobby(call: LobbyCall): void {
   opener = document.activeElement;

@@ -135,6 +135,19 @@ export function findVideoCallUrl(ev: CallLinkSource): string | undefined {
   return findCallLink(ev.joinUrl) ?? findCallLink(ev.locationName) ?? findCallLink(ev.description);
 }
 
+const MEETING_PLACE_RE = /\/l\/meetup-join\/.+[?&]context=/i;
+
+/**
+ * Finds the link that says where a Teams meeting is. The short one people see does not, but nearly
+ * every invite has both.
+ */
+export function findTeamsMeetingLink(ev: Partial<CallLinkSource>): string | undefined {
+  return [ev.joinUrl, ev.locationName, ev.description]
+    .flatMap((text) => listLinks(text ?? ""))
+    .map(unwrapLink)
+    .find((link) => findCallApp(link) === "teams" && MEETING_PLACE_RE.test(link));
+}
+
 /** The chat app that holds the call behind a link, when it is one Airdust knows. */
 export function findCallApp(joinUrl: string | undefined): "teams" | "slack" | undefined {
   const host = parseUrl(unwrapLink(joinUrl ?? ""))?.hostname ?? "";

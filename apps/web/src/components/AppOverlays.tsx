@@ -3,9 +3,8 @@ import { useEffect, useRef } from "react";
 import { saveFirstRunStep } from "../lib/firstRun.ts";
 import { useKeepSavedFiles } from "../lib/savedDraftEntries.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
-import { CallLobby } from "./CallLobby.tsx";
+import { CallOverlays } from "./calls/CallOverlays.tsx";
 import { FirstRun } from "./first-run/FirstRun.tsx";
-import { IncomingCall } from "./IncomingCall.tsx";
 import { NewMessageWindow } from "./NewMessageWindow.tsx";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { SearchWindow } from "./search/SearchWindow.tsx";
@@ -46,20 +45,6 @@ async function connectOnboardingAgent(
   ws.setOnboardingDismissed(true);
   ws.setSetupStep(null);
   ws.setSection("agents");
-}
-function OpenCallLobby({ ws }: { readonly ws: Workspace }) {
-  const { lobbyCall, snapshot, nowMs, revision } = ws;
-  if (lobbyCall === null) return null;
-  const fixedNowMs = snapshot?.mode === "local-fixtures" ? nowMs : undefined;
-  return (
-    <CallLobby
-      key={lobbyCall.eventId}
-      call={lobbyCall}
-      accounts={ws.accounts}
-      fixedNowMs={fixedNowMs}
-      revision={revision}
-    />
-  );
 }
 
 function OpenNewMessage({ ws }: { readonly ws: Workspace }) {
@@ -141,8 +126,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
   return (
     <>
       <WindowDividers ws={ws} />
-      <OpenCallLobby ws={ws} />
-      <IncomingCall calls={ws.snapshot?.incomingCalls ?? []} />
+      <CallOverlays ws={ws} />
       <OverlayScrim />
       <OpenNewMessage ws={ws} />
       <WorkspaceModals

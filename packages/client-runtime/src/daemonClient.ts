@@ -154,6 +154,34 @@ function readRevision(data: string): number | null {
 }
 
 /**
+ * Opens the stream a call lives on, and gives back how to close it, which leaves the call. `onLost`
+ * runs when the daemon ends it, after which the call is over too.
+ */
+export function openCallStream(
+  callId: string,
+  onEvent: (event: unknown) => void,
+  onLost: () => void,
+  baseUrl = "/api",
+): Promise<() => void> {
+  const query = new URLSearchParams({ callId, uiToken: resolveEmbeddedUiToken() ?? "" });
+  const source = new EventSource(`${baseUrl}/events?${query.toString()}`);
+  source.onmessage = (event: MessageEvent<string>) => onEvent(JSON.parse(event.data));
+  return new Promise((resolve, reject) => {
+    source.onerror = () => {
+      source.close();
+      reject(new Error("Airdust could not start the call"));
+    };
+    source.onopen = () => {
+      source.onerror = () => {
+        source.close();
+        onLost();
+      };
+      resolve(() => source.close());
+    };
+  });
+}
+
+/**
  * Has `airdustd` push its store revision on every change and every (re)connect, and reconnects
  * until unsubscribed. Revision numbers start over when the daemon restarts.
  */

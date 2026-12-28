@@ -1,5 +1,5 @@
 import { Mic, Video, Volume2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { playTestTone, stopTestTone } from "../lib/playTestTone.ts";
 import { useCallDevices } from "../lib/useCallDevices.ts";
@@ -12,10 +12,11 @@ type MediaControl = ReturnType<typeof useMediaInput>;
 export function CallDevicePickers(props: {
   readonly camera: MediaControl;
   readonly microphone: MediaControl;
+  readonly speakerId: string | undefined;
+  readonly onChooseSpeaker: (speakerId: string) => void;
 }) {
-  const { camera, microphone } = props;
+  const { camera, microphone, speakerId, onChooseSpeaker } = props;
   const devices = useCallDevices();
-  const [speakerId, setSpeakerId] = useState<string>();
   useEffect(() => () => stopTestTone(), []);
   return (
     <div className="-ml-[11px] flex min-w-0 gap-1">
@@ -43,7 +44,7 @@ export function CallDevicePickers(props: {
         emptyText="Turn the microphone on to choose"
         reselect
         onChoose={(device) => {
-          setSpeakerId(device.id);
+          onChooseSpeaker(device.id);
           void playTestTone(device.id).catch(() => {
             void 0;
           });

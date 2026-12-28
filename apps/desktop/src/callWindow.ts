@@ -9,6 +9,7 @@ import {
   isOnCallSite,
   openCallSession,
 } from "./callSite.ts";
+import { askBeforeLeavingCall } from "./leaveCallPrompt.ts";
 
 const LOAD_REPLACED = -3;
 const NOT_FOUND = 404;
@@ -69,15 +70,7 @@ function keepOnCallSite(win: Electron.BrowserWindow, app: CallApp, openedAt = ""
   });
   contents.on("will-redirect", stay);
   contents.on("will-attach-webview", (event) => event.preventDefault());
-  contents.on("will-prevent-unload", (event) => {
-    const choice = Electron.dialog.showMessageBoxSync(win, {
-      message: "Leave this call?",
-      buttons: ["Leave", "Stay"],
-      defaultId: 1,
-      cancelId: 1,
-    });
-    if (choice === 0) event.preventDefault();
-  });
+  askBeforeLeavingCall(win);
 }
 
 async function offerOtherWays(call: CallWindow, address: string): Promise<void> {
@@ -167,5 +160,8 @@ export function registerCallIpcHandler(): void {
   Electron.ipcMain.handle("airdust:open-call", (_event, link: unknown, signIn: unknown) => {
     if (typeof link !== "string" || typeof signIn !== "string") return false;
     return openCall(link, signIn);
+  });
+  Electron.ipcMain.handle("airdust:open-in-call-app", (_event, link: unknown) => {
+    if (typeof link === "string") openInCallApp(link);
   });
 }
