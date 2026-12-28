@@ -4,6 +4,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { CalendarEventView } from "@airdust/contracts";
 
 import { addMonths, buildMonthCells, toDateKey, toWorkday } from "./calendarDates.ts";
+import { keepUnchanged } from "./keepUnchanged.ts";
 import type { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import type { CalendarViewMode } from "./workspaceTypes.ts";
 
@@ -26,8 +27,12 @@ function rememberMonth(cache: MonthEvents, monthKey: string, month: LoadedMonth)
   const knownRevision = cache.get(monthKey)?.revision ?? -1;
   const isKept = month.isAhead ? knownRevision < month.revision : knownRevision <= month.revision;
   if (!isKept) return cache;
+  const knownEvents = cache.get(monthKey)?.events;
+  const events = keepUnchanged(knownEvents, month.events);
+  const isLastKept = [...cache.keys()].at(-1) === monthKey;
+  if (isLastKept && events === knownEvents) return cache;
   const kept = [...cache].filter(([key]) => key !== monthKey).slice(1 - MAX_CACHED_MONTHS);
-  return new Map([...kept, [monthKey, month]]);
+  return new Map([...kept, [monthKey, { ...month, events }]]);
 }
 
 /** Loads the events of a month. Returns a function that ignores a failure that is still to come. */
@@ -74,7 +79,7 @@ function useCalendarMonthEvents(options: {
   const { fromDateKey, dayCount } = toMonthDays(options.dateKey);
   const [failedMonth, setFailedMonth] = useState<string>();
   const month = cache.get(fromDateKey);
-  const isPreload = isTodayKnown && !active && month?.revision !== revision;
+  const isPreload = isTodayKnown && !active;
   const missingNeighbour = [1, -1]
     .map((months) => toMonthDays(addMonths(options.dateKey, months)).fromDateKey)
     .find((monthKey) => !cache.has(monthKey));
