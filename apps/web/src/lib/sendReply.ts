@@ -261,13 +261,14 @@ function startHandingOver(draftKey: string, onSend: SendReply): Promise<boolean>
 
 /**
  * Hands over a text once the ones before it were accepted. Those that were not taken stay where
- * they are.
+ * they are, and those left from before a restart go back in their box instead of out with it.
  */
 export function sendWrittenText(
   draftKey: string,
   { id = newDraftId("reply"), ...text }: WaitingText,
   onSend: SendReply,
 ): Promise<boolean> {
+  restoreWaitingTexts(draftKey);
   const sent = { ...text, id, sentAtMs: Date.now() };
   saveWaiting(draftKey, [...readWaiting(draftKey), sent]);
   return startHandingOver(draftKey, onSend);
