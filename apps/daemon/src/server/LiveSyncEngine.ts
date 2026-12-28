@@ -15,12 +15,15 @@ import { ChatTrimmer } from "../adapters/chatTrim.ts";
 import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
 import { reportSyncError, runLiveSyncPass } from "../adapters/syncAllProviders.ts";
 import { SyncHealth } from "../adapters/SyncHealth.ts";
+import { hasMessageUnderway } from "../outbox/sendGrace.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncState.ts";
+import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
 import { CalendarSync } from "./CalendarSync.ts";
 import type { Connectivity } from "./Connectivity.ts";
+import { SyncPace } from "./SyncPace.ts";
 import { SystemTimeZone } from "./systemTimeZone.ts";
 
 const FIRST_SYNC_DELAY_MS = 3000;
@@ -42,6 +45,7 @@ export class LiveSyncEngine {
   private readonly options: LiveSyncEngineOptions;
   private readonly health = new SyncHealth();
   private readonly trimmer = new ChatTrimmer();
+  private readonly pace: SyncPace;
   private notifiedProblems = "";
   private readonly timeZone = new SystemTimeZone();
   private firstSyncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -59,6 +63,7 @@ export class LiveSyncEngine {
 
   constructor(options: LiveSyncEngineOptions) {
     this.options = options;
+    this.pace = new SyncPace({ isWatched: () => this.isWatched() });
     this.heldChats = new Set(options.intervalMs > 0 ? ["teams", "slack"] : []);
     this.persistedFirstSync = hasFinishedFirstSync(options.store);
     this.hadInitialSyncAtLaunch = this.persistedFirstSync;
@@ -79,7 +84,7 @@ export class LiveSyncEngine {
     if (this.options.intervalMs <= 0) return;
     expectFirstChatListing();
     this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
-    this.syncTimer = setInterval(() => void this.tick(), this.options.intervalMs);
+    this.syncTimer = setInterval(() => this.syncWhenDue(), this.options.intervalMs);
     this.syncTimer.unref();
   }
 
@@ -156,6 +161,56 @@ export class LiveSyncEngine {
     if (this.options.intervalMs > 0 && !this.stopped) void this.tick();
   }
 
+  /** Reads at once what came in while no window was open, and the chats before the rest. */
+  noteWindowOpened(): void {
+    this.pace.noteWindowOpened();
+    if (this.options.intervalMs <= 0 || this.stopped || !this.pace.needsPassForWindow()) return;
+    this.syncTimer?.refresh();
+    void this.tick();
+  }
+
+  /** Brings what is on this Mac up to date for an assistant. Chats follow while it goes on. */
+  async catchUpForReader(): Promise<void> {
+    if (this.pace.isBehind()) this.catchUp();
+    this.pace.noteReader();
+    await this.pace.waitForCatchUp();
+  }
+
+  /** What is on time by itself, such as a snoozed item, does not wait for the next pass. */
+  private syncWhenDue(): void {
+    if (this.pace.isPassDue()) {
+      void this.tick();
+      return;
+    }
+    this.pace.noteLeftOutPass();
+    try {
+      this.noticeConnection();
+      wakeDueSnoozedItems(this.options.store, Date.now());
+    } catch (err) {
+      reportSyncError("sync", err);
+    }
+  }
+
+  /** While offline, also asks whether the network leads anywhere again, as a pass would. */
+  private noticeConnection(): void {
+    const { connectivity } = this.options;
+    if (!connectivity.isOffline()) {
+      connectivity.checkLink();
+      return;
+    }
+    void connectivity.check().catch((err: unknown) => reportSyncError("connection", err));
+  }
+
+  /** Whether every pass counts: someone looks, or something still has to arrive or go out. */
+  private isWatched(): boolean {
+    return (
+      this.options.isWindowOpen() ||
+      (!this.providerFirstSyncDone && this.fullDiskAccess !== "denied") ||
+      this.options.connectivity.view().state === "syncing" ||
+      hasMessageUnderway(this.options.store, Date.now())
+    );
+  }
+
   private async tick(): Promise<void> {
     try {
       await this.syncEverything();
@@ -165,24 +220,31 @@ export class LiveSyncEngine {
   }
 
   private async syncEverything(): Promise<void> {
-    const { connectivity } = this.options;
+    const { connectivity, store } = this.options;
     connectivity.checkLink();
     const startedAtMs = performance.now();
     const startedWallMs = Date.now();
     if (this.timeZone.followChange()) this.calendar.reapplyEverything();
-    const calendarRefresh = this.calendar.refresh();
     const chatsPaused = areChatRequestsPaused();
     const chatRefresh = chatsPaused ? Promise.resolve() : this.refreshChat();
     const isWanted = () => !this.stopped && !areChatRequestsPaused() && this.options.isWindowOpen();
-    if (isWanted()) void refreshChatPeople(this.options.store, isWanted, this.notifyUnlessStopped);
-    await this.requestProviderSync({ reingestMail: false });
+    const localTurn = this.pace.waitForLocalTurn(chatRefresh);
+    const readInTurn = (read: () => Promise<void>) =>
+      localTurn.then(() => (this.stopped ? undefined : read()));
+    void readInTurn(async () => {
+      if (isWanted()) await refreshChatPeople(store, isWanted, this.notifyUnlessStopped);
+    });
+    const calendarRefresh = readInTurn(() => this.calendar.refresh());
+    const providerSync = readInTurn(() => this.requestProviderSync({ reingestMail: false }));
+    this.pace.notePass([providerSync, calendarRefresh]);
+    await providerSync;
     if (!this.stopped) await this.options.runOutboxTick();
     await chatRefresh;
     if (this.stopped) return;
     if (!connectivity.isOffline()) {
-      const beforeTrim = this.options.store.revision;
-      await this.trimmer.step(this.options.store, () => connectivity.isOffline());
-      if (this.options.store.revision !== beforeTrim && !this.stopped) {
+      const beforeTrim = store.revision;
+      await this.trimmer.step(store, () => connectivity.isOffline());
+      if (store.revision !== beforeTrim && !this.stopped) {
         this.options.onChanged();
       }
     }

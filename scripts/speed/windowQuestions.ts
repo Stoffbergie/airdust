@@ -1,0 +1,64 @@
+// @effect-diagnostics globalDate:off
+import { Connectivity } from "../../apps/daemon/src/server/Connectivity.ts";
+import {
+  type DaemonRpcContext,
+  dispatchDaemonRpc,
+} from "../../apps/daemon/src/server/DaemonRpcHandlers.ts";
+import { SearchLane } from "../../apps/daemon/src/store/SearchLane.ts";
+import { SnapshotParts } from "../../apps/daemon/src/store/SnapshotParts.ts";
+import type { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
+import type { SpeedMeasurements } from "./speedLimits.ts";
+import { countWork } from "./workCounter.ts";
+
+/** Asks what the window asks, and keeps what each question took. Searches without a worker. */
+export class WindowQuestions {
+  readonly measured: SpeedMeasurements = {};
+  private readonly ctx: DaemonRpcContext;
+
+  constructor(store: StoreDb, dataDir: string) {
+    this.ctx = {
+      store,
+      dataDir,
+      searchLane: Object.assign(Object.create(SearchLane.prototype) as SearchLane, { store }),
+      snapshotParts: new SnapshotParts(store.tableChanges),
+      daemonVersion: "0",
+      mode: "live",
+      nowMs: Date.now,
+      connectivity: new Connectivity({
+        store,
+        mode: "local-fixtures",
+        onChanged: () => undefined,
+        onBack: () => undefined,
+      }),
+      onMutate: () => undefined,
+    };
+  }
+
+  /** Counts reading something, and how much the window is sent. */
+  async ask(name: string, method: string, params: Record<string, unknown>): Promise<unknown> {
+    const { result, work } = await this.count(method, params);
+    this.measured[`${name}: SQLite steps`] = { value: work.steps, heaviest: work.heaviest };
+    this.measured[`${name}: bytes`] = { value: Buffer.byteLength(JSON.stringify(result)) };
+    return result;
+  }
+
+  /** Counts changing something, and how many rows that writes. */
+  async change(name: string, method: string, params: Record<string, unknown>): Promise<void> {
+    const { work } = await this.count(method, params);
+    this.measured[`${name}: SQLite steps`] = { value: work.steps, heaviest: work.heaviest };
+    this.measured[`${name}: rows written`] = { value: work.rowsWritten };
+  }
+
+  /** Asks without keeping what it took. */
+  async askAside(method: string, params: Record<string, unknown>): Promise<unknown> {
+    return dispatchDaemonRpc(this.ctx, method, params);
+  }
+
+  private async count(method: string, params: Record<string, unknown>) {
+    let result: unknown;
+    const work = await countWork(this.ctx.store.db, async () => {
+      result = await dispatchDaemonRpc(this.ctx, method, params);
+    });
+    return { result, work };
+  }
+}

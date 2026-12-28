@@ -1,5 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { type DatabaseSync, StatementSync } from "node:sqlite";
+import * as NodeTimersPromises from "node:timers/promises";
 
 const HEAVIEST_SHOWN = 3;
 
@@ -17,19 +18,45 @@ export interface CountedWork {
   readonly indexPagesWritten: number;
   /** The statements that took the most steps, to show where a rise comes from. */
   readonly heaviest: ReadonlyArray<string>;
+  /** The most steps in a row in which nothing else, such as a click, got its turn. */
+  readonly longestStretch: Pick<CountedWork, "steps" | "heaviest">;
 }
 
 const workBySql = new Map<string, StatementWork>();
+/** The statements since others last got their turn, and those of the longest such stretch. */
+let currentStretch = new Map<string, StatementWork>();
+let longestStretch = currentStretch;
+
+function addTo(workOf: Map<string, StatementWork>, sql: string, steps: number): void {
+  const work = workOf.get(sql) ?? { steps: 0, runs: 0 };
+  work.steps += steps;
+  work.runs += 1;
+  workOf.set(sql, work);
+}
+
+function sumSteps(workOf: ReadonlyMap<string, StatementWork>): number {
+  return [...workOf.values()].reduce((sum, { steps }) => sum + steps, 0);
+}
+
+/** Goes on with the stretch until others get their turn, which ends it. */
+function addToStretch(sql: string, steps: number): void {
+  if (currentStretch.size === 0) {
+    setImmediate(() => {
+      if (sumSteps(currentStretch) > sumSteps(longestStretch)) longestStretch = currentStretch;
+      currentStretch = new Map();
+    });
+  }
+  addTo(currentStretch, sql, steps);
+}
 
 function readSteps(statement: StatementSync): number {
   return (statement as StatementSync & { stat: (counter: "vmStep") => number }).stat("vmStep");
 }
 
 function addWork(statement: StatementSync, stepsBefore: number): void {
-  const work = workBySql.get(statement.sourceSQL) ?? { steps: 0, runs: 0 };
-  work.steps += readSteps(statement) - stepsBefore;
-  work.runs += 1;
-  workBySql.set(statement.sourceSQL, work);
+  const steps = readSteps(statement) - stepsBefore;
+  addTo(workBySql, statement.sourceSQL, steps);
+  addToStretch(statement.sourceSQL, steps);
 }
 
 /** Has every statement of this process counted from now on. */
@@ -99,17 +126,27 @@ function describeStatement([sql, { steps, runs }]: [string, StatementWork]): str
   return `${steps.toLocaleString("en")} steps in ${runs.toLocaleString("en")} runs: ${text}`;
 }
 
+function listHeaviest(workOf: ReadonlyMap<string, StatementWork>): ReadonlyArray<string> {
+  const statements = [...workOf].sort(([, a], [, b]) => b.steps - a.steps);
+  return statements.slice(0, HEAVIEST_SHOWN).map(describeStatement);
+}
+
 /** Counts what SQLite does while `work` runs. */
 export async function countWork(db: DatabaseSync, work: () => unknown): Promise<CountedWork> {
   const rowsBefore = countRowsWritten(db);
   const pagesBefore = countIndexPagesWritten(db);
   workBySql.clear();
+  await NodeTimersPromises.setImmediate();
+  longestStretch = new Map();
   await work();
-  const statements = [...workBySql].sort(([, a], [, b]) => b.steps - a.steps);
+  await NodeTimersPromises.setImmediate();
+  const steps = sumSteps(workBySql);
+  const heaviest = listHeaviest(workBySql);
   return {
-    steps: statements.reduce((sum, [, { steps }]) => sum + steps, 0),
+    steps,
+    heaviest,
     rowsWritten: countRowsWritten(db) - rowsBefore,
     indexPagesWritten: countIndexPagesWritten(db) - pagesBefore,
-    heaviest: statements.slice(0, HEAVIEST_SHOWN).map(describeStatement),
+    longestStretch: { steps: sumSteps(longestStretch), heaviest: listHeaviest(longestStretch) },
   };
 }

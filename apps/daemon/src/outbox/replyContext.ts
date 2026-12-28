@@ -10,6 +10,7 @@ import { findShownMessage, rowIdOfShownMessage } from "@airdust/shared/mailMessa
 import { readShownMessage } from "../adapters/mail/attachmentReader.ts";
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
 import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
+import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
 import {
   type AuthoredMailThread,
   queryMailThreadDetail,
@@ -130,12 +131,14 @@ export function queryMailThreadWithReplyTargets(
   inboxId: string,
   nowMs: number,
 ): MailThreadDetail | undefined {
-  const detail = queryMailThreadDetail(store.db, inboxId, nowMs);
-  if (detail === undefined) return undefined;
-  const messages = detail.messages.map((message) =>
-    withReplyTargets(store, message, detail.subject),
-  );
-  return { ...detail, messages };
+  return shareEnvelopeIndex(() => {
+    const detail = queryMailThreadDetail(store.db, inboxId, nowMs);
+    if (detail === undefined) return undefined;
+    const messages = detail.messages.map((message) =>
+      withReplyTargets(store, message, detail.subject),
+    );
+    return { ...detail, messages };
+  });
 }
 
 /** Loads messages the thread left out, with the recipients of a reply to each. */

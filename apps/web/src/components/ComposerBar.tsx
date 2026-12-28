@@ -1,14 +1,29 @@
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Bold, Italic, List, type LucideIcon, Underline } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 
 import { useIsOffline } from "../lib/networkContext.ts";
 import type { AcceptedFiles, PickedFile } from "../lib/outgoingFiles.ts";
+import { useActiveFormats } from "../lib/useActiveFormats.ts";
 import type { Mentions } from "../lib/useMentions.ts";
+import { type TextFormat, toggleFormat } from "../lib/writtenEditing.ts";
 import { ComposerAttachMenu } from "./ComposerAttachMenu.tsx";
 import { ComposerEmojiTool } from "./ComposerEmojiTool.tsx";
-import { ComposerFormatTools } from "./ComposerFormatTools.tsx";
-import { ComposerMentionList } from "./ComposerMentionList.tsx";
+import { ComposerLinkTool } from "./ComposerLinkTool.tsx";
+import { ComposerMentionTool } from "./ComposerMentionTool.tsx";
+import { ComposerTool } from "./ComposerTool.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+
+const FORMAT_TOOLS: ReadonlyArray<{
+  readonly format: TextFormat;
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly shortcut?: string;
+}> = [
+  { format: "bold", label: "Bold", icon: Bold, shortcut: "⌘B" },
+  { format: "italic", label: "Italic", icon: Italic, shortcut: "⌘I" },
+  { format: "underline", label: "Underline", icon: Underline, shortcut: "⌘U" },
+  { format: "list", label: "List", icon: List },
+];
 
 export interface ComposerBarProps {
   /** The text box the buttons work on. */
@@ -50,11 +65,12 @@ function SendButton(props: Pick<ComposerBarProps, "allowSend" | "canSend" | "onS
 }
 
 /**
- * The bar under every message: files, emoji and send, and formatting while text is selected. Its
- * box is a size container.
+ * The bar under every message: files, emoji, people, formatting, links and send. Its box is a size
+ * container.
  */
 export function ComposerBar(props: ComposerBarProps) {
   const { boxRef, isDisabled = false, onAttachFiles, onEnableSend } = props;
+  const active = useActiveFormats(boxRef);
   return (
     <div
       role="toolbar"
@@ -71,8 +87,20 @@ export function ComposerBar(props: ComposerBarProps) {
           />
         )}
         <ComposerEmojiTool boxRef={boxRef} accountId={props.accountId} />
-        {props.mentions !== undefined && <ComposerMentionList mentions={props.mentions} />}
-        <ComposerFormatTools boxRef={boxRef} />
+        {props.mentions !== undefined && <ComposerMentionTool mentions={props.mentions} />}
+        <span aria-hidden="true" className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong" />
+        {FORMAT_TOOLS.map(({ format, label, icon, shortcut }) => (
+          <ComposerTool
+            key={format}
+            label={label}
+            shortcut={shortcut}
+            icon={icon}
+            isActive={active[format]}
+            aria-pressed={active[format]}
+            onClick={() => toggleFormat(boxRef.current, format)}
+          />
+        ))}
+        <ComposerLinkTool boxRef={boxRef} />
       </fieldset>
       <span className="flex-1" />
       {!props.allowSend && onEnableSend !== undefined && (

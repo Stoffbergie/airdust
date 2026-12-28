@@ -16,6 +16,7 @@ import { registerPrintIpcHandlers } from "./printIpc.ts";
 import {
   applyDesktopAppearance,
   applyDesktopDockIcon,
+  applySavedDockIcon,
   DEFAULT_PREFS,
   type DesktopShellPrefs,
   isDesktopAppearance,
@@ -256,15 +257,17 @@ if (!isOnlyInstance) {
     });
   });
 
+  const opening = connection.open();
+  opening.catch(() => undefined);
+
   void Electron.app
     .whenReady()
     .then(async () => {
       clearAttachmentTempDir();
       shellPrefs = loadDesktopShellPrefs();
       applyDesktopAppearance(shellPrefs.appearance);
-      applyDesktopDockIcon(paths.iconsDir, shellPrefs.appIcon);
+      applySavedDockIcon(paths.iconsDir, shellPrefs.appIcon);
       const devUrl = process.env["VITE_DEV_SERVER_URL"]?.trim();
-      const opening = connection.open();
       if (devUrl === undefined || devUrl.length === 0) {
         handleAppProtocol(paths.webDir, connection);
       } else {

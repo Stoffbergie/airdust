@@ -57,7 +57,10 @@ const ITEM_COLS = `i.rowid, i.id, i.thread_id, i.account_id, i.source, i.kind, i
 
 function buildVisibleCondition(ctx: SearchContext): string {
   const visibleItem = buildVisibleItemCondition("i");
-  const notLocked = `i.id NOT IN (SELECT 'item-' || id FROM notes_index WHERE locked = 1)`;
+  const notLocked = `NOT EXISTS (
+    SELECT 1 FROM notes_index locked_note
+    WHERE locked_note.id = substr(i.id, 6) AND i.id = 'item-' || locked_note.id
+      AND locked_note.locked = 1)`;
   return ctx.isConnectionSearch ? `${visibleItem} AND ${notLocked}` : visibleItem;
 }
 
