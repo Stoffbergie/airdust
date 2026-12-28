@@ -193,21 +193,28 @@ export function filterEligibleChats<
   });
 }
 
-/** Hides conversations the person has left, and returns whether any were showing. */
+/**
+ * Hides conversations the person has left, and returns whether any were showing. One of WhatsApp
+ * can be back with the next message or once it is unlocked, so whether it is off is remembered.
+ */
 export function hideLeftChatContainers(
   store: StoreDb,
   accountId: string,
   listedExternalIds: ReadonlyArray<string>,
 ): boolean {
   const jsonIds = JSON.stringify(listedExternalIds);
-  const leftIds = sqlAll<{ readonly id: string }>(
+  const left = sqlAll<{ readonly id: string; readonly source: string }>(
     store.db,
-    `SELECT id FROM containers
+    `SELECT id, source FROM containers
      WHERE account_id = ? AND external_id NOT IN (SELECT value FROM json_each(?))`,
     accountId,
     jsonIds,
-  ).map((row) => row.id);
-  const forgot = forgetChatChoices(store, leftIds);
+  );
+  const leftIds = left.map(({ id }) => id);
+  const forgot = forgetChatChoices(
+    store,
+    left.filter(({ source }) => source !== "whatsapp").map(({ id }) => id),
+  );
   store.chatListings.forget(leftIds);
   const result = store.db
     .prepare(

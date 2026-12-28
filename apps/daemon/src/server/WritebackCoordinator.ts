@@ -21,7 +21,7 @@ import { MailTriageWriteback } from "./MailTriageWriteback.ts";
 import { QuietMail } from "./QuietMail.ts";
 
 const SWEEP_MARGIN_MS = 50;
-const OTHER_LANE = { with_files: "without_files", without_files: "with_files" } as const;
+const LANES = ["with_files", "whatsapp", "without_files"] as const;
 
 /** Coordinates gated native Mail writeback and single-dispatcher outbox delivery. */
 export class WritebackCoordinator {
@@ -40,6 +40,7 @@ export class WritebackCoordinator {
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly lanes: Record<OutboxLane, { isBusy: boolean; isAskedAgain: boolean }> = {
     with_files: { isBusy: false, isAskedAgain: false },
+    whatsapp: { isBusy: false, isAskedAgain: false },
     without_files: { isBusy: false, isAskedAgain: false },
   };
   private closed = false;
@@ -94,9 +95,9 @@ export class WritebackCoordinator {
     this.mailAnswerCheck.askAgain();
   }
 
-  /** Sends what is due. Messages with files go on by themselves, so no other chat waits. */
+  /** Sends what is due. Slow messages go on by themselves, so no other chat waits. */
   async runOutboxTick(): Promise<void> {
-    await Promise.all([this.runLane("with_files"), this.runLane("without_files")]);
+    await Promise.all(LANES.map((name) => this.runLane(name)));
   }
 
   private async runLane(name: OutboxLane): Promise<void> {
@@ -130,7 +131,7 @@ export class WritebackCoordinator {
           onSettled: () => {
             this.tellChanges(reported);
             reported = this.store.revision;
-            void this.runLane(OTHER_LANE[name]);
+            for (const other of LANES) if (other !== name) void this.runLane(other);
           },
         });
         lane.isAskedAgain ||= hasMore;

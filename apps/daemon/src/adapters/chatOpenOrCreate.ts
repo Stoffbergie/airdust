@@ -140,6 +140,7 @@ async function resolveCreatedConversation(
 ): Promise<{ readonly externalId: string; readonly workspaceTeamId?: string | undefined }> {
   if (ctx.mode !== "live") return { externalId: buildFixtureExternalId(personKeys) };
   const beforeAttempt = () => {
+    if (account.source === "whatsapp") return;
     if (!ctx.store.allowSend) throw new Error("Turn on sending first.");
     if (ctx.connectivity.isOffline() || areChatRequestsPaused()) {
       throw new Error("You are offline right now.");
@@ -180,6 +181,9 @@ async function findReusableGroupDm(
   account: EnabledChatAccount,
   personKeys: ReadonlyArray<string>,
 ): Promise<string | undefined> {
+  if (account.source === "whatsapp") {
+    throw new Error("Choose the group by its name, or make it in WhatsApp first.");
+  }
   const driver = ctx.mode === "live" ? findChatDriver(ctx.store, account.id) : undefined;
   const selfKey = resolveAccountSelfKey(ctx.store, account, driver?.selfId);
   if (ctx.mode !== "live" || account.source === "slack") {

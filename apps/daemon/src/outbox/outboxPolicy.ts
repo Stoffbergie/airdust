@@ -44,7 +44,12 @@ export function readChatMessage(
 
 /** Terminal delivery status returned by mail or chat outbound send adapters. */
 export type OutboxDeliveryOutcome =
-  | { readonly status: "confirmed"; readonly providerRef: string }
+  | {
+      readonly status: "confirmed";
+      readonly providerRef: string;
+      /** When the app says it was sent, for one whose ids do not tell. */
+      readonly sentAtMs?: number | undefined;
+    }
   | { readonly status: "failed"; readonly reason: string }
   | { readonly status: "uncertain"; readonly reason: string };
 

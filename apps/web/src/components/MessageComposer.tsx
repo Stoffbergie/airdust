@@ -6,11 +6,13 @@ import type { MentionSource } from "../lib/mentions.ts";
 import { type AcceptedFiles, fileDropHandlers, type PickedFile } from "../lib/outgoingFiles.ts";
 import { useKeptFocus } from "../lib/useKeptFocus.ts";
 import { type Mentions, useMentions } from "../lib/useMentions.ts";
+import { isWhatsApp } from "../lib/whatsappSending.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { insertLine } from "../lib/writtenEditing.ts";
 import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
 import { ComposerBar } from "./ComposerBar.tsx";
 import { ComposerTextBox } from "./ComposerTextBox.tsx";
+import { useWhatsAppSetupStop } from "./WhatsAppSetupNotice.tsx";
 
 /** Which key sends: Enter in a chat, or Command or Control with Enter in a mail. */
 export type SendKey = "enter" | "modifier-enter";
@@ -34,7 +36,7 @@ export interface MessageComposerProps {
   readonly onChange: (written: WrittenText) => void;
   /** The account it goes out from. */
   readonly accountId: string | undefined;
-  /** Whom the text can name. */
+  /** Whom the text can name. Nobody in WhatsApp, which tells no one about a name in it. */
   readonly mentionable?: MentionSource | undefined;
   readonly sendKey: SendKey;
   readonly allowSend: boolean;
@@ -99,8 +101,13 @@ export function MessageComposer(props: MessageComposerProps) {
   const { boxRef, files } = props;
   const areaRef = useRef<HTMLDivElement>(null);
   useKeptFocus(areaRef, boxRef);
-  const mentions = useMentions(boxRef, props.mentionable);
-  const activeMentions = props.mentionable === undefined ? undefined : mentions;
+  const mentionable = isWhatsApp(props.accountId) ? undefined : props.mentionable;
+  const mentions = useMentions(boxRef, mentionable);
+  const setup = useWhatsAppSetupStop(props);
+  const handleSend = () => {
+    if (!props.canSend || !setup.stopsSend()) props.onSend();
+  };
+  const activeMentions = mentionable === undefined ? undefined : mentions;
   return (
     <div
       ref={areaRef}
@@ -109,9 +116,10 @@ export function MessageComposer(props: MessageComposerProps) {
     >
       <div className="min-h-0 flex-1 overflow-y-auto">
         {props.top}
+        {setup.notice}
         <div
           className="max-h-[240px] overflow-y-auto"
-          onKeyDown={(event) => handleTextKey(event, props, mentions)}
+          onKeyDown={(event) => handleTextKey(event, { ...props, onSend: handleSend }, mentions)}
         >
           {props.aboveText}
           <ComposerTextBox
@@ -149,7 +157,7 @@ export function MessageComposer(props: MessageComposerProps) {
         acceptedFiles={files?.accepted}
         onAttachFiles={files?.onAttach}
         onEnableSend={props.onEnableSend}
-        onSend={props.onSend}
+        onSend={handleSend}
         actions={props.actions}
       />
     </div>

@@ -1,8 +1,14 @@
 // @effect-diagnostics globalDate:off
+import { forgetOtherPeople, saveChatPeople } from "../../store/chatPeople.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ChatProblemKind } from "../chatProblem.ts";
-import { type ChatSourceJobs, syncChatSource } from "../chatSourceSync.ts";
+import {
+  type ChatAccountJob,
+  type ChatSourceJobs,
+  isChatAccountOn,
+  syncChatSource,
+} from "../chatSourceSync.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
 import { createWhatsAppDriver, forgetWhatsAppChats } from "./whatsappDriver.ts";
 import {
@@ -12,7 +18,9 @@ import {
   readWhatsAppSession,
   type WhatsAppSession,
 } from "./whatsappFolder.ts";
-import { forgetWhatsAppContacts } from "./whatsappPeople.ts";
+import { describePhone } from "./whatsappIds.ts";
+import { forgetWhatsAppContacts, readWhatsAppAddressBook } from "./whatsappPeople.ts";
+import { findSendShortcut } from "./whatsappShortcut.ts";
 
 interface WhatsAppUnlockResult {
   readonly ok: boolean;
@@ -27,6 +35,9 @@ interface AccountMeta {
 }
 
 let isWanted = false;
+let savedAddressBook:
+  | { readonly accountId: string; readonly names: ReadonlyMap<string, string> }
+  | undefined;
 
 export function isWhatsAppUnlocked(): boolean {
   return isWanted;
@@ -35,6 +46,7 @@ export function isWhatsAppUnlocked(): boolean {
 /** Stops reading WhatsApp, and forgets what was read from it. */
 export function lockWhatsApp(): void {
   isWanted = false;
+  savedAddressBook = undefined;
   forgetWhatsAppChats();
   forgetWhatsAppContacts();
   forgetWhatsAppStore();
@@ -66,7 +78,10 @@ export async function unlockWhatsApp(): Promise<WhatsAppUnlockResult> {
     return { ok: false, problem: "signed_out", error };
   }
   const { session, missingProblem: problem } = findSession();
-  if (session !== undefined) return { ok: true };
+  if (session !== undefined) {
+    void findSendShortcut();
+    return { ok: true };
+  }
   const error =
     problem === "unreachable"
       ? "WhatsApp cannot be read right now. Open it and try again."
@@ -113,7 +128,36 @@ export function listWhatsAppJobs(store: StoreDb): ChatSourceJobs {
   };
 }
 
+/** Keeps who is in the address book, so a chat can be started with them. Tells whether it changed. */
+function saveAddressBook(store: StoreDb, { account, driver }: ChatAccountJob): boolean {
+  if (!isWanted || !isChatAccountOn(store, account.id)) return false;
+  const names = readWhatsAppAddressBook();
+  if (savedAddressBook?.names === names && savedAddressBook.accountId === account.id) return false;
+  if (findSession().session?.accountId !== account.id) return false;
+  const people = [...names].map(([personId, name]) => ({
+    personId,
+    name,
+    role: describePhone(personId) ?? "",
+    email: "",
+    isSelf: driver.isSelf(personId),
+    isBot: false,
+  }));
+  const reachable = people.filter(({ role }) => role !== "");
+  const hasChanged = store.transaction(() => {
+    const hasNew = saveChatPeople(store.db, account.id, reachable, Date.now());
+    const personIds = reachable.map(({ personId }) => personId);
+    return forgetOtherPeople(store.db, account.id, personIds) || hasNew;
+  });
+  savedAddressBook = { accountId: account.id, names };
+  return hasChanged;
+}
+
 /** Brings what is new in WhatsApp on this Mac into Airdust. */
 export async function syncLiveWhatsApp(store: StoreDb, onChanged?: () => void): Promise<void> {
-  if (isWanted) await syncChatSource(store, listWhatsAppJobs(store), onChanged);
+  if (!isWanted) return;
+  const found = listWhatsAppJobs(store);
+  await syncChatSource(store, found, onChanged);
+  if (!found.jobs.some((job) => saveAddressBook(store, job))) return;
+  store.bumpRevision();
+  onChanged?.();
 }

@@ -207,3 +207,9 @@ export type SourceConfigPatch<K extends keyof SourceConfigMap> = {
     ? Partial<SourceConfigMap[K][Field]>
     : SourceConfigMap[K][Field];
 };
+
+/** What is ready on this Mac for messages from Airdust to go out with WhatsApp. */
+export const WhatsAppSendingView = Schema.Struct({
+  hasShortcut: Schema.Boolean,
+});
+export type WhatsAppSendingView = typeof WhatsAppSendingView.Type;

@@ -1,6 +1,7 @@
 import type { NewChatPersonOption } from "@airdust/contracts";
 
 import type { NewChatChoice, ParsedNewChatPrompt } from "./newChatInput.ts";
+import { isNumberOfOne } from "./newChatPhones.ts";
 import {
   foldSearch,
   isExactPersonSegment,
@@ -145,7 +146,12 @@ export function parsePickedTail(args: {
     }
   }
   if (/^\s*,/.test(rawAfter)) {
-    const { before, after } = splitAtColon(rawAfter.replace(/^\s*,\s*/, ""));
+    const tail = rawAfter.replace(/^\s*,\s*/, "");
+    const number = splitAtColon(tail, EXPLICIT_COLON_SEP_RE);
+    if (isNumberOfOne(number.before, choices, pickedKeys)) {
+      return toFilteredTail({ picks, marks, ...number });
+    }
+    const { before, after } = splitAtColon(tail);
     const hasRecipientTail =
       after !== undefined || hasMultiSegmentExactPerson(before, choices, pickedKeys);
     if (

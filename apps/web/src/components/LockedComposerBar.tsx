@@ -12,6 +12,7 @@ import type { MentionSource } from "../lib/mentions.ts";
 import {
   type AcceptedFiles,
   attachFiles,
+  findAcceptedFiles,
   keepAccepted,
   type PickedFile,
 } from "../lib/outgoingFiles.ts";
@@ -238,15 +239,14 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     props.onSendStarted?.(sending);
     return true;
   };
-  const accepted = props.accountId?.startsWith("teams:") === true ? "pictures" : "any";
-  const files: ComposerFiles = {
+  const accepted = findAcceptedFiles(props.accountId);
+  const files: ComposerFiles | undefined = accepted && {
     attached: attachments,
     isAttaching,
     accepted,
     onAttach: (picked) => handleFiles(picked, accepted),
     onChange: (next) => updateReply({ attachments: next }),
   };
-
   const column = props.column ?? CONVERSATION_COLUMN;
 
   return (

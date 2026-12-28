@@ -4,6 +4,7 @@ import type { SearchResultView } from "@airdust/contracts";
 
 import { isWritableCalendar } from "../calendarEventDraft.ts";
 import { EMPTY_EMAIL_DRAFT } from "../composeHelpers.ts";
+import { canStartChats } from "../newChatDirectory.ts";
 import { newDraftId } from "../savedDrafts.ts";
 import type { useAirdustWorkspace } from "../useAirdustWorkspace.ts";
 import { chooseFirstSender } from "../useEmailDraft.ts";
@@ -27,8 +28,6 @@ export function createSearchActions(
   shownAccountId: string | undefined,
 ): SearchCommandActions {
   const hasMail = ws.accounts.some(({ source, enabled }) => source === "mail" && enabled);
-  const hasChats =
-    ws.channels.length > 0 || ws.directMessages.some(({ source }) => source !== "whatsapp");
   const hasCalendar = ws.accounts.some(isWritableCalendar);
   const mailState = ws.snapshot?.appleMail;
   return {
@@ -42,7 +41,7 @@ export function createSearchActions(
           else startEmailTo(ws, to, shownAccountId);
         }
       : undefined,
-    startChat: hasChats
+    startChat: canStartChats(ws)
       ? () => {
           ws.setSection("chats");
           ws.setActiveModal("new-chat");

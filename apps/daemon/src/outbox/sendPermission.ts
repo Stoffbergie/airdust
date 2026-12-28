@@ -1,8 +1,22 @@
 import { sqlGet } from "../store/queryRows.ts";
+import { SWITCHED_OFF_CHATS_SQL } from "../store/SourceSwitches.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type OutgoingMessage, verifyAgentDraftPolicy } from "./agentSendPolicy.ts";
 import type { ClaimedOutboxRow } from "./outboxPolicy.ts";
 import { NEVER_CONNECTED } from "./waitingForNetwork.ts";
+
+/**
+ * Whether a conversation is off in Settings. One that WhatsApp does not show only looks that way: a
+ * deleted one comes back with the message, and its sender says so when it is locked.
+ */
+const IS_SWITCHED_OFF_SQL = `is_included = 0
+  AND (source <> 'whatsapp' OR id IN (${SWITCHED_OFF_CHATS_SQL}))`;
+
+/** Whether the person turned a conversation off, or left it. */
+export function isChatOff(store: StoreDb, accountId: string, channelId: string): boolean {
+  const sql = `SELECT 1 FROM containers WHERE id = ? AND account_id = ? AND ${IS_SWITCHED_OFF_SQL}`;
+  return sqlGet(store.db, sql, channelId, accountId) !== undefined;
+}
 
 /** Says why a message may not go out: its account or channel is off, or its agent lost permission. */
 export function findRefusal(store: StoreDb, message: OutgoingMessage): string | undefined {
@@ -14,14 +28,8 @@ export function findRefusal(store: StoreDb, message: OutgoingMessage): string | 
   if (account?.enabled !== 1) return "error:account_disabled";
   const channelId =
     typeof message.payload["channelId"] === "string" ? message.payload["channelId"] : "";
-  if (channelId !== "") {
-    const container = sqlGet<{ readonly is_included: number }>(
-      store.db,
-      `SELECT is_included FROM containers WHERE id = ? AND account_id = ?`,
-      channelId,
-      message.accountId,
-    );
-    if (container?.is_included === 0) return "error:channel_disabled";
+  if (channelId !== "" && isChatOff(store, message.accountId, channelId)) {
+    return "error:channel_disabled";
   }
   const wasDraft =
     message.kind === "agent_draft_approve" || typeof message.payload["draftId"] === "string";

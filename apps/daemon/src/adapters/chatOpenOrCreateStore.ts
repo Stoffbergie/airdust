@@ -1,18 +1,20 @@
-import type { OpenOrCreateChatResult } from "@airdust/contracts";
+import type { ChatSourceId, OpenOrCreateChatResult } from "@airdust/contracts";
 
 import { FROM_APP_FLAG } from "../store/chatAuthorId.ts";
+import { CHAT_SOURCES_SQL } from "../store/chatSourcesSql.ts";
 import { toPersonKey } from "../store/personPictures.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
-const PERSON_KEY_BY_SOURCE: Record<"teams" | "slack", RegExp> = {
+const PERSON_KEY_BY_SOURCE: Record<ChatSourceId, RegExp> = {
   teams: /^8:/,
   slack: /^[uw][a-z0-9]+$/,
+  whatsapp: /@(?:s\.whatsapp\.net|lid)$/,
 };
 
 export interface EnabledChatAccount {
   readonly id: string;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly label: string;
   readonly display_name: string;
 }
@@ -28,7 +30,7 @@ export function hasEnabledChatAccount(store: StoreDb, accountId: string): boolea
   return (
     sqlGet<{ readonly id: string }>(
       store.db,
-      `SELECT id FROM accounts WHERE id = ? AND enabled = 1 AND source IN ('teams', 'slack')`,
+      `SELECT id FROM accounts WHERE id = ? AND enabled = 1 AND source IN (${CHAT_SOURCES_SQL})`,
       accountId,
     ) !== undefined
   );
@@ -38,10 +40,10 @@ export function readChatAccount(store: StoreDb, accountId: string): EnabledChatA
   const row = sqlGet<EnabledChatAccount>(
     store.db,
     `SELECT id, source, label, display_name FROM accounts
-     WHERE id = ? AND enabled = 1 AND source IN ('teams', 'slack')`,
+     WHERE id = ? AND enabled = 1 AND source IN (${CHAT_SOURCES_SQL})`,
     accountId,
   );
-  if (row === undefined) throw new Error("Choose a connected Teams or Slack workspace.");
+  if (row === undefined) throw new Error("Choose a connected chat account.");
   return row;
 }
 
@@ -50,7 +52,7 @@ export function openExistingChannel(store: StoreDb, channelId: string): OpenOrCr
     store.db,
     `SELECT c.id FROM containers c
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
-     WHERE c.id = ? AND c.is_included = 1 AND c.source IN ('teams', 'slack')`,
+     WHERE c.id = ? AND c.is_included = 1 AND c.source IN (${CHAT_SOURCES_SQL})`,
     channelId,
   );
   if (row === undefined) throw new Error("That conversation is no longer available.");

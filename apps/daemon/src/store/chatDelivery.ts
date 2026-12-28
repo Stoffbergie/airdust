@@ -59,7 +59,31 @@ const FAILURE_REASONS: Record<string, string> = {
   signed_out: "The sign-in has expired.",
   storage_limit_reached: "The workspace has no room left for files.",
   upload_failed: "A file could not be uploaded.",
+  whatsapp_closed: "WhatsApp could not be opened.",
+  whatsapp_not_prepared: "This Mac could not prepare it. Check whether the disk is full.",
+  whatsapp_not_listed: "This chat is locked or hidden in WhatsApp.",
+  whatsapp_no_shortcut: "Set up sending for WhatsApp in Settings first.",
+  whatsapp_signed_out: "WhatsApp is not signed in to this account.",
+  whatsapp_unreadable: "WhatsApp cannot be read right now.",
 };
+
+/** For a message WhatsApp may have in a conversation that Airdust cannot read. */
+export const LOOK_IN_WHATSAPP = "look_in_whatsapp";
+/** For a message WhatsApp may have, while nothing in it can be read. */
+export const CANNOT_LOOK = "cannot_look";
+
+const UNCERTAIN_REASONS: Record<string, string> = {
+  [LOOK_IN_WHATSAPP]: "Look in WhatsApp first.",
+  [CANNOT_LOOK]: "WhatsApp cannot be read right now.",
+};
+
+/**
+ * SQL for what is known about a message in the outbox `o`. That it went where Airdust cannot look
+ * is kept with the message, as it also holds after a restart.
+ */
+export const OUTBOX_REF_SQL = `iif(
+  o.state = 'uncertain' AND o.payload_json ->> '$.handedOver.isOutOfSight' = 1,
+  '${LOOK_IN_WHATSAPP}', o.provider_ref)`;
 
 const HELD_REASONS: Record<string, string> = {
   "": "Sending is off.",
@@ -128,7 +152,13 @@ export function describeChatDelivery(row: ChatOutboxRow): ChatDeliveryView | und
     case "failed":
       return { outboxId, state: "failed", reason: describeFailure(row.outbox_ref), ...extra };
     case "uncertain":
-      return { outboxId, state: "uncertain", ...extra };
+      return {
+        outboxId,
+        state: "uncertain",
+        reason: UNCERTAIN_REASONS[row.outbox_ref ?? ""],
+        ...(row.outbox_ref === LOOK_IN_WHATSAPP && { canOnlyLook: true as const }),
+        ...extra,
+      };
     case null:
     default:
       return undefined;

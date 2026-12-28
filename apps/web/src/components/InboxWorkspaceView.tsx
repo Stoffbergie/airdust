@@ -106,6 +106,7 @@ interface InboxWorkspaceViewProps {
   readonly onOpenNote: (noteId: string) => void;
   readonly onMailNote: NoteSharing["onSendAsMail"];
   readonly noteReminders: NoteSharing["reminders"];
+  readonly accounts: NoteSharing["accounts"];
 }
 
 function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxItem }) {
@@ -165,6 +166,7 @@ function ActiveInboxDetailPane(
         onOpenNote={props.onOpenNote}
         onJumpTo={props.onNavigateCitation}
         sharing={{
+          accounts: props.accounts,
           channels: props.channels,
           directMessages: props.directMessages,
           onSendToChat: props.conversationActions.onSendChatMessage,

@@ -6,6 +6,7 @@ import { useIsOffline } from "../lib/networkContext.ts";
 import type { AcceptedFiles, PickedFile } from "../lib/outgoingFiles.ts";
 import { useActiveFormats } from "../lib/useActiveFormats.ts";
 import type { Mentions } from "../lib/useMentions.ts";
+import { isWhatsApp } from "../lib/whatsappSending.ts";
 import { type TextFormat, toggleFormat } from "../lib/writtenEditing.ts";
 import { ComposerAttachMenu } from "./ComposerAttachMenu.tsx";
 import { ComposerEmojiTool } from "./ComposerEmojiTool.tsx";
@@ -13,6 +14,7 @@ import { ComposerLinkTool } from "./ComposerLinkTool.tsx";
 import { ComposerMentionTool } from "./ComposerMentionTool.tsx";
 import { ComposerTool } from "./ComposerTool.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { WhatsAppSetupLink } from "./WhatsAppSetupLink.tsx";
 
 const FORMAT_TOOLS: ReadonlyArray<{
   readonly format: TextFormat;
@@ -42,6 +44,10 @@ export interface ComposerBarProps {
   /** Replaces the send button when another set of actions belongs in its place. */
   readonly actions?: ReactNode;
 }
+
+/** Something to turn on before a message can go out, beside the send button. */
+const OFFER =
+  "mr-2 shrink-0 cursor-pointer text-[13px] font-medium text-ink-secondary hover:text-ink hover:underline @max-[420px]:order-first @max-[420px]:mb-1.5 @max-[420px]:w-full @max-[420px]:pl-2 @max-[420px]:text-left";
 
 function sendButtonLabel(allowSend: boolean, isOffline: boolean): string {
   if (!allowSend) return "Keep without sending";
@@ -108,15 +114,11 @@ export function ComposerBar(props: ComposerBarProps) {
       </fieldset>
       <span className="flex-1" />
       {!props.allowSend && onEnableSend !== undefined && (
-        <button
-          type="button"
-          onClick={onEnableSend}
-          title="Sending is off"
-          className="mr-2 shrink-0 cursor-pointer text-[13px] font-medium text-ink-secondary hover:text-ink hover:underline @max-[420px]:order-first @max-[420px]:mb-1.5 @max-[420px]:w-full @max-[420px]:pl-2 @max-[420px]:text-left"
-        >
+        <button type="button" onClick={onEnableSend} title="Sending is off" className={OFFER}>
           Turn on sending
         </button>
       )}
+      {props.allowSend && isWhatsApp(props.accountId) && <WhatsAppSetupLink className={OFFER} />}
       {props.actions ?? <SendButton {...props} />}
     </div>
   );

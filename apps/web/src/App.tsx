@@ -69,9 +69,7 @@ function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
       isPicking={ws.activeModal === "new-chat"}
       onChangePicking={(isPicking) => ws.setActiveModal(isPicking ? "new-chat" : null)}
       onRefreshSnapshot={ws.refreshSnapshot}
-      onOpenSources={() => {
-        ws.openSettings("teams");
-      }}
+      onOpenSources={(source) => ws.openSettings(source)}
     />
   );
 }
@@ -126,6 +124,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         onNewNote={() => void ws.startNote()}
         onJumpTo={ws.navigateTo}
         sharing={{
+          accounts: ws.accounts,
           channels: ws.channels,
           directMessages: ws.directMessages,
           onSendToChat: ws.stageChatMessage,

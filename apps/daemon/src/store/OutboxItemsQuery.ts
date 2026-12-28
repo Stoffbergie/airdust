@@ -1,14 +1,15 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { OutboxItemView, OutboxPersonView } from "@airdust/contracts";
+import type { ChatSourceId, OutboxItemView, OutboxPersonView } from "@airdust/contracts";
 import { nameMailbox } from "@airdust/shared/automaticMail";
+import { isChatSource } from "@airdust/shared/chatSources";
 import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { toReplySubject } from "../outbox/replyContext.ts";
 import { readUnsentReason } from "../outbox/waitReasons.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
-import { describeChatDelivery } from "./chatDelivery.ts";
+import { describeChatDelivery, OUTBOX_REF_SQL } from "./chatDelivery.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 import type { SnapshotParts } from "./SnapshotParts.ts";
 import { queryUnsentMail } from "./UnsentMailQuery.ts";
@@ -126,10 +127,9 @@ function mapMail(row: OutboxItemRow, payload: Record<string, unknown>, text: Rea
   } as const;
 }
 
-function readChatSource(row: OutboxItemRow): "slack" | "teams" {
-  if (row.source === "slack") return "slack";
-  if (row.source === null && row.account_id.startsWith("slack:")) return "slack";
-  return "teams";
+function readChatSource(row: OutboxItemRow): ChatSourceId {
+  const source = row.source ?? row.account_id.split(":")[0];
+  return isChatSource(source) ? source : "teams";
 }
 
 function mapChat(row: OutboxItemRow, payload: Record<string, unknown>, text: ReadText) {
@@ -150,6 +150,7 @@ function mapChat(row: OutboxItemRow, payload: Record<string, unknown>, text: Rea
     kind: isDraft ? "agent-draft" : "chat",
     source: readChatSource(row),
     reason: waitsFor ?? delivery?.reason,
+    canOnlyLook: delivery?.canOnlyLook,
     title: row.chat_name ?? text("channelName"),
     people: [],
     fileNames,
@@ -195,7 +196,8 @@ export function queryOutboxItemsWhere(
 ): Array<OutboxItemView> {
   return sqlAll<OutboxItemRow>(
     db,
-    `SELECT o.id, o.account_id, o.account_address, o.kind, o.state, o.provider_ref,
+    `SELECT o.id, o.account_id, o.account_address, o.kind, o.state,
+       ${OUTBOX_REF_SQL} AS provider_ref,
        o.payload_json, o.created_at, c.source, c.name AS chat_name, ii.title AS inbox_subject,
        d.agent_name AS sending_agent,
        (SELECT m.id FROM inbox_items m WHERE d.kind = 'mail' AND m.kind = 'mail'

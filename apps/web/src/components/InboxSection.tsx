@@ -74,6 +74,7 @@ export function InboxSection({
       pickCount={ws.pickCount}
       onRetryMailDetail={ws.retryMailDetail}
       contacts={ws.contacts}
+      accounts={ws.accounts}
       rsvpHorizon={ws.rsvpHorizon}
       fixedNowMs={ws.snapshot?.mode === "local-fixtures" ? ws.nowMs : undefined}
       drafts={ws.drafts}
