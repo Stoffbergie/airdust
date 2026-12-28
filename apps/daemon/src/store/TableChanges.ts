@@ -6,6 +6,9 @@ export type TableReads = ReadonlyMap<string, number>;
 
 const NOT_COUNTED = Number.NaN;
 
+/** Temporary tables that triggers write to, which hold nothing a read could give back. */
+const BOOKKEEPING_TABLES = new Set(["table_changes", "changed_chats"]);
+
 /**
  * Counts every change to the tables of the store, however it is written, so something that was read
  * before can be used again for as long as it is true. The counts live in this connection, the only
@@ -45,9 +48,9 @@ export class TableChanges {
   record<T>(read: () => T): { readonly value: T; readonly reads: TableReads } {
     this.db.takeTablesRead();
     const value = read();
-    const tables = this.db.takeTablesRead();
+    const tables = [...this.db.takeTablesRead()].filter((name) => !BOOKKEEPING_TABLES.has(name));
     const counts = this.listCounts();
-    const reads = [...tables].map((table) => [table, counts.get(table) ?? NOT_COUNTED] as const);
+    const reads = tables.map((table) => [table, counts.get(table) ?? NOT_COUNTED] as const);
     return { value, reads: new Map(reads) };
   }
 
