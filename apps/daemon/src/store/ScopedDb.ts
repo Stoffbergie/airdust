@@ -71,7 +71,11 @@ export interface ScopedSearchResult {
   readonly channels: ReadonlyArray<Record<string, unknown>>;
   readonly attachments: ReadonlyArray<Record<string, unknown>>;
   readonly nextOffset: number | undefined;
+  readonly moreNotShown: string | undefined;
 }
+
+const MORE_NOT_SHOWN =
+  "More may match than the pages of this search give. Narrow it by date, person or account to see the rest";
 
 function describeInboxItem(item: InboxItemView): Record<string, unknown> {
   const isInvite = item.kind === "calendar";
@@ -146,22 +150,25 @@ async function searchAccounts(
   });
   const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];
   const { items, nextOffset } = takePage(hits, page);
+  const isFirstPage = page.offset === 0;
+  const channels = isFirstPage ? found.channels : [];
+  const attachments = isFirstPage ? found.attachments : [];
   const foundChatIds = [
-    ...found.channels.map((channel) => channel.id),
-    ...[...hits, ...found.attachments].flatMap(({ channelId }) => channelId ?? []),
+    ...channels.map((channel) => channel.id),
+    ...[...hits, ...attachments].flatMap(({ channelId }) => channelId ?? []),
   ];
   const includedChats = queryIncludedChatIds(store.db, accountIds, foundChatIds);
   return {
     query,
     results: items.filter((hit) => isVisible(hit, includedChats)).map(describeSearchHit),
-    channels: found.channels
+    channels: channels
       .filter((channel) => includedChats.has(channel.id))
       .map((channel) => ({
         id: channel.id,
         name: channel.name,
         workspace: channel.workspaceName,
       })),
-    attachments: found.attachments
+    attachments: attachments
       .filter(
         (attachment) =>
           attachment.targetSection !== "chats" || includedChats.has(attachment.channelId ?? ""),
@@ -171,6 +178,7 @@ async function searchAccounts(
         foundIn: attachment.channelId ?? attachment.itemId,
       })),
     nextOffset,
+    moreNotShown: found.mayHaveMore === true ? MORE_NOT_SHOWN : undefined,
   };
 }
 

@@ -180,6 +180,7 @@ fn describe_reply_tool(name: &str, description: &str, is_sent: bool) -> Value {
 fn tool_manifest() -> Value {
     let limit = json!({ "type": "integer", "minimum": 1, "maximum": 200, "description": "How many to return, 50 unless given, 200 at most" });
     let offset = json!({ "type": "integer", "minimum": 0, "description": "Where to start: the nextOffset of the answer before. No nextOffset means there is no more" });
+    let search_offset = json!({ "type": "integer", "minimum": 0, "description": "Where to start: the nextOffset of the answer before. No nextOffset means there is no more, unless the answer has moreNotShown. Names of channels and files are only in the first answer" });
     let date = |meaning: &str| json!({ "type": "string", "description": format!("{meaning}, like 2026-12-08 or 2026-12-08T14:00") });
     json!([
         describe_tool(
@@ -205,7 +206,7 @@ fn tool_manifest() -> Value {
                 "kind": { "type": "string", "enum": ["mail", "chat", "event", "note", "reminder"] },
                 "account": { "type": "string", "description": "The id of one account, as whoami gives it" },
                 "limit": limit,
-                "offset": offset
+                "offset": search_offset
             }),
             json!([])
         ),

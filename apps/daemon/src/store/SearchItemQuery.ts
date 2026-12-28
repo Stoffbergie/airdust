@@ -30,6 +30,14 @@ export function limitFound(ctx: Pick<SearchContext, "isConnectionSearch">, usual
   return ctx.isConnectionSearch ? MAX_FOR_CONNECTION : usual;
 }
 
+/** Whether some place may have more than a connection's search was given of it. */
+export function mayHaveMore(
+  ctx: Pick<SearchContext, "isConnectionSearch">,
+  places: ReadonlyArray<ReadonlyArray<unknown>>,
+): boolean {
+  return ctx.isConnectionSearch && places.some((found) => found.length >= MAX_FOR_CONNECTION);
+}
+
 /** One stored message, note or reminder that a search found. */
 export interface FoundItemRow extends StoredMailIdentity, ChatSenderRow {
   readonly rowid: number;

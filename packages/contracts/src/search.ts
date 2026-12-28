@@ -36,6 +36,8 @@ export const GlobalSearchResponse = Schema.Struct({
   sourceCount: Schema.Number,
   bestMatch: Schema.optional(SearchHitView),
   related: Schema.Array(SearchHitView),
+  /** Whether more may match than a connection's search can page to. */
+  mayHaveMore: Schema.optional(Schema.Boolean),
   channels: Schema.Array(
     Schema.Struct({
       id: Schema.String,

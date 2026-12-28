@@ -21,7 +21,12 @@ import {
   searchChannels,
 } from "./SearchEntityQueries.ts";
 import { searchCalendarMatches } from "./SearchEventQuery.ts";
-import { findItemRows, type FoundItemRow, type SearchNarrowing } from "./SearchItemQuery.ts";
+import {
+  findItemRows,
+  type FoundItemRow,
+  mayHaveMore,
+  type SearchNarrowing,
+} from "./SearchItemQuery.ts";
 import { searchUnstoredMail, type UnstoredMail } from "./SearchMailQuery.ts";
 import { isLimited, narrowSearch, readWholeAddress, type SearchLimits } from "./searchNarrowing.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
@@ -242,10 +247,10 @@ export function runScopedSearch(
   const terms = parseSearchTerms(options.query);
   if (cannotFind(terms, options)) return emptyResponse;
   const ctx = buildSearchContext(db, terms, accountIds, options);
-  const stored = searchCalendarMatches(ctx, accountIds);
+  const places = [searchCalendarMatches(ctx, accountIds)];
   for (const account of options.allowedAccounts) {
     if (isSuperseded()) return emptyResponse;
-    stored.push(...searchSinglePartition(ctx, account, terms));
+    places.push(searchSinglePartition(ctx, account, terms));
   }
   if (isSuperseded()) return emptyResponse;
   const { unstored, channels, attachments } = readEntityExtras(
@@ -254,13 +259,15 @@ export function runScopedSearch(
     options,
     isSuperseded,
   );
-  const hits = [...stored.filter((hit) => !unstored.replaces(hit)), ...unstored.hits];
+  places.push([...unstored.hits]);
+  const wanted = places.map((found) => keepWanted(found, options.limits));
+  const hits = wanted.flat().filter((hit) => !unstored.replaces(hit));
   const hasNoMatch = hits.length + channels.length + attachments.length === 0;
   const corrected =
     hasNoMatch && !ctx.isConnectionSearch
       ? searchWithCorrectedSpelling(ctx, options.allowedAccounts, terms)
       : undefined;
-  const bestHits = pickBestHits(ctx, corrected?.hits ?? keepWanted(hits, options.limits), limit);
+  const bestHits = pickBestHits(ctx, corrected?.hits ?? hits, limit);
   return {
     query: options.query,
     correctedQuery: corrected?.correctedQuery,
@@ -268,6 +275,7 @@ export function runScopedSearch(
     sourceCount: accountIds.length,
     bestMatch: bestHits[0],
     related: bestHits.slice(1),
+    mayHaveMore: mayHaveMore(ctx, wanted),
     channels,
     attachments,
   };
