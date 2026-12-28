@@ -37,6 +37,7 @@ function paintHex(computed: string, behind: string): string {
 /** Works out colours of the theme as the six digits the viewer can be given. */
 function readThemeColours(): Record<string, string> {
   const probe = document.createElement("span");
+  probe.className = "airdust-raised";
   document.body.append(probe);
   probe.style.color = VIEWER_COLOURS.side;
   const sideComputed = getComputedStyle(probe).color;

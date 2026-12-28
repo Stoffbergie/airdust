@@ -14,7 +14,7 @@ import { SaveFileButton } from "./ui/save-file-button.tsx";
 
 const BAR = "w-2 rounded-xs";
 
-/** A PDF that came with a mail, as a cover that opens it over the window. */
+/** A PDF that came with a mail, as a cover that opens it in a large window. */
 export function MailPdfCard(props: { readonly itemId: string; readonly file: AttachmentView }) {
   const { itemId, file } = props;
   const [isPreviewed, setIsPreviewed] = useState(false);
