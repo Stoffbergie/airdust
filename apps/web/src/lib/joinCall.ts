@@ -27,9 +27,20 @@ function listOwnAddresses(event: CalendarEventItem | undefined, accounts: Accoun
   return new Set(addresses.filter((address) => address !== "").map((text) => text.toLowerCase()));
 }
 
+/** Keeps one account for each sign-in, as the window for calls only knows sign-ins. */
+function mergeSignIns(accounts: Accounts): Accounts {
+  const signIns = new Map<string, AccountSummary>();
+  for (const account of accounts) {
+    const signIn = nameCallSignIn(account);
+    if (!signIns.has(signIn)) signIns.set(signIn, account);
+  }
+  return [...signIns.values()];
+}
+
 /**
- * Lists whom a call can be joined as: whoever its event is for, and else whoever its link names.
- * More than one is left when neither tells them apart, which only the person can.
+ * Lists whom a call can be joined as: whoever its event is for, and of those whoever its link
+ * names. More than one is left when neither tells them apart, which only the person can. Airdust
+ * itself joins with one account in one company, also when two have the same address.
  */
 export function listCallAccounts(
   link: string,
@@ -43,13 +54,10 @@ export function listCallAccounts(
   const ownAddresses = listOwnAddresses(event, accounts);
   const owners = candidates.filter(({ address }) => ownAddresses.has(address.toLowerCase()));
   const fitting = owners.length > 0 ? owners : candidates;
-  const named = listNamedAccounts(link, fitting);
-  const signIns = new Map<string, AccountSummary>();
-  for (const account of named.length > 0 ? named : fitting) {
-    const signIn = nameCallSignIn(account);
-    if (!signIns.has(signIn)) signIns.set(signIn, account);
-  }
-  return [...signIns.values()];
+  const ownLink = findTeamsMeetingLink(event ?? { joinUrl: link });
+  const named = listNamedAccounts(ownLink ?? link, fitting);
+  const choices = named.length > 0 ? named : fitting;
+  return ownLink === undefined ? mergeSignIns(choices) : choices;
 }
 
 /** A meeting that is about to be joined. */

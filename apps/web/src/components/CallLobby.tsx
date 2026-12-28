@@ -111,7 +111,7 @@ export function CallLobby(props: {
             speakerId={speakerId}
             onChooseSpeaker={setSpeakerId}
           />
-          {callAccounts.length > 1 && (
+          {loaded.status !== "loading" && callAccounts.length > 1 && (
             <CallAccountPicker accounts={callAccounts} chosen={account} onChoose={setAccountId} />
           )}
           <CallDeviceNote controls={{ camera, microphone }} />
