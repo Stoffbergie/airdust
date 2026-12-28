@@ -28,10 +28,10 @@ function loadOwnEmojiCatalog(key: string, revision: number): void {
   if (cachedNamesByAccount.get(key)?.revision === revision || pendingNameReads.has(key)) return;
   const run = callDaemonRpc<OwnEmojiList>("chat.listOwnEmoji", { accountId: key, refresh: false })
     .then((list) => {
-      cachedNamesByAccount.set(key, {
-        catalog: { names: new Set(list.names), version: list.version },
-        revision,
-      });
+      const known = cachedNamesByAccount.get(key)?.catalog;
+      const isSame = known !== undefined && known.version === list.version;
+      const catalog = isSame ? known : { names: new Set(list.names), version: list.version };
+      cachedNamesByAccount.set(key, { catalog, revision });
       notifyAccount(key);
     })
     .catch(() => undefined)
