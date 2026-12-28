@@ -22,7 +22,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
 import { CalendarSync } from "./CalendarSync.ts";
 import type { Connectivity } from "./Connectivity.ts";
-import { letChatsGoFirst, SyncPace } from "./SyncPace.ts";
+import { SyncPace } from "./SyncPace.ts";
 import { SystemTimeZone } from "./systemTimeZone.ts";
 
 const FIRST_SYNC_DELAY_MS = 3000;
@@ -162,9 +162,10 @@ export class LiveSyncEngine {
 
   /** Reads at once what came in while no window was open, and the chats before the rest. */
   noteWindowOpened(): void {
+    this.pace.noteWindowOpened();
     if (this.options.intervalMs <= 0 || this.stopped || !this.pace.needsPassForWindow()) return;
     this.syncTimer?.refresh();
-    void this.tick({ chatsFirst: true });
+    void this.tick();
   }
 
   /** Brings what is on this Mac up to date for an assistant. Chats follow while it goes on. */
@@ -209,17 +210,16 @@ export class LiveSyncEngine {
     );
   }
 
-  private async tick({ chatsFirst } = { chatsFirst: false }): Promise<void> {
+  private async tick(): Promise<void> {
     try {
-      await this.syncEverything(chatsFirst);
+      await this.syncEverything();
     } catch (err) {
       reportSyncError("sync", err);
     }
   }
 
-  /** Reads every source, all at once or the chats before the others. */
-  private async syncEverything(chatsFirst: boolean): Promise<void> {
-    const { connectivity } = this.options;
+  private async syncEverything(): Promise<void> {
+    const { connectivity, store } = this.options;
     connectivity.checkLink();
     const startedAtMs = performance.now();
     const startedWallMs = Date.now();
@@ -227,22 +227,23 @@ export class LiveSyncEngine {
     const chatsPaused = areChatRequestsPaused();
     const chatRefresh = chatsPaused ? Promise.resolve() : this.refreshChat();
     const isWanted = () => !this.stopped && !areChatRequestsPaused() && this.options.isWindowOpen();
-    const turn = chatsFirst ? letChatsGoFirst(chatRefresh) : Promise.resolve();
-    void turn.then(() => {
-      if (isWanted())
-        void refreshChatPeople(this.options.store, isWanted, this.notifyUnlessStopped);
+    const localTurn = this.pace.waitForLocalTurn(chatRefresh);
+    const readInTurn = (read: () => Promise<void>) =>
+      localTurn.then(() => (this.stopped ? undefined : read()));
+    void readInTurn(async () => {
+      if (isWanted()) await refreshChatPeople(store, isWanted, this.notifyUnlessStopped);
     });
-    const calendarRefresh = turn.then(() => this.calendar.refresh());
-    const providerSync = turn.then(() => this.requestProviderSync({ reingestMail: false }));
+    const calendarRefresh = readInTurn(() => this.calendar.refresh());
+    const providerSync = readInTurn(() => this.requestProviderSync({ reingestMail: false }));
     this.pace.notePass([providerSync, calendarRefresh]);
     await providerSync;
     if (!this.stopped) await this.options.runOutboxTick();
     await chatRefresh;
     if (this.stopped) return;
     if (!connectivity.isOffline()) {
-      const beforeTrim = this.options.store.revision;
-      await this.trimmer.step(this.options.store, () => connectivity.isOffline());
-      if (this.options.store.revision !== beforeTrim && !this.stopped) {
+      const beforeTrim = store.revision;
+      await this.trimmer.step(store, () => connectivity.isOffline());
+      if (store.revision !== beforeTrim && !this.stopped) {
         this.options.onChanged();
       }
     }

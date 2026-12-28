@@ -156,9 +156,10 @@ export class DaemonRuntime {
   /** Tells windows at once, or together with what else arrives while many chats are read. */
   private announceChatNews(): void {
     this.raiseRevisionForNews();
-    if (this.chatNewsTimer !== undefined) return;
     const nowMs = performance.now();
     const isOpening = nowMs - this.windowOpenedAtMs < WINDOW_OPENING_MS;
+    if (this.chatNewsTimer !== undefined && !isOpening) return;
+    clearTimeout(this.chatNewsTimer);
     const gapMs = isOpening ? CHAT_NEWS_GAP_AT_OPENING_MS : CHAT_NEWS_GAP_MS;
     const waitMs = Math.max(0, this.lastChatNewsAtMs + gapMs - nowMs);
     this.chatNewsTimer = setTimeout(() => this.sendRevision(), waitMs);

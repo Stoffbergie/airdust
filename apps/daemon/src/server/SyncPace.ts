@@ -13,9 +13,10 @@ const CHATS_FIRST_MS = 2000;
 const SHOW_CHATS_MS = 300;
 
 /** Resolves once news in the chats has reached the window, or when that takes too long. */
-export async function letChatsGoFirst(chatRefresh: Promise<void>): Promise<void> {
-  await Promise.race([chatRefresh, NodeTimersPromises.setTimeout(CHATS_FIRST_MS)]);
-  await NodeTimersPromises.setTimeout(SHOW_CHATS_MS);
+async function letChatsGoFirst(chatRefresh: Promise<void>, signal: AbortSignal): Promise<void> {
+  const late = NodeTimersPromises.setTimeout(CHATS_FIRST_MS, undefined, { signal });
+  await Promise.race([chatRefresh, late]);
+  await NodeTimersPromises.setTimeout(SHOW_CHATS_MS, undefined, { signal });
 }
 
 interface SyncPaceOptions {
@@ -30,14 +31,17 @@ export class SyncPace {
   private hasLeftOutPass = false;
   private catchUp: Promise<void> | undefined;
   private lastReaderAtMs = Number.NEGATIVE_INFINITY;
+  private isWindowNew = false;
+  private headStart: Promise<void> | undefined;
+  private headStartEnd = new AbortController();
 
   constructor(options: SyncPaceOptions) {
     this.options = options;
   }
 
-  /** A pass started. After passes were left out, readers can wait for what it reads on this Mac. */
+  /** A pass started. Readers wait for what it reads on this Mac when that is not up to date yet. */
   notePass(localReads: ReadonlyArray<Promise<void>>): void {
-    if (this.hasLeftOutPass) {
+    if (this.hasLeftOutPass || this.headStart !== undefined) {
       const catchUp = Promise.all(localReads).then(() => {
         if (this.catchUp === catchUp) this.catchUp = undefined;
       });
@@ -63,8 +67,26 @@ export class SyncPace {
     giveUp.abort();
   }
 
-  /** An assistant or a command read something, and is likely to read more. */
+  /** The next pass reads the chats before what is on this Mac. */
+  noteWindowOpened(): void {
+    this.isWindowNew = true;
+  }
+
+  /** Resolves when a pass may read what is on this Mac. Each pass waits while the chats go first. */
+  waitForLocalTurn(chatRefresh: Promise<void>): Promise<void> {
+    if (this.isWindowNew && this.headStart === undefined) {
+      this.headStartEnd = new AbortController();
+      this.headStart = letChatsGoFirst(chatRefresh, this.headStartEnd.signal)
+        .catch(() => undefined)
+        .finally(() => (this.headStart = undefined));
+    }
+    this.isWindowNew = false;
+    return this.headStart ?? Promise.resolve();
+  }
+
+  /** An assistant or a command reads what is on this Mac, so the chats no longer go first. */
   noteReader(): void {
+    this.headStartEnd.abort();
     this.lastReaderAtMs = performance.now();
   }
 
