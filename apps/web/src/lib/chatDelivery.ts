@@ -1,7 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { WrittenText } from "@airdust/contracts";
+import type { AnsweredMessage, WrittenText } from "@airdust/contracts";
 
 import { isAttaching, noteMovedDraft } from "./draftActivity.ts";
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
@@ -97,6 +97,7 @@ interface RestoredChat {
   readonly written: WrittenText | undefined;
   readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
   readonly keepSeparate?: boolean | undefined;
+  readonly answered?: AnsweredMessage | undefined;
 }
 
 function extractReplyById(
@@ -163,6 +164,7 @@ async function restoreTakenBackChat(
     text: found.text,
     written: found.written,
     attachments: found.attachments,
+    answered: found.answered,
     keepSeparate: restored.keepSeparate === true || hasPendingUploads,
   });
 }
@@ -175,6 +177,7 @@ interface CancelChatReply {
   readonly attachments?: ReadonlyArray<AttachedFileItem>;
   readonly isShared?: boolean;
   readonly keepSeparate?: boolean;
+  readonly answered?: AnsweredMessage;
   readonly keptUncertain?: boolean;
   readonly reopenedDraftInboxId?: string;
 }
@@ -184,6 +187,7 @@ function restoredFromCancel(res: CancelChatReply, keepSeparate: boolean): Restor
     text: res.body ?? "",
     written: res.written,
     attachments: res.attachments,
+    answered: res.answered,
     keepSeparate: res.keepSeparate === true || keepSeparate,
   };
 }

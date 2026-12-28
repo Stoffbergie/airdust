@@ -10,19 +10,22 @@ export interface MacToolAnswer {
   readonly output: string;
 }
 
-/** Runs a tool that comes with macOS. */
+/** Runs a tool that comes with macOS. What it reads from `input` is in no list of processes. */
 export function runMacTool(
   path: string,
   args: ReadonlyArray<string>,
   timeoutMs: number,
+  input = "",
 ): Promise<MacToolAnswer> {
   return new Promise((resolve) => {
-    NodeChildProcess.execFile(
+    const tool = NodeChildProcess.execFile(
       path,
       args,
       { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL" },
       (error, output) => resolve({ hasWorked: error === null, output }),
     );
+    tool.stdin?.on("error", () => undefined);
+    tool.stdin?.end(input);
   });
 }
 

@@ -30,6 +30,7 @@ import {
 
 const SYSTEM_SETTINGS_URLS: Readonly<Record<string, string>> = {
   "full-disk-access": "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+  accessibility: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
   calendars: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
   reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
   camera: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",

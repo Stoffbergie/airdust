@@ -1,5 +1,7 @@
 // @effect-diagnostics globalDate:off
+import type { AnsweredMessage, ChatBodyBlock } from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
 import { toChatBlocks } from "@airdust/shared/writtenText";
 
 import type { OwnLook } from "./chatPersonContext.ts";
@@ -38,6 +40,11 @@ function isSameGroup(previous: ChatEntry | undefined, sentAtMs: number, dayLabel
   return sentAtMs - previous.createdAt <= SAME_GROUP_MS;
 }
 
+function toQuote({ messageId, author, text }: AnsweredMessage): ChatBodyBlock {
+  const quoted = { messageId, author, isSelf: author === "You", ...buildSenderVisual(author) };
+  return { kind: "quote", spans: [{ text }], quoted: { ...quoted, time: "" } };
+}
+
 /** Shows a text the way its message will look, before the daemon has stored it. */
 export function toSendingEntry(
   sending: (WaitingText | AcceptedText) & { readonly id: string },
@@ -48,9 +55,11 @@ export function toSendingEntry(
     readonly self: OwnLook;
   },
 ): ChatEntry {
-  const { id: sendId, sentAtMs = 0, attachments = [] } = sending;
+  const { id: sendId, sentAtMs = 0, attachments = [], answered } = sending;
   const { self } = place;
   const { body, written } = toSentText(sending, "plain");
+  const blocks: ReadonlyArray<ChatBodyBlock> =
+    written === undefined ? [{ kind: "text", spans: [{ text: body }] }] : toChatBlocks(written);
   const outboxId = "outboxId" in sending ? sending.outboxId : undefined;
   const dayLabel = formatDayLabel(sentAtMs, Date.now());
   return {
@@ -68,8 +77,7 @@ export function toSendingEntry(
     dayLabel,
     compact: isSameGroup(place.previous, sentAtMs, dayLabel),
     body,
-    blocks:
-      written === undefined ? [{ kind: "text", spans: [{ text: body }] }] : toChatBlocks(written),
+    blocks: answered === undefined ? blocks : [toQuote(answered), ...blocks],
     highlighted: false,
     replyCount: 0,
     replierAvatars: [],

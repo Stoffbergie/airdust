@@ -8,6 +8,7 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
   openSystemSettings: (
     pane:
       | "full-disk-access"
+      | "accessibility"
       | "calendars"
       | "reminders"
       | "camera"

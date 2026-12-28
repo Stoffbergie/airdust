@@ -1,6 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AvatarTint, ChatBodyBlock, ChatMessageView, ChatTextSpan } from "@airdust/contracts";
+import type {
+  AnsweredMessage,
+  AvatarTint,
+  ChatBodyBlock,
+  ChatMessageView,
+  ChatTextSpan,
+} from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { UNNAMED_PERSON } from "../adapters/chatMessage.ts";
@@ -33,6 +39,7 @@ interface QuotedRow extends ChatSenderRow {
   readonly sender_name: string;
   readonly sender_initials: string;
   readonly sender_tint: string;
+  readonly snippet: string;
   readonly created_at: number;
   readonly is_deleted: number;
 }
@@ -51,6 +58,45 @@ const SLACK_TS = /^\d+\.\d+$/;
 /** Reads when a message was sent from the id Teams or Slack gave it: in milliseconds or seconds. */
 export function readSentMs(externalId: string): number {
   return Number(externalId) * (SLACK_TS.test(externalId) ? 1000 : 1);
+}
+
+/** Quotes a stored message of a conversation, the way its provider will once it is answered. */
+export function quoteStoredMessage(
+  db: DatabaseSync,
+  messageId: string,
+  containerId: string,
+): StoredChatBlock | undefined {
+  const message = sqlGet<{
+    readonly external_id: string;
+    readonly sender_name: string;
+    readonly snippet: string;
+    readonly created_at: number;
+  }>(
+    db,
+    `SELECT external_id, sender_name, snippet, created_at FROM items
+     WHERE id = ? AND container_id = ? AND id NOT LIKE 'msg-local-%'
+       AND (flags_mask & ${String(DELETED_FLAG)}) = 0`,
+    messageId,
+    containerId,
+  );
+  if (message === undefined) return undefined;
+  return {
+    kind: "quote",
+    spans: [{ text: message.sender_name, bold: true }, { text: `\n${message.snippet}` }],
+    quotedExternalId: message.external_id,
+    quotedSentMs: message.created_at,
+  };
+}
+
+/** Tells of the message a text answers what its box shows of it, while that message is there. */
+export function describeAnswered(
+  db: DatabaseSync,
+  messageId: string,
+  containerId: string,
+): AnsweredMessage | undefined {
+  const row = findQuoted(db, messageId, containerId);
+  if (row === undefined || row.is_deleted === 1) return undefined;
+  return { messageId, author: row.is_self === 1 ? "You" : row.sender_name, text: row.snippet };
 }
 
 /** The first line of a quote is who wrote it, in bold. */
@@ -87,7 +133,7 @@ function findQuoted(
 ): QuotedRow | undefined {
   return sqlGet<QuotedRow>(
     db,
-    `SELECT account_id, sender_subject_id, sender_name, sender_initials, sender_tint,
+    `SELECT account_id, sender_subject_id, sender_name, sender_initials, sender_tint, snippet,
        sender_avatar_url, (flags_mask & 8) != 0 AS is_self, created_at,
        (flags_mask & ${String(DELETED_FLAG)}) != 0 AS is_deleted
      FROM items WHERE id = ? AND container_id = ?`,

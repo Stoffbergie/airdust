@@ -240,17 +240,16 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     return true;
   };
   const accepted = findAcceptedFiles(props.accountId);
-  const files: ComposerFiles | undefined = accepted && {
+  const files: ComposerFiles = {
     attached: attachments,
     isAttaching,
     accepted,
     onAttach: (picked) => handleFiles(picked, accepted),
     onChange: (next) => updateReply({ attachments: next }),
   };
-  const column = props.column ?? CONVERSATION_COLUMN;
 
   return (
-    <div className={column}>
+    <div className={props.column ?? CONVERSATION_COLUMN}>
       <MessageComposer
         boxRef={boxRef}
         messageKey={`${draftKey}:${String(sentCount)}`}
@@ -267,6 +266,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
         onEnableSend={props.onEnableSend}
         onEditLast={hasContent ? undefined : props.onEditLast}
         files={files}
+        isAnswer={saved.answered !== undefined}
         top={
           <>
             {props.notice}

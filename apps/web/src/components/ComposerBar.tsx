@@ -14,7 +14,7 @@ import { ComposerLinkTool } from "./ComposerLinkTool.tsx";
 import { ComposerMentionTool } from "./ComposerMentionTool.tsx";
 import { ComposerTool } from "./ComposerTool.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
-import { WhatsAppSetupLink } from "./WhatsAppSetupLink.tsx";
+import { WhatsAppSetupLink, type WhatsAppSetupOffer } from "./WhatsAppSetupLink.tsx";
 
 const FORMAT_TOOLS: ReadonlyArray<{
   readonly format: TextFormat;
@@ -37,6 +37,7 @@ export interface ComposerBarProps {
   /** The account the message goes out from, whose files can be sent again. */
   readonly accountId: string | undefined;
   readonly isDisabled?: boolean | undefined;
+  readonly setupOffer?: WhatsAppSetupOffer | undefined;
   readonly acceptedFiles?: AcceptedFiles | undefined;
   readonly onAttachFiles?: ((files: ReadonlyArray<PickedFile>) => void) | undefined;
   readonly onEnableSend?: (() => void) | undefined;
@@ -118,7 +119,9 @@ export function ComposerBar(props: ComposerBarProps) {
           Turn on sending
         </button>
       )}
-      {props.allowSend && isWhatsApp(props.accountId) && <WhatsAppSetupLink className={OFFER} />}
+      {props.allowSend && isWhatsApp(props.accountId) && (
+        <WhatsAppSetupLink {...props.setupOffer} className={OFFER} />
+      )}
       {props.actions ?? <SendButton {...props} />}
     </div>
   );

@@ -8,7 +8,7 @@ const NAMES: Record<keyof SafetySwitches, string> = {
   allowMailChanges: "Archive, trash, flag, move and mark mail read or unread",
   allowCalendarChanges: "Add, edit, move and delete events",
   allowReminderChanges: "Tick off, move and delete reminders",
-  allowChatReadMarks: "Show others what I’ve read in Teams and Slack",
+  allowChatReadMarks: "Show others what I’ve read in chats",
   allowSend: "Send mail and chats",
 };
 

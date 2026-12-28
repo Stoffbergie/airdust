@@ -1,7 +1,7 @@
 // @effect-diagnostics cryptoRandomUUID:off
 import { useMemo, useSyncExternalStore } from "react";
 
-import type { WrittenText } from "@airdust/contracts";
+import type { AnsweredMessage, WrittenText } from "@airdust/contracts";
 
 import type { EmailDraft, ForwardedOriginal } from "./composeHelpers.ts";
 import {
@@ -48,6 +48,8 @@ export interface SavedReply extends DraftText {
   readonly recipients?: string | undefined;
   /** The message this reply was started on, which stays the one it answers. */
   readonly answeredItemId?: string | undefined;
+  /** The message a chat text answers with a quote, in an app whose replies stay in the chat. */
+  readonly answered?: AnsweredMessage | undefined;
   /** The mail conversation id when a reply is saved under a non-thread key such as a reminder. */
   readonly mailInboxId?: string | undefined;
   /** True while the text is only an unedited ready-reply suggestion, never kept across restarts. */
@@ -144,7 +146,8 @@ function hasBlankChosenPeople({ replyMode, people, hasCustomSubject }: SavedRepl
 
 /** Whether a reply stays with its message. Newer mail would change who was chosen to get it. */
 export function isTied(reply: SavedReply): boolean {
-  return isStarted(reply) || (reply.replyMode !== "all" && !hasBlankChosenPeople(reply));
+  const isForChosen = reply.replyMode !== "all" && !hasBlankChosenPeople(reply);
+  return isStarted(reply) || isForChosen || reply.answered !== undefined;
 }
 
 export function newDraftId(kind: "email" | "reply" | "compose"): string {
@@ -246,6 +249,7 @@ export function useSavedReply(key: string, openItemId?: string) {
       const ofSentReply = {
         id: undefined,
         previousIds: undefined,
+        answered: undefined,
         withSignature: undefined,
         movedFromNew: undefined,
         ...NOT_FROM_OUTBOX,

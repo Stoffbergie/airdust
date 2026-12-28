@@ -9,7 +9,8 @@ const START_INTERVAL_MS = 500;
 /** WhatsApp connects and reads its database first. */
 const SETTLE_MS = 3000;
 
-async function isWhatsAppOpen(): Promise<boolean> {
+/** Whether WhatsApp is running for the person this runs for. */
+export async function isWhatsAppOpen(): Promise<boolean> {
   const user = process.getuid?.();
   const owner = user === undefined ? [] : ["-u", String(user)];
   const { hasWorked } = await runMacTool(

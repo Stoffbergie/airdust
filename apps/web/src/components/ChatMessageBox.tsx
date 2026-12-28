@@ -7,6 +7,7 @@ import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
 import { isWhatsApp } from "../lib/whatsappSending.ts";
 import { sendTextTo, type StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { AnsweredLine } from "./AnsweredLine.tsx";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 
 /** Goes back to the message box when an edit above it is over. */
@@ -73,7 +74,12 @@ export function ChatMessageBox(props: {
       label={props.label}
       allowSend={props.allowSend}
       onEnableSend={props.onEnableSend}
-      notice={!props.isLoading && <StrandedEdit boxKey={boxKey} messages={props.messages} />}
+      notice={
+        <>
+          {!props.isLoading && <StrandedEdit boxKey={boxKey} messages={props.messages} />}
+          <AnsweredLine boxKey={boxKey} boxRef={boxRef} />
+        </>
+      }
       onEditLast={canEdit ? () => startLastEdit(boxKey, props.messages) : undefined}
       onSend={sendTextTo({ channelId, parentId }, props.onSend)}
     />

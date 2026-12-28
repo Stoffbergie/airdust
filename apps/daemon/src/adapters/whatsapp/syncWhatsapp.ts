@@ -10,7 +10,7 @@ import {
   syncChatSource,
 } from "../chatSourceSync.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
-import { createWhatsAppDriver, forgetWhatsAppChats } from "./whatsappDriver.ts";
+import { createWhatsAppDriver } from "./whatsappDriver.ts";
 import {
   forgetWhatsAppStore,
   hasWhatsAppChats,
@@ -19,6 +19,8 @@ import {
   type WhatsAppSession,
 } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
+import { forgetWhatsAppChats } from "./whatsappListing.ts";
+import { forgetWatchedMessages } from "./whatsappPages.ts";
 import { forgetWhatsAppContacts, readWhatsAppAddressBook } from "./whatsappPeople.ts";
 import { findSendShortcut } from "./whatsappShortcut.ts";
 
@@ -48,6 +50,7 @@ export function lockWhatsApp(): void {
   isWanted = false;
   savedAddressBook = undefined;
   forgetWhatsAppChats();
+  forgetWatchedMessages();
   forgetWhatsAppContacts();
   forgetWhatsAppStore();
 }

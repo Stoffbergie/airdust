@@ -36,7 +36,10 @@ export interface QueuedChatRow {
   readonly fileIds: string | null;
   readonly channelId: string | null;
   readonly meetingAsk: string | null;
+  readonly answersId: string | null;
   readonly isChanged: number;
+  /** Whether its other files were queued as messages of their own. */
+  readonly isSplit: number;
   readonly mayHaveBeenSent: number | null;
   readonly hasUploads: number;
 }
@@ -70,6 +73,10 @@ function matchHeldChat(
   flags: { readonly isSame: boolean; readonly isShared: boolean },
   cancel: CancelStagedChat,
 ): QueuedChatMatch {
+  if (queued.isSplit === 1 && !flags.isSame) {
+    forgetSendId(store, queued.outboxId);
+    return "replaced";
+  }
   if (queued.isChanged === 1) return flags.isSame ? queued : "edited";
   if (flags.isSame) {
     const result = cancel(store, queued);
@@ -112,6 +119,7 @@ type SentChatText = MessageText & {
   readonly channelId: string;
   readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
   readonly meetingAsk?: MeetingAskDetails | undefined;
+  readonly answersId?: string | undefined;
 };
 
 /** Reads what was queued under a name, newest first, and whether it is this same message. */
@@ -121,11 +129,14 @@ function readQueuedUnder(store: StoreDb, sendId: string, sent: SentChatText) {
     `SELECT op_id AS itemId, id AS outboxId, state, ${IS_CHANGED_SQL} AS isChanged,
        json_extract(payload_json, iif(${IS_CHANGED_SQL}, '$.firstText.body', '$.body')) AS body,
        json_extract(payload_json, iif(${IS_CHANGED_SQL}, '$.firstText.written', '$.written')) AS written,
-       (SELECT group_concat(json_extract(value, '$.id'))
-        FROM json_each(payload_json, '$.attachments')) AS fileIds,
+       coalesce(json_extract(payload_json, '$.allFileIds'),
+         (SELECT group_concat(json_extract(value, '$.id'))
+          FROM json_each(payload_json, '$.attachments'))) AS fileIds,
        json_extract(payload_json, '$.channelId') AS channelId,
        json_extract(payload_json, '$.meetingAsk') AS meetingAsk,
+       json_extract(payload_json, '$.answersId') AS answersId,
        json_extract(payload_json, '$.mayHaveBeenSent') AS mayHaveBeenSent,
+       json_extract(payload_json, '$.allFileIds') IS NOT NULL AS isSplit,
        coalesce(json_array_length(payload_json, '$.uploadedFileIds'), 0) > 0 AS hasUploads
      FROM outbox WHERE json_extract(payload_json, '$.sendId') = ?
        AND json_extract(payload_json, '$.sendIdDetached') IS NOT 1
@@ -144,7 +155,8 @@ function readQueuedUnder(store: StoreDb, sendId: string, sent: SentChatText) {
       queued.written === written &&
       (queued.fileIds ?? "") === fileIds &&
       queued.channelId === sent.channelId &&
-      queued.meetingAsk === meetingAsk,
+      queued.meetingAsk === meetingAsk &&
+      queued.answersId === (sent.answersId ?? null),
   }));
 }
 

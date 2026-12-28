@@ -87,6 +87,10 @@ export async function sendHeldChat(
   return { state: "pending_undo", ...shared };
 }
 
+function readAnswersId({ answersId }: Record<string, unknown>): string | undefined {
+  return typeof answersId === "string" ? answersId : undefined;
+}
+
 /** Stages a chat message or thread reply with its validated outgoing attachments. */
 export function stageChatOutboxMessage(
   store: StoreDb,
@@ -102,6 +106,7 @@ export function stageChatOutboxMessage(
     sendId: input.sendId,
     channelId: input.channelId,
     parentId: input.parentId,
+    answersId: readAnswersId(input.params),
     ...readMessageText(input.params),
     isShared: input.params["isShared"] === true ? true : undefined,
     keepSeparate: input.params["keepSeparate"] === true ? true : undefined,
@@ -125,6 +130,7 @@ export function isChatOutboxMessageStored(
   if (typeof sendId !== "string" || typeof channelId !== "string") return false;
   return isChatMessageStored(store, sendId, {
     channelId,
+    answersId: readAnswersId(params),
     attachments: parseOutgoingFiles(params["attachments"]),
     ...readMessageText(params),
   });

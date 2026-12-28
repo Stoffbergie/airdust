@@ -30,6 +30,7 @@ const EMPTY_LINE = { kind: "text", spans: [] } as const;
 
 /** Whom a note can be given to, and how. */
 export interface NoteSharing {
+  readonly allowSend: boolean;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly directMessages: ReadonlyArray<DirectMessageThread>;

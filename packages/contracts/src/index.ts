@@ -56,6 +56,7 @@ export {
   ChatPersonView,
   ChatReactionView,
   ChatTextSpan,
+  AnsweredMessage,
   DirectMessageView,
   IncomingCallView,
   MessageToEdit,

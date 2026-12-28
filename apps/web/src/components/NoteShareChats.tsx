@@ -100,6 +100,7 @@ function shortNameOf(chat: Chat): string {
 
 function MessageForm(props: {
   readonly chat: Chat;
+  readonly allowSend: boolean;
   readonly sendKey: string;
   readonly isCheckingFiles: boolean;
   readonly onSend: (chat: Chat, words: string) => Promise<void>;
@@ -115,7 +116,7 @@ function MessageForm(props: {
     pendingShareSends.add(props.sendKey);
     notifyPendingSends();
     try {
-      const needsSetup = await checkWhatsAppSetup(props.chat.accountId);
+      const needsSetup = props.allowSend && (await checkWhatsAppSetup(props.chat.accountId));
       setIsStopped(needsSetup);
       if (!needsSetup) await props.onSend(props.chat, words);
     } finally {
@@ -242,6 +243,7 @@ export function NoteShareChats({ noteId, revision, sharing, readNote }: NoteShar
           <MessageForm
             key={activePicked.id}
             chat={activePicked}
+            allowSend={sharing.allowSend}
             sendKey={`${noteId}:${activePicked.id}`}
             isCheckingFiles={isCheckingFiles}
             onSend={send}

@@ -2,6 +2,7 @@ import type { Appearance } from "./workspaceTypes.ts";
 
 export type DesktopSystemSettingsPane =
   | "full-disk-access"
+  | "accessibility"
   | "calendars"
   | "reminders"
   | "camera"

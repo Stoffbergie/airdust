@@ -166,6 +166,7 @@ function ActiveInboxDetailPane(
         onOpenNote={props.onOpenNote}
         onJumpTo={props.onNavigateCitation}
         sharing={{
+          allowSend: props.allowSend,
           accounts: props.accounts,
           channels: props.channels,
           directMessages: props.directMessages,

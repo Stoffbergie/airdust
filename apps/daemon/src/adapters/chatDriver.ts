@@ -235,7 +235,10 @@ export interface ChatDriver {
     readonly externalId: string;
     readonly workspaceTeamId?: string | undefined;
   }>;
-  /** Tells the provider how far the person has read. */
+  /**
+   * Tells the provider how far the person has read. Refuses while that is not possible, and is then
+   * asked again the next time the conversation is read.
+   */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
   /** Tells how far they read in one thread. Absent when the provider does not keep that apart. */
   readonly markThreadRead?: (
@@ -245,6 +248,8 @@ export interface ChatDriver {
   ) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */
   readonly reactionKeyOf: (emoji: string) => string | undefined;
+  /** True when a new reaction of the person takes the place of the one they had. */
+  readonly takesOneReaction?: boolean | undefined;
   readonly setReaction: (
     conversation: ChatConversationRef,
     messageExternalId: string,

@@ -1,4 +1,4 @@
-import { MessageCircle, SmilePlus } from "lucide-react";
+import { MessageCircle, Reply, SmilePlus } from "lucide-react";
 import { useContext, useState } from "react";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
@@ -38,6 +38,7 @@ function QuickReactions(props: {
 /** What can be done with a message, over its top right corner while the pointer or focus is on it. */
 export function ChatMessageToolbar(props: {
   readonly onOpenThread: (() => void) | undefined;
+  readonly onReply: (() => void) | undefined;
   readonly onReact: ((emoji: string) => void) | undefined;
   readonly reactions: ChatEntry["reactions"];
   /** Absent on a message of somebody else. */
@@ -45,11 +46,11 @@ export function ChatMessageToolbar(props: {
   /** Without a name on its first line, a row has words where the buttons would be. */
   readonly isAboveRow: boolean;
 }) {
-  const { onOpenThread, onReact } = props;
+  const { onOpenThread, onReply, onReact } = props;
   const { accountId } = useContext(ChatPersonContext);
   const [isPicking, setIsPicking] = useState(false);
   const isDrawn = useContext(MessageBarsContext);
-  const hasActions = [onOpenThread, onReact, props.ownMenu].some(Boolean);
+  const hasActions = [onOpenThread, onReply, onReact, props.ownMenu].some(Boolean);
   if (!isDrawn || !hasActions) return null;
   return (
     <div
@@ -87,6 +88,17 @@ export function ChatMessageToolbar(props: {
           className={ACTION_BUTTON}
         >
           <MessageCircle size={17} strokeWidth={1.6} />
+        </button>
+      )}
+      {onReply !== undefined && (
+        <button
+          type="button"
+          aria-label="Reply"
+          title="Reply"
+          onClick={onReply}
+          className={ACTION_BUTTON}
+        >
+          <Reply size={17} strokeWidth={1.6} />
         </button>
       )}
       {props.ownMenu !== undefined && (

@@ -1,5 +1,6 @@
 import { toast } from "@ui-sdk/react/toast";
 
+import type { AnsweredMessage } from "@airdust/contracts";
 import { isSameMailPeople } from "@airdust/shared/mailAddresses";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
@@ -62,8 +63,17 @@ function restoreEmail(mail: PreparedEmail): SavedEmail {
   return email;
 }
 
+interface DraftAnswer {
+  readonly answered?: AnsweredMessage | undefined;
+}
+
+/** Whether another message was picked to answer by now, also when nothing is written yet. */
+function hasOtherAnswer(message: DraftAnswer, { answered }: SavedReply): boolean {
+  return answered !== undefined && answered.messageId !== message.answered?.messageId;
+}
+
 function mustKeepSeparate(
-  message: {
+  message: DraftAnswer & {
     readonly id?: string | undefined;
     readonly setAside?: SavedReply | undefined;
     readonly keepSeparate?: boolean | undefined;
@@ -73,6 +83,7 @@ function mustKeepSeparate(
 ): boolean {
   if (!isStarted(current)) return false;
   if (
+    message.answered?.messageId !== current.answered?.messageId ||
     message.keepSeparate === true ||
     current.keepSeparate === true ||
     message.setAside !== undefined
@@ -122,6 +133,7 @@ export function restoreChatText(
     readonly setAside?: SavedReply | undefined;
     readonly keepSeparate?: boolean | undefined;
     readonly isSuggested?: boolean | undefined;
+    readonly answered?: AnsweredMessage | undefined;
   },
 ): void {
   const { keepSeparate, isSuggested: draftSuggested, ...draft } = message;
@@ -134,7 +146,7 @@ export function restoreChatText(
   ];
   const previousIds = mergedIds.length > 0 ? [...new Set(mergedIds)] : undefined;
   const msgFiles = draft.attachments ?? [];
-  if (mustKeepSeparate(message, msgFiles, current)) {
+  if (hasOtherAnswer(message, current) || mustKeepSeparate(message, msgFiles, current)) {
     const setAside = appendSetAside(draft.setAside, current);
     saveReply(key, {
       ...EMPTY_REPLY,
@@ -152,6 +164,7 @@ export function restoreChatText(
   saveReply(key, {
     ...current,
     ...joined,
+    answered: draft.answered,
     attachments: [...msgFiles, ...current.attachments],
     id: nextId,
     previousIds,
