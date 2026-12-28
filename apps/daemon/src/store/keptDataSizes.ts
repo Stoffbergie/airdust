@@ -2,6 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeTimersPromises from "node:timers/promises";
 
 import type { KeptDataView } from "@airdust/contracts";
 
@@ -13,6 +14,7 @@ import type { StoreDb } from "./StoreDb.ts";
 
 const MAIL_CACHE_MS = 60_000;
 const MAX_WALK_DEPTH = 16;
+const ROWS_PER_PART = 250;
 
 interface CachedSize {
   readonly path: string;
@@ -64,29 +66,49 @@ async function measureDirectoryBytes(rootDir: string): Promise<number> {
   return total;
 }
 
-function measureChatStoreBytes(store: StoreDb): number {
-  const items = sqlGet<{ readonly bytes: number }>(
-    store.db,
+/** Adds up a table one part at a time, and lets the daemon answer requests in between. */
+async function sumInParts(
+  store: StoreDb,
+  table: "items" | "attachments",
+  bytesOfPart: string,
+): Promise<number> {
+  const readPart = store.db.prepare(
+    `WITH part AS (SELECT rowid AS row, * FROM ${table} WHERE rowid > ? ORDER BY rowid LIMIT ?)
+     SELECT (SELECT max(row) FROM part) AS last, (${bytesOfPart}) AS bytes`,
+  );
+  let total = 0;
+  let part = readPart.get(0, ROWS_PER_PART);
+  while (typeof part?.["last"] === "number") {
+    total += Number(part["bytes"]);
+    await NodeTimersPromises.setImmediate();
+    part = readPart.get(part["last"], ROWS_PER_PART);
+  }
+  return total;
+}
+
+async function measureChatStoreBytes(store: StoreDb): Promise<number> {
+  const messages = await sumInParts(
+    store,
+    "items",
     `SELECT coalesce(sum(
-       length(CAST(i.snippet AS BLOB))
-       + length(CAST(i.subject AS BLOB))
-       + length(CAST(i.reactions_json AS BLOB))
+       length(CAST(part.snippet AS BLOB))
+       + length(CAST(part.subject AS BLOB))
+       + length(CAST(part.reactions_json AS BLOB))
        + coalesce(length(b.rich_ir_blob), 0)
        + coalesce(length(b.source_raw_blob), 0)
-     ), 0) AS bytes
-     FROM items i
-     LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
-     WHERE i.source IN (${CHAT_SOURCES_SQL})`,
+     ), 0)
+     FROM part LEFT JOIN item_blobs b ON b.item_rowid = part.row
+     WHERE part.source IN (${CHAT_SOURCES_SQL})`,
   );
-  const attachments = sqlGet<{ readonly bytes: number }>(
-    store.db,
+  const attachments = await sumInParts(
+    store,
+    "attachments",
     `SELECT coalesce(sum(
-       length(CAST(att.filename AS BLOB))
-       + length(CAST(att.mime_type AS BLOB))
-       + coalesce(length(CAST(att.storage_ref AS BLOB)), 0)
-     ), 0) AS bytes
-     FROM attachments att
-     JOIN items i ON i.id = att.item_id
+       length(CAST(part.filename AS BLOB))
+       + length(CAST(part.mime_type AS BLOB))
+       + coalesce(length(CAST(part.storage_ref AS BLOB)), 0)
+     ), 0)
+     FROM part JOIN items i ON i.id = part.item_id
      WHERE i.source IN (${CHAT_SOURCES_SQL})`,
   );
   const pictures = sqlGet<{ readonly bytes: number }>(
@@ -96,7 +118,7 @@ function measureChatStoreBytes(store: StoreDb): number {
      JOIN accounts a ON a.id = p.account_id
      WHERE a.source IN (${CHAT_SOURCES_SQL})`,
   );
-  return (items?.bytes ?? 0) + (attachments?.bytes ?? 0) + (pictures?.bytes ?? 0);
+  return messages + attachments + (pictures?.bytes ?? 0);
 }
 
 async function measureMailBytes(
@@ -144,7 +166,7 @@ export async function readKeptDataView(
     keepChats,
     keepFiles,
     mailBytes,
-    chatBytes: measureChatStoreBytes(store),
+    chatBytes: await measureChatStoreBytes(store),
     fileBytes,
     mailReadOnly: true,
   };
