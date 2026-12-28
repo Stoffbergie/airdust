@@ -129,6 +129,7 @@ export function InboxSection({
       onAnswerInCalendar={ws.openEventInCalendar}
       onNavigateCitation={ws.navigateTo}
       onOpenNote={(noteId) => {
+        ws.setSection("inbox");
         ws.setSelectedInboxId(noteId);
         ws.setInspectedHistoryId(noteId);
       }}
