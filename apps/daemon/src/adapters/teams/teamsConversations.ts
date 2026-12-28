@@ -181,16 +181,19 @@ function readConversationProperties(properties: unknown) {
   return { readUpToMs, lookedAtMs, isMuted: isTeamsConversationMuted(props) };
 }
 
-/** The text of the last message of each conversation, with the version it was read from. */
+/** The text of the last message of each conversation of a person, with the version it was read from. */
 const lastPreviews = new Map<string, { readonly version: string; readonly preview: string }>();
 
 /** Reading a message is slow, and most conversations end with the same one as the last time. */
-function readLastPreview(externalId: string, lastMsg: Record<string, unknown>): string {
-  const version = `${asString(lastMsg["id"])}:${asString(lastMsg["version"])}`;
-  const known = lastPreviews.get(externalId);
-  if (known?.version === version && !version.endsWith(":")) return known.preview;
+function readLastPreview(chatKey: string, lastMsg: Record<string, unknown>): string {
+  const id = asString(lastMsg["id"]);
+  const editVersion = asString(lastMsg["version"]);
+  const version = `${id}:${editVersion}`;
+  const known = lastPreviews.get(chatKey);
+  const isIdentified = id.length > 0 && editVersion.length > 0;
+  if (isIdentified && known?.version === version) return known.preview;
   const preview = chatBodyToText(readTeamsBlocks(lastMsg)).slice(0, 140);
-  lastPreviews.set(externalId, { version, preview });
+  lastPreviews.set(chatKey, { version, preview });
   return preview;
 }
 
@@ -205,7 +208,7 @@ function parseSingleTeamsConversation(
   const threadType = asString(threadProps["threadType"]).toLowerCase();
   if (externalId.length === 0 || isIgnoredThread(externalId, threadType)) return undefined;
   const lastMsg = asRecord(item["lastMessage"]);
-  const lastPreview = readLastPreview(externalId, lastMsg);
+  const lastPreview = readLastPreview(`${identity.oid} ${externalId}`, lastMsg);
   const lastMessageMs =
     Date.parse(asString(lastMsg["originalarrivaltime"] ?? lastMsg["composetime"])) || 0;
   const tenantName = resolveTeamsTenantName(identity.upn);
