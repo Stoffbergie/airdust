@@ -137,9 +137,11 @@ const MAC_EXTEND_INFO = {
   NSRemindersFullAccessUsageDescription:
     "Airdust ticks off, moves and deletes reminders when you do so in Airdust.",
   NSCameraUsageDescription:
-    "Airdust shows you your own picture before you join a call, once you turn the camera on.",
+    "Airdust shows you your own picture before a call and sends it to the call, once you turn the camera on.",
   NSMicrophoneUsageDescription:
-    "Airdust shows that your microphone hears you before you join a call, once you turn it on.",
+    "Airdust lets the people in a call hear you, once you turn the microphone on.",
+  NSAudioCaptureUsageDescription:
+    "Airdust sends the sound of your Mac to a call when you share it with your screen.",
 };
 
 function buildElectronBuilderConfig(options: {

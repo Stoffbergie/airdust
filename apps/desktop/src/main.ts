@@ -6,6 +6,7 @@ import * as Electron from "electron";
 import { APP_URL, handleAppProtocol, registerAppSchemePrivileges } from "./appProtocol.ts";
 import { clearAttachmentTempDir } from "./attachmentDownload.ts";
 import { registerAttachmentIpcHandlers } from "./attachmentsIpc.ts";
+import { registerCallIpcHandler } from "./callWindow.ts";
 import { registerConfirmationIpcHandlers } from "./confirmationIpc.ts";
 import { DaemonConnection } from "./DaemonConnection.ts";
 import { type DaemonEndpoint, requestAuthenticatedDaemonShutdown } from "./daemonProcess.ts";
@@ -234,6 +235,7 @@ if (!isOnlyInstance) {
   });
   registerConfirmationIpcHandlers(() => connection.current());
   registerPagePdfIpcHandler();
+  registerCallIpcHandler();
   registerOpenedLinks({
     showWindow: () => {
       userActivated = true;
@@ -253,7 +255,7 @@ if (!isOnlyInstance) {
   Electron.app.on("window-all-closed", () => {
     if (process.platform === "darwin" && !shellPrefs.unloadOnClose) return;
     void connection.reach().then(() => {
-      if (mainWindow === null) Electron.app.quit();
+      if (Electron.BrowserWindow.getAllWindows().length === 0) Electron.app.quit();
     });
   });
 

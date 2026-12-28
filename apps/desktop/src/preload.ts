@@ -29,6 +29,8 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
   }> => Electron.ipcRenderer.invoke("airdust:confirm-privileged-action", input),
   savePageAsPdf: (name: string): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:save-page-as-pdf", name),
+  openCall: (link: string, signIn: string): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:open-call", link, signIn),
   takeOpenedLink: (): Promise<string | undefined> =>
     Electron.ipcRenderer.invoke("airdust:take-opened-link"),
   onLinkOpened: (listener: () => void): (() => void) => {
