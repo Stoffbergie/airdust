@@ -9,6 +9,8 @@ export interface SearchCommand {
   readonly id: string;
   readonly label: string;
   readonly icon: SearchCommandIcon;
+  /** For a command that changes another app: Enter only runs it once its name is being typed. */
+  readonly needsName?: boolean;
   readonly run: () => void;
 }
 
@@ -20,6 +22,9 @@ export interface SearchCommandActions {
   readonly openChat: (chatId: string) => void;
   readonly openSection: (section: NavSection) => void;
   readonly openSettings: () => void;
+  /** Shows Apple Mail, or brings it to the front, which also calls off a hide that still waits. */
+  readonly showAppleMail: (() => void) | undefined;
+  readonly hideAppleMail: (() => void) | undefined;
 }
 
 /** Commands matched directly by label vs secondary keywords. */
@@ -66,6 +71,17 @@ export function listNewCommands(actions: SearchCommandActions): Array<SearchComm
 
 function openSettingsCommand(actions: SearchCommandActions): SearchCommand {
   return { id: "settings", label: "Settings", icon: "settings", run: actions.openSettings };
+}
+
+function listAppleMailCommands(actions: SearchCommandActions): Array<SearchCommand> {
+  const { showAppleMail, hideAppleMail } = actions;
+  const commands = [
+    { id: "hide-apple-mail", label: "Hide Apple Mail", run: hideAppleMail },
+    { id: "show-apple-mail", label: "Show Apple Mail", run: showAppleMail },
+  ];
+  return commands.flatMap(({ id, label, run }) =>
+    run === undefined ? [] : [{ id, label, run, icon: "inbox", needsName: true }],
+  );
 }
 
 /** The commands offered before anything is typed. */
@@ -118,6 +134,14 @@ function matchesDirectLabel(command: SearchCommand, typedWords: ReadonlyArray<st
   return matchesDistinctWords(typedWords, labelWords);
 }
 
+/** Whether "hide apple" of "Hide Apple Mail" is there, or more of it. */
+function namesInFull(command: SearchCommand, typedWords: ReadonlyArray<string>): boolean {
+  const label = command.label.toLowerCase();
+  const [verb = "", app = ""] = label.split(" ");
+  const typed = typedWords.join(" ");
+  return typed.startsWith(`${verb} ${app}`) && label.startsWith(typed);
+}
+
 function matchesKeyword(command: SearchCommand, typedWords: ReadonlyArray<string>): boolean {
   const aliases = (OTHER_WORDS[command.id] ?? "").toLowerCase().split(" ").filter(Boolean);
   return aliases.length > 0 && matchesDistinctWords(typedWords, aliases);
@@ -127,18 +151,26 @@ function matchesKeyword(command: SearchCommand, typedWords: ReadonlyArray<string
 export function findCommands(text: string, actions: SearchCommandActions): MatchedCommands {
   const typed = text.trim().toLowerCase();
   if (typed.length < 2) return { direct: [], related: [] };
-  const sections = SECTIONS.map((section) => ({
+  const sections = SECTIONS.map((section): SearchCommand => ({
     id: `open-${section}`,
     label: `Open ${section}`,
     icon: section,
     run: () => actions.openSection(section),
   }));
-  const commands = [...sections, openSettingsCommand(actions), ...listNewCommands(actions)];
+  const commands = [
+    ...sections,
+    openSettingsCommand(actions),
+    ...listNewCommands(actions),
+    ...listAppleMailCommands(actions),
+  ];
   const typedWords = typed.split(/\s+/);
   const direct: Array<SearchCommand> = [];
   const related: Array<SearchCommand> = [];
   for (const command of commands) {
-    if (matchesDirectLabel(command, typedWords)) direct.push(command);
+    const isNamed = command.needsName !== true || namesInFull(command, typedWords);
+    const matchesLabel = matchesDirectLabel(command, typedWords);
+    if (matchesLabel && isNamed) direct.push(command);
+    else if (matchesLabel) related.push(command);
     else if (matchesKeyword(command, typedWords)) related.push(command);
   }
   return { direct, related };

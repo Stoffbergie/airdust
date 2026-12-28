@@ -170,6 +170,13 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
   };
 }
 
+function createAppleMailActions(ctx: WorkspaceActionContext) {
+  return {
+    showAppleMail: (isShown: boolean): Promise<boolean> =>
+      runRpcWithToast(ctx, { method: "mail.setAppShown", params: { isShown } }),
+  };
+}
+
 function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
   return {
     saveSourceConfig: <K extends ConfiguredSourceId>(
@@ -191,6 +198,7 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
         params: { ...input },
         requiresConfirmation: false,
       }),
+    ...createAppleMailActions(ctx),
     recheckPermissions: () => recheckPermissions(ctx),
     askForCalendarAccess: (options?: { readonly enableOnGrant?: boolean | undefined }) =>
       askForCalendarAccess(ctx, options),

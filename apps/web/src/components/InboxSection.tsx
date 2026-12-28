@@ -6,6 +6,7 @@ import {
 } from "../lib/workspaceSlices.ts";
 import type { ConversationActions } from "./ConversationPane.tsx";
 import { InboxWorkspaceView } from "./InboxWorkspaceView.tsx";
+import { MailClosedNote } from "./MailClosedNote.tsx";
 import { RemindersSection } from "./RemindersSection.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -55,6 +56,7 @@ export function InboxSection({
   const zeroFacts = buildZeroFacts(ws);
   return (
     <InboxWorkspaceView
+      mailClosedNote={<MailClosedNote ws={ws} />}
       folderLabel={resolveMailFolderLabel(ws.activeMailFolder, ws.accounts, ws.mailFolders)}
       lines={ws.look.inboxLines}
       calendars={{
