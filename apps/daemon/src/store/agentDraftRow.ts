@@ -1,0 +1,87 @@
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
+import * as NodeCrypto from "node:crypto";
+
+import type { ChatSourceId } from "@airdust/contracts";
+
+import { insertDraftInboxRow } from "./draftInboxRow.ts";
+import { sqlGet } from "./queryRows.ts";
+import type { StoreDb } from "./StoreDb.ts";
+
+interface AgentDraft {
+  readonly connectionId: string;
+  readonly accountId: string;
+  readonly accountAddress: string;
+  readonly subject: string;
+  readonly text: string;
+  /** Who the reply is for, the way the list names a draft. */
+  readonly receiver: string;
+  readonly toJson: string;
+  /** The message it answers, shown above the draft. */
+  readonly answeredJson: string;
+  /** What it needs to go out as a reply to that message. */
+  readonly replyJson: string;
+  /** The conversation it is written in. Left out for a mail. */
+  readonly chat?:
+    | { readonly id: string; readonly name: string; readonly source: ChatSourceId }
+    | undefined;
+}
+
+/** Has a reply of a connection wait in the inbox for the person, and returns its id there. */
+export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
+  const { chat, accountId, accountAddress, subject, text } = draft;
+  const short = NodeCrypto.randomUUID().slice(-12);
+  const inboxId = `draft-agent-${short}`;
+  const draftId = `dr-${short}`;
+  const draftRef = `airdust:draft/${short}`;
+  const now = Date.now();
+  const connection = sqlGet<{ readonly name: string; readonly client: string }>(
+    store.db,
+    `SELECT name, client FROM connections WHERE id = ?`,
+    draft.connectionId,
+  );
+  if (connection === undefined) throw new Error("This connection no longer exists");
+  store.transaction(() => {
+    store.db
+      .prepare(
+        `INSERT INTO drafts(
+           id, inbox_id, draft_ref, kind, account_id, account_address, agent_id, agent_name,
+           agent_client, created_time, subject, channel_id, channel_name, to_json,
+           parent_context_json, closing_text, reply_json, state, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?)`,
+      )
+      .run(
+        draftId,
+        inboxId,
+        draftRef,
+        chat === undefined ? "mail" : "chat",
+        accountId,
+        accountAddress,
+        draft.connectionId,
+        connection.name,
+        connection.client,
+        subject,
+        chat?.id ?? null,
+        chat?.name ?? null,
+        draft.toJson,
+        draft.answeredJson,
+        text,
+        draft.replyJson,
+        now,
+      );
+    insertDraftInboxRow(store, {
+      inboxId,
+      accountId,
+      accountAddress,
+      draftId,
+      draftRef,
+      chat,
+      agentClient: connection.client,
+      recipientName: draft.receiver,
+      subject,
+      body: text,
+      now,
+    });
+  });
+  store.bumpRevision();
+  return inboxId;
+}

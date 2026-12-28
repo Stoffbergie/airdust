@@ -117,7 +117,7 @@ export function planAgentChange(
   }
   const after = changeAgentRights(before, change, readAnswerableAccounts(store));
   if ("level" in change && after[change.level].length === 0 && change.level !== "read") {
-    throw new Error("Switch on an account with mail first");
+    throw new Error("Switch on an account with mail or chats first");
   }
   return { row, before, after };
 }

@@ -1,6 +1,6 @@
 import type { AgentLevel, AgentRights } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
-import { canAnswerFrom, levelOf } from "@airdust/shared/agentRights";
+import { canAnswerFrom, describeReceivers, levelOf } from "@airdust/shared/agentRights";
 
 import { type AccountGroup, nameApp } from "./accountGroups.ts";
 import { previewChange } from "./agentAccess.ts";
@@ -20,9 +20,12 @@ function describeLevel(rights: AgentRights): string {
   const level = levelOf(rights);
   if (level === "read") return "Reads your accounts. It writes and sends nothing.";
   if (level === "draft") return "Reads your accounts and writes answers. You send them.";
-  const recipients =
-    rights.sendPolicy === "any" ? "To anyone who wrote to you." : "Only to people you know.";
-  return `Reads your accounts, writes answers and sends them by itself. ${recipients}`;
+  const receivers = describeReceivers(rights);
+  const sentence =
+    rights.sendPolicy === "any"
+      ? `${receivers.charAt(0).toUpperCase()}${receivers.slice(1)}`
+      : `Only ${receivers}`;
+  return `Reads your accounts, writes answers and sends them by itself. ${sentence}.`;
 }
 
 /** The levels to choose from and what the present one means. Only Read needs nothing to answer in. */
@@ -36,7 +39,7 @@ export function offerLevels(rights: AgentRights, accounts: ReadonlyArray<Account
     })),
     sentence: isReachable("draft")
       ? describeLevel(rights)
-      : "Reads your accounts. Draft and Write need an account with mail.",
+      : "Reads your accounts. Draft and Write need an account with mail or chats.",
   };
 }
 

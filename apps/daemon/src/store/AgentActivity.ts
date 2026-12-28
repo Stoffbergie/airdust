@@ -16,8 +16,8 @@ const UNDERWAY = new Set(["pending_undo", "dispatching", "uncertain"]);
 export const WROTE_A_DRAFT = "Wrote a draft";
 
 /** What a connection did when it queued a reply by itself, until it is known what became of it. */
-export function describeSentReply(receivers: string): string {
-  return `Sent a reply to ${receivers}`;
+export function describeSentReply(receivers?: string): string {
+  return receivers === undefined ? "Sent a reply" : `Sent a reply to ${receivers}`;
 }
 
 /** What a connection did, and with what: the item it opened, the list it saw or its search. */

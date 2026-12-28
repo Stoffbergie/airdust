@@ -1,5 +1,7 @@
 import type { AgentChange, AgentLevel, AgentRights, SourceKind } from "@airdust/contracts";
 
+import { isChatSource } from "./chatSources.ts";
+
 /** What a connection may do at most, each including the ones before it. */
 export const AGENT_LEVELS: ReadonlyArray<AgentLevel> = ["read", "draft", "write"];
 
@@ -15,9 +17,9 @@ const MAIL_ACCOUNT = "mail:";
 /** What a connection may do when its signed record does not say otherwise. */
 export const NO_RIGHTS: AgentRights = { read: [], draft: [], write: [], sendPolicy: "known-only" };
 
-/** Whether anything in an app can be answered by a connection. */
+/** Whether a connection can answer what people write in an app. Airdust only reads WhatsApp. */
 export function canAnswerFrom(source: SourceKind): boolean {
-  return source === "mail";
+  return source === "mail" || (isChatSource(source) && source !== "whatsapp");
 }
 
 /** Takes away every right that a lower level does not give, and a wider choice without a use. */
@@ -108,4 +110,21 @@ export function changeAgentRights(
 export function isWidened(before: AgentRights, after: AgentRights): boolean {
   if (after.sendPolicy === "any" && before.sendPolicy !== "any") return true;
   return AGENT_LEVELS.some((level) => after[level].some((id) => !before[level].includes(id)));
+}
+
+/** Whether an id is that of a Teams or Slack account, also when it is not set up any more. */
+function isChatAccount(accountId: string): boolean {
+  return isChatSource(accountId.split(":", 1)[0]);
+}
+
+/** Says who gets what a connection sends by itself. In a chat that is everybody in it. */
+export function describeReceivers({ write, sendPolicy }: AgentRights): string {
+  const isWide = sendPolicy === "any";
+  const byMail = isWide ? "to anyone who wrote to you" : "to people you know";
+  const inChats = isWide ? "in any chat" : "in chats you wrote in before";
+  const ways = [
+    ...(write.every(isChatAccount) ? [] : [byMail]),
+    ...(write.some(isChatAccount) ? [inChats] : []),
+  ];
+  return ways.join(" and ");
 }

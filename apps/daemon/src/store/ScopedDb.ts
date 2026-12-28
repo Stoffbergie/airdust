@@ -4,7 +4,8 @@ import { levelInAccount, levelOf, withoutLooseRights } from "@airdust/shared/age
 import type { SignedMail } from "../outbox/mailSignature.ts";
 import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
 import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
-import { createAgentReplyDraft, type DraftReplyOutcome } from "./AgentReplyDraft.ts";
+import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
+import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import { sendAgentReply, type SendReplyOutcome } from "./AgentReplySend.ts";
 import { queryInboxItems } from "./InboxQueries.ts";
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
@@ -27,9 +28,9 @@ export interface ScopedDb {
   listChats(): ReadonlyArray<Record<string, unknown>>;
   listEvents(range: { readonly fromMs: number; readonly toMs: number }): ScopedEventList;
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
-  draftReply(mailId: string, text: string): DraftReplyOutcome;
+  draftReply(itemId: string, text: string): DraftReplyOutcome;
   /** Sends a reply without asking, in an account the connection may send from. */
-  sendReply(mailId: string, text: string): SendReplyOutcome;
+  sendReply(itemId: string, text: string): SendReplyOutcome;
 }
 
 /** Search results with ids that `read` accepts. */
@@ -148,14 +149,14 @@ export function createScopedDb(
     read: (id) => readScopedItem(store.db, accountIds, id),
     listChats: () => listScopedChats(store.db, accountIds),
     listEvents: (range) => listScopedEvents(store.db, accountIds, range),
-    draftReply: (mailId, text) =>
+    draftReply: (itemId, text) =>
       createAgentReplyDraft(store, {
         connectionId: grant.connectionId,
         accountIds,
         allowedIds: rights.draft,
-        mailId,
+        itemId,
         text,
       }),
-    sendReply: (mailId, text) => sendAgentReply(store, { ...grant, accountIds, mailId, text }),
+    sendReply: (itemId, text) => sendAgentReply(store, { ...grant, accountIds, itemId, text }),
   };
 }

@@ -1,0 +1,103 @@
+// @effect-diagnostics globalDate:off
+import type { WrittenText } from "@airdust/contracts";
+import { readPlainText } from "@airdust/shared/writtenText";
+
+import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
+import { mayAnswerInChat } from "../outbox/agentSendPolicy.ts";
+import { rememberWhatIsAnswered } from "../outbox/answeredMeanwhile.ts";
+import { readWritten } from "../outbox/writtenContent.ts";
+import { insertAgentDraft } from "./agentDraftRow.ts";
+import { type DraftReplyOutcome, findObstacle, type ReplyRequest } from "./agentReplyRequest.ts";
+import { stageChatMessage } from "./ChatCalendarMutations.ts";
+import { formatChatActivityTime } from "./chatTimeLabels.ts";
+import type { ChatToAnswer } from "./chatToAnswer.ts";
+import { type ApprovableDraftRow, buildChatDraftWritten } from "./draftReplyPayload.ts";
+import { parseJsonSafe } from "./queryRows.ts";
+import type { StoreDb } from "./StoreDb.ts";
+
+function describeAnswered({ name, answered }: ChatToAnswer): string {
+  const { author, initials, tint, avatarUrl, text } = answered;
+  const time = formatChatActivityTime(answered.createdAt, { nowMs: Date.now(), useUtc: false });
+  return JSON.stringify({
+    author,
+    recipientsLine: `in ${name}`,
+    time,
+    initials,
+    tint,
+    avatarUrl: avatarUrl ?? undefined,
+    excerpt: text,
+  });
+}
+
+function isTooLong({ source }: ChatToAnswer, text: string): boolean {
+  if (source !== "slack") return false;
+  try {
+    requireSlackLength(readPlainText(text));
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** Has a reply to a chat message wait for the person, on behalf of a connection. */
+export function createAgentChatDraft(
+  store: StoreDb,
+  request: ReplyRequest,
+  chat: ChatToAnswer,
+): DraftReplyOutcome {
+  const { accountId, channelId, parentId, answered, name } = chat;
+  if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
+  if (isTooLong(chat, request.text)) return { ok: false, problem: "tooLong" };
+  const link = { threadId: parentId ?? channelId, answeredItemId: answered.id, parentId };
+  const obstacle = findObstacle(store, request, { accountId, channelId, ...link });
+  if (obstacle !== undefined) return { ok: false, problem: obstacle };
+  if (request.sendPolicy !== undefined && !mayAnswerInChat(store, request.sendPolicy, channelId)) {
+    return { ok: false, problem: "unknownRecipient" };
+  }
+  const subject = `Reply in ${name}`;
+  const id = insertAgentDraft(store, {
+    connectionId: request.connectionId,
+    accountId,
+    accountAddress: chat.accountAddress,
+    subject,
+    text: request.text,
+    receiver: name,
+    toJson: "[]",
+    answeredJson: describeAnswered(chat),
+    replyJson: JSON.stringify(link),
+    chat: { id: channelId, name, source: chat.source },
+  });
+  return { ok: true, id, accountId, to: name, subject, channelId };
+}
+
+/** Queues a draft the way a message typed in its chat is queued, with the text as it is shown. */
+export function stageChatDraft(
+  store: StoreDb,
+  row: ApprovableDraftRow,
+  options: {
+    readonly closingWritten?: WrittenText | undefined;
+    readonly isSentByAgent?: boolean | undefined;
+  } = {},
+) {
+  const { parentId, answeredItemId } = parseJsonSafe<{
+    readonly parentId?: string;
+    readonly answeredItemId?: string;
+  }>(row.reply_json ?? "{}", {});
+  const paragraphs = parseJsonSafe<Array<string>>(row.body_paragraphs_json, []);
+  const closing =
+    readWritten(parseJsonSafe(row.closing_written_json, undefined)) ??
+    options.closingWritten ??
+    readPlainText(row.closing_text);
+  const { outboxId, state } = stageChatMessage(store, {
+    channelId: row.channel_id ?? "",
+    parentId,
+    answeredItemId,
+    body: [...paragraphs, row.closing_text].filter((part) => part.length > 0).join("\n\n"),
+    written: buildChatDraftWritten(row.body_paragraphs_json, closing),
+    draftId: row.id,
+    inboxId: row.inbox_id,
+    ...(options.isSentByAgent === true ? { sentByAgent: 1 as const } : {}),
+  });
+  if (options.isSentByAgent === true) rememberWhatIsAnswered(store, { outboxId });
+  return { id: outboxId, state };
+}

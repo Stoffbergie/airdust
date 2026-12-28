@@ -109,26 +109,29 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
 const MAX_DRAFT_LENGTH = 50_000;
 
 const DRAFT_PROBLEMS = {
-  notFound: { ok: false, code: "notFound", message: "No mail with that id is available" },
+  notFound: { ok: false, code: "notFound", message: "Nothing with that id can be answered" },
   unknownMessage: {
     ok: false,
     code: "notFound",
     message:
-      "This id does not say which mail you mean. Search for the mail again and use its new id",
+      "This id does not say which message you mean. For mail, search again and use its new id. In a channel, use the id of a message that somebody else wrote",
   },
   notAllowedHere: {
     ok: false,
     code: "forbidden",
     message: "This connection may only read this account, not write drafts in it",
   },
-  alreadyWaiting: invalid("Your draft for this mail is still waiting for the person to look at it"),
+  alreadyWaiting: invalid(
+    "Your draft for this conversation is still waiting for the person to look at it",
+  ),
   alreadyAnswered: invalid(
-    "This mail has an answer already or is not the last one of its conversation, so an answer is only possible as a draft",
+    "This message has an answer already or is not the last one of its conversation, so an answer is only possible as a draft",
   ),
   noRecipient: invalid("This mail has no address to answer"),
   incomplete: invalid(
     "Apple Mail has not loaded all of this mail, so who to answer is not certain. Leave a draft with drafts.reply",
   ),
+  tooLong: invalid("This is too long for one message in Slack"),
   unknownRecipient: invalid(
     "This mail asks for answers at an address the person has had no mail with, so only they can answer it",
   ),

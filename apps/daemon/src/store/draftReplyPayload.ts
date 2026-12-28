@@ -42,7 +42,6 @@ export interface ApprovableDraftRow {
   readonly subject: string;
   readonly draft_ref: string;
   readonly channel_id: string | null;
-  readonly channel_name: string | null;
   readonly to_json: string;
   readonly cc_json: string;
   readonly body_paragraphs_json: string;
@@ -67,21 +66,18 @@ export function assertDraftRecipients(row: ApprovableDraftRow): void {
   readAddresses(row.cc_json);
 }
 
-/** Builds the base outbox payload snapshot for an approved agent draft. */
+/** Builds the base outbox payload snapshot for an approved mail draft. */
 export function approvedDraftPayload(row: ApprovableDraftRow, inboxId: string) {
   const domain = row.account_address.includes("@")
     ? row.account_address.split("@")[1]?.replace(/[^a-zA-Z0-9.-]/g, "") || "airdust.local"
     : "airdust.local";
-  const messageId =
-    row.kind === "mail" ? `<airdust-${NodeCrypto.randomUUID()}@${domain}>` : undefined;
+  const messageId = `<airdust-${NodeCrypto.randomUUID()}@${domain}>`;
   return {
     draftId: row.id,
     kind: row.kind,
     inboxId,
     subject: row.subject,
     messageId,
-    channelId: row.channel_id ?? undefined,
-    channelName: row.channel_name ?? undefined,
     toJson: row.to_json,
     ccJson: row.cc_json,
     bodyParagraphsJson: row.body_paragraphs_json,
@@ -145,9 +141,8 @@ export function patchDraftRecipients(
 /** Combines agent paragraphs with formatted closing text for chat transports. */
 export function buildChatDraftWritten(
   bodyParagraphsJson: string,
-  closingWritten: WrittenText | undefined,
-): WrittenText | undefined {
-  if (closingWritten === undefined) return undefined;
+  closingWritten: WrittenText,
+): WrittenText {
   const paragraphs = parseJsonSafe<Array<string>>(bodyParagraphsJson, []);
   return joinWritten([
     ...(paragraphs.length > 0 ? [readPlainText(paragraphs.join("\n\n"))] : []),

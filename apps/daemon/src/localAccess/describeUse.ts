@@ -53,7 +53,18 @@ export function describeReply(reply: {
   readonly to: string;
   readonly outboxId: string;
   readonly mailInboxId?: string | undefined;
+  readonly channelId?: string | undefined;
 }): AgentUse {
+  if (reply.channelId !== undefined) {
+    return {
+      title: shorten(reply.to),
+      description: describeSentReply(),
+      section: "chats",
+      accountId: reply.accountId,
+      channelId: reply.channelId,
+      outboxId: reply.outboxId,
+    };
+  }
   const [first, ...others] = parseMailAddresses(reply.to).addresses;
   const more = others.length > 0 ? ` and ${String(others.length)} more` : "";
   return {

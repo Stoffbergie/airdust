@@ -178,6 +178,7 @@ function mapItem(row: OutboxItemRow): OutboxItemView {
     written: readWritten(payload["written"]),
     canChange:
       row.kind !== "agent_draft_approve" &&
+      payload["draftId"] === undefined &&
       !mayBeSent &&
       state !== "sent" &&
       row.state !== "dispatching",

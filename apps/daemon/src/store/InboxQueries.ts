@@ -169,7 +169,9 @@ const NOT_SWITCHED_OFF_SQL = `(IFNULL(i.channel_id, '') NOT IN (${SWITCHED_OFF_C
   )
   AND (i.kind != 'channel' OR i.source NOT IN (${QUIET_CHAT_SOURCES_SQL}) OR ${IS_EVERYTHING_CHANNEL_SQL}))`;
 
-const NOT_A_REPEATED_CHAT_SQL = `IFNULL(i.channel_id, '') NOT IN (${REPEATED_CHATS_SQL})`;
+/** A draft is there once, so it stays when the chat it answers is left out. */
+const NOT_A_REPEATED_CHAT_SQL = `(i.kind = 'agent'
+  OR IFNULL(i.channel_id, '') NOT IN (${REPEATED_CHATS_SQL}))`;
 
 interface InboxListOptions {
   readonly includeSettled?: boolean;

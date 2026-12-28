@@ -13,13 +13,19 @@ export const AGENT_GRACE_MS = 60_000;
 const IS_MAIL_SQL = `(kind IN ('mail_new', 'mail_reply') OR kind LIKE 'mail_meeting_%'
   OR kind = 'agent_draft_approve' AND payload_json ->> '$.kind' = 'mail')`;
 
-const IS_SENT_BY_AGENT_SQL = `(kind = 'agent_draft_approve' AND payload_json ->> '$.sentByAgent' = 1)`;
+const IS_SENT_BY_AGENT_SQL = `(kind IN ('agent_draft_approve', 'chat_message', 'chat_thread_reply')
+  AND payload_json ->> '$.sentByAgent' = 1)`;
 
 /** SQL for when a queued message goes out, which leaves time to undo it. A mail gets longer. */
 const SENDS_AT_SQL = `coalesce(send_at, created_at + CASE
   WHEN ${IS_SENT_BY_AGENT_SQL} THEN ${String(AGENT_GRACE_MS)}
   WHEN ${IS_MAIL_SQL} THEN ${String(MAIL_GRACE_MS)}
   ELSE ${String(CHAT_GRACE_MS)} END)`;
+
+/** SQL that leaves out what a connection sends by itself until its time to be stopped is over. */
+export function isNotAgentsYetSql(nowMs: number): string {
+  return `(${IS_SENT_BY_AGENT_SQL} IS NOT TRUE OR ${SENDS_AT_SQL} <= ${String(nowMs)})`;
+}
 
 /** SQL for that moment, which nobody knows while the message waits for a connection. */
 export const KNOWN_SENDS_AT_SQL = `CASE

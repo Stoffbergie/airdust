@@ -5,7 +5,12 @@ import type { AvatarTint, ChatMessageView } from "@airdust/contracts";
 import { readAuthorApp, readAuthorId } from "./chatAuthorId.ts";
 import { type ChatSenderRow, queryReplierAvatars, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { createChannelLinker } from "./chatChannelLinks.ts";
-import { describeChatDelivery, readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
+import {
+  describeAgentSend,
+  describeChatDelivery,
+  readUnsentState,
+  WITH_UNSENT_SQL,
+} from "./chatDelivery.ts";
 import { queryMessageFiles } from "./chatFiles.ts";
 import { readMessageBody } from "./chatMessageBody.ts";
 import { createQuoteLinker } from "./chatQuotes.ts";
@@ -139,7 +144,7 @@ function hydrateChatMessageRow(
     replierAvatars: row.reply_count > 0 ? queryReplierAvatars(db, row.id) : [],
     reactions: parseChatReactions(row.reactions_json),
     attachments: queryMessageFiles(db, row.id),
-    delivery: describeChatDelivery(row),
+    delivery: describeAgentSend(db, describeChatDelivery(row)),
   };
 }
 

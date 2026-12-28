@@ -21,6 +21,7 @@ interface DraftPolicyRow {
   readonly to_json: string;
   readonly cc_json: string;
   readonly reply_json: string | null;
+  readonly channel_id: string | null;
 }
 
 /** Whether the account has had a message from this address, or the owner wrote to it. */
@@ -64,6 +65,30 @@ export function mayAnswerByItself(
     : hasOwnerWrittenTo(store, accountId, address);
 }
 
+/**
+ * Whether a connection may answer in a chat without asking: one the owner wrote in before, so that
+ * the people in it are known, or with the wider choice any, as somebody wrote what it answers. What
+ * a connection sent there by itself does not make anybody known.
+ */
+export function mayAnswerInChat(
+  store: StoreDb,
+  sendPolicy: AgentSendPolicy,
+  channelId: string,
+): boolean {
+  if (sendPolicy === "any") return true;
+  const own = sqlGet(
+    store.db,
+    `SELECT 1 FROM items i
+     WHERE i.container_id = ? AND (i.flags_mask & 8) != 0 AND i.id NOT LIKE 'msg-local-%'
+       AND NOT EXISTS (SELECT 1 FROM outbox o
+         WHERE o.state = 'confirmed' AND o.payload_json ->> '$.sentByAgent' = 1
+           AND i.id LIKE '%' || substr(o.provider_ref, instr(o.provider_ref, ':')))
+     LIMIT 1`,
+    channelId,
+  );
+  return own !== undefined;
+}
+
 function readDraftReceivers(
   draft: DraftPolicyRow,
   payload: Record<string, unknown>,
@@ -97,9 +122,33 @@ function refuseApproved(
 
 /** Whether the message this answers got another answer, or cannot be told any more. */
 function isOvertaken(store: StoreDb, { id, accountId, payload }: OutgoingMessage): boolean {
-  const { threadId, answeredItemId } = payload;
-  if (typeof threadId !== "string" || typeof answeredItemId !== "string") return true;
-  return isAnswered(store, { accountId, threadId, answeredItemId }, id);
+  const read = (key: string) => (typeof payload[key] === "string" ? payload[key] : undefined);
+  const answeredItemId = read("answeredItemId");
+  if (answeredItemId === undefined) return true;
+  const place = {
+    threadId: read("threadId"),
+    channelId: read("channelId"),
+    parentId: read("parentId"),
+  };
+  return isAnswered(store, { accountId, ...place, answeredItemId }, id);
+}
+
+/** Whether everybody who gets this reply may be answered without asking. */
+function mayAnswerReceivers(
+  store: StoreDb,
+  sendPolicy: AgentSendPolicy,
+  draft: DraftPolicyRow,
+  payload: Record<string, unknown>,
+): boolean {
+  if (draft.kind === "chat") {
+    const isSameChat = draft.channel_id !== null && payload["channelId"] === draft.channel_id;
+    return isSameChat && mayAnswerInChat(store, sendPolicy, draft.channel_id);
+  }
+  const receivers = readDraftReceivers(draft, payload);
+  const { sender = "" } = parseJsonSafe<{ readonly sender?: string }>(draft.reply_json ?? "{}", {});
+  const isAllowed = (address: string) =>
+    mayAnswerByItself(store, sendPolicy, draft.account_id, address);
+  return receivers.length > 0 && [sender, ...receivers].every(isAllowed);
 }
 
 /**
@@ -113,14 +162,8 @@ function refuseUnapproved(
   message: OutgoingMessage,
 ): string | undefined {
   const { write, sendPolicy } = readSignedRights(conn);
-  if (draft.kind !== "mail" || !write.includes(draft.account_id)) {
-    return "error:agent_may_not_send";
-  }
-  const receivers = readDraftReceivers(draft, message.payload);
-  const { sender = "" } = parseJsonSafe<{ readonly sender?: string }>(draft.reply_json ?? "{}", {});
-  const isAllowed = (address: string) =>
-    mayAnswerByItself(store, sendPolicy, draft.account_id, address);
-  if (receivers.length === 0 || ![sender, ...receivers].every(isAllowed)) {
+  if (!write.includes(draft.account_id)) return "error:agent_may_not_send";
+  if (!mayAnswerReceivers(store, sendPolicy, draft, message.payload)) {
     return "error:agent_unknown_recipient";
   }
   return isOvertaken(store, message) ? "error:agent_already_answered" : undefined;
@@ -136,7 +179,8 @@ export function verifyAgentDraftPolicy(
   if (draftId.length === 0) return { ok: false, reason: "error:missing_draft_id" };
   const draft = sqlGet<DraftPolicyRow>(
     store.db,
-    `SELECT agent_id, account_id, kind, to_json, cc_json, reply_json FROM drafts WHERE id = ?`,
+    `SELECT agent_id, account_id, kind, to_json, cc_json, reply_json, channel_id
+     FROM drafts WHERE id = ?`,
     draftId,
   );
   if (draft === undefined) return { ok: false, reason: "error:draft_not_found" };

@@ -1,5 +1,5 @@
 import type { AgentRights } from "@airdust/contracts";
-import { isWidened } from "@airdust/shared/agentRights";
+import { describeReceivers, isWidened } from "@airdust/shared/agentRights";
 
 import {
   type GrantableAccount,
@@ -63,8 +63,8 @@ function describeDrafting(store: StoreDb, accountIds: ReadonlyArray<string>): st
 
 /** Says in full that a connection sends by itself, from which accounts and to whom. */
 function describeSending(store: StoreDb, rights: AgentRights): string {
-  const receivers = rights.sendPolicy === "any" ? "anyone who wrote to you" : "people you know";
-  return `send answers by itself from ${nameAccounts(store, rights.write)} to ${receivers}`;
+  const senders = nameAccounts(store, rights.write);
+  return `send answers by itself from ${senders} ${describeReceivers(rights)}`;
 }
 
 /** Says everything a connection gets, for one that is new or comes back. */

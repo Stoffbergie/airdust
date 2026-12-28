@@ -5,6 +5,7 @@ import type { WrittenText } from "@airdust/contracts";
 
 import { isAttaching, noteMovedDraft } from "./draftActivity.ts";
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
+import { type CancelledSend, describeCancel, WAITS_AS_DRAFT } from "./heldMailActions.ts";
 import {
   checkReminderDraft,
   isReminderCompleted,
@@ -175,6 +176,7 @@ interface CancelChatReply {
   readonly isShared?: boolean;
   readonly keepSeparate?: boolean;
   readonly keptUncertain?: boolean;
+  readonly reopenedDraftInboxId?: string;
 }
 
 function restoredFromCancel(res: CancelChatReply, keepSeparate: boolean): RestoredChat {
@@ -184,6 +186,17 @@ function restoredFromCancel(res: CancelChatReply, keepSeparate: boolean): Restor
     attachments: res.attachments,
     keepSeparate: res.keepSeparate === true || keepSeparate,
   };
+}
+
+/** Says why the text of a message does not go back to where it was written, or nothing if it does. */
+function describeNotRestored(res: CancelChatReply): string | undefined {
+  if (!res.cancelled) {
+    return res.mayHaveBeenSent === true
+      ? "Use Send again so these files are not posted twice"
+      : "This message was already sent";
+  }
+  if (res.keptUncertain === true) return "Not sent again";
+  return res.reopenedDraftInboxId === undefined ? undefined : WAITS_AS_DRAFT;
 }
 
 async function applyCancelledChat(
@@ -197,16 +210,9 @@ async function applyCancelledChat(
     readonly keepSeparate: boolean;
   },
 ): Promise<void> {
-  if (!res.cancelled) {
-    toast(
-      res.mayHaveBeenSent === true
-        ? "Use Send again so these files are not posted twice"
-        : "This message was already sent",
-    );
-    return;
-  }
-  if (res.keptUncertain === true) {
-    toast("Not sent again");
+  const outcome = describeNotRestored(res);
+  if (outcome !== undefined) {
+    toast(outcome);
     return;
   }
   const isShared = res.isShared === true || isSharedChatSend(outboxId);
@@ -254,6 +260,16 @@ export async function takeBackChatMessage(
     });
   } catch (err) {
     toastRpcError(err, "Could not take the message back");
+  }
+}
+
+/** Stops a message an agent was about to send. It waits in the inbox then, as a draft. */
+export async function stopAgentMessage(outboxId: string): Promise<void> {
+  try {
+    const res = await callDaemonRpc<CancelledSend>("outbox.cancel", { outboxId });
+    toast(describeCancel(res, true) ?? WAITS_AS_DRAFT);
+  } catch (err) {
+    toastRpcError(err, "Could not stop the message");
   }
 }
 

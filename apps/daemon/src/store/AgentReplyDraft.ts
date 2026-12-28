@@ -1,20 +1,15 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
-import * as NodeCrypto from "node:crypto";
-
+// @effect-diagnostics globalDate:off
 import type { AgentSendPolicy, MailReplyTargets } from "@airdust/contracts";
 import { type MailAddress, parseMailAddresses } from "@airdust/shared/mailAddresses";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { isKnownCorrespondent, mayAnswerByItself } from "../outbox/agentSendPolicy.ts";
-import { isAnswered } from "../outbox/alreadyAnswered.ts";
-import {
-  canReadHeaders,
-  queryReplyTargets,
-  queryReplyThreading,
-  toReplySubject,
-} from "../outbox/replyContext.ts";
-import { insertDraftInboxRow } from "./draftInboxRow.ts";
+import { queryReplyTargets, queryReplyThreading, toReplySubject } from "../outbox/replyContext.ts";
+import { createAgentChatDraft } from "./AgentChatDraft.ts";
+import { insertAgentDraft } from "./agentDraftRow.ts";
+import { type DraftReplyOutcome, findObstacle, type ReplyRequest } from "./agentReplyRequest.ts";
+import { findChatToAnswer } from "./chatToAnswer.ts";
 import {
   type AuthoredMailMessage,
   queryShownThread,
@@ -37,27 +32,6 @@ export interface DraftReplyLink {
   readonly inReplyTo?: string | undefined;
   readonly references: string;
 }
-
-type DraftProblem =
-  | "notFound"
-  | "unknownMessage"
-  | "notAllowedHere"
-  | "alreadyWaiting"
-  | "alreadyAnswered"
-  | "noRecipient"
-  | "incomplete"
-  | "unknownRecipient";
-
-/** A reply that now waits for the person, or why there is none. */
-export type DraftReplyOutcome =
-  | {
-      readonly ok: true;
-      readonly id: string;
-      readonly accountId: string;
-      readonly to: string;
-      readonly subject: string;
-    }
-  | { readonly ok: false; readonly problem: DraftProblem };
 
 interface AnswerableMail {
   readonly threadId: string;
@@ -132,40 +106,6 @@ function readAnsweredMessage(
   return findShownMessage(messages, messageToAnswerId);
 }
 
-function isAlreadyWaiting(store: StoreDb, agentId: string, mail: AnswerableMail): boolean {
-  const waiting = sqlGet(
-    store.db,
-    `SELECT 1 FROM drafts d JOIN inbox_items i ON i.id = d.inbox_id
-     WHERE d.agent_id = ? AND d.account_id = ? AND d.state = 'pending_review'
-       AND i.state IN ('open', 'snoozed') AND json_extract(d.reply_json, '$.threadId') = ?`,
-    agentId,
-    mail.accountId,
-    mail.threadId,
-  );
-  return waiting !== undefined;
-}
-
-/** Says why a connection may not answer this message, or nothing when it may. */
-function findObstacle(
-  store: StoreDb,
-  agentId: string,
-  {
-    mail,
-    answered,
-    isSending,
-  }: {
-    readonly mail: AnswerableMail;
-    readonly answered: AuthoredMailMessage;
-    readonly isSending: boolean;
-  },
-): DraftProblem | undefined {
-  if (isAlreadyWaiting(store, agentId, mail)) return "alreadyWaiting";
-  if (!isSending) return undefined;
-  if (isAnswered(store, { ...mail, answeredItemId: answered.id })) return "alreadyAnswered";
-  const isComplete = !answered.isPartial && canReadHeaders(store, answered.id);
-  return isComplete ? undefined : "incomplete";
-}
-
 function describeAnswered({ answered: message, targets, mail }: WrittenReply): string {
   const text = message.bodyParagraphs.join("\n\n");
   const receivers = [...message.to, ...message.cc].map(({ name }) => name);
@@ -206,59 +146,19 @@ function describeRecipients({ answered, recipients }: WrittenReply): string {
 }
 
 function saveWrittenReply(store: StoreDb, reply: WrittenReply): string {
-  const { mail, subject, text } = reply;
-  const short = NodeCrypto.randomUUID().slice(-12);
-  const inboxId = `draft-agent-${short}`;
-  const draftId = `dr-${short}`;
-  const draftRef = `airdust:draft/${short}`;
-  const now = Date.now();
-  const connection = sqlGet<{ readonly name: string; readonly client: string }>(
-    store.db,
-    `SELECT name, client FROM connections WHERE id = ?`,
-    reply.connectionId,
-  );
-  if (connection === undefined) throw new Error("This connection no longer exists");
+  const { connectionId, mail, subject, text } = reply;
   const [first] = reply.recipients;
-  store.transaction(() => {
-    store.db
-      .prepare(
-        `INSERT INTO drafts(
-           id, inbox_id, draft_ref, kind, account_id, account_address, agent_id, agent_name,
-           agent_client, created_time, subject, to_json, parent_context_json, closing_text,
-           reply_json, state, updated_at
-         ) VALUES (?, ?, ?, 'mail', ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, 'pending_review', ?)`,
-      )
-      .run(
-        draftId,
-        inboxId,
-        draftRef,
-        mail.accountId,
-        mail.address,
-        reply.connectionId,
-        connection.name,
-        connection.client,
-        subject,
-        describeRecipients(reply),
-        describeAnswered(reply),
-        text,
-        JSON.stringify(reply.link),
-        now,
-      );
-    insertDraftInboxRow(store, {
-      inboxId,
-      accountId: mail.accountId,
-      accountAddress: mail.address,
-      draftId,
-      draftRef,
-      agentClient: connection.client,
-      recipientName: first?.name || first?.address || "",
-      subject,
-      body: text,
-      now,
-    });
+  return insertAgentDraft(store, {
+    connectionId,
+    accountId: mail.accountId,
+    accountAddress: mail.address,
+    subject,
+    text,
+    receiver: first?.name || first?.address || "",
+    toJson: describeRecipients(reply),
+    answeredJson: describeAnswered(reply),
+    replyJson: JSON.stringify(reply.link),
   });
-  store.bumpRevision();
-  return inboxId;
 }
 
 /** Whether a reply may go to these people. One that nobody looks at also depends on the sender. */
@@ -280,35 +180,23 @@ function areAllowed(
       );
 }
 
-/**
- * Leaves a reply waiting for the person, on behalf of a connection. The connection chooses the mail
- * and the words. The mailbox and the recipients follow from the mail, and nothing goes out. The id
- * of a message answers that message, the id of a conversation the one Reply acts on.
- */
-export function createAgentReplyDraft(
-  store: StoreDb,
-  request: {
-    readonly connectionId: string;
-    /** The accounts the connection reads, and those of them it may do this in. */
-    readonly accountIds: ReadonlyArray<string>;
-    readonly allowedIds: ReadonlyArray<string>;
-    /** Who may be answered, for a reply that goes out without being looked at. */
-    readonly sendPolicy?: AgentSendPolicy | undefined;
-    readonly mailId: string;
-    readonly text: string;
-  },
-): DraftReplyOutcome {
-  const { connectionId, accountIds, mailId, text, sendPolicy } = request;
+function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutcome {
+  const { connectionId, accountIds, itemId, text, sendPolicy } = request;
   const mail =
-    findNamedMessage(store, accountIds, mailId) ?? findNamedConversation(store, accountIds, mailId);
+    findNamedMessage(store, accountIds, itemId) ?? findNamedConversation(store, accountIds, itemId);
   const answered = mail && readAnsweredMessage(store, mail);
   if (mail === undefined || answered === undefined) {
-    const isMessageId = mailId.startsWith("mail-row-");
+    const isMessageId = itemId.startsWith("mail-row-");
     return { ok: false, problem: isMessageId ? "unknownMessage" : "notFound" };
   }
   if (!request.allowedIds.includes(mail.accountId)) return { ok: false, problem: "notAllowedHere" };
-  const isSending = sendPolicy !== undefined;
-  const obstacle = findObstacle(store, connectionId, { mail, answered, isSending });
+  const { accountId, threadId } = mail;
+  const obstacle = findObstacle(store, request, {
+    accountId,
+    threadId,
+    answeredItemId: answered.id,
+    isPartial: answered.isPartial,
+  });
   if (obstacle !== undefined) return { ok: false, problem: obstacle };
   const targets = queryReplyTargets(store, answered);
   const recipients = parseMailAddresses(targets?.reply ?? "").addresses;
@@ -329,4 +217,17 @@ export function createAgentReplyDraft(
   const reply = { connectionId, mail, answered, targets, recipients, subject, text, link };
   const id = saveWrittenReply(store, reply);
   return { ok: true, id, accountId: mail.accountId, to: targets.reply, subject };
+}
+
+/**
+ * Leaves a reply waiting for the person, on behalf of a connection. The connection chooses the
+ * message and the words. The account and who gets it follow from the message, and nothing goes out.
+ * The id of a message answers that message, the id of a conversation the one Reply acts on.
+ */
+export function createAgentReplyDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutcome {
+  const chat = findChatToAnswer(store, request.accountIds, request.itemId);
+  if (chat === "unknownMessage") return { ok: false, problem: chat };
+  return chat === undefined
+    ? createMailDraft(store, request)
+    : createAgentChatDraft(store, request, chat);
 }

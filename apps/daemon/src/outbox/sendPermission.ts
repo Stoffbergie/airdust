@@ -23,7 +23,9 @@ export function findRefusal(store: StoreDb, message: OutgoingMessage): string | 
     );
     if (container?.is_included === 0) return "error:channel_disabled";
   }
-  if (message.kind !== "agent_draft_approve") return undefined;
+  const wasDraft =
+    message.kind === "agent_draft_approve" || typeof message.payload["draftId"] === "string";
+  if (!wasDraft) return undefined;
   const policyCheck = verifyAgentDraftPolicy(store, message);
   return policyCheck.ok ? undefined : (policyCheck.reason ?? "error:send_policy_denied");
 }

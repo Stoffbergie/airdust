@@ -1,7 +1,8 @@
 import type { AgentRights } from "@airdust/contracts";
 
 import type { SignedMail } from "../outbox/mailSignature.ts";
-import { createAgentReplyDraft, type DraftReplyOutcome } from "./AgentReplyDraft.ts";
+import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
+import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import { stageApproveAgentDraft } from "./DraftMutations.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -23,7 +24,7 @@ export function sendAgentReply(
     readonly connectionId: string;
     readonly accountIds: ReadonlyArray<string>;
     readonly rights: AgentRights;
-    readonly mailId: string;
+    readonly itemId: string;
     readonly text: string;
     readonly sign: (accountId: string) => SignedMail;
   },
