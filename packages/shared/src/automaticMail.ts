@@ -42,8 +42,9 @@ export function isSentByMachine(headers: ReadonlyMap<string, string>): boolean {
 /** An address as text to read. In place of a made-up one it is the company's domain. */
 export function showAddress(address: string): string {
   if (!isGeneratedAddress(address)) return address;
-  const domain = address.slice(address.lastIndexOf("@") + 1);
-  return /[^.]+\.(?:[^.]{2,3}\.[a-z]{2}|[^.]+)$/i.exec(domain)?.[0] ?? domain;
+  const labels = address.slice(address.lastIndexOf("@") + 1).split(".");
+  const isCountryPair = /^[^.]{2,3}\.[a-z]{2}$/i.test(labels.slice(-2).join("."));
+  return labels.slice(isCountryPair ? -3 : -2).join(".");
 }
 
 /** What to call who a mail is from or to. */
@@ -53,7 +54,7 @@ export function nameMailbox(name: string, address: string): string {
 
 /** Leaves made-up addresses out of recipients that are written on one line. */
 export function hideGeneratedAddresses(recipients: string): string {
-  return recipients.replace(/ ?<([^<>]+)>|[^\s<>,]+@[^\s<>,]+/g, (entry, bracketed?: string) => {
+  return recipients.replace(/ ?<([^<>]+)>|[^\s<>,]+/g, (entry, bracketed?: string) => {
     if (bracketed === undefined) return showAddress(entry);
     return isGeneratedAddress(bracketed) ? "" : entry;
   });
