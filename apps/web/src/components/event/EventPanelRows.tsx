@@ -1,6 +1,7 @@
 import type { CalendarAttachedItem, MeetingAnswer } from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
+import { nameCalendars } from "../../lib/calendarNames.ts";
 import { openCallLobby } from "../../lib/callLobby.ts";
 import { listGuests } from "../../lib/event/eventGuests.ts";
 import { findChosenAnswer } from "../../lib/event/panelText.ts";
@@ -37,7 +38,7 @@ export function EventPanelRows(props: RowsProps) {
   const isOpen = !event.isCancelled;
   const canAnswer = props.onAnswer !== undefined || props.onAnswerInCalendar !== undefined;
   const showAnswer = isOpen && (canAnswer || props.isInvited);
-  const calendars = context.accounts.filter(({ id }) => id === event.accountId);
+  const calendars = nameCalendars(context.accounts).filter(({ id }) => id === event.accountId);
   const ownAddresses = context.accounts.map(({ address }) => address);
   const lastSend = view.meeting?.lastSend;
   const isSendInFlight = lastSend?.state === "waiting" || lastSend?.state === "sending";

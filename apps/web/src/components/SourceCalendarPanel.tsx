@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { nameCalendars } from "../lib/calendarNames.ts";
 import { openDesktopSystemSettings } from "../lib/desktopHost.ts";
 import type {
   AccountSummary,
@@ -169,7 +170,7 @@ export function SourceCalendarPanel({
   onSkip,
 }: SourceCalendarPanelProps) {
   const isLive = daemonMode === "live";
-  const calAccounts = accounts.filter((a) => a.source === "calendar");
+  const calAccounts = nameCalendars(accounts).filter((a) => a.source === "calendar");
   const [fixtureGranted, setFixtureGranted] = useState(initialConfig.granted);
   const granted = isLive
     ? permissions.calendar === "granted" || permissions.calendar === "not_applicable"

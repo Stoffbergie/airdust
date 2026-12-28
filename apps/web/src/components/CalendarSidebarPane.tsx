@@ -6,6 +6,7 @@ import {
   formatDateKeyDisplay,
   parseDateKey,
 } from "../lib/calendarDates.ts";
+import { nameCalendars } from "../lib/calendarNames.ts";
 import type { AccountSummary, CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { CalendarSidebarGroups } from "./CalendarSidebarGroups.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
@@ -140,7 +141,7 @@ export function CalendarSidebarPane({
 }: CalendarSidebarPaneProps) {
   const month = parseDateKey(selectedDateKey);
   const datesWithEvents = new Set(events.map((ev) => ev.dateKey));
-  const realCalAccounts = accounts.filter(
+  const realCalAccounts = nameCalendars(accounts).filter(
     (a) =>
       a.source === "calendar" &&
       a.enabled &&
