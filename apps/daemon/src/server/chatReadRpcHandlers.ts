@@ -46,9 +46,9 @@ async function finishReading(
     return downloadSkippedMessages(ctx.store, channelId, ctx.onMutate);
   }
   try {
-    await markProviderChatRead(ctx.store, channelId, { newest, onStored: ctx.onMutate });
-  } finally {
     await markProviderThreadsRead(ctx.store, channelId, threads);
+  } finally {
+    await markProviderChatRead(ctx.store, channelId, { newest, onStored: ctx.onMutate });
   }
 }
 
