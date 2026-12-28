@@ -1,41 +1,185 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { ChatBodyBlock } from "@airdust/contracts";
+import type { AvatarTint, ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import { UNNAMED_PERSON } from "../adapters/chatMessage.ts";
+import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
+import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
+import { readPersonPictureUrl } from "./personPictures.ts";
 import { sqlGet } from "./queryRows.ts";
+import { DELETED_FLAG } from "./shownInChannel.ts";
 
-/** A block as it is stored. A quote then has the id its provider gave the message it repeats. */
-export interface StoredChatBlock extends ChatBodyBlock {
-  readonly quotedExternalId?: string | undefined;
+/** What is known of where a message that somebody passed on is from. */
+interface PassedOnFrom {
+  readonly channelExternalId?: string | undefined;
+  readonly channelName?: string | undefined;
+  readonly personId?: string | undefined;
+  readonly isReply: boolean;
+  /** Set when its words do not start with who wrote them. */
+  readonly isUnnamed?: boolean | undefined;
 }
 
-/** The local id of a Teams message. Quotes hold only the part Teams gives. */
-function toMessageId(channelId: string, externalId: string): string {
-  return `teams-msg:${channelId}:${externalId}`;
+/** A block as it is stored. A quote then has the id its provider gave the message it repeats. */
+export interface StoredChatBlock extends Omit<ChatBodyBlock, "quoted"> {
+  readonly quotedExternalId?: string | undefined;
+  /** Only for a message that was passed on. */
+  readonly passedOnFrom?: PassedOnFrom | undefined;
+}
+
+interface QuotedRow extends ChatSenderRow {
+  readonly sender_name: string;
+  readonly sender_initials: string;
+  readonly sender_tint: string;
+  readonly created_at: number;
+  readonly is_deleted: number;
+}
+
+interface ConversationRow {
+  readonly id: string;
+  readonly account_id: string;
+  readonly source: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly complete_from_ms: number | null;
+}
+
+const SLACK_TS = /^\d+\.\d+$/;
+
+/** Reads when a message was sent from the id Teams or Slack gave it: in milliseconds or seconds. */
+export function readSentMs(externalId: string): number {
+  return Number(externalId) * (SLACK_TS.test(externalId) ? 1000 : 1);
+}
+
+/** The first line of a quote is who wrote it, in bold. */
+function splitAuthor([first, ...rest]: ReadonlyArray<ChatTextSpan>): {
+  readonly name: string;
+  readonly words: ReadonlyArray<ChatTextSpan>;
+} | null {
+  if (first?.bold !== true) return null;
+  const [name = "", ...ownLines] = first.text.split("\n");
+  const hasLineBreak = ownLines.length > 0 || rest[0]?.text.startsWith("\n") !== false;
+  if (name.length === 0 || !hasLineBreak) return null;
+  const [next, ...others] = rest;
+  const words =
+    ownLines.length > 0 || next === undefined
+      ? [{ ...first, text: ownLines.join("\n") }, ...rest]
+      : [{ ...next, text: next.text.slice(1) }, ...others];
+  return { name, words: words.filter((span) => span.text.length > 0) };
+}
+
+function findConversation(db: DatabaseSync, containerId: string): ConversationRow | undefined {
+  return sqlGet<ConversationRow>(
+    db,
+    `SELECT id, account_id, source, name, kind,
+       json_extract(meta_json, '$.completeFromMs') AS complete_from_ms
+     FROM containers WHERE id = ? AND is_included = 1`,
+    containerId,
+  );
+}
+
+function findQuoted(
+  db: DatabaseSync,
+  messageId: string,
+  containerId: string,
+): QuotedRow | undefined {
+  return sqlGet<QuotedRow>(
+    db,
+    `SELECT account_id, sender_subject_id, sender_name, sender_initials, sender_tint,
+       sender_avatar_url, (flags_mask & 8) != 0 AS is_self, created_at,
+       (flags_mask & ${String(DELETED_FLAG)}) != 0 AS is_deleted
+     FROM items WHERE id = ? AND container_id = ?`,
+    messageId,
+    containerId,
+  );
+}
+
+function describeStoredAuthor(db: DatabaseSync, row: QuotedRow) {
+  return {
+    author: row.sender_name,
+    isSelf: row.is_self === 1,
+    initials: row.sender_initials,
+    tint: row.sender_tint as AvatarTint,
+    avatarUrl: readSenderAvatarUrl(db, row),
+  };
+}
+
+function describeNamedAuthor(
+  db: DatabaseSync,
+  accountId: string,
+  name = UNNAMED_PERSON,
+  personId = "",
+) {
+  const avatarUrl = readPersonPictureUrl(db, accountId, personId);
+  return { author: name, isSelf: false, ...buildSenderVisual(name), avatarUrl };
+}
+
+function describePlace(from: PassedOnFrom, origin: ConversationRow | undefined) {
+  if (origin?.kind === "dm") return "Direct message";
+  const name = (origin?.name ?? from.channelName ?? "").replace(/^#/, "");
+  if (name.length === 0) return undefined;
+  return from.isReply ? `Thread in #${name}` : `#${name}`;
+}
+
+/** Finds the conversation of a quoted message, which has no row when it is not here or hidden. */
+function findOrigin(db: DatabaseSync, here: ConversationRow, from: PassedOnFrom | undefined) {
+  if (from?.channelExternalId === undefined) return { id: here.id, row: here };
+  const id = `${here.account_id}:${from.channelExternalId}`;
+  return { id, row: id === here.id ? here : findConversation(db, id) };
+}
+
+/** Finds the message a quote repeats. It has no id when it is not here and cannot be downloaded. */
+function locateQuoted(
+  db: DatabaseSync,
+  here: ConversationRow,
+  { quotedExternalId = "", passedOnFrom }: StoredChatBlock,
+) {
+  const origin = findOrigin(db, here, passedOnFrom);
+  const messageId = `${here.source}-msg:${origin.id}:${quotedExternalId}`;
+  const stored = origin.row && findQuoted(db, messageId, origin.id);
+  const isDeleted = stored?.is_deleted === 1;
+  const row = isDeleted ? undefined : stored;
+  const sentMs = stored?.created_at ?? readSentMs(quotedExternalId);
+  const isEarlier = !isDeleted && sentMs > 0 && sentMs < (origin.row?.complete_from_ms ?? 0);
+  const canBeReached = row !== undefined || (isEarlier && passedOnFrom?.isReply !== true);
+  const location = canBeReached ? { messageId, channelId: origin.id } : {};
+  if (origin.id === here.id) return { row, sentMs, ...location, channelId: undefined };
+  return {
+    row,
+    sentMs,
+    ...location,
+    place: passedOnFrom && describePlace(passedOnFrom, origin.row),
+  };
 }
 
 /**
- * Makes the quotes in a conversation lead to the message they repeat. One that is neither stored
- * nor older than what is stored was deleted, and leads nowhere. Teams numbers messages by the
- * moment they were sent.
+ * Tells of the quotes in a conversation which message they repeat. A quote of one that is neither
+ * stored nor older than what is stored stays as it is: that message was deleted.
  */
 export function createQuoteLinker(
   db: DatabaseSync,
   channelId: string,
+  clock: ChatClock,
 ): (blocks: ReadonlyArray<StoredChatBlock>) => ReadonlyArray<ChatBodyBlock> {
-  const linkQuote = ({ quotedExternalId, ...block }: StoredChatBlock): ChatBodyBlock => {
-    if (quotedExternalId === undefined) return block;
-    const messageId = toMessageId(channelId, quotedExternalId);
-    const found = sqlGet(
-      db,
-      `SELECT 1 FROM containers c
-       WHERE c.id = ?1 AND (json_extract(c.meta_json, '$.completeFromMs') > ?3
-         OR EXISTS (SELECT 1 FROM items i WHERE i.id = ?2 AND i.container_id = c.id))`,
-      channelId,
-      messageId,
-      Number(quotedExternalId),
-    );
-    return found === undefined ? block : { ...block, quotedMessageId: messageId };
+  const here = findConversation(db, channelId);
+
+  const linkQuote = (stored: StoredChatBlock): ChatBodyBlock => {
+    const { quotedExternalId, passedOnFrom, ...block } = stored;
+    const isOfMessage = quotedExternalId !== undefined || passedOnFrom !== undefined;
+    if (here === undefined || !isOfMessage) return block;
+    const { row, sentMs, ...location } = locateQuoted(db, here, stored);
+    if (location.messageId === undefined && passedOnFrom === undefined) return block;
+    const said = passedOnFrom?.isUnnamed === true ? null : splitAuthor(block.spans);
+    const author =
+      row === undefined
+        ? describeNamedAuthor(db, here.account_id, said?.name, passedOnFrom?.personId)
+        : describeStoredAuthor(db, row);
+    const time = sentMs > 0 ? formatChatActivityTime(sentMs, clock) : "";
+    return {
+      ...block,
+      spans: said?.words ?? block.spans,
+      quoted: { ...author, ...location, time },
+    };
   };
   return (blocks) => blocks.map(linkQuote);
 }

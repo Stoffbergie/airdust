@@ -13,7 +13,8 @@ import { FileName } from "./ui/file-name.tsx";
 const MAX_PICTURE_HEIGHT = 96;
 const openNothing = () => undefined;
 
-function readSpans({ kind, spans }: ChatBodyBlock): ChatBodyBlock["spans"] {
+function readSpans({ kind, spans, quoted }: ChatBodyBlock): ChatBodyBlock["spans"] {
+  if (quoted !== undefined) return [{ text: `${quoted.author}\n`, bold: true }, ...spans];
   if (kind === "code") return spans.map((span) => ({ ...span, code: true }));
   if (kind !== "table") return spans;
   return spans.map((span) => ({ ...span, text: span.text.replaceAll("\t", " · ") }));

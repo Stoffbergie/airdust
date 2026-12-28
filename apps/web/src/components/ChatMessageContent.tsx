@@ -1,6 +1,6 @@
 import { useContext } from "react";
 
-import type { ChatBodyBlock, ChatLinkView } from "@airdust/contracts";
+import type { ChatBodyBlock, ChatLinkView, QuotedMessageView } from "@airdust/contracts";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
@@ -13,9 +13,10 @@ import { ChatText } from "./ChatText.tsx";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { LinkPreview } from "./LinkPreview.tsx";
 import { MessageFiles } from "./MessageFiles.tsx";
+import { QuotedMessage } from "./QuotedMessage.tsx";
 
 /** Goes to a message that is quoted. Absent where a conversation can only be read. */
-type OpenQuoted = ((messageId: string, isClick: boolean) => Promise<void>) | undefined;
+type OpenQuoted = ((quoted: QuotedMessageView, isClick: boolean) => Promise<void>) | undefined;
 
 function EditedLabel() {
   return <span className="ml-1 text-[12px] text-ink-muted"> (edited)</span>;
@@ -29,7 +30,7 @@ function ChatBlock(props: {
   readonly onOpenQuoted: OpenQuoted;
 }) {
   const { onOpenQuoted } = props;
-  const { kind, spans, quotedMessageId, language, hasHeader } = props.block;
+  const { kind, spans, quoted, language, hasHeader } = props.block;
   if (kind === "code") {
     return <CodeBlock code={spans.map((span) => span.text).join("")} language={language} />;
   }
@@ -37,20 +38,22 @@ function ChatBlock(props: {
     return <ChatTable spans={spans} hasHeader={hasHeader} onOpenChannel={props.onOpenChannel} />;
   }
   if (kind === "quote") {
+    const words = (
+      <ChatText
+        spans={spans}
+        markerLength={props.markerLength}
+        onOpenChannel={props.onOpenChannel}
+      />
+    );
+    if (quoted === undefined) return <ChatQuote>{words}</ChatQuote>;
+    const canOpen = quoted.messageId !== undefined && onOpenQuoted !== undefined;
     return (
-      <ChatQuote
-        onOpen={
-          quotedMessageId === undefined || onOpenQuoted === undefined
-            ? undefined
-            : (isClick) => onOpenQuoted(quotedMessageId, isClick)
-        }
+      <QuotedMessage
+        quoted={quoted}
+        onOpen={canOpen ? (isClick) => onOpenQuoted(quoted, isClick) : undefined}
       >
-        <ChatText
-          spans={spans}
-          markerLength={props.markerLength}
-          onOpenChannel={props.onOpenChannel}
-        />
-      </ChatQuote>
+        {words}
+      </QuotedMessage>
     );
   }
   return (

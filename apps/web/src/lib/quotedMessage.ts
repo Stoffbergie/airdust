@@ -2,6 +2,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { useCallback, useEffect, useRef } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { QuotedMessageView } from "@airdust/contracts";
 
 import type { ChatVisit } from "./useChatLoader.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
@@ -67,13 +68,15 @@ export function useQuotedMessage(visit: Pick<ChatVisit, "id" | "channelId" | "op
     const press = pressRef.current;
     if (press?.visitId !== id || press.openedMessage !== openedMessage) forgetPress();
   }, [id, openedMessage, forgetPress]);
-  const openQuoted = (messageId: string, opening: QuoteOpening): Promise<void> => {
+  const openQuoted = (quoted: QuotedMessageView, opening: QuoteOpening): Promise<void> => {
+    if (quoted.messageId === undefined) return Promise.resolve();
     forgetPress();
     const { promise: ended, resolve: end } = Promise.withResolvers<void>();
     const press = { visitId: id, openedMessage, end };
     pressRef.current = press;
     const isWanted = () => pressRef.current === press;
-    const opened = openQuotedMessage({ channelId, messageId }, { ...opening, isWanted });
+    const place = { channelId: quoted.channelId ?? channelId, messageId: quoted.messageId };
+    const opened = openQuotedMessage(place, { ...opening, isWanted });
     return Promise.race([opened, ended]);
   };
   return { openQuoted, forgetPress };

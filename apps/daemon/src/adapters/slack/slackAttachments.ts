@@ -39,10 +39,23 @@ function readSharedText(attachment: Fields, names: SlackNames): ReadonlyArray<Ch
   return parseSlackMarkup(readFallback(attachment), names);
 }
 
+/** The address of a reply names the thread it is in. */
+function isSharedReply(attachment: Fields): boolean {
+  const threadTs = URL.parse(asString(attachment["from_url"]))?.searchParams.get("thread_ts");
+  return typeof threadTs === "string" && threadTs !== asString(attachment["ts"]);
+}
+
 /** Shows a message someone passed on as a quote of who wrote it. */
 function appendSharedMessage(body: ChatBodyBuilder, attachment: Fields, names: SlackNames): void {
   const author = asString(attachment["author_name"]) || asString(attachment["author_subname"]);
-  body.startQuote();
+  const channelId = asString(attachment["channel_id"]) || undefined;
+  body.startPassedOn(asString(attachment["ts"]) || undefined, {
+    channelExternalId: channelId,
+    channelName: channelId && names.channelName(channelId),
+    personId: asString(attachment["author_id"]) || undefined,
+    isReply: isSharedReply(attachment),
+    isUnnamed: author.length === 0 || undefined,
+  });
   if (author.length > 0) body.append("quote", `${author}\n`, { bold: true });
   body.appendQuoted(readSharedText(attachment, names));
 }

@@ -40,7 +40,8 @@ export function MessageEditor(props: {
   const { isSaving, problem } = edit;
   const { accountId, channelId } = useContext(ChatPersonContext);
   const boxRef = useEditorFocus(edit);
-  const above = { ...msg, blocks: edit.answered, links: [], attachments: [], edited: false };
+  const answered = msg.blocks.slice(0, edit.answeredCount);
+  const above = { ...msg, blocks: answered, links: [], attachments: [], edited: false };
   const below = { ...msg, blocks: [], edited: false };
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const isInside = event.target instanceof Node && event.currentTarget.contains(event.target);
@@ -51,7 +52,7 @@ export function MessageEditor(props: {
   };
   return (
     <div data-editing="" className="flex flex-col gap-2.5 py-1" onKeyDown={handleKeyDown}>
-      {edit.answered.length > 0 && (
+      {answered.length > 0 && (
         <ChatMessageContent msg={above} onOpenChannel={props.onOpenChannel} />
       )}
       <MessageComposer
