@@ -54,7 +54,8 @@ const UPDATE_ACCOUNT_SQL = `UPDATE accounts SET
   FROM (SELECT ? AS display_name, ? AS label, ? AS address, ? AS freshness, ? AS meta_json) AS new
   WHERE accounts.id = ? AND (
     accounts.display_name != new.display_name OR accounts.address != new.address
-    OR accounts.freshness != new.freshness OR new.freshness = 'unavailable'
+    OR accounts.freshness != new.freshness
+    OR (new.freshness = 'unavailable' AND accounts.id NOT LIKE '%:detected')
     OR (new.meta_json != '{}' AND accounts.meta_json != new.meta_json)
     OR accounts.label != ${NEXT_LABEL_SQL}
   )`;
