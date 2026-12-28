@@ -54,6 +54,25 @@ export function saveChatPeople(
   return isChanged;
 }
 
+/** Forgets who is neither in a list nor in a conversation, and returns whether there was anyone. */
+export function forgetOtherPeople(
+  db: DatabaseSync,
+  accountId: string,
+  personIds: ReadonlyArray<string>,
+): boolean {
+  const forgotten = db
+    .prepare(
+      `DELETE FROM chat_people
+       WHERE account_id = ?1 AND is_self = 0
+         AND person_key NOT IN (SELECT value FROM json_each(?2))
+         AND person_key NOT IN (
+           SELECT m.person_key FROM chat_members m JOIN containers c ON c.id = m.container_id
+           WHERE c.account_id = ?1)`,
+    )
+    .run(accountId, JSON.stringify(personIds.map(toPersonKey)));
+  return forgotten.changes > 0;
+}
+
 /**
  * Stores who is in a conversation, and returns whether that changed. Nobody is taken out by a list
  * that was cut short.

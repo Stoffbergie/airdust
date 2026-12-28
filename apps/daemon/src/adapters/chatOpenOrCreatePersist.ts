@@ -20,6 +20,8 @@ import {
   resolveAccountSelfKey,
 } from "./chatOpenOrCreateStore.ts";
 
+const IDENTITY_KINDS = { teams: "mri", slack: "slack_user", whatsapp: "whatsapp_user" } as const;
+
 function requireActiveContainer(store: StoreDb, accountId: string, containerId: string): void {
   if (!isChatContainerActive(store, accountId, containerId)) {
     throw new Error("This conversation is turned off in Settings.");
@@ -52,7 +54,7 @@ function rememberOpenedContainer(args: {
         memberCount,
         identity: {
           subjectId: identityValue,
-          kind: account.source === "slack" ? "slack_user" : "mri",
+          kind: IDENTITY_KINDS[account.source],
           value: identityValue,
         },
       },
@@ -95,7 +97,7 @@ function restoreMissingDmEndpoint(args: {
     memberCount: stored.member_count,
     identity: {
       subjectId: identityValue,
-      kind: account.source === "slack" ? "slack_user" : "mri",
+      kind: IDENTITY_KINDS[account.source],
       value: identityValue,
     },
   });
@@ -172,7 +174,7 @@ function saveNewContainer(args: {
     memberCount,
     identity: {
       subjectId: identityValue,
-      kind: account.source === "slack" ? "slack_user" : "mri",
+      kind: IDENTITY_KINDS[account.source],
       value: identityValue,
     },
   });

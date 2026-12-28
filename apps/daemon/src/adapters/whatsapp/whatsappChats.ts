@@ -70,7 +70,7 @@ function readUpToMs(db: WhatsAppDb, sessions: ReadonlyArray<SessionRow>): number
 }
 
 /** A person's own id belongs to them, so the chat with them gets another one. */
-function toWhatsAppChatId(personOrGroupId: string): string {
+export function toWhatsAppChatId(personOrGroupId: string): string {
   return isWhatsAppPerson(personOrGroupId) ? `dm:${personOrGroupId}` : personOrGroupId;
 }
 

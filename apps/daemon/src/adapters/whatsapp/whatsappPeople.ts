@@ -96,6 +96,14 @@ export function forgetWhatsAppContacts(): void {
   known = undefined;
 }
 
+/**
+ * Lists who is in the address book of WhatsApp by their number. The same list while it is
+ * unchanged.
+ */
+export function readWhatsAppAddressBook(): ReadonlyMap<string, string> {
+  return loadContacts().nameById;
+}
+
 /** The name a chat or group shows for someone, or the one they gave themselves. Never a number. */
 function findWrittenName(db: WhatsAppDb, id: string): string | undefined {
   const row = sqlGet<{ readonly name: string }>(

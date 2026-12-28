@@ -194,7 +194,9 @@ export function listVisibleChoices(args: {
 
 /** Tells whether opening this destination will create a new remote conversation. */
 export function needsCreateConversation(destination: NewChatDestination): boolean {
-  if (destination.kind !== "people") return false;
+  if (destination.kind !== "people" || destination.selectedAccount.source === "whatsapp") {
+    return false;
+  }
   if (destination.people.length === 1) return destination.selectedAccount.dmId === undefined;
   return destination.sameConversation?.isGroup !== true;
 }
@@ -209,7 +211,7 @@ function buildOpenPayload(
     return { channelId: destination.selectedAccount.dmId };
   }
   const same = destination.sameConversation;
-  if (same?.isGroup === true && (!shouldVerifyLiveGroup || same.source === "slack")) {
+  if (same?.isGroup === true && (!shouldVerifyLiveGroup || same.source !== "teams")) {
     return { channelId: same.id };
   }
   const accountId = destination.selectedAccount.accountId;

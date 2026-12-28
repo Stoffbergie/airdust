@@ -1,4 +1,5 @@
 import type { NewChatChoice, ParsedNewChatPrompt } from "./newChatInput.ts";
+import { hasPhone } from "./newChatPhones.ts";
 
 /** Returns the short display name (first word for a person, channel name for a channel). */
 export function choiceShortName(choice: NewChatChoice): string {
@@ -115,7 +116,10 @@ export function matchesChoiceQuery(choice: NewChatChoice, query: string): boolea
   if (choice.kind === "channel") {
     return terms.every((term) => tokens.some((token) => token.includes(term)));
   }
-  return terms.every((term) => tokens.some((token) => token.startsWith(term)));
+  return (
+    hasPhone(choice.person, query) ||
+    terms.every((term) => tokens.some((token) => token.startsWith(term)))
+  );
 }
 
 /** Ranks name-prefix matches first, word-prefix matches second, and mid-word substrings last. */

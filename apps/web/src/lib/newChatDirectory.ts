@@ -2,14 +2,30 @@ import { type KeyboardEvent, useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
+  AccountSummary,
   NewChatChannelOption,
   NewChatDirectoryView,
   NewChatPersonOption,
 } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { NewChatChoice, NewChatDestination } from "./newChatInput.ts";
+import { listPhones } from "./newChatPhones.ts";
 import { foldSearch } from "./newChatSearch.ts";
 import { needsCreateConversation } from "./useNewChatSubmit.ts";
+
+/** Whether there is anyone to write to: a chat, or an account that knows people. */
+export function canStartChats(workspace: {
+  readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly channels: ReadonlyArray<unknown>;
+  readonly directMessages: ReadonlyArray<unknown>;
+}): boolean {
+  const { accounts, channels, directMessages } = workspace;
+  const hasAccount = accounts.some(
+    ({ id, source, enabled }) => isChatSource(source) && enabled && !id.endsWith(":detected"),
+  );
+  return hasAccount || channels.length + directMessages.length > 0;
+}
 
 const NOBODY_YET: NewChatDirectoryView = { people: [], channels: [] };
 
@@ -60,7 +76,8 @@ function findSameConversation(
       ch.memberPersonIds.length === targetIds.size &&
       ch.memberPersonIds.every((id) => targetIds.has(id)),
   );
-  return matches.find((ch) => ch.isGroup) ?? matches[0];
+  const isUnclear = matches.length > 1 && matches[0]?.source === "whatsapp";
+  return isUnclear ? undefined : (matches.find((ch) => ch.isGroup) ?? matches[0]);
 }
 
 /** Picks a fallback choice only for non-channel rows or a single exact channel match. */
@@ -167,9 +184,10 @@ export function describeNewChatStatus(args: {
 }
 
 /** Tells people with the same name apart. */
-export function describeNamesake({ targets, email }: NewChatPersonOption): string {
-  const workspaces = new Set(targets.map(({ workspaceName }) => workspaceName));
-  return [...workspaces, email ?? ""].filter((part) => part !== "").join(" · ");
+export function describeNamesake(person: NewChatPersonOption): string {
+  const workspaces = person.targets.map(({ workspaceName }) => workspaceName);
+  const parts = new Set([person.email ?? "", ...listPhones(person), ...workspaces]);
+  return [...parts].filter((part) => part !== "").join(" · ");
 }
 
 /** Human-readable status shown at the right of a person row when unchecked. */
@@ -186,7 +204,8 @@ export function describeNewChatPresence(person: NewChatPersonOption): string {
     case "offline":
       return "Offline";
     case "unknown":
-      return person.targets.length === 1 ? (person.targets[0]?.workspaceName ?? "") : "";
+      if (person.targets.length !== 1) return "";
+      return [...listPhones(person), person.targets[0]?.workspaceName ?? ""].join(" · ");
   }
 }
 

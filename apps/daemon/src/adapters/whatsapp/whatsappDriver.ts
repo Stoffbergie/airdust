@@ -3,7 +3,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { readChatContainerMeta } from "../chatContainerMeta.ts";
+import { readChatContainerMeta, updateChatContainerMeta } from "../chatContainerMeta.ts";
 import { buildChatContainerId } from "../chatContainerStore.ts";
 import type {
   ChatConversationRef,
@@ -14,7 +14,13 @@ import type {
 import { ChatEditRefusal } from "../chatEditRefusal.ts";
 import { findMissingChatMessages } from "../chatMessageStore.ts";
 import { findOldestChange, readWatchedMessages, type WatchedMessages } from "./whatsappChanges.ts";
-import { hasNewSession, listWhatsAppChats, type WhatsAppChat } from "./whatsappChats.ts";
+import {
+  hasNewSession,
+  listKeptChatIds,
+  listWhatsAppChats,
+  toWhatsAppChatId,
+  type WhatsAppChat,
+} from "./whatsappChats.ts";
 import { readDatabaseStamp, toAppleSeconds } from "./whatsappDatabase.ts";
 import { fetchWhatsAppFile } from "./whatsappFiles.ts";
 import {
@@ -52,6 +58,8 @@ type ChatsById = ReadonlyMap<string, WhatsAppChat>;
 interface LastListing {
   readonly key: string;
   readonly chats: ChatsById;
+  /** Chats that are locked or hidden in WhatsApp. */
+  readonly keptIds: ReadonlySet<string>;
   /** When the first muted chat makes itself heard again. */
   readonly endsAtMs: number;
 }
@@ -77,23 +85,31 @@ function listStoredIds(store: StoreDb, accountId: string): ReadonlySet<string> {
 }
 
 /** Lists the chats, from memory while WhatsApp wrote nothing since and no muted chat is due. */
-function listChats(store: StoreDb, session: WhatsAppSession): ChatsById {
+function readListing(store: StoreDb, session: WhatsAppSession): LastListing {
   const { accountId } = session;
   const workspaceName = readWorkspaceName(store, accountId);
   requireWhatsAppAccess();
   const stamps = [readDatabaseStamp(whatsAppChatsPath()), readWhatsAppContactsStamp()];
   const key = [workspaceName, session.storeId, ...stamps].join(" ");
   const last = lastListings.get(accountId);
-  if (last?.key === key && Date.now() < last.endsAtMs) return last.chats;
+  if (last?.key === key && Date.now() < last.endsAtMs) return last;
   const storedIds = listStoredIds(store, accountId);
-  const chats = readWhatsAppChats(session, (db) => {
+  const { chats, keptIds } = readWhatsAppChats(session, (db) => {
     const people = readWhatsAppPeople(db, session);
-    return listWhatsAppChats(db, people, { accountId, workspaceName }, storedIds);
+    return {
+      chats: listWhatsAppChats(db, people, { accountId, workspaceName }, storedIds),
+      keptIds: listKeptChatIds(db, people),
+    };
   });
   const muteEndsMs = [...chats.values()].map(({ mutedUntilMs }) => mutedUntilMs);
   const endsAtMs = Math.min(...muteEndsMs.filter((ms) => ms > Date.now()));
-  lastListings.set(accountId, { key, chats, endsAtMs });
-  return chats;
+  const listing = { key, chats, keptIds, endsAtMs };
+  lastListings.set(accountId, listing);
+  return listing;
+}
+
+function listChats(store: StoreDb, session: WhatsAppSession): ChatsById {
+  return readListing(store, session).chats;
 }
 
 /**
@@ -111,24 +127,30 @@ export function findListedChatId(
   return merged?.listed.container.externalId;
 }
 
-function listChatsFromBefore(
+/**
+ * Lists chats WhatsApp does not have: from before it started over, or only just opened here. One it
+ * has and keeps to itself is not among them, so that it is not readable here either.
+ */
+function listOtherChats(
   store: StoreDb,
   { session, startedOverAtMs }: WhatsAppAccount,
 ): ReadonlyArray<string> {
-  return sqlAll<{ readonly external_id: string }>(
+  const { keptIds } = readListing(store, session);
+  const others = sqlAll<{ readonly external_id: string }>(
     store.db,
     `SELECT external_id FROM containers
      WHERE account_id = ? AND COALESCE(json_extract(meta_json, '$.latestMs'), 0) < ?`,
     session.accountId,
-    startedOverAtMs,
-  ).map((row) => row.external_id);
+    Math.max(startedOverAtMs, 1),
+  );
+  return others.map((row) => row.external_id).filter((id) => !keptIds.has(id));
 }
 
 function listConversations(store: StoreDb, account: WhatsAppAccount): ChatListing {
   return {
     conversations: [...listChats(store, account.session).values()].map((chat) => chat.listed),
     isComplete: true,
-    protectedExternalIds: listChatsFromBefore(store, account),
+    protectedExternalIds: listOtherChats(store, account),
   };
 }
 
@@ -203,6 +225,32 @@ function refuseChange(): Promise<never> {
   return Promise.reject(new ChatEditRefusal({ message: "It can only be changed in WhatsApp." }));
 }
 
+/**
+ * Names the chat with someone, by their number once WhatsApp knows it. One that is new, or was
+ * deleted, is in WhatsApp as soon as something is written there, and stays in Airdust until then.
+ */
+async function openConversation(
+  store: StoreDb,
+  session: WhatsAppSession,
+  [givenId = ""]: ReadonlyArray<string>,
+) {
+  const personId = readWhatsAppChats(session, (db) => {
+    const people = readWhatsAppPeople(db, session);
+    const id = people.idOf(givenId);
+    if (!listKeptChatIds(db, people).has(toWhatsAppChatId(id))) return id;
+    throw new Error("This chat is locked or hidden in WhatsApp. Open it there.");
+  });
+  const known = [...listChats(store, session).values()].find(
+    ({ listed }) => listed.container.identity.value === personId,
+  );
+  if (known !== undefined) return { externalId: known.listed.container.externalId };
+  const externalId = toWhatsAppChatId(personId);
+  updateChatContainerMeta(store, buildChatContainerId(session.accountId, externalId), {
+    latestMs: 0,
+  });
+  return { externalId };
+}
+
 /** Reads the chats WhatsApp keeps on this Mac. Never writes in what WhatsApp keeps. */
 export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): ChatDriver {
   const { accountId, selfId } = account.session;
@@ -221,6 +269,7 @@ export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): 
       (externalId) => listChats(store, account.session).get(externalId)?.sessionKeys ?? [],
     ),
     fetchFile: fetchWhatsAppFile,
+    openConversation: async (personIds) => openConversation(store, account.session, personIds),
     markRead: async () => undefined,
     reactionKeyOf: () => undefined,
     setReaction: refuseChange,

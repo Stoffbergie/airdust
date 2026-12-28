@@ -47,7 +47,7 @@ export function pickRecentChats({
     return atMs > 0 ? [{ chat, atMs }] : [];
   });
   return [...people, ...rooms]
-    .filter(({ chat, atMs }) => !chat.isRepeated && atMs > 0 && chat.source !== "whatsapp")
+    .filter(({ chat, atMs }) => !chat.isRepeated && atMs > 0)
     .toSorted((a, b) => b.atMs - a.atMs)
     .slice(0, MOST_CHATS)
     .map(({ chat }) => chat);

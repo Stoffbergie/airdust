@@ -5,7 +5,6 @@ import { messageMarkOf } from "@airdust/shared/mailMessageId";
 
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
 
-const ANSWERED_SOURCES = new Set(["mail", "teams", "slack"]);
 const UNREAD_MAILBOX = /^(no|do[-_.]?not)[-_.]?reply/i;
 const REMINDER_PREFIX = "reminder:";
 const REMINDER_MAIL_TAG = ":mail:";
@@ -26,7 +25,8 @@ export function syncCompletedReminders(
 /** Whether somebody else asked for it, in a place where they read an answer. */
 export function hasSomeoneToTell(origin: ReminderOriginView | undefined): boolean {
   if (origin === undefined || origin.isOwn || origin.senderName.length === 0) return false;
-  return ANSWERED_SOURCES.has(origin.source) && !UNREAD_MAILBOX.test(origin.senderEmail);
+  const isAnswered = origin.source === "mail" || isChatSource(origin.source);
+  return isAnswered && !UNREAD_MAILBOX.test(origin.senderEmail);
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AvatarTint } from "@airdust/contracts";
+import type { AvatarTint, ChatSourceId } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { FROM_APP_FLAG, readAuthorId } from "./chatAuthorId.ts";
@@ -11,7 +11,7 @@ import { sqlAll } from "./queryRows.ts";
 
 export interface ChatAccountRow {
   readonly id: string;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly label: string;
   readonly display_name: string;
 }
@@ -27,9 +27,12 @@ interface SenderRow {
   readonly last_ms: number;
 }
 
+/** An id of WhatsApp looks like an address, but nobody can be mailed there. */
+const WHATSAPP_ID_RE = /@(?:s\.whatsapp\.net|lid|g\.us)$/;
+
 export function normalizeEmail(value: string | null | undefined): string | undefined {
   const clean = value?.trim().toLowerCase() ?? "";
-  return clean.includes("@") ? clean : undefined;
+  return clean.includes("@") && !WHATSAPP_ID_RE.test(clean) ? clean : undefined;
 }
 
 function findMatchingKey(
