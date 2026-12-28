@@ -52,6 +52,11 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
     const messageIds = new Set(Array.isArray(p["messageIds"]) ? p["messageIds"].map(String) : []);
     return queryMailMessagesWithReplyTargets(ctx.store, str(p, "inboxId"), messageIds, ctx.nowMs());
   },
+  "mail.setAppShown": async (ctx, p) => {
+    await (p["isShown"] === true ? ctx.quietMail?.show() : ctx.quietMail?.hide());
+    ctx.onMutate();
+    return { ok: true };
+  },
   "mail.listFolder": (ctx, p) =>
     listMailFolderRpc(ctx.store, ctx.mode === "live" ? ctx.nowMs() : undefined, p),
   "mail.listMoveFolders": (ctx, p) => listMoveFolders(ctx, str(p, "inboxId")),

@@ -3,14 +3,14 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 import { isMaildustRunning, isMailRunning, MAIL_BUNDLE_ID, readProgram } from "./mailProcess.ts";
 import type { MailScriptRunner, MailScriptRunResult } from "./mailScripting.ts";
-import { runQuietLauncher } from "./quietLauncher.ts";
+import { askQuietLauncher } from "./quietLauncher.ts";
 
 const START_TIMEOUT_MS = 20_000;
 const START_INTERVAL_MS = 500;
 const MAILDUST_RESTART_MS = 5000;
 
 /** Asks every moment whether something is so, until it is or the time is up. */
-async function waitUntil(isSo: () => Promise<boolean>, timeoutMs: number): Promise<boolean> {
+export async function waitUntil(isSo: () => Promise<boolean>, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (!(await isSo())) {
     if (Date.now() >= deadline) return false;
@@ -22,7 +22,7 @@ async function waitUntil(isSo: () => Promise<boolean>, timeoutMs: number): Promi
 let runningStart: Promise<boolean> | undefined;
 
 async function startMail(): Promise<boolean> {
-  const answer = await runQuietLauncher();
+  const answer = await askQuietLauncher("start");
   if (answer !== undefined && !answer.startsWith("failed")) return true;
   process.stderr.write(`[airdustd] Mail did not start quietly: ${answer ?? "no answer"}\n`);
   if (await isMailRunning()) return true;
@@ -31,7 +31,7 @@ async function startMail(): Promise<boolean> {
 }
 
 /** Starts Mail out of sight when it is closed, and says whether macOS accepted that. */
-function startMailInBackground(): Promise<boolean> {
+export function startMailInBackground(): Promise<boolean> {
   runningStart ??= startMail().finally(() => {
     runningStart = undefined;
   });
@@ -42,7 +42,7 @@ function startMailInBackground(): Promise<boolean> {
  * Starts Mail when it is closed for longer than Maildust takes to restart it. Opening it at the
  * same moment as Maildust could bring its Dock icon back.
  */
-async function startMailIfClosed(): Promise<boolean> {
+export async function startMailIfClosed(): Promise<boolean> {
   const isBack = async () =>
     (await isMaildustRunning()) && (await waitUntil(isMailRunning, MAILDUST_RESTART_MS));
   return (await isMailRunning()) || (await isBack()) || startMailInBackground();

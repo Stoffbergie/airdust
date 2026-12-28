@@ -241,7 +241,12 @@ export class MailScriptingWorker implements MailScriptRunner {
     timeoutMs = DEFAULT_SCRIPT_TIMEOUT_MS,
     isCurrent: () => boolean | Promise<boolean> = () => true,
   ): Promise<MailScriptRunResult> {
-    const task = this.queue.then(() => this.runLocked(source, timeoutMs, isCurrent));
+    return this.runInTurn(() => this.runLocked(source, timeoutMs, isCurrent));
+  }
+
+  /** Has something wait for the scripts before it, and the scripts after it wait for that. */
+  runInTurn<Result>(run: () => Promise<Result>): Promise<Result> {
+    const task = this.queue.then(run);
     this.queue = task.then(
       () => undefined,
       () => undefined,

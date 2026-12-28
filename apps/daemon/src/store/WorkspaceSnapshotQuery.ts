@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type {
   AccountSummary,
+  AppleMailState,
   ConfiguredSourceId,
   NetworkView,
   RsvpStatus,
@@ -71,6 +72,7 @@ interface SnapshotOptions {
   readonly nowMs: number;
   readonly liveSync: LiveSyncState | undefined;
   readonly network: NetworkView;
+  readonly appleMail: AppleMailState | undefined;
   readonly parts: SnapshotParts;
 }
 
@@ -251,6 +253,7 @@ export function queryWorkspaceSnapshot(
     ...readSyncedCounts(db, options, permissions.onboardingCompleted),
     ...store.safety,
     network: options.network,
+    appleMail: options.appleMail,
     nowMs,
     todayDayOfMonth: toWallClock(nowMs, mode === "local-fixtures").day,
     permissions,

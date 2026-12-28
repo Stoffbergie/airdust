@@ -74,16 +74,22 @@ function start(bundleId) {
   }
   return isQuiet ? "quiet" : "hidden";
 }
+function quit(bundleId) {
+  const app = runningApp(bundleId);
+  if (app === null) return "closed";
+  return Boolean(app.terminate) ? "asked" : "failed: could not be asked to quit";
+}
 function run(argv) {
-  return start(argv[0]);
+  return argv[0] === "start" ? start(argv[1]) : quit(argv[1]);
 }
 `;
 
 /**
- * Starts Mail in the background without a Dock icon. That is left out with an option macOS does not
- * document, so it is looked up on every start. Without it Mail starts hidden, with its Dock icon.
+ * Starts Mail in the background without a Dock icon, or asks it to quit the way the Dock does. The
+ * Dock icon is left out with an option macOS does not document, so it is looked up on every start.
+ * Without it Mail starts hidden, with its Dock icon. Neither sends Mail a script.
  */
-export async function runQuietLauncher(): Promise<string | undefined> {
-  const args = ["-l", "JavaScript", "-e", LAUNCHER_SOURCE, MAIL_BUNDLE_ID];
+export async function askQuietLauncher(task: "start" | "quit"): Promise<string | undefined> {
+  const args = ["-l", "JavaScript", "-e", LAUNCHER_SOURCE, task, MAIL_BUNDLE_ID];
   return (await readProgram("/usr/bin/osascript", args, LAUNCHER_TIMEOUT_MS))?.trim();
 }

@@ -46,8 +46,8 @@ function markOutboxTerminal(
   store.db
     .prepare(
       `UPDATE outbox SET state = ${args.state === "failed" ? heldStateSql("failed") : `'${args.state}'`},
-         provider_ref = ?, updated_at = ?
-       WHERE id = ? AND state = ?`,
+         provider_ref = ?1, updated_at = ?2, payload_json = json_set(payload_json, '$.triedAt', ?2)
+       WHERE id = ?3 AND state = ?4`,
     )
     .run(args.providerRef, Date.now(), args.id, args.expectedState);
   store.bumpRevision();

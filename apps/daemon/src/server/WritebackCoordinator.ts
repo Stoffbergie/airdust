@@ -17,6 +17,7 @@ import { hasQueuedMail, stopWaitingForMail } from "../outbox/waitingMail.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { MailTriageWriteback } from "./MailTriageWriteback.ts";
+import { QuietMail } from "./QuietMail.ts";
 
 const SWEEP_MARGIN_MS = 50;
 const OTHER_LANE = { with_files: "without_files", without_files: "with_files" } as const;
@@ -31,6 +32,7 @@ export class WritebackCoordinator {
   });
   private readonly meetingCheck = new UncertainMeetingCheck();
   readonly mailTriage: MailTriageWriteback;
+  readonly quietMail: QuietMail | undefined;
   private readonly looks: ConversationLooks;
   /** Changes Apple Calendar for an invite that goes out by mail. */
   calendar: MeetingCalendar | undefined;
@@ -67,6 +69,13 @@ export class WritebackCoordinator {
       runner: this.mailRunner,
       onNotify: args.onNotify,
     });
+    if (args.mode === "live") {
+      this.quietMail = new QuietMail({
+        store: args.store,
+        runner: this.mailRunner,
+        onChanged: args.onNotify,
+      });
+    }
     this.looks = new ConversationLooks({
       store: args.store,
       isOffline: () => args.connectivity.isOffline(),
@@ -187,6 +196,7 @@ export class WritebackCoordinator {
     this.closed = true;
     this.looks.stop();
     this.mailTriage.dispose();
+    this.quietMail?.dispose();
     if (this.outboxTimer !== undefined) {
       clearTimeout(this.outboxTimer);
       this.outboxTimer = undefined;

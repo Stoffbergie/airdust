@@ -47,6 +47,17 @@ Direct messages, group chats and channels that mentioned the user stand in one l
 - **Marks stay visible.** A black or white logo that came with the mail is turned over when its ground changes. One from the web cannot be looked at, so it keeps the ground it was made for behind it.
 - **A wide mail** wraps, then gets smaller, down to 70%. Only what is wider than that scrolls sideways.
 
+### Apple Mail in the background
+
+New mail only comes in while Apple Mail runs, so Airdust keeps it running out of sight: no Dock icon, no windows, on the efficiency cores.
+
+- **It starts** 20 seconds after Airdust's background service does, when it is still closed then, or once the first mail account is there. Later it only starts to send or move a mail. A read mark or a flag waits until Mail is open, and so does a move that Mail was already asked for once. That service starts at login and lives on when the window closes, so opening the window never brings back a Mail that was quit.
+- **A Mail with its Dock icon is left alone** until it is hidden with "Show Apple Mail", in Settings and in search. Hiding quits and starts it, because macOS only takes the Dock icon away at a start. A Mail that does not quit stays as it is, and one that quits a little later is started again out of sight. Showing waits for no mail. Hiding waits until a mail that is going out has a sent copy, for half a minute after it was handed over at most. When macOS leaves Mail in the Dock all the same, Airdust says so.
+- **A Mail that was quit stays closed.** One line below the inbox says so, with a button. A Mail that Airdust quit itself and that does not come up again is started again every five minutes.
+- **How Mail runs is read from macOS** and never kept as a setting, so Maildust and Airdust cannot undo each other.
+- **Nothing here makes macOS ask for a permission.** The windows of a quiet Mail are only closed when Airdust may control Mail already.
+- The start without a Dock icon uses an option macOS does not document. Without it Mail starts hidden, with its Dock icon.
+
 ## Conversations
 
 A conversation fills its pane. The names of the writers, their words, quotes, files and reactions start on one edge. Faces and lines start to the left of it, on the edge of the pane.
