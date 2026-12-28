@@ -4,13 +4,15 @@ import type { DatabaseSync } from "node:sqlite";
 import { type BodyRow, hasOwnWords } from "./chatMessageBody.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
+import { isUsedEmojiIndexMade, MAY_USE_EMOJI_SQL } from "./laterIndexes.ts";
 import { listOwnEmoji } from "./ownEmoji.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
-import { MAY_USE_EMOJI_SQL } from "./schemaCore.ts";
 
 /** How far back in an account is counted, so that counting stays quick and habits stay current. */
 const COUNTED_MESSAGES = 10_000;
 const COUNT_AGAIN_AFTER_MS = 600_000;
+/** Without its index a count reads every message, so it waits until that can have been made. */
+const COUNT_WITHOUT_INDEX_AFTER_MS = 120_000;
 const FAVOURITES = ["👍", "❤️", "😂"];
 const SHOWN = 3;
 const EMOJI = /\p{RGI_Emoji}/gv;
@@ -56,6 +58,9 @@ function countEmoji(db: DatabaseSync, accountId: string): ReadonlyMap<string, nu
   const known = countByAccount.get(accountId);
   if (known !== undefined && Date.now() - known.countedAtMs < COUNT_AGAIN_AFTER_MS) {
     return known.byEmoji;
+  }
+  if (performance.now() < COUNT_WITHOUT_INDEX_AFTER_MS && !isUsedEmojiIndexMade(db)) {
+    return known?.byEmoji ?? new Map();
   }
   const rows = sqlAll<CountedMessage>(
     db,

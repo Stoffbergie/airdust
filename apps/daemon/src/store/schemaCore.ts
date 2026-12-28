@@ -1,7 +1,3 @@
-/** Messages of the person with something in them that can be an emoji, and those they reacted to. */
-export const MAY_USE_EMOJI_SQL = `(instr(reactions_json, '"meReacted":true') > 0
-  OR ((flags_mask & 8) != 0 AND (snippet GLOB '*[^ -~]*' OR snippet GLOB '*:*:*')))`;
-
 /**
  * Core canonical tables for accounts, containers, identities, threads, items, blobs, and
  * attachments.
@@ -129,8 +125,6 @@ CREATE INDEX IF NOT EXISTS idx_items_acc_time ON items(account_id, created_at DE
 CREATE INDEX IF NOT EXISTS idx_items_mail ON items(created_at) WHERE source = 'mail';
 CREATE INDEX IF NOT EXISTS idx_items_mail_key ON items(global_key) WHERE source = 'mail';
 CREATE INDEX IF NOT EXISTS idx_items_unnamed ON items(account_id) WHERE (flags_mask & 256) != 0;
-CREATE INDEX IF NOT EXISTS idx_items_used_emoji ON items(account_id, created_at DESC)
-  WHERE ${MAY_USE_EMOJI_SQL};
 
 CREATE TABLE IF NOT EXISTS item_containers (
   item_id TEXT NOT NULL,
