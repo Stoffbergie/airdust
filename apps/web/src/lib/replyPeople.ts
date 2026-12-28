@@ -1,7 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import type { MailReplyTargets } from "@airdust/contracts";
-import { nameMailbox, showAddress } from "@airdust/shared/automaticMail";
+import { nameMailbox } from "@airdust/shared/automaticMail";
 import {
   isSameMailPeople,
   type MailAddress,
@@ -53,8 +53,8 @@ export function warnMissingRecipient(people: MailPeople): void {
 }
 
 function firstName({ name, address }: MailAddress): string {
-  const givenName = /,\s*(\S+)/.exec(name)?.[1] ?? name.trim().split(/\s+/)[0];
-  return givenName || showAddress(address);
+  const shownName = nameMailbox(name.trim(), address);
+  return /,\s*(\S+)/.exec(shownName)?.[1] ?? shownName.split(/\s+/)[0] ?? shownName;
 }
 
 /** Calls people by their first name, by their full name when two share it, or else by address. */
@@ -64,7 +64,7 @@ export function shortNames(people: ReadonlyArray<MailAddress>): ReadonlyArray<st
     people.filter((other) => nameOf(other) === nameOf(person)).length > 1;
   return people.map((person) => {
     if (!isShared(person, firstName)) return firstName(person);
-    return isShared(person, fullName) ? showAddress(person.address) : fullName(person);
+    return isShared(person, fullName) ? person.address : fullName(person);
   });
 }
 

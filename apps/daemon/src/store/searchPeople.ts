@@ -9,7 +9,8 @@ import { foldText, type SearchTerm } from "./searchText.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
 
 const RECENT_MAILS_PER_ACCOUNT = 500;
-const ANNOUNCING_ADDRESS = /^(notifications?|newsletters?|alerts?)\b/i;
+const ANNOUNCING_ADDRESS =
+  /^(notifications?|mailer-daemon|postmaster|bounces?|newsletters?|alerts?)\b/i;
 const HONORIFIC_TITLE = /^(dr|mr|mrs|ms|miss|prof|sir|rev)$/;
 const CHAT_ID = /^\d+:/;
 const MIN_FIRST_NAME_LENGTH = 2;

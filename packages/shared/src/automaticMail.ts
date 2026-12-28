@@ -54,7 +54,7 @@ export function nameMailbox(name: string, address: string): string {
 
 /** Leaves made-up addresses out of recipients that are written on one line. */
 export function hideGeneratedAddresses(recipients: string): string {
-  return recipients.replace(/ ?<([^<>]+)>|[^\s<>,]+/g, (entry, bracketed?: string) => {
+  return recipients.replace(/ ?<([^<>]+)>|[^\s<>,;]+/g, (entry, bracketed?: string) => {
     if (bracketed === undefined) return showAddress(entry);
     return isGeneratedAddress(bracketed) ? "" : entry;
   });

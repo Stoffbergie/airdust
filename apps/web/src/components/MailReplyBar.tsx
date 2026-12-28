@@ -79,7 +79,7 @@ export function MailReplyBar(props: {
   const opened = useMailMessage(props.item.id, answered, true);
   const { senderEmail } = answered ?? props.item;
   const isUnread = useIsReplyUnread(reply, opened.message, senderEmail);
-  if (isUnread && props.onAskForBox !== undefined) {
+  if (isUnread && !opened.hasFailed && props.onAskForBox !== undefined) {
     return <MailSendOnlyNote onReply={props.onAskForBox} />;
   }
   return (

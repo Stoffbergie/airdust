@@ -1,6 +1,5 @@
 import { X } from "lucide-react";
 
-import { showAddress } from "@airdust/shared/automaticMail";
 import type { TypedRecipient } from "@airdust/shared/mailAddresses";
 
 import { describePerson } from "../lib/replyPeople.ts";
@@ -28,7 +27,7 @@ export function RecipientPill(props: {
   const { raw, person } = props.recipient;
   const face = describePerson(person ?? { name: raw, address: "" }, props.contacts);
   const address = person?.address ?? "";
-  const name = props.namesakes.has(address.toLowerCase()) ? showAddress(address) : face.name;
+  const name = props.namesakes.has(address.toLowerCase()) ? address : face.name;
   return (
     <span
       title={person === undefined ? "This is not an email address" : person.address}

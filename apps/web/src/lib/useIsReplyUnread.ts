@@ -15,6 +15,7 @@ export function useIsReplyUnread(
   senderEmail: string | undefined,
 ): boolean {
   const [wasStarted, setWasStarted] = useState(false);
-  if (!wasStarted && isTied(reply)) setWasStarted(true);
+  const isOnlySetAside = reply.setAside !== undefined && isTied(reply.setAside);
+  if (!wasStarted && (isTied(reply) || isOnlySetAside)) setWasStarted(true);
   return !wasStarted && (loaded?.replyTargets?.isSendOnly ?? isUnreadAddress(senderEmail ?? ""));
 }
