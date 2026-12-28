@@ -4,6 +4,11 @@ import type { CallPictureKind, CallPictureLayer, ShowPictureInput } from "@airdu
 import type { ConnectionLines } from "./ConnectionLines.ts";
 import { FIRST_LAYERS, limitPicture } from "./ownVideo.ts";
 
+interface Told {
+  readonly key: string;
+  readonly answer: Promise<void>;
+}
+
 export type OwnLines = Partial<Record<CallPictureKind, RTCRtpTransceiver>>;
 
 /** The own camera and screen on their way to the others, over one connection. */
@@ -14,7 +19,7 @@ export class SentPictures {
   private readonly layers = new Map<CallPictureKind, ReadonlyArray<CallPictureLayer>>();
   private readonly shown = new Map<CallPictureKind, MediaStreamTrack | undefined>();
   /** What Teams was last told is on, with the size of a camera. */
-  private readonly told = new Map<CallPictureKind, string>();
+  private readonly told = new Map<CallPictureKind, Told>();
 
   constructor(callId: string, lines: ConnectionLines, ownLines: OwnLines) {
     this.callId = callId;
@@ -39,9 +44,14 @@ export class SentPictures {
     const { width = 0, height = 0 } = latest.getSettings();
     const news = kind === "camera" ? { size: { width, height } } : {};
     const key = JSON.stringify(news);
-    if (this.told.get(kind) === key) return;
-    this.told.set(kind, key);
-    await this.tell({ kind, isOn: true, ...news });
+    const told = this.told.get(kind);
+    if (told?.key === key) {
+      await told.answer;
+      return;
+    }
+    const answer = this.tell({ kind, isOn: true, ...news });
+    this.told.set(kind, { key, answer });
+    await answer;
   }
 
   /** Makes a picture only in the sizes that somebody watches. */

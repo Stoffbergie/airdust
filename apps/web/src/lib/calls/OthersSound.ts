@@ -39,6 +39,9 @@ export class OthersSound {
     const isThere = devices.some(
       ({ kind, deviceId }) => kind === "audiooutput" && deviceId === sinkId,
     );
-    if (!isThere) await this.choose("").catch(() => undefined);
+    if (isThere) return;
+    this.latestChoice = "";
+    await this.player.setSinkId("").catch(() => undefined);
+    if (this.player.sinkId !== sinkId) this.onSpeaker(this.player.sinkId || undefined);
   }
 }

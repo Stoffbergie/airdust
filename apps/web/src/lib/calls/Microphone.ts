@@ -129,7 +129,7 @@ export class Microphone {
       track.stop();
       return;
     }
-    const before = this.track;
+    const { track: before, openedId: idBefore } = this;
     track.enabled = this.isWanted;
     this.track = track;
     this.deviceId = deviceId;
@@ -140,9 +140,23 @@ export class Microphone {
     });
     this.show(this.isWanted);
     this.listener.onDevice(deviceId);
-    await sender.replaceTrack(track);
+    try {
+      await sender.replaceTrack(track);
+    } catch (error) {
+      track.stop();
+      if (this.track === track) this.goBackTo(before, idBefore);
+      else before?.stop();
+      throw error;
+    }
     before?.stop();
-    await limitSound(sender);
+    await limitSound(sender).catch(() => undefined);
+  }
+
+  /** The others still hear the one before, so that is the one to mute and to close. */
+  private goBackTo(track: MediaStreamTrack | undefined, openedId: string | undefined): void {
+    this.track = track;
+    this.openedId = openedId;
+    if (track !== undefined) track.enabled = this.isWanted;
   }
 
   private readonly onDevices = () => void this.followUsual();

@@ -28,6 +28,7 @@ export class OwnPicture {
   private deviceId: string | undefined;
   /** Counts what was opened or turned off, so that only the last wish holds. */
   private latestWish = 0;
+  private isOpening = false;
 
   constructor(options: OwnPictureOptions) {
     this.options = options;
@@ -61,6 +62,10 @@ export class OwnPicture {
     try {
       await this.start();
     } catch (error) {
+      if (this.track?.readyState === "ended") {
+        this.stop({ isOn: false, problem: "missing" });
+        return;
+      }
       this.options.onDevice?.(this.deviceId);
       throw error;
     }
@@ -80,9 +85,15 @@ export class OwnPicture {
   private async start(): Promise<void> {
     this.latestWish += 1;
     const wish = this.latestWish;
-    const opened = await this.options.open().catch((error: unknown) => {
-      if (wish === this.latestWish) throw error;
-    });
+    this.isOpening = true;
+    const opened = await this.options
+      .open()
+      .catch((error: unknown) => {
+        if (wish === this.latestWish) throw error;
+      })
+      .finally(() => {
+        if (wish === this.latestWish) this.isOpening = false;
+      });
     if (opened === undefined) return;
     const { track, deviceId } = opened;
     if (wish !== this.latestWish) {
@@ -90,7 +101,7 @@ export class OwnPicture {
       return;
     }
     track.addEventListener("ended", () => {
-      if (this.track === track) this.stop({ isOn: false, problem: "missing" });
+      if (this.track === track && !this.isOpening) this.stop({ isOn: false, problem: "missing" });
     });
     const before = this.track;
     this.deviceId = deviceId;
@@ -101,6 +112,7 @@ export class OwnPicture {
 
   private stop(view: OwnPictureView): void {
     this.latestWish += 1;
+    this.isOpening = false;
     this.track?.stop();
     this.show(view);
   }
