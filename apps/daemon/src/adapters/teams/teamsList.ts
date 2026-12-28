@@ -92,15 +92,20 @@ async function readNewest(
 
 /**
  * Reads the conversations of an account, and whether those are certainly all of them. Mostly asks
- * only for the newest, and takes the others as they were listed less than a minute before.
+ * only for the newest, and takes the others as they were listed less than a minute before. That is
+ * not all for certain, but has all news, unlike a list that is cut.
  */
 export async function readTeamsList(
   accountKey: string,
   readPage: ReadTeamsListPage,
-): Promise<{ readonly rows: ReadonlyArray<TeamsRow>; readonly isComplete: boolean }> {
+): Promise<{
+  readonly rows: ReadonlyArray<TeamsRow>;
+  readonly isComplete: boolean;
+  readonly isCut: boolean;
+}> {
   const clearCountBefore = clearCount;
   const newest = await readNewest(accountKey, readPage);
-  if (newest !== undefined) return { rows: newest, isComplete: false };
+  if (newest !== undefined) return { rows: newest, isComplete: false, isCut: false };
   const wholeAtMs = performance.now();
   for (const [key, known] of knownLists) {
     if (key === accountKey || wholeAtMs - known.wholeAtMs > FORGET_AFTER_MS) knownLists.delete(key);
@@ -119,5 +124,5 @@ export async function readTeamsList(
     const byId = new Map(rows.map((row) => [asString(row["id"]), row]));
     knownLists.set(accountKey, { rows: byId, wholeAtMs });
   }
-  return { rows, isComplete: nextPage === "" };
+  return { rows, isComplete: nextPage === "", isCut: nextPage !== "" };
 }

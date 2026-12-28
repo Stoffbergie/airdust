@@ -91,6 +91,25 @@ function toComparedEvent(row: EventRow): ComparedRow {
 }
 
 /**
+ * Numbers events with the same title and time, so that only those with the same number can be
+ * copies. Two events that are in one calendar, or have a copy in the same one, get another number.
+ */
+function numberAlike(events: ReadonlyArray<ReadonlyArray<ComparedRow>>): Array<ComparedRow> {
+  const calendarsByNumber = new Map<string, Array<Set<string>>>();
+  return events.flatMap((copies) => {
+    const [event] = sortCopies(copies);
+    if (event === undefined) return [];
+    const inCalendars = copies.map(({ row }) => `${row.account_id}\n${row.calendar_id}`);
+    const taken = calendarsByNumber.get(toScheduleKey(event)) ?? [];
+    calendarsByNumber.set(toScheduleKey(event), taken);
+    const free = taken.findIndex((calendars) => !inCalendars.some((id) => calendars.has(id)));
+    const number = free === -1 ? taken.length : free;
+    taken[number] = new Set([...(taken[number] ?? []), ...inCalendars]);
+    return [{ ...event, dateKey: String(number) }];
+  });
+}
+
+/**
  * Gives an event that is in several calendars once, as in the app. Two events of one calendar are
  * never copies, whatever they are called.
  */
@@ -98,15 +117,9 @@ function foldCalendars(rows: ReadonlyArray<EventRow>): ReadonlyArray<ComparedRow
   const occurrences = Map.groupBy(rows.map(toComparedEvent), ({ row }) =>
     row.ical_uid === "" ? row.id : `${row.ical_uid}\n${row.occurrence_key}`,
   );
-  const once = [...occurrences.values()].flatMap((copies) => sortCopies(copies).slice(0, 1));
-  const alikeByCalendar = new Map<string, number>();
-  const numbered = once.map((event) => {
-    const key = `${event.row.account_id}\n${event.row.calendar_id}\n${toScheduleKey(event)}`;
-    const alike = alikeByCalendar.get(key) ?? 0;
-    alikeByCalendar.set(key, alike + 1);
-    return { ...event, dateKey: String(alike) };
-  });
-  return foldCopies(numbered).toSorted((a, b) => a.startAt - b.startAt);
+  return foldCopies(numberAlike([...occurrences.values()])).toSorted(
+    (a, b) => a.startAt - b.startAt,
+  );
 }
 
 /** The earliest events in a time range, and whether there were too many to list. */

@@ -131,12 +131,14 @@ async function listConversations(
     readStoredChatName(store, buildChatContainerId(session.accountId, conv.externalId)) ??
     describeUnnamedSlackDm(session, conv);
   const workspaceName = readWorkspaceName(store, session);
+  const isCut = directory.isCut || directory.warnings.length > 0 || conversations.length === 0;
   return {
     conversations: conversations.map((conv) => ({
       ...listConversation(session, conv, { names, mutedByTeam, activity, workspaceName }),
       nameFrom: conv.kind === "dm" ? () => nameOf(conv) : undefined,
     })),
-    isComplete: !directory.isCut && directory.warnings.length === 0 && conversations.length > 0,
+    isComplete: !isCut,
+    isCut,
     protectedExternalIds: readProtectedSlackExternalIds(
       session,
       conversations,

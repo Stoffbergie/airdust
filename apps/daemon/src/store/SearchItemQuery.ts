@@ -116,18 +116,32 @@ function buildRowCondition(ctx: SearchContext): string {
   return `${isInRange} AND ${buildVisibleCondition(ctx)}`;
 }
 
+/** Leaves out mail from another address than the one a search is limited to, if any. */
+function limitToAddress({ narrowing }: SearchContext): {
+  readonly sql: string;
+  readonly params: ReadonlyArray<string>;
+} {
+  if (narrowing?.address === undefined) return { sql: "", params: [] };
+  return {
+    sql: "AND (i.source != 'mail' OR lower(i.sender_email) = ?)",
+    params: [narrowing.address],
+  };
+}
+
 function queryNewestRows(
   ctx: SearchContext,
   table: string,
   ftsExpr: string,
   limit: number,
 ): Array<FoundItemRow> {
+  const fromAddress = limitToAddress(ctx);
   return sqlAll<FoundItemRow>(
     ctx.db,
     `SELECT ${ITEM_COLS} FROM ${table} CROSS JOIN items i ON i.rowid = ${table}.rowid
-     WHERE ${table} MATCH ? AND ${buildRowCondition(ctx)}
+     WHERE ${table} MATCH ? ${fromAddress.sql} AND ${buildRowCondition(ctx)}
      ORDER BY ${table}.rowid DESC LIMIT ?`,
     ftsExpr,
+    ...fromAddress.params,
     limit,
   );
 }
@@ -149,13 +163,15 @@ function queryMostRelevantRows(
   bodyTable: string,
   ftsExpr: string,
 ): Array<FoundItemRow> {
+  const fromAddress = limitToAddress(ctx);
   return sqlAll<FoundItemRow>(
     ctx.db,
     `SELECT ${ITEM_COLS}, bm25(${bodyTable}) AS score FROM ${bodyTable}
      CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
-     WHERE ${bodyTable} MATCH ? AND ${buildRowCondition(ctx)}
+     WHERE ${bodyTable} MATCH ? ${fromAddress.sql} AND ${buildRowCondition(ctx)}
      ORDER BY score LIMIT 20`,
     ftsExpr,
+    ...fromAddress.params,
   );
 }
 

@@ -52,10 +52,13 @@ const RECEIVED_MS = `iif(m.date_received > 1e11, m.date_received, m.date_receive
 
 /** SQL that is true for a message `m` from the time and the person a search is limited to. */
 function buildNarrowing(narrowing: SearchNarrowing | undefined): string {
-  const senderMatches = (narrowing?.sender ?? []).map(
-    (_, index) => `m.sender IN (
+  const senderMatches =
+    narrowing?.address === undefined
+      ? (narrowing?.sender ?? []).map(
+          (_, index) => `m.sender IN (
       SELECT rowid FROM words_addresses WHERE words_addresses MATCH :sender${String(index)})`,
-  );
+        )
+      : ["m.sender IN (SELECT ROWID FROM addresses WHERE lower(address) = :address)"];
   const isFromSender = senderMatches.length === 0 ? [] : [`(${senderMatches.join(" OR ")})`];
   return [buildRangeCondition(RECEIVED_MS, narrowing?.ranges), ...isFromSender].join(" AND ");
 }
@@ -131,10 +134,14 @@ function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generato
     JSON.stringify([...query.ownAddresses]),
   ).map(({ id }) => id);
   const isSent = `(${isInMailboxes(db, sentMailboxes)} OR m.sender IN (${ownIds.join(",")}))`;
-  const senders = (query.narrowing?.sender ?? []).map(toFoldedTerm);
+  const { address, sender = [] } = query.narrowing ?? {};
+  const senderParams = sender.map((term, index) => [
+    `sender${String(index)}`,
+    toWordMatch(toFoldedTerm(term)),
+  ]);
   const params = [
     ...toTermParams(starts),
-    ...senders.map((start, index) => [`sender${String(index)}`, toWordMatch(start)]),
+    ...(address === undefined ? senderParams : [["address", address]]),
   ];
   const isTitleOnly = query.narrowing?.isTitleOnly === true;
   const conditions = [
