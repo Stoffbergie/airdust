@@ -15,7 +15,7 @@ import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toWallClock } from "./calendarDaySlices.ts";
 import { describeChatInboxRows, queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
-import { queryInboxItems, queryOpenInboxCount, queryPutAwayCounts } from "./InboxQueries.ts";
+import { KINDS_DATED_BY_ARRIVAL, queryInboxCount, queryInboxItems } from "./InboxQueries.ts";
 import { queryNextEvent } from "./NextEventQuery.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { readUnsentItems } from "./OutboxItemsQuery.ts";
@@ -133,7 +133,14 @@ function readInbox(
   const { mode, nowMs, parts } = options;
   const accountIds = accounts.filter((account) => account.enabled).map((account) => account.id);
   return {
-    ...queryPutAwayCounts(db),
+    snoozedCount: parts.read("snoozedCount", nowMs, {
+      inputs: [],
+      read: () => queryInboxCount(db, ["snoozed"]),
+    }),
+    settledCount: parts.read("settledCount", nowMs, {
+      inputs: [],
+      read: () => queryInboxCount(db, ["settled", "archived"]),
+    }),
     inboxItems: parts.read("inboxItems", nowMs, {
       inputs: [describeDay(options), describeAllPresence(), ...accountIds],
       read: () =>
@@ -144,7 +151,9 @@ function readInbox(
           liveNowMs: mode === "live" ? nowMs : undefined,
         }),
       changesAtMs: (items) =>
-        items.some((item) => item.arrivedAt > nowMs) ? nextMinuteMs(nowMs) : Infinity,
+        items.some((item) => KINDS_DATED_BY_ARRIVAL.has(item.kind) && item.arrivedAt > nowMs)
+          ? nextMinuteMs(nowMs)
+          : Infinity,
     }),
   };
 }
@@ -223,7 +232,7 @@ function readSyncedCounts(
   return {
     openInboxCount: parts.read("openInboxCount", nowMs, {
       inputs: [],
-      read: () => queryOpenInboxCount(db),
+      read: () => queryInboxCount(db, ["open"]),
     }),
     syncedMailCount: onboardingCompleted
       ? undefined
