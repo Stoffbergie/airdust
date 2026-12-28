@@ -6,12 +6,12 @@ import type { AgentDraftDetailView } from "../lib/workspaceTypes.ts";
 
 type DraftRecipient = AgentDraftDetailView["toRecipients"][number];
 
-/** Always writes the address out, so that a lookalike of a known sender can be told apart. */
+/** Always writes the address out, whatever the name, so that a lookalike can be told apart. */
 function RecipientLabel({ name, email }: DraftRecipient) {
   return (
-    <span className="min-w-0 [overflow-wrap:anywhere]">
-      {name !== email && <bdi className="mr-1 font-medium text-ink">{name}</bdi>}
-      <bdi className="text-ink-secondary">{email}</bdi>
+    <span className="flex min-w-0 items-baseline gap-1">
+      {name !== email && <bdi className="max-w-48 truncate font-medium text-ink">{name}</bdi>}
+      <bdi className="min-w-0 [overflow-wrap:anywhere] text-ink-secondary">{email}</bdi>
     </span>
   );
 }

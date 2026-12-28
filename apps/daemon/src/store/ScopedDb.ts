@@ -100,8 +100,7 @@ export function createScopedDb(
     readPerson: (request) =>
       readScopedPerson(store, accountIds, {
         ...request,
-        searchMailFrom: async (address) =>
-          searchNewestMailFrom(host, accounts, address, request.limit),
+        searchMailFrom: async (from) => searchNewestMailFrom(host, accounts, from, request.limit),
       }),
     listInbox: (page) => {
       const { items, nextOffset } = takePage(listScopedInbox(store.db, accountIds), page);
@@ -113,7 +112,7 @@ export function createScopedDb(
       const found = findScopedAttachment(store.db, accountIds, request);
       return found && { ...found, file: await host.readFile(found) };
     },
-    listChats: (page) => takePage(listScopedChats(store.db, accountIds), page),
+    listChats: (page) => takePage(listScopedChats(store.db, accountIds, rights.draft), page),
     listEvents: (range, page) => listScopedEvents(store.db, accountIds, { range, page }),
     draftReply: (itemId, text) =>
       createAgentReplyDraft(store, {

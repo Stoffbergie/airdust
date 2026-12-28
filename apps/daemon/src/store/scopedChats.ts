@@ -67,10 +67,28 @@ export function listScopedInbox(
   return leaveOutCopies(db, items, ({ channelId }) => channelId);
 }
 
+/**
+ * Finds the copies of chats to leave out, so that of each chat the one is left that a connection
+ * may write in, if there is one.
+ */
+function listCopiesToLeaveOut(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  writableIds: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const repeatedChats = readRepeatedChats(db);
+  const isWritable = (chatId: string) => writableIds.some((id) => chatId.startsWith(`${id}:`));
+  return listRepeatedChatIds(db, accountIds).flatMap((id) => {
+    const twinIds = repeatedChats.get(id) ?? [];
+    return isWritable(id) && !twinIds.some(isWritable) ? twinIds : [id];
+  });
+}
+
 /** Lists channels and direct messages in the allowed chat accounts, most recent first. */
 export function listScopedChats(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
+  writableIds: ReadonlyArray<string>,
 ): Array<Record<string, unknown>> {
   const accounts = filterAccounts(accountIds);
   return sqlAll<{
@@ -89,7 +107,7 @@ export function listScopedChats(
        AND id NOT IN (SELECT value FROM json_each(?))
      ORDER BY last_at DESC`,
     ...accounts.ids,
-    JSON.stringify(listRepeatedChatIds(db, accountIds)),
+    JSON.stringify(listCopiesToLeaveOut(db, accountIds, writableIds)),
   ).map((row) => ({
     id: row.id,
     accountId: row.account_id,

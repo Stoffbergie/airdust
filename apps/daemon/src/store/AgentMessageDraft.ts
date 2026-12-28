@@ -4,7 +4,6 @@ import { isKnownCorrespondent } from "../outbox/agentSendPolicy.ts";
 import { isTooLong } from "./AgentChatDraft.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
 import { describeRecipients } from "./AgentReplyDraft.ts";
-import { isAlreadyWaiting } from "./agentReplyRequest.ts";
 import { type AllowedChat, findChat } from "./chatToAnswer.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -44,6 +43,31 @@ export type DraftMessageOutcome =
         | "tooLong";
     };
 
+interface WaitingMessage {
+  readonly id: string;
+  readonly subject: string;
+  readonly text: string;
+  readonly toJson: string;
+}
+
+/** Lists the new messages of a connection that wait for the person, in one chat or by mail. */
+function listWaitingMessages(
+  { db }: StoreDb,
+  connectionId: string,
+  { accountId, chatId }: { readonly accountId: string; readonly chatId?: string | undefined },
+): ReadonlyArray<WaitingMessage> {
+  return sqlAll<WaitingMessage>(
+    db,
+    `SELECT d.inbox_id AS id, d.subject, d.closing_text AS text, d.to_json AS toJson
+     FROM drafts d JOIN inbox_items i ON i.id = d.inbox_id
+     WHERE d.agent_id = ? AND d.account_id = ? AND d.channel_id IS ? AND d.reply_json IS NULL
+       AND d.state = 'pending_review' AND i.state IN ('open', 'snoozed')`,
+    connectionId,
+    accountId,
+    chatId ?? null,
+  );
+}
+
 function createChatMessageDraft(
   store: StoreDb,
   request: MessageRequest,
@@ -54,10 +78,11 @@ function createChatMessageDraft(
   if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
   if (request.subject !== "") return { ok: false, problem: "subjectInChat" };
   if (isTooLong(source, text)) return { ok: false, problem: "tooLong" };
-  if (isAlreadyWaiting(store, connectionId, { accountId, threadId: channelId })) {
-    return { ok: false, problem: "alreadyWaiting" };
-  }
   const subject = `Message in ${name}`;
+  const waiting = listWaitingMessages(store, connectionId, { accountId, chatId: channelId });
+  const same = waiting.find((message) => message.text === text);
+  if (same !== undefined) return { ok: true, id: same.id, accountId, to: name, subject };
+  if (waiting.length > 0) return { ok: false, problem: "alreadyWaiting" };
   const id = insertAgentDraft(store, {
     connectionId,
     accountId,
@@ -66,49 +91,70 @@ function createChatMessageDraft(
     text,
     receiver: name,
     toJson: "[]",
-    replyJson: JSON.stringify({ threadId: channelId }),
     chat: { id: channelId, name, source },
   });
   return { ok: true, id, accountId, to: name, subject };
 }
 
+/** Reads only the addresses. A name that a connection makes up could hide whose address it is. */
 function readReceivers(to: string): ReadonlyArray<MailAddress> {
   try {
-    return requireMailAddresses(to);
+    return requireMailAddresses(to).map(({ address }) => ({ name: "", address }));
   } catch {
     return [];
   }
 }
 
-function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftMessageOutcome {
-  const { connectionId, allowedIds, accountId, subject, text } = request;
-  const receivers = readReceivers(request.to);
-  const [first] = receivers;
-  if (first === undefined) return { ok: false, problem: "notFound" };
-  const [account, ...others] = sqlAll<{ readonly id: string; readonly address: string }>(
+interface SendingAccount {
+  readonly id: string;
+  readonly address: string;
+}
+
+/** Finds the mail account to write from. It has to be named when the connection reads several. */
+function findSendingAccount(
+  store: StoreDb,
+  { accountIds, allowedIds, accountId }: MessageRequest,
+): SendingAccount | "notAllowedHere" | "whichAccount" {
+  const accounts = sqlAll<SendingAccount>(
     store.db,
     `SELECT id, address FROM accounts
      WHERE id IN (SELECT value FROM json_each(?)) AND id = coalesce(?, id)
        AND source = 'mail' AND enabled = 1 AND address != ''`,
-    JSON.stringify(allowedIds),
+    JSON.stringify(accountIds),
     accountId ?? null,
   );
-  if (account === undefined) return { ok: false, problem: "notAllowedHere" };
-  if (others.length > 0) return { ok: false, problem: "whichAccount" };
+  const account = accounts.find(({ id }) => allowedIds.includes(id));
+  if (account === undefined) return "notAllowedHere";
+  return accounts.length > 1 ? "whichAccount" : account;
+}
+
+function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftMessageOutcome {
+  const { connectionId, subject, text } = request;
+  const receivers = readReceivers(request.to);
+  const [first] = receivers;
+  if (first === undefined) return { ok: false, problem: "notFound" };
+  const account = findSendingAccount(store, request);
+  if (typeof account === "string") return { ok: false, problem: account };
   if (subject === "") return { ok: false, problem: "noSubject" };
   if (!receivers.every(({ address }) => isKnownCorrespondent(store, account.id, address))) {
     return { ok: false, problem: "unknownRecipient" };
   }
-  const id = insertAgentDraft(store, {
-    connectionId,
-    accountId: account.id,
-    accountAddress: account.address,
-    subject,
-    text,
-    receiver: first.name || first.address,
-    toJson: describeRecipients(receivers, "b"),
-  });
   const to = receivers.map(({ address }) => address).join(", ");
+  const toJson = describeRecipients(receivers, "b");
+  const same = listWaitingMessages(store, connectionId, { accountId: account.id }).find(
+    (message) => message.subject === subject && message.text === text && message.toJson === toJson,
+  );
+  const id =
+    same?.id ??
+    insertAgentDraft(store, {
+      connectionId,
+      accountId: account.id,
+      accountAddress: account.address,
+      subject,
+      text,
+      receiver: first.address,
+      toJson,
+    });
   return { ok: true, id, accountId: account.id, to, subject };
 }
 
