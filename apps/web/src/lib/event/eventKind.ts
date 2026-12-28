@@ -20,7 +20,7 @@ const CALLS_BY_PLACE: ReadonlyArray<readonly [place: RegExp, name: string]> = [
 function nameCall(event: CalendarEventItem): string | undefined {
   const callUrl = findVideoCallUrl({ ...event, isCancelled: false });
   if (callUrl !== undefined) return nameLink(unwrapLink(callUrl));
-  const places = (event.locationName ?? "").split(/[\n;]/).map((place) => place.trim());
+  const places = (event.locationName ?? "").split(/\n|; /).map((place) => place.trim());
   return CALLS_BY_PLACE.find(([pattern]) => places.some((place) => pattern.test(place)))?.[1];
 }
 
@@ -32,6 +32,7 @@ export function findEventKind(
   if (call !== undefined) return { kind: "call", label: call };
   const place = readPlace(event);
   if (place !== undefined) return { kind: "place", label: place.name };
-  if (listGuests(event, ownAddresses).length > 0) return { kind: "people", label: "Meeting" };
+  const hasGuests = event.attendees.length > 0 && listGuests(event, ownAddresses).length > 0;
+  if (hasGuests) return { kind: "people", label: "Meeting" };
   return { kind: "own", label: "Time set aside" };
 }

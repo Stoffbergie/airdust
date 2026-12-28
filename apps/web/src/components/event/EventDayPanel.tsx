@@ -77,7 +77,7 @@ function OwnEvents(props: {
       <div
         key={`${event.id} ${String(span.from)}`}
         title={`${event.title}, ${formatMinute(span.from)} – ${formatMinute(span.to)}`}
-        className="absolute flex min-h-3 items-start overflow-hidden rounded-[7px] px-[9px] text-[12.5px] leading-4 font-medium text-ink"
+        className="absolute flex min-h-3 items-start overflow-hidden rounded-[7px] px-[9px] text-[12.5px] leading-4 font-medium text-ink shadow-[0_0_0_1px_var(--sheet-canvas)]"
         style={{
           top: props.scale.toTop(span.from, 1),
           height: props.scale.toHeight(span, 2),
