@@ -1,6 +1,7 @@
 import { Settings2 } from "lucide-react";
 
-import { type CallDeviceKind, chooseDevice, type LiveCall } from "../../lib/calls/liveCall.ts";
+import type { CallDeviceKind } from "../../lib/calls/CallConnection.ts";
+import { chooseDevice, type LiveCall } from "../../lib/calls/liveCall.ts";
 import { type CallDevices, useCallDevices } from "../../lib/useCallDevices.ts";
 import { IconButton } from "../ui/icon-button.tsx";
 import type { MenuEntry } from "../ui/menu-entry.tsx";
@@ -20,7 +21,7 @@ function listEntries(
       id: `${kind} ${id}`,
       label: name,
       isChosen: id === chosen?.id,
-      onSelect: () => chooseDevice(kind, id),
+      onSelect: () => void chooseDevice({ kind, deviceId: id }),
     })),
   ];
 }

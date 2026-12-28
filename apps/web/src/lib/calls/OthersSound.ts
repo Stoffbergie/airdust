@@ -1,16 +1,28 @@
 /** The sound of the others, on the speaker that was chosen or else the one of the Mac. */
 export class OthersSound {
   private readonly player = new Audio();
+  /** Told which speaker it uses now, or none when it is the one of the Mac. */
+  private readonly onSpeaker: (speakerId: string | undefined) => void;
+  private latestChoice = "";
+
+  constructor(onSpeaker: (speakerId: string | undefined) => void) {
+    this.onSpeaker = onSpeaker;
+    navigator.mediaDevices.addEventListener("devicechange", this.onDevices);
+  }
 
   async play(track: MediaStreamTrack): Promise<void> {
-    navigator.mediaDevices.addEventListener("devicechange", this.onDevices);
     this.player.srcObject = new MediaStream([track]);
     await this.player.play().catch(() => undefined);
   }
 
-  /** Keeps the speaker it has when this one is gone. */
+  /** Keeps the speaker it has when this one does not work. */
   async choose(speakerId: string): Promise<void> {
-    await this.player.setSinkId(speakerId).catch(() => undefined);
+    this.latestChoice = speakerId;
+    try {
+      await this.player.setSinkId(speakerId);
+    } finally {
+      if (this.latestChoice === speakerId) this.onSpeaker(this.player.sinkId || undefined);
+    }
   }
 
   close(): void {
@@ -27,6 +39,6 @@ export class OthersSound {
     const isThere = devices.some(
       ({ kind, deviceId }) => kind === "audiooutput" && deviceId === sinkId,
     );
-    if (!isThere) await this.choose("");
+    if (!isThere) await this.choose("").catch(() => undefined);
   }
 }

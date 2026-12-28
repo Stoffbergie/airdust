@@ -53,6 +53,8 @@ function listLayers(info: Record<string, unknown>): Array<CallPictureLayer> {
 export class OwnPictures {
   private readonly outlet: OwnPictureOutlet;
   private readonly shown = new Set<Kind>();
+  /** Those that Teams took, of which it only wants to hear a new size. */
+  private readonly taken = new Set<Kind>();
   private readonly latestChange = new Map<Kind, number>();
   private readonly latestWish = new Map<Kind, number>();
   /** The join itself was the first. */
@@ -91,20 +93,23 @@ export class OwnPictures {
   private async start(kind: Kind, change: number, size: ShowPictureInput["size"]): Promise<void> {
     this.shown.add(kind);
     const isLatest = () => this.latestChange.get(kind) === change;
-    let isTaken = await this.tell(kind, true, change);
+    let isTaken = this.taken.has(kind) || (await this.tell(kind, true, change));
     for (let tries = 1; !isTaken && isLatest(); tries += 1) {
       this.outlet.requireAllowed();
       if (tries === MOST_TRIES) throw new Error("Teams did not take it");
       await NodeTimersPromises.setTimeout(AGAIN_AFTER_MS);
       isTaken = isLatest() && (await this.tell(kind, true, change));
     }
-    if (size === undefined || !isLatest()) return;
+    if (!isLatest()) return;
+    this.taken.add(kind);
+    if (size === undefined) return;
     const limits = describeCameraSize(size.width, size.height, change);
     await this.outlet.post("applyChannelParameters", limits, false).catch(() => undefined);
   }
 
   private async stop(kind: Kind, change: number): Promise<void> {
     this.shown.delete(kind);
+    this.taken.delete(kind);
     const isSettled = async () =>
       this.latestChange.get(kind) !== change || (await this.tell(kind, false, change));
     if (!(await isSettled())) void keepTrying(isSettled);

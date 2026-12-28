@@ -1,15 +1,24 @@
 import {
+  chooseDevice,
+  type DeviceChoice,
   type LiveCall,
   toggleCamera,
   toggleMicrophone,
   toggleScreen,
 } from "../../lib/calls/liveCall.ts";
+import { describeProblem } from "../../lib/describeLobby.ts";
 import { ClashLine } from "../ui/clash-line.tsx";
 import { DeviceProblem } from "./DeviceProblem.tsx";
 
+/** The call goes on with the device from before, so the line says no more than why. */
+function describeReason({ kind, problem }: DeviceChoice): string | undefined {
+  if (kind === "Speaker" || problem === undefined || problem === "failed") return undefined;
+  return `· ${describeProblem(kind === "Camera" ? "camera" : "microphone", problem)}`;
+}
+
 /** What did not come on in a call, with the way to get it on. */
 export function CallProblems({ call }: { readonly call: LiveCall }) {
-  const { microphoneProblem, camera, screen } = call;
+  const { microphoneProblem, camera, screen, latestChoice } = call;
   /** Closing the picker or stopping from the menu bar of macOS is a choice and not a problem. */
   const isScreenBroken = screen.problem === "busy" || screen.problem === "failed";
   return (
@@ -27,6 +36,15 @@ export function CallProblems({ call }: { readonly call: LiveCall }) {
           problem={camera.problem}
           reason={camera.reason}
           onTryAgain={toggleCamera}
+        />
+      )}
+      {latestChoice?.problem !== undefined && (
+        <ClashLine
+          size="sm"
+          color="var(--overlap)"
+          label={`The ${latestChoice.kind.toLowerCase()} did not change`}
+          detail={describeReason(latestChoice)}
+          wayOut={{ label: "Try again", onClick: () => void chooseDevice(latestChoice) }}
         />
       )}
       {isScreenBroken && (

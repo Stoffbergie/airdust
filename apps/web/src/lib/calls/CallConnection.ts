@@ -25,6 +25,8 @@ const LOST_AFTER_MS = 5000;
 const START_LIMIT_MS = 30_000;
 const TELL_AGAIN_AFTER_MS = 3000;
 
+export type CallDeviceKind = "Microphone" | "Camera" | "Speaker";
+
 /** What was chosen before a call. */
 export interface CallDeviceChoice {
   readonly isMicrophoneOn: boolean;
@@ -59,6 +61,8 @@ export interface CallListener {
   readonly onPeople: (people: ReadonlyArray<CallPersonView>) => void;
   readonly onPictures: (pictures: ReadonlyArray<ShownPicture>) => void;
   readonly onMicrophone: (isOn: boolean, problem?: MediaProblem) => void;
+  /** Which device is used now, or none when it is the usual one. */
+  readonly onDevice: (kind: CallDeviceKind, deviceId: string | undefined) => void;
   readonly onWaiting: (isWaiting: boolean) => void;
   readonly onEnded: () => void;
   readonly onLost: () => void;
@@ -76,7 +80,7 @@ export class CallConnection {
   private readonly callId = crypto.randomUUID();
   private readonly request: CallRequest;
   private readonly listener: CallListener;
-  private readonly others = new OthersSound();
+  private readonly others: OthersSound;
   /** The own microphone. */
   readonly microphone: Microphone;
   private readonly streams = new Map<string, MediaStream>();
@@ -94,9 +98,15 @@ export class CallConnection {
     this.request = request;
     this.listener = listener;
     const { isMicrophoneOn, microphoneId } = request;
-    this.microphone = new Microphone(isMicrophoneOn, microphoneId, (isOn, problem) => {
-      listener.onMicrophone(isOn, problem);
-      this.tellMuted();
+    this.microphone = new Microphone(isMicrophoneOn, microphoneId, {
+      onChange: (isOn, problem) => {
+        listener.onMicrophone(isOn, problem);
+        this.tellMuted();
+      },
+      onDevice: (id) => listener.onDevice("Microphone", id),
+    });
+    this.others = new OthersSound((id) => {
+      if (!this.isClosed) listener.onDevice("Speaker", id);
     });
   }
 
@@ -113,6 +123,7 @@ export class CallConnection {
   private async start(): Promise<void> {
     const { accountId, joinUrl, speakerId } = this.request;
     const { callId } = this;
+    if (speakerId !== undefined) void this.others.choose(speakerId).catch(() => undefined);
     const stream = openCallStream(
       callId,
       (event) =>
@@ -128,7 +139,6 @@ export class CallConnection {
       accountId,
       joinUrl,
     });
-    if (speakerId !== undefined) await this.others.choose(speakerId);
     if (this.isClosed) return;
     if (problem !== undefined) {
       this.finish(() => this.listener.onFailed(problem));

@@ -35,7 +35,7 @@ function requestStream(kind: MediaKind, deviceId: string | undefined): Promise<M
 }
 
 /** Devices only have a name once the app may use them, so whoever lists them reads them again. */
-function announceDevices(): void {
+export function announceDevices(): void {
   navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
 }
 
@@ -105,6 +105,8 @@ export function useMediaInput(kind: MediaKind) {
   return {
     input,
     deviceId: chosenId ?? activeId,
+    /** Only set when somebody picked it. The usual one can change. */
+    chosenId,
     turnOn: () => turnOn(),
     turnOff: () => turnOff(),
     choose,

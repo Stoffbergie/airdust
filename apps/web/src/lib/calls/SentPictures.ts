@@ -1,5 +1,5 @@
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { CallPictureKind, CallPictureLayer } from "@airdust/contracts";
+import type { CallPictureKind, CallPictureLayer, ShowPictureInput } from "@airdust/contracts";
 
 import type { ConnectionLines } from "./ConnectionLines.ts";
 import { FIRST_LAYERS, limitPicture } from "./ownVideo.ts";
@@ -13,8 +13,8 @@ export class SentPictures {
   private readonly ownLines: OwnLines;
   private readonly layers = new Map<CallPictureKind, ReadonlyArray<CallPictureLayer>>();
   private readonly shown = new Map<CallPictureKind, MediaStreamTrack | undefined>();
-  /** What Teams was last told is on. */
-  private readonly told = new Set<CallPictureKind>();
+  /** What Teams was last told is on, with the size of a camera. */
+  private readonly told = new Map<CallPictureKind, string>();
 
   constructor(callId: string, lines: ConnectionLines, ownLines: OwnLines) {
     this.callId = callId;
@@ -32,13 +32,16 @@ export class SentPictures {
     this.shown.set(kind, track);
     await this.send(kind, track);
     const latest = this.shown.get(kind);
-    const isOn = latest !== undefined;
-    if (isOn === this.told.has(kind)) return;
-    if (isOn) this.told.add(kind);
-    else this.told.delete(kind);
-    const { width = 0, height = 0 } = latest?.getSettings() ?? {};
-    const size = isOn && kind === "camera" ? { size: { width, height } } : {};
-    await callDaemonRpc("calls.show", { callId: this.callId, kind, isOn, ...size });
+    if (latest === undefined) {
+      if (this.told.delete(kind)) await this.tell({ kind, isOn: false });
+      return;
+    }
+    const { width = 0, height = 0 } = latest.getSettings();
+    const news = kind === "camera" ? { size: { width, height } } : {};
+    const key = JSON.stringify(news);
+    if (this.told.get(kind) === key) return;
+    this.told.set(kind, key);
+    await this.tell({ kind, isOn: true, ...news });
   }
 
   /** Makes a picture only in the sizes that somebody watches. */
@@ -58,6 +61,10 @@ export class SentPictures {
       throw new Error("Teams does not take this picture");
     }
     await this.applyLimit(kind);
+  }
+
+  private async tell(picture: Omit<ShowPictureInput, "callId">): Promise<void> {
+    await callDaemonRpc("calls.show", { callId: this.callId, ...picture });
   }
 
   private listUsedLines(): ReadonlyArray<string> {

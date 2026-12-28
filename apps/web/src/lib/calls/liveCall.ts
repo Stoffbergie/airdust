@@ -4,8 +4,13 @@ import { useSyncExternalStore } from "react";
 import type { CallPersonView, CallPictureKind, WantedPicture } from "@airdust/contracts";
 
 import { closeCallLobby, isCallShown, type LobbyCall } from "../callLobby.ts";
-import type { MediaProblem } from "../useMediaInput.ts";
-import type { CallConnection, CallRequest, ShownPicture } from "./CallConnection.ts";
+import { announceDevices, findProblem, type MediaProblem } from "../useMediaInput.ts";
+import type {
+  CallConnection,
+  CallDeviceKind,
+  CallRequest,
+  ShownPicture,
+} from "./CallConnection.ts";
 import { OwnPicture, type OwnPictureView } from "./OwnPicture.ts";
 import { openCamera, openScreen } from "./ownVideo.ts";
 
@@ -24,7 +29,22 @@ export interface LiveCall {
   readonly microphoneProblem?: MediaProblem | undefined;
   readonly camera: OwnPictureView;
   readonly screen: OwnPictureView;
+  /** The last change to another device in this call. */
+  readonly latestChoice?: DeviceChoice | undefined;
 }
+
+/** Another device to use, and why that did not work. */
+export interface DeviceChoice {
+  readonly kind: CallDeviceKind;
+  readonly deviceId: string;
+  readonly problem?: MediaProblem;
+}
+
+const REQUEST_KEYS = {
+  Microphone: "microphoneId",
+  Camera: "cameraId",
+  Speaker: "speakerId",
+} as const;
 
 /** The pauses before each new try, which a network that comes back cuts short. */
 const PAUSES_MS = [0, 3000, 6000, 12_000, 24_000, 30_000, 60_000];
@@ -52,18 +72,29 @@ function change(update: Partial<LiveCall>): void {
   if (liveCall !== null) show({ ...liveCall, ...update });
 }
 
-const camera = new OwnPicture(
-  () => openCamera(liveCall?.request.cameraId),
-  (view) => {
+const camera = new OwnPicture({
+  open: () => openCamera(liveCall?.request.cameraId),
+  onChange: (view) => {
     change({ camera: view });
     if (!view.isOn || view.stream !== undefined) showOwnPictures();
   },
-);
-
-const screen = new OwnPicture(openScreen, (view) => {
-  change({ screen: view });
-  showOwnPictures();
+  onDevice: (deviceId) => takeDevice("Camera", deviceId),
 });
+
+const screen = new OwnPicture({
+  open: openScreen,
+  onChange: (view) => {
+    change({ screen: view });
+    showOwnPictures();
+  },
+});
+
+/** Remembers which device is used now. Its name is only known once it is. */
+function takeDevice(kind: CallDeviceKind, deviceId: string | undefined): void {
+  if (liveCall === null) return;
+  change({ request: { ...liveCall.request, [REQUEST_KEYS[kind]]: deviceId } });
+  announceDevices();
+}
 
 /** Others only see an own picture once this side is in the call. */
 function showOwnPicture(kind: CallPictureKind, picture: OwnPicture): void {
@@ -177,6 +208,7 @@ async function connect(): Promise<string | undefined> {
       onPictures: (pictures) => change({ pictures }),
       onMicrophone: (isOn, microphoneProblem) =>
         change({ isMicrophoneOn: isOn, microphoneProblem }),
+      onDevice: takeDevice,
       onWaiting: (isWaiting) => (isWaiting ? stayOutside() : enter()),
       onEnded: end,
       onLost: () => void reconnect(),
@@ -271,6 +303,7 @@ export async function startCall(lobby: LobbyCall, request: CallRequest): Promise
 /** Turns the microphone on or off in the call. */
 export function toggleMicrophone(): void {
   if (liveCall === null) return;
+  change({ latestChoice: undefined });
   const isMicrophoneOn = !liveCall.isMicrophoneOn;
   if (connection === undefined) change({ isMicrophoneOn });
   else void connection.microphone.turn(isMicrophoneOn);
@@ -278,24 +311,28 @@ export function toggleMicrophone(): void {
 
 /** Turns the camera on or off in the call. */
 export function toggleCamera(): void {
-  if (liveCall !== null) void camera.toggle();
+  if (liveCall === null) return;
+  change({ latestChoice: undefined });
+  void camera.toggle();
 }
 
-export type CallDeviceKind = "Microphone" | "Camera" | "Speaker";
+async function moveTo({ kind, deviceId }: DeviceChoice): Promise<void> {
+  if (kind === "Microphone") await connection?.microphone.choose(deviceId);
+  else if (kind === "Speaker") await connection?.chooseSpeaker(deviceId);
+  else await camera.change();
+}
 
-/** Changes to another device. The call goes on, also when that one does not work. */
-export function chooseDevice(kind: CallDeviceKind, deviceId: string): void {
+/** Changes to another device. The call goes on with the one it has when that one does not work. */
+export async function chooseDevice({ kind, deviceId }: DeviceChoice): Promise<void> {
   if (liveCall === null) return;
-  const { request } = liveCall;
-  if (kind === "Microphone") {
-    change({ request: { ...request, microphoneId: deviceId } });
-    void connection?.microphone.choose(deviceId);
-  } else if (kind === "Speaker") {
-    change({ request: { ...request, speakerId: deviceId } });
-    void connection?.chooseSpeaker(deviceId);
-  } else {
-    change({ request: { ...request, cameraId: deviceId } });
-    if (liveCall.camera.isOn) void camera.turnOn();
+  const choice = { kind, deviceId };
+  const request = { ...liveCall.request, [REQUEST_KEYS[kind]]: deviceId };
+  change({ request, latestChoice: choice });
+  try {
+    await moveTo(choice);
+  } catch (error) {
+    if (liveCall?.latestChoice !== choice) return;
+    change({ latestChoice: { ...choice, problem: findProblem(error) } });
   }
 }
 

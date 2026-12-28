@@ -1,6 +1,6 @@
 import type { CallPictureKind, CallPictureLayer } from "@airdust/contracts";
 
-import { openChosen } from "./openChosen.ts";
+import { openChosen, type OpenedDevice } from "./openChosen.ts";
 
 /** The side of the squares in which video is measured. */
 const BLOCK = 16;
@@ -25,27 +25,25 @@ export const FIRST_LAYERS: Record<CallPictureKind, ReadonlyArray<CallPictureLaye
 };
 
 /** Opens the camera, or the usual one when the chosen one is gone. */
-export async function openCamera(deviceId: string | undefined): Promise<MediaStreamTrack> {
+export async function openCamera(deviceId: string | undefined): Promise<OpenedDevice> {
   const { width, height, frameRate } = CAMERA;
   const size = { width: { ideal: width }, height: { ideal: height } };
-  const stream = await openChosen(deviceId, (chosen) => ({
+  const opened = await openChosen(deviceId, (chosen) => ({
     video: { ...size, frameRate: { ideal: frameRate, max: frameRate }, ...chosen },
   }));
-  const [track] = stream.getVideoTracks();
-  if (track === undefined) throw new Error("There is no camera");
-  track.contentHint = "motion";
-  return track;
+  opened.track.contentHint = "motion";
+  return opened;
 }
 
 /** Lets the person choose a screen or window to show, at a size that stays readable. */
-export async function openScreen(): Promise<MediaStreamTrack> {
+export async function openScreen(): Promise<OpenedDevice> {
   const stream = await navigator.mediaDevices.getDisplayMedia({
     video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: MOST.screen.frames } },
   });
   const [track] = stream.getVideoTracks();
   if (track === undefined) throw new Error("There is no screen");
   track.contentHint = "detail";
-  return track;
+  return { track, deviceId: undefined };
 }
 
 /** How much smaller a picture has to be to fit into so many blocks. */

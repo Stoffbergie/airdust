@@ -1,4 +1,4 @@
-import { openChosen } from "./openChosen.ts";
+import { openChosen, type OpenedDevice } from "./openChosen.ts";
 
 const MAX_BITS_PER_SECOND = 40_000;
 /** Other addresses that are as quick as the relay still come along. */
@@ -11,12 +11,9 @@ const SPOKE_WITHIN_MS = 400;
 const QUIET_LEVEL = 0.001;
 
 /** Opens the microphone, or the usual one when the chosen one is gone. */
-export async function openMicrophone(deviceId: string | undefined): Promise<MediaStreamTrack> {
+export function openMicrophone(deviceId: string | undefined): Promise<OpenedDevice> {
   const cleaning = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  const stream = await openChosen(deviceId, (chosen) => ({ audio: { ...cleaning, ...chosen } }));
-  const [track] = stream.getAudioTracks();
-  if (track === undefined) throw new Error("There is no microphone");
-  return track;
+  return openChosen(deviceId, (chosen) => ({ audio: { ...cleaning, ...chosen } }));
 }
 
 /** Finds which device the Mac itself uses now, for telling whether it switched. */

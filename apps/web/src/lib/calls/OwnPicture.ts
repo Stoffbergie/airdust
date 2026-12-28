@@ -1,4 +1,5 @@
 import { findProblem, type MediaProblem } from "../useMediaInput.ts";
+import type { OpenedDevice } from "./openChosen.ts";
 
 /** An own picture as the screen shows it. It is on from the click, also while it still opens. */
 export interface OwnPictureView {
@@ -10,18 +11,26 @@ export interface OwnPictureView {
   readonly reason?: string | undefined;
 }
 
+export interface OwnPictureOptions {
+  readonly open: () => Promise<OpenedDevice>;
+  readonly onChange: (view: OwnPictureView) => void;
+  /** Which device it uses now, or none when it is the usual one. */
+  readonly onDevice?: (deviceId: string | undefined) => void;
+}
+
 /**
  * The own camera or screen in a call. It goes off when the connection is lost, and only a click
  * turns it on again.
  */
 export class OwnPicture {
+  private readonly options: OwnPictureOptions;
   private view: OwnPictureView = { isOn: false };
-  private readonly open: () => Promise<MediaStreamTrack>;
-  private readonly onChange: (view: OwnPictureView) => void;
+  private deviceId: string | undefined;
+  /** Counts what was opened or turned off, so that only the last wish holds. */
+  private latestWish = 0;
 
-  constructor(open: () => Promise<MediaStreamTrack>, onChange: (view: OwnPictureView) => void) {
-    this.open = open;
-    this.onChange = onChange;
+  constructor(options: OwnPictureOptions) {
+    this.options = options;
   }
 
   get track(): MediaStreamTrack | undefined {
@@ -34,38 +43,70 @@ export class OwnPicture {
   }
 
   async turnOn(): Promise<void> {
-    this.track?.stop();
-    const opening = this.show({ isOn: true });
+    this.show({ isOn: true });
     try {
-      const track = await this.open();
-      if (this.view !== opening) {
-        track.stop();
-        return;
-      }
-      track.addEventListener("ended", () => {
-        if (this.track === track) this.show({ isOn: false, problem: "missing" });
-      });
-      this.show({ isOn: true, stream: new MediaStream([track]) });
+      await this.start();
     } catch (error) {
-      if (this.view === opening) this.show({ isOn: false, problem: findProblem(error) });
+      this.show({ isOn: false, problem: findProblem(error) });
+    }
+  }
+
+  /** Moves to the device that is chosen now, and stays on the one it has when that fails. */
+  async change(): Promise<void> {
+    if (!this.view.isOn) return;
+    if (this.track === undefined) {
+      await this.turnOn();
+      return;
+    }
+    try {
+      await this.start();
+    } catch (error) {
+      this.options.onDevice?.(this.deviceId);
+      throw error;
     }
   }
 
   turnOff(): void {
-    this.track?.stop();
-    this.show({ isOn: false });
+    this.stop({ isOn: false });
   }
 
   /** Turns `track` off because the others do not get it, unless another one took its place. */
   giveUp(track: MediaStreamTrack | undefined, reason: string | undefined): void {
     if (track === undefined || this.track !== track) return;
-    track.stop();
-    this.show({ isOn: false, problem: "failed", reason });
+    this.stop({ isOn: false, problem: "failed", reason });
   }
 
-  private show(view: OwnPictureView): OwnPictureView {
+  /** Fails when it does not open, unless something else was wished for meanwhile. */
+  private async start(): Promise<void> {
+    this.latestWish += 1;
+    const wish = this.latestWish;
+    const opened = await this.options.open().catch((error: unknown) => {
+      if (wish === this.latestWish) throw error;
+    });
+    if (opened === undefined) return;
+    const { track, deviceId } = opened;
+    if (wish !== this.latestWish) {
+      track.stop();
+      return;
+    }
+    track.addEventListener("ended", () => {
+      if (this.track === track) this.stop({ isOn: false, problem: "missing" });
+    });
+    const before = this.track;
+    this.deviceId = deviceId;
+    this.show({ isOn: true, stream: new MediaStream([track]) });
+    before?.stop();
+    this.options.onDevice?.(deviceId);
+  }
+
+  private stop(view: OwnPictureView): void {
+    this.latestWish += 1;
+    this.track?.stop();
+    this.show(view);
+  }
+
+  private show(view: OwnPictureView): void {
     this.view = view;
-    this.onChange(view);
-    return view;
+    this.options.onChange(view);
   }
 }
