@@ -14,6 +14,8 @@ export interface ReadRequest {
   /** How many of the newest messages to skip. */
   readonly offset: number | undefined;
   readonly limit: number | undefined;
+  /** Gives texts with the earlier mails they repeat, however long. */
+  readonly isFull: boolean;
 }
 
 /** SQL condition that limits a query to the allowed accounts. */

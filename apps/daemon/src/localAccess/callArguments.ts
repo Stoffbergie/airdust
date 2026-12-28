@@ -47,6 +47,7 @@ export function readRequest(params: CallArguments): ReadRequest {
     id: readText(params, "id"),
     offset: readCount(params, "offset", 0),
     limit: limit && Math.min(MAX_MESSAGES, limit),
+    isFull: params["full"] === true,
   };
 }
 

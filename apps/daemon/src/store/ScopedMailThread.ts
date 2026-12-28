@@ -4,14 +4,30 @@ import type { DatabaseSync } from "node:sqlite";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 
 import { writeMailPerson } from "./mailCorrespondence.ts";
+import { withoutHistory } from "./mailHistory.ts";
 import { listThreadEntries, type MailThreadKey, type ThreadEntry } from "./MailThreadMessages.ts";
 import { sqlGet } from "./queryRows.ts";
 import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
 import { withoutPadding } from "./scopedPages.ts";
 
 const MAIL_MESSAGE_LIMIT = 20;
+const MAX_TEXT_LENGTH = 10_000;
 
-function describeMail(entry: ThreadEntry): Record<string, unknown> {
+function describeText(
+  text: string,
+  { subject, isWhole }: { readonly subject: string; readonly isWhole: boolean },
+): Record<string, unknown> {
+  const clean = withoutPadding(text);
+  if (isWhole) return { text: clean };
+  const own = withoutHistory(clean, subject);
+  return {
+    text: own.slice(0, MAX_TEXT_LENGTH).toWellFormed(),
+    historyLeftOut: own.length < clean.length || undefined,
+    textCutShort: own.length > MAX_TEXT_LENGTH || undefined,
+  };
+}
+
+function describeMail(entry: ThreadEntry, isWhole: boolean): Record<string, unknown> {
   const message = entry.read(true);
   const isMissingPart =
     message.isPartial || message.attachments.some((attachment) => !attachment.isDownloaded);
@@ -21,7 +37,7 @@ function describeMail(entry: ThreadEntry): Record<string, unknown> {
     to: message.to.map(writeMailPerson),
     cc: message.cc.map(writeMailPerson),
     at: formatLocalIso(message.createdAt),
-    text: withoutPadding(message.bodyParagraphs.join("\n\n")),
+    ...describeText(message.bodyParagraphs.join("\n\n"), { subject: entry.subject, isWhole }),
     notFullyDownloaded: isMissingPart || undefined,
     attachments: message.attachments.map((attachment) => attachment.name),
   };
@@ -38,11 +54,11 @@ function pickOffset(
   return Math.max(0, newerThanNamed + 1 - limit);
 }
 
-/** Reads the mails of a conversation in pages. */
+/** Reads the mails of a conversation in pages, or with `full` only the named one, all of it. */
 export function readMailThread(
   db: DatabaseSync,
   thread: MailThreadKey & { readonly storedId: string; readonly subject: string },
-  { offset: askedOffset, limit = MAIL_MESSAGE_LIMIT }: ReadRequest,
+  { offset: askedOffset, limit = MAIL_MESSAGE_LIMIT, isFull }: ReadRequest,
 ): ScopedItem | undefined {
   const entries = listThreadEntries({ db, nowMs: Date.now() }, thread);
   const named = findShownMessage(entries, thread.storedId);
@@ -60,6 +76,7 @@ export function readMailThread(
     title: thread.subject,
     inInbox: inbox?.state === "open",
   } as const;
+  if (isFull && named !== undefined) return { ...item, messages: [describeMail(named, true)] };
   const offset = pickOffset(entries, named, { offset: askedOffset, limit });
   const end = Math.max(0, entries.length - offset);
   const start = Math.max(0, end - limit);
@@ -68,6 +85,6 @@ export function readMailThread(
     earlierMessagesLeftOut: start,
     laterMessagesLeftOut: entries.length - end || undefined,
     nextOffset: start > 0 ? offset + limit : undefined,
-    messages: entries.slice(start, end).map(describeMail),
+    messages: entries.slice(start, end).map((entry) => describeMail(entry, isFull)),
   };
 }

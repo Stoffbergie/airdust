@@ -202,6 +202,7 @@ export interface ThreadEntry {
   readonly createdAt: number;
   readonly author: MailAuthor;
   readonly senderEmail: string;
+  readonly subject: string;
   readonly snippet: string;
   readonly locateFile: () => string | undefined;
   readonly read: (withBody: boolean) => AuthoredMailMessage;
@@ -219,6 +220,7 @@ function toLiveEntry(
     createdAt: live.dateReceivedMs,
     author: correspondence.author,
     senderEmail: live.senderEmail,
+    subject: live.subject,
     snippet: live.summary,
     locateFile: () => live.emlxPath,
     read: (withBody) => mapLiveMessage(context, live, { ...correspondence, withBody }),
@@ -258,6 +260,7 @@ export function listThreadEntries(
       createdAt: row.created_at,
       author: correspondence.author,
       senderEmail: row.sender_email,
+      subject: row.subject,
       snippet: row.snippet,
       locateFile: () => locateFile(row),
       read: (withBody) => {
