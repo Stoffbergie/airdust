@@ -26,6 +26,7 @@ import {
 import { createWhatsAppPeopleReader } from "./whatsappMembers.ts";
 import { dropWrittenMessages, readWhatsAppMessages } from "./whatsappMessage.ts";
 import { readWhatsAppContactsStamp, readWhatsAppPeople } from "./whatsappPeople.ts";
+import { recogniseSent } from "./whatsappSent.ts";
 
 const NEWEST = Number.MAX_SAFE_INTEGER;
 
@@ -165,7 +166,7 @@ async function fetchPage(
     return { ...readWhatsAppMessages(reader, beforeMs, reachesSeconds), watched };
   });
   return {
-    messages,
+    messages: recogniseSent(store, { ...session, externalId }, messages),
     completeFromMs,
     onStored: () => {
       if (watched !== undefined) storedMessages.set(containerId, watched);
@@ -187,7 +188,7 @@ function refuseChange(): Promise<never> {
   return Promise.reject(new ChatEditRefusal({ message: "It can only be changed in WhatsApp." }));
 }
 
-/** Reads the chats WhatsApp keeps on this Mac. Never changes them, and cannot send anything. */
+/** Reads the chats WhatsApp keeps on this Mac. Never writes in what WhatsApp keeps. */
 export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): ChatDriver {
   const { accountId, selfId } = account.session;
   return {

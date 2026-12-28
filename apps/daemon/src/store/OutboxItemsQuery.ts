@@ -1,7 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { OutboxItemView, OutboxPersonView } from "@airdust/contracts";
+import type { ChatSourceId, OutboxItemView, OutboxPersonView } from "@airdust/contracts";
 import { nameMailbox } from "@airdust/shared/automaticMail";
+import { isChatSource } from "@airdust/shared/chatSources";
 import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
@@ -126,10 +127,9 @@ function mapMail(row: OutboxItemRow, payload: Record<string, unknown>, text: Rea
   } as const;
 }
 
-function readChatSource(row: OutboxItemRow): "slack" | "teams" {
-  if (row.source === "slack") return "slack";
-  if (row.source === null && row.account_id.startsWith("slack:")) return "slack";
-  return "teams";
+function readChatSource(row: OutboxItemRow): ChatSourceId {
+  const source = row.source ?? row.account_id.split(":")[0];
+  return isChatSource(source) ? source : "teams";
 }
 
 function mapChat(row: OutboxItemRow, payload: Record<string, unknown>, text: ReadText) {

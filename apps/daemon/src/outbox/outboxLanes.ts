@@ -1,5 +1,10 @@
-/** Files take long to upload, so messages with files go out next to everything else. */
-export type OutboxLane = "with_files" | "without_files";
+/**
+ * Files take long to upload, and WhatsApp may wait for an answer to a question of macOS, so both go
+ * out next to everything else.
+ */
+export type OutboxLane = "with_files" | "whatsapp" | "without_files";
+
+const IS_WHATSAPP_SQL = `account_id LIKE 'whatsapp:%'`;
 
 const HAS_FILES_SQL = `(kind IN ('chat_message', 'chat_thread_reply')
   AND coalesce(json_array_length(payload_json, '$.attachments'), 0) > 0)`;
@@ -7,7 +12,9 @@ const HAS_FILES_SQL = `(kind IN ('chat_message', 'chat_thread_reply')
 /** Leaves the messages of the other lane out of an outbox query. */
 export function inLaneSql(lane: OutboxLane | undefined): string {
   if (lane === undefined) return "";
-  return lane === "with_files" ? `AND ${HAS_FILES_SQL}` : `AND NOT ${HAS_FILES_SQL}`;
+  if (lane === "whatsapp") return `AND ${IS_WHATSAPP_SQL}`;
+  const hasFiles = lane === "with_files" ? HAS_FILES_SQL : `NOT ${HAS_FILES_SQL}`;
+  return `AND NOT ${IS_WHATSAPP_SQL} AND ${hasFiles}`;
 }
 
 /**

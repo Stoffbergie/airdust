@@ -14,8 +14,8 @@ import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 const NOTE_ACTION = "cursor-pointer font-semibold text-ink hover:underline";
 
 function describeReason(delivery: NonNullable<ChatEntry["delivery"]>): string {
-  if (delivery.state === "uncertain") return "This may not have arrived.";
-  return delivery.reason ?? "";
+  const { reason = "" } = delivery;
+  return delivery.state === "uncertain" ? `This may not have arrived. ${reason}`.trim() : reason;
 }
 
 function describeAgentSend(sendsAt: number | undefined, secondsLeft: number): string {

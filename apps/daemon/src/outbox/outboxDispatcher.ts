@@ -2,6 +2,7 @@ import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
 import { sendSlackOutboxRow } from "../adapters/slack/slackSend.ts";
 import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
 import { sendTeamsMeeting } from "../adapters/teams/teamsSendMeeting.ts";
+import { sendWhatsAppOutboxRow } from "../adapters/whatsapp/whatsappSend.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { HeldChats } from "./chatOutboxReconcile.ts";
 import { checkEarlierSend, type SentCopyCheck } from "./heldMail.ts";
@@ -59,6 +60,9 @@ async function deliverChatRow(
   const findRefusal = watchPermission(store, row, options.isOffline);
   if (row.accountId.startsWith("teams:")) return sendTeamsOutboxRow(store, message, findRefusal);
   if (row.accountId.startsWith("slack:")) return sendSlackOutboxRow(store, message, findRefusal);
+  if (row.accountId.startsWith("whatsapp:")) {
+    return sendWhatsAppOutboxRow(store, message, findRefusal);
+  }
   return { status: "failed", reason: "error:transport_unavailable" };
 }
 
@@ -149,6 +153,7 @@ export async function dispatchPendingOutbox(
     done[persistDeliveryOutcome(store, row, outcome)] += 1;
     options.onSettled?.();
   }
-  if (options.lane !== "with_files") await removeCancelledEvents(store, options.calendar);
+  const isMainLane = options.lane === undefined || options.lane === "without_files";
+  if (isMainLane) await removeCancelledEvents(store, options.calendar);
   return { claimed, ...done, hasMore: countDone() === MAX_BATCH_PER_TICK };
 }

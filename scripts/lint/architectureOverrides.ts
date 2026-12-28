@@ -93,6 +93,7 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
                 "./mailSendAdapter*",
                 "**/adapters/teams/teamsSend*",
                 "**/adapters/slack/slackSend*",
+                "**/adapters/whatsapp/whatsappSend*",
               ],
               message:
                 "Outbound send adapters may only be imported by apps/daemon/src/outbox/outboxDispatcher.ts.",
@@ -120,6 +121,7 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
                 "./mailSendAdapter*",
                 "**/adapters/teams/teamsSend*",
                 "**/adapters/slack/slackSend*",
+                "**/adapters/whatsapp/whatsappSend*",
               ],
               message:
                 "Outbound send adapters may only be imported by apps/daemon/src/outbox/outboxDispatcher.ts.",
@@ -182,6 +184,7 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
                 "**/outbox/mailSendAdapter*",
                 "**/adapters/teams/teamsSend*",
                 "**/adapters/slack/slackSend*",
+                "**/adapters/whatsapp/whatsappSend*",
               ],
               message:
                 "Outbound send adapters may only be imported by apps/daemon/src/outbox/outboxDispatcher.ts.",

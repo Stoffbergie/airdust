@@ -21,7 +21,7 @@ function resolveCanonicalChatItemId(
   store: StoreDb,
   row: Pick<ClaimedOutboxRow, "accountId" | "payload">,
   providerRef: string,
-): { readonly id: string; readonly externalId: string; readonly sentAtMs: number } | undefined {
+): { readonly id: string; readonly externalId: string; readonly sentAtMs?: number } | undefined {
   const channelId = typeof row.payload["channelId"] === "string" ? row.payload["channelId"] : "";
   const container =
     channelId.length > 0
@@ -47,6 +47,15 @@ function resolveCanonicalChatItemId(
       externalId: ext,
       sentAtMs: slackTsToMs(ext),
     };
+  }
+  if (providerRef.startsWith("whatsapp:")) {
+    const externalId = providerRef.slice("whatsapp:".length);
+    const place = { source: "whatsapp", accountId: row.accountId } as const;
+    const id = buildChatMessageId(
+      { ...place, containerExternalId: container.external_id },
+      externalId,
+    );
+    return { id, externalId };
   }
   return undefined;
 }
@@ -83,6 +92,7 @@ export function reconcileChatOutboxItem(
   }
   const canonical = resolveCanonicalChatItemId(store, row, outcome.providerRef);
   if (canonical === undefined) return;
+  const sentAtMs = canonical.sentAtMs ?? outcome.sentAtMs ?? null;
   moveReminderLinks(store, itemId, canonical.id);
   const exists = sqlGet<{ readonly id: string }>(
     store.db,
@@ -95,16 +105,16 @@ export function reconcileChatOutboxItem(
   }
   store.db
     .prepare(
-      `UPDATE items SET id = ?, external_id = ?, global_key = ?, created_at = ?,
+      `UPDATE items SET id = ?, external_id = ?, global_key = ?, created_at = COALESCE(?, created_at),
                         flags_mask = flags_mask & ~64, answers_item_id = parent_item_id
        WHERE id = ?`,
     )
-    .run(canonical.id, canonical.externalId, canonical.id, canonical.sentAtMs, itemId);
+    .run(canonical.id, canonical.externalId, canonical.id, sentAtMs, itemId);
   store.db
     .prepare(
-      `UPDATE attachments SET item_id = ?, created_at = ?, storage_ref = NULL WHERE item_id = ?`,
+      `UPDATE attachments SET item_id = ?, created_at = COALESCE(?, created_at), storage_ref = NULL WHERE item_id = ?`,
     )
-    .run(canonical.id, canonical.sentAtMs, itemId);
+    .run(canonical.id, sentAtMs, itemId);
   store.db
     .prepare(
       `UPDATE items SET reply_count = reply_count + 1
@@ -150,7 +160,7 @@ export function clearUploadedFiles(store: StoreDb, outboxId: string): void {
 const OLD_SEND_MARGIN_MS = 2 * 60_000;
 
 /** What stays the same when a text comes back. For one of only emoji or signs that is all of it. */
-function readLetters(text: string): string {
+function toComparableText(text: string): string {
   return text.replaceAll(/[^\p{L}\p{N}]+/gu, "") || text.trim();
 }
 
@@ -161,8 +171,8 @@ function isOldSend(
 ): boolean {
   if (row.is_old !== 1) return false;
   if (Math.abs(message.createdAtMs - row.created_at) > OLD_SEND_MARGIN_MS) return false;
-  const expected = readLetters(row.body);
-  return expected.length > 0 && readLetters(message.bodyText) === expected;
+  const expected = toComparableText(row.body);
+  return expected.length > 0 && toComparableText(message.bodyText) === expected;
 }
 
 interface ArrivedChatMessage {

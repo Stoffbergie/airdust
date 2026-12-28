@@ -13,7 +13,7 @@ export type OutboxPersonView = typeof OutboxPersonView.Type;
 export const OutboxItemView = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["new-mail", "mail-reply", "agent-draft", "chat"]),
-  source: Schema.Literals(["mail", "teams", "slack"]),
+  source: Schema.Literals(["mail", "teams", "slack", "whatsapp"]),
   accountId: Schema.String,
   accountAddress: Schema.String,
   state: Schema.Literals(["waiting", "sending", "held", "failed", "uncertain", "sent"]),
