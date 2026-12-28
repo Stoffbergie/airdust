@@ -45,6 +45,7 @@ interface RawChatItemRow extends ChatSenderRow {
   readonly rich_ir_blob: Uint8Array | null;
   readonly unsent_reply_waits: number | null;
   readonly outbox_id: string | null;
+  readonly outbox_send_id: string | null;
   readonly outbox_state: string | null;
   readonly outbox_ref: string | null;
   readonly outbox_has_uploads: number | null;
@@ -60,7 +61,9 @@ const CHAT_ITEM_SELECT = `
          i.reply_count, i.reactions_json, b.rich_codec, b.rich_ir_blob,
          (${WITH_UNSENT_SQL} SELECT min(is_waiting) FROM unsent
           WHERE unsent.parent_item_id = i.id) AS unsent_reply_waits,
-         o.id AS outbox_id, o.state AS outbox_state, o.provider_ref AS outbox_ref,
+         o.id AS outbox_id,
+         iif(json_extract(o.payload_json, '$.sendIdDetached') IS 1, NULL,
+           json_extract(o.payload_json, '$.sendId')) AS outbox_send_id, o.state AS outbox_state, o.provider_ref AS outbox_ref,
          coalesce(json_array_length(o.payload_json, '$.uploadedFileIds'), 0) > 0
            AND (o.state = 'uncertain'
              OR json_extract(o.payload_json, '$.mayHaveBeenSent') = 1) AS outbox_has_uploads,

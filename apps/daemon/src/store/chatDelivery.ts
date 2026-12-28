@@ -54,6 +54,7 @@ const FAILURE_REASONS: Record<string, string> = {
 };
 
 const HELD_REASONS: Record<string, string> = {
+  "": "Sending is off.",
   [ANSWERED_MEANWHILE]: "Someone wrote here before this went out.",
   [NOT_LOOKED_AT]: "Airdust could not check whether someone wrote here since.",
 };
@@ -66,10 +67,12 @@ function describeFailure(providerRef: string | null): string {
 }
 
 function readDeliveryFlags(row: {
+  readonly outbox_send_id?: string | null | undefined;
   readonly outbox_has_uploads?: number | null | undefined;
   readonly outbox_is_shared?: number | null | undefined;
 }) {
   return {
+    ...(typeof row.outbox_send_id === "string" && { sendId: row.outbox_send_id }),
     ...(row.outbox_has_uploads === 1 && { hasUploadedFiles: true as const }),
     ...(row.outbox_is_shared === 1 && { isShared: true as const }),
   };
@@ -93,6 +96,7 @@ function describeQueued(row: {
 /** Tells how far a message written here has come, or nothing once it was delivered. */
 export function describeChatDelivery(row: {
   readonly outbox_id: string | null;
+  readonly outbox_send_id?: string | null | undefined;
   readonly outbox_state: string | null;
   readonly outbox_ref: string | null;
   readonly outbox_has_uploads?: number | null | undefined;

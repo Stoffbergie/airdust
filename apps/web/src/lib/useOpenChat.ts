@@ -39,6 +39,10 @@ export interface OpenConversation {
   /** Absent until it was read from the store once. */
   readonly details: ChannelDetailsView | null;
   readonly loading: ChatLoading;
+  /** When what is loaded was asked for. Everything stored before then is in it. */
+  readonly askedAtMs: number;
+  /** The same for the open thread, which is loaded a moment after it was picked. */
+  readonly threadAskedAtMs: number;
   readonly focusedMessage: FocusedChatMessage | null;
   readonly hasOlderMessages: boolean;
   readonly loadOlderMessages: () => Promise<void>;

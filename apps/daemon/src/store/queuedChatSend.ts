@@ -108,22 +108,14 @@ function matchQueuedChat(
   return "replaced";
 }
 
-/**
- * Finds what became of a chat message the app sends again because it did not hear back. A changed
- * draft replaces one that is still about to go out, and refuses once an earlier version may already
- * have been sent.
- */
-export function findQueuedChatMessage(
-  store: StoreDb,
-  sendId: string,
-  options: MessageText & {
-    readonly channelId: string;
-    readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
-    readonly isShared?: boolean | undefined;
-    readonly meetingAsk?: MeetingAskDetails | undefined;
-  },
-  cancel: CancelStagedChat,
-): Exclude<QueuedChatMatch, "continue"> | undefined {
+type SentChatText = MessageText & {
+  readonly channelId: string;
+  readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
+  readonly meetingAsk?: MeetingAskDetails | undefined;
+};
+
+/** Reads what was queued under a name, newest first, and whether it is this same message. */
+function readQueuedUnder(store: StoreDb, sendId: string, sent: SentChatText) {
   const newestFirst = sqlAll<QueuedChatRow>(
     store.db,
     `SELECT op_id AS itemId, id AS outboxId, state, ${IS_CHANGED_SQL} AS isChanged,
@@ -142,16 +134,39 @@ export function findQueuedChatMessage(
      ORDER BY rowid DESC`,
     sendId,
   );
-  const written = options.written === undefined ? null : JSON.stringify(options.written);
-  const meetingAsk = options.meetingAsk === undefined ? null : JSON.stringify(options.meetingAsk);
-  const fileIds = (options.attachments ?? []).map(({ id }) => id).join(",");
-  for (const queued of newestFirst) {
-    const isSame =
-      queued.body === options.body &&
+  const written = sent.written === undefined ? null : JSON.stringify(sent.written);
+  const meetingAsk = sent.meetingAsk === undefined ? null : JSON.stringify(sent.meetingAsk);
+  const fileIds = (sent.attachments ?? []).map(({ id }) => id).join(",");
+  return newestFirst.map((queued) => ({
+    queued,
+    isSame:
+      queued.body === sent.body &&
       queued.written === written &&
       (queued.fileIds ?? "") === fileIds &&
-      queued.channelId === options.channelId &&
-      queued.meetingAsk === meetingAsk;
+      queued.channelId === sent.channelId &&
+      queued.meetingAsk === meetingAsk,
+  }));
+}
+
+/** Whether a message is in the outbox or was sent from there. */
+export function isChatMessageStored(store: StoreDb, sendId: string, sent: SentChatText): boolean {
+  return readQueuedUnder(store, sendId, sent).some(
+    ({ queued, isSame }) => isSame && queued.state !== "cancelled",
+  );
+}
+
+/**
+ * Finds what became of a chat message the app sends again because it did not hear back. A changed
+ * draft replaces one that is still about to go out, and refuses once an earlier version may already
+ * have been sent.
+ */
+export function findQueuedChatMessage(
+  store: StoreDb,
+  sendId: string,
+  options: SentChatText & { readonly isShared?: boolean | undefined },
+  cancel: CancelStagedChat,
+): Exclude<QueuedChatMatch, "continue"> | undefined {
+  for (const { queued, isSame } of readQueuedUnder(store, sendId, options)) {
     const match = matchQueuedChat(
       store,
       queued,

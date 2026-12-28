@@ -2,6 +2,7 @@
 import { refreshOpenedChat, refreshOpenedThread } from "../adapters/chatReading.ts";
 import { stageChatMessage } from "../store/ChatCalendarMutations.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
+import { isChatMessageStored } from "../store/queuedChatSend.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { parseOutgoingFiles, requireOutgoingFiles } from "./outgoingFiles.ts";
 import { IS_LOOKING_SQL, SENT_AGAIN_SQL, SENT_BY_PERSON_SQL } from "./waitReasons.ts";
@@ -112,5 +113,19 @@ export function stageChatOutboxMessage(
         : raw;
       return requireOutgoingFiles(dataDir, filtered);
     },
+  });
+}
+
+/** Whether a chat message was staged, asked with what it was staged with. */
+export function isChatOutboxMessageStored(
+  store: StoreDb,
+  params: Record<string, unknown>,
+): boolean {
+  const { sendId, channelId } = params;
+  if (typeof sendId !== "string" || typeof channelId !== "string") return false;
+  return isChatMessageStored(store, sendId, {
+    channelId,
+    attachments: parseOutgoingFiles(params["attachments"]),
+    ...readMessageText(params),
   });
 }

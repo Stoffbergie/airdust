@@ -3,6 +3,7 @@ import { type ReactNode, useContext } from "react";
 import type { QuotedMessageView } from "@airdust/contracts";
 
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
+import { toMessageKey } from "../lib/sendingMessages.ts";
 import type { UnreadStart } from "../lib/useFirstUnread.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
@@ -72,6 +73,7 @@ function SpotlitMessage(props: { readonly msg: ChatEntry; readonly children: Rea
   return (
     <div
       data-chat-message={msg.id}
+      data-message-key={toMessageKey(msg)}
       className={`transition-opacity duration-[180ms] ${isDimmed ? "opacity-[0.58]" : ""}`}
     >
       {children}
@@ -93,7 +95,7 @@ export function ChatMessageList(props: ChatMessageListProps) {
     const isFirstDrawn = index === drawnFrom && !start.isNewDay;
     const needsDay = shownDay === undefined && (msg.dayLabel === firstDay || isFirstDrawn);
     return (
-      <div key={msg.id}>
+      <div key={toMessageKey(msg)}>
         <StartLine
           day={start.isNewDay ? msg.dayLabel : undefined}
           isUnreadStart={start.isUnreadStart}

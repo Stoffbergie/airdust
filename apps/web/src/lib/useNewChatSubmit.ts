@@ -7,12 +7,12 @@ import type {
   OpenOrCreateChatResult,
 } from "@airdust/contracts";
 
-import { toSentText } from "./draftText.ts";
+import { chatDraftKey } from "./chatDelivery.ts";
 import type { NewChatChoice, NewChatDestination } from "./newChatInput.ts";
 import { foldSearch, matchesChoiceQuery, rankChoiceMatch } from "./newChatSearch.ts";
 import { type PinnedPeopleByName, resolveActiveFilter } from "./newChatTail.ts";
-import { newDraftId } from "./savedDrafts.ts";
-import type { StageChatMessageInput } from "./workspaceChatActions.ts";
+import { sendWrittenText } from "./sendReply.ts";
+import { sendTextTo, type StageChatMessageInput } from "./workspaceChatActions.ts";
 import type { ChatChannel, DirectMessageThread } from "./workspaceTypes.ts";
 
 /** Collects all channel and DM IDs currently present in the workspace snapshot. */
@@ -250,16 +250,6 @@ function buildOpenPayload(
   return { accountId, personIds };
 }
 
-function destinationSendKey(destination: NewChatDestination): string {
-  if (destination.kind === "channel") return `c:${destination.channel.id}`;
-  if (destination.kind !== "people") return "";
-  const ids = destination.people
-    .map((person) => person.id)
-    .toSorted()
-    .join(",");
-  return `p:${destination.selectedAccount.accountId}:${ids}`;
-}
-
 async function refreshIfNeeded(
   opened: OpenOrCreateChatResult,
   knownChannelIds: ReadonlySet<string>,
@@ -285,7 +275,6 @@ export function useNewChatSubmit(args: {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submittingRef = useRef(false);
-  const sendIdRef = useRef<{ readonly key: string; readonly id: string } | null>(null);
   const submit = async () => {
     if (submittingRef.current || args.isBlocked) return;
     if (!args.allowSend && needsCreateConversation(args.destination)) return;
@@ -299,21 +288,12 @@ export function useNewChatSubmit(args: {
       const opened = await callDaemonRpc<OpenOrCreateChatResult>("chat.openOrCreate", payload);
       await refreshIfNeeded(opened, args.knownChannelIds, args.onRefreshSnapshot);
       if (trimmed.length > 0) {
-        const draftKey = `${destinationSendKey(args.destination)}\0${trimmed}`;
-        if (sendIdRef.current?.key !== draftKey) {
-          sendIdRef.current = { key: draftKey, id: newDraftId("reply") };
-        }
-        const isSent = await args.onSendChatMessage({
-          sendId: sendIdRef.current.id,
-          channelId: opened.channelId,
-          ...toSentText({ text: trimmed }, "plain"),
-          keepSeparate: true,
-        });
-        if (!isSent) {
-          submittingRef.current = false;
-          setIsSubmitting(false);
-          return;
-        }
+        const { channelId } = opened;
+        void sendWrittenText(
+          chatDraftKey(channelId),
+          { id: undefined, text: trimmed, keepSeparate: true },
+          sendTextTo({ channelId }, args.onSendChatMessage),
+        );
       }
       args.onOpened(opened.channelId, trimmed.length > 0);
     } catch (err) {

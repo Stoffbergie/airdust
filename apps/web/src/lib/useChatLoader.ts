@@ -4,8 +4,11 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { callDaemonRpc, callDaemonRpcAtRevision } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView, ChatMessageView } from "@airdust/contracts";
 
+import { chatDraftKey } from "./chatDelivery.ts";
 import { keepUnchanged } from "./keepUnchanged.ts";
 import { noteShownRevision } from "./messageEdits.ts";
+import { forgetAccepted } from "./sendReply.ts";
+import { settleStoredTexts } from "./storedTexts.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
 
@@ -84,6 +87,10 @@ async function fetchChat(
   { limit, revision }: { readonly limit: number; readonly revision: number },
 ): Promise<LoadedChatBundle> {
   const { channelId, threadParentId, openedMessage, reachesBackToMs } = visit;
+  await Promise.all([
+    settleStoredTexts(channelId),
+    threadParentId === null ? undefined : settleStoredTexts(channelId, threadParentId),
+  ]);
   const askedAtMs = performance.now();
   const reachesMessageId = openedMessage?.threadParentId ?? openedMessage?.messageId;
   const [stored, details, thread] = await Promise.all([
@@ -136,6 +143,15 @@ function keepShownChat(shown: LoadedChatBundle, read: LoadedChatBundle): LoadedC
     next.reachesBackToMs === shown.reachesBackToMs &&
     next.threadParentId === shown.threadParentId;
   return isSame ? shown : next;
+}
+
+/** Lets go of what was kept until the conversation was read again, when that brought nothing new. */
+function noteReadAgain({ channelId, threadParentId }: ChatVisit, read: LoadedChatBundle): void {
+  noteShownRevision(read.storeRevision, read.askedAtMs);
+  forgetAccepted(chatDraftKey(channelId), read.askedAtMs);
+  if (threadParentId !== null) {
+    forgetAccepted(chatDraftKey(channelId, threadParentId), read.askedAtMs);
+  }
 }
 
 /** Downloads earlier messages of a conversation, and says so when that failed. */
@@ -243,7 +259,7 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
   if (failedRequest !== undefined && failedRequest.visit.id !== id) setFailedRequest(undefined);
   const showRead = useEffectEvent((read: LoadedChatBundle) => {
     const next = keepShownChat(loaded, read);
-    if (next === loaded) noteShownRevision(read.storeRevision, read.askedAtMs);
+    if (next === loaded) noteReadAgain(visit, read);
     else setLoaded(next);
   });
 
@@ -280,6 +296,9 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
       isTrying: failedRequest !== request,
       tryAgain,
     },
+    askedAtMs: current.askedAtMs,
+    threadAskedAtMs:
+      current.threadParentId === threadParentId ? current.askedAtMs : EMPTY_CHAT.askedAtMs,
     isCurrentVisitLoaded:
       current.details !== null &&
       current.reachesBackToMs === reachesBackToMs &&

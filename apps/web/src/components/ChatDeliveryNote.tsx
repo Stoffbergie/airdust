@@ -5,6 +5,7 @@ import {
   takeBackChatMessage,
 } from "../lib/chatDelivery.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { ChatUntakenNote } from "./ChatUntakenNote.tsx";
 
 const NOTE_ACTION = "cursor-pointer font-semibold text-ink hover:underline";
 
@@ -19,6 +20,7 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
   if (delivery === undefined || delivery.state === "sending") return null;
   const { outboxId } = delivery;
   const draftKey = chatDraftKey(msg.channelId, msg.parentId);
+  if (outboxId === "") return <ChatUntakenNote msg={msg} />;
   const cannotCancel = delivery.hasUploadedFiles === true;
   const isShared = delivery.isShared === true || isSharedChatSend(outboxId);
   const isUncertainRetry = delivery.isUncertainRetry === true;

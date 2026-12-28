@@ -1,0 +1,112 @@
+// @effect-diagnostics globalDate:off
+import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
+import { toChatBlocks } from "@airdust/shared/writtenText";
+
+import { toSentText } from "./draftText.ts";
+import type { OwnLook } from "./ownLook.ts";
+import type { AcceptedText, WaitingText } from "./sendReply.ts";
+import type { ChatEntry } from "./workspaceTypes.ts";
+
+const SAME_GROUP_MS = 5 * 60_000;
+
+/** The name each message was first shown under, by the id it has in the store. */
+const firstKeys = new Map<string, string>();
+
+function toSendingId(sendId: string): string {
+  return `sending-${sendId}`;
+}
+
+/** Names a message the same from the moment it was written until long after it was sent. */
+export function toMessageKey({ id, delivery }: ChatEntry): string {
+  if (delivery !== undefined && delivery.outboxId !== "") {
+    if (delivery.sendId === undefined) firstKeys.delete(id);
+    else firstKeys.set(id, toSendingId(delivery.sendId));
+  }
+  return firstKeys.get(id) ?? id;
+}
+
+function isSameGroup(previous: ChatEntry | undefined, sentAtMs: number, dayLabel: string): boolean {
+  if (previous?.isSelf !== true || previous.dayLabel !== dayLabel) return false;
+  return sentAtMs - previous.createdAt <= SAME_GROUP_MS;
+}
+
+/** Shows a text the way its message will look, before the daemon has stored it. */
+export function toSendingEntry(
+  sending: (WaitingText | AcceptedText) & { readonly id: string },
+  place: {
+    readonly channelId: string;
+    readonly parentId: string | undefined;
+    readonly previous: ChatEntry | undefined;
+    readonly self: OwnLook;
+  },
+): ChatEntry {
+  const { id: sendId, sentAtMs = 0, attachments = [] } = sending;
+  const { self } = place;
+  const { body, written } = toSentText(sending, "plain");
+  const outboxId = "outboxId" in sending ? sending.outboxId : undefined;
+  const dayLabel = formatDayLabel(sentAtMs, Date.now());
+  return {
+    id: toSendingId(sendId),
+    channelId: place.channelId,
+    parentId: place.parentId,
+    author: self.name,
+    authorId: self.id || undefined,
+    isSelf: true,
+    initials: self.initials,
+    tint: self.tint,
+    avatarUrl: self.avatarUrl,
+    time: formatClock(sentAtMs),
+    createdAt: sentAtMs,
+    dayLabel,
+    compact: isSameGroup(place.previous, sentAtMs, dayLabel),
+    body,
+    blocks:
+      written === undefined ? [{ kind: "text", spans: [{ text: body }] }] : toChatBlocks(written),
+    highlighted: false,
+    replyCount: 0,
+    replierAvatars: [],
+    reactions: [],
+    attachments: attachments.map((file) => ({
+      ...file,
+      sizeLabel: "",
+      isInline: false,
+      isDownloaded: false,
+    })),
+    links: [],
+    delivery: {
+      outboxId: outboxId ?? "",
+      sendId,
+      state: "sending",
+      ...(outboxId !== undefined && { canTakeBack: true }),
+    },
+  };
+}
+
+/** Shows that a text was not sent. It has no outbox entry, as the daemon never took it. */
+export function toFailedEntry(
+  entry: ChatEntry,
+  failure: { readonly sendId: string; readonly reason: string | undefined },
+): ChatEntry {
+  const id = `unsent-${failure.sendId}`;
+  return { ...entry, id, delivery: { outboxId: "", state: "failed", ...failure } };
+}
+
+/** Finds where a message that was not sent stands: where it was written, above what came since. */
+export function findWrittenPlace(
+  shown: ReadonlyArray<ChatEntry>,
+  { sentAtMs = Infinity }: WaitingText,
+): number {
+  return shown.findLastIndex(({ createdAt }) => createdAt <= sentAtMs) + 1;
+}
+
+/** Puts in a message. One from somebody else below it names its author again. */
+export function insertMessage(
+  shown: ReadonlyArray<ChatEntry>,
+  entry: ChatEntry,
+  place: number,
+): ReadonlyArray<ChatEntry> {
+  const [next, ...rest] = shown.slice(place);
+  const above = [...shown.slice(0, place), entry];
+  if (next === undefined) return above;
+  return [...above, next.isSelf ? next : { ...next, compact: false }, ...rest];
+}

@@ -53,8 +53,9 @@ function readFollowing(viewport: HTMLElement, newestMessageId: string): Followin
   return { isOn: distanceToEnd(viewport) < NEWEST_MARGIN_PX, lastSeenId: newestMessageId };
 }
 
-function findRow(content: Element, messageId: string): Element | null {
-  return content.querySelector(`[data-chat-message="${CSS.escape(messageId)}"]`);
+/** Finds a message by its key, which stays the same once it was stored. */
+function findRowByKey(content: Element, messageKey: string): Element | null {
+  return content.querySelector(`[data-message-key="${CSS.escape(messageKey)}"]`);
 }
 
 /** Finds the row of an opened message that has not been shown yet. */
@@ -64,7 +65,7 @@ function findOpenedRow(
   shown: FocusedChatMessage | null,
 ): Element | null {
   if (opened === null || opened === shown) return null;
-  return findRow(content, opened.messageId);
+  return content.querySelector(`[data-chat-message="${CSS.escape(opened.messageId)}"]`);
 }
 
 /** Scrolls to the end, but not past the row that was last there when many come in at once. */
@@ -140,7 +141,7 @@ export function useTimelineScroll(options: {
     } else {
       const { lastSeenId } = followingRef.current;
       if (openedRow !== null) showOpened(viewport, openedRow, openedMessage);
-      else showEnd(viewport, openedMessage === null ? null : findRow(content, lastSeenId));
+      else showEnd(viewport, openedMessage === null ? null : findRowByKey(content, lastSeenId));
       if (openedRow !== null) shownMessageRef.current = openedMessage;
       followingRef.current = readFollowing(viewport, newestMessageId);
       setIdAtEnd(followingRef.current.isOn ? newestMessageId : "");

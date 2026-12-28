@@ -2,11 +2,13 @@ import { MessageSquare } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
+import type { OwnLook } from "../lib/ownLook.ts";
 import type { ChatLoading } from "../lib/useChatLoader.ts";
 import { useFirstUnread } from "../lib/useFirstUnread.ts";
 import { useLitCount } from "../lib/useLitCount.ts";
 import { useNewestFirst } from "../lib/useNewestFirst.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
+import { useWithSending } from "../lib/useWithSending.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
@@ -22,6 +24,8 @@ interface ChatMessagesTimelineProps {
   readonly isOpened: boolean;
   readonly isCovered: boolean;
   readonly messages: ReadonlyArray<ChatEntry>;
+  readonly self: OwnLook;
+  readonly askedAtMs: number;
   readonly readUpToMs: number | undefined;
   readonly lastLooked: string | undefined;
   readonly hasConversations: boolean;
@@ -91,9 +95,23 @@ function UnloadedTimeline({ loading }: Pick<ChatMessagesTimelineProps, "loading"
   );
 }
 
+const NO_MESSAGES: ReadonlyArray<ChatEntry> = [];
+
+/** What was just written for a conversation that is still being read, such as a new one. */
+function SendingMessages({ channelId, self, askedAtMs, actions }: ChatMessagesTimelineProps) {
+  const messages = useWithSending(NO_MESSAGES, { channelId, self, askedAtMs });
+  if (messages.length === 0) return null;
+  return (
+    <div className={`pb-[9px] ${CHAT_COLUMN}`}>
+      <ChatMessageList messages={messages} focusedMessage={null} litCount={0} actions={actions} />
+    </div>
+  );
+}
+
 /** One visit to a conversation. The line above the unread messages stays put until it ends. */
 function VisitedTimeline(props: ChatMessagesTimelineProps) {
-  const { messages, focusedMessage } = props;
+  const { channelId, self, askedAtMs, focusedMessage } = props;
+  const messages = useWithSending(props.messages, { channelId, self, askedAtMs });
   const unreadStart = useFirstUnread(props);
   useOlderFiles(props.channelId, messages, props.revision);
   const litCount = useLitCount(focusedMessage);
@@ -133,7 +151,12 @@ export function ChatMessagesTimeline(props: ChatMessagesTimelineProps) {
     );
   }
   if (!props.isLoaded) {
-    return <UnloadedTimeline key={props.loading.visitId} loading={props.loading} />;
+    return (
+      <>
+        <UnloadedTimeline key={props.loading.visitId} loading={props.loading} />
+        <SendingMessages {...props} />
+      </>
+    );
   }
   return <VisitedTimeline key={props.channelId} {...props} />;
 }
