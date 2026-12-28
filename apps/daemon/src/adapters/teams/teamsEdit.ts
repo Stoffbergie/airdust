@@ -87,13 +87,10 @@ function isSameMessage(raw: Record<string, unknown>, other: Record<string, unkno
 
 function toMessageToEdit(
   raw: Record<string, unknown>,
-  { own, quote }: ReturnType<typeof splitKeptParts>,
+  { own }: ReturnType<typeof splitKeptParts>,
 ): MessageToEdit {
   const people = readMentionedPeople(raw);
-  return {
-    written: toEditableText(parseTeamsHtml(own, people, { keepsEmptyLines: true })),
-    answered: parseTeamsHtml(quote, people),
-  };
+  return { written: toEditableText(parseTeamsHtml(own, people, { keepsEmptyLines: true })) };
 }
 
 function toRequestBody(

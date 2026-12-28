@@ -10,6 +10,7 @@ import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { isConversationCovered, useIsCovered } from "../lib/useIsCovered.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
+import type { FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
 import { ChatMessageBox } from "./ChatMessageBox.tsx";
@@ -26,6 +27,8 @@ export interface ConversationActions {
   readonly onToggleReaction: (itemId: string, emoji: string) => void;
   readonly onOpenSearch: () => void;
   readonly onEnableSend: () => void;
+  /** Goes to a message of another conversation. */
+  readonly onOpenMessage: (channelId: string, message: FocusedChatMessage) => void;
   readonly onOpenCalendarEvent?: ((eventId: string) => void) | undefined;
 }
 
@@ -181,9 +184,10 @@ export function ConversationPane(props: ConversationPaneProps) {
     onOpenThread: hasThreads ? selectThread : undefined,
     onToggleReaction: props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
-    onOpenQuoted: (messageId, isClick) =>
-      conversation.openQuoted(messageId, {
+    onOpenQuoted: (quoted, isClick) =>
+      conversation.openQuoted(quoted, {
         isClick,
+        showElsewhere: props.onOpenMessage,
         isCovered: () => isConversationCovered(conversationRef.current),
       }),
     allowSend: props.allowSend,

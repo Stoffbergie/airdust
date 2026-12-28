@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { callDaemonRpc, callDaemonRpcAtRevision } from "@airdust/client-runtime/daemonClient";
-import type { ChatBodyBlock, MessageToEdit, WrittenText } from "@airdust/contracts";
+import type { MessageToEdit, WrittenText } from "@airdust/contracts";
 
 import { hasWords, isSameDraftText, toDraftText } from "./draftText.ts";
 import { leaveEmptyBox } from "./textBoxFocus.ts";
@@ -15,8 +15,6 @@ export interface MessageEdit {
   readonly itemId: string;
   /** The text as Teams or Slack had it when the box opened. */
   readonly original: WrittenText;
-  /** What the message answers, which stays as it is. */
-  readonly answered: ReadonlyArray<ChatBodyBlock>;
   readonly written: WrittenText;
   /** From when it is saved until the conversation shows the new text. Nothing changes meanwhile. */
   readonly isSaving: boolean;
@@ -111,8 +109,8 @@ export async function startEdit(boxKey: string, itemId: string): Promise<void> {
     if (!isWanted() || findEditToKeep(boxKey, itemId) !== undefined) return;
     leaveEmptyBox(askedFrom);
     for (const shown of listShownEdits(boxKey)) edits.delete(toKey(shown));
-    const { written, answered } = text;
-    setEdit({ boxKey, itemId, original: written, written, answered, isSaving: false });
+    const { written } = text;
+    setEdit({ boxKey, itemId, original: written, written, isSaving: false });
   } catch (err) {
     if (isWanted()) toastRpcError(err, "The message could not be opened.");
   } finally {

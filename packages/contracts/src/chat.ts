@@ -100,6 +100,23 @@ export const ChatTextSpan = Schema.Struct({
 });
 export type ChatTextSpan = typeof ChatTextSpan.Type;
 
+/** The message a quote repeats, or one that somebody passed on. */
+export const QuotedMessageView = Schema.Struct({
+  /** Absent when it is not here and cannot be downloaded. */
+  messageId: Schema.optional(Schema.String),
+  /** Only for a message of another conversation. */
+  channelId: Schema.optional(Schema.String),
+  author: Schema.String,
+  isSelf: Schema.Boolean,
+  initials: Schema.String,
+  tint: AvatarTint,
+  avatarUrl: Schema.optional(Schema.String),
+  time: Schema.String,
+  /** Where it is from, as `Thread in #engineering`, when that is another conversation. */
+  place: Schema.optional(Schema.String),
+});
+export type QuotedMessageView = typeof QuotedMessageView.Type;
+
 /** Part of a message shown as prose, as a quoted message, as a code block, or as a table. */
 export const ChatBodyBlock = Schema.Struct({
   kind: Schema.Literals(["text", "quote", "code", "table"]),
@@ -112,16 +129,14 @@ export const ChatBodyBlock = Schema.Struct({
   language: Schema.optional(Schema.String),
   /** The first row of a table names its columns. */
   hasHeader: Schema.optional(Schema.Boolean),
-  /** The message a quote repeats, when it is here or can still be downloaded. */
-  quotedMessageId: Schema.optional(Schema.String),
+  /** Whose words a quote repeats. Those are then without the name of who wrote them. */
+  quoted: Schema.optional(QuotedMessageView),
 });
 export type ChatBodyBlock = typeof ChatBodyBlock.Type;
 
 /** A message of the person as its text box opens, read from Teams or Slack at that moment. */
 export const MessageToEdit = Schema.Struct({
   written: WrittenText,
-  /** What the message answers, which stands above the box and stays as it is. */
-  answered: Schema.Array(ChatBodyBlock),
 });
 export type MessageToEdit = typeof MessageToEdit.Type;
 

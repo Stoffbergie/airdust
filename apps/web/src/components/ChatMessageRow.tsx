@@ -4,6 +4,7 @@ import { type ReactElement, useContext, useRef, useState } from "react";
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
 import { startEdit, useMessageEdit } from "../lib/messageEdits.ts";
+import { useIsPointedAt } from "../lib/pointedMessage.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
@@ -201,9 +202,10 @@ export function ChatMessageRow(props: {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const isSending = msg.delivery?.state === "sending";
   const isDelivered = msg.delivery === undefined;
+  const isPointedAt = useIsPointedAt(msg.id);
   return (
     <div
-      className={`group relative -mx-3 flex gap-3 rounded-[12px] px-3 hover:bg-ink/[0.035] ${describeRowSpace(props)}`}
+      className={`group relative -mx-3 flex gap-3 rounded-[12px] px-3 hover:bg-ink/[0.035] ${isPointedAt ? "bg-ink/[0.035]" : ""} ${describeRowSpace(props)}`}
     >
       {props.litKey !== undefined && (
         <span

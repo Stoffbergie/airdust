@@ -1,0 +1,133 @@
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+
+import type { QuotedMessageView } from "@airdust/contracts";
+
+import { pointAtMessage, stopPointingAt } from "../lib/pointedMessage.ts";
+import { AvatarBadge } from "./ui/avatar-badge.tsx";
+
+/** Tells whether words that are cut off have more to show, also after their width changed. */
+function useHasMore(isOpen: boolean) {
+  const wordsRef = useRef<HTMLDivElement>(null);
+  const [hasMore, setHasMore] = useState(false);
+  useLayoutEffect(() => {
+    const words = wordsRef.current;
+    if (words === null || isOpen) return;
+    const measure = () => setHasMore(words.scrollHeight > words.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(words);
+    return () => observer.disconnect();
+  }, [isOpen]);
+  return { wordsRef, hasMore };
+}
+
+function QuotedHeading({ quoted }: { readonly quoted: QuotedMessageView }) {
+  const { author, isSelf, initials, tint, avatarUrl, time, place } = quoted;
+  const hasPlace = place !== undefined;
+  return (
+    <div className={`flex items-center ${hasPlace ? "gap-2.5" : "gap-2"}`}>
+      <AvatarBadge
+        initials={initials}
+        tint={tint}
+        avatarUrl={avatarUrl}
+        size={hasPlace ? "lg" : "reply"}
+      />
+      <div className="min-w-0 leading-[18px]">
+        <p className="flex items-baseline gap-2">
+          <span className="truncate text-[13.5px] font-semibold text-ink">
+            {isSelf ? "You" : author}
+          </span>
+          <span className="shrink-0 text-[12px] text-ink-muted tabular-nums">{time}</span>
+        </p>
+        {hasPlace && <p className="truncate text-[12.5px] text-ink-muted">{place}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** The message a quote repeats, or one somebody passed on. Pressing it goes there. */
+export function QuotedMessage(props: {
+  readonly quoted: QuotedMessageView;
+  readonly children: ReactNode;
+  /** A click on the words may still become a double click, which selects one. */
+  readonly onOpen?: ((isClick: boolean) => Promise<void>) | undefined;
+}) {
+  const { quoted, onOpen } = props;
+  const { messageId } = quoted;
+  const [isLooking, setIsLooking] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const { wordsRef, hasMore } = useHasMore(isOpen);
+  useEffect(() => () => stopPointingAt(messageId), [messageId]);
+  const open = (isClick: boolean) => {
+    if (isLooking) return;
+    setIsLooking(true);
+    void onOpen?.(isClick).finally(() => setIsLooking(false));
+  };
+  const openFromWords = (event: MouseEvent<HTMLElement>) => {
+    const isOnOther = event.target instanceof Element && event.target.closest("a, button") !== null;
+    const isSelecting = event.detail > 1 || getSelection()?.isCollapsed === false;
+    if (!isOnOther && !isSelecting) open(true);
+  };
+  const dropOldSelection = (event: MouseEvent<HTMLElement>) => {
+    if (event.detail === 1 && !event.shiftKey) getSelection()?.removeAllRanges();
+  };
+  const look = "relative mt-0.5 mb-1.5 w-fit max-w-[min(100%,680px)] rounded-[12px] border";
+  const cursor = isLooking ? "cursor-progress" : "cursor-pointer";
+  return (
+    <blockquote
+      onPointerEnter={() => pointAtMessage(messageId)}
+      onPointerLeave={() => stopPointingAt(messageId)}
+      className={`${look} border-hairline-strong transition-colors ${onOpen ? `hover:border-ink/25 ${cursor}` : ""}`}
+    >
+      {isLooking && (
+        <span className="absolute inset-y-3 -left-px w-0.5 animate-[airdust-appear_0ms_450ms_both]">
+          <span className="block h-full animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
+        </span>
+      )}
+      {onOpen && (
+        <button
+          type="button"
+          aria-label="Go to the quoted message"
+          aria-disabled={isLooking}
+          onClick={() => open(false)}
+          onFocus={(event) => {
+            if (event.currentTarget.matches(":focus-visible")) pointAtMessage(messageId);
+          }}
+          onBlur={() => stopPointingAt(messageId)}
+          className="absolute inset-0 cursor-[inherit] rounded-[11px]"
+        />
+      )}
+      <div
+        role="presentation"
+        onMouseDown={onOpen && dropOldSelection}
+        onClick={onOpen && openFromWords}
+        className="relative px-3.5 py-2.5"
+      >
+        <QuotedHeading quoted={quoted} />
+        <div
+          ref={wordsRef}
+          className={`mt-1.5 text-[14px] leading-5 text-ink ${isOpen ? "" : "max-h-[100px] overflow-hidden"}`}
+        >
+          {props.children}
+        </div>
+        {(hasMore || isOpen) && (
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            onClick={() => setIsOpen(!isOpen)}
+            className="mt-1 cursor-pointer rounded-[4px] text-[13px] font-medium text-ink-secondary hover:text-ink"
+          >
+            {isOpen ? "Show less" : "Show more"}
+          </button>
+        )}
+      </div>
+    </blockquote>
+  );
+}

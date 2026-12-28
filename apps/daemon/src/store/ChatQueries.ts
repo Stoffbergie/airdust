@@ -278,7 +278,7 @@ export function queryChatMessages(
         });
 
   const linkChannels = createChannelLinker(db, options.channelId);
-  const linkQuotes = createQuoteLinker(db, options.channelId);
+  const linkQuotes = createQuoteLinker(db, options.channelId, options.clock);
   let prevSender = "";
   let prevCreatedAt = 0;
   let prevDayLabel = "";

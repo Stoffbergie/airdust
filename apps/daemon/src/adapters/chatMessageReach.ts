@@ -1,3 +1,4 @@
+import { readSentMs } from "../store/chatQuotes.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readChatContainerMeta } from "./chatContainerMeta.ts";
@@ -21,7 +22,7 @@ export async function reachChatMessage(
   containerId: string,
   messageId: string,
 ): Promise<ReachedChatMessage> {
-  const sentMs = Number(messageId.slice(messageId.lastIndexOf(":") + 1));
+  const sentMs = readSentMs(messageId.slice(messageId.lastIndexOf(":") + 1));
   for (let page = 0; ; page += 1) {
     const stored = sqlGet<{ readonly parent_item_id: string | null }>(
       store.db,

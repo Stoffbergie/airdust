@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { ChannelDetailsView } from "@airdust/contracts";
+import type { ChannelDetailsView, QuotedMessageView } from "@airdust/contracts";
 
 import { useQuotedMessage } from "./quotedMessage.ts";
 import { type ChatVisit, useChatLoader } from "./useChatLoader.ts";
@@ -40,12 +40,16 @@ export interface OpenConversation {
   /** Goes to one of its messages and lights it up. */
   readonly showMessage: (message: FocusedChatMessage) => void;
   /**
-   * Goes to a message that is quoted, also when it was not downloaded yet. A thread that covers the
-   * conversation is closed when the message is not in it.
+   * Goes to a message that is quoted, also when it was not downloaded yet or is in another
+   * conversation. A thread that covers this one is closed when the message is not in it.
    */
   readonly openQuoted: (
-    messageId: string,
-    press: { readonly isClick: boolean; readonly isCovered: () => boolean },
+    quoted: QuotedMessageView,
+    press: {
+      readonly isClick: boolean;
+      readonly isCovered: () => boolean;
+      readonly showElsewhere: (channelId: string, message: FocusedChatMessage) => void;
+    },
   ) => Promise<void>;
 }
 
@@ -169,10 +173,13 @@ export function useOpenChat(
       selectThread(parentId);
     },
     showMessage,
-    openQuoted: (messageId, { isClick, isCovered }) =>
-      openQuoted(messageId, {
+    openQuoted: (quoted, { isClick, isCovered, showElsewhere }) =>
+      openQuoted(quoted, {
         isClick,
-        showMessage: (message) => showQuoted(message, isCovered),
+        showMessage: (message) =>
+          quoted.channelId === undefined
+            ? showQuoted(message, isCovered)
+            : showElsewhere(quoted.channelId, message),
       }),
   };
 }

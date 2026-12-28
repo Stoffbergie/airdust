@@ -1,5 +1,7 @@
 import { type ReactNode, useContext } from "react";
 
+import type { QuotedMessageView } from "@airdust/contracts";
+
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
 import type { UnreadStart } from "../lib/useFirstUnread.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
@@ -11,7 +13,9 @@ export interface ChatMessageActions {
   readonly onOpenThread?: ((parentId: string) => void) | undefined;
   readonly onToggleReaction?: ((messageId: string, emoji: string) => void) | undefined;
   readonly onOpenChannel: (channelId: string) => void;
-  readonly onOpenQuoted?: ((messageId: string, isClick: boolean) => Promise<void>) | undefined;
+  readonly onOpenQuoted?:
+    | ((quoted: QuotedMessageView, isClick: boolean) => Promise<void>)
+    | undefined;
   /** Whether own messages can be changed in Teams and Slack. */
   readonly allowSend: boolean;
   /** Names the message box below. Without one, own messages are not changed. */

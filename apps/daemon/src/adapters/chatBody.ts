@@ -1,5 +1,7 @@
 import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 
+import type { StoredChatBlock } from "../store/chatQuotes.ts";
+
 type SpanStyle = Omit<ChatTextSpan, "text">;
 
 interface DraftBlock {
@@ -8,6 +10,7 @@ interface DraftBlock {
   readonly hasHeader?: boolean | undefined;
   /** The provider's id of the message a quote repeats. */
   readonly quotedExternalId?: string | undefined;
+  readonly passedOnFrom?: StoredChatBlock["passedOnFrom"];
   readonly language?: string | undefined;
 }
 
@@ -128,6 +131,14 @@ export class ChatBodyBuilder {
   /** Starts a quote, apart from any before it. It may lead to the message it repeats. */
   startQuote(quotedExternalId?: string): void {
     this.blocks.push({ kind: "quote", spans: [], quotedExternalId });
+  }
+
+  /** Starts a quote of a message somebody passed on, with where that is as far as it is known. */
+  startPassedOn(
+    quotedExternalId: string | undefined,
+    passedOnFrom: NonNullable<StoredChatBlock["passedOnFrom"]>,
+  ): void {
+    this.blocks.push({ kind: "quote", spans: [], quotedExternalId, passedOnFrom });
   }
 
   /** Starts a code block. Code in no language in particular goes on with such code before it. */
