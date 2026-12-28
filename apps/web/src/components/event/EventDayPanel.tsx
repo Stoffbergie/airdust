@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { tintEvent } from "../../lib/calendarColors.ts";
 import {
   createMinuteScale,
   findShownHours,
@@ -82,16 +83,10 @@ function OwnEvents(props: {
           height: props.scale.toHeight(span, 2),
           left: `calc(${String(FIRST_COLUMN_PX)}px + ${room} * ${String(conflictColumn / conflictColumns)})`,
           width: `calc(${room} / ${String(conflictColumns)} - ${isLast ? "0" : "2"}px)`,
-          background: `color-mix(in srgb, ${color} 15%, var(--sheet-canvas))`,
-          boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 44%, var(--sheet-canvas))`,
+          background: tintEvent(color),
         }}
       >
-        <span className="flex max-h-[22px] min-h-full min-w-0 items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="h-1.5 w-1.5 shrink-0 rounded-full"
-            style={{ background: color }}
-          />
+        <span className="flex max-h-[22px] min-h-full min-w-0 items-center">
           <span className="truncate">{event.title}</span>
         </span>
       </div>
