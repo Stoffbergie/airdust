@@ -30,7 +30,8 @@ export interface DaemonRuntimeOptions {
 }
 
 const DEFAULT_FIXTURE_NOW_MS = Date.UTC(2026, 11, 8, 9, 45);
-const DEFAULT_LIVE_SYNC_INTERVAL_MS = 15_000;
+/** How often everything is read. */
+export const DEFAULT_LIVE_SYNC_INTERVAL_MS = 15_000;
 const CHAT_NEWS_GAP_MS = 2000;
 
 /** Core daemon runtime coordinating `StoreDb`, `SearchLane`, `ScopeGuard`, and provider sync. */

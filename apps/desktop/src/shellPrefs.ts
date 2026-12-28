@@ -83,6 +83,9 @@ export function applyDesktopAppearance(appearance: DesktopAppearance): void {
   Electron.nativeTheme.themeSource = appearance === "auto" ? "system" : appearance;
 }
 
+/** In points, twice what the Dock shows at most. A larger picture only takes up more memory. */
+const DOCK_ICON_SIZE = { width: 256, height: 256 };
+
 /** Applies the selected macOS Dock icon variant (`cobalt`, `carbon`, or `stone`). */
 export function applyDesktopDockIcon(iconsDir: string, theme: DesktopAppIcon): boolean {
   if (process.platform !== "darwin" || Electron.app.dock === undefined) {
@@ -92,7 +95,7 @@ export function applyDesktopDockIcon(iconsDir: string, theme: DesktopAppIcon): b
   if (!NodeFS.existsSync(iconPath)) {
     return false;
   }
-  const image = Electron.nativeImage.createFromPath(iconPath);
+  const image = Electron.nativeImage.createFromPath(iconPath).resize(DOCK_ICON_SIZE);
   if (image.isEmpty()) {
     return false;
   }

@@ -1,0 +1,13 @@
+{
+  "storing one mail: SQLite steps": 825,
+  "storing one mail: rows written": 26,
+  "storing one mail: search index pages written": 2,
+  "storing one mail again: SQLite steps": 898,
+  "storing one mail again: rows written": 37,
+  "storing one mail again: search index pages written": 4.16,
+  "indexing one stored mail again: SQLite steps": 159,
+  "indexing one stored mail again: rows written": 15,
+  "indexing one stored mail again: search index pages written": 2.13,
+  "a pass over mail, notes and reminders without news: SQLite steps": 1426,
+  "a pass over mail, notes and reminders without news: rows written": 0
+}

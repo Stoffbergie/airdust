@@ -3,9 +3,14 @@ import { useEffect, useState } from "react";
 
 import {
   callDaemonRpcAtRevision,
+  followDaemonRevisions,
   subscribeDaemonEvents,
 } from "@airdust/client-runtime/daemonClient";
-import type { WorkspaceSnapshot, WorkspaceSnapshotUpdate } from "@airdust/contracts";
+import type {
+  SnapshotRowRun,
+  WorkspaceSnapshot,
+  WorkspaceSnapshotUpdate,
+} from "@airdust/contracts";
 
 import { pruneChatOutboxKeys } from "./chatDelivery.ts";
 import { keepUnchanged } from "./keepUnchanged.ts";
@@ -14,6 +19,7 @@ import { useReturnedNotes } from "./notes/returnedNotes.ts";
 import { useAbandonedNotes } from "./notes/useAbandonedNotes.ts";
 import { pruneMailOutboxKeys, syncCompletedReminders } from "./reminderDraftKey.ts";
 import { useNetworkWatch } from "./useNetworkWatch.ts";
+import { whileWindowIsUsed } from "./whileWindowIsUsed.ts";
 
 const DISCONNECT_NOTICE_DELAY_MS = 2000;
 const LOAD_RETRY_DELAY_MS = 2000;
@@ -112,15 +118,27 @@ function createRevisionLoader({ load, onLoaded, onFailed }: RevisionLoaderOption
   };
 }
 
+/** Puts a list together from the rows that are held and the ones that came. */
+function joinRowRuns(held: unknown, runs: ReadonlyArray<SnapshotRowRun>): ReadonlyArray<unknown> {
+  const heldRows = held as ReadonlyArray<unknown>;
+  return runs.flatMap((run) =>
+    "rows" in run ? run.rows : heldRows.slice(run.heldFrom, run.heldTo),
+  );
+}
+
 /** Asks only for the parts that differ from what is held, and fills in the rest from there. */
 async function loadSnapshot(before: HeldSnapshot | null) {
   const { result, revision } = await callDaemonRpcAtRevision("workspace.snapshot", {
     heldTags: before?.tags ?? {},
+    canTakeRows: true,
   });
-  const { tags, changed } = result as WorkspaceSnapshotUpdate;
-  const heldParts = Object.entries(before?.snapshot ?? {}).filter(
-    ([name]) => name in tags && !(name in changed),
-  );
+  const { tags, changed, changedRows } = result as WorkspaceSnapshotUpdate;
+  const heldParts = Object.entries(before?.snapshot ?? {})
+    .filter(([name]) => name in tags && !(name in changed))
+    .map(([name, part]) => {
+      const runs = changedRows[name];
+      return [name, runs === undefined ? part : joinRowRuns(part, runs)];
+    });
   const complete = { ...Object.fromEntries(heldParts), ...changed } as WorkspaceSnapshot;
   return { held: { tags, snapshot: keepUnchanged(before?.snapshot, complete) }, revision };
 }
@@ -160,7 +178,8 @@ function useSnapshotLoader() {
 
 /**
  * Holds the latest workspace snapshot, reloading whenever the daemon connects or changes, and once
- * a minute so that dates and times on screen keep up with the clock.
+ * a minute so that dates and times on screen keep up with the clock. A hidden window lets go of the
+ * daemon, which then has less to do, and reloads when it is back.
  */
 export function useDaemonSnapshot() {
   const { snapshot, loadCount, loadError, loader } = useSnapshotLoader();
@@ -169,19 +188,20 @@ export function useDaemonSnapshot() {
   const [connectionLost, setConnectionLost] = useState(false);
 
   useEffect(() => {
-    let streamOpen = false;
-    const unsubscribe = subscribeDaemonEvents({
-      onRevision: loader.noteRevision,
-      onConnectionChange: (isConnected) => {
+    const unfollowRevisions = followDaemonRevisions(loader.noteRevision);
+    const unsubscribe = whileWindowIsUsed(() => {
+      let streamOpen = false;
+      loader.startOver();
+      return subscribeDaemonEvents((isConnected) => {
         const streamLost = streamOpen && !isConnected;
         if (streamLost) loader.startOver();
         streamOpen = isConnected;
         setConnected(isConnected);
-      },
+      });
     });
-    loader.noteRevision(0);
     return () => {
       unsubscribe();
+      unfollowRevisions();
       loader.abandonLoads();
     };
   }, [loader]);

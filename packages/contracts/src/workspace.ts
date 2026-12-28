@@ -216,13 +216,20 @@ export const WorkspaceSnapshot = Schema.Struct({
 });
 export type WorkspaceSnapshot = typeof WorkspaceSnapshot.Type;
 
+/** Rows of a list in a snapshot: a stretch of the rows that the window holds, or new ones. */
+export type SnapshotRowRun =
+  | { readonly heldFrom: number; readonly heldTo: number }
+  | { readonly rows: ReadonlyArray<unknown> };
+
 /**
  * Answer to `workspace.snapshot` for a window that sent the `heldTags` of the parts it has. A part
- * with a tag that is not in `changed` is still the one the window holds.
+ * with a tag that is not in `changed` or `changedRows` is still the one the window holds.
  */
 export interface WorkspaceSnapshotUpdate {
   readonly tags: Readonly<Record<string, string>>;
   readonly changed: Partial<WorkspaceSnapshot>;
+  /** Lists put together from the rows the window holds, only for one that sent `canTakeRows`. */
+  readonly changedRows: Readonly<Record<string, ReadonlyArray<SnapshotRowRun>>>;
 }
 
 /** Wire RPC envelope sent from client-runtime to `airdustd`. */

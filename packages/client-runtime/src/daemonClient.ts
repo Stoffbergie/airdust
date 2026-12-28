@@ -36,6 +36,14 @@ function reportRevision(revision: number | null | undefined): void {
   for (const listener of revisionListeners) listener(revision);
 }
 
+/** Reports the store revision of every RPC answer and pushed change until it is stopped. */
+export function followDaemonRevisions(onRevision: (revision: number) => void): () => void {
+  revisionListeners.add(onRevision);
+  return () => {
+    revisionListeners.delete(onRevision);
+  };
+}
+
 /** Invokes a typed RPC method and also returns the store revision its answer was read at. */
 export async function callDaemonRpcAtRevision(
   method: string,
@@ -80,15 +88,6 @@ export async function fetchDaemonHealth(baseUrl = "/api"): Promise<DaemonHealth>
   return health;
 }
 
-/**
- * Callbacks for following the daemon. `onRevision` receives the store revision with every RPC
- * answer, every change and every (re)connect; numbering starts over when the daemon restarts.
- */
-export interface DaemonEventHandlers {
-  readonly onRevision: (revision: number) => void;
-  readonly onConnectionChange: (connected: boolean) => void;
-}
-
 function readRevision(data: string): number | null {
   try {
     const parsed = JSON.parse(data) as { readonly revision?: number };
@@ -98,8 +97,14 @@ function readRevision(data: string): number | null {
   }
 }
 
-/** Subscribes to live revision push events from `airdustd` and reconnects until unsubscribed. */
-export function subscribeDaemonEvents(handlers: DaemonEventHandlers, baseUrl = "/api"): () => void {
+/**
+ * Has `airdustd` push its store revision on every change and every (re)connect, and reconnects
+ * until unsubscribed. Revision numbers start over when the daemon restarts.
+ */
+export function subscribeDaemonEvents(
+  onConnectionChange: (connected: boolean) => void,
+  baseUrl = "/api",
+): () => void {
   const token = resolveEmbeddedUiToken();
   const eventsUrl =
     token !== undefined
@@ -110,10 +115,10 @@ export function subscribeDaemonEvents(handlers: DaemonEventHandlers, baseUrl = "
   let silenceTimer: ReturnType<typeof setTimeout> | undefined;
   const watchForSilence = () => {
     clearTimeout(silenceTimer);
-    silenceTimer = setTimeout(() => handlers.onConnectionChange(false), EVENTS_SILENCE_LIMIT_MS);
+    silenceTimer = setTimeout(() => onConnectionChange(false), EVENTS_SILENCE_LIMIT_MS);
   };
   const noteActivity = () => {
-    handlers.onConnectionChange(true);
+    onConnectionChange(true);
     watchForSilence();
   };
   const connect = () => {
@@ -126,17 +131,15 @@ export function subscribeDaemonEvents(handlers: DaemonEventHandlers, baseUrl = "
       reportRevision(readRevision(event.data));
     };
     source.onerror = () => {
-      handlers.onConnectionChange(false);
+      onConnectionChange(false);
       if (source.readyState === EventSource.CLOSED) {
         clearTimeout(silenceTimer);
         retryTimer = setTimeout(connect, EVENTS_RETRY_DELAY_MS);
       }
     };
   };
-  revisionListeners.add(handlers.onRevision);
   connect();
   return () => {
-    revisionListeners.delete(handlers.onRevision);
     clearTimeout(retryTimer);
     clearTimeout(silenceTimer);
     source.close();
