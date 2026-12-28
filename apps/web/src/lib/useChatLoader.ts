@@ -143,6 +143,20 @@ async function fetchChat(
   };
 }
 
+/** Reads a conversation, without its open thread when that fails while nothing is shown yet. */
+async function fetchVisit(
+  visit: ChatVisit,
+  reach: Parameters<typeof fetchChat>[1],
+  isShown: () => boolean,
+): Promise<LoadedChatBundle> {
+  try {
+    return await fetchChat(visit, reach);
+  } catch (err) {
+    if (visit.threadParentId === null || isShown()) throw err;
+    return fetchChat({ ...visit, threadParentId: null }, reach);
+  }
+}
+
 /** Returns the shown conversation itself when reading it again brought nothing new to draw. */
 function keepShownChat(shown: LoadedChatBundle, read: LoadedChatBundle): LoadedChatBundle {
   const next = {
@@ -261,7 +275,8 @@ function useChatRequest(visit: ChatVisit, limit: number, revision: number) {
 
 /**
  * Keeps the open conversation loaded, and reaches further back when asked. Every visit starts from
- * what is stored then, because it may have been read elsewhere in the meantime.
+ * what is stored then, because it may have been read elsewhere in the meantime. When a load fails,
+ * what is shown stays as it is until the next one, and a new visit starts without its thread.
  */
 export function useChatLoader(visit: ChatVisit, revision: number) {
   const { id, channelId, threadParentId, openedMessage, reachesBackToMs } = visit;
@@ -276,6 +291,7 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
   const { request, tryAgain } = useChatRequest(visit, limit, revision);
   const [failedRequest, setFailedRequest] = useState<typeof request>();
   if (failedRequest !== undefined && failedRequest.visit.id !== id) setFailedRequest(undefined);
+  const isShown = useEffectEvent(() => loaded.visitId === id);
   const showRead = useEffectEvent((read: LoadedChatBundle) => {
     const next = keepShownChat(loaded, read);
     if (next === loaded) noteShownRevision(read.storeRevision, read.askedAtMs);
@@ -285,7 +301,7 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
   useEffect(() => {
     if (request.visit.id.length === 0) return;
     let active = true;
-    void fetchChat(request.visit, request.reach)
+    void fetchVisit(request.visit, request.reach, isShown)
       .then((bundle) => {
         if (!active) return;
         showRead(bundle);

@@ -45,6 +45,7 @@ interface ConversationPaneProps extends ConversationActions {
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   /** Goes up when its row in the list is clicked, also when it is open already. */
   readonly clickCount: number;
+  readonly paneRef?: RefObject<HTMLElement | null>;
   readonly onOpenChat: (chatId: string) => void;
   readonly onOpenSources?: (() => void) | undefined;
 }
@@ -237,7 +238,10 @@ export function ConversationPane(props: ConversationPaneProps) {
         onOpenCalendarEvent: props.onOpenCalendarEvent,
       }}
     >
-      <main className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden">
+      <main
+        ref={props.paneRef}
+        className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden"
+      >
         <div
           ref={conversationRef}
           className={`@container flex min-w-0 flex-1 flex-col overflow-hidden ${pane.hasSidePane ? "@max-[700px]/chat:invisible" : ""}`}

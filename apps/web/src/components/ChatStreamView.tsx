@@ -4,6 +4,7 @@ import { isChatSource } from "@airdust/shared/chatSources";
 
 import { findChatHeading } from "../lib/chatHeading.ts";
 import { useClickedConversationReading } from "../lib/useConversationReading.ts";
+import { hasRoomBeside } from "../lib/useIsCovered.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
 import type {
   AccountSummary,
@@ -31,7 +32,8 @@ interface ChatStreamViewProps {
   /** Whether the list to start a new chat from is open. */
   readonly isPicking: boolean;
   readonly onChangePicking: (isPicking: boolean) => void;
-  readonly onSelectChannel: (id: string) => void;
+  /** Its unread thread opens along with it when asked to. */
+  readonly onSelectChannel: (id: string, withUnreadThread: boolean) => void;
   readonly onRefreshSnapshot?: (() => Promise<void>) | undefined;
   readonly onOpenSources: () => void;
 }
@@ -51,6 +53,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
   const { conversation, inboxItem } = props;
   const messageBoxRef = useRef<HTMLDivElement>(null);
   const [clickCount, setClickCount] = useState(0);
+  const paneRef = useRef<HTMLElement>(null);
   const [keptUnread, setKeptUnread] = useState<{
     readonly channelId: string;
     readonly arrivedAt: number;
@@ -64,9 +67,9 @@ export function ChatStreamView(props: ChatStreamViewProps) {
   if (keptUnread !== null && !isHeldUnread) setKeptUnread(null);
   const heading = findChatHeading(props, conversation.channelId);
 
-  const selectConversation = (id: string) => {
+  const selectConversation = (id: string, withUnreadThread = false) => {
     setKeptUnread(null);
-    props.onSelectChannel(id);
+    props.onSelectChannel(id, withUnreadThread);
   };
   const markClickedRead = useClickedConversationReading(conversation);
   const triage: ChatTriage = {
@@ -86,8 +89,8 @@ export function ChatStreamView(props: ChatStreamViewProps) {
       return ok;
     },
   };
-  const writeInConversation = (id: string) => {
-    selectConversation(id);
+  const writeInConversation = (id: string, withUnreadThread = false) => {
+    selectConversation(id, withUnreadThread);
     setClickCount((count) => count + 1);
     window.requestAnimationFrame(() => messageBoxRef.current?.focus());
   };
@@ -109,11 +112,13 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         openCount={props.openCount}
         shortcutsDisabled={props.shortcutsDisabled}
         onSelectChat={(id, { isClick }) => {
+          const withUnreadThread = hasRoomBeside(paneRef.current);
           if (!isClick) {
-            selectConversation(id);
+            setClickCount(0);
+            selectConversation(id, withUnreadThread);
             return;
           }
-          writeInConversation(id);
+          writeInConversation(id, withUnreadThread);
           markClickedRead(id);
         }}
         onOpenSearch={props.conversationActions.onOpenSearch}
@@ -127,6 +132,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         triage={inboxItem !== undefined && <ChatTriageButtons item={inboxItem} triage={triage} />}
         messageBoxRef={messageBoxRef}
         clickCount={clickCount}
+        paneRef={paneRef}
         onOpenChat={writeInConversation}
         onOpenSources={props.onOpenSources}
       />

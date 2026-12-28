@@ -57,9 +57,14 @@ function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
         onDelete: ws.deleteItem,
       }}
       shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
-      onSelectChannel={(id) => {
+      onSelectChannel={(id, withUnreadThread) => {
         ws.setActiveChannelId(id);
-        ws.setActiveThreadParentId(null);
+        const chat = ws.directMessages.find((directMessage) => directMessage.id === id);
+        const unreadThreadId = withUnreadThread ? chat?.unreadThreadId : undefined;
+        const isOpen = id === ws.conversation.channelId;
+        const keepsThread = isOpen && withUnreadThread && !ws.conversation.isThreadPicked;
+        if (keepsThread && unreadThreadId === undefined) return;
+        ws.setActiveThreadParentId(unreadThreadId ?? null, { isPicked: false });
       }}
       isPicking={ws.activeModal === "new-chat"}
       onChangePicking={(isPicking) => ws.setActiveModal(isPicking ? "new-chat" : null)}

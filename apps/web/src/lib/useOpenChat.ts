@@ -6,6 +6,7 @@ import type { ChannelDetailsView, QuotedMessageView } from "@airdust/contracts";
 import { chatDraftKey } from "./chatDelivery.ts";
 import { useQuotedMessage } from "./quotedMessage.ts";
 import { isStarted, useSavedReply } from "./savedDrafts.ts";
+import { isInTextBox } from "./textBoxFocus.ts";
 import { type ChatLoading, type ChatVisit, useChatLoader } from "./useChatLoader.ts";
 import type { useInboxFeed } from "./useInboxFeed.ts";
 import type {
@@ -19,8 +20,13 @@ interface OpenChatPlace {
   readonly section: NavSection;
   readonly activeChannelId: string;
   readonly activeThreadParentId: string | null;
+  /** False for a thread that was opened with its chat, because it is unread. */
+  readonly isActiveThreadPicked: boolean;
   readonly focusedChatMessage: FocusedChatMessage | null;
-  readonly setActiveThreadParentId: (parentId: string | null) => void;
+  readonly setActiveThreadParentId: (
+    parentId: string | null,
+    options?: { readonly isPicked: boolean },
+  ) => void;
   /** The chat row that was picked in the Inbox and is not marked read yet. */
   readonly pickedRowId: string | null;
   readonly setPickedRowId: (id: string | null) => void;
@@ -172,9 +178,13 @@ function useMovedThread(
   }, [olderParentId, isWriting, followThread]);
 }
 
-/** Opens another thread in place of the open one. */
+/** Opens another thread in place of the open one, as picked when that was or is being written in. */
 function createThreadFollower(place: OpenChatPlace, feed: InboxFeed): (parentId: string) => void {
-  return place.section === "chats" ? place.setActiveThreadParentId : feed.followRowThread;
+  return (parentId) => {
+    if (place.section !== "chats") return feed.followRowThread(parentId);
+    const isPicked = place.isActiveThreadPicked || isInTextBox();
+    place.setActiveThreadParentId(parentId, { isPicked });
+  };
 }
 
 /** Keeps the conversation that is open in Chats or in the Inbox loaded. */
@@ -221,7 +231,7 @@ export function useOpenChat(
     channelId: visit.channelId,
     isOpened: !isPaused && (isInChats || (!isUnread && !feed.openedMention.isNewerElsewhere)),
     threadParentId: visit.threadParentId,
-    isThreadPicked: isInChats || feed.isRowThreadPicked,
+    isThreadPicked: isInChats ? place.isActiveThreadPicked : feed.isRowThreadPicked,
     focusedMessage: visit.openedMessage ?? rowMessage,
     selectThread: (parentId) => {
       if (parentId !== null) forgetPress();

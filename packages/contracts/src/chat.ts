@@ -62,6 +62,8 @@ export const DirectMessageView = Schema.Struct({
   ),
   lastMessage: ChatActivityView,
   unread: Schema.Number,
+  /** The thread to open with it, because its newest unread reply is only there. */
+  unreadThreadId: Schema.optional(Schema.String),
   /** Set while a message written here was not delivered, or waits for a connection. */
   unsent: Schema.optional(UnsentState),
   /** True for a copy that lists leave out because the chat shows under another account. */
