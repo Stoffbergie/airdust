@@ -9,18 +9,13 @@ import type {
   WantedPicture,
 } from "@airdust/contracts";
 
-import { findProblem, type MediaProblem } from "../useMediaInput.ts";
+import type { MediaProblem } from "../useMediaInput.ts";
 import { ConnectionLines } from "./ConnectionLines.ts";
 import { createPeer } from "./createPeer.ts";
+import { Microphone } from "./Microphone.ts";
 import { noteCall } from "./noteCall.ts";
-import {
-  findSpeakingSounds,
-  gatherAddresses,
-  hasAddress,
-  limitSound,
-  openMicrophone,
-  preferPlainOpus,
-} from "./ownSound.ts";
+import { OthersSound } from "./OthersSound.ts";
+import { findSpeakingSounds, gatherAddresses, hasAddress, preferPlainOpus } from "./ownSound.ts";
 import { addPictureLines } from "./pictureLines.ts";
 import { SentPictures } from "./SentPictures.ts";
 
@@ -81,25 +76,28 @@ export class CallConnection {
   private readonly callId = crypto.randomUUID();
   private readonly request: CallRequest;
   private readonly listener: CallListener;
-  private readonly player = new Audio();
+  private readonly others = new OthersSound();
+  /** The own microphone. */
+  readonly microphone: Microphone;
   private readonly streams = new Map<string, MediaStream>();
   private peer: RTCPeerConnection | undefined;
   private lines: ConnectionLines | undefined;
   private sent: SentPictures | undefined;
-  private microphone: MediaStreamTrack | undefined;
   private closeStream: (() => void) | undefined;
-  private microphoneOpening: Promise<void> | undefined;
   private lostTimer: number | undefined;
   private startTimer: number | undefined;
-  private isMicrophoneWanted: boolean;
   private isToldMuted: boolean | undefined;
   private isWaiting = false;
   private isClosed = false;
 
   constructor(request: CallRequest, listener: CallListener) {
     this.request = request;
-    this.isMicrophoneWanted = request.isMicrophoneOn;
     this.listener = listener;
+    const { isMicrophoneOn, microphoneId } = request;
+    this.microphone = new Microphone(isMicrophoneOn, microphoneId, (isOn, problem) => {
+      listener.onMicrophone(isOn, problem);
+      this.tellMuted();
+    });
   }
 
   /** Joins the meeting. Fails when Teams does not let this side in. */
@@ -130,19 +128,20 @@ export class CallConnection {
       accountId,
       joinUrl,
     });
-    if (speakerId !== undefined) await this.player.setSinkId(speakerId).catch(() => undefined);
+    if (speakerId !== undefined) await this.others.choose(speakerId);
     if (this.isClosed) return;
     if (problem !== undefined) {
       this.finish(() => this.listener.onFailed(problem));
       return;
     }
     const peer = this.openPeer(relays);
-    if (this.isMicrophoneWanted) void this.setMicrophone(true);
+    const [soundSender] = peer.getSenders();
+    if (soundSender !== undefined) void this.microphone.attach(soundSender);
     await peer.setLocalDescription();
     const sdp = await gatherAddresses(peer);
     if (this.isClosed) return;
     noteCall(hasAddress(peer, "relay") ? "ready with a relay" : "ready without a relay");
-    const isMuted = this.isMuted();
+    const { isMuted } = this.microphone;
     this.isToldMuted = isMuted;
     const { isMuteTold } = await callDaemonRpc<{ readonly isMuteTold: boolean }>("calls.join", {
       callId,
@@ -150,21 +149,8 @@ export class CallConnection {
       isMuted,
     });
     this.expectSound();
-    if (!isMuteTold) this.isToldMuted = !this.isMuted();
+    if (!isMuteTold) this.isToldMuted = !this.microphone.isMuted;
     this.tellMuted();
-  }
-
-  /** Mutes or unmutes. The microphone is only opened the first time it is turned on. */
-  async setMicrophone(isOn: boolean): Promise<void> {
-    this.isMicrophoneWanted = isOn;
-    this.showMicrophone(isOn);
-    if (this.microphone !== undefined) this.microphone.enabled = isOn;
-    else if (isOn && this.peer !== undefined) {
-      this.microphoneOpening ??= this.openOwnSound().finally(() => {
-        this.microphoneOpening = undefined;
-      });
-      await this.microphoneOpening;
-    }
   }
 
   /** Says which pictures of others are on screen. Only those are sent here. */
@@ -177,6 +163,10 @@ export class CallConnection {
     await this.sent?.show(kind, track);
   }
 
+  async chooseSpeaker(speakerId: string): Promise<void> {
+    await this.others.choose(speakerId);
+  }
+
   listSpeakingSounds(): ReadonlyArray<number> {
     const { peer } = this;
     return peer === undefined ? [] : peer.getReceivers().flatMap(findSpeakingSounds);
@@ -187,26 +177,15 @@ export class CallConnection {
     window.clearTimeout(this.lostTimer);
     window.clearTimeout(this.startTimer);
     this.closeStream?.();
-    this.microphone?.stop();
-    this.microphone = undefined;
+    this.microphone.close();
     this.peer?.close();
     this.peer = undefined;
-    this.player.srcObject = null;
-  }
-
-  private showMicrophone(isOn: boolean, problem?: MediaProblem): void {
-    this.isMicrophoneWanted = isOn;
-    this.listener.onMicrophone(isOn, problem);
-    this.tellMuted();
-  }
-
-  private isMuted(): boolean {
-    return !this.isMicrophoneWanted || this.microphone === undefined;
+    this.others.close();
   }
 
   /** Lets the others see that this side is muted, or no longer is, once it is in the call. */
   private tellMuted(): void {
-    const isMuted = this.isMuted();
+    const { isMuted } = this.microphone;
     if (this.isClosed || this.isToldMuted === undefined || this.isToldMuted === isMuted) return;
     this.isToldMuted = isMuted;
     const { callId } = this;
@@ -259,8 +238,7 @@ export class CallConnection {
     this.sent = new SentPictures(this.callId, this.lines, ownLines);
     peer.addEventListener("track", ({ track }) => {
       if (track.kind !== "audio") return;
-      this.player.srcObject = new MediaStream([track]);
-      void this.player.play().catch(() => undefined);
+      void this.others.play(track);
     });
     peer.addEventListener("connectionstatechange", () => this.follow(peer.connectionState));
     return peer;
@@ -281,26 +259,6 @@ export class CallConnection {
     }
   }
 
-  private async openOwnSound(): Promise<void> {
-    const track = await openMicrophone(this.request.microphoneId).catch((error: unknown) => {
-      if (!this.isClosed) this.showMicrophone(false, findProblem(error));
-    });
-    const sender = this.peer?.getSenders()[0];
-    if (track === undefined || sender === undefined) {
-      track?.stop();
-      return;
-    }
-    track.enabled = this.isMicrophoneWanted;
-    this.microphone = track;
-    this.tellMuted();
-    track.addEventListener("ended", () => {
-      this.microphone = undefined;
-      this.showMicrophone(false, "missing");
-    });
-    await sender.replaceTrack(track);
-    await limitSound(sender);
-  }
-
   private async receive(event: CallEvent): Promise<void> {
     if (event.kind === "people") this.listener.onPeople(event.people);
     if (event.kind === "pictures") {
@@ -310,7 +268,7 @@ export class CallConnection {
       await this.tryPicture(() => this.sent?.limit(event.picture, event.layers));
     }
     if (event.kind === "waiting") this.wait(event.isWaiting);
-    if (event.kind === "muted") await this.setMicrophone(false);
+    if (event.kind === "muted") await this.microphone.turn(false);
     if (event.kind === "answer") await this.lines?.takeAnswer(event.sdp);
     if (event.kind === "offer") await this.takeOffer(event.sdp);
     if (event.kind === "failed") this.finish(() => this.listener.onFailed(event.problem));

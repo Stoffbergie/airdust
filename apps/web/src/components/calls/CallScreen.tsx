@@ -11,6 +11,7 @@ import { CloseButton } from "../ui/close-button.tsx";
 import { IconButton } from "../ui/icon-button.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { CallButtons } from "./CallButtons.tsx";
+import { CallDeviceMenu } from "./CallDeviceMenu.tsx";
 import { CallProblems } from "./CallProblems.tsx";
 import { CallStage } from "./CallStage.tsx";
 import { CallTime } from "./CallTime.tsx";
@@ -76,13 +77,16 @@ export function CallScreen({ call }: { readonly call: LiveCall }) {
         {status === "reconnecting" && (
           <span className="text-[13px] text-ink-muted">Reconnecting…</span>
         )}
-        <span className="ml-auto inline-flex shrink-0">
+        <span className="ml-auto inline-flex shrink-0 gap-1">
           {hasFailed ? (
             <CloseButton label="Close" onClick={goAway} />
           ) : (
-            <IconButton label="Make small" shortcut="Esc" onClick={closeCallLobby}>
-              <Minimize2 size={16} strokeWidth={1.8} aria-hidden="true" />
-            </IconButton>
+            <>
+              <CallDeviceMenu call={call} />
+              <IconButton label="Make small" shortcut="Esc" onClick={closeCallLobby}>
+                <Minimize2 size={16} strokeWidth={1.8} aria-hidden="true" />
+              </IconButton>
+            </>
           )}
         </span>
       </header>

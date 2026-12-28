@@ -273,12 +273,30 @@ export function toggleMicrophone(): void {
   if (liveCall === null) return;
   const isMicrophoneOn = !liveCall.isMicrophoneOn;
   if (connection === undefined) change({ isMicrophoneOn });
-  else void connection.setMicrophone(isMicrophoneOn);
+  else void connection.microphone.turn(isMicrophoneOn);
 }
 
 /** Turns the camera on or off in the call. */
 export function toggleCamera(): void {
   if (liveCall !== null) void camera.toggle();
+}
+
+export type CallDeviceKind = "Microphone" | "Camera" | "Speaker";
+
+/** Changes to another device. The call goes on, also when that one does not work. */
+export function chooseDevice(kind: CallDeviceKind, deviceId: string): void {
+  if (liveCall === null) return;
+  const { request } = liveCall;
+  if (kind === "Microphone") {
+    change({ request: { ...request, microphoneId: deviceId } });
+    void connection?.microphone.choose(deviceId);
+  } else if (kind === "Speaker") {
+    change({ request: { ...request, speakerId: deviceId } });
+    void connection?.chooseSpeaker(deviceId);
+  } else {
+    change({ request: { ...request, cameraId: deviceId } });
+    if (liveCall.camera.isOn) void camera.turnOn();
+  }
 }
 
 /** Lets the person choose a screen to share once they are in the call, or stops sharing it. */

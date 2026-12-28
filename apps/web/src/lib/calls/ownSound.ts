@@ -19,6 +19,13 @@ export async function openMicrophone(deviceId: string | undefined): Promise<Medi
   return track;
 }
 
+/** Finds which device the Mac itself uses now, for telling whether it switched. */
+export async function findUsualDevice(kind: MediaDeviceKind): Promise<string | undefined> {
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const usual = devices.find((device) => device.kind === kind && device.deviceId === "default");
+  return usual === undefined ? undefined : `${usual.groupId} ${usual.label}`;
+}
+
 /**
  * Leaves out the form that sends every piece of sound twice. Opus itself already repairs what gets
  * lost.

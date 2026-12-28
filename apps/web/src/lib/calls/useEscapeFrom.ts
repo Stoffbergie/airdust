@@ -11,6 +11,7 @@ export function useEscapeFrom(
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector('[role="menu"]') !== null) return;
       const { activeElement, body } = document;
       if (activeElement !== body && !elementRef.current?.contains(activeElement)) return;
       event.preventDefault();
