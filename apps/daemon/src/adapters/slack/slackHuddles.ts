@@ -1,6 +1,11 @@
 // @effect-diagnostics globalDate:off
-import { forgetStartedCall, rememberStartedCall } from "../../store/incomingCalls.ts";
+import {
+  forgetStartedCall,
+  noteCallMessage,
+  rememberStartedCall,
+} from "../../store/incomingCalls.ts";
 import { buildChatContainerId } from "../chatContainerStore.ts";
+import { buildChatMessageId } from "../chatMessageStore.ts";
 import {
   asRecord,
   asRecords,
@@ -15,12 +20,17 @@ interface HuddlePlace {
   readonly workspaceTeamId?: string | undefined;
 }
 
-/** Whether nobody waits for the person: it is over, or they started, joined, declined or missed it. */
-function isSettled(room: Record<string, unknown>, userId: string): boolean {
+/** Whether the person started, joined or declined it. */
+function isAnswered(room: Record<string, unknown>, userId: string): boolean {
   const people = Array.isArray(room["participant_history"]) ? room["participant_history"] : [];
-  const isOver = room["has_ended"] === true || Number(room["date_end"] ?? 0) > 0;
-  const isAnswered = room["was_rejected"] === true || room["was_missed"] === true;
-  return isOver || isAnswered || room["created_by"] === userId || people.includes(userId);
+  const isOwn = room["created_by"] === userId;
+  return isOwn || room["was_rejected"] === true || people.includes(userId);
+}
+
+/** Whether it no longer waits for the person, who was not in it. */
+function isOver(room: Record<string, unknown>): boolean {
+  const hasEnded = room["has_ended"] === true || Number(room["date_end"] ?? 0) > 0;
+  return hasEnded || room["was_missed"] === true;
 }
 
 /**
@@ -30,23 +40,27 @@ function isSettled(room: Record<string, unknown>, userId: string): boolean {
 export function noteSlackHuddles(messages: unknown, place: HuddlePlace): boolean {
   const { session, channelId, workspaceTeamId } = place;
   const teamId = resolveSlackTeamScope(session, workspaceTeamId) ?? session.teamId;
+  const { accountId } = session;
+  const chat = { source: "slack", accountId, containerExternalId: channelId } as const;
   let hasNews = false;
   for (const message of asRecords(messages)) {
     const room = asRecord(message["room"]);
     const roomId = asString(room["id"]);
     if (message["subtype"] !== "huddle_thread" || roomId.length === 0) continue;
-    const id = `${session.accountId}:${roomId}`;
-    if (isSettled(room, session.userId)) {
+    noteCallMessage(buildChatMessageId(chat, asString(message["ts"])));
+    const id = `${accountId}:${roomId}`;
+    if (isAnswered(room, session.userId)) {
       hasNews = forgetStartedCall(id) || hasNews;
       continue;
     }
     const call = {
       id,
-      accountId: session.accountId,
-      containerId: buildChatContainerId(session.accountId, channelId),
+      accountId,
+      containerId: buildChatContainerId(accountId, channelId),
       callerId: asString(room["created_by"]),
       isInvited: Object.hasOwn(asRecord(room["pending_invitees"]), session.userId),
       startedAtMs: Number(room["date_start"]) * 1000,
+      isOver: isOver(room),
       url: `https://app.slack.com/huddle/${teamId}/${channelId}`,
     };
     hasNews = rememberStartedCall(call, Date.now()) || hasNews;

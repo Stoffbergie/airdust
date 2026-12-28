@@ -13,6 +13,8 @@ struct Note: Decodable {
     let link: String
     /// The group of things that can be done on it, from `NoteActions`.
     let actions: String?
+    /// What Answer opens, on a call.
+    let answerLink: String?
     /// Where a reply goes.
     let channelId: String?
     let parentId: String?
@@ -22,6 +24,7 @@ struct Note: Decodable {
 enum NoteKeys {
     static let link = "link"
     static let targetId = "targetId"
+    static let answerLink = "answerLink"
     static let channelId = "channelId"
     static let parentId = "parentId"
 }
@@ -96,6 +99,7 @@ func post(_ note: Note, in center: UNUserNotificationCenter) -> String? {
     content.categoryIdentifier = note.actions ?? ""
     var info = [NoteKeys.link: note.link]
     info[NoteKeys.targetId] = note.targetId
+    info[NoteKeys.answerLink] = note.answerLink
     info[NoteKeys.channelId] = note.channelId
     info[NoteKeys.parentId] = note.parentId
     content.userInfo = info

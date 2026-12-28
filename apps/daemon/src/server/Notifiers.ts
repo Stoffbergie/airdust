@@ -1,4 +1,5 @@
 import type { StoreDb } from "../store/StoreDb.ts";
+import { CallNotifier } from "./CallNotifier.ts";
 import { InboxNotifier } from "./InboxNotifier.ts";
 import { MeetingNotifier } from "./MeetingNotifier.ts";
 import { ReplyNotifier } from "./ReplyNotifier.ts";
@@ -8,6 +9,7 @@ import { UnreadBadge } from "./UnreadBadge.ts";
 export class Notifiers {
   readonly inbox: InboxNotifier;
   readonly replies: ReplyNotifier;
+  private readonly calls: CallNotifier;
   private readonly meetings: MeetingNotifier;
   private readonly unreadBadge: UnreadBadge;
 
@@ -18,6 +20,7 @@ export class Notifiers {
     const { store } = options;
     this.inbox = new InboxNotifier(options, knowsInvites);
     this.replies = new ReplyNotifier({ store, isOn: () => this.inbox.isOn });
+    this.calls = new CallNotifier({ store, onSinceMs: () => this.inbox.onSinceMs });
     this.meetings = new MeetingNotifier({ store, isOn: () => this.inbox.isOn });
     this.unreadBadge = new UnreadBadge(store);
   }
@@ -29,6 +32,7 @@ export class Notifiers {
 
   stop(): void {
     this.inbox.stop();
+    this.calls.stop();
     this.meetings.stop();
     this.unreadBadge.stop();
   }
@@ -38,6 +42,7 @@ export class Notifiers {
     this.inbox.noteChange();
     this.meetings.noteChange();
     this.replies.noteChange();
+    this.calls.noteChange();
     this.unreadBadge.noteChange();
   }
 }

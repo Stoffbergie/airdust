@@ -1,7 +1,7 @@
 import * as Electron from "electron";
 
 const SUPPORTED_LINK =
-  /^airdust:\/\/(note|mail|teams|slack|whatsapp|calendar|reminders|inbox)(\/|$)/;
+  /^airdust:\/\/(note|mail|teams|slack|whatsapp|calendar|reminders|inbox|call)(\/|$)/;
 const waitingLinks: Array<string> = [];
 
 /**

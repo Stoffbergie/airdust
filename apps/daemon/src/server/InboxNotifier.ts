@@ -7,6 +7,7 @@ import { changeMacNotes } from "../adapters/macNotes.ts";
 import type { MacNote } from "../adapters/macNotifier.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import { type InboxNews, queryInboxNews, queryInviteIds } from "../store/InboxNewsQuery.ts";
+import { isCallMessage } from "../store/incomingCalls.ts";
 import {
   loadNotificationState,
   type NotificationState,
@@ -48,8 +49,9 @@ function hasArrived(item: InboxNews, state: NotificationState, fromMs: number): 
   return item.cameAtMs > fromMs && item.cameAtMs > (state.seen[item.id] ?? 0);
 }
 
+/** A message that only says that there is a call stays quiet, as the call notifies itself. */
 function isNews(item: InboxNews): boolean {
-  return item.hasWoken || (item.isUnread && !item.isOwn);
+  return item.hasWoken || (item.isUnread && !item.isOwn && !isCallMessage(item.targetId));
 }
 
 /** Keeps some that are gone, for when a calendar is missing for a moment. */
@@ -146,6 +148,11 @@ export class InboxNotifier {
 
   get isOn(): boolean {
     return this.state.isOn;
+  }
+
+  /** When notifications were turned on, if they are. */
+  get onSinceMs(): number | undefined {
+    return this.state.isOn ? this.state.sinceMs : undefined;
   }
 
   /** Turns notifications on, for what comes in after `fromMs`, or off. */

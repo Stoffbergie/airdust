@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent } from "react";
 
 import type { WorkspaceSnapshot } from "@airdust/contracts";
-import { INBOX_LINK, type ItemPlace, readItemLink } from "@airdust/shared/itemLink";
+import { INBOX_LINK, type ItemPlace, readCallLink, readItemLink } from "@airdust/shared/itemLink";
 
 import { followOpenedLinks } from "./desktopHost.ts";
+import { answerCall } from "./incomingCall.ts";
 import { readNoteAddress } from "./notes/noteAddress.ts";
 import type { JumpTo, NoteSummaryView } from "./workspaceTypes.ts";
 
@@ -27,7 +28,7 @@ function hasChat(
 /** Opens what is clicked in a notification or in another app, as soon as there is a workspace. */
 export function useOpenedLinks(ws: {
   readonly snapshot: WorkspaceSnapshot | null;
-  readonly reloadSnapshot: () => Promise<void>;
+  readonly reloadSnapshot: () => Promise<WorkspaceSnapshot | undefined>;
   readonly libraryNotes: ReadonlyArray<NoteSummaryView>;
   readonly navigateTo: JumpTo;
   readonly setActiveModal: (modal: null) => void;
@@ -46,13 +47,22 @@ export function useOpenedLinks(ws: {
     if (isNewChat) await ws.reloadSnapshot();
     ws.navigateTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId);
   };
+  const openCall = async (callId: string) => {
+    const snapshot = await ws.reloadSnapshot();
+    const call = snapshot?.incomingCalls?.find(({ id }) => id === callId);
+    if (call === undefined) ws.navigateTo("inbox");
+    else answerCall(call);
+  };
   const open = useEffectEvent((link: string) => {
     const noteId = readNoteAddress(link);
+    const callId = readCallLink(link);
     const place = readItemLink(link);
-    if (noteId === undefined && place === undefined && link !== INBOX_LINK) return;
+    const isKnown = noteId !== undefined || callId !== undefined || place !== undefined;
+    if (!isKnown && link !== INBOX_LINK) return;
     ws.setActiveModal(null);
     ws.closeCompose();
     if (noteId !== undefined) openNote(noteId);
+    else if (callId !== undefined) void openCall(callId);
     else if (place === undefined) ws.navigateTo("inbox");
     else void openPlace(place);
   });

@@ -149,7 +149,7 @@ function createSnapshotLoader(options: {
   readonly onFailed: (error: unknown) => void;
 }) {
   let latest: HeldSnapshot | null = null;
-  return createRevisionLoader({
+  const loader = createRevisionLoader({
     load: () => loadSnapshot(latest),
     onLoaded: (held) => {
       latest = held;
@@ -157,6 +157,7 @@ function createSnapshotLoader(options: {
     },
     onFailed: options.onFailed,
   });
+  return { ...loader, readLatest: () => latest?.snapshot };
 }
 
 function useSnapshotLoader() {
@@ -249,9 +250,10 @@ export function useDaemonSnapshot() {
     connectionLost,
     loadError,
     refreshSnapshot: loader.settled,
-    reloadSnapshot: () => {
+    reloadSnapshot: async () => {
       loader.startOver();
-      return loader.whenCurrent();
+      await loader.whenCurrent();
+      return loader.readLatest();
     },
     whenSnapshotCurrent: loader.whenCurrent,
   };

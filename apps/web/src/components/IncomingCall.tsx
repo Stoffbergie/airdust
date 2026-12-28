@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import type { IncomingCallView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
-import { openDesktopCall } from "../lib/desktopHost.ts";
+import { answerCall, silenceCall } from "../lib/incomingCall.ts";
 import { useFrontDialog } from "../lib/overlayScrim.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
@@ -40,7 +40,10 @@ function RingingCall(props: { readonly call: IncomingCallView; readonly onGone: 
       </div>
       <button
         type="button"
-        onClick={onGone}
+        onClick={() => {
+          silenceCall(call);
+          onGone();
+        }}
         className={`${BUTTON} bg-ink/[0.06] text-ink hover:bg-ink/[0.11]`}
       >
         Dismiss
@@ -48,7 +51,7 @@ function RingingCall(props: { readonly call: IncomingCallView; readonly onGone: 
       <button
         type="button"
         onClick={() => {
-          void openDesktopCall(call.url, call.signIn);
+          answerCall(call);
           onGone();
         }}
         className={`${BUTTON} bg-accent text-accent-fg hover:bg-accent-deep`}

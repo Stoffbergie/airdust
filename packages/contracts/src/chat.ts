@@ -308,6 +308,8 @@ export type ChatPersonView = typeof ChatPersonView.Type;
 export const IncomingCallView = Schema.Struct({
   id: Schema.String,
   source: Schema.Literals(["teams", "slack"]),
+  /** The conversation it is in. */
+  channelId: Schema.String,
   callerName: Schema.String,
   avatarUrl: Schema.optional(Schema.String),
   /** Joins the call, with the sign-in named by `signIn`. */

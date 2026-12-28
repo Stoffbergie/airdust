@@ -6,6 +6,8 @@ enum NoteActions {
     static let reply = "reply"
     static let markRead = "read"
     static let settle = "settle"
+    static let answerCall = "answer"
+    static let decline = "decline"
 
     static func register(in center: UNUserNotificationCenter) {
         let read = UNNotificationAction(identifier: markRead, title: "Mark as Read", options: [])
@@ -17,11 +19,17 @@ enum NoteActions {
             textInputButtonTitle: "Send",
             textInputPlaceholder: "Message"
         )
+        let take = UNNotificationAction(
+            identifier: answerCall, title: "Answer", options: [.authenticationRequired])
+        let refuse = UNNotificationAction(
+            identifier: decline, title: "Decline", options: [.destructive])
         center.setNotificationCategories([
             UNNotificationCategory(
                 identifier: "chat", actions: [answer, read, done], intentIdentifiers: []),
             UNNotificationCategory(
                 identifier: "inbox", actions: [done, read], intentIdentifiers: []),
+            UNNotificationCategory(
+                identifier: "call", actions: [take, refuse], intentIdentifiers: []),
         ])
     }
 }
@@ -33,6 +41,7 @@ struct NoteAnswer {
     let targetId: String?
     let title: String
     let link: String
+    let answerLink: String?
     let channelId: String?
     let parentId: String?
     let text: String?
@@ -45,6 +54,7 @@ struct NoteAnswer {
         targetId = info[NoteKeys.targetId] as? String
         title = request.content.title
         link = info[NoteKeys.link] as? String ?? ""
+        answerLink = info[NoteKeys.answerLink] as? String
         channelId = info[NoteKeys.channelId] as? String
         parentId = info[NoteKeys.parentId] as? String
         text = (response as? UNTextInputNotificationResponse)?.userText
@@ -92,6 +102,9 @@ final class AnswerHandler: NSObject, NSApplicationDelegate, UNUserNotificationCe
     private func follow(_ answer: NoteAnswer) async {
         switch answer.action {
         case UNNotificationDefaultActionIdentifier: await AirdustApp.open(answer.link)
+        case NoteActions.answerCall: await AirdustApp.open(answer.answerLink ?? answer.link)
+        case NoteActions.decline:
+            await change(answer, "notifications.silenceCall", failed: "Not declined")
         case NoteActions.markRead: await change(answer, "inbox.markRead", failed: "Not marked as read")
         case NoteActions.settle: await change(answer, "inbox.settle", failed: "Not settled")
         case NoteActions.reply: await sendReply(answer)
@@ -134,6 +147,7 @@ final class AnswerHandler: NSObject, NSApplicationDelegate, UNUserNotificationCe
             isQuiet: nil,
             link: answer.link,
             actions: nil,
+            answerLink: nil,
             channelId: nil,
             parentId: nil
         )

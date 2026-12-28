@@ -24,7 +24,9 @@ export interface MacNote {
   /** What a click opens in Airdust. */
   readonly link: string;
   /** What can be done on the notification itself. Only a chat takes a reply. */
-  readonly actions?: "chat" | "inbox" | undefined;
+  readonly actions?: "chat" | "inbox" | "call" | undefined;
+  /** What Answer opens, on a call. */
+  readonly answerLink?: string | undefined;
   /** The chat, and the thread in it, that a reply goes to. */
   readonly channelId?: string | undefined;
   readonly parentId?: string | undefined;

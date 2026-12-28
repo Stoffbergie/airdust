@@ -27,6 +27,20 @@ export function writeItemLink(place: ItemPlace): string {
   return `airdust://${source}/?${new URLSearchParams(ids).toString()}`;
 }
 
+const CALL_LINK_PREFIX = "airdust://call/?id=";
+
+/** Writes the link that answers a call. */
+export function writeCallLink(callId: string): string {
+  return `${CALL_LINK_PREFIX}${encodeURIComponent(callId)}`;
+}
+
+/** Reads which call a link answers, or returns undefined for any other link. */
+export function readCallLink(href: string): string | undefined {
+  return href.startsWith(CALL_LINK_PREFIX)
+    ? decodeURIComponent(href.slice(CALL_LINK_PREFIX.length))
+    : undefined;
+}
+
 /** Reads a link to a mail, chat or event, or returns undefined for any other link. */
 export function readItemLink(href: string | undefined): ItemPlace | undefined {
   const [, rawSource, ids] = ITEM_LINK_PATTERN.exec(href ?? "") ?? [];

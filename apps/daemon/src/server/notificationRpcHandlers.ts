@@ -3,6 +3,7 @@ import { readPlainText } from "@airdust/shared/writtenText";
 
 import { readNotificationAccess } from "../adapters/macNotifier.ts";
 import { stageChatOutboxMessage } from "../outbox/heldChat.ts";
+import { silenceCall } from "../store/incomingCalls.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { markInboxItem } from "./inboxTriageRpcHandlers.ts";
 import { optStr, str } from "./rpcHelpers.ts";
@@ -45,6 +46,11 @@ export const NOTIFICATION_RPC_HANDLERS: Record<string, RpcHandler> = {
     if (staged.state === "pending_undo") ctx.onOutboxStaged?.();
     ctx.replies?.follow(staged.outboxId);
     markInboxItem(ctx, { id: str(p, "id"), targetId: optStr(p, "targetId"), unread: false });
+    ctx.onMutate();
+    return { ok: true };
+  },
+  "notifications.silenceCall": (ctx, p) => {
+    silenceCall(str(p, "id"));
     ctx.onMutate();
     return { ok: true };
   },
