@@ -10,7 +10,13 @@ import {
 import type { WrittenText } from "@airdust/contracts";
 import { toPlainText } from "@airdust/shared/writtenText";
 
-import { hasWords, isSameDraftText, toDraftText } from "../lib/draftText.ts";
+import {
+  canUnderline,
+  hasWords,
+  isSameDraftText,
+  toDraftText,
+  withoutUnderline,
+} from "../lib/draftText.ts";
 import { isPastedText } from "../lib/outgoingFiles.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
@@ -41,13 +47,16 @@ function useShownText(
   }, [boxRef, written, accountId]);
 }
 
-function useTypedLists(boxRef: RefObject<HTMLDivElement | null>): void {
+/** Starts a list after a typed dash, and refuses a look that does not arrive. */
+function useTypedLooks(boxRef: RefObject<HTMLDivElement | null>): void {
   useEffect(() => {
     const box = boxRef.current;
     if (box === null) return;
     const onBeforeInput = (event: InputEvent) => {
       const isSpace = event.inputType === "insertText" && event.data === " ";
-      if (isSpace && startListAfterDash(box)) event.preventDefault();
+      const isLost =
+        event.inputType === "formatUnderline" && !canUnderline(box.dataset["accountId"]);
+      if (isLost || (isSpace && startListAfterDash(box))) event.preventDefault();
     };
     box.addEventListener("beforeinput", onBeforeInput);
     return () => box.removeEventListener("beforeinput", onBeforeInput);
@@ -124,11 +133,16 @@ function copySelectionWithEmoji(event: ClipboardEvent<HTMLDivElement>, isCut: bo
   return isCut;
 }
 
+function insertTransfer(box: HTMLDivElement, transfer: DataTransfer): void {
+  const accountId = box.dataset["accountId"];
+  const written = readTransfer(transfer, accountId);
+  insertWritten(box, canUnderline(accountId) ? written : withoutUnderline(written));
+}
+
 function handlePaste(event: ClipboardEvent<HTMLDivElement>, takesFiles: boolean): void {
   event.preventDefault();
   if (takesFiles && !isPastedText(event.clipboardData)) return;
-  const accountId = event.currentTarget.dataset["accountId"];
-  insertWritten(event.currentTarget, readTransfer(event.clipboardData, accountId));
+  insertTransfer(event.currentTarget, event.clipboardData);
 }
 
 function handleDrop(event: DragEvent<HTMLDivElement>): void {
@@ -144,8 +158,7 @@ function handleDrop(event: DragEvent<HTMLDivElement>): void {
         range.startContainer,
         range.startOffset,
       );
-  const accountId = event.currentTarget.dataset["accountId"];
-  insertWritten(event.currentTarget, readTransfer(event.dataTransfer, accountId));
+  insertTransfer(event.currentTarget, event.dataTransfer);
 }
 
 /**
@@ -170,7 +183,7 @@ export function ComposerTextBox(props: {
   const { boxRef, written, mentions, isDisabled = false } = props;
   const cutFiredInputRef = useRef(false);
   useShownText(boxRef, written, props.accountId);
-  useTypedLists(boxRef);
+  useTypedLooks(boxRef);
   useMentionClicks(boxRef);
   const showsPlaceholder =
     !hasWords(written) && written.length < 2 && written.every(({ kind }) => kind === "text");

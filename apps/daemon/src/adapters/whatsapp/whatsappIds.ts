@@ -14,7 +14,7 @@ export function isWhatsAppPerson(id: string): boolean {
 }
 
 /** Reads the digits of someone's number, or nothing when WhatsApp hides it. */
-function readPhoneDigits(id: string): string | undefined {
+export function readPhoneDigits(id: string): string | undefined {
   return PHONE_RE.exec(id)?.[1];
 }
 

@@ -6,7 +6,7 @@ import type { ChatChannel, DirectMessageThread, InboxItem } from "./workspaceTyp
 /** What is needed to draw the person or the people a conversation is with. */
 export type ChatFace = Pick<
   DirectMessageThread,
-  "initials" | "tint" | "avatarUrl" | "presence" | "groupAvatars" | "isGroup"
+  "initials" | "tint" | "avatarUrl" | "presence" | "groupAvatars" | "isGroup" | "email"
 >;
 
 /** Who or what a conversation is with, and the app and workspace it is in. */

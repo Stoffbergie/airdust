@@ -27,7 +27,8 @@ export function createSearchActions(
   shownAccountId: string | undefined,
 ): SearchCommandActions {
   const hasMail = ws.accounts.some(({ source, enabled }) => source === "mail" && enabled);
-  const hasChats = ws.channels.length + ws.directMessages.length > 0;
+  const hasChats =
+    ws.channels.length > 0 || ws.directMessages.some(({ source }) => source !== "whatsapp");
   const hasCalendar = ws.accounts.some(isWritableCalendar);
   const mailState = ws.snapshot?.appleMail;
   return {

@@ -17,6 +17,18 @@ export function hasWords(written: WrittenText): boolean {
   return written.some(({ spans }) => spans.some(({ text }) => text.trim().length > 0));
 }
 
+/** Whether underlined text arrives that way, which WhatsApp has no sign for. */
+export function canUnderline(accountId: string | undefined): boolean {
+  return accountId?.startsWith("whatsapp:") !== true;
+}
+
+export function withoutUnderline(written: WrittenText): WrittenText {
+  return written.map((line) => ({
+    ...line,
+    spans: line.spans.map((span) => ({ ...span, underline: undefined })),
+  }));
+}
+
 export function toDraftText(written: WrittenText): DraftText {
   return written.length < 2 && !hasWords(written)
     ? { text: "", written: undefined }

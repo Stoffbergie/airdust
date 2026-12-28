@@ -142,6 +142,7 @@ export function stageChatMessage(
 ): { readonly itemId: string; readonly outboxId: string; readonly state: string } {
   const { beforeStage, verifyAttachments, ...payloadBase } = options;
   const ch = loadChatContainer(store, options.channelId);
+  if (ch.source === "whatsapp") throw new Error("Airdust cannot send this. Send it in WhatsApp");
   assertChatParentOwned(store, options.channelId, ch.account_id, options.parentId);
   if (ch.source === "slack" && options.written !== undefined) requireSlackLength(options.written);
 
