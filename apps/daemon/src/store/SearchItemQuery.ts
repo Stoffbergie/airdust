@@ -57,7 +57,10 @@ const ITEM_COLS = `i.rowid, i.id, i.thread_id, i.account_id, i.source, i.kind, i
 
 function buildVisibleCondition(ctx: SearchContext): string {
   const visibleItem = buildVisibleItemCondition("i");
-  const notLocked = `i.id NOT IN (SELECT 'item-' || id FROM notes_index WHERE locked = 1)`;
+  const notLocked = `NOT EXISTS (
+    SELECT 1 FROM notes_index locked_note
+    WHERE locked_note.id = substr(i.id, 6) AND i.id = 'item-' || locked_note.id
+      AND locked_note.locked = 1)`;
   return ctx.isConnectionSearch ? `${visibleItem} AND ${notLocked}` : visibleItem;
 }
 
@@ -115,11 +118,15 @@ function queryNewestRows(
 
 /** Counts what matches, up to one more than can be ranked. */
 function countMatches(ctx: SearchContext, bodyTable: string, ftsExpr: string): number {
-  const isInRange = buildRangeCondition("i.created_at", ctx.narrowing?.ranges);
+  const ranges = ctx.narrowing?.ranges;
+  const inRange =
+    ranges === undefined
+      ? ""
+      : `AND EXISTS (SELECT 1 FROM items i WHERE i.rowid = ${bodyTable}.rowid
+           AND ${buildRangeCondition("i.created_at", ranges)})`;
   return sqlAll<{ readonly rowid: number }>(
     ctx.db,
-    `SELECT ${bodyTable}.rowid FROM ${bodyTable} CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
-     WHERE ${bodyTable} MATCH ? AND ${isInRange} LIMIT ?`,
+    `SELECT rowid FROM ${bodyTable} WHERE ${bodyTable} MATCH ? ${inRange} LIMIT ?`,
     ftsExpr,
     MAX_RANKED_MATCHES + 1,
   ).length;

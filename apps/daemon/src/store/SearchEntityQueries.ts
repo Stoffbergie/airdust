@@ -58,9 +58,11 @@ function sqlPlaceholders(values: ReadonlyArray<string>): string {
  */
 export function buildVisibleItemCondition(table: "i" | "a"): string {
   return `(${table}.source NOT IN (${CHAT_SOURCES_SQL})
-    OR ${table}.container_id IN (SELECT id FROM containers WHERE is_included = 1))
-    AND NOT (${table}.source = 'mail' AND ${table}.thread_id IN (
-      SELECT thread_id FROM inbox_items WHERE state = 'deleted' AND kind = 'mail'))`;
+    OR EXISTS (
+      SELECT 1 FROM containers shown WHERE shown.id = ${table}.container_id AND shown.is_included = 1))
+    AND NOT (${table}.source = 'mail' AND EXISTS (
+      SELECT 1 FROM inbox_items gone
+      WHERE gone.thread_id = ${table}.thread_id AND gone.state = 'deleted' AND gone.kind = 'mail'))`;
 }
 
 function matchesEvent(row: EventText, foldedTerms: ReadonlyArray<string>): boolean {
