@@ -15,6 +15,8 @@ export const SearchHitView = Schema.Struct({
   time: Schema.String,
   /** Only for a connection. */
   atMs: Schema.optional(Schema.Number),
+  /** The conversation a mail is in. Only for a connection. */
+  mailThreadId: Schema.optional(Schema.String),
   initials: Schema.optional(Schema.String),
   tint: Schema.optional(AvatarTint),
   avatarUrl: Schema.optional(Schema.String),
