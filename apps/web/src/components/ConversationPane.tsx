@@ -7,7 +7,7 @@ import { ChatPersonContext, resolveSelfPersonId } from "../lib/chatPersonContext
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import { prefetchChatPerson } from "../lib/useChatPerson.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
-import { isConversationCovered, useIsCovered } from "../lib/useIsCovered.ts";
+import { isConversationCovered, useCoverWatch } from "../lib/useIsCovered.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { FocusedChatMessage } from "../lib/workspaceTypes.ts";
@@ -67,14 +67,14 @@ function resolveOpenThread(conversation: OpenConversation) {
  */
 function useSidePane(props: ConversationPaneProps, conversationRef: RefObject<HTMLElement | null>) {
   const { heading, conversation, clickCount } = props;
-  const { channelId, focusedMessage } = conversation;
+  const { channelId, focusedMessage, isTimelineHidden: isCovered } = conversation;
   const [wantsDetails, setWantsDetails] = useState(false);
   const [place, setPlace] = useState({ channelId, focusedMessage, clickCount });
   const openThread = resolveOpenThread(conversation);
   const canShowDetails = openThread === undefined && heading !== undefined;
   const details = wantsDetails && canShowDetails ? conversation.details : null;
   const hasSidePane = details !== null || openThread !== undefined;
-  const isCovered = useIsCovered(conversationRef, hasSidePane);
+  useCoverWatch(conversationRef, hasSidePane, conversation.setIsTimelineHidden);
   const hasMoved = place.channelId !== channelId || place.focusedMessage !== focusedMessage;
   if (hasMoved || place.clickCount !== clickCount) {
     setPlace({ channelId, focusedMessage, clickCount });

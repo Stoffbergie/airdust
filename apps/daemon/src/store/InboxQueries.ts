@@ -65,7 +65,8 @@ interface ListedRowSql extends InboxRowSql {
 /** Kinds of items that show when they came, which is never later than now. */
 export const KINDS_DATED_BY_ARRIVAL: ReadonlySet<string> = new Set(["mail", "channel", "agent"]);
 const DATED_BY_ARRIVAL_SQL = [...KINDS_DATED_BY_ARRIVAL].map((kind) => `'${kind}'`).join(", ");
-const CAME_AT_SQL = `CASE WHEN kind IN (${DATED_BY_ARRIVAL_SQL}, 'reminder')
+/** When a row came into the inbox, or came back from a snooze. */
+export const CAME_AT_SQL = `CASE WHEN kind IN (${DATED_BY_ARRIVAL_SQL}, 'reminder')
   THEN MAX(arrived_at, IFNULL(woke_at, 0)) ELSE IFNULL(woke_at, arrived_at) END`;
 
 function describeInboxTime(
@@ -173,6 +174,10 @@ const NOT_SWITCHED_OFF_SQL = `(IFNULL(i.channel_id, '') NOT IN (${SWITCHED_OFF_C
 const NOT_A_REPEATED_CHAT_SQL = `(i.kind = 'agent'
   OR IFNULL(i.channel_id, '') NOT IN (${REPEATED_CHATS_SQL}))`;
 
+/** SQL that is true for a row `i` that the inbox shows when it is open. */
+export const IS_IN_INBOX_SQL = `${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
+  AND ${NOT_SWITCHED_OFF_SQL}`;
+
 interface InboxListOptions {
   readonly includeSettled?: boolean;
   readonly accountIds?: ReadonlyArray<string>;
@@ -274,8 +279,8 @@ export function queryInboxItemsByStates(
       db,
       `${INBOX_SELECT}
        JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-       WHERE i.state = ? AND i.account_id = ifnull(?, i.account_id) AND ${NOT_SWITCHED_OFF_SQL}
-         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
+       WHERE i.state = ? AND i.account_id = ifnull(?, i.account_id)
+         AND ${IS_IN_INBOX_SQL}
        ORDER BY ${isSnoozed ? "t.snoozed_until ASC," : ""} i.arrived_at DESC
        LIMIT ?`,
       state,
@@ -301,8 +306,7 @@ export function readInboxIds(
      FROM inbox_items i
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
      WHERE ${readStateColumn(ids)} IN (${states.map(() => "?").join(", ")})
-       AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
-       AND ${NOT_SWITCHED_OFF_SQL} ${filter.sql}`,
+       AND ${IS_IN_INBOX_SQL} ${filter.sql}`,
     ...states,
     ...filter.params,
   );

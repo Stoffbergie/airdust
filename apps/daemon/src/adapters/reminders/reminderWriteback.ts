@@ -54,7 +54,7 @@ const FAILURE_MESSAGES: Record<string, string> = {
   reminder_not_found: "This reminder is no longer in Apple Reminders",
   reminder_changed: "This reminder was changed in Apple Reminders. Check it and try again.",
   reminder_not_writable: "This list cannot be changed",
-  calendar_helper_timeout: NO_ANSWER,
+  helper_timeout: NO_ANSWER,
   invalid_response: NO_ANSWER,
 };
 

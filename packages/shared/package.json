@@ -14,6 +14,7 @@
     "./eventNotes": "./src/eventNotes.ts",
     "./fileTypes": "./src/fileTypes.ts",
     "./inboxTime": "./src/inboxTime.ts",
+    "./itemLink": "./src/itemLink.ts",
     "./mailAddresses": "./src/mailAddresses.ts",
     "./mailMessageId": "./src/mailMessageId.ts",
     "./mailRecipients": "./src/mailRecipients.ts",

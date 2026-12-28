@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { buildIcns } from "./lib/icon.ts";
+import { assembleNotifierApp } from "./lib/notifierApp.ts";
 import {
   configuredDeveloperIdentity,
   configuredNotaryCredentials,
@@ -18,9 +19,11 @@ const APP_ID = "dev.stoff.airdust";
 const repoRoot = NodePath.join(import.meta.dirname, "..");
 const desktopDir = NodePath.join(repoRoot, "apps/desktop");
 const daemonDir = NodePath.join(repoRoot, "apps/daemon");
+const notifierDir = NodePath.join(repoRoot, "apps/notifier");
 const releaseDir = NodePath.join(repoRoot, "release");
 const stageDir = NodePath.join(releaseDir, "stage");
 const stageResources = NodePath.join(stageDir, "resources");
+const stagedNotifierApp = NodePath.join(stageDir, "notifier/Airdust.app");
 const electronDir = NodePath.join(desktopDir, "node_modules/electron");
 const entitlementsMac = NodePath.join(desktopDir, "resources/entitlements.mac.plist");
 
@@ -102,6 +105,7 @@ function buildNativeArtifacts(): {
     "--package-path",
     NodePath.join(repoRoot, "apps/calendar-helper"),
   ]);
+  run("build Swift notifier", "swift", ["build", "-c", "release", "--package-path", notifierDir]);
   return {
     daemonBin,
     cliBin: NodePath.join(repoRoot, "apps/cli/target/release/airdust"),
@@ -121,6 +125,7 @@ function buildExtraResources(artifacts: {
     { from: artifacts.daemonBin, to: "daemon/airdustd" },
     { from: artifacts.cliBin, to: "cli/airdust" },
     { from: artifacts.helperBin, to: "calendar-helper/airdust-calendar-helper" },
+    { from: stagedNotifierApp, to: "notifier/Airdust.app" },
     { from: NodePath.join(repoRoot, "apps/web/dist"), to: "web", filter: ["**/*", "!**/*.map"] },
     { from: NodePath.join(desktopDir, "resources"), to: "icons", filter: ["icon-*.png"] },
     { from: NodePath.join(repoRoot, "LICENSE"), to: "LICENSE" },
@@ -219,6 +224,11 @@ function stageElectronApp(
     stageResources,
     "build:desktop",
   );
+  assembleNotifierApp({
+    packageDir: notifierDir,
+    iconPath: NodePath.join(stageResources, "icon.icns"),
+    targetApp: stagedNotifierApp,
+  });
   const packDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "airdust-pack-"));
   const afterPackPath = NodePath.join(stageDir, "after-pack.cjs");
   NodeFS.writeFileSync(afterPackPath, AFTER_PACK_SOURCE);

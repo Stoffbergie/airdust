@@ -176,6 +176,19 @@ function useSnapshotLoader() {
   return { ...loaded, loadError, loader };
 }
 
+function useConnectionLost(connected: boolean): boolean {
+  const [connectionLost, setConnectionLost] = useState(false);
+  useEffect(() => {
+    if (connected) return;
+    const timer = setTimeout(() => setConnectionLost(true), DISCONNECT_NOTICE_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      setConnectionLost(false);
+    };
+  }, [connected]);
+  return connectionLost;
+}
+
 /**
  * Holds the latest workspace snapshot, reloading whenever the daemon connects or changes, and once
  * a minute so that dates and times on screen keep up with the clock. A hidden window lets go of the
@@ -185,7 +198,7 @@ export function useDaemonSnapshot() {
   const { snapshot, loadCount, loadError, loader } = useSnapshotLoader();
   useNetworkWatch();
   const [connected, setConnected] = useState(true);
-  const [connectionLost, setConnectionLost] = useState(false);
+  const connectionLost = useConnectionLost(connected);
 
   useEffect(() => {
     const unfollowRevisions = followDaemonRevisions(loader.noteRevision);
@@ -213,14 +226,6 @@ export function useDaemonSnapshot() {
     return () => clearInterval(clock);
   }, [loader]);
 
-  useEffect(() => {
-    if (connected) return;
-    const timer = setTimeout(() => setConnectionLost(true), DISCONNECT_NOTICE_DELAY_MS);
-    return () => {
-      clearTimeout(timer);
-      setConnectionLost(false);
-    };
-  }, [connected]);
   useAbandonedNotes(connected && snapshot !== null);
   useReturnedNotes(snapshot?.notes);
 
@@ -242,6 +247,10 @@ export function useDaemonSnapshot() {
     connectionLost,
     loadError,
     refreshSnapshot: loader.settled,
+    reloadSnapshot: () => {
+      loader.startOver();
+      return loader.whenCurrent();
+    },
     whenSnapshotCurrent: loader.whenCurrent,
   };
 }

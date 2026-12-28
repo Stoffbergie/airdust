@@ -1,7 +1,7 @@
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView, WorkspaceSnapshot } from "@airdust/contracts";
 
-import { useOpenedNoteLinks } from "./notes/noteAddress.ts";
+import { useOpenedLinks } from "./openedLinks.ts";
 import { openEventById } from "./openEventById.ts";
 import { useMissingIconsAfterOffline } from "./senderIconCache.ts";
 import { useCalendarData } from "./useCalendarLoaders.ts";
@@ -197,12 +197,13 @@ function isChatMentionReady(
   const shown = mentionThreadId === null ? conversation.messages : conversation.threadMessages;
   return shown.some((message) => message.createdAt >= item.arrivedAt);
 }
-function isChatReadingPaused(
-  ui: Pick<ReturnType<typeof useWorkspaceUiState>, "section" | "isComposing" | "newEventDraftId">,
+function isReadingPaused(
+  ui: ReturnType<typeof useWorkspaceUiState>,
   setupStep: SourceSetupId | null,
 ): boolean {
   const isMakingEvent = ui.section === "inbox" && ui.newEventDraftId !== null;
-  return setupStep !== null || ui.isComposing || isMakingEvent;
+  const isBehindDialog = ui.activeModal !== null || ui.lobbyCall !== null;
+  return setupStep !== null || ui.isComposing || isMakingEvent || isBehindDialog;
 }
 
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
@@ -215,15 +216,16 @@ export function useAirdustWorkspace() {
   const { directMessages } = slices;
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
   const { listActions, showNewestThread, ...feed } = useInboxFeed(ui, slices, revision);
+  const isPaused = isReadingPaused(ui, setupStep);
   const conversation = useOpenChat(
     { ...ui, activeChannelId: resolveActiveChatId(snapshot, ui) },
-    { feed, directMessages, revision, isPaused: isChatReadingPaused(ui, setupStep) },
+    { feed, directMessages, revision, isPaused },
   );
   const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
   const isItemOnScreen =
     isInboxOnScreen && isChatMentionReady(feed.selectedInboxItem, conversation, feed.openedMention);
   const { setUnread } = useReadState(isItemOnScreen ? feed.selectedInboxItem : null, {
-    isPaused: ui.isComposing,
+    isPaused,
     findItem: listActions.findItem,
   });
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
@@ -239,7 +241,7 @@ export function useAirdustWorkspace() {
     refreshSnapshot,
     inboxLoad,
   });
-  useOpenedNoteLinks({ ...ui, ...slices, ...actions, snapshot });
+  useOpenedLinks({ ...ui, ...slices, ...actions, ...connection, snapshot });
   const prefs = usePreferencesState(
     resolveShortcuts(snapshot, setupStep),
     createShortcutTargets(ui, actions.startNote),

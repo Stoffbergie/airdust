@@ -199,6 +199,7 @@ export class DaemonRuntime {
     this.forgetWaitingChatNews();
     const revision = this.revisionForWindow();
     for (const listener of this.listeners) listener(revision);
+    this.liveSync?.notifier.noteChange();
   }
 
   async dispatchUiRpc(method: string, params: Record<string, unknown>): Promise<unknown> {
@@ -238,6 +239,7 @@ export class DaemonRuntime {
         connectivity: this.connectivity,
         mailTriage: this.writeback.mailTriage,
         quietMail: this.writeback.quietMail,
+        notifier: this.liveSync?.notifier,
         calendarWriteback: this.calendarWriteback,
         reminderWriteback: this.reminderWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),

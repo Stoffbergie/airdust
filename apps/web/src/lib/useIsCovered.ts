@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect } from "react";
 
 /** Below this width a pane lies over its conversation, as the look of `ChatSidePane` says too. */
 const ROOM_FOR_BOTH_PX = 700;
@@ -20,12 +20,12 @@ export function isConversationCovered(conversation: HTMLElement | null): boolean
   return conversation?.checkVisibility({ visibilityProperty: true }) === false;
 }
 
-/** Whether the pane beside a conversation lies over it, as it does in a narrow window. */
-export function useIsCovered(
+/** Tells whether the pane beside a conversation lies over it, as it does in a narrow window. */
+export function useCoverWatch(
   conversationRef: RefObject<HTMLElement | null>,
   hasSidePane: boolean,
-): boolean {
-  const [isCovered, setIsCovered] = useState(false);
+  setIsCovered: (isCovered: boolean) => void,
+): void {
   useEffect(() => {
     const conversation = conversationRef.current;
     if (!hasSidePane || conversation === null) return;
@@ -37,6 +37,5 @@ export function useIsCovered(
       observer.disconnect();
       setIsCovered(false);
     };
-  }, [conversationRef, hasSidePane]);
-  return isCovered;
+  }, [conversationRef, hasSidePane, setIsCovered]);
 }

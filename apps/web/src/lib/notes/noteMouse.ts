@@ -1,12 +1,13 @@
+import { type ItemPlace, readItemLink } from "@airdust/shared/itemLink";
+
 import { openLink } from "../openLink.ts";
 import { selectWhole } from "./noteDeletion.ts";
 import { findLine, toNotePoint } from "./noteDom.ts";
 import { toggleTick } from "./noteFormatting.ts";
-import { type NoteItemPlace, readItemLink } from "./noteItemLinks.ts";
 import { endOf, isCollapsed, isWholeBlock, type NoteState, startOf } from "./noteState.ts";
 
 /** Reads the mail, chat or event that something on the page is the name of. */
-export function readItemAt(target: EventTarget | null): NoteItemPlace | undefined {
+export function readItemAt(target: EventTarget | null): ItemPlace | undefined {
   const item = target instanceof Element ? target.closest<HTMLElement>(".note-item") : null;
   return readItemLink(item?.dataset["itemLink"]);
 }
@@ -14,8 +15,8 @@ export function readItemAt(target: EventTarget | null): NoteItemPlace | undefine
 /** Works the button of a mail, chat or event that has the focus. */
 export function handleItemKey(
   event: KeyboardEvent,
-  item: NoteItemPlace,
-  actions: { readonly onFocus: () => void; readonly onOpenItem: (place: NoteItemPlace) => void },
+  item: ItemPlace,
+  actions: { readonly onFocus: () => void; readonly onOpenItem: (place: ItemPlace) => void },
 ): void {
   if (event.key === "Escape") actions.onFocus();
   if (event.key !== "Enter") return;
@@ -39,7 +40,7 @@ export function handleNoteClick(
   actions: {
     readonly onChange: (next: NoteState) => void;
     readonly onSelect: (next: NoteState) => void;
-    readonly onOpenItem: (place: NoteItemPlace) => void;
+    readonly onOpenItem: (place: ItemPlace) => void;
   },
 ): void {
   const place = readItemAt(event.target);

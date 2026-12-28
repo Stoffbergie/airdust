@@ -17,6 +17,7 @@ import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
 import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { DRAFT_RPC_HANDLERS } from "./draftRpcHandlers.ts";
+import type { InboxNotifier } from "./InboxNotifier.ts";
 import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
 import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
 import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
@@ -51,6 +52,7 @@ export interface DaemonRpcContext {
   readonly connectivity: Connectivity;
   readonly mailTriage?: MailTriageWriteback | undefined;
   readonly quietMail?: QuietMail | undefined;
+  readonly notifier?: InboxNotifier | undefined;
   readonly calendarWriteback?: CalendarWriteback | undefined;
   readonly reminderWriteback?: ReminderWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;
@@ -64,7 +66,7 @@ type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown
 const RPC_TABLE: Record<string, RpcHandler> = {
   "workspace.snapshot": (ctx, { heldTags, canTakeRows }) => {
     const now = ctx.nowMs();
-    wakeDueSnoozedItems(ctx.store, now);
+    if (wakeDueSnoozedItems(ctx.store, now) > 0) ctx.onMutate();
     const snapshot = ctx.store.tableChanges.readTogether(() =>
       queryWorkspaceSnapshot(ctx.store, {
         daemonVersion: ctx.daemonVersion,

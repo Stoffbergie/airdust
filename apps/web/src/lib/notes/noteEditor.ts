@@ -1,4 +1,5 @@
 import type { NoteBlock, NoteSpan } from "@airdust/contracts";
+import type { ItemPlace } from "@airdust/shared/itemLink";
 
 import { copySelected, pasteInto, readPastedFiles } from "./noteClipboard.ts";
 import { deleteSelected } from "./noteDeletion.ts";
@@ -13,7 +14,6 @@ import {
   pickNextFormat,
   readHistoryKey,
 } from "./noteInput.ts";
-import type { NoteItemPlace } from "./noteItemLinks.ts";
 import { NoteLines } from "./noteLines.ts";
 import { applyMergedText, type MergedText } from "./noteMerge.ts";
 import {
@@ -43,7 +43,7 @@ interface NoteEditorListeners {
   readonly onSelect: (state: NoteState | undefined) => void;
   /** Takes files that were pasted or dropped where the caret is now. */
   readonly onFiles: (files: ReadonlyArray<File>) => void;
-  readonly onOpenItem: (place: NoteItemPlace) => void;
+  readonly onOpenItem: (place: ItemPlace) => void;
 }
 
 /**

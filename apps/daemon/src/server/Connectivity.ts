@@ -132,6 +132,15 @@ export class Connectivity {
     if (hasInternet !== this.hasInternet) this.change(() => (this.hasInternet = hasInternet));
   }
 
+  /**
+   * Notices between passes that the network changed or, while offline, that it leads somewhere
+   * again.
+   */
+  async noticeChange(): Promise<void> {
+    if (this.isOffline()) await this.check();
+    else this.checkLink();
+  }
+
   /** The store closes now, so an answer that is still on its way changes nothing any more. */
   stop(): void {
     if (this.isStopped) return;

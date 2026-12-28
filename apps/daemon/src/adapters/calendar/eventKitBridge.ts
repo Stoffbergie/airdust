@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
+// @effect-diagnostics nodeBuiltinImport:off
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -6,22 +6,12 @@ import * as NodeURL from "node:url";
 
 import type { CalendarRepeat, NewCalendarRepeat } from "@airdust/contracts";
 
+import { runMacHelper } from "../macHelper.ts";
+
 const READ_TIMEOUT_MS = 15_000;
 const WRITE_TIMEOUT_MS = 15_000;
 const ASK_TIMEOUT_MS = 45_000;
 const MAX_READ_BYTES = 128 * 1024 * 1024;
-const activeHelperChildren = new Set<NodeChildProcess.ChildProcess>();
-
-/**
- * Stops any in-flight calendar helper process so daemon shutdown never waits on an unanswered
- * prompt.
- */
-export function stopCalendarHelperChildren(): void {
-  for (const child of activeHelperChildren) {
-    child.kill("SIGTERM");
-  }
-  activeHelperChildren.clear();
-}
 
 /** One macOS EventKit calendar metadata entry returned by `airdust-calendar-helper`. */
 export interface EventKitExportedCalendar {
@@ -199,71 +189,13 @@ export interface EventKitWritePayload {
   readonly repeats?: NewCalendarRepeat | undefined;
 }
 
-interface HelperFailure {
-  readonly ok: false;
-  readonly error: string;
-}
-
-interface HelperCommand {
-  readonly flag: string;
-  readonly payload: object;
-  readonly timeoutMs: number;
-  readonly cancelOnStop?: boolean | undefined;
-}
-
-/** Runs one command of the signed helper, which reads JSON and answers with whether it worked. */
-export function runHelperCommand<
-  Result extends { readonly ok: boolean; readonly error?: string | undefined },
->(helperPath: string | undefined, command: HelperCommand): Promise<Result | HelperFailure> {
-  if (process.platform !== "darwin") {
-    return Promise.resolve({ ok: false, error: "not_darwin" });
-  }
-  if (helperPath === undefined || !NodeFS.existsSync(helperPath)) {
-    return Promise.resolve({ ok: false, error: "calendar_helper_missing" });
-  }
-  return new Promise((resolve) => {
-    const child = NodeChildProcess.spawn(helperPath, [command.flag], {
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    if (command.cancelOnStop === true) activeHelperChildren.add(child);
-    const chunks: Array<Buffer> = [];
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      activeHelperChildren.delete(child);
-      resolve({ ok: false, error: "calendar_helper_timeout" });
-    }, command.timeoutMs);
-    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-    child.on("error", () => {
-      clearTimeout(timer);
-      activeHelperChildren.delete(child);
-      resolve({ ok: false, error: "calendar_helper_spawn_failed" });
-    });
-    child.on("close", () => {
-      clearTimeout(timer);
-      activeHelperChildren.delete(child);
-      let outcome: Result | HelperFailure = { ok: false, error: "invalid_response" };
-      try {
-        const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8").trim()) as Result;
-        if (typeof parsed.ok === "boolean") {
-          outcome = parsed;
-        }
-      } catch {
-        outcome = { ok: false, error: "invalid_response" };
-      }
-      resolve(outcome);
-    });
-    child.stdin.on("error", () => undefined);
-    child.stdin.end(JSON.stringify(command.payload));
-  });
-}
-
 /** Creates, changes or deletes an event, or shows it in Calendar.app. */
 export function runEventKitCommandAsync(
   helperPath: string | undefined,
   op: EventKitCommand,
   payload: EventKitWritePayload,
 ): Promise<EventKitWriteResult> {
-  return runHelperCommand<EventKitWriteResult>(helperPath, {
+  return runMacHelper<EventKitWriteResult>(helperPath, {
     flag: `--${op}`,
     payload,
     timeoutMs: WRITE_TIMEOUT_MS,
@@ -272,7 +204,7 @@ export function runEventKitCommandAsync(
 
 /** Lets macOS ask the person whether Airdust may use Calendar. Returns true when access was granted. */
 export async function askForCalendarAccess(): Promise<boolean> {
-  const result = await runHelperCommand<{ readonly ok: boolean; readonly error?: string }>(
+  const result = await runMacHelper<{ readonly ok: boolean; readonly error?: string }>(
     resolveCalendarHelperPath(),
     {
       flag: "--ask",

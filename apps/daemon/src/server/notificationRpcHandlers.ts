@@ -1,0 +1,43 @@
+import type { NotificationsView } from "@airdust/contracts";
+
+import { readNotificationAccess } from "../adapters/macNotifier.ts";
+import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { optStr } from "./rpcHelpers.ts";
+
+type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
+
+async function readView({ notifier }: DaemonRpcContext): Promise<NotificationsView> {
+  if (notifier === undefined) return { isOn: false, access: "unavailable" };
+  const access = await readNotificationAccess({ ask: false });
+  return { isOn: notifier.isOn, access };
+}
+
+/** Has macOS ask, and turns notifications on for what came in since, once they are allowed. */
+async function turnOn({ notifier, nowMs }: DaemonRpcContext): Promise<NotificationsView> {
+  const pressedAtMs = nowMs();
+  const access = await readNotificationAccess({ ask: true });
+  if (notifier === undefined || access === "unavailable") {
+    throw new Error("Airdust could not ask macOS. Try again");
+  }
+  notifier.turn(access === "granted", pressedAtMs);
+  return { isOn: notifier.isOn, access };
+}
+
+/** RPCs for the notifications of macOS. Only turning them on can bring up its question. */
+export const NOTIFICATION_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "notifications.get": (ctx) => readView(ctx),
+  "notifications.set": (ctx, p) => {
+    if (p["isOn"] === true) return turnOn(ctx);
+    ctx.notifier?.turn(false);
+    return readView(ctx);
+  },
+  "notifications.setInView": (ctx, p) => {
+    ctx.notifier?.setInView({
+      inboxId: optStr(p, "inboxId"),
+      channelId: optStr(p, "channelId"),
+      threadParentId: optStr(p, "threadParentId"),
+      isTimelineHidden: p["isTimelineHidden"] === true,
+    });
+    return { ok: true };
+  },
+};

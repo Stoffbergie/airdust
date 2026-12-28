@@ -141,6 +141,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       }
       applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState);
     });
+    ctx.notifier?.ignore(id);
     ctx.onMutate();
     return { ok: true };
   },
