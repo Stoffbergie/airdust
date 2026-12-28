@@ -64,7 +64,8 @@ function countEmoji(db: DatabaseSync, accountId: string): ReadonlyMap<string, nu
      FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
      WHERE account_id = ?1 AND ${MAY_USE_EMOJI_SQL} AND id NOT LIKE 'msg-local-%'
        AND created_at >= coalesce((SELECT created_at FROM items WHERE account_id = ?1
-         ORDER BY created_at DESC LIMIT 1 OFFSET ?2), 0)
+         ORDER BY created_at DESC LIMIT 1 OFFSET ?2 + (
+           SELECT count(*) FROM items WHERE id GLOB 'msg-local-*' AND +account_id = ?1)), 0)
      ORDER BY created_at DESC`,
     accountId,
     COUNTED_MESSAGES - 1,
