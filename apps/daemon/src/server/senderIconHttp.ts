@@ -89,6 +89,11 @@ function toCompanyDomain(host: string): string {
   return parts.slice(hasSharedEnding ? -3 : -2).join(".");
 }
 
+/** Keeps a miss open for a soon retry when an earlier source did not answer. */
+function settleMiss(earlier: "none" | "unanswered", answer: IconAnswer): IconAnswer {
+  return answer === "none" ? earlier : answer;
+}
+
 async function fetchDomainIcon(domain: string): Promise<IconAnswer> {
   const direct = await fetchPinnedIconCandidate(`https://${domain}/apple-touch-icon.png`);
   if (isIcon(direct)) return direct;
@@ -97,14 +102,14 @@ async function fetchDomainIcon(domain: string): Promise<IconAnswer> {
     true,
   );
   const isTooSmall = isIcon(fallback) && fallback.bytes.length < 256;
-  return isTooSmall ? "none" : fallback;
+  return settleMiss(direct, isTooSmall ? "none" : fallback);
 }
 
 async function resolveDomainIcon(domain: string): Promise<IconAnswer> {
   const icon = await fetchDomainIcon(domain);
   const companyDomain = toCompanyDomain(domain);
-  const isFinal = isIcon(icon) || companyDomain === domain;
-  return isFinal ? icon : fetchDomainIcon(companyDomain);
+  if (isIcon(icon) || companyDomain === domain) return icon;
+  return settleMiss(icon, await fetchDomainIcon(companyDomain));
 }
 
 function storeCache(domain: string, icon: IconAnswer): void {
@@ -141,7 +146,9 @@ async function findDomainIcon(source: KeptFilesSource, domain: string): Promise<
   const isOld = readAgainAtMs < Date.now();
   if (isOld) {
     void fetchAndKeepIcon(place, domain).then((icon) => {
-      if (isIcon(icon)) storeCache(domain, icon);
+      if (icon === "unanswered") return;
+      const keptForADay = { ...kept, expiresAt: Date.now() + NO_ICON_FOR_MS };
+      storeCache(domain, isIcon(icon) ? icon : keptForADay);
     });
   }
   return { ...kept, expiresAt: isOld ? Date.now() + TRY_AGAIN_AFTER_MS : readAgainAtMs };
