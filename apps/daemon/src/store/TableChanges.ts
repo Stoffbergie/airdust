@@ -9,7 +9,8 @@ const NOT_COUNTED = Number.NaN;
 /**
  * Counts every change to the tables of the store, however it is written, so something that was read
  * before can be used again for as long as it is true. The counts live in this connection, the only
- * one that writes to the store.
+ * one that writes to the store. Leaves out `_rowid_reset`, which is written between two search
+ * entries: a trigger there has SQLite write the whole search index out every time.
  */
 export class TableChanges {
   private readonly db: StoreConnection;
@@ -20,7 +21,8 @@ export class TableChanges {
     const tables = sqlAll<{ readonly name: string }>(
       db,
       `SELECT name FROM pragma_table_list
-       WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%'`,
+       WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%'
+         AND name != '_rowid_reset'`,
     );
     for (const { name } of tables) {
       db.exec(`INSERT INTO table_changes VALUES ('${name}', 0)`);
