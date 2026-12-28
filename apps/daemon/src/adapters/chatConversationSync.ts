@@ -54,7 +54,8 @@ export function buildTarget(driver: ChatDriver, container: SyncedChatContainer):
   };
 }
 
-function nameFromStoredMessages(
+/** Names a listed conversation, for some after the people who wrote in it. */
+export function nameFromStoredMessages(
   store: StoreDb,
   driver: ChatDriver,
   listed: ListedChatConversation,

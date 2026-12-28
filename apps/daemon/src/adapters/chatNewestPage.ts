@@ -4,7 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { isOwnReactionSettling } from "../store/chatReactions.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { buildTarget, storeChatPage } from "./chatConversationSync.ts";
+import { buildTarget, nameFromStoredMessages, storeChatPage } from "./chatConversationSync.ts";
 import type { ChatDriver, ChatMessagePage, ListedChatConversation } from "./chatDriver.ts";
 import { readArrivedMessages } from "./chatEveryoneMention.ts";
 import { readConnectedAtMs } from "./chatInboxProjection.ts";
@@ -22,14 +22,17 @@ function fingerprintPage(
   { listed, page }: NewestPage,
 ): string {
   const messages = readArrivedMessages(store, target, page.messages);
-  const settlingIds = messages
-    .map((message) => buildChatMessageId(target, message.externalId))
-    .filter(isOwnReactionSettling);
-  const arrived = { ...page, messages, settlingIds, deletedIds: page.findDeleted(target) };
+  const deletedIds = page.findDeleted(target);
+  const settlingIds = [...messages.map(({ externalId }) => externalId), ...deletedIds].filter(
+    (externalId) => isOwnReactionSettling(buildChatMessageId(target, externalId)),
+  );
+  const arrived = { ...page, messages, deletedIds, settlingIds };
   const settings = querySourceConfigs(store.db)[target.source];
   const connectedAtMs = readConnectedAtMs(store, target.source);
   return NodeCrypto.createHash("sha256")
-    .update(JSON.stringify({ listed, arrived, settings, connectedAtMs }))
+    .update(
+      JSON.stringify({ listed, name: target.containerName, arrived, settings, connectedAtMs }),
+    )
     .digest("hex");
 }
 
@@ -44,7 +47,7 @@ export function storeNewestChatPage(
 ): boolean {
   const { chatListings } = store;
   const { listed, page } = newest;
-  const target = buildTarget(driver, listed.container);
+  const target = buildTarget(driver, nameFromStoredMessages(store, driver, listed));
   const fingerprint = fingerprintPage(store, target, newest);
   chatListings.forgetChanged();
   if (chatListings.isPageKnown(target.containerId, fingerprint)) {
