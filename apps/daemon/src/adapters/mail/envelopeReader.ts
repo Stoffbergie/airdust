@@ -222,20 +222,12 @@ function findAwaitedMessages(
     .filter((env) => missing.delete(identityOfCurrent(env)));
 }
 
-/** The highest number the index has given a message, or nothing when it does not keep that. */
-export function readHighestRowId(db: DatabaseSync): number | undefined {
-  if (!hasTable(db, "sqlite_sequence")) return undefined;
-  return sqlGet<{ readonly seq: number }>(
-    db,
-    `SELECT seq FROM sqlite_sequence WHERE name = 'messages'`,
-  )?.seq;
-}
-
 function readEnvelopesWhere(
   db: DatabaseSync,
   condition: string,
   values: ReadonlyArray<number | string>,
 ): Array<MailEnvelopeRecord> {
+  if (values.length === 0) return [];
   return sqlAll<RawEnvelopeRow>(
     db,
     `${envelopeSelect(db, "0")}

@@ -10,10 +10,15 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./mail/envelopeReader.ts";
 import { readMailCursor, writeMailCursor } from "./mail/mailCursors.ts";
 import { renameFolderReplies } from "./mail/mailFolderEnvelope.ts";
-import { type MailIndexContents, readMailIndex } from "./mail/mailIndexContents.ts";
+import {
+  hasMissingBodies,
+  type MailIndexContents,
+  readMailIndex,
+} from "./mail/mailIndexContents.ts";
 import {
   forgetMovedConversations,
   inGeneration,
+  listPreviousIds,
   readAwaitedMessages,
   readMovedConversations,
   rememberMovedConversations,
@@ -35,8 +40,15 @@ import {
   readOwnAddress,
   storeMailAccounts,
 } from "./mail/mailSyncHelpers.ts";
-import { type MailSyncPlan, planMailSync, readStoredMailRows } from "./mail/mailSyncPlan.ts";
 import {
+  type MailSyncPlan,
+  planMailSync,
+  readStoredMailRows,
+  type StoredMailRow,
+} from "./mail/mailSyncPlan.ts";
+import {
+  isInboxRowSettled,
+  readStoredConversations,
   removeInboxRow,
   removeStaleInboxRows,
   resolveStartCutoffMs,
@@ -54,15 +66,6 @@ interface LastMailSync {
 }
 
 const lastMailSyncs = new WeakMap<StoreDb, LastMailSync>();
-
-/** Whether a message was stored without its whole text, or from a file Apple Mail has moved since. */
-function hasMissingBodies(store: StoreDb, index: MailIndexContents): boolean {
-  const stored = readStoredMailRows(store);
-  const bodyRefs = new Map(stored.map((row) => [row.external_id, row.body_ref]));
-  return index.envelopes.some(
-    (env) => !index.isBodyComplete(env, bodyRefs.get(String(env.rowId)) ?? null),
-  );
-}
 
 function pruneRemovedMailAccounts(store: StoreDb, activeIds: ReadonlySet<string>): void {
   if (activeIds.size === 0) return;
@@ -151,6 +154,10 @@ function releaseRowId(store: StoreDb, rowId: number, currentIds: ReadonlySet<str
   if (!currentIds.has(inboxId)) removeInboxRow(store, inboxId);
 }
 
+function listInboxMessages(messages: ReadonlyArray<MailEnvelopeRecord>) {
+  return messages.filter((message) => message.inInbox);
+}
+
 /**
  * Brings one conversation after the other up to date. Messages new to the store go in one by one.
  * What takes a message away from another conversation happens together with the inbox row.
@@ -160,6 +167,7 @@ function* applyConversations(
   envelopes: ReadonlyArray<MailEnvelopeRecord>,
   options: MailSyncOptions & {
     readonly plan: MailSyncPlan;
+    readonly storedRows: ReadonlyArray<StoredMailRow>;
     readonly indexWrittenAt: number;
     readonly ingest: (env: MailEnvelopeRecord) => void;
   },
@@ -176,7 +184,16 @@ function* applyConversations(
   const moved = readMovedConversations(store);
   const added = new Set(plan.added);
   const changed = new Set(plan.changed);
+  const touched = new Set([...added, ...changed, ...plan.reread.map(({ env }) => env)]);
+  const stored = readStoredConversations(store, options.storedRows);
   let changedRows = 0;
+  const pass = { nowMs, startMode, cutoffMs, isFixture };
+  const isSettled = (inboxId: string, messages: ReadonlyArray<MailEnvelopeRecord>): boolean => {
+    const known = stored.get(inboxId);
+    if (known === undefined || messages.some((env) => touched.has(env))) return false;
+    if (listPreviousIds(moved, inboxId, messages).size > 0) return false;
+    return isInboxRowSettled(known, { ...pass, messages: listInboxMessages(messages) });
+  };
   const finish = (inboxId: string, allMessages: ReadonlyArray<MailEnvelopeRecord>): void => {
     for (const env of allMessages) {
       if (!changed.has(env)) continue;
@@ -184,14 +201,13 @@ function* applyConversations(
       ingest(env);
     }
     restoreMovedConversation(store, moved, inboxId, allMessages);
-    const messages = allMessages.filter((message) => message.inInbox);
-    const thread = { messages, nowMs, startMode, cutoffMs, isFixture };
-    if (syncMailInboxRow(store, thread)) changedRows += 1;
+    if (syncMailInboxRow(store, { ...pass, messages: listInboxMessages(allMessages) }))
+      changedRows += 1;
   };
   function* listWork(): Generator<() => void> {
     for (const [inboxId, messages] of conversations) {
       for (const env of messages) if (added.has(env)) yield () => ingest(env);
-      yield () => finish(inboxId, messages);
+      if (!isSettled(inboxId, messages)) yield () => finish(inboxId, messages);
     }
   }
   yield* inSteps(store, listWork(), (work) => work());
@@ -207,7 +223,10 @@ function* applyPlan(
   store: StoreDb,
   plan: MailSyncPlan,
   index: MailIndexContents,
-  options: MailSyncOptions & { readonly envelopes: ReadonlyArray<MailEnvelopeRecord> },
+  options: MailSyncOptions & {
+    readonly envelopes: ReadonlyArray<MailEnvelopeRecord>;
+    readonly storedRows: ReadonlyArray<StoredMailRow>;
+  },
 ): Generator<void, number> {
   const ingest = (env: MailEnvelopeRecord, file: OpenedMailFile | undefined): void =>
     ingestMailMessage(store, {
@@ -281,7 +300,7 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
     storeMailAccounts(store, index.accounts, isFixture);
   });
   yield;
-  const changed = yield* applyPlan(store, plan, index, { ...options, envelopes });
+  const changed = yield* applyPlan(store, plan, index, { ...options, envelopes, storedRows });
   store.transaction(() => {
     if (!isFixture) pruneRemovedMailAccounts(store, new Set(index.accounts.keys()));
     if (!generation.isRebuilt) forgetMovedConversations(store, envelopes);
@@ -292,7 +311,7 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
     atMs: nowMs,
     newestRowId: index.newestRowId,
     folders: index.folders,
-    hasMissingBodies: hasMissingBodies(store, index),
+    hasMissingBodies: hasMissingBodies(changed > 0 ? readStoredMailRows(store) : storedRows, index),
   });
   const isChangedElsewhere =
     last?.newestRowId !== index.newestRowId || last.folders !== index.folders;
