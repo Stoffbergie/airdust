@@ -31,11 +31,13 @@ export interface CalendarWindow {
 /** What one read of Apple Calendar did to the store. */
 export interface AppliedRead {
   readonly changed: boolean;
-  /** Other dates may have changed too: the rest of a series, or where a removed event moved to. */
-  readonly mayReachFurther: boolean;
+  /** The rest of the series may have changed on other dates too. */
+  readonly hasSeriesChange: boolean;
+  /** A removed event may have moved to another date. */
+  readonly hasRemovals: boolean;
 }
 
-const NOTHING_APPLIED: AppliedRead = { changed: false, mayReachFurther: false };
+const NOTHING_APPLIED: AppliedRead = { changed: false, hasSeriesChange: false, hasRemovals: false };
 
 const EVENTKIT_UPSERT_SQL = `INSERT INTO calendar_events(
   id, account_id, source, calendar_id, calendar_label, provider_event_id, occurrence_key, ical_uid,
@@ -59,7 +61,8 @@ ON CONFLICT(id) DO UPDATE SET
 
 const CALENDARS_KEY = "calendars";
 
-function fingerprint(value: unknown): string {
+/** A short text that differs whenever the value does. */
+export function fingerprint(value: unknown): string {
   return NodeCrypto.hash("sha1", JSON.stringify(value), "base64");
 }
 
@@ -326,6 +329,6 @@ export function applyEventKitRead(
   for (const id of removedIds) applied.delete(id);
   for (const { id, print } of changed) applied.set(id, print);
   store.bumpRevision();
-  const seriesChanged = changed.some(({ ev }) => ev.isRecurring === true);
-  return { changed: true, mayReachFurther: seriesChanged || removedIds.size > 0 };
+  const hasSeriesChange = changed.some(({ ev }) => ev.isRecurring === true);
+  return { changed: true, hasSeriesChange, hasRemovals: removedIds.size > 0 };
 }

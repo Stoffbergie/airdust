@@ -8,7 +8,11 @@ import {
   readEventKitEventsAsync,
   stopCalendarHelperChildren,
 } from "../adapters/calendar/eventKitBridge.ts";
-import { applyEventKitRead, type CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
+import {
+  applyEventKitRead,
+  type CalendarWindow,
+  fingerprint,
+} from "../adapters/calendar/eventKitSync.ts";
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import type { SyncHealth } from "../adapters/SyncHealth.ts";
@@ -19,6 +23,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 const NEAR_DAYS = { back: 30, ahead: 90 } as const;
 const WIDE_DAYS = { back: 365, ahead: 730 } as const;
 const WIDE_READ_EVERY_MS = 30 * 60_000;
+/** How soon the years are read again when that failed or when the calendar has changed. */
 const WIDE_READ_RETRY_MS = 5 * 60_000;
 const VIEWED_WINDOW_KEPT_MS = 2 * 60_000;
 const VIEWED_WINDOW_FRESH_MS = 10_000;
@@ -88,9 +93,11 @@ export class CalendarSync {
   private queuedRefresh: Promise<void> | undefined;
   private viewed: Array<ViewedWindow> = [];
   private readWindows: ReadonlyArray<CalendarWindow> = [];
+  private readonly lastAnswers = new Map<string, string>();
   private knownCalendars = new Set<string>();
   private nextWideReadAtMs = 0;
   private lastNearRead: NearRead | undefined;
+  private lastWideRead: Omit<NearRead, "fromMs"> | undefined;
   private writesFinished = 0;
   private access: CalendarAccess = "unknown";
   private hasCompletedImport = false;
@@ -200,14 +207,32 @@ export class CalendarSync {
     return this.viewed.filter((entry) => nowMs - entry.readAtMs >= VIEWED_WINDOW_FRESH_MS);
   }
 
-  private async readWideWindowIfDue(): Promise<boolean> {
-    if (Date.now() < this.nextWideReadAtMs) return false;
+  /** Due now and then, and sooner when macOS has written to the calendar since. */
+  private isWideReadDue(): boolean {
+    const nowMs = Date.now();
+    if (nowMs >= this.nextWideReadAtMs) return true;
+    const last = this.lastWideRead;
+    if (last?.stamp === undefined || nowMs - last.atMs < WIDE_READ_RETRY_MS) return false;
+    return last.stamp !== readCalendarStamp();
+  }
+
+  private async readWideWindow(): Promise<EventKitReadResult | undefined> {
+    const stamp = readCalendarStamp();
     const wide = await this.readWindow(windowAroundToday(WIDE_DAYS));
-    if (wide === undefined) return false;
-    const failed = !wide.ok && wide.refusal === undefined;
-    this.hasWideReadFailed = failed;
+    if (wide === undefined) return undefined;
+    this.lastWideRead = { stamp, atMs: Date.now() };
+    this.hasWideReadFailed = !wide.ok && wide.refusal === undefined;
     this.nextWideReadAtMs = Date.now() + (wide.ok ? WIDE_READ_EVERY_MS : WIDE_READ_RETRY_MS);
-    return failed;
+    if (this.hasWideReadFailed) throw new Error("The calendar helper gave no usable answer");
+    return wide;
+  }
+
+  /** The years around today hold the days around it, which are only read apart to show them first. */
+  private async readAroundToday(nearWindow: CalendarWindow) {
+    if (this.hasCompletedImport && this.isWideReadDue()) return this.readWideWindow();
+    const near = await this.readWindow(nearWindow);
+    if (near?.ok === true && this.isWideReadDue()) await this.readWideWindow();
+    return near;
   }
 
   private async readDueWindows(): Promise<void> {
@@ -221,12 +246,9 @@ export class CalendarSync {
     }
     const nearWindow = windowAroundToday(NEAR_DAYS);
     const stamp = readCalendarStamp();
-    const near = await this.readWindow(nearWindow);
-    const wideFailed = near?.ok === true ? await this.readWideWindowIfDue() : false;
-    this.refreshInvites();
-    if (wideFailed) throw new Error("The calendar helper gave no usable answer");
-    if (near !== undefined) this.recordHealth(near);
-    if (near?.ok !== true) return;
+    const read = await this.readAroundToday(nearWindow).finally(() => this.refreshInvites());
+    if (read !== undefined) this.recordHealth(read);
+    if (read?.ok !== true) return;
     this.hasCompletedImport = true;
     this.lastNearRead = { stamp, fromMs: nearWindow.fromMs, atMs: Date.now() };
   }
@@ -234,7 +256,7 @@ export class CalendarSync {
   /** Whether macOS wrote nothing to the calendar since the days around today were read. */
   private isNearReadCurrent(): boolean {
     const last = this.lastNearRead;
-    if (last?.stamp === undefined || Date.now() >= this.nextWideReadAtMs) return false;
+    if (last?.stamp === undefined || this.isWideReadDue()) return false;
     const isRecent = Date.now() - last.atMs < UNCHANGED_READ_EVERY_MS;
     const isSameDay = last.fromMs === windowAroundToday(NEAR_DAYS).fromMs;
     return isRecent && isSameDay && last.stamp === readCalendarStamp();
@@ -273,6 +295,18 @@ export class CalendarSync {
     return true;
   }
 
+  /**
+   * Whether this stretch of time looks different from when it was last read. Two copies of one
+   * event take turns in the store, so storing the same answer again can still change something.
+   */
+  private isNewAnswer(window: CalendarWindow, read: EventKitReadResult): boolean {
+    const stretch = `${String(window.fromMs)}-${String(window.toMs)}`;
+    const answer = fingerprint(read.events.map(fingerprint).toSorted());
+    const isNew = this.lastAnswers.get(stretch) !== answer;
+    this.lastAnswers.set(stretch, answer);
+    return isNew;
+  }
+
   /** Reads and stores one stretch of time. Returns nothing when the answer came too late to use. */
   private async readWindow(window: CalendarWindow): Promise<EventKitReadResult | undefined> {
     if (this.stopped) return undefined;
@@ -291,7 +325,8 @@ export class CalendarSync {
     if (!read.ok) return read;
     this.noteCalendars(read.calendars);
     const applied = applyEventKitRead(this.options.store, read, { window, applied: this.applied });
-    if (applied.mayReachFurther) this.nextWideReadAtMs = 0;
+    const hasSeriesNews = applied.hasSeriesChange && this.isNewAnswer(window, read);
+    if (applied.hasRemovals || hasSeriesNews) this.nextWideReadAtMs = 0;
     const isNews = this.recordReadWindow(window);
     if (applied.changed || isNews) this.options.onChanged();
     return read;
