@@ -9,8 +9,6 @@ import {
 } from "@ui-sdk/react/toast";
 import { type ReactNode, useEffect, useRef } from "react";
 
-import { useOverlayScrim } from "../../lib/overlayScrim.ts";
-
 /**
  * Lets a toast leave while another window is in front, like a Touch ID prompt. Its own timer stops
  * then, though the toast is still in view.
@@ -49,33 +47,31 @@ function HostedToast({ entry }: { readonly entry: ToastData<ReactNode> }) {
   return (
     <Toast
       ref={toastRef}
-      className="airdust-toast-enter pointer-events-none flex min-h-[42px] items-center gap-3.5 rounded-[21px] bg-accent py-1.5 pr-[18px] pl-[18px] text-[14px] font-medium text-accent-fg shadow-[var(--shadow-toast)] has-[button]:pr-2"
+      className="airdust-toast-enter airdust-raised pointer-events-none flex min-h-9 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] py-1.5 pr-3 pl-3 text-[13px] shadow-[var(--shadow-small)] has-[button]:pr-1.5"
     >
-      <div className="flex flex-col [overflow-wrap:anywhere]">
-        <ToastTitle className="leading-5 font-medium" />
-        <ToastDescription className="text-[12.5px] leading-[17px]" />
+      <div className="flex min-w-24 flex-1 flex-col [overflow-wrap:anywhere]">
+        <ToastTitle className="leading-[18px] font-medium" />
+        <ToastDescription className="text-[12px] leading-4 text-ink-muted" />
       </div>
       {entry.action !== undefined && (
-        <ToastAction className="pointer-events-auto h-7 shrink-0 cursor-pointer rounded-full bg-[color-mix(in_oklab,var(--toast-tint)_18%,transparent)] px-3 text-[13px] font-semibold hover:bg-[color-mix(in_oklab,var(--toast-tint)_24%,transparent)]" />
+        <ToastAction className="pointer-events-auto h-6 shrink-0 cursor-pointer rounded-[7px] bg-[var(--surface-hover)] px-2.5 text-[12.5px] font-semibold hover:bg-[var(--surface-selected)]" />
       )}
     </Toast>
   );
 }
 
 /**
- * What just happened, as a dark pill over the open item, with Undo when there is one. In front of
- * everything. Only the button of a toast takes clicks, the rest go to what is under it.
+ * What just happened, with Undo when there is one. A quiet card low in the sidebar, away from what
+ * the person is working on. Only its button takes clicks, the rest go to what is under it.
  */
 export function ToastHost() {
-  const { openDialogs } = useOverlayScrim();
   return (
     <ToastRegion
       side="bottom"
-      align="center"
+      align="start"
       maxVisible={3}
       aria-label="Notifications"
-      data-over-dialog={openDialogs.length > 0}
-      className="airdust-toasts pointer-events-none fixed mx-auto flex w-fit translate-none flex-col items-center gap-2"
+      className="airdust-toasts pointer-events-none fixed flex translate-none flex-col gap-1.5"
     >
       {(entry) => <HostedToast key={entry.id} entry={entry} />}
     </ToastRegion>

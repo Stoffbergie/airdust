@@ -68,7 +68,6 @@
   --shadow-modal:
     0 2px 8px light-dark(rgba(20, 20, 20, 0.08), rgba(0, 0, 0, 0.3)),
     0 24px 60px -20px light-dark(rgba(20, 20, 20, 0.34), rgba(0, 0, 0, 0.7));
-  --shadow-toast: 0 20px 44px -16px light-dark(rgba(20, 20, 20, 0.55), rgba(0, 0, 0, 0.8));
   --av-a-bg: light-dark(#ffe1e6, #4a1f2b);
   --av-a-fg: light-dark(#7a1f33, #ffc7d2);
   --av-b-bg: light-dark(#e6e2ff, #2f2958);
@@ -117,7 +116,6 @@
   --accent-soft: light-dark(#ededed, #171717);
   --link: light-dark(#1463e0, #6ea8ff);
   --mention-fg: light-dark(#0e49a8, #93c0ff);
-  --toast-tint: var(--accent-fg);
   --composer-idle-send: light-dark(#e4e4e4, #262626);
   --composer-seg-track: light-dark(#eeeeee, #050505);
   --composer-seg-active: light-dark(#ffffff, #262626);
@@ -234,12 +232,6 @@
   --flag: light-dark(#eda100, #ffbe3d);
   --ok: light-dark(#12875a, #5fd6a0);
   --cal-grid: light-dark(#f5e4dd, #352234);
-}
-
-[data-theme="sky"],
-[data-theme="garden"],
-[data-theme="dusk"] {
-  --toast-tint: light-dark(#000000, var(--accent-fg));
 }
 
 [data-theme="deep"] {
@@ -537,30 +529,10 @@
     border-radius: 14px;
   }
 
-  .airdust-message-box {
-    anchor-name: --message-box;
-  }
-
-  aside .airdust-message-box {
-    anchor-name: --side-message-box;
-  }
-
   .airdust-toasts {
     --sidebar-width: inherit;
-    --list-width: inherit;
-    --columns: calc(var(--sidebar-width) + var(--list-width));
-    inset: auto 0 172px var(--columns);
-    bottom: min(
-      100vh - 160px,
-      max(172px, anchor(--message-box top, 0px) + 8px, anchor(--side-message-box top, 0px) + 8px)
-    );
-    max-width: min(560px, 100vw - var(--columns) - 24px);
-  }
-
-  @media (max-width: 800px) {
-    .airdust-toasts {
-      --columns: 0px;
-    }
+    inset: auto auto calc(anchor(--sidebar bottom, 0px) + 86px) 10px;
+    width: max(160px, var(--sidebar-width) - 20px);
   }
 
   .airdust-toasts::backdrop {
@@ -568,12 +540,11 @@
   }
 
   .airdust-dialog {
-    --room-for-toasts: 88px;
-    max-height: max(100vh - 2 * var(--room-for-toasts), min(100vh - 48px, 480px));
+    max-height: calc(100vh - 48px);
   }
 
-  .airdust-toasts[data-over-dialog="true"] {
-    inset: auto 0 24px;
+  .airdust-sidebar:not(.first-run-preview-sidebar) {
+    anchor-name: --sidebar;
   }
 
   .airdust-sidebar {

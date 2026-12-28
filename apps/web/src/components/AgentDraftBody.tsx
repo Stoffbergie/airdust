@@ -240,7 +240,7 @@ export function AgentDraftBody(props: AgentDraftBodyProps) {
   const notice = props.isApproving ? "Saving your changes before it is approved" : props.problem;
 
   return (
-    <div className="airdust-message-box flex max-h-[calc(100%-88px)] min-h-0 shrink-0 flex-col px-6 pt-2 pb-5">
+    <div className="flex max-h-[calc(100%-88px)] min-h-0 shrink-0 flex-col px-6 pt-2 pb-5">
       <MessageComposer
         boxRef={boxRef}
         messageKey={props.inboxId}
