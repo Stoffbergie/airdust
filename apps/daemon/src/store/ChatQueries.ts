@@ -70,8 +70,8 @@ const CHAT_ITEM_SELECT = `
   LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
   LEFT JOIN outbox o ON o.op_id = i.id`;
 
-/** A message in these states gets its time from Teams or Slack later, so it stands at the end. */
-const ON_ITS_WAY = new Set<string | null>(["pending_undo", "dispatching"]);
+/** Messages of one person this close together stand under one name. */
+const GROUP_MS = 5 * 60_000;
 
 interface LastReplyRow {
   readonly sender_name: string;
@@ -249,6 +249,28 @@ function isIncludedChat(db: DatabaseSync, channelId: string): boolean {
   );
 }
 
+const isUndelivered = (row: RawChatItemRow) => describeChatDelivery(row) !== undefined;
+
+/**
+ * Keeps messages that were written in a row in that order. A delivered one gets a later time from
+ * Teams or Slack, which would put it below those written after it that are still on their way.
+ */
+function keepWrittenOrder(rows: ReadonlyArray<RawChatItemRow>): ReadonlyArray<RawChatItemRow> {
+  if (!rows.some(isUndelivered)) return rows;
+  const ownDelivered = rows.filter((row) => row.is_self === 1 && !isUndelivered(row));
+  const readPlace = (row: RawChatItemRow) => {
+    if (!isUndelivered(row)) return { at: row.created_at, isAfter: 0 };
+    const deliveredSince = ownDelivered.findLast(
+      ({ created_at }) => created_at > row.created_at && created_at <= row.created_at + GROUP_MS,
+    );
+    return { at: deliveredSince?.created_at ?? row.created_at, isAfter: 1 };
+  };
+  return rows
+    .map((row) => ({ row, ...readPlace(row) }))
+    .toSorted((a, b) => a.at - b.at || a.isAfter - b.isAfter)
+    .map(({ row }) => row);
+}
+
 /** Reads messages for a channel, DM, or reply thread with strict channel ownership enforcement. */
 export function queryChatMessages(
   db: DatabaseSync,
@@ -288,17 +310,14 @@ export function queryChatMessages(
   let prevCreatedAt = 0;
   let prevDayLabel = "";
 
-  const isOnItsWay = (row: RawChatItemRow) => ON_ITS_WAY.has(row.outbox_state);
-  const inOrder = [...rows.filter((row) => !isOnItsWay(row)), ...rows.filter(isOnItsWay)];
-
-  return inOrder.map((row) => {
+  return keepWrittenOrder(rows).map((row) => {
     const dayLabel = formatChatDayLabel(row.created_at, options.clock);
     const sender = identifySender(row);
     const compact =
       sender === prevSender &&
       dayLabel === prevDayLabel &&
-      row.created_at - prevCreatedAt <= 5 * 60_000 &&
-      (row.created_at >= prevCreatedAt || isOnItsWay(row));
+      row.created_at - prevCreatedAt <= GROUP_MS &&
+      (row.created_at >= prevCreatedAt || isUndelivered(row));
     prevSender = sender;
     prevCreatedAt = row.created_at;
     prevDayLabel = dayLabel;
