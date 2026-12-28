@@ -144,7 +144,11 @@ export function PopMenu(props: {
       >
         <HoverGlide rows='[role^="menuitem"]' className="rounded-[9px] bg-soft" follows="focus" />
         {groupByLabel(props.items).map((group) => (
-          <PopMenuGroup key={group[0]?.id} entries={group} reselect={reselect} />
+          <PopMenuGroup
+            key={group[0]?.type === "label" ? group[0].id : "unlabelled"}
+            entries={group}
+            reselect={reselect}
+          />
         ))}
       </MenuContent>
     </Menu>

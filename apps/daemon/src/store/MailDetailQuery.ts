@@ -16,6 +16,7 @@ import {
   WAITING_FOR_NETWORK,
 } from "../outbox/waitReasons.ts";
 import { isWrittenByMe } from "./mailCorrespondence.ts";
+import { createMailLinker } from "./mailLink.ts";
 import {
   type AuthoredMailMessage,
   mapLiveMessage,
@@ -203,7 +204,7 @@ function queryFolderMessageDetail(
   if (account === undefined || account.enabled !== 1) return undefined;
   const ownAddresses = queryOwnMailAddresses(db);
   const author = resolveMailAuthor(env, queryOwnMailAddresses(db, env.accountId), ownAddresses);
-  const { recipients, rfcMessageId: messageId, senderEmail } = env;
+  const { accountId, recipients, rfcMessageId: messageId, senderEmail, dateReceivedMs } = env;
   const mail = { messageId, senderEmail, author, locateFile: () => env.emlxPath };
   const message = mapLiveMessage({ db, nowMs }, env, {
     author,
@@ -212,6 +213,9 @@ function queryFolderMessageDetail(
     ownAddresses,
     withBody: true,
   });
+  const linkTo = createMailLinker(db, [
+    { accountId, messageId, senderEmail, createdAt: dateReceivedMs },
+  ]);
   const { threadId } = makeThreadAndInboxIds(
     inGeneration(env, readCurrentGeneration({ db })),
     false,
@@ -223,7 +227,7 @@ function queryFolderMessageDetail(
     accountId: env.accountId,
     accountAddress: account.address || account.label || env.accountId,
     subject: env.subject || "(no subject)",
-    messages: [message],
+    messages: [{ ...message, link: linkTo(messageId) }],
     messageToAnswerId: message.id,
     stagedReplies: queryStagedMailReplies(
       db,

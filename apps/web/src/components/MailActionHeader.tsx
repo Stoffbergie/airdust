@@ -1,25 +1,11 @@
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import {
-  Archive,
-  Check,
-  Clock,
-  Copy,
-  Flag,
-  Forward,
-  Inbox,
-  MoreVertical,
-  Printer,
-  Trash2,
-} from "lucide-react";
-import { type RefObject, useCallback, useEffect, useState } from "react";
+import { Archive, Check, Clock, Flag, Forward, Inbox } from "lucide-react";
+import { type RefObject, useEffect, useState } from "react";
 
-import { isDesktopHost } from "../lib/desktopHost.ts";
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
-import { MailPrintDialog } from "./MailPrintDialog.tsx";
+import { type MailFiling, MailMoreMenu } from "./MailMoreMenu.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { IconButton } from "./ui/icon-button.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
-import { PopMenu } from "./ui/pop-menu.tsx";
 
 const TOOLBAR_BTN =
   "airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink";
@@ -29,15 +15,14 @@ interface MailActionHeaderProps {
   readonly title: string;
   /** The subject above the conversation, which the title stands in for. */
   readonly subjectRef: RefObject<HTMLElement | null>;
-  readonly isFolderRow?: boolean | undefined;
   readonly isSettledOrSnoozed?: boolean | undefined;
   readonly onForward: () => void;
-  readonly onMoveToFolder: () => void;
-  readonly onDelete: () => void;
+  readonly onArchive: () => void;
+  /** Left out for a mail that is only listed, which cannot be put anywhere. */
+  readonly filing: MailFiling | undefined;
   /** The conversation once it is read, with the mail that is meant when only one is. */
   readonly detail: MailThreadDetail | undefined;
   readonly messageId: string | undefined;
-  readonly onCopyRef: () => void;
   readonly onSettle: () => void;
   readonly onRestoreToInbox?: (() => void) | undefined;
   readonly onToggleFlag: () => void;
@@ -55,57 +40,6 @@ function useIsScrolledAway(ref: RefObject<HTMLElement | null>): boolean {
     return () => observer.disconnect();
   }, [ref]);
   return isAway;
-}
-
-function MailOverflowMenu(props: {
-  readonly onPrint: (() => void) | undefined;
-  readonly onCopyRef: () => void;
-  readonly onDelete: (() => void) | undefined;
-}) {
-  const { onPrint, onDelete } = props;
-  return (
-    <PopMenu
-      label="More actions"
-      trigger={
-        <IconButton label="More actions">
-          <MoreVertical size={17} strokeWidth={1.6} aria-hidden="true" />
-        </IconButton>
-      }
-      items={[
-        ...(onPrint === undefined
-          ? []
-          : [
-              {
-                type: "item",
-                id: "print",
-                label: "Print…",
-                icon: <Printer size={16} strokeWidth={1.7} />,
-                onSelect: onPrint,
-              } as const,
-            ]),
-        {
-          type: "item",
-          id: "copy-ref",
-          label: "Copy ref",
-          icon: <Copy size={16} strokeWidth={1.7} />,
-          onSelect: props.onCopyRef,
-        },
-        ...(onDelete === undefined
-          ? []
-          : [
-              { type: "separator", id: "sep-delete" } as const,
-              {
-                type: "item",
-                id: "delete",
-                label: "Delete",
-                icon: <Trash2 size={16} strokeWidth={1.7} />,
-                danger: true,
-                onSelect: onDelete,
-              } as const,
-            ]),
-      ]}
-    />
-  );
 }
 
 function TriageButtons(props: MailActionHeaderProps) {
@@ -158,13 +92,8 @@ function TriageButtons(props: MailActionHeaderProps) {
  * then the window can be dragged by the place of the title.
  */
 export function MailActionHeader(props: MailActionHeaderProps) {
-  const { item, detail } = props;
+  const { item } = props;
   const isTitleShown = useIsScrolledAway(props.subjectRef);
-  const [printingInboxId, setPrintingInboxId] = useState<string | null>(null);
-  if (printingInboxId !== null && printingInboxId !== detail?.inboxId) setPrintingInboxId(null);
-  const closePrint = useCallback(() => setPrintingInboxId(null), []);
-  const isPrinting = detail !== undefined && printingInboxId === detail.inboxId;
-  const canPrint = detail !== undefined && isDesktopHost();
   return (
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 pr-[18px] pl-6">
       <div
@@ -193,14 +122,10 @@ export function MailActionHeader(props: MailActionHeaderProps) {
             <Forward size={17} strokeWidth={1.6} aria-hidden="true" />
           </ToolbarButton>
         </IconTooltip>
-        {!props.isFolderRow && (
+        {props.filing !== undefined && (
           <>
             <IconTooltip label="Archive" shortcut="A">
-              <ToolbarButton
-                onClick={props.onMoveToFolder}
-                aria-label="Archive"
-                className={TOOLBAR_BTN}
-              >
+              <ToolbarButton onClick={props.onArchive} aria-label="Archive" className={TOOLBAR_BTN}>
                 <Archive size={17} strokeWidth={1.6} aria-hidden="true" />
               </ToolbarButton>
             </IconTooltip>
@@ -208,15 +133,13 @@ export function MailActionHeader(props: MailActionHeaderProps) {
             <TriageButtons {...props} />
           </>
         )}
-        <MailOverflowMenu
-          onPrint={canPrint ? () => setPrintingInboxId(detail.inboxId) : undefined}
-          onCopyRef={props.onCopyRef}
-          onDelete={props.isFolderRow ? undefined : props.onDelete}
+        <MailMoreMenu
+          buttonClass={TOOLBAR_BTN}
+          filing={props.filing}
+          detail={props.detail}
+          messageId={props.messageId}
         />
       </Toolbar>
-      {isPrinting && (
-        <MailPrintDialog detail={detail} messageId={props.messageId} onClose={closePrint} />
-      )}
     </header>
   );
 }

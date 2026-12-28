@@ -8,7 +8,12 @@ import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
 /** One way of moving an inbox item out of its list. */
 export interface InboxMove {
-  readonly method: "inbox.settle" | "inbox.archive" | "inbox.delete" | "inbox.snooze";
+  readonly method:
+    | "inbox.settle"
+    | "inbox.archive"
+    | "inbox.delete"
+    | "inbox.snooze"
+    | "inbox.moveToFolder";
   readonly params?: Record<string, unknown> | undefined;
 }
 

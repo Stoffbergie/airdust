@@ -30,6 +30,7 @@ import {
   matchCorrespondence,
   type MailCorrespondence,
 } from "./mailCorrespondence.ts";
+import { createMailLinker } from "./mailLink.ts";
 import { type MailAuthor, pickMailToAnswer, queryOwnMailAddresses } from "./ownMail.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 
@@ -203,6 +204,7 @@ function pickCopies(
 
 interface ThreadEntry {
   readonly id: string;
+  readonly accountId: string;
   readonly messageId: string;
   readonly createdAt: number;
   readonly author: MailAuthor;
@@ -219,6 +221,7 @@ function toLiveEntry(
 ): ThreadEntry {
   return {
     id: shownFolderMessageId(live),
+    accountId: live.accountId,
     messageId: live.rfcMessageId,
     createdAt: live.dateReceivedMs,
     author: correspondence.author,
@@ -251,6 +254,7 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
     });
     return {
       id: shownMessageId(row),
+      accountId: row.account_id,
       messageId: row.global_key,
       createdAt: row.created_at,
       author: correspondence.author,
@@ -298,10 +302,12 @@ export function queryShownThread(
   const newest = entries.at(-1);
   const ownAddresses = queryOwnMailAddresses(context.db);
   const toAnswer = pickMailToAnswer(entries, (entry) => isFormForMe(entry, ownAddresses));
+  const linkTo = createMailLinker(context.db, entries);
   const firstWithBody = entries.length - options.newestWithBody;
-  const messages = entries.map((entry, index) =>
-    entry.read(index >= firstWithBody || entry === newest || entry === toAnswer),
-  );
+  const messages = entries.map((entry, index) => ({
+    ...entry.read(index >= firstWithBody || entry === newest || entry === toAnswer),
+    link: linkTo(entry.messageId),
+  }));
   return {
     messages,
     hasCopyOf: (messageId) =>
@@ -320,7 +326,9 @@ export function queryThreadMessages(
   thread: MailThreadKey,
   messageIds: ReadonlySet<string>,
 ): Array<AuthoredMailMessage> {
-  return listThreadEntries(context, thread)
+  const entries = listThreadEntries(context, thread);
+  const linkTo = createMailLinker(context.db, entries);
+  return entries
     .filter((entry) => messageIds.has(entry.id))
-    .map((entry) => entry.read(true));
+    .map((entry) => ({ ...entry.read(true), link: linkTo(entry.messageId) }));
 }
