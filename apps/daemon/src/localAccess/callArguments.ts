@@ -2,10 +2,11 @@
 import type { ReadRequest } from "../store/ScopedItem.ts";
 import type { Page } from "../store/scopedPages.ts";
 
-const DEFAULT_LIST_LIMIT = 50;
-const MAX_LIST_LIMIT = 200;
+const LIST_LIMIT = { usual: 50, most: 200 };
 const MAX_MESSAGES = 50;
-const MAX_COUNT = 1_000_000;
+/** More than the letters of the largest file that is read. */
+const MAX_COUNT = 10_000_000;
+const MAX_MESSAGE_LENGTH = 50_000;
 
 /** The arguments of a call, as the assistant gave them. */
 export type CallArguments = Readonly<Record<string, unknown>>;
@@ -29,6 +30,14 @@ export function readExactText(params: CallArguments, key: string): string {
 
 export function readText(params: CallArguments, key: string): string {
   return readExactText(params, key).trim();
+}
+
+/** Reads what a reply or message says. */
+export function readMessageText(params: CallArguments): string {
+  const text = readExactText(params, "text").replace(/\r\n?/g, "\n");
+  if (text.trim() === "") throw new ArgumentError("Give the text of the message");
+  if (text.length <= MAX_MESSAGE_LENGTH) return text;
+  throw new ArgumentError("This message is too long. Keep it under 50,000 characters");
 }
 
 /** Reads the id a call cannot do without. */
@@ -61,11 +70,19 @@ function isCalendarDay(day: string): boolean {
   return !Number.isNaN(timestampMs) && new Date(timestampMs).toISOString().startsWith(day);
 }
 
+/** Reads how many to give at most. */
+export function readLimitedCount(
+  params: CallArguments,
+  { usual, most }: { readonly usual: number; readonly most: number },
+): number {
+  return Math.min(most, readCount(params, "limit", 1) ?? usual);
+}
+
 /** Reads which part of a list to give. */
 export function readPage(params: CallArguments): Page {
   return {
     offset: readCount(params, "offset", 0) ?? 0,
-    limit: Math.min(MAX_LIST_LIMIT, readCount(params, "limit", 1) ?? DEFAULT_LIST_LIMIT),
+    limit: readLimitedCount(params, LIST_LIMIT),
   };
 }
 

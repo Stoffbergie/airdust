@@ -282,15 +282,16 @@ export async function fetchTeamsConversations(
 ): Promise<{
   readonly conversations: ReadonlyArray<ParsedTeamsConversation>;
   readonly isComplete: boolean;
+  readonly isCut: boolean;
 }> {
   const listUrl = `${session.chatService}/v1/users/ME/conversations?view=msnp24Equivalent&startTime=0&pageSize=`;
   const accountKey = `${session.tenantId}:${session.oid}`;
-  const { rows, isComplete } = await readTeamsList(accountKey, async (page) => {
+  const { rows, isComplete, isCut } = await readTeamsList(accountKey, async (page) => {
     const url = typeof page === "string" ? page : `${listUrl}${String(page)}`;
     const data = await getTeamsJson(session, { operation: "conversation list", url }, deps);
     return { rows: asRecords(data["conversations"]), nextUrl: readBackwardLink(data) };
   });
-  return { conversations: parseTeamsConversations(rows, session), isComplete };
+  return { conversations: parseTeamsConversations(rows, session), isComplete, isCut };
 }
 
 /** Messages from one Teams request, with the ids of those their author has deleted. */

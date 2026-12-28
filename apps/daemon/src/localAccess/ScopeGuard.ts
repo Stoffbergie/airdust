@@ -1,11 +1,12 @@
 // @effect-diagnostics globalDate:off
 import type { AgentUse } from "../store/AgentActivity.ts";
-import { type ScopedDb, SEARCH_KINDS, type SearchRequest } from "../store/ScopedDb.ts";
+import type { ScopedDb } from "../store/ScopedDb.ts";
+import { SEARCH_KINDS, type SearchRequest } from "../store/scopedSearch.ts";
 import {
   ArgumentError,
   readChoice,
   readDate,
-  readExactText,
+  readMessageText,
   readId,
   readPage,
   readRequest,
@@ -19,6 +20,9 @@ import {
   describeReply,
   describeSearch,
 } from "./describeUse.ts";
+import { draftMessage } from "./newMessage.ts";
+import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
+import { readAttachment } from "./readAttachment.ts";
 
 interface LocalAccessFailure {
   readonly ok: false;
@@ -36,7 +40,8 @@ type OperationOutcome =
   | { readonly ok: true; readonly data: unknown; readonly use?: AgentUse | undefined }
   | LocalAccessFailure;
 
-type Operation = (
+/** Answers one kind of call from what the connection may see or do. */
+export type Operation = (
   scoped: ScopedDb,
   params: Record<string, unknown>,
 ) => OperationOutcome | Promise<OperationOutcome>;
@@ -79,6 +84,7 @@ function readSearch(scoped: ScopedDb, params: Record<string, unknown>): SearchRe
 }
 
 const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
+  ...OVERVIEW_OPERATIONS,
   "inbox.list": (scoped, params) => {
     const { items, nextOffset } = scoped.listInbox(readPage(params));
     return { ok: true, data: { items, nextOffset }, use: describeList("inbox", items.length) };
@@ -99,6 +105,7 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
     }
     return { ok: true, data: item, use: describeRead(item) };
   },
+  readAttachment,
   "chats.list": (scoped, params) => {
     const { items: chats, nextOffset } = scoped.listChats(readPage(params));
     return { ok: true, data: { chats, nextOffset }, use: describeList("chats", chats.length) };
@@ -111,8 +118,6 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
     return { ok: true, data: list, use: describeList("calendar", list.events.length) };
   },
 };
-
-const MAX_DRAFT_LENGTH = 50_000;
 
 const DRAFT_PROBLEMS = {
   notFound: { ok: false, code: "notFound", message: "Nothing with that id can be answered" },
@@ -171,19 +176,9 @@ const SEND_PROBLEMS = {
   },
 } as const;
 
-function readReplyText(params: Record<string, unknown>): string | LocalAccessFailure {
-  const text = readExactText(params, "text").replace(/\r\n?/g, "\n");
-  if (text.trim().length === 0) return invalid("Give the text of the reply");
-  if (text.length > MAX_DRAFT_LENGTH) {
-    return invalid("This reply is too long. Keep it under 50,000 characters");
-  }
-  return text;
-}
-
 const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
   "replies.send": (scoped, params) => {
-    const text = readReplyText(params);
-    if (typeof text !== "string") return text;
+    const text = readMessageText(params);
     const outcome = scoped.sendReply(readId(params, "the message to answer"), text);
     if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
@@ -194,14 +189,14 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
   "drafts.reply": (scoped, params) => {
-    const text = readReplyText(params);
-    if (typeof text !== "string") return text;
+    const text = readMessageText(params);
     const outcome = scoped.draftReply(readId(params, "the message to answer"), text);
     if (!outcome.ok) return DRAFT_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
     const data = { id, accountId, to, subject, state: "waiting for the person to approve it" };
     return { ok: true, data, use: describeDraft(outcome) };
   },
+  "drafts.message": draftMessage,
 };
 
 const describeConnection: Operation = (scoped) => {
@@ -216,12 +211,16 @@ const describeConnection: Operation = (scoped) => {
 };
 
 const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  catchUp: ["since", "limit"],
+  person: ["who", "limit"],
   "inbox.list": ["limit", "offset"],
   search: ["query", "from", "after", "before", "kind", "account", "limit", "offset"],
   read: ["id", "limit", "offset", "full"],
+  readAttachment: ["id", "name", "offset"],
   "chats.list": ["limit", "offset"],
   "calendar.list": ["from", "to", "limit", "offset"],
   "drafts.reply": ["id", "text"],
+  "drafts.message": ["to", "subject", "text", "account"],
   "replies.send": ["id", "text"],
 };
 

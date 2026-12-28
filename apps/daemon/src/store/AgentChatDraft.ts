@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import type { WrittenText } from "@airdust/contracts";
+import type { ChatSourceId, WrittenText } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
@@ -29,7 +29,8 @@ function describeAnswered({ name, answered }: ChatToAnswer): string {
   });
 }
 
-function isTooLong({ source }: ChatToAnswer, text: string): boolean {
+/** Whether a chat takes no message as long as this. */
+export function isTooLong(source: ChatSourceId, text: string): boolean {
   if (source !== "slack") return false;
   try {
     requireSlackLength(readPlainText(text));
@@ -47,7 +48,7 @@ export function createAgentChatDraft(
 ): DraftReplyOutcome {
   const { accountId, channelId, parentId, answered, name } = chat;
   if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
-  if (isTooLong(chat, request.text)) return { ok: false, problem: "tooLong" };
+  if (isTooLong(chat.source, request.text)) return { ok: false, problem: "tooLong" };
   const link = { threadId: parentId ?? channelId, answeredItemId: answered.id, parentId };
   const obstacle = findObstacle(store, request, { accountId, channelId, ...link });
   if (obstacle !== undefined) return { ok: false, problem: obstacle };

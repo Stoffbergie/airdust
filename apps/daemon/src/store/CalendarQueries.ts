@@ -180,20 +180,21 @@ function findArrivedMeeting(db: DatabaseSync, id: string): CalendarRowSql | unde
   );
 }
 
+/** Finds one event the way it is now, also when Apple Calendar lags behind. */
+export function findEventRow(db: DatabaseSync, id: string): CalendarRowSql | undefined {
+  const overlay = loadMeetingOverlay(db);
+  const stored = findStoredEvent(db, id) ?? findMovedEvent(db, id) ?? findArrivedMeeting(db, id);
+  return stored === undefined
+    ? overlay.newMeetings.find((meeting) => meeting.id === id)
+    : overlay.apply(stored);
+}
+
 /** Reads one event as a whole, not cut into days. */
 export function queryCalendarEvent(
   db: DatabaseSync,
   options: { readonly id: string; readonly nowMs: number; readonly useUtc: boolean },
 ): CalendarEventView | undefined {
-  const overlay = loadMeetingOverlay(db);
-  const stored =
-    findStoredEvent(db, options.id) ??
-    findMovedEvent(db, options.id) ??
-    findArrivedMeeting(db, options.id);
-  const row =
-    stored === undefined
-      ? overlay.newMeetings.find((meeting) => meeting.id === options.id)
-      : overlay.apply(stored);
+  const row = findEventRow(db, options.id);
   return row === undefined ? undefined : mapCalendarRow(row, options.nowMs, options.useUtc);
 }
 

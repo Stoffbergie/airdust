@@ -24,6 +24,7 @@ export interface ParsedEmlxAttachment {
   readonly partId: string;
   readonly filename: string;
   readonly mimeType: string;
+  readonly charset?: string | undefined;
   readonly encoding: string;
   readonly contentId?: string | undefined;
   readonly isInline: boolean;
@@ -141,6 +142,7 @@ function toAttachment(part: MimePart): ParsedEmlxAttachment {
     partId: part.id,
     filename: fileNameOf(part) ?? defaultFileName(part),
     mimeType: part.type.value,
+    charset: part.type.parameters.get("charset"),
     encoding: part.encoding,
     contentId: part.headers.get("content-id")?.replace(/^<|>$/g, ""),
     isInline: false,

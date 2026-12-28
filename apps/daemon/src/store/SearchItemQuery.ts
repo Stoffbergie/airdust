@@ -116,18 +116,38 @@ function buildRowCondition(ctx: SearchContext): string {
   return `${isInRange} AND ${buildVisibleCondition(ctx)}`;
 }
 
+/** The address SQL can compare. It knows no other small letters than those of plain text. */
+export function readComparableAddress(
+  narrowing: Pick<SearchNarrowing, "address"> | undefined,
+): string | undefined {
+  const address = narrowing?.address;
+  return address !== undefined && /^[!-~]+$/.test(address) ? address : undefined;
+}
+
+/** Leaves out mail from another address than the one a search is limited to, if any. */
+function limitToAddress({ narrowing }: SearchContext): {
+  readonly sql: string;
+  readonly params: ReadonlyArray<string>;
+} {
+  const address = readComparableAddress(narrowing);
+  if (address === undefined) return { sql: "", params: [] };
+  return { sql: "AND (i.source != 'mail' OR lower(i.sender_email) = ?)", params: [address] };
+}
+
 function queryNewestRows(
   ctx: SearchContext,
   table: string,
   ftsExpr: string,
   limit: number,
 ): Array<FoundItemRow> {
+  const fromAddress = limitToAddress(ctx);
   return sqlAll<FoundItemRow>(
     ctx.db,
     `SELECT ${ITEM_COLS} FROM ${table} CROSS JOIN items i ON i.rowid = ${table}.rowid
-     WHERE ${table} MATCH ? AND ${buildRowCondition(ctx)}
+     WHERE ${table} MATCH ? ${fromAddress.sql} AND ${buildRowCondition(ctx)}
      ORDER BY ${table}.rowid DESC LIMIT ?`,
     ftsExpr,
+    ...fromAddress.params,
     limit,
   );
 }
@@ -135,11 +155,13 @@ function queryNewestRows(
 /** Counts what matches, up to one more than can be ranked. */
 function countMatches(ctx: SearchContext, bodyTable: string, ftsExpr: string): number {
   const isInRange = buildRangeCondition("i.created_at", ctx.narrowing?.ranges);
+  const fromAddress = limitToAddress(ctx);
   return sqlAll<{ readonly rowid: number }>(
     ctx.db,
     `SELECT ${bodyTable}.rowid FROM ${bodyTable} CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
-     WHERE ${bodyTable} MATCH ? AND ${isInRange} LIMIT ?`,
+     WHERE ${bodyTable} MATCH ? ${fromAddress.sql} AND ${isInRange} LIMIT ?`,
     ftsExpr,
+    ...fromAddress.params,
     MAX_RANKED_MATCHES + 1,
   ).length;
 }
@@ -149,13 +171,15 @@ function queryMostRelevantRows(
   bodyTable: string,
   ftsExpr: string,
 ): Array<FoundItemRow> {
+  const fromAddress = limitToAddress(ctx);
   return sqlAll<FoundItemRow>(
     ctx.db,
     `SELECT ${ITEM_COLS}, bm25(${bodyTable}) AS score FROM ${bodyTable}
      CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
-     WHERE ${bodyTable} MATCH ? AND ${buildRowCondition(ctx)}
+     WHERE ${bodyTable} MATCH ? ${fromAddress.sql} AND ${buildRowCondition(ctx)}
      ORDER BY score LIMIT 20`,
     ftsExpr,
+    ...fromAddress.params,
   );
 }
 

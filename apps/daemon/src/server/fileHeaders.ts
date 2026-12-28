@@ -48,7 +48,7 @@ function withoutLastLetter(bytes: Buffer): Buffer {
 }
 
 /** How the letters of a text are written. Excel on Windows does not use Unicode for a CSV. */
-function findCharset(bytes: Buffer): string {
+export function findCharset(bytes: Buffer): string {
   const start = bytes.toString("hex", 0, 2);
   if (start === "fffe") return "utf-16le";
   if (start === "feff") return "utf-16be";

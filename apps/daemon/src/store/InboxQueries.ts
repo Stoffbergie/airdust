@@ -180,6 +180,7 @@ export const IS_IN_INBOX_SQL = `${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CH
 
 interface InboxListOptions {
   readonly includeSettled?: boolean;
+  readonly arrivedAfterMs?: number | undefined;
   readonly accountIds?: ReadonlyArray<string>;
   readonly skipHiddenChats?: boolean;
   readonly skipRepeatedChats?: boolean;
@@ -199,6 +200,9 @@ function buildListedRowsSql(
 ): string {
   const whereParts: Array<string> = [NOT_SWITCHED_OFF_SQL];
   if (options.includeSettled !== true) whereParts.push(`${readStateColumn(ids)} = 'open'`);
+  if (options.arrivedAfterMs !== undefined) {
+    whereParts.push(`i.arrived_at > ${String(options.arrivedAfterMs)}`);
+  }
   if (options.accountIds !== undefined) {
     whereParts.push(`i.account_id IN (${options.accountIds.map(() => "?").join(", ")})`);
   }

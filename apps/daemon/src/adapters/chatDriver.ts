@@ -41,6 +41,8 @@ export interface ChatListing {
   readonly conversations: ReadonlyArray<ListedChatConversation>;
   /** True when a conversation missing here is one the person has left. */
   readonly isComplete: boolean;
+  /** Whether the list was cut short or failed in part, so that a conversation with news can miss. */
+  readonly isCut?: boolean | undefined;
   /** External IDs of recently opened chats to keep visible until the provider lists them. */
   readonly protectedExternalIds?: ReadonlyArray<string> | undefined;
   /**

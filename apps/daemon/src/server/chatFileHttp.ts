@@ -23,7 +23,13 @@ import {
 } from "../store/keptFiles.ts";
 import { isWholeFile, readSentPart } from "./byteRange.ts";
 import { createCollector, readStart, readWhileComing, readWithinLimit } from "./chatFileReading.ts";
-import { type ChatFileSource, findChatFile, findType, nameFile } from "./chatFileSource.ts";
+import {
+  type ChatFileSource,
+  findChatFile,
+  findType,
+  nameFile,
+  toPlace,
+} from "./chatFileSource.ts";
 import { buildFileHeaders, canShowInline, isReadByWindow, isShownByWindow } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
 
@@ -222,13 +228,6 @@ function startExchange(exchange: FileExchange): RunningExchange {
     if (!res.writableFinished) abort.abort();
   });
   return { ...exchange, abort };
-}
-
-function toPlace(
-  { source, itemId, partId }: FileExchange,
-  { accountId, url = "" }: ChatFileSource,
-): KeptFilePlace {
-  return { source, owner: accountId, name: [itemId, partId, url].join("\0") };
 }
 
 /** Lets go of every copy of a file nobody may read any more, or of the one picture or PDF of it. */

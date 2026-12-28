@@ -28,11 +28,12 @@ interface ChatMessageRow {
   readonly createdAt: number;
 }
 
-interface ChatRow {
+/** A chat that a connection may see. */
+export interface AllowedChat {
   readonly id: string;
   readonly name: string;
   readonly kind: string;
-  readonly source: string;
+  readonly source: ChatSourceId;
   readonly accountId: string;
   readonly accountAddress: string;
 }
@@ -45,13 +46,14 @@ const SELECT_MESSAGE = `SELECT id, sender_name AS author, sender_initials AS ini
 const FROM_OTHERS_SQL = `(flags_mask & (8 | ${String(DELETED_FLAG)})) = 0
   AND id NOT LIKE 'msg-local-%'`;
 
-function findChat(
+/** Finds a chat by its id, in the allowed accounts and unless the owner has hidden it. */
+export function findChat(
   store: StoreDb,
   accountIds: ReadonlyArray<string>,
   channelId: string,
-): ChatRow | undefined {
+): AllowedChat | undefined {
   const accounts = filterAccounts(accountIds);
-  return sqlGet<ChatRow>(
+  const chat = sqlGet<Omit<AllowedChat, "source"> & { readonly source: string }>(
     store.db,
     `SELECT c.id, c.name, c.kind, c.source, c.account_id AS accountId,
             coalesce(a.address, c.name) AS accountAddress
@@ -61,6 +63,8 @@ function findChat(
     channelId,
     ...accounts.ids,
   );
+  if (chat === undefined || !isChatSource(chat.source)) return undefined;
+  return { ...chat, source: chat.source };
 }
 
 /** The message an id means: its own, or that of an entry in the inbox. */
@@ -103,7 +107,7 @@ export function findChatToAnswer(
     id,
   );
   const chat = findChat(store, accountIds, named?.channelId ?? entry?.channelId ?? id);
-  if (chat === undefined || !isChatSource(chat.source)) return undefined;
+  if (chat === undefined) return undefined;
   const { id: channelId, name, accountId, accountAddress, source } = chat;
   const place = { channelId, name, accountId, accountAddress, source };
   if (named === undefined) {

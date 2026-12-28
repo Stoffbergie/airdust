@@ -135,6 +135,7 @@ async function listTeamsConversations(
   return {
     conversations: conversations.map((conv) => listConversation(store, account, conv)),
     isComplete: listing.isComplete,
+    isCut: listing.isCut,
     protectedExternalIds: readProtectedTeamsExternalIds(
       account.accountId,
       conversations,

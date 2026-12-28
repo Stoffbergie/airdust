@@ -19,7 +19,7 @@ export const LEVEL_CHOICES: ReadonlyArray<{ readonly id: AgentLevel; readonly na
 function describeLevel(rights: AgentRights): string {
   const level = levelOf(rights);
   if (level === "read") return "Reads your accounts. It writes and sends nothing.";
-  if (level === "draft") return "Reads your accounts and writes answers. You send them.";
+  if (level === "draft") return "Reads your accounts and writes messages. You send them.";
   const receivers = describeReceivers(rights);
   const sentence =
     rights.sendPolicy === "any"
