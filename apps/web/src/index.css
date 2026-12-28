@@ -532,7 +532,7 @@
   .airdust-toasts {
     --sidebar-width: inherit;
     inset: auto auto calc(anchor(--sidebar bottom, 0px) + 86px) 10px;
-    width: max(190px, var(--sidebar-width) - 20px);
+    width: max(160px, var(--sidebar-width) - 20px);
   }
 
   .airdust-toasts::backdrop {
