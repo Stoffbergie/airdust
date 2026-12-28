@@ -16,6 +16,7 @@ import {
   formatChatDayLabel,
   formatChatMessageTime,
 } from "./chatTimeLabels.ts";
+import { keepWrittenOrder } from "./chatWrittenOrder.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { DELETED_FLAG, FLAGGED_CHAT_FLAG } from "./shownInChannel.ts";
 
@@ -69,6 +70,9 @@ const CHAT_ITEM_SELECT = `
   FROM items i
   LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
   LEFT JOIN outbox o ON o.op_id = i.id`;
+
+/** Messages of one person this close together stand under one name. */
+const GROUP_MS = 5 * 60_000;
 
 interface LastReplyRow {
   readonly sender_name: string;
@@ -282,19 +286,15 @@ export function queryChatMessages(
   const linkChannels = createChannelLinker(db, options.channelId);
   const linkQuotes = createQuoteLinker(db, options.channelId, options.clock);
   let prevSender = "";
-  let prevCreatedAt = 0;
+  let prevAt = 0;
   let prevDayLabel = "";
 
-  return rows.map((row) => {
+  return keepWrittenOrder(db, rows, options.clock).map(({ row, at }) => {
     const dayLabel = formatChatDayLabel(row.created_at, options.clock);
     const sender = identifySender(row);
-    const compact =
-      sender === prevSender &&
-      dayLabel === prevDayLabel &&
-      row.created_at - prevCreatedAt <= 5 * 60_000 &&
-      row.created_at >= prevCreatedAt;
+    const compact = sender === prevSender && dayLabel === prevDayLabel && at - prevAt <= GROUP_MS;
     prevSender = sender;
-    prevCreatedAt = row.created_at;
+    prevAt = at;
     prevDayLabel = dayLabel;
     const message = hydrateChatMessageRow(db, row, options.clock, compact);
     return {
