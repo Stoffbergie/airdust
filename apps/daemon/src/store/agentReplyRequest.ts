@@ -1,5 +1,6 @@
 import type { AgentSendPolicy } from "@airdust/contracts";
 
+import { isFiledOutOfSight } from "../adapters/mail/mailFolderEnvelope.ts";
 import { type AnsweredMessage, isAnswered } from "../outbox/alreadyAnswered.ts";
 import { canReadHeaders } from "../outbox/replyContext.ts";
 import { sqlGet } from "./queryRows.ts";
@@ -71,6 +72,7 @@ export function findObstacle(
     readonly isPartial?: boolean | undefined;
   },
 ): DraftProblem | undefined {
+  if (isFiledOutOfSight(message.answeredItemId)) return "unknownMessage";
   if (isAlreadyWaiting(store, connectionId, message)) return "alreadyWaiting";
   if (sendPolicy === undefined) return undefined;
   if (isAnswered(store, message)) return "alreadyAnswered";

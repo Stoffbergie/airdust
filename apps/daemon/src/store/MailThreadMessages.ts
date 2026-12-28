@@ -244,6 +244,7 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
       messageId: row.global_key,
       senderEmail: row.sender_email,
       locateFile: () => locateFile(row),
+      isUnstored: false,
     });
     return {
       id: shownMessageId(row),
@@ -269,6 +270,7 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
       messageId: live.rfcMessageId,
       senderEmail: live.senderEmail,
       locateFile: () => live.emlxPath,
+      isUnstored: true,
     });
     entries.push(toLiveEntry(context, live, correspondence));
   }
