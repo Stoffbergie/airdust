@@ -1,4 +1,6 @@
 // @effect-diagnostics globalFetch:off
+import { FILE_CUT_HEADER } from "@airdust/shared/fileTypes";
+
 import { toFileUrl } from "./messageFiles.ts";
 
 const MAX_ROWS = 1000;
@@ -9,6 +11,11 @@ const MAX_TABLE_LENGTH = 2_000_000;
 /** Ends every line the same way. Old Mac files have only a carriage return there. */
 function unifyLineEnds(text: string): string {
   return text.replace(/\r+\n?/g, (ends) => (ends.endsWith("\n") ? "\n" : "\n".repeat(ends.length)));
+}
+
+function createDecoder({ headers }: Response): TextDecoder {
+  const [, charset] = /charset=([\w-]+)/.exec(headers.get("content-type") ?? "") ?? [];
+  return new TextDecoder(charset);
 }
 
 interface ReadFileText {
@@ -24,9 +31,14 @@ export async function readFileText(
 ): Promise<ReadFileText> {
   const response = await fetch(toFileUrl(itemId, partId, "whole"), { signal });
   if (!response.ok) return { isRefused: response.status === 403 };
-  const [, charset] = /charset=([\w-]+)/.exec(response.headers.get("content-type") ?? "") ?? [];
-  const text = new TextDecoder(charset).decode(await response.arrayBuffer());
+  const text = createDecoder(response).decode(await response.arrayBuffer());
   return { text, isRefused: false };
+}
+
+/** The first part of a text file. */
+export interface FileStart {
+  readonly text: string;
+  readonly isCut: boolean;
 }
 
 /** Leaves out the end of a text too long to show. */
@@ -57,6 +69,12 @@ function endLastLine(text: string): string {
   return text === "" || text.endsWith("\n") ? text : `${text}\n`;
 }
 
+function cutTable(fileText: string, isStart: boolean) {
+  const cut = cutText(fileText, MAX_TABLE_LENGTH);
+  const isCut = isStart || cut.isCut;
+  return { text: isCut ? cut.shown : endLastLine(cut.shown), isCut };
+}
+
 /** One cell and what ends it. In a cut text, a quoted cell without its end is not read at all. */
 function buildCellPattern(separator: string, isCut: boolean): RegExp {
   const quoted = `"([^"]*(?:""[^"]*)*)"`;
@@ -66,12 +84,14 @@ function buildCellPattern(separator: string, isCut: boolean): RegExp {
 }
 
 /** Splits comma, semicolon or tab separated text into its first rows. */
-export function readTable(fileText: string): {
+export function readTable(
+  fileText: string,
+  isStart = false,
+): {
   readonly rows: ReadonlyArray<ReadonlyArray<TableCell>>;
   readonly isCut: boolean;
 } {
-  const { shown, isCut } = cutText(fileText, MAX_TABLE_LENGTH);
-  const text = isCut ? shown : endLastLine(shown);
+  const { text, isCut } = cutTable(fileText, isStart);
   const separator = findSeparator(text);
   const part = buildCellPattern(separator, isCut);
   const rows: Array<Array<TableCell>> = [];
@@ -90,4 +110,26 @@ export function readTable(fileText: string): {
   }
   const isOnlyRow = rows.length === 0 && row.length > 0;
   return { rows: isOnlyRow ? [row] : rows, isCut: isCut || readTo < text.length };
+}
+
+/** A text file whose start is shown. */
+export interface StartedFile {
+  readonly itemId: string;
+  readonly partId: string;
+  readonly isTable: boolean;
+}
+
+/**
+ * Reads the start of a file, or nothing of one that is refused or has no rows or lines. Throws when
+ * the file may be there the next time.
+ */
+export async function readFileStart(file: StartedFile): Promise<FileStart | undefined> {
+  const response = await fetch(toFileUrl(file.itemId, file.partId, "start"));
+  if (response.status >= 500) throw new Error("The file could not be read now");
+  if (!response.ok) return undefined;
+  const bytes = await response.arrayBuffer();
+  const isCut = response.headers.has(FILE_CUT_HEADER);
+  const text = createDecoder(response).decode(bytes, { stream: isCut });
+  const isEmpty = text.trim() === "" || (file.isTable && readTable(text, isCut).rows.length === 0);
+  return isEmpty ? undefined : { text, isCut };
 }

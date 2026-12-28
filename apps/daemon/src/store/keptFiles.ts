@@ -101,12 +101,12 @@ export async function openKeptFile(place: KeptFilePlace): Promise<OpenedKeptFile
   }
 }
 
-/** Reads all of an opened kept file and closes it. */
-export async function readKeptFile(kept: OpenedKeptFile): Promise<Buffer> {
+/** Reads an opened kept file, or only its first `maxBytes`, and closes it. */
+export async function readKeptFile(kept: OpenedKeptFile, maxBytes = Infinity): Promise<Buffer> {
   const { handle, startsAt, sizeBytes } = kept;
   try {
-    const bytes = Buffer.alloc(sizeBytes);
-    await handle.read(bytes, 0, sizeBytes, startsAt);
+    const bytes = Buffer.alloc(Math.min(sizeBytes, maxBytes));
+    await handle.read(bytes, 0, bytes.length, startsAt);
     return bytes;
   } finally {
     await handle.close().catch(() => undefined);
