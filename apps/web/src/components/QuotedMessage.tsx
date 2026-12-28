@@ -95,7 +95,7 @@ export function QuotedMessage(props: {
     flushSync(() => setIsOpen(true));
     target.scrollIntoView({ block: "nearest" });
   };
-  const look = "relative mt-0.5 mb-1.5 w-fit max-w-[min(100%,680px)] rounded-[12px] bg-ink/4";
+  const look = "relative mt-0.5 mb-1.5 w-fit max-w-[min(100%,680px)] rounded-[12px] bg-ink/[0.035]";
   const cursor = isLooking ? "cursor-progress" : "cursor-pointer";
   return (
     <blockquote
@@ -103,7 +103,7 @@ export function QuotedMessage(props: {
       onPointerLeave={followPointing}
       onFocus={followPointing}
       onBlur={followPointing}
-      className={`${look} transition-colors ${onOpen ? `hover:bg-ink/6 ${cursor}` : ""}`}
+      className={`${look} ${onOpen ? cursor : ""}`}
     >
       {isLooking && (
         <span className="absolute inset-y-3 left-0 w-0.5 animate-[airdust-appear_0ms_450ms_both]">
