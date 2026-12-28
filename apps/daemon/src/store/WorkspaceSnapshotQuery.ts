@@ -123,6 +123,10 @@ function readInbox(
   });
   return {
     openInboxCount: parts.readList("openInboxCount", nowMs, countOf(["open"])),
+    unreadInboxCount: parts.readList("unreadInboxCount", nowMs, {
+      inputs: [],
+      list: trackInboxCount(db, ["open"], { onlyUnread: true }),
+    }),
     snoozedCount: parts.readList("snoozedCount", nowMs, countOf(["snoozed"])),
     settledCount: parts.readList("settledCount", nowMs, countOf(["settled", "archived"])),
     inboxItems: parts.readList("inboxItems", nowMs, {

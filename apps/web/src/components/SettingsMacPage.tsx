@@ -7,6 +7,7 @@ import {
 } from "../lib/desktopHost.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useRestoreButtonFocus } from "../lib/useRestoreButtonFocus.ts";
+import { NotificationsRow } from "./NotificationsRow.tsx";
 import { SettingsOfflineSection } from "./SettingsOfflineSection.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
@@ -120,6 +121,7 @@ export function SettingsMacPage(props: {
             label="Free up memory when the window is closed"
           />
         </SettingRow>
+        <NotificationsRow opensAtLogin={ws.launchAtLogin} />
       </SettingGroup>
       {ws.snapshot !== null && (
         <SettingsOfflineSection

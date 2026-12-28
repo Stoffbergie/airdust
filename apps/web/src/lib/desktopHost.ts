@@ -5,7 +5,8 @@ export type DesktopSystemSettingsPane =
   | "calendars"
   | "reminders"
   | "camera"
-  | "microphone";
+  | "microphone"
+  | "notifications";
 export type DesktopIconVariant = "cobalt" | "carbon" | "stone";
 
 export interface DesktopUpdateCheckResult {
@@ -82,6 +83,7 @@ interface DesktopBridgeApi extends DesktopFilesApi {
   readonly setAppearance?: ((appearance: Appearance) => Promise<boolean>) | undefined;
   readonly setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
   readonly setUnloadOnClose: (enabled: boolean) => Promise<boolean>;
+  readonly setUnreadCount?: ((count: number) => Promise<void>) | undefined;
   readonly getShellPrefs?: (() => Promise<DesktopShellPrefsView>) | undefined;
   readonly confirmPrivilegedAction?:
     | ((input: {
@@ -154,6 +156,11 @@ export async function setDesktopAppIcon(theme: DesktopIconVariant): Promise<bool
 /** Makes the native window, menus and dialogs light or dark like the app. */
 export async function setDesktopAppearance(appearance: Appearance): Promise<boolean> {
   return (await desktopBridge()?.setAppearance?.(appearance)) ?? false;
+}
+
+/** Shows a number on the Dock icon, or none for zero. */
+export async function setDesktopUnreadCount(count: number): Promise<void> {
+  await desktopBridge()?.setUnreadCount?.(count);
 }
 
 /** Updates macOS Launch-at-Login registration via the Electron desktop shell. */

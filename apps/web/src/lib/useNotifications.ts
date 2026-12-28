@@ -1,0 +1,33 @@
+import { useCallback, useEffect, useState } from "react";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { NotificationsView } from "@airdust/contracts";
+
+import { toastRpcError } from "./workspaceActionHelpers.ts";
+
+/**
+ * Whether Airdust notifies. Asks again when the window comes back, as System Settings can change
+ * it.
+ */
+export function useNotifications() {
+  const [view, setView] = useState<NotificationsView | null>(null);
+  const [isChanging, setIsChanging] = useState(false);
+  const refresh = useCallback(() => {
+    void callDaemonRpc<NotificationsView>("notifications.get")
+      .then(setView)
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [refresh]);
+  const turn = (isOn: boolean) => {
+    setIsChanging(true);
+    void callDaemonRpc<NotificationsView>("notifications.set", { isOn })
+      .then(setView)
+      .catch((err: unknown) => toastRpcError(err, "Notifications could not be changed"))
+      .finally(() => setIsChanging(false));
+  };
+  return { view, isChanging, turn };
+}

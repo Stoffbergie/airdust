@@ -20,9 +20,11 @@ import {
   applySavedDockIcon,
   DEFAULT_PREFS,
   type DesktopShellPrefs,
+  followUnreadCount,
   isDesktopAppearance,
   loadDesktopShellPrefs,
   saveDesktopShellPrefs,
+  showDockUnreadCount,
 } from "./shellPrefs.ts";
 
 const SYSTEM_SETTINGS_URLS: Readonly<Record<string, string>> = {
@@ -31,6 +33,8 @@ const SYSTEM_SETTINGS_URLS: Readonly<Record<string, string>> = {
   reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
   camera: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",
   microphone: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+  notifications:
+    "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=dev.stoff.airdust.notifier",
 };
 
 function resolveResource(...segments: ReadonlyArray<string>): string {
@@ -159,6 +163,10 @@ function registerDesktopIpcHandlers(args: {
     return applyDesktopDockIcon(args.iconsDir, theme);
   });
 
+  Electron.ipcMain.handle("airdust:set-unread-count", (_event, count: unknown) => {
+    if (typeof count === "number") showDockUnreadCount(count);
+  });
+
   Electron.ipcMain.handle("airdust:set-appearance", (_event, appearance: unknown) => {
     if (!isDesktopAppearance(appearance)) return false;
     args.updatePrefs({ appearance });
@@ -271,6 +279,7 @@ if (!isOnlyInstance) {
       shellPrefs = loadDesktopShellPrefs();
       applyDesktopAppearance(shellPrefs.appearance);
       applySavedDockIcon(paths.iconsDir, shellPrefs.appIcon);
+      followUnreadCount();
       const devUrl = process.env["VITE_DEV_SERVER_URL"]?.trim();
       if (devUrl === undefined || devUrl.length === 0) {
         handleAppProtocol(paths.webDir, connection);

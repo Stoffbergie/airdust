@@ -18,6 +18,7 @@ import { setOfflineState } from "./networkContext.ts";
 import { useReturnedNotes } from "./notes/returnedNotes.ts";
 import { useAbandonedNotes } from "./notes/useAbandonedNotes.ts";
 import { pruneMailOutboxKeys, syncCompletedReminders } from "./reminderDraftKey.ts";
+import { useDockBadge } from "./useDockBadge.ts";
 import { useNetworkWatch } from "./useNetworkWatch.ts";
 import { whileWindowIsUsed } from "./whileWindowIsUsed.ts";
 
@@ -228,6 +229,7 @@ export function useDaemonSnapshot() {
 
   useAbandonedNotes(connected && snapshot !== null);
   useReturnedNotes(snapshot?.notes);
+  useDockBadge(snapshot);
 
   useEffect(() => {
     if (snapshot === null) return;

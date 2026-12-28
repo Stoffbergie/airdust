@@ -50,7 +50,7 @@ export function configuredNotaryCredentials(): NotaryCredentials | null {
   return { appleId, password, teamId };
 }
 
-function runCommand(
+export function runCommand(
   name: string,
   command: string,
   args: ReadonlyArray<string>,

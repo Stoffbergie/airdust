@@ -5,7 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { buildIcns } from "./lib/icon.ts";
-import { assembleNotifierApp } from "./lib/notifierApp.ts";
+import { assembleNotifierApp, buildDockTilePlugin } from "./lib/notifierApp.ts";
 import {
   configuredDeveloperIdentity,
   configuredNotaryCredentials,
@@ -24,6 +24,7 @@ const releaseDir = NodePath.join(repoRoot, "release");
 const stageDir = NodePath.join(releaseDir, "stage");
 const stageResources = NodePath.join(stageDir, "resources");
 const stagedNotifierApp = NodePath.join(stageDir, "notifier/Airdust.app");
+const stagedDockTilePlugin = NodePath.join(stageDir, "dock-tile/AirdustDockTile.plugin");
 const electronDir = NodePath.join(desktopDir, "node_modules/electron");
 const entitlementsMac = NodePath.join(desktopDir, "resources/entitlements.mac.plist");
 
@@ -133,6 +134,7 @@ function buildExtraResources(artifacts: {
 }
 
 const MAC_EXTEND_INFO = {
+  NSDockTilePlugIn: "AirdustDockTile.plugin",
   NSCalendarsUsageDescription:
     "Airdust reads your local Apple Calendars to show meetings and RSVP conflicts.",
   NSCalendarsFullAccessUsageDescription:
@@ -169,6 +171,7 @@ function buildElectronBuilderConfig(options: {
     directories: { output: options.packDir, buildResources: stageResources },
     files: ["dist-electron/**/*", "!dist-electron/**/*.map", "package.json"],
     extraResources: buildExtraResources(options.artifacts),
+    extraFiles: [{ from: stagedDockTilePlugin, to: "PlugIns/AirdustDockTile.plugin" }],
     asar: true,
     electronFuses: {
       runAsNode: false,
@@ -228,6 +231,11 @@ function stageElectronApp(
     packageDir: notifierDir,
     iconPath: NodePath.join(stageResources, "icon.icns"),
     targetApp: stagedNotifierApp,
+  });
+  buildDockTilePlugin({
+    packageDir: notifierDir,
+    targetPlugin: stagedDockTilePlugin,
+    developerIdentity,
   });
   const packDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "airdust-pack-"));
   const afterPackPath = NodePath.join(stageDir, "after-pack.cjs");

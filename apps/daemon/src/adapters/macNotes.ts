@@ -15,17 +15,14 @@ interface ChangeResult {
 
 /** What macOS has yet to be told: a notification to show, or `undefined` for one to take away. */
 const waitingNotes = new Map<string, MacNote | undefined>();
+let waitingUnread: number | undefined;
 let isApplying = false;
 let failedTries = 0;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-async function change(payload: object): Promise<ChangeResult> {
+async function change(flag: string, payload: object): Promise<ChangeResult> {
   try {
-    return await runNotifier<ChangeResult>({
-      flag: "--send",
-      payload,
-      timeoutMs: NOTIFIER_TIMEOUT_MS,
-    });
+    return await runNotifier<ChangeResult>({ flag, payload, timeoutMs: NOTIFIER_TIMEOUT_MS });
   } catch (err) {
     return { ok: false, error: String(err) };
   }
@@ -38,9 +35,9 @@ function queueNote(note: MacNote, missed: MacNote | undefined): void {
 }
 
 /** Reports what went wrong. Returns whether it is worth another try. */
-function isWorthRetrying({ ok, error = "unknown" }: ChangeResult): boolean {
+function isWorthRetrying(label: string, { ok, error = "unknown" }: ChangeResult): boolean {
   if (ok) return false;
-  reportSyncError("notifications", error);
+  reportSyncError(label, error);
   return !FINAL_ERRORS.has(error);
 }
 
@@ -48,17 +45,27 @@ function isWorthRetrying({ ok, error = "unknown" }: ChangeResult): boolean {
 async function applyNotes(): Promise<boolean> {
   const notes = [...waitingNotes];
   waitingNotes.clear();
-  const result = await change({
+  if (notes.length === 0) return true;
+  const result = await change("--send", {
     post: notes.flatMap(([, note]) => note ?? []),
     remove: notes.flatMap(([id, note]) => (note === undefined ? id : [])),
   });
-  if (!isWorthRetrying(result)) return true;
+  if (!isWorthRetrying("notifications", result)) return true;
   const failed = notes.filter(([id]) => result.failedIds?.includes(id) ?? true);
   for (const [id, note] of failed) {
     const newer = waitingNotes.get(id);
     if (newer !== undefined) queueNote(newer, note);
     else if (!waitingNotes.has(id)) waitingNotes.set(id, note);
   }
+  return false;
+}
+
+async function applyUnread(): Promise<boolean> {
+  const unread = waitingUnread;
+  if (unread === undefined) return true;
+  waitingUnread = undefined;
+  if (!isWorthRetrying("dock icon", await change("--badge", { unread }))) return true;
+  waitingUnread ??= unread;
   return false;
 }
 
@@ -72,6 +79,13 @@ function retryLater(): void {
   }
   failedTries = 0;
   waitingNotes.clear();
+  waitingUnread = undefined;
+}
+
+/** Tells macOS at once. A new change begins the waits between tries again. */
+function applyNow(): void {
+  failedTries = 0;
+  void applyWaiting();
 }
 
 /** Makes changes one after another, so that a slow one never undoes a later one. */
@@ -80,22 +94,27 @@ async function applyWaiting(): Promise<void> {
   isApplying = true;
   clearTimeout(retryTimer);
   let isApplied = true;
-  while (isApplied && waitingNotes.size > 0) isApplied = await applyNotes();
+  while (isApplied && (waitingNotes.size > 0 || waitingUnread !== undefined)) {
+    const hasNotes = await applyNotes();
+    isApplied = (await applyUnread()) && hasNotes;
+  }
   isApplying = false;
   if (isApplied) failedTries = 0;
   else retryLater();
 }
 
-/**
- * Shows new notifications and takes away others, now or as soon as macOS takes it. A new change
- * begins the waits between tries again.
- */
+/** Shows new notifications and takes away others, now or as soon as macOS takes it. */
 export function changeMacNotes(changes: {
   readonly post: ReadonlyArray<MacNote>;
   readonly remove: ReadonlyArray<string>;
 }): void {
   for (const id of changes.remove) waitingNotes.set(id, undefined);
   for (const note of changes.post) queueNote(note, waitingNotes.get(note.id));
-  failedTries = 0;
-  void applyWaiting();
+  applyNow();
+}
+
+/** Shows a number on the Dock icon while Airdust is closed. */
+export function showUnreadOnDock(unread: number): void {
+  waitingUnread = unread;
+  applyNow();
 }

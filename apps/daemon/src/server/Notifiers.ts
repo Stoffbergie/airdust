@@ -1,0 +1,33 @@
+import type { StoreDb } from "../store/StoreDb.ts";
+import { InboxNotifier } from "./InboxNotifier.ts";
+import { UnreadBadge } from "./UnreadBadge.ts";
+
+/** Everything macOS shows of Airdust without a window. */
+export class Notifiers {
+  readonly inbox: InboxNotifier;
+  private readonly unreadBadge: UnreadBadge;
+
+  constructor(
+    options: { readonly store: StoreDb; readonly isWindowOpen: () => boolean },
+    knowsInvites: () => boolean,
+  ) {
+    const { store } = options;
+    this.inbox = new InboxNotifier(options, knowsInvites);
+    this.unreadBadge = new UnreadBadge(store);
+  }
+
+  start(): void {
+    this.unreadBadge.noteChange();
+  }
+
+  stop(): void {
+    this.inbox.stop();
+    this.unreadBadge.stop();
+  }
+
+  /** Brings what macOS shows up to date. */
+  noteChange(): void {
+    this.inbox.noteChange();
+    this.unreadBadge.noteChange();
+  }
+}

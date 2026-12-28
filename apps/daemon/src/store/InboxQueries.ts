@@ -297,7 +297,10 @@ export function queryInboxItemsByStates(
 export function readInboxIds(
   db: DatabaseSync,
   states: ReadonlyArray<string>,
-  ids?: ReadonlyArray<string>,
+  {
+    ids,
+    onlyUnread = false,
+  }: { readonly ids?: ReadonlyArray<string> | undefined; readonly onlyUnread?: boolean } = {},
 ): Array<{ readonly id: string }> {
   const filter = filterByIds("i.id", ids);
   return sqlAll<{ readonly id: string }>(
@@ -306,10 +309,16 @@ export function readInboxIds(
      FROM inbox_items i
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
      WHERE ${readStateColumn(ids)} IN (${states.map(() => "?").join(", ")})
+       ${onlyUnread ? "AND i.unread = 1" : ""}
        AND ${IS_IN_INBOX_SQL} ${filter.sql}`,
     ...states,
     ...filter.params,
   );
+}
+
+/** Counts what is unread in the inbox, for the Dock icon. */
+export function queryUnreadInboxCount(db: DatabaseSync): number {
+  return readInboxIds(db, ["open"], { onlyUnread: true }).length;
 }
 
 /**

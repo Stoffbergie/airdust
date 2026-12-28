@@ -16,6 +16,10 @@ struct NoteChanges: Decodable {
     let remove: [String]
 }
 
+struct UnreadCount: Decodable {
+    let unread: Int
+}
+
 final class Box<Value>: @unchecked Sendable {
     var value: Value
     init(_ value: Value) { self.value = value }
@@ -120,6 +124,25 @@ func applyChanges() {
     reply(["ok": false, "error": error, "failedIds": failedIds])
 }
 
+/// Tells the Dock tile plug-in, which shows the number while Airdust is closed. It reads the stored
+/// one when the Dock starts. This needs no permission to notify.
+func showUnread() {
+    let input = FileHandle.standardInput.readDataToEndOfFile()
+    guard let count = try? JSONDecoder().decode(UnreadCount.self, from: input) else {
+        reply(["ok": false, "error": "invalid_request"])
+        return
+    }
+    UserDefaults.standard.set(count.unread, forKey: "unread")
+    UserDefaults.standard.synchronize()
+    DistributedNotificationCenter.default().postNotificationName(
+        Notification.Name("dev.stoff.airdust.unread"),
+        object: String(count.unread),
+        userInfo: nil,
+        deliverImmediately: true
+    )
+    reply(["ok": true])
+}
+
 /// macOS starts this program when a notification is clicked. It opens Airdust there and ends.
 final class ClickHandler: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private let longestWait: TimeInterval = 10
@@ -167,6 +190,8 @@ case "--ask":
     reply(["ok": true, "access": readAccess(center)])
 case "--send":
     applyChanges()
+case "--badge":
+    showUnread()
 default:
     let handler = ClickHandler()
     NSApplication.shared.delegate = handler

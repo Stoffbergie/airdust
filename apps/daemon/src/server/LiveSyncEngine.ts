@@ -24,7 +24,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
 import { CalendarSync } from "./CalendarSync.ts";
 import type { Connectivity } from "./Connectivity.ts";
-import { InboxNotifier } from "./InboxNotifier.ts";
+import { Notifiers } from "./Notifiers.ts";
 import { SyncPace } from "./SyncPace.ts";
 import { SystemTimeZone } from "./systemTimeZone.ts";
 
@@ -44,7 +44,7 @@ interface LiveSyncEngineOptions {
 /** Keeps the store in step with local macOS sources while the daemon keeps answering requests. */
 export class LiveSyncEngine {
   readonly calendar: CalendarSync;
-  readonly notifier: InboxNotifier;
+  readonly notifiers: Notifiers;
   private readonly options: LiveSyncEngineOptions;
   private readonly health = new SyncHealth();
   private readonly trimmer = new ChatTrimmer();
@@ -67,7 +67,7 @@ export class LiveSyncEngine {
   constructor(options: LiveSyncEngineOptions) {
     this.options = options;
     this.pace = new SyncPace({ isWatched: () => this.isWatched() });
-    this.notifier = new InboxNotifier(options, () => this.calendar.knowsInvites);
+    this.notifiers = new Notifiers(options, () => this.calendar.knowsInvites);
     this.heldChats = options.intervalMs > 0 ? listUnreadSignIns() : new Set();
     this.persistedFirstSync = hasFinishedFirstSync(options.store);
     this.hadInitialSyncAtLaunch = this.persistedFirstSync;
@@ -79,7 +79,7 @@ export class LiveSyncEngine {
       onPassFinished: () => {
         this.maybePersistFirstSync();
         this.notifyWhenProblemsChange();
-        this.notifier.noteCalendarRead();
+        this.notifiers.inbox.noteCalendarRead();
       },
     });
   }
@@ -90,6 +90,7 @@ export class LiveSyncEngine {
    */
   start(): boolean {
     if (this.options.intervalMs <= 0) return false;
+    this.notifiers.start();
     expectFirstChatListing();
     this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
     this.syncTimer = setInterval(() => this.syncWhenDue(), this.options.intervalMs).unref();
@@ -100,7 +101,7 @@ export class LiveSyncEngine {
     this.stopped = true;
     this.options.connectivity.stop();
     this.calendar.stop();
-    this.notifier.stop();
+    this.notifiers.stop();
     clearTimeout(this.firstSyncTimer);
     clearInterval(this.syncTimer);
     lockAllChatSessions();
@@ -196,7 +197,7 @@ export class LiveSyncEngine {
     const { connectivity, store } = this.options;
     void connectivity.noticeChange().catch((err) => reportSyncError("connection", err));
     try {
-      wakeDueSnoozedItems(store, Date.now());
+      if (wakeDueSnoozedItems(store, Date.now()) > 0) this.options.onChanged();
     } catch (err) {
       reportSyncError("sync", err);
     }
@@ -206,7 +207,7 @@ export class LiveSyncEngine {
   private isWatched(): boolean {
     return (
       this.options.isWindowOpen() ||
-      this.notifier.isOn ||
+      this.notifiers.inbox.isOn ||
       (!this.providerFirstSyncDone && this.fullDiskAccess !== "denied") ||
       this.options.connectivity.view().state === "syncing" ||
       hasMessageUnderway(this.options.store, Date.now())
