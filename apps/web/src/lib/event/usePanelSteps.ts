@@ -241,6 +241,7 @@ export function usePanelSteps(
   const leavesPanel = !view.isMeeting || event.isCancelled || event.isUnsent === true;
   return {
     ...asked,
+    isBusy: asked.isBusy || view.isSaving,
     runAllowed,
     question: ask?.kind === "delete" ? describeDelete(event, view) : undefined,
     isAskingToAllow: ask?.kind === "allow",

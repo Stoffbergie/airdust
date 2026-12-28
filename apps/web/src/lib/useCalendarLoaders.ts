@@ -1,10 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { CalendarEventView } from "@airdust/contracts";
 
 import { addMonths, buildMonthCells, toDateKey, toWorkday } from "./calendarDates.ts";
-import { forgetChangesBefore, hasEventChanges } from "./event/eventChanges.ts";
+import { hasUnreadChanges, showMonthReadAt } from "./event/eventChanges.ts";
 import { keepUnchanged } from "./keepUnchanged.ts";
 import type { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import type { CalendarViewMode } from "./workspaceTypes.ts";
@@ -81,13 +81,13 @@ function useCalendarMonthEvents(options: {
     const before = newest.current;
     newest.current = rememberMonth(before, monthKey, loaded);
     const hasChanged = newest.current.get(monthKey)?.events !== before.get(monthKey)?.events;
-    if (hasChanged || hasEventChanges()) setCache(newest.current);
+    if (hasChanged || hasUnreadChanges()) setCache(newest.current);
   });
   const { fromDateKey, dayCount } = toMonthDays(options.dateKey);
   const [failedMonth, setFailedMonth] = useState<string>();
   const month = cache.get(fromDateKey);
   const askedAtMs = month?.askedAtMs ?? -1;
-  useEffect(() => forgetChangesBefore(askedAtMs), [askedAtMs]);
+  useLayoutEffect(() => showMonthReadAt(askedAtMs), [askedAtMs]);
   const isPreload = isTodayKnown && !active;
   const missingNeighbour = [1, -1]
     .map((months) => toMonthDays(addMonths(options.dateKey, months)).fromDateKey)

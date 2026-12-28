@@ -53,13 +53,15 @@ export function useShowInCalendar(
     readonly form: { readonly times: EventSpan };
     readonly isMoved: boolean;
     readonly canMove: boolean;
+    readonly isSaving: boolean;
     readonly change: (next: { readonly times: EventSpan }) => void;
   },
   isCurrent: boolean,
   useUtc: boolean,
 ): void {
   const { startAt, endAt, isAllDay } = panel.form.times;
-  const { isMoved, canMove, change } = panel;
+  const { isMoved, change } = panel;
+  const canMove = panel.canMove && !panel.isSaving;
   const moveTimes = useCallback((times: EventSpan) => change({ times }), [change]);
   const hasMovedFromBooked =
     !event.isCancelled &&

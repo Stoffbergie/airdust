@@ -93,6 +93,14 @@ function listChoices({ event, context, isInNoCalendar }: EventPanelProps, view: 
   };
 }
 
+/** Says that a change is on its way, once that takes a moment. */
+const SavingNote = ({ isSaving }: { readonly isSaving: boolean }) =>
+  isSaving && (
+    <span className="airdust-late" style={{ animationDelay: "1s" }}>
+      {" · Saving"}
+    </span>
+  );
+
 /** The event that was clicked, in the rows of the form. What is changed here is saved below. */
 export function EventPanel(props: EventPanelProps) {
   const { event, context, isCurrent } = props;
@@ -116,11 +124,12 @@ export function EventPanel(props: EventPanelProps) {
       <EventPanelHeader
         onEdit={isCurrent && can.edit && !steps.isBusy ? props.onEdit : undefined}
         onDelete={isCurrent && can.remove ? steps.askToDelete : undefined}
+        isSaving={view.isSaving}
         isDeleting={steps.question !== undefined}
         onClose={props.onClose}
       />
       <div inert={!isCurrent} className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto px-[22px] pt-1 pb-5">
+        <div inert={view.isSaving} className="min-h-0 flex-1 overflow-y-auto px-[22px] pt-1 pb-5">
           <h2
             className={`text-[27px] leading-[34px] font-[650] tracking-[-0.024em] text-balance [overflow-wrap:anywhere] ${
               event.isCancelled ? "text-ink-muted line-through" : "text-ink"
@@ -130,6 +139,7 @@ export function EventPanel(props: EventPanelProps) {
           </h2>
           <p className="mt-[3px] text-[14px] leading-5 text-ink-muted">
             {describeMoment(event, view.isMoved ? view.form.times : undefined, context)}
+            <SavingNote isSaving={view.isSaving} />
           </p>
           <EventSendTrouble
             send={view.meeting?.lastSend}

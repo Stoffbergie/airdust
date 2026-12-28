@@ -7,6 +7,7 @@ import { addMonths, toDateKey } from "../calendarDates.ts";
 import type { EventSpan } from "../calendarEventTimes.ts";
 import { listVisibleEvents } from "../calendarVisibility.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
+import { useIsSavingEvent } from "./eventChanges.ts";
 import { type EventForm, listInvited, listRooms, startEventForm } from "./eventForm.ts";
 import { listNearFree, type TimesToAvoid } from "./freeTimes.ts";
 import type { EventFormContext } from "./useEventForm.ts";
@@ -300,6 +301,7 @@ export function useEventPanel(
   const isSpanRead = spanMonths.every(loaded.hasLoaded);
   const isBeforeRead = beforeMonths.every(loaded.hasLoaded);
   const isMoved = !isSameTime(form.times, base.times);
+  const isSaving = useIsSavingEvent(event.id);
   return {
     form,
     /** The form as the event is now, including edits queued for Teams. */
@@ -320,6 +322,7 @@ export function useEventPanel(
     verdict: isSpanRead ? verdict : undefined,
     freeStarts: isSpanRead && isBeforeRead ? freeStarts : [],
     isMoved,
+    isSaving,
     hasChanges: isMoved || form.notes !== base.notes,
   };
 }

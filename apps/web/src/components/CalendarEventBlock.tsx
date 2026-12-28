@@ -3,7 +3,7 @@ import { Clock, MapPin, Users, Video } from "lucide-react";
 import { isAttended } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
-import { calendarEventCardStyle, isTentative } from "../lib/calendarColors.ts";
+import { calendarEventCardStyle, isTentative, tintEvent } from "../lib/calendarColors.ts";
 import { openCallLobby } from "../lib/callLobby.ts";
 import { useEventRefusal, useIsSavingEvent } from "../lib/event/eventChanges.ts";
 import { type EventKind, findEventKind } from "../lib/event/eventKind.ts";
@@ -159,7 +159,8 @@ export function CalendarEventBlock({
   const { kind, label } = findEventKind(ev, ownAddresses);
   const isSaving = useIsSavingEvent(ev.id);
   const refusal = useEventRefusal(ev.id);
-  const cardStyle = calendarEventCardStyle(calendarColor, {
+  const color = isSaving ? tintEvent(calendarColor, 45) : calendarColor;
+  const cardStyle = calendarEventCardStyle(color, {
     past: ev.past,
     pending: st.isPending,
     attended: st.attended,
@@ -180,7 +181,7 @@ export function CalendarEventBlock({
         {...describeGrip(grip, ev.dateKey)}
         title={`${ev.title} (${st.timeText})\n${label}`}
         style={cardStyle}
-        className={`h-full w-full overflow-hidden ${cursorClass(grip)} ${isSaving ? "opacity-60" : ""} rounded-[7px] text-left shadow-[0_0_0_1px_var(--sheet-canvas)] transition-all duration-150 hover:brightness-[0.96] ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "@min-[120px]:pr-9"}`}
+        className={`h-full w-full overflow-hidden ${cursorClass(grip)} rounded-[7px] text-left shadow-[0_0_0_1px_var(--sheet-canvas)] transition-all duration-150 hover:brightness-[0.96] ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "@min-[120px]:pr-9"}`}
       >
         <div
           className={`flex items-center justify-between gap-1.5 ${st.isShort ? "min-w-0" : "w-full"}`}
