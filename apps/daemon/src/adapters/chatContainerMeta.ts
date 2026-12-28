@@ -81,10 +81,11 @@ export function updateChatContainerMeta(
   containerId: string,
   patch: ChatContainerMeta,
 ): void {
-  const next = { ...readChatContainerMeta(store, containerId), ...patch };
-  store.db
-    .prepare(`UPDATE containers SET meta_json = ? WHERE id = ?`)
-    .run(JSON.stringify(next), containerId);
+  const known = readChatContainerMeta(store, containerId);
+  const before = JSON.stringify(known);
+  const after = JSON.stringify({ ...known, ...patch });
+  if (after === before) return;
+  store.db.prepare(`UPDATE containers SET meta_json = ? WHERE id = ?`).run(after, containerId);
 }
 
 /**

@@ -181,6 +181,19 @@ function readConversationProperties(properties: unknown) {
   return { readUpToMs, lookedAtMs, isMuted: isTeamsConversationMuted(props) };
 }
 
+/** The text of the last message of each conversation, with the message it was read from. */
+const lastPreviews = new Map<string, { readonly from: string; readonly preview: string }>();
+
+/** Reading a message is slow, and most conversations end with the same one as the last time. */
+function readLastPreview(externalId: string, lastMsg: Record<string, unknown>): string {
+  const from = JSON.stringify(lastMsg);
+  const known = lastPreviews.get(externalId);
+  if (known?.from === from) return known.preview;
+  const preview = chatBodyToText(readTeamsBlocks(lastMsg)).slice(0, 140);
+  lastPreviews.set(externalId, { from, preview });
+  return preview;
+}
+
 function parseSingleTeamsConversation(
   raw: unknown,
   identity: TeamsIdentity,
@@ -192,7 +205,7 @@ function parseSingleTeamsConversation(
   const threadType = asString(threadProps["threadType"]).toLowerCase();
   if (externalId.length === 0 || isIgnoredThread(externalId, threadType)) return undefined;
   const lastMsg = asRecord(item["lastMessage"]);
-  const lastPreview = chatBodyToText(readTeamsBlocks(lastMsg)).slice(0, 140);
+  const lastPreview = readLastPreview(externalId, lastMsg);
   const lastMessageMs =
     Date.parse(asString(lastMsg["originalarrivaltime"] ?? lastMsg["composetime"])) || 0;
   const tenantName = resolveTeamsTenantName(identity.upn);
