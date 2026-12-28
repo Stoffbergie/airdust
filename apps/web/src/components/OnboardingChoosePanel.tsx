@@ -22,13 +22,13 @@ function SourceRowList(props: {
   readonly emphasize: boolean;
 }) {
   return (
-    <div className="overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+    <div className="overflow-hidden rounded-[11px] bg-ink/4">
       {props.items.map((src) => (
         <button
           key={src.id}
           type="button"
           onClick={() => props.onSelectStep(src.id)}
-          className="flex w-full cursor-pointer items-center justify-between border-b border-hairline px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-surface-hover"
+          className="flex w-full cursor-pointer items-center justify-between border-b border-hairline px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-soft"
         >
           <span className="inline-flex min-w-0 items-baseline gap-2">
             <span
@@ -69,11 +69,11 @@ export function OnboardingChoosePanel({
       </p>
 
       {needsPermissions && (
-        <div className="mb-4 flex items-center justify-between rounded-[10px] border border-hairline-strong bg-surface-selected px-3.5 py-2.5 text-[12.5px]">
+        <div className="mb-4 flex items-center justify-between rounded-[10px] bg-ink/4 px-3.5 py-2.5 text-[12.5px]">
           <span className="text-ink-secondary">
             Some macOS permissions still need to be granted to read local data.
           </span>
-          <ActionButton tone="secondary" size="sm" onClick={() => onSelectStep("permissions")}>
+          <ActionButton tone="soft" size="sm" onClick={() => onSelectStep("permissions")}>
             Permissions
           </ActionButton>
         </div>

@@ -22,7 +22,7 @@ export function SetupFooter({
   return (
     <div className="mt-auto flex items-center justify-between pt-5">
       <div className="inline-flex items-center gap-3.5">
-        <ActionButton tone="secondary" size="lg" onClick={onBack}>
+        <ActionButton tone="soft" size="lg" onClick={onBack}>
           Back
         </ActionButton>
         {onSkip !== undefined && (
@@ -39,7 +39,7 @@ export function SetupFooter({
       ) : (
         <div className="inline-flex items-center gap-2.5">
           {onSaveReturn !== undefined && onContinue !== undefined && (
-            <ActionButton tone="secondary" size="lg" onClick={onSaveReturn}>
+            <ActionButton tone="soft" size="lg" onClick={onSaveReturn}>
               Save &amp; return
             </ActionButton>
           )}

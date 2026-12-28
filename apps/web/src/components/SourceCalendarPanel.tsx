@@ -43,7 +43,7 @@ function LiveCalendarToggleList(props: {
 }) {
   if (props.calAccounts.length === 0) {
     return (
-      <div className="mb-4 rounded-[11px] border border-hairline-strong bg-surface-subtle px-4 py-3 text-[13px] text-ink-muted">
+      <div className="mb-4 rounded-[11px] bg-ink/4 px-4 py-3 text-[13px] text-ink-muted">
         {props.granted
           ? "No Apple Calendars discovered yet."
           : "Allow Calendar access above to load your Apple Calendars."}
@@ -51,7 +51,7 @@ function LiveCalendarToggleList(props: {
     );
   }
   return (
-    <div className="mb-4 max-h-[210px] overflow-y-auto rounded-[11px] border border-hairline-strong bg-surface-subtle">
+    <div className="mb-4 max-h-[210px] overflow-y-auto rounded-[11px] bg-ink/4">
       {props.calAccounts.map((cal) => {
         const checked = props.enabledMap[cal.id] ?? cal.enabled;
         const showSource =
@@ -91,7 +91,7 @@ function FixtureCalendarToggleList(props: {
   readonly onToggle: (key: keyof CalendarSourceConfig["cals"]) => void;
 }) {
   return (
-    <div className="mb-4 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+    <div className="mb-4 overflow-hidden rounded-[11px] bg-ink/4">
       {FIXTURE_CAL_ITEMS.map((cal) => (
         <div
           key={cal.id}
@@ -129,14 +129,14 @@ function CalendarPermissionCard(props: {
         <span className="font-semibold text-ink-muted">Calendar permission</span>
         {props.granted && <span className="font-semibold text-ok">Access granted</span>}
       </div>
-      <div className="mb-4 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+      <div className="mb-4 overflow-hidden rounded-[11px] bg-ink/4">
         <div className="flex items-center justify-between px-4 py-2.5 text-[13.5px]">
           <span className="font-medium text-ink">Apple Calendar on this Mac</span>
           {props.granted ? (
             <span className="text-[12px] font-semibold text-ok">Connected</span>
           ) : (
             <div className="inline-flex items-center gap-2">
-              <ActionButton tone="secondary" size="sm" onClick={props.onAllow}>
+              <ActionButton tone="soft" size="sm" onClick={props.onAllow}>
                 Allow access
               </ActionButton>
               {props.isLive && props.denied && (

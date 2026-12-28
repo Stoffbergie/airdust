@@ -50,7 +50,7 @@ function PermissionsListCard(props: {
   readonly onAskForCalendar: () => void;
 }) {
   return (
-    <div className="mb-4 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+    <div className="mb-4 overflow-hidden rounded-[11px] bg-ink/4">
       <div className="border-b border-hairline px-4 py-3.5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
@@ -68,7 +68,7 @@ function PermissionsListCard(props: {
         {!props.fdaGranted && (
           <div className="mt-3 flex flex-wrap items-center gap-2 pl-[26px]">
             <ActionButton
-              tone="secondary"
+              tone="soft"
               size="sm"
               onClick={() => void openDesktopSystemSettings("full-disk-access")}
             >
@@ -104,7 +104,7 @@ function PermissionsListCard(props: {
         </div>
         {!props.calGranted && (
           <div className="mt-3 flex flex-wrap items-center gap-2 pl-[26px]">
-            <ActionButton tone="secondary" size="sm" onClick={props.onAskForCalendar}>
+            <ActionButton tone="soft" size="sm" onClick={props.onAskForCalendar}>
               Allow Calendar Access
             </ActionButton>
             <ActionButton
