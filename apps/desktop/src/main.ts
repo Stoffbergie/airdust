@@ -12,6 +12,7 @@ import { type DaemonEndpoint, requestAuthenticatedDaemonShutdown } from "./daemo
 import { createMainWindow } from "./mainWindow.ts";
 import { registerOpenedLinks } from "./openedLinks.ts";
 import { registerPagePdfIpcHandler } from "./pagePdfIpc.ts";
+import { registerPrintIpcHandlers } from "./printIpc.ts";
 import {
   applyDesktopAppearance,
   applyDesktopDockIcon,
@@ -223,6 +224,10 @@ if (!isOnlyInstance) {
     },
   });
   registerAttachmentIpcHandlers({
+    getDaemon: () => connection.current(),
+    getWindow: () => mainWindow,
+  });
+  registerPrintIpcHandlers({
     getDaemon: () => connection.current(),
     getWindow: () => mainWindow,
   });

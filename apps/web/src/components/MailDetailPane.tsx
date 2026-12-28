@@ -40,6 +40,19 @@ async function copyRef(ref: string): Promise<void> {
   }
 }
 
+function resolveShownIds(args: {
+  readonly item: InboxItem;
+  readonly detail: MailThreadDetail | undefined;
+  readonly openedId: string | undefined;
+  readonly openedMessageId: string | null;
+}) {
+  const { item, detail, openedId, openedMessageId } = args;
+  const isOpenedKnown = openedId !== undefined || [null, item.id].includes(openedMessageId);
+  const messageToAnswerId = openedId ?? detail?.messageToAnswerId;
+  const shownMessageId = openedId ?? (isOpenedKnown ? detail?.messages.at(-1)?.id : undefined);
+  return { isOpenedKnown, messageToAnswerId, shownMessageId };
+}
+
 /** An open mail conversation: what can be done with it, its mails, and a reply. */
 export function MailDetailPane({
   item,
@@ -61,17 +74,21 @@ export function MailDetailPane({
 }: MailDetailPaneProps) {
   const composerRef = useRef<HTMLDivElement>(null);
   const subjectRef = useRef<HTMLHeadingElement>(null);
-  const detailLoaded = detail !== null && detail.inboxId === item.id;
-  const messages = detailLoaded ? detail.messages : [];
+  const loadedDetail = detail !== null && detail.inboxId === item.id ? detail : undefined;
+  const messages = loadedDetail?.messages ?? [];
   const opened = useFollowedMessage(messages, openedMessageId);
-  const messageToAnswerId = opened?.id ?? (detailLoaded ? detail.messageToAnswerId : undefined);
-  const isOpenedKnown = opened !== undefined || [null, item.id].includes(openedMessageId);
+  const { isOpenedKnown, messageToAnswerId, shownMessageId } = resolveShownIds({
+    item,
+    detail: loadedDetail,
+    openedId: opened?.id,
+    openedMessageId,
+  });
   const handleForward = () => onForward(item.id, isOpenedKnown ? messageToAnswerId : undefined);
-  const accountAddress = detailLoaded ? detail.accountAddress : item.account;
-  const subject = detailLoaded ? detail.subject : item.title;
+  const accountAddress = loadedDetail?.accountAddress ?? item.account;
+  const subject = loadedDetail?.subject ?? item.title;
   const isFolderRow = item.id.startsWith("folder-row-");
 
-  const handleCopyRef = () => copyRef(detailLoaded ? detail.handle : `airdust:mail/${item.id}`);
+  const handleCopyRef = () => copyRef(loadedDetail?.handle ?? `airdust:mail/${item.id}`);
 
   useSingleKeyShortcuts(!shortcutsDisabled, {
     r: () => composerRef.current?.focus(),
@@ -85,6 +102,8 @@ export function MailDetailPane({
         item={item}
         title={subject}
         subjectRef={subjectRef}
+        detail={loadedDetail}
+        messageId={shownMessageId}
         isFolderRow={isFolderRow}
         isSettledOrSnoozed={isSettledOrSnoozed}
         onForward={handleForward}
@@ -101,7 +120,7 @@ export function MailDetailPane({
         item={item}
         subject={subject}
         subjectRef={subjectRef}
-        detail={detailLoaded ? detail : undefined}
+        detail={loadedDetail}
         opened={opened}
         pick={`${item.id}:${openedMessageId ?? ""}:${String(pickCount)}`}
         replyActions={replyActions}
@@ -113,7 +132,7 @@ export function MailDetailPane({
         item={item}
         messages={messages}
         messageToAnswerId={messageToAnswerId}
-        isOpenedGone={detailLoaded && !isOpenedKnown && !isFolderRow}
+        isOpenedGone={loadedDetail !== undefined && !isOpenedKnown && !isFolderRow}
         accountAddress={accountAddress}
         {...replyActions}
         inputRef={composerRef}

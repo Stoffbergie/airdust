@@ -64,6 +64,18 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     readonly isCancelled?: boolean | undefined;
     readonly isRefused?: boolean | undefined;
   }> => Electron.ipcRenderer.invoke("airdust:save-attachment", input),
+  listPrinters: (): Promise<ReadonlyArray<{ readonly id: string; readonly name: string }>> =>
+    Electron.ipcRenderer.invoke("airdust:list-printers"),
+  print: (job: {
+    readonly html: string;
+    readonly name: string;
+    readonly printerId: string;
+    readonly copies: number;
+    readonly isTwoSided: boolean;
+    readonly isColour: boolean;
+    readonly attachments: ReadonlyArray<{ readonly itemId: string; readonly partId: string }>;
+  }): Promise<{ readonly ok: boolean; readonly error?: string | undefined }> =>
+    Electron.ipcRenderer.invoke("airdust:print", job),
   cancelAttachment: (input: { readonly itemId: string; readonly partId: string }): Promise<void> =>
     Electron.ipcRenderer.invoke("airdust:cancel-attachment", input),
   onAttachmentProgress: (listener: (progress: unknown) => void): void => {
