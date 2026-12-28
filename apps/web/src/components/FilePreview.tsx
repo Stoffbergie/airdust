@@ -5,7 +5,7 @@ import { PdfPreview } from "./PdfPreview.tsx";
 import { PreviewWindow } from "./PreviewWindow.tsx";
 import { TextPreview } from "./TextPreview.tsx";
 
-/** Shows a file over the whole window: a PDF, a table or a text. */
+/** Shows a file in a large window: a PDF, a table or a text. */
 export function FilePreview(props: {
   readonly itemId: string;
   readonly file: AttachmentView;

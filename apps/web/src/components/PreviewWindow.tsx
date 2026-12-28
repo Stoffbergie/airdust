@@ -1,4 +1,3 @@
-import { Dialog, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { toast } from "@ui-sdk/react/toast";
 import { ExternalLink, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
@@ -11,9 +10,10 @@ import { toFileUrl } from "../lib/messageFiles.ts";
 import { FileName } from "./ui/file-name.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 import { DISMISS_MENUS_EVENT } from "./ui/menu-entry.tsx";
+import { OverlayShell } from "./ui/overlay-shell.tsx";
 import { SaveFileButton } from "./ui/save-file-button.tsx";
 
-/** The whole window over the app that shows one file, with what to do with it at the top. */
+/** A large window in the middle that shows one file, with what to do with it at the top. */
 export function PreviewWindow(props: {
   readonly itemId: string;
   readonly file: AttachmentView;
@@ -33,7 +33,6 @@ export function PreviewWindow(props: {
   }, []);
   const ref = { itemId, partId: file.id };
   const isDesktop = isDesktopHost();
-  const inset = isDesktop ? "pl-[92px]" : "pl-5";
   const openExternal = () => {
     if (!isDesktop) {
       openExternalLink(toFileUrl(itemId, file.id, "whole"));
@@ -48,31 +47,33 @@ export function PreviewWindow(props: {
   };
 
   return (
-    <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="airdust-backdrop-enter fixed inset-0 z-50 flex flex-col bg-[var(--sheet-canvas)] text-ink outline-none">
-        <header
-          className={`airdust-drag-region flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-4 ${inset}`}
-        >
-          <DialogTitle className="min-w-0 text-[16px] leading-[22px] font-[650] tracking-[-0.012em]">
-            <FileName name={file.name} />
-          </DialogTitle>
-          <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{props.note}</span>
-          <div className="airdust-no-drag ml-auto flex shrink-0 items-center gap-1">
-            <IconButton
-              label={isDesktop ? "Open in its app" : "Open in new tab"}
-              onClick={openExternal}
-            >
-              <ExternalLink size={16} strokeWidth={1.75} />
-            </IconButton>
-            <SaveFileButton itemId={itemId} file={file} />
-            <span className="mx-1 h-[18px] w-px bg-hairline-strong" />
-            <IconButton label="Close" shortcut={isDesktop ? "Esc" : undefined} onClick={onClose}>
-              <X size={16} strokeWidth={1.75} />
-            </IconButton>
-          </div>
-        </header>
-        {props.children}
-      </DialogContent>
-    </Dialog>
+    <OverlayShell
+      title={file.name}
+      onClose={onClose}
+      widthClass="w-[min(1400px,88vw)]"
+      heightClass="h-screen"
+    >
+      <header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-4 pl-5">
+        <FileName
+          name={file.name}
+          className="min-w-0 text-[16px] leading-[22px] font-[650] tracking-[-0.012em]"
+        />
+        <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{props.note}</span>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <IconButton
+            label={isDesktop ? "Open in its app" : "Open in new tab"}
+            onClick={openExternal}
+          >
+            <ExternalLink size={16} strokeWidth={1.75} />
+          </IconButton>
+          <SaveFileButton itemId={itemId} file={file} />
+          <span className="mx-1 h-[18px] w-px bg-hairline-strong" />
+          <IconButton label="Close" shortcut={isDesktop ? "Esc" : undefined} onClick={onClose}>
+            <X size={16} strokeWidth={1.75} />
+          </IconButton>
+        </div>
+      </header>
+      {props.children}
+    </OverlayShell>
   );
 }

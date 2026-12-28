@@ -58,5 +58,6 @@ A conversation fills its pane. The names of the writers, their words, quotes, fi
 - **Fills mean something is yours or meant for you:** a reaction of your own is darker than those of others, and a mention stands in a chip.
 - **Who, or which app.** The top line starts with the picture of the person or group. A channel has the mark of Teams or Slack there. The app and the workspace are in its hover title.
 - **Presence** is a dot on the face in the top line. Unknown presence draws nothing.
+- **An opened file** stands in a large window in the middle, with the app behind it. Pictures have a viewer of their own.
 - **Sending** dims the words and says so in place of the time, so nothing moves on delivery. A message that did not go says why in one line under it, with the ways out.
 - **Details** are closed until asked for, and leave out what a conversation does not have. What of it comes into the inbox is chosen there, and a crossed-out bell beside the name says when nothing does. While the pointer is on that choice, the messages it lets in carry a bell. While it is on a person, the messages of others step back. Photos are small pictures in a row of their own, above the other files. A photo or a file goes to its message.

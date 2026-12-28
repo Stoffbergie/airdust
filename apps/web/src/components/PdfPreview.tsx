@@ -44,7 +44,7 @@ function PdfFrame(props: {
   );
 }
 
-/** A PDF over the whole window, with its pages at the left. */
+/** A PDF in a large window, with its pages at the left. */
 export function PdfPreview(props: {
   readonly itemId: string;
   readonly file: AttachmentView;
