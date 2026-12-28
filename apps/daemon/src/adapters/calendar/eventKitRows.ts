@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { listParts, readInParts } from "../readInParts.ts";
+import { listParts, PART_SIZE, readInParts } from "../readInParts.ts";
 import type { EventKitExportedEvent, EventKitReadResult } from "./eventKitBridge.ts";
 
 /** Enough for a new version on every pass between two long reads, also when one of those fails. */
@@ -30,12 +30,20 @@ export function toEventRowId(ev: EventKitExportedEvent): string {
   return `ek-${ev.providerEventId}-${ev.occurrenceKey}`;
 }
 
+/** Apple Calendar lists the attendees in any order, which is no change to the event. */
+function sortAttendees(ev: EventKitExportedEvent): EventKitExportedEvent {
+  const attendees = ev.attendees.toSorted(
+    (a, b) => a.email.localeCompare(b.email) || a.name.localeCompare(b.name),
+  );
+  return { ...ev, attendees };
+}
+
 /** Gives every event its row. A copy of the same event in a second calendar gets one of its own. */
 export function assignRowIds(
   owners: Map<string, string>,
   events: ReadonlyArray<EventKitExportedEvent>,
 ) {
-  return events.map((ev) => {
+  return events.map(sortAttendees).map((ev) => {
     const sharedId = toEventRowId(ev);
     const ownId = `${sharedId}@${ev.accountId}`;
     const isShared = (owners.get(sharedId) ?? ev.accountId) !== ev.accountId;
@@ -88,20 +96,27 @@ export function listRowOwners(
   return new Map([...kept, ...rows].map((row) => [row.id, row.account_id]));
 }
 
+/** Reads the rows of all events from Apple Calendar in steps. */
 export function* listStoredRows(store: StoreDb): Generator<void, Array<StoredEventRow>> {
-  const rows = sqlAll<{ readonly rowid: number }>(store.db, `SELECT rowid FROM calendar_events`);
-  const rowids = rows.map(({ rowid }) => rowid);
-  return yield* readInParts(rowids, (part) =>
-    sqlAll<StoredEventRow>(
+  const rows: Array<StoredEventRow> = [];
+  let lastRowid = 0;
+  let isMore = true;
+  while (isMore) {
+    const part = sqlAll<StoredEventRow & { readonly rowid: number }>(
       store.db,
-      `SELECT e.id, e.account_id, e.provider_event_id, e.occurrence_key,
+      `SELECT e.rowid, e.id, e.account_id, e.provider_event_id, e.occurrence_key,
               COALESCE(json_extract(kept.provider_base, '$[2]'), e.start_at) AS provider_start_at
-       FROM json_each(?) part CROSS JOIN calendar_events e ON e.rowid = part.value
-       LEFT JOIN local_calendar_overrides kept ON kept.event_id = e.id
-       WHERE e.id LIKE 'ek-%'`,
-      JSON.stringify(part),
-    ),
-  );
+       FROM calendar_events e LEFT JOIN local_calendar_overrides kept ON kept.event_id = e.id
+       WHERE e.rowid > ? ORDER BY e.rowid LIMIT ?`,
+      lastRowid,
+      PART_SIZE,
+    );
+    for (const row of part) if (row.id.startsWith("ek-")) rows.push(row);
+    lastRowid = part.at(-1)?.rowid ?? lastRowid;
+    isMore = part.length === PART_SIZE;
+    yield;
+  }
+  return rows;
 }
 
 /** Finds in steps the rows of events that a read shows are gone from Apple Calendar. */

@@ -1,4 +1,4 @@
-const PART_SIZE = 250;
+export const PART_SIZE = 250;
 
 /** Splits a long list into parts that take a few milliseconds each. */
 export function* listParts<Value>(

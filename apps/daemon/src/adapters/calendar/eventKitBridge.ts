@@ -80,13 +80,6 @@ export interface EventKitReadResult {
   readonly events: Array<EventKitExportedEvent>;
 }
 
-function sortAttendees(ev: EventKitExportedEvent): EventKitExportedEvent {
-  const attendees = ev.attendees.toSorted(
-    (a, b) => a.email.localeCompare(b.email) || a.name.localeCompare(b.name),
-  );
-  return { ...ev, attendees };
-}
-
 const REFUSALS: Readonly<Record<string, EventKitReadResult["refusal"]>> = {
   calendar_permission_denied: "denied",
   calendar_access_not_asked: "not_asked",
@@ -108,7 +101,7 @@ function parseEventKitOutput(raw: string): EventKitReadResult {
               a.calendarId.localeCompare(b.calendarId),
             )
           : [],
-        events: (obj.events as Array<EventKitExportedEvent>).map(sortAttendees),
+        events: obj.events as Array<EventKitExportedEvent>,
       };
     }
     return {
