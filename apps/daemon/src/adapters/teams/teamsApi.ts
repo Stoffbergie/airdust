@@ -23,7 +23,6 @@ const DEFAULT_MEDIA_SERVICE = "https://api.asm.skype.com";
 const DEFAULT_MIDDLE_TIER = "https://teams.microsoft.com/api/mt/emea";
 const DEFAULT_PRESENCE_SERVICE = "https://presence.teams.microsoft.com";
 const DEFAULT_CHAT_SERVICE = "https://emea.ng.msg.teams.microsoft.com";
-const CONVERSATION_PAGE_SIZE = 100;
 const MESSAGE_PAGE_SIZE = 50;
 
 /** User-Agent header matching Teams desktop web requests. */
@@ -278,9 +277,10 @@ export async function fetchTeamsConversations(
   readonly conversations: ReadonlyArray<ParsedTeamsConversation>;
   readonly isComplete: boolean;
 }> {
-  const firstUrl = `${session.chatService}/v1/users/ME/conversations?view=msnp24Equivalent&pageSize=${String(CONVERSATION_PAGE_SIZE)}&startTime=0`;
+  const listUrl = `${session.chatService}/v1/users/ME/conversations?view=msnp24Equivalent&startTime=0&pageSize=`;
   const accountKey = `${session.tenantId}:${session.oid}`;
-  const { rows, isComplete } = await readTeamsList(accountKey, async (url = firstUrl) => {
+  const { rows, isComplete } = await readTeamsList(accountKey, async (page) => {
+    const url = typeof page === "string" ? page : `${listUrl}${String(page)}`;
     const data = await getTeamsJson(session, { operation: "conversation list", url }, deps);
     return { rows: asRecords(data["conversations"]), nextUrl: readBackwardLink(data) };
   });
