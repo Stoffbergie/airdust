@@ -29,6 +29,7 @@ export interface MailSearchQuery {
   readonly narrowing?: SearchNarrowing | undefined;
   readonly isLeftOut: (env: MailEnvelopeRecord) => boolean;
   readonly isSuperseded: () => boolean;
+  /** How many to find by subject, preview and people, and as many again by text. */
   readonly limit: number;
   /** Whether only the newest message of each conversation counts. */
   readonly isOnePerConversation?: boolean | undefined;
@@ -63,15 +64,18 @@ function buildNarrowing(narrowing: SearchNarrowing | undefined): string {
   return [buildRangeCondition(RECEIVED_MS, narrowing?.ranges), ...isFromSender].join(" AND ");
 }
 
+function listMailboxes(db: DatabaseSync, query: MailSearchQuery) {
+  return readMailboxCatalog(db).filter(({ accountId }) => query.accountIds.includes(accountId));
+}
+
 /** SQL for the rows with a term, by where in mail it is. */
 function listPlaces(index: number) {
-  const rowsIn = (table: string, match: string): string =>
-    `(SELECT rowid FROM ${table} WHERE ${table} MATCH :${match}${String(index)})`;
+  const rowsIn = (table: string): string =>
+    `(SELECT rowid FROM ${table} WHERE ${table} MATCH :words${String(index)})`;
   return {
-    subjects: rowsIn("words_subjects", "words"),
-    summaries: rowsIn("words_summaries", "words"),
-    addresses: rowsIn("words_addresses", "words"),
-    texts: rowsIn("words_texts", "text"),
+    subjects: rowsIn("words_subjects"),
+    summaries: rowsIn("words_summaries"),
+    addresses: rowsIn("words_addresses"),
     prefixes: `(SELECT text FROM prefixes
       WHERE instr(' ' || fold(text) || ' ', :start${String(index)}))`,
   };
@@ -79,8 +83,12 @@ function listPlaces(index: number) {
 
 type MailPlace = keyof ReturnType<typeof listPlaces>;
 
-/** Finds out where any mail has a term, which spares a look there at each message when none has. */
+/**
+ * Finds out where any mail has a term, which spares a look there at each message when none has. One
+ * letter starts a word nearly everywhere, and to look for it takes longer than it spares.
+ */
 function findPlaces(db: DatabaseSync, start: string): ReadonlySet<string> {
+  if (start.length === 1) return new Set(Object.keys(listPlaces(0)));
   const isAnywhere = Object.entries(listPlaces(0)).map(
     ([place, rows]) => `EXISTS ${rows} AS ${place}`,
   );
@@ -108,7 +116,6 @@ function hasTerm(
       `m.sender IN ${rows.addresses}`,
       ...(hasTable(db, "recipients") ? [isToFoundPerson] : []),
     ],
-    texts: [`m.ROWID IN ${rows.texts}`],
     prefixes: [`${subjectPrefixOf(db)} IN ${rows.prefixes}`],
   };
   const conditions = Object.entries(isFound).flatMap(([place, sql]) =>
@@ -121,35 +128,35 @@ function toWordMatch(start: string): string {
   return start.endsWith(" ") ? `"${start}"` : `"${start}"*`;
 }
 
-/** Matches a short term in the text of mail only as a whole word. */
-function toTextMatch(start: string): string {
-  return start.length < MIN_TEXT_PREFIX_LENGTH ? `"${start}"` : toWordMatch(start);
-}
-
 function toTermParams(starts: ReadonlyArray<string>): Record<string, string> {
   const params = starts.flatMap((start, index) => [
     [`start${String(index)}`, ` ${start}`],
     [`words${String(index)}`, toWordMatch(start)],
-    [`text${String(index)}`, toTextMatch(start)],
   ]);
   return Object.fromEntries(params) as Record<string, string>;
 }
 
-/** Finds the numbers of the messages that contain every term, newest first, as they are needed. */
-function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generator<number> {
-  const starts = [...new Set(query.terms.map(toFoldedTerm))].slice(0, MAX_TERMS);
+/** SQL that is true for the messages `m` that have every term, with its parameters. */
+interface TermMatch {
+  readonly conditions: ReadonlyArray<string>;
+  readonly params: Readonly<Record<string, string>>;
+}
+
+/** Matches every term in the subject, preview or people, or nothing when no mail has one of them. */
+function matchOutsideText(
+  db: DatabaseSync,
+  query: MailSearchQuery,
+  starts: ReadonlyArray<string>,
+): TermMatch | undefined {
   const isTitleOnly = query.narrowing?.isTitleOnly === true;
   const terms: Array<{ readonly index: number; readonly places: ReadonlySet<string> }> = [];
   for (const [index, start] of starts.entries()) {
     const found = findPlaces(db, start);
     const places = isTitleOnly ? found.intersection(TITLE_PLACES) : found;
-    if (places.size === 0) return;
+    if (places.size === 0) return undefined;
     terms.push({ index, places });
   }
-  const mailboxes = readMailboxCatalog(db).filter(({ accountId }) =>
-    query.accountIds.includes(accountId),
-  );
-  const sentMailboxes = mailboxes.filter(({ role }) => role === "sent");
+  const sentMailboxes = listMailboxes(db, query).filter(({ role }) => role === "sent");
   const ownIds = sqlAll<{ readonly id: number }>(
     db,
     `SELECT ROWID AS id FROM addresses
@@ -157,15 +164,51 @@ function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generato
     JSON.stringify([...query.ownAddresses]),
   ).map(({ id }) => id);
   const isSent = `(${isInMailboxes(db, sentMailboxes)} OR m.sender IN (${ownIds.join(",")}))`;
+  return {
+    conditions: terms.map((term) => hasTerm(db, isSent, term)),
+    params: toTermParams(starts),
+  };
+}
+
+/**
+ * Matches every term in the text of one message, which the word index keeps together with its
+ * subject and people. It only counts for the message it was read from, because Apple Mail gives its
+ * number to another one when it rebuilds its index.
+ */
+function matchInText(starts: ReadonlyArray<string>): TermMatch {
+  const words = starts.map((start) =>
+    start.length < MIN_TEXT_PREFIX_LENGTH ? `"${start}"` : toWordMatch(start),
+  );
+  return {
+    conditions: [
+      `m.ROWID IN (SELECT rowid FROM words_texts WHERE words_texts MATCH :inText)`,
+      `EXISTS (SELECT 1 FROM known_texts WHERE id = m.ROWID
+         AND global_id IS m.global_message_id AND received_at IS m.date_received)`,
+    ],
+    params: { inText: words.join(" ") },
+  };
+}
+
+function isInAnyText(db: DatabaseSync, { params }: TermMatch): boolean {
+  const anyText = db.prepare(`SELECT 1 FROM words_texts WHERE words_texts MATCH :inText LIMIT 1`);
+  return anyText.get(params) !== undefined;
+}
+
+/** Finds the numbers of the matching messages, newest first, as they are needed. */
+function* findMatchingRowIds(
+  db: DatabaseSync,
+  query: MailSearchQuery,
+  match: TermMatch,
+): Generator<number> {
   const senders = (query.narrowing?.sender ?? []).map(toFoldedTerm);
   const senderParams = senders.map((start, index) => [
     `sender${String(index)}`,
     toWordMatch(start),
   ]);
   const conditions = [
-    ...terms.map((term) => hasTerm(db, isSent, term)),
+    ...match.conditions,
     buildNarrowing(query.narrowing),
-    isShownMail(db, mailboxes),
+    isShownMail(db, listMailboxes(db, query)),
   ];
   const statement = db.prepare(
     `SELECT m.ROWID AS rowId FROM messages m
@@ -173,7 +216,7 @@ function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generato
      ORDER BY m.date_received DESC`,
   );
   statement.setAllowUnknownNamedParameters(true);
-  const rows = statement.iterate({ ...toTermParams(starts), ...Object.fromEntries(senderParams) });
+  const rows = statement.iterate({ ...match.params, ...Object.fromEntries(senderParams) });
   for (const row of rows) yield Number(row["rowId"]);
 }
 
@@ -189,32 +232,53 @@ function* inBatches(rowIds: Iterable<number>): Generator<Array<number>> {
   if (batch.length > 0) yield batch;
 }
 
+/** Adds the newest matching messages that are not there yet, up to the limit. */
+function addMatches(
+  db: DatabaseSync,
+  query: MailSearchQuery,
+  match: TermMatch,
+  found: Array<MailEnvelopeRecord>,
+): void {
+  const enough = found.length + query.limit;
+  const isFound = (env: MailEnvelopeRecord): boolean =>
+    found.some(
+      (other) =>
+        other.rowId === env.rowId ||
+        areCopies(other, env) ||
+        (query.isOnePerConversation === true &&
+          other.accountId === env.accountId &&
+          other.conversationId === env.conversationId),
+    );
+  for (const rowIds of inBatches(findMatchingRowIds(db, query, match))) {
+    const batch = readEnvelopesByRowId(db, rowIds)
+      .filter((env) => !query.isLeftOut(env))
+      .sort((a, b) => b.dateReceivedMs - a.dateReceivedMs);
+    for (const env of batch) {
+      if (found.length < enough && !isFound(env)) found.push(env);
+    }
+    if (found.length >= enough || query.isSuperseded()) break;
+  }
+}
+
 /**
- * Finds archived, sent, filed and older mail by subject, sender, preview or text, and sent mail
- * also by who it went to. Newest first.
+ * Finds archived, sent, filed and older mail by subject, sender or preview, and sent mail also by
+ * who it went to, newest first. Mail found by its text comes after that, so that it never takes the
+ * place of the others.
  */
 export function searchAppleMail(query: MailSearchQuery): Array<MailEnvelopeRecord> {
-  const found = findEnvelopeIndex();
-  if (found === undefined) return [];
+  const index = findEnvelopeIndex();
+  if (index === undefined) return [];
+  const starts = [...new Set(query.terms.map(toFoldedTerm))].slice(0, MAX_TERMS);
   const search = (db: DatabaseSync): Array<MailEnvelopeRecord> => {
-    const matches: Array<MailEnvelopeRecord> = [];
-    for (const rowIds of inBatches(findMatchingRowIds(db, query))) {
-      const batch = readEnvelopesByRowId(db, rowIds)
-        .filter((env) => !query.isLeftOut(env))
-        .sort((a, b) => b.dateReceivedMs - a.dateReceivedMs);
-      for (const env of batch) {
-        const isFound = matches.some(
-          (match) =>
-            areCopies(match, env) ||
-            (query.isOnePerConversation === true &&
-              match.accountId === env.accountId &&
-              match.conversationId === env.conversationId),
-        );
-        if (!isFound) matches.push(env);
-      }
-      if (matches.length >= query.limit || query.isSuperseded()) break;
-    }
-    return matches.slice(0, query.limit);
+    const found: Array<MailEnvelopeRecord> = [];
+    const outsideText = matchOutsideText(db, query, starts);
+    if (outsideText !== undefined) addMatches(db, query, outsideText, found);
+    const isInTextToo = starts.length > 0 && query.narrowing?.isTitleOnly !== true;
+    if (!isInTextToo || query.isSuperseded()) return found;
+    const inText = matchInText(starts);
+    const isNowhere = outsideText === undefined && !isInAnyText(db, inText);
+    if (!isNowhere) addMatches(db, query, inText, found);
+    return found;
   };
-  return withMailWordIndex(found.indexPath, search, query.startedAt);
+  return withMailWordIndex(index.indexPath, search, query.startedAt);
 }

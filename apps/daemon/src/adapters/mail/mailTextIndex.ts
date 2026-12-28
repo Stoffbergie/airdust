@@ -4,7 +4,6 @@ import type { DatabaseSync } from "node:sqlite";
 import * as NodeTimersPromises from "node:timers/promises";
 
 import { sqlAll } from "../../store/queryRows.ts";
-import { foldText } from "../../store/searchText.ts";
 import {
   type findEnvelopeIndex,
   isShownMail,
@@ -12,7 +11,7 @@ import {
   readMailboxCatalog,
   readMailStoreUuid,
 } from "./envelopeReader.ts";
-import { readMailText } from "./mailText.ts";
+import { type MailText, readMailText } from "./mailText.ts";
 import {
   countMailComparisons,
   isMailWordIndexKept,
@@ -33,7 +32,10 @@ const ANY_COMPARISON = 0;
 /** When to look again for a file that was missing, if Mail changes something by then. */
 const RETRY_AFTER_MS = [1, 10, 60, 24 * 60, 7 * 24 * 60].map((minutes) => minutes * MINUTE_MS);
 
-type MailFolder = NonNullable<ReturnType<typeof findEnvelopeIndex>>;
+/** Where Apple Mail keeps its mail, and the accounts whose mail may be read. */
+export interface ReadableMail extends NonNullable<ReturnType<typeof findEnvelopeIndex>> {
+  readonly accountIds: ReadonlyArray<string>;
+}
 
 /** A message whose text is not in the word index, as Apple Mail's index has it now. */
 interface UnreadMail {
@@ -49,14 +51,22 @@ interface ReadMail extends UnreadMail {
   readonly text: string;
 }
 
-let indexedComparison: number | undefined;
+let indexedState: string | undefined;
+
+/** SQL for whether a message `m` is one to search, in an account that may be read. */
+function isReadable(db: DatabaseSync, { accountIds }: ReadableMail): string {
+  const mailboxes = readMailboxCatalog(db).filter(({ accountId }) =>
+    accountIds.includes(accountId),
+  );
+  return isShownMail(db, mailboxes);
+}
 
 /**
  * Lists the newest messages to read: new ones, and those that had no file and may have one now.
  * This runs whenever Mail changes something, so it first finds those and only then looks at their
  * folders. The `+` and `NOT INDEXED` keep SQLite from going through all mail by date.
  */
-function listUnreadMail(db: DatabaseSync): Array<UnreadMail> {
+function listUnreadMail(db: DatabaseSync, mail: ReadableMail): Array<UnreadMail> {
   return sqlAll<UnreadMail>(
     db,
     `SELECT m.ROWID AS id, m.global_message_id AS globalId, m.date_received AS receivedAt, m.summary,
@@ -68,18 +78,18 @@ function listUnreadMail(db: DatabaseSync): Array<UnreadMail> {
            OR global_id IS NOT one.global_message_id
            OR received_at IS NOT one.date_received
            OR (failed_reads > 0 AND (known_texts.summary IS NOT one.summary OR retry_at <= ?)))
-       AND ${isShownMail(db, readMailboxCatalog(db))}
+       AND ${isReadable(db, mail)}
      ORDER BY +m.date_received DESC LIMIT ${String(MAILS_PER_LIST)}`,
     Date.now(),
   );
 }
 
-/** Removes the words of mail that was deleted, or moved to Trash or Junk. No search shows it. */
-function removeGoneTexts(db: DatabaseSync): void {
+/** Removes the words of mail that was deleted, moved to Trash or Junk, or may not be read now. */
+function removeGoneTexts(db: DatabaseSync, mail: ReadableMail): void {
   const gone = sqlAll<{ readonly id: number }>(
     db,
-    `SELECT id FROM known_texts WHERE NOT EXISTS (
-       SELECT 1 FROM messages m WHERE m.ROWID = id AND ${isShownMail(db, readMailboxCatalog(db))})`,
+    `SELECT id FROM known_texts LEFT JOIN messages m ON m.ROWID = id
+     WHERE m.ROWID IS NULL OR NOT (${isReadable(db, mail)})`,
   ).map(({ id }) => id);
   if (gone.length === 0) return;
   const isGone = "IN (SELECT value FROM json_each(?))";
@@ -112,22 +122,24 @@ function readStartOfFile(path: string): Buffer {
   }
 }
 
-function toReadMail(mail: UnreadMail, text: string | undefined): ReadMail {
-  if (text !== undefined) return { ...mail, failedReads: 0, retryAt: null, text: foldText(text) };
+/** What was read of a message that is not complete counts, but its file is looked at again. */
+function toReadMail(mail: UnreadMail, read: MailText | undefined): ReadMail {
+  const { text = "", isComplete = false } = read ?? {};
+  if (isComplete) return { ...mail, failedReads: 0, retryAt: null, text };
   const retryAfterMs = RETRY_AFTER_MS[mail.failedReads];
   return {
     ...mail,
     failedReads: mail.failedReads + 1,
     retryAt: retryAfterMs === undefined ? null : Date.now() + retryAfterMs,
-    text: "",
+    text,
   };
 }
 
 /** A message that cannot be read counts as missing, so that it never holds up the others. */
-function tryReadText(message: CurrentMailMessage | undefined): string | undefined {
+function tryReadText(message: CurrentMailMessage | undefined): MailText | undefined {
   if (message?.emlxPath === undefined) return undefined;
   try {
-    return readMailText(readStartOfFile(message.emlxPath), message.rfcMessageId);
+    return readMailText(readStartOfFile(message.emlxPath), message);
   } catch {
     return undefined;
   }
@@ -136,7 +148,7 @@ function tryReadText(message: CurrentMailMessage | undefined): string | undefine
 /** Reads the text of a few messages, and lets a search go first after each. */
 async function readTexts(
   mails: ReadonlyArray<UnreadMail>,
-  { indexPath, versionRoot }: MailFolder,
+  { indexPath, versionRoot }: ReadableMail,
 ): Promise<Array<ReadMail>> {
   const ids = mails.map(({ id }) => id);
   const messages = withMailWordIndex(
@@ -154,30 +166,39 @@ async function readTexts(
   return read;
 }
 
+/** Changes when Apple Mail does, or when other accounts may be read. */
+function describeState({ accountIds }: ReadableMail): string {
+  return [countMailComparisons(), ...accountIds].join(" ");
+}
+
 /**
- * Brings the text of mail in the word index up to date after Apple Mail changed, newest first. Only
- * the first time that is all mail, so it works in short steps with longer rests, and goes on where
- * it was after a restart. `findMail` returns nothing once mail may no longer be read.
+ * Brings the text of mail in the word index up to date after Apple Mail or the accounts to read
+ * changed, newest first. Only the first time that is all mail, so it works in short steps with
+ * longer rests, and goes on where it was after a restart. `findMail` returns nothing once mail may
+ * no longer be read. When the accounts change meanwhile, the next call does the rest.
  */
-export async function indexNewMailTexts(findMail: () => MailFolder | undefined): Promise<void> {
-  const comparison = countMailComparisons();
-  if (comparison === indexedComparison) return;
-  const change = <T>(work: (db: DatabaseSync) => T): T | undefined => {
-    const found = isMailWordIndexKept() ? findMail() : undefined;
-    return found && withMailWordIndex(found.indexPath, work, ANY_COMPARISON);
-  };
+export async function indexNewMailTexts(findMail: () => ReadableMail | undefined): Promise<void> {
+  const mail = findMail();
+  if (mail === undefined) return;
+  const state = describeState(mail);
+  if (state === indexedState) return;
+  const canGoOn = () =>
+    isMailWordIndexKept() && findMail()?.accountIds.join(" ") === mail.accountIds.join(" ");
+  const change = <T>(work: (db: DatabaseSync, readable: ReadableMail) => T): T | undefined =>
+    canGoOn()
+      ? withMailWordIndex(mail.indexPath, (db) => work(db, mail), ANY_COMPARISON)
+      : undefined;
+  change(removeGoneTexts);
   let unread = change(listUnreadMail) ?? [];
-  if (unread.length > 0) change(removeGoneTexts);
   while (unread.length > 0) {
     for (let start = 0; start < unread.length; start += MAILS_PER_WRITE) {
+      if (!canGoOn()) return;
       const startedAt = performance.now();
-      const found = findMail();
-      if (found === undefined) return;
-      const read = await readTexts(unread.slice(start, start + MAILS_PER_WRITE), found);
+      const read = await readTexts(unread.slice(start, start + MAILS_PER_WRITE), mail);
       change((db) => writeTexts(db, read));
       await NodeTimersPromises.setTimeout(REST_PER_WORK * (performance.now() - startedAt));
     }
     unread = change(listUnreadMail) ?? [];
   }
-  indexedComparison = comparison;
+  indexedState = state;
 }

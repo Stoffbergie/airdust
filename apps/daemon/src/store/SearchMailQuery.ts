@@ -17,7 +17,7 @@ import {
 import { findEnvelopeIndex } from "../adapters/mail/mailPaths.ts";
 import { searchAppleMail } from "../adapters/mail/mailSearchReader.ts";
 import { makeThreadAndInboxIds, personMeta } from "../adapters/mail/mailSyncHelpers.ts";
-import { indexNewMailTexts } from "../adapters/mail/mailTextIndex.ts";
+import { indexNewMailTexts, type ReadableMail } from "../adapters/mail/mailTextIndex.ts";
 import { dropMailWordIndex, withMailWordIndex } from "../adapters/mail/mailWordIndex.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
@@ -114,8 +114,14 @@ function isMailEnabled(db: DatabaseSync): boolean {
   return account !== undefined;
 }
 
-function findSearchableMail(db: DatabaseSync): ReturnType<typeof findEnvelopeIndex> {
-  return isMailEnabled(db) ? findEnvelopeIndex() : undefined;
+/** Finds Apple Mail with the accounts that are switched on, or nothing when none is. */
+function findReadableMail(db: DatabaseSync): ReadableMail | undefined {
+  const accountIds = sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT id FROM accounts WHERE source = 'mail' AND enabled = 1 ORDER BY id`,
+  ).map(({ id }) => id);
+  const found = accountIds.length === 0 ? undefined : findEnvelopeIndex();
+  return found && { ...found, accountIds };
 }
 
 /**
@@ -124,7 +130,7 @@ function findSearchableMail(db: DatabaseSync): ReturnType<typeof findEnvelopeInd
  */
 export function prepareMailSearch(db: DatabaseSync): void {
   try {
-    const found = findSearchableMail(db);
+    const found = findReadableMail(db);
     if (found === undefined) dropMailWordIndex();
     else withMailWordIndex(found.indexPath, () => undefined);
   } catch {}
@@ -133,14 +139,14 @@ export function prepareMailSearch(db: DatabaseSync): void {
 let isIndexingTexts = false;
 
 /**
- * Indexes the text inside new mail, and the first time inside all mail. What fails, such as when
- * Mail's index cannot be read, is done the next time.
+ * Indexes the text inside new mail of the accounts that are on, and the first time inside all of
+ * it. What fails, such as when Mail's index cannot be read, is done the next time.
  */
 export async function indexMailTexts(db: DatabaseSync): Promise<void> {
   if (isIndexingTexts) return;
   isIndexingTexts = true;
   try {
-    await indexNewMailTexts(() => findSearchableMail(db));
+    await indexNewMailTexts(() => findReadableMail(db));
   } catch {
   } finally {
     isIndexingTexts = false;
