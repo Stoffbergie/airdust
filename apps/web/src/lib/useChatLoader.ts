@@ -59,18 +59,23 @@ async function readMessages(method: string, params: Record<string, unknown>) {
   return { messages: result as ReadonlyArray<ChatMessageView>, revision };
 }
 
-/** Keeps the newest messages up to a limit, or as many as it takes to include an opened one. */
+/**
+ * Keeps the newest messages up to a limit, or as many as it takes to include an opened one. A
+ * message that waits to be sent can stand below newer ones.
+ */
 function takeNewestMessages(
   messages: ReadonlyArray<ChatMessageView>,
   limit: number,
   reach: { readonly messageId: string | undefined; readonly backToMs: number | undefined },
 ): Pick<LoadedChatBundle, "messages" | "hasMoreStored"> {
   const { messageId, backToMs = Infinity } = reach;
-  const reachedIndex = messages.findIndex(
+  const oldestFirst = messages.toSorted((a, b) => a.createdAt - b.createdAt);
+  const reachedIndex = oldestFirst.findIndex(
     (message) => message.id === messageId || message.createdAt >= backToMs,
   );
   const countToReached = reachedIndex === -1 ? 0 : messages.length - reachedIndex;
-  const shown = messages.slice(-Math.max(limit, countToReached));
+  const newest = new Set(oldestFirst.slice(-Math.max(limit, countToReached)));
+  const shown = messages.filter((message) => newest.has(message));
   return { messages: shown, hasMoreStored: messages.length > shown.length };
 }
 
