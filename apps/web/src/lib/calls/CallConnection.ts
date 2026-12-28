@@ -1,8 +1,15 @@
 // @effect-diagnostics cryptoRandomUUID:off
 import { callDaemonRpc, openCallStream } from "@airdust/client-runtime/daemonClient";
-import type { CallEvent, CallPersonView, CallRelay } from "@airdust/contracts";
+import type {
+  CallEvent,
+  CallPersonView,
+  CallPicture,
+  CallRelay,
+  WantedPicture,
+} from "@airdust/contracts";
 
 import { findProblem, type MediaProblem } from "../useMediaInput.ts";
+import { ConnectionLines } from "./ConnectionLines.ts";
 import {
   findSpeakingSounds,
   gatherAddresses,
@@ -11,6 +18,7 @@ import {
   openMicrophone,
   preferPlainOpus,
 } from "./ownSound.ts";
+import { addPictureLines } from "./pictureLines.ts";
 
 /** Short gaps mend themselves, so only a longer one counts as lost. */
 const LOST_AFTER_MS = 5000;
@@ -38,6 +46,13 @@ export interface CallDeviceChoice {
 export interface CallRequest extends CallDeviceChoice {
   readonly accountId: string;
   readonly joinUrl: string;
+  /** Teams did not take the lines for pictures in this call. */
+  readonly isSoundOnly?: boolean;
+}
+
+/** A camera or shared screen of someone else, as it comes in. */
+export interface ShownPicture extends Pick<CallPicture, "personId" | "kind"> {
+  readonly stream: MediaStream;
 }
 
 /** What a call starts with, or why Airdust may not make it, which trying again does not change. */
@@ -50,12 +65,15 @@ interface PreparedCall {
 export interface CallListener {
   readonly onConnected: () => void;
   readonly onPeople: (people: ReadonlyArray<CallPersonView>) => void;
+  readonly onPictures: (pictures: ReadonlyArray<ShownPicture>) => void;
   readonly onMicrophone: (isOn: boolean, problem?: MediaProblem) => void;
   readonly onWaiting: (isWaiting: boolean) => void;
   readonly onEnded: () => void;
   readonly onLost: () => void;
   /** This side cannot go on, while the meeting does. */
   readonly onFailed: (problem?: string) => void;
+  /** Teams does not take a connection with pictures. */
+  readonly onRefused: () => void;
 }
 
 /**
@@ -67,7 +85,9 @@ export class CallConnection {
   private readonly request: CallRequest;
   private readonly listener: CallListener;
   private readonly player = new Audio();
+  private readonly streams = new Map<string, MediaStream>();
   private peer: RTCPeerConnection | undefined;
+  private lines: ConnectionLines | undefined;
   private microphone: MediaStreamTrack | undefined;
   private closeStream: (() => void) | undefined;
   private microphoneOpening: Promise<void> | undefined;
@@ -149,6 +169,11 @@ export class CallConnection {
     }
   }
 
+  /** Says which pictures of others are on screen. Only those are sent here. */
+  watch(pictures: ReadonlyArray<WantedPicture>): void {
+    void callDaemonRpc("calls.watch", { callId: this.callId, pictures }).catch(() => undefined);
+  }
+
   listSpeakingSounds(): ReadonlyArray<number> {
     const { peer } = this;
     return peer === undefined ? [] : peer.getReceivers().flatMap(findSpeakingSounds);
@@ -188,6 +213,15 @@ export class CallConnection {
     });
   }
 
+  /** Something wrong with a picture costs that picture, and never the call. */
+  private async tryPicture(step: () => Promise<void> | undefined): Promise<void> {
+    try {
+      await step();
+    } catch (error) {
+      note("a picture failed", error);
+    }
+  }
+
   private expectSound(): void {
     window.clearTimeout(this.startTimer);
     if (this.isClosed || this.isWaiting || this.peer?.connectionState === "connected") return;
@@ -223,17 +257,19 @@ export class CallConnection {
       bundlePolicy: "max-bundle",
     });
     this.peer = peer;
+    this.lines = new ConnectionLines(peer);
     preferPlainOpus(peer.addTransceiver("audio", { direction: "sendrecv" }));
+    if (this.request.isSoundOnly !== true) addPictureLines(peer);
     peer.addEventListener("track", ({ track }) => {
       if (track.kind !== "audio") return;
       this.player.srcObject = new MediaStream([track]);
       void this.player.play().catch(() => undefined);
     });
-    peer.addEventListener("connectionstatechange", () => this.watch(peer.connectionState));
+    peer.addEventListener("connectionstatechange", () => this.follow(peer.connectionState));
     return peer;
   }
 
-  private watch(state: RTCPeerConnectionState): void {
+  private follow(state: RTCPeerConnectionState): void {
     window.clearTimeout(this.lostTimer);
     if (state === "connected") {
       window.clearTimeout(this.startTimer);
@@ -270,11 +306,18 @@ export class CallConnection {
 
   private async receive(event: CallEvent): Promise<void> {
     if (event.kind === "people") this.listener.onPeople(event.people);
+    if (event.kind === "pictures") {
+      await this.tryPicture(() => this.takePictures(event.pictures));
+    }
     if (event.kind === "waiting") this.wait(event.isWaiting);
     if (event.kind === "muted") await this.setMicrophone(false);
-    if (event.kind === "answer") await this.takeAnswer(event.sdp);
+    if (event.kind === "answer") await this.lines?.takeAnswer(event.sdp);
     if (event.kind === "offer") await this.takeOffer(event.sdp);
     if (event.kind === "failed") this.fail(event.problem);
+    if (event.kind === "refused") {
+      this.close();
+      this.listener.onRefused();
+    }
     if (event.kind === "lost") this.lose("Teams cannot reach Airdust");
     if (event.kind === "ended") {
       this.close();
@@ -282,20 +325,27 @@ export class CallConnection {
     }
   }
 
-  /** Teams can say the same answer twice, of which only the first is news. */
-  private async takeAnswer(sdp: string): Promise<void> {
-    if (this.peer?.signalingState !== "have-local-offer") return;
-    await this.peer.setRemoteDescription({ type: "answer", sdp });
+  private findStreams(pictures: ReadonlyArray<CallPicture>): ReadonlyArray<ShownPicture> {
+    return pictures.flatMap(({ personId, kind, mid }) => {
+      const line = this.peer?.getTransceivers().find((transceiver) => transceiver.mid === mid);
+      if (line === undefined) return [];
+      const stream = this.streams.get(mid) ?? new MediaStream([line.receiver.track]);
+      this.streams.set(mid, stream);
+      return [{ personId, kind, stream }];
+    });
+  }
+
+  private async takePictures(pictures: ReadonlyArray<CallPicture>): Promise<void> {
+    this.listener.onPictures(this.findStreams(pictures));
+    await this.lines?.use(pictures.map(({ mid }) => mid));
   }
 
   private async takeOffer(sdp: string): Promise<void> {
     const { peer, callId } = this;
     if (peer === undefined) return;
-    await peer.setRemoteDescription({ type: "offer", sdp });
-    for (const transceiver of peer.getTransceivers()) {
-      if (transceiver.receiver.track.kind === "video") transceiver.direction = "inactive";
-    }
-    await peer.setLocalDescription();
-    await callDaemonRpc("calls.answer", { callId, sdp: await gatherAddresses(peer) });
+    await this.lines?.takeOffer(sdp, async () => {
+      await callDaemonRpc("calls.answer", { callId, sdp: await gatherAddresses(peer) });
+    });
+    await this.tryPicture(() => this.lines?.rest());
   }
 }

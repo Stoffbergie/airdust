@@ -12,10 +12,21 @@ export function logCall(text: string): void {
   process.stderr.write(`[airdustd] ${new Date().toISOString()} call: ${text}\n`);
 }
 
-/** The numbers Teams gives as the reason, which it puts at the top of a message or one step in. */
-export function describeCodes(message: Record<string, unknown>): string {
+/** Teams puts the numbers of a reason at the top of a message or one step in. */
+function findCodes(message: Record<string, unknown>): Record<string, unknown> | undefined {
   const holders = [message, ...Object.values(message).map(asRecord)];
-  const holder = holders.find(({ code }) => typeof code === "number");
+  return holders.find(({ code }) => typeof code === "number");
+}
+
+/** The first number Teams gives as the reason, which counts as in HTTP and SIP. */
+export function readCode(message: Record<string, unknown>): number | undefined {
+  const code = findCodes(message)?.["code"];
+  return typeof code === "number" ? code : undefined;
+}
+
+/** The numbers Teams gives as the reason. */
+export function describeCodes(message: Record<string, unknown>): string {
+  const holder = findCodes(message);
   if (holder === undefined) return "no code";
   const subCode = typeof holder["subCode"] === "number" ? `, ${String(holder["subCode"])}` : "";
   return `code ${String(holder["code"])}${subCode}`;

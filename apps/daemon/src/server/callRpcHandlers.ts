@@ -6,6 +6,7 @@ import {
   MuteCallInput,
   NoteCallInput,
   PrepareCallInput,
+  WatchCallInput,
 } from "@airdust/contracts";
 
 import { logCall, logCallFailure, logCallNote } from "../adapters/teams/calls/callLog.ts";
@@ -20,6 +21,7 @@ type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown
 const decodePrepare = Schema.decodeUnknownSync(PrepareCallInput);
 const decodeMute = Schema.decodeUnknownSync(MuteCallInput);
 const decodeJoin = Schema.decodeUnknownSync(JoinCallInput);
+const decodeWatch = Schema.decodeUnknownSync(WatchCallInput);
 const decodeAnswer = Schema.decodeUnknownSync(AnswerCallInput);
 const decodeNote = Schema.decodeUnknownSync(NoteCallInput);
 
@@ -61,6 +63,11 @@ export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
   "calls.mute": async (_ctx, p) => {
     const { callId, isMuted } = decodeMute(p);
     await callHost.requireTeamsCall(callId).mute(isMuted);
+    return { ok: true };
+  },
+  "calls.watch": (_ctx, p) => {
+    const { callId, pictures } = decodeWatch(p);
+    callHost.requireTeamsCall(callId).watch(pictures);
     return { ok: true };
   },
   "calls.answer": async (_ctx, p) => {

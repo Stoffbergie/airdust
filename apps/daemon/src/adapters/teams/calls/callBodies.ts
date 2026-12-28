@@ -6,6 +6,9 @@ const SDP_TYPE = "application/sdp-ngc-1.0";
 const ENDPOINT_CAPABILITIES = 73_463;
 const CLIENT_ENDPOINT_CAPABILITIES = 47_150_826;
 
+/** The lines of the connection that Teams keeps for the own pictures. */
+export const OWN_PICTURE_MIDS = { camera: "1", screen: "11" } as const;
+
 /** Who is in the call from this side. */
 export interface CallSelf {
   readonly id: string;
@@ -95,6 +98,40 @@ export function describeMute(self: CallSelf, isMuted: boolean, change: number) {
   return {
     from: self,
     endpointState: { ...FIRST_STATE, endpointStateSequenceNumber, state: { isMuted } },
+  };
+}
+
+/** How large a picture may be: in blocks, blocks a second and hundredths of a frame a second. */
+export interface PictureLimits {
+  readonly "max-fs": number;
+  readonly "max-mbps": number;
+  readonly "max-fps": number;
+}
+
+/** A line of the connection, and whose picture it carries, if anybody's. */
+interface PictureRequest {
+  readonly mid: string;
+  readonly streamId: number | undefined;
+  readonly sourceId?: number | undefined;
+  readonly limits?: PictureLimits | undefined;
+}
+
+const NO_SOURCE = -1;
+const NO_LIMITS: PictureLimits = { "max-fs": 920, "max-mbps": 27_600, "max-fps": 3000 };
+
+/** Asks for one picture over one line, or for nothing. `count` counts the requests, from one. */
+export function describePictureRequest(request: PictureRequest, count: number) {
+  const { mid, streamId, sourceId = NO_SOURCE, limits = NO_LIMITS } = request;
+  const controlInfo = {
+    sourceId,
+    streamMsid: streamId,
+    fmtParams: [{ ...limits, "profile-level-id": "64001f" }],
+  };
+  const control = { controlVideoStreaming: { sequenceNumber: count, controlInfo } };
+  return {
+    applyChannelParameters: {
+      multiChannelParameter: { mids: [mid], mediaParameter: JSON.stringify(control) },
+    },
   };
 }
 

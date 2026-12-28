@@ -16,11 +16,32 @@ export const CallPersonView = Schema.Struct({
   /** The same person as this side, on another device. */
   isOtherDevice: Schema.Boolean,
   isMuted: Schema.Boolean,
+  hasCamera: Schema.Boolean,
+  isSharing: Schema.Boolean,
   avatarUrl: Schema.optional(Schema.String),
   /** What their sound is called inside the one stream everybody is mixed into. */
   soundIds: Schema.Array(Schema.Number),
 });
 export type CallPersonView = typeof CallPersonView.Type;
+
+export const CallPictureKind = Schema.Literals(["camera", "screen"]);
+export type CallPictureKind = typeof CallPictureKind.Type;
+
+/** A picture that comes in, and the line of the connection it comes in over. */
+export const CallPicture = Schema.Struct({
+  personId: Schema.String,
+  kind: CallPictureKind,
+  mid: Schema.String,
+});
+export type CallPicture = typeof CallPicture.Type;
+
+/** A picture that is on screen, and how many pixels wide it is there. */
+export const WantedPicture = Schema.Struct({
+  personId: Schema.NonEmptyString,
+  kind: CallPictureKind,
+  width: Schema.Number,
+});
+export type WantedPicture = typeof WantedPicture.Type;
 
 /** What the daemon tells the window that is in a call. */
 export const CallEvent = Schema.Union([
@@ -29,6 +50,8 @@ export const CallEvent = Schema.Union([
   /** Teams wants to change the connection, which the window answers with `calls.answer`. */
   Schema.Struct({ kind: Schema.Literal("offer"), sdp: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("people"), people: Schema.Array(CallPersonView) }),
+  /** Which pictures come in now. */
+  Schema.Struct({ kind: Schema.Literal("pictures"), pictures: Schema.Array(CallPicture) }),
   /** Whether this side waits to be let in. */
   Schema.Struct({ kind: Schema.Literal("waiting"), isWaiting: Schema.Boolean }),
   /** An organizer muted this side. */
@@ -37,6 +60,8 @@ export const CallEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("lost") }),
   /** Airdust itself cannot go on, while the meeting does. The window then leaves it. */
   Schema.Struct({ kind: Schema.Literal("failed"), problem: Schema.optional(Schema.String) }),
+  /** Teams does not take the connection as offered, with its lines for pictures. */
+  Schema.Struct({ kind: Schema.Literal("refused") }),
   Schema.Struct({ kind: Schema.Literal("ended") }),
 ]);
 export type CallEvent = typeof CallEvent.Type;
@@ -67,3 +92,9 @@ export const MuteCallInput = Schema.Struct({
 
 /** What the window saw go right or wrong, for the log. */
 export const NoteCallInput = Schema.Struct({ note: Schema.NonEmptyString });
+
+/** Everything the window shows of the others. What it leaves out is not sent here. */
+export const WatchCallInput = Schema.Struct({
+  callId: Schema.NonEmptyString,
+  pictures: Schema.Array(WantedPicture),
+});

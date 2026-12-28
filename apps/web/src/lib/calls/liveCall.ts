@@ -1,11 +1,11 @@
 // @effect-diagnostics globalDate:off
 import { useSyncExternalStore } from "react";
 
-import type { CallPersonView } from "@airdust/contracts";
+import type { CallPersonView, WantedPicture } from "@airdust/contracts";
 
 import { closeCallLobby, isCallShown, type LobbyCall } from "../callLobby.ts";
 import type { MediaProblem } from "../useMediaInput.ts";
-import type { CallConnection, CallRequest } from "./CallConnection.ts";
+import type { CallConnection, CallRequest, ShownPicture } from "./CallConnection.ts";
 
 /** The call Airdust itself is in. */
 export interface LiveCall {
@@ -16,6 +16,7 @@ export interface LiveCall {
   readonly problem?: string | undefined;
   readonly joinedAtMs?: number | undefined;
   readonly people: ReadonlyArray<CallPersonView>;
+  readonly pictures: ReadonlyArray<ShownPicture>;
   readonly isMicrophoneOn: boolean;
   /** Why the microphone did not come on. */
   readonly microphoneProblem?: MediaProblem | undefined;
@@ -29,6 +30,7 @@ const STEADY_AFTER_MS = 10_000;
 
 let liveCall: LiveCall | null = null;
 let connection: CallConnection | undefined;
+let watched: ReadonlyArray<WantedPicture> = [];
 let connectedAtMs: number | undefined;
 let lostAtMs = 0;
 let triesSinceLoss = 0;
@@ -67,7 +69,7 @@ function letGo(): void {
 
 function fail(problem: string): void {
   letGo();
-  change({ status: "failed", problem });
+  change({ status: "failed", problem, pictures: [] });
 }
 
 /** Leaves the call, or takes away what is left of one that failed. */
@@ -107,15 +109,18 @@ async function connect(): Promise<string | undefined> {
     {
       onConnected: () => {
         connectedAtMs = Date.now();
+        if (watched.length > 0) connection?.watch(watched);
         if (liveCall?.status !== "waiting") enter();
       },
       onPeople: (people) => change({ people }),
+      onPictures: (pictures) => change({ pictures }),
       onMicrophone: (isOn, microphoneProblem) =>
         change({ isMicrophoneOn: isOn, microphoneProblem }),
       onWaiting: (isWaiting) => (isWaiting ? change({ status: "waiting" }) : enter()),
       onEnded: end,
       onLost: () => void reconnect(),
       onFailed: (problem = "Something went wrong on this side") => fail(problem),
+      onRefused: () => void joinWithSoundOnly(),
     },
   );
   try {
@@ -125,6 +130,15 @@ async function connect(): Promise<string | undefined> {
     if (ownTry !== latestTry) return undefined;
     return error instanceof Error ? error.message : "Something went wrong";
   }
+}
+
+/** Teams may not take the lines for pictures. A call with sound is better than none. */
+async function joinWithSoundOnly(): Promise<void> {
+  disconnect();
+  if (liveCall === null) return;
+  change({ request: { ...liveCall.request, isSoundOnly: true } });
+  const problem = await connect();
+  if (problem !== undefined) fail(problem);
 }
 
 /** Waits for the time given, or for the network when there is none. */
@@ -161,7 +175,7 @@ async function reconnect(): Promise<void> {
     return;
   }
   triesSinceLoss += 1;
-  change({ status: "reconnecting" });
+  change({ status: "reconnecting", pictures: [] });
   const ownTry = latestTry;
   await pause(pauseMs);
   if (ownTry !== latestTry) return;
@@ -173,7 +187,7 @@ async function reconnect(): Promise<void> {
 export async function startCall(lobby: LobbyCall, request: CallRequest): Promise<void> {
   letGo();
   const { isMicrophoneOn } = request;
-  show({ lobby, request, status: "joining", people: [], isMicrophoneOn });
+  show({ lobby, request, status: "joining", people: [], pictures: [], isMicrophoneOn });
   window.addEventListener("beforeunload", askBeforeLeaving);
   const problem = await connect();
   if (problem !== undefined) fail(problem);
@@ -185,6 +199,12 @@ export function toggleMicrophone(): void {
   const isMicrophoneOn = !liveCall.isMicrophoneOn;
   if (connection === undefined) change({ isMicrophoneOn });
   else void connection.setMicrophone(isMicrophoneOn);
+}
+
+/** Says which pictures of others are on screen, and how large. */
+export function watchCall(pictures: ReadonlyArray<WantedPicture>): void {
+  watched = pictures;
+  connection?.watch(pictures);
 }
 
 /** Which sounds of the call are heard right now. */

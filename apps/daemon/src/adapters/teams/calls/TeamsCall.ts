@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
-import type { CallEvent, CallRelay } from "@airdust/contracts";
+import type { CallEvent, CallRelay, WantedPicture } from "@airdust/contracts";
 
 import { asRecord, asString } from "../../jsonValue.ts";
 import type { TeamsAuthSession } from "../teamsApi.ts";
@@ -13,22 +13,19 @@ import {
   describeMeetingAddress,
   describeMute,
   describeSoundAddress,
+  OWN_PICTURE_MIDS,
 } from "./callBodies.ts";
 import { CallLine, type CallLineOptions } from "./CallLine.ts";
 import { describeCodes, logCall, logCallFailure } from "./callLog.ts";
-import {
-  type CallMembers,
-  describeRoster,
-  findSelf,
-  isMutedAnew,
-  listCallPeople,
-  updateCallMembers,
-} from "./callPeople.ts";
+import { isMutedAnew } from "./callPeople.ts";
+import { CallPictures } from "./callPictures.ts";
 import { fetchCallRelays } from "./callRelays.ts";
-import { fromTeamsSdp, toTeamsSdp } from "./callSdp.ts";
-import { askSignedIn } from "./callService.ts";
+import { CallRoster } from "./CallRoster.ts";
+import { askSignedIn, isOfferRefused } from "./callService.ts";
+import { fromTeamsSdp } from "./fromTeamsSdp.ts";
 import { insistOnGoodbye } from "./goodbye.ts";
 import { locateMeeting, type Meeting } from "./meeting.ts";
+import { toTeamsSdp } from "./toTeamsSdp.ts";
 
 /** What a call needs from outside: whose it is, and where its news goes. */
 export interface TeamsCallOptions extends Pick<
@@ -46,7 +43,7 @@ export class TeamsCall {
   private readonly options: TeamsCallOptions;
   private readonly mediaLegId = NodeCrypto.randomUUID();
   private line: CallLine | undefined;
-  private members: CallMembers = new Map();
+  private readonly roster = new CallRoster();
   private meeting: Meeting | undefined;
   private found: Promise<Record<string, unknown>> | undefined;
   /** Where to post what, as Teams last said for the meeting. */
@@ -54,11 +51,13 @@ export class TeamsCall {
   /** The same for the side of Teams that carries the sound. */
   private soundLinks: Record<string, unknown> = {};
   private ownSdp = "";
-  private answerUrl: string | undefined;
+  private offered: { readonly answerUrl: string; readonly blob: string } | undefined;
+  private readonly pictures = new CallPictures();
+  private wantedPictures: ReadonlyArray<WantedPicture> = [];
   private isMuted = true;
   private muteChanges = 0;
   private isWaiting = false;
-  private lastRosterNote = "";
+  private isAnswered = false;
   private isForbidden = false;
   private isOver = false;
 
@@ -135,7 +134,7 @@ export class TeamsCall {
     try {
       await this.askMeeting(joinUrl, invitation, this.requireAllowed);
     } catch (error) {
-      if (this.isForbidden) return false;
+      if (this.isForbidden || this.giveUpPictures(error)) return false;
       throw error;
     }
     logCall("Teams took the request to join");
@@ -152,22 +151,31 @@ export class TeamsCall {
 
   /** Sends what the window answered to the last offer of Teams. */
   async answer(sdp: string): Promise<void> {
-    const { line, answerUrl } = this;
-    if (answerUrl === undefined || line === undefined) return;
-    this.answerUrl = undefined;
+    const { line, offered } = this;
+    if (offered === undefined || line === undefined) return;
+    this.offered = undefined;
     this.ownSdp = sdp;
     const mediaAnswer = { sender: line.self, mediaContent: this.describeSound(sdp) };
     try {
-      await line.post(answerUrl, { mediaAnswer }, this.requireAllowed);
+      await line.post(offered.answerUrl, { mediaAnswer }, this.requireAllowed);
     } catch (error) {
       if (!this.isForbidden) throw error;
+      return;
     }
+    this.pictures.takeLines(offered.blob);
+    this.updatePictures();
   }
 
   /** Lets the others see whether this side is muted. */
   async mute(isMuted: boolean): Promise<void> {
     this.isMuted = isMuted;
     await this.tellMuted();
+  }
+
+  /** Has Teams send the pictures that are on screen, and nothing else. */
+  watch(pictures: ReadonlyArray<WantedPicture>): void {
+    this.wantedPictures = pictures;
+    this.updatePictures();
   }
 
   /** Leaves the call and closes everything that was opened for it. */
@@ -192,7 +200,7 @@ export class TeamsCall {
   };
 
   private describeSound(sdp: string) {
-    return describeMedia(toTeamsSdp(sdp), this.mediaLegId);
+    return describeMedia(toTeamsSdp(sdp, OWN_PICTURE_MIDS.screen), this.mediaLegId);
   }
 
   /** Every answer about the meeting also says where to post next, and who is there. */
@@ -244,11 +252,21 @@ export class TeamsCall {
     this.options.emit({ kind: "ended" });
   }
 
+  /** Has the window offer sound only, when it can be the lines for pictures that Teams refuses. */
+  private giveUpPictures(reason: unknown): boolean {
+    if (!this.ownSdp.includes("m=video") || !isOfferRefused(reason)) return false;
+    logCall("Teams does not take the offer with pictures");
+    this.close();
+    this.options.emit({ kind: "refused" });
+    return true;
+  }
+
   private async receive(event: string, body: Record<string, unknown>): Promise<void> {
     if (this.isOver) return;
     if (event === "end" || event === "conversationEnd") {
       logCall(`Teams ended it, ${describeCodes(body)}`);
-      this.end();
+      const isAnswered = Object.keys(this.soundLinks).length > 0;
+      if (isAnswered || !this.giveUpPictures(body)) this.end();
     }
     if (event === "rosterUpdate") this.updateMembers(body);
     if (event === "mediaRenegotiation") this.takeOffer(body);
@@ -267,6 +285,8 @@ export class TeamsCall {
     this.soundLinks = { ...this.soundLinks, ...links };
     if (acceptance["controllerName"] === "lobby") this.setWaiting(true);
     line?.keepAlive(Number(acceptance["callKeepAliveInterval"]) || undefined);
+    if (blob !== "") this.pictures.takeLines(blob);
+    this.updatePictures();
     const receiptUrl = asString(links["acknowledgement"]);
     if (receiptUrl === "" || line === undefined) return;
     const receipt = { callAcceptanceAcknowledgement: { links: line.links.accepted } };
@@ -278,34 +298,35 @@ export class TeamsCall {
     const blob = asString(asRecord(offer["mediaContent"])["blob"]);
     const answerUrl = asString(asRecord(offer["links"])["mediaAnswer"]);
     if (blob === "" || answerUrl === "") return;
-    this.answerUrl = answerUrl;
+    this.offered = { answerUrl, blob };
     this.options.emit({ kind: "offer", sdp: fromTeamsSdp(blob, this.ownSdp) });
   }
 
-  private updateMembers(roster: Record<string, unknown>): void {
+  private updateMembers(news: Record<string, unknown>): void {
     const { emit, findPicture } = this.options;
-    const before = findSelf(this.members);
-    const options = {
+    const before = this.roster.self;
+    this.roster.update(news, {
       selfId: this.line?.self.id ?? "",
       selfEndpointId: this.line?.self.endpointId ?? "",
       findPicture,
-    };
-    const known = this.members;
-    this.members = updateCallMembers(known, roster, options);
-    this.noteRoster(describeRoster(roster, known, this.members, options));
-    const self = findSelf(this.members);
+    });
+    const { self } = this.roster;
     if (self !== undefined && self !== before) {
       if (isMutedAnew(self, before)) emit({ kind: "muted" });
       if (self.presence !== "gone") this.setWaiting(self.presence === "waiting");
     }
-    emit({ kind: "people", people: listCallPeople(this.members) });
+    emit({ kind: "people", people: this.roster.listPeople() });
+    this.updatePictures();
   }
 
-  /** The same news over and over is only written down once. */
-  private noteRoster(note: string): void {
-    if (note === this.lastRosterNote) return;
-    this.lastRosterNote = note;
-    logCall(`people: ${note}`);
+  private updatePictures(): void {
+    const { line, soundLinks } = this;
+    const url = asString(soundLinks["applyChannelParameters"]);
+    if (url === "" || line === undefined) return;
+    const requests = this.pictures.plan(this.wantedPictures, this.roster.members);
+    if (requests.length === 0) return;
+    this.options.emit({ kind: "pictures", pictures: this.pictures.list() });
+    for (const request of requests) void line.post(url, request).catch(() => undefined);
   }
 
   private setWaiting(isWaiting: boolean): void {

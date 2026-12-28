@@ -93,11 +93,15 @@ export {
   AnswerCallInput,
   CallEvent,
   CallPersonView,
+  CallPicture,
+  CallPictureKind,
   CallRelay,
   JoinCallInput,
   MuteCallInput,
   NoteCallInput,
   PrepareCallInput,
+  WantedPicture,
+  WatchCallInput,
 } from "./calls.ts";
 export { HoverPeekView } from "./peek.ts";
 export {

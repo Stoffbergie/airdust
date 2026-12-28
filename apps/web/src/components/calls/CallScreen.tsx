@@ -1,79 +1,20 @@
-import { AudioLines, MicOff, Minimize2 } from "lucide-react";
+import { Minimize2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import type { CallPersonView } from "@airdust/contracts";
 import { findCallApp } from "@airdust/shared/calendarLinks";
-import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { closeCallLobby } from "../../lib/callLobby.ts";
 import { leaveCall, type LiveCall, startCall, toggleMicrophone } from "../../lib/calls/liveCall.ts";
-import { useSpeakers } from "../../lib/calls/useSpeakers.ts";
 import { openInCallApp } from "../../lib/desktopHost.ts";
-import { AvatarBadge } from "../ui/avatar-badge.tsx";
 import { CloseButton } from "../ui/close-button.tsx";
 import { IconButton } from "../ui/icon-button.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { CallButtons } from "./CallButtons.tsx";
+import { CallStage } from "./CallStage.tsx";
 import { CallTime } from "./CallTime.tsx";
 import { DeviceProblem } from "./DeviceProblem.tsx";
 
-const MOST_SHOWN = 24;
 const WAY_OUT = "airdust-press h-[38px] cursor-pointer rounded-full px-5 text-[14px] font-semibold";
-
-function describePerson({ isSelf, isOtherDevice, name }: CallPersonView): string {
-  if (isSelf) return "You";
-  return isOtherDevice ? "You, on another device" : name;
-}
-
-function PersonTile(props: { readonly person: CallPersonView; readonly isSpeaking: boolean }) {
-  const { person, isSpeaking } = props;
-  const { initials, tint } = buildSenderVisual(person.name);
-  return (
-    <li
-      data-speaking={isSpeaking}
-      className={`flex h-[212px] w-[240px] flex-col items-center justify-center gap-4 rounded-[22px] px-4 transition-colors duration-200 ${
-        isSpeaking ? "bg-ink/[0.17]" : "bg-soft"
-      }`}
-    >
-      <AvatarBadge initials={initials} tint={tint} avatarUrl={person.avatarUrl} size="xl" />
-      <span className="flex max-w-full items-center gap-1.5 text-[14px] text-ink">
-        <span className="truncate">{describePerson(person)}</span>
-        {isSpeaking && <AudioLines size={15} strokeWidth={1.8} aria-label="Speaking" />}
-        {person.isMuted && (
-          <MicOff size={14} strokeWidth={1.8} aria-label="Muted" className="text-ink-muted" />
-        )}
-      </span>
-    </li>
-  );
-}
-
-function CallPeople({ call }: { readonly call: LiveCall }) {
-  const others = call.people.filter((person) => !person.isSelf);
-  const self = call.people.find((person) => person.isSelf);
-  const speakerIds = useSpeakers(others);
-  if (call.status === "joining") return <p className="text-[15px] text-ink-muted">Joining…</p>;
-  if (call.status === "waiting") {
-    return <p className="text-[15px] text-ink-muted">Waiting for someone to let you in</p>;
-  }
-  return (
-    <ul className="flex flex-wrap items-center justify-center gap-3">
-      {self !== undefined && (
-        <PersonTile person={{ ...self, isMuted: !call.isMicrophoneOn }} isSpeaking={false} />
-      )}
-      {others.slice(0, MOST_SHOWN).map((person) => (
-        <PersonTile key={person.id} person={person} isSpeaking={speakerIds.has(person.id)} />
-      ))}
-      {others.length > MOST_SHOWN && (
-        <li className="px-4 text-[14px] text-ink-muted">and {others.length - MOST_SHOWN} more</li>
-      )}
-      {others.length === 0 && (
-        <li className="basis-full pt-3 text-center text-[15px] text-ink-muted">
-          Nobody else is here yet
-        </li>
-      )}
-    </ul>
-  );
-}
 
 /** What is left to do when Airdust itself cannot join: again, or in the Teams app. */
 function FailedCall({ call }: { readonly call: LiveCall }) {
@@ -148,9 +89,13 @@ export function CallScreen({ call }: { readonly call: LiveCall }) {
           )}
         </span>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto px-8 py-6">
-        {hasFailed ? <FailedCall call={call} /> : <CallPeople call={call} />}
-      </div>
+      {hasFailed ? (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-8 py-6">
+          <FailedCall call={call} />
+        </div>
+      ) : (
+        <CallStage call={call} />
+      )}
       {!hasFailed && (
         <footer className="flex shrink-0 flex-col items-center gap-3 px-6 pb-7">
           {call.microphoneProblem !== undefined && (
