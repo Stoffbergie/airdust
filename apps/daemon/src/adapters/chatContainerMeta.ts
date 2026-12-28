@@ -191,7 +191,10 @@ export function isCompleteSinceReadMark(meta: ChatContainerMeta): boolean {
   return isCompleteSince(meta, meta.providerReadMs ?? meta.assumedReadMs ?? 0);
 }
 
-/** Adds the times a download covers to those of the ones before it, when they meet. */
+/**
+ * Adds the times a download covers to those of the ones before it, when they meet. One that starts
+ * over stands alone, and unread messages have to be looked for again.
+ */
 export function extendCompleteRange(
   meta: ChatContainerMeta,
   page: ChatMessagePage,
@@ -199,11 +202,13 @@ export function extendCompleteRange(
   if (page.completeFromMs === Infinity) return meta;
   const timeline = page.messages.filter((message) => message.parentExternalId === undefined);
   const newestMs = Math.max(0, ...timeline.map((message) => message.createdAtMs));
-  const reachesStored = meta.completeToMs !== undefined && page.completeFromMs <= meta.completeToMs;
+  const startsOver = page.startsOver === true;
+  const reachesStored = !startsOver && page.completeFromMs <= (meta.completeToMs ?? -Infinity);
   const storedFromMs = reachesStored ? meta.completeFromMs : undefined;
   return {
     completeFromMs: Math.min(page.completeFromMs, storedFromMs ?? page.completeFromMs),
     completeToMs: Math.max(newestMs, meta.completeToMs ?? 0),
     cleanedFromMs: reachesStored ? meta.cleanedFromMs : undefined,
+    unreadSearchedFromMs: startsOver ? undefined : meta.unreadSearchedFromMs,
   };
 }

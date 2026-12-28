@@ -111,7 +111,7 @@ function nameFile({ name }: FileKind, mimeType: string): string {
   if (mimeType.startsWith("image/")) return namePicture(name, mimeType);
   if (!mimeType.startsWith("audio/")) return name;
   const sound = mimeType.slice("audio/".length).replace(/^x-/, "");
-  return name.replace(/\w+$/, SOUND_ENDINGS.get(sound) ?? sound);
+  return `${name.replace(/\.\w+$/, "")}.${SOUND_ENDINGS.get(sound) ?? sound}`;
 }
 
 /** Reads the file of a message. It has no address while WhatsApp did not download it. */
