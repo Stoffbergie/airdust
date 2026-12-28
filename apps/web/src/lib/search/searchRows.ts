@@ -23,7 +23,7 @@ export type SearchRow =
 export interface SearchRowGroup {
   readonly heading: string;
   readonly rows: ReadonlyArray<SearchRow>;
-  /** Fallback actions offered when nothing matched; not auto-selected until chosen. */
+  /** Actions Enter does not run before they are chosen, such as those for when nothing matched. */
   readonly isFallback?: boolean;
 }
 
@@ -92,9 +92,12 @@ export function buildAnswerGroups(
   answer: SearchAnswerView | undefined,
   actions: SearchCommandActions,
 ): Array<SearchRowGroup> {
-  const { direct, related } = findCommands(text, actions);
+  const { direct, related: allRelated } = findCommands(text, actions);
+  const related = allRelated.filter(({ needsName }) => needsName !== true);
+  const unnamed = allRelated.filter(({ needsName }) => needsName === true);
   const named = groupCommands("Actions", direct);
-  if (answer === undefined) return withoutEmpty([named]);
+  const appleMail = { ...groupCommands("Apple Mail", unnamed), isFallback: true };
+  if (answer === undefined) return withoutEmpty([named, appleMail]);
   const { groups, close, person } = answer;
   const found = withoutEmpty(
     groups.map(({ kind, results }) =>
@@ -113,5 +116,10 @@ export function buildAnswerGroups(
     );
   }
   const forPerson = person === undefined ? [] : listPersonCommands(person, actions);
-  return withoutEmpty([named, ...found, groupCommands("Actions", [...forPerson, ...related])]);
+  return withoutEmpty([
+    named,
+    ...found,
+    groupCommands("Actions", [...forPerson, ...related]),
+    appleMail,
+  ]);
 }

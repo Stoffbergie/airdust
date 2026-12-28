@@ -29,6 +29,7 @@ export function createSearchActions(
   const hasMail = ws.accounts.some(({ source, enabled }) => source === "mail" && enabled);
   const hasChats = ws.channels.length + ws.directMessages.length > 0;
   const hasCalendar = ws.accounts.some(isWritableCalendar);
+  const mailState = ws.snapshot?.appleMail;
   return {
     startEmail: hasMail
       ? (to) => {
@@ -60,6 +61,8 @@ export function createSearchActions(
     },
     openSection: (section) => ws.navigateTo(section),
     openSettings: () => ws.setActiveModal("settings"),
+    showAppleMail: mailState === undefined ? undefined : () => void ws.showAppleMail(true),
+    hideAppleMail: mailState === "shown" ? () => void ws.showAppleMail(false) : undefined,
   };
 }
 
