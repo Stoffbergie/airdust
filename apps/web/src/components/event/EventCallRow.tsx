@@ -1,41 +1,25 @@
-// @effect-diagnostics globalTimers:off
-import { toast } from "@ui-sdk/react/toast";
 import { Check, Link, MapPin, Video } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 
 import { findCallApp, isLink } from "@airdust/shared/calendarLinks";
 
 import { openExternalLink } from "../../lib/desktopHost.ts";
 import { type EventPlace, nameLink } from "../../lib/event/eventForm.ts";
+import { useCopied } from "../../lib/useCopied.ts";
 import { Chip } from "../ui/chip.tsx";
 import { FieldRow } from "../ui/field-row.tsx";
 import { SoftChoice } from "../ui/soft-choice.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 
-const COPIED_MS = 1400;
-
 function CopyLink({ url }: { readonly url: string }) {
-  const [isCopied, setIsCopied] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timerRef.current), []);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      clearTimeout(timerRef.current);
-      setIsCopied(true);
-      timerRef.current = setTimeout(() => setIsCopied(false), COPIED_MS);
-    } catch {
-      toast("Could not copy the link");
-    }
-  };
+  const { copy, result, resultLabel } = useCopied();
   return (
-    <SoftChoice onClick={() => void copy()}>
-      {isCopied ? (
+    <SoftChoice onClick={() => void copy(url)}>
+      {result === "copied" ? (
         <Check size={16} strokeWidth={2} aria-hidden="true" />
       ) : (
         <Link size={16} strokeWidth={1.7} aria-hidden="true" />
       )}
-      <span role="status">{isCopied ? "Copied" : "Copy link"}</span>
+      <span role="status">{resultLabel ?? "Copy link"}</span>
     </SoftChoice>
   );
 }

@@ -24,7 +24,6 @@ export interface MailFiling {
 async function copyLink(link: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(link);
-    toast("Link copied");
   } catch {
     toast("The link could not be copied");
   }

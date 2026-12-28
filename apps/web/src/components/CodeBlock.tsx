@@ -1,9 +1,11 @@
-import { toast } from "@ui-sdk/react/toast";
-import { Copy } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 
 import { colorCode, nameCodeLanguage } from "../lib/codeColors.ts";
+import { useCopied } from "../lib/useCopied.ts";
 
 const COLORS = { word: "text-[var(--code-word)]", text: "text-[var(--code-text)]" };
+
+const RESULT_ICONS = { copied: Check, failed: X };
 
 /** Code in a message, with its words coloured and a button that copies it. */
 export function CodeBlock(props: {
@@ -12,14 +14,8 @@ export function CodeBlock(props: {
 }) {
   const { code, language } = props;
   const languageName = nameCodeLanguage(language);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      toast("Copied");
-    } catch {
-      toast("Could not copy code");
-    }
-  };
+  const { copy, result, resultLabel } = useCopied();
+  const Icon = result === undefined ? Copy : RESULT_ICONS[result];
   return (
     <div className="relative w-[min(560px,100%)] rounded-[12px] bg-ink/4">
       {languageName !== undefined && (
@@ -40,12 +36,15 @@ export function CodeBlock(props: {
       <button
         type="button"
         aria-label="Copy code"
-        title="Copy"
-        onClick={() => void copy()}
+        title={resultLabel ?? "Copy"}
+        onClick={() => void copy(code)}
         className="absolute top-2 right-2 inline-flex h-[25px] w-[25px] cursor-pointer items-center justify-center rounded-[7px] text-ink-muted hover:bg-ink/7 hover:text-ink"
       >
-        <Copy size={15} strokeWidth={1.75} />
+        <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
       </button>
+      <span role="status" className="sr-only">
+        {resultLabel}
+      </span>
     </div>
   );
 }

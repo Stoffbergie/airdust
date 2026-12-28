@@ -1,4 +1,3 @@
-import { toast } from "@ui-sdk/react/toast";
 import { Calendar, Clock } from "lucide-react";
 import { type ReactElement, useContext } from "react";
 
@@ -7,6 +6,7 @@ import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { openExternalLink } from "../lib/desktopHost.ts";
 import { prefetchChatPerson, useChatPerson } from "../lib/useChatPerson.ts";
+import { useCopied } from "../lib/useCopied.ts";
 import { useSoleCard } from "../lib/useSoleCard.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
@@ -40,11 +40,18 @@ function tintFromName(name: string): AvatarTint {
   return TINTS[Math.abs(hash) % TINTS.length] ?? "a";
 }
 
-function copyAddress(email: string): void {
-  void navigator.clipboard
-    .writeText(email)
-    .then(() => toast(`Copied ${email}`))
-    .catch(() => toast(email));
+function CopyAddress({ email }: { readonly email: string }) {
+  const { copy, resultLabel } = useCopied();
+  return (
+    <button
+      type="button"
+      title="Copy"
+      onClick={() => void copy(email)}
+      className="max-w-full cursor-pointer self-start truncate text-[13px] leading-[18px] text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+    >
+      <span aria-live="polite">{resultLabel ?? email}</span>
+    </button>
+  );
 }
 
 function PersonHeader(props: {
@@ -79,16 +86,7 @@ function PersonHeader(props: {
             </span>
           )}
         </div>
-        {props.email !== undefined && (
-          <button
-            type="button"
-            title="Copy"
-            onClick={() => copyAddress(props.email ?? "")}
-            className="max-w-full cursor-pointer self-start truncate text-[13px] leading-[18px] text-ink-muted underline-offset-2 hover:text-ink hover:underline"
-          >
-            {props.email}
-          </button>
-        )}
+        {props.email !== undefined && <CopyAddress email={props.email} />}
       </div>
     </div>
   );

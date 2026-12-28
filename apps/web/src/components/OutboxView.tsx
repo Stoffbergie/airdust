@@ -272,7 +272,7 @@ export function OutboxView(props: OutboxViewProps) {
         />
       )}
       {selectedDraft !== null && props.onOpenDraft !== undefined && (
-        <OutboxDraftPane draft={selectedDraft} onOpen={props.onOpenDraft} />
+        <OutboxDraftPane key={selectedDraft.id} draft={selectedDraft} onOpen={props.onOpenDraft} />
       )}
     </main>
   );
