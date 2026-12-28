@@ -195,7 +195,7 @@ export function FileRow(props: {
     <div
       className={`group/file relative flex w-max max-w-full items-center pr-2 text-[14px] leading-5 ${
         isExternalFile
-          ? "mt-0.5 rounded-[10px] bg-ink/4 hover:bg-ink/6"
+          ? "mt-0.5 rounded-[10px] bg-ink/4 hover:bg-ink/5"
           : "-ml-2 rounded-[9px] hover:bg-ink/5"
       }`}
     >

@@ -96,7 +96,7 @@ export function QuotedMessage(props: {
     target.scrollIntoView({ block: "nearest" });
   };
   const look =
-    "relative mt-0.5 mb-1.5 w-fit max-w-[min(100%,680px)] rounded-[12px] bg-ink/[0.035] [&_a_span]:bg-transparent";
+    "relative mt-0.5 mb-1.5 w-fit max-w-[min(100%,680px)] rounded-[12px] bg-ink/[0.035] [&_a_.font-mono]:bg-transparent";
   const cursor = isLooking ? "cursor-progress" : "cursor-pointer";
   return (
     <blockquote
