@@ -85,11 +85,12 @@ function findCall(ownTry: number): LiveCall | undefined {
 /** Connects the call on screen. Gives back what went wrong, unless it no longer matters. */
 async function connect(): Promise<string | undefined> {
   const ownTry = latestTry;
-  const { CallConnection: Connection } = await import("./CallConnection.ts");
+  const code = await import("./CallConnection.ts").catch(() => undefined);
   const call = findCall(ownTry);
   if (call === undefined) return undefined;
+  if (code === undefined) return "Part of Airdust did not load";
   const { request, isMicrophoneOn } = call;
-  connection = new Connection(
+  connection = new code.CallConnection(
     { ...request, isMicrophoneOn },
     {
       onConnected: () => {
