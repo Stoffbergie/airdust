@@ -43,7 +43,7 @@ function listEntries(options: {
     entry: Pick<MenuEntry & { type: "item" }, "label" | "icon" | "onSelect">,
   ) => entries.push({ type: "item", id, ...entry });
   if (filing !== undefined) {
-    add("unread", {
+    add(filing.isUnread ? "read" : "unread", {
       label: filing.isUnread ? "Mark as read" : "Mark as unread",
       icon: filing.isUnread ? <MailOpen {...ICON} /> : <Mail {...ICON} />,
       onSelect: filing.onToggleUnread,
