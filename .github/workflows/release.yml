@@ -104,7 +104,7 @@ jobs:
           mkdir dmg
           ditto release/mac-arm64/Airdust.app dmg/Airdust.app
           ln -s /Applications dmg/Applications
-          hdiutil create -volname Airdust -srcfolder dmg -fs APFS -format ULFO Airdust-arm64.dmg
+          hdiutil create -volname Airdust -srcfolder dmg -fs APFS -format ULMO Airdust-arm64.dmg
           hdiutil verify Airdust-arm64.dmg
           if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
             codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" Airdust-arm64.dmg
