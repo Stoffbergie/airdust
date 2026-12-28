@@ -15,10 +15,11 @@ import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
 import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import { sendAgentReply, type SendReplyOutcome } from "./AgentReplySend.ts";
 import { queryInboxItems } from "./InboxQueries.ts";
+import { listRepeatedChatIds, listScopedChats, queryIncludedChatIds } from "./scopedChats.ts";
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
 import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
 import { excerpt, type Page, type PageOf, takePage } from "./scopedPages.ts";
-import { listScopedChats, queryIncludedChatIds, readScopedItem } from "./ScopedReads.ts";
+import { readScopedItem } from "./ScopedReads.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import type { SearchLimits } from "./searchNarrowing.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
@@ -194,7 +195,13 @@ export function createScopedDb(
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     listInbox: (page) => {
       const limit = page.offset + page.limit + 1;
-      const items = queryInboxItems(store.db, { accountIds, skipHiddenChats: true, limit });
+      const leftOutChatIds = listRepeatedChatIds(store.db, accountIds);
+      const items = queryInboxItems(store.db, {
+        accountIds,
+        skipHiddenChats: true,
+        leftOutChatIds,
+        limit,
+      });
       return takePage(items.map(describeInboxItem), page);
     },
     search: async (search) => searchAccounts(host, accounts, search),

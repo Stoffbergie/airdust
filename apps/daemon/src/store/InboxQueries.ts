@@ -183,6 +183,7 @@ interface InboxListOptions {
   readonly accountIds?: ReadonlyArray<string>;
   readonly skipHiddenChats?: boolean;
   readonly skipRepeatedChats?: boolean;
+  readonly leftOutChatIds?: ReadonlyArray<string>;
   readonly liveNowMs?: number | undefined;
   readonly limit?: number | undefined;
 }
@@ -201,6 +202,10 @@ function buildListedRowsSql(
   if (options.includeSettled !== true) whereParts.push(`${readStateColumn(ids)} = 'open'`);
   if (options.accountIds !== undefined) {
     whereParts.push(`i.account_id IN (${options.accountIds.map(() => "?").join(", ")})`);
+  }
+  if (options.leftOutChatIds !== undefined) {
+    whereParts.push(`(i.kind = 'agent'
+      OR IFNULL(i.channel_id, '') NOT IN (SELECT value FROM json_each(?)))`);
   }
   if (options.skipHiddenChats === true) whereParts.push(NOT_A_HIDDEN_CHAT_SQL);
   if (options.skipRepeatedChats === true) whereParts.push(NOT_A_REPEATED_CHAT_SQL);
@@ -227,6 +232,7 @@ export function readInboxRows(
     db,
     `${buildListedRowsSql(options, ids)} ORDER BY came_at DESC, arrived_at DESC LIMIT ?`,
     ...(options.accountIds ?? []),
+    ...(options.leftOutChatIds === undefined ? [] : [JSON.stringify(options.leftOutChatIds)]),
     ...filterByIds("i.id", ids).params,
     options.limit ?? NO_LIMIT,
   );

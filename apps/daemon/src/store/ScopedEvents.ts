@@ -1,7 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { CalendarAttendeeView, CalendarTone } from "@airdust/contracts";
+import type { CalendarAttendeeView, CalendarEventView, CalendarTone } from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
+import { type ComparedEvent, foldCopies } from "@airdust/shared/eventCopies";
 
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -24,7 +25,9 @@ interface EventRow {
   readonly end_at: number;
   readonly is_all_day: number;
   readonly organizer_name: string;
-  readonly rsvp_status: string;
+  readonly rsvp_status: CalendarEventView["rsvpStatus"];
+  readonly rsvp_capability: CalendarEventView["rsvpCapability"];
+  readonly can_edit: number;
   readonly is_cancelled: number;
   readonly location_name: string | null;
   readonly join_url: string | null;
@@ -59,6 +62,24 @@ function mapEvent(row: EventRow): ScopedItem {
   };
 }
 
+function toComparedEvent(row: EventRow): ComparedEvent & { readonly row: EventRow } {
+  return {
+    row,
+    id: row.id,
+    title: row.title,
+    startAt: row.start_at,
+    endAt: row.end_at,
+    isAllDay: row.is_all_day === 1,
+    isCancelled: row.is_cancelled === 1,
+    rsvpStatus: row.rsvp_status,
+    rsvpCapability: row.rsvp_capability,
+    canEdit: row.can_edit === 1,
+    joinUrl: row.join_url ?? undefined,
+    locationName: row.location_name ?? undefined,
+    description: row.description,
+  };
+}
+
 /** The earliest events in a time range, and whether there were too many to list. */
 export interface ScopedEventList {
   readonly events: ReadonlyArray<ScopedItem>;
@@ -83,7 +104,10 @@ function readScopedCalendarFilter(db: DatabaseSync): {
   return { isOff: false, allowedTones: CALENDAR_TONES.filter((tone) => calendar.cals[tone]) };
 }
 
-/** Lists events overlapping a time range in the allowed calendars, earliest first, with short notes. */
+/**
+ * Lists events overlapping a time range in the allowed calendars, earliest first, with short notes.
+ * One that is in several calendars is there once, as in the app.
+ */
 export function listScopedEvents(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
@@ -107,8 +131,7 @@ export function listScopedEvents(
        UNION ALL
        SELECT rowid FROM calendar_events WHERE is_long = 1 AND start_at < ? AND end_at > ?
      ) AND +${accounts.sql}${toneClause}
-     ORDER BY start_at, account_id, calendar_id, provider_event_id, occurrence_key
-     LIMIT ?`,
+     ORDER BY start_at, account_id, calendar_id, provider_event_id, occurrence_key`,
     range.fromMs - DAY_MS,
     range.toMs,
     range.fromMs,
@@ -116,11 +139,10 @@ export function listScopedEvents(
     range.fromMs,
     ...accounts.ids,
     ...(filter.allowedTones ?? []),
-    page.offset + page.limit + 1,
   );
-  const { items, nextOffset } = takePage(rows, page);
+  const { items, nextOffset } = takePage(foldCopies(rows.map(toComparedEvent)), page);
   return {
-    events: items.map((row) => ({
+    events: items.map(({ row }) => ({
       ...mapEvent(row),
       notes: excerpt(row.description) || undefined,
     })),
