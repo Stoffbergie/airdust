@@ -1,4 +1,5 @@
 import { resolveAccountCalendarColor } from "../lib/calendarColors.ts";
+import { nameCalendars } from "../lib/calendarNames.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useOptimisticToggle } from "../lib/useOptimisticToggle.ts";
 import { usePermissionChecks } from "../lib/usePermissionChecks.ts";
@@ -76,7 +77,7 @@ function SampleTeamsMeetingsRow({
 /** Every calendar with its colour, and what Airdust may do with events. */
 export function SettingsCalendarRows({ ws }: { readonly ws: Workspace }) {
   const { canReadCalendars } = usePermissionChecks(ws, { scope: "none" });
-  const calendars = ws.accounts.filter((account) => account.source === "calendar");
+  const calendars = nameCalendars(ws.accounts).filter((account) => account.source === "calendar");
   return (
     <>
       <SettingGroup>

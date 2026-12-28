@@ -1,5 +1,6 @@
 import { isWritableCalendar } from "../../lib/calendarEventDraft.ts";
 import { toEventSpan } from "../../lib/calendarEventTimes.ts";
+import { nameCalendars } from "../../lib/calendarNames.ts";
 import type { EventForm, EventFormTarget } from "../../lib/event/eventForm.ts";
 import { changeForm, moveForm } from "../../lib/event/formState.ts";
 import { MINUTE_MS } from "../../lib/event/formTimes.ts";
@@ -78,9 +79,9 @@ export function EventFormFields(props: FieldsProps) {
   const change = (next: Partial<EventForm>) => setState((current) => changeForm(current, next));
   const isNew = target.kind === "new";
   const isOneDate = target.kind === "existing" && target.event.isRecurring;
-  const calendars = isNew
-    ? accounts.filter(isWritableCalendar)
-    : accounts.filter(({ id }) => id === form.accountId);
+  const calendars = nameCalendars(accounts).filter((account) =>
+    isNew ? isWritableCalendar(account) : account.id === form.accountId,
+  );
 
   return (
     <>
