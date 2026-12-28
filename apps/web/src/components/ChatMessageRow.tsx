@@ -145,7 +145,9 @@ function RowStart({
         </span>
       )}
       {isGroupStart ? (
-        <div className={`transition-opacity duration-150 ${isPointedAt ? "opacity-0" : ""}`}>
+        <div
+          className={`transition-[opacity,visibility] duration-150 ${isPointedAt ? "invisible opacity-0" : ""}`}
+        >
           <AuthorFace msg={msg} />
         </div>
       ) : (
