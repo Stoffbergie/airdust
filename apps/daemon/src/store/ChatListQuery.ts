@@ -13,8 +13,8 @@ import { readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
-import { readPictureUrls } from "./personPictures.ts";
-import { sqlAll } from "./queryRows.ts";
+import { type FindPictureUrl, findPicturesFor } from "./personPictures.ts";
+import { filterByIds, sqlAll } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { IS_THREAD_REPLY_SQL, READ_FLAG } from "./shownInChannel.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
@@ -77,16 +77,6 @@ const DM_UNREAD_SQL = `MAX(
     WHERE i.container_id = c.id AND i.parent_item_id IS NULL AND (i.flags_mask & 8) = 0
       AND i.created_at > ${DM_READ_UP_TO_SQL})))`;
 
-/** Everything the chat lists use from the inbox, as text that differs when any of it does. */
-export function describeChatInboxRows(db: DatabaseSync): string {
-  const rows = sqlAll(
-    db,
-    `SELECT id, target_id, thread_id, arrived_at, state, unread FROM inbox_items
-     WHERE id >= 'chat-inbox:' AND id < 'chat-inbox;' ORDER BY id`,
-  );
-  return JSON.stringify(rows);
-}
-
 /** Columns with the last message `m` of a chat. */
 export const LAST_MESSAGE_COLUMNS_SQL = `m.created_at AS last_ms, m.sender_name AS last_sender,
   (m.flags_mask & 8) != 0 AS last_is_own,
@@ -126,8 +116,13 @@ function readChatFlags(row: ListedChatRow) {
   return { unsent: readUnsentState(row.unsent_waits), isRepeated: row.is_repeated === 1 };
 }
 
-/** Reads all chat channels across Teams and Slack. */
-export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<ChatChannelView> {
+/** Reads the chat channels across Teams and Slack, all of them or only those with certain ids. */
+export function queryChatChannels(
+  db: DatabaseSync,
+  clock: ChatClock,
+  chatIds?: ReadonlyArray<string>,
+): Array<ChatChannelView> {
+  const filter = filterByIds("c.id", chatIds);
   const rows = sqlAll<
     ListedChatRow & {
       readonly id: string;
@@ -153,8 +148,9 @@ export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<Cha
        SELECT row FROM (SELECT * FROM (${NEWEST_MENTION_SQL})
                         UNION ALL SELECT * FROM (${NEWEST_UNSENT_SQL}))
        ORDER BY created_at DESC LIMIT 1)
-     WHERE c.kind = 'channel' AND c.is_included = 1
+     WHERE c.kind = 'channel' AND c.is_included = 1 ${filter.sql}
      ORDER BY c.source ASC, c.name ASC`,
+    ...filter.params,
   );
   return rows.map((r) => ({
     id: r.id,
@@ -206,7 +202,7 @@ function readDmPresence(row: DirectMessageSqlRow): DirectMessageView["presence"]
 function toDirectMessageView(
   db: DatabaseSync,
   clock: ChatClock,
-  findPicture: ReturnType<typeof readPictureUrls>,
+  findPicture: FindPictureUrl,
   row: DirectMessageSqlRow,
 ): DirectMessageView {
   const isGroup = row.is_group === 1;
@@ -233,8 +229,16 @@ function toDirectMessageView(
   };
 }
 
-/** Reads direct message conversations joined with account-scoped identity presence. */
-export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<DirectMessageView> {
+/**
+ * Reads direct message conversations joined with account-scoped identity presence, all of them or
+ * only those with certain ids.
+ */
+export function queryDirectMessages(
+  db: DatabaseSync,
+  clock: ChatClock,
+  chatIds?: ReadonlyArray<string>,
+): Array<DirectMessageView> {
+  const filter = filterByIds("c.id", chatIds);
   const rows = sqlAll<DirectMessageSqlRow>(
     db,
     `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic,
@@ -252,9 +256,10 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
      LEFT JOIN items m ON m.rowid = (
        SELECT i.rowid FROM items i WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0
        ORDER BY i.created_at DESC LIMIT 1)
-     WHERE c.kind = 'dm' AND c.is_included = 1
+     WHERE c.kind = 'dm' AND c.is_included = 1 ${filter.sql}
      ORDER BY last_activity_ms DESC NULLS LAST, c.id ASC`,
+    ...filter.params,
   );
-  const findPicture = readPictureUrls(db);
+  const findPicture = findPicturesFor(db, chatIds);
   return rows.map((row) => toDirectMessageView(db, clock, findPicture, row));
 }

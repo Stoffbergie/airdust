@@ -62,6 +62,15 @@ export function readPersonPictureUrl(
   return pictureId && toPictureUrl(pictureId);
 }
 
+/** Finds pictures for a list, reading them all at once unless only a few of its rows are read. */
+export function findPicturesFor(
+  db: DatabaseSync,
+  rowIds: ReadonlyArray<string> | undefined,
+): FindPictureUrl {
+  if (rowIds === undefined) return readPictureUrls(db);
+  return (accountId, subjectId) => readPersonPictureUrl(db, accountId, subjectId);
+}
+
 /** Reads a picture by the id in its local address. */
 export function readPersonPicture(db: DatabaseSync, pictureId: string): PersonPicture | undefined {
   return sqlGet<PersonPicture>(
