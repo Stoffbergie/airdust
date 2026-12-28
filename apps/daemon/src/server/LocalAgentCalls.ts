@@ -4,6 +4,7 @@ import { signMail } from "../outbox/mailSignature.ts";
 import { AGENT_GRACE_MS } from "../outbox/sendGrace.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import {
+  type GrantableAccount,
   hasValidSignature,
   readSignedRights,
   type SignedConnectionRow,
@@ -21,6 +22,7 @@ interface AgentHost {
   readonly searchLane: SearchLane;
   readonly dataDir: string;
   readonly mode: "live" | "local-fixtures";
+  lastReadAtMs(account: GrantableAccount): number | undefined;
 }
 
 function resolveScopedDb(host: AgentHost, rawToken: string): ScopedDb | undefined {

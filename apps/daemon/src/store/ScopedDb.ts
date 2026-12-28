@@ -31,6 +31,8 @@ export interface ScopedDb {
   readonly level: AgentLevel;
   /** What it may do in one of its accounts. */
   levelIn(accountId: string): AgentLevel;
+  /** When an account was last read, or nothing when it was not since Airdust started. */
+  lastReadAt(account: GrantableAccount): string | undefined;
   recordUse(use?: AgentUse): void;
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
@@ -104,6 +106,7 @@ function describeSearchHit(hit: SearchHitView): Record<string, unknown> {
 interface ScopedDbHost {
   readonly store: StoreDb;
   readonly searchLane: Pick<SearchLane, "searchForConnection">;
+  lastReadAtMs(account: GrantableAccount): number | undefined;
 }
 
 function isVisible(
@@ -191,6 +194,10 @@ export function createScopedDb(
     accounts,
     level: levelOf(rights),
     levelIn: (accountId) => levelInAccount(rights, accountId),
+    lastReadAt: (account) => {
+      const atMs = host.lastReadAtMs(account);
+      return atMs === undefined ? undefined : formatLocalIso(atMs);
+    },
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     listInbox: (page) => {
       const { items, nextOffset } = takePage(listScopedInbox(store.db, accountIds), page);

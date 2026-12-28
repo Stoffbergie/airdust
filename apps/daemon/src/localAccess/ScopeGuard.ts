@@ -255,10 +255,11 @@ export async function executeScopedLocalCall(options: {
   if (options.operation === "whoami") {
     scoped.recordUse();
     const { connectionId, level } = scoped;
-    const accounts = scoped.accounts.map(({ id, name }) => ({
-      id,
-      name,
-      level: scoped.levelIn(id),
+    const accounts = scoped.accounts.map((account) => ({
+      id: account.id,
+      name: account.name,
+      level: scoped.levelIn(account.id),
+      lastReadAt: scoped.lastReadAt(account),
     }));
     return { ok: true, data: { connectionId, level, access: ACCESS_NOTES[level], accounts } };
   }

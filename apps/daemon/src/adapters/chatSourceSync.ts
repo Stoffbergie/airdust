@@ -12,7 +12,7 @@ import { syncChatAccount } from "./chatAccountSync.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
-import { areChatRequestsPaused, keepChatReach, noteChatReach } from "./chatReach.ts";
+import { areChatRequestsPaused, keepChatReach, noteChatReach, noteChatRead } from "./chatReach.ts";
 import { ensureOwnEmoji } from "./ownEmoji.ts";
 import { isTeamsRenewalExpected, isTeamsSignInComing } from "./teams/teamsSignInRenewal.ts";
 
@@ -125,6 +125,7 @@ async function syncJob(
   if (problem === "signed_out") onSignedOut?.();
   if (changed || healthChanged) onStored();
   if (problem === undefined) {
+    noteChatRead(account.id);
     await finishHealthyChatSync(store, { account, driver }, isStillOn, onStored);
   }
 }

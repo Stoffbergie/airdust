@@ -6,6 +6,7 @@ import { removeDeletedNotes } from "../adapters/notes/ownNoteFiles.ts";
 import { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
+import type { GrantableAccount } from "../store/AgentConnectionQueries.ts";
 import { holdQueuedMessages, loadSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { SearchLane } from "../store/SearchLane.ts";
 import { SnapshotParts } from "../store/SnapshotParts.ts";
@@ -265,6 +266,10 @@ export class DaemonRuntime {
   /** Resolves once an assistant can be given what is on this Mac now, or with what may be old. */
   async catchUpForReader(): Promise<string | undefined> {
     return this.liveSync?.catchUpForReader();
+  }
+
+  lastReadAtMs(account: GrantableAccount): number | undefined {
+    return this.liveSync?.health.lastReadAtMs(account);
   }
 
   async dispatchLocalAgentCall(
