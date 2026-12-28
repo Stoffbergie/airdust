@@ -176,6 +176,7 @@ fn describe_reply_tool(name: &str, description: &str, is_sent: bool) -> Value {
 
 fn tool_manifest() -> Value {
     let limit = json!({ "type": "integer", "description": "How many to return, 50 unless given, 200 at most" });
+    let offset = json!({ "type": "integer", "description": "Where to start: the nextOffset of the answer before. No nextOffset means there is no more" });
     let date = |meaning: &str| json!({ "type": "string", "description": format!("{meaning}, like 2026-12-08 or 2026-12-08T14:00") });
     json!([
         describe_tool(
@@ -187,7 +188,7 @@ fn tool_manifest() -> Value {
         describe_tool(
             "inbox_list",
             "List open inbox items in the allowed accounts, newest first",
-            json!({ "limit": limit }),
+            json!({ "limit": limit, "offset": offset }),
             json!([])
         ),
         describe_tool(
@@ -200,7 +201,8 @@ fn tool_manifest() -> Value {
                 "before": date("Until this date, not included"),
                 "kind": { "type": "string", "enum": ["mail", "chat", "event", "note", "reminder"] },
                 "account": { "type": "string", "description": "The id of one account, as whoami gives it" },
-                "limit": limit
+                "limit": limit,
+                "offset": offset
             }),
             json!([])
         ),
@@ -213,13 +215,13 @@ fn tool_manifest() -> Value {
         describe_tool(
             "chats_list",
             "List channels and direct messages, most recent first",
-            json!({}),
+            json!({ "limit": limit, "offset": offset }),
             json!([])
         ),
         describe_tool(
             "calendar_list",
-            "List calendar events, for the next seven days unless dates are given",
-            json!({ "from": date("Start"), "to": date("End, not included") }),
+            "List calendar events, earliest first, for the next seven days unless dates are given. Long notes are cut short; read gives all of them",
+            json!({ "from": date("Start"), "to": date("End, not included"), "limit": limit, "offset": offset }),
             json!([])
         ),
         describe_reply_tool(

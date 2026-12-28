@@ -6,7 +6,7 @@ import {
   readChoice,
   readDate,
   readExactText,
-  readLimit,
+  readPage,
   readText,
 } from "./callArguments.ts";
 import {
@@ -73,14 +73,14 @@ function readSearch(scoped: ScopedDb, params: Record<string, unknown>): SearchRe
     range,
     kind: readChoice(params, "kind", SEARCH_KINDS),
     accountId: readChoice(params, "account", accountIds),
-    limit: readLimit(params),
+    page: readPage(params),
   };
 }
 
 const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   "inbox.list": (scoped, params) => {
-    const items = scoped.listInbox(readLimit(params));
-    return { ok: true, data: { items }, use: describeList("inbox", items.length) };
+    const { items, nextOffset } = scoped.listInbox(readPage(params));
+    return { ok: true, data: { items, nextOffset }, use: describeList("inbox", items.length) };
   },
   search: async (scoped, params) => {
     const search = readSearch(scoped, params);
@@ -94,15 +94,15 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
     }
     return { ok: true, data: item, use: describeRead(item) };
   },
-  "chats.list": (scoped) => {
-    const chats = scoped.listChats();
-    return { ok: true, data: { chats }, use: describeList("chats", chats.length) };
+  "chats.list": (scoped, params) => {
+    const { items: chats, nextOffset } = scoped.listChats(readPage(params));
+    return { ok: true, data: { chats, nextOffset }, use: describeList("chats", chats.length) };
   },
   "calendar.list": (scoped, params) => {
     const fromMs = readDate(params, "from") ?? Date.now();
     const toMs = readDate(params, "to") ?? addDays(fromMs, 7);
     if (toMs <= fromMs) return invalid("to has to be a later date than from");
-    const list = scoped.listEvents({ fromMs, toMs });
+    const list = scoped.listEvents({ fromMs, toMs }, readPage(params));
     return { ok: true, data: list, use: describeList("calendar", list.events.length) };
   },
 };

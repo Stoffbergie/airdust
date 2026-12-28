@@ -17,9 +17,11 @@ import { sendAgentReply, type SendReplyOutcome } from "./AgentReplySend.ts";
 import { queryInboxItems } from "./InboxQueries.ts";
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
 import { formatLocalIso, type ScopedItem } from "./ScopedItem.ts";
+import { excerpt, type Page, type PageOf, takePage } from "./scopedPages.ts";
 import { listScopedChats, queryIncludedChatIds, readScopedItem } from "./ScopedReads.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import type { SearchLimits } from "./searchNarrowing.ts";
+import type { TimeRange } from "./searchTimeWords.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** Fail-closed, account-scoped database facade exposed to `localAccess` handlers. */
@@ -30,11 +32,11 @@ export interface ScopedDb {
   /** What it may do in one of its accounts. */
   levelIn(accountId: string): AgentLevel;
   recordUse(use?: AgentUse): void;
-  listInbox(limit: number): ReadonlyArray<Record<string, unknown>>;
+  listInbox(page: Page): PageOf<Record<string, unknown>>;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
   read(id: string): ScopedItem | undefined;
-  listChats(): ReadonlyArray<Record<string, unknown>>;
-  listEvents(range: { readonly fromMs: number; readonly toMs: number }): ScopedEventList;
+  listChats(page: Page): PageOf<Record<string, unknown>>;
+  listEvents(range: TimeRange, page: Page): ScopedEventList;
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
   draftReply(itemId: string, text: string): DraftReplyOutcome;
   /** Sends a reply without asking, in an account the connection may send from. */
@@ -49,7 +51,7 @@ export interface SearchRequest extends SearchLimits {
   readonly query: string;
   readonly kind?: (typeof SEARCH_KINDS)[number] | undefined;
   readonly accountId?: string | undefined;
-  readonly limit: number;
+  readonly page: Page;
 }
 
 /** Search results with ids that `read` accepts. */
@@ -58,6 +60,7 @@ export interface ScopedSearchResult {
   readonly results: ReadonlyArray<Record<string, unknown>>;
   readonly channels: ReadonlyArray<Record<string, unknown>>;
   readonly attachments: ReadonlyArray<Record<string, unknown>>;
+  readonly nextOffset: number | undefined;
 }
 
 function describeInboxItem(item: InboxItemView): Record<string, unknown> {
@@ -69,7 +72,7 @@ function describeInboxItem(item: InboxItemView): Record<string, unknown> {
     from: isInvite ? item.title : item.sender,
     fromEmail: item.senderEmail,
     title: isInvite ? item.sender : item.title,
-    snippet: item.snippet,
+    snippet: excerpt(item.snippet),
     at: formatLocalIso(item.arrivedAt),
     unread: item.unread,
     flagged: item.flagged,
@@ -84,7 +87,7 @@ function describeSearchHit(hit: SearchHitView): Record<string, unknown> {
     title: hit.title,
     from: hit.subtitle,
     fromEmail: hit.senderEmail,
-    snippet: hit.snippet,
+    snippet: excerpt(hit.snippet),
     time: hit.time,
     at: hit.atMs === undefined ? undefined : formatLocalIso(hit.atMs),
   };
@@ -112,7 +115,7 @@ function kindOfSource(source: SourceKind | undefined): SearchRequest["kind"] {
 async function searchAccounts(
   { store, searchLane }: ScopedDbHost,
   accounts: ReadonlyArray<GrantableAccount>,
-  { query, kind, accountId, limit, ...limits }: SearchRequest,
+  { query, kind, accountId, page, ...limits }: SearchRequest,
 ): Promise<ScopedSearchResult> {
   const accountIds = accounts
     .filter(({ id }) => accountId === undefined || id === accountId)
@@ -125,11 +128,12 @@ async function searchAccounts(
   const found = await searchLane.searchForConnection({
     query,
     allowedAccounts,
-    limit,
+    limit: page.offset + page.limit + 1,
     limits,
     isConnectionSearch: true,
   });
   const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];
+  const { items, nextOffset } = takePage(hits, page);
   const foundChatIds = [
     ...found.channels.map((channel) => channel.id),
     ...[...hits, ...found.attachments].flatMap(({ channelId }) => channelId ?? []),
@@ -137,7 +141,7 @@ async function searchAccounts(
   const includedChats = queryIncludedChatIds(store.db, accountIds, foundChatIds);
   return {
     query,
-    results: hits.filter((hit) => isVisible(hit, includedChats)).map(describeSearchHit),
+    results: items.filter((hit) => isVisible(hit, includedChats)).map(describeSearchHit),
     channels: found.channels
       .filter((channel) => includedChats.has(channel.id))
       .map((channel) => ({
@@ -154,6 +158,7 @@ async function searchAccounts(
         name: attachment.name,
         foundIn: attachment.channelId ?? attachment.itemId,
       })),
+    nextOffset,
   };
 }
 
@@ -178,14 +183,15 @@ export function createScopedDb(
     level: levelOf(rights),
     levelIn: (accountId) => levelInAccount(rights, accountId),
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
-    listInbox: (limit) =>
-      queryInboxItems(store.db, { accountIds, skipHiddenChats: true, limit }).map(
-        describeInboxItem,
-      ),
+    listInbox: (page) => {
+      const limit = page.offset + page.limit + 1;
+      const items = queryInboxItems(store.db, { accountIds, skipHiddenChats: true, limit });
+      return takePage(items.map(describeInboxItem), page);
+    },
     search: async (search) => searchAccounts(host, accounts, search),
     read: (id) => readScopedItem(store.db, accountIds, id),
-    listChats: () => listScopedChats(store.db, accountIds),
-    listEvents: (range) => listScopedEvents(store.db, accountIds, range),
+    listChats: (page) => takePage(listScopedChats(store.db, accountIds), page),
+    listEvents: (range, page) => listScopedEvents(store.db, accountIds, { range, page }),
     draftReply: (itemId, text) =>
       createAgentReplyDraft(store, {
         connectionId: grant.connectionId,

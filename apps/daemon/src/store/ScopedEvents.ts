@@ -11,8 +11,8 @@ import {
   formatLocalIso,
   type ScopedItem,
 } from "./ScopedItem.ts";
-
-const EVENT_LIMIT = 200;
+import { excerpt, type Page, takePage, withoutPadding } from "./scopedPages.ts";
+import type { TimeRange } from "./searchTimeWords.ts";
 
 interface EventRow {
   readonly id: string;
@@ -55,7 +55,7 @@ function mapEvent(row: EventRow): ScopedItem {
     }),
     organizer: row.organizer_name || undefined,
     attendees: attendees.map((person) => person.name || person.email),
-    notes: row.description || undefined,
+    notes: withoutPadding(row.description) || undefined,
   };
 }
 
@@ -63,6 +63,7 @@ function mapEvent(row: EventRow): ScopedItem {
 export interface ScopedEventList {
   readonly events: ReadonlyArray<ScopedItem>;
   readonly hasMoreEvents: boolean;
+  readonly nextOffset?: number | undefined;
 }
 
 const CALENDAR_TONES = ["work", "personal", "teams"] as const satisfies ReadonlyArray<CalendarTone>;
@@ -82,11 +83,11 @@ function readScopedCalendarFilter(db: DatabaseSync): {
   return { isOff: false, allowedTones: CALENDAR_TONES.filter((tone) => calendar.cals[tone]) };
 }
 
-/** Lists events overlapping a time range in the allowed calendars, earliest first. */
+/** Lists events overlapping a time range in the allowed calendars, earliest first, with short notes. */
 export function listScopedEvents(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  range: { readonly fromMs: number; readonly toMs: number },
+  { range, page }: { readonly range: TimeRange; readonly page: Page },
 ): ScopedEventList {
   const filter = readScopedCalendarFilter(db);
   if (filter.isOff || filter.allowedTones?.length === 0) {
@@ -107,7 +108,7 @@ export function listScopedEvents(
        SELECT rowid FROM calendar_events WHERE is_long = 1 AND start_at < ? AND end_at > ?
      ) AND +${accounts.sql}${toneClause}
      ORDER BY start_at, account_id, calendar_id, provider_event_id, occurrence_key
-     LIMIT ${String(EVENT_LIMIT + 1)}`,
+     LIMIT ?`,
     range.fromMs - DAY_MS,
     range.toMs,
     range.fromMs,
@@ -115,10 +116,16 @@ export function listScopedEvents(
     range.fromMs,
     ...accounts.ids,
     ...(filter.allowedTones ?? []),
+    page.offset + page.limit + 1,
   );
+  const { items, nextOffset } = takePage(rows, page);
   return {
-    events: rows.slice(0, EVENT_LIMIT).map(mapEvent),
-    hasMoreEvents: rows.length > EVENT_LIMIT,
+    events: items.map((row) => ({
+      ...mapEvent(row),
+      notes: excerpt(row.description) || undefined,
+    })),
+    hasMoreEvents: nextOffset !== undefined,
+    nextOffset,
   };
 }
 

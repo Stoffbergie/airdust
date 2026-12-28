@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off extendsNativeError:off
+import type { Page } from "../store/scopedPages.ts";
+
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 200;
 
@@ -17,7 +19,7 @@ export function readText(params: CallArguments, key: string): string {
   return readExactText(params, key).trim();
 }
 
-export function readLimit(params: CallArguments): number {
+function readLimit(params: CallArguments): number {
   const value = params["limit"];
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return DEFAULT_LIST_LIMIT;
@@ -28,6 +30,16 @@ export function readLimit(params: CallArguments): number {
 function isCalendarDay(day: string): boolean {
   const timestampMs = Date.parse(day);
   return !Number.isNaN(timestampMs) && new Date(timestampMs).toISOString().startsWith(day);
+}
+
+function readOffset(params: CallArguments): number {
+  const value = params["offset"];
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+}
+
+/** Reads which part of a list to give. */
+export function readPage(params: CallArguments): Page {
+  return { offset: readOffset(params), limit: readLimit(params) };
 }
 
 /** Reads an optional date in local time. */
