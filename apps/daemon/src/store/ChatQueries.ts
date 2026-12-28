@@ -70,6 +70,9 @@ const CHAT_ITEM_SELECT = `
   LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
   LEFT JOIN outbox o ON o.op_id = i.id`;
 
+/** A message in these states gets its time from Teams or Slack later, so it stands at the end. */
+const ON_ITS_WAY = new Set<string | null>(["pending_undo", "dispatching"]);
+
 interface LastReplyRow {
   readonly sender_name: string;
   readonly is_self: number;
@@ -285,14 +288,17 @@ export function queryChatMessages(
   let prevCreatedAt = 0;
   let prevDayLabel = "";
 
-  return rows.map((row) => {
+  const isOnItsWay = (row: RawChatItemRow) => ON_ITS_WAY.has(row.outbox_state);
+  const inOrder = [...rows.filter((row) => !isOnItsWay(row)), ...rows.filter(isOnItsWay)];
+
+  return inOrder.map((row) => {
     const dayLabel = formatChatDayLabel(row.created_at, options.clock);
     const sender = identifySender(row);
     const compact =
       sender === prevSender &&
       dayLabel === prevDayLabel &&
       row.created_at - prevCreatedAt <= 5 * 60_000 &&
-      row.created_at >= prevCreatedAt;
+      (row.created_at >= prevCreatedAt || isOnItsWay(row));
     prevSender = sender;
     prevCreatedAt = row.created_at;
     prevDayLabel = dayLabel;
