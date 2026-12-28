@@ -104,7 +104,8 @@ const fileTexts = new PreparedTexts<string>();
 
 function toCopyKey(row: CalendarRowSql, { title, call }: EventText): string {
   const { start_at, end_at, is_all_day, is_cancelled } = row;
-  return [title || row.id, start_at, end_at, is_all_day, is_cancelled, call].join("|");
+  const isDeclined = row.rsvp_status === "declined";
+  return [title || row.id, start_at, end_at, is_all_day, is_cancelled, isDeclined, call].join("|");
 }
 
 function readEvents(db: DatabaseSync): Array<ShelvedEvent> {

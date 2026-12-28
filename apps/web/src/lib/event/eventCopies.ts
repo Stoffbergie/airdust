@@ -29,30 +29,31 @@ function splitByCall(events: Events): ReadonlyArray<Events> {
   return [...Map.groupBy(events, (event) => readCall(event) ?? firstCall).values()];
 }
 
-/** What makes a copy the better one to show, the most important first. */
-const REASONS_TO_SHOW: ReadonlyArray<(event: CalendarEventItem) => boolean> = [
-  isAttended,
-  (event) => readCall(event) !== undefined,
-  (event) => event.rsvpCapability !== "none",
-  (event) => event.canEdit,
-];
-
-function compareCopies(a: CalendarEventItem, b: CalendarEventItem): number {
-  const reason = REASONS_TO_SHOW.find((isBetter) => isBetter(a) !== isBetter(b));
-  if (reason === undefined) return a.id.localeCompare(b.id);
-  return reason(a) ? -1 : 1;
+/** Puts the better copy to show first. The reasons are in order of importance. */
+function sortCopies(copies: Events, openEventId: string | undefined): Events {
+  const reasonsToShow: ReadonlyArray<(event: CalendarEventItem) => boolean> = [
+    isAttended,
+    (event) => event.id === openEventId,
+    (event) => readCall(event) !== undefined,
+    (event) => event.rsvpCapability !== "none",
+    (event) => event.canEdit,
+  ];
+  return copies.toSorted((a, b) => {
+    const reason = reasonsToShow.find((isBetter) => isBetter(a) !== isBetter(b));
+    if (reason === undefined) return a.id.localeCompare(b.id);
+    return reason(a) ? -1 : 1;
+  });
 }
 
 /**
  * Shows an event once when it is on a day more than once, with the same title at the same time. The
- * copy that is open shows before any other.
+ * copy that is open shows before the others, unless only another one still goes on.
  */
 export function foldCopies(events: Events, openEventId?: string): Events {
   const groups = Map.groupBy(events, (event) => `${event.dateKey} ${toScheduleKey(event)}`);
-  return [...groups.values()].flatMap(splitByCall).flatMap((copies) => {
-    const open = copies.find(({ id }) => id === openEventId);
-    return open ?? copies.toSorted(compareCopies).slice(0, 1);
-  });
+  return [...groups.values()]
+    .flatMap(splitByCall)
+    .flatMap((copies) => sortCopies(copies, openEventId).slice(0, 1));
 }
 
 /** Whether two are one event, which calendars can share by its id. */
