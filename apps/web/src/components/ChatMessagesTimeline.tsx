@@ -5,6 +5,7 @@ import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import type { ChatLoading } from "../lib/useChatLoader.ts";
 import { useFirstUnread } from "../lib/useFirstUnread.ts";
 import { useLitCount } from "../lib/useLitCount.ts";
+import { useNewestFirst } from "../lib/useNewestFirst.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
@@ -96,6 +97,7 @@ function VisitedTimeline(props: ChatMessagesTimelineProps) {
   const unreadStart = useFirstUnread(props);
   useOlderFiles(props.channelId, messages, props.revision);
   const litCount = useLitCount(focusedMessage);
+  const { drawnFrom, drawAll } = useNewestFirst(messages, focusedMessage);
   if (messages.length === 0) return <TimelineNote text="No messages yet." />;
   return (
     <ChatScrollArea
@@ -103,12 +105,15 @@ function VisitedTimeline(props: ChatMessagesTimelineProps) {
       isOpened={props.isOpened}
       isCovered={props.isCovered}
       messages={messages}
-      hasOlderMessages={props.hasOlderMessages}
+      hasOlderMessages={drawnFrom === 0 && props.hasOlderMessages}
       onLoadOlder={props.onLoadOlder}
+      drawnFrom={drawnFrom}
+      onUnfilled={drawnFrom > 0 ? drawAll : undefined}
       openedMessage={focusedMessage}
     >
       <ChatMessageList
         messages={messages}
+        drawnFrom={drawnFrom}
         unreadStart={unreadStart}
         focusedMessage={focusedMessage}
         litCount={litCount}
