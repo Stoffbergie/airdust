@@ -29,10 +29,11 @@ const runningPeople = new Map<string, Promise<boolean>>();
 /** Until when an account, or one person in it, is not asked about again. */
 const pausedUntilMs = new Map<string, number>();
 interface CompleteLook {
+  /** When this was last seen to be still so. */
   readonly atMs: number;
   /** When to look again even if nothing was stored. */
   readonly againAtMs: number;
-  readonly messageCount: number;
+  readonly messages: string;
   readonly reads: TableReads;
 }
 
@@ -79,30 +80,38 @@ function listPeople(store: StoreDb, { accountId, selfId }: ChatDriver): Map<stri
   return people;
 }
 
-function countMessages(store: StoreDb, accountId: string): number {
-  const row = sqlGet<{ readonly total: number }>(
+/** Differs once a message of the account came or went. Reads only an index. */
+function describeMessages(store: StoreDb, accountId: string): string {
+  const row = sqlGet<{ readonly total: number; readonly times: number }>(
     store.db,
-    `SELECT count(*) AS total FROM items WHERE account_id = ?`,
+    `SELECT count(*) AS total, IFNULL(sum(created_at), 0) AS times FROM items WHERE account_id = ?`,
     accountId,
   );
-  return row?.total ?? 0;
+  return `${String(row?.total)} ${String(row?.times)}`;
+}
+
+/** Leaves out the conversations themselves, which almost every sync writes to. */
+function hasNobodyNew(store: StoreDb, accountId: string, last: CompleteLook): boolean {
+  const { tableChanges } = store;
+  if (tableChanges.isUnchanged(last.reads, ["containers"])) return true;
+  return (
+    tableChanges.isUnchanged(last.reads, ["containers", "items"]) &&
+    describeMessages(store, accountId) === last.messages
+  );
 }
 
 /**
  * Whether somebody may be without a picture: the account got messages or one-to-one chats since
- * everyone had one, or it is time again. Leaves out the conversations themselves, which every sync
- * writes to.
+ * everyone had one, or it is time again. Finds that out at most once a minute.
  */
 function mayMissSomeone(store: StoreDb, accountId: string): boolean {
   const last = completeLooks.get(accountId);
   if (last === undefined) return true;
   const nowMs = Date.now();
   if (nowMs - last.atMs < NOBODY_MISSING_PAUSE_MS) return false;
-  if (nowMs >= last.againAtMs) return true;
-  return (
-    countMessages(store, accountId) !== last.messageCount ||
-    !store.tableChanges.isUnchanged(last.reads, ["containers", "items"])
-  );
+  if (nowMs >= last.againAtMs || !hasNobodyNew(store, accountId, last)) return true;
+  completeLooks.set(accountId, { ...last, atMs: nowMs });
+  return false;
 }
 
 function readPicture(
@@ -155,7 +164,7 @@ async function readMissingPictures(
     completeLooks.set(accountId, {
       atMs,
       againAtMs: Math.min(atMs + NOBODY_NEW_PAUSE_MS, ...pauseEndsMs),
-      messageCount: countMessages(store, accountId),
+      messages: describeMessages(store, accountId),
       reads,
     });
     return false;
