@@ -37,6 +37,7 @@ export async function fetchNewMessages(
     completeFromMs: fromMs,
     hasMoreThreads: newest.hasMoreThreads,
     hasCallNews: pages.some((page) => page.hasCallNews === true),
+    startsOver: newest.startsOver,
     findDeleted: (target) => pages.flatMap((page) => page.findDeleted(target)),
     onStored: (target) => pages.forEach((page) => page.onStored?.(target)),
   };

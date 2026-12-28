@@ -3,7 +3,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { readChatContainerMeta, updateChatContainerMeta } from "../chatContainerMeta.ts";
+import { readChatContainerMeta } from "../chatContainerMeta.ts";
 import { buildChatContainerId } from "../chatContainerStore.ts";
 import type {
   ChatConversationRef,
@@ -116,34 +116,25 @@ function listConversations(store: StoreDb, account: WhatsAppAccount): ChatListin
   };
 }
 
+interface ListedActivity {
+  readonly containerId: string;
+  readonly activityKey: string | undefined;
+}
+
 /**
- * Has a chat read from the newest message back once more when messages came in with another
- * session, because the older ones of that session are not here yet.
+ * Whether messages came in with another session. The older ones of that session are not here yet,
+ * so the chat has to be read from the newest message back once more.
  */
-function forgetReachWithNewSession(
-  store: StoreDb,
-  containerId: string,
-  activityKey: string | undefined,
-): void {
+function hasMoreSessions(store: StoreDb, { containerId, activityKey }: ListedActivity): boolean {
   const { activityKey: before } = readChatContainerMeta(store, containerId);
-  if (before === undefined || activityKey === undefined) return;
-  if (!hasNewSession(before, activityKey)) return;
-  updateChatContainerMeta(store, containerId, {
-    completeFromMs: undefined,
-    completeToMs: undefined,
-    unreadSearchedFromMs: undefined,
-  });
+  return before !== undefined && activityKey !== undefined && hasNewSession(before, activityKey);
 }
 
 /**
  * Finds the oldest message in Airdust that changed since it was stored. After a start that is not
  * known, so it is the oldest one that is watched when anything in the chat changed.
  */
-function findChange(
-  store: StoreDb,
-  now: WatchedMessages,
-  chat: { readonly containerId: string; readonly activityKey: string | undefined },
-): number {
+function findChange(store: StoreDb, now: WatchedMessages, chat: ListedActivity): number {
   const { completeFromMs, activityKey } = readChatContainerMeta(store, chat.containerId);
   if (completeFromMs === undefined) return Number.POSITIVE_INFINITY;
   const isSame = activityKey === chat.activityKey;
@@ -163,14 +154,14 @@ async function fetchPage(
   if (chat === undefined) return NOTHING_THERE;
   const { sessionKeys } = chat;
   const containerId = buildChatContainerId(session.accountId, externalId);
+  const activity = { containerId, activityKey: chat.listed.activityKey };
+  const startsOver = beforeMs === NEWEST && hasMoreSessions(store, activity);
   const { messages, completeFromMs, watched } = readWhatsAppChats(session, (db) => {
     const reader = { db, people: readWhatsAppPeople(db, session), session, sessionKeys };
     if (beforeMs !== NEWEST)
       return { ...readWhatsAppMessages(reader, beforeMs), watched: undefined };
     const watched = readWatchedMessages(db, sessionKeys);
-    const { activityKey } = chat.listed;
-    forgetReachWithNewSession(store, containerId, activityKey);
-    const reachesSeconds = findChange(store, watched, { containerId, activityKey });
+    const reachesSeconds = startsOver ? undefined : findChange(store, watched, activity);
     return { ...readWhatsAppMessages(reader, beforeMs, reachesSeconds), watched };
   });
   return {
@@ -188,6 +179,7 @@ async function fetchPage(
       if (missing.length === 0) return [];
       return readWhatsAppChats(session, (db) => dropWrittenMessages(db, missing));
     },
+    startsOver,
   };
 }
 

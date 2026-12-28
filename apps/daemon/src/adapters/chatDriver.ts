@@ -74,6 +74,8 @@ export interface ChatMessagePage {
   readonly hasMoreThreads?: boolean | undefined;
   /** True when a call started, changed or ended, which is not a change of a message. */
   readonly hasCallNews?: boolean | undefined;
+  /** True when older messages came in that are not here, so nothing before this page is complete. */
+  readonly startsOver?: boolean | undefined;
   /** Called once these messages are stored and the deleted ones are removed. */
   readonly onStored?: ((target: ChatMessageTarget) => void) | undefined;
 }

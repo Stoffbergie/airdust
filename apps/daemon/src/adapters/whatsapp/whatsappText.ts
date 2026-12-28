@@ -15,8 +15,9 @@ interface StyledText {
 }
 
 const CODE_BLOCK_RE = /```([\s\S]+?)```/;
-/** Someone who is mentioned, also right behind another one. */
-const MENTION_RE = /(?=@)(?<=^|[^\p{L}\p{N}]|@\d+)(@\d+)(?![\p{L}\p{N}])/u;
+/** People who are mentioned, one right behind the other. An `@` inside a word is not one. */
+const MENTIONS_RE = /(?<![\p{L}\p{N}])((?:@\d+)+)(?![\p{L}\p{N}])/u;
+const NEXT_MENTION_RE = /(?=@)/;
 const QUOTED_LINE_RE = /^> ?(.*)$/;
 /** Words between two of the same signs, which are not inside a word themselves. */
 const STYLED_RE = /(?<![\p{L}\p{N}])([*_~`])(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/u;
@@ -41,7 +42,10 @@ function appendWords(
       body.append(kind, piece.text, { ...style, href: piece.href });
       continue;
     }
-    for (const part of piece.text.split(MENTION_RE)) {
+    const parts = piece.text
+      .split(MENTIONS_RE)
+      .flatMap((part, index) => (index % 2 === 1 ? part.split(NEXT_MENTION_RE) : [part]));
+    for (const part of parts) {
       const { text: words, ...look } = mentioned.get(part) ?? { text: part };
       body.append(kind, words, { ...style, ...look });
     }
