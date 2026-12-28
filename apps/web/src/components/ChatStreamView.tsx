@@ -104,8 +104,12 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         openCount={props.openCount}
         shortcutsDisabled={props.shortcutsDisabled}
         onSelectChat={(id, { isClick }) => {
-          selectConversation(id);
-          if (isClick) markClickedRead(id);
+          if (!isClick) {
+            selectConversation(id);
+            return;
+          }
+          writeInConversation(id);
+          markClickedRead(id);
         }}
         onOpenSearch={props.conversationActions.onOpenSearch}
         onOpenCompose={handleNewChatMessage}

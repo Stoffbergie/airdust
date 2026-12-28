@@ -26,6 +26,7 @@ interface InboxFeedPaneProps {
   readonly accountFilterLabel?: string | null | undefined;
   readonly onClearFilter?: (() => void) | undefined;
   readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
+  readonly onClickSelected: (id: string) => void;
   readonly onSettle?: ((id: string) => void) | undefined;
   readonly onRestoreToInbox?: ((id: string) => void) | undefined;
   readonly onArchive?: ((id: string) => void) | undefined;
@@ -87,6 +88,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
             onRestoreToInbox={props.onRestoreToInbox}
             onOpenSnoozeFor={props.onOpenSnoozeFor}
             onSelectItem={props.onSelectItem}
+            onClickSelected={props.onClickSelected}
             onOpenContextMenu={(item, event) => {
               event.preventDefault();
               hoverPeek.controller.close();

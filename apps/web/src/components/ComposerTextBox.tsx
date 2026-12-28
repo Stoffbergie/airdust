@@ -18,6 +18,7 @@ import {
   deleteSelection,
   insertWritten,
   leaveMention,
+  lockMentions,
   moveCursorToEnd,
   startListAfterDash,
 } from "../lib/writtenEditing.ts";
@@ -200,6 +201,7 @@ export function ComposerTextBox(props: {
         contentEditable={!isDisabled}
         onInput={(event) => {
           cutFiredInputRef.current = true;
+          lockMentions(event.currentTarget);
           props.onChange(readWrittenDom(event.currentTarget));
         }}
         onFocus={(event) => leaveStart(event.currentTarget)}

@@ -66,19 +66,25 @@ function handleArrowUp(event: KeyboardEvent, onEditLast: (() => void) | undefine
   onEditLast();
 }
 
+/** Leaves the box, unless something around it takes the key, such as the pane of a thread. */
+function leaveUnlessTaken({ nativeEvent }: KeyboardEvent, box: HTMLElement | null): void {
+  queueMicrotask(() => {
+    if (!nativeEvent.defaultPrevented) box?.blur();
+  });
+}
+
 function handleTextKey(
   event: KeyboardEvent,
   props: MessageComposerProps,
   mentions: Mentions,
 ): void {
   if (props.isDisabled === true || event.nativeEvent.isComposing || mentions.takeKey(event)) return;
-  const isMail = props.sendKey === "modifier-enter";
-  if (event.key === "Escape" && isMail) props.boxRef.current?.blur();
+  if (event.key === "Escape") leaveUnlessTaken(event, props.boxRef.current);
   if (event.key !== "Enter") {
     handleArrowUp(event, props.onEditLast);
     return;
   }
-  const sends = isSendKey(event, isMail);
+  const sends = isSendKey(event, props.sendKey === "modifier-enter");
   if (!sends && !event.shiftKey) return;
   event.preventDefault();
   if (!sends) insertLine();
