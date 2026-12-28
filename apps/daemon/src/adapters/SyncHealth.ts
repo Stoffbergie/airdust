@@ -2,7 +2,7 @@
 import type { ConfiguredSourceId } from "@airdust/contracts";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
-import { sqlGet } from "../store/queryRows.ts";
+import { listAccountIds } from "../store/SourceSwitches.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
 const FAILURES_BEFORE_REPORTING = 2;
@@ -15,10 +15,6 @@ const LOCAL_SOURCES = [
   { id: "notes", name: "Notes" },
   { id: "reminders", name: "Reminders" },
 ] as const;
-
-function hasAccount(store: StoreDb, source: ConfiguredSourceId): boolean {
-  return sqlGet(store.db, "SELECT 1 FROM accounts WHERE source = ? LIMIT 1", source) !== undefined;
-}
 
 /** Remembers which local sources keep failing so the window can say so instead of looking current. */
 export class SyncHealth {
@@ -63,7 +59,8 @@ export class SyncHealth {
     const configs = querySourceConfigs(store.db);
     const outdated = LOCAL_SOURCES.filter(({ id }) => {
       const isCurrent = (this.currentAtMs.get(id) ?? 0) >= currentFromMs;
-      return !isCurrent && configs[id].isOff !== true && hasAccount(store, id);
+      const isUsed = configs[id].isOff !== true && listAccountIds(store, id, true).length > 0;
+      return isUsed && !isCurrent;
     });
     if (outdated.length === 0) return undefined;
     return outdated.map((source) => this.describeLastRead(source)).join(" ");
