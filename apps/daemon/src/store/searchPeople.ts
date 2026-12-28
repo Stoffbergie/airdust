@@ -127,6 +127,11 @@ function isPersonName(name: string): boolean {
   return !name.includes("@") && !isUnnamedChat(name) && /\p{L}/u.test(name);
 }
 
+/** Orders mail people alike in every other way. Chat people stay in the order they are stored in. */
+function readMailSubject(person: KnownPerson): string {
+  return person.source === "mail" ? person.subjectId : "";
+}
+
 /** Lists the people of every account, the one heard from last first. */
 export function readKnownPeople(db: DatabaseSync): Array<KnownPerson> {
   const lastMails = readLastMailMoments(db);
@@ -163,7 +168,12 @@ export function readKnownPeople(db: DatabaseSync): Array<KnownPerson> {
         },
       ];
     })
-    .sort((a, b) => b.lastSeenMs - a.lastSeenMs || a.name.localeCompare(b.name));
+    .sort(
+      (a, b) =>
+        b.lastSeenMs - a.lastSeenMs ||
+        a.name.localeCompare(b.name) ||
+        readMailSubject(a).localeCompare(readMailSubject(b)),
+    );
 }
 
 function mergeNameWords(

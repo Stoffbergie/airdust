@@ -146,7 +146,7 @@ function writeInboxRow(store: StoreDb, inboxId: string, row: MailInboxRow, nowMs
     .run(inboxId, ...values);
   store.db
     .prepare(
-      `INSERT OR REPLACE INTO handles(handle, kind, account_id, source, target_id, updated_at)
+      `INSERT OR IGNORE INTO handles(handle, kind, account_id, source, target_id, updated_at)
        VALUES (?, 'mail', ?, 'mail', ?, ?)`,
     )
     .run(`airdust:mail/${inboxId}`, row.account_id, inboxId, nowMs);
