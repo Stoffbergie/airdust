@@ -17,7 +17,6 @@ import {
 } from "./callBodies.ts";
 import { CallLine, type CallLineOptions } from "./CallLine.ts";
 import { describeCodes, logCall, logCallFailure } from "./callLog.ts";
-import { isMutedAnew } from "./callPeople.ts";
 import { CallPictures } from "./callPictures.ts";
 import { fetchCallRelays } from "./callRelays.ts";
 import { CallRoster } from "./CallRoster.ts";
@@ -52,8 +51,10 @@ export class TeamsCall {
   private soundLinks: Record<string, unknown> = {};
   private ownSdp = "";
   private offered: { readonly answerUrl: string; readonly blob: string } | undefined;
-  private readonly pictures = new CallPictures();
-  private wantedPictures: ReadonlyArray<WantedPicture> = [];
+  private readonly pictures = new CallPictures({
+    post: (request, isStop) => this.postPicture("applyChannelParameters", request, isStop),
+    onChange: (pictures) => this.options.emit({ kind: "pictures", pictures }),
+  });
   private isMuted = true;
   private muteChanges = 0;
   private isWaiting = false;
@@ -163,7 +164,6 @@ export class TeamsCall {
       return;
     }
     this.pictures.takeLines(offered.blob);
-    this.updatePictures();
   }
 
   /** Lets the others see whether this side is muted. */
@@ -174,8 +174,7 @@ export class TeamsCall {
 
   /** Has Teams send the pictures that are on screen, and nothing else. */
   watch(pictures: ReadonlyArray<WantedPicture>): void {
-    this.wantedPictures = pictures;
-    this.updatePictures();
+    this.pictures.watch(pictures);
   }
 
   /** Leaves the call and closes everything that was opened for it. */
@@ -242,6 +241,7 @@ export class TeamsCall {
 
   private close(): void {
     this.isOver = true;
+    this.pictures.close();
     this.line?.close();
     this.line = undefined;
   }
@@ -265,8 +265,7 @@ export class TeamsCall {
     if (this.isOver) return;
     if (event === "end" || event === "conversationEnd") {
       logCall(`Teams ended it, ${describeCodes(body)}`);
-      const isAnswered = Object.keys(this.soundLinks).length > 0;
-      if (isAnswered || !this.giveUpPictures(body)) this.end();
+      if (this.isAnswered || !this.giveUpPictures(body)) this.end();
     }
     if (event === "rosterUpdate") this.updateMembers(body);
     if (event === "mediaRenegotiation") this.takeOffer(body);
@@ -279,14 +278,14 @@ export class TeamsCall {
     const blob = asString(asRecord(acceptance["mediaContent"])["blob"]);
     if (blob !== "") {
       logCall("Teams answered the sound");
-      this.options.emit({ kind: "answer", sdp: fromTeamsSdp(blob, this.ownSdp) });
+      this.isAnswered = true;
+      this.options.emit({ kind: "answer", sdp: fromTeamsSdp(blob, this.ownSdp, "answer") });
     }
     const links = asRecord(acceptance["links"]);
     this.soundLinks = { ...this.soundLinks, ...links };
     if (acceptance["controllerName"] === "lobby") this.setWaiting(true);
     line?.keepAlive(Number(acceptance["callKeepAliveInterval"]) || undefined);
     if (blob !== "") this.pictures.takeLines(blob);
-    this.updatePictures();
     const receiptUrl = asString(links["acknowledgement"]);
     if (receiptUrl === "" || line === undefined) return;
     const receipt = { callAcceptanceAcknowledgement: { links: line.links.accepted } };
@@ -299,34 +298,32 @@ export class TeamsCall {
     const answerUrl = asString(asRecord(offer["links"])["mediaAnswer"]);
     if (blob === "" || answerUrl === "") return;
     this.offered = { answerUrl, blob };
-    this.options.emit({ kind: "offer", sdp: fromTeamsSdp(blob, this.ownSdp) });
+    this.options.emit({ kind: "offer", sdp: fromTeamsSdp(blob, this.ownSdp, "offer") });
   }
 
   private updateMembers(news: Record<string, unknown>): void {
     const { emit, findPicture } = this.options;
-    const before = this.roster.self;
-    this.roster.update(news, {
+    const change = this.roster.update(news, {
       selfId: this.line?.self.id ?? "",
       selfEndpointId: this.line?.self.endpointId ?? "",
       findPicture,
     });
-    const { self } = this.roster;
-    if (self !== undefined && self !== before) {
-      if (isMutedAnew(self, before)) emit({ kind: "muted" });
-      if (self.presence !== "gone") this.setWaiting(self.presence === "waiting");
+    if (change?.isMutedAnew === true) emit({ kind: "muted" });
+    if (change !== undefined && change.presence !== "gone") {
+      this.setWaiting(change.presence === "waiting");
     }
     emit({ kind: "people", people: this.roster.listPeople() });
-    this.updatePictures();
+    this.pictures.follow(this.roster.members);
   }
 
-  private updatePictures(): void {
-    const { line, soundLinks } = this;
-    const url = asString(soundLinks["applyChannelParameters"]);
-    if (url === "" || line === undefined) return;
-    const requests = this.pictures.plan(this.wantedPictures, this.roster.members);
-    if (requests.length === 0) return;
-    this.options.emit({ kind: "pictures", pictures: this.pictures.list() });
-    for (const request of requests) void line.post(url, request).catch(() => undefined);
+  /** Ending a picture stays possible when Airdust may no longer send. */
+  private async postPicture(link: string, body: Record<string, unknown>, isStop: boolean) {
+    const url = asString(this.soundLinks[link]);
+    if (url === "" || this.line === undefined) throw new Error("Teams does not take pictures yet");
+    await this.line.post(url, body, () => {
+      if (this.isOver) throw new Error("The call was left");
+      if (!isStop) this.options.requireAllowed();
+    });
   }
 
   private setWaiting(isWaiting: boolean): void {

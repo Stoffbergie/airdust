@@ -18,16 +18,39 @@ const SMALL_TILE: Size = { width: 176, height: 99 };
 /** What the line below the tile of someone who is alone takes up. */
 const ALONE_LINE_HEIGHT = 40;
 
-function describeQuiet(call: LiveCall, hasOthers: boolean): string | undefined {
+function isInCall({ status }: LiveCall): boolean {
+  return status !== "joining" && status !== "waiting";
+}
+
+/** Everyone else. Their pictures only come in once this side is in, and not with sound only. */
+function listOthers(call: LiveCall): ReadonlyArray<CallPersonView> {
+  const others = call.people.filter(({ isSelf }) => !isSelf);
+  if (isInCall(call) && call.request.isSoundOnly !== true) return others;
+  return others.map((person) => ({ ...person, hasCamera: false, isSharing: false }));
+}
+
+function nameSharer({ isOtherDevice, name }: CallPersonView): string {
+  return isOtherDevice ? "Your other device" : name;
+}
+
+function describeSoundOnly({ people }: LiveCall): string {
+  const sharer = people.find(({ isSelf, isSharing }) => isSharing && !isSelf);
+  if (sharer === undefined) return "This call has sound only";
+  return `${nameSharer(sharer)} is sharing a screen, but this call has sound only`;
+}
+
+function describeStage(call: LiveCall, hasOthers: boolean): string | undefined {
   if (call.status === "joining") return "Joining…";
   if (call.status === "waiting") return "Waiting for someone to let you in";
-  return hasOthers ? undefined : "Nobody else is here yet";
+  if (!hasOthers) return "Nobody else is here yet";
+  return call.request.isSoundOnly === true ? describeSoundOnly(call) : undefined;
 }
 
 /** The own tile. It follows the buttons at once, without waiting for Teams. */
-function findSelf({ people, isMicrophoneOn, status }: LiveCall) {
+function findSelf(call: LiveCall) {
+  const { people, isMicrophoneOn } = call;
   const self = people.find(({ isSelf }) => isSelf);
-  if (self === undefined || status === "joining" || status === "waiting") return undefined;
+  if (self === undefined || !isInCall(call)) return undefined;
   return { ...self, isMuted: !isMicrophoneOn, hasCamera: false };
 }
 
@@ -41,14 +64,16 @@ function pickTileSize(people: ReadonlyArray<CallPersonView>, isShared: boolean, 
 /** Everyone else in the call, with their cameras and the screen that one of them shares. */
 export function CallStage({ call }: { readonly call: LiveCall }) {
   const [stageRef, room] = useElementSize();
-  const others = call.people.filter((person) => !person.isSelf);
+  const others = listOthers(call);
   const speakerIds = useSpeakers(others);
-  const quiet = describeQuiet(call, others.length > 0);
+  const note = describeStage(call, others.length > 0);
   const withCamera = others.filter(({ hasCamera }) => hasCamera);
   const cameras = usePickedCameras(withCamera, speakerIds);
-  const shown = [...new Set([...cameras, ...withCamera, ...others])].slice(0, MOST_SHOWN);
+  const inOrder = [...new Set([...cameras, ...withCamera, ...others])];
+  const picked = new Set(inOrder.slice(0, MOST_SHOWN));
+  const shown = others.filter((person) => picked.has(person));
   const self = findSelf(call);
-  const people = self === undefined ? shown : [self, ...shown];
+  const people = [...(self === undefined ? [] : [self]), ...(isInCall(call) ? shown : [])];
   const sharer = others.find(({ isSharing }) => isSharing);
   const height = others.length === 0 ? room.height - ALONE_LINE_HEIGHT : room.height;
   const tile = pickTileSize(people, sharer !== undefined, { ...room, height });
@@ -69,9 +94,7 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
       {sharer !== undefined && (
         <div className="flex min-h-0 w-full flex-1 items-center justify-center">
           {screen === undefined ? (
-            <p className="text-[15px] text-ink-muted">
-              {sharer.isOtherDevice ? "Your other device" : sharer.name} is sharing a screen
-            </p>
+            <p className="text-[15px] text-ink-muted">{nameSharer(sharer)} is sharing a screen</p>
           ) : (
             <StreamPicture
               stream={screen}
@@ -81,8 +104,12 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
           )}
         </div>
       )}
-      {(self !== undefined || quiet === undefined) && (
-        <ul className="flex shrink-0 flex-wrap items-center justify-center gap-3">
+      {people.length > 0 && (
+        <ul
+          className={`flex shrink-0 flex-wrap items-center justify-center gap-3 ${
+            sharer === undefined ? "" : "max-h-2/5 overflow-y-auto"
+          }`}
+        >
           {people.map((person) => (
             <CallTile
               key={person.id}
@@ -100,7 +127,7 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
           )}
         </ul>
       )}
-      {quiet !== undefined && <p className="text-[15px] text-ink-muted">{quiet}</p>}
+      {note !== undefined && <p className="text-[15px] text-ink-muted">{note}</p>}
     </div>
   );
 }

@@ -39,6 +39,8 @@ export interface TeamsLine {
   readonly mid: string;
   readonly kind: LineKind;
   readonly streamId: number | undefined;
+  /** Whether something can come in over it. */
+  readonly isSending: boolean;
 }
 
 function readKind(lines: ReadonlyArray<string>): LineKind {
@@ -56,6 +58,7 @@ export function readTeamsLines(teamsSdp: string): ReadonlyArray<TeamsLine> {
       mid: readMid(lines) || String(index),
       kind: readKind(lines),
       streamId: streamId === undefined ? undefined : Number(streamId),
+      isSending: !isRejected(lines) && readDirection(lines).startsWith("send"),
     };
   });
 }
@@ -85,14 +88,22 @@ function writeExtension(line: string, own: ReadonlyArray<string> | undefined): s
   return id === undefined ? undefined : `a=extmap:${id} ${name}`;
 }
 
-/** Teams names a level too low for the size it takes, which would hold back the encoder. */
-function writeVideoSettings(line: string): string {
+const PROFILE_RE = /(profile-level-id=)([\da-f]{4})([\da-f]{2})/i;
+
+/**
+ * Teams names a level too low for the size it takes, which would hold back the encoder. It also
+ * names the profile it was told, which can be another than the browser offered under that number.
+ */
+function writeVideoSettings(line: string, own: ReadonlyArray<string> = []): string {
   if (!line.includes("profile-level-id=")) return line.replace(/;rtx-time=\d+/, "");
   const blocks = Number(/max-fs=(\d+)/.exec(line)?.[1] ?? 0);
   const level = LEVELS.find(([most]) => blocks <= most)?.[1] ?? "28";
-  const raised = line.replace(/(profile-level-id=[\da-f]{4})([\da-f]{2})/i, (id, start, now) =>
-    Number.parseInt(now, 16) >= Number.parseInt(level, 16) ? id : `${start}${level}`,
-  );
+  const ownSettings = readValue(own, line.slice(0, line.indexOf(" ") + 1)) ?? "";
+  const ownProfile = PROFILE_RE.exec(ownSettings)?.[2];
+  const raised = line.replace(PROFILE_RE, (_, start, profile, now) => {
+    const isEnough = Number.parseInt(now, 16) >= Number.parseInt(level, 16);
+    return `${start}${ownProfile ?? profile}${isEnough ? now : level}`;
+  });
   return `${raised};x-google-start-bitrate=${START_KBITS}`;
 }
 
@@ -153,14 +164,20 @@ function writeRejected(kind: LineKind, mid: string): Array<string> {
   ];
 }
 
+type SdpType = "answer" | "offer";
+
 interface LinePlace {
+  readonly type: SdpType;
   readonly line: TeamsLine;
   readonly own: ReadonlyArray<string> | undefined;
   /** What every line shares, but Teams may write only once. */
   readonly shared: ReadonlyArray<string>;
 }
 
-function writeLine(lines: ReadonlyArray<string>, { line, own, shared }: LinePlace): Array<string> {
+function writeLine(
+  lines: ReadonlyArray<string>,
+  { type, line, own, shared }: LinePlace,
+): Array<string> {
   if (line.kind === "data" || isRejected(lines)) return writeRejected(line.kind, line.mid);
   const [kind, port, , ...payloads] = (lines[0] ?? "").split(" ");
   const codecs = listCodecs(lines);
@@ -168,7 +185,7 @@ function writeLine(lines: ReadonlyArray<string>, { line, own, shared }: LinePlac
     const codec = /^a=(?:rtpmap|fmtp|rtcp-fb):(\d+) /.exec(text)?.[1];
     if (LEFT_OUT_RE.test(text) || (codec !== undefined && !codecs.has(codec))) return undefined;
     if (text.startsWith("a=extmap:")) return writeExtension(text, own);
-    return text.startsWith("a=fmtp:") ? writeVideoSettings(text) : text;
+    return text.startsWith("a=fmtp:") ? writeVideoSettings(text, own) : text;
   });
   const kept = written.filter((text) => text !== undefined);
   const missing = shared.filter(
@@ -184,14 +201,15 @@ function writeLine(lines: ReadonlyArray<string>, { line, own, shared }: LinePlac
     ...writeSources(lines, line.kind),
   ];
   if (own === undefined) return setDirection(media, readDirection(lines));
-  return setDirection([...media, ...writeSizes(own)], readAnswerDirection(lines, own));
+  const direction = type === "answer" ? readAnswerDirection(lines, own) : readDirection(lines);
+  return setDirection([...media, ...writeSizes(own)], direction);
 }
 
 /**
  * Turns what Teams describes into what the browser reads. `ownSdp` is what the browser offered when
  * this is the answer to it, or what it described last when Teams changes the connection.
  */
-export function fromTeamsSdp(teamsSdp: string, ownSdp: string): string {
+export function fromTeamsSdp(teamsSdp: string, ownSdp: string, type: SdpType): string {
   const own = readSdp(ownSdp).media;
   const { session, media } = readSdp(teamsSdp);
   const everything = [...media.flat(), ...session];
@@ -202,7 +220,7 @@ export function fromTeamsSdp(teamsSdp: string, ownSdp: string): string {
   const teamsLines = readTeamsLines(teamsSdp);
   const written = media.flatMap((lines, index) => {
     const line = teamsLines[index];
-    return line === undefined ? [] : [writeLine(lines, { line, own: own[index], shared })];
+    return line === undefined ? [] : [writeLine(lines, { type, line, own: own[index], shared })];
   });
   const candidates = (media[0] ?? []).filter((line) => OWN_CANDIDATE_RE.test(line));
   written[0]?.push(...candidates.map(writeCandidate));

@@ -4,7 +4,7 @@ import type { CallPersonView } from "@airdust/contracts";
 
 import { MOST_CAMERAS } from "./pictureLines.ts";
 
-/** Who speaks now, and everyone who ever did, the last one first. */
+/** Who speaks now, and everyone who ever did, whoever started last first. */
 interface Spoke {
   readonly now: string;
   readonly ids: ReadonlyArray<string>;
@@ -21,7 +21,10 @@ export function usePickedCameras(
   const [spoke, setSpoke] = useState<Spoke>({ now: "", ids: [] });
   const now = [...speakerIds].join();
   if (now !== spoke.now) {
-    setSpoke({ now, ids: [...speakerIds, ...spoke.ids.filter((id) => !speakerIds.has(id))] });
+    const before = new Set(spoke.now.split(","));
+    const started = [...speakerIds].filter((id) => !before.has(id));
+    const goingOn = spoke.ids.filter((id) => speakerIds.has(id));
+    setSpoke({ now, ids: [...new Set([...started, ...goingOn, ...spoke.ids])] });
   }
   if (withCamera.length <= MOST_CAMERAS) return withCamera;
   const ids = new Set(withCamera.map(({ id }) => id));

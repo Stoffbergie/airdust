@@ -1,10 +1,7 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off
-import * as NodeTimersPromises from "node:timers/promises";
-
+// @effect-diagnostics globalDate:off
 import { isTeamsApiError } from "../teamsHttp.ts";
+import { keepTrying } from "./keepTrying.ts";
 
-const FIRST_PAUSE_MS = 1000;
-const LONGEST_PAUSE_MS = 30_000;
 /** Teams itself takes out who has said nothing for this long. */
 const GIVE_UP_AFTER_MS = 45 * 60_000;
 /** Teams did hear these, but wants a new sign-in, or some patience. */
@@ -20,20 +17,12 @@ async function isSettled(sayGoodbye: () => Promise<unknown>): Promise<boolean> {
   return sayGoodbye().then(() => true, isRefused);
 }
 
-async function keepTrying(sayGoodbye: () => Promise<unknown>): Promise<void> {
-  const giveUpAtMs = Date.now() + GIVE_UP_AFTER_MS;
-  let pauseMs = FIRST_PAUSE_MS;
-  while (Date.now() < giveUpAtMs) {
-    await NodeTimersPromises.setTimeout(pauseMs, undefined, { ref: false });
-    if (await isSettled(sayGoodbye)) return;
-    pauseMs = Math.min(pauseMs * 2, LONGEST_PAUSE_MS);
-  }
-}
-
 /**
  * Says goodbye until Teams hears it, because someone whose network fell away otherwise stays in the
  * meeting. Only the first try is waited for.
  */
 export async function insistOnGoodbye(sayGoodbye: () => Promise<unknown>): Promise<void> {
-  if (!(await isSettled(sayGoodbye))) void keepTrying(sayGoodbye);
+  if (await isSettled(sayGoodbye)) return;
+  const giveUpAtMs = Date.now() + GIVE_UP_AFTER_MS;
+  void keepTrying(async () => Date.now() > giveUpAtMs || (await isSettled(sayGoodbye)));
 }

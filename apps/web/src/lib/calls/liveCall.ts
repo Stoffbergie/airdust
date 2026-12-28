@@ -109,7 +109,7 @@ async function connect(): Promise<string | undefined> {
     {
       onConnected: () => {
         connectedAtMs = Date.now();
-        if (watched.length > 0) connection?.watch(watched);
+        connection?.watch(watched);
         if (liveCall?.status !== "waiting") enter();
       },
       onPeople: (people) => change({ people }),
@@ -136,9 +136,15 @@ async function connect(): Promise<string | undefined> {
 async function joinWithSoundOnly(): Promise<void> {
   disconnect();
   if (liveCall === null) return;
-  change({ request: { ...liveCall.request, isSoundOnly: true } });
+  const isComingBack = liveCall.joinedAtMs !== undefined;
+  change({
+    status: isComingBack ? "reconnecting" : "joining",
+    request: { ...liveCall.request, isSoundOnly: true },
+  });
   const problem = await connect();
-  if (problem !== undefined) fail(problem);
+  if (problem === undefined) return;
+  if (isComingBack) await reconnect();
+  else fail(problem);
 }
 
 /** Waits for the time given, or for the network when there is none. */

@@ -29,7 +29,7 @@ export function CallTile(props: {
     <span
       className={`flex max-w-full min-w-0 items-center gap-1.5 text-[14px] ${
         hasPicture
-          ? `absolute bottom-2 left-2 max-w-[calc(100%-16px)] rounded-full px-2.5 py-1 text-[12.5px] text-white transition-colors duration-200 ${isSpeaking ? "bg-black/85" : "bg-black/50"}`
+          ? `absolute bottom-2 left-2 max-w-[calc(100%-16px)] rounded-full px-2.5 py-1 text-[12.5px] text-white transition-colors duration-200 ${isSpeaking ? "bg-black/85" : "bg-black/60"}`
           : "text-ink"
       }`}
     >
@@ -42,7 +42,7 @@ export function CallTile(props: {
           size={14}
           strokeWidth={1.8}
           aria-label="Muted"
-          className={`shrink-0 ${hasPicture ? "text-white/80" : "text-ink-muted"}`}
+          className={`shrink-0 ${hasPicture ? "text-white" : "text-ink-muted"}`}
         />
       )}
     </span>

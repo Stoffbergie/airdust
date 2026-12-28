@@ -32,6 +32,8 @@ export const CallPicture = Schema.Struct({
   personId: Schema.String,
   kind: CallPictureKind,
   mid: Schema.String,
+  /** Whether Teams said that it sends it. Until then the line can still carry what was there. */
+  isSent: Schema.Boolean,
 });
 export type CallPicture = typeof CallPicture.Type;
 
@@ -50,7 +52,7 @@ export const CallEvent = Schema.Union([
   /** Teams wants to change the connection, which the window answers with `calls.answer`. */
   Schema.Struct({ kind: Schema.Literal("offer"), sdp: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("people"), people: Schema.Array(CallPersonView) }),
-  /** Which pictures come in now. */
+  /** Which pictures come in now, or are asked for. */
   Schema.Struct({ kind: Schema.Literal("pictures"), pictures: Schema.Array(CallPicture) }),
   /** Whether this side waits to be let in. */
   Schema.Struct({ kind: Schema.Literal("waiting"), isWaiting: Schema.Boolean }),

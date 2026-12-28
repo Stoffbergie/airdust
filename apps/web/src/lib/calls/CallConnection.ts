@@ -326,7 +326,8 @@ export class CallConnection {
   }
 
   private findStreams(pictures: ReadonlyArray<CallPicture>): ReadonlyArray<ShownPicture> {
-    return pictures.flatMap(({ personId, kind, mid }) => {
+    return pictures.flatMap(({ personId, kind, mid, isSent }) => {
+      if (!isSent) return [];
       const line = this.peer?.getTransceivers().find((transceiver) => transceiver.mid === mid);
       if (line === undefined) return [];
       const stream = this.streams.get(mid) ?? new MediaStream([line.receiver.track]);
