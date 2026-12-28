@@ -28,6 +28,8 @@ type Conversation = readonly [inboxId: string, messages: ReadonlyArray<MailEnvel
 /** What a pass knows about all conversations before it looks at the first one. */
 interface MailPass {
   readonly moved: ReadonlyMap<string, ReadonlyArray<string>>;
+  /** The earlier ids in there, whose triage another conversation may take over in this pass. */
+  readonly previousIds: ReadonlySet<string>;
   /** Messages that are new, changed or read again. */
   readonly touched: ReadonlySet<MailEnvelopeRecord>;
   readonly snippets: ReadonlyMap<string, string>;
@@ -82,6 +84,7 @@ function findUnsettled(
   return part.filter(([inboxId, messages]) => {
     const known = stored.get(inboxId);
     if (known === undefined || messages.some((env) => pass.touched.has(env))) return true;
+    if (pass.previousIds.has(inboxId)) return true;
     if (listPreviousIds(pass.moved, inboxId, messages).size > 0) return true;
     return !isInboxRowSettled(known, { ...pass.triage, messages: listInboxMessages(messages) });
   });
@@ -117,6 +120,7 @@ export function* applyConversations(
   const changed = new Set(plan.changed);
   const pass: MailPass = {
     moved,
+    previousIds: new Set([...moved.values()].flat()),
     touched: new Set([...added, ...changed, ...plan.reread.map(({ env }) => env)]),
     snippets: new Map(options.storedRows.map((row) => [row.id, row.snippet])),
     triage: { nowMs, startMode, cutoffMs, isFixture },
