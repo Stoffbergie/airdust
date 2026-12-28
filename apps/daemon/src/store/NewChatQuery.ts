@@ -1,4 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off
 import type { DatabaseSync } from "node:sqlite";
+import * as NodeTimersPromises from "node:timers/promises";
 
 import type { AvatarTint, NewChatDirectoryView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
@@ -206,8 +208,11 @@ function mergeDirectMessagePeople(
   }
 }
 
-/** Lists everyone and every channel or group chat that New chat can open or message. */
-export function queryNewChatDirectory(db: DatabaseSync): NewChatDirectoryView {
+/**
+ * Lists everyone and every channel or group chat that New chat can open or message. Lets the daemon
+ * answer other requests after each account.
+ */
+export async function queryNewChatDirectory(db: DatabaseSync): Promise<NewChatDirectoryView> {
   const findPicture = readPictureUrls(db);
   const entries: Array<AccountPerson> = [];
   for (const account of readEnabledChatAccounts(db)) {
@@ -217,6 +222,7 @@ export function queryNewChatDirectory(db: DatabaseSync): NewChatDirectoryView {
     mergeDirectMessagePeople({ db, account, selfKeys, excludedKeys, findPicture }, byKey);
     mergeSenderPeople(db, account, excludedKeys, byKey);
     entries.push(...byKey.values());
+    await NodeTimersPromises.setImmediate();
   }
   return {
     people: mergePeopleAcrossAccounts(entries),
