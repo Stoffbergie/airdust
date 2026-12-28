@@ -110,7 +110,10 @@ function resolveStoredBotPeerMri(
   containerId: string,
   peerMri: string | undefined,
 ): string | undefined {
-  if (peerMri === undefined || !peerMri.startsWith("8:orgid:")) return peerMri;
+  if (peerMri === undefined || !peerMri.startsWith("8:orgid:")) {
+    knownPeers.delete(containerId);
+    return peerMri;
+  }
   const known = knownPeers.get(containerId);
   if (known?.listed === peerMri && store.chatListings.isUntouched(containerId)) return known.peer;
   const peer = findStoredBotPeerMri(store, accountId, containerId, peerMri);

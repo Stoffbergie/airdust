@@ -181,16 +181,16 @@ function readConversationProperties(properties: unknown) {
   return { readUpToMs, lookedAtMs, isMuted: isTeamsConversationMuted(props) };
 }
 
-/** The text of the last message of each conversation, with the message it was read from. */
-const lastPreviews = new Map<string, { readonly from: string; readonly preview: string }>();
+/** The text of the last message of each conversation, with the version it was read from. */
+const lastPreviews = new Map<string, { readonly version: string; readonly preview: string }>();
 
 /** Reading a message is slow, and most conversations end with the same one as the last time. */
 function readLastPreview(externalId: string, lastMsg: Record<string, unknown>): string {
-  const from = JSON.stringify(lastMsg);
+  const version = `${asString(lastMsg["id"])}:${asString(lastMsg["version"])}`;
   const known = lastPreviews.get(externalId);
-  if (known?.from === from) return known.preview;
+  if (known?.version === version && !version.endsWith(":")) return known.preview;
   const preview = chatBodyToText(readTeamsBlocks(lastMsg)).slice(0, 140);
-  lastPreviews.set(externalId, { from, preview });
+  lastPreviews.set(externalId, { version, preview });
   return preview;
 }
 
