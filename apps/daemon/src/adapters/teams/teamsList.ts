@@ -28,19 +28,28 @@ interface KnownTeamsList {
 }
 
 const knownLists = new Map<string, KnownTeamsList>();
-/** Counts what was forgotten, so a list that was asked for before that is not kept. */
-let forgetCount = 0;
+/** Counts what changed here, so a list that was asked for before that is not kept. */
+let changeCount = 0;
 
 /** Forgets every list, so the next one is read as a whole. */
 export function clearTeamsLists(): void {
   knownLists.clear();
-  forgetCount += 1;
+  changeCount += 1;
 }
 
-/** Forgets how a conversation was listed, once Airdust changed something about it. */
-export function forgetListedTeamsConversation(accountKey: string, conversationId: string): void {
-  knownLists.get(accountKey)?.rows.delete(conversationId);
-  forgetCount += 1;
+/** Moves the read marker of a conversation in the known list, once Teams has taken it. */
+export function noteTeamsConversationRead(
+  accountKey: string,
+  conversationId: string,
+  consumptionhorizon: string,
+): void {
+  const rows = knownLists.get(accountKey)?.rows;
+  const row = rows?.get(conversationId);
+  if (row !== undefined) {
+    const properties = { ...asRecord(row["properties"]), consumptionhorizon };
+    rows?.set(conversationId, { ...row, properties });
+  }
+  changeCount += 1;
 }
 
 function listMessageTimes(rows: Iterable<TeamsRow>): ReadonlyArray<number> {
@@ -63,11 +72,14 @@ async function readNewest(
 ): Promise<ReadonlyArray<TeamsRow> | undefined> {
   const known = knownLists.get(accountKey);
   if (known === undefined || performance.now() - known.wholeAtMs >= WHOLE_LIST_EVERY_MS) return;
-  const forgetCountBefore = forgetCount;
+  if (known.rows.size <= NEWEST_SIZE) return;
+  const changeCountBefore = changeCount;
   const newest = (await readPage(NEWEST_SIZE)).rows;
+  const newestMs = listMessageTimes(newest);
   const newestKnownMs = Math.max(...listMessageTimes(known.rows.values()));
-  const reachesKnown = Math.min(...listMessageTimes(newest)) < newestKnownMs;
-  if (!reachesKnown || forgetCount !== forgetCountBefore) return;
+  const isSorted = newestMs.every((ms, index) => index === 0 || ms <= newestMs[index - 1]!);
+  const reachesKnown = isSorted && Math.min(...newestMs) < newestKnownMs;
+  if (!reachesKnown || changeCount !== changeCountBefore) return;
   for (const row of newest) known.rows.set(asString(row["id"]), row);
   return [...known.rows.values()];
 }
@@ -86,7 +98,7 @@ export async function readTeamsList(
   for (const [key, known] of knownLists) {
     if (key === accountKey || wholeAtMs - known.wholeAtMs > FORGET_AFTER_MS) knownLists.delete(key);
   }
-  const forgetCountBefore = forgetCount;
+  const changeCountBefore = changeCount;
   const rows: Array<TeamsRow> = [];
   let nextPage: number | string = PAGE_SIZE;
   for (let count = 0; count < MAX_PAGES && nextPage !== ""; count += 1) {
@@ -94,7 +106,7 @@ export async function readTeamsList(
     rows.push(...page.rows);
     nextPage = page.nextUrl;
   }
-  if (startsWithNewest(rows) && forgetCount === forgetCountBefore) {
+  if (startsWithNewest(rows) && changeCount === changeCountBefore) {
     const byId = new Map(rows.map((row) => [asString(row["id"]), row]));
     knownLists.set(accountKey, { rows: byId, wholeAtMs });
   }
