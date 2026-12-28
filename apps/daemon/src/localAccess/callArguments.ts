@@ -13,20 +13,48 @@ export type CallArguments = Readonly<Record<string, unknown>>;
 /** Says what is wrong with an argument, in words the assistant can act on. */
 export class ArgumentError extends Error {}
 
+/** Refuses arguments an operation does not have, so that none is ignored without a word. */
+export function refuseUnknownArguments(params: CallArguments, known: ReadonlyArray<string>): void {
+  const unknown = Object.keys(params).filter(
+    (key) => !known.includes(key) && (params[key] ?? undefined) !== undefined,
+  );
+  if (unknown.length === 0) return;
+  throw new ArgumentError(`There is no ${unknown.join(", ")} here. Use only ${known.join(", ")}`);
+}
+
 export function readExactText(params: CallArguments, key: string): string {
-  const value = params[key];
-  return typeof value === "string" ? value : "";
+  const value = params[key] ?? "";
+  if (typeof value !== "string") throw new ArgumentError(`${key} has to be text`);
+  return value;
 }
 
 export function readText(params: CallArguments, key: string): string {
   return readExactText(params, key).trim();
 }
 
+/** Reads the id a call cannot do without. */
+export function readId(params: CallArguments, purpose: string): string {
+  const id = readText(params, "id");
+  if (id !== "") return id;
+  throw new ArgumentError(
+    `Give the id of ${purpose}. search, inbox_list, chats_list and calendar_list give ids`,
+  );
+}
+
 function readCount(params: CallArguments, key: string, least: number): number | undefined {
-  const value = params[key];
-  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
-  if (value > MAX_COUNT) throw new ArgumentError(`${key} can be ${String(MAX_COUNT)} at most`);
-  return Math.max(least, Math.trunc(value));
+  const value = params[key] ?? undefined;
+  if (value === undefined) return undefined;
+  if (typeof value === "number" && value > MAX_COUNT) {
+    throw new ArgumentError(`${key} can be ${String(MAX_COUNT)} at most`);
+  }
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= least) return value;
+  throw new ArgumentError(`${key} has to be a whole number, ${String(least)} or more`);
+}
+
+function readSwitch(params: CallArguments, key: string): boolean {
+  const value = params[key] ?? false;
+  if (typeof value !== "boolean") throw new ArgumentError(`${key} has to be true or false`);
+  return value;
 }
 
 function isCalendarDay(day: string): boolean {
@@ -46,10 +74,10 @@ export function readPage(params: CallArguments): Page {
 export function readRequest(params: CallArguments): ReadRequest {
   const limit = readCount(params, "limit", 1);
   return {
-    id: readText(params, "id"),
+    id: readId(params, "what to read"),
     offset: readCount(params, "offset", 0),
     limit: limit && Math.min(MAX_MESSAGES, limit),
-    isFull: params["full"] === true,
+    isFull: readSwitch(params, "full"),
   };
 }
 

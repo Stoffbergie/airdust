@@ -6,9 +6,11 @@ import {
   readChoice,
   readDate,
   readExactText,
+  readId,
   readPage,
   readRequest,
   readText,
+  refuseUnknownArguments,
 } from "./callArguments.ts";
 import {
   describeDraft,
@@ -89,7 +91,11 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   read: (scoped, params) => {
     const item = scoped.read(readRequest(params));
     if (item === undefined) {
-      return { ok: false, code: "notFound", message: "Nothing with that id is available" };
+      return {
+        ok: false,
+        code: "notFound",
+        message: "Nothing with that id is available. Ask for a new id with search or a list",
+      };
     }
     return { ok: true, data: item, use: describeRead(item) };
   },
@@ -129,7 +135,7 @@ const DRAFT_PROBLEMS = {
   ),
   noRecipient: invalid("This mail has no address to answer"),
   incomplete: invalid(
-    "Apple Mail has not loaded all of this mail, so who to answer is not certain. Leave a draft with drafts.reply",
+    "Apple Mail has not loaded all of this mail, so who to answer is not certain. Leave a draft with draft_reply",
   ),
   tooLong: invalid("This is too long for one message in Slack"),
   unknownRecipient: invalid(
@@ -149,19 +155,19 @@ const SEND_PROBLEMS = {
   notAllowedHere: {
     ok: false,
     code: "forbidden",
-    message: "This connection may not send from this account. Leave a draft with drafts.reply",
+    message: "This connection may not send from this account. Leave a draft with draft_reply",
   },
   unknownRecipient: {
     ok: false,
     code: "forbidden",
     message:
-      "You may only send to people the person has written to before, so nothing was sent. Leave a draft with drafts.reply",
+      "You may only send to people the person has written to before, so nothing was sent. Leave a draft with draft_reply",
   },
   sendingOff: {
     ok: false,
     code: "forbidden",
     message:
-      "Sending is turned off in Airdust, so nothing was sent. Leave a draft with drafts.reply, or ask the person to turn sending on in Settings",
+      "Sending is turned off in Airdust, so nothing was sent. Leave a draft with draft_reply, or ask the person to turn sending on in Settings",
   },
 } as const;
 
@@ -178,7 +184,7 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
   "replies.send": (scoped, params) => {
     const text = readReplyText(params);
     if (typeof text !== "string") return text;
-    const outcome = scoped.sendReply(readText(params, "id"), text);
+    const outcome = scoped.sendReply(readId(params, "the message to answer"), text);
     if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
     const state = "goes out in one minute, unless the person stops it";
@@ -190,12 +196,22 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
   "drafts.reply": (scoped, params) => {
     const text = readReplyText(params);
     if (typeof text !== "string") return text;
-    const outcome = scoped.draftReply(readText(params, "id"), text);
+    const outcome = scoped.draftReply(readId(params, "the message to answer"), text);
     if (!outcome.ok) return DRAFT_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
     const data = { id, accountId, to, subject, state: "waiting for the person to approve it" };
     return { ok: true, data, use: describeDraft(outcome) };
   },
+};
+
+const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "inbox.list": ["limit", "offset"],
+  search: ["query", "from", "after", "before", "kind", "account", "limit", "offset"],
+  read: ["id", "limit", "offset", "full"],
+  "chats.list": ["limit", "offset"],
+  "calendar.list": ["from", "to", "limit", "offset"],
+  "drafts.reply": ["id", "text"],
+  "replies.send": ["id", "text"],
 };
 
 function findOperation(name: string): Operation | undefined {
@@ -205,12 +221,13 @@ function findOperation(name: string): Operation | undefined {
 }
 
 async function runOperation(
-  operation: Operation,
+  { name, run }: { readonly name: string; readonly run: Operation },
   scoped: ScopedDb,
   params: Record<string, unknown>,
 ): Promise<LocalAccessResult> {
   try {
-    const outcome = await operation(scoped, params);
+    refuseUnknownArguments(params, KNOWN_ARGUMENTS[name] ?? []);
+    const outcome = await run(scoped, params);
     if (!outcome.ok) return outcome;
     scoped.recordUse(outcome.use);
     return { ok: true, data: outcome.data };
@@ -272,5 +289,5 @@ export async function executeScopedLocalCall(options: {
         "This connection may not send by itself. The person can allow that in Airdust, Agents.",
     };
   }
-  return runOperation(operation, scoped, options.params);
+  return runOperation({ name: options.operation, run: operation }, scoped, options.params);
 }

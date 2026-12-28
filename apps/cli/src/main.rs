@@ -154,7 +154,7 @@ fn describe_tool(name: &str, description: &str, properties: Value, required: Val
         "name": name,
         "description": description,
         "annotations": { "readOnlyHint": true },
-        "inputSchema": { "type": "object", "properties": properties, "required": required }
+        "inputSchema": { "type": "object", "properties": properties, "required": required, "additionalProperties": false }
     })
 }
 
@@ -169,14 +169,15 @@ fn describe_reply_tool(name: &str, description: &str, is_sent: bool) -> Value {
                 "id": { "type": "string", "description": "What to answer: a mail or a chat message, using an id from another tool. A direct message can also be named by its chat" },
                 "text": { "type": "string", "description": "The reply as plain text, without the quoted mail" }
             },
-            "required": ["id", "text"]
+            "required": ["id", "text"],
+            "additionalProperties": false
         }
     })
 }
 
 fn tool_manifest() -> Value {
-    let limit = json!({ "type": "integer", "description": "How many to return, 50 unless given, 200 at most" });
-    let offset = json!({ "type": "integer", "description": "Where to start: the nextOffset of the answer before. No nextOffset means there is no more" });
+    let limit = json!({ "type": "integer", "minimum": 1, "maximum": 200, "description": "How many to return, 50 unless given, 200 at most" });
+    let offset = json!({ "type": "integer", "minimum": 0, "description": "Where to start: the nextOffset of the answer before. No nextOffset means there is no more" });
     let date = |meaning: &str| json!({ "type": "string", "description": format!("{meaning}, like 2026-12-08 or 2026-12-08T14:00") });
     json!([
         describe_tool(
@@ -211,8 +212,8 @@ fn tool_manifest() -> Value {
             "Read one mail thread, chat, event, note or reminder, using an id from another tool. A mail thread or chat gives its newest messages, in the order they came; go further back with offset. Mails come without the earlier mails they repeat (historyLeftOut), and are cut at 10,000 characters (textCutShort)",
             json!({
                 "id": { "type": "string" },
-                "limit": { "type": "integer", "description": "How many messages, 20 for mail and 40 for chat unless given, 50 at most" },
-                "offset": { "type": "integer", "description": "How many of the newest messages to skip: the nextOffset of the answer before" },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "How many messages, 20 for mail and 40 for chat unless given, 50 at most" },
+                "offset": { "type": "integer", "minimum": 0, "description": "How many of the newest messages to skip: the nextOffset of the answer before" },
                 "full": { "type": "boolean", "description": "Give the whole text. With the id of one mail, only that mail" }
             }),
             json!(["id"])
