@@ -19,6 +19,7 @@ import {
   migrateConversationThreadRefs,
 } from "./mailSyncHelpers.ts";
 import type { StoredMailRow } from "./mailSyncPlan.ts";
+import { readInParts } from "./readInParts.ts";
 
 /** Tells two index files apart, so a rebuilt index is noticed even at the same path. */
 function readIndexIdentity(found: {
@@ -167,24 +168,39 @@ function messageKey(
   return JSON.stringify([...key, generation]);
 }
 
+/** Finds in steps the stored messages whose conversation Apple Mail no longer lists. */
+export function* findGoneRows(
+  storedRows: ReadonlyArray<StoredMailRow>,
+  envelopes: ReadonlyArray<MailEnvelopeRecord>,
+): Generator<void, Array<StoredMailRow>> {
+  const currentIds = new Set(
+    yield* readInParts(envelopes, (part) =>
+      part.map((env) => makeThreadAndInboxIds(env, false).inboxId),
+    ),
+  );
+  return yield* readInParts(storedRows, (part) =>
+    part.filter((row) => !currentIds.has(inboxIdOfThread(row.thread_id))),
+  );
+}
+
 /**
  * Remembers by message which conversation the user's decisions belong to before its id goes away,
  * and that it is in the inbox: mail read elsewhere only stays there because it was there already.
  */
 export function rememberMovedConversations(
   store: StoreDb,
-  storedRows: ReadonlyArray<StoredMailRow>,
+  goneRows: ReadonlyArray<StoredMailRow>,
   envelopes: ReadonlyArray<MailEnvelopeRecord>,
   generation: IndexGeneration,
 ): void {
   writeMailCursor(store, "index_identity", generation.identity);
   writeMailCursor(store, "index_generation", String(generation.number));
-  const inboxIdOf = (env: MailEnvelopeRecord) => makeThreadAndInboxIds(env, false).inboxId;
-  const currentIds = new Set(envelopes.map(inboxIdOf));
-  const goneRows = storedRows.filter((row) => !currentIds.has(inboxIdOfThread(row.thread_id)));
   if (goneRows.length === 0) return;
   const currentKeys = new Set(
-    envelopes.map((env) => `${env.accountId} ${messageKey(env, inboxIdOf(env))}`),
+    envelopes.map((env) => {
+      const { inboxId } = makeThreadAndInboxIds(env, false);
+      return `${env.accountId} ${messageKey(env, inboxId)}`;
+    }),
   );
   const remember = store.db.prepare(
     `INSERT OR IGNORE INTO mail_moved_conversations(account_id, message_key, inbox_id)
