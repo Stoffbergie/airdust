@@ -9,6 +9,11 @@ const ASK_TIMEOUT_MS = 60_000;
 /** One notification. A newer one with the same id takes its place. */
 export interface MacNote {
   readonly id: string;
+  /**
+   * The message it is about. Settling or marking as read leaves the item alone once it has moved
+   * on.
+   */
+  readonly targetId?: string | undefined;
   readonly title: string;
   readonly subtitle?: string | undefined;
   readonly body?: string | undefined;
@@ -18,6 +23,11 @@ export interface MacNote {
   readonly untilMs?: number | undefined;
   /** What a click opens in Airdust. */
   readonly link: string;
+  /** What can be done on the notification itself. Only a chat takes a reply. */
+  readonly actions?: "chat" | "inbox" | undefined;
+  /** The chat, and the thread in it, that a reply goes to. */
+  readonly channelId?: string | undefined;
+  readonly parentId?: string | undefined;
 }
 
 /** Runs the notifier once, for one change. */

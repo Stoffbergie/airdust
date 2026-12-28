@@ -25,6 +25,7 @@ import { NOTE_RPC_HANDLERS } from "./noteRpcHandlers.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
 import type { QuietMail } from "./QuietMail.ts";
 import { REMINDER_RPC_HANDLERS } from "./reminderRpcHandlers.ts";
+import type { ReplyNotifier } from "./ReplyNotifier.ts";
 import { optStr, str } from "./rpcHelpers.ts";
 
 export { finishRunningReads } from "./chatReadRpcHandlers.ts";
@@ -53,6 +54,7 @@ export interface DaemonRpcContext {
   readonly mailTriage?: MailTriageWriteback | undefined;
   readonly quietMail?: QuietMail | undefined;
   readonly notifier?: InboxNotifier | undefined;
+  readonly replies?: ReplyNotifier | undefined;
   readonly calendarWriteback?: CalendarWriteback | undefined;
   readonly reminderWriteback?: ReminderWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;

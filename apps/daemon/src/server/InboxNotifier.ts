@@ -74,23 +74,41 @@ function describePlace(item: InboxNews): ItemPlace {
 function describeInvite(item: InboxNews): MacNote {
   return {
     id: item.id,
+    targetId: item.targetId,
     title: `Invite: ${item.sender}`,
     subtitle: `${item.dayLabel} ${item.title}`,
     body: item.snippet,
     link: writeItemLink(describePlace(item)),
+    actions: "inbox",
   };
 }
 
-function describeNote(item: InboxNews): MacNote {
+/** Airdust can only read WhatsApp, so there is no reply to one of its chats. */
+function describeActions(
+  item: InboxNews,
+  canSend: boolean,
+): Pick<MacNote, "actions" | "channelId" | "parentId"> {
+  const canReply = item.kind === "channel" && item.source !== "whatsapp" && canSend;
+  if (!canReply) return { actions: "inbox" };
+  return {
+    actions: "chat",
+    channelId: item.channelId,
+    parentId: readThreadParentId(item) ?? (item.isInChannel ? item.targetId : undefined),
+  };
+}
+
+function describeNote(item: InboxNews, canSend: boolean): MacNote {
   if (item.kind === "calendar") return describeInvite(item);
   const isFromSomeone = KINDS_THAT_COME_IN.has(item.kind);
   const [title, subtitle] = isFromSomeone ? [item.sender, item.title] : [item.title, item.sender];
   return {
     id: item.id,
+    targetId: item.targetId,
     title,
     subtitle: subtitle === title ? undefined : subtitle,
     body: item.snippet,
     link: writeItemLink(describePlace(item)),
+    ...describeActions(item, canSend),
   };
 }
 
@@ -254,7 +272,7 @@ export class InboxNotifier {
       isQuiet: before.some((note) => note.isGrouped && isRecent(note)),
     };
     this.send(
-      isCrowd ? [groupNote] : news.map(describeNote),
+      isCrowd ? [groupNote] : news.map((item) => describeNote(item, this.store.allowSend)),
       isGroupGone ? [...gone, GROUP_NOTE_ID] : gone,
     );
   }

@@ -21,6 +21,7 @@ import {
   DEFAULT_PREFS,
   type DesktopShellPrefs,
   followUnreadCount,
+  onServiceStopped,
   isDesktopAppearance,
   loadDesktopShellPrefs,
   saveDesktopShellPrefs,
@@ -290,6 +291,7 @@ if (!isOnlyInstance) {
       const launchedInBackground = isBackgroundLaunch();
       if (!launchedInBackground || userActivated) openOrFocusMainWindow();
       await opening;
+      onServiceStopped(() => void connection.recover());
       if (launchedInBackground && !userActivated && shellPrefs.unloadOnClose) Electron.app.quit();
     })
     .catch((error: unknown) => {

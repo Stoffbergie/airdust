@@ -42,11 +42,26 @@ function cancelEarlierMove(ctx: DaemonRpcContext, id: string): void {
   }
 }
 
-function moveInboxItem(
-  ctx: DaemonRpcContext,
-  place: InboxPlace & { readonly id: string },
-): InboxTriageResult {
+/** An inbox item, and the message that was seen in it when it can have changed since. */
+interface SeenItem {
+  readonly id: string;
+  readonly targetId?: string | undefined;
+}
+
+function hasMovedOn(ctx: DaemonRpcContext, { id, targetId }: SeenItem): boolean {
+  if (targetId === undefined) return false;
+  const row = sqlGet(
+    ctx.store.db,
+    `SELECT 1 FROM inbox_items WHERE id = ? AND (target_id != ? OR state != 'open')`,
+    id,
+    targetId,
+  );
+  return row !== undefined;
+}
+
+function moveInboxItem(ctx: DaemonRpcContext, place: InboxPlace & SeenItem): InboxTriageResult {
   const mail = ctx.store.transaction(() => {
+    if (hasMovedOn(ctx, place)) return undefined;
     cancelEarlierMove(ctx, place.id);
     if (place.state === "deleted") withdrawApprovedDraft(ctx.store, place.id);
     const previous = setInboxItemState(ctx.store, place);
@@ -79,8 +94,13 @@ function moveToFolder(
   return { ok: true, mail };
 }
 
-function markInboxItem(ctx: DaemonRpcContext, id: string, unread: boolean): { readonly ok: true } {
+export function markInboxItem(
+  ctx: DaemonRpcContext,
+  { unread, ...item }: SeenItem & { readonly unread: boolean },
+): { readonly ok: true } {
+  const { id } = item;
   const changed = ctx.store.transaction(() => {
+    if (hasMovedOn(ctx, item)) return false;
     if (!setInboxItemUnread(ctx.store, id, unread)) return false;
     noteChatInboxMark(ctx.store, id, unread);
     ctx.mailTriage?.record(id, { action: unread ? "markUnread" : "markRead" });
@@ -97,7 +117,8 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       nowMs: ctx.nowMs(),
       useUtc: ctx.mode === "local-fixtures",
     }),
-  "inbox.settle": (ctx, p) => moveInboxItem(ctx, { id: str(p, "id"), state: "settled" }),
+  "inbox.settle": (ctx, p) =>
+    moveInboxItem(ctx, { id: str(p, "id"), targetId: optStr(p, "targetId"), state: "settled" }),
   "inbox.archive": (ctx, p) => moveInboxItem(ctx, { id: str(p, "id"), state: "archived" }),
   "inbox.delete": (ctx, p) => moveInboxItem(ctx, { id: str(p, "id"), state: "deleted" }),
   "inbox.snooze": (ctx, p) => {
@@ -115,8 +136,9 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "inbox.moveToFolder": (ctx, p) => moveToFolder(ctx, str(p, "id"), requireTargetFolder(ctx, p)),
   "inbox.takeRefusedMoves": (ctx) => takeRefusedMailMoves(ctx.store),
-  "inbox.markRead": (ctx, p) => markInboxItem(ctx, str(p, "id"), false),
-  "inbox.markUnread": (ctx, p) => markInboxItem(ctx, str(p, "id"), true),
+  "inbox.markRead": (ctx, p) =>
+    markInboxItem(ctx, { id: str(p, "id"), targetId: optStr(p, "targetId"), unread: false }),
+  "inbox.markUnread": (ctx, p) => markInboxItem(ctx, { id: str(p, "id"), unread: true }),
   "inbox.flag": (ctx, p) => {
     const id = str(p, "id");
     ctx.store.transaction(() => {

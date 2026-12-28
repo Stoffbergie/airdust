@@ -3,12 +3,27 @@ import UserNotifications
 
 struct Note: Decodable {
     let id: String
+    /// The message it is about, which can be another one by the time something is done with it.
+    let targetId: String?
     let title: String
     let subtitle: String?
     let body: String?
     /// Changes what is shown without another sound or banner.
     let isQuiet: Bool?
     let link: String
+    /// The group of things that can be done on it, from `NoteActions`.
+    let actions: String?
+    /// Where a reply goes.
+    let channelId: String?
+    let parentId: String?
+}
+
+/// What a notification carries along for when something is done with it.
+enum NoteKeys {
+    static let link = "link"
+    static let targetId = "targetId"
+    static let channelId = "channelId"
+    static let parentId = "parentId"
 }
 
 struct NoteChanges: Decodable {
@@ -24,8 +39,6 @@ final class Box<Value>: @unchecked Sendable {
     var value: Value
     init(_ value: Value) { self.value = value }
 }
-
-let linkKey = "link"
 
 func waitUntilDone(_ work: (@escaping @Sendable () -> Void) -> Void) {
     let semaphore = DispatchSemaphore(value: 0)
@@ -80,7 +93,12 @@ func post(_ note: Note, in center: UNUserNotificationCenter) -> String? {
     } else {
         content.sound = .default
     }
-    content.userInfo = [linkKey: note.link]
+    content.categoryIdentifier = note.actions ?? ""
+    var info = [NoteKeys.link: note.link]
+    info[NoteKeys.targetId] = note.targetId
+    info[NoteKeys.channelId] = note.channelId
+    info[NoteKeys.parentId] = note.parentId
+    content.userInfo = info
     let request = UNNotificationRequest(identifier: note.id, content: content, trigger: nil)
     let problem = Box<String?>(nil)
     waitUntilDone { done in
@@ -108,6 +126,8 @@ func applyChanges() {
         return
     }
     let center = openCenter()
+    NoteActions.register(in: center)
+    waitUntilDone { done in center.getNotificationCategories { _ in done() } }
     remove(changes.remove, from: center)
     var failedIds: [String] = []
     var problem = ""
@@ -143,44 +163,6 @@ func showUnread() {
     reply(["ok": true])
 }
 
-/// macOS starts this program when a notification is clicked. It opens Airdust there and ends.
-final class ClickHandler: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
-    private let longestWait: TimeInterval = 10
-
-    func applicationWillFinishLaunching(_ notification: Notification) {
-        UNUserNotificationCenter.current().delegate = self
-    }
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + longestWait) { NSApp.terminate(nil) }
-    }
-
-    func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse,
-        withCompletionHandler completionHandler: @escaping () -> Void
-    ) {
-        completionHandler()
-        guard let link = response.notification.request.content.userInfo[linkKey] as? String,
-            let url = URL(string: link)
-        else { return }
-        NSWorkspace.shared.open(
-            [url],
-            withApplicationAt: airdustApp(),
-            configuration: NSWorkspace.OpenConfiguration()
-        ) { _, _ in
-            DispatchQueue.main.async { NSApp.terminate(nil) }
-        }
-    }
-
-    /// The Airdust this program is inside of, at `Contents/Resources/notifier/Airdust.app`.
-    private func airdustApp() -> URL {
-        var url = Bundle.main.bundleURL
-        for _ in 1...4 { url.deleteLastPathComponent() }
-        return url
-    }
-}
-
 switch CommandLine.arguments.dropFirst().first {
 case "--status":
     reply(["ok": true, "access": readAccess(openCenter())])
@@ -193,7 +175,7 @@ case "--send":
 case "--badge":
     showUnread()
 default:
-    let handler = ClickHandler()
+    let handler = AnswerHandler()
     NSApplication.shared.delegate = handler
     NSApplication.shared.run()
 }

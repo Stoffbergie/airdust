@@ -97,6 +97,12 @@ export function followUnreadCount(): void {
   );
 }
 
+/** Calls back when something done on a notification found that the background service has stopped. */
+export function onServiceStopped(startAgain: () => void): void {
+  if (process.platform !== "darwin") return;
+  Electron.systemPreferences.subscribeNotification("dev.stoff.airdust.service-stopped", startAgain);
+}
+
 /** In points, twice what the Dock shows at most. A larger picture only takes up more memory. */
 const DOCK_ICON_SIZE = { width: 256, height: 256 };
 

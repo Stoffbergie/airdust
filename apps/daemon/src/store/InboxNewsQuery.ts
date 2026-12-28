@@ -14,6 +14,7 @@ interface NewsRowSql {
   readonly target_id: string;
   readonly thread_id: string;
   readonly channel_id: string | null;
+  readonly container_kind: string | null;
   readonly sender: string;
   readonly sender_email: string | null;
   readonly title: string;
@@ -34,6 +35,8 @@ export interface InboxNews {
   readonly targetId: string;
   readonly threadId: string;
   readonly channelId: string | undefined;
+  /** In a channel, where a reply starts a thread, and not in a chat between people. */
+  readonly isInChannel: boolean;
   readonly sender: string;
   readonly title: string;
   /** The day of an invite. */
@@ -59,10 +62,12 @@ export function queryInboxNews(
        SELECT i.id, i.account_id, i.source, i.kind, i.target_id, i.thread_id, i.channel_id,
               i.sender, i.title, i.time_label, i.snippet, i.arrived_at, t.woke_at, it.sender_email,
               i.unread AND (i.kind != 'mail' OR IFNULL(it.flags_mask & 1, 1)) AS unread,
+              c.kind AS container_kind,
               COALESCE(it.flags_mask & 8, 0) != 0 AS is_self
        FROM inbox_items i JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
        LEFT JOIN local_triage_intent t ON t.inbox_id = i.id
        LEFT JOIN items it ON it.id = i.target_id AND it.account_id = i.account_id
+       LEFT JOIN containers c ON c.id = i.channel_id
        WHERE i.state = 'open'
          AND (i.id IN (SELECT value FROM json_each(?))
            OR MAX(i.arrived_at, IFNULL(t.woke_at, 0)) > ?)
@@ -79,6 +84,7 @@ export function queryInboxNews(
     targetId: row.target_id,
     threadId: row.thread_id,
     channelId: row.channel_id ?? undefined,
+    isInChannel: row.container_kind === "channel",
     sender: row.sender,
     title: row.title,
     dayLabel: row.time_label,

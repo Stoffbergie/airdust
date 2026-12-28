@@ -1,8 +1,11 @@
 import type { NotificationsView } from "@airdust/contracts";
+import { readPlainText } from "@airdust/shared/writtenText";
 
 import { readNotificationAccess } from "../adapters/macNotifier.ts";
+import { stageChatOutboxMessage } from "../outbox/heldChat.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { optStr } from "./rpcHelpers.ts";
+import { markInboxItem } from "./inboxTriageRpcHandlers.ts";
+import { optStr, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -31,6 +34,19 @@ export const NOTIFICATION_RPC_HANDLERS: Record<string, RpcHandler> = {
     ctx.notifier?.turn(false);
     ctx.onMutate();
     return readView(ctx);
+  },
+  "notifications.reply": (ctx, p) => {
+    const staged = stageChatOutboxMessage(ctx.store, ctx.dataDir, {
+      sendId: str(p, "sendId"),
+      channelId: str(p, "channelId"),
+      parentId: optStr(p, "parentId"),
+      params: { written: readPlainText(str(p, "text")) },
+    });
+    if (staged.state === "pending_undo") ctx.onOutboxStaged?.();
+    ctx.replies?.follow(staged.outboxId);
+    markInboxItem(ctx, { id: str(p, "id"), targetId: optStr(p, "targetId"), unread: false });
+    ctx.onMutate();
+    return { ok: true };
   },
   "notifications.setInView": (ctx, p) => {
     ctx.notifier?.setInView({
