@@ -531,12 +531,8 @@
 
   .airdust-toasts {
     --sidebar-width: inherit;
-    inset: auto auto 48px 10px;
-    width: calc(var(--sidebar-width) - 20px);
-  }
-
-  .airdust-window[data-sidebar-collapsed="true"] .airdust-toasts {
-    width: 190px;
+    inset: auto auto calc(anchor(--sidebar bottom, 0px) + 86px) 10px;
+    width: max(190px, var(--sidebar-width) - 20px);
   }
 
   .airdust-toasts::backdrop {
@@ -545,6 +541,10 @@
 
   .airdust-dialog {
     max-height: calc(100vh - 48px);
+  }
+
+  .airdust-sidebar:not(.first-run-preview-sidebar) {
+    anchor-name: --sidebar;
   }
 
   .airdust-sidebar {
