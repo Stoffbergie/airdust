@@ -101,7 +101,7 @@ function readChat(
     }>(
       db,
       `SELECT id, sender_name, created_at, snippet, parent_item_id FROM items
-       WHERE container_id = ? AND account_id = ? AND created_at ${condition} LIMIT ${String(limit)}`,
+       WHERE container_id = ? AND +account_id = ? AND created_at ${condition} LIMIT ${String(limit)}`,
       target.containerId,
       container.account_id,
       target.aroundMs,
