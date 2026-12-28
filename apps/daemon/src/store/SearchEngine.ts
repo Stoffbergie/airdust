@@ -37,7 +37,11 @@ const DEFAULT_HIT_LIMIT = 20;
  */
 export interface ScopedSearchOptions {
   readonly query: string;
-  readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
+  readonly allowedAccounts: ReadonlyArray<{
+    readonly id: string;
+    readonly seq: number;
+    readonly source?: SourceKind | undefined;
+  }>;
   readonly limit?: number | undefined;
   readonly isConnectionSearch?: boolean | undefined;
   /** What a connection limits its search to, besides words. */
@@ -120,7 +124,7 @@ function mapFtsRowToHit(ctx: SearchContext, row: FoundItemRow, rankIndex: number
 
 function searchSinglePartition(
   ctx: SearchContext,
-  account: { readonly id: string; readonly seq: number },
+  account: ScopedSearchOptions["allowedAccounts"][number],
   terms: ReadonlyArray<SearchTerm>,
 ): Array<SearchHitView> {
   return findItemRows(ctx, account, terms).map((row, rankIndex) =>
@@ -185,7 +189,7 @@ function readEntityExtras(
   isSuperseded: () => boolean,
 ) {
   if (accountIds.length === 0) return { unstored: [], channels: [], attachments: [] };
-  const isPlain = !isLimited(limits);
+  const isPlain = !isLimited(limits) && limits?.kind !== "calendar";
   const unstored =
     includesUnstoredMail === true ? searchUnstoredMail(ctx, accountIds, isSuperseded) : [];
   return {
@@ -193,6 +197,14 @@ function readEntityExtras(
     channels: isPlain ? searchChannels(ctx, accountIds) : [],
     attachments: isPlain ? searchAttachments(ctx, accountIds) : [],
   };
+}
+
+/** Keeps one kind of result. An account can have more than one, as Teams has chats and meetings. */
+function keepKind(
+  hits: ReadonlyArray<SearchHitView>,
+  limits: SearchLimits | undefined,
+): ReadonlyArray<SearchHitView> {
+  return limits?.kind === undefined ? hits : hits.filter(({ kind }) => kind === limits.kind);
 }
 
 function cannotFind(terms: ReadonlyArray<SearchTerm>, options: ScopedSearchOptions): boolean {
@@ -238,7 +250,7 @@ export function runScopedSearch(
     hasNoMatch && !ctx.isConnectionSearch
       ? searchWithCorrectedSpelling(ctx, options.allowedAccounts, terms)
       : undefined;
-  const bestHits = pickBestHits(ctx, corrected?.hits ?? hits, limit);
+  const bestHits = pickBestHits(ctx, corrected?.hits ?? keepKind(hits, options.limits), limit);
   return {
     query: options.query,
     correctedQuery: corrected?.correctedQuery,

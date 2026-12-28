@@ -1,7 +1,8 @@
 import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { type AgentUse, describeSentReply, WROTE_A_DRAFT } from "../store/AgentActivity.ts";
-import type { ScopedItem } from "../store/ScopedItem.ts";
+import type { SearchRequest } from "../store/ScopedDb.ts";
+import { formatLocalIso, type ScopedItem } from "../store/ScopedItem.ts";
 
 const MAX_TITLE_LENGTH = 80;
 
@@ -19,15 +20,42 @@ const LISTS = {
   calendar: { title: "Calendar", singular: "event" },
 } as const;
 
+const KIND_NAMES = {
+  mail: "mail",
+  chat: "chats",
+  event: "events",
+  note: "notes",
+  reminder: "reminders",
+} as const;
+
 /** Describes a list request, such as `Inbox`, `Looked at 12 items`. */
 export function describeList(section: keyof typeof LISTS, amount: number): AgentUse {
   const { title, singular } = LISTS[section];
   return { title, description: `Looked at ${count(amount, singular)}`, section };
 }
 
-/** Describes a search request by its words. */
-export function describeSearch(query: string): AgentUse {
-  return { title: shorten(query), description: "Searched for this" };
+function formatDay(timestampMs: number): string {
+  return formatLocalIso(timestampMs).slice(0, 10);
+}
+
+/** Describes a search by its words, and by what it was limited to besides them. */
+export function describeSearch(
+  { query, from, range, kind }: SearchRequest,
+  account?: string,
+): AgentUse {
+  const limits = [
+    from !== undefined && query !== "" ? `from ${from}` : "",
+    range !== undefined && range.fromMs > 0 ? `since ${formatDay(range.fromMs)}` : "",
+    range !== undefined && range.toMs < Number.MAX_SAFE_INTEGER
+      ? `before ${formatDay(range.toMs)}`
+      : "",
+    kind === undefined ? "" : `only ${KIND_NAMES[kind]}`,
+    account === undefined ? "" : `in ${account}`,
+  ].filter((limit) => limit !== "");
+  return {
+    title: shorten(query || from || "Everything"),
+    description: ["Searched for this", ...limits].join(", "),
+  };
 }
 
 /** Describes a written draft and points to where it waits. */

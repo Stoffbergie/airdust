@@ -46,8 +46,16 @@ export interface ScopedDb {
 /** What a connection can limit a search to one kind of. */
 export const SEARCH_KINDS = ["mail", "chat", "event", "note", "reminder"] as const;
 
+const KIND_OF_HIT = {
+  mail: "mail",
+  chat: "channel",
+  event: "calendar",
+  note: "note",
+  reminder: "reminder",
+} as const;
+
 /** What a connection searches for, and in what. */
-export interface SearchRequest extends SearchLimits {
+export interface SearchRequest extends Omit<SearchLimits, "kind"> {
   readonly query: string;
   readonly kind?: (typeof SEARCH_KINDS)[number] | undefined;
   readonly accountId?: string | undefined;
@@ -105,11 +113,12 @@ function isVisible(
   return item.kind !== "channel" || includedChats.has(item.channelId ?? "");
 }
 
-function kindOfSource(source: SourceKind | undefined): SearchRequest["kind"] {
-  if (isChatSource(source)) return "chat";
-  if (source === "calendar") return "event";
-  if (source === "notes") return "note";
-  return source === "reminders" ? "reminder" : "mail";
+/** Whether an account can have a kind of thing. Any can have events, as Teams has meetings. */
+function canHave(source: SourceKind | undefined, kind: SearchRequest["kind"]): boolean {
+  if (kind === undefined || kind === "event") return true;
+  if (kind === "chat") return isChatSource(source);
+  if (kind === "note") return source === "notes";
+  return source === (kind === "reminder" ? "reminders" : "mail");
 }
 
 async function searchAccounts(
@@ -117,19 +126,19 @@ async function searchAccounts(
   accounts: ReadonlyArray<GrantableAccount>,
   { query, kind, accountId, page, ...limits }: SearchRequest,
 ): Promise<ScopedSearchResult> {
-  const accountIds = accounts
+  const searched = accounts
     .filter(({ id }) => accountId === undefined || id === accountId)
-    .filter(({ source }) => kind === undefined || kind === kindOfSource(source))
-    .map(({ id }) => id);
-  const allowedAccounts = accountIds.flatMap((id) => {
+    .filter(({ source }) => canHave(source, kind));
+  const accountIds = searched.map(({ id }) => id);
+  const allowedAccounts = searched.flatMap(({ id, source }) => {
     const seq = store.getAccountSeq(id);
-    return seq === undefined ? [] : [{ id, seq }];
+    return seq === undefined ? [] : [{ id, seq, source }];
   });
   const found = await searchLane.searchForConnection({
     query,
     allowedAccounts,
     limit: page.offset + page.limit + 1,
-    limits,
+    limits: { ...limits, kind: kind && KIND_OF_HIT[kind] },
     isConnectionSearch: true,
   });
   const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];

@@ -27,6 +27,8 @@ export interface MailSearchQuery {
   readonly isLeftOut: (env: MailEnvelopeRecord) => boolean;
   readonly isSuperseded: () => boolean;
   readonly limit: number;
+  /** Whether only the newest message of each conversation counts. */
+  readonly isOnePerConversation?: boolean | undefined;
   /** Since when a comparison with the words in Apple Mail is new enough. */
   readonly startedAt?: number | undefined;
 }
@@ -178,7 +180,12 @@ export function searchAppleMail(query: MailSearchQuery): Array<MailEnvelopeRecor
         .filter((env) => !query.isLeftOut(env))
         .sort((a, b) => b.dateReceivedMs - a.dateReceivedMs);
       for (const env of batch) {
-        if (!matches.some((match) => areCopies(match, env))) matches.push(env);
+        const isFound = matches.some(
+          (match) =>
+            areCopies(match, env) ||
+            (query.isOnePerConversation === true && match.conversationId === env.conversationId),
+        );
+        if (!isFound) matches.push(env);
       }
       if (matches.length >= query.limit || query.isSuperseded()) break;
     }

@@ -47,11 +47,13 @@ function addDays(timestampMs: number, days: number): number {
   return date.setDate(date.getDate() + days);
 }
 
+const ALWAYS = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
+
 function readRange(params: Record<string, unknown>): SearchRequest["range"] {
   const after = readDate(params, "after");
   const before = readDate(params, "before");
   if (after === undefined && before === undefined) return undefined;
-  const range = { fromMs: after ?? 0, toMs: before ?? Number.MAX_SAFE_INTEGER };
+  const range = { fromMs: after ?? ALWAYS.fromMs, toMs: before ?? ALWAYS.toMs };
   if (range.toMs > range.fromMs) return range;
   throw new ArgumentError("before has to be a later date than after");
 }
@@ -59,22 +61,18 @@ function readRange(params: Record<string, unknown>): SearchRequest["range"] {
 function readSearch(scoped: ScopedDb, params: Record<string, unknown>): SearchRequest {
   const query = readText(params, "query");
   const from = readText(params, "from") || undefined;
-  const range = readRange(params);
+  const accountIds = scoped.accounts.map(({ id }) => id);
+  const kind = readChoice(params, "kind", SEARCH_KINDS);
+  const accountId = readChoice(params, "account", accountIds);
+  const isAnyTime = query === "" && from === undefined && (kind ?? accountId) !== undefined;
+  const range = readRange(params) ?? (isAnyTime ? ALWAYS : undefined);
   if (query === "" && from === undefined && range === undefined) {
     throw new ArgumentError("Give words to search for in query, or a person in from, or a date");
   }
   if (from !== undefined && !/[\p{L}\p{N}]/u.test(from)) {
     throw new ArgumentError("from has to be the name or address of a person");
   }
-  const accountIds = scoped.accounts.map(({ id }) => id);
-  return {
-    query,
-    from,
-    range,
-    kind: readChoice(params, "kind", SEARCH_KINDS),
-    accountId: readChoice(params, "account", accountIds),
-    page: readPage(params),
-  };
+  return { query, from, range, kind, accountId, page: readPage(params) };
 }
 
 const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
@@ -84,8 +82,8 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   },
   search: async (scoped, params) => {
     const search = readSearch(scoped, params);
-    const { query, from = "" } = search;
-    return { ok: true, data: await scoped.search(search), use: describeSearch(query || from) };
+    const account = scoped.accounts.find(({ id }) => id === search.accountId)?.name;
+    return { ok: true, data: await scoped.search(search), use: describeSearch(search, account) };
   },
   read: (scoped, params) => {
     const item = scoped.read(readText(params, "id"));

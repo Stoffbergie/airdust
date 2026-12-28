@@ -4,7 +4,7 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -346,6 +346,8 @@ fn usage() -> String {
          reply <id> <text> Send a reply to a mail or chat, if this token may, after one minute\n  \
          mcp               Serve these as MCP tools over stdio\n  \
          health            Check that Airdust is running\n\n\
+         inbox, search, chats and calendar give one page. --limit <number> says how much, and\n\
+         --offset <number> where to start: the nextOffset of the page before.\n\
          The token is read from AIRDUST_TOKEN when --token is not given.\n\
          With draft and reply, --token and --socket go before the command.",
         format_banner()
@@ -409,6 +411,28 @@ fn parse_arguments(args: Vec<String>) -> (Connection, Vec<String>) {
     (connection, positional)
 }
 
+/// Takes the options that say which part of a list to give out of the operands of a command.
+fn take_page(operands: &[String]) -> (Vec<String>, Map<String, Value>) {
+    let mut rest = Vec::new();
+    let mut page = Map::new();
+    let mut remaining = operands.iter();
+    while let Some(operand) = remaining.next() {
+        let name = match operand.as_str() {
+            "--limit" => "limit",
+            "--offset" => "offset",
+            _ => {
+                rest.push(operand.clone());
+                continue;
+            }
+        };
+        let Some(count) = remaining.next().and_then(|value| value.parse::<u32>().ok()) else {
+            exit_with(&format!("{operand} needs a whole number"), 2);
+        };
+        page.insert(name.to_string(), json!(count));
+    }
+    (rest, page)
+}
+
 fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, Value)> {
     let operand = |index: usize| operands.get(index).map(String::as_str).unwrap_or_default();
     let request = match command {
@@ -443,6 +467,11 @@ fn main() {
     let (connection, positional) = parse_arguments(args);
     let command = positional.first().map(String::as_str).unwrap_or("help");
     let operands = positional.get(1..).unwrap_or_default();
+    let (operands, page) = if takes_text(command) {
+        (operands.to_vec(), Map::new())
+    } else {
+        take_page(operands)
+    };
     let result = match command {
         "help" | "--help" | "-h" => {
             println!("{}", usage());
@@ -462,9 +491,12 @@ fn main() {
         ),
         "health" => send_unix_http(&connection.socket_path, "GET", "/local/health", None, None),
         _ => {
-            let Some((method, params)) = command_request(command, operands) else {
+            let Some((method, mut params)) = command_request(command, &operands) else {
                 exit_with(&format!("Unknown command: {command}\n\n{}", usage()), 2);
             };
+            if let Some(params) = params.as_object_mut() {
+                params.extend(page);
+            }
             call_daemon(&connection, method, &params)
         }
     };

@@ -11,7 +11,7 @@ import {
   formatLocalIso,
   type ScopedItem,
 } from "./ScopedItem.ts";
-import { excerpt, type Page, takePage, withoutPadding } from "./scopedPages.ts";
+import { excerpt, type Page, takePage } from "./scopedPages.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
 
 interface EventRow {
@@ -55,7 +55,7 @@ function mapEvent(row: EventRow): ScopedItem {
     }),
     organizer: row.organizer_name || undefined,
     attendees: attendees.map((person) => person.name || person.email),
-    notes: withoutPadding(row.description) || undefined,
+    notes: row.description || undefined,
   };
 }
 

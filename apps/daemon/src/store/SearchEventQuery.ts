@@ -16,6 +16,7 @@ interface EventText {
   readonly title: string;
   readonly description: string;
   readonly organizer_name: string;
+  readonly organizer_email: string;
   readonly location_name: string | null;
 }
 
@@ -39,7 +40,7 @@ function matchesEvent(row: EventText, foldedTerms: ReadonlyArray<string>): boole
 
 function isOrganizedBy({ narrowing }: SearchContext, row: EventText): boolean {
   const names = narrowing?.sender ?? [];
-  const organizer = foldText(row.organizer_name);
+  const organizer = foldText(`${row.organizer_name}\n${row.organizer_email}`);
   return (
     names.length === 0 || names.some(({ text }) => matchesEveryTerm(organizer, [foldText(text)]))
   );
@@ -125,9 +126,9 @@ function findMatchingEvents(
   if (searchIds.length === 0) return [];
   const texts = sqlAll<EventText & { readonly rowids: string }>(
     ctx.db,
-    `SELECT title, organizer_name, location_name, description, json_group_array(rowid) AS rowids
+    `SELECT title, organizer_name, organizer_email, location_name, description, json_group_array(rowid) AS rowids
      FROM calendar_events WHERE account_id IN (${searchIds.map(() => "?").join(", ")})
-     GROUP BY title, organizer_name, location_name, description`,
+     GROUP BY title, organizer_name, organizer_email, location_name, description`,
     ...searchIds,
   );
   const textByRowid = new Map<number, EventText>();
