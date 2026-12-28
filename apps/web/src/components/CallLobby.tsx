@@ -1,27 +1,21 @@
 import { useEffect, useRef } from "react";
 
+import type { AccountSummary } from "@airdust/contracts";
 import { findCallApp, findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { closeCallLobby, type LobbyCall } from "../lib/callLobby.ts";
-import {
-  describeOthers,
-  describeProblem,
-  describeStart,
-  listOthers,
-} from "../lib/describeLobby.ts";
-import { isDesktopHost, openDesktopSystemSettings, openExternalLink } from "../lib/desktopHost.ts";
+import { describeOthers, describeStart, listOthers } from "../lib/describeLobby.ts";
+import { joinCall } from "../lib/joinCall.ts";
 import { stopTestTone } from "../lib/playTestTone.ts";
 import { type Clock, useClock } from "../lib/useClock.ts";
 import { type LobbyEventState, useLobbyEvent } from "../lib/useLobbyEvent.ts";
-import { type MediaKind, useMediaInput } from "../lib/useMediaInput.ts";
+import { useMediaInput } from "../lib/useMediaInput.ts";
+import { CallDeviceNote } from "./CallDeviceNote.tsx";
 import { CallDevicePickers } from "./CallDevicePickers.tsx";
 import { CallPreview } from "./CallPreview.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { ClashLine } from "./ui/clash-line.tsx";
 import { CloseButton } from "./ui/close-button.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
-
-const APP_NAMES = { teams: "Teams", slack: "Slack" } as const;
 
 /** Who was invited and when it starts. It keeps its place while the event is read. */
 function LobbyMeeting(props: { readonly loaded: LobbyEventState; readonly clock: Clock }) {
@@ -57,47 +51,6 @@ function LobbyMeeting(props: { readonly loaded: LobbyEventState; readonly clock:
   );
 }
 
-/** Says why the camera or microphone is off, or else that these choices do not go along to the call. */
-function DeviceNote(props: {
-  readonly joinUrl: string | undefined;
-  readonly controls: Readonly<Record<MediaKind, ReturnType<typeof useMediaInput>>>;
-}) {
-  const { controls, joinUrl } = props;
-  const failed = (["camera", "microphone"] as const).flatMap((kind) => {
-    const problem = controls[kind].input.problem;
-    return problem === undefined ? [] : [{ kind, problem }];
-  });
-  if (failed.length === 0) {
-    const app = joinUrl === undefined ? undefined : findCallApp(joinUrl);
-    return (
-      <p className="flex min-h-[34px] items-center text-[12.5px] text-ink-muted">
-        {app === undefined ? "The call" : APP_NAMES[app]} uses its own settings
-      </p>
-    );
-  }
-  return (
-    <div className="flex flex-col items-end gap-1">
-      {failed.map(({ kind, problem }) => {
-        const isDesktopBlocked = problem === "blocked" && isDesktopHost();
-        return (
-          <ClashLine
-            key={kind}
-            size="sm"
-            color="var(--overlap)"
-            label={describeProblem(kind, problem)}
-            detail={isDesktopBlocked ? "Reopen Airdust after allowing it" : undefined}
-            wayOut={
-              isDesktopBlocked
-                ? { label: "Open Settings", onClick: () => void openDesktopSystemSettings(kind) }
-                : { label: "Try again", onClick: () => void controls[kind].turnOn() }
-            }
-          />
-        );
-      })}
-    </div>
-  );
-}
-
 function resolveJoinUrl(loaded: LobbyEventState, initialUrl: string): string | undefined {
   if (loaded.status === "loading") return initialUrl;
   if (loaded.status === "missing" || loaded.event.isCancelled) return undefined;
@@ -106,10 +59,11 @@ function resolveJoinUrl(loaded: LobbyEventState, initialUrl: string): string | u
 
 /**
  * The last look before a call: how the camera and microphone come across, who was invited and when
- * it starts. Both start off and only come on with a click. Join opens the call in its own app.
+ * it starts. Both start off and only come on with a click.
  */
 export function CallLobby(props: {
   readonly call: LobbyCall;
+  readonly accounts: ReadonlyArray<AccountSummary>;
   /** Sample data stands still at this time. */
   readonly fixedNowMs: number | undefined;
   readonly revision: number;
@@ -143,8 +97,8 @@ export function CallLobby(props: {
     stopTestTone();
     camera.turnOff();
     microphone.turnOff();
-    openExternalLink(liveUrl);
     closeCallLobby();
+    joinCall(liveUrl, props.accounts, event?.accountId);
   };
 
   return (
@@ -188,7 +142,7 @@ export function CallLobby(props: {
         </div>
         <div className="-mt-1.5 flex w-full max-w-[760px] flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <CallDevicePickers camera={camera} microphone={microphone} />
-          <DeviceNote joinUrl={liveUrl} controls={{ camera, microphone }} />
+          <CallDeviceNote controls={{ camera, microphone }} />
         </div>
       </div>
     </dialog>

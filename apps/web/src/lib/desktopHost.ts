@@ -90,6 +90,7 @@ interface DesktopBridgeApi extends DesktopFilesApi {
       }) => Promise<DesktopConfirmationResult>)
     | undefined;
   readonly savePageAsPdf?: ((name: string) => Promise<boolean>) | undefined;
+  readonly openCall?: ((link: string, signIn: string) => Promise<boolean>) | undefined;
   readonly takeOpenedLink?: (() => Promise<string | undefined>) | undefined;
   readonly onLinkOpened?: ((listener: () => void) => () => void) | undefined;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
@@ -123,6 +124,13 @@ export function openExternalLink(url: string): void {
   if (typeof window !== "undefined") {
     window.open(url, "_blank", "noopener,noreferrer");
   }
+}
+
+/** Opens a call in a window of Airdust, or as a link when Airdust cannot hold that call. */
+export async function openDesktopCall(link: string, signIn: string): Promise<void> {
+  const openCall = desktopBridge()?.openCall;
+  const isOpen = openCall !== undefined && (await openCall(link, signIn));
+  if (!isOpen) openExternalLink(link);
 }
 
 /** Gracefully stops the local daemon and relaunches the desktop app to pick up new TCC grants. */

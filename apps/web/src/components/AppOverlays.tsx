@@ -54,6 +54,7 @@ function OpenCallLobby({ ws }: { readonly ws: Workspace }) {
     <CallLobby
       key={lobbyCall.eventId}
       call={lobbyCall}
+      accounts={ws.accounts}
       fixedNowMs={fixedNowMs}
       revision={revision}
     />

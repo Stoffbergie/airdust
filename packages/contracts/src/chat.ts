@@ -286,6 +286,8 @@ export const ChatPersonView = Schema.Struct({
   dmId: Schema.optional(Schema.String),
   /** Starts a call in Teams or Slack. */
   callUrl: Schema.optional(Schema.String),
+  /** The sign-in that call is made with. */
+  callSignIn: Schema.optional(Schema.String),
 });
 export type ChatPersonView = typeof ChatPersonView.Type;
 

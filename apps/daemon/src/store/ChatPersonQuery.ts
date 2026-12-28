@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarAttendeeView, ChatPersonView, ChatSourceId } from "@airdust/contracts";
+import { nameCallSignIn } from "@airdust/shared/accountKey";
 import { formatClock, timeOnDay } from "@airdust/shared/inboxTime";
 
 import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
@@ -18,6 +19,7 @@ const LOOK_AHEAD_MS = 14 * DAY_MS;
 interface ContainerRow {
   readonly account_id: string;
   readonly source: ChatSourceId;
+  readonly account_address: string;
   readonly account_meta: string;
 }
 
@@ -167,6 +169,11 @@ function describeOther(
     nextEvent: findNextEventTogether(db, email, clock),
     dmId,
     callUrl: buildCallUrl(row, email, dm),
+    callSignIn: nameCallSignIn({
+      id: accountId,
+      source: row.source,
+      address: row.account_address,
+    }),
   };
 }
 
@@ -234,7 +241,8 @@ export function queryChatPerson(
   const personKey = toPersonKey(person.personId);
   const container = sqlGet<ContainerRow>(
     db,
-    `SELECT c.account_id, c.source, a.meta_json AS account_meta
+    `SELECT c.account_id, c.source, a.meta_json AS account_meta,
+            a.address AS account_address
      FROM containers c JOIN accounts a ON a.id = c.account_id
      WHERE c.id = ?`,
     person.channelId,
