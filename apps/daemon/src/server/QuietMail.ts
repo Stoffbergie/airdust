@@ -3,12 +3,15 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 import type { AppleMailState } from "@airdust/contracts";
 
+import { HUGE_MAIL_MB, LARGE_MAIL_MB, measureMail } from "../adapters/mail/mailMemory.ts";
 import {
   type AppProcess,
+  isMaildustRunning,
   isMailRunning,
   MAIL_BUNDLE_ID,
   readMailProcess,
   readProgram,
+  readRunningMs,
 } from "../adapters/mail/mailProcess.ts";
 import type { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import { closeQuietViewers } from "../adapters/mail/mailViewers.ts";
@@ -34,6 +37,12 @@ const SENDING_WAIT_MS = 60_000;
 const SENT_REST_MS = 30_000;
 const SENDING_RETRY_MS = 500;
 const PROGRAM_TIMEOUT_MS = 5000;
+const MEMORY_CHECK_MS = 30 * 60_000;
+const CLOSED_LISTS_SETTLE_MS = 2000;
+/** The same rest before a restart nobody asked for, which has no hurry. */
+const LONG_SENT_REST_MS = 2 * 60_000;
+/** A quiet Mail that is this slow to quit was hanging. The person cannot quit it from the Dock. */
+const HANGING_QUIT_MS = 30 * 60_000;
 
 interface QuietMailOptions {
   readonly store: StoreDb;
@@ -58,6 +67,7 @@ export class QuietMail {
   private stopWatching: (() => void) | undefined;
   private startTimer: ReturnType<typeof setTimeout> | undefined;
   private closedTimer: ReturnType<typeof setTimeout> | undefined;
+  private memoryTimer: ReturnType<typeof setInterval> | undefined;
   private tidiedPid: number | undefined;
   private slowQuit: { readonly pid: number; readonly until: number } | undefined;
   private runningChange: Promise<void> | undefined;
@@ -79,6 +89,8 @@ export class QuietMail {
     this.isUsed = this.isMailUsed();
     void this.look();
     this.startLater(FIRST_START_DELAY_MS);
+    this.memoryTimer = setInterval(() => void this.freeMemory(), MEMORY_CHECK_MS);
+    this.memoryTimer.unref();
   }
 
   /** Takes Mail on once an account is read from it, which can be long after the start. */
@@ -129,10 +141,27 @@ export class QuietMail {
     });
   }
 
+  /**
+   * Restarts a Mail that runs without a Dock icon, which gives back the memory it gathered, and
+   * says whether it did. One that was handed a mail less than `restMs` ago is left alone.
+   */
+  async restart(restMs = SENT_REST_MS): Promise<boolean> {
+    let isRestarted = false;
+    await this.change(async () => {
+      const { isQuiet } = await readMailProcess();
+      if (!isQuiet || isMailGoingOut(this.options.store, restMs)) return;
+      await this.quitMail();
+      await this.startQuietly();
+      isRestarted = true;
+    });
+    return isRestarted;
+  }
+
   dispose(): void {
     this.isStopped = true;
     clearTimeout(this.startTimer);
     clearTimeout(this.closedTimer);
+    clearInterval(this.memoryTimer);
     this.stopWatching?.();
   }
 
@@ -198,11 +227,12 @@ export class QuietMail {
 
   /** Asks Mail to quit the way the Dock does. One that has a question of its own stays open. */
   private async quitMail(): Promise<void> {
-    const { pid } = await readMailProcess();
+    const { pid, isQuiet } = await readMailProcess();
     const answer = await askQuietLauncher("quit");
     if (answer?.startsWith("failed")) throw new Error("Apple Mail could not be asked to quit");
     if (await waitUntil(async () => !(await isMailRunning()), QUIT_WAIT_MS)) return;
-    if (pid !== undefined) this.slowQuit = { pid, until: Date.now() + ANSWER_WAIT_MS };
+    const until = Date.now() + (isQuiet ? HANGING_QUIT_MS : ANSWER_WAIT_MS);
+    if (pid !== undefined) this.slowQuit = { pid, until };
     throw new Error("Apple Mail did not quit. It may be asking you something.");
   }
 
@@ -268,5 +298,24 @@ export class QuietMail {
     if (await closeQuietViewers(this.options.runner, isStillQuiet)) return;
     if (this.tidiedPid === pid) this.tidiedPid = undefined;
     if (!isStillQuiet()) await setBackgroundPace(pid, false);
+  }
+
+  /**
+   * Makes a quiet Mail small again when it has grown. Maildust does the same, so it is left to that
+   * while it runs, and a Mail that was restarted lately is left alone whoever did it.
+   */
+  private async freeMemory(): Promise<void> {
+    await this.look();
+    const { pid, isQuiet } = await readMailProcess();
+    if (this.isStopped || pid === undefined || !isQuiet || !this.isMailUsed()) return;
+    if (isMailGoingOut(this.options.store, LONG_SENT_REST_MS)) return;
+    if ((await isMaildustRunning()) || (await readRunningMs(pid)) < MEMORY_CHECK_MS) return;
+    if ((await measureMail(pid)) < LARGE_MAIL_MB || this.isStopped) return;
+    await this.tidy(pid);
+    await NodeTimersPromises.setTimeout(CLOSED_LISTS_SETTLE_MS);
+    if ((await measureMail(pid)) < HUGE_MAIL_MB || this.isStopped) return;
+    await this.restart(LONG_SENT_REST_MS).catch((err: unknown) => {
+      process.stderr.write(`[airdustd] Mail kept its memory: ${String(err)}\n`);
+    });
   }
 }

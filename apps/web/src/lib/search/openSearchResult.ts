@@ -63,6 +63,7 @@ export function createSearchActions(
     openSettings: () => ws.setActiveModal("settings"),
     showAppleMail: mailState === undefined ? undefined : () => void ws.showAppleMail(true),
     hideAppleMail: mailState === "shown" ? () => void ws.showAppleMail(false) : undefined,
+    restartAppleMail: mailState === "hidden" ? () => void ws.restartAppleMail() : undefined,
   };
 }
 

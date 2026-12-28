@@ -25,6 +25,7 @@ export interface SearchCommandActions {
   /** Shows Apple Mail, or brings it to the front, which also calls off a hide that still waits. */
   readonly showAppleMail: (() => void) | undefined;
   readonly hideAppleMail: (() => void) | undefined;
+  readonly restartAppleMail: (() => void) | undefined;
 }
 
 /** Commands matched directly by label vs secondary keywords. */
@@ -74,10 +75,11 @@ function openSettingsCommand(actions: SearchCommandActions): SearchCommand {
 }
 
 function listAppleMailCommands(actions: SearchCommandActions): Array<SearchCommand> {
-  const { showAppleMail, hideAppleMail } = actions;
+  const { showAppleMail, hideAppleMail, restartAppleMail } = actions;
   const commands = [
     { id: "hide-apple-mail", label: "Hide Apple Mail", run: hideAppleMail },
     { id: "show-apple-mail", label: "Show Apple Mail", run: showAppleMail },
+    { id: "restart-apple-mail", label: "Restart Apple Mail", run: restartAppleMail },
   ];
   return commands.flatMap(({ id, label, run }) =>
     run === undefined ? [] : [{ id, label, run, icon: "inbox", needsName: true }],
