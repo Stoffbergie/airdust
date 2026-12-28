@@ -92,7 +92,8 @@ function createHoveredRow() {
     stopWaiting: (id: string) => {
       if (row?.item.id !== id || row.peek !== undefined) return;
       const kept = keptPeeks.get(id);
-      update({ ...row, peek: kept?.key === row.key ? kept.peek : null });
+      const isWaitingForFiles = kept?.key === row.key && kept.peek.kind === "channel";
+      update({ ...row, peek: isWaitingForFiles ? kept.peek : null });
     },
   };
 }
