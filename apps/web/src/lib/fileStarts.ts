@@ -125,7 +125,10 @@ export async function preloadFileStarts(messages: ReadonlyArray<ChatEntry>): Pro
   await Promise.race([Promise.all(reads), quick]);
 }
 
-/** The start of a file as it was last read, when this opens. One that comes later would make it grow. */
+/**
+ * The start of a file as it was last read, when this opens. One that comes later would make it
+ * grow.
+ */
 export function useKnownFileStart(itemId: string, partId: string): FileStart | undefined {
   const [start] = useState(() => keptStarts.get(toKey(itemId, partId))?.start);
   return start;
