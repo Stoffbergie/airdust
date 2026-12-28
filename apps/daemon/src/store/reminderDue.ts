@@ -1,5 +1,11 @@
 // @effect-diagnostics globalDate:off
+import { formatClock } from "@airdust/shared/inboxTime";
+
 import { DAY_MS } from "./queryRows.ts";
+
+const DAY = { day: "numeric", month: "short", timeZone: "UTC" } as const;
+const DAY_THIS_YEAR = new Intl.DateTimeFormat("en-GB", DAY);
+const DAY_IN_ANOTHER_YEAR = new Intl.DateTimeFormat("en-GB", { ...DAY, year: "numeric" });
 
 /** When a reminder is due. For an all-day reminder `dueAt` is midnight UTC of the calendar day. */
 export interface ReminderDue {
@@ -26,16 +32,10 @@ function formatDay(time: number, nowMs: number): string {
   if (daysAhead === 0) return "Today";
   if (daysAhead === 1) return "Tomorrow";
   if (daysAhead === -1) return "Yesterday";
-  const isThisYear = new Date(time).getFullYear() === new Date(nowMs).getFullYear();
-  return new Date(time).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(isThisYear ? {} : { year: "numeric" }),
-  });
-}
-
-function formatClock(time: number): string {
-  return new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const day = new Date(time);
+  const isThisYear = day.getFullYear() === new Date(nowMs).getFullYear();
+  const label = isThisYear ? DAY_THIS_YEAR : DAY_IN_ANOTHER_YEAR;
+  return label.format(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()));
 }
 
 /** Formats a due date for a narrow column: the time today, the day otherwise. */
