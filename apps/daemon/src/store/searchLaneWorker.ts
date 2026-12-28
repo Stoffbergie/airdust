@@ -13,9 +13,12 @@ import type {
   SearchLaneWorkerData,
 } from "./SearchLane.ts";
 import { prepareMailSearch } from "./SearchMailQuery.ts";
+import { ensureSenderNameIndex } from "./senderNameIndex.ts";
 import { StoreConnection } from "./StoreConnection.ts";
 
 const MAIL_REFRESH_INTERVAL_MS = 15_000;
+/** Leaves the disk to the first answers and the first sync. */
+const INDEX_DELAY_MS = 60_000;
 
 const { dbPath, genSab, preparesMail } = NodeWorkerThreads.workerData as SearchLaneWorkerData;
 const latestSeqBySlot = new Int32Array(genSab);
@@ -48,6 +51,7 @@ NodeWorkerThreads.parentPort?.on("message", (request: SearchLaneRequest) => {
   NodeWorkerThreads.parentPort?.postMessage(answer(request));
 });
 
+setTimeout(() => void ensureSenderNameIndex(dbPath), INDEX_DELAY_MS);
 if (preparesMail) {
   keepMailWordIndexIn(NodePath.join(NodePath.dirname(dbPath), "mail-words.sqlite"));
   prepareMailSearch(db);

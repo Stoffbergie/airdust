@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import type { AppliedEvent } from "../../apps/daemon/src/adapters/calendar/eventKitRows.ts";
 import { applyEventKitRead } from "../../apps/daemon/src/adapters/calendar/eventKitSync.ts";
 import type { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
 import { describeQuietPass, describeStoring, NOW_MS } from "./measurements.ts";
@@ -54,7 +55,7 @@ export async function measureCalendar(store: StoreDb, dataDir: string): Promise<
   const reach = EVENT_COUNT * EVENT_EVERY_MS;
   const options = {
     window: { fromMs: NOW_MS - reach, toMs: NOW_MS + reach },
-    applied: new Map<string, string>(),
+    applied: new Map<string, AppliedEvent>(),
   };
   const storing = await countWork(store.db, () => applyEventKitRead(store, read, options));
   const quiet = await countWork(store.db, () => applyEventKitRead(store, read, options));

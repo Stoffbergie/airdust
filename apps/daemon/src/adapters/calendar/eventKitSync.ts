@@ -1,6 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off
-import * as NodeCrypto from "node:crypto";
-
+// @effect-diagnostics globalDate:off
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { followNewUid } from "../../store/CalendarAttachedItems.ts";
@@ -10,6 +8,13 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import { storeAccountsWithNames } from "../returningAccountNames.ts";
 import type { EventKitExportedEvent, EventKitReadResult } from "./eventKitBridge.ts";
 import { classifyCalendarTone, upsertEventKitCalendarAccount } from "./eventKitProjection.ts";
+import {
+  type AppliedEvent,
+  assignRowIds,
+  fingerprint,
+  keepOneCopyEach,
+  toEventRowId,
+} from "./eventKitRows.ts";
 import { toInviteId } from "./inviteInbox.ts";
 
 interface LocalCalendarOverrideRow {
@@ -60,14 +65,6 @@ WHERE (${UPDATED_COLUMNS.join(", ")})
 
 const CALENDARS_KEY = "calendars";
 
-function fingerprint(value: unknown): string {
-  return NodeCrypto.hash("sha1", JSON.stringify(value), "base64");
-}
-
-function toEventRowId(ev: EventKitExportedEvent): string {
-  return `ek-${ev.providerEventId}-${ev.occurrenceKey}`;
-}
-
 interface StoredEventRow {
   readonly id: string;
   readonly account_id: string;
@@ -84,18 +81,6 @@ function listRowOwners(store: StoreDb, rows: ReadonlyArray<StoredEventRow>): Map
      FROM local_calendar_overrides WHERE provider_base IS NOT NULL`,
   );
   return new Map([...kept, ...rows].map((row) => [row.id, row.account_id]));
-}
-
-/** Gives every event its row. A copy of the same event in a second calendar gets one of its own. */
-function assignRowIds(owners: Map<string, string>, events: ReadonlyArray<EventKitExportedEvent>) {
-  return events.map((ev) => {
-    const sharedId = toEventRowId(ev);
-    const ownId = `${sharedId}@${ev.accountId}`;
-    const isShared = (owners.get(sharedId) ?? ev.accountId) !== ev.accountId;
-    const id = isShared || owners.has(ownId) ? ownId : sharedId;
-    owners.set(id, ev.accountId);
-    return { ev, id, print: fingerprint(ev) };
-  });
 }
 
 function deleteEventRow(store: StoreDb, eventRowId: string): void {
@@ -301,18 +286,23 @@ function replaceCalendars(store: StoreDb, read: EventKitReadResult): void {
 export function applyEventKitRead(
   store: StoreDb,
   read: EventKitReadResult,
-  options: { readonly window: CalendarWindow; readonly applied: Map<string, string> },
+  options: { readonly window: CalendarWindow; readonly applied: Map<string, AppliedEvent> },
 ): AppliedRead {
   const { window, applied } = options;
   if (read.calendars.length === 0) return NOTHING_APPLIED;
   const calendarsPrint = fingerprint(read.calendars);
-  const calendarsChanged = applied.get(CALENDARS_KEY) !== calendarsPrint;
+  const calendarsChanged = applied.get(CALENDARS_KEY)?.print !== calendarsPrint;
   const storedRows = listStoredRows(store);
   const removedIds = findRemovedRowIds(storedRows, read, window);
   const keptRows = storedRows.filter((row) => !removedIds.has(row.id));
-  const changed = assignRowIds(listRowOwners(store, keptRows), read.events).filter(
-    (entry) => removedIds.has(entry.id) || applied.get(entry.id) !== entry.print,
+  const entries = assignRowIds(listRowOwners(store, keptRows), read.events);
+  const chosen = keepOneCopyEach(entries, applied);
+  const changed = chosen.filter(
+    (entry) => removedIds.has(entry.id) || applied.get(entry.id)?.print !== entry.print,
   );
+  for (const { id, print, seen } of chosen) {
+    if (applied.get(id)?.print === print) applied.set(id, { print, seen });
+  }
   if (!calendarsChanged && changed.length === 0 && removedIds.size === 0) return NOTHING_APPLIED;
 
   store.transaction(() => {
@@ -323,9 +313,9 @@ export function applyEventKitRead(
     shareKeptEdits(store, changed);
     for (const { ev, id } of changed) upsertEvent(store, insert, ev, id);
   });
-  applied.set(CALENDARS_KEY, calendarsPrint);
+  applied.set(CALENDARS_KEY, { print: calendarsPrint, seen: new Set() });
   for (const id of removedIds) applied.delete(id);
-  for (const { id, print } of changed) applied.set(id, print);
+  for (const { id, print, seen } of changed) applied.set(id, { print, seen });
   store.bumpRevision();
   const seriesChanged = changed.some(({ ev }) => ev.isRecurring === true);
   return { changed: true, mayReachFurther: seriesChanged || removedIds.size > 0 };
