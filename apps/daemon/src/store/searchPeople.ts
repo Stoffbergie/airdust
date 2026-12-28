@@ -32,6 +32,8 @@ export interface KnownPerson {
   readonly email: string | undefined;
   readonly chatId: string | undefined;
   readonly subjectId: string;
+  /** How messages in a chat account say who wrote them, or empty for mail. */
+  readonly personKey: string;
   readonly initials: string;
   readonly tint: AvatarTint;
   /** When something last came from them, or `0` when that is not known. */
@@ -78,6 +80,10 @@ function readChatPeople(db: DatabaseSync): ReadonlyMap<string, ChatPersonRow> {
     `SELECT account_id, person_key, email, is_bot FROM chat_people`,
   );
   return new Map(rows.map((row) => [`${row.account_id} ${row.person_key}`, row]));
+}
+
+function readPersonKey(row: PersonRow): string {
+  return row.source === "mail" ? "" : toPersonKey(row.value_norm);
 }
 
 function readAddress(row: PersonRow, chatPerson: ChatPersonRow | undefined): string | undefined {
@@ -138,7 +144,8 @@ export function readKnownPeople(db: DatabaseSync): Array<KnownPerson> {
   const chatPeople = readChatPeople(db);
   return sqlAll<PersonRow>(db, PEOPLE_SQL)
     .flatMap((row) => {
-      const chatPerson = chatPeople.get(`${row.account_id} ${toPersonKey(row.subject_id)}`);
+      const personKey = readPersonKey(row);
+      const chatPerson = chatPeople.get(`${row.account_id} ${personKey}`);
       const email = readAddress(row, chatPerson);
       const isPerson = isPersonName(row.display_name) && !isAutomated(email ?? "");
       if (!isPerson || chatPerson?.is_bot === 1) return [];
@@ -162,6 +169,7 @@ export function readKnownPeople(db: DatabaseSync): Array<KnownPerson> {
           email,
           chatId: row.chat_id ?? undefined,
           subjectId: row.subject_id,
+          personKey,
           initials: row.initials,
           tint: row.tint as AvatarTint,
           lastSeenMs: Math.max(row.chat_at ?? 0, lastMailMs),

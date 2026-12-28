@@ -32,7 +32,7 @@ interface LastMessage {
 }
 
 /** The mails of a conversation in every account, as Apple Mail has them. None if it is unreadable. */
-function readConversation(
+export function readConversation(
   store: StoreDb,
   { accountId, threadId, answeredItemId }: AnsweredMessage,
 ): ReadonlyArray<MailEnvelopeRecord> {

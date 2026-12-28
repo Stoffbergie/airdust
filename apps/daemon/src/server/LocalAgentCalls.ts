@@ -10,9 +10,11 @@ import {
   type SignedConnectionRow,
 } from "../store/AgentConnectionQueries.ts";
 import { sqlGet } from "../store/queryRows.ts";
+import type { AttachmentPlace } from "../store/scopedAttachments.ts";
 import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
 import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
+import { readAgentFile } from "./agentFiles.ts";
 
 const USE_NOTICE_DELAY_MS = 1_000;
 
@@ -40,7 +42,13 @@ function resolveScopedDb(host: AgentHost, rawToken: string): ScopedDb | undefine
   if (row === undefined || row.revoked === 1 || !hasValidSignature(store, row)) {
     return undefined;
   }
-  return createScopedDb(host, {
+  const scopedHost = {
+    store,
+    searchLane: host.searchLane,
+    lastReadAtMs: (account: GrantableAccount) => host.lastReadAtMs(account),
+    readFile: async (file: AttachmentPlace) => readAgentFile(host, file),
+  };
+  return createScopedDb(scopedHost, {
     connectionId: row.id,
     rights: readSignedRights(row),
     sign: (accountId) => signMail(host, accountId, true),

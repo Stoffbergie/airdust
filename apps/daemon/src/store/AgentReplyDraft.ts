@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import type { AgentSendPolicy, MailReplyTargets } from "@airdust/contracts";
+import type { AgentSendPolicy, AvatarTint, MailReplyTargets } from "@airdust/contracts";
 import { type MailAddress, parseMailAddresses } from "@airdust/shared/mailAddresses";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 
@@ -161,13 +161,16 @@ interface WrittenReply {
   readonly link: DraftReplyLink;
 }
 
-function describeRecipients({ answered, recipients }: WrittenReply): string {
+export function describeRecipients(
+  recipients: ReadonlyArray<MailAddress>,
+  tint: AvatarTint,
+): string {
   return JSON.stringify(
     recipients.map(({ name, address }) => ({
       name: name || address,
       email: address,
       initials: (name || address).slice(0, 2).toUpperCase(),
-      tint: answered.tint,
+      tint,
       knownCorrespondent: true,
     })),
   );
@@ -183,7 +186,7 @@ function saveWrittenReply(store: StoreDb, reply: WrittenReply): string {
     subject,
     text,
     receiver: first?.name || first?.address || "",
-    toJson: describeRecipients(reply),
+    toJson: describeRecipients(reply.recipients, reply.answered.tint),
     answeredJson: describeAnswered(reply),
     replyJson: JSON.stringify(reply.link),
   });

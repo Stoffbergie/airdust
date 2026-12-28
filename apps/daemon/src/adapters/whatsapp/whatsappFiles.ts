@@ -37,6 +37,11 @@ export function toMediaUrl(relativePath: string, mimeType: string): string | und
   return `${FILE_SCHEME}${encodeURIComponent(relativePath)}?${type.toString()}`;
 }
 
+/** Whether a file of a message is in WhatsApp's own folder, so that reading it downloads nothing. */
+export function isWhatsAppMedia(url: string): boolean {
+  return url.startsWith(FILE_SCHEME);
+}
+
 /** Reads a file of a message, or the part of it a player asks for. */
 export async function fetchWhatsAppFile(
   url: string,

@@ -1,7 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { hasTable, sqlAll } from "../../store/queryRows.ts";
-import { buildRangeCondition, type SearchNarrowing } from "../../store/SearchItemQuery.ts";
+import {
+  buildRangeCondition,
+  readComparableAddress,
+  type SearchNarrowing,
+} from "../../store/SearchItemQuery.ts";
 import { foldText, type SearchTerm } from "../../store/searchText.ts";
 import {
   findEnvelopeIndex,
@@ -56,10 +60,13 @@ const RECEIVED_MS = `iif(m.date_received > 1e11, m.date_received, m.date_receive
 
 /** SQL that is true for a message `m` from the time and the person a search is limited to. */
 function buildNarrowing(narrowing: SearchNarrowing | undefined): string {
-  const senderMatches = (narrowing?.sender ?? []).map(
-    (_, index) => `m.sender IN (
+  const senderMatches =
+    readComparableAddress(narrowing) === undefined
+      ? (narrowing?.sender ?? []).map(
+          (_, index) => `m.sender IN (
       SELECT rowid FROM words_addresses WHERE words_addresses MATCH :sender${String(index)})`,
-  );
+        )
+      : ["m.sender IN (SELECT ROWID FROM addresses WHERE lower(address) = :address)"];
   const isFromSender = senderMatches.length === 0 ? [] : [`(${senderMatches.join(" OR ")})`];
   return [buildRangeCondition(RECEIVED_MS, narrowing?.ranges), ...isFromSender].join(" AND ");
 }
@@ -200,11 +207,13 @@ function* findMatchingRowIds(
   query: MailSearchQuery,
   match: TermMatch,
 ): Generator<number> {
-  const senders = (query.narrowing?.sender ?? []).map(toFoldedTerm);
-  const senderParams = senders.map((start, index) => [
+  const { sender = [] } = query.narrowing ?? {};
+  const address = readComparableAddress(query.narrowing);
+  const senderWords = sender.map((term, index) => [
     `sender${String(index)}`,
-    toWordMatch(start),
+    toWordMatch(toFoldedTerm(term)),
   ]);
+  const senderParams = address === undefined ? senderWords : [["address", address]];
   const conditions = [
     ...match.conditions,
     buildNarrowing(query.narrowing),

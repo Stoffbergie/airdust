@@ -13,7 +13,7 @@ import {
   isChatContainerIncluded,
 } from "./chatContainerStore.ts";
 import { storeChatPage } from "./chatConversationSync.ts";
-import type { ChatDriver, ListedChatConversation } from "./chatDriver.ts";
+import type { ChatDriver, ChatListing, ListedChatConversation } from "./chatDriver.ts";
 import { storeNamedListing } from "./chatListingStore.ts";
 import { storeNewestChatPage } from "./chatNewestPage.ts";
 import { fetchNewMessages, MAX_CATCH_UP_PAGES } from "./chatNewMessages.ts";
@@ -239,13 +239,14 @@ function describeFailures({ failed, tried }: ChatPassProgress): ChatProblemKind 
 function describePass(
   store: StoreDb,
   metas: ChatMetas,
-  conversations: ReadonlyArray<ListedChatConversation>,
+  { conversations, isCut = false }: ChatListing,
   progress: ChatPassProgress,
 ): ChatAccountSyncResult {
   const canTell =
     conversations.length === 0 ||
     conversations.some(({ activityKey }) => activityKey !== undefined);
-  const isComplete = canTell && progress.failed === 0 && !hasNewsLeft(store, metas, conversations);
+  const isComplete =
+    !isCut && canTell && progress.failed === 0 && !hasNewsLeft(store, metas, conversations);
   return { changed: progress.changed, problem: describeFailures(progress), isComplete };
 }
 
@@ -324,7 +325,7 @@ export async function syncChatAccount(
         progress.changed = true;
       },
     });
-    return describePass(store, metas, listing.conversations, progress);
+    return describePass(store, metas, listing, progress);
   } catch (err) {
     const answered = didProviderAnswer(err);
     if (options.isStillOn() && (answered || isConnectionLost(err)))

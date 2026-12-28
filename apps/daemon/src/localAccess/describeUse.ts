@@ -1,8 +1,8 @@
 import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { type AgentUse, describeSentReply, WROTE_A_DRAFT } from "../store/AgentActivity.ts";
-import type { SearchRequest } from "../store/ScopedDb.ts";
 import { formatLocalIso, type ScopedItem } from "../store/ScopedItem.ts";
+import type { SearchRequest } from "../store/scopedSearch.ts";
 
 const MAX_TITLE_LENGTH = 80;
 
@@ -34,13 +34,22 @@ export function describeList(section: keyof typeof LISTS, amount: number): Agent
   return { title, description: `Looked at ${count(amount, singular)}`, section };
 }
 
+/** Describes a summary of what is new, who waits and what is on today. */
+export function describeCatchUp(amount: number): AgentUse {
+  return {
+    title: "What is new",
+    description: `Looked at ${count(amount, "item")}`,
+    section: "inbox",
+  };
+}
+
 function formatDay(timestampMs: number): string {
   return formatLocalIso(timestampMs).slice(0, 10);
 }
 
 /** Describes a search by its words, and by what it was limited to besides them. */
 export function describeSearch(
-  { query, from, range, kind }: SearchRequest,
+  { query, from, range, kind }: Omit<SearchRequest, "page">,
   account?: string,
 ): AgentUse {
   const limits = [
@@ -118,6 +127,11 @@ function describeAmount(item: ScopedItem): string {
     case "draft":
       return `this ${item.kind}`;
   }
+}
+
+/** Describes a file that was read and points to the conversation it is in. */
+export function describeReadFile(item: ScopedItem, name: string): AgentUse {
+  return { ...describeRead(item), title: shorten(name), description: "Read this file" };
 }
 
 /** Describes an opened item and points back to it. */

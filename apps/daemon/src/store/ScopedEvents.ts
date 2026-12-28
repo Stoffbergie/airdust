@@ -1,6 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { CalendarAttendeeView, CalendarEventView, CalendarTone } from "@airdust/contracts";
+import type {
+  CalendarAttendeeView,
+  CalendarEventView,
+  CalendarTone,
+  RsvpStatus,
+} from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 import {
   type ComparedEvent,
@@ -10,39 +15,13 @@ import {
 } from "@airdust/shared/eventCopies";
 
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
-import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
-import {
-  type AccountFilter,
-  filterAccounts,
-  formatLocalIso,
-  type ScopedItem,
-} from "./ScopedItem.ts";
+import { type CalendarRowSql, findEventRow, listEventRows } from "./CalendarQueries.ts";
+import { parseJsonSafe, sqlGet } from "./queryRows.ts";
+import { type AccountFilter, formatLocalIso, type ScopedItem } from "./ScopedItem.ts";
 import { excerpt, type Page, takePage } from "./scopedPages.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
 
-interface EventRow {
-  readonly id: string;
-  readonly account_id: string;
-  readonly calendar_id: string;
-  readonly ical_uid: string;
-  readonly occurrence_key: string;
-  readonly calendar_label: string;
-  readonly title: string;
-  readonly description: string;
-  readonly start_at: number;
-  readonly end_at: number;
-  readonly is_all_day: number;
-  readonly organizer_name: string;
-  readonly rsvp_status: CalendarEventView["rsvpStatus"];
-  readonly rsvp_capability: CalendarEventView["rsvpCapability"];
-  readonly can_edit: number;
-  readonly is_cancelled: number;
-  readonly location_name: string | null;
-  readonly join_url: string | null;
-  readonly attendees_json: string;
-}
-
-function mapEvent(row: EventRow): ScopedItem {
+function mapEvent(row: CalendarRowSql): ScopedItem {
   const isAllDay = row.is_all_day === 1;
   const attendees = parseJsonSafe<Array<CalendarAttendeeView>>(row.attendees_json, []);
   return {
@@ -70,9 +49,9 @@ function mapEvent(row: EventRow): ScopedItem {
   };
 }
 
-type ComparedRow = ComparedEvent & { readonly row: EventRow };
+type ComparedRow = ComparedEvent & { readonly row: CalendarRowSql };
 
-function toComparedEvent(row: EventRow): ComparedRow {
+function toComparedEvent(row: CalendarRowSql): ComparedRow {
   return {
     row,
     id: row.id,
@@ -81,8 +60,8 @@ function toComparedEvent(row: EventRow): ComparedRow {
     endAt: row.end_at,
     isAllDay: row.is_all_day === 1,
     isCancelled: row.is_cancelled === 1,
-    rsvpStatus: row.rsvp_status,
-    rsvpCapability: row.rsvp_capability,
+    rsvpStatus: row.rsvp_status as RsvpStatus,
+    rsvpCapability: row.rsvp_capability as CalendarEventView["rsvpCapability"],
     canEdit: row.can_edit === 1,
     joinUrl: row.join_url ?? undefined,
     locationName: row.location_name ?? undefined,
@@ -91,22 +70,35 @@ function toComparedEvent(row: EventRow): ComparedRow {
 }
 
 /**
+ * Numbers events with the same title and time, so that only those with the same number can be
+ * copies. Two events that are in one calendar, or have a copy in the same one, get another number.
+ */
+function numberAlike(events: ReadonlyArray<ReadonlyArray<ComparedRow>>): Array<ComparedRow> {
+  const calendarsByNumber = new Map<string, Array<Set<string>>>();
+  return events.flatMap((copies) => {
+    const [event] = sortCopies(copies);
+    if (event === undefined) return [];
+    const inCalendars = copies.map(({ row }) => `${row.account_id}\n${row.calendar_id}`);
+    const taken = calendarsByNumber.get(toScheduleKey(event)) ?? [];
+    calendarsByNumber.set(toScheduleKey(event), taken);
+    const free = taken.findIndex((calendars) => !inCalendars.some((id) => calendars.has(id)));
+    const number = free === -1 ? taken.length : free;
+    taken[number] = new Set([...(taken[number] ?? []), ...inCalendars]);
+    return [{ ...event, dateKey: String(number) }];
+  });
+}
+
+/**
  * Gives an event that is in several calendars once, as in the app. Two events of one calendar are
  * never copies, whatever they are called.
  */
-function foldCalendars(rows: ReadonlyArray<EventRow>): ReadonlyArray<ComparedRow> {
+function foldCalendars(rows: ReadonlyArray<CalendarRowSql>): ReadonlyArray<ComparedRow> {
   const occurrences = Map.groupBy(rows.map(toComparedEvent), ({ row }) =>
     row.ical_uid === "" ? row.id : `${row.ical_uid}\n${row.occurrence_key}`,
   );
-  const once = [...occurrences.values()].flatMap((copies) => sortCopies(copies).slice(0, 1));
-  const alikeByCalendar = new Map<string, number>();
-  const numbered = once.map((event) => {
-    const key = `${event.row.account_id}\n${event.row.calendar_id}\n${toScheduleKey(event)}`;
-    const alike = alikeByCalendar.get(key) ?? 0;
-    alikeByCalendar.set(key, alike + 1);
-    return { ...event, dateKey: String(alike) };
-  });
-  return foldCopies(numbered).toSorted((a, b) => a.startAt - b.startAt);
+  return foldCopies(numberAlike([...occurrences.values()])).toSorted(
+    (a, b) => a.startAt - b.startAt,
+  );
 }
 
 /** The earliest events in a time range, and whether there were too many to list. */
@@ -118,10 +110,12 @@ export interface ScopedEventList {
 
 const CALENDAR_TONES = ["work", "personal", "teams"] as const satisfies ReadonlyArray<CalendarTone>;
 
-function readScopedCalendarFilter(db: DatabaseSync): {
+interface CalendarFilter {
   readonly isOff: boolean;
-  readonly allowedTones: ReadonlyArray<CalendarTone> | undefined;
-} {
+  readonly allowedTones: ReadonlyArray<string> | undefined;
+}
+
+function readScopedCalendarFilter(db: DatabaseSync): CalendarFilter {
   const calendar = querySourceConfigs(db).calendar;
   if (calendar.isOff === true) return { isOff: true, allowedTones: undefined };
   const hasSampleCalendars =
@@ -133,43 +127,41 @@ function readScopedCalendarFilter(db: DatabaseSync): {
   return { isOff: false, allowedTones: CALENDAR_TONES.filter((tone) => calendar.cals[tone]) };
 }
 
+function isReadable(
+  row: CalendarRowSql,
+  accountIds: ReadonlyArray<string>,
+  { allowedTones }: CalendarFilter,
+): boolean {
+  return accountIds.includes(row.account_id) && (allowedTones?.includes(row.calendar_id) ?? true);
+}
+
+function toEventKey(row: CalendarRowSql): string {
+  return [row.account_id, row.calendar_id, row.provider_event_id, row.occurrence_key].join("\n");
+}
+
+/** Reads the events overlapping a time range in the allowed calendars, earliest first. */
+function readEvents(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  range: TimeRange,
+): ReadonlyArray<CalendarRowSql> {
+  const filter = readScopedCalendarFilter(db);
+  if (filter.isOff || filter.allowedTones?.length === 0) return [];
+  return listEventRows(db, { rangeStartMs: range.fromMs, rangeEndMs: range.toMs })
+    .filter((row) => isReadable(row, accountIds, filter) && row.is_unsent !== 1)
+    .toSorted((a, b) => a.start_at - b.start_at || toEventKey(a).localeCompare(toEventKey(b)));
+}
+
 /**
- * Lists events overlapping a time range in the allowed calendars, earliest first, with short notes.
- * One that is in several calendars is there once, as in the app.
+ * Lists the events of a time range in the allowed calendars, earliest first, with short notes. One
+ * that is in several calendars is there once, as in the app.
  */
 export function listScopedEvents(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   { range, page }: { readonly range: TimeRange; readonly page: Page },
 ): ScopedEventList {
-  const filter = readScopedCalendarFilter(db);
-  if (filter.isOff || filter.allowedTones?.length === 0) {
-    return { events: [], hasMoreEvents: false };
-  }
-  const accounts = filterAccounts(accountIds);
-  const toneClause =
-    filter.allowedTones === undefined
-      ? ""
-      : ` AND calendar_id IN (${filter.allowedTones.map(() => "?").join(", ")})`;
-  const rows = sqlAll<EventRow>(
-    db,
-    `SELECT * FROM calendar_events
-     WHERE rowid IN (
-       SELECT rowid FROM calendar_events
-       WHERE is_long = 0 AND start_at >= ? AND start_at < ? AND end_at > ?
-       UNION ALL
-       SELECT rowid FROM calendar_events WHERE is_long = 1 AND start_at < ? AND end_at > ?
-     ) AND +${accounts.sql}${toneClause}
-     ORDER BY start_at, account_id, calendar_id, provider_event_id, occurrence_key`,
-    range.fromMs - DAY_MS,
-    range.toMs,
-    range.fromMs,
-    range.toMs,
-    range.fromMs,
-    ...accounts.ids,
-    ...(filter.allowedTones ?? []),
-  );
-  const { items, nextOffset } = takePage(foldCalendars(rows), page);
+  const { items, nextOffset } = takePage(foldCalendars(readEvents(db, accountIds, range)), page);
   return {
     events: items.map(({ row }) => ({
       ...mapEvent(row),
@@ -180,6 +172,59 @@ export function listScopedEvents(
   };
 }
 
+/** Leaves out the longer details of a meeting, which `read` gives. */
+export function describeMeeting(event: ScopedItem): Record<string, unknown> {
+  const { notes: _notes, attendees: _attendees, link: _link, calendar: _calendar, ...rest } = event;
+  return rest;
+}
+
+/** Someone in a meeting. Either can be empty. */
+export type MeetingGuest = Pick<CalendarAttendeeView, "name" | "email">;
+
+/** Whether someone is at an event. Its organizer need not be on the list of who was asked. */
+function isWith(row: CalendarRowSql, isThem: (person: MeetingGuest) => boolean): boolean {
+  const attendees = parseJsonSafe<ReadonlyArray<CalendarAttendeeView>>(row.attendees_json, []);
+  const attendee = attendees.find(isThem);
+  if (attendee !== undefined) return attendee.responseStatus !== "declined";
+  return isThem({ name: row.organizer_name, email: row.organizer_email });
+}
+
+/** Lists the other people in the meetings of a time range, with rooms left out. */
+export function listMeetingGuests(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  range: TimeRange,
+): ReadonlyArray<MeetingGuest> {
+  return readEvents(db, accountIds, range).flatMap((row) => {
+    const attendees = parseJsonSafe<ReadonlyArray<CalendarAttendeeView>>(row.attendees_json, []);
+    const own = attendees.find(({ role }) => role === "You")?.email.toLowerCase();
+    const organizer = { name: row.organizer_name, email: row.organizer_email };
+    const others = attendees.filter(({ role }) => role !== "You" && role !== "Room");
+    return [organizer, ...others].filter(
+      ({ name, email }) =>
+        name + email !== "" && name !== "You" && (email === "" || email.toLowerCase() !== own),
+    );
+  });
+}
+
+/**
+ * Lists the meetings of a time range with one person, earliest first, without those that are off or
+ * that the owner does not go to. A copy that does not say who is in it is passed over.
+ */
+export function listScopedMeetingsWith(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  { range, isThem }: { readonly range: TimeRange; readonly isThem: (one: MeetingGuest) => boolean },
+): ReadonlyArray<{ readonly endMs: number; readonly meeting: Record<string, unknown> }> {
+  const rows = readEvents(db, accountIds, range).filter(
+    (row) => row.is_cancelled !== 1 && row.rsvp_status !== "declined" && isWith(row, isThem),
+  );
+  return foldCalendars(rows).map(({ row }) => ({
+    endMs: row.end_at,
+    meeting: describeMeeting(mapEvent(row)),
+  }));
+}
+
 /** Opens one calendar event in the allowed calendars. */
 export function findEvent(
   db: DatabaseSync,
@@ -188,16 +233,7 @@ export function findEvent(
 ): ScopedItem | undefined {
   const filter = readScopedCalendarFilter(db);
   if (filter.isOff || filter.allowedTones?.length === 0) return undefined;
-  const toneClause =
-    filter.allowedTones === undefined
-      ? ""
-      : ` AND calendar_id IN (${filter.allowedTones.map(() => "?").join(", ")})`;
-  const row = sqlGet<EventRow>(
-    db,
-    `SELECT * FROM calendar_events WHERE id = ? AND ${accounts.sql}${toneClause}`,
-    id,
-    ...accounts.ids,
-    ...(filter.allowedTones ?? []),
-  );
-  return row === undefined ? undefined : mapEvent(row);
+  const row = findEventRow(db, id);
+  if (row === undefined || !isReadable(row, accounts.ids, filter)) return undefined;
+  return mapEvent(row);
 }

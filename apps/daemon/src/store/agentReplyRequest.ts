@@ -42,10 +42,11 @@ export type DraftReplyOutcome =
     }
   | { readonly ok: false; readonly problem: DraftProblem };
 
+/** Whether a draft of a connection for a conversation still waits for the person. */
 function isAlreadyWaiting(
   store: StoreDb,
   agentId: string,
-  message: AnsweredMessage & { readonly threadId: string },
+  message: { readonly accountId: string; readonly threadId: string },
 ): boolean {
   const waiting = sqlGet(
     store.db,

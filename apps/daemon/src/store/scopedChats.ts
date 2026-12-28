@@ -29,7 +29,10 @@ export function queryIncludedChatIds(
  * Finds the chats that show under another account, as in the app, so not one with an unsent
  * message. A connection that may not read that other account still gets them.
  */
-function listRepeatedChatIds(db: DatabaseSync, accountIds: ReadonlyArray<string>): Array<string> {
+export function listRepeatedChatIds(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+): Array<string> {
   const leftOut = new Set(
     sqlAll<{ readonly id: string }>(db, REPEATED_CHATS_SQL).map(({ id }) => id),
   );
@@ -44,6 +47,16 @@ function listRepeatedChatIds(db: DatabaseSync, accountIds: ReadonlyArray<string>
     .map(([id]) => id);
 }
 
+/** Leaves out the other copies of a chat, and keeps everything else in its place. */
+export function leaveOutCopies<Item extends { readonly id: string }>(
+  db: DatabaseSync,
+  items: ReadonlyArray<Item>,
+  readChatId: (item: Item) => string | null | undefined,
+): Array<Item> {
+  const once = new Set(mergeFoundCopies(items, readRepeatedChats(db), readChatId));
+  return items.filter((item) => once.has(item));
+}
+
 /** Lists what is open in the inbox, a chat that is open under two accounts once. */
 export function listScopedInbox(
   db: DatabaseSync,
@@ -51,16 +64,31 @@ export function listScopedInbox(
 ): ReadonlyArray<InboxItemView> {
   const limit = Number.MAX_SAFE_INTEGER;
   const items = queryInboxItems(db, { accountIds, skipHiddenChats: true, limit });
-  const once = new Set(
-    mergeFoundCopies(items, readRepeatedChats(db), ({ channelId }) => channelId),
-  );
-  return items.filter((item) => once.has(item));
+  return leaveOutCopies(db, items, ({ channelId }) => channelId);
+}
+
+/**
+ * Finds the copies of chats to leave out, so that of each chat the one is left that a connection
+ * may write in, if there is one.
+ */
+function listCopiesToLeaveOut(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  writableIds: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const repeatedChats = readRepeatedChats(db);
+  const isWritable = (chatId: string) => writableIds.some((id) => chatId.startsWith(`${id}:`));
+  return listRepeatedChatIds(db, accountIds).flatMap((id) => {
+    const twinIds = repeatedChats.get(id) ?? [];
+    return isWritable(id) && !twinIds.some(isWritable) ? twinIds : [id];
+  });
 }
 
 /** Lists channels and direct messages in the allowed chat accounts, most recent first. */
 export function listScopedChats(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
+  writableIds: ReadonlyArray<string>,
 ): Array<Record<string, unknown>> {
   const accounts = filterAccounts(accountIds);
   return sqlAll<{
@@ -79,7 +107,7 @@ export function listScopedChats(
        AND id NOT IN (SELECT value FROM json_each(?))
      ORDER BY last_at DESC`,
     ...accounts.ids,
-    JSON.stringify(listRepeatedChatIds(db, accountIds)),
+    JSON.stringify(listCopiesToLeaveOut(db, accountIds, writableIds)),
   ).map((row) => ({
     id: row.id,
     accountId: row.account_id,
