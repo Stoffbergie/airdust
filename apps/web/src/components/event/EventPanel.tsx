@@ -3,6 +3,7 @@ import type { CalendarAttachedItem } from "@airdust/contracts";
 import { listGuests } from "../../lib/event/eventGuests.ts";
 import { useShowInCalendar } from "../../lib/event/openEvent.ts";
 import { describeMoment } from "../../lib/event/panelText.ts";
+import { useCloseOnEmptySpace } from "../../lib/event/useCloseOnEmptySpace.ts";
 import type { EventFormContext } from "../../lib/event/useEventForm.ts";
 import { type EventPanelView, useEventPanel } from "../../lib/event/useEventPanel.ts";
 import { keepWithEvent, usePanelSteps } from "../../lib/event/usePanelSteps.ts";
@@ -97,6 +98,7 @@ export function EventPanel(props: EventPanelProps) {
   const { event, context, isCurrent } = props;
   const view = useEventPanel(event, context, props.isInNoCalendar);
   useShowInCalendar(event, view, isCurrent, context.useUtc);
+  useCloseOnEmptySpace(isCurrent && !view.hasChanges, props.onClose);
   const steps = usePanelSteps(event, view, {
     canWrite: props.canWrite,
     isInNoCalendar: props.isInNoCalendar,

@@ -247,7 +247,7 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
   const nowTopPx = now.hour * CALENDAR_WEEK_HOUR_HEIGHT;
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
+    <div data-calendar-space className="flex flex-1 flex-col overflow-hidden">
       <PeriodHeaderRow
         cols={cols}
         zoneLabel={formatLocalGmtOffset(firstDateKey, props.useUtc)}
