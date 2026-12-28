@@ -1,10 +1,4 @@
-import type {
-  AgentLevel,
-  AgentRights,
-  InboxItemView,
-  SearchHitView,
-  SourceKind,
-} from "@airdust/contracts";
+import type { AgentLevel, AgentRights, SearchHitView, SourceKind } from "@airdust/contracts";
 import { levelInAccount, levelOf, withoutLooseRights } from "@airdust/shared/agentRights";
 import { isChatSource } from "@airdust/shared/chatSources";
 
@@ -14,6 +8,7 @@ import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnection
 import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
 import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import { sendAgentReply, type SendReplyOutcome } from "./AgentReplySend.ts";
+import { type CatchUp, catchUpScoped, describeInboxItem } from "./scopedCatchUp.ts";
 import { listScopedChats, listScopedInbox, queryIncludedChatIds } from "./scopedChats.ts";
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
 import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
@@ -35,6 +30,7 @@ export interface ScopedDb {
   /** When an account was last read, or nothing when it was not since Airdust started. */
   lastReadAt(account: GrantableAccount): string | undefined;
   recordUse(use?: AgentUse): void;
+  catchUp(request: Parameters<typeof catchUpScoped>[2]): Promise<CatchUp>;
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
   read(request: ReadRequest): ScopedItem | undefined;
@@ -79,22 +75,6 @@ const MORE_NOT_SHOWN =
   "More may match than the pages of this search give. Narrow it by date, person or account to see the rest";
 const MORE_NAMES_NOT_SHOWN =
   "More files or channels have a name like this. Give more words of the name to see the right one";
-
-function describeInboxItem(item: InboxItemView): Record<string, unknown> {
-  const isInvite = item.kind === "calendar";
-  return {
-    id: item.id,
-    kind: item.kind,
-    accountId: item.accountId,
-    from: isInvite ? item.title : item.sender,
-    fromEmail: item.senderEmail,
-    title: isInvite ? item.sender : item.title,
-    snippet: excerpt(item.snippet),
-    at: formatLocalIso(item.arrivedAt),
-    unread: item.unread,
-    flagged: item.flagged,
-  };
-}
 
 function describeSearchHit(hit: SearchHitView): Record<string, unknown> {
   return {
@@ -220,6 +200,7 @@ export function createScopedDb(
       return atMs === undefined ? undefined : formatLocalIso(atMs);
     },
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
+    catchUp: (request) => catchUpScoped(store, accountIds, request),
     listInbox: (page) => {
       const { items, nextOffset } = takePage(listScopedInbox(store.db, accountIds), page);
       return { items: items.map(describeInboxItem), nextOffset };

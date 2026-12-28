@@ -2,8 +2,7 @@
 import type { ReadRequest } from "../store/ScopedItem.ts";
 import type { Page } from "../store/scopedPages.ts";
 
-const DEFAULT_LIST_LIMIT = 50;
-const MAX_LIST_LIMIT = 200;
+const LIST_LIMIT = { usual: 50, most: 200 };
 const MAX_MESSAGES = 50;
 const MAX_COUNT = 1_000_000;
 
@@ -61,11 +60,19 @@ function isCalendarDay(day: string): boolean {
   return !Number.isNaN(timestampMs) && new Date(timestampMs).toISOString().startsWith(day);
 }
 
+/** Reads how many to give at most. */
+export function readLimitedCount(
+  params: CallArguments,
+  { usual, most }: { readonly usual: number; readonly most: number },
+): number {
+  return Math.min(most, readCount(params, "limit", 1) ?? usual);
+}
+
 /** Reads which part of a list to give. */
 export function readPage(params: CallArguments): Page {
   return {
     offset: readCount(params, "offset", 0) ?? 0,
-    limit: Math.min(MAX_LIST_LIMIT, readCount(params, "limit", 1) ?? DEFAULT_LIST_LIMIT),
+    limit: readLimitedCount(params, LIST_LIMIT),
   };
 }
 

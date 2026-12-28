@@ -34,6 +34,15 @@ export function describeList(section: keyof typeof LISTS, amount: number): Agent
   return { title, description: `Looked at ${count(amount, singular)}`, section };
 }
 
+/** Describes a summary of what is new, who waits and what is on today. */
+export function describeCatchUp(amount: number): AgentUse {
+  return {
+    title: "What is new",
+    description: `Looked at ${count(amount, "item")}`,
+    section: "inbox",
+  };
+}
+
 function formatDay(timestampMs: number): string {
   return formatLocalIso(timestampMs).slice(0, 10);
 }

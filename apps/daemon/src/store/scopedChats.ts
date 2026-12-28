@@ -44,6 +44,16 @@ function listRepeatedChatIds(db: DatabaseSync, accountIds: ReadonlyArray<string>
     .map(([id]) => id);
 }
 
+/** Leaves out the other copies of a chat, and keeps everything else in its place. */
+export function leaveOutCopies<Item extends { readonly id: string }>(
+  db: DatabaseSync,
+  items: ReadonlyArray<Item>,
+  readChatId: (item: Item) => string | null | undefined,
+): Array<Item> {
+  const once = new Set(mergeFoundCopies(items, readRepeatedChats(db), readChatId));
+  return items.filter((item) => once.has(item));
+}
+
 /** Lists what is open in the inbox, a chat that is open under two accounts once. */
 export function listScopedInbox(
   db: DatabaseSync,
@@ -51,10 +61,7 @@ export function listScopedInbox(
 ): ReadonlyArray<InboxItemView> {
   const limit = Number.MAX_SAFE_INTEGER;
   const items = queryInboxItems(db, { accountIds, skipHiddenChats: true, limit });
-  const once = new Set(
-    mergeFoundCopies(items, readRepeatedChats(db), ({ channelId }) => channelId),
-  );
-  return items.filter((item) => once.has(item));
+  return leaveOutCopies(db, items, ({ channelId }) => channelId);
 }
 
 /** Lists channels and direct messages in the allowed chat accounts, most recent first. */

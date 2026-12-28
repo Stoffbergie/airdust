@@ -19,6 +19,7 @@ import {
   describeReply,
   describeSearch,
 } from "./describeUse.ts";
+import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
 
 interface LocalAccessFailure {
   readonly ok: false;
@@ -36,7 +37,8 @@ type OperationOutcome =
   | { readonly ok: true; readonly data: unknown; readonly use?: AgentUse | undefined }
   | LocalAccessFailure;
 
-type Operation = (
+/** Answers one kind of call from what the connection may see or do. */
+export type Operation = (
   scoped: ScopedDb,
   params: Record<string, unknown>,
 ) => OperationOutcome | Promise<OperationOutcome>;
@@ -79,6 +81,7 @@ function readSearch(scoped: ScopedDb, params: Record<string, unknown>): SearchRe
 }
 
 const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
+  ...OVERVIEW_OPERATIONS,
   "inbox.list": (scoped, params) => {
     const { items, nextOffset } = scoped.listInbox(readPage(params));
     return { ok: true, data: { items, nextOffset }, use: describeList("inbox", items.length) };
@@ -216,6 +219,7 @@ const describeConnection: Operation = (scoped) => {
 };
 
 const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  catchUp: ["since", "limit"],
   "inbox.list": ["limit", "offset"],
   search: ["query", "from", "after", "before", "kind", "account", "limit", "offset"],
   read: ["id", "limit", "offset", "full"],
