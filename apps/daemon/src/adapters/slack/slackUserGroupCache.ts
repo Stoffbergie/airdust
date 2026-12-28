@@ -11,8 +11,8 @@ export const UNNAMED_GROUP = "group";
 /** What is known of the groups in a workspace, for each account, as only some people are in one. */
 export const slackUserGroupCache = {
   groups: new Map<string, SlackUserGroup>(),
-  pendingLists: new Map<string, Promise<void>>(),
-  /** Until when a list says who is in a group, as people join and leave. */
+  pendingRequests: new Map<string, Promise<void>>(),
+  /** Until when a list or a group is not asked for again. After that, people may have joined. */
   freshUntilMs: new Map<string, number>(),
   pausedUntilMs: new Map<string, number>(),
 };

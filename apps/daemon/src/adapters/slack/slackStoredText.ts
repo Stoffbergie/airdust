@@ -25,13 +25,14 @@ import {
   STORED_SLACK_MESSAGE_SQL,
   type StoredSlackMessage,
 } from "./slackStoredMessage.ts";
+import { UNNAMED_GROUP } from "./slackUserGroupCache.ts";
 
 const MAX_READ_AGAIN_PER_PASS = 5;
 const FAILED_PAUSE_MS = 5 * 60_000;
 const EMOJI_BATCH = 50;
 const EMOJI_BATCH_PAUSE_MS = 2;
 
-/** Messages of an account that still name a group "@subteam", found once after each start. */
+/** Messages of an account that no longer say which group they name, found once after each start. */
 const unnamedGroupMessages = new Map<string, Array<StoredSlackMessage>>();
 /** Until when no message of an account is read again. */
 const readAgainPausedUntilMs = new Map<string, number>();
@@ -68,16 +69,29 @@ function showNextEmoji(store: StoreDb, accountId: string, afterRowid: number) {
   return { lastRowid: rows.at(-1)?.rowid, hasChanged: hasChanged.length > 0 };
 }
 
-/** Shows the emoji older versions did not know, once per account. Returns whether any changed. */
-async function showStoredEmoji(store: StoreDb, accountId: string): Promise<boolean> {
-  const doneKey = `slack_emoji_v1:${accountId}`;
+function isCorrected(store: StoreDb, accountId: string, doneKey: string): boolean {
   const done = sqlGet(
     store.db,
     `SELECT 1 FROM sync_cursors WHERE account_id = ? AND container_id = ?`,
     accountId,
     doneKey,
   );
-  if (done !== undefined) return false;
+  return done !== undefined;
+}
+
+function markCorrected(store: StoreDb, accountId: string, doneKey: string): void {
+  store.db
+    .prepare(
+      `INSERT OR REPLACE INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
+       VALUES (?, ?, 'done', ?)`,
+    )
+    .run(accountId, doneKey, Date.now());
+}
+
+/** Shows the emoji older versions did not know, once per account. Returns whether any changed. */
+async function showStoredEmoji(store: StoreDb, accountId: string): Promise<boolean> {
+  const doneKey = `slack_emoji_v1:${accountId}`;
+  if (isCorrected(store, accountId, doneKey)) return false;
   let hasChanged = false;
   let batch = showNextEmoji(store, accountId, 0);
   while (batch.lastRowid !== undefined) {
@@ -85,13 +99,17 @@ async function showStoredEmoji(store: StoreDb, accountId: string): Promise<boole
     await new Promise((resolve) => setTimeout(resolve, EMOJI_BATCH_PAUSE_MS));
     batch = showNextEmoji(store, accountId, batch.lastRowid);
   }
-  store.db
-    .prepare(
-      `INSERT OR REPLACE INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
-       VALUES (?, ?, 'done', ?)`,
-    )
-    .run(accountId, doneKey, Date.now());
+  markCorrected(store, accountId, doneKey);
   return hasChanged;
+}
+
+function hasLostGroup(row: StoredSlackMessage): boolean {
+  return readStoredSlackBlocks(row).some(({ spans }) =>
+    spans.some(
+      ({ text, mention }) =>
+        text.includes("@subteam") || (mention === true && text === `@${UNNAMED_GROUP}`),
+    ),
+  );
 }
 
 /** Looks in the search index, which also has the text of quotes. */
@@ -104,11 +122,11 @@ function listUnnamedGroupMessages(store: StoreDb, accountId: string): Array<Stor
   const rows = sqlAll<StoredSlackMessage>(
     store.db,
     `${STORED_SLACK_MESSAGE_SQL}
-     WHERE account_id = ? AND items.rowid IN
-       (SELECT rowid FROM ${searchTable} WHERE ${searchTable} MATCH 'body:subteam')
+     WHERE account_id = ? AND (flags_mask & ${String(UNNAMED_FLAG)}) = 0 AND items.rowid IN
+       (SELECT rowid FROM ${searchTable} WHERE ${searchTable} MATCH 'body:subteam OR body:group')
      ORDER BY created_at DESC`,
     accountId,
-  ).filter((row) => JSON.stringify(readStoredSlackBlocks(row)).includes("@subteam"));
+  ).filter(hasLostGroup);
   unnamedGroupMessages.set(accountId, rows);
   return rows;
 }
@@ -171,6 +189,8 @@ async function nameStoredGroups(
 ): Promise<boolean> {
   const { accountId } = session;
   if (Date.now() < (readAgainPausedUntilMs.get(accountId) ?? 0)) return false;
+  const doneKey = `slack_groups_v1:${accountId}`;
+  if (isCorrected(store, accountId, doneKey)) return false;
   const waiting = listUnnamedGroupMessages(store, accountId);
   let hasChanged = false;
   for (const row of waiting.slice(0, MAX_READ_AGAIN_PER_PASS)) {
@@ -185,13 +205,14 @@ async function nameStoredGroups(
       break;
     }
   }
+  if (waiting.length === 0) markCorrected(store, accountId, doneKey);
   return hasChanged;
 }
 
 /**
- * Corrects messages stored by older versions, which did not know every emoji and called each group
- * "@subteam". The group is no longer in the store, so a few of those are read again in each pass.
- * Returns whether any changed.
+ * Corrects messages stored by older versions, which did not know every emoji and called a group
+ * "@subteam" or "@group". Which group is no longer in the store, so a few of those are read again
+ * in each pass. Returns whether any changed.
  */
 export async function correctStoredSlackText(
   store: StoreDb,
