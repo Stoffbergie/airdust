@@ -306,13 +306,19 @@ export function renderWritten(written: WrittenText, accountId?: string): Documen
   return fragment;
 }
 
-/** Writes a message as HTML, to insert where the cursor is. */
+/**
+ * Writes a message as HTML, to insert where the cursor is. Names can still be typed in then: the
+ * browser would put one that is locked behind the line it belongs in.
+ */
 export function writtenToHtml(written: WrittenText, accountId: string | undefined): string {
   const holder = document.createElement("div");
   const [only] = written;
   if (written.length === 1 && only?.kind === "text") {
     holder.append(...only.spans.map((span) => renderSpan(span, accountId)));
   } else holder.append(renderWritten(written, accountId));
+  for (const name of holder.querySelectorAll("[data-mention]")) {
+    name.removeAttribute("contenteditable");
+  }
   return holder.innerHTML;
 }
 
