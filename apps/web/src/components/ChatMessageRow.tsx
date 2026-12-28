@@ -3,18 +3,17 @@ import { type ReactElement, useContext, useRef, useState } from "react";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
-import { startEdit, useMessageEdit } from "../lib/messageEdits.ts";
+import { startEdit } from "../lib/messageEdits.ts";
 import { useIsPointedAt } from "../lib/pointedMessage.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
-import { ChatMessageContent } from "./ChatMessageContent.tsx";
+import { ChatMessageBody } from "./ChatMessageBody.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessageToolbar } from "./ChatMessageToolbar.tsx";
 import { ChatPersonCard } from "./ChatPersonCard.tsx";
 import { ChatReactionsBar } from "./ChatReactionsBar.tsx";
 import { ChatRepliesRow } from "./ChatRepliesRow.tsx";
 import { DeleteMessageQuestion } from "./DeleteMessageQuestion.tsx";
-import { MessageEditor } from "./MessageEditor.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 /** Keeps a long name clear of the actions over the corner of its message. */
@@ -166,27 +165,6 @@ function RowStart({
   );
 }
 
-/** What the message says, or the box it is edited in. */
-function RowBody({
-  msg,
-  actions,
-}: {
-  readonly msg: ChatEntry;
-  readonly actions: ChatMessageActions;
-}) {
-  const { boxKey, onOpenChannel, onOpenQuoted } = actions;
-  const edit = useMessageEdit(boxKey, msg.id);
-  if (edit !== undefined && msg.isDeleted !== true) {
-    return <MessageEditor msg={msg} edit={edit} onOpenChannel={onOpenChannel} />;
-  }
-  const tone = msg.delivery?.state === "sending" ? "text-ink-muted" : "text-ink";
-  return (
-    <div className={`text-[15px] leading-[22px] tracking-[-0.003em] [text-wrap:pretty] ${tone}`}>
-      <ChatMessageContent msg={msg} onOpenChannel={onOpenChannel} onOpenQuoted={onOpenQuoted} />
-    </div>
-  );
-}
-
 /** Space above and below a row belongs to it, so the shade under the pointer never breaks. */
 function describeRowSpace(props: { readonly isGroupStart: boolean; readonly isGroupEnd: boolean }) {
   return `${props.isGroupStart ? "pt-2" : "pt-px"} ${props.isGroupEnd ? "pb-2" : "pb-px"}`;
@@ -244,7 +222,7 @@ export function ChatMessageRow(props: {
             toolbarPadding={isDelivered ? BESIDE_TOOLBAR : ""}
           />
         )}
-        <RowBody msg={msg} actions={actions} />
+        <ChatMessageBody msg={msg} actions={actions} />
         <ChatDeliveryNote msg={msg} />
         {changeableIn !== undefined && isAskingToDelete && (
           <DeleteMessageQuestion

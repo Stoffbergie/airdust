@@ -49,6 +49,7 @@ interface RawChatItemRow extends ChatSenderRow {
   readonly outbox_has_uploads: number | null;
   readonly outbox_is_shared: number | null;
   readonly outbox_may_be_sent: number | null;
+  readonly outbox_is_meeting_ask: number | null;
 }
 
 const CHAT_ITEM_SELECT = `
@@ -63,7 +64,8 @@ const CHAT_ITEM_SELECT = `
            AND (o.state = 'uncertain'
              OR json_extract(o.payload_json, '$.mayHaveBeenSent') = 1) AS outbox_has_uploads,
          json_extract(o.payload_json, '$.isShared') AS outbox_is_shared,
-         json_extract(o.payload_json, '$.mayHaveBeenSent') AS outbox_may_be_sent
+         json_extract(o.payload_json, '$.mayHaveBeenSent') AS outbox_may_be_sent,
+         json_type(o.payload_json, '$.meetingAsk') IS NOT NULL AS outbox_is_meeting_ask
   FROM items i
   LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
   LEFT JOIN outbox o ON o.op_id = i.id`;

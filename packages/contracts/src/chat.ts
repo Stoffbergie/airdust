@@ -176,6 +176,8 @@ export const ChatDeliveryView = Schema.Struct({
   isShared: Schema.optional(Schema.Boolean),
   /** True when a queued retry belongs to an uncertain message whose original may have arrived. */
   isUncertainRetry: Schema.optional(Schema.Boolean),
+  /** True for the few seconds in which a message on its way can still be taken back. */
+  canTakeBack: Schema.optional(Schema.Boolean),
 });
 export type ChatDeliveryView = typeof ChatDeliveryView.Type;
 

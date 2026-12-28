@@ -51,12 +51,7 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
       <button
         type="button"
         className={NOTE_ACTION}
-        onClick={() =>
-          void sendChatMessageAgain(outboxId, draftKey, {
-            canUndo: !cannotCancel,
-            isUncertain: delivery.state === "uncertain",
-          })
-        }
+        onClick={() => void sendChatMessageAgain(outboxId)}
       >
         Send again
       </button>

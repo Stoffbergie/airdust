@@ -75,6 +75,21 @@ function readDeliveryFlags(row: {
   };
 }
 
+function describeQueued(row: {
+  readonly outbox_ref: string | null;
+  readonly outbox_has_uploads?: number | null | undefined;
+  readonly outbox_may_be_sent?: number | null | undefined;
+  readonly outbox_is_meeting_ask?: number | null | undefined;
+}) {
+  const isWaiting = WAITING_REASONS.has(row.outbox_ref);
+  const canTakeBack = !isWaiting && row.outbox_has_uploads !== 1 && row.outbox_is_meeting_ask !== 1;
+  return {
+    state: isWaiting ? ("waiting" as const) : ("sending" as const),
+    ...(row.outbox_may_be_sent === 1 && { isUncertainRetry: true as const }),
+    ...(canTakeBack && { canTakeBack: true as const }),
+  };
+}
+
 /** Tells how far a message written here has come, or nothing once it was delivered. */
 export function describeChatDelivery(row: {
   readonly outbox_id: string | null;
@@ -83,18 +98,14 @@ export function describeChatDelivery(row: {
   readonly outbox_has_uploads?: number | null | undefined;
   readonly outbox_is_shared?: number | null | undefined;
   readonly outbox_may_be_sent?: number | null | undefined;
+  readonly outbox_is_meeting_ask?: number | null | undefined;
 }): ChatDeliveryView | undefined {
   const outboxId = row.outbox_id;
   if (outboxId === null) return undefined;
   const extra = readDeliveryFlags(row);
   switch (row.outbox_state) {
     case "pending_undo":
-      return {
-        outboxId,
-        state: WAITING_REASONS.has(row.outbox_ref) ? "waiting" : "sending",
-        ...(row.outbox_may_be_sent === 1 && { isUncertainRetry: true as const }),
-        ...extra,
-      };
+      return { outboxId, ...describeQueued(row), ...extra };
     case "dispatching":
       return { outboxId, state: "sending", ...extra };
     case "staged_no_send":

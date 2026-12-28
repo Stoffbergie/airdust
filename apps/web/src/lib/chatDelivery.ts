@@ -239,6 +239,7 @@ export async function takeBackChatMessage(
   const useRemembered = options?.useRememberedBox === true;
   const targetKey =
     draftKey !== undefined && useRemembered ? resolveChatDraftKey(outboxId, draftKey) : draftKey;
+  toast.dismiss(sendNoticeId(outboxId));
   try {
     const res = await callDaemonRpc<CancelChatReply>("chat.cancelMessage", {
       outboxId,
@@ -256,19 +257,22 @@ export async function takeBackChatMessage(
   }
 }
 
-/** Says a message is on its way, while it can still be taken back. */
+function sendNoticeId(outboxId: string): string {
+  return `chat-send:${outboxId}`;
+}
+
+/** Says a message is on its way that was written away from its chat, with a way to take it back. */
 export function announceChatSend(
   outboxId: string,
   draftKey: string | undefined,
   label: string,
   options?: {
     readonly useRememberedBox?: boolean;
-    readonly isUncertain?: boolean;
-    readonly onlyPendingUndo?: boolean;
     readonly keepSeparate?: boolean;
   },
 ): void {
   toast(label, {
+    id: sendNoticeId(outboxId),
     action: {
       label: "Undo",
       onAction: () => void takeBackChatMessage(outboxId, draftKey, options),
@@ -276,34 +280,15 @@ export function announceChatSend(
   });
 }
 
-/** Sends a message again that was held back or failed. */
-export async function sendChatMessageAgain(
-  outboxId: string,
-  draftKey: string,
-  options?: { readonly canUndo?: boolean; readonly isUncertain?: boolean },
-): Promise<void> {
+/** Sends a message again that was held back or failed. The message itself shows how that goes. */
+export async function sendChatMessageAgain(outboxId: string): Promise<void> {
   try {
-    const res = await callDaemonRpc<{ readonly state: string; readonly isShared?: boolean }>(
-      "chat.sendAgain",
-      { outboxId },
-    );
+    const res = await callDaemonRpc<{ readonly state: string }>("chat.sendAgain", { outboxId });
     if (res.state === "confirmed") {
       forgetChatDraftKey(outboxId);
       forgetSharedChatSend(outboxId);
-      toast("This message had already arrived");
     }
-    if (res.state === "pending_undo") {
-      forgetChatDraftKey(outboxId);
-      if (options?.canUndo === false) {
-        toast("Sending message…");
-        return;
-      }
-      const isShared = res.isShared === true || isSharedChatSend(outboxId);
-      announceChatSend(outboxId, isShared ? undefined : draftKey, "Sending message…", {
-        ...options,
-        onlyPendingUndo: options?.isUncertain === true,
-      });
-    }
+    if (res.state === "pending_undo") forgetChatDraftKey(outboxId);
   } catch (err) {
     toastRpcError(err, "Could not send the message");
   }

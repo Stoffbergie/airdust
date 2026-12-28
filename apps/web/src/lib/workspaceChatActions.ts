@@ -112,10 +112,12 @@ function announceStagedChat(
   const { outboxId, state } = res;
   trackStagedBox(res, options);
   if (state === "pending_undo" && outboxId !== undefined) {
+    const isWrittenInChat = !isShared && boxKey === defaultKey;
+    if (isWrittenInChat) return;
     const sending = isThread ? "Sending thread reply…" : "Sending message…";
     const label = isOffline ? WAITING_FOR_NETWORK : sending;
     announceChatSend(outboxId, isShared ? undefined : defaultKey, label, {
-      useRememberedBox: !isShared && boxKey !== defaultKey,
+      useRememberedBox: !isShared,
       keepSeparate,
     });
     return;
