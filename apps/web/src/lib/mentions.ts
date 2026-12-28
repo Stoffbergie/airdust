@@ -69,7 +69,7 @@ export function insertMention(box: HTMLElement | null, person: MentionPerson): v
   const { name, range } = typed;
   if (range.endContainer instanceof Text) {
     const tail = WORD_TAIL_RE.exec(range.endContainer.data.slice(range.endOffset))?.[0] ?? "";
-    const isRestOfName = findMentions([person], name + tail).length > 0;
+    const isRestOfName = name !== "" && findMentions([person], name + tail).length > 0;
     if (isRestOfName) range.setEnd(range.endContainer, range.endOffset + tail.length);
   }
   select(range);
@@ -77,64 +77,37 @@ export function insertMention(box: HTMLElement | null, person: MentionPerson): v
   insertWritten(box, [{ kind: "text", spans }]);
 }
 
+/** Puts the cursor behind the selection and behind a link it is in. */
 function moveOutOfSelectionAndLink(box: HTMLElement): void {
   const cursor = selectionIn(box);
   if (cursor === undefined) return;
+  const { endContainer: node } = cursor;
+  const link = (node instanceof Element ? node : node.parentElement)?.closest("a");
+  const isInLink = link instanceof HTMLElement && box.contains(link);
+  if (cursor.collapsed && !isInLink) return;
   const next = cursor.cloneRange();
-  if (!next.collapsed) next.collapse(false);
-  const node = next.startContainer;
-  const element = node instanceof Element ? node : node.parentElement;
-  const link = element?.closest("a");
-  if (link instanceof HTMLElement && box.contains(link)) {
-    const after = link.nextSibling instanceof Text ? link.nextSibling : document.createTextNode("");
-    if (after.parentNode === null) link.after(after);
-    next.setStart(after, 0);
-    next.collapse(true);
-  }
+  next.collapse(false);
+  if (isInLink) next.setStartAfter(link);
+  next.collapse(true);
   select(next);
 }
 
-function textBeforeCursor(box: HTMLElement | null): string {
-  const cursor = box === null ? undefined : selectionIn(box);
-  if (cursor === undefined) return box?.textContent ?? "";
-  if (cursor.startContainer instanceof Text) {
-    return cursor.startContainer.data.slice(0, cursor.startOffset);
-  }
-  const previous = cursor.startContainer.childNodes[cursor.startOffset - 1];
-  return previous?.textContent ?? "";
-}
-
-function textAfterCursor(box: HTMLElement | null): string {
-  const cursor = box === null ? undefined : selectionIn(box);
-  if (cursor === undefined) return "";
-  if (cursor.startContainer instanceof Text) {
-    return cursor.startContainer.data.slice(cursor.startOffset);
-  }
-  const following = cursor.startContainer.childNodes[cursor.startOffset];
-  return following?.textContent ?? "";
-}
-
-function stepCursorBack(box: HTMLElement): void {
+/** The text on the same line right before the cursor, as far as it has one format. */
+function textBeforeCursor(box: HTMLElement): string {
   const cursor = selectionIn(box);
-  if (cursor === undefined || !cursor.collapsed) return;
-  if (cursor.startContainer instanceof Text && cursor.startOffset > 0) {
-    const next = cursor.cloneRange();
-    next.setStart(cursor.startContainer, cursor.startOffset - 1);
-    next.collapse(true);
-    select(next);
-  }
+  if (cursor === undefined) return box.textContent;
+  const { startContainer: node, startOffset } = cursor;
+  if (!(node instanceof Text)) return node.childNodes[startOffset - 1]?.textContent ?? "";
+  if (startOffset > 0) return node.data.slice(0, startOffset);
+  return node.previousSibling?.textContent ?? "";
 }
 
-/** Types an at sign where the cursor is, apart from surrounding words. */
+/** Types an at sign where the cursor is, apart from the word before it. */
 export function insertAtSign(box: HTMLElement | null): void {
-  if (box !== null) moveOutOfSelectionAndLink(box);
-  const before = textBeforeCursor(box);
-  const after = textAfterCursor(box);
-  const prefix = /\S$/u.test(before) ? " @" : "@";
-  const needsTrailingSpace = WORD_TAIL_RE.test(after);
-  const text = needsTrailingSpace ? `${prefix} ` : prefix;
+  if (box === null) return;
+  moveOutOfSelectionAndLink(box);
+  const text = /\S$/u.test(textBeforeCursor(box)) ? " @" : "@";
   insertWritten(box, [{ kind: "text", spans: [{ text }] }]);
-  if (needsTrailingSpace && box !== null) stepCursorBack(box);
 }
 
 /** Takes an at sign back that nothing was typed behind. */

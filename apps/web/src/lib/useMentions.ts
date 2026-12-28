@@ -92,11 +92,11 @@ export interface Mentions {
 
 function toggleMentions(
   box: HTMLElement | null,
-  isOpen: boolean,
+  isAsked: boolean,
   typed: string | undefined,
   clearClosed: () => void,
 ): void {
-  if (isOpen) {
+  if (isAsked) {
     removeAtSign(box);
     return;
   }
@@ -202,7 +202,7 @@ export function useMentions(
     insertMention(boxRef.current, person);
   };
   const onToggle = () =>
-    toggleMentions(boxRef.current, isOpen, typed, () => setClosedFor(undefined));
+    toggleMentions(boxRef.current, isOpen || isPending, typed, () => setClosedFor(undefined));
   const onStep = (by: number) => onPoint((activeIndex + by + people.length) % people.length);
   const takeKey = (event: KeyboardEvent) =>
     handleMentionKey(event, {
