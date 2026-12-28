@@ -10,6 +10,7 @@ import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { SourceSetupTitle } from "./SourceSetupTitle.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
+import { OptionText } from "./ui/option-text.tsx";
 
 interface SourceNotesPanelProps {
   readonly daemonMode: "live" | "local-fixtures";
@@ -184,8 +185,7 @@ export function SourceNotesPanel({
               placement === opt.id ? "bg-soft-strong" : "bg-ink/4 hover:bg-soft"
             }`}
           >
-            <div className="text-[13.5px] font-semibold text-ink">{opt.title}</div>
-            <div className="mt-1 text-[12px] leading-[17px] text-ink-secondary">{opt.desc}</div>
+            <OptionText title={opt.title} description={opt.desc} isChosen={placement === opt.id} />
           </button>
         ))}
       </div>

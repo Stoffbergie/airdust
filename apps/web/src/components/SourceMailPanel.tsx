@@ -16,6 +16,7 @@ import { SourceSetupTitle } from "./SourceSetupTitle.tsx";
 import { AccountIconPicker } from "./ui/account-icon-picker.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
+import { OptionText } from "./ui/option-text.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 
 interface AccountEditState {
@@ -123,7 +124,7 @@ function DynamicMailAccountsCard(props: {
               placeholder="Display name"
               value={state.label}
               onChange={(e) => props.onChangeEdit(acc.id, { label: e.target.value })}
-              className="w-full rounded-[6px] bg-soft px-2 py-1 text-[12px] text-ink outline-none focus:bg-soft-strong focus-visible:outline-none"
+              className="w-full rounded-[6px] bg-soft px-2 py-1 text-[12px] text-ink outline-none placeholder:text-ink-secondary focus:bg-soft-strong"
             />
             <CheckBox
               checked={state.enabled}
@@ -158,8 +159,11 @@ function MailStartModePicker(props: {
             value={opt.id}
             className="flex cursor-pointer flex-col items-start justify-start rounded-[10px] bg-ink/4 p-3 text-left transition-colors hover:bg-soft data-[checked]:bg-soft-strong"
           >
-            <div className="text-[13.5px] font-semibold text-ink">{opt.title}</div>
-            <div className="mt-1 text-[12px] leading-[17px] text-ink-secondary">{opt.desc}</div>
+            <OptionText
+              title={opt.title}
+              description={opt.desc}
+              isChosen={props.value === opt.id}
+            />
           </Radio>
         ))}
       </RadioGroup>

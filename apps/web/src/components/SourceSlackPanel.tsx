@@ -8,6 +8,7 @@ import { SourceSetupTitle } from "./SourceSetupTitle.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
+import { OptionText } from "./ui/option-text.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
@@ -140,8 +141,11 @@ export function SourceSlackPanel({
                 startMode === opt.id ? "bg-soft-strong" : "bg-ink/4 hover:bg-soft"
               }`}
             >
-              <div className="text-[13px] font-semibold text-ink">{opt.title}</div>
-              <div className="mt-0.5 text-[11.5px] text-ink-secondary">{opt.desc}</div>
+              <OptionText
+                title={opt.title}
+                description={opt.desc}
+                isChosen={startMode === opt.id}
+              />
             </button>
           ))}
         </div>
