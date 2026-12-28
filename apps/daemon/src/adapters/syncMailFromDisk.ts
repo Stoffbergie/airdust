@@ -186,10 +186,11 @@ function* applyConversations(
   const changed = new Set(plan.changed);
   const touched = new Set([...added, ...changed, ...plan.reread.map(({ env }) => env)]);
   const stored = readStoredConversations(store, options.storedRows);
+  const { revision } = store;
   let changedRows = 0;
   const pass = { nowMs, startMode, cutoffMs, isFixture };
   const isSettled = (inboxId: string, messages: ReadonlyArray<MailEnvelopeRecord>): boolean => {
-    const known = stored.get(inboxId);
+    const known = store.revision === revision ? stored.get(inboxId) : undefined;
     if (known === undefined || messages.some((env) => touched.has(env))) return false;
     if (listPreviousIds(moved, inboxId, messages).size > 0) return false;
     return isInboxRowSettled(known, { ...pass, messages: listInboxMessages(messages) });
