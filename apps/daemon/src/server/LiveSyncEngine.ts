@@ -1,6 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
-import * as NodeTimersPromises from "node:timers/promises";
-
+// @effect-diagnostics globalDate:off globalTimers:off
 import type { ChatSourceId } from "../adapters/chatAccountHealth.ts";
 import { expectFirstChatListing } from "../adapters/chatOpenedConversations.ts";
 import { areChatRequestsPaused } from "../adapters/chatReach.ts";
@@ -16,9 +14,10 @@ import { ChatTrimmer } from "../adapters/chatTrim.ts";
 import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
 import { reportSyncError, runLiveSyncPass } from "../adapters/syncAllProviders.ts";
 import { SyncHealth } from "../adapters/SyncHealth.ts";
-import { hasOverdueMessage } from "../outbox/sendGrace.ts";
+import { hasMessageUnderway } from "../outbox/sendGrace.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncState.ts";
+import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
 import { CalendarSync } from "./CalendarSync.ts";
@@ -27,8 +26,6 @@ import { SyncPace } from "./SyncPace.ts";
 import { SystemTimeZone } from "./systemTimeZone.ts";
 
 const FIRST_SYNC_DELAY_MS = 3000;
-/** How long a reader waits for what changed on this Mac while nobody was looking. */
-const READER_WAIT_MS = 5000;
 
 interface LiveSyncEngineOptions {
   readonly store: StoreDb;
@@ -54,7 +51,6 @@ export class LiveSyncEngine {
   private syncTimer: ReturnType<typeof setInterval> | undefined;
   private runningPass: Promise<void> | undefined;
   private queuedPass: Promise<void> | undefined;
-  private localCatchUp: Promise<void> | undefined;
   private mailReingestRequests = 0;
   private mailReingestsDone = 0;
   private readonly heldChats: Set<ChatSourceId>;
@@ -90,9 +86,7 @@ export class LiveSyncEngine {
     if (this.options.intervalMs <= 0) return;
     expectFirstChatListing();
     this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
-    this.syncTimer = setInterval(() => {
-      if (this.pace.isPassDue()) void this.tick();
-    }, this.options.intervalMs);
+    this.syncTimer = setInterval(() => this.syncWhenDue(), this.options.intervalMs);
     this.syncTimer.unref();
   }
 
@@ -171,38 +165,38 @@ export class LiveSyncEngine {
 
   /** Reads at once what was left out while no window was open. */
   noteWindowOpened(): void {
-    if (this.pace.isBehind()) this.startLocalCatchUp();
+    if (this.pace.isBehind()) this.catchUp();
   }
 
   /** Brings what is on this Mac up to date for an assistant. Chats follow while it goes on. */
   async catchUpForReader(): Promise<void> {
-    if (this.pace.isBehind()) this.startLocalCatchUp();
+    if (this.pace.isBehind()) this.catchUp();
     this.pace.noteReader();
-    if (this.localCatchUp === undefined) return;
-    const giveUp = new AbortController();
-    const late = NodeTimersPromises.setTimeout(READER_WAIT_MS, undefined, {
-      signal: giveUp.signal,
-    }).catch(() => undefined);
-    await Promise.race([this.localCatchUp, late]);
-    giveUp.abort();
+    await this.pace.waitForCatchUp();
   }
 
-  /** Lets everyone who reads meanwhile wait for the same pass and calendar. */
-  private startLocalCatchUp(): void {
-    if (this.stopped) return;
-    this.catchUp();
-    this.localCatchUp = Promise.all([this.runningPass, this.calendar.refresh()]).then(() => {
-      this.localCatchUp = undefined;
-    });
+  /** What is on time by itself, such as a snoozed item, does not wait for the next pass. */
+  private syncWhenDue(): void {
+    if (this.pace.isPassDue()) {
+      void this.tick();
+      return;
+    }
+    try {
+      this.options.connectivity.checkLink();
+      wakeDueSnoozedItems(this.options.store, Date.now());
+    } catch (err) {
+      reportSyncError("sync", err);
+    }
   }
 
   /** Whether every pass counts: someone looks, or something still has to arrive or go out. */
   private isWatched(): boolean {
+    const { state, isStayingOffline } = this.options.connectivity.view();
     return (
       this.options.isWindowOpen() ||
-      !this.providerFirstSyncDone ||
-      this.options.connectivity.view().state === "syncing" ||
-      hasOverdueMessage(this.options.store, Date.now())
+      (!this.providerFirstSyncDone && this.fullDiskAccess !== "denied") ||
+      (state !== "online" && !isStayingOffline) ||
+      hasMessageUnderway(this.options.store, Date.now())
     );
   }
 
@@ -216,7 +210,6 @@ export class LiveSyncEngine {
 
   private async syncEverything(): Promise<void> {
     const { connectivity } = this.options;
-    this.pace.notePass();
     connectivity.checkLink();
     const startedAtMs = performance.now();
     const startedWallMs = Date.now();
@@ -226,7 +219,9 @@ export class LiveSyncEngine {
     const chatRefresh = chatsPaused ? Promise.resolve() : this.refreshChat();
     const isWanted = () => !this.stopped && !areChatRequestsPaused() && this.options.isWindowOpen();
     if (isWanted()) void refreshChatPeople(this.options.store, isWanted, this.notifyUnlessStopped);
-    await this.requestProviderSync({ reingestMail: false });
+    const providerSync = this.requestProviderSync({ reingestMail: false });
+    this.pace.notePass([providerSync, calendarRefresh]);
+    await providerSync;
     if (!this.stopped) await this.options.runOutboxTick();
     await chatRefresh;
     if (this.stopped) return;
