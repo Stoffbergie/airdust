@@ -45,7 +45,8 @@ function verifyConfirmBoundary(
   return true;
 }
 
-function extractParams(body: Record<string, unknown>): Record<string, unknown> {
+/** Reads what a request asks for, or nothing when that is not an object. */
+export function extractParams(body: Record<string, unknown>): Record<string, unknown> {
   return typeof body["params"] === "object" &&
     body["params"] !== null &&
     !Array.isArray(body["params"])
