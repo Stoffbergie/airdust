@@ -107,7 +107,7 @@ export function CalendarDayGrid({
   const showNowLine = selectedDateKey === todayDateKey;
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
+    <div data-calendar-space className="flex flex-1 flex-col overflow-hidden">
       <DayAllDayStrip
         zoneLabel={formatLocalGmtOffset(selectedDateKey, useUtc)}
         allDayEvents={allDayEvents}
