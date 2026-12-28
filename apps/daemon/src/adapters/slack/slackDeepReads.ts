@@ -14,6 +14,13 @@ const SAVE_THREADS_READ_MS = 86_400_000;
 /** When no changed thread was left in a channel, for those read since the start. */
 const threadsReadSinceStart = new Map<string, number>();
 
+/** Saves the moment for a channel that is trimmed, or a restart fetches the trimmed threads again. */
+export function saveThreadsRead(store: StoreDb, containerId: string): void {
+  const threadsReadAtMs = threadsReadSinceStart.get(containerId);
+  if (threadsReadAtMs === undefined) return;
+  updateChatContainerMeta(store, containerId, { threadsReadAtMs });
+}
+
 /**
  * Plans how much of a channel to read. Slack does not say when an older thread gets a reply, so
  * after a start, and every now and then, a download looks further back until none is left.
@@ -39,7 +46,7 @@ export function planChannelRead(store: StoreDb, containerId: string, isOlderPage
       const next = isDeep && isCaughtUp ? now : threadsReadAtMs;
       if (isCaughtUp) threadsReadSinceStart.set(containerId, next);
       const isSavedLately = savedAtMs !== undefined && next - savedAtMs < SAVE_THREADS_READ_MS;
-      if (keepChats && isSavedLately) return;
+      if (readKeptFlags(store).keepChats && isSavedLately) return;
       updateChatContainerMeta(store, containerId, { threadsReadAtMs: next });
     },
   };

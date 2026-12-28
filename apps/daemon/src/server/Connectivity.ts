@@ -57,7 +57,7 @@ export class Connectivity {
   private onlineSinceMs = performance.now();
   private mailReadFromMs = 0;
   private lastSyncedAt: number | undefined;
-  private savedAtMs = 0;
+  private savedSyncedAt = 0;
   private backSince: number | undefined;
   private isStopped = false;
 
@@ -133,8 +133,13 @@ export class Connectivity {
 
   /** The store closes now, so an answer that is still on its way changes nothing any more. */
   stop(): void {
-    if (!this.isStopped) this.save();
+    if (this.isStopped) return;
     this.isStopped = true;
+    try {
+      this.save();
+    } catch (cause) {
+      process.stderr.write(`[airdustd] could not save the last online moment: ${String(cause)}\n`);
+    }
   }
 
   stayOffline(isStayingOffline: boolean): void {
@@ -154,7 +159,7 @@ export class Connectivity {
       this.lastSyncedAt = Math.max(this.lastSyncedAt ?? 0, syncedAtMs);
     }
     if (isCatchingUp) this.options.onChanged();
-    if (Date.now() - this.savedAtMs >= SAVE_AGAIN_MS) this.save();
+    if ((this.lastSyncedAt ?? 0) - this.savedSyncedAt >= SAVE_AGAIN_MS) this.save();
   }
 
   /** What waits for a chat account that does not answer can wait longer than catching up takes. */
@@ -231,7 +236,7 @@ export class Connectivity {
 
   private save(): void {
     const { isStayingOffline, lastSyncedAt } = this;
-    this.savedAtMs = Date.now();
     writeNetworkState(this.options.store, { isStayingOffline, lastSyncedAt });
+    this.savedSyncedAt = lastSyncedAt ?? 0;
   }
 }
