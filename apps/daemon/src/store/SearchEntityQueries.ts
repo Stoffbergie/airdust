@@ -17,6 +17,8 @@ import { foldText, matchesEveryTerm } from "./searchText.ts";
 
 const MAX_ENTITY_HITS = 6;
 const MAX_CHANNEL_HITS = 20;
+/** How many names a connection is shown. A search gives one more when there are more. */
+export const NAMES_SHOWN = { files: MAX_ENTITY_HITS, channels: MAX_CHANNEL_HITS } as const;
 
 function sqlPlaceholders(values: ReadonlyArray<string>): string {
   return values.map(() => "?").join(", ");
@@ -33,6 +35,10 @@ export function buildVisibleItemCondition(table: "i" | "a"): string {
     AND NOT (${table}.source = 'mail' AND EXISTS (
       SELECT 1 FROM inbox_items gone
       WHERE gone.thread_id = ${table}.thread_id AND +gone.state = 'deleted' AND gone.kind = 'mail'))`;
+}
+
+function limitNames({ isConnectionSearch }: SearchContext, shown: number): number {
+  return isConnectionSearch ? shown + 1 : shown;
 }
 
 /** Searches included chat channels: matches in the name first, then the topic, then the team. */
@@ -54,7 +60,10 @@ export function searchChannels(
     matches(`${row.name}\n${row.topic}\n${row.workspaceName}`),
   );
   const found = [...new Set([...named, ...byTopic, ...byTeam])];
-  return mergeFoundCopies(found, ctx.repeatedChats, (row) => row.id).slice(0, MAX_CHANNEL_HITS);
+  return mergeFoundCopies(found, ctx.repeatedChats, (row) => row.id).slice(
+    0,
+    limitNames(ctx, MAX_CHANNEL_HITS),
+  );
 }
 
 /** Team names that more than one organisation has, so they only tell a team apart with both. */
@@ -89,7 +98,7 @@ function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>
     return ctx.foldedTerms.every((term) => filename.includes(term));
   });
   return mergeFoundCopies(files, ctx.repeatedChats, (row) => row.container_id)
-    .slice(0, MAX_ENTITY_HITS)
+    .slice(0, limitNames(ctx, MAX_ENTITY_HITS))
     .map((row) => row.id);
 }
 

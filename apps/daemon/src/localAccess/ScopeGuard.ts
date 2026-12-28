@@ -33,7 +33,7 @@ export type LocalAccessResult = { readonly ok: true; readonly data: unknown } | 
 export type ScopeResolver = (token: string) => ScopedDb | undefined;
 
 type OperationOutcome =
-  | { readonly ok: true; readonly data: unknown; readonly use: AgentUse }
+  | { readonly ok: true; readonly data: unknown; readonly use?: AgentUse | undefined }
   | LocalAccessFailure;
 
 type Operation = (
@@ -204,6 +204,17 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
   },
 };
 
+const describeConnection: Operation = (scoped) => {
+  const { connectionId, level } = scoped;
+  const accounts = scoped.accounts.map((account) => ({
+    id: account.id,
+    name: account.name,
+    level: scoped.levelIn(account.id),
+    lastReadAt: scoped.lastReadAt(account),
+  }));
+  return { ok: true, data: { connectionId, level, access: ACCESS_NOTES[level], accounts } };
+};
+
 const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "inbox.list": ["limit", "offset"],
   search: ["query", "from", "after", "before", "kind", "account", "limit", "offset"],
@@ -253,15 +264,7 @@ export async function executeScopedLocalCall(options: {
     };
   }
   if (options.operation === "whoami") {
-    scoped.recordUse();
-    const { connectionId, level } = scoped;
-    const accounts = scoped.accounts.map((account) => ({
-      id: account.id,
-      name: account.name,
-      level: scoped.levelIn(account.id),
-      lastReadAt: scoped.lastReadAt(account),
-    }));
-    return { ok: true, data: { connectionId, level, access: ACCESS_NOTES[level], accounts } };
+    return runOperation({ name: "whoami", run: describeConnection }, scoped, options.params);
   }
   const operation = findOperation(options.operation);
   if (operation === undefined) {

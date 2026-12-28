@@ -19,6 +19,7 @@ import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
 import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
 import { excerpt, type Page, type PageOf, takePage } from "./scopedPages.ts";
 import { readScopedItem } from "./ScopedReads.ts";
+import { NAMES_SHOWN } from "./SearchEntityQueries.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import type { SearchLimits } from "./searchNarrowing.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
@@ -76,6 +77,8 @@ export interface ScopedSearchResult {
 
 const MORE_NOT_SHOWN =
   "More may match than the pages of this search give. Narrow it by date, person or account to see the rest";
+const MORE_NAMES_NOT_SHOWN =
+  "More files or channels have a name like this. Give more words of the name to see the right one";
 
 function describeInboxItem(item: InboxItemView): Record<string, unknown> {
   const isInvite = item.kind === "calendar";
@@ -128,6 +131,14 @@ function canHave(source: SourceKind | undefined, kind: SearchRequest["kind"]): b
   return source === (kind === "reminder" ? "reminders" : "mail");
 }
 
+function describeMore(hasMoreResults: boolean, hasMoreNames: boolean): string | undefined {
+  const notes = [
+    ...(hasMoreResults ? [MORE_NOT_SHOWN] : []),
+    ...(hasMoreNames ? [MORE_NAMES_NOT_SHOWN] : []),
+  ];
+  return notes.length === 0 ? undefined : notes.join(". ");
+}
+
 async function searchAccounts(
   { store, searchLane }: ScopedDbHost,
   accounts: ReadonlyArray<GrantableAccount>,
@@ -151,8 +162,10 @@ async function searchAccounts(
   const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];
   const { items, nextOffset } = takePage(hits, page);
   const isFirstPage = page.offset === 0;
-  const channels = isFirstPage ? found.channels : [];
-  const attachments = isFirstPage ? found.attachments : [];
+  const channels = isFirstPage ? found.channels.slice(0, NAMES_SHOWN.channels) : [];
+  const attachments = isFirstPage ? found.attachments.slice(0, NAMES_SHOWN.files) : [];
+  const hasMoreNames =
+    found.channels.length > channels.length || found.attachments.length > attachments.length;
   const foundChatIds = [
     ...channels.map((channel) => channel.id),
     ...[...hits, ...attachments].flatMap(({ channelId }) => channelId ?? []),
@@ -178,7 +191,7 @@ async function searchAccounts(
         foundIn: attachment.channelId ?? attachment.itemId,
       })),
     nextOffset,
-    moreNotShown: found.mayHaveMore === true ? MORE_NOT_SHOWN : undefined,
+    moreNotShown: describeMore(found.mayHaveMore === true, isFirstPage && hasMoreNames),
   };
 }
 

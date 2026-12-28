@@ -15,11 +15,10 @@ export class ArgumentError extends Error {}
 
 /** Refuses arguments an operation does not have, so that none is ignored without a word. */
 export function refuseUnknownArguments(params: CallArguments, known: ReadonlyArray<string>): void {
-  const unknown = Object.keys(params).filter(
-    (key) => !known.includes(key) && (params[key] ?? undefined) !== undefined,
-  );
+  const unknown = Object.keys(params).filter((key) => !known.includes(key));
   if (unknown.length === 0) return;
-  throw new ArgumentError(`There is no ${unknown.join(", ")} here. Use only ${known.join(", ")}`);
+  const rest = known.length === 0 ? "It takes no arguments" : `Use only ${known.join(", ")}`;
+  throw new ArgumentError(`There is no ${unknown.join(", ")} here. ${rest}`);
 }
 
 export function readExactText(params: CallArguments, key: string): string {

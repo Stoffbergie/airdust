@@ -51,7 +51,11 @@ const failedHistoryLastPass = new Set<string>();
 export interface ChatAccountSyncResult {
   readonly changed: boolean;
   readonly problem?: ChatProblemKind | undefined;
+  /** Whether nothing new was left for the next pass. */
+  readonly isComplete?: boolean | undefined;
 }
+
+type ChatMetas = ReturnType<typeof readAccountChatMetas>;
 
 const NOTHING_READ = { changed: false, completeFromMs: Number.POSITIVE_INFINITY };
 
@@ -91,6 +95,18 @@ export async function syncChatConversation(
   }
 }
 
+/** Whether something happened in a conversation that was not read, as it failed or time was up. */
+function hasNewsLeft(
+  store: StoreDb,
+  metas: ChatMetas,
+  conversations: ReadonlyArray<ListedChatConversation>,
+): boolean {
+  return conversations.some(
+    (listed) =>
+      hasNewActivity(metas, listed) && isChatContainerIncluded(store, containerIdOf(listed)),
+  );
+}
+
 /**
  * Finds a channel or group whose unread messages reach further back than what was downloaded, so a
  * mention among them is missing, or any such chat in WhatsApp, which counts them all. Waits until
@@ -98,13 +114,10 @@ export async function syncChatConversation(
  */
 function findChatWithOlderUnread(
   store: StoreDb,
-  accountId: string,
+  metas: ChatMetas,
   conversations: ReadonlyArray<ListedChatConversation>,
 ): ListedChatConversation | undefined {
-  const metas = readAccountChatMetas(store, accountId);
-  const isBehind = (listed: ListedChatConversation) =>
-    hasNewActivity(metas, listed) && isChatContainerIncluded(store, containerIdOf(listed));
-  if (conversations.some(isBehind)) return undefined;
+  if (hasNewsLeft(store, metas, conversations)) return undefined;
   return conversations.find((listed) => {
     const containerId = containerIdOf(listed);
     const meta = metas.get(containerId) ?? {};
@@ -222,11 +235,26 @@ function describeFailures({ failed, tried }: ChatPassProgress): ChatProblemKind 
   return failed > 0 && failed === tried ? "unreachable" : undefined;
 }
 
+/** Says how a pass went. Without any word of activity it cannot tell whether something was left. */
+function describePass(
+  store: StoreDb,
+  metas: ChatMetas,
+  conversations: ReadonlyArray<ListedChatConversation>,
+  progress: ChatPassProgress,
+): ChatAccountSyncResult {
+  const canTell =
+    conversations.length === 0 ||
+    conversations.some(({ activityKey }) => activityKey !== undefined);
+  const isComplete = canTell && progress.failed === 0 && !hasNewsLeft(store, metas, conversations);
+  return { changed: progress.changed, problem: describeFailures(progress), isComplete };
+}
+
 /** Completes the unread messages of one channel. */
 async function downloadOlderUnread(
   store: StoreDb,
   driver: ChatDriver,
   options: {
+    readonly metas: ChatMetas;
     readonly conversations: ReadonlyArray<ListedChatConversation>;
     readonly isStillOn: () => boolean;
     readonly onStart: () => void;
@@ -238,7 +266,7 @@ async function downloadOlderUnread(
   const conversations = options.conversations.filter(
     (listed) => !failedHistoryLastPass.delete(containerIdOf(listed)),
   );
-  const behind = findChatWithOlderUnread(store, driver.accountId, conversations);
+  const behind = findChatWithOlderUnread(store, options.metas, conversations);
   if (behind === undefined) return;
   onStart();
   const behindId = containerIdOf(behind);
@@ -284,7 +312,9 @@ export async function syncChatAccount(
       ...download,
       stopAtMs: Date.now() + READ_MS,
     });
+    const metas = readAccountChatMetas(store, accountId);
     await downloadOlderUnread(store, driver, {
+      metas,
       conversations: eligible,
       isStillOn: options.isStillOn,
       onStart: () => {
@@ -294,7 +324,7 @@ export async function syncChatAccount(
         progress.changed = true;
       },
     });
-    return { changed: progress.changed, problem: describeFailures(progress) };
+    return describePass(store, metas, listing.conversations, progress);
   } catch (err) {
     const answered = didProviderAnswer(err);
     if (options.isStillOn() && (answered || isConnectionLost(err)))
