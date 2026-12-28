@@ -5,6 +5,7 @@ import {
   noteChatProblem,
 } from "../adapters/chatReach.ts";
 import { findUsableConversation, readChatAgain } from "../adapters/chatReading.ts";
+import { isTeamsSignInComing } from "../adapters/teams/teamsSignInRenewal.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
@@ -152,6 +153,7 @@ export class ConversationLooks {
     if (!this.canGoOn()) return "later";
     const completeFromMs = reads.get(key);
     if (completeFromMs !== undefined && completeFromMs <= row.created_at) return "read";
+    if (isTeamsSignInComing(row.account_id)) return "later";
     if (isRefusedAnyway(store, row.account_id)) return "read";
     return completeFromMs === undefined ? "later" : "refused";
   }
@@ -166,14 +168,16 @@ export class ConversationLooks {
   }
 
   /**
-   * An account that does not answer at all, or that asked to be left alone, is waited for, as
-   * nothing can be sent there either.
+   * An account that does not answer at all, that asked to be left alone, or whose sign-in is being
+   * renewed, is waited for, as nothing can be sent there either.
    */
   private hasFailedTooLong(row: WaitedRow): boolean {
     const { id, account_id: accountId, updated_at: updatedAt } = row;
     const isAnswering = accountId.startsWith("mail:")
       ? this.options.checkMail() === "answered"
-      : hasChatAccountAnswered(accountId) && !isChatAccountPaused(accountId);
+      : hasChatAccountAnswered(accountId) &&
+        !isChatAccountPaused(accountId) &&
+        !isTeamsSignInComing(accountId);
     const known = this.failing.get(id);
     if (!isAnswering || known?.updatedAt !== updatedAt) {
       this.failing.set(id, { updatedAt, sinceMs: performance.now() });

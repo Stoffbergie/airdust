@@ -38,16 +38,20 @@ export function readNetworkLink(): JoinedNetworks {
 /**
  * Whether the network leads to the internet. Asks for a page over a secure connection, as the
  * sign-in page of a Wi-Fi network answers everything else. Apple Mail trusts the certificate of a
- * company network that Airdust does not know, so that one leads somewhere.
+ * company network that Airdust does not know, so that one leads somewhere. An outage of the page
+ * itself is an answer too, unless told otherwise.
  */
-export async function doesNetworkAnswer(page = KNOWN_PAGE): Promise<boolean> {
+export async function doesNetworkAnswer({
+  page = KNOWN_PAGE,
+  countsOutages = true,
+} = {}): Promise<boolean> {
   try {
-    await fetch(page, {
+    const { status } = await fetch(page, {
       method: "HEAD",
       redirect: "manual",
       signal: AbortSignal.timeout(ANSWER_MS),
     });
-    return true;
+    return countsOutages || status < 500;
   } catch (err) {
     return isCertificateUntrusted(err);
   }

@@ -21,11 +21,13 @@ export function keepTeamsSignedIn(options: TeamsSignInOptions): () => void {
   const { store, connectivity, refreshChat, runOutboxTick } = options;
   let isStopped = false;
   const isWanted = () => !isStopped && !connectivity.view().isStayingOffline;
+  const canAsk = () => !isStopped && !areChatRequestsPaused();
+  const readChats = async () => {
+    if (canAsk()) await refreshChat();
+  };
   const look = async () => {
-    const wasStarted = await renewTeamsSignIns(store, isWanted);
-    if (!wasStarted || isStopped || areChatRequestsPaused()) return;
-    await refreshChat();
-    await runOutboxTick();
+    const wasStarted = await renewTeamsSignIns(store, isWanted, readChats);
+    if (wasStarted && canAsk()) await runOutboxTick();
   };
   const timer = setInterval(() => {
     void look().catch((err: unknown) => reportSyncError("teams-sign-in", err));
