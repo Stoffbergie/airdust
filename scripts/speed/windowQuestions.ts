@@ -10,7 +10,7 @@ import type { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
 import type { SpeedMeasurements } from "./speedLimits.ts";
 import { countWork } from "./workCounter.ts";
 
-/** Asks what the window asks, and keeps what each question took. */
+/** Asks what the window asks, and keeps what each question took. Searches without a worker. */
 export class WindowQuestions {
   readonly measured: SpeedMeasurements = {};
   private readonly ctx: DaemonRpcContext;
@@ -19,7 +19,7 @@ export class WindowQuestions {
     this.ctx = {
       store,
       dataDir,
-      searchLane: Object.create(SearchLane.prototype) as SearchLane,
+      searchLane: Object.assign(Object.create(SearchLane.prototype) as SearchLane, { store }),
       snapshotParts: new SnapshotParts(store.tableChanges),
       daemonVersion: "0",
       mode: "live",

@@ -235,6 +235,16 @@ export class DaemonRuntime {
     );
   }
 
+  /** A window connected, which can be long after the last one closed. */
+  noteWindowOpened(): void {
+    this.liveSync?.noteWindowOpened();
+  }
+
+  /** Resolves once an assistant can be given what is on this Mac now. */
+  async catchUpForReader(): Promise<void> {
+    await this.liveSync?.catchUpForReader();
+  }
+
   dispatchLocalAgentCall(
     token: string,
     operation: string,

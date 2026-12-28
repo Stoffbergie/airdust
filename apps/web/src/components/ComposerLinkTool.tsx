@@ -63,22 +63,14 @@ function handleSendKey(event: KeyboardEvent<HTMLElement>): void {
   if (!event.repeat) event.currentTarget.querySelector("form")?.requestSubmit();
 }
 
-/** Turns the selected words into a link. */
-export function ComposerLinkTool(props: {
-  readonly boxRef: RefObject<HTMLElement | null>;
-  /** Called with true when a link is started, and with false once its window is gone. */
-  readonly onWritingChange: (isWriting: boolean) => void;
-}) {
-  const { onWritingChange } = props;
+/** Adds a link where the cursor is, or to the selected words. */
+export function ComposerLinkTool(props: { readonly boxRef: RefObject<HTMLElement | null> }) {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedText, setSelectedText] = useState("");
   useDismissOnCover(isOpen, () => setIsOpen(false));
   const { keep, returnToText, write } = useKeptSelection(props.boxRef);
   const handleOpenChange = (next: boolean) => {
-    if (next) {
-      setSelectedText(keep());
-      onWritingChange(true);
-    }
+    if (next) setSelectedText(keep());
     setIsOpen(next);
   };
   const handleAdd = (text: string, href: string) => {
@@ -91,13 +83,7 @@ export function ComposerLinkTool(props: {
     setIsOpen(false);
   };
   return (
-    <Popover
-      open={isOpen}
-      onOpenChange={handleOpenChange}
-      onOpenChangeComplete={(next) => {
-        if (!next) onWritingChange(false);
-      }}
-    >
+    <Popover open={isOpen} onOpenChange={handleOpenChange}>
       <PopoverTrigger render={<ComposerTool label="Link" icon={Link} isActive={isOpen} />} />
       <PopoverContent
         side="top"
