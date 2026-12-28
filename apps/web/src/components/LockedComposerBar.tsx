@@ -250,7 +250,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
   const column = props.column ?? CONVERSATION_COLUMN;
 
   return (
-    <div className={`airdust-message-box ${column}`}>
+    <div className={column}>
       <MessageComposer
         boxRef={boxRef}
         messageKey={`${draftKey}:${String(sentCount)}`}

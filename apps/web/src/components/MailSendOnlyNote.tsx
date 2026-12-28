@@ -5,7 +5,7 @@ import { ActionButton } from "./ui/action-button.tsx";
 export function MailSendOnlyNote(props: { readonly onReply: () => void }) {
   return (
     <div
-      className={`airdust-message-box flex items-center gap-1.5 pt-2 pb-5 text-[13px] text-ink-muted ${CHAT_COLUMN}`}
+      className={`flex items-center gap-1.5 pt-2 pb-5 text-[13px] text-ink-muted ${CHAT_COLUMN}`}
     >
       <span>Replies to this address may not be read.</span>
       <ActionButton tone="ghost" size="sm" onClick={props.onReply}>
