@@ -3,7 +3,8 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-const ICON_SIZES = [16, 32, 128, 256, 512] as const;
+/** Without 16 and 32: macOS shrinks those into a second tile instead of making them from 128. */
+const ICON_SIZES = [128, 256, 512] as const;
 
 function run(name: string, command: string, args: ReadonlyArray<string>, logPrefix: string): void {
   console.log(`[${logPrefix}] ${name}`);
@@ -11,7 +12,11 @@ function run(name: string, command: string, args: ReadonlyArray<string>, logPref
   if (result.status !== 0) throw new Error(`${name} failed.`);
 }
 
-/** Turns a 1024 px source PNG into a macOS `.icns` bundle using `sips` and `iconutil`. */
+/**
+ * Turns a 1024 px source PNG into a macOS `.icns` bundle using `sips` and `iconutil`. The source
+ * has no light edge, because macOS adds one. The `icon-*.png` files the app shows itself need their
+ * own.
+ */
 export function buildIcns(
   sourcePng: string,
   targetIcns: string,
