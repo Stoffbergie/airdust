@@ -37,6 +37,17 @@ export async function openCamera(deviceId: string | undefined): Promise<MediaStr
   return track;
 }
 
+/** Lets the person choose a screen or window to show, at a size that stays readable. */
+export async function openScreen(): Promise<MediaStreamTrack> {
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: MOST.screen.frames } },
+  });
+  const [track] = stream.getVideoTracks();
+  if (track === undefined) throw new Error("There is no screen");
+  track.contentHint = "detail";
+  return track;
+}
+
 /** How much smaller a picture has to be to fit into so many blocks. */
 function findScale({ width = 0, height = 0 }: MediaTrackSettings, blocks: number): number {
   const fits = (scale: number) =>

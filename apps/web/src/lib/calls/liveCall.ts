@@ -7,7 +7,7 @@ import { closeCallLobby, isCallShown, type LobbyCall } from "../callLobby.ts";
 import type { MediaProblem } from "../useMediaInput.ts";
 import type { CallConnection, CallRequest, ShownPicture } from "./CallConnection.ts";
 import { OwnPicture, type OwnPictureView } from "./OwnPicture.ts";
-import { openCamera } from "./ownVideo.ts";
+import { openCamera, openScreen } from "./ownVideo.ts";
 
 /** The call Airdust itself is in. */
 export interface LiveCall {
@@ -23,6 +23,7 @@ export interface LiveCall {
   /** Why the microphone did not come on. */
   readonly microphoneProblem?: MediaProblem | undefined;
   readonly camera: OwnPictureView;
+  readonly screen: OwnPictureView;
 }
 
 /** The pauses before each new try, which a network that comes back cuts short. */
@@ -59,6 +60,11 @@ const camera = new OwnPicture(
   },
 );
 
+const screen = new OwnPicture(openScreen, (view) => {
+  change({ screen: view });
+  showOwnPictures();
+});
+
 /** Others only see an own picture once this side is in the call. */
 function showOwnPicture(kind: CallPictureKind, picture: OwnPicture): void {
   const { track } = picture;
@@ -71,6 +77,11 @@ function showOwnPicture(kind: CallPictureKind, picture: OwnPicture): void {
 function showOwnPictures(): void {
   if (liveCall?.status !== "joined") return;
   showOwnPicture("camera", camera);
+  showOwnPicture("screen", screen);
+}
+
+function isOtherSharing({ isSelf, isSharing }: CallPersonView): boolean {
+  return !isSelf && isSharing;
 }
 
 /** Closing or reloading the window would leave the call, so the window asks first. */
@@ -90,6 +101,7 @@ function letGo(): void {
   triesSinceLoss = 0;
   connectedAtMs = undefined;
   camera.turnOff();
+  screen.turnOff();
   window.removeEventListener("beforeunload", askBeforeLeaving);
 }
 
@@ -128,6 +140,13 @@ function end(): void {
   else leaveCall();
 }
 
+/** One screen is shared at a time, so whoever starts to share takes over from this side. */
+function takePeople(people: ReadonlyArray<CallPersonView>): void {
+  const before = new Set(liveCall?.people.filter(isOtherSharing).map(({ id }) => id));
+  if (people.some((person) => isOtherSharing(person) && !before.has(person.id))) screen.turnOff();
+  change({ people });
+}
+
 /** Connects the call on screen. Gives back what went wrong, unless it no longer matters. */
 async function connect(): Promise<string | undefined> {
   const ownTry = latestTry;
@@ -144,7 +163,7 @@ async function connect(): Promise<string | undefined> {
         connection?.watch(watched);
         if (liveCall?.status !== "waiting") enter();
       },
-      onPeople: (people) => change({ people }),
+      onPeople: takePeople,
       onPictures: (pictures) => change({ pictures }),
       onMicrophone: (isOn, microphoneProblem) =>
         change({ isMicrophoneOn: isOn, microphoneProblem }),
@@ -207,6 +226,7 @@ function pause(forMs: number): Promise<void> {
 async function reconnect(): Promise<void> {
   disconnect();
   camera.turnOff();
+  screen.turnOff();
   const wasSteady = connectedAtMs !== undefined && Date.now() - connectedAtMs > STEADY_AFTER_MS;
   if (wasSteady) triesSinceLoss = 0;
   if (triesSinceLoss === 0) lostAtMs = Date.now();
@@ -230,7 +250,7 @@ async function reconnect(): Promise<void> {
 export async function startCall(lobby: LobbyCall, request: CallRequest): Promise<void> {
   letGo();
   const { isMicrophoneOn, isCameraOn } = request;
-  const nobody = { people: [], pictures: [], camera: { isOn: false } };
+  const nobody = { people: [], pictures: [], camera: { isOn: false }, screen: { isOn: false } };
   show({ lobby, request, status: "joining", ...nobody, isMicrophoneOn });
   if (isCameraOn) void camera.turnOn();
   window.addEventListener("beforeunload", askBeforeLeaving);
@@ -249,6 +269,11 @@ export function toggleMicrophone(): void {
 /** Turns the camera on or off in the call. */
 export function toggleCamera(): void {
   if (liveCall !== null) void camera.toggle();
+}
+
+/** Lets the person choose a screen to share, or stops sharing it. */
+export function toggleScreen(): void {
+  if (liveCall !== null) void screen.toggle();
 }
 
 /** Says which pictures of others are on screen, and how large. */

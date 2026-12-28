@@ -1,10 +1,20 @@
-import { type LucideIcon, Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
+import {
+  type LucideIcon,
+  Mic,
+  MicOff,
+  PhoneOff,
+  ScreenShare,
+  ScreenShareOff,
+  Video,
+  VideoOff,
+} from "lucide-react";
 
 import {
   leaveCall,
   type LiveCall,
   toggleCamera,
   toggleMicrophone,
+  toggleScreen,
 } from "../../lib/calls/liveCall.ts";
 
 /** One of the round buttons. A loud one stands out, for what is worth to know during a call. */
@@ -30,10 +40,10 @@ function DeviceButton(props: {
   );
 }
 
-/** Mutes, shows and leaves. `isSmall` is for the bar, where a camera only goes off. */
+/** Mutes, shows and leaves. `isSmall` is for the bar, where a camera and screen only go off. */
 export function CallButtons(props: { readonly call: LiveCall; readonly isSmall?: boolean }) {
   const { call, isSmall = false } = props;
-  const { isMicrophoneOn, camera, request } = call;
+  const { isMicrophoneOn, camera, screen, request } = call;
   const hasPictures = request.isSoundOnly !== true;
   return (
     <>
@@ -53,6 +63,15 @@ export function CallButtons(props: { readonly call: LiveCall; readonly isSmall?:
           onClick={toggleCamera}
         />
       )}
+      {(screen.isOn || !isSmall) && (
+        <DeviceButton
+          label={screen.isOn ? "Stop sharing" : "Share screen"}
+          icon={screen.isOn ? ScreenShareOff : ScreenShare}
+          isLoud={screen.isOn}
+          isSmall={isSmall}
+          onClick={toggleScreen}
+        />
+      )}
       <button
         type="button"
         onClick={leaveCall}
@@ -60,7 +79,9 @@ export function CallButtons(props: { readonly call: LiveCall; readonly isSmall?:
           isSmall ? "h-8 flex-1 justify-center text-[13px]" : "h-[46px] px-6 text-[15px]"
         }`}
       >
-        <PhoneOff size={isSmall ? 15 : 19} strokeWidth={1.7} aria-hidden="true" />
+        {!(isSmall && screen.isOn) && (
+          <PhoneOff size={isSmall ? 15 : 19} strokeWidth={1.7} aria-hidden="true" />
+        )}
         Leave
       </button>
     </>
