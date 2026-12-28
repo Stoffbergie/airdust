@@ -5,6 +5,7 @@ import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { calendarEventCardStyle, isTentative } from "../lib/calendarColors.ts";
 import { openCallLobby } from "../lib/callLobby.ts";
+import { useEventRefusal, useIsSavingEvent } from "../lib/event/eventChanges.ts";
 import { type EventKind, findEventKind } from "../lib/event/eventKind.ts";
 import type { BlockGrip } from "../lib/event/useOpenEventDrag.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
@@ -156,6 +157,8 @@ export function CalendarEventBlock({
   const st = computeEventBlockState(ev, { hourHeight, compact });
   const joinUrl = compact ? undefined : findVideoCallUrl(ev);
   const { kind, label } = findEventKind(ev, ownAddresses);
+  const isSaving = useIsSavingEvent(ev.id);
+  const refusal = useEventRefusal(ev.id);
   const cardStyle = calendarEventCardStyle(calendarColor, {
     past: ev.past,
     pending: st.isPending,
@@ -177,7 +180,7 @@ export function CalendarEventBlock({
         {...describeGrip(grip, ev.dateKey)}
         title={`${ev.title} (${st.timeText})\n${label}`}
         style={cardStyle}
-        className={`h-full w-full overflow-hidden ${cursorClass(grip)} rounded-[7px] text-left shadow-[0_0_0_1px_var(--sheet-canvas)] transition-all duration-150 hover:brightness-[0.96] ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "@min-[120px]:pr-9"}`}
+        className={`h-full w-full overflow-hidden ${cursorClass(grip)} ${isSaving ? "opacity-60" : ""} rounded-[7px] text-left shadow-[0_0_0_1px_var(--sheet-canvas)] transition-all duration-150 hover:brightness-[0.96] ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "@min-[120px]:pr-9"}`}
       >
         <div
           className={`flex items-center justify-between gap-1.5 ${st.isShort ? "min-w-0" : "w-full"}`}
@@ -194,6 +197,7 @@ export function CalendarEventBlock({
                 compact ? "text-[11.5px] leading-[14px]" : "text-[13px] leading-[17px]"
               }`}
             >
+              {refusal !== undefined && `${refusal.title} · `}
               {ev.title}
             </span>
           </span>

@@ -88,7 +88,10 @@ function placeOnDay(event: CalendarEventItem, dateKey: string, useUtc: boolean):
   };
 }
 
-function listPieces(event: CalendarEventItem, useUtc: boolean): ReadonlyArray<CalendarEventItem> {
+export function listPieces(
+  event: CalendarEventItem,
+  useUtc: boolean,
+): ReadonlyArray<CalendarEventItem> {
   const lastKey = toDateKey(Math.max(event.startAt, event.endAt - 1), useUtc);
   const pieces: Array<CalendarEventItem> = [];
   let dateKey = toDateKey(event.startAt, useUtc);

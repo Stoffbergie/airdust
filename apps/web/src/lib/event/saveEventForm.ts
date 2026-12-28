@@ -7,6 +7,7 @@ import { replaceNotes } from "@airdust/shared/calendarLinks";
 import { toEditedTimes, toEventSpan } from "../calendarEventTimes.ts";
 import { toastRpcError } from "../workspaceActionHelpers.ts";
 import type { CalendarEventItem, CalendarEventMutationInput } from "../workspaceTypes.ts";
+import { forgetRefusal } from "./eventChanges.ts";
 import {
   describePlace,
   type EventForm,
@@ -33,6 +34,8 @@ export interface SaveOptions {
   readonly forceReminder?: boolean | undefined;
   /** Called when EventKit returns a different event id after saving. */
   readonly onSavedEventId?: ((eventId: string) => void) | undefined;
+  /** Called with why it was not saved, by a calendar that says so on the event itself. */
+  readonly onFailed?: ((reason: string) => void) | undefined;
   /** Queued Teams change to take back if a revert leaves no differences against the event. */
   readonly waitingChangeId?: string | undefined;
 }
@@ -236,10 +239,13 @@ export async function saveEventForm(form: EventForm, options: SaveOptions): Prom
   try {
     const eventId = await (options.isMeeting ? saveMeeting : saveInCalendar)(form, options);
     if (eventId !== undefined && eventId !== options.event?.id) options.onSavedEventId?.(eventId);
+    if (options.event !== undefined) forgetRefusal(options.event.id);
     await keepAttached(eventId, form.attached);
     return true;
   } catch (err) {
-    toastRpcError(err, "The event could not be saved");
+    const notSaved = "The event could not be saved";
+    if (options.onFailed === undefined) toastRpcError(err, notSaved);
+    else options.onFailed(err instanceof Error ? err.message : notSaved);
     return false;
   }
 }
