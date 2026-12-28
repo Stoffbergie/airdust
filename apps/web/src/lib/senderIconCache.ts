@@ -1,8 +1,12 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+
+import { whileWindowIsUsed } from "./whileWindowIsUsed.ts";
 
 const settledUrls = new Map<string, string | null>();
-const inflightDomains = new Set<string>();
+const inflightImages = new Map<string, HTMLImageElement>();
 const listenersByDomain = new Map<string, Set<() => void>>();
+/** Part of the address, so that an icon asked for again does not get the answer still on its way. */
+let round = 0;
 
 function extractDomainKey(email: string | undefined): string | null {
   if (email === undefined) return null;
@@ -20,12 +24,13 @@ function notifyDomain(domain: string): void {
 }
 
 function startImagePreload(domain: string, address: string): void {
-  if (settledUrls.has(domain) || inflightDomains.has(domain)) return;
-  inflightDomains.add(domain);
-  const url = `/api/sender-icon?address=${encodeURIComponent(address)}`;
+  if (settledUrls.has(domain) || inflightImages.has(domain)) return;
+  const url = `/api/sender-icon?address=${encodeURIComponent(address)}&round=${String(round)}`;
   const img = new Image();
+  inflightImages.set(domain, img);
   const finish = (resolved: string | null) => {
-    inflightDomains.delete(domain);
+    if (inflightImages.get(domain) !== img) return;
+    inflightImages.delete(domain);
     if (settledUrls.size >= 400) {
       const oldest = settledUrls.keys().next().value;
       if (oldest !== undefined) settledUrls.delete(oldest);
@@ -39,6 +44,27 @@ function startImagePreload(domain: string, address: string): void {
   };
   img.onerror = () => finish(null);
   img.src = url;
+}
+
+function askForMissingIcons(): void {
+  round += 1;
+  inflightImages.clear();
+  for (const [domain, url] of settledUrls) if (url === null) settledUrls.delete(domain);
+  for (const domain of listenersByDomain.keys()) startImagePreload(domain, `icon@${domain}`);
+}
+
+/**
+ * Asks again for the icons that were not found, once there is a connection to find them with. That
+ * can have come back unseen while the window was hidden.
+ */
+export function useMissingIconsAfterOffline(isOffline: boolean): void {
+  useEffect(() => {
+    if (isOffline) return;
+    return whileWindowIsUsed(() => {
+      askForMissingIcons();
+      return () => undefined;
+    });
+  }, [isOffline]);
 }
 
 /** Resolves a pre-decoded sender domain icon URL with zero layout shift or flicker. */

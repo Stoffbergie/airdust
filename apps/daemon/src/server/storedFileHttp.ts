@@ -75,7 +75,7 @@ export function findFileRoute(pathname: string): FileRoute | undefined {
   if (pathname === "/api/person-picture") {
     return ({ store }, parsedUrl, res) => {
       const pictureId = parsedUrl.searchParams.get("id") ?? "";
-      writeIconResponse(res, readPersonPicture(store.db, pictureId) ?? null);
+      writeIconResponse(res, readPersonPicture(store.db, pictureId) ?? "none");
     };
   }
   if (pathname === "/api/own-emoji") return serveOwnEmojiHttpRequest;

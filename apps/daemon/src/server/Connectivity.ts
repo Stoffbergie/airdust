@@ -23,6 +23,7 @@ import {
   freezeTimeAwayEvents,
   readTimeAway,
 } from "../store/timeAway.ts";
+import { forgetUnansweredIcons } from "./senderIconHttp.ts";
 
 const ASK_AGAIN_MS = 60_000;
 /** Going offline and stopping save it as well, so this only counts after a crash. */
@@ -209,6 +210,7 @@ export class Connectivity {
       this.isCatchingUp = this.options.mode === "live";
       this.onlineSinceMs = performance.now();
       forgetTriedAccounts();
+      forgetUnansweredIcons();
     }
     if (this.isOffline() !== wasOffline) this.passOn();
     if (!wasOffline && this.isOffline()) this.save();
