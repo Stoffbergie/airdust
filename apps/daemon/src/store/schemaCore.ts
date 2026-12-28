@@ -200,7 +200,7 @@ CREATE TABLE IF NOT EXISTS own_emoji (
   PRIMARY KEY (account_id, name)
 );
 
-CREATE TABLE IF NOT EXISTS _rowid_reset (
+CREATE TEMP TABLE IF NOT EXISTS _rowid_reset (
   id INTEGER PRIMARY KEY
 );
 `;
