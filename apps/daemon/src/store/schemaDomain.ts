@@ -63,6 +63,8 @@ CREATE TABLE IF NOT EXISTS inbox_items (
   rev INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_inbox_thread ON inbox_items(thread_id);
+CREATE INDEX IF NOT EXISTS idx_inbox_target ON inbox_items(target_id);
+CREATE INDEX IF NOT EXISTS idx_inbox_channel ON inbox_items(channel_id) WHERE channel_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_inbox_feed_covering ON inbox_items(
   state, arrived_at DESC, id, account_id, account_label, source, kind, target_id,
   thread_id, channel_id, calendar_day, calendar_day_num, draft_ref, agent_client,

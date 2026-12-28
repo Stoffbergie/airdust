@@ -17,8 +17,13 @@ export interface TrackedList<Row extends ListRow, Part> {
   readonly findTouched: (changes: ChangesByTable) => ReadonlyArray<string> | undefined;
   /** Reads the rows with certain ids, or all of them. */
   readonly readRows: (ids?: ReadonlyArray<string>) => ReadonlyArray<Row>;
-  /** The highest number is first in the list. With a text, a row that moves needs a full read. */
-  readonly readPlace: (row: Row) => number | string;
+  /**
+   * The highest number is first in the list. With a text, a row that moves needs a full read. With
+   * nothing the order does not matter.
+   */
+  readonly readPlace: (row: Row) => number | string | undefined;
+  /** Decides between rows with the same place, highest first. */
+  readonly readTieBreak?: (row: Row) => number;
 }
 
 function listChanges(
@@ -35,6 +40,15 @@ function listChanges(
   return byTable;
 }
 
+/** Whether a row that was read again stays where it was. */
+function isPlacedAlike<Row extends ListRow>(
+  next: Row,
+  before: Row,
+  { readPlace, readTieBreak }: TrackedList<Row, unknown>,
+): boolean {
+  return readPlace(next) === readPlace(before) && readTieBreak?.(next) === readTieBreak?.(before);
+}
+
 /** Puts a row in its place, unless another row has the same one and the order is not certain. */
 function insertRow<Row extends ListRow>(
   rows: Array<Row>,
@@ -43,6 +57,10 @@ function insertRow<Row extends ListRow>(
 ): boolean {
   const place = readPlace(row);
   if (typeof place === "string") return false;
+  if (place === undefined) {
+    rows.push(row);
+    return true;
+  }
   const next = rows.findIndex((other) => Number(readPlace(other)) <= place);
   if (next === -1) {
     rows.push(row);
@@ -73,7 +91,7 @@ export function refreshList<Row extends ListRow>(
   const rows: Array<Row> = [];
   for (const row of before) {
     const next = touchedIds.has(row.id) ? fresh.get(row.id) : row;
-    if (next === undefined || list.readPlace(next) !== list.readPlace(row)) continue;
+    if (next === undefined || !isPlacedAlike(next, row, list)) continue;
     rows.push(next);
     fresh.delete(row.id);
   }
