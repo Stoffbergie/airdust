@@ -113,7 +113,7 @@ async function resolveDomainIcon(domain: string): Promise<IconAnswer> {
 }
 
 function storeCache(domain: string, icon: IconAnswer): void {
-  if (iconCache.size >= MAX_CACHE) {
+  if (!iconCache.has(domain) && iconCache.size >= MAX_CACHE) {
     const oldest = iconCache.keys().next().value;
     if (oldest !== undefined) iconCache.delete(oldest);
   }
@@ -146,9 +146,12 @@ async function findDomainIcon(source: KeptFilesSource, domain: string): Promise<
   const isOld = readAgainAtMs < Date.now();
   if (isOld) {
     void fetchAndKeepIcon(place, domain).then((icon) => {
-      if (icon === "unanswered") return;
-      const keptForADay = { ...kept, expiresAt: Date.now() + NO_ICON_FOR_MS };
-      storeCache(domain, isIcon(icon) ? icon : keptForADay);
+      if (isIcon(icon)) storeCache(domain, icon);
+      const cached = iconCache.get(domain);
+      const isStillShown = cached !== undefined && "bytes" in cached && cached.bytes === kept.bytes;
+      if (icon === "none" && isStillShown) {
+        storeCache(domain, { ...cached, expiresAt: Date.now() + NO_ICON_FOR_MS });
+      }
     });
   }
   return { ...kept, expiresAt: isOld ? Date.now() + TRY_AGAIN_AFTER_MS : readAgainAtMs };
