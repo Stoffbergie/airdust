@@ -79,13 +79,16 @@ export class LiveSyncEngine {
     });
   }
 
-  /** Starts syncing shortly after launch, leaving the window time to load what is stored already. */
-  start(): void {
-    if (this.options.intervalMs <= 0) return;
+  /**
+   * Starts syncing shortly after launch, leaving the window time to load what is stored already.
+   * Says whether there is anything to sync.
+   */
+  start(): boolean {
+    if (this.options.intervalMs <= 0) return false;
     expectFirstChatListing();
     this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
-    this.syncTimer = setInterval(() => this.syncWhenDue(), this.options.intervalMs);
-    this.syncTimer.unref();
+    this.syncTimer = setInterval(() => this.syncWhenDue(), this.options.intervalMs).unref();
+    return true;
   }
 
   stop(): void {

@@ -1,5 +1,7 @@
+// @effect-diagnostics globalDate:off
+import { hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { isMailMeeting } from "../store/meetingPayload.ts";
-import { sqlGet } from "../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { WAITING_FOR_MAIL, WAITING_FOR_NETWORK } from "./waitReasons.ts";
 
@@ -21,6 +23,29 @@ export function hasQueuedMail(store: StoreDb): boolean {
          OR kind LIKE 'mail_meeting_%') LIMIT 1`,
   );
   return store.allowSend && queued !== undefined;
+}
+
+/**
+ * Whether Mail is sending something, or may still be passing on what it was handed in the last
+ * `restMs`, also when that was discarded since. It is done with a mail once the copy is among the
+ * sent ones. A change of the calendar that told nobody handed it nothing.
+ */
+export function isMailGoingOut(store: StoreDb, restMs: number): boolean {
+  const rows = sqlAll<{ readonly state: string; readonly messageId: string | null }>(
+    store.db,
+    `SELECT state, payload_json ->> '$.messageId' AS messageId FROM outbox
+     WHERE (state = 'dispatching'
+         OR (updated_at > ?1 AND coalesce(payload_json ->> '$.triedAt', updated_at) > ?1
+           AND provider_ref IS NOT 'calendar'
+           AND (state IN ('confirmed', 'uncertain') OR payload_json ->> '$.heldAs' = 'uncertain')))
+       AND (kind IN ('mail_new', 'mail_reply') OR kind LIKE 'mail_meeting_%'
+         OR (kind = 'agent_draft_approve' AND payload_json ->> '$.kind' = 'mail'))`,
+    Date.now() - restMs,
+  );
+  return rows.some(
+    ({ state, messageId }) =>
+      state === "dispatching" || messageId === null || hasSentCopyByMessageId(messageId) !== true,
+  );
 }
 
 /**

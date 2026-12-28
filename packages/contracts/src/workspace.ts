@@ -166,6 +166,10 @@ export const NetworkView = Schema.Struct({
 });
 export type NetworkView = typeof NetworkView.Type;
 
+/** How Apple Mail runs: as any other app, in the background without a Dock icon, or not at all. */
+export const AppleMailState = Schema.Literals(["shown", "hidden", "closed"]);
+export type AppleMailState = typeof AppleMailState.Type;
+
 /** Full initial workspace snapshot streamed from `airdustd` over RPC/WS. */
 export const WorkspaceSnapshot = Schema.Struct({
   daemonVersion: Schema.String,
@@ -177,6 +181,8 @@ export const WorkspaceSnapshot = Schema.Struct({
   syncedCalendarEventCount: Schema.optional(Schema.Number),
   ...SafetySwitches.fields,
   network: Schema.optional(NetworkView),
+  /** Left out while no mail is read from Apple Mail. */
+  appleMail: Schema.optional(AppleMailState),
   nowMs: Schema.Number,
   todayDayOfMonth: Schema.Number,
   permissions: SystemPermissionsState,

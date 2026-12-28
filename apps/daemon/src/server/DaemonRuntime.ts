@@ -127,7 +127,7 @@ export class DaemonRuntime {
   startLiveSync(): void {
     if (this.liveSync === undefined) return;
     removeDeletedNotes(this.store, this.dataDir);
-    this.liveSync.start();
+    if (this.liveSync.start()) this.writeback.quietMail?.start();
   }
 
   /** Ends live syncing after the source being read now, so a shutdown is not held up by the rest. */
@@ -179,6 +179,7 @@ export class DaemonRuntime {
   }
 
   private notifyListeners(): void {
+    this.writeback.quietMail?.followAccounts();
     this.raiseRevisionForNews();
     this.sendRevision();
   }
@@ -229,6 +230,7 @@ export class DaemonRuntime {
           this.liveSync?.connectChat(source).finally(() => this.announceChatConnected()),
         connectivity: this.connectivity,
         mailTriage: this.writeback.mailTriage,
+        quietMail: this.writeback.quietMail,
         calendarWriteback: this.calendarWriteback,
         reminderWriteback: this.reminderWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),

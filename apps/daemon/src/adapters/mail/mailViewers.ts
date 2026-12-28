@@ -1,8 +1,29 @@
 import { indent, lines } from "./appleScriptText.ts";
-import { readMailProcess } from "./mailProcess.ts";
+import { readMailProcess, readProgram } from "./mailProcess.ts";
 import type { MailScriptRunner } from "./mailScripting.ts";
 
-const MINIMISE_TIMEOUT_MS = 10_000;
+const ASK_TIMEOUT_MS = 5000;
+const WINDOWS_TIMEOUT_MS = 10_000;
+
+const PERMISSION_SOURCE = String.raw`
+ObjC.import("Foundation");
+ObjC.bindFunction("AEDeterminePermissionToAutomateTarget", ["int", ["void *", "unsigned int", "unsigned int", "bool"]]);
+function run() {
+  const mail = $.NSAppleEventDescriptor.descriptorWithBundleIdentifier("com.apple.mail");
+  const anyEvent = 0x2a2a2a2a;
+  return String($.AEDeterminePermissionToAutomateTarget(mail.aeDesc, anyEvent, anyEvent, false));
+}
+`;
+
+const CLOSE_VIEWERS = lines(
+  'tell application "Mail"',
+  indent(1, [
+    "repeat with viewerIndex from (count of message viewers) to 1 by -1",
+    ...indent(1, ["close window of message viewer viewerIndex"]),
+    "end repeat",
+  ]),
+  "end tell",
+);
 
 const MINIMISE_VIEWERS = lines(
   'tell application "Mail"',
@@ -30,6 +51,24 @@ const MINIMISE_WINDOWS = lines(
   "end tell",
 );
 
+/** Whether macOS lets Airdust control Mail already. Finding out never makes macOS ask. */
+async function mayControlMail(): Promise<boolean> {
+  const args = ["-l", "JavaScript", "-e", PERMISSION_SOURCE];
+  return (await readProgram("/usr/bin/osascript", args, ASK_TIMEOUT_MS))?.trim() === "0";
+}
+
+/**
+ * Closes the mail lists of a quiet Mail, which take most of its memory. Mail keeps fetching. Says
+ * whether that worked.
+ */
+export async function closeQuietViewers(
+  runner: MailScriptRunner,
+  isStillQuiet: () => boolean,
+): Promise<boolean> {
+  if (!(await mayControlMail())) return false;
+  return (await runner.runAppleScript(CLOSE_VIEWERS, WINDOWS_TIMEOUT_MS, isStillQuiet)).ok;
+}
+
 /**
  * Mail comes into sight when it sends while hidden, unless its windows are in the Dock. A Mail that
  * was shown in the meantime keeps its windows, and so does one whose mail no longer goes out.
@@ -45,5 +84,5 @@ export async function keepMailOutOfSight(
     return isStillSending() && (mail.isQuiet || mail.isHidden);
   };
   const source = isQuiet ? MINIMISE_VIEWERS : MINIMISE_WINDOWS;
-  await runner.runAppleScript(source, MINIMISE_TIMEOUT_MS, isOutOfSight);
+  await runner.runAppleScript(source, WINDOWS_TIMEOUT_MS, isOutOfSight);
 }
