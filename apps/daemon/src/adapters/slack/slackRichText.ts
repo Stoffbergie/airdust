@@ -77,7 +77,10 @@ const SPAN_READERS: Record<string, SpanReader> = {
     mention: true,
   }),
   usergroup: (element, names) => readUserGroupMention(asString(element["usergroup_id"]), names),
-  broadcast: (element) => ({ text: `@${asString(element["range"])}`, mention: true }),
+  broadcast: (element, names) => {
+    names.onEveryone?.();
+    return { text: `@${asString(element["range"])}`, mention: true };
+  },
 };
 
 function readStyle(value: unknown): Omit<ChatTextSpan, "text"> {

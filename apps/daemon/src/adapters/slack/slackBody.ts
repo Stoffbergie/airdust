@@ -87,16 +87,34 @@ function listNamed(read: (names: SlackNames) => unknown): ReadonlyArray<string> 
 }
 
 /**
- * The people and groups a message mentions, in its blocks or in the text beside them. What an app
- * put under a message only counts when that is all there is, and a message passed on never does.
+ * Reads the parts of a message that can mention someone: its blocks and the text beside them. What
+ * an app put under a message only counts when that is all there is, and a message passed on never
+ * does.
  */
-export function listSlackMentioned(source: SlackBodySource): ReadonlyArray<string> {
+function readMentions(source: SlackBodySource, names: SlackNames): void {
   const { text, richText, attachments } = source;
   if (text.length > 0 || parseSlackBlocks(richText, NO_NAMES) !== undefined) {
-    return listNamed((names) => [parseSlackBlocks(richText, names), parseSlackMarkup(text, names)]);
+    parseSlackBlocks(richText, names);
+    parseSlackMarkup(text, names);
+    return;
   }
   const added = asRecords(attachments).filter((attachment) => !isSlackShared(attachment));
-  return listNamed((names) => parseSlackAttachments(added, names));
+  parseSlackAttachments(added, names);
+}
+
+/** The people and groups a message mentions. */
+export function listSlackMentioned(source: SlackBodySource): ReadonlyArray<string> {
+  return listNamed((names) => readMentions(source, names));
+}
+
+/** Whether a message mentions everyone in its channel. */
+export function isSlackForEveryone(source: SlackBodySource): boolean {
+  let isForEveryone = false;
+  const onEveryone = () => {
+    isForEveryone = true;
+  };
+  readMentions(source, { ...NO_NAMES, onEveryone });
+  return isForEveryone;
 }
 
 /** Everyone whose name is needed to show a message. */

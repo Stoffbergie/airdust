@@ -6,7 +6,7 @@ import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { MENTION_FLAG, UNNAMED_FLAG } from "../../store/shownInChannel.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { isChatContainerActive } from "../chatContainerStore.ts";
-import { dropDeletedMessages } from "../chatDeletedMessages.ts";
+import { readArrivedMessages } from "../chatEveryoneMention.ts";
 import { refreshChatInboxRow } from "../chatInboxProjection.ts";
 import { projectLateMention } from "../chatLateMention.ts";
 import { type ChatMessageTarget, storeChatMessages } from "../chatMessageStore.ts";
@@ -153,7 +153,7 @@ async function readMessageAgain(
     containerName: subject,
     isSelf: (id) => id.toLowerCase() === session.userId.toLowerCase(),
   };
-  const messages = dropDeletedMessages(target, [{ ...message, cameWithChannel: true }]);
+  const messages = readArrivedMessages(store, target, [{ ...message, cameWithChannel: true }]);
   if (messages.length === 0) return false;
   return store.transaction(() => {
     const hasChanged = storeChatMessages(store, target, messages);

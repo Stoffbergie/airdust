@@ -17,8 +17,9 @@ import {
   upsertChatContainer,
 } from "./chatContainerStore.ts";
 import { removeUnwantedInboxMessage } from "./chatDeletedInboxRow.ts";
-import { dropDeletedMessages, removeDeletedMessages } from "./chatDeletedMessages.ts";
+import { removeDeletedMessages } from "./chatDeletedMessages.ts";
 import type { ChatDriver, ChatMessagePage, ListedChatConversation } from "./chatDriver.ts";
+import { readArrivedMessages } from "./chatEveryoneMention.ts";
 import {
   markChatInboxRead,
   projectChatConversationToInbox,
@@ -232,7 +233,7 @@ export function storeChatThread(
 ): boolean {
   const container = nameFromStoredMessages(store, driver, args.listed);
   const target = buildTarget(driver, container);
-  const page = { ...args.page, messages: dropDeletedMessages(target, args.page.messages) };
+  const page = { ...args.page, messages: readArrivedMessages(store, target, args.page.messages) };
   const { messages } = page;
   const isChanged = store.transaction(() => {
     const newReplies = listArrivingReplies(store, target, messages);
@@ -273,7 +274,7 @@ export function storeChatPage(
 ): boolean {
   const { listed, olderThanMs = Infinity } = args;
   const target = buildTarget(driver, nameFromStoredMessages(store, driver, listed));
-  const page = { ...args.page, messages: dropDeletedMessages(target, args.page.messages) };
+  const page = { ...args.page, messages: readArrivedMessages(store, target, args.page.messages) };
   const known = readChatContainerMeta(store, target.containerId);
   if (olderThanMs < (known.completeFromMs ?? 0)) return false;
   const isChanged = store.transaction(() => {

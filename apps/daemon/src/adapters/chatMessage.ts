@@ -55,6 +55,8 @@ export interface ParsedChatMessage {
   readonly bodyText: string;
   readonly blocks: ReadonlyArray<ChatBodyBlock>;
   readonly isMention: boolean;
+  /** True when it names everyone in the conversation, as `@channel` does. */
+  readonly isForEveryone?: boolean | undefined;
   readonly replyCount: number;
   readonly latestReplyMs?: number | undefined;
   readonly reactions: ReadonlyArray<ChatReactionView>;

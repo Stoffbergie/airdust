@@ -24,6 +24,8 @@ const SUPPORTED_TEAMS_MESSAGE_TYPES = new Set([
   "RichText/Media_GenericFile",
 ]);
 
+const SHARED_MENTION_TYPES = new Set(["channel", "team", "everyone"]);
+
 function resolveTeamsParentId(
   raw: Record<string, unknown>,
   externalId: string,
@@ -66,6 +68,18 @@ function readReactions(
       };
     })
     .filter((reaction) => reaction.key.length > 0 && reaction.count > 0);
+}
+
+/** Whether a message names all who are here. One that points to another channel does not. */
+function isForEveryone(raw: Record<string, unknown>): boolean {
+  const place = asString(raw["conversationid"]) || asString(raw["conversationLink"]);
+  return asRecords(asRecord(raw["properties"])["mentions"]).some((mention) => {
+    const type = asString(mention["mentionType"]).toLowerCase();
+    const mri = asString(mention["mri"]);
+    const isHere = place.includes(mri) || place.includes(encodeURIComponent(mri));
+    const isElsewhere = type === "channel" && place.length > 0 && !isHere;
+    return SHARED_MENTION_TYPES.has(type) && !isElsewhere;
+  });
 }
 
 function isMentioned(properties: Record<string, unknown>, selfMri: string): boolean {
@@ -155,6 +169,7 @@ export function parseTeamsMessage(
     bodyText: chatBodyToText(blocks),
     blocks,
     isMention: isMentioned(properties, selfMri),
+    isForEveryone: isForEveryone(raw),
     replyCount: 0,
     reactions: readReactions(properties, selfMri),
     files,

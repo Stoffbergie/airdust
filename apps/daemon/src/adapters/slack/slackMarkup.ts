@@ -9,6 +9,8 @@ export interface SlackNames {
   readonly userName: (id: string) => string | undefined;
   readonly channelName: (id: string) => string | undefined;
   readonly userGroup: (id: string) => SlackUserGroup | undefined;
+  /** Told when a message mentions everyone in its channel. */
+  readonly onEveryone?: () => void;
 }
 
 type Style = Omit<ChatTextSpan, "text">;
@@ -23,6 +25,7 @@ const CODE_FENCE = /```([\s\S]*?)```/;
 const QUOTE_PREFIX = /^(?:&gt;|>) ?/;
 const OPEN_QUOTE_PREFIX = /^(?:&gt;|>){3} ?/;
 const USER_GROUP_PREFIX = "subteam^";
+const EVERYONE: ReadonlySet<string> = new Set(["here", "channel", "everyone"]);
 const ANGLE = "<(?<angle>[^<>\\n]+)>";
 const CODE = "`(?<code>[^`\\n]+)`";
 const EMOJI = ":(?<emoji>[a-z0-9_+'-]+(?:::skin-tone-\\d)?):";
@@ -60,6 +63,7 @@ function readBroadcast(id: string, label: string, names: SlackNames): ChatTextSp
     return readUserGroupMention(id.slice(USER_GROUP_PREFIX.length), names, label);
   }
   if (id.startsWith("date^")) return { text: label };
+  if (EVERYONE.has(id)) names.onEveryone?.();
   return { text: label || `@${id.split("^")[0] ?? id}`, mention: true };
 }
 

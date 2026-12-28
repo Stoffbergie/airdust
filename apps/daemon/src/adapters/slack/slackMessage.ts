@@ -6,6 +6,7 @@ import { type ChatBodyOptions, chatBodyToText } from "../chatBody.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { readSlackSender } from "./slackAppSender.ts";
 import {
+  isSlackForEveryone,
   listSlackMentioned,
   listSlackNamed,
   readSlackBody,
@@ -204,6 +205,7 @@ export async function parseSlackMessage(args: {
     bodyText: chatBodyToText(blocks),
     blocks,
     isMention: isSlackMentionOf(source, args.session),
+    isForEveryone: isSlackForEveryone(source),
     replyCount: Number(msg["reply_count"] ?? 0) || 0,
     latestReplyMs: slackTsToMs(asString(msg["latest_reply"])) || undefined,
     reactions: readReactions(msg, args.session.userId),
