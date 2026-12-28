@@ -25,11 +25,11 @@ function findOnly(accounts: Accounts): AccountSummary | undefined {
  * address a calendar in it is called by, or else the only one.
  */
 function linkMailAccounts(calendars: Accounts, mails: Accounts): Map<string, AccountSummary> {
-  const mailByAddress = new Map(mails.map((mail) => [toKey(mail.address), mail]));
   const sources = Map.groupBy(calendars, ({ label }) => label);
   const links = new Map<string, AccountSummary>();
   for (const source of sources.keys()) {
-    const mail = mailByAddress.get(toKey(source));
+    if (!source.includes("@")) continue;
+    const mail = findOnly(mails.filter(({ address }) => toKey(address) === toKey(source)));
     if (mail !== undefined) links.set(source, mail);
   }
   const linked = new Set(links.values());
@@ -61,6 +61,13 @@ export function nameCalendars(accounts: Accounts): Accounts {
     const isNameless = [account.label, mail.address].some(
       (text) => toKey(text) === toKey(account.displayName),
     );
-    return { ...account, label: name, displayName: isNameless ? name : account.displayName };
+    const isTaken = calendars.some(
+      (other) => other.label === account.label && toKey(other.displayName) === toKey(name),
+    );
+    return {
+      ...account,
+      label: name,
+      displayName: isNameless && !isTaken ? name : account.displayName,
+    };
   });
 }
