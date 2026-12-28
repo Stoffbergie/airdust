@@ -32,6 +32,7 @@ type WritebackAspect = "read" | "readOthers" | "flag" | "move";
 /** One Apple Mail change waiting to be made, naming the exact messages it was asked for. */
 export type QueuedMailWriteback = MailChange & {
   readonly rowid: number;
+  readonly inboxId: string;
   readonly aspect: WritebackAspect;
   readonly messages: ReadonlyArray<StoredMailIdentity>;
   readonly attempts: number;
@@ -117,6 +118,7 @@ export function claimDueMailWriteback(
 ): QueuedMailWriteback | undefined {
   const row = sqlGet<{
     readonly rowid: number;
+    readonly inbox_id: string;
     readonly aspect: string;
     readonly action: string;
     readonly row_ids_json: string;
@@ -124,7 +126,7 @@ export function claimDueMailWriteback(
     readonly attempts: number;
   }>(
     store.db,
-    `SELECT rowid, aspect, action, row_ids_json, folder_json, attempts FROM mail_writeback
+    `SELECT rowid, inbox_id, aspect, action, row_ids_json, folder_json, attempts FROM mail_writeback
      WHERE state = 'waiting' AND run_at <= ? ORDER BY run_at ASC LIMIT 1`,
     nowMs,
   );
@@ -133,6 +135,7 @@ export function claimDueMailWriteback(
   return {
     ...readChange(row.action, row.folder_json),
     rowid: row.rowid,
+    inboxId: row.inbox_id,
     aspect: row.aspect as WritebackAspect,
     messages: parseJsonSafe<Array<StoredMailIdentity>>(row.row_ids_json, []),
     attempts: row.attempts,

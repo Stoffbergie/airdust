@@ -1,0 +1,89 @@
+import { MAIL_BUNDLE_ID, readProgram } from "./mailProcess.ts";
+
+const LAUNCHER_TIMEOUT_MS = 25_000;
+
+const LAUNCHER_SOURCE = String.raw`
+ObjC.import("AppKit");
+ObjC.import("CoreGraphics");
+ObjC.bindFunction("dlsym", ["unsigned long", ["unsigned long", "char *"]]);
+const RTLD_DEFAULT = -2;
+const NO_DOCK_ICON_KEY = "_kLSOpenOptionUIElementLaunchKey";
+const OPEN_WAIT_SECONDS = 10;
+function pump(seconds) {
+  $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(seconds));
+}
+function isPresent(value) {
+  return value !== undefined && value !== null && !value.isNil();
+}
+function runningApp(bundleId) {
+  const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(bundleId);
+  return Number(apps.count) === 0 ? null : apps.objectAtIndex(0);
+}
+function hasWindowOnScreen(pid) {
+  const options = $.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements;
+  const windows = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(options, 0))) || [];
+  return windows.some(function (window) {
+    return window.kCGWindowOwnerPID === pid && window.kCGWindowLayer === 0 && window.kCGWindowAlpha > 0;
+  });
+}
+function hiddenConfiguration() {
+  const configuration = $.NSWorkspaceOpenConfiguration.configuration;
+  configuration.activates = false;
+  configuration.hides = true;
+  configuration.addsToRecentItems = false;
+  configuration.promptsUserIfNeeded = false;
+  configuration.arguments = ["-ApplePersistenceIgnoreState", "YES"];
+  return configuration;
+}
+function canLeaveOutDockIcon(configuration) {
+  if (!configuration.respondsToSelector("_setAdditionalLSOpenOptions:")) return false;
+  return Number($.dlsym(RTLD_DEFAULT, NO_DOCK_ICON_KEY)) !== 0;
+}
+function openApp(url, configuration) {
+  const result = { isFinished: false, app: null, detail: "" };
+  $.NSWorkspace.sharedWorkspace.openApplicationAtURLConfigurationCompletionHandler(url, configuration, function (app, error) {
+    if (isPresent(error)) result.detail = error.localizedDescription.js;
+    if (isPresent(app)) result.app = app;
+    result.isFinished = true;
+  });
+  const deadline = Date.now() + OPEN_WAIT_SECONDS * 1000;
+  while (!result.isFinished && Date.now() < deadline) pump(0.05);
+  return result;
+}
+function start(bundleId) {
+  if (runningApp(bundleId) !== null) return "running";
+  const url = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier(bundleId);
+  if (!isPresent(url)) return "failed: not installed";
+  const configuration = hiddenConfiguration();
+  const isQuiet = canLeaveOutDockIcon(configuration);
+  if (isQuiet) {
+    const launchOptions = $.NSMutableDictionary.dictionary;
+    launchOptions.setObjectForKey($.NSNumber.numberWithBool(true), NO_DOCK_ICON_KEY);
+    configuration.setValueForKey(launchOptions, "_additionalLSOpenOptions");
+  }
+  let opened = openApp(url, configuration);
+  let app = opened.app !== null ? opened.app : runningApp(bundleId);
+  if (app === null && isQuiet && opened.detail !== "") {
+    opened = openApp(url, hiddenConfiguration());
+    app = opened.app !== null ? opened.app : runningApp(bundleId);
+  }
+  if (app === null) return "failed: " + opened.detail;
+  if (!app.terminated && hasWindowOnScreen(Number(app.processIdentifier)) && !Boolean(app.hide)) {
+    openApp(url, hiddenConfiguration());
+    return "hidden";
+  }
+  return isQuiet ? "quiet" : "hidden";
+}
+function run(argv) {
+  return start(argv[0]);
+}
+`;
+
+/**
+ * Starts Mail in the background without a Dock icon. That is left out with an option macOS does not
+ * document, so it is looked up on every start. Without it Mail starts hidden, with its Dock icon.
+ */
+export async function runQuietLauncher(): Promise<string | undefined> {
+  const args = ["-l", "JavaScript", "-e", LAUNCHER_SOURCE, MAIL_BUNDLE_ID];
+  return (await readProgram("/usr/bin/osascript", args, LAUNCHER_TIMEOUT_MS))?.trim();
+}
