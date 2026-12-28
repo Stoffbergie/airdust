@@ -9,7 +9,7 @@ import { UnreadBadge } from "./UnreadBadge.ts";
 export class Notifiers {
   readonly inbox: InboxNotifier;
   readonly replies: ReplyNotifier;
-  private readonly calls: CallNotifier;
+  readonly calls: CallNotifier;
   private readonly meetings: MeetingNotifier;
   private readonly unreadBadge: UnreadBadge;
 

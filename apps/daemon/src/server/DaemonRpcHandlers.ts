@@ -14,6 +14,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
 import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
+import type { CallNotifier } from "./CallNotifier.ts";
 import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { DRAFT_RPC_HANDLERS } from "./draftRpcHandlers.ts";
@@ -55,6 +56,7 @@ export interface DaemonRpcContext {
   readonly quietMail?: QuietMail | undefined;
   readonly notifier?: InboxNotifier | undefined;
   readonly replies?: ReplyNotifier | undefined;
+  readonly calls?: CallNotifier | undefined;
   readonly calendarWriteback?: CalendarWriteback | undefined;
   readonly reminderWriteback?: ReminderWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;

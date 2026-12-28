@@ -11,6 +11,11 @@ export function silenceCall({ id }: IncomingCallView): void {
   });
 }
 
+/** Asks which call a notification was about, which is known before any chat is read. */
+export function findToldCall(id: string): Promise<IncomingCallView | null> {
+  return callDaemonRpc<IncomingCallView | null>("notifications.findCall", { id }).catch(() => null);
+}
+
 export function answerCall(call: IncomingCallView): void {
   void openDesktopCall(call.url, call.signIn);
   silenceCall(call);

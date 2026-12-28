@@ -49,6 +49,7 @@ export const NOTIFICATION_RPC_HANDLERS: Record<string, RpcHandler> = {
     ctx.onMutate();
     return { ok: true };
   },
+  "notifications.findCall": (ctx, p) => ctx.calls?.find(str(p, "id")) ?? null,
   "notifications.silenceCall": (ctx, p) => {
     silenceCall(str(p, "id"));
     ctx.onMutate();

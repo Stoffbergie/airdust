@@ -9,18 +9,20 @@ import {
   listIncomingCalls,
   listMissedCalls,
   MISSED_FOR_MS,
+  silenceCall,
   wasSilenced,
 } from "../store/incomingCalls.ts";
 import { loadKept, saveKept } from "../store/NotificationState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
-const KEPT_ID = "call_notifications";
+const KEPT_ID = "told_calls";
 const KINDS = { slack: "Slack huddle", teams: "Teams call" } as const;
 
 /** Kept across restarts, so that no call keeps ringing in macOS and none is told twice. */
 interface ToldCalls {
   readonly ringing: ReadonlyArray<IncomingCallView>;
-  /** Until when each call rang that was told, ringing or missed. */
+  readonly missed: ReadonlyArray<IncomingCallView>;
+  /** Until when each call rang that was told, also of those that were answered or declined. */
   readonly told: Readonly<Record<string, number>>;
 }
 
@@ -62,7 +64,15 @@ export class CallNotifier {
   }) {
     this.store = options.store;
     this.onSinceMs = options.onSinceMs;
-    this.kept = loadKept(options.store, KEPT_ID, { ringing: [], told: {} });
+    this.kept = loadKept(options.store, KEPT_ID, { ringing: [], missed: [], told: {} });
+    for (const id of Object.keys(this.kept.told)) {
+      if (this.find(id) === undefined) silenceCall(id);
+    }
+  }
+
+  /** Finds a call that macOS shows, also when no chat was read yet since a restart. */
+  find(id: string): IncomingCallView | undefined {
+    return [...this.kept.ringing, ...this.kept.missed].find((call) => call.id === id);
   }
 
   stop(): void {
@@ -88,51 +98,61 @@ export class CallNotifier {
 
   private look(): void {
     const nowMs = Date.now();
-    const { ringing: before, told } = this.kept;
+    const { missed: missedBefore, told } = this.kept;
     const sinceMs = this.onSinceMs();
     if (sinceMs === undefined) {
-      this.change({ post: [], over: before, removed: before, added: [] });
+      const removed = [...this.kept.ringing, ...missedBefore];
+      this.change({ post: [], removed, ringing: [], missed: [] });
       return;
     }
     const calls = listIncomingCalls(this.store.db, nowMs);
-    const ringing = before.map((call) => calls.find(({ id }) => id === call.id) ?? call);
-    this.kept = { ringing, told };
+    const ringing = this.kept.ringing.map((call) => calls.find(({ id }) => id === call.id) ?? call);
+    this.kept = { ...this.kept, ringing };
     const isNew = (call: IncomingCallView) =>
       !has(ringing, call) && call.ringsUntil > (told[call.id] ?? 0);
     const missed = listMissedCalls(this.store.db, nowMs);
     const started = calls.filter(isNew);
     const neverRang = missed.filter((call) => isNew(call) && call.ringsUntil > sinceMs);
-    const answered = ringing.filter(({ id }) => wasSilenced(id));
+    const answered = [...ringing, ...missedBefore].filter(({ id }) => wasSilenced(id));
     const unanswered = ringing.filter(
-      (call) => !answered.includes(call) && (call.ringsUntil <= nowMs || has(missed, call)),
+      (call) => !has(answered, call) && (call.ringsUntil <= nowMs || has(missed, call)),
     );
+    const over = [...answered, ...unanswered];
+    const noLongerMissed = [...answered, ...started];
     this.change({
       post: [
         ...started.map(describeCall),
         ...neverRang.map(describeMissedCall),
         ...unanswered.map((call) => ({ ...describeMissedCall(call), isQuiet: true })),
       ],
-      over: [...answered, ...unanswered, ...neverRang],
       removed: answered,
-      added: started,
+      ringing: [...ringing, ...started].filter((call) => !has(over, call)),
+      missed: [
+        ...missedBefore.filter((call) => !has(noLongerMissed, call)),
+        ...neverRang,
+        ...unanswered,
+      ],
     });
   }
 
   private change(changes: {
     readonly post: ReadonlyArray<MacNote>;
     readonly removed: ReadonlyArray<IncomingCallView>;
-    readonly added: ReadonlyArray<IncomingCallView>;
-    readonly over: ReadonlyArray<IncomingCallView>;
+    readonly ringing: ReadonlyArray<IncomingCallView>;
+    readonly missed: ReadonlyArray<IncomingCallView>;
   }): void {
-    const { post, removed, added, over } = changes;
+    const { post, removed, ringing, missed } = changes;
     if (post.length === 0 && removed.length === 0) return;
-    const { ringing, told } = this.kept;
     const oldestMs = Date.now() - MISSED_FOR_MS;
-    const canComeAgain = Object.entries(told).filter(([, rangUntil]) => rangUntil > oldestMs);
-    const nowTold = [...added, ...over].map(({ id, ringsUntil }) => [id, ringsUntil] as const);
+    const canComeAgain = Object.entries(this.kept.told).filter(([, until]) => until > oldestMs);
+    const nowTold = [...removed, ...missed, ...ringing];
     this.kept = {
-      ringing: [...ringing, ...added].filter((call) => !has(over, call)),
-      told: Object.fromEntries([...canComeAgain, ...nowTold]),
+      ringing,
+      missed: missed.filter(({ ringsUntil }) => ringsUntil > oldestMs),
+      told: Object.fromEntries([
+        ...canComeAgain,
+        ...nowTold.map(({ id, ringsUntil }) => [id, ringsUntil] as const),
+      ]),
     };
     saveKept(this.store, KEPT_ID, this.kept);
     changeMacNotes({ post, remove: removed.map(({ id }) => id) });

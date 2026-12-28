@@ -241,6 +241,7 @@ export class DaemonRuntime {
         quietMail: this.writeback.quietMail,
         notifier: this.liveSync?.notifiers.inbox,
         replies: this.liveSync?.notifiers.replies,
+        calls: this.liveSync?.notifiers.calls,
         calendarWriteback: this.calendarWriteback,
         reminderWriteback: this.reminderWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),

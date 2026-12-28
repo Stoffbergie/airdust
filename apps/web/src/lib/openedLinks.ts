@@ -4,7 +4,7 @@ import type { WorkspaceSnapshot } from "@airdust/contracts";
 import { INBOX_LINK, type ItemPlace, readCallLink, readItemLink } from "@airdust/shared/itemLink";
 
 import { followOpenedLinks } from "./desktopHost.ts";
-import { answerCall } from "./incomingCall.ts";
+import { answerCall, findToldCall } from "./incomingCall.ts";
 import { readNoteAddress } from "./notes/noteAddress.ts";
 import type { JumpTo, NoteSummaryView } from "./workspaceTypes.ts";
 
@@ -28,7 +28,7 @@ function hasChat(
 /** Opens what is clicked in a notification or in another app, as soon as there is a workspace. */
 export function useOpenedLinks(ws: {
   readonly snapshot: WorkspaceSnapshot | null;
-  readonly reloadSnapshot: () => Promise<WorkspaceSnapshot | undefined>;
+  readonly reloadSnapshot: () => Promise<void>;
   readonly libraryNotes: ReadonlyArray<NoteSummaryView>;
   readonly navigateTo: JumpTo;
   readonly setActiveModal: (modal: null) => void;
@@ -48,9 +48,8 @@ export function useOpenedLinks(ws: {
     ws.navigateTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId);
   };
   const openCall = async (callId: string) => {
-    const snapshot = await ws.reloadSnapshot();
-    const call = snapshot?.incomingCalls?.find(({ id }) => id === callId);
-    if (call === undefined) ws.navigateTo("inbox");
+    const call = await findToldCall(callId);
+    if (call === null) ws.navigateTo("inbox");
     else answerCall(call);
   };
   const open = useEffectEvent((link: string) => {
