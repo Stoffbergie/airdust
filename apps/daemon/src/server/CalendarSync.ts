@@ -8,6 +8,7 @@ import {
   readEventKitEventsAsync,
   stopCalendarHelperChildren,
 } from "../adapters/calendar/eventKitBridge.ts";
+import type { AppliedEvent } from "../adapters/calendar/eventKitRows.ts";
 import { applyEventKitRead, type CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
@@ -84,7 +85,7 @@ interface CalendarSyncOptions {
  */
 export class CalendarSync {
   private readonly options: CalendarSyncOptions;
-  private readonly applied = new Map<string, string>();
+  private readonly applied = new Map<string, AppliedEvent>();
   private chain: Promise<void> = Promise.resolve();
   private queuedRefresh: Promise<void> | undefined;
   private viewed: Array<ViewedWindow> = [];
@@ -94,6 +95,7 @@ export class CalendarSync {
   private lastNearRead: NearRead | undefined;
   private lastWideRead: Omit<NearRead, "fromMs"> | undefined;
   private writesFinished = 0;
+  private isOwnChangeUnread = false;
   private access: CalendarAccess = "unknown";
   private hasCompletedImport = false;
   private hasWideReadFailed = false;
@@ -132,13 +134,18 @@ export class CalendarSync {
     spans: ReadonlyArray<CalendarWindow>,
   ): Promise<void> {
     this.writesFinished += 1;
+    this.isOwnChangeUnread = true;
     this.lastNearRead = undefined;
-    if (eventId !== undefined) this.applied.delete(eventId);
+    const known = eventId === undefined ? undefined : this.applied.get(eventId);
+    if (eventId !== undefined && known !== undefined) {
+      this.applied.set(eventId, { ...known, print: undefined });
+    }
     for (const span of spans) {
-      await this.readWindow({
+      const days = {
         fromMs: startOfDay(span.fromMs, false),
         toMs: startOfDay(Math.max(span.fromMs, span.toMs - 1), false, 1),
-      });
+      };
+      await this.readWindow(days, { isOwnChange: true });
     }
     this.refreshInvites();
     if (this.nextWideReadAtMs === 0) void this.refresh();
@@ -257,6 +264,7 @@ export class CalendarSync {
     if (read.near !== undefined) this.recordHealth(read.near);
     if (read.near?.ok !== true) return;
     this.hasCompletedImport = true;
+    this.isOwnChangeUnread = false;
     this.lastNearRead = { stamp, fromMs: nearWindow.fromMs, atMs: Date.now() };
   }
 
@@ -302,8 +310,17 @@ export class CalendarSync {
     return true;
   }
 
+  /** Asks for the years at once after a change made in Airdust, and else after a pause. */
+  private hastenWideRead(isOwnChange: boolean): void {
+    const pauseEndsAtMs = (this.lastWideRead?.atMs ?? 0) + WIDE_READ_RETRY_MS;
+    this.nextWideReadAtMs = isOwnChange ? 0 : Math.min(this.nextWideReadAtMs, pauseEndsAtMs);
+  }
+
   /** Reads and stores one stretch of time. Returns nothing when the answer came too late to use. */
-  private async readWindow(window: CalendarWindow): Promise<EventKitReadResult | undefined> {
+  private async readWindow(
+    window: CalendarWindow,
+    { isOwnChange = false } = {},
+  ): Promise<EventKitReadResult | undefined> {
     if (this.stopped) return undefined;
     const writesBefore = this.writesFinished;
     const read = await readEventKitEventsAsync(window);
@@ -320,7 +337,9 @@ export class CalendarSync {
     if (!read.ok) return read;
     this.noteCalendars(read.calendars);
     const applied = applyEventKitRead(this.options.store, read, { window, applied: this.applied });
-    if (applied.mayReachFurther && !this.isWideReadCurrent()) this.nextWideReadAtMs = 0;
+    if (applied.mayReachFurther && !this.isWideReadCurrent()) {
+      this.hastenWideRead(isOwnChange || this.isOwnChangeUnread);
+    }
     const isNews = this.recordReadWindow(window);
     if (applied.changed || isNews) this.options.onChanged();
     return read;
