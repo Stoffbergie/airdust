@@ -4,7 +4,8 @@ export interface ChatPersonContextValue {
   readonly channelId: string;
   readonly accountId?: string | undefined;
   readonly selfPersonId?: string | undefined;
-  readonly revision: number;
+  /** The state of the store that is shown, for a read that starts now. */
+  readonly readRevision: () => number;
   readonly onOpenChat: (chatId: string) => void;
   readonly onOpenCalendarEvent?: ((eventId: string) => void) | undefined;
 }
@@ -23,9 +24,12 @@ export function resolveSelfPersonId(accountId: string | undefined): string | und
 /** The message whose text is shown, for what only its source knows about it. */
 export const ChatMessageIdContext = createContext("");
 
-/** Shared callbacks and revision for person cards opened from messages in a conversation. */
+/** Shared callbacks for person cards opened from messages in a conversation. */
 export const ChatPersonContext = createContext<ChatPersonContextValue>({
   channelId: "",
-  revision: 0,
+  readRevision: () => 0,
   onOpenChat: () => undefined,
 });
+
+/** The state of the store that is shown. It changes often, so only an open card follows it. */
+export const ChatRevisionContext = createContext(0);

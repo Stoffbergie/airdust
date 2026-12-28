@@ -8,8 +8,8 @@ const EMOJI_NAME = /:([\p{L}\p{N}_+'-]+):/u;
 
 /** Text of a message, with the emoji the workspace made itself as pictures. */
 export function OwnEmojiText(props: { readonly text: string }) {
-  const { accountId, revision } = useContext(ChatPersonContext);
-  const { names, version } = useOwnEmojiCatalog(accountId, revision);
+  const { accountId } = useContext(ChatPersonContext);
+  const { names, version } = useOwnEmojiCatalog(accountId);
   const [before = "", name, ...rest] = props.text.split(EMOJI_NAME);
   if (name === undefined) return props.text;
   const after = props.text.slice(before.length + name.length + 2);

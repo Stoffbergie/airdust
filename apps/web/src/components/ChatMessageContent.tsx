@@ -86,8 +86,8 @@ export function ChatMessageContent(props: {
 }) {
   const { msg } = props;
   const isEdited = msg.edited === true;
-  const { accountId, revision } = useContext(ChatPersonContext);
-  const ownEmoji = useOwnEmojiCatalog(accountId, revision);
+  const { accountId } = useContext(ChatPersonContext);
+  const ownEmoji = useOwnEmojiCatalog(accountId);
   const size = isOnlyEmoji(msg.blocks, ownEmoji.names) ? "text-[30px] leading-[1.3]" : "";
   const lastBlock = msg.blocks.at(-1);
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;

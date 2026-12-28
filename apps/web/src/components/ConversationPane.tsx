@@ -3,7 +3,6 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import type { ChatHeading } from "../lib/chatHeading.ts";
-import { ChatPersonContext, resolveSelfPersonId } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import { prefetchChatPerson } from "../lib/useChatPerson.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
@@ -16,6 +15,7 @@ import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
 import { ChatMessageBox } from "./ChatMessageBox.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
+import { ChatPeople } from "./ChatPeople.tsx";
 import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 
@@ -179,7 +179,6 @@ export function ConversationPane(props: ConversationPaneProps) {
   const conversationRef = useRef<HTMLDivElement>(null);
   const pane = useSidePane(props, conversationRef);
   useOpenedConversation(channelId);
-  const selfPersonId = resolveSelfPersonId(heading?.accountId);
   usePrefetchDmPartner(channelId, heading, conversation, props.revision);
   const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
   const hasThreads = heading?.isDirectMessage === false || heading?.source === "slack";
@@ -198,15 +197,12 @@ export function ConversationPane(props: ConversationPaneProps) {
   };
 
   return (
-    <ChatPersonContext
-      value={{
-        channelId,
-        accountId: heading?.accountId,
-        selfPersonId,
-        revision: props.revision,
-        onOpenChat: props.onOpenChat,
-        onOpenCalendarEvent: props.onOpenCalendarEvent,
-      }}
+    <ChatPeople
+      channelId={channelId}
+      accountId={heading?.accountId}
+      revision={props.revision}
+      onOpenChat={props.onOpenChat}
+      onOpenCalendarEvent={props.onOpenCalendarEvent}
     >
       <main className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden">
         <div
@@ -262,6 +258,6 @@ export function ConversationPane(props: ConversationPaneProps) {
           onLookAt={setLookedAt}
         />
       </main>
-    </ChatPersonContext>
+    </ChatPeople>
   );
 }

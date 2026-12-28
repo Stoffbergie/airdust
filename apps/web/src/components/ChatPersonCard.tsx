@@ -1,10 +1,10 @@
 import { toast } from "@ui-sdk/react/toast";
 import { Calendar, Clock } from "lucide-react";
-import { type ReactElement, useContext } from "react";
+import { type ReactElement, use, useContext } from "react";
 
 import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
 
-import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { ChatPersonContext, ChatRevisionContext } from "../lib/chatPersonContext.ts";
 import { openExternalLink } from "../lib/desktopHost.ts";
 import { prefetchChatPerson, useChatPerson } from "../lib/useChatPerson.ts";
 import { useSoleCard } from "../lib/useSoleCard.ts";
@@ -217,12 +217,12 @@ export function ChatPersonCard(props: {
   const { personId, fallback } = props;
   const ctx = useContext(ChatPersonContext);
   const { isOpen, isReplaced, setIsOpen } = useSoleCard();
-  const prefetch = () => prefetchChatPerson(ctx.channelId, personId, ctx.revision);
+  const prefetch = () => prefetchChatPerson(ctx.channelId, personId, ctx.readRevision());
   const person = useChatPerson({
     channelId: ctx.channelId,
     personId,
     isOpen,
-    revision: ctx.revision,
+    revision: isOpen ? use(ChatRevisionContext) : -1,
   });
   const card = resolvePersonCard(person, fallback);
   const openEvent =

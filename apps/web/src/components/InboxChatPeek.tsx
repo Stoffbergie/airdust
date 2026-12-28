@@ -1,11 +1,11 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
-import { ChatPersonContext, resolveSelfPersonId } from "../lib/chatPersonContext.ts";
 import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
 import { useKnownFileStart } from "../lib/fileStarts.ts";
 import { findStartKind } from "../lib/shownFiles.ts";
 import { usePeekPicture } from "../lib/usePeekPicture.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { ChatPeople } from "./ChatPeople.tsx";
 import { ChatText } from "./ChatText.tsx";
 import { FileStartRows } from "./FileStartRows.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -163,15 +163,7 @@ export function InboxChatPeek(props: {
 }) {
   const { accountId, messages } = props;
   return (
-    <ChatPersonContext
-      value={{
-        channelId: "",
-        accountId,
-        selfPersonId: resolveSelfPersonId(accountId),
-        revision: 0,
-        onOpenChat: openNothing,
-      }}
-    >
+    <ChatPeople channelId="" accountId={accountId} revision={0} onOpenChat={openNothing}>
       <div
         inert
         className="flex max-h-[calc(100vh-120px)] flex-col justify-end overflow-hidden text-[13px] leading-[18px]"
@@ -180,6 +172,6 @@ export function InboxChatPeek(props: {
           <PeekMessage key={msg.id} msg={msg} isGroupStart={index === 0 || !msg.compact} />
         ))}
       </div>
-    </ChatPersonContext>
+    </ChatPeople>
   );
 }

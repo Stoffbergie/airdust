@@ -65,24 +65,26 @@ export function ownEmojiUrl(accountId: string | undefined, name: string, version
   return `/api/own-emoji?${params.toString()}`;
 }
 
-/**
- * Cached catalog of known custom Slack emoji for an account, updated when workspace revisions
- * advance.
- */
-export function useOwnEmojiCatalog(
-  accountId: string | undefined,
-  revision: number,
-): OwnEmojiCatalog {
-  const key = accountId?.startsWith("slack:") === true ? accountId : "";
-  const catalog = useSyncExternalStore(
-    (listener) => subscribeOwnEmojiNames(key, listener),
-    () => readCachedOwnEmojiCatalog(key),
-  );
+function catalogKey(accountId: string | undefined): string {
+  return accountId?.startsWith("slack:") === true ? accountId : "";
+}
+
+/** Reads the emoji a Slack workspace made again when workspace revisions advance. */
+export function useOwnEmojiReading(accountId: string | undefined, revision: number): void {
+  const key = catalogKey(accountId);
   useEffect(() => {
     if (key.length === 0 || revision < 0) return;
     loadOwnEmojiCatalog(key, revision);
   }, [key, revision]);
-  return catalog;
+}
+
+/** Cached catalog of known custom Slack emoji for an account, as it was read last. */
+export function useOwnEmojiCatalog(accountId: string | undefined): OwnEmojiCatalog {
+  const key = catalogKey(accountId);
+  return useSyncExternalStore(
+    (listener) => subscribeOwnEmojiNames(key, listener),
+    () => readCachedOwnEmojiCatalog(key),
+  );
 }
 
 /** The emoji of one Slack workspace: those known here at once, then what Slack has now. */

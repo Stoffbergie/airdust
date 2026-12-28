@@ -8,8 +8,8 @@ const EMOJI_NAME = /^:?([\p{L}\p{N}_+' -]+):?$/u;
 
 /** The emoji of a reaction: a sign, the picture a workspace made, or its name without one. */
 export function ReactionEmoji({ emoji }: { readonly emoji: string }) {
-  const { accountId, revision } = useContext(ChatPersonContext);
-  const ownEmoji = useOwnEmojiCatalog(accountId, revision);
+  const { accountId } = useContext(ChatPersonContext);
+  const ownEmoji = useOwnEmojiCatalog(accountId);
   const [, emojiName] = EMOJI_NAME.exec(emoji) ?? [];
   if (emojiName === undefined) {
     return <span className="text-[16px] leading-none">{emoji}</span>;
