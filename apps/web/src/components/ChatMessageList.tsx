@@ -11,7 +11,6 @@ import { ChatMessageRow } from "./ChatMessageRow.tsx";
 /** What can be done from a message. Those left out are not offered. */
 export interface ChatMessageActions {
   readonly onOpenThread?: ((parentId: string) => void) | undefined;
-  readonly canReply: boolean;
   readonly onToggleReaction?: ((messageId: string, emoji: string) => void) | undefined;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenQuoted?:

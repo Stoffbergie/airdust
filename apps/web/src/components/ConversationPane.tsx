@@ -135,6 +135,9 @@ function ConversationSideContent(props: {
     );
   }
   if (pane.openThread === undefined) return null;
+  const { parentMessage } = pane.openThread;
+  const isThreadedByQuotes = heading?.isDirectMessage === true && heading.source === "teams";
+  const canQuoteStart = parentMessage !== undefined && parentMessage.isDeleted !== true;
   return (
     <ChatThreadDrawer
       key={pane.openThread.parentId}
@@ -142,6 +145,7 @@ function ConversationSideContent(props: {
       accountId={heading?.accountId}
       {...pane.openThread}
       allowSend={view.allowSend}
+      canReply={!isThreadedByQuotes || canQuoteStart}
       onEnableSend={view.onEnableSend}
       isOpened={conversation.isOpened}
       focusCount={conversation.isThreadPicked ? view.clickCount + 1 : view.clickCount}
@@ -211,10 +215,8 @@ export function ConversationPane(props: ConversationPaneProps) {
   usePrefetchDmPartner(channelId, heading, conversation, props.revision);
   const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
   const isWhatsApp = heading?.source === "whatsapp";
-  const canReply = heading?.isDirectMessage === false || heading?.source === "slack";
   const actions: ChatMessageActions = {
     onOpenThread: isWhatsApp ? undefined : selectThread,
-    canReply,
     onToggleReaction: isWhatsApp ? undefined : props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
     onOpenQuoted: (quoted, isClick) =>

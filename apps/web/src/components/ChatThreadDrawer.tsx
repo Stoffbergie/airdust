@@ -32,6 +32,8 @@ interface ChatThreadDrawerProps {
   readonly focusCount: number;
   readonly revision: number;
   readonly allowSend: boolean;
+  /** False where a reply has to quote the first message, and that one is not here. */
+  readonly canReply: boolean;
   readonly notice?: ReactNode;
   readonly actions: ChatMessageActions;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
@@ -141,7 +143,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         />
       </ChatScrollArea>
       {props.notice}
-      {props.actions.canReply && (
+      {props.canReply && (
         <ChatMessageBox
           channelId={channelId}
           parentId={parentId}

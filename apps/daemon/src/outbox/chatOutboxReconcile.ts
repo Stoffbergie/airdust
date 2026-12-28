@@ -96,7 +96,7 @@ export function reconcileChatOutboxItem(
   store.db
     .prepare(
       `UPDATE items SET id = ?, external_id = ?, global_key = ?, created_at = ?,
-                        flags_mask = flags_mask & ~64
+                        flags_mask = flags_mask & ~64, answers_item_id = parent_item_id
        WHERE id = ?`,
     )
     .run(canonical.id, canonical.externalId, canonical.id, canonical.sentAtMs, itemId);

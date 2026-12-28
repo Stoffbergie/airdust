@@ -4,6 +4,7 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { toPersonKey } from "../../store/personPictures.ts";
 import { parseJsonSafe } from "../../store/queryRows.ts";
+import { readAnsweredExternalId } from "../../store/quotedThreads.ts";
 import { chatBodyToText } from "../chatBody.ts";
 import { type ParsedChatFile, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
@@ -140,6 +141,12 @@ function readMessageBodyAndFiles(raw: Record<string, unknown>): {
   };
 }
 
+/** The words of a message for previews. A file that only answers another message has none. */
+function readPreviewText(blocks: ParsedChatMessage["blocks"], hasFiles: boolean): string {
+  const isOnlyAnswer = blocks.length === 1 && readAnsweredExternalId(blocks) !== undefined;
+  return isOnlyAnswer && hasFiles ? "" : chatBodyToText(blocks);
+}
+
 /** Parses one Teams message payload, filtering out system/control events. */
 export function parseTeamsMessage(
   raw: Record<string, unknown>,
@@ -166,7 +173,7 @@ export function parseTeamsMessage(
     senderTint: visual.tint,
     createdAtMs: readTeamsMessageMs(raw),
     editedAtMs: Number(properties["edittime"] ?? 0) || undefined,
-    bodyText: chatBodyToText(blocks),
+    bodyText: readPreviewText(blocks, files.length > 0),
     blocks,
     isMention: isMentioned(properties, selfMri),
     isForEveryone: isForEveryone(raw),

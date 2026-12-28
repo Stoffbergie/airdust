@@ -181,8 +181,9 @@ function updateChatInboxRow(
 /** Shows the current names and text of its message in a conversation's inbox row. */
 export function refreshChatInboxRow(store: StoreDb, containerId: string): void {
   const title = `CASE c.kind WHEN 'dm' THEN c.name ELSE '#' || c.name END`;
-  const snippet = `CASE i.snippet WHEN '' THEN inbox_items.snippet
-                   ELSE substr(i.snippet, 1, ${String(SNIPPET_LENGTH)}) END`;
+  const text = `COALESCE(NULLIF(i.snippet, ''),
+    (SELECT group_concat(filename, ', ') FROM attachments WHERE item_id = i.id))`;
+  const snippet = `COALESCE(substr(${text}, 1, ${String(SNIPPET_LENGTH)}), inbox_items.snippet)`;
   store.db
     .prepare(
       `UPDATE inbox_items
@@ -300,7 +301,7 @@ export function projectChatConversationToInbox(
   }
   const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, Date.now());
   const title = args.containerKind === "dm" ? args.containerName : `#${args.containerName}`;
-  const snippet = latest.bodyText.slice(0, SNIPPET_LENGTH);
+  const snippet = Array.from(latest.bodyText).slice(0, SNIPPET_LENGTH).join("");
   if (existing === undefined) {
     insertChatInboxRow(store, {
       inboxId,
