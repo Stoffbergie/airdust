@@ -182,6 +182,7 @@ function* applyConversations(
       .map(([inboxId]) => inboxId),
   );
   const moved = readMovedConversations(store);
+  const previousIds = new Set([...moved.values()].flat());
   const added = new Set(plan.added);
   const changed = new Set(plan.changed);
   const touched = new Set([...added, ...changed, ...plan.reread.map(({ env }) => env)]);
@@ -192,7 +193,8 @@ function* applyConversations(
   const isSettled = (inboxId: string, messages: ReadonlyArray<MailEnvelopeRecord>): boolean => {
     const known = store.revision === revision ? stored.get(inboxId) : undefined;
     if (known === undefined || messages.some((env) => touched.has(env))) return false;
-    if (listPreviousIds(moved, inboxId, messages).size > 0) return false;
+    if (previousIds.has(inboxId) || listPreviousIds(moved, inboxId, messages).size > 0)
+      return false;
     return isInboxRowSettled(known, { ...pass, messages: listInboxMessages(messages) });
   };
   const finish = (inboxId: string, allMessages: ReadonlyArray<MailEnvelopeRecord>): void => {
