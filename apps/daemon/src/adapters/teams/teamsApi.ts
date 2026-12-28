@@ -1,8 +1,9 @@
 // @effect-diagnostics globalFetch:off globalDate:off
 import type { ParsedChatMessage } from "../chatMessage.ts";
-import { asRecord, asString } from "../jsonValue.ts";
+import { asRecord, asRecords, asString } from "../jsonValue.ts";
 import { parseTeamsConversations, type ParsedTeamsConversation } from "./teamsConversations.ts";
 import { assertTeamsResponse, pinnedTeamsFetch, TeamsApiError } from "./teamsHttp.ts";
+import { clearTeamsLists, readTeamsList } from "./teamsList.ts";
 import {
   isDeletedTeamsMessage,
   parseTeamsMessage,
@@ -23,7 +24,6 @@ const DEFAULT_MIDDLE_TIER = "https://teams.microsoft.com/api/mt/emea";
 const DEFAULT_PRESENCE_SERVICE = "https://presence.teams.microsoft.com";
 const DEFAULT_CHAT_SERVICE = "https://emea.ng.msg.teams.microsoft.com";
 const CONVERSATION_PAGE_SIZE = 100;
-const MAX_CONVERSATION_PAGES = 5;
 const MESSAGE_PAGE_SIZE = 50;
 
 /** User-Agent header matching Teams desktop web requests. */
@@ -59,6 +59,7 @@ const sessionCache = new Map<string, TeamsAuthSession>();
 /** Clears all in-memory Teams Chat Service sessions (e.g. on lock or daemon shutdown). */
 export function clearTeamsApiSessions(): void {
   sessionCache.clear();
+  clearTeamsLists();
 }
 
 function assertSkypeTokenMatchesTenant(
@@ -277,14 +278,13 @@ export async function fetchTeamsConversations(
   readonly conversations: ReadonlyArray<ParsedTeamsConversation>;
   readonly isComplete: boolean;
 }> {
-  const rows: Array<unknown> = [];
-  let url = `${session.chatService}/v1/users/ME/conversations?view=msnp24Equivalent&pageSize=${String(CONVERSATION_PAGE_SIZE)}&startTime=0`;
-  for (let page = 0; page < MAX_CONVERSATION_PAGES && url.length > 0; page += 1) {
+  const firstUrl = `${session.chatService}/v1/users/ME/conversations?view=msnp24Equivalent&pageSize=${String(CONVERSATION_PAGE_SIZE)}&startTime=0`;
+  const accountKey = `${session.tenantId}:${session.oid}`;
+  const { rows, isComplete } = await readTeamsList(accountKey, async (url = firstUrl) => {
     const data = await getTeamsJson(session, { operation: "conversation list", url }, deps);
-    if (Array.isArray(data["conversations"])) rows.push(...data["conversations"]);
-    url = readBackwardLink(data);
-  }
-  return { conversations: parseTeamsConversations(rows, session), isComplete: url.length === 0 };
+    return { rows: asRecords(data["conversations"]), nextUrl: readBackwardLink(data) };
+  });
+  return { conversations: parseTeamsConversations(rows, session), isComplete };
 }
 
 /** Messages from one Teams request, with the ids of those their author has deleted. */
