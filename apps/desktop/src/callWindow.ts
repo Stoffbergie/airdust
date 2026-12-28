@@ -11,12 +11,15 @@ import {
 } from "./callSite.ts";
 
 const LOAD_REPLACED = -3;
+const NOT_FOUND = 404;
 const APP_NAMES: Readonly<Record<CallApp, string>> = { teams: "Teams", slack: "Slack" };
 
 interface CallWindow {
   readonly app: CallApp;
   readonly win: Electron.BrowserWindow;
   readonly link: string;
+  /** Whether the question what to do instead is on screen. */
+  isAsking: boolean;
 }
 
 const callWindows = new Map<string, CallWindow>();
@@ -35,24 +38,24 @@ function isEmptyPage(address: string): boolean {
 
 /**
  * Keeps a page and every window it opens on the addresses of its app. A company can have a sign-in
- * page of its own, which only comes up on the way in, so what follows a sign-in page stays as
- * well.
+ * page of its own, which only comes up on the way in, so what follows a sign-in page stays as well.
+ * That also goes for a window that a sign-in page opens, which `openedAt` is the address of.
  */
-function keepOnCallSite(win: Electron.BrowserWindow, app: CallApp): void {
+function keepOnCallSite(win: Electron.BrowserWindow, app: CallApp, openedAt = ""): void {
   const contents = win.webContents;
+  const isSignInPage = (address: string) => !isEmptyPage(address) && !isCallPage(app, address);
   contents.setWindowOpenHandler(({ url }) => {
-    if (isEmptyPage(url) || isOnCallSite(app, url)) {
+    if (isEmptyPage(url) || isOnCallSite(app, url) || isSignInPage(contents.getURL())) {
       return { action: "allow", overrideBrowserWindowOptions: { webPreferences: LOCKED_PAGE } };
     }
     openInBrowser(url);
     return { action: "deny" };
   });
-  contents.on("did-create-window", (child) => keepOnCallSite(child, app));
-  let cameFrom = "";
+  contents.on("did-create-window", (child, { url }) => keepOnCallSite(child, app, url));
+  let cameFrom = openedAt;
   const stay = (event: Electron.Event<{ readonly url: string; readonly isMainFrame: boolean }>) => {
     if (!event.isMainFrame) return;
-    const isSigningIn = !isEmptyPage(cameFrom) && !isCallPage(app, cameFrom);
-    if (isSigningIn || isOnCallSite(app, event.url)) {
+    if (isSignInPage(cameFrom) || isOnCallSite(app, event.url)) {
       cameFrom = event.url;
       return;
     }
@@ -60,7 +63,8 @@ function keepOnCallSite(win: Electron.BrowserWindow, app: CallApp): void {
     openInBrowser(event.url);
   };
   contents.on("will-navigate", (event) => {
-    cameFrom = contents.getURL();
+    const from = contents.getURL();
+    if (!isEmptyPage(from)) cameFrom = from;
     stay(event);
   });
   contents.on("will-redirect", stay);
@@ -77,6 +81,8 @@ function keepOnCallSite(win: Electron.BrowserWindow, app: CallApp): void {
 }
 
 async function offerOtherWays(call: CallWindow, address: string): Promise<void> {
+  if (call.isAsking) return;
+  call.isAsking = true;
   const name = APP_NAMES[call.app];
   const { response } = await Electron.dialog.showMessageBox(call.win, {
     message: `${name} did not open`,
@@ -86,6 +92,12 @@ async function offerOtherWays(call: CallWindow, address: string): Promise<void> 
   });
   if (call.win.isDestroyed()) return;
   if (response === 0) {
+    call.isAsking = false;
+    const { webContents } = call.win;
+    if (webContents.getURL() === address) {
+      webContents.reload();
+      return;
+    }
     loadCall(call, address);
     return;
   }
@@ -116,11 +128,13 @@ function createCallWindow(app: CallApp, signIn: string, link: string): CallWindo
     title: APP_NAMES[app],
     webPreferences: { ...LOCKED_PAGE, session: openCallSession(app, signIn) },
   });
-  const call: CallWindow = { app, win, link };
+  const call: CallWindow = { app, win, link, isAsking: false };
   keepOnCallSite(win, app);
   win.webContents.on("did-navigate", (_event, address, status) => {
-    const isLostHuddle = status >= 400 && findWebCall(address)?.app === "slack";
+    if (status < 400 || !isCallPage(app, address)) return;
+    const isLostHuddle = status === NOT_FOUND && findWebCall(address)?.app === "slack";
     if (isLostHuddle) openSlackConversation(call, address);
+    else void offerOtherWays(call, address);
   });
   return call;
 }

@@ -65,6 +65,10 @@ export function isOnCallSite(app: CallApp, address: string): boolean {
  * Turns a call link into the address of the official web client. For Teams this is the address its
  * own page "Join your meeting" gives the browser, so that page does not come first. Nothing for a
  * link that is not a call of Teams or Slack.
+ *
+ * A link a mail filter wrapped is unwrapped, as it leads nowhere but to the web client itself.
+ * Every other link keeps its wrapper, so the check of the sender's company still runs in the
+ * browser.
  */
 export function findWebCall(
   link: string,
