@@ -6,6 +6,7 @@ import { findProblem, type MediaProblem } from "../useMediaInput.ts";
 import {
   findSpeakingSounds,
   gatherAddresses,
+  hasAddress,
   limitSound,
   openMicrophone,
   preferPlainOpus,
@@ -68,6 +69,7 @@ export class CallConnection {
   private startTimer: number | undefined;
   private isMicrophoneWanted: boolean;
   private isToldMuted: boolean | undefined;
+  private isWaiting = false;
   private isClosed = false;
 
   constructor(request: CallRequest, listener: CallListener) {
@@ -110,14 +112,15 @@ export class CallConnection {
     await peer.setLocalDescription();
     const sdp = await gatherAddresses(peer);
     if (this.isClosed) return;
+    note(hasAddress(peer, "relay") ? "ready with a relay" : "ready without a relay");
     const isMuted = this.isMuted();
     this.isToldMuted = isMuted;
-    this.expectSound();
     const { isMuteTold } = await callDaemonRpc<{ readonly isMuteTold: boolean }>("calls.join", {
       callId,
       sdp,
       isMuted,
     });
+    this.expectSound();
     if (!isMuteTold) this.isToldMuted = !this.isMuted();
     this.tellMuted();
   }
@@ -175,14 +178,15 @@ export class CallConnection {
   }
 
   private expectSound(): void {
-    if (this.peer?.connectionState === "connected") return;
+    window.clearTimeout(this.startTimer);
+    if (this.isClosed || this.isWaiting || this.peer?.connectionState === "connected") return;
     this.startTimer = window.setTimeout(() => this.lose("no sound came"), START_LIMIT_MS);
   }
 
   /** Being let in can take as long as it takes. Only after that does the sound have to come. */
   private wait(isWaiting: boolean): void {
-    window.clearTimeout(this.startTimer);
-    if (!isWaiting) this.expectSound();
+    this.isWaiting = isWaiting;
+    this.expectSound();
     this.listener.onWaiting(isWaiting);
   }
 

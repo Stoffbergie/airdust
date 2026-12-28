@@ -4,6 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import type { CallEvent, CallRelay } from "@airdust/contracts";
 
 import { asRecord, asString } from "../../jsonValue.ts";
+import type { TeamsAuthSession } from "../teamsApi.ts";
 import {
   describeGoodbye,
   describeJoin,
@@ -17,6 +18,7 @@ import { CallLine, type CallLineOptions } from "./CallLine.ts";
 import { describeCodes, logCall, logCallFailure } from "./callLog.ts";
 import {
   type CallMembers,
+  describeRoster,
   findSelf,
   isMutedAnew,
   listCallPeople,
@@ -54,6 +56,7 @@ export class TeamsCall {
   private isMuted = true;
   private muteChanges = 0;
   private isWaiting = false;
+  private lastRosterNote = "";
   private isOver = false;
 
   constructor(options: TeamsCallOptions) {
@@ -61,24 +64,35 @@ export class TeamsCall {
   }
 
   /**
-   * Opens the connection to Teams, and finds the servers the sound can go through. The meeting is
-   * looked up meanwhile, while the window gets its sound ready.
+   * Finds the servers the sound can go through. The connection to Teams is opened and the meeting
+   * looked up meanwhile, while the window gets its sound ready. `join` waits for that.
    */
   async prepare(meeting: Meeting): Promise<Array<CallRelay>> {
     const { openSession } = this.options;
-    const [relays, line] = await Promise.all([
-      askSignedIn(openSession, fetchCallRelays),
-      this.openLine(),
-    ]).catch((error: unknown) => {
+    const session = await openSession();
+    logCall("signed in");
+    if (this.isOver) throw new Error("The call was left");
+    this.meeting = meeting;
+    this.found = this.findMeeting(session, meeting);
+    this.found.catch(() => undefined);
+    const relays = await askSignedIn(openSession, fetchCallRelays).catch((error: unknown) => {
       this.close();
       throw error;
     });
-    const session = await openSession();
-    if (this.isOver) throw new Error("The call was left");
-    this.meeting = meeting;
-    this.found = this.askMeeting(session.callService, describeLookup(meeting, line));
-    this.found.catch(() => undefined);
+    logCall("knows the relays");
     return relays;
+  }
+
+  private async findMeeting(
+    session: TeamsAuthSession,
+    meeting: Meeting,
+  ): Promise<Record<string, unknown>> {
+    const line = await this.openLine();
+    if (this.isOver) throw new Error("The call was left");
+    logCall("connected to Teams");
+    const found = await this.askMeeting(session.callService, describeLookup(meeting, line));
+    logCall("found the meeting");
+    return found;
   }
 
   /** A call that ends meanwhile closes the line too, whichever of the two comes first. */
@@ -117,6 +131,7 @@ export class TeamsCall {
       asString(found["conversationController"]),
       describeJoin(locateMeeting(meeting, found), line, this.describeSound(sdp)),
     );
+    logCall("Teams took the request to join");
     if (this.isOver) {
       await this.sayGoodbye(line);
       return false;
@@ -243,17 +258,27 @@ export class TeamsCall {
   private updateMembers(roster: Record<string, unknown>): void {
     const { emit, findPicture } = this.options;
     const before = findSelf(this.members);
-    this.members = updateCallMembers(this.members, roster, {
+    const options = {
       selfId: this.line?.self.id ?? "",
       selfEndpointId: this.line?.self.endpointId ?? "",
       findPicture,
-    });
+    };
+    const known = this.members;
+    this.members = updateCallMembers(known, roster, options);
+    this.noteRoster(describeRoster(roster, known, this.members, options));
     const self = findSelf(this.members);
     if (self !== undefined && self !== before) {
       if (isMutedAnew(self, before)) emit({ kind: "muted" });
       if (self.presence !== "gone") this.setWaiting(self.presence === "waiting");
     }
     emit({ kind: "people", people: listCallPeople(this.members) });
+  }
+
+  /** The same news over and over is only written down once. */
+  private noteRoster(note: string): void {
+    if (note === this.lastRosterNote) return;
+    this.lastRosterNote = note;
+    logCall(`people: ${note}`);
   }
 
   private setWaiting(isWaiting: boolean): void {

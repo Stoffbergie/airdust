@@ -1,7 +1,9 @@
 import { openChosen } from "./openChosen.ts";
 
 const MAX_BITS_PER_SECOND = 40_000;
-const GATHERING_LIMIT_MS = 2500;
+/** Other addresses that are as quick as the relay still come along. */
+const RELAY_SETTLES_MS = 200;
+const DIRECT_LIMIT_MS = 3000;
 const RELAY_LIMIT_MS = 8000;
 const LOOK_AGAIN_MS = 50;
 const SPOKE_WITHIN_MS = 400;
@@ -51,20 +53,25 @@ export function findSpeakingSounds(receiver: RTCRtpReceiver): ReadonlyArray<numb
     .map(({ source }) => source);
 }
 
-function hasEnoughAddresses(peer: RTCPeerConnection, waitedMs: number): boolean {
-  if (peer.iceGatheringState === "complete") return true;
-  const hasRelay = peer.localDescription?.sdp.includes(" typ relay") === true;
-  return waitedMs > (hasRelay ? GATHERING_LIMIT_MS : RELAY_LIMIT_MS);
+/** Whether an address of this kind goes along: one of a relay, or one seen from the internet. */
+export function hasAddress(peer: RTCPeerConnection, kind: "relay" | "srflx"): boolean {
+  return peer.localDescription?.sdp.includes(` typ ${kind}`) === true;
 }
 
 /**
- * Waits for the addresses this side can be reached at, which go along with the offer. The one of a
- * relay gets more time, since some networks leave no other way.
+ * Waits for the addresses this side can be reached at, which go along with the offer. One of a
+ * relay is enough. The last ones can take ten seconds on a network that leads nowhere. Without any
+ * way out yet the relay gets more time, since some networks leave no other way.
  */
 export async function gatherAddresses(peer: RTCPeerConnection): Promise<string> {
   const startedAtMs = performance.now();
-  while (!hasEnoughAddresses(peer, performance.now() - startedAtMs)) {
+  while (peer.iceGatheringState !== "complete" && !hasAddress(peer, "relay")) {
+    const limitMs = hasAddress(peer, "srflx") ? DIRECT_LIMIT_MS : RELAY_LIMIT_MS;
+    if (performance.now() - startedAtMs > limitMs) break;
     await new Promise((resolve) => window.setTimeout(resolve, LOOK_AGAIN_MS));
+  }
+  if (peer.iceGatheringState !== "complete") {
+    await new Promise((resolve) => window.setTimeout(resolve, RELAY_SETTLES_MS));
   }
   return peer.localDescription?.sdp ?? "";
 }

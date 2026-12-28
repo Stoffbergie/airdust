@@ -42,7 +42,6 @@ export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
     const { callId, sdp, isMuted } = decodeJoin(p);
     const call = callHost.requireTeamsCall(callId);
     const isMuteTold = await logCallFailure("join", () => call.join(sdp, isMuted));
-    logCall("Teams took the request to join");
     return { isMuteTold };
   },
   "calls.mute": async (_ctx, p) => {

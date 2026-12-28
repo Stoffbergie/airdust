@@ -11,7 +11,10 @@ export type CallRelay = typeof CallRelay.Type;
 export const CallPersonView = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
+  /** This side of the call, on this device. */
   isSelf: Schema.Boolean,
+  /** The same person as this side, on another device. */
+  isOtherDevice: Schema.Boolean,
   isMuted: Schema.Boolean,
   avatarUrl: Schema.optional(Schema.String),
   /** What their sound is called inside the one stream everybody is mixed into. */
