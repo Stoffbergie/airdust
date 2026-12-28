@@ -1015,6 +1015,10 @@
   -webkit-app-region: drag;
 }
 
+:root:has(.airdust-pop:is([role="menu"], dialog)) .airdust-drag-region {
+  -webkit-app-region: no-drag;
+}
+
 .airdust-source-off {
   --ink: var(--ink-muted);
   --ink-secondary: var(--ink-muted);
