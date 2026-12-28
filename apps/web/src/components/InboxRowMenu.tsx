@@ -91,10 +91,7 @@ export function InboxRowMenu(props: InboxRowMenuProps) {
     icon: <Copy size={13.5} />,
     onSelect: () => {
       const ref = `airdust:${item.kind}/${item.id}`;
-      void navigator.clipboard
-        .writeText(ref)
-        .then(() => toast(`Copied ${ref}`))
-        .catch(() => toast(`Handle: ${ref}`));
+      navigator.clipboard.writeText(ref).catch(() => toast(`Handle: ${ref}`));
     },
   });
   if (!isFromFolder && props.onDelete !== undefined) {

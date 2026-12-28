@@ -1,8 +1,7 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import type { AgentConnectResult } from "@airdust/contracts";
 
 import { buildAssistantSetup } from "../lib/agentSetup.ts";
+import { useCopied } from "../lib/useCopied.ts";
 import type { AgentConnection } from "../lib/workspaceTypes.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 
@@ -15,15 +14,7 @@ interface AgentSetupCardProps {
 /** Shows the one-time setup for a new connection until the user is done with it. */
 export function AgentSetupCard({ agent, connection, onDone }: AgentSetupCardProps) {
   const setup = buildAssistantSetup(agent, connection);
-
-  const copySetup = async () => {
-    try {
-      await navigator.clipboard.writeText(setup.snippet);
-      toast("Copied");
-    } catch {
-      toast("Could not copy. Select the text instead.");
-    }
-  };
+  const { copy, resultLabel } = useCopied(setup.snippet);
 
   return (
     <section
@@ -41,7 +32,9 @@ export function AgentSetupCard({ agent, connection, onDone }: AgentSetupCardProp
         <ActionButton tone="ghost" onClick={onDone}>
           Done
         </ActionButton>
-        <ActionButton onClick={() => void copySetup()}>Copy</ActionButton>
+        <ActionButton onClick={() => void copy()}>
+          <span role="status">{resultLabel ?? "Copy"}</span>
+        </ActionButton>
       </div>
     </section>
   );

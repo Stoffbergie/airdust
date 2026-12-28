@@ -33,7 +33,6 @@ const JOIN_LABELS = { ahead: "Join early", soon: "Join", running: "Join now" } a
 async function copyCallLink(joinUrl: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(joinUrl);
-    toast("Link copied");
   } catch {
     toast("The link could not be copied");
   }

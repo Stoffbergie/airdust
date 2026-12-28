@@ -193,7 +193,6 @@ async function saveMeeting(form: EventForm, options: SaveOptions): Promise<strin
       { outboxId: options.waitingChangeId },
     );
     if (!isTakenBack) throw new Error("That change is already being sent");
-    toast("Change taken back");
   }
   return event.id;
 }
@@ -210,7 +209,6 @@ async function saveInCalendar(form: EventForm, options: SaveOptions): Promise<st
     ...change,
     ...(isNew && { cancelSendId: options.sendId }),
   });
-  toast(isNew ? "Added to your calendar" : "Changes saved");
   return eventId;
 }
 

@@ -1,19 +1,10 @@
-import { toast } from "@ui-sdk/react/toast";
 import { AlignLeft, Paperclip, Users } from "lucide-react";
 
 import { hideGeneratedAddresses } from "@airdust/shared/automaticMail";
 
 import { discardLocalDraftWithUndo, type LocalDraftEntry } from "../lib/savedDraftEntries.ts";
+import { useCopied } from "../lib/useCopied.ts";
 import { PaneDivider } from "./ui/pane-divider.tsx";
-
-async function copyDraftText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast("Copied");
-  } catch {
-    toast("Could not copy the text");
-  }
-}
 
 /** Right-hand detail panel for an unfinished local email or reply draft in Outbox. */
 export function OutboxDraftPane(props: {
@@ -21,6 +12,7 @@ export function OutboxDraftPane(props: {
   readonly onOpen: (draft: LocalDraftEntry) => void;
 }) {
   const { draft } = props;
+  const { copy, resultLabel } = useCopied(draft.preview);
   return (
     <section
       aria-label="Unfinished draft"
@@ -87,10 +79,10 @@ export function OutboxDraftPane(props: {
         ) : (
           <button
             type="button"
-            onClick={() => void copyDraftText(draft.preview)}
+            onClick={() => void copy()}
             className="airdust-press inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-[13.5px] font-semibold text-accent-fg hover:bg-accent-deep"
           >
-            Copy text
+            <span role="status">{resultLabel ?? "Copy text"}</span>
           </button>
         )}
       </footer>
