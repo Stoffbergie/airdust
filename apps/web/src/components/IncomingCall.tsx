@@ -1,14 +1,20 @@
 // @effect-diagnostics globalDate:off
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 import type { IncomingCallView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { openDesktopCall } from "../lib/desktopHost.ts";
+import { useFrontDialog } from "../lib/overlayScrim.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 const BUTTON =
   "airdust-press inline-flex h-8 cursor-pointer items-center rounded-full px-3.5 text-[13px] font-semibold";
+
+function comeToFront(card: HTMLElement | null): void {
+  card?.showPopover();
+}
 
 function RingingCall(props: { readonly call: IncomingCallView; readonly onGone: () => void }) {
   const { call, onGone } = props;
@@ -19,11 +25,12 @@ function RingingCall(props: { readonly call: IncomingCallView; readonly onGone: 
     return () => window.clearTimeout(timer);
   }, [ringsUntil, onGone]);
   return (
-    <dialog
-      open
-      role="alertdialog"
+    <section
+      ref={comeToFront}
+      popover="manual"
+      role="alert"
       aria-label={`${callerName} is calling`}
-      className="airdust-pop fixed top-4 right-4 left-auto z-50 m-0 flex w-[340px] items-center gap-3 border-0 p-3"
+      className="airdust-pop fixed inset-auto top-4 right-4 m-0 flex w-[340px] items-center gap-3 border-0 p-3"
     >
       <AvatarBadge initials={initials} tint={tint} avatarUrl={call.avatarUrl} size="lg" />
       <div className="min-w-0 flex-1">
@@ -47,20 +54,27 @@ function RingingCall(props: { readonly call: IncomingCallView; readonly onGone: 
       >
         Answer
       </button>
-    </dialog>
+    </section>
   );
 }
 
-/** Shows who is calling until the call is answered, dismissed or no longer rings. */
+/**
+ * Shows who is calling until the call is answered, dismissed or no longer rings. It comes along
+ * into a dialog, so it can be answered from there too.
+ */
 export function IncomingCall({ calls }: { readonly calls: ReadonlyArray<IncomingCallView> }) {
   const [goneIds, setGoneIds] = useState<ReadonlySet<string>>(new Set());
+  const front = useFrontDialog();
+  const stillKnownIds = calls.map(({ id }) => id).filter((id) => goneIds.has(id));
+  if (stillKnownIds.length < goneIds.size) setGoneIds(new Set(stillKnownIds));
   const call = calls.find(({ id }) => !goneIds.has(id));
   if (call === undefined) return null;
-  return (
+  return createPortal(
     <RingingCall
       key={call.id}
       call={call}
       onGone={() => setGoneIds((before) => new Set([...before, call.id]))}
-    />
+    />,
+    front,
   );
 }

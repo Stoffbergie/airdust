@@ -1,58 +1,24 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { AccountSummary } from "@airdust/contracts";
 import { findCallApp, findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { closeCallLobby, type LobbyCall } from "../lib/callLobby.ts";
-import { describeOthers, describeStart, listOthers } from "../lib/describeLobby.ts";
-import { joinCall } from "../lib/joinCall.ts";
+import { joinCall, listCallAccounts } from "../lib/joinCall.ts";
 import { stopTestTone } from "../lib/playTestTone.ts";
-import { type Clock, useClock } from "../lib/useClock.ts";
-import { type LobbyEventState, useLobbyEvent } from "../lib/useLobbyEvent.ts";
+import { useClock } from "../lib/useClock.ts";
+import { type LobbyEventState, useLobbyEvent, useOnceRead } from "../lib/useLobbyEvent.ts";
 import { useMediaInput } from "../lib/useMediaInput.ts";
+import { CallAccountPicker } from "./CallAccountPicker.tsx";
 import { CallDeviceNote } from "./CallDeviceNote.tsx";
 import { CallDevicePickers } from "./CallDevicePickers.tsx";
 import { CallPreview } from "./CallPreview.tsx";
-import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { LobbyMeeting } from "./LobbyMeeting.tsx";
 import { CloseButton } from "./ui/close-button.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
-/** Who was invited and when it starts. It keeps its place while the event is read. */
-function LobbyMeeting(props: { readonly loaded: LobbyEventState; readonly clock: Clock }) {
-  const { loaded, clock } = props;
-  if (loaded.status === "loading") return <div className="h-[38px] flex-1" />;
-  if (loaded.status === "missing") {
-    return (
-      <p className="min-w-0 flex-1 text-[14px] leading-5 text-ink-muted">
-        This meeting was removed from your calendar
-      </p>
-    );
-  }
-  const { event } = loaded;
-  const others = listOthers(event);
-  const [first] = others;
-  const start = describeStart(event, clock);
-  const people = describeOthers(others);
-  return (
-    <>
-      {first !== undefined && (
-        <AvatarBadge
-          initials={first.initials}
-          tint={first.tint}
-          avatarUrl={first.avatarUrl}
-          size="lg"
-        />
-      )}
-      <p className="min-w-0 flex-1 text-[15px] leading-5 text-ink">
-        {people !== undefined && <span className="block truncate">{people}</span>}
-        <span className="block truncate text-[13px] leading-[18px] text-ink-muted">{start}</span>
-      </p>
-    </>
-  );
-}
-
 function resolveJoinUrl(loaded: LobbyEventState, initialUrl: string): string | undefined {
-  if (loaded.status === "loading") return initialUrl;
+  if (loaded.status === "loading" || loaded.status === "none") return initialUrl;
   if (loaded.status === "missing" || loaded.event.isCancelled) return undefined;
   return findVideoCallUrl(loaded.event);
 }
@@ -76,6 +42,9 @@ export function CallLobby(props: {
   const liveUrl = resolveJoinUrl(loaded, joinUrl);
   const camera = useMediaInput("camera");
   const microphone = useMediaInput("microphone");
+  const callAccounts = listCallAccounts(liveUrl ?? joinUrl, props.accounts, event);
+  const [accountId, setAccountId] = useState<string>();
+  const account = callAccounts.find(({ id }) => id === accountId) ?? callAccounts[0];
   const joinRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => joinRef.current?.focus(), []);
@@ -92,14 +61,15 @@ export function CallLobby(props: {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
-  const join = () => {
+  /** The event says whom to join as, so a Join that comes before it waits for it. */
+  const join = useOnceRead(loaded, () => {
     if (liveUrl === undefined) return;
     stopTestTone();
     camera.turnOff();
     microphone.turnOff();
     closeCallLobby();
-    joinCall(liveUrl, props.accounts, event?.accountId);
-  };
+    joinCall(liveUrl, account);
+  });
 
   return (
     <dialog
@@ -142,6 +112,9 @@ export function CallLobby(props: {
         </div>
         <div className="-mt-1.5 flex w-full max-w-[760px] flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <CallDevicePickers camera={camera} microphone={microphone} />
+          {callAccounts.length > 1 && (
+            <CallAccountPicker accounts={callAccounts} chosen={account} onChoose={setAccountId} />
+          )}
           <CallDeviceNote controls={{ camera, microphone }} />
         </div>
       </div>
