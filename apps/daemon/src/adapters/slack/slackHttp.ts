@@ -5,6 +5,7 @@ import { UNNAMED_CHAT } from "../../store/unnamedChat.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { asRecord, asRecords, asString } from "../jsonValue.ts";
+import { noteSlackTime } from "./slackClock.ts";
 import { slackPictureUrls } from "./slackPictureUrls.ts";
 import { slackUserGroupCache } from "./slackUserGroupCache.ts";
 
@@ -153,7 +154,6 @@ export async function slackPostForm(
   if (!isTrustedSlackUrl(url)) {
     throw new Error("Refused untrusted Slack API URL.");
   }
-  const body = new URLSearchParams(params);
   const fetchImpl = deps?.fetchImpl ?? fetch;
   const response = await fetchImpl(url, {
     method: "POST",
@@ -162,10 +162,11 @@ export async function slackPostForm(
       Cookie: `d=${auth.dCookie}`,
       "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
     },
-    body: body.toString(),
+    body: new URLSearchParams(params).toString(),
     redirect: "error",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
+  noteSlackTime(response);
   if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
     throw new Error("Refused redirect from Slack API endpoint.");
   }
@@ -264,7 +265,7 @@ export async function requestSlackUser(
   if (limitedForMs > 0) {
     throw new SlackApiError({ method, code: "ratelimited", retryAfterMs: limitedForMs });
   }
-  const data = await slackPostForWorkspace({
+  const { user } = await slackPostForWorkspace({
     method,
     session,
     params: { user: userId },
@@ -276,7 +277,6 @@ export async function requestSlackUser(
     }
     throw err;
   });
-  const { user } = data;
   const pictureUrl = readPictureUrl(asRecord(user));
   return { name: readSlackPersonName(user) || UNNAMED_PERSON, pictureUrl, user };
 }
