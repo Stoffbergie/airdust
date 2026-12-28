@@ -41,9 +41,9 @@ export function HeroBand() {
           <div className="brand-lockup">
             <span className="brand-icon brand-icon-lg">
               <Picture
-                avifSrcSet="/images/icon-stone.avif"
-                webpSrcSet="/images/icon-stone.webp"
-                fallbackSrc="/images/icon-stone.jpg"
+                avifSrcSet="/images/icon-dust.avif"
+                webpSrcSet="/images/icon-dust.webp"
+                fallbackSrc="/images/icon-dust.jpg"
                 alt="Airdust"
                 width={28}
                 height={28}

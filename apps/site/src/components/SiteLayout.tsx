@@ -27,8 +27,8 @@ export function SiteLayout({
         <meta name="color-scheme" content="light" />
         <meta name="theme-color" content="#1c296c" />
         {canonicalUrl !== undefined && <link rel="canonical" href={canonicalUrl} />}
-        <link rel="icon" type="image/avif" href="/images/icon-stone.avif" />
-        <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+        <link rel="icon" type="image/avif" href="/images/icon-dust.avif" />
+        <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2" />
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="Airdust" />
         {canonicalUrl !== undefined && <meta property="og:url" content={canonicalUrl} />}

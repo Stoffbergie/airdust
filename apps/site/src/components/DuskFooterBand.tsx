@@ -34,9 +34,9 @@ export function DuskFooterBand() {
           <div className="footer-brand">
             <span className="brand-icon brand-icon-sm">
               <Picture
-                avifSrcSet="/images/icon-stone.avif"
-                webpSrcSet="/images/icon-stone.webp"
-                fallbackSrc="/images/icon-stone.jpg"
+                avifSrcSet="/images/icon-dust.avif"
+                webpSrcSet="/images/icon-dust.webp"
+                fallbackSrc="/images/icon-dust.jpg"
                 alt="Airdust"
                 width={22}
                 height={22}
