@@ -25,6 +25,8 @@ export const CallEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("offer"), sdp: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("people"), people: Schema.Array(CallPersonView) }),
   Schema.Struct({ kind: Schema.Literal("speaker"), personId: Schema.String }),
+  /** Teams can no longer reach Airdust, while the meeting may well go on. */
+  Schema.Struct({ kind: Schema.Literal("lost") }),
   /** Airdust itself cannot go on, while the meeting does. The window then leaves it. */
   Schema.Struct({ kind: Schema.Literal("failed") }),
   Schema.Struct({ kind: Schema.Literal("ended") }),

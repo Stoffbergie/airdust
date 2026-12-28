@@ -16,6 +16,7 @@ import {
   postCallStep,
 } from "./callRequests.ts";
 import { fromTeamsSdp, toTeamsSdp } from "./callSdp.ts";
+import { insistOnGoodbye } from "./goodbye.ts";
 import type { MeetingPlace } from "./meetingPlace.ts";
 import type { TrouterRequest } from "./trouterFrames.ts";
 import { TrouterSocket } from "./TrouterSocket.ts";
@@ -55,8 +56,11 @@ export class TeamsCall {
     const session = await this.options.openSession();
     const [foundRelays, opened] = await Promise.allSettled([
       fetchCallRelays(session),
-      TrouterSocket.open(session, this.options.readAuthToken(), (request) => {
-        void this.receive(request).catch(() => this.options.emit({ kind: "failed" }));
+      TrouterSocket.open(session, this.options.readAuthToken(), {
+        onRequest: (request) => {
+          void this.receive(request).catch(() => this.options.emit({ kind: "failed" }));
+        },
+        onLost: () => this.options.emit({ kind: "lost" }),
       }),
     ]);
     if (opened.status === "rejected") throw opened.reason;
@@ -120,9 +124,10 @@ export class TeamsCall {
   }
 
   private async tellTeamsGoodbye(self: CallSelf): Promise<void> {
-    if (this.leaveUrl === undefined) return;
-    const session = await this.options.openSession();
-    await leaveMeeting(session, this.options.callId, this.leaveUrl, self);
+    const { leaveUrl } = this;
+    if (leaveUrl === undefined) return;
+    const { callId, openSession } = this.options;
+    await insistOnGoodbye(async () => leaveMeeting(await openSession(), callId, leaveUrl, self));
   }
 
   private close(): void {

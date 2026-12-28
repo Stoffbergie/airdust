@@ -124,6 +124,9 @@ export function CallScreen({ call }: { readonly call: LiveCall }) {
           {lobby.title}
         </h2>
         {status === "joined" && joinedAtMs !== undefined && <CallTime sinceMs={joinedAtMs} />}
+        {status === "reconnecting" && (
+          <span className="text-[13px] text-ink-muted">Reconnecting…</span>
+        )}
         <span className="ml-auto inline-flex shrink-0">
           {hasFailed ? (
             <CloseButton label="Close" onClick={goAway} />

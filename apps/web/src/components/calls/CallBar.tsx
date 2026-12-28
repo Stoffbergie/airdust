@@ -19,6 +19,9 @@ export function CallBar({ call }: { readonly call: LiveCall }) {
       >
         <span className="w-full truncate text-[13.5px] font-semibold text-ink">{lobby.title}</span>
         {status === "joined" && joinedAtMs !== undefined && <CallTime sinceMs={joinedAtMs} />}
+        {status === "reconnecting" && (
+          <span className="text-[13px] text-ink-muted">Reconnecting…</span>
+        )}
         {status === "joining" && <span className="text-[13px] text-ink-muted">Joining…</span>}
         {status === "failed" && <span className="text-[13px] text-danger">Not connected</span>}
       </button>

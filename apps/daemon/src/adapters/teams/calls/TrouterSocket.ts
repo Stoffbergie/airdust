@@ -19,6 +19,12 @@ export interface TrouterAddress {
   readonly endpointId: string;
 }
 
+interface TrouterListener {
+  readonly onRequest: (request: TrouterRequest) => void;
+  /** The connection closed without being asked to. */
+  readonly onLost: () => void;
+}
+
 interface Allocation {
   readonly server: string;
   readonly inbox: string;
@@ -89,6 +95,7 @@ export class TrouterSocket {
   private readonly socket: WebSocket;
   private readonly pingTimer: ReturnType<typeof setInterval>;
   private messageCount = 0;
+  private isClosed = false;
 
   private constructor(socket: WebSocket, address: TrouterAddress) {
     this.socket = socket;
@@ -100,13 +107,13 @@ export class TrouterSocket {
   static async open(
     session: TeamsAuthSession,
     authToken: string,
-    onRequest: (request: TrouterRequest) => void,
+    listener: TrouterListener,
   ): Promise<TrouterSocket> {
     const endpointId = NodeCrypto.randomUUID();
     const allocation = await allocate(session, endpointId);
     const socket = await openSocket(session, allocation);
     const trouter = new TrouterSocket(socket, { inbox: allocation.inbox, endpointId });
-    socket.addEventListener("close", () => clearInterval(trouter.pingTimer), { once: true });
+    socket.addEventListener("close", () => trouter.stop(listener), { once: true });
     socket.addEventListener("message", ({ data }) => {
       const frame = String(data);
       if (frame.startsWith("1::")) trouter.signIn(session, authToken, allocation);
@@ -114,14 +121,20 @@ export class TrouterSocket {
       const request = readTrouterRequest(frame);
       if (request === undefined) return;
       socket.send(writeTrouterReceipt(request));
-      onRequest(request);
+      listener.onRequest(request);
     });
     return trouter;
   }
 
   close(): void {
+    this.isClosed = true;
     clearInterval(this.pingTimer);
     this.socket.close();
+  }
+
+  private stop(listener: TrouterListener): void {
+    clearInterval(this.pingTimer);
+    if (!this.isClosed) listener.onLost();
   }
 
   private signIn(session: TeamsAuthSession, authToken: string, { connectparams }: Allocation) {

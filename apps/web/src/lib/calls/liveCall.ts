@@ -11,7 +11,7 @@ import type { CallConnection, CallRequest } from "./CallConnection.ts";
 export interface LiveCall {
   readonly lobby: LobbyCall;
   readonly request: CallRequest;
-  readonly status: "joining" | "joined" | "failed";
+  readonly status: "joining" | "joined" | "reconnecting" | "failed";
   readonly problem?: string | undefined;
   readonly joinedAtMs?: number | undefined;
   readonly people: ReadonlyArray<CallPersonView>;
@@ -21,8 +21,20 @@ export interface LiveCall {
   readonly microphoneProblem?: MediaProblem | undefined;
 }
 
+/** The pauses before each new try, which a network that comes back cuts short. */
+const PAUSES_MS = [0, 3000, 6000, 12_000, 24_000, 30_000, 60_000];
+/** After this long nobody expects to be back in the call without asking for it. */
+const TOO_LATE_AFTER_MS = 30 * 60_000;
+const STEADY_AFTER_MS = 10_000;
+
 let liveCall: LiveCall | null = null;
 let connection: CallConnection | undefined;
+let connectedAtMs: number | undefined;
+let lostAtMs = 0;
+let triesSinceLoss = 0;
+let endPause: (() => void) | undefined;
+/** Counts the connections, so that nobody listens to what an older one still says. */
+let latestTry = 0;
 const listeners = new Set<() => void>();
 
 function show(call: LiveCall | null): void {
@@ -39,9 +51,17 @@ function askBeforeLeaving(event: BeforeUnloadEvent): void {
   event.preventDefault();
 }
 
-function letGo(): void {
+function disconnect(): void {
+  latestTry += 1;
+  endPause?.();
   connection?.close();
   connection = undefined;
+}
+
+function letGo(): void {
+  disconnect();
+  triesSinceLoss = 0;
+  connectedAtMs = undefined;
   window.removeEventListener("beforeunload", askBeforeLeaving);
 }
 
@@ -58,40 +78,96 @@ export function leaveCall(): void {
   if (wasShown !== null && isCallShown(wasShown.lobby)) closeCallLobby();
 }
 
+/** The call that `ownTry` belongs to, unless it was left or connected anew meanwhile. */
+function findCall(ownTry: number): LiveCall | undefined {
+  return ownTry === latestTry ? (liveCall ?? undefined) : undefined;
+}
+
+/** Connects the call on screen. Gives back what went wrong, unless it no longer matters. */
+async function connect(): Promise<string | undefined> {
+  const ownTry = latestTry;
+  const { CallConnection: Connection } = await import("./CallConnection.ts");
+  const call = findCall(ownTry);
+  if (call === undefined) return undefined;
+  const { request, isMicrophoneOn } = call;
+  connection = new Connection(
+    { ...request, isMicrophoneOn },
+    {
+      onConnected: () => {
+        connectedAtMs = Date.now();
+        change({ status: "joined", joinedAtMs: liveCall?.joinedAtMs ?? connectedAtMs });
+      },
+      onPeople: (people) => change({ people }),
+      onSpeaker: (speakerId) => change({ speakerId }),
+      onMicrophone: (isOn, microphoneProblem) =>
+        change({ isMicrophoneOn: isOn, microphoneProblem }),
+      onEnded: leaveCall,
+      onLost: () => void reconnect(),
+      onFailed: () => fail("Something went wrong on this side"),
+    },
+  );
+  try {
+    await connection.join();
+    return undefined;
+  } catch (error) {
+    if (ownTry !== latestTry) return undefined;
+    return error instanceof Error ? error.message : "Something went wrong";
+  }
+}
+
+/** Waits for the time given, or for the network when there is none. */
+function pause(forMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = navigator.onLine ? window.setTimeout(goOn, forMs) : undefined;
+    window.addEventListener("online", goOn);
+    endPause = goOn;
+
+    function goOn(): void {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", goOn);
+      endPause = undefined;
+      resolve();
+    }
+  });
+}
+
+/** Joins the same call again after the connection was lost, a few times. */
+async function reconnect(): Promise<void> {
+  disconnect();
+  const wasSteady = connectedAtMs !== undefined && Date.now() - connectedAtMs > STEADY_AFTER_MS;
+  if (wasSteady) triesSinceLoss = 0;
+  if (triesSinceLoss === 0) lostAtMs = Date.now();
+  connectedAtMs = undefined;
+  const pauseMs = PAUSES_MS[triesSinceLoss];
+  if (liveCall?.joinedAtMs === undefined || pauseMs === undefined) {
+    fail("The connection was lost");
+    return;
+  }
+  triesSinceLoss += 1;
+  change({ status: "reconnecting", speakerId: undefined });
+  const ownTry = latestTry;
+  await pause(pauseMs);
+  if (ownTry !== latestTry) return;
+  if (Date.now() - lostAtMs > TOO_LATE_AFTER_MS) fail("The connection was lost");
+  else if ((await connect()) !== undefined) await reconnect();
+}
+
 /** Joins a Teams meeting with the sound of Airdust itself. It leaves the call it is in first. */
 export async function startCall(lobby: LobbyCall, request: CallRequest): Promise<void> {
   letGo();
-  const started: LiveCall = {
-    lobby,
-    request,
-    status: "joining",
-    people: [],
-    isMicrophoneOn: request.isMicrophoneOn,
-  };
-  show(started);
-  const isCurrent = () => liveCall?.request === request;
-  const { CallConnection: Connection } = await import("./CallConnection.ts");
-  if (!isCurrent()) return;
-  const opened = new Connection(request, {
-    onConnected: () => change({ status: "joined", joinedAtMs: liveCall?.joinedAtMs ?? Date.now() }),
-    onPeople: (people) => change({ people }),
-    onSpeaker: (speakerId) => change({ speakerId }),
-    onMicrophone: (isMicrophoneOn, microphoneProblem) =>
-      change({ isMicrophoneOn, microphoneProblem }),
-    onEnded: leaveCall,
-    onLost: () => fail("The connection was lost"),
-    onFailed: () => fail("Something went wrong on this side"),
-  });
-  connection = opened;
+  const { isMicrophoneOn } = request;
+  show({ lobby, request, status: "joining", people: [], isMicrophoneOn });
   window.addEventListener("beforeunload", askBeforeLeaving);
-  await opened.join().catch((error: unknown) => {
-    if (connection === opened) fail(error instanceof Error ? error.message : "");
-  });
+  const problem = await connect();
+  if (problem !== undefined) fail(problem);
 }
 
 /** Turns the microphone on or off in the call. */
 export function toggleMicrophone(): void {
-  if (liveCall !== null) void connection?.setMicrophone(!liveCall.isMicrophoneOn);
+  if (liveCall === null) return;
+  const isMicrophoneOn = !liveCall.isMicrophoneOn;
+  if (connection === undefined) change({ isMicrophoneOn });
+  else void connection.setMicrophone(isMicrophoneOn);
 }
 
 export function useLiveCall(): LiveCall | null {

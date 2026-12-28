@@ -5,6 +5,9 @@ import type { CallEvent, CallPersonView, CallRelay } from "@airdust/contracts";
 import { findProblem, type MediaProblem } from "../useMediaInput.ts";
 import { gatherAddresses, limitSound, openMicrophone, preferPlainOpus } from "./ownSound.ts";
 
+/** Short gaps mend themselves, so only a longer one counts as lost. */
+const LOST_AFTER_MS = 5000;
+
 /** What was chosen before a call. */
 export interface CallDeviceChoice {
   readonly isMicrophoneOn: boolean;
@@ -43,6 +46,7 @@ export class CallConnection {
   private microphone: MediaStreamTrack | undefined;
   private closeStream: (() => void) | undefined;
   private microphoneOpening: Promise<void> | undefined;
+  private lostTimer: number | undefined;
   private isMicrophoneWanted: boolean;
   private isClosed = false;
 
@@ -91,6 +95,7 @@ export class CallConnection {
 
   close(): void {
     this.isClosed = true;
+    window.clearTimeout(this.lostTimer);
     this.closeStream?.();
     this.microphone?.stop();
     this.microphone = undefined;
@@ -126,11 +131,17 @@ export class CallConnection {
       this.player.srcObject = new MediaStream([track]);
       void this.player.play().catch(() => undefined);
     });
-    peer.addEventListener("connectionstatechange", () => {
-      if (peer.connectionState === "connected") this.listener.onConnected();
-      if (peer.connectionState === "failed") this.lose();
-    });
+    peer.addEventListener("connectionstatechange", () => this.watch(peer.connectionState));
     return peer;
+  }
+
+  private watch(state: RTCPeerConnectionState): void {
+    window.clearTimeout(this.lostTimer);
+    if (state === "connected") this.listener.onConnected();
+    if (state === "disconnected") {
+      this.lostTimer = window.setTimeout(() => this.lose(), LOST_AFTER_MS);
+    }
+    if (state === "failed") this.lose();
   }
 
   private async openOwnSound(): Promise<void> {
@@ -161,6 +172,7 @@ export class CallConnection {
       this.close();
       this.listener.onFailed();
     }
+    if (event.kind === "lost") this.lose();
     if (event.kind === "ended") {
       this.close();
       this.listener.onEnded();
