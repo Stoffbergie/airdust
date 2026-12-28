@@ -29,7 +29,11 @@ import type { StoreDb } from "./StoreDb.ts";
 const MAX_SHOWN_LENGTH = 500;
 const MAX_MATCHES = 40;
 
-function toMailHit(ctx: SearchContext, env: MailEnvelopeRecord, rankIndex: number): SearchHitView {
+function toMailHit(
+  ctx: SearchContext,
+  env: MailEnvelopeRecord,
+  { rankIndex, threadId }: { readonly rankIndex: number; readonly threadId: string },
+): SearchHitView {
   const id = shownFolderMessageId(env);
   const sender = env.senderName.slice(0, MAX_SHOWN_LENGTH);
   const snippet = env.summary.slice(0, MAX_SHOWN_LENGTH);
@@ -45,6 +49,7 @@ function toMailHit(ctx: SearchContext, env: MailEnvelopeRecord, rankIndex: numbe
     snippet,
     time: formatSearchRecencyTime(env.dateReceivedMs, ctx.nowMs),
     atMs: ctx.isConnectionSearch ? env.dateReceivedMs : undefined,
+    mailThreadId: ctx.isConnectionSearch ? threadId : undefined,
     initials,
     tint: tint as AvatarTint,
     senderEmail: env.senderEmail || undefined,
@@ -189,7 +194,7 @@ function readNewerElsewhereCheck(
   ctx: SearchContext,
   newer: ReadonlyArray<MailEnvelopeRecord>,
 ): (hit: SearchHitView) => boolean {
-  if (newer.length === 0 || !isOneOfEach(ctx)) return () => false;
+  if (!isOneOfEach(ctx)) return () => false;
   const threadIds = new Set(newer.map(readThreadNaming(ctx.db)));
   const readThread = ctx.db.prepare(`SELECT thread_id AS threadId FROM items WHERE id = ?`);
   return ({ id, kind }) =>
@@ -210,8 +215,15 @@ export function searchUnstoredMail(
   isSuperseded: () => boolean,
 ): UnstoredMail {
   const found = findUnstoredMail(ctx, accountIds, isSuperseded);
-  return {
-    hits: found.map((env, rankIndex) => toMailHit(ctx, env, rankIndex)),
-    replaces: readNewerElsewhereCheck(ctx, found),
-  };
+  try {
+    const threadIdOf = readThreadNaming(ctx.db);
+    return {
+      hits: found.map((env, rankIndex) =>
+        toMailHit(ctx, env, { rankIndex, threadId: threadIdOf(env) }),
+      ),
+      replaces: readNewerElsewhereCheck(ctx, found),
+    };
+  } catch {
+    return { hits: [], replaces: () => false };
+  }
 }

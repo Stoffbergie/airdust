@@ -107,6 +107,7 @@ function mapFtsRowToHit(ctx: SearchContext, row: FoundItemRow, rankIndex: number
     snippet: row.snippet,
     time: formatSearchRecencyTime(row.created_at, ctx.nowMs),
     atMs: ctx.isConnectionSearch ? row.created_at : undefined,
+    mailThreadId: ctx.isConnectionSearch && row.source === "mail" ? row.thread_id : undefined,
     initials: row.sender_initials,
     tint: row.sender_tint as AvatarTint,
     avatarUrl: findSenderAvatarUrl(ctx.findPicture, row),
