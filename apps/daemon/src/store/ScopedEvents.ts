@@ -4,7 +4,7 @@ import type { CalendarAttendeeView, CalendarTone } from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import {
   type AccountFilter,
   filterAccounts,
@@ -99,12 +99,22 @@ export function listScopedEvents(
       : ` AND calendar_id IN (${filter.allowedTones.map(() => "?").join(", ")})`;
   const rows = sqlAll<EventRow>(
     db,
-    `SELECT * FROM calendar_events WHERE ${accounts.sql}${toneClause} AND start_at < ? AND end_at > ?
-     ORDER BY start_at ASC LIMIT ${String(EVENT_LIMIT + 1)}`,
-    ...accounts.ids,
-    ...(filter.allowedTones ?? []),
+    `SELECT * FROM calendar_events
+     WHERE rowid IN (
+       SELECT rowid FROM calendar_events
+       WHERE is_long = 0 AND start_at >= ? AND start_at < ? AND end_at > ?
+       UNION ALL
+       SELECT rowid FROM calendar_events WHERE is_long = 1 AND start_at < ? AND end_at > ?
+     ) AND +${accounts.sql}${toneClause}
+     ORDER BY start_at, account_id, calendar_id, provider_event_id, occurrence_key
+     LIMIT ${String(EVENT_LIMIT + 1)}`,
+    range.fromMs - DAY_MS,
     range.toMs,
     range.fromMs,
+    range.toMs,
+    range.fromMs,
+    ...accounts.ids,
+    ...(filter.allowedTones ?? []),
   );
   return {
     events: rows.slice(0, EVENT_LIMIT).map(mapEvent),
