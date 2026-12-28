@@ -28,7 +28,7 @@
       "ignoreDependencies": ["vite-plus"]
     },
     "scripts": {
-      "entry": ["*.ts"],
+      "entry": ["*.ts", "speed/measureSpeed.ts"],
       "ignoreDependencies": ["effect"]
     }
   }
