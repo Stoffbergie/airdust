@@ -132,7 +132,7 @@ export function openExternalLink(url: string): void {
 /** Opens a call in a window of Airdust, or as a link when Airdust cannot hold that call. */
 export async function openDesktopCall(link: string, signIn: string): Promise<void> {
   const openCall = desktopBridge()?.openCall;
-  const isOpen = openCall !== undefined && (await openCall(link, signIn));
+  const isOpen = openCall !== undefined && (await openCall(link, signIn).catch(() => false));
   if (!isOpen) openExternalLink(link);
 }
 
