@@ -5,7 +5,7 @@ import type { PersonPicture } from "../../store/personPictures.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import type { ChatDriver } from "../chatDriver.ts";
 import { sniffRasterImage } from "../rasterImage.ts";
-import { findKeptFile } from "./whatsappFiles.ts";
+import { findKeptMedia } from "./whatsappFiles.ts";
 import { readWhatsAppChats, type WhatsAppSession } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
 import { readWhatsAppPeople } from "./whatsappPeople.ts";
@@ -44,9 +44,9 @@ async function readPicture(
       ids,
     ).map(({ path }) => path);
   });
-  const [file] = paths.flatMap((path) => findKeptFile(`${path}.thumb`) ?? []);
+  const [file] = paths.flatMap((path) => findKeptMedia("", `${path}.thumb`) ?? []);
   if (file === undefined) return undefined;
-  const bytes = await NodeFSP.readFile(file);
+  const bytes = await NodeFSP.readFile(file.path);
   const contentType = sniffRasterImage(bytes);
   return contentType === null ? undefined : { contentType, bytes };
 }

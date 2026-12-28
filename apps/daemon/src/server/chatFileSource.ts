@@ -4,7 +4,7 @@ import { isSharePointFile, toSharePointPlaces } from "../adapters/teams/sharePoi
 import { findStoredChatFile, type StoredChatFile } from "../store/chatFiles.ts";
 import { findLinkPicture } from "../store/chatMessageBody.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { isReadByWindow, isShownByWindow } from "./fileHeaders.ts";
+import { isReadByWindow, isShownByWindow, namePicture } from "./fileHeaders.ts";
 
 /** A file, small picture or link picture of a chat message, before it is asked for. */
 export interface ChatFileSource {
@@ -44,6 +44,8 @@ export function findChatFile(
   if (size === "pdf") {
     return { ...file, url, name: `${file.name}.pdf`, mimeType: "application/pdf", mayChange: true };
   }
+  const isPictureOf = size === "preview" && url !== undefined && url === found.place.previewUrl;
+  if (isPictureOf && url !== found.place.url) return { ...file, url, mimeType: "image/*" };
   const isShared = url !== undefined && isSharePointFile(url);
   return { ...file, url, mayChange: isShared && !file.mimeType.startsWith("image/") };
 }
@@ -58,15 +60,8 @@ export function findType({ name, mimeType, url = "" }: ChatFileSource, saidType:
   return readFileType({ name, mimeType: saidType });
 }
 
-const IMAGE_EXTENSION_RE = /\.(?:png|jpe?g|gif|webp|bmp|svg|avif|heic|ico|tiff?)$/i;
-
 /** Names a pasted picture after what it turned out to be, so it opens once it is saved. */
 export function nameFile(file: ChatFileSource, mimeType: string): string {
   if (file.mimeType !== "image/*" || !mimeType.startsWith("image/")) return file.name;
-  const extension = mimeType
-    .slice("image/".length)
-    .replace("jpeg", "jpg")
-    .replace("svg+xml", "svg");
-  const base = file.name.replace(IMAGE_EXTENSION_RE, "");
-  return `${base}.${extension}`;
+  return namePicture(file.name, mimeType);
 }

@@ -13,10 +13,10 @@ import type {
 } from "../chatDriver.ts";
 import { ChatEditRefusal } from "../chatEditRefusal.ts";
 import { findMissingChatMessages } from "../chatMessageStore.ts";
-import { FileRefusedError } from "../chatProblem.ts";
 import { findOldestChange, readWatchedMessages, type WatchedMessages } from "./whatsappChanges.ts";
 import { hasNewSession, listWhatsAppChats, type WhatsAppChat } from "./whatsappChats.ts";
 import { readDatabaseStamp, toAppleSeconds } from "./whatsappDatabase.ts";
+import { fetchWhatsAppFile } from "./whatsappFiles.ts";
 import {
   readWhatsAppChats,
   requireWhatsAppAccess,
@@ -212,10 +212,7 @@ export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): 
       account.session,
       (externalId) => listChats(store, account.session).get(externalId)?.sessionKeys ?? [],
     ),
-    fetchFile: () =>
-      Promise.reject(
-        new FileRefusedError({ message: "WhatsApp has no such file.", isAccessGone: false }),
-      ),
+    fetchFile: fetchWhatsAppFile,
     markRead: async () => undefined,
     reactionKeyOf: () => undefined,
     setReaction: refuseChange,

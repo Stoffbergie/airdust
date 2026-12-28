@@ -4,6 +4,12 @@ import type { StoredChatBlock } from "../../store/chatQuotes.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { ChatBodyBuilder, chatBodyToText } from "../chatBody.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
+import {
+  readWhatsAppFiles,
+  readWhatsAppLinks,
+  readWhatsAppWords,
+  type WhatsAppMediaRow,
+} from "./whatsappAttachments.ts";
 import { toAppleSeconds, toEpochMs, type WhatsAppDb } from "./whatsappDatabase.ts";
 import {
   nameMentioned,
@@ -34,12 +40,11 @@ export function dropWrittenMessages(
   ).map(({ id }) => id);
 }
 
-interface MessageRow {
+interface MessageRow extends WhatsAppMediaRow {
   readonly stanzaId: string;
   readonly isWritten: number;
   readonly isFromMe: number;
   readonly date: number;
-  readonly type: number;
   readonly text: string;
   readonly fromJid: string;
   readonly metadata: Uint8Array | null;
@@ -105,6 +110,13 @@ const ROWS_SQL = `SELECT COALESCE(m.ZSTANZAID, '') AS stanzaId,
     COALESCE(${IS_WRITTEN_SQL}, 0) AS isWritten,
     COALESCE(m.ZISFROMME, 0) AS isFromMe, m.ZMESSAGEDATE AS date, m.ZMESSAGETYPE AS type,
     COALESCE(m.ZTEXT, '') AS text, COALESCE(g.ZMEMBERJID, m.ZFROMJID, '') AS fromJid,
+    COALESCE(f.ZMEDIALOCALPATH, '') AS path,
+    COALESCE(f.ZXMPPTHUMBPATH, '') AS smallPath,
+    COALESCE(f.ZTHUMBNAILLOCALPATH, '') AS otherSmallPath,
+    COALESCE(f.ZVCARDSTRING, '') AS mimeType, COALESCE(f.ZTITLE, '') AS title,
+    COALESCE(f.ZVCARDNAME, '') AS contactName, COALESCE(f.ZMEDIAURL, '') AS mediaUrl,
+    COALESCE(f.ZFILESIZE, 0) AS sizeBytes, f.ZLATITUDE AS latitude, f.ZLONGITUDE AS longitude,
+    COALESCE(f.ZMOVIEDURATION, 0) AS seconds,
     f.ZMETADATA AS metadata, i.ZRECEIPTINFO AS receiptInfo
   FROM ZWAMESSAGE m LEFT JOIN ZWAGROUPMEMBER g ON g.Z_PK = m.ZGROUPMEMBER
   LEFT JOIN ZWAMEDIAITEM f ON f.Z_PK = m.ZMEDIAITEM
@@ -126,8 +138,8 @@ function readRows(
 }
 
 /** Whether Airdust shows a message. One of a kind it does not know has nothing to show. */
-function hasContent({ text }: MessageRow): boolean {
-  return text.trim() !== "";
+function hasContent(row: MessageRow): boolean {
+  return readWhatsAppWords(row).trim() !== "" || readWhatsAppFiles(row).length > 0;
 }
 
 /** Finds when the message that is answered was sent, unless it is gone or not shown. */
@@ -168,9 +180,10 @@ function parseMessage(
   const { people, session } = reader;
   const { quote, mentionedJids } = readWhatsAppDetails(row.metadata);
   const body = new ChatBodyBuilder();
-  appendWhatsAppText(body, row.text, nameMentioned(mentionedJids, people));
+  appendWhatsAppText(body, readWhatsAppWords(row), nameMentioned(mentionedJids, people));
   const ownBlocks = body.build();
-  if (ownBlocks.length === 0) return undefined;
+  const files = readWhatsAppFiles(row);
+  if (ownBlocks.length === 0 && files.length === 0) return undefined;
   const blocks = [...buildQuote(reader, quote, findDate(reader, quote)), ...ownBlocks];
   const senderId = row.isFromMe === 1 ? session.selfId : people.idOf(row.fromJid);
   const senderName = people.nameOf(senderId);
@@ -187,8 +200,8 @@ function parseMessage(
     isMention: mentionedJids.some((jid) => people.idOf(jid) === session.selfId),
     replyCount: 0,
     reactions: readWhatsAppReactions(row.receiptInfo, people, session.selfId),
-    files: [],
-    links: [],
+    files,
+    links: readWhatsAppLinks(row),
   };
 }
 
