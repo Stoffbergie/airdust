@@ -65,6 +65,7 @@ export function refreshList<Row extends ListRow>(
   const changes = listChanges(since.changes, since.reads, list.tables);
   const touched = changes && list.findTouched(changes);
   if (touched === undefined) return undefined;
+  if (touched.length === 0) return before;
   const readAgain = list.readRows(touched);
   const fresh = new Map(readAgain.map((row) => [row.id, row]));
   if (fresh.size !== readAgain.length) return undefined;
