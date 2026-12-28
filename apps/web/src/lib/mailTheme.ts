@@ -1,4 +1,5 @@
 import { type Colour, layOver, measureContrast, readColour, WHITE } from "./mailColour.ts";
+import { type Borders, listFrames, readBorders } from "./mailLines.ts";
 import { disableDarkMediaQueries } from "./mailMedia.ts";
 import { isDark, isPlain, makeReadable, mixColours, tintLike, writeColour } from "./mailShades.ts";
 
@@ -38,7 +39,7 @@ interface Sent {
   /** How faint its own words are, where they can still be read as sent. */
   readonly opacity: number;
   readonly font: string;
-  readonly borders: ReadonlyArray<readonly [side: string, colour: Colour]>;
+  readonly borders: Borders;
   readonly hasText: boolean;
 }
 
@@ -66,6 +67,8 @@ interface Page {
   readonly sizes: ReadonlyMap<HTMLElement, Size>;
   /** The patterns that the mail is written on, which give way as paper does. */
   readonly patterns: ReadonlySet<HTMLElement>;
+  /** The frames that go round the whole mail, with the properties that draw them. */
+  readonly frames: ReadonlyMap<HTMLElement, ReadonlyArray<string>>;
   readonly pictures: Map<Element, Colour>;
 }
 
@@ -82,7 +85,6 @@ const PAPER_WIDTH = 320;
 const RULE_THICKNESS = 3;
 const FAINTEST_WORDS = 0.3;
 const MORE_THAN_WORDS = ":not(a,b,strong,i,em,u,span,font,small,br)";
-const SIDES = ["top", "right", "bottom", "left"];
 const CLEAR: Colour = { ...WHITE, alpha: 0 };
 const OWN_FONT = /mono|courier|menlo|consolas|(?<!sans-)serif/i;
 const DEFAULT_FONT = /^["']?times/i;
@@ -112,13 +114,6 @@ function hasOwnText(element: HTMLElement): boolean {
     if (node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim() !== "") return true;
   }
   return false;
-}
-
-function readBorders(style: CSSStyleDeclaration): Sent["borders"] {
-  if (style.borderStyle === "none") return [];
-  return SIDES.filter((side) => style.getPropertyValue(`border-${side}-width`) !== "0px")
-    .map((side) => [side, readSolid(style.getPropertyValue(`border-${side}-color`))] as const)
-    .filter(([, colour]) => colour.alpha > 0);
 }
 
 /** Some mails write a colour as a gradient of only that colour, so that no app changes it. */
@@ -220,7 +215,8 @@ function readPage(doc: Document, palette: Palette): Page {
       paint(element, "font-family", palette.font);
     }
   }
-  return { palette, sent, ...measure(doc, sent), pictures: new Map() };
+  const frames = listFrames(doc.body);
+  return { palette, sent, ...measure(doc, sent), frames, pictures: new Map() };
 }
 
 function isSame(one: Colour, other: Colour): boolean {
@@ -320,7 +316,7 @@ function paintBorders(
   element: HTMLElement,
   { borders }: Sent,
   { behind, parent }: { readonly behind: Surface; readonly parent: Surface },
-  palette: Palette,
+  { palette, frames }: Page,
 ): void {
   for (const [side, sentColour] of borders) {
     const colour = layOver(sentColour, parent.sent);
@@ -332,6 +328,10 @@ function paintBorders(
       paint(element, property, writeColour(line));
     }
   }
+  if (behind.isKept || !isSame(behind.shown, parent.shown)) return;
+  for (const property of frames.get(element) ?? []) {
+    paint(element, property, property === "box-shadow" ? "none" : "transparent");
+  }
 }
 
 function paintElement(element: HTMLElement, around: Behind, page: Page): void {
@@ -342,7 +342,7 @@ function paintElement(element: HTMLElement, around: Behind, page: Page): void {
   if (page.sizes.has(element)) paintFill(element, sent, behind, parent);
   if (sent.hasText) paintText(element, sent, behind, page.palette);
   if (sent.opacity < 1 && !behind.isKept) paint(element, "opacity", "1");
-  paintBorders(element, sent, { behind, parent }, page.palette);
+  paintBorders(element, sent, { behind, parent }, page);
   if (element.tagName === "IMG" && isDark(behind.sent) !== isDark(behind.shown)) {
     page.pictures.set(element, behind.sent);
   }
