@@ -1,19 +1,23 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { DAY_MS, sqlAll } from "./queryRows.ts";
-import { listRepeatedChatIds, queryIncludedChatIds } from "./scopedChats.ts";
-import { listScopedMeetingsWith } from "./ScopedEvents.ts";
+import { type FoundPerson, findPeople, type PersonRecord } from "./peopleToFind.ts";
+import { DAY_MS, sqlAll, sqlGet } from "./queryRows.ts";
+import { leaveOutCopies, listRepeatedChatIds, queryIncludedChatIds } from "./scopedChats.ts";
+import { listMeetingGuests, listScopedMeetingsWith } from "./ScopedEvents.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
 import { excerpt } from "./scopedPages.ts";
-import { findPeopleNamed, type KnownPerson } from "./searchPeople.ts";
-import { listPeopleInView } from "./searchRanking.ts";
-import { readSearchShelf } from "./searchShelf.ts";
-import { foldText, matchesEverySearchTerm, parseSearchTerms } from "./searchText.ts";
+import { readWholeAddress } from "./searchNarrowing.ts";
+import { foldText } from "./searchText.ts";
+import type { TimeRange } from "./searchTimeWords.ts";
 import { DELETED_FLAG } from "./shownInChannel.ts";
 
 const MAX_CHOICES = 20;
 const MESSAGES_OF_A_CHAT = 5;
 const RECENT_MS = 30 * DAY_MS;
+const COVERS =
+  "mail from their address, direct chats, what they wrote in channels in the last 30 days, and meetings from 30 days ago to 30 days ahead. Mail you sent them is in those conversations, or in search";
+const COVERS_WITHOUT_ADDRESS =
+  "direct chats, and what they wrote in channels in the last 30 days. Their address is not known, so mail and most meetings are left out: use search for those";
 
 type Described = Record<string, unknown>;
 
@@ -28,11 +32,17 @@ export interface PersonRequest {
 /** What is recent with one person, or the people the name can mean. */
 export type PersonOutcome =
   | { readonly found: "nobody" }
-  | { readonly found: "several"; readonly choices: ReadonlyArray<Described> }
+  | {
+      readonly found: "several";
+      readonly choices: ReadonlyArray<Described>;
+      readonly hasMoreChoices: boolean;
+    }
   | {
       readonly found: "one";
       readonly name: string;
       readonly email: string | undefined;
+      /** What was looked at, as an empty list can also mean that something was not. */
+      readonly covers: string;
       readonly mail: ReadonlyArray<Described>;
       readonly chats: ReadonlyArray<Described>;
       readonly inChannels: ReadonlyArray<Described>;
@@ -40,29 +50,33 @@ export type PersonOutcome =
       readonly lastMeetings: ReadonlyArray<Described>;
     };
 
-/** Finds the people a name, an address or the id of a chat with them can mean. */
-function findPeople(people: ReadonlyArray<KnownPerson>, who: string): ReadonlyArray<KnownPerson> {
-  const exact = people.filter(
-    ({ email, chatId }) => email?.toLowerCase() === who.toLowerCase() || chatId === who,
+function toRecentRange(nowMs: number): TimeRange {
+  return { fromMs: nowMs - RECENT_MS, toMs: nowMs + RECENT_MS };
+}
+
+function readLastHeardMs(db: DatabaseSync, { records }: FoundPerson): number {
+  const inChats = records.map(({ chatId = "" }) =>
+    sqlGet<{ readonly at: number | null }>(
+      db,
+      `SELECT max(created_at) AS at FROM items WHERE container_id = ? AND (flags_mask & 8) = 0`,
+      chatId,
+    ),
   );
-  if (exact.length > 0) return exact;
-  const terms = parseSearchTerms(who);
-  if (terms.length === 0) return [];
-  const named = findPeopleNamed(people, terms);
-  if (named.length > 0) return named;
-  return people.filter(({ allNameWords }) =>
-    allNameWords.some((words) => matchesEverySearchTerm(words.join(" "), terms)),
+  return Math.max(
+    ...records.map(({ lastMailMs }) => lastMailMs),
+    ...inChats.map((row) => row?.at ?? 0),
   );
 }
 
 /** Describes someone a name can mean. `who` finds only them. */
-function describeChoice(person: KnownPerson): Described {
+function describeChoice(db: DatabaseSync, person: FoundPerson): Described {
+  const lastHeardMs = readLastHeardMs(db, person);
   return {
-    who: person.email ?? person.chatId,
+    who: person.who,
     name: person.name,
     email: person.email,
-    source: person.source,
-    lastHeardFrom: person.lastSeenMs === 0 ? undefined : formatLocalIso(person.lastSeenMs),
+    knownFrom: [...new Set(person.records.map(({ from }) => from))],
+    lastHeardFrom: lastHeardMs === 0 ? undefined : formatLocalIso(lastHeardMs),
   };
 }
 
@@ -90,112 +104,117 @@ const NEWEST_IN_CHAT_SQL = `SELECT id, container_id, sender_name, created_at, sn
 /** Reads the direct chats with someone, the one used last first. */
 function readChatsWith(
   db: DatabaseSync,
-  records: ReadonlyArray<KnownPerson>,
-  leftOut: ReadonlySet<string>,
+  accountIds: ReadonlyArray<string>,
+  records: ReadonlyArray<PersonRecord>,
 ): ReadonlyArray<Described> {
+  const leftOut = new Set(listRepeatedChatIds(db, accountIds));
+  const chatIds = records.flatMap(({ chatId }) => chatId ?? []);
+  const included = queryIncludedChatIds(db, accountIds, chatIds);
   return records
-    .filter(({ chatId }) => chatId !== undefined && !leftOut.has(chatId))
-    .toSorted((a, b) => b.lastSeenMs - a.lastSeenMs)
-    .map(({ chatId = "", accountId, source }) => ({
+    .filter(({ chatId = "" }) => included.has(chatId) && !leftOut.has(chatId))
+    .map(({ chatId = "", accountId, from }) => ({
       id: chatId,
       accountId,
-      source,
-      messages: sqlAll<ChatMessageRow>(db, NEWEST_IN_CHAT_SQL, chatId, MESSAGES_OF_A_CHAT)
-        .reverse()
-        .map(describeMessage),
-    }));
+      source: from,
+      messages: sqlAll<ChatMessageRow>(db, NEWEST_IN_CHAT_SQL, chatId, MESSAGES_OF_A_CHAT),
+    }))
+    .toSorted((a, b) => (b.messages[0]?.created_at ?? 0) - (a.messages[0]?.created_at ?? 0))
+    .map((chat) => ({ ...chat, messages: chat.messages.toReversed().map(describeMessage) }));
 }
 
-/** Reads what someone wrote in channels in the last month, newest first. */
+/** Reads what someone wrote in channels that are switched on in the last month, newest first. */
 function readChannelMessages(
   db: DatabaseSync,
-  records: ReadonlyArray<KnownPerson>,
-  { leftOut, nowMs, limit }: PersonRequest & { readonly leftOut: ReadonlySet<string> },
+  records: ReadonlyArray<PersonRecord>,
+  { nowMs, limit }: PersonRequest,
 ): ReadonlyArray<Described> {
   const rows = records
-    .filter(({ source }) => source !== "mail")
-    .flatMap(({ accountId, subjectId }) =>
+    .filter(({ personKey }) => personKey !== "")
+    .flatMap(({ accountId, personKey }) =>
       sqlAll<ChatMessageRow & { readonly chat_name: string }>(
         db,
         `SELECT i.id, i.container_id, i.sender_name, i.created_at, i.snippet, c.name AS chat_name
          FROM items i JOIN containers c ON c.id = i.container_id AND c.kind = 'channel'
+           AND c.is_included = 1
          WHERE i.account_id = ?1 AND i.created_at > ?2
-           AND substr(lower(i.sender_subject_id), -length(?3)) = lower(?3)
+           AND substr('/' || lower(i.sender_subject_id), -length(?3) - 1) = '/' || ?3
            AND (i.flags_mask & ${String(DELETED_FLAG)}) = 0
          ORDER BY i.created_at DESC LIMIT ?4`,
         accountId,
         nowMs - RECENT_MS,
-        subjectId,
+        personKey,
         limit,
       ),
-    );
-  const channelIds = rows.map((row) => row.container_id);
-  const accountIds = records.map(({ accountId }) => accountId);
-  const included = queryIncludedChatIds(db, accountIds, channelIds);
-  return rows
-    .filter(({ container_id }) => included.has(container_id) && !leftOut.has(container_id))
-    .sort((a, b) => b.created_at - a.created_at)
+    )
+    .toSorted((a, b) => b.created_at - a.created_at);
+  return leaveOutCopies(db, rows, (row) => row.container_id)
     .slice(0, limit)
     .map((row) => ({ ...describeMessage(row), chatId: row.container_id, chat: row.chat_name }));
 }
 
-/** Whether two records of accounts are of one person. */
-function isSamePerson(a: KnownPerson, b: KnownPerson): boolean {
-  if (a.accountId === b.accountId && a.subjectId === b.subjectId) return true;
-  return a.email !== undefined && a.email.toLowerCase() === b.email?.toLowerCase();
+/** Reads the meetings with someone. Without an address, only those that give no address either. */
+function readMeetingsWith(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  { name, email, nowMs }: Pick<FoundPerson, "name" | "email"> & Pick<PersonRequest, "nowMs">,
+): { readonly next: ReadonlyArray<Described>; readonly last: ReadonlyArray<Described> } {
+  const meetings = listScopedMeetingsWith(db, accountIds, {
+    range: toRecentRange(nowMs),
+    isThem: (one) =>
+      email === undefined
+        ? one.email === "" && foldText(one.name) === foldText(name)
+        : one.email.toLowerCase() === email.toLowerCase(),
+  });
+  const { next = [], last = [] } = Object.groupBy(meetings, ({ endMs }) =>
+    endMs > nowMs ? "next" : "last",
+  );
+  return {
+    next: next.map(({ meeting }) => meeting),
+    last: last.toReversed().map(({ meeting }) => meeting),
+  };
 }
 
 /**
- * Brings together what is recent with one person in the allowed accounts. An address nobody is
- * known by is looked up all the same, because Apple Mail can have older mail with it.
+ * Brings together what is recent with one person in the allowed accounts. Gives only what is surely
+ * theirs, so by their address wherever that is known.
  */
 export async function readScopedPerson(
   { db }: { readonly db: DatabaseSync },
   accountIds: ReadonlyArray<string>,
   request: PersonRequest & {
-    readonly searchMail: (words: string) => Promise<ReadonlyArray<Described>>;
+    readonly searchMailFrom: (address: string) => Promise<ReadonlyArray<Described>>;
   },
 ): Promise<PersonOutcome> {
-  const { who, nowMs, limit, searchMail } = request;
-  const shelf = readSearchShelf(db);
-  const people = findPeople(listPeopleInView(shelf, new Set(accountIds)), who);
+  const { who, nowMs, limit, searchMailFrom } = request;
+  const people = findPeople(db, accountIds, {
+    who,
+    guests: listMeetingGuests(db, accountIds, toRecentRange(nowMs)),
+    inChannelsSinceMs: nowMs - RECENT_MS,
+  });
   const [person, another] = people;
   if (another !== undefined) {
-    return { found: "several", choices: people.slice(0, MAX_CHOICES).map(describeChoice) };
+    const choices = people.slice(0, MAX_CHOICES).map((one) => describeChoice(db, one));
+    return { found: "several", choices, hasMoreChoices: people.length > choices.length };
   }
-  const email = person?.email ?? (/^\S+@\S+$/.test(who) ? who : undefined);
-  const mail = email === undefined ? [] : await searchMail(`"${email.replaceAll('"', "")}"`);
-  const name = person?.name ?? who;
-  const records =
-    person === undefined
-      ? []
-      : shelf.people.filter(
-          (record) => accountIds.includes(record.accountId) && isSamePerson(record, person),
-        );
-  const isThem = (one: {
-    readonly name?: string | undefined;
-    readonly email?: string | undefined;
-  }) =>
-    email === undefined
-      ? foldText(one.name ?? "") === foldText(name)
-      : one.email?.toLowerCase() === email.toLowerCase();
-  const meetings = listScopedMeetingsWith(db, accountIds, {
-    range: { fromMs: nowMs - RECENT_MS, toMs: nowMs + RECENT_MS },
-    isThem,
-  });
-  if (person === undefined && mail.length === 0 && meetings.length === 0)
-    return { found: "nobody" };
-  const leftOut = new Set(listRepeatedChatIds(db, accountIds));
-  const next = meetings.filter(({ endMs }) => endMs > nowMs);
-  const last = meetings.filter(({ endMs }) => endMs <= nowMs).toReversed();
+  const { name, email, records } = person ?? {
+    name: who,
+    email: readWholeAddress(who),
+    records: [],
+  };
+  if (person === undefined && email === undefined) return { found: "nobody" };
+  const mail = email === undefined ? [] : await searchMailFrom(email);
+  const { next, last } = readMeetingsWith(db, accountIds, { name, email, nowMs });
+  const isKnown = person !== undefined || mail.length + next.length + last.length > 0;
+  if (!isKnown) return { found: "nobody" };
   return {
     found: "one",
     name,
     email,
+    covers: email === undefined ? COVERS_WITHOUT_ADDRESS : COVERS,
     mail,
-    chats: readChatsWith(db, records, leftOut),
-    inChannels: readChannelMessages(db, records, { ...request, leftOut }),
-    nextMeetings: next.slice(0, limit).map(({ meeting }) => meeting),
-    lastMeetings: last.slice(0, limit).map(({ meeting }) => meeting),
+    chats: readChatsWith(db, accountIds, records).slice(0, limit),
+    inChannels: readChannelMessages(db, records, request),
+    nextMeetings: next.slice(0, limit),
+    lastMeetings: last.slice(0, limit),
   };
 }

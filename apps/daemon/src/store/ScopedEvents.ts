@@ -178,25 +178,51 @@ export function describeMeeting(event: ScopedItem): Record<string, unknown> {
   return rest;
 }
 
-type Attendee = Pick<CalendarAttendeeView, "name" | "email">;
+/** Someone in a meeting. Either can be empty. */
+export type MeetingGuest = Pick<CalendarAttendeeView, "name" | "email">;
 
 /** Whether someone is at an event. Its organizer need not be on the list of who was asked. */
-function isWith(row: CalendarRowSql, isThem: (person: Attendee) => boolean): boolean {
+function isWith(row: CalendarRowSql, isThem: (person: MeetingGuest) => boolean): boolean {
   const attendees = parseJsonSafe<ReadonlyArray<CalendarAttendeeView>>(row.attendees_json, []);
   const attendee = attendees.find(isThem);
   if (attendee !== undefined) return attendee.responseStatus !== "declined";
   return isThem({ name: row.organizer_name, email: row.organizer_email });
 }
 
-/** Lists the meetings of a time range with one person, earliest first. */
+/** Lists the other people in the meetings of a time range, with rooms left out. */
+export function listMeetingGuests(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  range: TimeRange,
+): ReadonlyArray<MeetingGuest> {
+  return readEvents(db, accountIds, range).flatMap((row) => {
+    const attendees = parseJsonSafe<ReadonlyArray<CalendarAttendeeView>>(row.attendees_json, []);
+    const own = attendees.find(({ role }) => role === "You")?.email.toLowerCase();
+    const organizer = { name: row.organizer_name, email: row.organizer_email };
+    const others = attendees.filter(({ role }) => role !== "You" && role !== "Room");
+    return [organizer, ...others].filter(
+      ({ name, email }) =>
+        name + email !== "" && name !== "You" && (email === "" || email.toLowerCase() !== own),
+    );
+  });
+}
+
+/**
+ * Lists the meetings of a time range with one person, earliest first, without those that are off or
+ * that the owner does not go to. A copy that does not say who is in it is passed over.
+ */
 export function listScopedMeetingsWith(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  { range, isThem }: { readonly range: TimeRange; readonly isThem: (one: Attendee) => boolean },
+  { range, isThem }: { readonly range: TimeRange; readonly isThem: (one: MeetingGuest) => boolean },
 ): ReadonlyArray<{ readonly endMs: number; readonly meeting: Record<string, unknown> }> {
-  return foldCalendars(readEvents(db, accountIds, range))
-    .filter(({ row }) => isWith(row, isThem))
-    .map(({ row }) => ({ endMs: row.end_at, meeting: describeMeeting(mapEvent(row)) }));
+  const rows = readEvents(db, accountIds, range).filter(
+    (row) => row.is_cancelled !== 1 && row.rsvp_status !== "declined" && isWith(row, isThem),
+  );
+  return foldCalendars(rows).map(({ row }) => ({
+    endMs: row.end_at,
+    meeting: describeMeeting(mapEvent(row)),
+  }));
 }
 
 /** Opens one calendar event in the allowed calendars. */

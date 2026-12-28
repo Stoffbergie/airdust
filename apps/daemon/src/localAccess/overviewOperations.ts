@@ -26,7 +26,7 @@ export const OVERVIEW_OPERATIONS: Readonly<Record<string, Operation>> = {
     if (outcome.found !== "nobody") {
       return { ok: true, data: outcome, use: describeSearch({ query: who }) };
     }
-    const message = `Nobody called ${who} was found. Try an address, or the full name for someone who is only in meetings`;
+    const message = `Nobody called ${who} was found. Try only a first or last name, or an address`;
     return { ok: false, code: "notFound", message };
   },
 };

@@ -92,7 +92,7 @@ function describeSearchHit(hit: SearchHitView): Record<string, unknown> {
   };
 }
 
-/** Search gives the best first, so the newest are picked from this many. */
+/** Mail of several accounts comes one after the other, so the newest are picked from this many. */
 const MAX_MAIL_COMPARED = 200;
 
 interface ScopedDbHost {
@@ -180,15 +180,15 @@ async function searchAccounts(
   };
 }
 
-/** Finds the newest mail with these words, or that went to an address in them. */
-async function searchNewestMail(
+/** Finds the newest mail from an address. */
+async function searchNewestMailFrom(
   host: ScopedDbHost,
   accounts: ReadonlyArray<GrantableAccount>,
-  query: string,
+  from: string,
   limit: number,
 ): Promise<ScopedSearchResult["results"]> {
   const page = { offset: 0, limit: MAX_MAIL_COMPARED };
-  const { results } = await searchAccounts(host, accounts, { query, kind: "mail", page });
+  const { results } = await searchAccounts(host, accounts, { query: "", from, kind: "mail", page });
   return results
     .toSorted((a, b) => Date.parse(String(b["at"])) - Date.parse(String(a["at"])))
     .slice(0, limit);
@@ -223,7 +223,8 @@ export function createScopedDb(
     readPerson: (request) =>
       readScopedPerson(store, accountIds, {
         ...request,
-        searchMail: async (words) => searchNewestMail(host, accounts, words, request.limit),
+        searchMailFrom: async (address) =>
+          searchNewestMailFrom(host, accounts, address, request.limit),
       }),
     listInbox: (page) => {
       const { items, nextOffset } = takePage(listScopedInbox(store.db, accountIds), page);
