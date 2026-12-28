@@ -98,6 +98,18 @@ function queryHeldReplies(db: DatabaseSync, fromMs: number, backAt: number): Arr
   });
 }
 
+/** The mail in the inbox that a held reply answers. An approved draft has a row of its own there. */
+function listAnsweredMailIds(db: DatabaseSync, held: ReadonlyArray<HeldReplyView>): Array<string> {
+  return sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT n.id FROM outbox o
+     JOIN inbox_items n ON n.kind = 'mail' AND n.account_id = o.account_id
+       AND n.thread_id = o.payload_json ->> '$.threadId'
+     WHERE o.id IN (SELECT value FROM json_each(?))`,
+    JSON.stringify(held.map(({ reply }) => reply.id)),
+  ).map(({ id }) => id);
+}
+
 interface ChatItemRow {
   readonly channelId: string;
   readonly source: AwayNewsView["source"];
@@ -266,11 +278,12 @@ export function queryBackOnline(store: StoreDb): BackOnlineView | undefined {
   if (away?.backAtMs === undefined) return undefined;
   const { backAtMs: backAt, fromMs } = away;
   const held = queryHeldReplies(db, fromMs, backAt);
-  const told = new Set(
-    held
+  const told = new Set([
+    ...held
       .filter(({ reply }) => reply.parentId === undefined)
       .map(({ reply }) => reply.channelId ?? reply.inboxId),
-  );
+    ...listAnsweredMailIds(db, held),
+  ]);
   const heldThreads = new Set(
     held.map(({ reply }) => reply.parentId).filter((id): id is string => id !== undefined),
   );
