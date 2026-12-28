@@ -1,5 +1,9 @@
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
-import { FLAGGED_CHAT_FLAG } from "../store/shownInChannel.ts";
+import {
+  FLAGGED_CHAT_FLAG,
+  HAS_QUOTED_THREADS_SQL,
+  IS_UNREAD_REPLY_SQL,
+} from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readTimeAway } from "../store/timeAway.ts";
 import {
@@ -25,9 +29,14 @@ export interface TrimWalk {
   readonly skippedRootIds: Set<string>;
 }
 
-/** A message that something else in Airdust points at, is flagged, or was never sent. */
+/**
+ * A message that something else in Airdust points at, is flagged, was never sent, or is an unread
+ * reply in a thread made of quotes.
+ */
 const IS_NEEDED_SQL = `(i.id LIKE 'msg-local-%' OR i.external_id = ''
   OR (i.flags_mask & ${String(FLAGGED_CHAT_FLAG)}) != 0
+  OR ((i.flags_mask & 8) = 0 AND EXISTS (SELECT 1 FROM containers c
+    WHERE c.id = i.container_id AND ${HAS_QUOTED_THREADS_SQL} AND ${IS_UNREAD_REPLY_SQL}))
   OR EXISTS (SELECT 1 FROM reminder_links r WHERE r.item_id = i.id)
   OR EXISTS (SELECT 1 FROM inbox_items n WHERE n.thread_id = i.id OR n.target_id = i.id)
   OR EXISTS (SELECT 1 FROM outbox o WHERE o.state NOT IN ('confirmed', 'cancelled')

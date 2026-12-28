@@ -12,6 +12,12 @@ import type { FocusedChatMessage } from "./workspaceTypes.ts";
 const FIRST_TIMELINE_LENGTH = 60;
 const OLDER_MESSAGES_STEP = 50;
 
+interface LoadedThread {
+  readonly parentId: string;
+  readonly messages: ReadonlyArray<ChatMessageView>;
+  readonly revision: number;
+}
+
 interface LoadedChatBundle {
   readonly revision: number;
   /** Everything the daemon stored up to this revision is in the messages. */
@@ -26,6 +32,8 @@ interface LoadedChatBundle {
   readonly threadParentId: string | null;
   /** The message the open thread hangs under, then its replies. */
   readonly thread: ReadonlyArray<ChatMessageView>;
+  /** The thread that the first message of the open one is a reply in, loaded to go on to at once. */
+  readonly olderThread: Omit<LoadedThread, "revision"> | undefined;
   readonly details: ChannelDetailsView | null;
 }
 
@@ -40,6 +48,7 @@ const EMPTY_CHAT: LoadedChatBundle = {
   hasMoreStored: false,
   threadParentId: null,
   thread: [],
+  olderThread: undefined,
   details: null,
 };
 
@@ -59,24 +68,38 @@ async function readMessages(method: string, params: Record<string, unknown>) {
   return { messages: result as ReadonlyArray<ChatMessageView>, revision };
 }
 
+async function readThread(
+  channelId: string,
+  parentId: string | null | undefined,
+): Promise<LoadedThread | undefined> {
+  if (typeof parentId !== "string") return undefined;
+  const params = { channelId, parentId, includeParent: true };
+  return { parentId, ...(await readMessages("chat.getThread", params)) };
+}
+
+async function readThreadAndOlder(channelId: string, parentId: string | null) {
+  const thread = await readThread(channelId, parentId);
+  const firstMessage = thread?.messages.find(({ id }) => id === parentId);
+  return { thread, olderThread: await readThread(channelId, firstMessage?.parentId) };
+}
+
 /**
- * Keeps the newest messages up to a limit, or as many as it takes to include an opened one. A
- * message that waits to be sent can stand below newer ones.
+ * Whether there are more messages than a limit, or than it takes to include an opened one. All that
+ * came are shown: the first of them can have replies that nothing else tells of. A message that
+ * waits to be sent can stand below newer ones.
  */
-function takeNewestMessages(
+function hasMoreMessages(
   messages: ReadonlyArray<ChatMessageView>,
   limit: number,
   reach: { readonly messageId: string | undefined; readonly backToMs: number | undefined },
-): Pick<LoadedChatBundle, "messages" | "hasMoreStored"> {
+): boolean {
   const { messageId, backToMs = Infinity } = reach;
   const oldestFirst = messages.toSorted((a, b) => a.createdAt - b.createdAt);
   const reachedIndex = oldestFirst.findIndex(
     (message) => message.id === messageId || message.createdAt >= backToMs,
   );
   const countToReached = reachedIndex === -1 ? 0 : messages.length - reachedIndex;
-  const newest = new Set(oldestFirst.slice(-Math.max(limit, countToReached)));
-  const shown = messages.filter((message) => newest.has(message));
-  return { messages: shown, hasMoreStored: messages.length > shown.length };
+  return messages.length > Math.max(limit, countToReached);
 }
 
 async function fetchChat(
@@ -86,7 +109,7 @@ async function fetchChat(
   const { channelId, threadParentId, openedMessage, reachesBackToMs } = visit;
   const askedAtMs = performance.now();
   const reachesMessageId = openedMessage?.threadParentId ?? openedMessage?.messageId;
-  const [stored, details, thread] = await Promise.all([
+  const [stored, details, { thread, olderThread }] = await Promise.all([
     readMessages("chat.getStream", {
       channelId,
       limit: limit + 1,
@@ -94,27 +117,29 @@ async function fetchChat(
       reachesBackToMs,
     }),
     callDaemonRpc<ChannelDetailsView | null>("chat.getDetails", { channelId }),
-    threadParentId === null
-      ? undefined
-      : readMessages("chat.getThread", {
-          channelId,
-          parentId: threadParentId,
-          includeParent: true,
-        }),
+    readThreadAndOlder(channelId, threadParentId),
   ]);
   const reach = { messageId: reachesMessageId, backToMs: reachesBackToMs };
-  const newest = takeNewestMessages(stored.messages, limit, reach);
   return {
     revision,
-    storeRevision: Math.min(stored.revision, thread?.revision ?? stored.revision),
+    storeRevision: Math.min(
+      stored.revision,
+      thread?.revision ?? stored.revision,
+      olderThread?.revision ?? stored.revision,
+    ),
     askedAtMs,
     visitId: visit.id,
     openedMessage,
     reachesBackToMs,
-    ...newest,
+    messages: stored.messages,
+    hasMoreStored: hasMoreMessages(stored.messages, limit, reach),
     threadParentId,
     details,
     thread: thread?.messages ?? [],
+    olderThread: olderThread && {
+      parentId: olderThread.parentId,
+      messages: olderThread.messages,
+    },
   };
 }
 
@@ -124,11 +149,13 @@ function keepShownChat(shown: LoadedChatBundle, read: LoadedChatBundle): LoadedC
     ...read,
     messages: keepUnchanged(shown.messages, read.messages),
     thread: keepUnchanged(shown.thread, read.thread),
+    olderThread: keepUnchanged(shown.olderThread, read.olderThread),
     details: keepUnchanged(shown.details, read.details),
   };
   const isSame =
     next.messages === shown.messages &&
     next.thread === shown.thread &&
+    next.olderThread === shown.olderThread &&
     next.details === shown.details &&
     next.hasMoreStored === shown.hasMoreStored &&
     next.visitId === shown.visitId &&
@@ -136,6 +163,14 @@ function keepShownChat(shown: LoadedChatBundle, read: LoadedChatBundle): LoadedC
     next.reachesBackToMs === shown.reachesBackToMs &&
     next.threadParentId === shown.threadParentId;
   return isSame ? shown : next;
+}
+
+function findThread(
+  { threadParentId, thread, olderThread }: LoadedChatBundle,
+  parentId: string | null,
+): ReadonlyArray<ChatMessageView> {
+  if (threadParentId === parentId) return thread;
+  return olderThread?.parentId === parentId ? olderThread.messages : [];
 }
 
 /** Downloads earlier messages of a conversation, and says so when that failed. */
@@ -272,7 +307,7 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
 
   return {
     messages: current.messages,
-    threadMessages: current.threadParentId === threadParentId ? current.thread : [],
+    threadMessages: findThread(current, threadParentId),
     details: current.details,
     loading: {
       visitId: id,

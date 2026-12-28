@@ -49,7 +49,7 @@ Each account gets a collision-free monotonic integer `seq` and dedicated FTS5 ta
 - `accounts (seq INTEGER PRIMARY KEY AUTOINCREMENT, id UNIQUE, source, display_name, label, address, is_personal, status, config_json, meta_json)`
 - `containers (id PRIMARY KEY, account_id, source, kind, parent_id, external_id, name, color_hex, emblem_key, unread_count, is_included, meta_json)`
 - `threads (id PRIMARY KEY, account_id, source, archetype, container_id, external_id, title, snippet, last_activity_at, unread_count, reply_count, state, is_muted, is_favorite, participants_json, source_version)`
-- `items (rowid INTEGER PRIMARY KEY, id UNIQUE, account_id, source, kind, thread_id, parent_item_id, external_id, global_key, sender_endpoint_id, sender_name, created_at, edited_at, subject, snippet, flags_mask, reply_count, reaction_summary_json, body_state, body_ref)`
+- `items (rowid INTEGER PRIMARY KEY, id UNIQUE, account_id, source, kind, thread_id, parent_item_id, external_id, global_key, sender_endpoint_id, sender_name, created_at, edited_at, subject, snippet, flags_mask, reply_count, reaction_summary_json, body_state, body_ref, answers_item_id)`: `answers_item_id` is the message a reply in a Teams chat quotes first, also when that one is not stored yet, and `thread_id` and `parent_item_id` follow from it
 - `item_containers (item_id, container_id, PRIMARY KEY (item_id, container_id))` — lossless M:N membership for Gmail labels
 - `item_blobs (item_rowid INTEGER PRIMARY KEY, codec, rich_ir_blob, source_raw_blob, raw_hash, provider_rev, decoder_ver)`
 - `inbox_items` (materialized hot feed with true covering index `idx_inbox_feed_covering` recomputed deterministically from provider facts + `local_triage_intent`)

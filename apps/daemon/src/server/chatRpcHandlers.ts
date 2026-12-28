@@ -50,8 +50,10 @@ async function loadOpenedThread(
   if (thread.completeFromMs === Number.POSITIVE_INFINITY) {
     throw new Error("The replies of this thread could not be loaded.");
   }
-  const start = await refreshThreadStart(ctx.store, channelId, parentId);
-  if (start.changed) ctx.onMutate();
+  const revision = ctx.store.revision;
+  const start = await refreshThreadStart(ctx.store, channelId, parentId).finally(() => {
+    if (ctx.store.revision !== revision) ctx.onMutate();
+  });
   if (start.completeFromMs > 0) {
     throw new Error("Earlier messages in this thread could not be loaded.");
   }

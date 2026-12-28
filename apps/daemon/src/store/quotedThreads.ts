@@ -1,0 +1,157 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import { decodeLosslessBlob } from "./blobCodec.ts";
+import { DM_READ_UP_TO_SQL } from "./ChatListQuery.ts";
+import type { StoredChatBlock } from "./chatQuotes.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
+import { HAS_QUOTED_THREADS_SQL, READ_FLAG } from "./shownInChannel.ts";
+
+const STORED_QUOTES_KEY = "quoted_threads_v1";
+
+/** Tells whether the threads of a stored conversation are made of quotes. */
+export function isThreadedByQuotes(db: DatabaseSync, containerId: string): boolean {
+  const sql = `SELECT 1 FROM containers c WHERE c.id = ? AND ${HAS_QUOTED_THREADS_SQL}`;
+  return sqlGet(db, sql, containerId) !== undefined;
+}
+
+/** Reads the provider's id of the message that a message starts by quoting. */
+export function readAnsweredExternalId(
+  blocks: ReadonlyArray<StoredChatBlock> | undefined,
+): string | undefined {
+  const start = blocks?.[0];
+  return start?.passedOnFrom === undefined ? start?.quotedExternalId : undefined;
+}
+
+interface MovedReply {
+  readonly id: string;
+  readonly firstId: string;
+}
+
+/**
+ * Finds the replies that are not in the thread of what they answer. What one answers can itself be
+ * a reply, so this goes from the oldest on. One that answers nothing stored stays where it is.
+ */
+function findMovedReplies(db: DatabaseSync, containerId: string): ReadonlyArray<MovedReply> {
+  const replies = sqlAll<{
+    readonly id: string;
+    readonly parentId: string | null;
+    readonly answeredId: string | null;
+  }>(
+    db,
+    `SELECT i.id, i.parent_item_id AS parentId, answered.id AS answeredId
+     FROM items i INDEXED BY idx_items_replies JOIN containers c ON c.id = i.container_id
+       LEFT JOIN items answered ON answered.id = i.answers_item_id
+         AND answered.container_id = c.id AND answered.created_at < i.created_at
+     WHERE i.container_id = ? AND ${HAS_QUOTED_THREADS_SQL}
+       AND (i.answers_item_id IS NOT NULL OR i.parent_item_id IS NOT NULL)
+     ORDER BY i.created_at, i.id`,
+    containerId,
+  );
+  const firstIds = new Map<string, string>();
+  return replies.flatMap(({ id, parentId, answeredId }) => {
+    const aboveId = answeredId ?? parentId;
+    if (aboveId === null) return [];
+    const firstId = firstIds.get(aboveId) ?? aboveId;
+    firstIds.set(id, firstId);
+    return firstId === parentId ? [] : [{ id, firstId }];
+  });
+}
+
+/** Puts replies in a thread. One that was read in the conversation stays read. */
+function moveReplies(db: DatabaseSync, replies: ReadonlyArray<MovedReply>): void {
+  const move = db.prepare(
+    `UPDATE items AS i
+     SET parent_item_id = ?1, thread_id = ?1, kind = 'chat_reply',
+         flags_mask = i.flags_mask | IIF(i.parent_item_id IS NULL
+           AND i.created_at <= ${DM_READ_UP_TO_SQL}, ${String(READ_FLAG)}, 0)
+     FROM containers c LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
+     WHERE i.id = ?2 AND c.id = i.container_id`,
+  );
+  for (const { id, firstId } of replies) move.run(firstId, id);
+}
+
+/** Has the inbox row, files and reply counts of a conversation go by the threads it has now. */
+function followThreads(db: DatabaseSync, containerId: string): void {
+  db.prepare(
+    `UPDATE containers AS c
+     SET meta_json = json_set(c.meta_json, '$.inboxReadMs',
+       MAX(n.arrived_at, IFNULL(c.meta_json ->> '$.inboxReadMs', 0)))
+     FROM inbox_items n JOIN items i ON i.id = n.target_id
+     WHERE c.id = ? AND n.id = 'chat-inbox:' || c.id AND n.thread_id = c.id
+       AND i.parent_item_id IS NOT NULL
+       AND (n.unread = 0 OR n.state NOT IN ('open', 'snoozed'))`,
+  ).run(containerId);
+  db.prepare(
+    `UPDATE inbox_items SET thread_id = i.thread_id, rev = rev + 1 FROM items i
+     WHERE inbox_items.id = 'chat-inbox:' || ? AND i.id = inbox_items.target_id
+       AND inbox_items.thread_id != i.thread_id`,
+  ).run(containerId);
+  db.prepare(
+    `UPDATE attachments SET thread_id = i.thread_id FROM items i
+     WHERE i.container_id = ? AND i.id = attachments.item_id
+       AND attachments.thread_id != i.thread_id`,
+  ).run(containerId);
+  const total = `(SELECT count(*) FROM items reply
+    WHERE reply.parent_item_id = items.id AND reply.id NOT LIKE 'msg-local-%')`;
+  db.prepare(
+    `UPDATE items SET reply_count = ${total} WHERE container_id = ? AND reply_count != ${total}`,
+  ).run(containerId);
+}
+
+/**
+ * Makes threads of the quotes in a conversation whose provider has none. One of a message that is
+ * not stored stays in the conversation until that message is.
+ */
+export function threadQuotedReplies(db: DatabaseSync, containerId: string): boolean {
+  const moved = findMovedReplies(db, containerId);
+  if (moved.length === 0) return false;
+  moveReplies(db, moved);
+  followThreads(db, containerId);
+  return true;
+}
+
+/** Reads once which stored messages answer another one, and makes the threads of them. */
+export function threadStoredQuotes(db: DatabaseSync): void {
+  const done = sqlGet(
+    db,
+    `SELECT 1 FROM sync_cursors WHERE account_id = '_migration' AND container_id = ?`,
+    STORED_QUOTES_KEY,
+  );
+  if (done !== undefined) return;
+  const note = db.prepare(`UPDATE items SET answers_item_id = ? WHERE id = ?`);
+  const chats = sqlAll<{ readonly id: string; readonly source: string }>(
+    db,
+    `SELECT id, source FROM containers c WHERE ${HAS_QUOTED_THREADS_SQL}`,
+  );
+  db.exec("BEGIN");
+  try {
+    for (const chat of chats) {
+      const messages = sqlAll<{
+        readonly id: string;
+        readonly rich_codec: number;
+        readonly rich_ir_blob: Uint8Array;
+      }>(
+        db,
+        `SELECT i.id, b.rich_codec, b.rich_ir_blob
+         FROM items i JOIN item_blobs b ON b.item_rowid = i.rowid WHERE i.container_id = ?`,
+        chat.id,
+      );
+      for (const { id, rich_codec: codec, rich_ir_blob: blob } of messages) {
+        const { blocks } = decodeLosslessBlob(codec, blob) as {
+          readonly blocks?: ReadonlyArray<StoredChatBlock>;
+        };
+        const answered = readAnsweredExternalId(blocks);
+        if (answered !== undefined) note.run(`${chat.source}-msg:${chat.id}:${answered}`, id);
+      }
+      threadQuotedReplies(db, chat.id);
+    }
+    db.prepare(
+      `INSERT INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
+       VALUES ('_migration', ?, '1', 0)`,
+    ).run(STORED_QUOTES_KEY);
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}

@@ -1,6 +1,7 @@
 import { findChatThreadRoot } from "../store/chatThreadRoot.ts";
 import { sqlGet } from "../store/queryRows.ts";
-import { SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
+import { isThreadedByQuotes } from "../store/quotedThreads.ts";
+import { hasQuotedThreads, SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { syncChatConversation } from "./chatAccountSync.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
@@ -23,6 +24,7 @@ import { isChatAccountPaused, noteChatProblem } from "./chatReach.ts";
 import { listUnreadThreads, markAllRepliesRead, markShownRepliesRead } from "./chatReadMarks.ts";
 
 const MAX_THREADS_MARKED = 10;
+const MAX_PAGES_PER_THREAD = 15;
 
 /** Names a listed conversation to its provider. */
 export function toConversationRef(listed: ListedChatConversation): ChatConversationRef {
@@ -124,6 +126,11 @@ export async function refreshOpenedThread(
   return downloadThread(store, conversation, { channelId: containerId, parentId }, fetchThread);
 }
 
+/** Threads that are made of quotes cannot be asked for: they come with their conversation. */
+function findOldThreadFetch({ driver, listed }: ReachableChatConversation) {
+  return hasQuotedThreads(listed.container) ? undefined : driver.fetchOldThread;
+}
+
 /**
  * Downloads a conversation or one of its threads again without anybody looking at it. What is left
  * out reaches to the end when its provider refused.
@@ -136,13 +143,28 @@ export async function readChatAgain(
   const conversation = findUsableConversation(containerId, store);
   if (conversation === undefined) return NOT_REFRESHED;
   const { driver, listed } = conversation;
-  const fetchThread = driver.fetchThread ?? driver.fetchOldThread;
+  const fetchThread = driver.fetchThread ?? findOldThreadFetch(conversation);
   if (parentId !== undefined && fetchThread !== undefined) {
     return downloadThread(store, conversation, { channelId: containerId, parentId }, fetchThread);
   }
   const refresh = await syncChatConversation(store, driver, listed);
   if (refresh.changed) store.bumpRevision();
   return refresh;
+}
+
+/** Downloads earlier messages of a conversation back to a moment, or as far as that goes at once. */
+async function downloadBackTo(
+  store: StoreDb,
+  containerId: string,
+  startMs: number,
+): Promise<ChatRefresh> {
+  let changed = false;
+  for (let page = 0; ; page += 1) {
+    const { completeFromMs = Infinity } = readChatContainerMeta(store, containerId);
+    if (completeFromMs <= startMs) return { changed, completeFromMs: 0 };
+    if (page === MAX_PAGES_PER_THREAD) return { changed, completeFromMs };
+    changed = (await loadOlderChatMessages(store, containerId)) || changed;
+  }
 }
 
 /**
@@ -161,10 +183,14 @@ export async function refreshThreadStart(
     `SELECT created_at FROM items WHERE id = ?`,
     parentId,
   );
-  const { fetchOldThread } = conversation.driver;
+  const fetchOldThread = findOldThreadFetch(conversation);
   const { completeFromMs = Infinity } = readChatContainerMeta(store, containerId);
   const isStartStored = start !== undefined && start.created_at >= completeFromMs;
-  if (fetchOldThread === undefined || isStartStored) return WHOLE_THREAD;
+  if (isStartStored) return WHOLE_THREAD;
+  if (start !== undefined && hasQuotedThreads(conversation.listed.container)) {
+    return downloadBackTo(store, containerId, start.created_at);
+  }
+  if (fetchOldThread === undefined) return WHOLE_THREAD;
   return downloadThread(store, conversation, { channelId: containerId, parentId }, fetchOldThread);
 }
 
@@ -224,17 +250,18 @@ function readUnreadThreads(store: StoreDb, containerId: string): ReadonlyArray<R
 
 /**
  * Marks a conversation read here. A reply that only its thread shows stays unread, unless the
- * threads are included.
+ * threads are included. Threads made of quotes are not: each is unread until it was open.
  */
 export function markChatRead(
   store: StoreDb,
   containerId: string,
-  { nowMs, includeThreads }: { readonly nowMs: number; readonly includeThreads: boolean },
+  options: { readonly nowMs: number; readonly includeThreads: boolean },
 ): ChatReadHere {
+  const includeThreads = options.includeThreads && !isThreadedByQuotes(store.db, containerId);
   const newest = readNewestMessage(store, containerId);
   if (newest === undefined) return { isChanged: false, threads: [] };
   const threads = includeThreads ? readUnreadThreads(store, containerId) : [];
-  updateChatContainerMeta(store, containerId, { localLookedAtMs: nowMs });
+  updateChatContainerMeta(store, containerId, { localLookedAtMs: options.nowMs });
   const { localReadMs = 0, keptUnreadAtMs } = readChatContainerMeta(store, containerId);
   if (newest.ms > localReadMs || keptUnreadAtMs !== undefined) {
     const readMs = Math.max(newest.ms, localReadMs);

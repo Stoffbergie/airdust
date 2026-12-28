@@ -96,6 +96,7 @@ it("builds no more than the limit to open a chat of 60 messages", () => {
           onToggleReaction: doNothing,
           onOpenChannel: doNothing,
           allowSend: true,
+          canReply: true,
         }}
       />
     </ChatPersonContext>,

@@ -16,7 +16,7 @@ import { readPersonPresence } from "./peoplePresence.ts";
 import { type FindPictureUrl, findPicturesFor } from "./personPictures.ts";
 import { filterByIds, sqlAll } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
-import { IS_THREAD_REPLY_SQL, READ_FLAG } from "./shownInChannel.ts";
+import { HAS_QUOTED_THREADS_SQL, IS_THREAD_REPLY_SQL, READ_FLAG } from "./shownInChannel.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
 
 const NEVER_READ_MS = Number.MAX_SAFE_INTEGER;
@@ -62,20 +62,29 @@ const UNREAD_MENTIONS_SQL = `(SELECT count(*) FROM items i
  * Moment up to which direct message `c`, with inbox row `n`, was read, there or in the inbox. A row
  * that shows a thread says nothing about the messages outside it.
  */
-const DM_READ_UP_TO_SQL = `MAX(${READ_UP_TO_SQL}, IFNULL(c.meta_json ->> '$.inboxReadMs', 0),
+export const DM_READ_UP_TO_SQL = `MAX(${READ_UP_TO_SQL}, IFNULL(c.meta_json ->> '$.inboxReadMs', 0),
   IIF(n.thread_id = c.id AND (n.unread = 0 OR n.state NOT IN ('open', 'snoozed')), n.arrived_at, 0))`;
+
+/**
+ * The replies `i` of direct message `c`, with inbox row `n`, that nobody read. Only where threads
+ * are made of quotes: the mask leaves out own replies, read ones and those also in the channel.
+ */
+const UNREAD_QUOTED_REPLIES_SQL = `FROM items i
+  WHERE ${HAS_QUOTED_THREADS_SQL} AND i.container_id = c.id
+    AND i.parent_item_id IS NOT NULL AND (i.flags_mask & 648) = 0
+    AND i.created_at > ${SETTLED_UP_TO_SQL} AND NOT (n.target_id IS i.id AND n.unread = 0)`;
 
 /**
  * Unread messages of direct message `c`. At least one while its inbox row is unread or a newer
  * message is not downloaded yet. The stored count is for a chat that was never synced.
  */
 const DM_UNREAD_SQL = `MAX(
-  IIF(n.unread = 1 AND n.thread_id = c.id AND n.state IN ('open', 'snoozed'), 1, 0),
+  IIF(n.unread = 1 AND (n.thread_id = c.id OR ${HAS_QUOTED_THREADS_SQL}) AND n.state IN ('open', 'snoozed'), 1, 0),
   IIF(c.meta_json ->> '$.undownloadedMs' > ${DM_READ_UP_TO_SQL}, 1, 0),
   IIF(c.meta_json ->> '$.assumedReadMs' IS NULL, c.unread_count, (
     SELECT count(*) FROM items i
     WHERE i.container_id = c.id AND i.parent_item_id IS NULL AND (i.flags_mask & 8) = 0
-      AND i.created_at > ${DM_READ_UP_TO_SQL})))`;
+      AND i.created_at > ${DM_READ_UP_TO_SQL}) + (SELECT count(*) ${UNREAD_QUOTED_REPLIES_SQL})))`;
 
 /** Columns with the last message `m` of a chat. */
 export const LAST_MESSAGE_COLUMNS_SQL = `m.created_at AS last_ms, m.sender_name AS last_sender,

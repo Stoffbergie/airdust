@@ -209,10 +209,12 @@ export function ConversationPane(props: ConversationPaneProps) {
   const selfPersonId = resolveSelfPersonId(heading?.accountId);
   usePrefetchDmPartner(channelId, heading, conversation, props.revision);
   const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
-  const hasThreads = heading?.isDirectMessage === false || heading?.source === "slack";
+  const isWhatsApp = heading?.source === "whatsapp";
+  const canReply = heading?.isDirectMessage === false || heading?.source === "slack";
   const actions: ChatMessageActions = {
-    onOpenThread: hasThreads ? selectThread : undefined,
-    onToggleReaction: heading?.source === "whatsapp" ? undefined : props.onToggleReaction,
+    onOpenThread: isWhatsApp ? undefined : selectThread,
+    canReply,
+    onToggleReaction: isWhatsApp ? undefined : props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
     onOpenQuoted: (quoted, isClick) =>
       conversation.openQuoted(quoted, {

@@ -40,7 +40,9 @@ export function buildReminderDraftKey(id: string, origin: ReminderOriginView | u
     return `${REMINDER_PREFIX}${encodedId}${REMINDER_MAIL_TAG}${messageMarkOf(origin.targetId)}`;
   }
   if (isChatSource(origin.source)) {
-    const parentId = origin.threadParentId ?? (origin.isDirectMessage ? "" : origin.targetId);
+    const isTeamsChat = origin.source === "teams" && origin.isDirectMessage;
+    const threadParentId = isTeamsChat ? "" : origin.threadParentId;
+    const parentId = threadParentId ?? (origin.isDirectMessage ? "" : origin.targetId);
     return `${REMINDER_PREFIX}${encodedId}:${origin.source}:${origin.channelId ?? ""}:${parentId}`;
   }
   return `${REMINDER_PREFIX}${encodedId}`;

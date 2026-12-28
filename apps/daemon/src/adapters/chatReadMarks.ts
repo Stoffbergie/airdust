@@ -2,6 +2,7 @@ import { IS_UNREAD_SQL } from "../store/ChatListQuery.ts";
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import {
+  HAS_QUOTED_THREADS_SQL,
   MENTION_FLAG,
   READ_FLAG,
   SHOWN_IN_CHANNEL_SQL,
@@ -60,6 +61,24 @@ export function markShownRepliesRead(
     store,
     containerId,
     `i.parent_item_id IS NOT NULL AND i.created_at <= ? AND ${SHOWN_IN_CHANNEL_SQL}`,
+    readUpToMs,
+  );
+}
+
+/**
+ * Marks the replies read that somebody saw in Teams or Slack itself, which had them read up to
+ * here. Where threads are made of quotes, its conversation shows every reply.
+ */
+export function markProviderReadReplies(
+  store: StoreDb,
+  containerId: string,
+  readUpToMs: number,
+): boolean {
+  return markRead(
+    store,
+    containerId,
+    `i.parent_item_id IS NOT NULL AND i.created_at <= ?
+     AND (${HAS_QUOTED_THREADS_SQL} OR ${SHOWN_IN_CHANNEL_SQL})`,
     readUpToMs,
   );
 }

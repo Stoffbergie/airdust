@@ -59,6 +59,19 @@ function describeMissingReplies(
     : undefined;
 }
 
+/** Puts the day of the first reply beside the reply count, when it is not that of the message. */
+function describeRepliesDay(
+  { parentMessage, replies }: ChatThreadDrawerProps,
+  hasEveryReply: boolean,
+) {
+  const parentDay = parentMessage?.dayLabel;
+  const firstReplyDay = replies[0]?.dayLabel ?? parentDay;
+  const isOtherDay = hasEveryReply && parentDay !== undefined && firstReplyDay !== parentDay;
+  return isOtherDay
+    ? { note: firstReplyDay, shownDay: firstReplyDay }
+    : { note: undefined, shownDay: parentDay };
+}
+
 /** Leaves the cursor alone when another box is being written in by the time the replies are here. */
 function useFocusedInput(focusCount: number) {
   const inputRef = useRef<HTMLDivElement>(null);
@@ -78,10 +91,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const missingNote = describeMissingReplies(props, loadStatus);
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
   const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount);
-  const parentDay = parentMessage?.dayLabel;
-  const firstReplyDay = replies[0]?.dayLabel ?? parentDay;
-  const hasEveryReply = replyTotal > 0 && missingNote === undefined;
-  const isOtherDay = hasEveryReply && parentDay !== undefined && firstReplyDay !== parentDay;
+  const repliesDay = describeRepliesDay(props, replyTotal > 0 && missingNote === undefined);
   const threadActions = {
     ...props.actions,
     onOpenThread: undefined,
@@ -92,6 +102,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
     <ChatSidePane
       title="Thread"
       closeLabel="Close thread"
+      focusCount={props.focusCount}
       messageBoxRef={props.messageBoxRef}
       onClose={props.onClose}
     >
@@ -112,10 +123,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
           />
         )}
         {replyTotal > 0 && (
-          <ChatDividerLine
-            label={formatReplyCount(replyTotal)}
-            note={isOtherDay ? firstReplyDay : undefined}
-          />
+          <ChatDividerLine label={formatReplyCount(replyTotal)} note={repliesDay.note} />
         )}
         {missingNote !== undefined && (
           <p
@@ -126,25 +134,27 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         )}
         <ChatMessageList
           messages={replies}
-          shownDay={isOtherDay ? firstReplyDay : parentDay}
+          shownDay={repliesDay.shownDay}
           focusedMessage={props.focusedMessage}
           litCount={litCount}
           actions={threadActions}
         />
       </ChatScrollArea>
       {props.notice}
-      <ChatMessageBox
-        channelId={channelId}
-        parentId={parentId}
-        messages={parentMessage ? [parentMessage, ...replies] : replies}
-        isLoading={loadStatus === "loading" || missingNote === LOADING_NOTE}
-        boxRef={inputRef}
-        accountId={props.accountId}
-        label="Reply in thread"
-        allowSend={props.allowSend}
-        onEnableSend={props.onEnableSend}
-        onSend={props.onSendReply}
-      />
+      {props.actions.canReply && (
+        <ChatMessageBox
+          channelId={channelId}
+          parentId={parentId}
+          messages={parentMessage ? [parentMessage, ...replies] : replies}
+          isLoading={loadStatus === "loading" || missingNote === LOADING_NOTE}
+          boxRef={inputRef}
+          accountId={props.accountId}
+          label="Reply in thread"
+          allowSend={props.allowSend}
+          onEnableSend={props.onEnableSend}
+          onSend={props.onSendReply}
+        />
+      )}
     </ChatSidePane>
   );
 }

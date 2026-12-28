@@ -1,5 +1,7 @@
 import { settleArrivedChatMessages } from "../outbox/chatOutboxReconcile.ts";
 import { sqlAll } from "../store/queryRows.ts";
+import { threadQuotedReplies } from "../store/quotedThreads.ts";
+import { hasQuotedThreads } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   chatReadUpToMs,
@@ -36,11 +38,12 @@ import {
   refreshReplyCounts,
   storeChatMessages,
 } from "./chatMessageStore.ts";
+import { readQuotedParents } from "./chatQuotedParents.ts";
 import {
   listReadMessages,
   markArrivedRepliesRead,
   markOldRepliesRead,
-  markShownRepliesRead,
+  markProviderReadReplies,
 } from "./chatReadMarks.ts";
 
 export function buildTarget(driver: ChatDriver, container: SyncedChatContainer): ChatMessageTarget {
@@ -145,7 +148,7 @@ export function storeListedConversation(
   const known = storeListedMeta(store, containerId, listed);
   const { readUpToMs = 0 } = listed;
   const hasReadFurther = readUpToMs > (known.providerReadMs ?? 0);
-  const repliesChanged = hasReadFurther && markShownRepliesRead(store, containerId, readUpToMs);
+  const repliesChanged = hasReadFurther && markProviderReadReplies(store, containerId, readUpToMs);
   const isBehind = listed.activityKey !== undefined && known.activityKey !== listed.activityKey;
   const unreadChanged = refreshChatUnread(store, containerId, isBehind);
   const inboxChanged = removeUnwantedInboxMessage(store, containerId);
@@ -167,9 +170,14 @@ function listInboxMessages(store: StoreDb, { target, messages }: ProjectToInboxA
   return messages.filter((message) => !readIds.has(idOf(message)));
 }
 
+/** Up to where replies count as read by themselves. Where they are quotes, only those marked so. */
+function readThreadsReadMs(store: StoreDb, container: SyncedChatContainer): number {
+  return hasQuotedThreads(container) ? 0 : readConnectedAtMs(store, container.source);
+}
+
 function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
   const { container, target } = args;
-  const readThreadsUpToMs = readConnectedAtMs(store, container.source);
+  const readThreadsUpToMs = readThreadsReadMs(store, container);
   const isProjected = projectChatConversationToInbox(store, {
     source: container.source,
     accountId: container.accountId,
@@ -201,7 +209,8 @@ function storeMessages(store: StoreDb, target: ChatMessageTarget, page: ChatMess
   const removed = removeDeletedMessages(store, target, page);
   const stored = storeChatMessages(store, target, page.messages);
   const settled = settleArrivedChatMessages(store, { ...target, messages: page.messages });
-  return removed || stored || settled;
+  const threaded = threadQuotedReplies(store.db, target.containerId);
+  return [removed, stored, settled, threaded].some(Boolean);
 }
 
 function listArrivingReplies(
@@ -242,7 +251,12 @@ export function storeChatThread(
     markOldRepliesRead(store, target.containerId, newReplies);
     const recounted = refreshReplyCounts(store, target, messages);
     const readUpToMs = chatReadUpToMs(readChatContainerMeta(store, target.containerId)) ?? 0;
-    const projected = projectToInbox(store, { container, target, messages, readUpToMs });
+    const projected = projectToInbox(store, {
+      container,
+      target,
+      messages: readQuotedParents(store, target, messages),
+      readUpToMs,
+    });
     return messagesChanged || recounted || projected;
   });
   page.onStored?.(target);
@@ -250,7 +264,7 @@ export function storeChatThread(
 }
 
 function projectOlderUnreadMentions(store: StoreDb, args: ProjectToInboxArgs): boolean {
-  const readThreadsUpToMs = readConnectedAtMs(store, args.container.source);
+  const readThreadsUpToMs = readThreadsReadMs(store, args.container);
   const unreadMentions = args.messages.filter(
     (m) => m.isMention && m.createdAtMs > (isOnlyInThread(m) ? readThreadsUpToMs : args.readUpToMs),
   );
@@ -291,25 +305,20 @@ export function storeChatPage(
     updateChatContainerMeta(store, target.containerId, extendCompleteRange(meta, page));
     markOldRepliesRead(store, target.containerId, newReplies);
     markArrivedRepliesRead(store, target.containerId, meta.providerReadMs ?? 0, newReplies);
+    const arrived = {
+      container,
+      target,
+      messages: readQuotedParents(store, target, page.messages),
+      readUpToMs: chatReadUpToMs(meta) ?? 0,
+    };
     if (olderThanMs !== Infinity) {
-      const args = {
-        container,
-        target,
-        messages: page.messages,
-        readUpToMs: chatReadUpToMs(meta) ?? 0,
-      };
-      const unreadChanged = projectOlderUnreadMentions(store, args);
+      const unreadChanged = projectOlderUnreadMentions(store, arrived);
       return messagesChanged || recounted || unreadChanged;
     }
     if (listed.activityKey !== undefined) {
       updateChatContainerMeta(store, target.containerId, { activityKey: listed.activityKey });
     }
-    const projected = projectToInbox(store, {
-      container,
-      target,
-      messages: page.messages,
-      readUpToMs: chatReadUpToMs(meta) ?? 0,
-    });
+    const projected = projectToInbox(store, arrived);
     const unreadChanged = refreshChatUnread(store, target.containerId, false);
     return [messagesChanged, recounted, renamed, projected, unreadChanged].some(Boolean);
   });

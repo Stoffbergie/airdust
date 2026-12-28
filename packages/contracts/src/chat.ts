@@ -210,6 +210,8 @@ export const ChatMessageView = Schema.Struct({
   edited: Schema.optional(Schema.Boolean),
   /** True for what stays in the place of a deleted message. */
   isDeleted: Schema.optional(Schema.Boolean),
+  /** Set where the quote it starts with is left out, because its thread already says that. */
+  hasHiddenAnswer: Schema.optional(Schema.Boolean),
   highlighted: Schema.Boolean,
   /** Counts delivered replies only. */
   replyCount: Schema.Number,

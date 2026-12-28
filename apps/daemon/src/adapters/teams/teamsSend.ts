@@ -12,6 +12,7 @@ import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { readWritten } from "../../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
+import { isThreadedByQuotes } from "../../store/quotedThreads.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { classifyChatProblem } from "../chatProblem.ts";
 import {
@@ -58,6 +59,11 @@ function hasChatAttachments(payload: Record<string, unknown>): boolean {
   return draftFiles.length > 0;
 }
 
+/** Names the thread a message is for. A chat whose threads are made of quotes has none in Teams. */
+function readThreadId(store: StoreDb, channelId: string, payload: Record<string, unknown>): string {
+  return isThreadedByQuotes(store.db, channelId) ? "" : asString(payload["parentId"]);
+}
+
 function validateTeamsTarget(
   store: StoreDb,
   row: ChatOutboxMessage,
@@ -84,7 +90,7 @@ function validateTeamsTarget(
     return { ok: false, reason: "error:channel_account_mismatch" };
   }
   const { accountId } = row;
-  const parentId = asString(row.payload["parentId"]);
+  const parentId = readThreadId(store, channelId, row.payload);
   const parentExternalId =
     parentId.length > 0 ? findChatThreadRoot(store, { channelId, accountId, parentId }) : undefined;
   if (parentId.length > 0 && parentExternalId === undefined) {

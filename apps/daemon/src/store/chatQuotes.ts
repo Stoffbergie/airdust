@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AvatarTint, ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
+import type { AvatarTint, ChatBodyBlock, ChatMessageView, ChatTextSpan } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { UNNAMED_PERSON } from "../adapters/chatMessage.ts";
@@ -153,6 +153,16 @@ function locateQuoted(
     ...location,
     place: passedOnFrom && describePlace(passedOnFrom, origin.row),
   };
+}
+
+/** Leaves out the quote a reply starts with when all it says is which thread the reply is in. */
+export function withoutAnswerQuote(message: ChatMessageView): ChatMessageView {
+  const [start, ...rest]: ReadonlyArray<StoredChatBlock> = message.blocks;
+  const answersStart =
+    start?.quotedExternalId !== undefined &&
+    message.parentId?.endsWith(`:${start.quotedExternalId}`) === true;
+  const saysMore = rest.length > 0 || message.attachments.length > 0;
+  return answersStart && saysMore ? { ...message, blocks: rest, hasHiddenAnswer: true } : message;
 }
 
 /**

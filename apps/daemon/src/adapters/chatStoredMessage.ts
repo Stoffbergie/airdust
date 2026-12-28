@@ -15,6 +15,8 @@ interface StoredMessage {
   readonly revision: string;
   readonly flagsMask: number;
   readonly editedAtMs: number | null;
+  /** The first message of the thread it is in. */
+  readonly parentId: string | null;
   /** A reply that was not for the person, so nothing says whether they read it. */
   readonly isOthersReply: 0 | 1;
 }
@@ -24,6 +26,7 @@ export function readStoredMessage(store: StoreDb, itemId: string): StoredMessage
   return sqlGet<StoredMessage>(
     store.db,
     `SELECT b.provider_rev AS revision, i.flags_mask AS flagsMask, i.edited_at AS editedAtMs,
+       i.parent_item_id AS parentId,
        (${IS_THREAD_REPLY_SQL} AND c.kind != 'dm' AND (i.flags_mask & ${String(MENTION_FLAG)}) = 0
          AND NOT ${COMES_TO_INBOX_SQL}) AS isOthersReply
      FROM items i JOIN item_blobs b ON b.item_rowid = i.rowid JOIN containers c ON c.id = i.container_id
