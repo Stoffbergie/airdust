@@ -62,7 +62,7 @@ function shouldWatchTrim(view: KeptDataView): boolean {
 
 interface KeptDataSetters {
   readonly mountedRef: { readonly current: boolean };
-  readonly requestIdRef: { current: number };
+  readonly requestsRef: { readonly current: { latest: number; running: number } };
   readonly revisionRef: { readonly current: number };
   readonly setKept: (view: KeptDataView) => void;
   readonly setLoadFailed: (failed: boolean) => void;
@@ -87,10 +87,10 @@ async function commitKeptDataUpdate(
   },
   state: KeptDataSetters,
 ): Promise<void> {
-  const reqId = ++state.requestIdRef.current;
+  const reqId = ++state.requestsRef.current.latest;
   const isTrimChange = isTrimChangeRpc(rpc);
   const wasWatching = state.isWatchingTrim;
-  const isLatest = () => state.mountedRef.current && state.requestIdRef.current === reqId;
+  const isLatest = () => state.mountedRef.current && state.requestsRef.current.latest === reqId;
   if (isTrimChange) state.onWatchTrimChange(true);
   state.setBusy(true);
   try {
@@ -111,20 +111,17 @@ async function commitKeptDataUpdate(
 function fetchKeptSizes(
   state: Pick<
     KeptDataSetters,
-    | "mountedRef"
-    | "requestIdRef"
-    | "revisionRef"
-    | "setKept"
-    | "setLoadFailed"
-    | "onWatchTrimChange"
+    "mountedRef" | "requestsRef" | "revisionRef" | "setKept" | "setLoadFailed" | "onWatchTrimChange"
   >,
   onDone?: () => void,
 ): void {
-  const reqId = ++state.requestIdRef.current;
+  const reqId = ++state.requestsRef.current.latest;
+  const isLatest = () => state.mountedRef.current && state.requestsRef.current.latest === reqId;
   const startRevision = state.revisionRef.current;
+  state.requestsRef.current.running += 1;
   void callDaemonRpc<KeptDataView>("keptData.get")
     .then((view) => {
-      if (!state.mountedRef.current || state.requestIdRef.current !== reqId) return;
+      if (!isLatest()) return;
       const clearingFiles = !view.keepFiles && view.fileBytes > 0;
       const watching = shouldWatchTrim(view);
       if (clearingFiles) {
@@ -135,15 +132,16 @@ function fetchKeptSizes(
       state.setKept(view);
       state.setLoadFailed(false);
       if (watching && state.revisionRef.current !== startRevision) {
-        fetchKeptSizes(state);
+        window.setTimeout(() => {
+          if (isLatest()) fetchKeptSizes(state);
+        }, POST_TRIM_REFRESH_MS);
       }
     })
     .catch(() => {
-      if (state.mountedRef.current && state.requestIdRef.current === reqId) {
-        state.setLoadFailed(true);
-      }
+      if (isLatest()) state.setLoadFailed(true);
     })
     .finally(() => {
+      state.requestsRef.current.running -= 1;
       if (state.mountedRef.current) onDone?.();
     });
 }
@@ -159,7 +157,7 @@ function useKeptDataState(options: {
   const [retrying, setRetrying] = useState(false);
   const [busy, setBusy] = useState(false);
   const mountedRef = useRef(true);
-  const requestIdRef = useRef(0);
+  const requestsRef = useRef({ latest: 0, running: 0 });
   const revisionRef = useRef(revision);
 
   useEffect(() => {
@@ -169,7 +167,7 @@ function useKeptDataState(options: {
   const loadSizes = useCallback(
     (onDone?: () => void) =>
       fetchKeptSizes(
-        { mountedRef, requestIdRef, revisionRef, setKept, setLoadFailed, onWatchTrimChange },
+        { mountedRef, requestsRef, revisionRef, setKept, setLoadFailed, onWatchTrimChange },
         onDone,
       ),
     [onWatchTrimChange],
@@ -183,7 +181,10 @@ function useKeptDataState(options: {
     };
   }, [loadSizes]);
 
-  useRevisionRefresh(revision, isWatchingTrim, busy, loadSizes);
+  const refreshSizes = useCallback(() => {
+    if (requestsRef.current.running === 0) loadSizes();
+  }, [loadSizes]);
+  useRevisionRefresh(revision, isWatchingTrim, busy, refreshSizes);
 
   const retry = () => {
     setRetrying(true);
@@ -195,7 +196,7 @@ function useKeptDataState(options: {
       { method, params, fallback },
       {
         mountedRef,
-        requestIdRef,
+        requestsRef,
         revisionRef,
         setKept,
         setLoadFailed,
