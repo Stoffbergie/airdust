@@ -24,6 +24,8 @@ export interface ChatMessageActions {
 
 interface ChatMessageListProps {
   readonly messages: ReadonlyArray<ChatEntry>;
+  /** Those before this place are not drawn yet. */
+  readonly drawnFrom?: number | undefined;
   readonly focusedMessage?: FocusedChatMessage | null | undefined;
   readonly litCount?: number | undefined;
   readonly unreadStart?: UnreadStart | undefined;
@@ -82,12 +84,14 @@ function SpotlitMessage(props: { readonly msg: ChatEntry; readonly children: Rea
  * first day has no line, so its messages say the day beside their time.
  */
 export function ChatMessageList(props: ChatMessageListProps) {
-  const { messages, focusedMessage, unreadStart, shownDay } = props;
+  const { messages, drawnFrom = 0, focusedMessage, unreadStart, shownDay } = props;
   const litId = focusedMessage?.isUnmarked === true ? undefined : focusedMessage?.messageId;
   const firstDay = shownDay ?? messages[0]?.dayLabel;
   return messages.map((msg, index) => {
+    if (index < drawnFrom) return null;
     const start = describeStart(props, index);
-    const needsDay = shownDay === undefined && msg.dayLabel === firstDay;
+    const isFirstDrawn = index === drawnFrom && !start.isNewDay;
+    const needsDay = shownDay === undefined && (msg.dayLabel === firstDay || isFirstDrawn);
     return (
       <div key={msg.id}>
         <StartLine

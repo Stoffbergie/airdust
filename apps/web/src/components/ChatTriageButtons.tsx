@@ -1,5 +1,6 @@
 import { Archive, Mail, MailOpen, MoreVertical, Trash2 } from "lucide-react";
 
+import { useMarkedItem } from "../lib/inboxMarks.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
@@ -54,7 +55,8 @@ export function ChatTriageButtons(props: {
   readonly item: InboxItem;
   readonly triage: ChatTriage;
 }) {
-  const { item, triage } = props;
+  const { triage } = props;
+  const item = useMarkedItem(props.item);
   return (
     <>
       <span aria-hidden="true" className="mx-1 h-5 w-px bg-hairline-strong" />

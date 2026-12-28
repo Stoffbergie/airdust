@@ -1,7 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 import * as NodeChildProcess from "node:child_process";
 
-const MAIL_BUNDLE_ID = "com.apple.mail";
+import { isMailRunning } from "./mailProcess.ts";
+
 const DEFAULT_SCRIPT_TIMEOUT_MS = 30_000;
 const IDLE_RETIRE_MS = 120_000;
 const ERR_AUTOMATION_DENIED = -1743;
@@ -28,7 +29,7 @@ export interface MailScriptRunner {
   readonly runAppleScript: (
     source: string,
     timeoutMs?: number,
-    isCurrent?: () => boolean,
+    isCurrent?: () => boolean | Promise<boolean>,
   ) => Promise<MailScriptRunResult>;
   readonly dispose: () => void;
 }
@@ -78,27 +79,6 @@ function toAsciiJsonLine(value: unknown): string {
     (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
   return `${escaped}\n`;
-}
-
-function isMailRunningAsync(): Promise<boolean> {
-  if (process.platform !== "darwin") {
-    return Promise.resolve(false);
-  }
-  return new Promise((resolve) => {
-    NodeChildProcess.execFile(
-      "/usr/bin/lsappinfo",
-      ["info", "-long", MAIL_BUNDLE_ID],
-      { encoding: "utf8", timeout: 3000 },
-      (error, stdout) => {
-        if (error !== null) {
-          resolve(false);
-          return;
-        }
-        const pidMatch = /"pid"\s*=\s*(\d+)/.exec(stdout);
-        resolve(pidMatch !== null && Number(pidMatch[1]) > 0);
-      },
-    );
-  });
 }
 
 interface PendingReply {
@@ -222,15 +202,15 @@ export class MailScriptingWorker implements MailScriptRunner {
   private async runLocked(
     source: string,
     timeoutMs: number,
-    isCurrent: () => boolean,
+    isCurrent: () => boolean | Promise<boolean>,
   ): Promise<MailScriptRunResult> {
     if (process.platform !== "darwin") {
       return { ok: false, reason: "not_darwin" };
     }
-    if (!(await isMailRunningAsync())) {
+    if (!(await isMailRunning())) {
       return { ok: false, reason: "mail_not_running" };
     }
-    if (!isCurrent()) return { ok: false, reason: "outdated" };
+    if (!(await isCurrent())) return { ok: false, reason: "outdated" };
     const child = this.ensureWorker();
     const id = this.nextId;
     this.nextId += 1;
@@ -259,9 +239,14 @@ export class MailScriptingWorker implements MailScriptRunner {
   runAppleScript(
     source: string,
     timeoutMs = DEFAULT_SCRIPT_TIMEOUT_MS,
-    isCurrent = () => true,
+    isCurrent: () => boolean | Promise<boolean> = () => true,
   ): Promise<MailScriptRunResult> {
-    const task = this.queue.then(() => this.runLocked(source, timeoutMs, isCurrent));
+    return this.runInTurn(() => this.runLocked(source, timeoutMs, isCurrent));
+  }
+
+  /** Has something wait for the scripts before it, and the scripts after it wait for that. */
+  runInTurn<Result>(run: () => Promise<Result>): Promise<Result> {
+    const task = this.queue.then(run);
     this.queue = task.then(
       () => undefined,
       () => undefined,

@@ -8,6 +8,7 @@ import type { WrittenText } from "@airdust/contracts";
 import { indent, lines, mailboxPathText, quoteText } from "../adapters/mail/appleScriptText.ts";
 import { findImportedMailboxPath } from "../adapters/mail/mailEnvelopeLookup.ts";
 import type { MailScriptRunner, MailScriptRunResult } from "../adapters/mail/mailScripting.ts";
+import { keepMailOutOfSight } from "../adapters/mail/mailViewers.ts";
 import { runScriptWithMailOpen } from "../adapters/mail/openMail.ts";
 import type { CalendarPart } from "./mailCalendarPart.ts";
 import { readMailBelow } from "./originalMail.ts";
@@ -235,6 +236,7 @@ export async function sendMailViaAppleMail(
     return { status: "failed", reason: imported.error ?? "import_failed" };
   }
 
+  await keepMailOutOfSight(deps.runner, () => deps.findRefusal() === undefined);
   const sendScript = buildRedirectAndSendScript({
     importedPath: imported.importedPath,
     sender: input.from,
@@ -242,7 +244,8 @@ export async function sendMailViaAppleMail(
     cc: input.cc ?? [],
     bcc: input.bcc ?? [],
   });
-  const sendRes = await deps.runner.runAppleScript(
+  const sendRes = await runScriptWithMailOpen(
+    deps.runner,
     sendScript,
     SEND_SCRIPT_TIMEOUT_MS,
     () => deps.findRefusal() === undefined,

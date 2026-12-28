@@ -2,7 +2,11 @@
 import type { InboxTriageResult } from "@airdust/contracts";
 
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
-import { planMailWriteback, runMailWriteback } from "../adapters/mail/mailWriteback.ts";
+import {
+  type MailWritebackResult,
+  planMailWriteback,
+  runMailWriteback,
+} from "../adapters/mail/mailWriteback.ts";
 import {
   cancelMailMove,
   claimDueMailWriteback,
@@ -23,6 +27,8 @@ import type { StoreDb } from "../store/StoreDb.ts";
 /** Time to move something back to the inbox before Apple Mail moves it. */
 const MOVE_DELAY_MS = 10_000;
 const RETRY_DELAY_MS = 15_000;
+/** Time before a Mail that did not come up is started again. */
+const START_AGAIN_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 5;
 
 /** Carries mail triage to Apple Mail from a durable queue that survives restarts and a closed Mail. */
@@ -34,6 +40,10 @@ export class MailTriageWriteback {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pausedUntil = 0;
   private automationDenied = false;
+  /** The conversations with a move Apple Mail was asked for, which does not start it again. */
+  private readonly askedMoves = new Set<string>();
+  private startMailAfter = 0;
+  private isMailClosed = false;
   private flushing = false;
   private closed = false;
 
@@ -60,6 +70,10 @@ export class MailTriageWriteback {
     if (messages.length === 0) return "local";
     const runAt = Date.now() + (isMove ? MOVE_DELAY_MS : 0);
     enqueueMailWriteback(this.store, { ...change, inboxId, messages, runAt });
+    if (isMove) {
+      this.askedMoves.delete(inboxId);
+      this.startMailAfter = 0;
+    }
     this.schedule();
     return this.automationDenied ? "blocked" : "queued";
   }
@@ -73,7 +87,10 @@ export class MailTriageWriteback {
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
     const nextAt = nextMailWritebackAt(this.store);
-    if (nextAt === undefined) return;
+    if (nextAt === undefined) {
+      this.askedMoves.clear();
+      return;
+    }
     this.flushIn(Math.max(0, Math.max(nextAt, this.pausedUntil) - Date.now()));
   }
 
@@ -94,6 +111,7 @@ export class MailTriageWriteback {
       return;
     }
     this.flushing = true;
+    this.isMailClosed = false;
     try {
       resumeInterruptedMailWriteback(this.store);
       let entry = claimDueMailWriteback(this.store, Date.now());
@@ -106,14 +124,31 @@ export class MailTriageWriteback {
     this.schedule();
   }
 
-  private async apply(entry: QueuedMailWriteback): Promise<boolean> {
+  /** Tries a change. A closed Mail is only started for a move it was not asked for yet. */
+  private async run(entry: QueuedMailWriteback): Promise<MailWritebackResult> {
+    const isUnasked = entry.aspect === "move" && !this.askedMoves.has(entry.inboxId);
+    const canStartMail = isUnasked && Date.now() >= this.startMailAfter;
+    if (this.isMailClosed && !canStartMail) return { status: "closed" };
     const result = await runMailWriteback({
       ...entry,
       runner: this.runner,
-      isAllowed: () => this.store.safety.allowMailChanges,
+      canStartMail,
+      isAllowed: () => !this.closed && this.store.safety.allowMailChanges,
     }).catch(() => ({ status: "unavailable", automationDenied: false }) as const);
+    if (canStartMail && result.status === "closed") {
+      this.startMailAfter = Date.now() + START_AGAIN_MS;
+    }
+    return result;
+  }
+
+  /** Makes a change, or puts it back to wait. Says whether the changes after it can go on. */
+  private async apply(entry: QueuedMailWriteback): Promise<boolean> {
+    const result = await this.run(entry);
     if (this.closed) return false;
+    this.isMailClosed = result.status === "closed";
     this.automationDenied = result.status === "unavailable" && result.automationDenied;
+    const wasAsked = result.status !== "closed" && result.status !== "unasked";
+    if (entry.aspect === "move" && wasAsked) this.askedMoves.add(entry.inboxId);
     if (result.status === "done") {
       completeMailWriteback(this.store, entry, Date.now());
       return true;
@@ -123,10 +158,10 @@ export class MailTriageWriteback {
       return true;
     }
     const runAt = Date.now() + RETRY_DELAY_MS;
-    if (result.status === "unavailable") {
-      this.pausedUntil = runAt;
+    if (result.status !== "refused") {
+      if (result.status !== "closed") this.pausedUntil = runAt;
       retryMailWriteback(this.store, entry, { runAt, attempts: entry.attempts });
-      return false;
+      return result.status === "closed";
     }
     const attempts = isAwaitingThread(this.store, entry) ? entry.attempts : entry.attempts + 1;
     if (attempts >= MAX_ATTEMPTS) {

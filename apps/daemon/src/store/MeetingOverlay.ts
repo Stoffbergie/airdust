@@ -12,6 +12,7 @@ import { loadMailGuests } from "./mailMeetingOverlay.ts";
 import {
   AnswerPayload,
   CancelPayload,
+  CATCH_UP_MS,
   type ChangePayload,
   CreatePayload,
   isChange,
@@ -23,14 +24,11 @@ import {
   readSeriesUid,
   toSeriesUid,
 } from "./meetingPayload.ts";
-import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 const isAnswer = Schema.is(AnswerPayload);
 const isCancel = Schema.is(CancelPayload);
 const isCreate = Schema.is(CreatePayload);
-
-/** Teams took it, but Apple Calendar can take a while to hear about it. */
-const CATCH_UP_MS = 2 * DAY_MS;
 
 /**
  * Whether Apple Calendar has, or once had, the new meeting of an outbox row. It can be moved there,
@@ -254,7 +252,7 @@ function describeNewMeeting(
 
 /**
  * A change that was made before Apple Calendar knew the new meeting goes on to the event it became,
- * unless that was changed there since.
+ * unless that was changed there since. One that was called off stays off.
  */
 function followNewEvent(db: DatabaseSync, sent: SentRow, payload: unknown): unknown {
   if (!isChange(payload) && !isCancel(payload)) return payload;
@@ -263,9 +261,10 @@ function followNewEvent(db: DatabaseSync, sent: SentRow, payload: unknown): unkn
   const event = sqlGet<{ readonly id: string; readonly changed_at: number | null }>(
     db,
     `SELECT id, changed_at FROM calendar_events
-     WHERE account_id = ? AND lower(ical_uid) = lower(?) AND coalesce(changed_at, 0) <= ?`,
+     WHERE account_id = ? AND lower(ical_uid) = lower(?) AND (? OR coalesce(changed_at, 0) <= ?)`,
     target.calendarAccountId ?? "",
     target.icalUid,
+    Number(isCancel(payload)),
     sent.updated_at,
   );
   if (event === undefined) return payload;

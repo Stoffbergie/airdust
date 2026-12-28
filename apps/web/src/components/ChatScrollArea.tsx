@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { MessageBarsContext, useLaterMessageBars } from "../lib/messageBars.ts";
 import { useConversationReading } from "../lib/useConversationReading.ts";
+import { useUnfilled } from "../lib/useNewestFirst.ts";
 import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 
@@ -22,6 +23,10 @@ interface ChatScrollAreaProps {
   readonly hasOlderMessages?: boolean | undefined;
   readonly onLoadOlder?: (() => Promise<void>) | undefined;
   readonly openedMessage?: FocusedChatMessage | null | undefined;
+  /** The place of the oldest message that is drawn. */
+  readonly drawnFrom?: number | undefined;
+  /** Called before anything is shown when the messages leave room at the end. */
+  readonly onUnfilled?: (() => void) | undefined;
   readonly children: ReactNode;
 }
 
@@ -36,6 +41,8 @@ export function ChatScrollArea({
   hasOlderMessages = false,
   onLoadOlder,
   openedMessage = null,
+  drawnFrom = 0,
+  onUnfilled,
   children,
 }: ChatScrollAreaProps) {
   const newestMessageId = messages.at(-1)?.id ?? "";
@@ -54,12 +61,13 @@ export function ChatScrollArea({
     });
   };
   const scroll = useTimelineScroll({
-    oldestMessageId: messages[0]?.id ?? "",
+    oldestMessageId: messages[drawnFrom]?.id ?? "",
     newestMessageId,
     openedMessage,
     isNewestSending: messages.at(-1)?.delivery?.state === "sending",
     onNearStart: loadOlder,
   });
+  useUnfilled(scroll.viewportRef, onUnfilled);
   useConversationReading({
     channelId,
     threadParentId,

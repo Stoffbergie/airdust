@@ -7,6 +7,7 @@ import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import { readMailCursor, writeMailCursor } from "./mailCursors.ts";
 import { mailItemId } from "./mailIngest.ts";
 import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";
+import type { StoredMailRow } from "./mailSyncPlan.ts";
 
 export function resolveStartCutoffMs(store: StoreDb, nowMs: number): number {
   const known = Number(readMailCursor(store, "start_cutoff"));
@@ -21,6 +22,17 @@ interface MailThreadSync {
   readonly startMode: "zero" | "unread" | "all";
   readonly cutoffMs: number;
   readonly isFixture: boolean;
+}
+
+type InboxRowValues = Readonly<Record<string, string | number | null>>;
+
+/** What the store has that decides the inbox row of a conversation. */
+export interface StoredConversation {
+  readonly row: InboxRowValues | undefined;
+  readonly triage: StoredTriage | undefined;
+  readonly accountLabel: string;
+  /** The text to show when Apple Mail has no summary. */
+  readonly snippet: string;
 }
 
 interface StoredTriage {
@@ -58,48 +70,40 @@ function dropMatchedOverrides(
 
 /** Decides where a conversation belongs that the user has not acted on in Airdust. */
 function untouchedMailState(
-  store: StoreDb,
-  options: MailThreadSync & { readonly inboxId: string; readonly newest: MailEnvelopeRecord },
+  options: MailThreadSync & { readonly newest: MailEnvelopeRecord },
+  known: InboxRowValues | undefined,
 ): string {
   const { messages, newest, startMode } = options;
   if (options.isFixture || startMode === "all") return "open";
   const isNewMail = newest.dateReceivedMs >= options.cutoffMs;
   if (startMode === "zero") return isNewMail ? "open" : "settled";
   if (messages.some((message) => !message.read)) return "open";
-  const known = sqlGet<{ readonly state: string; readonly arrived_at: number }>(
-    store.db,
-    `SELECT state, arrived_at FROM inbox_items WHERE id = ?`,
-    options.inboxId,
-  );
-  if (known !== undefined && known.arrived_at >= newest.dateReceivedMs) return known.state;
+  if (known !== undefined && Number(known["arrived_at"]) >= newest.dateReceivedMs) {
+    return String(known["state"]);
+  }
   return isNewMail ? "open" : "settled";
 }
 
-function resolveMailTriageState(
-  store: StoreDb,
-  options: MailThreadSync & { readonly inboxId: string; readonly newest: MailEnvelopeRecord },
-): { readonly state: string; readonly unread: number; readonly flagged: number } {
-  const { inboxId, messages, newest } = options;
-  const triage = sqlGet<StoredTriage>(
-    store.db,
-    `SELECT t.state, t.unread_override, t.flagged_override,
-            coalesce(t.seen_arrived_at, min(i.arrived_at, t.updated_at), t.updated_at)
-              AS seen_arrived_at
-     FROM local_triage_intent t LEFT JOIN inbox_items i ON i.id = t.inbox_id
-     WHERE t.inbox_id = ?`,
-    inboxId,
-  );
-  const provider = {
+/** Whether mail came in after the user last decided about the conversation. */
+function hasNewerMail(newest: MailEnvelopeRecord, triage: StoredTriage): boolean {
+  return newest.dateReceivedMs > triage.seen_arrived_at;
+}
+
+function readProviderMarks(messages: ReadonlyArray<MailEnvelopeRecord>) {
+  return {
     unread: messages.some((message) => !message.read) ? 1 : 0,
     flagged: messages.some((message) => message.flagged) ? 1 : 0,
   };
-  if (triage === undefined) {
-    return { state: untouchedMailState(store, options), ...provider };
-  }
+}
+
+function resolveMailTriageState(
+  options: MailThreadSync & { readonly newest: MailEnvelopeRecord },
+  { row, triage }: StoredConversation,
+): { readonly state: string; readonly unread: number; readonly flagged: number } {
+  const provider = readProviderMarks(options.messages);
+  if (triage === undefined) return { state: untouchedMailState(options, row), ...provider };
   const flagged = triage.flagged_override ?? provider.flagged;
-  dropMatchedOverrides(store, inboxId, provider);
-  if (newest.dateReceivedMs > triage.seen_arrived_at) {
-    reopenForNewMail(store, inboxId, newest.dateReceivedMs);
+  if (hasNewerMail(options.newest, triage)) {
     return { state: "open", unread: provider.unread, flagged };
   }
   return { state: triage.state, unread: triage.unread_override ?? provider.unread, flagged };
@@ -125,36 +129,50 @@ interface MailInboxRow {
   readonly flagged: number;
 }
 
-function writeInboxRow(store: StoreDb, inboxId: string, row: MailInboxRow, nowMs: number): boolean {
-  const columns = Object.keys(row);
-  const values = Object.values(row) as Array<string | number | null>;
-  const existing = sqlGet<Record<string, string | number | null>>(
-    store.db,
-    `SELECT ${columns.join(", ")} FROM inbox_items WHERE id = ?`,
-    inboxId,
-  );
-  if (existing !== undefined && columns.every((name, i) => existing[name] === values[i])) {
-    return false;
-  }
+const INBOX_ROW_COLUMNS = Object.keys({
+  account_id: true,
+  account_label: true,
+  target_id: true,
+  thread_id: true,
+  sender: true,
+  title: true,
+  snippet: true,
+  time_label: true,
+  group_label: true,
+  arrived_at: true,
+  initials: true,
+  tint: true,
+  avatar_url: true,
+  state: true,
+  unread: true,
+  flagged: true,
+} satisfies Record<keyof MailInboxRow, true>) as ReadonlyArray<keyof MailInboxRow>;
+
+function isSameRow(stored: InboxRowValues | undefined, row: MailInboxRow): boolean {
+  return stored !== undefined && INBOX_ROW_COLUMNS.every((name) => stored[name] === row[name]);
+}
+
+function writeInboxRow(store: StoreDb, inboxId: string, row: MailInboxRow, nowMs: number): void {
   store.db
     .prepare(
-      `INSERT INTO inbox_items(id, source, kind, ${columns.join(", ")})
-       VALUES (?, 'mail', 'mail', ${columns.map(() => "?").join(", ")})
+      `INSERT INTO inbox_items(id, source, kind, ${INBOX_ROW_COLUMNS.join(", ")})
+       VALUES (?, 'mail', 'mail', ${INBOX_ROW_COLUMNS.map(() => "?").join(", ")})
        ON CONFLICT(id) DO UPDATE SET
-         ${columns.map((name) => `${name} = excluded.${name}`).join(", ")}, rev = rev + 1`,
+         ${INBOX_ROW_COLUMNS.map((name) => `${name} = excluded.${name}`).join(", ")}, rev = rev + 1`,
     )
-    .run(inboxId, ...values);
+    .run(inboxId, ...INBOX_ROW_COLUMNS.map((name) => row[name]));
   store.db
     .prepare(
-      `INSERT OR REPLACE INTO handles(handle, kind, account_id, source, target_id, updated_at)
+      `INSERT OR IGNORE INTO handles(handle, kind, account_id, source, target_id, updated_at)
        VALUES (?, 'mail', ?, 'mail', ?, ?)`,
     )
     .run(`airdust:mail/${inboxId}`, row.account_id, inboxId, nowMs);
-  return true;
 }
 
-function snippetOf(store: StoreDb, message: MailEnvelopeRecord): string {
-  if (message.summary !== "") return message.summary;
+const TRIAGE_COLUMNS = `t.state, t.unread_override, t.flagged_override,
+  coalesce(t.seen_arrived_at, min(i.arrived_at, t.updated_at), t.updated_at) AS seen_arrived_at`;
+
+function readSnippet(store: StoreDb, message: MailEnvelopeRecord): string {
   const stored = sqlGet<{ readonly snippet: string }>(
     store.db,
     `SELECT snippet FROM items WHERE id = ?`,
@@ -163,40 +181,123 @@ function snippetOf(store: StoreDb, message: MailEnvelopeRecord): string {
   return stored?.snippet ?? "";
 }
 
-/** Brings one conversation's inbox row up to date, given its messages newest first. */
-export function syncMailInboxRow(store: StoreDb, options: MailThreadSync): boolean {
-  const { messages, nowMs, isFixture } = options;
-  const newest = messages[0];
-  if (newest === undefined) return false;
-  const { threadId, inboxId } = makeThreadAndInboxIds(newest, isFixture);
-  const meta = personMeta(newest.senderEmail, newest.senderName, isFixture);
+function readStoredConversation(
+  store: StoreDb,
+  inboxId: string,
+  newest: MailEnvelopeRecord,
+): StoredConversation {
   const account = sqlGet<{ readonly label: string; readonly address: string }>(
     store.db,
     `SELECT label, address FROM accounts WHERE id = ?`,
     newest.accountId,
   );
-  const triage = resolveMailTriageState(store, { ...options, inboxId, newest });
-  return writeInboxRow(
-    store,
-    inboxId,
-    {
-      account_id: newest.accountId,
-      account_label: account?.label || account?.address || newest.accountId,
-      target_id: mailItemId(newest.rowId),
-      thread_id: threadId,
-      sender: newest.senderName,
-      title: newest.subject,
-      snippet: snippetOf(store, newest),
-      time_label: formatClock(newest.dateReceivedMs, isFixture),
-      group_label: formatDayLabel(newest.dateReceivedMs, nowMs, isFixture),
-      arrived_at: newest.dateReceivedMs,
-      initials: meta.initials,
-      tint: meta.tint,
-      avatar_url: meta.avatar ?? null,
-      ...triage,
-    },
-    nowMs,
+  return {
+    row: sqlGet<InboxRowValues>(
+      store.db,
+      `SELECT ${INBOX_ROW_COLUMNS.join(", ")} FROM inbox_items WHERE id = ?`,
+      inboxId,
+    ),
+    triage: sqlGet<StoredTriage>(
+      store.db,
+      `SELECT ${TRIAGE_COLUMNS}
+       FROM local_triage_intent t LEFT JOIN inbox_items i ON i.id = t.inbox_id
+       WHERE t.inbox_id = ?`,
+      inboxId,
+    ),
+    accountLabel: account?.label || account?.address || newest.accountId,
+    snippet: newest.summary || readSnippet(store, newest),
+  };
+}
+
+/** Reads all mail conversations in the inbox at once, to find the few that need work. */
+export function readStoredConversations(
+  store: StoreDb,
+  messages: ReadonlyArray<StoredMailRow>,
+): ReadonlyMap<string, StoredConversation> {
+  const snippets = new Map(messages.map((message) => [message.id, message.snippet]));
+  const triages = sqlAll<StoredTriage & { readonly inbox_id: string }>(
+    store.db,
+    `SELECT t.inbox_id, ${TRIAGE_COLUMNS}
+     FROM local_triage_intent t JOIN inbox_items i ON i.id = t.inbox_id
+     WHERE i.source = 'mail' AND i.kind = 'mail'`,
   );
+  const triageById = new Map(triages.map((triage) => [triage.inbox_id, triage]));
+  const rows = sqlAll<InboxRowValues & { readonly id: string }>(
+    store.db,
+    `SELECT i.id, ${INBOX_ROW_COLUMNS.map((name) => `i.${name}`).join(", ")},
+            coalesce(nullif(a.label, ''), nullif(a.address, ''), i.account_id) AS label_now
+     FROM inbox_items i
+     LEFT JOIN accounts a ON a.id = i.account_id
+     WHERE i.source = 'mail' AND i.kind = 'mail'`,
+  );
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        row,
+        triage: triageById.get(row.id),
+        accountLabel: String(row["label_now"]),
+        snippet: snippets.get(String(row["target_id"])) ?? "",
+      },
+    ]),
+  );
+}
+
+function buildInboxRow(
+  options: MailThreadSync & { readonly newest: MailEnvelopeRecord },
+  stored: StoredConversation,
+): MailInboxRow {
+  const { newest, nowMs, isFixture } = options;
+  const meta = personMeta(newest.senderEmail, newest.senderName, isFixture);
+  return {
+    account_id: newest.accountId,
+    account_label: stored.accountLabel,
+    target_id: mailItemId(newest.rowId),
+    thread_id: makeThreadAndInboxIds(newest, isFixture).threadId,
+    sender: newest.senderName,
+    title: newest.subject,
+    snippet: newest.summary || stored.snippet,
+    time_label: formatClock(newest.dateReceivedMs, isFixture),
+    group_label: formatDayLabel(newest.dateReceivedMs, nowMs, isFixture),
+    arrived_at: newest.dateReceivedMs,
+    initials: meta.initials,
+    tint: meta.tint,
+    avatar_url: meta.avatar ?? null,
+    ...resolveMailTriageState(options, stored),
+  };
+}
+
+/** Whether `syncMailInboxRow` would leave everything about a conversation as it is. */
+export function isInboxRowSettled(stored: StoredConversation, options: MailThreadSync): boolean {
+  const newest = options.messages[0];
+  if (newest === undefined) return true;
+  const { triage } = stored;
+  const provider = readProviderMarks(options.messages);
+  const isTriageSettled =
+    triage === undefined ||
+    (triage.unread_override !== provider.unread &&
+      triage.flagged_override !== provider.flagged &&
+      !hasNewerMail(newest, triage));
+  return isTriageSettled && isSameRow(stored.row, buildInboxRow({ ...options, newest }, stored));
+}
+
+/** Brings one conversation's inbox row up to date, given its messages newest first. */
+export function syncMailInboxRow(store: StoreDb, options: MailThreadSync): boolean {
+  const { messages, nowMs, isFixture } = options;
+  const newest = messages[0];
+  if (newest === undefined) return false;
+  const { inboxId } = makeThreadAndInboxIds(newest, isFixture);
+  const stored = readStoredConversation(store, inboxId, newest);
+  if (stored.triage !== undefined) {
+    dropMatchedOverrides(store, inboxId, readProviderMarks(messages));
+    if (hasNewerMail(newest, stored.triage)) {
+      reopenForNewMail(store, inboxId, newest.dateReceivedMs);
+    }
+  }
+  const row = buildInboxRow({ ...options, newest }, stored);
+  if (isSameRow(stored.row, row)) return false;
+  writeInboxRow(store, inboxId, row, nowMs);
+  return true;
 }
 
 export function removeInboxRow(store: StoreDb, inboxId: string): void {

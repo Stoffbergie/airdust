@@ -111,6 +111,26 @@ function mergeSenderRow(
   byKey.set(authorId, buildSenderPerson(account, row, authorId, email));
 }
 
+/** Messages of others in the chats of one account. The index of chat names holds all of this. */
+const WRITTEN_BY_OTHERS_SQL = `container_id IN (SELECT id FROM containers WHERE account_id = ?1)
+  AND (flags_mask & 8) = 0 AND (flags_mask & ${String(FROM_APP_FLAG)}) = 0`;
+const HAS_NAME_SQL = `sender_name != '' AND lower(sender_name) != 'unknown person'`;
+
+/** Finds the newest message under a name of everyone who wrote, chat by chat before all together. */
+const NEWEST_NAMED_SQL = `
+  WITH in_chat AS (
+    SELECT rowid AS row, MAX(created_at) AS last_ms, lower(sender_subject_id) AS person
+    FROM items WHERE ${WRITTEN_BY_OTHERS_SQL} AND ${HAS_NAME_SQL} AND sender_subject_id != ''
+    GROUP BY container_id, sender_subject_id
+    UNION ALL
+    SELECT rowid, MAX(created_at), lower(sender_name)
+    FROM items WHERE ${WRITTEN_BY_OTHERS_SQL} AND ${HAS_NAME_SQL} AND sender_subject_id = ''
+    GROUP BY lower(sender_name)
+  ), newest AS (SELECT row, MAX(last_ms) AS last_ms, person FROM in_chat GROUP BY person)
+  SELECT sender_subject_id, flags_mask, sender_name, sender_email, sender_initials, sender_tint,
+         sender_avatar_url, last_ms
+  FROM newest JOIN items ON items.rowid = newest.row ORDER BY person`;
+
 /** Merges message senders into the account's directory, preferring the latest real display name. */
 export function mergeSenderPeople(
   db: DatabaseSync,
@@ -120,11 +140,10 @@ export function mergeSenderPeople(
 ): void {
   const latestRows = sqlAll<{ readonly sid: string; readonly last_ms: number }>(
     db,
-    `SELECT lower(sender_subject_id) AS sid, MAX(created_at) AS last_ms
-     FROM items
-     WHERE account_id = ? AND source IN ('teams', 'slack')
-       AND (flags_mask & 8) = 0 AND (flags_mask & ${String(FROM_APP_FLAG)}) = 0
-       AND sender_subject_id != ''
+    `SELECT lower(sender_subject_id) AS sid, MAX(last_ms) AS last_ms FROM (
+       SELECT sender_subject_id, MAX(created_at) AS last_ms FROM items
+       WHERE ${WRITTEN_BY_OTHERS_SQL} AND sender_subject_id != ''
+       GROUP BY container_id, sender_subject_id)
      GROUP BY lower(sender_subject_id)`,
     account.id,
   );
@@ -133,17 +152,7 @@ export function mergeSenderPeople(
     const key = toPersonKey(row.sid);
     latestBySid.set(key, Math.max(latestBySid.get(key) ?? 0, row.last_ms));
   }
-  const rows = sqlAll<SenderRow>(
-    db,
-    `SELECT sender_subject_id, flags_mask, sender_name, sender_email, sender_initials,
-            sender_tint, sender_avatar_url, MAX(created_at) AS last_ms
-     FROM items
-     WHERE account_id = ? AND source IN ('teams', 'slack')
-       AND (flags_mask & 8) = 0 AND (flags_mask & ${String(FROM_APP_FLAG)}) = 0
-       AND sender_name != '' AND lower(sender_name) != 'unknown person'
-     GROUP BY COALESCE(NULLIF(lower(sender_subject_id), ''), lower(sender_name))`,
-    account.id,
-  );
+  const rows = sqlAll<SenderRow>(db, NEWEST_NAMED_SQL, account.id);
   for (const row of rows) {
     const latestMs =
       row.sender_subject_id.length > 0

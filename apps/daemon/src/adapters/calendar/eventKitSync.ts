@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import { adoptCalendarIds } from "../../store/arrivedMeetings.ts";
 import { followNewUid } from "../../store/CalendarAttachedItems.ts";
 import { rememberArrivedMeetings } from "../../store/MeetingOverlay.ts";
 import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
@@ -289,12 +290,16 @@ export function* applyEventKitReadInSteps(
   const insert = store.db.prepare(EVENTKIT_UPSERT_SQL);
   const keptIds = new Set(keptRows.map(({ id }) => id));
   const { firstPart, otherParts } = splitChanges(changed, removedIds, keptIds);
+  const storeEvents = (part: ReadonlyArray<(typeof changed)[number]>) => {
+    for (const { ev, id } of part) upsertEvent(store, insert, ev, id);
+    adoptCalendarIds(store.db);
+  };
   store.transaction(() => {
     rememberArrivedMeetings(store.db);
     if (calendarsChanged) replaceCalendars(store, read);
     for (const id of removedIds) deleteEventRow(store, id);
     shareKeptEdits(store, changed);
-    for (const { ev, id } of firstPart) upsertEvent(store, insert, ev, id);
+    storeEvents(firstPart);
   });
   applied.set(CALENDARS_KEY, { print: calendarsPrint, seen: new Set() });
   for (const id of removedIds) applied.delete(id);
@@ -302,9 +307,7 @@ export function* applyEventKitReadInSteps(
   store.bumpRevision();
   for (const part of otherParts) {
     yield;
-    store.transaction(() => {
-      for (const { ev, id } of part) upsertEvent(store, insert, ev, id);
-    });
+    store.transaction(() => storeEvents(part));
     for (const { id, print, seen } of part) applied.set(id, { print, seen });
     store.bumpRevision();
   }

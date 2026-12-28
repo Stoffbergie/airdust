@@ -5,6 +5,7 @@ import type {
   AccountSummary,
   AgentConnectionView,
   AgentConnectResult,
+  InboxItemView,
   MailThreadDetail,
   RsvpHorizonView,
   WrittenText,
@@ -23,6 +24,7 @@ import {
   type QueuedMail,
   WAITING_FOR_NETWORK,
 } from "./heldMailActions.ts";
+import { changeMark, readMarkedItem } from "./inboxMarks.ts";
 import { type InboxMove, moveInboxItem, restoreInboxItem } from "./inboxMoves.ts";
 import type { ChosenFolder } from "./moveFolders.ts";
 import { createNetworkActions } from "./networkActions.ts";
@@ -74,6 +76,7 @@ export interface WorkspaceActionContext {
   readonly setSelectedInboxId: (
     next: string | null | ((prev: string | null) => string | null),
   ) => void;
+  readonly findItem: (id: string) => InboxItemView | null | undefined;
   readonly isListed: (id: string) => boolean;
   readonly leaveList: (id: string) => LeavingItem;
   readonly countPick: () => void;
@@ -234,6 +237,13 @@ async function runStageNewMail(
   }
 }
 
+async function toggleFlag(ctx: WorkspaceActionContext, id: string): Promise<void> {
+  const item = ctx.findItem(id);
+  const store = () => runRpcWithToast(ctx, { method: "inbox.flag", params: { id } });
+  if (item === null || item === undefined) await store();
+  else await changeMark(item, { name: "flagged", isOn: !readMarkedItem(item).flagged }, store);
+}
+
 function createInboxAndMailActions(ctx: WorkspaceActionContext) {
   const runMove = (id: string, move: InboxMove) => void moveInboxItem(ctx, id, move);
   return {
@@ -246,7 +256,7 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
       void (ctx.isListed(id)
         ? restoreInboxItem(ctx, id)
         : runRpcWithToast(ctx, { method: "inbox.undo", params: { id } })),
-    toggleFlag: (id: string) => void runRpcWithToast(ctx, { method: "inbox.flag", params: { id } }),
+    toggleFlag: (id: string) => void toggleFlag(ctx, id),
     snoozeItem: (id: string, label: string, wakeAt: number) =>
       runMove(id, {
         method: "inbox.snooze",

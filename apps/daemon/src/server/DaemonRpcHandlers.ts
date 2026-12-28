@@ -22,6 +22,7 @@ import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
 import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
 import { NOTE_RPC_HANDLERS } from "./noteRpcHandlers.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
+import type { QuietMail } from "./QuietMail.ts";
 import { REMINDER_RPC_HANDLERS } from "./reminderRpcHandlers.ts";
 import { optStr, str } from "./rpcHelpers.ts";
 
@@ -47,6 +48,7 @@ export interface DaemonRpcContext {
     | undefined;
   readonly connectivity: Connectivity;
   readonly mailTriage?: MailTriageWriteback | undefined;
+  readonly quietMail?: QuietMail | undefined;
   readonly calendarWriteback?: CalendarWriteback | undefined;
   readonly reminderWriteback?: ReminderWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;
@@ -68,6 +70,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
         nowMs: now,
         liveSync: ctx.liveSyncState?.(),
         network: ctx.connectivity.view(),
+        appleMail: ctx.quietMail?.view(),
         parts: ctx.snapshotParts,
       }),
     );

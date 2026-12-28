@@ -124,6 +124,7 @@ export {
   SearchResultView,
 } from "./search.ts";
 export {
+  AppleMailState,
   DaemonPushEvent,
   DaemonRpcRequest,
   NetworkView,

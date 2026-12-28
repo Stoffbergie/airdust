@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import type { MeetingAnswer } from "@airdust/contracts";
 
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import { adoptCalendarIds } from "../../store/arrivedMeetings.ts";
 import { moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
 import { deleteLocalCalendarEvent } from "../../store/CalendarMutations.ts";
 import {
@@ -37,6 +38,7 @@ import {
 import {
   buildChangedEvent,
   buildNewEvent,
+  describeOrganizer,
   describeProposal,
   readTeamsZone,
 } from "./teamsMeetingRequests.ts";
@@ -168,6 +170,7 @@ function finishCreatedEvent(
   if (payload.meeting.replacesEventId?.startsWith("ev-local-")) {
     deleteLocalCalendarEvent(send.store, payload.meeting.replacesEventId);
   }
+  adoptCalendarIds(send.store.db);
 }
 
 async function sendNewMeeting(send: MeetingSend, payload: CreatePayload): Promise<string> {
@@ -195,15 +198,26 @@ async function sendNewMeeting(send: MeetingSend, payload: CreatePayload): Promis
 }
 
 /**
- * The whole event goes back, so it is read as the last thing before that. Without its people it is
- * not written back, because Teams could take that for nobody.
+ * Teams leaves the people out when nobody else is invited. Then the event goes back with only the
+ * organiser, as a new one does. When others are invited it is not written back without them.
  */
+function requirePeople(
+  send: MeetingSend,
+  event: TeamsCalendarEvent,
+  target: MeetingTarget,
+): TeamsCalendarEvent {
+  if (Array.isArray(event.raw["attendees"])) return event;
+  if (target.isAlone !== true) throw refuse("refused");
+  return { ...event, raw: { ...event.raw, attendees: [describeOrganizer(send.session)] } };
+}
+
+/** The whole event goes back, so it is read as the last thing before that. */
 async function sendChange(send: MeetingSend, payload: ChangePayload): Promise<string> {
   const zone = await readTeamsZone(send.session, send.deps);
   const isAllDay = payload.change.isAllDay ?? payload.target.isAllDay;
   if (isAllDay && !zone.isLocal) throw refuse("refused");
-  const event = await readWholeEvent(send, payload.target);
-  if (!Array.isArray(event.raw["attendees"])) throw refuse("refused");
+  const whole = await readWholeEvent(send, payload.target);
+  const event = requirePeople(send, whole, payload.target);
   const updatedCalendarEvent = write(() => buildChangedEvent(event, payload.change, zone));
   const isOnline = String(event.raw["isOnlineMeeting"] === true);
   await deliver(send, {

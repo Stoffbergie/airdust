@@ -92,10 +92,21 @@ function createPersonGroup(person: AccountPerson): MergedPersonGroup {
   };
 }
 
+/** Whether someone may be the person of a group with the same name. */
 function canMergeByName(group: MergedPersonGroup, person: AccountPerson): boolean {
   if (group.accounts.has(person.accountId)) return false;
   if (group.email !== undefined && person.email !== undefined) return false;
-  return person.name.trim().includes(" ") && group.name.toLowerCase() === person.name.toLowerCase();
+  return person.name.trim().includes(" ");
+}
+
+function fileUnder(
+  groupsByKey: Map<string, Array<MergedPersonGroup>>,
+  key: string,
+  group: MergedPersonGroup,
+): void {
+  const filed = groupsByKey.get(key);
+  if (filed === undefined) groupsByKey.set(key, [group]);
+  else filed.push(group);
 }
 
 /** Merges the same person across separate chat accounts and sorts recent conversations first. */
@@ -114,18 +125,27 @@ export function mergePeopleAcrossAccounts(
     accountNameCounts.set(key, count);
     if (count > 1) ambiguousNames.add(lowerName);
   }
+  const groupsByEmail = new Map<string, Array<MergedPersonGroup>>();
+  const groupsByName = new Map<string, Array<MergedPersonGroup>>();
+  const addGroup = (person: AccountPerson): void => {
+    const group = createPersonGroup(person);
+    groups.push(group);
+    fileUnder(groupsByName, person.name.toLowerCase(), group);
+    if (person.email !== undefined) fileUnder(groupsByEmail, person.email, group);
+  };
   for (const person of withEmail) {
-    const match = groups.find(
-      (group) => !group.accounts.has(person.accountId) && group.email === person.email,
-    );
-    if (match === undefined) groups.push(createPersonGroup(person));
+    const match = groupsByEmail
+      .get(person.email ?? "")
+      ?.find((group) => !group.accounts.has(person.accountId));
+    if (match === undefined) addGroup(person);
     else appendToPersonGroup(match, person);
   }
   for (const person of withoutEmail) {
-    const isAmbiguous = ambiguousNames.has(person.name.toLowerCase());
-    const matches = isAmbiguous ? [] : groups.filter((group) => canMergeByName(group, person));
+    const name = person.name.toLowerCase();
+    const named = ambiguousNames.has(name) ? [] : (groupsByName.get(name) ?? []);
+    const matches = named.filter((group) => canMergeByName(group, person));
     if (matches.length === 1 && matches[0] !== undefined) appendToPersonGroup(matches[0], person);
-    else groups.push(createPersonGroup(person));
+    else addGroup(person);
   }
   return groups
     .toSorted((a, b) => b.lastMs - a.lastMs || a.name.localeCompare(b.name))
