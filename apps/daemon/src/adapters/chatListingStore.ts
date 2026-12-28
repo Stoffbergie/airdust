@@ -48,32 +48,34 @@ async function storeEach(
   }
 }
 
+interface ChatListingOptions {
+  readonly isStillOn: () => boolean;
+  readonly onStored?: (() => void) | undefined;
+  /** Told about every change at once, so that it also counts when a later one fails. */
+  readonly progress: { changed: boolean };
+}
+
 /**
- * Stores every conversation the provider lists, and returns whether that changed anything. Leaves
- * out those listed as they were the last time, when nothing about them changed here since.
+ * Stores every conversation the provider lists. Leaves out those listed as they were the last time,
+ * when nothing about them changed here since.
  */
 async function storeChatListing(
   store: StoreDb,
   driver: ChatDriver,
   listing: ChatListing,
-  shouldStop: () => boolean,
-): Promise<boolean> {
+  { isStillOn, progress }: ChatListingOptions,
+): Promise<void> {
   const { chatListings } = store;
-  let isChanged = hideUnlistedChats(store, driver, listing);
+  if (hideUnlistedChats(store, driver, listing)) progress.changed = true;
   chatListings.forgetChanged();
+  const unknown = listing.conversations.filter(
+    (listed) => !chatListings.isKnown(containerIdOf(listed), listed),
+  );
   const storeUnknown = (listed: ListedChatConversation): void => {
-    const containerId = containerIdOf(listed);
-    if (chatListings.isKnown(containerId, listed)) return;
-    if (storeListedConversation(store, driver, listed)) isChanged = true;
-    if (isNamed(store, listed)) chatListings.remember(containerId, listed);
+    if (storeListedConversation(store, driver, listed)) progress.changed = true;
+    if (isNamed(store, listed)) chatListings.remember(containerIdOf(listed), listed);
   };
-  await storeEach(store, listing.conversations, storeUnknown, shouldStop);
-  return isChanged;
-}
-
-interface ChatListingOptions {
-  readonly isStillOn: () => boolean;
-  readonly onStored?: (() => void) | undefined;
+  await storeEach(store, unknown, storeUnknown, () => !isStillOn());
 }
 
 /** Stores the list step by step, and new names when people without one were found. */
@@ -81,23 +83,24 @@ export async function storeNamedListing(
   store: StoreDb,
   driver: ChatDriver,
   listing: ChatListing,
-  { isStillOn, onStored }: ChatListingOptions,
-): Promise<boolean> {
-  const shouldStop = () => !isStillOn();
-  const listed = await storeChatListing(store, driver, listing, shouldStop);
+  options: ChatListingOptions,
+): Promise<void> {
+  const { isStillOn, onStored, progress } = options;
+  await storeChatListing(store, driver, listing, options);
+  if (!isStillOn()) return;
   onStored?.();
-  if (shouldStop()) return listed;
   const hasFoundNames = await listing.findNames?.();
-  if (hasFoundNames !== true) return listed;
+  if (hasFoundNames !== true) return;
   if (!isStillOn()) {
     store.chatListings.forgetAll();
-    return listed;
+    return;
   }
   let hasRenamed = false;
   const rename = (conversation: ListedChatConversation): void => {
-    if (renameListedConversation(store, driver, conversation)) hasRenamed = true;
+    if (!renameListedConversation(store, driver, conversation)) return;
+    hasRenamed = true;
+    progress.changed = true;
   };
-  await storeEach(store, listing.conversations, rename, shouldStop);
-  if (hasRenamed) onStored?.();
-  return hasRenamed || listed;
+  await storeEach(store, listing.conversations, rename, () => !isStillOn());
+  if (hasRenamed && isStillOn()) onStored?.();
 }

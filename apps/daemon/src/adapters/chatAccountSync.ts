@@ -262,9 +262,9 @@ export async function syncChatAccount(
     noteChatReach(driver.accountId, true);
     rememberChatListing(driver, listing.conversations);
     const isAwaited = endWaitForChatConversations(listing.conversations);
-    const listingChanged = await storeNamedListing(store, driver, listing, options);
+    await storeNamedListing(store, driver, listing, { ...options, progress });
     const hasNewNames = options.isStillOn() && (await listing.correctMessages?.()) === true;
-    progress.changed = listingChanged || isAwaited || hasNewNames;
+    if (isAwaited || hasNewNames) progress.changed = true;
     const { accountId } = driver;
     const eligible = filterEligibleChats(store, accountId, listing.conversations, failedLastPass);
     const isLimited = hasRequestLimit(driver);
