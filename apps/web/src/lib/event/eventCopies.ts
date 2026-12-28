@@ -9,9 +9,9 @@ type Events = ReadonlyArray<CalendarEventItem>;
  * What an event is called and when it is. Another calendar can have its own id for the same one. An
  * event without a title is like no other.
  */
-function toScheduleKey({ id, title, startAt, endAt, dateKey }: CalendarEventItem): string {
+function toScheduleKey({ id, title, startAt, endAt, isAllDay }: CalendarEventItem): string {
   const name = title.trim().replaceAll("’", "'").toLowerCase() || id;
-  return `${dateKey} ${String(startAt)} ${String(endAt)} ${name}`;
+  return `${String(isAllDay)} ${String(startAt)} ${String(endAt)} ${name}`;
 }
 
 function readCall(event: CalendarEventItem): string | undefined {
@@ -29,11 +29,6 @@ function splitByCall(events: Events): ReadonlyArray<Events> {
   return [...Map.groupBy(events, (event) => readCall(event) ?? firstCall).values()];
 }
 
-/** Puts events with the same title at the same time together, unless each has its own call. */
-function groupCopies(events: Events): ReadonlyArray<Events> {
-  return [...Map.groupBy(events, toScheduleKey).values()].flatMap(splitByCall);
-}
-
 /** What makes a copy the better one to show, the most important first. */
 const REASONS_TO_SHOW: ReadonlyArray<(event: CalendarEventItem) => boolean> = [
   isAttended,
@@ -48,9 +43,16 @@ function compareCopies(a: CalendarEventItem, b: CalendarEventItem): number {
   return reason(a) ? -1 : 1;
 }
 
-/** Shows an event once when it is in the calendars more than once. */
-export function foldCopies(events: Events): Events {
-  return groupCopies(events).flatMap((copies) => copies.toSorted(compareCopies).slice(0, 1));
+/**
+ * Shows an event once when it is on a day more than once, with the same title at the same time. The
+ * copy that is open shows before any other.
+ */
+export function foldCopies(events: Events, openEventId?: string): Events {
+  const groups = Map.groupBy(events, (event) => `${event.dateKey} ${toScheduleKey(event)}`);
+  return [...groups.values()].flatMap(splitByCall).flatMap((copies) => {
+    const open = copies.find(({ id }) => id === openEventId);
+    return open ?? copies.toSorted(compareCopies).slice(0, 1);
+  });
 }
 
 /** Whether two are one event, which calendars can share by its id. */
@@ -64,10 +66,15 @@ export function isSameEvent(event: CalendarEventItem, other: CalendarEventItem):
   );
 }
 
-/** Leaves out an event and its copies. */
+/** Leaves out an event and its copies, but not one with another call. */
 export function omitEvent(events: Events, event: CalendarEventItem | undefined): Events {
   if (event === undefined) return events;
-  return groupCopies(events)
-    .filter((copies) => !copies.some((copy) => isSameEvent(event, copy)))
-    .flat();
+  const scheduleKey = toScheduleKey(event);
+  const call = readCall(event);
+  const isCopy = (other: CalendarEventItem) => {
+    if (toScheduleKey(other) !== scheduleKey) return false;
+    const otherCall = readCall(other);
+    return call === undefined || otherCall === undefined || otherCall === call;
+  };
+  return events.filter((other) => !isSameEvent(event, other) && !isCopy(other));
 }

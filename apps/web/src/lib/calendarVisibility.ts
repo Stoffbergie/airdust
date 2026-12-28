@@ -38,18 +38,25 @@ type Visibility = Pick<
   "visibleCals" | "hiddenAccountIds"
 >;
 
-/** The events of the calendars that are switched on, each of them once. */
-export function listVisibleEvents(
+/** Leaves out the events of calendars that are switched off. */
+export function filterVisibleEvents(
   events: ReadonlyArray<CalendarEventItem>,
   accounts: ReadonlyArray<AccountSummary>,
   { visibleCals, hiddenAccountIds }: Visibility,
 ): ReadonlyArray<CalendarEventItem> {
   const useRealCalendars = accounts.some(isRealCalendar);
-  return foldCopies(
-    events.filter((event) =>
-      matchesVisibleCalendars(event, visibleCals, hiddenAccountIds, useRealCalendars),
-    ),
+  return events.filter((event) =>
+    matchesVisibleCalendars(event, visibleCals, hiddenAccountIds, useRealCalendars),
   );
+}
+
+/** The events of the calendars that are switched on, each of them once. */
+export function listVisibleEvents(
+  events: ReadonlyArray<CalendarEventItem>,
+  accounts: ReadonlyArray<AccountSummary>,
+  visibility: Visibility,
+): ReadonlyArray<CalendarEventItem> {
+  return foldCopies(filterVisibleEvents(events, accounts, visibility));
 }
 
 function readHiddenCalendars(): ReadonlySet<string> {

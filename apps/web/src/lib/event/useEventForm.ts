@@ -222,7 +222,8 @@ function useFormSurroundings(
     places,
     inviter,
     people,
-    ownEvents: loaded.others,
+    /** The ones that are drawn come first, so that a clash names one of them when it can. */
+    ownEvents: [...events, ...loaded.others],
     events,
     hasVerdictLoaded: spanMonths.every(loaded.hasLoaded),
     hasGoodLoaded: loaded.hasLoaded(options.goodFromKey) && loaded.hasLoaded(goodEndKey),
