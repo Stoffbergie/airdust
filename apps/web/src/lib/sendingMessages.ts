@@ -12,8 +12,16 @@ const SAME_GROUP_MS = 5 * 60_000;
 /** The name each message was first shown under, by the id it has in the store. */
 const firstKeys = new Map<string, string>();
 
+const SENDING = "sending-";
+const UNSENT = "unsent-";
+
 function toSendingId(sendId: string): string {
-  return `sending-${sendId}`;
+  return `${SENDING}${sendId}`;
+}
+
+/** Whether a message came with the conversation, and is not one that was only written here. */
+export function isLoadedMessage({ id }: ChatEntry): boolean {
+  return !id.startsWith(SENDING) && !id.startsWith(UNSENT);
 }
 
 /** Names a message the same from the moment it was written until long after it was sent. */
@@ -87,7 +95,7 @@ export function toFailedEntry(
   entry: ChatEntry,
   failure: { readonly sendId: string; readonly reason: string | undefined },
 ): ChatEntry {
-  const id = `unsent-${failure.sendId}`;
+  const id = `${UNSENT}${failure.sendId}`;
   return { ...entry, id, delivery: { outboxId: "", state: "failed", ...failure } };
 }
 

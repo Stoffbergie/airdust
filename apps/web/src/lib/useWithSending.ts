@@ -9,13 +9,7 @@ import {
   toFailedEntry,
   toSendingEntry,
 } from "./sendingMessages.ts";
-import {
-  forgetAccepted,
-  readAccepted,
-  readSendFailure,
-  readUnaccepted,
-  type WaitingText,
-} from "./sendReply.ts";
+import { forgetAccepted, readAccepted, readUnaccepted, type WaitingText } from "./sendReply.ts";
 import type { ChatEntry } from "./workspaceTypes.ts";
 
 /** Adds the messages that were just sent and are not in what was loaded yet, in their order. */
@@ -32,7 +26,6 @@ export function useWithSending(
   const draftKey = chatDraftKey(channelId, parentId);
   const waiting = useSyncExternalStore(subscribe, () => readUnaccepted(draftKey));
   const accepted = useSyncExternalStore(subscribe, () => readAccepted(draftKey));
-  const failure = useSyncExternalStore(subscribe, () => readSendFailure(draftKey));
   useEffect(() => forgetAccepted(draftKey, askedAtMs), [draftKey, askedAtMs]);
 
   return useMemo(() => {
@@ -49,10 +42,9 @@ export function useWithSending(
       const entry = toSendingEntry({ ...text, id }, { channelId, parentId, previous, self });
       const isLoaded = loadedBodies.has(id) && (!isHeld || loadedBodies.get(id) === entry.body);
       if (isLoaded) continue;
-      const reason = failure?.id === id ? failure.reason : undefined;
-      const next = isHeld ? toFailedEntry(entry, { sendId: id, reason }) : entry;
+      const next = isHeld ? toFailedEntry(entry, { sendId: id, reason: text.reason }) : entry;
       shown = insertMessage(shown, next, place);
     }
     return shown;
-  }, [messages, waiting, accepted, failure, askedAtMs, channelId, parentId, self]);
+  }, [messages, waiting, accepted, askedAtMs, channelId, parentId, self]);
 }

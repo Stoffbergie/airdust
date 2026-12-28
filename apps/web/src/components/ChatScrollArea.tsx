@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { MessageBarsContext, useLaterMessageBars } from "../lib/messageBars.ts";
-import { toMessageKey } from "../lib/sendingMessages.ts";
+import { isLoadedMessage, toMessageKey } from "../lib/sendingMessages.ts";
 import { useConversationReading } from "../lib/useConversationReading.ts";
 import { useUnfilled } from "../lib/useNewestFirst.ts";
 import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
@@ -31,6 +31,9 @@ interface ChatScrollAreaProps {
   readonly children: ReactNode;
 }
 
+const toKey = (message: ChatEntry | undefined) =>
+  message === undefined ? "" : toMessageKey(message);
+
 /** Scrolls a conversation: newest message first, earlier ones as the reader nears the top. */
 export function ChatScrollArea({
   channelId,
@@ -47,7 +50,7 @@ export function ChatScrollArea({
   children,
 }: ChatScrollAreaProps) {
   const newestMessage = messages.at(-1);
-  const newestMessageId = newestMessage === undefined ? "" : toMessageKey(newestMessage);
+  const newestMessageId = toKey(newestMessage);
   const isLoadingRef = useRef(false);
   const [seenMessageId, setSeenMessageId] = useState(newestMessageId);
   const [wasEmpty, setWasEmpty] = useState(false);
@@ -73,7 +76,7 @@ export function ChatScrollArea({
   useConversationReading({
     channelId,
     threadParentId,
-    newestMessageId,
+    newestMessageId: toKey(messages.findLast(isLoadedMessage)),
     isNewestVisible: isOpened && !isCovered && scroll.isNewestVisible,
   });
   const hasSeenAll = scroll.isNewestVisible || (seenMessageId.length === 0 && !wasEmpty);

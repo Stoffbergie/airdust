@@ -51,6 +51,8 @@ export interface WaitingText extends DraftText {
   readonly isSuggested?: boolean | undefined;
   /** True once it, or one before it, was not taken. It then only goes out when asked to. */
   readonly isHeld?: boolean | undefined;
+  /** Why it was not taken. Absent while it only waits behind one that was not. */
+  readonly reason?: string | undefined;
 }
 
 /** A text the daemon has, until the conversation was loaded with it. */
@@ -60,18 +62,12 @@ export interface AcceptedText extends WaitingText {
   readonly outboxId?: string | undefined;
 }
 
-/** The last text of a chat box that was not taken, why, and how to send it after all. */
-interface SendFailure {
-  readonly id: string | undefined;
-  readonly reason: string;
-  readonly onSend: SendReply;
-}
-
 const NONE_ACCEPTED: ReadonlyArray<AcceptedText> = [];
 
 const handingOver = new Map<string, Promise<boolean>>();
 const accepted = new Map<string, ReadonlyArray<AcceptedText>>();
-const failures = new Map<string, SendFailure>();
+/** How to send the texts of a chat box that were not taken after all. */
+const resends = new Map<string, SendReply>();
 
 /** Reads the texts sent from a chat box that were not accepted yet, oldest first. */
 function readWaiting(draftKey: string): ReadonlyArray<WaitingText> {
@@ -80,12 +76,8 @@ function readWaiting(draftKey: string): ReadonlyArray<WaitingText> {
 
 /** The texts of a chat box that stand in the conversation without being accepted, as stored. */
 export function readUnaccepted(draftKey: string): string {
-  const isShown = handingOver.has(draftKey) || failures.has(draftKey);
+  const isShown = handingOver.has(draftKey) || resends.has(draftKey);
   return isShown ? readRaw(`waiting:${draftKey}`) : "";
-}
-
-export function readSendFailure(draftKey: string): SendFailure | undefined {
-  return failures.get(draftKey);
 }
 
 export function readAccepted(draftKey: string): ReadonlyArray<AcceptedText> {
@@ -164,7 +156,7 @@ export function restoreWaitingTexts(
   options?: { readonly keepSuggested?: boolean },
 ): void {
   const waiting = readWaiting(draftKey);
-  if (waiting.length === 0 || handingOver.has(draftKey) || failures.has(draftKey)) return;
+  if (waiting.length === 0 || handingOver.has(draftKey) || resends.has(draftKey)) return;
   saveWaiting(draftKey, []);
   const { merged, overflow } = splitWaitingForRestore(
     waiting,
@@ -192,7 +184,7 @@ function isWaiting(draftKey: string, text: WaitingText): boolean {
 
 function removeWaiting(draftKey: string, text: WaitingText): void {
   const rest = readWaiting(draftKey).filter((other) => !isSameText(other, text));
-  if (rest.length === 0) failures.delete(draftKey);
+  if (rest.length === 0) resends.delete(draftKey);
   saveWaiting(draftKey, rest);
 }
 
@@ -228,10 +220,15 @@ async function handOverWaiting(draftKey: string, onSend: SendReply): Promise<boo
       acceptText(draftKey, next, answer.outboxId);
     } else if (isWaiting(draftKey, next)) {
       const { reason } = answer;
-      if (reason !== undefined) failures.set(draftKey, { id, reason, onSend });
+      if (reason !== undefined) resends.set(draftKey, onSend);
+      const refused = next;
       saveWaiting(
         draftKey,
-        readWaiting(draftKey).map((text) => ({ ...text, isHeld: true })),
+        readWaiting(draftKey).map((text) => ({
+          ...text,
+          isHeld: true,
+          reason: isSameText(text, refused) ? reason : text.reason,
+        })),
       );
       return false;
     }
@@ -287,15 +284,15 @@ export async function sendChatText(
   return sending;
 }
 
-/** Sends a text that was not sent after all, or every one of a box in their order. */
-export function sendHeldTexts(draftKey: string, id?: string): void {
-  const failure = failures.get(draftKey);
-  if (failure === undefined) return;
+/** Sends a text that was not sent after all. The others of its box stay where they are. */
+export function sendHeldText(draftKey: string, id: string): void {
+  const onSend = resends.get(draftKey);
+  if (onSend === undefined) return;
   const texts = readWaiting(draftKey).map((text) =>
-    id === undefined || text.id === id ? { ...text, isHeld: false } : text,
+    text.id === id ? { ...text, isHeld: false, reason: undefined } : text,
   );
   saveWaiting(draftKey, texts);
-  void startHandingOver(draftKey, failure.onSend);
+  void startHandingOver(draftKey, onSend);
 }
 
 /** Puts a text that was not sent back in its box. */

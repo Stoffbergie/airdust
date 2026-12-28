@@ -1,5 +1,5 @@
 import { chatDraftKey } from "../lib/chatDelivery.ts";
-import { editHeldText, sendHeldTexts } from "../lib/sendReply.ts";
+import { editHeldText, sendHeldText } from "../lib/sendReply.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 
 const NOTE_ACTION = "cursor-pointer font-semibold text-ink hover:underline";
@@ -22,11 +22,7 @@ export function ChatUntakenNote({ msg }: { readonly msg: ChatEntry }) {
       ) : (
         <span>Not sent yet</span>
       )}
-      <button
-        type="button"
-        className={NOTE_ACTION}
-        onClick={() => sendHeldTexts(draftKey, isRefused ? undefined : sendId)}
-      >
+      <button type="button" className={NOTE_ACTION} onClick={() => sendHeldText(draftKey, sendId)}>
         {isRefused ? "Try again" : "Send now"}
       </button>
       <button type="button" className={NOTE_ACTION} onClick={() => editHeldText(draftKey, sendId)}>
