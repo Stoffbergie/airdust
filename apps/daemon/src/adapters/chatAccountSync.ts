@@ -39,8 +39,8 @@ import {
   wasChatAccountLimited,
 } from "./chatReach.ts";
 
-/** How long one pass goes on with newly active conversations; the rest follow in the next passes. */
-const CHANGED_READ_MS = 10_000;
+/** How long one pass goes on with one kind of conversations; the rest follow in the next passes. */
+const READ_MS = 10_000;
 /** Newly active conversations in one pass while the provider limits how often it may be asked. */
 const MAX_CHANGED_WHEN_LIMITED = 8;
 /** Failures in a row after which a pass leaves the other newly active conversations for later. */
@@ -274,12 +274,12 @@ export async function syncChatAccount(
       eligible,
       { accountId, maxChanged: isLimited ? MAX_CHANGED_WHEN_LIMITED : Infinity },
     );
-    const stopAtMs = isLimited ? Infinity : Date.now() + CHANGED_READ_MS;
+    const stopAtMs = isLimited ? Infinity : Date.now() + READ_MS;
     const download = { ...options, progress };
     await downloadConversations(store, driver, picked.changed, { ...download, stopAtMs });
     await downloadConversations(store, driver, picked.rechecked, {
       ...download,
-      stopAtMs: Infinity,
+      stopAtMs: Date.now() + READ_MS,
     });
     await downloadOlderUnread(store, driver, {
       conversations: eligible,
