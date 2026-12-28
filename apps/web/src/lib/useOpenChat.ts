@@ -6,7 +6,12 @@ import type { ChannelDetailsView, QuotedMessageView } from "@airdust/contracts";
 import { useQuotedMessage } from "./quotedMessage.ts";
 import { type ChatVisit, useChatLoader } from "./useChatLoader.ts";
 import type { useInboxFeed } from "./useInboxFeed.ts";
-import type { ChatEntry, FocusedChatMessage, NavSection } from "./workspaceTypes.ts";
+import type {
+  ChatEntry,
+  DirectMessageThread,
+  FocusedChatMessage,
+  NavSection,
+} from "./workspaceTypes.ts";
 
 interface OpenChatPlace {
   readonly section: NavSection;
@@ -102,18 +107,24 @@ function usePickedMessage({ id, openedMessage, reachesBackToMs }: ChatVisit) {
   };
 }
 
-/** The message an Inbox row was opened for. It is scrolled to, and not marked like a search result. */
+/**
+ * The message an Inbox row was opened for. It is scrolled to, and not marked like a search result.
+ * A chat with one person opens at its end instead, where an answer may be under that message.
+ */
 function useRowMessage(
   visit: ChatVisit,
   loaded: Pick<OpenConversation, "messages" | "threadMessages">,
+  opensAtEnd: boolean,
 ): FocusedChatMessage | null {
   const isOfRow = (message: ChatEntry) => message.createdAt === visit.reachesBackToMs;
-  const inThread = loaded.threadMessages.find(isOfRow);
+  const replies = loaded.threadMessages.filter(({ id }) => id !== visit.threadParentId);
+  const inThread = replies.find(isOfRow);
   const messageId = (inThread ?? loaded.messages.find(isOfRow))?.id;
   const threadParentId = inThread !== undefined ? visit.threadParentId : null;
   return useMemo(
-    () => (messageId === undefined ? null : { messageId, threadParentId, isUnmarked: true }),
-    [messageId, threadParentId],
+    () =>
+      messageId === undefined ? null : { messageId, threadParentId, isUnmarked: true, opensAtEnd },
+    [messageId, threadParentId, opensAtEnd],
   );
 }
 
@@ -134,14 +145,22 @@ function usePickedRowReading(place: OpenChatPlace, visit: ChatVisit, isLoaded: b
 /** Keeps the conversation that is open in Chats or in the Inbox loaded. */
 export function useOpenChat(
   place: OpenChatPlace,
-  options: { readonly feed: InboxFeed; readonly revision: number; readonly isPaused?: boolean },
+  options: {
+    readonly feed: InboxFeed;
+    readonly directMessages: ReadonlyArray<DirectMessageThread>;
+    readonly revision: number;
+    readonly isPaused?: boolean;
+  },
 ): OpenConversation {
-  const { feed, revision, isPaused = false } = options;
+  const { feed, directMessages, revision, isPaused = false } = options;
   const opened = describeVisit(place, feed);
   const { pickedMessage, pickMessage } = usePickedMessage(opened);
   const visit = { ...opened, openedMessage: pickedMessage ?? opened.openedMessage };
   const loaded = useChatLoader(visit, revision);
-  const rowMessage = useRowMessage(visit, loaded);
+  const isWithOnePerson = directMessages.some(
+    ({ id, isGroup }) => id === visit.channelId && !isGroup,
+  );
+  const rowMessage = useRowMessage(visit, loaded, isWithOnePerson);
   usePickedRowReading(
     place,
     visit,

@@ -110,6 +110,8 @@ export interface FocusedChatMessage {
   readonly threadParentId: string | null;
   /** True for one that is only scrolled to. */
   readonly isUnmarked?: boolean | undefined;
+  /** True when the end of its conversation is shown instead of the message itself. */
+  readonly opensAtEnd?: boolean | undefined;
 }
 
 export interface MailFolderSelection {
