@@ -1,0 +1,31 @@
+import { useMessageEdit } from "../lib/messageEdits.ts";
+import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { ChatMessageContent } from "./ChatMessageContent.tsx";
+import type { ChatMessageActions } from "./ChatMessageList.tsx";
+import { ChatSendUndo } from "./ChatSendUndo.tsx";
+import { MessageEditor } from "./MessageEditor.tsx";
+
+/** What the message says, or the box it is edited in. */
+export function ChatMessageBody({
+  msg,
+  actions,
+}: {
+  readonly msg: ChatEntry;
+  readonly actions: ChatMessageActions;
+}) {
+  const { boxKey, onOpenChannel, onOpenQuoted } = actions;
+  const edit = useMessageEdit(boxKey, msg.id);
+  if (edit !== undefined && msg.isDeleted !== true) {
+    return <MessageEditor msg={msg} edit={edit} onOpenChannel={onOpenChannel} />;
+  }
+  const tone = msg.delivery?.state === "sending" ? "text-ink-muted" : "text-ink";
+  const roomForUndo = msg.delivery?.canTakeBack === true ? "pr-16" : "";
+  return (
+    <div
+      className={`relative text-[15px] leading-[22px] tracking-[-0.003em] [text-wrap:pretty] ${tone} ${roomForUndo}`}
+    >
+      <ChatMessageContent msg={msg} onOpenChannel={onOpenChannel} onOpenQuoted={onOpenQuoted} />
+      <ChatSendUndo msg={msg} />
+    </div>
+  );
+}

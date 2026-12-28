@@ -113,8 +113,9 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
       const opener = openerRef.current;
       const togglesMenu = opener?.ariaHasPopup === "menu" && opener.contains(target);
       if (menuRef.current?.contains(target) !== false || togglesMenu) return;
-      const isOnMessage = target instanceof Element && target.closest(".airdust-toasts") !== null;
-      if (event.button === 0 && !isOnMessage) ignoreClickOfThisPress();
+      const isOnUndo =
+        target instanceof Element && target.closest(".airdust-toasts, [data-undo-send]") !== null;
+      if (event.button === 0 && !isOnUndo) ignoreClickOfThisPress();
       onCloseRef.current();
     };
     const onKeyDown = (event: KeyboardEvent) => {
