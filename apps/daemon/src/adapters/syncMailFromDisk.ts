@@ -1,6 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
-import * as NodeTimersPromises from "node:timers/promises";
-
 import { formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
@@ -42,6 +39,7 @@ import {
   resolveStartCutoffMs,
   syncMailInboxRow,
 } from "./mail/mailTriageSync.ts";
+import { inSteps, runSteps } from "./storeSteps.ts";
 
 const MISSING_BODY_RETRY_MS = 60_000;
 
@@ -107,33 +105,8 @@ interface MailSyncOptions {
   readonly force?: boolean | undefined;
 }
 
-/**
- * Lets the daemon answer requests in between. Writing the search entries and the commit come on top
- * of this, and take about as long again.
- */
-const STEP_BUDGET_MS = 15;
 /** Raised when messages have to be read again because reading them has changed. */
 const READER_VERSION = "2";
-
-/** Handles items in transactions of about one step each, and pauses after every one. */
-function* inSteps<T>(
-  store: StoreDb,
-  items: Iterable<T>,
-  handle: (item: T) => void,
-): Generator<void, void> {
-  const iterator = items[Symbol.iterator]();
-  let next = iterator.next();
-  while (next.done !== true) {
-    store.transaction(() => {
-      const stepEnd = performance.now() + STEP_BUDGET_MS;
-      while (next.done !== true && performance.now() < stepEnd) {
-        handle(next.value);
-        next = iterator.next();
-      }
-    });
-    yield;
-  }
-}
 
 /**
  * Takes a message's number away from the conversation that had it before. That conversation leaves
@@ -314,8 +287,5 @@ export async function syncMailInSteps(
   store: StoreDb,
   options: MailSyncOptions & { readonly shouldStop: () => boolean },
 ): Promise<void> {
-  for (const _ of mailSyncSteps(store, options)) {
-    await NodeTimersPromises.setImmediate();
-    if (options.shouldStop()) return;
-  }
+  await runSteps(mailSyncSteps(store, options), options.shouldStop);
 }
