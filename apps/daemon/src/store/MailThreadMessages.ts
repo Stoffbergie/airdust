@@ -101,6 +101,8 @@ function resolveAttachments(
 export interface MailThreadKey {
   readonly threadId: string;
   readonly accountId: string;
+  /** A message of it in Apple Mail, for a conversation Airdust may have stored nothing of. */
+  readonly known?: StoredMailFile | undefined;
 }
 
 function formatMessageTime(createdAt: number, nowMs: number): string {
@@ -241,7 +243,8 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
     thread.threadId,
     thread.accountId,
   );
-  const conversation = readMailConversation(context, rows);
+  const known = thread.known === undefined ? rows : [...rows, thread.known];
+  const conversation = readMailConversation(context, known);
   const { messages, locateFile } = conversation;
   const correspondenceOf = matchCorrespondence(context.db, thread.accountId, conversation);
   const copies = pickCopies(messages);

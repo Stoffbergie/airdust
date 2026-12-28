@@ -2,10 +2,12 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { isChatSource } from "@airdust/shared/chatSources";
+import { findShownMessage } from "@airdust/shared/mailMessageId";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
+import { findFolderMail } from "./FolderMailQuery.ts";
 import { writeMailPerson } from "./mailCorrespondence.ts";
-import { queryShownThread } from "./MailThreadMessages.ts";
+import { type MailThreadKey, queryShownThread } from "./MailThreadMessages.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
@@ -136,12 +138,7 @@ function readChat(
 
 function readMailThread(
   db: DatabaseSync,
-  thread: {
-    readonly storedId: string;
-    readonly threadId: string;
-    readonly accountId: string;
-    readonly subject: string;
-  },
+  thread: MailThreadKey & { readonly storedId: string; readonly subject: string },
 ): ScopedItem | undefined {
   const inbox = sqlGet<{ readonly id: string; readonly state: string }>(
     db,
@@ -152,7 +149,8 @@ function readMailThread(
   const { messages } = queryShownThread({ db, nowMs: Date.now() }, thread, {
     newestWithBody: MAIL_MESSAGE_LIMIT,
   });
-  if (messages.length === 0) return undefined;
+  const isGone = thread.known !== undefined && !findShownMessage(messages, thread.storedId);
+  if (messages.length === 0 || isGone) return undefined;
   return {
     kind: "mail",
     id: inbox?.id ?? thread.storedId,
@@ -301,6 +299,8 @@ export function readScopedItem(
   const accounts = filterAccounts(accountIds);
   const item = findStoredItem(db, accounts, [findNamedItemId(db, id) ?? id]);
   if (item !== undefined) return readStoredItem(db, accounts, item);
+  const mail = findFolderMail(db, accountIds, id);
+  if (mail !== undefined) return readMailThread(db, { ...mail, storedId: mail.messageId });
   return (
     readInboxEntry(db, accounts, id) ??
     findEvent(db, accounts, id) ??
