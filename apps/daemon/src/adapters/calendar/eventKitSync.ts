@@ -101,10 +101,7 @@ function assignRowIds(owners: Map<string, string>, events: ReadonlyArray<EventKi
  * Keeps one copy of an occurrence that a calendar holds twice: the one stored already, as a read of
  * other dates may find only that one. Otherwise the first, which is the one that edits go to.
  */
-function keepOneCopy(
-  entries: ReturnType<typeof assignRowIds>,
-  applied: ReadonlyMap<string, string>,
-): ReturnType<typeof assignRowIds> {
+function keepOneCopy(entries: ReturnType<typeof assignRowIds>, applied: Map<string, string>) {
   const kept = new Map<string, (typeof entries)[number]>();
   for (const entry of entries) {
     const isStored = applied.get(entry.id) === entry.print;
