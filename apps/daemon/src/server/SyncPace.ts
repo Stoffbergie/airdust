@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodeTimersPromises from "node:timers/promises";
 
 /** How long a reader waits for what changed on this Mac while nobody was looking. */
@@ -24,12 +24,18 @@ interface SyncPaceOptions {
   readonly isWatched: () => boolean;
 }
 
+/** A pass that reads what was left out, and when it began. */
+interface CatchUp {
+  readonly finished: Promise<void>;
+  readonly fromMs: number;
+}
+
 /** Reads the sources often while someone looks, and only now and then while nobody does. */
 export class SyncPace {
   private readonly options: SyncPaceOptions;
   private lastPassAtMs: number | undefined;
   private hasLeftOutPass = false;
-  private catchUp: Promise<void> | undefined;
+  private catchUp: CatchUp | undefined;
   private lastReaderAtMs = Number.NEGATIVE_INFINITY;
   private isWindowNew = false;
   private headStart: Promise<void> | undefined;
@@ -42,9 +48,10 @@ export class SyncPace {
   /** A pass started. Readers wait for what it reads on this Mac when that is not up to date yet. */
   notePass(localReads: ReadonlyArray<Promise<void>>): void {
     if (this.hasLeftOutPass || this.headStart !== undefined) {
-      const catchUp = Promise.all(localReads).then(() => {
+      const finished = Promise.all(localReads).then(() => {
         if (this.catchUp === catchUp) this.catchUp = undefined;
       });
+      const catchUp = { finished, fromMs: Date.now() };
       this.catchUp = catchUp;
     }
     this.lastPassAtMs = performance.now();
@@ -56,15 +63,17 @@ export class SyncPace {
     this.hasLeftOutPass = true;
   }
 
-  /** Resolves once what was left out is read, or when that takes too long. */
-  async waitForCatchUp(): Promise<void> {
-    if (this.catchUp === undefined) return;
+  /** Waits until what was left out is read. When that takes too long, returns when it began. */
+  async waitForCatchUp(): Promise<number | undefined> {
+    const { catchUp } = this;
+    if (catchUp === undefined) return undefined;
     const giveUp = new AbortController();
-    const late = NodeTimersPromises.setTimeout(READER_WAIT_MS, undefined, {
+    const late = NodeTimersPromises.setTimeout(READER_WAIT_MS, catchUp.fromMs, {
       signal: giveUp.signal,
     }).catch(() => undefined);
-    await Promise.race([this.catchUp, late]);
+    const lateFromMs = await Promise.race([catchUp.finished.then(() => undefined), late]);
     giveUp.abort();
+    return lateFromMs;
   }
 
   /** The pass that a window needs reads the chats before what is on this Mac. */

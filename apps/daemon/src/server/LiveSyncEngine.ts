@@ -169,11 +169,11 @@ export class LiveSyncEngine {
     void this.tick();
   }
 
-  /** Brings what is on this Mac up to date for an assistant. Chats follow while it goes on. */
-  async catchUpForReader(): Promise<void> {
+  /** Brings this Mac's sources up to date for an assistant, or says which may not be. */
+  async catchUpForReader(): Promise<string | undefined> {
     if (this.pace.isBehind()) this.catchUp();
     this.pace.noteReader();
-    await this.pace.waitForCatchUp();
+    return this.health.describeOutdated(this.options.store, await this.pace.waitForCatchUp());
   }
 
   /** What is on time by itself, such as a snoozed item, does not wait for the next pass. */

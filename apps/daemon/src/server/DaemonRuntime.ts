@@ -249,9 +249,9 @@ export class DaemonRuntime {
     this.liveSync?.noteWindowOpened();
   }
 
-  /** Resolves once an assistant can be given what is on this Mac now. */
-  async catchUpForReader(): Promise<void> {
-    await this.liveSync?.catchUpForReader();
+  /** Resolves once an assistant can be given what is on this Mac now, or with what may be old. */
+  async catchUpForReader(): Promise<string | undefined> {
+    return this.liveSync?.catchUpForReader();
   }
 
   dispatchLocalAgentCall(
