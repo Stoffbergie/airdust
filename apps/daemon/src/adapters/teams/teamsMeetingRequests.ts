@@ -93,19 +93,22 @@ function toAttendee(person: MeetingPerson) {
   };
 }
 
-/** What Teams wants to know to put a new meeting in the calendar and invite everyone. */
-export function buildNewEvent(
-  session: TeamsAuthSession,
-  meeting: NewMeetingInput,
-  zone: TeamsZone,
-): Record<string, unknown> {
-  const own = {
+export function describeOrganizer(session: TeamsAuthSession) {
+  return {
     address: session.upn,
     name: session.displayName,
     mri: session.selfMri,
     type: "Organizer",
     role: "Admin",
   };
+}
+
+/** What Teams wants to know to put a new meeting in the calendar and invite everyone. */
+export function buildNewEvent(
+  session: TeamsAuthSession,
+  meeting: NewMeetingInput,
+  zone: TeamsZone,
+): Record<string, unknown> {
   const notes = toNotesHtml(meeting.description);
   const times = describeTimes(meeting, zone);
   return {
@@ -113,7 +116,7 @@ export function buildNewEvent(
     ...times,
     ...describeSeries(meeting.repeats, times.startTime),
     location: meeting.locationName,
-    attendees: [own, ...meeting.people.map(toAttendee)],
+    attendees: [describeOrganizer(session), ...meeting.people.map(toAttendee)],
     organizerName: session.displayName,
     organizerAddress: session.upn,
     isOrganizer: true,

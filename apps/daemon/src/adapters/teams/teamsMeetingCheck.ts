@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import * as Schema from "effect/Schema";
 
+import { adoptCalendarIds } from "../../store/arrivedMeetings.ts";
 import { moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
 import { deleteLocalCalendarEvent } from "../../store/CalendarMutations.ts";
 import {
@@ -217,6 +218,7 @@ function finishConfirmedCreate(store: StoreDb, payload: unknown, arrival: Arriva
   if (payload.meeting.replacesEventId?.startsWith("ev-local-")) {
     deleteLocalCalendarEvent(store, payload.meeting.replacesEventId);
   }
+  adoptCalendarIds(store.db);
 }
 
 async function settle(store: StoreDb, row: UncertainRow, deps?: TeamsApiDeps): Promise<void> {

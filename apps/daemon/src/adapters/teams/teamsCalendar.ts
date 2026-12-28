@@ -1,7 +1,12 @@
 // @effect-diagnostics globalDate:off
 import * as Schema from "effect/Schema";
 
-import { type MadeMeeting, type MeetingTarget, toSeriesUid } from "../../store/meetingPayload.ts";
+import {
+  isAppleUid,
+  type MadeMeeting,
+  type MeetingTarget,
+  toSeriesUid,
+} from "../../store/meetingPayload.ts";
 import { DAY_MS } from "../../store/queryRows.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
@@ -166,8 +171,8 @@ export function isSameStart(
 
 /**
  * Finds the Teams copy of an event by the id it was found with before, else by the id of the
- * invite. Only where Teams gives no such id do its call, or title, organiser and start together,
- * count. Two that fit equally well count as none.
+ * invite. Only where one of them has no id that the other knows do its call, or title, organiser
+ * and start together, count. Two that fit equally well count as none.
  */
 function matchTeamsEvent(
   events: ReadonlyArray<TeamsCalendarEvent>,
@@ -181,7 +186,8 @@ function matchTeamsEvent(
   if (onlyOne !== undefined && others.length === 0 && !target.isRecurring) return onlyOne;
   const atThisTime = events.filter((event) => isSameStart(event, target));
   const callKey = readCallKey(target.joinUrl);
-  const hasNoOtherId = (event: TeamsCalendarEvent) => uid === "" || event.uids.length === 0;
+  const isUnknownToTeams = uid === "" || isAppleUid(target.icalUid);
+  const hasNoOtherId = (event: TeamsCalendarEvent) => isUnknownToTeams || event.uids.length === 0;
   const attempts: ReadonlyArray<(event: TeamsCalendarEvent) => boolean> = [
     (event) => event.uids.includes(uid),
     (event) =>

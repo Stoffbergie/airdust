@@ -8,6 +8,11 @@ import {
   RsvpStatus,
 } from "@airdust/contracts";
 
+import { DAY_MS } from "./queryRows.ts";
+
+/** Teams took it, but Apple Calendar can take a while to hear about it. */
+export const CATCH_UP_MS = 2 * DAY_MS;
+
 /** Outbox rows that go to the calendar of a Teams account. */
 export const MEETING_KINDS = {
   answer: "teams_meeting_answer",
@@ -45,6 +50,8 @@ export const MeetingTarget = Schema.Struct({
   isRecurring: Schema.Boolean,
   organizerEmail: Schema.String,
   joinUrl: Schema.optional(Schema.String),
+  /** Whether nobody else was invited to it. */
+  isAlone: Schema.optional(Schema.Boolean),
   changedAt: Schema.NullOr(Schema.Number),
   rsvpStatus: RsvpStatus,
   /** How Teams calls the event, known once it was found there. */
@@ -149,6 +156,11 @@ export function toSeriesUid(icalUid: string): string {
 export function readSeriesUid(target: Pick<MeetingTarget, "icalUid" | "seriesUid">): string {
   return target.seriesUid ?? toSeriesUid(target.icalUid);
 }
+
+const APPLE_UID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** Whether Apple Calendar made up the id, as it does for all events of an Exchange account. */
+export const isAppleUid = (icalUid: string) => APPLE_UID_RE.test(toSeriesUid(icalUid));
 
 export function isChangedOccurrence(icalUid: string): boolean {
   return icalUid.includes(CHANGED_OCCURRENCE_MARK);
