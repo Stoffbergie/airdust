@@ -46,7 +46,7 @@ function computeEventBlockState(
   const isPending = isTentative(ev);
   const isProposed = ev.rsvpStatus === "proposed";
   const topPx = Math.max(0, ev.startHour * options.hourHeight);
-  const minHeight = options.compact ? 14 : 22;
+  const minHeight = options.compact ? 14 : 19;
   const heightPx = Math.max(minHeight, (ev.durationMinutes / 60) * options.hourHeight - 2);
   const isShort = ev.durationMinutes <= 30 || heightPx < 34;
   const verticalPadding = options.compact ? "py-[5px]" : "py-[7px]";
@@ -86,7 +86,7 @@ function EventStatusTrailing({
     <span className="inline-flex shrink-0 items-center gap-1.5">
       {isPending && (
         <span
-          className={`text-[11px] font-semibold opacity-80 ${hasCall ? "@min-[120px]:@max-[200px]:hidden" : ""}`}
+          className={`text-[11px] font-semibold ${hasCall ? "@min-[120px]:@max-[200px]:hidden" : ""}`}
         >
           {ev.rsvpStatus === "maybe" ? "Maybe" : "Pending"}
         </span>

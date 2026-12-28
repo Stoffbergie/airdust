@@ -113,7 +113,7 @@ export function calendarEventCardStyle(
   }
   if (state.pending) {
     return {
-      background: `repeating-linear-gradient(135deg, ${tintEvent(colorHex, 20)} 0 4px, ${tintEvent(colorHex, 9)} 4px 8px)`,
+      background: `repeating-linear-gradient(135deg, ${tintEvent(colorHex, 28)} 0 4px, ${tintEvent(colorHex, 8)} 4px 8px)`,
       color: "var(--ink)",
     };
   }

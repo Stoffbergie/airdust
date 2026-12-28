@@ -56,7 +56,7 @@ function DayEvent(props: {
         ...placeEvent(event, range),
         background: tintEvent(color),
       }}
-      className="pointer-events-none absolute flex items-start overflow-hidden rounded-[7px] px-[9px] py-[3px] text-[12.5px] leading-4 font-medium text-ink"
+      className="pointer-events-none absolute flex items-start overflow-hidden rounded-[7px] px-[9px] py-[3px] text-[12.5px] leading-4 font-medium text-ink shadow-[0_0_0_1px_var(--sheet-canvas)]"
     >
       <span className="truncate">{event.title}</span>
     </div>
