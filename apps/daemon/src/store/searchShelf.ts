@@ -2,6 +2,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarAttendeeView } from "@airdust/contracts";
+import { findVideoCallUrl, unwrapLink } from "@airdust/shared/calendarLinks";
 
 import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
 import { type CalendarRowSql, listAllCalendarRows } from "./CalendarQueries.ts";
@@ -18,6 +19,8 @@ export interface ShelvedEvent {
   readonly id: string;
   readonly accountId: string;
   readonly eventKey: string;
+  /** The same for its copies in other calendars, which can each have an id of their own. */
+  readonly copyKey: string;
   readonly seriesKey: string;
   readonly rawTitle: string;
   readonly organizerName: string;
@@ -54,7 +57,7 @@ export interface SearchShelf {
   readonly people: ReadonlyArray<KnownPerson>;
 }
 
-type EventText = Pick<ShelvedEvent, "title" | "organizer" | "fields">;
+type EventText = Pick<ShelvedEvent, "title" | "organizer" | "fields"> & { readonly call: string };
 
 /** Remembers prepared text for as long as each new reading still asks for it. */
 class PreparedTexts<Prepared> {
@@ -87,11 +90,22 @@ function prepareEventText(row: CalendarRowSql): EventText {
     place,
     description,
   ].filter((field) => field !== "");
-  return { title, organizer, fields };
+  const callUrl = findVideoCallUrl({
+    joinUrl: row.join_url ?? undefined,
+    locationName: row.location_name ?? undefined,
+    description: row.description,
+    isCancelled: false,
+  });
+  return { title, organizer, fields, call: unwrapLink(callUrl ?? "") };
 }
 
 const eventTexts = new PreparedTexts<EventText>();
 const fileTexts = new PreparedTexts<string>();
+
+function toCopyKey(row: CalendarRowSql, { title, call }: EventText): string {
+  const { start_at, end_at, is_all_day, is_cancelled } = row;
+  return [title || row.id, start_at, end_at, is_all_day, is_cancelled, call].join("|");
+}
 
 function readEvents(db: DatabaseSync): Array<ShelvedEvent> {
   eventTexts.startReading();
@@ -103,11 +117,14 @@ function readEvents(db: DatabaseSync): Array<ShelvedEvent> {
       row.location_name,
       row.attendees_json,
       row.description,
+      row.join_url,
     ];
+    const text = eventTexts.read(texts.join("\n"), () => prepareEventText(row));
     return {
       id: row.id,
       accountId: row.account_id,
       eventKey: `event ${row.ical_uid} ${row.occurrence_key}`,
+      copyKey: toCopyKey(row, text),
       seriesKey: `${dropOccurrenceMark(row.ical_uid)}|${row.title}`,
       rawTitle: row.title,
       organizerName: row.organizer_name,
@@ -118,7 +135,9 @@ function readEvents(db: DatabaseSync): Array<ShelvedEvent> {
       start_at: row.start_at,
       end_at: row.end_at,
       is_cancelled: row.is_cancelled,
-      ...eventTexts.read(texts.join("\n"), () => prepareEventText(row)),
+      title: text.title,
+      organizer: text.organizer,
+      fields: text.fields,
     };
   });
 }
