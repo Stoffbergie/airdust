@@ -74,7 +74,7 @@ function TriageButtons(props: MailActionHeaderProps) {
 export function MailActionHeader(props: MailActionHeaderProps) {
   return (
     <header className="airdust-drag-region flex min-h-[54px] shrink-0 items-center gap-2.5 py-[7px] pr-[18px] pl-6">
-      <h2 className="min-w-0 text-[16px] leading-5 font-[650] tracking-[-0.012em] [overflow-wrap:anywhere] text-ink">
+      <h2 className="line-clamp-4 min-w-0 text-[16px] leading-5 font-[650] tracking-[-0.012em] [overflow-wrap:anywhere] text-ink">
         {props.subject}
       </h2>
       <Toolbar
