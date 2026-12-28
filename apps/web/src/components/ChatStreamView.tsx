@@ -119,7 +119,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
       />
       <ConversationPane
         {...props.conversationActions}
-        conversation={{ ...conversation, isOpened: !isHeldUnread }}
+        conversation={{ ...conversation, isOpened: conversation.isOpened && !isHeldUnread }}
         heading={heading}
         hasConversations={props.channels.length + props.directMessages.length > 0}
         triage={inboxItem !== undefined && <ChatTriageButtons item={inboxItem} triage={triage} />}

@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useRef, useState } from "react";
 
 import { focusWithRing } from "../lib/focusRings.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
@@ -8,7 +8,7 @@ import { listMentionable } from "../lib/replyPeople.ts";
 import type { SavedEmail } from "../lib/savedDrafts.ts";
 import { createEmailDraft, type EmailStart } from "../lib/useEmailDraft.ts";
 import { type Mentions, useMentions } from "../lib/useMentions.ts";
-import { useNewMessage } from "../lib/useNewMessage.ts";
+import { useFocusAfterSending, useNewMessage } from "../lib/useNewMessage.ts";
 import type { StageNewMailInput } from "../lib/workspaceActions.ts";
 import type { AccountSummary, ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { ComposerBar } from "./ComposerBar.tsx";
@@ -40,16 +40,6 @@ interface NewMessageWindowProps {
 function findFirstEmpty({ subject, target }: SavedEmail): "subject" | "target" | "body" {
   if (subject === "") return "subject";
   return target === "" ? "target" : "body";
-}
-
-/** Gives the keyboard back to a line once a send that did not work is over. */
-function useFocusAfterSending(isSending: boolean, lineRef: RefObject<HTMLElement | null>): void {
-  const wasSendingRef = useRef(isSending);
-  useEffect(() => {
-    const isOver = wasSendingRef.current && !isSending;
-    wasSendingRef.current = isSending;
-    if (isOver) lineRef.current?.focus();
-  }, [isSending, lineRef]);
 }
 
 /** What is written, for whom and from which account. It scrolls between the subject and the tools. */

@@ -128,6 +128,10 @@ export function InboxSection({
       onOpenCalendar={(eventId) => ws.navigateTo("calendar", eventId)}
       onAnswerInCalendar={ws.openEventInCalendar}
       onNavigateCitation={ws.navigateTo}
+      onOpenNote={(noteId) => {
+        ws.setSelectedInboxId(noteId);
+        ws.setInspectedHistoryId(noteId);
+      }}
       onMailNote={ws.mailNote}
       noteReminders={readNoteReminders(ws)}
     />

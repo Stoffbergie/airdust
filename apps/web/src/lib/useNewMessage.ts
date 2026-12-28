@@ -1,5 +1,5 @@
 import { toast } from "@ui-sdk/react/toast";
-import { useEffect, useMemo, useRef } from "react";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView, NewMessageHints } from "@airdust/contracts";
@@ -25,6 +25,7 @@ import {
   type SavedEmail,
   saveEmail,
 } from "./savedDrafts.ts";
+import { focusUnlessTyping } from "./textBoxFocus.ts";
 import { type EmailStart, rememberSender, useEmailDraft } from "./useEmailDraft.ts";
 import type { StageNewMailInput } from "./workspaceActions.ts";
 
@@ -204,6 +205,19 @@ function discardEmailDraft(draft: SavedEmail, onClose: () => void): void {
     action: { label: "Undo", onAction: () => saveEmail(withDiscardedFiles(draft)) },
     onDismiss: () => forgetDiscardedDraft(draft.id),
   });
+}
+
+/** Gives the keyboard to a line when a send that did not work left it nowhere. */
+export function useFocusAfterSending(
+  isSending: boolean,
+  lineRef: RefObject<HTMLElement | null>,
+): void {
+  const wasSendingRef = useRef(isSending);
+  useEffect(() => {
+    const isOver = wasSendingRef.current && !isSending;
+    wasSendingRef.current = isSending;
+    if (isOver) focusUnlessTyping(lineRef.current);
+  }, [isSending, lineRef]);
 }
 
 /** Everything the window of a new message shows and does, apart from where the keyboard is. */

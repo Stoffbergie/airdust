@@ -64,6 +64,7 @@ function PeopleRows(props: NewMessageFieldsProps) {
   const copyRef = useRef<HTMLInputElement>(null);
   const [isCopyAsked, setIsCopyAsked] = useState(false);
   const isCopyShown = isCopyAsked || email.cc !== "" || email.bcc !== "";
+  if (isCopyShown && !isCopyAsked) setIsCopyAsked(true);
   const chosen = new Set(listChosen(email));
   const likely = props.hints.people.filter((person) => !chosen.has(person.email.toLowerCase()));
   const namesakes = findNamesakes([email.target, email.cc, email.bcc], contacts);

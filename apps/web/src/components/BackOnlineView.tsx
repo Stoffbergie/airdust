@@ -216,7 +216,7 @@ export function BackOnlineView(props: BackOnlineViewProps) {
   useEffect(() => {
     if (shortcutsDisabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.repeat || event.defaultPrevented) return;
       event.preventDefault();
       onEscape();
     };

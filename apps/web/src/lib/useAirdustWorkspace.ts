@@ -165,7 +165,7 @@ function createShortcutTargets(
     setActiveModal: ui.setActiveModal,
     openCompose: () => {
       if (ui.activeModal === "calendar-event" || ui.newEventDraftId !== null) return;
-      if (ui.section === "notes") void startNote();
+      if (ui.section === "notes" && !ui.isComposing) void startNote();
       else ui.openCompose();
     },
   };

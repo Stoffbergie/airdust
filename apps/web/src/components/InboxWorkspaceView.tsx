@@ -101,6 +101,8 @@ interface InboxWorkspaceViewProps {
   readonly onOpenCalendar: (eventId?: string) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly onNavigateCitation: JumpTo;
+  /** Shows a note in place of the open one, also behind a window. */
+  readonly onOpenNote: (noteId: string) => void;
   readonly onMailNote: NoteSharing["onSendAsMail"];
   readonly noteReminders: NoteSharing["reminders"];
 }
@@ -148,7 +150,6 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
 function ActiveInboxDetailPane(
   props: InboxWorkspaceViewProps & {
     readonly chatFocus: ReturnType<typeof useInboxChatFocus>;
-    readonly onOpenNote: (noteId: string) => void;
   },
 ) {
   const { selectedItem, selectedKnowledgeItem = null } = props;
@@ -239,7 +240,7 @@ function ActiveInboxDetailPane(
 
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */
 export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
-  const { selectedItem, openedMention, onNavigateCitation } = props;
+  const { selectedItem, openedMention } = props;
   const openThreadId = props.conversation.threadParentId;
   const chatFocus = useInboxChatFocus({ ...props, openThreadId });
   const { pickItem } = chatFocus;
@@ -278,11 +279,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
-      <ActiveInboxDetailPane
-        {...openItemProps}
-        chatFocus={chatFocus}
-        onOpenNote={(noteId) => onNavigateCitation("inbox", noteId)}
-      />
+      <ActiveInboxDetailPane {...openItemProps} chatFocus={chatFocus} />
     </>
   );
 }
