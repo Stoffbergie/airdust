@@ -13,6 +13,7 @@ import { doesNetworkAnswer } from "../networkLink.ts";
 import {
   findTeamsRun,
   isSomeoneAtMac,
+  keepTeamsHidden,
   openTeamsHidden,
   quitHiddenTeams,
   type TeamsRun,
@@ -184,6 +185,9 @@ async function waitForSignIns(
   isWanted: () => boolean,
 ): Promise<"renewed" | "failed" | "taken_over"> {
   let startedId = (await rememberTeamsRun(store))?.id;
+  await keepTeamsHidden().catch((err: unknown) => {
+    process.stderr.write(`[airdustd] Teams could not be kept hidden: ${String(err)}\n`);
+  });
   let isOver = false;
   for (let look = 0; look < MAX_LOOKS && !isOver; look += 1) {
     await NodeTimersPromises.setTimeout(LOOK_EVERY_MS);

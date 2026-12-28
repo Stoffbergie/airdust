@@ -54,7 +54,7 @@ $.NSRunningApplication.runningApplicationsWithBundleIdentifier("${TEAMS_BUNDLE_I
 const KEEP_HIDDEN_SCRIPT = `ObjC.import("AppKit");
 const workspace = $.NSWorkspace.sharedWorkspace;
 const endsAtMs = Date.now() + ${String(START_TIMEOUT_MS)};
-let appBefore = workspace.frontmostApplication;
+let appBefore;
 let wasInFront = false;
 let isDone = false;
 while (!isDone && Date.now() < endsAtMs) {
@@ -68,7 +68,7 @@ while (!isDone && Date.now() < endsAtMs) {
   if (!teams.hidden) teams.hide;
   if (teams.active) {
     wasInFront = true;
-    appBefore.activateWithOptions(0);
+    if (appBefore !== undefined && !appBefore.isNil()) appBefore.activateWithOptions(0);
   }
 }`;
 
@@ -101,9 +101,13 @@ export async function findTeamsRun(): Promise<TeamsRun | undefined> {
   return { id, isShown: shown.includes(`${id}:`) };
 }
 
-/** Starts Teams and keeps it out of sight. Resolves when it has settled in the background. */
+/** Starts Teams without a window. */
 export async function openTeamsHidden(): Promise<void> {
   await askMac("/usr/bin/open", ["-g", "-j", "-b", TEAMS_BUNDLE_ID]);
+}
+
+/** Keeps a Teams that just started out of sight, until it has settled in the background. */
+export async function keepTeamsHidden(): Promise<void> {
   const watch = ["-l", "JavaScript", "-e", KEEP_HIDDEN_SCRIPT];
   await askMac("/usr/bin/osascript", watch, START_TIMEOUT_MS + ASK_MAC_TIMEOUT_MS);
 }
