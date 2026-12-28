@@ -42,6 +42,7 @@ interface UnreadMail {
   readonly receivedAt: number;
   readonly summary: number | null;
   readonly failedReads: number;
+  readonly hasEarlierMail: number;
 }
 
 interface ReadMail extends UnreadMail {
@@ -60,7 +61,11 @@ function listUnreadMail(db: DatabaseSync): Array<UnreadMail> {
   return sqlAll<UnreadMail>(
     db,
     `SELECT m.ROWID AS id, m.global_message_id AS globalId, m.date_received AS receivedAt, m.summary,
-            iif(known.summary IS m.summary, coalesce(known.failed_reads, 0), 0) AS failedReads
+            iif(known.summary IS m.summary, coalesce(known.failed_reads, 0), 0) AS failedReads,
+            EXISTS (SELECT 1 FROM messages earlier
+              WHERE earlier.conversation_id = m.conversation_id AND m.conversation_id > 0
+                AND +earlier.date_received < m.date_received
+                AND +earlier.deleted = 0) AS hasEarlierMail
      FROM messages m NOT INDEXED LEFT JOIN known_texts known ON known.id = m.ROWID
      WHERE m.ROWID IN (
          SELECT one.ROWID FROM messages one NOT INDEXED LEFT JOIN known_texts ON id = one.ROWID
@@ -124,10 +129,16 @@ function toReadMail(mail: UnreadMail, text: string | undefined): ReadMail {
 }
 
 /** A message that cannot be read counts as missing, so that it never holds up the others. */
-function tryReadText(message: CurrentMailMessage | undefined): string | undefined {
+function tryReadText(
+  mail: UnreadMail,
+  message: CurrentMailMessage | undefined,
+): string | undefined {
   if (message?.emlxPath === undefined) return undefined;
   try {
-    return readMailText(readStartOfFile(message.emlxPath), message.rfcMessageId);
+    return readMailText(readStartOfFile(message.emlxPath), {
+      messageId: message.rfcMessageId,
+      hasEarlierMail: mail.hasEarlierMail === 1,
+    });
   } catch {
     return undefined;
   }
@@ -148,7 +159,7 @@ async function readTexts(
   const messageById = new Map(messages.map((message) => [message.rowId, message]));
   const read: Array<ReadMail> = [];
   for (const mail of mails) {
-    read.push(toReadMail(mail, tryReadText(messageById.get(mail.id))));
+    read.push(toReadMail(mail, tryReadText(mail, messageById.get(mail.id))));
     await NodeTimersPromises.setImmediate();
   }
   return read;
