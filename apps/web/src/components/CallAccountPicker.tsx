@@ -10,7 +10,10 @@ export function CallAccountPicker(props: {
   readonly chosen: AccountSummary | undefined;
   readonly onChoose: (accountId: string) => void;
 }) {
-  const choices = props.accounts.map(({ id, address, label }) => ({ id, name: address || label }));
+  const choices = props.accounts.map(({ id, address, label }) => {
+    const isOnlyOne = props.accounts.every((other) => other.id === id || other.address !== address);
+    return { id, name: isOnlyOne && address !== "" ? address : label };
+  });
   return (
     <CallDevicePicker
       label="Join as"
