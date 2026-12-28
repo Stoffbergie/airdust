@@ -14,9 +14,10 @@ import { boundIndent } from "@airdust/shared/noteText";
 import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
 import { formatChatActivityTime } from "./chatTimeLabels.ts";
 import { OWN_NOTES_ACCOUNT_ID, readOwnNote } from "./OwnNotes.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { filterByIds, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { formatDueLong, resolveDueTime } from "./reminderDue.ts";
 import { queryReminderSteps } from "./ReminderExtras.ts";
+import type { TrackedList } from "./trackedList.ts";
 
 /** Whether the account of a note, a reminder or a contact is switched on. */
 export const IS_SWITCHED_ON_SQL = `account_id IN (SELECT id FROM accounts WHERE enabled = 1)`;
@@ -57,11 +58,15 @@ export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteS
   }));
 }
 
-/** Lists reminders for the workspace snapshot, open ones first by due date. */
-export function queryReminderSummaries(
+const REMINDER_INBOX_PREFIX = "rem-";
+
+/** Lists reminders for the workspace snapshot, open ones first by due date, or only some of them. */
+function queryReminderSummaries(
   db: DatabaseSync,
   nowMs: number,
+  ids?: ReadonlyArray<string>,
 ): Array<ReminderSummaryView> {
+  const filter = filterByIds("id", ids);
   const steps = queryReminderSteps(db);
   const summaries = sqlAll<{
     readonly id: string;
@@ -80,7 +85,9 @@ export function queryReminderSummaries(
     `SELECT id, list_name, title, notes, due_at, is_all_day, completed, completed_at, tags_json, section_name,
             coalesce((SELECT flagged_override FROM local_triage_intent
                       WHERE inbox_id = 'rem-' || reminders_index.id), flagged) AS flagged
-     FROM reminders_index WHERE ${IS_SWITCHED_ON_SQL} AND is_included = 1 ORDER BY id ASC`,
+     FROM reminders_index WHERE ${IS_SWITCHED_ON_SQL} AND is_included = 1 ${filter.sql}
+     ORDER BY id ASC`,
+    ...filter.params,
   ).map((r) => {
     const due = r.due_at === null ? undefined : { dueAt: r.due_at, isAllDay: r.is_all_day === 1 };
     return {
@@ -104,6 +111,23 @@ export function queryReminderSummaries(
       Number(a.completed) - Number(b.completed) ||
       (a.dueAt ?? Number.MAX_SAFE_INTEGER) - (b.dueAt ?? Number.MAX_SAFE_INTEGER),
   );
+}
+
+/** Tells how to read the reminders, all of them or only those of which the flag changed. */
+export function trackReminders(
+  db: DatabaseSync,
+  nowMs: number,
+): TrackedList<ReminderSummaryView, ReadonlyArray<ReminderSummaryView>> {
+  return {
+    tables: ["local_triage_intent"],
+    findTouched: ({ local_triage_intent: triage }) =>
+      (triage?.ids ?? [])
+        .filter((id) => id.startsWith(REMINDER_INBOX_PREFIX))
+        .map((id) => id.slice(REMINDER_INBOX_PREFIX.length)),
+    readRows: (ids) => queryReminderSummaries(db, nowMs, ids),
+    readPlace: ({ completed, dueAt }) => `${String(completed)} ${String(dueAt)}`,
+    show: (reminders) => reminders,
+  };
 }
 
 /** Loads the complete untruncated body text for one unlocked Apple Note. */

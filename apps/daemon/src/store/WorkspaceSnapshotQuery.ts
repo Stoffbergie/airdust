@@ -24,7 +24,7 @@ import {
   queryContacts,
   queryNoteSummaries,
   queryRecentOutbox,
-  queryReminderSummaries,
+  trackReminders,
 } from "./SnapshotExtrasQuery.ts";
 import type { SnapshotParts } from "./SnapshotParts.ts";
 import { summarizeFolderCounts, summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
@@ -94,9 +94,9 @@ function readNotesAndReminders(db: DatabaseSync, options: SnapshotOptions) {
   const inputs = [describeDay(options)];
   return {
     notes: parts.read("notes", nowMs, { inputs, read: () => queryNoteSummaries(db, nowMs) }),
-    reminders: parts.read("reminders", nowMs, {
+    reminders: parts.readList("reminders", nowMs, {
       inputs,
-      read: () => queryReminderSummaries(db, nowMs),
+      list: trackReminders(db, nowMs),
       changesAtMs: (reminders) =>
         findFirstAfter(
           nowMs,

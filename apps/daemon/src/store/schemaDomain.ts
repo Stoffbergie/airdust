@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS local_triage_intent (
   seen_due_at INTEGER,
   woke_at INTEGER
 );
+CREATE INDEX IF NOT EXISTS idx_triage_snoozed ON local_triage_intent(snoozed_until) WHERE state = 'snoozed';
 
 CREATE TABLE IF NOT EXISTS mail_writeback (
   inbox_id TEXT NOT NULL,
