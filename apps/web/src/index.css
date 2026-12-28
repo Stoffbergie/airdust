@@ -598,7 +598,7 @@
     max-height: max(100vh - 2 * var(--room-for-toasts), min(100vh - 48px, 480px));
   }
 
-  :root:has(.airdust-dialog) .airdust-toasts {
+  .airdust-toasts[data-over-dialog="true"] {
     inset: auto 0 24px;
   }
 

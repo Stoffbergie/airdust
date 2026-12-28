@@ -9,6 +9,8 @@ import {
 } from "@ui-sdk/react/toast";
 import { type ReactNode, useEffect, useRef } from "react";
 
+import { useOverlayScrim } from "../../lib/overlayScrim.ts";
+
 /**
  * Lets a toast leave while another window is in front, like a Touch ID prompt. Its own timer stops
  * then, though the toast is still in view.
@@ -65,12 +67,14 @@ function HostedToast({ entry }: { readonly entry: ToastData<ReactNode> }) {
  * everything. Only the button of a toast takes clicks, the rest go to what is under it.
  */
 export function ToastHost() {
+  const { openDialogs } = useOverlayScrim();
   return (
     <ToastRegion
       side="bottom"
       align="center"
       maxVisible={3}
       aria-label="Notifications"
+      data-over-dialog={openDialogs.length > 0}
       className="airdust-toasts pointer-events-none fixed mx-auto flex w-fit translate-none flex-col items-center gap-2"
     >
       {(entry) => <HostedToast key={entry.id} entry={entry} />}
