@@ -173,36 +173,28 @@ interface InboxListOptions {
   readonly limit?: number | undefined;
 }
 
+/** Builds the query for the listed rows, each with the time it came. */
+function buildListedRowsSql(options: InboxListOptions): string {
+  const whereParts: Array<string> = [NOT_SWITCHED_OFF_SQL];
+  if (options.includeSettled !== true) whereParts.push("i.state = 'open'");
+  if (options.accountIds !== undefined) {
+    whereParts.push(`i.account_id IN (${options.accountIds.map(() => "?").join(", ")})`);
+  }
+  if (options.skipHiddenChats === true) whereParts.push(NOT_A_HIDDEN_CHAT_SQL);
+  if (options.skipRepeatedChats === true) whereParts.push(NOT_A_REPEATED_CHAT_SQL);
+  return `SELECT *, ${CAME_AT_SQL} AS came_at
+    FROM (${INBOX_SELECT} WHERE ${whereParts.join(" AND ")})`;
+}
+
 function readNewestRows(
   db: DatabaseSync,
   options: InboxListOptions,
   limit: number,
 ): Array<ListedRowSql> {
-  const whereParts: Array<string> = [NOT_SWITCHED_OFF_SQL];
-  const params: Array<string> = [];
-  if (options.includeSettled !== true) {
-    whereParts.push("i.state = 'open'");
-  }
-  if (options.accountIds !== undefined) {
-    if (options.accountIds.length === 0) {
-      return [];
-    }
-    whereParts.push(`i.account_id IN (${options.accountIds.map(() => "?").join(", ")})`);
-    params.push(...options.accountIds);
-  }
-  if (options.skipHiddenChats === true) {
-    whereParts.push(NOT_A_HIDDEN_CHAT_SQL);
-  }
-  if (options.skipRepeatedChats === true) {
-    whereParts.push(NOT_A_REPEATED_CHAT_SQL);
-  }
   return sqlAll<ListedRowSql>(
     db,
-    `SELECT *, ${CAME_AT_SQL} AS came_at
-     FROM (${INBOX_SELECT} WHERE ${whereParts.join(" AND ")})
-     ORDER BY came_at DESC
-     LIMIT ?`,
-    ...params,
+    `${buildListedRowsSql(options)} ORDER BY came_at DESC LIMIT ?`,
+    ...(options.accountIds ?? []),
     limit,
   );
 }
@@ -212,17 +204,19 @@ function addQuietAccounts(
   options: InboxListOptions,
   listed: ReadonlyArray<ListedRowSql>,
 ): ReadonlyArray<ListedRowSql> {
-  const rows = new Map(listed.map((row) => [row.id, row]));
-  for (const accountId of options.accountIds ?? []) {
-    const count = listed.filter((row) => row.account_id === accountId).length;
-    if (count >= MIN_LISTED_PER_ACCOUNT) continue;
-    const newest = readNewestRows(
-      db,
-      { ...options, accountIds: [accountId] },
-      MIN_LISTED_PER_ACCOUNT,
-    );
-    for (const row of newest) rows.set(row.id, row);
-  }
+  const quietAccountIds = (options.accountIds ?? []).filter(
+    (id) => listed.filter((row) => row.account_id === id).length < MIN_LISTED_PER_ACCOUNT,
+  );
+  const newestOfEach = sqlAll<ListedRowSql>(
+    db,
+    `SELECT * FROM (
+       SELECT *, row_number() OVER (PARTITION BY account_id ORDER BY came_at DESC) AS place
+       FROM (${buildListedRowsSql({ ...options, accountIds: quietAccountIds })}))
+     WHERE place <= ?`,
+    ...quietAccountIds,
+    MIN_LISTED_PER_ACCOUNT,
+  );
+  const rows = new Map([...listed, ...newestOfEach].map((row) => [row.id, row]));
   return [...rows.values()].sort((a, b) => b.came_at - a.came_at);
 }
 
