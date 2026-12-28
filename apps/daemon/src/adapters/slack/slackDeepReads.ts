@@ -37,7 +37,7 @@ export function planChannelRead(store: StoreDb, containerId: string, isOlderPage
   const threadsReadAtMs = isClockSetBack ? 0 : markMs;
   const isDue = readSinceStartMs === undefined || now - threadsReadAtMs >= DEEP_READ_INTERVAL_MS;
   const isDeep = isDue && !isOlderPage && completeToMs !== undefined;
-  const newRepliesFromMs = threadsReadAtMs - DEEP_READ_INTERVAL_MS;
+  const newRepliesFromMs = Math.max(0, threadsReadAtMs - DEEP_READ_INTERVAL_MS);
   return {
     keepChats,
     pageSize: isDeep ? DEEP_PAGE_SIZE : PAGE_SIZE,
@@ -48,7 +48,7 @@ export function planChannelRead(store: StoreDb, containerId: string, isOlderPage
     noteThreadsRead: (isCaughtUp: boolean) => {
       if (isOlderPage) return;
       const next = isDeep && isCaughtUp ? now : threadsReadAtMs;
-      if (isCaughtUp) threadsReadSinceStart.set(containerId, next);
+      if (isCaughtUp || isClockSetBack) threadsReadSinceStart.set(containerId, next);
       const savedAgoMs = next - (savedAtMs ?? 0);
       const isSavedLately = savedAgoMs >= 0 && savedAgoMs < SAVE_THREADS_READ_MS;
       if (readKeptFlags(store).keepChats && isSavedLately) return;
