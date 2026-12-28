@@ -3,7 +3,11 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AttachmentView, AvatarTint, MailThreadMessage } from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
-import { readMailConversation } from "../adapters/mail/mailConversation.ts";
+import {
+  findLeftOut,
+  pickCopies,
+  readMailConversation,
+} from "../adapters/mail/mailConversation.ts";
 import type { FolderEnvelopeDetailRow } from "../adapters/mail/mailFolderEnvelope.ts";
 import {
   identityOfCurrent,
@@ -190,20 +194,6 @@ function withCurrentFile(row: RawMailItemRow, emlxPath: string | undefined): Raw
   return { ...row, body_state: 0, body_ref: emlxPath };
 }
 
-/** Picks one copy of every message, one Apple Mail has downloaded if there is any. */
-function pickCopies(
-  conversation: ReadonlyArray<CurrentMailMessage>,
-): Map<string, CurrentMailMessage> {
-  const copies = new Map<string, CurrentMailMessage>();
-  for (const live of conversation) {
-    const picked = copies.get(live.rfcMessageId);
-    if (picked === undefined || (picked.emlxPath === undefined && live.emlxPath !== undefined)) {
-      copies.set(live.rfcMessageId, live);
-    }
-  }
-  return copies;
-}
-
 interface ThreadEntry {
   readonly id: string;
   readonly accountId: string;
@@ -271,7 +261,9 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
     };
   });
   for (const row of rows) copies.delete(row.global_key);
-  for (const live of copies.values()) {
+  const picked = [...copies.values()];
+  const leftOut = findLeftOut(thread.known, { rows, picked, messages });
+  for (const live of leftOut === undefined ? picked : [...picked, leftOut]) {
     const correspondence = correspondenceOf({
       identity: identityOfCurrent(live),
       messageId: live.rfcMessageId,
@@ -293,22 +285,16 @@ export interface ShownThread {
 
 /**
  * The thread's messages, oldest first: the stored ones and the rest Apple Mail keeps elsewhere.
- * Only the newest message, the one to answer and as many of the newest as asked for carry their
- * body; the others are deferred.
+ * Only the newest message and the one to answer carry their body; the others are deferred.
  */
-export function queryShownThread(
-  context: MailDetailContext,
-  thread: MailThreadKey,
-  options: { readonly newestWithBody: number } = { newestWithBody: 0 },
-): ShownThread {
+export function queryShownThread(context: MailDetailContext, thread: MailThreadKey): ShownThread {
   const entries = listThreadEntries(context, thread);
   const newest = entries.at(-1);
   const ownAddresses = queryOwnMailAddresses(context.db);
   const toAnswer = pickMailToAnswer(entries, (entry) => isFormForMe(entry, ownAddresses));
   const linkTo = createMailLinker(context.db, entries);
-  const firstWithBody = entries.length - options.newestWithBody;
-  const messages = entries.map((entry, index) => ({
-    ...entry.read(index >= firstWithBody || entry === newest || entry === toAnswer),
+  const messages = entries.map((entry) => ({
+    ...entry.read(entry === newest || entry === toAnswer),
     link: linkTo(entry.messageId),
   }));
   return {

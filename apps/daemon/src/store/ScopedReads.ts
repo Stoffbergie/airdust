@@ -7,7 +7,7 @@ import { findShownMessage } from "@airdust/shared/mailMessageId";
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { findFolderMail } from "./FolderMailQuery.ts";
 import { writeMailPerson } from "./mailCorrespondence.ts";
-import { type MailThreadKey, queryShownThread } from "./MailThreadMessages.ts";
+import { type MailThreadKey, queryShownThread, queryThreadMessages } from "./MailThreadMessages.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
@@ -146,19 +146,23 @@ function readMailThread(
     thread.threadId,
     thread.accountId,
   );
-  const { messages } = queryShownThread({ db, nowMs: Date.now() }, thread, {
-    newestWithBody: MAIL_MESSAGE_LIMIT,
-  });
-  const isGone = thread.known !== undefined && !findShownMessage(messages, thread.storedId);
-  if (messages.length === 0 || isGone) return undefined;
+  const context = { db, nowMs: Date.now() };
+  const { messages: all } = queryShownThread(context, thread);
+  const named = findShownMessage(all, thread.storedId);
+  if (all.length === 0 || (thread.known !== undefined && !named)) return undefined;
+  const newest = Math.max(0, all.length - MAIL_MESSAGE_LIMIT);
+  const start = named === undefined ? newest : Math.min(newest, all.indexOf(named));
+  const shown = all.slice(start, start + MAIL_MESSAGE_LIMIT).map(({ id }) => id);
+  const messages = queryThreadMessages(context, thread, new Set(shown));
   return {
     kind: "mail",
     id: inbox?.id ?? thread.storedId,
     accountId: thread.accountId,
     title: thread.subject,
     inInbox: inbox?.state === "open",
-    earlierMessagesLeftOut: Math.max(0, messages.length - MAIL_MESSAGE_LIMIT),
-    messages: messages.slice(-MAIL_MESSAGE_LIMIT).map((message) => ({
+    earlierMessagesLeftOut: start,
+    laterMessagesLeftOut: newest - start || undefined,
+    messages: messages.map((message) => ({
       from: `${message.senderName} <${message.senderEmail}>`,
       to: message.to.map(writeMailPerson),
       cc: message.cc.map(writeMailPerson),

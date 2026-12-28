@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
 import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexGeneration.ts";
 import { makeThreadAndInboxIds } from "../adapters/mail/mailSyncHelpers.ts";
+import { toStoredMailFile } from "../adapters/mail/storedMailFiles.ts";
 import type { MailThreadKey } from "./MailThreadMessages.ts";
 import { readDeletedCheck } from "./SearchMailQuery.ts";
 
@@ -31,13 +32,6 @@ export function findFolderMail(
     accountId: env.accountId,
     threadId: makeThreadAndInboxIds(numbered, false).threadId,
     subject: env.subject,
-    known: {
-      external_id: String(env.rowId),
-      account_id: env.accountId,
-      global_key: env.rfcMessageId,
-      sender_email: env.senderEmail,
-      created_at: env.dateReceivedMs,
-      body_ref: null,
-    },
+    known: toStoredMailFile(env),
   };
 }
