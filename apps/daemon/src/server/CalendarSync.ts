@@ -75,7 +75,8 @@ export class CalendarSync {
   private nextWideReadAtMs = 0;
   private lastNearRead: NearRead | undefined;
   private lastWideRead: Omit<NearRead, "fromMs"> | undefined;
-  private writesFinished = 0;
+  /** Goes up when what a running read brings may be out of date. */
+  private readGeneration = 0;
   private isOwnChangeUnread = false;
   private access: CalendarAccess = "unknown";
   private hasCompletedImport = false;
@@ -114,7 +115,7 @@ export class CalendarSync {
     eventId: string | undefined,
     spans: ReadonlyArray<CalendarWindow>,
   ): Promise<void> {
-    this.writesFinished += 1;
+    this.readGeneration += 1;
     this.isOwnChangeUnread = true;
     this.lastNearRead = undefined;
     const known = eventId === undefined ? undefined : this.applied.get(eventId);
@@ -133,6 +134,7 @@ export class CalendarSync {
   }
 
   reapplyEverything(): void {
+    this.readGeneration += 1;
     this.applied.clear();
     this.lastNearRead = undefined;
     this.nextWideReadAtMs = 0;
@@ -289,8 +291,7 @@ export class CalendarSync {
 
   private recordReadWindow(window: CalendarWindow): boolean {
     if (this.hasRead(window)) return false;
-    const others = this.readWindows.filter((known) => !covers(window, known));
-    this.readWindows = [...others, window];
+    this.readWindows = [...this.readWindows.filter((known) => !covers(window, known)), window];
     return true;
   }
 
@@ -310,17 +311,18 @@ export class CalendarSync {
 
   /**
    * Stores a read in steps, answering waiting requests in between. Returns nothing when a change
-   * made in Airdust came in between, because the rest of the read may be older than that.
+   * made in Airdust or a call to store everything again came in between, as the rest is out of
+   * date.
    */
   private async storeRead(
     read: EventKitReadResult,
     window: CalendarWindow,
   ): Promise<AppliedRead | undefined> {
-    const writesBefore = this.writesFinished;
+    const generationBefore = this.readGeneration;
     const options = { window, applied: this.applied };
     return finishSteps(
       applyEventKitReadInSteps(this.options.store, read, options),
-      () => this.stopped || writesBefore !== this.writesFinished,
+      () => this.stopped || generationBefore !== this.readGeneration,
     );
   }
 
@@ -330,10 +332,10 @@ export class CalendarSync {
     { isOwnChange = false } = {},
   ): Promise<EventKitReadResult | undefined> {
     if (this.stopped) return undefined;
-    const writesBefore = this.writesFinished;
+    const generationBefore = this.readGeneration;
     const read = await readEventKitEventsAsync(window);
     if (this.stopped) return undefined;
-    if (writesBefore !== this.writesFinished) {
+    if (generationBefore !== this.readGeneration) {
       void this.refresh();
       return undefined;
     }

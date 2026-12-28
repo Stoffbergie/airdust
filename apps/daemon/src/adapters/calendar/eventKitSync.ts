@@ -224,6 +224,23 @@ function replaceCalendars(store: StoreDb, read: EventKitReadResult): void {
   }
 }
 
+/**
+ * Splits what changed into parts to store one after the other. When events are removed, all events
+ * new to the store go first, as one that moved comes back under a new id and must not go missing.
+ */
+function splitChanges<Entry extends { readonly id: string }>(
+  changed: ReadonlyArray<Entry>,
+  removedIds: ReadonlySet<string>,
+  keptIds: ReadonlySet<string>,
+) {
+  const mayReplaceRemoved = ({ id }: Entry) => removedIds.size > 0 && !keptIds.has(id);
+  const replacements = changed.filter(mayReplaceRemoved);
+  const [firstPart = [], ...otherParts] = listParts(
+    changed.filter((entry) => !mayReplaceRemoved(entry)),
+  );
+  return { firstPart: [...replacements, ...firstPart], otherParts };
+}
+
 interface ApplyOptions {
   readonly window: CalendarWindow;
   readonly applied: Map<string, AppliedEvent>;
@@ -270,7 +287,8 @@ export function* applyEventKitReadInSteps(
   if (!calendarsChanged && changed.length === 0 && removedIds.size === 0) return NOTHING_APPLIED;
 
   const insert = store.db.prepare(EVENTKIT_UPSERT_SQL);
-  const [firstPart = [], ...otherParts] = listParts(changed);
+  const keptIds = new Set(keptRows.map(({ id }) => id));
+  const { firstPart, otherParts } = splitChanges(changed, removedIds, keptIds);
   store.transaction(() => {
     rememberArrivedMeetings(store.db);
     if (calendarsChanged) replaceCalendars(store, read);
