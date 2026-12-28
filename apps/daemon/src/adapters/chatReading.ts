@@ -1,7 +1,7 @@
 import { findChatThreadRoot } from "../store/chatThreadRoot.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { isThreadedByQuotes } from "../store/quotedThreads.ts";
-import { hasQuotedThreads, SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
+import { hasQuotedThreads, isShownFromSql } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { syncChatConversation } from "./chatAccountSync.ts";
 import {
@@ -55,15 +55,20 @@ export function findUsableConversation(
   return conversation;
 }
 
-/** Finds the newest message a conversation itself shows. */
-export function readNewestMessage(store: StoreDb, containerId: string): ChatPosition | undefined {
+/** Finds the newest message a conversation itself shows, when it is drawn from a moment on. */
+export function readNewestMessage(
+  store: StoreDb,
+  containerId: string,
+  shownFromMs = 0,
+): ChatPosition | undefined {
   const row = sqlGet<{ readonly external_id: string; readonly created_at: number }>(
     store.db,
     `SELECT i.external_id, i.created_at FROM items i
-     WHERE i.container_id = ? AND ${SHOWN_IN_CHANNEL_SQL} AND i.external_id != ''
+     WHERE i.container_id = ?1 AND ${isShownFromSql("?2")} AND i.external_id != ''
        AND i.id NOT LIKE 'msg-local-%'
      ORDER BY i.created_at DESC, i.external_id DESC LIMIT 1`,
     containerId,
+    shownFromMs,
   );
   return row === undefined ? undefined : { externalId: row.external_id, ms: row.created_at };
 }
@@ -256,9 +261,9 @@ function readUnreadThreads(store: StoreDb, containerId: string): ReadonlyArray<R
 }
 
 /** Remembers which messages are missing when a conversation is read past them. */
-function noteSkippedMessages(store: StoreDb, containerId: string): void {
+function noteSkippedMessages(store: StoreDb, containerId: string, newestMs: number): void {
   const meta = readChatContainerMeta(store, containerId);
-  const { completeFromMs = 0, skippedFromMs = Infinity, skippedToMs = 0 } = meta;
+  const { completeFromMs = newestMs, skippedFromMs = Infinity, skippedToMs = 0 } = meta;
   const readUpToMs = chatReadUpToMs(meta) ?? 0;
   if (isCompleteSince(meta, readUpToMs)) return;
   updateChatContainerMeta(store, containerId, {
@@ -270,6 +275,8 @@ function noteSkippedMessages(store: StoreDb, containerId: string): void {
 interface ChatReadOptions {
   /** The newest message there was when it was read. */
   readonly newest: ChatPosition;
+  /** When the oldest message was written that a window shows of it. */
+  readonly shownFromMs: number;
   readonly nowMs: number;
   readonly includeThreads: boolean;
 }
@@ -281,11 +288,11 @@ interface ChatReadOptions {
 export function markChatRead(
   store: StoreDb,
   containerId: string,
-  { newest, nowMs, ...options }: ChatReadOptions,
+  { newest, shownFromMs, nowMs, ...options }: ChatReadOptions,
 ): ChatReadHere {
   const includeThreads = options.includeThreads && !isThreadedByQuotes(store.db, containerId);
   const threads = includeThreads ? readUnreadThreads(store, containerId) : [];
-  noteSkippedMessages(store, containerId);
+  noteSkippedMessages(store, containerId, newest.ms);
   updateChatContainerMeta(store, containerId, { localLookedAtMs: nowMs });
   const { localReadMs = 0, keptUnreadAtMs } = readChatContainerMeta(store, containerId);
   if (newest.ms > localReadMs || keptUnreadAtMs !== undefined) {
@@ -294,7 +301,7 @@ export function markChatRead(
   }
   const repliesChanged = includeThreads
     ? markAllRepliesRead(store, containerId)
-    : markShownRepliesRead(store, containerId, newest.ms);
+    : markShownRepliesRead(store, containerId, { fromMs: shownFromMs, upToMs: newest.ms });
   const isChanged = refreshChatUnread(store, containerId, false) || repliesChanged;
   if (isChanged) store.bumpRevision();
   return { isChanged, threads };

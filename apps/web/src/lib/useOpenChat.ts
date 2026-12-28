@@ -4,6 +4,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView, QuotedMessageView } from "@airdust/contracts";
 
 import { chatDraftKey } from "./chatDelivery.ts";
+import { moveEdits } from "./messageEdits.ts";
 import { useQuotedMessage } from "./quotedMessage.ts";
 import { isStarted, useSavedReply } from "./savedDrafts.ts";
 import { isInTextBox } from "./textBoxFocus.ts";
@@ -172,10 +173,13 @@ function useMovedThread(
   followThread: (parentId: string) => void,
 ): void {
   const olderParentId = threadMessages.find(({ id }) => id === threadParentId)?.parentId;
-  const isWriting = isStarted(useSavedReply(chatDraftKey(channelId, threadParentId ?? undefined)));
+  const boxKey = chatDraftKey(channelId, threadParentId ?? undefined);
+  const isWriting = isStarted(useSavedReply(boxKey));
   useEffect(() => {
-    if (olderParentId !== undefined && !isWriting) followThread(olderParentId);
-  }, [olderParentId, isWriting, followThread]);
+    if (olderParentId === undefined || isWriting) return;
+    moveEdits(boxKey, chatDraftKey(channelId, olderParentId));
+    followThread(olderParentId);
+  }, [channelId, boxKey, olderParentId, isWriting, followThread]);
 }
 
 /** Opens another thread in place of the open one, as picked when that was or is being written in. */

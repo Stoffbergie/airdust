@@ -13,6 +13,7 @@ import type {
   InboxItem,
 } from "../lib/workspaceTypes.ts";
 import { ChatListPane } from "./ChatListPane.tsx";
+import { ChatNotice } from "./ChatNotice.tsx";
 import { type ChatTriage, ChatTriageButtons } from "./ChatTriageButtons.tsx";
 import { type ConversationActions, ConversationPane } from "./ConversationPane.tsx";
 import { NewChatModal } from "./NewChatModal.tsx";
@@ -48,6 +49,20 @@ function hasChatDestination(props: ChatStreamViewProps): boolean {
   );
 }
 
+/** Leads to a thread with an unread reply while that is closed, as it is in a narrow window. */
+function UnreadThreadNotice({ conversation, directMessages }: ChatStreamViewProps) {
+  const { channelId, threadParentId, selectThread } = conversation;
+  const unreadThreadId = directMessages.find(({ id }) => id === channelId)?.unreadThreadId;
+  if (unreadThreadId === undefined || unreadThreadId === threadParentId) return null;
+  return (
+    <ChatNotice
+      title="Unread reply"
+      text="in a thread of this chat"
+      onOpen={() => selectThread(unreadThreadId)}
+    />
+  );
+}
+
 /** Teams and Slack conversations: the list, and the picked one. */
 export function ChatStreamView(props: ChatStreamViewProps) {
   const { conversation, inboxItem } = props;
@@ -65,7 +80,6 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     keptUnread.openCount === props.openCount &&
     (inboxItem?.arrivedAt === undefined || inboxItem.arrivedAt <= keptUnread.arrivedAt);
   if (keptUnread !== null && !isHeldUnread) setKeptUnread(null);
-  const heading = findChatHeading(props, conversation.channelId);
 
   const selectConversation = (id: string, withUnreadThread = false) => {
     setKeptUnread(null);
@@ -127,9 +141,10 @@ export function ChatStreamView(props: ChatStreamViewProps) {
       <ConversationPane
         {...props.conversationActions}
         conversation={{ ...conversation, isOpened: conversation.isOpened && !isHeldUnread }}
-        heading={heading}
+        heading={findChatHeading(props, conversation.channelId)}
         hasConversations={props.channels.length + props.directMessages.length > 0}
         triage={inboxItem !== undefined && <ChatTriageButtons item={inboxItem} triage={triage} />}
+        notice={<UnreadThreadNotice {...props} />}
         messageBoxRef={messageBoxRef}
         clickCount={clickCount}
         paneRef={paneRef}

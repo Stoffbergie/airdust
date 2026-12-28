@@ -2,7 +2,7 @@ import { DM_READ_UP_TO_SQL, SETTLED_UP_TO_SQL } from "../store/ChatListQuery.ts"
 import { findChatThreadRoot } from "../store/chatThreadRoot.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { isThreadedByQuotes } from "../store/quotedThreads.ts";
-import { hasQuotedThreads, READ_FLAG } from "../store/shownInChannel.ts";
+import { HAS_QUOTED_THREADS_SQL, hasQuotedThreads, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatContainerMeta,
@@ -13,6 +13,7 @@ import {
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
 import type { ChatPosition } from "./chatDriver.ts";
+import type { ReachableChatConversation } from "./chatOpenedConversations.ts";
 import { classifyChatProblem } from "./chatProblem.ts";
 import {
   findUsableConversation,
@@ -45,13 +46,30 @@ function readNewestSeen(store: StoreDb, containerId: string): ChatPosition | und
          WHERE c.id = ?1 AND (i.flags_mask & 8) = 0
            AND CASE
              WHEN n.target_id = i.id AND n.state IN ('open', 'snoozed') THEN n.unread
-             WHEN i.parent_item_id IS NULL THEN i.created_at > ${DM_READ_UP_TO_SQL}
-             ELSE (i.flags_mask & ${String(READ_FLAG)}) = 0 AND i.created_at > ${SETTLED_UP_TO_SQL}
+             WHEN (i.flags_mask & ${String(READ_FLAG)}) != 0 THEN 0
+             ELSE i.created_at > IIF(i.parent_item_id IS NULL, ${DM_READ_UP_TO_SQL}, ${SETTLED_UP_TO_SQL})
            END), ${String(Number.MAX_SAFE_INTEGER)})
      ORDER BY i.created_at DESC, i.external_id DESC LIMIT 1`,
     containerId,
   );
   return row === undefined ? undefined : { externalId: row.external_id, ms: row.created_at };
+}
+
+/** Whether an unread reply still shows outside its thread, because that starts further back. */
+function hasReplyToEarlier(store: StoreDb, containerId: string, fromMs: number): boolean {
+  const row = sqlGet(
+    store.db,
+    `SELECT 1 FROM items i JOIN containers c ON c.id = i.container_id
+     WHERE c.id = ?1 AND ${HAS_QUOTED_THREADS_SQL}
+       AND i.answers_item_id IS NOT NULL AND i.parent_item_id IS NULL
+       AND (i.flags_mask & ${String(READ_FLAG | 8)}) = 0
+       AND i.created_at > COALESCE(c.meta_json ->> '$.providerReadMs',
+         c.meta_json ->> '$.assumedReadMs', 0)
+       AND CAST(substr(i.answers_item_id, length('teams-msg:' || c.id || ':') + 1) AS INTEGER) < ?2`,
+    containerId,
+    fromMs,
+  );
+  return row !== undefined;
 }
 
 interface DownloadBackOptions {
@@ -61,8 +79,8 @@ interface DownloadBackOptions {
 }
 
 /**
- * Downloads earlier messages until none are missing, or as many as go with one visit. Two that ask
- * for the same page share it.
+ * Downloads earlier messages until none are missing and every new reply is in its thread, or as
+ * many as go with one visit. Two that ask for the same page share it.
  */
 async function downloadBack(
   store: StoreDb,
@@ -72,7 +90,13 @@ async function downloadBack(
   const source = findUsableConversation(containerId, store)?.driver.source;
   const maxPages = source === undefined ? 0 : MAX_PAGES_BACK[source];
   for (let count = 0; count < maxPages; count += 1) {
-    if (isComplete(readChatContainerMeta(store, containerId))) return;
+    const meta = readChatContainerMeta(store, containerId);
+    const { completeFromMs = Infinity } = meta;
+    if (isComplete(meta) && !hasReplyToEarlier(store, containerId, completeFromMs)) {
+      const nothingSkipped = { skippedFromMs: undefined, skippedToMs: undefined };
+      updateChatContainerMeta(store, containerId, nothingSkipped);
+      return;
+    }
     const page = pagesOnTheWay.get(containerId) ?? loadOlderChatMessages(store, containerId);
     pagesOnTheWay.set(containerId, page);
     if (await page.finally(() => pagesOnTheWay.delete(containerId))) onStored();
@@ -98,19 +122,24 @@ interface ReadMarkOptions {
   readonly onStored: () => void;
 }
 
+/** Finds a conversation right before a read mark, unless one of the switches is off by then. */
+function findTellable(store: StoreDb, containerId: string): ReachableChatConversation | undefined {
+  return store.safety.allowChatReadMarks ? findUsableConversation(containerId, store) : undefined;
+}
+
 async function sendReadMark(
   store: StoreDb,
   containerId: string,
   { newest: newestWhenRead, onStored }: ReadMarkOptions,
 ): Promise<void> {
-  const conversation = findUsableConversation(containerId, store);
-  if (conversation === undefined) return;
   await downloadBack(store, containerId, { isComplete: isCompleteSinceReadMark, onStored });
-  if (!isCompleteSinceReadMark(readChatContainerMeta(store, containerId))) return;
+  const conversation = findTellable(store, containerId);
+  if (conversation === undefined) return;
   const isThreadedHere = hasQuotedThreads(conversation.listed.container);
   const newest = isThreadedHere ? readNewestSeen(store, containerId) : newestWhenRead;
   if (newest === undefined) return;
   const meta = readChatContainerMeta(store, containerId);
+  if (!isCompleteSinceReadMark(meta)) return;
   const { providerReadMs, sentReadMs } = meta;
   if (!isThreadedHere && isChatInboxKeptUnread(meta)) return;
   if (providerReadMs !== undefined && providerReadMs >= newest.ms) return;
@@ -178,11 +207,10 @@ export async function markProviderThreadsRead(
   channelId: string,
   threads: ReadonlyArray<ReadThread>,
 ): Promise<void> {
-  const conversation = findUsableConversation(channelId, store);
-  const markThreadRead = conversation?.driver.markThreadRead;
-  if (conversation === undefined || markThreadRead === undefined) return;
-  const { accountId } = conversation.driver;
   for (const { parentId, newest } of threads) {
+    const conversation = findTellable(store, channelId);
+    if (conversation?.driver.markThreadRead === undefined) return;
+    const { accountId, markThreadRead } = conversation.driver;
     if (isThreadKeptUnread(store, channelId, parentId)) continue;
     const root = findChatThreadRoot(store, { channelId, accountId, parentId });
     if (root === undefined) continue;

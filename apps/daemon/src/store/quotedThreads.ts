@@ -4,7 +4,7 @@ import { decodeLosslessBlob } from "./blobCodec.ts";
 import { DM_READ_UP_TO_SQL } from "./ChatListQuery.ts";
 import type { StoredChatBlock } from "./chatQuotes.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
-import { HAS_QUOTED_THREADS_SQL, READ_FLAG } from "./shownInChannel.ts";
+import { DELETED_FLAG, HAS_QUOTED_THREADS_SQL, READ_FLAG } from "./shownInChannel.ts";
 
 const STORED_QUOTES_KEY = "quoted_threads_v1";
 /**
@@ -42,8 +42,13 @@ export function readAnsweredExternalId(
 
 interface MovedReply {
   readonly id: string;
-  readonly firstId: string;
+  /** Null when it goes back into the conversation. */
+  readonly firstId: string | null;
 }
+
+/** SQL that is true for a reply `i` whose quote was taken out in an edit, once it was read. */
+const LEAVES_THREAD_SQL = `(i.answers_item_id IS NULL AND i.id NOT LIKE 'msg-local-%'
+  AND (i.flags_mask & ${String(DELETED_FLAG)}) = 0 AND (i.flags_mask & ${String(READ_FLAG | 8)}) != 0)`;
 
 /**
  * Finds the replies that are not in the thread of what they answer. What one answers can itself be
@@ -54,9 +59,11 @@ function findMovedReplies(db: DatabaseSync, containerId: string): ReadonlyArray<
     readonly id: string;
     readonly parentId: string | null;
     readonly answeredId: string | null;
+    readonly leavesThread: number;
   }>(
     db,
-    `SELECT i.id, i.parent_item_id AS parentId, answered.id AS answeredId
+    `SELECT i.id, i.parent_item_id AS parentId, answered.id AS answeredId,
+       ${LEAVES_THREAD_SQL} AS leavesThread
      FROM items i INDEXED BY idx_items_replies JOIN containers c ON c.id = i.container_id
        LEFT JOIN items answered ON answered.id = i.answers_item_id
          AND answered.container_id = c.id AND answered.created_at < i.created_at
@@ -66,13 +73,16 @@ function findMovedReplies(db: DatabaseSync, containerId: string): ReadonlyArray<
     containerId,
   );
   const firstIds = new Map<string, string>();
-  return replies.flatMap(({ id, parentId, answeredId }) => {
-    const aboveId = answeredId ?? parentId;
-    if (aboveId === null) return [];
-    const firstId = firstIds.get(aboveId) ?? aboveId;
-    firstIds.set(id, firstId);
-    return firstId === parentId ? [] : [{ id, firstId }];
-  });
+  return replies.flatMap(
+    ({ id, parentId, answeredId, leavesThread }): ReadonlyArray<MovedReply> => {
+      if (leavesThread === 1) return [{ id, firstId: null }];
+      const aboveId = answeredId ?? parentId;
+      if (aboveId === null) return [];
+      const firstId = firstIds.get(aboveId) ?? aboveId;
+      firstIds.set(id, firstId);
+      return firstId === parentId ? [] : [{ id, firstId }];
+    },
+  );
 }
 
 /** Puts replies in a thread. One that was read in the conversation stays read. */
@@ -83,7 +93,8 @@ function moveReplies(
 ): void {
   const move = db.prepare(
     `UPDATE items AS i
-     SET parent_item_id = ?1, thread_id = ?1, kind = 'chat_reply',
+     SET parent_item_id = ?1, thread_id = IFNULL(?1, c.id),
+         kind = IIF(?1 IS NULL, 'chat', 'chat_reply'),
          flags_mask = i.flags_mask | IIF(i.parent_item_id IS NULL
            AND i.created_at <= ${readUpToSql} AND NOT ${IS_SKIPPED_SQL}, ${String(READ_FLAG)}, 0)
      FROM containers c LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id

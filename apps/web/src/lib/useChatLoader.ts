@@ -84,22 +84,25 @@ async function readThreadAndOlder(channelId: string, parentId: string | null) {
 }
 
 /**
- * Whether there are more messages than a limit, or than it takes to include an opened one. All that
- * came are shown: the first of them can have replies that nothing else tells of. A message that
- * waits to be sent can stand below newer ones.
+ * Tells whether there are more messages than a limit, or than it takes to include an opened one.
+ * The extra one that says so is left out, unless it has replies: nothing else would tell of them. A
+ * message that waits to be sent can stand below newer ones.
  */
-function hasMoreMessages(
+function takeNewestMessages(
   messages: ReadonlyArray<ChatMessageView>,
   limit: number,
   reach: { readonly messageId: string | undefined; readonly backToMs: number | undefined },
-): boolean {
+): Pick<LoadedChatBundle, "messages" | "hasMoreStored"> {
   const { messageId, backToMs = Infinity } = reach;
   const oldestFirst = messages.toSorted((a, b) => a.createdAt - b.createdAt);
   const reachedIndex = oldestFirst.findIndex(
     (message) => message.id === messageId || message.createdAt >= backToMs,
   );
-  const countToReached = reachedIndex === -1 ? 0 : messages.length - reachedIndex;
-  return messages.length > Math.max(limit, countToReached);
+  const hasMoreStored = messages.length > limit && reachedIndex !== 0;
+  const shown = messages.filter(
+    (message) => !hasMoreStored || message !== oldestFirst[0] || message.replyCount > 0,
+  );
+  return { messages: shown, hasMoreStored };
 }
 
 async function fetchChat(
@@ -131,8 +134,7 @@ async function fetchChat(
     visitId: visit.id,
     openedMessage,
     reachesBackToMs,
-    messages: stored.messages,
-    hasMoreStored: hasMoreMessages(stored.messages, limit, reach),
+    ...takeNewestMessages(stored.messages, limit, reach),
     threadParentId,
     details,
     thread: thread?.messages ?? [],
@@ -185,6 +187,16 @@ function findThread(
 ): ReadonlyArray<ChatMessageView> {
   if (threadParentId === parentId) return thread;
   return olderThread?.parentId === parentId ? olderThread.messages : [];
+}
+
+/** Whether a conversation is shown without anything of its open thread, which failed to load. */
+function lacksFailedThread(
+  shown: LoadedChatBundle,
+  parentId: string | null,
+  failedVisit: ChatVisit | undefined,
+): boolean {
+  if (shown.details === null || failedVisit?.threadParentId !== parentId) return false;
+  return shown.threadParentId !== parentId && findThread(shown, parentId).length === 0;
 }
 
 /** Downloads earlier messages of a conversation, and says so when that failed. */
@@ -253,6 +265,8 @@ function useUnreachedMessageNotice(
 export interface ChatLoading {
   readonly visitId: string;
   readonly hasFailed: boolean;
+  /** Whether nothing of the open thread is there to show, because reading it failed. */
+  readonly hasThreadFailed: boolean;
   /** Whether it is being read now, also after it failed. */
   readonly isTrying: boolean;
   readonly tryAgain: () => void;
@@ -305,7 +319,8 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
       .then((bundle) => {
         if (!active) return;
         showRead(bundle);
-        if (bundle.details === null) setFailedRequest(request);
+        const isWhole = bundle.threadParentId === request.visit.threadParentId;
+        setFailedRequest(bundle.details === null || !isWhole ? request : undefined);
       })
       .catch(() => {
         if (active) setFailedRequest(request);
@@ -328,6 +343,7 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
     loading: {
       visitId: id,
       hasFailed: failedRequest !== undefined,
+      hasThreadFailed: lacksFailedThread(current, threadParentId, failedRequest?.visit),
       isTrying: failedRequest !== request,
       tryAgain,
     },

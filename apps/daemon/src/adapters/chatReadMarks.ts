@@ -5,6 +5,7 @@ import { IS_SKIPPED_SQL } from "../store/quotedThreads.ts";
 import {
   HAS_QUOTED_THREADS_SQL,
   MENTION_FLAG,
+  isShownFromSql,
   READ_FLAG,
   SHOWN_IN_CHANNEL_SQL,
   UNNAMED_FLAG,
@@ -29,7 +30,7 @@ function markRead(
   const result = store.db
     .prepare(
       `UPDATE items AS i SET flags_mask = i.flags_mask | ${String(READ_FLAG)}
-       FROM containers c WHERE c.id = ? AND i.container_id = c.id
+       FROM containers c WHERE c.id = ?1 AND i.container_id = c.id
          AND ${IS_UNREAD_FOR_PERSON_SQL} AND ${matchSql}`,
     )
     .run(containerId, ...params);
@@ -50,22 +51,23 @@ export function listReadMessages(
 }
 
 /**
- * Marks the replies read that a conversation shows now, up to where the person has read it. One
- * that only comes into the conversation later was not seen there, and one that waits there for the
- * message it answers was.
+ * Marks the replies read that a window shows now, up to where the person has read. One that only
+ * comes into the conversation later was not seen there, and one that waits there for the message it
+ * answers was.
  */
 export function markShownRepliesRead(
   store: StoreDb,
   containerId: string,
-  readUpToMs: number,
+  shown: { readonly fromMs: number; readonly upToMs: number },
 ): boolean {
   return markRead(
     store,
     containerId,
     `(i.answers_item_id IS NOT NULL OR i.parent_item_id IS NOT NULL)
      AND (i.parent_item_id IS NOT NULL OR NOT ${IS_SKIPPED_SQL})
-     AND i.created_at <= ? AND ${SHOWN_IN_CHANNEL_SQL}`,
-    readUpToMs,
+     AND i.created_at <= ?2 AND ${isShownFromSql("?3")}`,
+    shown.upToMs,
+    shown.fromMs,
   );
 }
 

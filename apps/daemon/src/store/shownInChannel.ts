@@ -48,3 +48,13 @@ export const SHOWN_IN_CHANNEL_SQL = `(
     WHERE c.id = i.container_id
       AND (i.created_at < IFNULL(json_extract(c.meta_json, '$.completeFromMs'), 0)
         OR p.created_at >= IFNULL(json_extract(c.meta_json, '$.completeFromMs'), 0))))`;
+
+/**
+ * SQL that is true for a message `i` that a window shows, with the conversation drawn from the
+ * moment in a parameter on. It adds replies to what is further back, see `withRepliesToEarlier`.
+ */
+export function isShownFromSql(parameter: string): string {
+  return `(${SHOWN_IN_CHANNEL_SQL} OR (i.created_at >= ${parameter} AND EXISTS (
+    SELECT 1 FROM containers c JOIN items p ON p.id = i.parent_item_id
+    WHERE c.id = i.container_id AND ${HAS_QUOTED_THREADS_SQL} AND p.created_at < ${parameter})))`;
+}

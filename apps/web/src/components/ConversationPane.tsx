@@ -50,12 +50,13 @@ interface ConversationPaneProps extends ConversationActions {
   readonly onOpenSources?: (() => void) | undefined;
 }
 
-/** The picked thread, once its first message or any of its replies is there to show. */
-function resolveOpenThread({ threadParentId, messages, threadMessages }: OpenConversation) {
+/** The picked thread, once some of it is there to show or reading it failed. */
+function resolveOpenThread(conversation: OpenConversation) {
+  const { threadParentId, messages, threadMessages, loading } = conversation;
   if (threadParentId === null) return undefined;
   const parentMessage = [...messages, ...threadMessages].find((msg) => msg.id === threadParentId);
   const replies = threadMessages.filter((msg) => msg.id !== threadParentId);
-  return parentMessage === undefined && replies.length === 0
+  return parentMessage === undefined && replies.length === 0 && !loading.hasThreadFailed
     ? undefined
     : { parentId: threadParentId, parentMessage, replies };
 }
@@ -147,6 +148,7 @@ function ConversationSideContent(props: {
       allowSend={view.allowSend}
       canReply={!isThreadedByQuotes || canQuoteStart}
       onEnableSend={view.onEnableSend}
+      loading={conversation.loading}
       isOpened={conversation.isOpened}
       focusCount={conversation.isThreadPicked ? view.clickCount + 1 : view.clickCount}
       focusedMessage={conversation.focusedMessage}

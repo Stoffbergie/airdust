@@ -93,7 +93,8 @@ const DM_UNREAD_SQL = `MAX(
   IIF(c.meta_json ->> '$.undownloadedMs' > ${DM_READ_UP_TO_SQL}, 1, 0),
   IIF(c.meta_json ->> '$.assumedReadMs' IS NULL, c.unread_count, (
     SELECT count(*) FROM items i
-    WHERE i.container_id = c.id AND i.parent_item_id IS NULL AND (i.flags_mask & 8) = 0
+    WHERE i.container_id = c.id AND i.parent_item_id IS NULL
+      AND (i.flags_mask & ${String(READ_FLAG | 8)}) = 0
       AND i.created_at > ${DM_READ_UP_TO_SQL}) + (SELECT count(*) ${UNREAD_QUOTED_REPLIES_SQL})))`;
 
 /** Columns with the last message `m` of a chat. */

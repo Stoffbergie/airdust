@@ -4,12 +4,14 @@ import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
 import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
+import type { ChatLoading } from "../lib/useChatLoader.ts";
 import { useOpenedThread } from "../lib/useConversationReading.ts";
 import { useLitCount } from "../lib/useLitCount.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
+import { ChatLoadFailure } from "./ChatLoadFailure.tsx";
 import { ChatMessageBox } from "./ChatMessageBox.tsx";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
@@ -22,6 +24,7 @@ interface ChatThreadDrawerProps {
   /** Absent when only its replies were downloaded. */
   readonly parentMessage: ChatEntry | undefined;
   readonly replies: ReadonlyArray<ChatEntry>;
+  readonly loading: ChatLoading;
   readonly focusedMessage: FocusedChatMessage | null;
   /** False while it is only previewed. It stays unread then. */
   readonly isOpened: boolean;
@@ -91,6 +94,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   useOlderFiles(channelId, parentMessage ? [parentMessage, ...replies] : replies, props.revision);
   const litCount = useLitCount(props.focusedMessage);
   const missingNote = describeMissingReplies(props, loadStatus);
+  const hasFailed = props.loading.hasThreadFailed;
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
   const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount);
   const repliesDay = describeRepliesDay(props, replyTotal > 0 && missingNote === undefined);
@@ -127,11 +131,11 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         {replyTotal > 0 && (
           <ChatDividerLine label={formatReplyCount(replyTotal)} note={repliesDay.note} />
         )}
-        {missingNote !== undefined && (
+        {(hasFailed || missingNote !== undefined) && (
           <p
-            className={`py-[11px] text-[13px] ${CHAT_TEXT_EDGE} text-ink-muted ${missingNote === LOADING_NOTE ? "airdust-late" : ""}`}
+            className={`py-[11px] text-[13px] ${CHAT_TEXT_EDGE} text-ink-muted ${!hasFailed && missingNote === LOADING_NOTE ? "airdust-late" : ""}`}
           >
-            {missingNote}
+            {hasFailed ? <ChatLoadFailure what="replies" loading={props.loading} /> : missingNote}
           </p>
         )}
         <ChatMessageList

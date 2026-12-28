@@ -26,6 +26,8 @@ import type { QuietMail } from "./QuietMail.ts";
 import { REMINDER_RPC_HANDLERS } from "./reminderRpcHandlers.ts";
 import { optStr, str } from "./rpcHelpers.ts";
 
+export { finishRunningReads } from "./chatReadRpcHandlers.ts";
+
 /** Context passed into the daemon RPC method dispatcher. */
 export interface DaemonRpcContext {
   readonly store: StoreDb;
