@@ -54,5 +54,14 @@
   "searching what is nowhere: SQLite steps": 629,
   "searching what is nowhere: bytes": 100,
   "opening the search window: SQLite steps": 17569,
-  "opening the search window: bytes": 57
+  "opening the search window: bytes": 57,
+  "storing one event: SQLite steps": 174,
+  "storing one event: rows written": 2,
+  "storing one event: search index pages written": 0,
+  "storing one event, 200 in a row: SQLite steps without a pause": 34864,
+  "reading 200 events without news: SQLite steps": 4417,
+  "reading 200 events without news: rows written": 0,
+  "reading 200 events without news: SQLite steps without a pause": 4417,
+  "showing a week of the calendar: SQLite steps": 2228,
+  "showing a week of the calendar: bytes": 60650
 }
