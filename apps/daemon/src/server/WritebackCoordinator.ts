@@ -12,6 +12,7 @@ import type { OutboxLane } from "../outbox/outboxLanes.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
 import { reconcileUncertainMailOutbox } from "../outbox/reconcileUncertainMail.ts";
 import { nextSendAt } from "../outbox/sendGrace.ts";
+import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import { holdForNetwork } from "../outbox/waitingForNetwork.ts";
 import { hasQueuedMail, stopWaitingForMail } from "../outbox/waitingMail.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -170,9 +171,11 @@ export class WritebackCoordinator {
 
   /** Sends the next message once it can no longer be undone, or has it wait while offline. */
   scheduleOutboxSweep(): void {
-    if (this.closed || this.mode !== "live" || !this.store.allowSend) {
-      return;
-    }
+    if (this.closed) return;
+    const { revision } = this.store;
+    takeBackAgentReplies(this.store);
+    this.tellChanges(revision);
+    if (this.mode !== "live" || !this.store.allowSend) return;
     this.connectivity.checkLink();
     if (this.connectivity.isOffline()) holdForNetwork(this.store);
     if (this.outboxTimer !== undefined) {

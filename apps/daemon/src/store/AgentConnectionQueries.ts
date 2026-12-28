@@ -1,7 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AgentConnectionView } from "@airdust/contracts";
+import type { AgentConnectionView, AgentRights, SourceKind } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
+import { NO_RIGHTS, parseAgentRights } from "@airdust/shared/agentRights";
 
 import { queryAgentActivity } from "./AgentActivity.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -11,6 +12,8 @@ import type { StoreDb } from "./StoreDb.ts";
 export interface GrantableAccount {
   readonly id: string;
   readonly name: string;
+  /** Not known for an account that is no longer set up. */
+  readonly source?: SourceKind | undefined;
   readonly isPrivate: boolean;
   readonly state: "on" | "off" | "gone";
 }
@@ -27,15 +30,15 @@ export interface SignedConnectionRow {
   readonly mac: string;
 }
 
-/**
- * What a connection's signed groups must hold before it may write drafts. Versions up to 0.2.2
- * signed every connection with a `draft` group nobody had agreed to, so that one means nothing.
- */
-export const DRAFTING_GROUP = "write-drafts";
-
-/** Whether the person allowed a connection to write drafts. */
-export function canWriteDrafts(groupsJson: string): boolean {
-  return parseJsonSafe<Array<string>>(groupsJson, []).includes(DRAFTING_GROUP);
+/** Reads what a connection may do. Only to be trusted when its signature is valid. */
+export function readSignedRights(
+  row: Pick<SignedConnectionRow, "account_ids_json" | "groups_json" | "send_policy">,
+): AgentRights {
+  return parseAgentRights({
+    accountIds: parseJsonSafe<Array<string>>(row.account_ids_json, []),
+    groups: parseJsonSafe<Array<string>>(row.groups_json, []),
+    sendPolicy: row.send_policy,
+  });
 }
 
 /** Maps a stored connection to the record that gets signed. */
@@ -79,7 +82,7 @@ function nameGrantableAccount(row: {
 export function queryKnownAccounts(db: DatabaseSync): Array<GrantableAccount> {
   const rows = sqlAll<{
     readonly id: string;
-    readonly source: string;
+    readonly source: SourceKind;
     readonly display_name: string;
     readonly label: string;
     readonly address: string;
@@ -94,6 +97,7 @@ export function queryKnownAccounts(db: DatabaseSync): Array<GrantableAccount> {
     .map((row) => ({
       id: row.id,
       name: nameGrantableAccount(row),
+      source: row.source,
       isPrivate: row.is_personal === 1,
       state: row.enabled === 1 ? "on" : "off",
     }));
@@ -170,8 +174,8 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
   return rows.map((r) => {
     const isTrusted = hasValidSignature(store, r);
     const isAltered = !isTrusted && !isPaused;
-    const accountIds = !isTrusted ? [] : (JSON.parse(r.account_ids_json) as Array<string>);
-    const readableCount = accountIds.filter((id) => available.has(id)).length;
+    const rights = isTrusted ? readSignedRights(r) : NO_RIGHTS;
+    const readableCount = rights.read.filter((id) => available.has(id)).length;
     return {
       id: r.id,
       name: r.name,
@@ -185,8 +189,7 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
       isAltered,
       authGeneration: r.auth_generation,
       connectedAt: r.created_at,
-      accountIds,
-      canDraft: isTrusted && canWriteDrafts(r.groups_json),
+      rights,
       activity: queryAgentActivity(db, r.id),
     };
   });

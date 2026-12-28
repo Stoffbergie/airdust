@@ -29,6 +29,8 @@ export interface MailEnvelopeRecord {
   readonly subject: string;
   readonly summary: string;
   readonly dateReceivedMs: number;
+  /** When its sender says it was sent, in the numbers of Apple Mail. Zero when that is unknown. */
+  readonly dateSent: number;
   readonly read: boolean;
   readonly flagged: boolean;
   readonly inInbox: boolean;
@@ -40,6 +42,7 @@ interface RawEnvelopeRow {
   readonly globalId: number;
   readonly convId: number;
   readonly dateReceived: number;
+  readonly dateSent: number;
   readonly read: number;
   readonly flagged: number;
   readonly mailboxUrl: string;
@@ -75,6 +78,7 @@ function toEnvelopeRecord(row: RawEnvelopeRow): MailEnvelopeRecord | undefined {
     subject: decodeMimeHeaderWord(`${row.subjectPrefix}${row.subject}`),
     summary: row.summary.trim(),
     dateReceivedMs: isPlausibleDate ? rawDateMs : 0,
+    dateSent: row.dateSent,
     read: row.read === 1,
     flagged: row.flagged === 1,
     inInbox: row.inInbox === 1,
@@ -92,19 +96,22 @@ export function isInMailboxes(db: DatabaseSync, mailboxes: ReadonlyArray<Catalog
   return `(m.mailbox IN (${ids})${labelled})`;
 }
 
+/** SQL for a column of a message `m` that not every version of Apple Mail has. */
+function columnOrElse(db: DatabaseSync, name: string, missing: string): string {
+  const column = sqlGet(db, `SELECT 1 FROM pragma_table_info('messages') WHERE name = ?`, name);
+  return column === undefined ? missing : `coalesce(m.${name}, ${missing})`;
+}
+
 /** The "Re: " or "Fwd: " that Apple Mail keeps apart from the subject, for a message `m`. */
 export function subjectPrefixOf(db: DatabaseSync): string {
-  const hasPrefix =
-    sqlGet(db, `SELECT 1 FROM pragma_table_info('messages') WHERE name = 'subject_prefix'`) !==
-    undefined;
-  return hasPrefix ? "coalesce(m.subject_prefix, '')" : "''";
+  return columnOrElse(db, "subject_prefix", "''");
 }
 
 function envelopeSelect(db: DatabaseSync, inInbox: string): string {
   const sentMailboxes = readMailboxCatalog(db).filter(({ role }) => role === "sent");
   return `
   SELECT m.ROWID AS rowId, m.global_message_id AS globalId, m.conversation_id AS convId,
-         m.date_received AS dateReceived, m.read, m.flagged, mb.url AS mailboxUrl,
+         m.date_received AS dateReceived, ${columnOrElse(db, "date_sent", "0")} AS dateSent, m.read, m.flagged, mb.url AS mailboxUrl,
          coalesce(a.address, '') AS senderEmail,
          coalesce(nullif(trim(a.comment), ''), nullif(trim(a.address), ''), 'Unknown') AS senderName,
          ${subjectPrefixOf(db)} AS subjectPrefix,
@@ -294,10 +301,14 @@ export function readFolderEnvelopes(
   ).flatMap((row) => toEnvelopeRecord(row) ?? []);
 }
 
-/** Reads the conversation a message is in, within its account and outside trash, junk and drafts. */
+/**
+ * Reads the conversation a message is in, outside trash, junk and drafts, and within its account
+ * unless those of all accounts are asked for.
+ */
 export function readConversationEnvelopes(
   db: DatabaseSync,
   rowId: number,
+  options: { readonly ofAllAccounts?: boolean } = {},
 ): Array<MailEnvelopeRecord> {
   const mailboxes = readMailboxCatalog(db);
   const home = sqlGet<{ readonly mailbox: number }>(
@@ -306,13 +317,15 @@ export function readConversationEnvelopes(
     rowId,
   )?.mailbox;
   const accountId = mailboxes.find((mailbox) => mailbox.rowId === home)?.accountId;
-  const ofAccount = mailboxes.filter((mailbox) => mailbox.accountId === accountId);
+  const wanted = mailboxes.filter(
+    (mailbox) => options.ofAllAccounts === true || mailbox.accountId === accountId,
+  );
   return sqlAll<RawEnvelopeRow>(
     db,
     `${envelopeSelect(db, "0")}
      WHERE (m.ROWID = ? OR m.conversation_id =
          (SELECT conversation_id FROM messages WHERE ROWID = ? AND conversation_id > 0))
-       AND ${isShownMail(db, ofAccount)}
+       AND ${isShownMail(db, wanted)}
      ORDER BY m.date_received ASC`,
     rowId,
     rowId,

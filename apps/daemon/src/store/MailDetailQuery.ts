@@ -64,6 +64,8 @@ interface ParsedStagedReplyPayload {
   readonly ccJson?: string;
   readonly attachmentsJson?: string;
   readonly mayHaveBeenSent?: number | boolean;
+  readonly sentByAgent?: number;
+  readonly draftId?: string;
 }
 
 function readDraftAddressList(json: string | undefined): string {
@@ -113,6 +115,19 @@ function isShownAsSent(row: StagedReplyRow, hasCopyOf: ShownThread["hasCopyOf"])
   return hasCopyOf(messageId ?? row.provider_ref ?? "");
 }
 
+/** The name of the connection that sends a reply by itself, or nothing when a person sends it. */
+function readSendingAgent(
+  db: DatabaseSync,
+  { sentByAgent, draftId = "" }: ParsedStagedReplyPayload,
+): string | undefined {
+  if (sentByAgent !== 1) return undefined;
+  return sqlGet<{ readonly agent_name: string }>(
+    db,
+    `SELECT agent_name FROM drafts WHERE id = ?`,
+    draftId,
+  )?.agent_name;
+}
+
 function mapStagedReplyRow(db: DatabaseSync, r: StagedReplyRow) {
   const parsed = parseJsonSafe<ParsedStagedReplyPayload>(r.payload_json, {});
   const { to, cc, bcc } = readStagedReplyRecipients(r.kind, parsed);
@@ -138,6 +153,7 @@ function mapStagedReplyRow(db: DatabaseSync, r: StagedReplyRow) {
     sendsAt: r.sends_at ?? undefined,
     mayHaveBeenSent:
       parsed.mayHaveBeenSent === 1 || parsed.mayHaveBeenSent === true ? true : undefined,
+    sentBy: readSendingAgent(db, parsed),
   };
 }
 

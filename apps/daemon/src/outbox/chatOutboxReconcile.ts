@@ -249,6 +249,7 @@ export function settleArrivedChatMessages(
             parent.external_id AS parent_external_id,
             o.state = 'uncertain'
               AND json_extract(o.payload_json, '$.sendId') IS NULL
+              AND json_extract(o.payload_json, '$.draftId') IS NULL
               AND coalesce(json_array_length(o.payload_json, '$.attachments'), 0) = 0 AS is_old
      FROM outbox o
      CROSS JOIN items i ON i.id = o.op_id

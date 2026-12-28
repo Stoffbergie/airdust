@@ -1,3 +1,5 @@
+import type { ChatSourceId } from "@airdust/contracts";
+
 import type { StoreDb } from "./StoreDb.ts";
 
 /** Shows a draft in the inbox, where the person approves or discards it. */
@@ -14,21 +16,25 @@ export function insertDraftInboxRow(
     readonly subject: string;
     readonly body: string;
     readonly now: number;
+    /** The conversation of a draft for a chat. */
+    readonly chat?: { readonly id: string; readonly source: ChatSourceId } | undefined;
   },
 ): void {
   store.db
     .prepare(
       `INSERT INTO inbox_items(
-         id, account_id, account_label, source, kind, target_id, thread_id, draft_ref, agent_client,
-         sender, title, snippet, time_label, group_label, arrived_at, initials, tint, state, unread, flagged
-       ) VALUES (?, ?, ?, 'mail', 'agent', ?, ?, ?, ?, ?, ?, ?, 'Just now', 'Today', ?, ?, 'd', 'open', 1, 0)`,
+         id, account_id, account_label, source, kind, target_id, thread_id, channel_id,
+         draft_ref, agent_client, sender, title, snippet, time_label, group_label, arrived_at, initials, tint, state, unread, flagged
+       ) VALUES (?, ?, ?, ?, 'agent', ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', 'Today', ?, ?, 'd', 'open', 1, 0)`,
     )
     .run(
       meta.inboxId,
       meta.accountId,
       meta.accountAddress,
+      meta.chat?.source ?? "mail",
       meta.draftId,
       meta.draftId,
+      meta.chat?.id ?? null,
       meta.draftRef,
       meta.agentClient,
       `Draft · ${meta.recipientName}`,

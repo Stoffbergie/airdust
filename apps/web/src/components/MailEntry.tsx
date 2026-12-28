@@ -18,6 +18,8 @@ export function MailEntry(props: {
     readonly senderEmail?: string | undefined;
   };
   readonly name: string;
+  /** Who wrote it for that person, next to the name. */
+  readonly writer?: ReactNode;
   readonly when: string;
   /** Who it went to, under the name. */
   readonly recipients?: ReactNode;
@@ -40,6 +42,7 @@ export function MailEntry(props: {
             >
               {props.name}
             </span>
+            {props.writer}
             <span className="ml-auto shrink-0 text-[12.5px] text-ink-muted tabular-nums">
               {props.when}
             </span>

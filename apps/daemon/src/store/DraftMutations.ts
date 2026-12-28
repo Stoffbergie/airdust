@@ -5,6 +5,7 @@ import type { WrittenText } from "@airdust/contracts";
 
 import type { SignedMail } from "../outbox/mailSignature.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
+import { stageChatDraft } from "./AgentChatDraft.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
 import { takeBackUnsentMail } from "./draftApprovals.ts";
 import { insertDraftInboxRow } from "./draftInboxRow.ts";
@@ -12,7 +13,6 @@ import {
   type ApprovableDraftRow,
   approvedDraftPayload,
   assertDraftRecipients,
-  buildChatDraftWritten,
   buildDraftReplyPayload,
   type EditableDraftRow,
   findMailConversationInboxId,
@@ -141,12 +141,14 @@ interface ApproveDraftOptions {
   readonly sign?: (accountId: string) => SignedMail;
   readonly closingWritten?: WrittenText | undefined;
   readonly withSignature?: boolean | undefined;
+  /** The connection that wrote it sends it, and nobody looked at it. */
+  readonly isSentByAgent?: boolean | undefined;
 }
 
 function queryApprovableDraft(store: StoreDb, inboxId: string): ApprovableDraftRow | undefined {
   return sqlGet<ApprovableDraftRow>(
     store.db,
-    `SELECT id, inbox_id, kind, account_id, account_address, subject, draft_ref, channel_id, channel_name,
+    `SELECT id, inbox_id, kind, account_id, account_address, subject, draft_ref, channel_id,
             to_json, cc_json, body_paragraphs_json, closing_text, closing_written_json, claims_json,
             attachments_json, reply_json, state,
             (SELECT i.state FROM inbox_items i WHERE i.id = d.inbox_id) AS inbox_state,
@@ -169,19 +171,15 @@ function buildApprovedOutboxPayload(
     row.reply_json,
     row.inbox_thread_id,
   );
-  const signed = row.kind === "mail" && options?.sign ? options.sign(row.account_id) : {};
+  const signed = options?.sign ? options.sign(row.account_id) : {};
   const closingWritten =
     readWritten(parseJsonSafe(row.closing_written_json, undefined)) ?? options?.closingWritten;
-  const chatWritten =
-    row.kind === "chat"
-      ? buildChatDraftWritten(row.body_paragraphs_json, closingWritten)
-      : undefined;
   const payload = {
     ...approvedDraftPayload(row, inboxId),
     ...(closingWritten === undefined ? {} : { closingWritten }),
-    ...(chatWritten === undefined ? {} : { written: chatWritten }),
     ...replyPayload,
     ...signed,
+    ...(options?.isSentByAgent === true ? { sentByAgent: 1 } : {}),
   };
   return { payload, threadId: replyPayload.threadId, reply };
 }
@@ -209,6 +207,11 @@ export function stageApproveAgentDraft(
       )
       .run(toSignatureFlag(options?.withSignature), Date.now(), row.id);
     if (updated.changes === 0) return undefined;
+    if (row.kind === "chat") {
+      const queued = stageChatDraft(store, row, options);
+      setInboxItemState(store, { id: inboxId, state: "settled" });
+      return { outboxId: queued.id, state: queued.state };
+    }
     const hasAttachments = parseJsonSafe<Array<unknown>>(row.attachments_json, []).length > 0;
     const { payload, threadId, reply } = buildApprovedOutboxPayload(store, row, inboxId, options);
     const staged = store.stageOutboxAction({
@@ -218,13 +221,10 @@ export function stageApproveAgentDraft(
       kind: "agent_draft_approve",
       summary: `Approve ${row.draft_ref} (${row.subject})`,
       payload,
-      forceNoSend: row.kind !== "mail" || hasAttachments,
+      forceNoSend: hasAttachments,
     });
     setInboxItemState(store, { id: inboxId, state: "settled" });
-    const mailInboxId =
-      row.kind === "mail"
-        ? findMailConversationInboxId(store, row.account_id, threadId, reply)
-        : undefined;
+    const mailInboxId = findMailConversationInboxId(store, row.account_id, threadId, reply);
     return mailInboxId === undefined
       ? { outboxId: staged.id, state: staged.state }
       : { outboxId: staged.id, state: staged.state, mailInboxId };

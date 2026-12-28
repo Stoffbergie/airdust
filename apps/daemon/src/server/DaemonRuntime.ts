@@ -115,7 +115,7 @@ export class DaemonRuntime {
       this.syncFixtures();
     }
     this.searchLane = new SearchLane(this.store, { preparesMail: this.mode === "live" });
-    this.agentCalls = new LocalAgentCalls(this.store, () => this.notifyListeners());
+    this.agentCalls = new LocalAgentCalls(this, this.writeback, () => this.notifyListeners());
   }
 
   private catchUp(): void {

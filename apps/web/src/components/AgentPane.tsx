@@ -1,25 +1,27 @@
 import { Search } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
-import type { ChatSourceId } from "@airdust/contracts";
+import type { AgentChange, ChatSourceId } from "@airdust/contracts";
+import { AGENT_LEVELS, levelOf } from "@airdust/shared/agentRights";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { AccountGroup } from "../lib/accountGroups.ts";
 import { canChangeAccess } from "../lib/agentAccess.ts";
+import { describeExceptions, offerLevels } from "../lib/agentLevels.ts";
 import { formatPastTime } from "../lib/pastTime.ts";
 import type { AgentConnection, AgentDraftDetailView, NavSection } from "../lib/workspaceTypes.ts";
-import { AgentAccounts } from "./AgentAccounts.tsx";
+import { AgentAdvanced } from "./AgentAdvanced.tsx";
+import { AgentAdvancedToggle } from "./AgentAdvancedToggle.tsx";
 import { AppIcon } from "./ui/account-icons.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { SoftChoices } from "./ui/soft-choices.tsx";
 import { SectionNavIcon } from "./ui/source-icons.tsx";
-import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 type Activity = AgentConnection["activity"][number];
 
 /** What a person can change or open from the pane of an agent. */
 export interface AgentPaneActions {
-  readonly onChangeAccounts: (accountIds: ReadonlyArray<string>, isAllowed: boolean) => void;
-  readonly onChangeDrafting: (canDraft: boolean) => void;
+  readonly onChange: (change: AgentChange) => void;
   readonly canOpenActivity: (entry: Activity) => boolean;
   readonly onNavigate: (section: NavSection, targetId?: string, channelId?: string) => void;
 }
@@ -117,35 +119,58 @@ function ActivityIcon({ source, targetSection }: Activity) {
   return <SectionNavIcon id={targetSection} size={17} strokeWidth={1.85} />;
 }
 
-function Abilities(props: {
-  readonly heading: string;
-  readonly canDraft: boolean;
-  readonly isDisabled: boolean;
-  readonly onChangeDrafting: (canDraft: boolean) => void;
+/** What an agent may do at most, and under it the accounts that this holds for. */
+function Rights(props: {
+  readonly agent: AgentConnection;
+  readonly groups: ReadonlyArray<AccountGroup>;
+  readonly onChange: (change: AgentChange) => void;
 }) {
-  const rowClass =
-    "flex min-h-[46px] items-center justify-between gap-3 border-b border-hairline text-[14.5px] leading-5 text-ink last:border-b-0";
+  const { agent, groups, onChange } = props;
+  const { rights } = agent;
+  const [isOpen, setIsOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const isDisabled = !canChangeAccess(agent);
+  const { levels, sentence } = offerLevels(
+    rights,
+    groups.flatMap(({ accounts }) => accounts),
+  );
   return (
-    <PaneSection heading={props.heading}>
-      <div className={rowClass}>
-        <span>Write drafts for you</span>
-        <ToggleSwitch
-          size="sm"
-          label="Write drafts for you"
-          checked={props.canDraft}
-          disabled={props.isDisabled}
-          onChange={props.onChangeDrafting}
+    <section className="mt-7 first:mt-0">
+      <SoftChoices
+        label="What it may do"
+        value={levelOf(rights)}
+        options={levels}
+        isDisabled={isDisabled}
+        onChange={(id) => {
+          const level = AGENT_LEVELS.find((one) => one === id);
+          if (level !== undefined) onChange({ level });
+        }}
+      />
+      <p className="my-2.5 text-[14.5px] leading-5 text-ink-muted">
+        {agent.revoked ? "Does nothing until you restore its access." : sentence}
+      </p>
+      <AgentAdvancedToggle
+        buttonRef={toggleRef}
+        place="pane"
+        isOpen={isOpen}
+        note={describeExceptions(rights, groups)}
+        onToggle={() => setIsOpen(!isOpen)}
+      />
+      {isOpen && (
+        <AgentAdvanced
+          place="pane"
+          toggleRef={toggleRef}
+          rights={rights}
+          groups={groups}
+          isDisabled={isDisabled}
+          onChange={onChange}
         />
-      </div>
-      <div className={rowClass}>
-        <span>Send, change or delete</span>
-        <span className="text-[13.5px] text-ink-muted">Only you</span>
-      </div>
-    </PaneSection>
+      )}
+    </section>
   );
 }
 
-/** What waits for the person, what an agent can read and do, and what it did lately. */
+/** What an agent may do, what of it waits for the person, and what it did lately. */
 export function AgentPane(props: {
   readonly agent: AgentConnection;
   readonly groups: ReadonlyArray<AccountGroup>;
@@ -153,7 +178,6 @@ export function AgentPane(props: {
   readonly actions: AgentPaneActions;
 }) {
   const { agent, drafts, actions } = props;
-  const isDisabled = !canChangeAccess(agent);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-8">
       {agent.isAltered && !agent.revoked && (
@@ -161,6 +185,9 @@ export function AgentPane(props: {
           This connection was changed outside Airdust, so it can read nothing. Connect the app
           again.
         </p>
+      )}
+      {!agent.isAltered && (
+        <Rights agent={agent} groups={props.groups} onChange={actions.onChange} />
       )}
       {drafts.length > 0 && (
         <PaneSection heading="Waiting for you">
@@ -173,20 +200,6 @@ export function AgentPane(props: {
           ))}
         </PaneSection>
       )}
-      <PaneSection heading={agent.revoked ? "Could read" : "Can read"}>
-        <AgentAccounts
-          groups={props.groups}
-          allowedIds={agent.accountIds}
-          isDisabled={isDisabled}
-          onChange={actions.onChangeAccounts}
-        />
-      </PaneSection>
-      <Abilities
-        heading={agent.revoked ? "Could do" : "Can do"}
-        canDraft={agent.canDraft}
-        isDisabled={isDisabled}
-        onChangeDrafting={actions.onChangeDrafting}
-      />
       {agent.activity.length > 0 && (
         <PaneSection heading="Lately">
           {agent.activity.map((entry) => (

@@ -21,6 +21,8 @@ export const OutboxItemView = Schema.Struct({
   reason: Schema.optional(Schema.String),
   /** Who gets it, or the name of the conversation it is for. */
   title: Schema.String,
+  /** The connection that wrote it, when nobody approved it. */
+  sentBy: Schema.optional(Schema.String),
   subject: Schema.optional(Schema.String),
   text: Schema.String,
   /** How the text is formatted, when it is. */

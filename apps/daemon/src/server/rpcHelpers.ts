@@ -1,4 +1,8 @@
+import * as Schema from "effect/Schema";
+
 import {
+  AgentChange,
+  type AgentRights,
   type CalendarEventMutationInput,
   type CalendarEventView,
   type InboxItemView,
@@ -55,6 +59,19 @@ export function optStr(p: Record<string, unknown>, key: string): string | undefi
 export function readStringList(p: Record<string, unknown>, key: string): Array<string> {
   const value = p[key];
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+/** Reads one change to what a connection may do, and refuses anything else. */
+export const decodeAgentChange = Schema.decodeUnknownSync(AgentChange);
+
+/** Reads what a new connection should get. Whatever is left out is not given. */
+export function readNewRights(p: Record<string, unknown>): AgentRights {
+  return {
+    read: readStringList(p, "accountIds"),
+    draft: readStringList(p, "draftIds"),
+    write: readStringList(p, "sendIds"),
+    sendPolicy: p["sendPolicy"] === "any" ? "any" : "known-only",
+  };
 }
 
 /** Reads which account is meant, for mail or chats, which has to be switched on. */

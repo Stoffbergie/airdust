@@ -1,8 +1,10 @@
 import { Sun } from "lucide-react";
 
-import type { AgentConnectResult, AgentKeyProblem } from "@airdust/contracts";
+import type { AgentChange, AgentConnectResult, AgentKeyProblem } from "@airdust/contracts";
+import { isWidened } from "@airdust/shared/agentRights";
 
 import { groupAccounts } from "../lib/accountGroups.ts";
+import { previewChange } from "../lib/agentAccess.ts";
 import type {
   AccountSummary,
   AgentConnection,
@@ -29,12 +31,7 @@ interface AgentsViewProps {
   readonly onSelectAgent: (id: string) => void;
   readonly lastConnectedToken: AgentConnectResult | null;
   readonly onDismissToken: () => void;
-  readonly onChangeAccounts: (
-    agentId: string,
-    accountIds: ReadonlyArray<string>,
-    enabled: boolean,
-  ) => void;
-  readonly onChangeDrafting: (agentId: string, canDraft: boolean) => void;
+  readonly onChangeAgent: (agentId: string, change: AgentChange, isWidening: boolean) => void;
   readonly onSetRevoked: (agentId: string, revoked: boolean) => Promise<boolean>;
   readonly onRemoveAgent: (agentId: string) => Promise<boolean>;
   readonly onConnectAgent: () => void;
@@ -85,9 +82,10 @@ function OpenedAgent(props: AgentsViewProps & { readonly agent: AgentConnection 
           ({ agentId, isWaiting }) => agentId === id && isWaiting === true,
         )}
         actions={{
-          onChangeAccounts: (accountIds, isAllowed) =>
-            props.onChangeAccounts(id, accountIds, isAllowed),
-          onChangeDrafting: (canDraft) => props.onChangeDrafting(id, canDraft),
+          onChange: (change) => {
+            const after = previewChange(agent.rights, change, props.accounts);
+            props.onChangeAgent(id, change, isWidened(agent.rights, after));
+          },
           canOpenActivity: props.canOpenActivity,
           onNavigate: props.onNavigate,
         }}

@@ -178,6 +178,13 @@ export const ChatDeliveryView = Schema.Struct({
   isUncertainRetry: Schema.optional(Schema.Boolean),
   /** True for the few seconds in which a message on its way can still be taken back. */
   canTakeBack: Schema.optional(Schema.Boolean),
+  /**
+   * The agent that sends this without having asked, and when it goes out unless it is stopped.
+   * Nobody knows that moment while it waits for a connection.
+   */
+  sentBy: Schema.optional(
+    Schema.Struct({ name: Schema.String, sendsAt: Schema.optional(Schema.Number) }),
+  ),
 });
 export type ChatDeliveryView = typeof ChatDeliveryView.Type;
 

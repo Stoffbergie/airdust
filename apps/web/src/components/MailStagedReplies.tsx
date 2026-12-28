@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
+import { findClientLogo } from "../lib/agentAccess.ts";
 import {
   describeHeldMail,
   type HeldState,
@@ -14,6 +15,7 @@ import { markReplyOnScreen } from "../lib/replyUndo.ts";
 import { useSecondsLeft } from "../lib/useSecondsLeft.ts";
 import type { MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { MailEntry } from "./MailEntry.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 /** What can be done with a queued or unsent reply. */
 export interface StagedReplyActions {
@@ -204,6 +206,16 @@ function isEditedSubject(subject: string | undefined, threadSubject: string): bo
   return subject !== threadSubject && subject !== replySubject;
 }
 
+/** Which agent wrote a reply that goes out without having been approved. */
+function WrittenBy({ name }: { readonly name: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 self-center text-[13px] leading-5 text-ink-muted">
+      <SourceBrandIcon kind={findClientLogo(name)} size={14} />
+      <span className="truncate">Written by {name}</span>
+    </span>
+  );
+}
+
 function StagedReplyEntry(props: StagedReplyProps) {
   const { reply, actions, viewportRef } = props;
   const departure = useDeparture(reply);
@@ -221,6 +233,7 @@ function StagedReplyEntry(props: StagedReplyProps) {
       id={reply.id}
       face={{ initials: initialsOf(reply.author), tint: "e", senderEmail: reply.account }}
       name="You"
+      writer={reply.sentBy !== undefined && <WrittenBy name={reply.sentBy} />}
       when={describeProgress(reply, departure, actions.isOffline)}
       recipients={
         route !== "" && (

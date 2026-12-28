@@ -26,6 +26,38 @@ export type AgentActivityView = typeof AgentActivityView.Type;
 export const AgentKeyProblem = Schema.Literals(["unreadable", "missing", "conflict"]);
 export type AgentKeyProblem = typeof AgentKeyProblem.Type;
 
+/** What a connection may do at most: read, also write drafts, or also send by itself. */
+export const AgentLevel = Schema.Literals(["read", "draft", "write"]);
+export type AgentLevel = typeof AgentLevel.Type;
+
+/**
+ * Who a connection may answer by itself: people the owner wrote to before, or anyone who wrote to
+ * them.
+ */
+export const AgentSendPolicy = Schema.Literals(["known-only", "any"]);
+export type AgentSendPolicy = typeof AgentSendPolicy.Type;
+
+/** The accounts a connection reads, those it may write drafts in, and those it may send from. */
+export const AgentRights = Schema.Struct({
+  read: Schema.Array(Schema.String),
+  draft: Schema.Array(Schema.String),
+  write: Schema.Array(Schema.String),
+  sendPolicy: AgentSendPolicy,
+});
+export type AgentRights = typeof AgentRights.Type;
+
+/** One change to that: another level, a right on some accounts, or who may be answered. */
+export const AgentChange = Schema.Union([
+  Schema.Struct({ level: AgentLevel }),
+  Schema.Struct({
+    right: AgentLevel,
+    accountIds: Schema.Array(Schema.String),
+    enabled: Schema.Boolean,
+  }),
+  Schema.Struct({ sendPolicy: AgentSendPolicy }),
+]);
+export type AgentChange = typeof AgentChange.Type;
+
 /** MAC-signed local agent connection displayed in Agents view. */
 export const AgentConnectionView = Schema.Struct({
   id: Schema.String,
@@ -37,8 +69,7 @@ export const AgentConnectionView = Schema.Struct({
   isAltered: Schema.Boolean,
   authGeneration: Schema.Number,
   connectedAt: Schema.Number,
-  accountIds: Schema.Array(Schema.String),
-  canDraft: Schema.Boolean,
+  rights: AgentRights,
   activity: Schema.Array(AgentActivityView),
 });
 export type AgentConnectionView = typeof AgentConnectionView.Type;

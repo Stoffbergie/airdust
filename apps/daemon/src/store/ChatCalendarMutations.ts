@@ -9,6 +9,7 @@ import { readUploadedFiles } from "../outbox/chatOutboxReconcile.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { type MessageText, readWritten } from "../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "./chatThreadRoot.ts";
+import { returnToDraft } from "./draftApprovals.ts";
 import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import {
@@ -50,6 +51,13 @@ interface StageChatMessageOptions extends MessageToSend {
   readonly isShared?: boolean | undefined;
   readonly keepSeparate?: boolean | undefined;
   readonly meetingAsk?: MeetingAskDetails | undefined;
+  /** The draft of an agent this was, and where that waited. */
+  readonly draftId?: string | undefined;
+  readonly inboxId?: string | undefined;
+  /** The message that draft answers. */
+  readonly answeredItemId?: string | undefined;
+  /** 1 when that agent sends it, and nobody looked at it. */
+  readonly sentByAgent?: 1 | undefined;
   readonly beforeStage?: (() => void) | undefined;
   readonly verifyAttachments?: ((sentIds: ReadonlySet<string>) => Array<OutgoingFile>) | undefined;
 }
@@ -217,10 +225,15 @@ function revertUncertainRetry(
   return true;
 }
 
+/** Cancels a chat message. That of a draft stays marked when it may have been sent. */
 function cancelOutboxChatRow(store: StoreDb, outboxId: string, itemId: string): boolean {
   const cancelled = store.db
     .prepare(
-      `UPDATE outbox SET state = 'cancelled', updated_at = ?
+      `UPDATE outbox SET state = 'cancelled', updated_at = ?,
+         payload_json = CASE
+           WHEN payload_json ->> '$.draftId' IS NOT NULL
+             AND (state = 'uncertain' OR payload_json ->> '$.mayHaveBeenSent' = 1)
+           THEN json_set(payload_json, '$.heldAs', 'uncertain') ELSE payload_json END
        WHERE id = ? AND state IN ('pending_undo', 'staged_no_send', 'failed', 'uncertain')`,
     )
     .run(Date.now(), outboxId);
@@ -230,7 +243,10 @@ function cancelOutboxChatRow(store: StoreDb, outboxId: string, itemId: string): 
   return true;
 }
 
-/** Takes back a chat message that was not delivered, and returns what was written. */
+/**
+ * Takes back a chat message that was not delivered, and returns what was written. The text of one
+ * that came from a draft waits in the inbox as that again, unless it may have been sent.
+ */
 export function cancelStagedChatMessage(
   store: StoreDb,
   options: { readonly outboxId: string; readonly onlyPendingUndo?: boolean | undefined },
@@ -243,6 +259,7 @@ export function cancelStagedChatMessage(
   readonly isShared?: boolean | undefined;
   readonly keepSeparate?: boolean | undefined;
   readonly keptUncertain?: boolean | undefined;
+  readonly reopenedDraftInboxId?: string | undefined;
 } {
   return store.transaction(() => {
     const outbox = sqlGet<{
@@ -266,6 +283,7 @@ export function cancelStagedChatMessage(
     const ok = isUncertainRetry
       ? revertUncertainRetry(store, options.outboxId, payload, itemId)
       : cancelOutboxChatRow(store, options.outboxId, itemId);
-    return ok ? result : { cancelled: false };
+    if (!ok) return { cancelled: false };
+    return { ...result, reopenedDraftInboxId: returnToDraft(store, payload) };
   });
 }

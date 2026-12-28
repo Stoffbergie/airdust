@@ -7,6 +7,7 @@ import {
   isNoteFolderIncluded,
   isReminderListIncluded,
 } from "../adapters/noteReminderSettings.ts";
+import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { saveSourceConfig } from "../store/AgentSourceMutations.ts";
@@ -18,7 +19,9 @@ import { optStr, parseSourceConfigPatch, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
+/** Ends a change. What an agent was sending from an account that is off now waits as a draft. */
 function mutate(ctx: DaemonRpcContext): unknown {
+  takeBackAgentReplies(ctx.store);
   ctx.onMutate();
   return { ok: true };
 }
