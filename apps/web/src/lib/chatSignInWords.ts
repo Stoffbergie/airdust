@@ -77,3 +77,11 @@ export function accountNeedsSignIn({ source, freshness }: AccountSummary): boole
   const isKeychainLocked = freshness === "permission_required" && source !== "whatsapp";
   return freshness === "reconnect_required" || isKeychainLocked;
 }
+
+/** Finds the account this Mac uses, one that is turned on before one that is not. */
+export function findUsedAccount(
+  accounts: ReadonlyArray<AccountSummary>,
+): AccountSummary | undefined {
+  const signedIn = accounts.filter((account) => !accountNeedsSignIn(account));
+  return signedIn.find(({ enabled }) => enabled) ?? signedIn[0];
+}

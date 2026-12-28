@@ -1,7 +1,7 @@
 import type { ChatSourceId, SourcePartView } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
-import { accountNeedsSignIn, CHAT_SIGN_IN_WORDS } from "./chatSignInWords.ts";
+import { accountNeedsSignIn, CHAT_SIGN_IN_WORDS, findUsedAccount } from "./chatSignInWords.ts";
 import type {
   AccountSummary,
   ConfiguredSourceId,
@@ -203,7 +203,7 @@ function buildChatTile(args: {
   const allAccounts = accounts.filter(
     (account) => account.source === id && !isPlaceholderAccount(account.id),
   );
-  const [current] = allAccounts.filter((account) => !accountNeedsSignIn(account));
+  const current = findUsedAccount(allAccounts);
   const chatAccounts = id === "whatsapp" && current ? [current] : allAccounts;
   if (chatAccounts.length === 0) {
     return {

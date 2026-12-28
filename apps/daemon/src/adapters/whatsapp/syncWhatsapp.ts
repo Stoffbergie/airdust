@@ -13,6 +13,7 @@ import {
   type WhatsAppSession,
 } from "./whatsappFolder.ts";
 import { forgetWhatsAppContacts } from "./whatsappPeople.ts";
+import { findSendShortcut } from "./whatsappShortcut.ts";
 
 interface WhatsAppUnlockResult {
   readonly ok: boolean;
@@ -66,7 +67,10 @@ export async function unlockWhatsApp(): Promise<WhatsAppUnlockResult> {
     return { ok: false, problem: "signed_out", error };
   }
   const { session, missingProblem: problem } = findSession();
-  if (session !== undefined) return { ok: true };
+  if (session !== undefined) {
+    void findSendShortcut();
+    return { ok: true };
+  }
   const error =
     problem === "unreachable"
       ? "WhatsApp cannot be read right now. Open it and try again."

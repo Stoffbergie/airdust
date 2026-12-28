@@ -6,6 +6,7 @@ import { INBOX_LINK, type ItemPlace, writeItemLink } from "@airdust/shared/itemL
 import { changeMacNotes } from "../adapters/macNotes.ts";
 import type { MacNote } from "../adapters/macNotifier.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
+import { hasSendShortcut } from "../adapters/whatsapp/whatsappShortcut.ts";
 import { type InboxNews, queryInboxNews, queryInviteIds } from "../store/InboxNewsQuery.ts";
 import { isCallMessage } from "../store/incomingCalls.ts";
 import {
@@ -85,11 +86,17 @@ function describeInvite(item: InboxNews): MacNote {
   };
 }
 
+/** WhatsApp messages need more than sending turned on: the shortcut that the person adds. */
+function canAnswer(item: InboxNews, isSendingOn: boolean): boolean {
+  if (item.kind !== "channel" || !isSendingOn) return false;
+  return item.source !== "whatsapp" || hasSendShortcut();
+}
+
 function describeActions(
   item: InboxNews,
-  canSend: boolean,
+  isSendingOn: boolean,
 ): Pick<MacNote, "actions" | "channelId" | "parentId"> {
-  if (item.kind !== "channel" || !canSend) return { actions: "inbox" };
+  if (!canAnswer(item, isSendingOn)) return { actions: "inbox" };
   return {
     actions: "chat",
     channelId: item.channelId,
@@ -97,7 +104,7 @@ function describeActions(
   };
 }
 
-function describeNote(item: InboxNews, canSend: boolean): MacNote {
+function describeNote(item: InboxNews, isSendingOn: boolean): MacNote {
   if (item.kind === "calendar") return describeInvite(item);
   const isFromSomeone = KINDS_THAT_COME_IN.has(item.kind);
   const [title, subtitle] = isFromSomeone ? [item.sender, item.title] : [item.title, item.sender];
@@ -108,7 +115,7 @@ function describeNote(item: InboxNews, canSend: boolean): MacNote {
     subtitle: subtitle === title ? undefined : subtitle,
     body: item.snippet,
     link: writeItemLink(describePlace(item)),
-    ...describeActions(item, canSend),
+    ...describeActions(item, isSendingOn),
   };
 }
 

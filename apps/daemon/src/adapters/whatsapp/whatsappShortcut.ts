@@ -14,13 +14,21 @@ const SIGN_TIMEOUT_MS = 60_000;
 /** The first time macOS asks whether the shortcut may send, and waits for the answer. */
 const SEND_TIMEOUT_MS = 90_000;
 
+let foundId: string | undefined;
+
 /** Finds the shortcut that sends with WhatsApp, or nothing when it was not added yet. */
 export async function findSendShortcut(): Promise<string | undefined> {
   const { output } = await runMacTool(SHORTCUTS, ["list", "--show-identifiers"], TOOL_TIMEOUT_MS);
-  return output
+  foundId = output
     .split("\n")
     .map((line) => LISTED_RE.exec(line.trim()))
     .find((listed) => listed?.[1] === SHORTCUT_NAME)?.[2];
+  return foundId;
+}
+
+/** Whether the shortcut was there when it was last looked for. */
+export function hasSendShortcut(): boolean {
+  return foundId !== undefined;
 }
 
 /** A text, and the number or the id of WhatsApp it goes to. */
@@ -40,8 +48,18 @@ function findOfferFolder(): string {
   return folder;
 }
 
+let offer: Promise<void> | undefined;
+
+/** Offers the shortcut once at a time, because two would write the same files. */
+export function offerSendShortcut(): Promise<void> {
+  offer ??= signAndOpenShortcut().finally(() => {
+    offer = undefined;
+  });
+  return offer;
+}
+
 /** Signs the shortcut on this Mac and opens it, for the person to add it to theirs. */
-export async function offerSendShortcut(): Promise<void> {
+async function signAndOpenShortcut(): Promise<void> {
   const folder = findOfferFolder();
   const draft = NodePath.join(folder, "draft.shortcut");
   const signed = NodePath.join(folder, `${SHORTCUT_NAME}.shortcut`);
