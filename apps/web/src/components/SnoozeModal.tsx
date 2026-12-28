@@ -7,6 +7,7 @@ import { useClock } from "../lib/useClock.ts";
 import { useSnoozePresets } from "../lib/useSnoozeData.ts";
 import { SnoozeList, type SnoozeSearch } from "./SnoozeList.tsx";
 import { SnoozePicker } from "./SnoozePicker.tsx";
+import { HeaderCover } from "./ui/header-cover.tsx";
 
 interface SnoozeModalProps {
   /** Sample data stands still at this time. */
@@ -86,6 +87,7 @@ export function SnoozeModal({
         presets === null ? "airdust-late" : ""
       }`}
     >
+      <HeaderCover />
       {pickedFrom === null ? (
         <SnoozeList
           {...shared}

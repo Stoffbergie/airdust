@@ -1,6 +1,7 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
+import { HeaderCover } from "./header-cover.tsx";
 import { HoverGlide } from "./hover-glide.tsx";
 import {
   DISMISS_MENUS_EVENT,
@@ -180,6 +181,7 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
       }}
       className="airdust-no-drag airdust-popover-enter airdust-pop fixed isolate z-50 overflow-y-auto p-[5px] outline-none"
     >
+      <HeaderCover />
       <HoverGlide rows='[role^="menuitem"]' className="rounded-[7px] bg-soft" follows="focus" />
       {items.map((entry) => (
         <ContextMenuRow
