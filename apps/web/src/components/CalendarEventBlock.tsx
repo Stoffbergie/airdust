@@ -102,13 +102,14 @@ function EventStatusTrailing({
 
 const KIND_ICONS = { call: Video, place: MapPin, people: Users, own: Clock };
 
-function EventKindIcon({ kind }: { readonly kind: EventKind["kind"] }) {
+function EventKindIcon(props: { readonly kind: EventKind["kind"]; readonly compact: boolean }) {
+  const { kind, compact } = props;
   const Icon = KIND_ICONS[kind];
   return (
     <Icon
       size={12}
       strokeWidth={2}
-      className="hidden shrink-0 opacity-65 @min-[72px]:block"
+      className={`hidden shrink-0 opacity-65 ${compact ? "@min-[72px]:block" : "@min-[120px]:block"}`}
       data-event-kind={kind}
       aria-hidden
     />
@@ -137,6 +138,7 @@ function describeGrip(grip: BlockGrip | undefined, dateKey: string) {
 export function CalendarEventBlock({
   ev,
   calendarColor,
+  ownAddresses,
   hourHeight = CALENDAR_HOUR_HEIGHT,
   compact = false,
   grip,
@@ -144,6 +146,7 @@ export function CalendarEventBlock({
 }: {
   readonly ev: CalendarEventItem;
   readonly calendarColor: string;
+  readonly ownAddresses: ReadonlyArray<string>;
   readonly hourHeight?: number | undefined;
   readonly compact?: boolean | undefined;
   /** Given for the open event where it can be dragged. */
@@ -152,7 +155,7 @@ export function CalendarEventBlock({
 }) {
   const st = computeEventBlockState(ev, { hourHeight, compact });
   const joinUrl = compact ? undefined : findVideoCallUrl(ev);
-  const { kind, label } = findEventKind(ev);
+  const { kind, label } = findEventKind(ev, ownAddresses);
   const cardStyle = calendarEventCardStyle(calendarColor, {
     past: ev.past,
     pending: st.isPending,
@@ -180,7 +183,7 @@ export function CalendarEventBlock({
           className={`flex items-center justify-between gap-1.5 ${st.isShort ? "min-w-0" : "w-full"}`}
         >
           <span className="inline-flex min-w-0 items-center gap-1.5">
-            {joinUrl === undefined && <EventKindIcon kind={kind} />}
+            {joinUrl === undefined && <EventKindIcon kind={kind} compact={compact} />}
             {!compact && (
               <span className="shrink-0 text-[11.5px] font-medium tabular-nums opacity-85">
                 {st.startOnly}

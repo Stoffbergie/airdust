@@ -174,6 +174,7 @@ function PeriodDayColumn(props: {
   readonly onOpenEventModal: (eventId: string) => void;
 }) {
   const timed = recomputeVisibleOverlapColumns(props.events);
+  const ownAddresses = [...props.accountsById.values()].map(({ address }) => address);
   return (
     <div className="relative min-w-0">
       {GRID_HOURS.map((hour) => (
@@ -205,6 +206,7 @@ function PeriodDayColumn(props: {
               props.accountsById,
               props.hiddenAccountIds,
             )}
+            ownAddresses={ownAddresses}
             hourHeight={CALENDAR_WEEK_HOUR_HEIGHT}
             compact
             grip={props.grip?.eventId === ev.id ? props.grip : undefined}
