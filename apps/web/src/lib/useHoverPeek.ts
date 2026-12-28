@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { HoverPeekView } from "@airdust/contracts";
 
+import { preloadFileStarts } from "./fileStarts.ts";
 import { isFolderRow } from "./inboxItems.ts";
 import { prefetchMailDetail } from "./useWorkspaceLoaders.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
@@ -60,6 +61,7 @@ function createHoveredRow() {
     keptPeeks.set(id, { key, peek, loadedAt: performance.now() });
     const [oldestId] = keptPeeks.keys();
     if (keptPeeks.size > MAX_KEPT_PEEKS && oldestId !== undefined) keptPeeks.delete(oldestId);
+    if (peek.kind === "channel") await preloadFileStarts(peek.messages);
     if (row?.item.id === id && row.key === key && row.peek === undefined) update({ ...row, peek });
     return peek;
   };
@@ -88,7 +90,9 @@ function createHoveredRow() {
       });
     },
     stopWaiting: (id: string) => {
-      if (row?.item.id === id && row.peek === undefined) update({ ...row, peek: null });
+      if (row?.item.id !== id || row.peek !== undefined) return;
+      const kept = keptPeeks.get(id);
+      update({ ...row, peek: kept?.key === row.key ? kept.peek : null });
     },
   };
 }

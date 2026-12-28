@@ -1,14 +1,16 @@
-import { File } from "lucide-react";
-
 import type { ChatBodyBlock } from "@airdust/contracts";
 
 import { ChatPersonContext, resolveSelfPersonId } from "../lib/chatPersonContext.ts";
 import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
+import { useKnownFileStart } from "../lib/fileStarts.ts";
+import { findStartKind } from "../lib/shownFiles.ts";
 import { usePeekPicture } from "../lib/usePeekPicture.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatText } from "./ChatText.tsx";
+import { FileStartRows } from "./FileStartRows.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { FileName } from "./ui/file-name.tsx";
+import { FileTypeIcon } from "./ui/file-type-icon.tsx";
 
 const MAX_PICTURE_HEIGHT = 96;
 const openNothing = () => undefined;
@@ -18,6 +20,40 @@ function readSpans({ kind, spans, quoted }: ChatBodyBlock): ChatBodyBlock["spans
   if (kind === "code") return spans.map((span) => ({ ...span, code: true }));
   if (kind !== "table") return spans;
   return spans.map((span) => ({ ...span, text: span.text.replaceAll("\t", " · ") }));
+}
+
+function PeekFileStart(props: {
+  readonly messageId: string;
+  readonly fileId: string;
+  readonly isTable: boolean;
+}) {
+  const { messageId, fileId, isTable } = props;
+  const start = useKnownFileStart(messageId, fileId);
+  if (start === undefined) return null;
+  return (
+    <div className="mt-1 overflow-hidden rounded-[8px] bg-ink/4">
+      <FileStartRows start={start} isTable={isTable} size="small" />
+    </div>
+  );
+}
+
+function PeekFile(props: {
+  readonly messageId: string;
+  readonly file: ChatEntry["attachments"][number];
+}) {
+  const { messageId, file } = props;
+  const startKind = findStartKind(file);
+  return (
+    <>
+      <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-ink">
+        <FileTypeIcon name={file.name} size={17} />
+        <FileName name={file.name} />
+      </div>
+      {startKind !== undefined && (
+        <PeekFileStart messageId={messageId} fileId={file.id} isTable={startKind === "table"} />
+      )}
+    </>
+  );
 }
 
 function PeekAttachment(props: {
@@ -36,14 +72,7 @@ function PeekAttachment(props: {
         }
       : undefined,
   );
-  if (picture === undefined) {
-    return (
-      <span className="flex min-w-0 items-center gap-1.5 text-ink-muted">
-        <File size={13} aria-hidden="true" className="shrink-0" />
-        <FileName name={file.name} />
-      </span>
-    );
-  }
+  if (picture === undefined) return <PeekFile messageId={messageId} file={file} />;
   return (
     <img
       src={picture.src}

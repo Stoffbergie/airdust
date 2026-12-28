@@ -2,6 +2,8 @@
 import { type RefObject, useEffect, useState } from "react";
 
 import { type FileStart, readFileStart, type StartedFile } from "./fileText.ts";
+import { findStartKind } from "./shownFiles.ts";
+import type { ChatEntry } from "./workspaceTypes.ts";
 
 const MAX_KEPT = 200;
 /** How long a start is shown as it was before the file is read again. */
@@ -10,6 +12,8 @@ const KEPT_FOR_MS = 10 * 60_000;
 const FAILED_FOR_MS = 60_000;
 /** Scrolling past a file does not read it. */
 const REST_MS = 100;
+/** How long the small window waits for the files in it. */
+const QUICK_MS = 150;
 const NEAR_VIEW = { scrollMargin: "600px 0px" };
 
 /** What was read of a file, with no start when it has nothing to show. */
@@ -20,6 +24,10 @@ interface ReadStart {
 
 const keptStarts = new Map<string, ReadStart>();
 const runningReads = new Map<string, Promise<ReadStart | undefined>>();
+
+function toKey(itemId: string, partId: string): string {
+  return `${itemId} ${partId}`;
+}
 
 function findKeptStart(key: string): ReadStart | undefined {
   const kept = keptStarts.get(key);
@@ -73,7 +81,7 @@ function watchNearView(element: Element, onRest: () => void, waitMs: number): ()
  */
 export function useFileStart(file: StartedFile, ref: RefObject<Element | null>) {
   const { itemId, partId, isTable } = file;
-  const key = `${itemId} ${partId}`;
+  const key = toKey(itemId, partId);
   const [kept] = useState(() => findKeptStart(key));
   const [read, setRead] = useState(kept);
   const [failureCount, setFailureCount] = useState(0);
@@ -99,4 +107,26 @@ export function useFileStart(file: StartedFile, ref: RefObject<Element | null>) 
     hasFailed: isRead ? read.start === undefined : failureCount > 0,
     wasKept: kept !== undefined,
   };
+}
+
+/**
+ * Reads the first file of each message for the small window, and waits a moment for them. One that
+ * takes longer is kept for the next time.
+ */
+export async function preloadFileStarts(messages: ReadonlyArray<ChatEntry>): Promise<void> {
+  const reads = messages.flatMap(({ id: itemId, attachments: [file] }) => {
+    const kind = file === undefined ? undefined : findStartKind(file);
+    if (file === undefined || kind === undefined) return [];
+    const key = toKey(itemId, file.id);
+    if (findKeptStart(key) !== undefined) return [];
+    return [readOnce(key, { itemId, partId: file.id, isTable: kind === "table" })];
+  });
+  const quick = new Promise((resolve) => window.setTimeout(resolve, QUICK_MS));
+  await Promise.race([Promise.all(reads), quick]);
+}
+
+/** The start of a file as it was last read, when this opens. One that comes later would make it grow. */
+export function useKnownFileStart(itemId: string, partId: string): FileStart | undefined {
+  const [start] = useState(() => keptStarts.get(toKey(itemId, partId))?.start);
+  return start;
 }
