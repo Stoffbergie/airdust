@@ -64,6 +64,7 @@ function buildRowNoteSql(name: string, change: string): string {
  */
 export class TableChanges {
   private readonly db: StoreConnection;
+  private heldCounts: ReadonlyMap<string, number> | undefined;
 
   constructor(db: StoreConnection) {
     this.db = db;
@@ -89,7 +90,21 @@ export class TableChanges {
     }
   }
 
+  /**
+   * Looks up what changed only once for several reads that belong together. A change in the middle
+   * of them counts as one after them.
+   */
+  readTogether<T>(read: () => T): T {
+    this.heldCounts = this.listCounts();
+    try {
+      return read();
+    } finally {
+      this.heldCounts = undefined;
+    }
+  }
+
   private listCounts(): ReadonlyMap<string, number> {
+    if (this.heldCounts !== undefined) return this.heldCounts;
     const rows = sqlAll<{ readonly name: string; readonly count: number }>(
       this.db,
       `SELECT name, count FROM table_changes`,

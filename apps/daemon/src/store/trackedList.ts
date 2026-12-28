@@ -90,7 +90,11 @@ export function refreshList<Row extends ListRow>(
   const touchedIds = new Set(touched);
   const rows: Array<Row> = [];
   for (const row of before) {
-    const next = touchedIds.has(row.id) ? fresh.get(row.id) : row;
+    if (!touchedIds.has(row.id)) {
+      rows.push(row);
+      continue;
+    }
+    const next = fresh.get(row.id);
     if (next === undefined || !isPlacedAlike(next, row, list)) continue;
     rows.push(next);
     fresh.delete(row.id);
