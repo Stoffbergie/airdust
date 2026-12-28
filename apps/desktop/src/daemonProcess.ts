@@ -1,6 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalTimers:off globalDate:off
 import * as NodeChildProcess from "node:child_process";
-import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
@@ -24,7 +23,8 @@ interface DaemonHealth {
 
 const DEFAULT_PORT = 4318;
 const HEALTH_TIMEOUT_MS = 15_000;
-const HEALTH_POLL_INTERVAL_MS = 100;
+const STARTED_POLL_INTERVAL_MS = 10;
+const SHUTDOWN_RETRY_INTERVAL_MS = 100;
 const READY_TIMEOUT_MS = 75_000;
 const SHUTDOWN_REQUEST_ATTEMPTS = 3;
 
@@ -43,20 +43,14 @@ function readTokenFile(dataDir: string, filename: string): string | null {
   }
 }
 
-/** Reads and hashes in two steps that leave the main thread free to open the window. */
-async function computeBinaryBuildId(binaryPath: string): Promise<string | null> {
+/**
+ * Tells whether the running daemon was started from this very file. The system sets the file number
+ * and the time of the last change itself, so an update that keeps its size and date differs too.
+ */
+async function readBinaryBuildId(binaryPath: string): Promise<string | null> {
   try {
-    await using file = await NodeFSP.open(binaryPath);
-    const { size } = await file.stat();
-    const binary = Buffer.allocUnsafeSlow(size);
-    let length = 0;
-    let bytesRead = -1;
-    while (length < size && bytesRead !== 0) {
-      ({ bytesRead } = await file.read(binary, length, size - length, length));
-      length += bytesRead;
-    }
-    const digest = await NodeCrypto.subtle.digest("SHA-256", binary.subarray(0, length));
-    return Buffer.from(digest).toString("hex").slice(0, 16);
+    const { ino, size, ctimeMs } = await NodeFSP.stat(binaryPath);
+    return `${ino}-${size}-${ctimeMs}`;
   } catch {
     return null;
   }
@@ -107,7 +101,7 @@ export async function requestAuthenticatedDaemonShutdown(
       return res.ok;
     } catch (err) {
       if (isConnectionRefused(err)) return true;
-      await sleep(HEALTH_POLL_INTERVAL_MS);
+      await sleep(SHUTDOWN_RETRY_INTERVAL_MS);
     }
   }
   return false;
@@ -191,7 +185,7 @@ async function waitForReadyDaemon(
         `Airdust’s background service stopped while starting. Details are in ${NodePath.join(dataDir, "daemon.log")}`,
       );
     }
-    await sleep(HEALTH_POLL_INTERVAL_MS);
+    await sleep(STARTED_POLL_INTERVAL_MS);
   }
   child.kill();
   throw new Error(
@@ -217,7 +211,7 @@ export async function ensureDaemonRunning(options: {
   const existingToken = readTokenFile(dataDir, "ui.token");
   const existingConfirmToken = readTokenFile(dataDir, "confirm.token");
   const [expectedBuildId, health] = await Promise.all([
-    computeBinaryBuildId(options.daemonBinaryPath),
+    readBinaryBuildId(options.daemonBinaryPath),
     fetchDaemonHealth(port),
   ]);
   if (existingToken !== null) {
