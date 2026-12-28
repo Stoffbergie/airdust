@@ -59,6 +59,7 @@ export class TeamsCall {
   private muteChanges = 0;
   private isWaiting = false;
   private lastRosterNote = "";
+  private isForbidden = false;
   private isOver = false;
 
   constructor(options: TeamsCallOptions) {
@@ -129,11 +130,14 @@ export class TeamsCall {
     }
     this.ownSdp = sdp;
     const address = line.links.roster.rosterUpdate;
-    await this.askMeeting(
-      asString(found["conversationController"]),
-      describeJoin(locateMeeting(meeting, found), line, this.describeSound(sdp)),
-      this.options.requireAllowed,
-    );
+    const invitation = describeJoin(locateMeeting(meeting, found), line, this.describeSound(sdp));
+    const joinUrl = asString(found["conversationController"]);
+    try {
+      await this.askMeeting(joinUrl, invitation, this.requireAllowed);
+    } catch (error) {
+      if (this.isForbidden) return false;
+      throw error;
+    }
     logCall("Teams took the request to join");
     if (this.isOver) {
       await this.sayGoodbye(line);
@@ -146,26 +150,18 @@ export class TeamsCall {
     );
   }
 
-  /**
-   * Sends what the window answered to the last offer of Teams. Without that answer the call cannot
-   * go on, so it ends here when Airdust may no longer send.
-   */
+  /** Sends what the window answered to the last offer of Teams. */
   async answer(sdp: string): Promise<void> {
     const { line, answerUrl } = this;
-    const { requireAllowed, emit } = this.options;
     if (answerUrl === undefined || line === undefined) return;
-    try {
-      requireAllowed();
-    } catch (error) {
-      const problem = error instanceof Error ? error.message : undefined;
-      logCall(`could not answer Teams: ${problem ?? ""}`);
-      emit({ kind: "failed", problem });
-      return;
-    }
     this.answerUrl = undefined;
     this.ownSdp = sdp;
     const mediaAnswer = { sender: line.self, mediaContent: this.describeSound(sdp) };
-    await line.post(answerUrl, { mediaAnswer }, requireAllowed);
+    try {
+      await line.post(answerUrl, { mediaAnswer }, this.requireAllowed);
+    } catch (error) {
+      if (!this.isForbidden) throw error;
+    }
   }
 
   /** Lets the others see whether this side is muted. */
@@ -181,6 +177,19 @@ export class TeamsCall {
     this.close();
     if (line !== undefined && !isOver) await this.sayGoodbye(line);
   }
+
+  /** Without what this holds back the call cannot go on, so the window ends it and says why. */
+  private readonly requireAllowed = (): void => {
+    try {
+      this.options.requireAllowed();
+    } catch (error) {
+      this.isForbidden = true;
+      const problem = error instanceof Error ? error.message : undefined;
+      logCall(`not allowed: ${problem ?? ""}`);
+      this.options.emit({ kind: "failed", problem });
+      throw error;
+    }
+  };
 
   private describeSound(sdp: string) {
     return describeMedia(toTeamsSdp(sdp), this.mediaLegId);

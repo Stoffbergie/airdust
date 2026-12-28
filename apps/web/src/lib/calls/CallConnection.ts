@@ -40,6 +40,12 @@ export interface CallRequest extends CallDeviceChoice {
   readonly joinUrl: string;
 }
 
+/** What a call starts with, or why Airdust may not make it, which trying again does not change. */
+interface PreparedCall {
+  readonly relays: ReadonlyArray<CallRelay>;
+  readonly problem?: string;
+}
+
 /** What happens in a call, for the screen that shows it. */
 export interface CallListener {
   readonly onConnected: () => void;
@@ -101,12 +107,17 @@ export class CallConnection {
     );
     this.closeStream = stream.close;
     await stream.opened;
-    const { relays } = await callDaemonRpc<{ readonly relays: ReadonlyArray<CallRelay> }>(
-      "calls.prepare",
-      { callId, accountId, joinUrl },
-    );
+    const { relays, problem } = await callDaemonRpc<PreparedCall>("calls.prepare", {
+      callId,
+      accountId,
+      joinUrl,
+    });
     if (speakerId !== undefined) await this.player.setSinkId(speakerId).catch(() => undefined);
     if (this.isClosed) return;
+    if (problem !== undefined) {
+      this.fail(problem);
+      return;
+    }
     const peer = this.openPeer(relays);
     if (this.isMicrophoneWanted) void this.setMicrophone(true);
     await peer.setLocalDescription();
@@ -197,6 +208,11 @@ export class CallConnection {
     this.listener.onLost();
   }
 
+  private fail(problem: string | undefined): void {
+    this.close();
+    this.listener.onFailed(problem);
+  }
+
   private openPeer(relays: ReadonlyArray<CallRelay>): RTCPeerConnection {
     const peer = new RTCPeerConnection({
       iceServers: relays.map(({ urls, username = "", credential = "" }) => ({
@@ -258,10 +274,7 @@ export class CallConnection {
     if (event.kind === "muted") await this.setMicrophone(false);
     if (event.kind === "answer") await this.takeAnswer(event.sdp);
     if (event.kind === "offer") await this.takeOffer(event.sdp);
-    if (event.kind === "failed") {
-      this.close();
-      this.listener.onFailed(event.problem);
-    }
+    if (event.kind === "failed") this.fail(event.problem);
     if (event.kind === "lost") this.lose("Teams cannot reach Airdust");
     if (event.kind === "ended") {
       this.close();

@@ -23,6 +23,15 @@ const decodeJoin = Schema.decodeUnknownSync(JoinCallInput);
 const decodeAnswer = Schema.decodeUnknownSync(AnswerCallInput);
 const decodeNote = Schema.decodeUnknownSync(NoteCallInput);
 
+function findRefusal(requireAllowed: () => void): string | undefined {
+  try {
+    requireAllowed();
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : "Airdust may not send";
+  }
+}
+
 /** Handlers for the call the window is in. The call itself lives in `CallHost`. */
 export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
   "calls.prepare": async (ctx, p) => {
@@ -32,6 +41,8 @@ export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
       if (!ctx.store.allowSend) throw new Error("Turn on sending first");
       return requireActiveAccountId(ctx.store, p);
     };
+    const problem = findRefusal(requireAllowed);
+    if (problem !== undefined) return { relays: [], problem };
     const accountId = requireAllowed();
     const meeting = readMeeting(joinUrl);
     if (meeting === undefined) throw new Error("This link does not join a Teams meeting");

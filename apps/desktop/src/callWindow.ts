@@ -153,9 +153,9 @@ async function returnToCall(call: CallWindow, address: string): Promise<void> {
   const { app, win } = call;
   if (win.isMinimized()) win.restore();
   win.show();
-  if (app !== "slack" || call.isAsking) return;
+  if (app !== "slack" || call.isAsking || win.webContents.isLoadingMainFrame()) return;
   await win.webContents.executeJavaScript("0", true).catch(() => undefined);
-  if (win.isDestroyed()) return;
+  if (win.isDestroyed() || call.isAsking) return;
   call.isJoiningAgain = true;
   loadCall(call, address);
 }
