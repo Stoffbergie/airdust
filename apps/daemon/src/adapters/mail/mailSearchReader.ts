@@ -1,7 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { hasTable, sqlAll } from "../../store/queryRows.ts";
-import { buildRangeCondition, type SearchNarrowing } from "../../store/SearchItemQuery.ts";
+import {
+  buildRangeCondition,
+  readComparableAddress,
+  type SearchNarrowing,
+} from "../../store/SearchItemQuery.ts";
 import { foldText, type SearchTerm } from "../../store/searchText.ts";
 import {
   findEnvelopeIndex,
@@ -53,7 +57,7 @@ const RECEIVED_MS = `iif(m.date_received > 1e11, m.date_received, m.date_receive
 /** SQL that is true for a message `m` from the time and the person a search is limited to. */
 function buildNarrowing(narrowing: SearchNarrowing | undefined): string {
   const senderMatches =
-    narrowing?.address === undefined
+    readComparableAddress(narrowing) === undefined
       ? (narrowing?.sender ?? []).map(
           (_, index) => `m.sender IN (
       SELECT rowid FROM words_addresses WHERE words_addresses MATCH :sender${String(index)})`,
@@ -134,7 +138,8 @@ function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generato
     JSON.stringify([...query.ownAddresses]),
   ).map(({ id }) => id);
   const isSent = `(${isInMailboxes(db, sentMailboxes)} OR m.sender IN (${ownIds.join(",")}))`;
-  const { address, sender = [] } = query.narrowing ?? {};
+  const { sender = [] } = query.narrowing ?? {};
+  const address = readComparableAddress(query.narrowing);
   const senderParams = sender.map((term, index) => [
     `sender${String(index)}`,
     toWordMatch(toFoldedTerm(term)),
