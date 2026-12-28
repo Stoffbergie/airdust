@@ -174,6 +174,12 @@ function createAppleMailActions(ctx: WorkspaceActionContext) {
   return {
     showAppleMail: (isShown: boolean): Promise<boolean> =>
       runRpcWithToast(ctx, { method: "mail.setAppShown", params: { isShown } }),
+    restartAppleMail: (): Promise<boolean> =>
+      runRpcWithToast(ctx, {
+        method: "mail.restartApp",
+        params: {},
+        toastText: "Apple Mail restarted",
+      }),
   };
 }
 

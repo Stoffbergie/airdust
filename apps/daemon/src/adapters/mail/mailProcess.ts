@@ -54,3 +54,14 @@ export async function isMailRunning(): Promise<boolean> {
 export async function isMaildustRunning(): Promise<boolean> {
   return (await readAppProcess(MAILDUST_BUNDLE_ID)).pid !== undefined;
 }
+
+/** For how long a program runs already. macOS writes that as `2-01:16:58`, or shorter. */
+export async function readRunningMs(pid: number): Promise<number> {
+  const text = await readProgram("/bin/ps", ["-o", "etime=", "-p", String(pid)], LOOK_TIMEOUT_MS);
+  const parts = /^(?:(?:(\d+)-)?(\d+):)?(\d+):(\d+)$/.exec(text?.trim() ?? "");
+  if (parts === null) return 0;
+  const [days = 0, hours = 0, minutes = 0, seconds = 0] = parts
+    .slice(1)
+    .map((part) => Number(part ?? 0));
+  return (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000;
+}
