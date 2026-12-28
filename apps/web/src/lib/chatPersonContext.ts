@@ -20,6 +20,9 @@ export function resolveSelfPersonId(accountId: string | undefined): string | und
   return undefined;
 }
 
+/** The message whose text is shown, for what only its source knows about it. */
+export const ChatMessageIdContext = createContext("");
+
 /** Shared callbacks and revision for person cards opened from messages in a conversation. */
 export const ChatPersonContext = createContext<ChatPersonContextValue>({
   channelId: "",

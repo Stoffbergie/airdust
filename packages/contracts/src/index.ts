@@ -42,6 +42,7 @@ export {
   ChatBodyBlock,
   ChatChannelView,
   ChatDeliveryView,
+  ChatGroupView,
   ChatLinkView,
   ChatMembersView,
   ChatNotifyView,

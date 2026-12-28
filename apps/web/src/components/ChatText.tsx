@@ -1,4 +1,4 @@
-import { type ReactNode, useContext } from "react";
+import { type ComponentProps, type ReactNode, useContext } from "react";
 
 import type { ChatTextSpan } from "@airdust/contracts";
 
@@ -10,6 +10,7 @@ import {
   readMarkerLength,
   splitChatText,
 } from "../lib/chatTextParts.ts";
+import { ChatGroupCard } from "./ChatGroupCard.tsx";
 import { ChatPersonCard } from "./ChatPersonCard.tsx";
 import { ExternalLink, MESSAGE_LINK } from "./ExternalLink.tsx";
 import { OwnEmojiText } from "./OwnEmojiText.tsx";
@@ -62,12 +63,39 @@ function spanClassName(span: ChatTextSpan, isSelfMention = false): string {
   return names.join(" ");
 }
 
+/** Whether a mention without a person names a group: Slack's other ones are for a whole channel. */
+function isSlackGroup(accountId: string | undefined, text: string): boolean {
+  return accountId?.startsWith("slack:") === true && /^@(?!(?:here|channel|everyone)$)/.test(text);
+}
+
+function MentionButton({
+  span,
+  isSelfMention,
+  ...triggerProps
+}: ComponentProps<"button"> & {
+  readonly span: ChatTextSpan;
+  readonly isSelfMention: boolean;
+}) {
+  const hoverTone = isSelfMention
+    ? "hover:bg-[var(--self-mention-bg-hover)] focus-visible:bg-[var(--self-mention-bg-hover)]"
+    : "hover:bg-[var(--mention-bg-hover)] focus-visible:bg-[var(--mention-bg-hover)]";
+  return (
+    <button
+      {...triggerProps}
+      type="button"
+      className={`cursor-pointer transition-colors ${hoverTone} ${spanClassName(span, isSelfMention)}`}
+    >
+      {span.text}
+    </button>
+  );
+}
+
 function ChatSpan(props: {
   readonly span: ChatTextSpan;
   readonly onOpenChannel: (channelId: string) => void;
 }) {
   const { span, onOpenChannel } = props;
-  const { channelId: activeChannelId, selfPersonId } = useContext(ChatPersonContext);
+  const { channelId: activeChannelId, accountId, selfPersonId } = useContext(ChatPersonContext);
   const { channelId } = span;
   if (channelId !== undefined) {
     return (
@@ -84,25 +112,16 @@ function ChatSpan(props: {
     span.mention === true &&
     (span.isForMe === true ||
       (selfPersonId !== undefined && span.personId?.toLowerCase() === selfPersonId));
-  if (span.mention === true && span.personId !== undefined && activeChannelId.length > 0) {
+  if (span.mention === true && activeChannelId.length > 0) {
     const name = span.text.replace(/^@/, "");
-    const hoverTone = isSelfMention
-      ? "hover:bg-[var(--self-mention-bg-hover)] focus-visible:bg-[var(--self-mention-bg-hover)]"
-      : "hover:bg-[var(--mention-bg-hover)] focus-visible:bg-[var(--mention-bg-hover)]";
-    return (
-      <ChatPersonCard
-        personId={span.personId}
-        fallback={{ name, isSelf: isSelfMention }}
-        trigger={
-          <button
-            type="button"
-            className={`cursor-pointer transition-colors ${hoverTone} ${spanClassName(span, isSelfMention)}`}
-          >
-            {span.text}
-          </button>
-        }
-      />
-    );
+    const trigger = <MentionButton span={span} isSelfMention={isSelfMention} />;
+    if (span.personId !== undefined) {
+      const fallback = { name, isSelf: isSelfMention };
+      return <ChatPersonCard personId={span.personId} fallback={fallback} trigger={trigger} />;
+    }
+    if (isSlackGroup(accountId, span.text)) {
+      return <ChatGroupCard key={name} handle={name} trigger={trigger} />;
+    }
   }
   return (
     <span className={spanClassName(span, isSelfMention)}>

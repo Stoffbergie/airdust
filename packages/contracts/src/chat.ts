@@ -252,6 +252,17 @@ export const ChatMembersView = Schema.Struct({
 });
 export type ChatMembersView = typeof ChatMembersView.Type;
 
+/** People who are mentioned together, such as `@design-team` in Slack. */
+export const ChatGroupView = Schema.Struct({
+  /** What people call it, such as `Design team`. */
+  name: Schema.String,
+  description: Schema.optional(Schema.String),
+  total: Schema.Number,
+  /** The first few people in it. */
+  people: Schema.Array(ChannelMemberView),
+});
+export type ChatGroupView = typeof ChatGroupView.Type;
+
 /** One person in Teams or Slack. What their source does not say is left out. */
 export const ChatPersonView = Schema.Struct({
   id: Schema.String,

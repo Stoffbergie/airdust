@@ -3,6 +3,10 @@ export interface SlackUserGroup {
   readonly handle: string;
   /** The signed-in person is in it. */
   readonly isOwn: boolean;
+  /** What people call it, such as `Design team`, and what it is for. */
+  readonly name: string;
+  readonly description: string;
+  readonly personIds: ReadonlyArray<string>;
 }
 
 /** What a group is called while its name is not known. */
@@ -20,4 +24,12 @@ export const slackUserGroupCache = {
 /** Reads a remembered group. */
 export function readSlackUserGroup(accountId: string, groupId: string): SlackUserGroup | undefined {
   return slackUserGroupCache.groups.get(`${accountId}:${groupId}`);
+}
+
+/** Lists the ids of the remembered groups with this name. Each workspace can have its own one. */
+export function listSlackUserGroupIds(accountId: string, handle: string): ReadonlyArray<string> {
+  const accountKey = `${accountId}:`;
+  return [...slackUserGroupCache.groups]
+    .filter(([key, group]) => key.startsWith(accountKey) && group.handle === handle)
+    .map(([key]) => key.slice(accountKey.length));
 }

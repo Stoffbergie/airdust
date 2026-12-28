@@ -4,6 +4,7 @@ import type { ChatMembersView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
+import { listChatMemberKeys } from "./chatPeople.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
 import { readPictureUrls, SELF_PERSON } from "./personPictures.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -54,6 +55,34 @@ function toMemberView(
   };
 }
 
+/** Reads those of these people whose names are known, sorted by name. Leaves out bots. */
+export function queryKnownPeople(
+  db: DatabaseSync,
+  accountId: string,
+  personKeys: ReadonlyArray<string>,
+): ChatMembersView["members"] {
+  const rows = sqlAll<MemberRow>(
+    db,
+    `SELECT p.person_key, p.name, p.is_self,
+            (SELECT e.avatar_url FROM identity_endpoints e
+             WHERE e.account_id = ?1 AND lower(e.value_norm) = p.person_key AND e.avatar_url IS NOT NULL
+             LIMIT 1) AS avatar_url,
+            (SELECT e.presence FROM identity_endpoints e
+             WHERE e.account_id = ?1 AND lower(e.value_norm) = p.person_key AND e.presence != 'unknown'
+             LIMIT 1) AS presence
+     FROM chat_people p
+     WHERE p.account_id = ?1 AND p.is_bot = 0
+       AND p.person_key IN (SELECT value FROM json_each(?2))`,
+    accountId,
+    JSON.stringify(personKeys),
+  );
+  const directMessages = readDirectMessageIds(db, accountId);
+  const findPicture = readPictureUrls(db);
+  return rows
+    .map((row) => toMemberView(accountId, row, directMessages, findPicture))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** Lists who is in a conversation by name, and how many there are. Bots do not count. */
 export function queryChatMembers(db: DatabaseSync, channelId: string): ChatMembersView | undefined {
   const channel = sqlGet<{
@@ -72,26 +101,7 @@ export function queryChatMembers(db: DatabaseSync, channelId: string): ChatMembe
     accountId,
     channelId,
   );
-  const rows = sqlAll<MemberRow>(
-    db,
-    `SELECT m.person_key, p.name, p.is_self,
-            (SELECT e.avatar_url FROM identity_endpoints e
-             WHERE e.account_id = ?1 AND lower(e.value_norm) = m.person_key AND e.avatar_url IS NOT NULL
-             LIMIT 1) AS avatar_url,
-            (SELECT e.presence FROM identity_endpoints e
-             WHERE e.account_id = ?1 AND lower(e.value_norm) = m.person_key AND e.presence != 'unknown'
-             LIMIT 1) AS presence
-     FROM chat_members m
-     JOIN chat_people p ON p.account_id = ?1 AND p.person_key = m.person_key
-     WHERE m.container_id = ?2 AND p.is_bot = 0`,
-    accountId,
-    channelId,
-  );
-  const directMessages = readDirectMessageIds(db, accountId);
-  const findPicture = readPictureUrls(db);
-  const members = rows
-    .map((row) => toMemberView(accountId, row, directMessages, findPicture))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const members = queryKnownPeople(db, accountId, listChatMemberKeys(db, channelId));
   const { known = 0, bots = 0 } = counted ?? {};
   const atLeast = meta.hasAllMembers === true ? 0 : channel.member_count;
   return {

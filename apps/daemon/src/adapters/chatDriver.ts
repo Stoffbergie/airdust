@@ -143,6 +143,21 @@ export interface OpenedChatMessage {
   readonly send: (written: WrittenText) => Promise<ParsedChatMessage | undefined>;
 }
 
+/** The name a group is mentioned with, and the message that does. */
+export interface ChatGroupQuestion {
+  readonly handle: string;
+  readonly messageId: string;
+  readonly workspaceTeamId?: string | undefined;
+}
+
+/** What a provider says about people who are mentioned together. */
+export interface ChatGroupFacts {
+  readonly handle: string;
+  readonly name: string;
+  readonly description: string;
+  readonly personIds: ReadonlyArray<string>;
+}
+
 /** One signed-in Teams tenant or Slack workspace the sync can read. */
 export interface ChatDriver {
   readonly source: "teams" | "slack";
@@ -184,6 +199,10 @@ export interface ChatDriver {
     personIds: ReadonlyArray<string>,
     question: PeopleQuestion,
   ) => Promise<void>;
+  /** Finds a group that a message mentions. Absent when the provider has none. */
+  readonly fetchMentionedGroup?: (
+    question: ChatGroupQuestion,
+  ) => Promise<ChatGroupFacts | undefined>;
   /** Reads someone's small picture, or nothing when they have none. */
   readonly fetchPicture: (
     person: string,
