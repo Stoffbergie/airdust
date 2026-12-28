@@ -239,6 +239,7 @@ export async function takeBackChatMessage(
   const useRemembered = options?.useRememberedBox === true;
   const targetKey =
     draftKey !== undefined && useRemembered ? resolveChatDraftKey(outboxId, draftKey) : draftKey;
+  toast.dismiss(sendNoticeId(outboxId));
   try {
     const res = await callDaemonRpc<CancelChatReply>("chat.cancelMessage", {
       outboxId,
@@ -256,6 +257,10 @@ export async function takeBackChatMessage(
   }
 }
 
+function sendNoticeId(outboxId: string): string {
+  return `chat-send:${outboxId}`;
+}
+
 /** Says a message is on its way that was written away from its chat, with a way to take it back. */
 export function announceChatSend(
   outboxId: string,
@@ -267,6 +272,7 @@ export function announceChatSend(
   },
 ): void {
   toast(label, {
+    id: sendNoticeId(outboxId),
     action: {
       label: "Undo",
       onAction: () => void takeBackChatMessage(outboxId, draftKey, options),

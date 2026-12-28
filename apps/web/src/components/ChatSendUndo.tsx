@@ -11,7 +11,7 @@ export function ChatSendUndo({ msg }: { readonly msg: ChatEntry }) {
     <button
       type="button"
       data-undo-send=""
-      className="airdust-raised absolute right-0 -bottom-px z-10 h-6 cursor-pointer rounded-[8px] px-2.5 text-[12.5px] font-semibold shadow-[var(--shadow-small)] hover:bg-[var(--surface-hover)]"
+      className="airdust-raised absolute right-0 -bottom-px z-20 h-6 cursor-pointer rounded-[8px] px-2.5 text-[12.5px] font-semibold shadow-[var(--shadow-small)] hover:bg-[var(--surface-hover)]"
       onClick={() =>
         void takeBackChatMessage(
           outboxId,
