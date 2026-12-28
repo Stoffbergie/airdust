@@ -36,7 +36,8 @@ function writeMailFile(versionRoot: string, rowId: number, sender: string): void
 /** Puts more mail in Apple Mail's folder, as if it had just arrived. */
 export function receiveMail(homeDir: string, count: number, nowMs: number): void {
   const versionRoot = NodePath.join(homeDir, "Library/Mail/V11");
-  const index = new DatabaseSync(NodePath.join(versionRoot, "MailData/Envelope Index"));
+  const indexPath = NodePath.join(versionRoot, "MailData/Envelope Index");
+  const index = new DatabaseSync(indexPath);
   index.exec("BEGIN");
   for (let rowId = FIRST_ROW_ID; rowId < FIRST_ROW_ID + count; rowId += 1) {
     const person = `person${String(rowId % SENDERS)}`;
@@ -54,6 +55,7 @@ export function receiveMail(homeDir: string, count: number, nowMs: number): void
   }
   index.exec("COMMIT");
   index.close();
+  NodeFS.utimesSync(indexPath, nowMs / 1000, nowMs / 1000);
 }
 
 /** Creates a home folder with the sample mail, notes and reminders where macOS keeps them. */

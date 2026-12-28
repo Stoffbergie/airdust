@@ -73,10 +73,19 @@ function toMessage(person: number, sentAtMs: number) {
   };
 }
 
+/** Every message of the group brings a file, as Teams keeps it in SharePoint. */
 function listGroupMessages(nowMs: number) {
-  return Array.from({ length: GROUP_MESSAGES }, (_, index) =>
-    toMessage((index % GROUP_MEMBERS) + 1, nowMs - (GROUP_INDEX + index) * MINUTE_MS),
-  );
+  return Array.from({ length: GROUP_MESSAGES }, (_, index) => ({
+    ...toMessage((index % GROUP_MEMBERS) + 1, nowMs - (GROUP_INDEX + index) * MINUTE_MS),
+    properties: {
+      files: JSON.stringify([
+        {
+          fileName: `plan-${String(index)}.pdf`,
+          objectUrl: `https://tidewell.sharepoint.com/plan-${String(index)}.pdf`,
+        },
+      ]),
+    },
+  }));
 }
 
 function toConversation(index: number, nowMs: number) {
