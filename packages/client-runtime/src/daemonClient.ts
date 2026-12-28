@@ -109,7 +109,8 @@ export async function callDaemonRpcAtRevision(
   }
   const question = HELD_METHODS.has(method) ? JSON.stringify([baseUrl, method, params]) : undefined;
   const held = question === undefined ? undefined : heldAnswers.get(question);
-  const body = JSON.stringify({ method, params, heldTag: held?.tag });
+  const heldTag = question === undefined ? undefined : (held?.tag ?? "");
+  const body = JSON.stringify({ method, params, heldTag });
   const request = { method: "POST", headers, body };
   const payload = await fetch(`${baseUrl}/rpc`, request)
     .then((response) => response.json() as Promise<DaemonRpcEnvelope<unknown>>)

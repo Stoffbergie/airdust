@@ -72,15 +72,15 @@ function sendJsonText(res: NodeHttp.ServerResponse, status: number, body: string
 const MIN_TAGGED_LENGTH = 2_000;
 
 /**
- * Answers a window. A long answer comes with a tag, and is left out when the window says it still
- * holds the one with that tag.
+ * Answers a window. When it sends the tag of the answer it holds, or an empty one, a long answer
+ * comes with a tag, and is left out when that is the one it holds.
  */
 export function sendWindowAnswer(
   res: NodeHttp.ServerResponse,
   answer: { readonly result: unknown; readonly revision: number; readonly heldTag: unknown },
 ): void {
   const { result, revision, heldTag } = answer;
-  const text = JSON.stringify(result) as string | undefined;
+  const text = typeof heldTag === "string" ? JSON.stringify(result) : undefined;
   if (text === undefined || text.length < MIN_TAGGED_LENGTH) {
     sendJson(res, 200, { ok: true, result, revision });
     return;
