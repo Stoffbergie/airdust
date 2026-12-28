@@ -9,7 +9,6 @@ import { appendWhatsAppText, type MentionedPeople } from "./whatsappText.ts";
 
 /** WhatsApp notes times in whole seconds, by a clock that can differ a little from this Mac's. */
 const CLOCK_MARGIN_MS = 10_000;
-const SECOND_MS = 1000;
 const NOBODY_NAMED: MentionedPeople = new Map();
 
 interface HandedOverMessage {
@@ -127,7 +126,7 @@ function pickLastBefore(
   sent: ReadonlyArray<HandedOverMessage>,
   arrivedAtMs: number,
 ): HandedOverMessage | undefined {
-  const latestMs = arrivedAtMs + SECOND_MS;
+  const latestMs = arrivedAtMs + CLOCK_MARGIN_MS;
   const triedAtMs = ({ handedOverAtMs, lastAtMs }: HandedOverMessage) =>
     lastAtMs <= latestMs ? lastAtMs : handedOverAtMs;
   const before = sent.filter((message) => triedAtMs(message) <= latestMs);
