@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import { isAttended } from "@airdust/shared/calendarLayout";
+import { foldCopies } from "@airdust/shared/eventCopies";
 
 import { addDays } from "./calendarDates.ts";
 import { isRealCalendar, matchesVisibleCalendars } from "./calendarVisibility.ts";
-import { foldCopies } from "./event/eventCopies.ts";
 import type { AccountSummary, CalendarEventItem } from "./workspaceTypes.ts";
 
 type DayEvents = ReadonlyArray<CalendarEventItem>;

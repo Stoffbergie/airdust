@@ -1,13 +1,13 @@
 import { useState } from "react";
 
 import { isAllDayLike } from "@airdust/shared/calendarLayout";
+import { foldCopies } from "@airdust/shared/eventCopies";
 
 import { toDateKey } from "../lib/calendarDates.ts";
 import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
 import { filterVisibleEvents, type useCalendarVisibility } from "../lib/calendarVisibility.ts";
 import { useChangedEvents } from "../lib/event/eventChanges.ts";
-import { foldCopies } from "../lib/event/eventCopies.ts";
 import { rememberCalendar, startNewEvent } from "../lib/event/newEvent.ts";
 import { useEventsAsPicked, useOpenEvent } from "../lib/event/openEvent.ts";
 import type {
