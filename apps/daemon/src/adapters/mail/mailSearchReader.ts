@@ -183,7 +183,9 @@ export function searchAppleMail(query: MailSearchQuery): Array<MailEnvelopeRecor
         const isFound = matches.some(
           (match) =>
             areCopies(match, env) ||
-            (query.isOnePerConversation === true && match.conversationId === env.conversationId),
+            (query.isOnePerConversation === true &&
+              match.accountId === env.accountId &&
+              match.conversationId === env.conversationId),
         );
         if (!isFound) matches.push(env);
       }

@@ -21,22 +21,51 @@ export function isLimited(limits: SearchLimits | undefined): boolean {
   return limits?.from !== undefined || limits?.range !== undefined;
 }
 
+/** The address that was given for a person, in small letters, or nothing when it was a name. */
+export function readWholeAddress(from = ""): string | undefined {
+  const address = from.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+$/.test(address) ? address : undefined;
+}
+
+function toFullNames(names: ReadonlyArray<ReadonlyArray<string>> = []): Array<string> {
+  return names.filter((words) => words.length > 1).map((words) => words.join(" "));
+}
+
 /**
- * Finds the people an address belongs to: whoever has it, and whoever has their full name. A first
- * name alone can be anybody's.
+ * Finds the person an address belongs to, and those without an address who are surely the same:
+ * they have the full name, and nobody else has it in the accounts of either. A name that others
+ * have too is left out, so that it does not find them.
  */
 function findPeopleWithAddress(
   people: ReadonlyArray<KnownPerson>,
   address: string,
 ): Array<KnownPerson> {
-  const fullNames = people
-    .filter(({ email }) => email?.toLowerCase() === address.trim().toLowerCase())
-    .flatMap(({ allNameWords }) => allNameWords)
-    .filter((words) => words.length > 1)
-    .map((words) => words.join(" "));
-  return people.filter(({ allNameWords }) =>
-    allNameWords.some((words) => fullNames.includes(words.join(" "))),
+  const owner = people.find(({ email }) => email?.toLowerCase() === address);
+  if (owner === undefined) return [];
+  const isOnlyTheirs = (person: KnownPerson, name: string) =>
+    [...person.namesByAccount.keys()].every(
+      (accountId) =>
+        people.filter(({ namesByAccount }) =>
+          toFullNames(namesByAccount.get(accountId)).includes(name),
+        ).length <= 1,
+    );
+  const names = toFullNames(owner.allNameWords).filter((name) => isOnlyTheirs(owner, name));
+  const same = people.filter(
+    (person) =>
+      person.email === undefined &&
+      toFullNames(person.allNameWords).some(
+        (name) => names.includes(name) && isOnlyTheirs(person, name),
+      ),
   );
+  return [owner, ...same].map((person) => ({
+    ...person,
+    namesByAccount: new Map(
+      [...person.namesByAccount].map(([accountId, known]) => [
+        accountId,
+        known.filter((words) => names.includes(words.join(" "))),
+      ]),
+    ),
+  }));
 }
 
 /** Looks up the other names and addresses that the allowed accounts know the person by. */
@@ -47,11 +76,13 @@ export function narrowSearch(
 ): SearchNarrowing {
   const who = parseSearchTerms(from);
   const people = who.length === 0 ? [] : listPeopleInView(readSearchShelf(db), new Set(accountIds));
-  const known =
-    who.length === 0 ? undefined : senderTermsOf(people, who, findPeopleWithAddress(people, from));
+  const address = readWholeAddress(from);
+  const withAddress = address === undefined ? [] : findPeopleWithAddress(people, address);
+  const known = who.length === 0 ? undefined : senderTermsOf(people, who, withAddress);
   return {
     sender: known?.global ?? [],
     senderByAccount: known?.byAccount,
+    address,
     ranges: range && [range],
     isTitleOnly: false,
   };

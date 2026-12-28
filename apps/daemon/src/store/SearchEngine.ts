@@ -22,8 +22,8 @@ import {
 } from "./SearchEntityQueries.ts";
 import { searchCalendarMatches } from "./SearchEventQuery.ts";
 import { findItemRows, type FoundItemRow, type SearchNarrowing } from "./SearchItemQuery.ts";
-import { searchUnstoredMail } from "./SearchMailQuery.ts";
-import { isLimited, narrowSearch, type SearchLimits } from "./searchNarrowing.ts";
+import { searchUnstoredMail, type UnstoredMail } from "./SearchMailQuery.ts";
+import { isLimited, narrowSearch, readWholeAddress, type SearchLimits } from "./searchNarrowing.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
 import { correctSpelling } from "./SearchSpelling.ts";
 import { foldText, parseSearchTerms, type SearchTerm } from "./searchText.ts";
@@ -182,16 +182,18 @@ function buildSearchContext(
   };
 }
 
+const NO_MAIL: UnstoredMail = { hits: [], replaces: () => false };
+
 function readEntityExtras(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
   { includesUnstoredMail, limits }: Pick<ScopedSearchOptions, "includesUnstoredMail" | "limits">,
   isSuperseded: () => boolean,
 ) {
-  if (accountIds.length === 0) return { unstored: [], channels: [], attachments: [] };
+  if (accountIds.length === 0) return { unstored: NO_MAIL, channels: [], attachments: [] };
   const isPlain = !isLimited(limits) && limits?.kind !== "calendar";
   const unstored =
-    includesUnstoredMail === true ? searchUnstoredMail(ctx, accountIds, isSuperseded) : [];
+    includesUnstoredMail === true ? searchUnstoredMail(ctx, accountIds, isSuperseded) : NO_MAIL;
   return {
     unstored,
     channels: isPlain ? searchChannels(ctx, accountIds) : [],
@@ -199,12 +201,20 @@ function readEntityExtras(
   };
 }
 
-/** Keeps one kind of result. An account can have more than one, as Teams has chats and meetings. */
-function keepKind(
+/**
+ * Keeps one kind of result, as Teams has chats and meetings, and the mail of a whole address. The
+ * words of an address are also in a longer one.
+ */
+function keepWanted(
   hits: ReadonlyArray<SearchHitView>,
   limits: SearchLimits | undefined,
 ): ReadonlyArray<SearchHitView> {
-  return limits?.kind === undefined ? hits : hits.filter(({ kind }) => kind === limits.kind);
+  const address = readWholeAddress(limits?.from);
+  return hits.filter(
+    ({ kind, senderEmail }) =>
+      (limits?.kind === undefined || kind === limits.kind) &&
+      (address === undefined || kind !== "mail" || senderEmail?.toLowerCase() === address),
+  );
 }
 
 function cannotFind(terms: ReadonlyArray<SearchTerm>, options: ScopedSearchOptions): boolean {
@@ -232,10 +242,10 @@ export function runScopedSearch(
   const terms = parseSearchTerms(options.query);
   if (cannotFind(terms, options)) return emptyResponse;
   const ctx = buildSearchContext(db, terms, accountIds, options);
-  const hits = searchCalendarMatches(ctx, accountIds);
+  const stored = searchCalendarMatches(ctx, accountIds);
   for (const account of options.allowedAccounts) {
     if (isSuperseded()) return emptyResponse;
-    hits.push(...searchSinglePartition(ctx, account, terms));
+    stored.push(...searchSinglePartition(ctx, account, terms));
   }
   if (isSuperseded()) return emptyResponse;
   const { unstored, channels, attachments } = readEntityExtras(
@@ -244,13 +254,13 @@ export function runScopedSearch(
     options,
     isSuperseded,
   );
-  hits.push(...unstored);
+  const hits = [...stored.filter((hit) => !unstored.replaces(hit)), ...unstored.hits];
   const hasNoMatch = hits.length + channels.length + attachments.length === 0;
   const corrected =
     hasNoMatch && !ctx.isConnectionSearch
       ? searchWithCorrectedSpelling(ctx, options.allowedAccounts, terms)
       : undefined;
-  const bestHits = pickBestHits(ctx, corrected?.hits ?? keepKind(hits, options.limits), limit);
+  const bestHits = pickBestHits(ctx, corrected?.hits ?? keepWanted(hits, options.limits), limit);
   return {
     query: options.query,
     correctedQuery: corrected?.correctedQuery,

@@ -39,6 +39,9 @@ function matchesEvent(row: EventText, foldedTerms: ReadonlyArray<string>): boole
 }
 
 function isOrganizedBy({ narrowing }: SearchContext, row: EventText): boolean {
+  if (narrowing?.address !== undefined) {
+    return row.organizer_email.toLowerCase() === narrowing.address;
+  }
   const names = narrowing?.sender ?? [];
   const organizer = foldText(`${row.organizer_name}\n${row.organizer_email}`);
   return (

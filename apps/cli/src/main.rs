@@ -348,6 +348,7 @@ fn usage() -> String {
          health            Check that Airdust is running\n\n\
          inbox, search, chats and calendar give one page. --limit <number> says how much, and\n\
          --offset <number> where to start: the nextOffset of the page before.\n\
+         What comes after -- is no option: airdust search -- --limit.\n\
          The token is read from AIRDUST_TOKEN when --token is not given.\n\
          With draft and reply, --token and --socket go before the command.",
         format_banner()
@@ -361,6 +362,8 @@ fn exit_with(message: &str, code: i32) -> ! {
 
 const DRAFT_COMMAND: &str = "draft";
 const REPLY_COMMAND: &str = "reply";
+/// Nothing after it is an option.
+const TEXT_MARK: &str = "--";
 
 /// Everything after these commands is the reply itself, so options go before them.
 fn takes_text(command: &str) -> bool {
@@ -373,6 +376,7 @@ fn asks_for_version(args: &[String]) -> bool {
     while let Some(arg) = remaining.next() {
         match arg.as_str() {
             "--version" | "-V" => return true,
+            TEXT_MARK => return false,
             "--socket" | "--token" => {
                 remaining.next();
             }
@@ -394,7 +398,8 @@ fn parse_arguments(args: Vec<String>) -> (Connection, Vec<String>) {
         let is_reply_text = positional
             .first()
             .is_some_and(|command| takes_text(command));
-        if is_reply_text || (arg != "--socket" && arg != "--token") {
+        let is_marked_text = positional.iter().any(|arg| arg == TEXT_MARK);
+        if is_reply_text || is_marked_text || (arg != "--socket" && arg != "--token") {
             positional.push(arg);
             continue;
         }
@@ -420,6 +425,10 @@ fn take_page(operands: &[String]) -> (Vec<String>, Map<String, Value>) {
         let name = match operand.as_str() {
             "--limit" => "limit",
             "--offset" => "offset",
+            TEXT_MARK => {
+                rest.extend(remaining.cloned());
+                break;
+            }
             _ => {
                 rest.push(operand.clone());
                 continue;

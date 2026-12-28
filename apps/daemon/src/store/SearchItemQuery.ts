@@ -17,6 +17,8 @@ export interface SearchNarrowing {
   readonly sender: ReadonlyArray<SearchTerm>;
   /** Display-name aliases applied only when searching the account where they belong. */
   readonly senderByAccount?: ReadonlyMap<string, ReadonlyArray<SearchTerm>> | undefined;
+  /** The whole address that was given for the sender. Its words are also in a longer one. */
+  readonly address?: string | undefined;
   /** The times it can be from, or nothing for any time. */
   readonly ranges: ReadonlyArray<TimeRange> | undefined;
   /** Whether only a title can match. */
