@@ -33,7 +33,7 @@ interface CompleteLook {
   readonly atMs: number;
   /** When to look again even if nothing was stored. */
   readonly againAtMs: number;
-  readonly messages: string;
+  readonly messages: string | undefined;
   readonly reads: TableReads;
 }
 
@@ -80,14 +80,17 @@ function listPeople(store: StoreDb, { accountId, selfId }: ChatDriver): Map<stri
   return people;
 }
 
-/** Differs once a message of the account came or went. Reads only an index. */
-function describeMessages(store: StoreDb, accountId: string): string {
-  const row = sqlGet<{ readonly total: number; readonly times: number }>(
+/**
+ * Differs once a message of the account came or went. Reads only an index. The sum is too large for
+ * a number here, so SQLite writes it out.
+ */
+function describeMessages(store: StoreDb, accountId: string): string | undefined {
+  return sqlGet<{ readonly messages: string }>(
     store.db,
-    `SELECT count(*) AS total, IFNULL(sum(created_at), 0) AS times FROM items WHERE account_id = ?`,
+    `SELECT count(*) || ' ' || IFNULL(sum(created_at), 0) AS messages FROM items
+     WHERE account_id = ?`,
     accountId,
-  );
-  return `${String(row?.total)} ${String(row?.times)}`;
+  )?.messages;
 }
 
 /** Leaves out the conversations themselves, which almost every sync writes to. */
