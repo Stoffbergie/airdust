@@ -215,12 +215,15 @@ export function searchUnstoredMail(
   isSuperseded: () => boolean,
 ): UnstoredMail {
   const found = findUnstoredMail(ctx, accountIds, isSuperseded);
-  if (found.length === 0) return { hits: [], replaces: () => false };
-  const threadIdOf = readThreadNaming(ctx.db);
-  return {
-    hits: found.map((env, rankIndex) =>
-      toMailHit(ctx, env, { rankIndex, threadId: threadIdOf(env) }),
-    ),
-    replaces: readNewerElsewhereCheck(ctx, found),
-  };
+  try {
+    const threadIdOf = readThreadNaming(ctx.db);
+    return {
+      hits: found.map((env, rankIndex) =>
+        toMailHit(ctx, env, { rankIndex, threadId: threadIdOf(env) }),
+      ),
+      replaces: readNewerElsewhereCheck(ctx, found),
+    };
+  } catch {
+    return { hits: [], replaces: () => false };
+  }
 }
