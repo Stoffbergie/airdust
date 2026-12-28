@@ -118,6 +118,8 @@ CREATE TABLE IF NOT EXISTS items (
 );
 CREATE INDEX IF NOT EXISTS idx_items_thread_time ON items(thread_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_items_container_time ON items(container_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_items_senders
+  ON items(container_id, sender_subject_id, created_at, sender_name, flags_mask);
 CREATE INDEX IF NOT EXISTS idx_items_mentions ON items(container_id, created_at DESC)
   WHERE (flags_mask & 24) = 16;
 CREATE INDEX IF NOT EXISTS idx_items_parent_time ON items(parent_item_id, created_at ASC);
