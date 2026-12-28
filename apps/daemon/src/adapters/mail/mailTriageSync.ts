@@ -31,7 +31,7 @@ export interface StoredConversation {
   readonly row: InboxRowValues | undefined;
   readonly triage: StoredTriage | undefined;
   readonly accountLabel: string;
-  /** The text shown when Apple Mail has no summary. */
+  /** The text to show when Apple Mail has no summary. */
   readonly snippet: string;
 }
 
@@ -172,6 +172,15 @@ function writeInboxRow(store: StoreDb, inboxId: string, row: MailInboxRow, nowMs
 const TRIAGE_COLUMNS = `t.state, t.unread_override, t.flagged_override,
   coalesce(t.seen_arrived_at, min(i.arrived_at, t.updated_at), t.updated_at) AS seen_arrived_at`;
 
+function readSnippet(store: StoreDb, message: MailEnvelopeRecord): string {
+  const stored = sqlGet<{ readonly snippet: string }>(
+    store.db,
+    `SELECT snippet FROM items WHERE id = ?`,
+    mailItemId(message.rowId),
+  );
+  return stored?.snippet ?? "";
+}
+
 function readStoredConversation(
   store: StoreDb,
   inboxId: string,
@@ -181,11 +190,6 @@ function readStoredConversation(
     store.db,
     `SELECT label, address FROM accounts WHERE id = ?`,
     newest.accountId,
-  );
-  const item = sqlGet<{ readonly snippet: string }>(
-    store.db,
-    `SELECT snippet FROM items WHERE id = ?`,
-    mailItemId(newest.rowId),
   );
   return {
     row: sqlGet<InboxRowValues>(
@@ -201,7 +205,7 @@ function readStoredConversation(
       inboxId,
     ),
     accountLabel: account?.label || account?.address || newest.accountId,
-    snippet: item?.snippet ?? "",
+    snippet: newest.summary || readSnippet(store, newest),
   };
 }
 
