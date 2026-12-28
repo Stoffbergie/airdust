@@ -38,19 +38,21 @@ function PersonLane(props: {
 }) {
   const { lane, scale } = props;
   const { person, isKnown, isBusy } = lane;
-  let ring = "";
-  if (isBusy) ring = "shadow-[0_0_0_2px_var(--color-pane),0_0_0_4px_var(--flag)]";
-  else if (!isKnown) ring = "outline outline-1 outline-dashed outline-ink-muted outline-offset-1";
   return (
     <div
       title={isKnown ? person.name : `${person.name}, times not known`}
       className="absolute inset-y-0"
       style={{ right: props.right, width: props.width }}
     >
-      <PersonFace
-        person={person}
-        className={`absolute top-1.5 left-1/2 -ml-[11px] h-[22px] w-[22px] rounded-full ${ring}`}
-      />
+      <span className="absolute top-1.5 left-1/2 -ml-[11px] h-[22px] w-[22px]">
+        <PersonFace
+          person={person}
+          className={`h-[22px] w-[22px] rounded-full ${isKnown ? "" : "grayscale"}`}
+        />
+        {isBusy && (
+          <span className="absolute -bottom-0.5 left-0 h-2 w-2 rounded-full bg-flag shadow-[0_0_0_2px_var(--color-pane)]" />
+        )}
+      </span>
       {lane.busy.map((span) => (
         <span
           key={`${String(span.from)}-${String(span.to)}`}

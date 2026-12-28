@@ -22,7 +22,7 @@ export function AppIconTile({
 }) {
   return (
     <span
-      className={`inline-block shrink-0 overflow-hidden shadow-[0_2px_8px_rgba(26,26,24,0.14),inset_0_0_0_1px_rgba(255,255,255,0.14)] ${SIZE_CLASSES[size]}`}
+      className={`inline-block shrink-0 overflow-hidden shadow-[0_2px_8px_rgba(26,26,24,0.14)] ${SIZE_CLASSES[size]}`}
     >
       <img
         src={ICON_SRC[theme]}

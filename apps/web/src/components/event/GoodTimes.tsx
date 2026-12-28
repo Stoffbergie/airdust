@@ -25,7 +25,7 @@ export function GoodTimes(props: {
           type="button"
           aria-pressed={startAt === props.chosen}
           onClick={() => props.onPick(startAt)}
-          className="airdust-press h-8 cursor-pointer rounded-[10px] px-[11px] text-[13px] font-semibold text-ink tabular-nums shadow-[inset_0_0_0_1px_var(--hairline-strong)] hover:bg-soft aria-pressed:bg-[color-mix(in_oklab,var(--ok)_13%,transparent)] aria-pressed:shadow-none"
+          className="airdust-press h-8 cursor-pointer rounded-[10px] bg-ink/4 px-[11px] text-[13px] font-semibold text-ink tabular-nums hover:bg-soft aria-pressed:bg-[color-mix(in_oklab,var(--ok)_13%,transparent)]"
         >
           {toDateKey(startAt, props.useUtc) === props.dateKey
             ? formatClock(startAt, props.useUtc)

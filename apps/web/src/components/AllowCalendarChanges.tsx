@@ -28,7 +28,7 @@ export function AllowCalendarChanges(props: {
         <ActionButton tone="primary" size="sm" disabled={busy} onClick={() => void allow()}>
           Allow changes
         </ActionButton>
-        <ActionButton tone="secondary" size="sm" onClick={props.onCancel}>
+        <ActionButton tone="soft" size="sm" onClick={props.onCancel}>
           Not now
         </ActionButton>
       </div>

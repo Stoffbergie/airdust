@@ -87,7 +87,7 @@ function PersonCircle(props: {
     return (
       <span
         aria-hidden="true"
-        className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-[2.5px] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.12)] ${SIZE_CLASSES[size]}`}
+        className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-[2.5px] ${SIZE_CLASSES[size]}`}
       >
         <img src={domainIconUrl} alt="" className="h-full w-full rounded-full object-contain" />
       </span>
@@ -95,7 +95,7 @@ function PersonCircle(props: {
   }
   return (
     <Avatar
-      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.1)] ${SIZE_CLASSES[size]} ${initials.length > 0 ? TINT_CLASSES[tint] : UNKNOWN_CLASS}`}
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold ${SIZE_CLASSES[size]} ${initials.length > 0 ? TINT_CLASSES[tint] : UNKNOWN_CLASS}`}
     >
       {avatarUrl !== undefined && (
         <AvatarImage
@@ -141,7 +141,7 @@ export function AvatarBadge({
   if (kind === "reminder") {
     return (
       <span
-        className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--av-c-bg)] text-[var(--av-c-fg)] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.1)] ${SIZE_CLASSES[size]}`}
+        className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--av-c-bg)] text-[var(--av-c-fg)] ${SIZE_CLASSES[size]}`}
       >
         <CheckSquare size={size === "sm" ? 12 : 14} strokeWidth={2} aria-hidden="true" />
       </span>

@@ -73,7 +73,7 @@ export function MeetingAnswers(props: {
       <button
         type="button"
         onClick={() => void props.onAnswerInCalendar(horizon.eventId)}
-        className={`${ANSWER_CLASS} bg-ink/7 text-ink hover:bg-ink/12`}
+        className={`${ANSWER_CLASS} bg-ink/7 text-ink hover:bg-soft-strong`}
       >
         Answer in Calendar
       </button>

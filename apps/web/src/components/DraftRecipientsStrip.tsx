@@ -33,7 +33,7 @@ function AddRecipientControl(props: {
         ref={buttonRef}
         type="button"
         onClick={() => setAdding(true)}
-        className="inline-flex cursor-pointer items-center gap-0.5 rounded-full border border-dashed border-hairline-strong px-2 py-0.5 text-[12px] text-ink-muted hover:text-ink"
+        className="inline-flex cursor-pointer items-center gap-0.5 rounded-full bg-soft px-2 py-0.5 text-[12px] text-ink-secondary hover:bg-soft-strong hover:text-ink"
       >
         <Plus size={11} aria-hidden="true" /> Add
       </button>
@@ -62,7 +62,7 @@ function AddRecipientControl(props: {
         }
       }}
       placeholder="name@domain.co"
-      className="w-44 rounded-full border border-hairline-strong bg-[var(--sheet-canvas)] px-2.5 py-0.5 text-[12.5px] text-ink outline-none"
+      className="w-44 rounded-full bg-soft px-2.5 py-0.5 text-[12.5px] text-ink outline-none"
     />
   );
 }
@@ -83,7 +83,7 @@ export function DraftRecipientsStrip(props: {
           {draft.toRecipients.map((recip) => (
             <span
               key={recip.email}
-              className="inline-flex min-w-0 items-center gap-1 rounded-full border border-hairline bg-[var(--sheet-canvas)] py-0.5 pr-1.5 pl-2.5 text-[12.5px]"
+              className="inline-flex min-w-0 items-center gap-1 rounded-full bg-soft py-0.5 pr-1.5 pl-2.5 text-[12.5px]"
             >
               <RecipientLabel {...recip} />
               {!isLocked && (
@@ -104,7 +104,7 @@ export function DraftRecipientsStrip(props: {
           {draft.ccRecipients.map((recip) => (
             <span
               key={recip.email}
-              className="inline-flex min-w-0 rounded-full border border-hairline bg-[var(--sheet-canvas)] px-2.5 py-0.5 text-[12.5px]"
+              className="inline-flex min-w-0 rounded-full bg-soft px-2.5 py-0.5 text-[12.5px]"
             >
               <RecipientLabel {...recip} />
             </span>

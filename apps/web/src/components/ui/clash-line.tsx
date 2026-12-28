@@ -55,7 +55,7 @@ export function ClashLine({ color, label, name, detail, wayOut, size = "md" }: C
         <button
           type="button"
           onClick={wayOut.onClick}
-          className={`airdust-press shrink-0 cursor-pointer rounded-full bg-ink/7 font-semibold whitespace-nowrap text-ink hover:bg-ink/12 ${classes.button}`}
+          className={`airdust-press shrink-0 cursor-pointer rounded-full bg-ink/7 font-semibold whitespace-nowrap text-ink hover:bg-soft-strong ${classes.button}`}
         >
           {wayOut.label}
         </button>

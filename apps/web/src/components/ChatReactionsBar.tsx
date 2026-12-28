@@ -19,7 +19,7 @@ export function ChatReactionsBar(props: {
           aria-pressed={reaction.meReacted}
           onClick={() => onToggleReaction?.(reaction.emoji)}
           className={`inline-flex h-6 items-center gap-[5px] rounded-full pr-[9px] pl-1.5 text-[12px] font-semibold text-ink enabled:cursor-pointer ${
-            reaction.meReacted ? "bg-ink/12" : "bg-ink/4 enabled:hover:bg-ink/8"
+            reaction.meReacted ? "bg-soft-strong" : "bg-ink/4 enabled:hover:bg-ink/8"
           }`}
         >
           <ReactionEmoji emoji={reaction.emoji} />

@@ -237,7 +237,7 @@ export function SettingsOfflineSection(props: SettingsOfflineSectionProps) {
               type="button"
               disabled={retrying}
               onClick={retry}
-              className="cursor-pointer rounded-[6px] border border-hairline px-2 py-1 text-[12px] font-semibold text-ink transition-colors hover:bg-surface-hover disabled:cursor-default disabled:opacity-50"
+              className="cursor-pointer rounded-[6px] bg-soft px-2 py-1 text-[12px] font-semibold text-ink transition-colors hover:bg-soft-strong disabled:cursor-default disabled:opacity-50"
             >
               {retrying ? "Trying…" : "Try again"}
             </button>

@@ -91,7 +91,7 @@ export function ChatNotifyChoice(props: {
               type="button"
               aria-pressed={notify.quietFor === quietFor}
               onClick={() => choose({ reach: "nothing", quietFor })}
-              className="h-8 cursor-pointer rounded-[10px] px-[11px] text-[13px] font-semibold text-ink shadow-[inset_0_0_0_1px_var(--hairline-strong)] hover:bg-soft aria-pressed:bg-soft aria-pressed:shadow-none"
+              className="h-8 cursor-pointer rounded-[10px] bg-ink/4 px-[11px] text-[13px] font-semibold text-ink hover:bg-soft aria-pressed:bg-soft-strong"
             >
               {label}
             </button>

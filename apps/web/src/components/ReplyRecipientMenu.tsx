@@ -64,7 +64,7 @@ export function ReplyRecipientMenu(props: {
     <Menu open={isOpen} onOpenChange={setIsOpen}>
       <MenuTrigger
         aria-label={`Who gets this reply: ${props.label}`}
-        className="airdust-press inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-ink/6 px-2.5 font-semibold text-ink outline-none hover:bg-ink/12 data-[open]:bg-ink/12"
+        className="airdust-press inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-ink/6 px-2.5 font-semibold text-ink outline-none hover:bg-soft-strong data-[open]:bg-soft-strong"
       >
         {props.label}
         <ChevronDown size={13} strokeWidth={2.2} aria-hidden="true" />

@@ -50,7 +50,7 @@ export function OutboxDraftPane(props: {
               {draft.fileNames.map((name) => (
                 <span
                   key={name}
-                  className="bg-surface rounded-[8px] border border-hairline px-2.5 py-1 text-[12.5px] font-medium text-ink-secondary"
+                  className="rounded-[8px] bg-soft px-2.5 py-1 text-[12.5px] font-medium text-ink-secondary"
                 >
                   {name}
                 </span>

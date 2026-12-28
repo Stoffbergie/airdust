@@ -83,7 +83,7 @@ export function AgentList(props: {
         <button
           type="button"
           onClick={props.onConnect}
-          className="airdust-press mx-2.5 mt-2 mb-3 h-[34px] shrink-0 cursor-pointer rounded-full border border-hairline-strong text-[13.5px] font-semibold text-ink hover:bg-surface-hover"
+          className="airdust-press mx-2.5 mt-2 mb-3 h-[34px] shrink-0 cursor-pointer rounded-full bg-soft text-[13.5px] font-semibold text-ink hover:bg-soft-strong"
         >
           Connect agent
         </button>

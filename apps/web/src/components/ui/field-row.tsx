@@ -14,7 +14,7 @@ export function FieldRow(props: { readonly icon: ReactNode; readonly children: R
 
 const FIELD_FILLS = {
   none: "bg-transparent px-1",
-  soft: "rounded-[10px] bg-soft px-[13px] font-semibold tabular-nums hover:bg-soft-strong",
+  soft: "rounded-[10px] bg-soft px-[13px] font-semibold tabular-nums hover:bg-soft-strong focus:bg-soft-strong",
 };
 
 /** Text typed in a `FieldRow`. It has no box; `soft` gives a date or a time the fill of a button. */
@@ -26,7 +26,7 @@ export function FieldInput({
   return (
     <input
       {...props}
-      className={`h-9 border-0 text-[14px] text-ink -outline-offset-2 placeholder:text-ink-muted ${FIELD_FILLS[fill]} ${className}`}
+      className={`h-9 border-0 text-[14px] text-ink outline-none placeholder:text-ink-muted ${FIELD_FILLS[fill]} ${className}`}
     />
   );
 }

@@ -173,7 +173,7 @@
   left: 8px;
   margin: 0;
   background: var(--sheet-canvas);
-  box-shadow: 0 0 0 1px var(--hairline-strong);
+  box-shadow: var(--shadow-chip);
   color: var(--ink);
   opacity: 0;
 }

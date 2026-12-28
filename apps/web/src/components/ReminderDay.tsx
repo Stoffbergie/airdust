@@ -77,7 +77,7 @@ export function ReminderDay(props: {
               }
               disabled={place.minute === undefined}
               onClick={() => day.goTo(place)}
-              className="airdust-press h-8 min-w-0 flex-auto cursor-pointer truncate rounded-full bg-ink/7 px-3 text-[13px] font-semibold text-ink not-first:shrink-0 hover:bg-ink/12 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-ink/7"
+              className="airdust-press h-8 min-w-0 flex-auto cursor-pointer truncate rounded-full bg-ink/7 px-3 text-[13px] font-semibold text-ink not-first:shrink-0 hover:bg-soft-strong disabled:cursor-default disabled:opacity-35 disabled:hover:bg-ink/7"
             >
               {place.label}
             </button>

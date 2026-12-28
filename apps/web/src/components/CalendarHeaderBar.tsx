@@ -48,7 +48,7 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
               <ChevronLeft size={14} strokeWidth={2.1} />
             </button>
             <ActionButton
-              tone="secondary"
+              tone="soft"
               size="sm"
               onClick={() => props.onSelectDate(props.todayDateKey)}
             >

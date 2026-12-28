@@ -67,7 +67,7 @@ function DraftClaimsBar(props: {
         ) : (
           <div
             key={claim.id}
-            className="flex items-center justify-between gap-3 rounded-[8px] border border-overlap/25 bg-overlap-soft px-3 py-2"
+            className="flex items-center justify-between gap-3 rounded-[8px] bg-overlap-soft px-3 py-2"
           >
             <div className="flex items-center gap-2 text-[12.5px] text-ink">
               <AlertTriangle size={14} className="shrink-0 text-overlap" aria-hidden="true" />
@@ -76,7 +76,7 @@ function DraftClaimsBar(props: {
                 {claim.reason}
               </span>
             </div>
-            <ActionButton tone="secondary" size="sm" onClick={() => props.onToggleClaim(claim.id)}>
+            <ActionButton tone="soft" size="sm" onClick={() => props.onToggleClaim(claim.id)}>
               Remove sentence
             </ActionButton>
           </div>

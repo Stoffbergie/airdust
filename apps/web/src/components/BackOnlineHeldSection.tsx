@@ -37,7 +37,7 @@ function AttachmentChips(props: {
       {props.files.map((file) => (
         <span
           key={file.name}
-          className="inline-flex max-w-full items-center gap-2 rounded-[8px] border border-hairline bg-surface-subtle px-2.5 py-1.5 text-[13px] text-ink"
+          className="inline-flex max-w-full items-center gap-2 rounded-[8px] bg-soft px-2.5 py-1.5 text-[13px] text-ink"
         >
           <Paperclip size={14} className="shrink-0 text-ink-muted" />
           <span className="min-w-0 font-medium [overflow-wrap:anywhere] break-words">

@@ -55,8 +55,8 @@ function spanClassName(span: ChatTextSpan, isSelfMention = false): string {
   if (span.mention === true) {
     names.push(
       isSelfMention
-        ? "mx-px inline-block rounded-[5px] bg-[var(--self-mention-bg)] box-decoration-clone px-1.5 pb-px leading-[19px] font-semibold text-[var(--self-mention-fg)] shadow-[inset_0_0_0_1px_var(--self-mention-ring)]"
-        : "mx-px inline-block rounded-[5px] bg-[var(--mention-bg)] box-decoration-clone px-1.5 pb-px leading-[19px] font-semibold text-[var(--mention-fg)] shadow-[inset_0_0_0_1px_var(--mention-ring)]",
+        ? "mx-px inline-block rounded-[5px] bg-[var(--self-mention-bg)] box-decoration-clone px-1.5 pb-px leading-[19px] font-semibold text-[var(--self-mention-fg)]"
+        : "mx-px inline-block rounded-[5px] bg-[var(--mention-bg)] box-decoration-clone px-1.5 pb-px leading-[19px] font-semibold text-[var(--mention-fg)]",
     );
   }
   return names.join(" ");
