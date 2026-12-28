@@ -6,6 +6,7 @@ import type { ApproveDraftInput, DraftPatch } from "../lib/draftActions.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
 import type { InboxLines } from "../lib/look.ts";
+import type { ChosenFolder } from "../lib/moveFolders.ts";
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import { showNewerFirst } from "../lib/showNewerFirst.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
@@ -79,6 +80,7 @@ interface InboxWorkspaceViewProps {
   readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onToggleFlag: (id: string) => void;
   readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
+  readonly onMoveToFolder: (id: string, folder: ChosenFolder) => void;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly askActions: AskActions;
@@ -129,7 +131,7 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
       onSettle={props.onSettle}
       onRestoreToInbox={props.onRestoreToInbox}
       onArchive={props.onArchive}
-      onDelete={props.onDelete}
+      filing={props}
       onToggleFlag={props.onToggleFlag}
       onForward={props.onForwardMail}
       onOpenSnooze={props.onOpenSnooze}

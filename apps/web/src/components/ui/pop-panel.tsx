@@ -13,6 +13,8 @@ export function PopPanel(props: {
   /** The button itself. It gets the click, the keys and `aria-expanded`. */
   readonly trigger?: ReactElement | undefined;
   readonly anchor?: HTMLElement | null | undefined;
+  /** Has the panel take the focus from its anchor while it is open, as it does from a trigger. */
+  readonly takesFocus?: boolean | undefined;
   readonly children: ReactNode;
   readonly isOpen?: boolean | undefined;
   readonly onOpenChange?: ((isOpen: boolean) => void) | undefined;
@@ -59,7 +61,9 @@ export function PopPanel(props: {
       <PopoverContent
         container={document.body}
         aria-label={props.label}
-        {...(anchor !== null && { anchor, initialFocus: "none" })}
+        {...(anchor !== null && { anchor })}
+        {...(anchor !== null &&
+          (props.takesFocus === true ? { finalFocus: anchor } : { initialFocus: "none" }))}
         {...(props.returnsFocus === false && { finalFocus: "none" })}
         side={side}
         align={align}

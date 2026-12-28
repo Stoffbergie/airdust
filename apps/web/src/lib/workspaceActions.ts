@@ -24,6 +24,7 @@ import {
   WAITING_FOR_NETWORK,
 } from "./heldMailActions.ts";
 import { type InboxMove, moveInboxItem, restoreInboxItem } from "./inboxMoves.ts";
+import type { ChosenFolder } from "./moveFolders.ts";
 import { createNetworkActions } from "./networkActions.ts";
 import { createNoteActions } from "./notes/noteActions.ts";
 import { createReminderActions } from "./reminderActions.ts";
@@ -239,6 +240,8 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
     settleItem: (id: string) => runMove(id, { method: "inbox.settle" }),
     archiveItem: (id: string) => runMove(id, { method: "inbox.archive" }),
     deleteItem: (id: string) => runMove(id, { method: "inbox.delete" }),
+    moveToFolder: (id: string, folder: ChosenFolder) =>
+      runMove(id, { method: "inbox.moveToFolder", params: folder }),
     restoreToInbox: (id: string) =>
       void (ctx.isListed(id)
         ? restoreInboxItem(ctx, id)

@@ -133,6 +133,7 @@ export function InboxSection({
       onUpdateDraft={ws.updateDraft}
       onToggleFlag={ws.toggleFlag}
       onSetUnread={ws.setUnread}
+      onMoveToFolder={ws.moveToFolder}
       onChangeRsvp={ws.setInviteRsvp}
       askActions={buildAskActions(ws)}
       onSendMailReply={ws.stageMailReply}
