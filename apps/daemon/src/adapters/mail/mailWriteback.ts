@@ -16,11 +16,14 @@ import { readMailCursor } from "./mailCursors.ts";
 import { lookupMailScriptTargets, type MailScriptTarget } from "./mailEnvelopeLookup.ts";
 import type { StoredMailIdentity } from "./mailIdentity.ts";
 import type { MailScriptRunner } from "./mailScripting.ts";
+import { runScriptWithMailOpen } from "./openMail.ts";
 
 /** Outcome of asking Apple Mail to apply one triage change. */
 export type MailWritebackResult =
   | { readonly status: "done" }
   | { readonly status: "refused" }
+  | { readonly status: "closed" }
+  | { readonly status: "unasked" }
   | { readonly status: "unavailable"; readonly automationDenied: boolean };
 
 type LookupTargets = (
@@ -220,15 +223,47 @@ export function planMailWriteback(
     .map((target) => target.message);
 }
 
+interface ScriptOutcomes {
+  readonly status: "ran";
+  readonly outcomes: ReadonlyArray<string>;
+}
+
+/**
+ * Runs the script of a change and gives what Apple Mail said of each message, or why it never got
+ * that far. A closed Mail is only started for it with `canStartMail`.
+ */
+async function runChangeScript(
+  options: { readonly runner: MailScriptRunner; readonly canStartMail?: boolean | undefined },
+  script: string,
+  stillApplies: () => boolean,
+): Promise<ScriptOutcomes | MailWritebackResult> {
+  const { runner, canStartMail } = options;
+  const result = canStartMail
+    ? await runScriptWithMailOpen(runner, script, undefined, stillApplies)
+    : await runner.runAppleScript(script, undefined, stillApplies);
+  if (result.ok) {
+    const outcomes = result.text.split("\n").map((line) => line.trim());
+    if (outcomes.includes(AUTOMATION_DENIED)) {
+      return { status: "unavailable", automationDenied: true };
+    }
+    return { status: "ran", outcomes };
+  }
+  if (result.reason === "script_failed") return { status: "ran", outcomes: ["failed"] };
+  if (result.reason === "outdated") return { status: "unasked" };
+  if (result.reason === "mail_not_running") return { status: "closed" };
+  return { status: "unavailable", automationDenied: result.reason === "automation_denied" };
+}
+
 /**
  * Applies a planned change in Apple Mail, leaving out messages that have since left the inbox. It
  * counts as refused when Apple Mail no longer has one of the messages, or has one in the inbox that
- * can no longer be moved.
+ * can no longer be moved, and as unasked when Apple Mail was not given the change at all.
  */
 export async function runMailWriteback(
   options: MailChange & {
     readonly messages: ReadonlyArray<StoredMailIdentity>;
     readonly runner: MailScriptRunner;
+    readonly canStartMail?: boolean | undefined;
     readonly isAllowed?: (() => boolean) | undefined;
     readonly lookupTargets?: LookupTargets | undefined;
   },
@@ -236,7 +271,7 @@ export async function runMailWriteback(
   const lookupTargets = options.lookupTargets ?? lookupMailScriptTargets;
   const canChange = (target: MailScriptTarget) => isActionable(options.action, target);
   const found = lookupTargets(options.messages);
-  if (found === undefined) return { status: "unavailable", automationDenied: false };
+  if (found === undefined) return { status: "unasked" };
   const targets = found.filter(canChange);
   let isRefused =
     found.length < options.messages.length ||
@@ -248,15 +283,9 @@ export async function runMailWriteback(
       const current = lookupTargets(options.messages)?.filter(canChange) ?? [];
       return group.rowIds.every((rowId) => current.some((target) => target.rowId === rowId));
     };
-    const result = await options.runner.runAppleScript(script, undefined, stillApplies);
-    if (!result.ok && result.reason !== "script_failed") {
-      return { status: "unavailable", automationDenied: result.reason === "automation_denied" };
-    }
-    const outcomes = result.ok ? result.text.split("\n").map((line) => line.trim()) : ["failed"];
-    if (outcomes.includes(AUTOMATION_DENIED)) {
-      return { status: "unavailable", automationDenied: true };
-    }
-    if (outcomes.some((outcome) => outcome !== "ok")) isRefused = true;
+    const result = await runChangeScript(options, script, stillApplies);
+    if (result.status !== "ran") return result;
+    if (result.outcomes.some((outcome) => outcome !== "ok")) isRefused = true;
   }
   return { status: isRefused ? "refused" : "done" };
 }
