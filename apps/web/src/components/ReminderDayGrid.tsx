@@ -1,6 +1,6 @@
 import { type CSSProperties, useRef } from "react";
 
-import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
+import { findEventColor, type ShownCalendars, tintEvent } from "../lib/calendarColors.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
 import { formatHourOfDay } from "../lib/meetingTimes.ts";
 import { type DayRange, REMINDER_MINUTES } from "../lib/reminderDay.ts";
@@ -54,16 +54,10 @@ function DayEvent(props: {
     <div
       style={{
         ...placeEvent(event, range),
-        background: `color-mix(in srgb, ${color} 15%, var(--sheet-canvas))`,
-        boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 44%, var(--sheet-canvas))`,
+        background: tintEvent(color),
       }}
-      className="pointer-events-none absolute flex items-start gap-1.5 overflow-hidden rounded-[7px] px-[9px] py-[3px] text-[12.5px] leading-4 font-medium text-ink"
+      className="pointer-events-none absolute flex items-start overflow-hidden rounded-[7px] px-[9px] py-[3px] text-[12.5px] leading-4 font-medium text-ink"
     >
-      <span
-        aria-hidden="true"
-        style={{ background: color }}
-        className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full"
-      />
       <span className="truncate">{event.title}</span>
     </div>
   );

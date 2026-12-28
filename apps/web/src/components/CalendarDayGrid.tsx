@@ -1,7 +1,6 @@
 import { isAllDayLike, isAttended } from "@airdust/shared/calendarLayout";
 
 import {
-  allDayChipClass,
   calendarEventCardStyle,
   isTentative,
   resolveEventCalendarColor,
@@ -57,14 +56,9 @@ function DayAllDayStrip(props: {
                   pending: isPending,
                   attended,
                 })}
-                className={`airdust-press inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium ${allDayChipClass(attended, isPending)}`}
+                className={`airdust-press cursor-pointer rounded-[6px] px-[9px] py-[3px] text-[11.5px] font-medium ${attended ? "" : "line-through opacity-55"}`}
               >
-                <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ background: attended ? colorHex : "var(--ev-past-dot)" }}
-                  aria-hidden="true"
-                />
-                <span>{ev.title}</span>
+                {ev.title}
               </button>
             );
           })}

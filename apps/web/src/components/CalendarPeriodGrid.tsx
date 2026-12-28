@@ -1,7 +1,6 @@
 import { isAttended } from "@airdust/shared/calendarLayout";
 
 import {
-  allDayChipClass,
   calendarEventCardStyle,
   isTentative,
   resolveEventCalendarColor,
@@ -116,7 +115,7 @@ function PeriodAllDayStrip(props: {
                     type="button"
                     onClick={() => props.onOpenEventModal(ev.id)}
                     style={calendarEventCardStyle(color, { past: ev.past, pending, attended })}
-                    className={`airdust-press truncate rounded-[5px] px-1.5 py-0.5 text-left text-[11px] font-medium ${allDayChipClass(attended, pending)}`}
+                    className={`airdust-press truncate rounded-[5px] px-[7px] py-[3px] text-left text-[11px] font-medium ${attended ? "" : "line-through opacity-55"}`}
                   >
                     {ev.title}
                   </button>

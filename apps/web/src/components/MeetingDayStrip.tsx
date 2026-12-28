@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
+import { findEventColor, type ShownCalendars, tintEvent } from "../lib/calendarColors.ts";
 import { formatHourOfDay } from "../lib/meetingTimes.ts";
 import { useMovedBlock } from "../lib/useMovedBlock.ts";
 import type { RsvpHorizonView } from "../lib/workspaceTypes.ts";
@@ -59,8 +59,7 @@ function OtherEvent(props: {
         ...placeSpan(scale, block.startHour, endOf(block)),
         top: OTHERS_TOP_PX + block.row * rowHeight,
         height: rowHeight - (block.rowCount > 1 ? 2 : 0),
-        background: `color-mix(in srgb, ${color} 15%, var(--sheet-canvas))`,
-        boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 44%, var(--sheet-canvas))`,
+        background: tintEvent(color),
       }}
       className="absolute flex items-center overflow-hidden rounded-[10px] px-2 text-[13px] font-medium text-ink"
     >

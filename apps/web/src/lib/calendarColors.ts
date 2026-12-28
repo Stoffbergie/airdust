@@ -92,39 +92,32 @@ export function isTentative(ev: CalendarEventItem): boolean {
   return !ev.isCancelled && (ev.rsvpStatus === "pending" || ev.rsvpStatus === "maybe");
 }
 
-/** Computes theme-adaptive background, border, and text styles from a calendar's hex color. */
+/** Fills an event with some of the colour of its calendar. */
+export function tintEvent(colorHex: string, percent = 21): string {
+  return `color-mix(in srgb, ${colorHex} ${String(percent)}%, var(--sheet-canvas))`;
+}
+
+/**
+ * Tints an event with the colour of its calendar. One that is not answered yet is striped, and one
+ * the reader does not go to is grey.
+ */
 export function calendarEventCardStyle(
   colorHex: string,
   state: { readonly past: boolean; readonly pending: boolean; readonly attended: boolean },
 ): CSSProperties {
   if (!state.attended) {
     return {
-      backgroundColor: "var(--ev-past-bg)",
-      borderColor: "var(--ev-past-border)",
+      backgroundColor: "color-mix(in srgb, var(--ink) 7%, var(--sheet-canvas))",
       color: "var(--ink-muted)",
     };
   }
   if (state.pending) {
     return {
-      backgroundColor: "var(--sheet-canvas)",
-      borderColor: `color-mix(in srgb, ${colorHex} 65%, transparent)`,
+      background: `repeating-linear-gradient(135deg, ${tintEvent(colorHex, 20)} 0 4px, ${tintEvent(colorHex, 9)} 4px 8px)`,
       color: "var(--ink)",
     };
   }
-  const bgPct = state.past ? "10%" : "15%";
-  const borderPct = state.past ? "30%" : "44%";
-  return {
-    backgroundColor: `color-mix(in srgb, ${colorHex} ${bgPct}, var(--sheet-canvas))`,
-    borderColor: `color-mix(in srgb, ${colorHex} ${borderPct}, var(--sheet-canvas))`,
-    color: "var(--ink)",
-  };
-}
-
-/** Returns border/opacity classes for all-day event chips reflecting RSVP state. */
-export function allDayChipClass(attended: boolean, isPending: boolean): string {
-  if (!attended) return "border line-through opacity-55";
-  if (isPending) return "border-[1.5px] border-dashed";
-  return "border";
+  return { backgroundColor: tintEvent(colorHex, state.past ? 13 : 21), color: "var(--ink)" };
 }
 
 /** One grouped account section in the calendar sidebar. */

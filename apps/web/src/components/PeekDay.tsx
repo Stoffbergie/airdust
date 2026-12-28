@@ -1,4 +1,4 @@
-import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
+import { findEventColor, type ShownCalendars, tintEvent } from "../lib/calendarColors.ts";
 import { formatHourOfDay } from "../lib/meetingTimes.ts";
 import type { HoverPeekView } from "../lib/workspaceTypes.ts";
 
@@ -51,8 +51,7 @@ export function PeekDay(props: {
         <span
           style={{
             ...place(clashSpan.startHour, endOf(clashSpan)),
-            background: `color-mix(in srgb, ${color} 15%, var(--sheet-canvas))`,
-            boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 44%, var(--sheet-canvas))`,
+            background: tintEvent(color),
           }}
           className="absolute top-[26px] h-[22px] truncate rounded-[6px] px-2 text-[11.5px] leading-[22px] font-medium text-ink"
         >
