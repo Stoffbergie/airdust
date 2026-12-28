@@ -3,7 +3,7 @@ import { openChosen } from "./openChosen.ts";
 const MAX_BITS_PER_SECOND = 40_000;
 /** Other addresses that are as quick as the relay still come along. */
 const RELAY_SETTLES_MS = 200;
-const DIRECT_LIMIT_MS = 1000;
+const DIRECT_LIMIT_MS = 3000;
 const RELAY_LIMIT_MS = 8000;
 const LOOK_AGAIN_MS = 50;
 const SPOKE_WITHIN_MS = 400;

@@ -100,27 +100,25 @@ function readMember(
   };
 }
 
-/**
- * This side, and then each other device the same person is in the call with. Until Teams lists this
- * device, one of the others stands for it.
- */
+/** This side, and then each other device the same person is in the call with. */
 function readOwnMembers(
   id: string,
   entry: Record<string, unknown>,
   before: CallMember | undefined,
   options: CallMembersOptions,
 ): ReadonlyArray<CallMember> {
+  if (entry["endpoints"] === undefined) return [readMember(id, entry, before, options)];
   const devices = Object.entries(asRecord(entry["endpoints"]));
-  const inCall = devices.filter(([, device]) => isInCall(asRecord(device)));
-  const own = devices.find(([deviceId]) => deviceId === options.selfEndpointId) ?? inCall[0];
-  if (own === undefined) return [readMember(id, entry, before, options)];
-  const readDevice = (device: readonly [string, unknown]) =>
-    readMember(id, { ...entry, endpoints: Object.fromEntries([device]) }, before, options);
-  const others = inCall.filter((device) => device !== own);
+  const own = devices.filter(([deviceId]) => deviceId === options.selfEndpointId);
+  const others = devices.filter(
+    ([deviceId, device]) => deviceId !== options.selfEndpointId && isInCall(asRecord(device)),
+  );
+  const readDevices = (listed: typeof devices) =>
+    readMember(id, { ...entry, endpoints: Object.fromEntries(listed) }, before, options);
   return [
-    readDevice(own),
+    readDevices(own),
     ...others.map((device) => {
-      const member = readDevice(device);
+      const member = readDevices([device]);
       const view = { ...member.view, id: `${id} ${device[0]}`, isSelf: false, isOtherDevice: true };
       return { ...member, view };
     }),
@@ -178,10 +176,10 @@ export function isMutedAnew(self: CallMember, before: CallMember | undefined): b
   return self.mute.isByOthers && !isAnswer;
 }
 
-/** Those who are in the call itself, for on screen. */
+/** Those who are in the call itself, for on screen. Teams can name others before this device. */
 export function listCallPeople(members: CallMembers): Array<CallPersonView> {
   return [...members.values()]
-    .filter(({ presence }) => presence === "here")
+    .filter(({ presence, view }) => presence === "here" || view.isSelf)
     .map(({ view }) => view);
 }
 
