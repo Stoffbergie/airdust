@@ -1,6 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { CalendarAttendeeView, CalendarEventView, CalendarTone } from "@airdust/contracts";
+import type {
+  CalendarAttendeeView,
+  CalendarEventView,
+  CalendarTone,
+  RsvpStatus,
+} from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 import {
   type ComparedEvent,
@@ -10,39 +15,13 @@ import {
 } from "@airdust/shared/eventCopies";
 
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
-import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
-import {
-  type AccountFilter,
-  filterAccounts,
-  formatLocalIso,
-  type ScopedItem,
-} from "./ScopedItem.ts";
+import { type CalendarRowSql, findEventRow, listEventRows } from "./CalendarQueries.ts";
+import { parseJsonSafe, sqlGet } from "./queryRows.ts";
+import { type AccountFilter, formatLocalIso, type ScopedItem } from "./ScopedItem.ts";
 import { excerpt, type Page, takePage } from "./scopedPages.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
 
-interface EventRow {
-  readonly id: string;
-  readonly account_id: string;
-  readonly calendar_id: string;
-  readonly ical_uid: string;
-  readonly occurrence_key: string;
-  readonly calendar_label: string;
-  readonly title: string;
-  readonly description: string;
-  readonly start_at: number;
-  readonly end_at: number;
-  readonly is_all_day: number;
-  readonly organizer_name: string;
-  readonly rsvp_status: CalendarEventView["rsvpStatus"];
-  readonly rsvp_capability: CalendarEventView["rsvpCapability"];
-  readonly can_edit: number;
-  readonly is_cancelled: number;
-  readonly location_name: string | null;
-  readonly join_url: string | null;
-  readonly attendees_json: string;
-}
-
-function mapEvent(row: EventRow): ScopedItem {
+function mapEvent(row: CalendarRowSql): ScopedItem {
   const isAllDay = row.is_all_day === 1;
   const attendees = parseJsonSafe<Array<CalendarAttendeeView>>(row.attendees_json, []);
   return {
@@ -70,9 +49,9 @@ function mapEvent(row: EventRow): ScopedItem {
   };
 }
 
-type ComparedRow = ComparedEvent & { readonly row: EventRow };
+type ComparedRow = ComparedEvent & { readonly row: CalendarRowSql };
 
-function toComparedEvent(row: EventRow): ComparedRow {
+function toComparedEvent(row: CalendarRowSql): ComparedRow {
   return {
     row,
     id: row.id,
@@ -81,8 +60,8 @@ function toComparedEvent(row: EventRow): ComparedRow {
     endAt: row.end_at,
     isAllDay: row.is_all_day === 1,
     isCancelled: row.is_cancelled === 1,
-    rsvpStatus: row.rsvp_status,
-    rsvpCapability: row.rsvp_capability,
+    rsvpStatus: row.rsvp_status as RsvpStatus,
+    rsvpCapability: row.rsvp_capability as CalendarEventView["rsvpCapability"],
     canEdit: row.can_edit === 1,
     joinUrl: row.join_url ?? undefined,
     locationName: row.location_name ?? undefined,
@@ -113,7 +92,7 @@ function numberAlike(events: ReadonlyArray<ReadonlyArray<ComparedRow>>): Array<C
  * Gives an event that is in several calendars once, as in the app. Two events of one calendar are
  * never copies, whatever they are called.
  */
-function foldCalendars(rows: ReadonlyArray<EventRow>): ReadonlyArray<ComparedRow> {
+function foldCalendars(rows: ReadonlyArray<CalendarRowSql>): ReadonlyArray<ComparedRow> {
   const occurrences = Map.groupBy(rows.map(toComparedEvent), ({ row }) =>
     row.ical_uid === "" ? row.id : `${row.ical_uid}\n${row.occurrence_key}`,
   );
@@ -131,10 +110,12 @@ export interface ScopedEventList {
 
 const CALENDAR_TONES = ["work", "personal", "teams"] as const satisfies ReadonlyArray<CalendarTone>;
 
-function readScopedCalendarFilter(db: DatabaseSync): {
+interface CalendarFilter {
   readonly isOff: boolean;
-  readonly allowedTones: ReadonlyArray<CalendarTone> | undefined;
-} {
+  readonly allowedTones: ReadonlyArray<string> | undefined;
+}
+
+function readScopedCalendarFilter(db: DatabaseSync): CalendarFilter {
   const calendar = querySourceConfigs(db).calendar;
   if (calendar.isOff === true) return { isOff: true, allowedTones: undefined };
   const hasSampleCalendars =
@@ -144,6 +125,18 @@ function readScopedCalendarFilter(db: DatabaseSync): {
     ) !== undefined;
   if (!hasSampleCalendars) return { isOff: false, allowedTones: undefined };
   return { isOff: false, allowedTones: CALENDAR_TONES.filter((tone) => calendar.cals[tone]) };
+}
+
+function isReadable(
+  row: CalendarRowSql,
+  accountIds: ReadonlyArray<string>,
+  { allowedTones }: CalendarFilter,
+): boolean {
+  return accountIds.includes(row.account_id) && (allowedTones?.includes(row.calendar_id) ?? true);
+}
+
+function toEventKey(row: CalendarRowSql): string {
+  return [row.account_id, row.calendar_id, row.provider_event_id, row.occurrence_key].join("\n");
 }
 
 /**
@@ -159,29 +152,9 @@ export function listScopedEvents(
   if (filter.isOff || filter.allowedTones?.length === 0) {
     return { events: [], hasMoreEvents: false };
   }
-  const accounts = filterAccounts(accountIds);
-  const toneClause =
-    filter.allowedTones === undefined
-      ? ""
-      : ` AND calendar_id IN (${filter.allowedTones.map(() => "?").join(", ")})`;
-  const rows = sqlAll<EventRow>(
-    db,
-    `SELECT * FROM calendar_events
-     WHERE rowid IN (
-       SELECT rowid FROM calendar_events
-       WHERE is_long = 0 AND start_at >= ? AND start_at < ? AND end_at > ?
-       UNION ALL
-       SELECT rowid FROM calendar_events WHERE is_long = 1 AND start_at < ? AND end_at > ?
-     ) AND +${accounts.sql}${toneClause}
-     ORDER BY start_at, account_id, calendar_id, provider_event_id, occurrence_key`,
-    range.fromMs - DAY_MS,
-    range.toMs,
-    range.fromMs,
-    range.toMs,
-    range.fromMs,
-    ...accounts.ids,
-    ...(filter.allowedTones ?? []),
-  );
+  const rows = listEventRows(db, { rangeStartMs: range.fromMs, rangeEndMs: range.toMs })
+    .filter((row) => isReadable(row, accountIds, filter) && row.is_unsent !== 1)
+    .toSorted((a, b) => a.start_at - b.start_at || toEventKey(a).localeCompare(toEventKey(b)));
   const { items, nextOffset } = takePage(foldCalendars(rows), page);
   return {
     events: items.map(({ row }) => ({
@@ -201,16 +174,7 @@ export function findEvent(
 ): ScopedItem | undefined {
   const filter = readScopedCalendarFilter(db);
   if (filter.isOff || filter.allowedTones?.length === 0) return undefined;
-  const toneClause =
-    filter.allowedTones === undefined
-      ? ""
-      : ` AND calendar_id IN (${filter.allowedTones.map(() => "?").join(", ")})`;
-  const row = sqlGet<EventRow>(
-    db,
-    `SELECT * FROM calendar_events WHERE id = ? AND ${accounts.sql}${toneClause}`,
-    id,
-    ...accounts.ids,
-    ...(filter.allowedTones ?? []),
-  );
-  return row === undefined ? undefined : mapEvent(row);
+  const row = findEventRow(db, id);
+  if (row === undefined || !isReadable(row, accounts.ids, filter)) return undefined;
+  return mapEvent(row);
 }

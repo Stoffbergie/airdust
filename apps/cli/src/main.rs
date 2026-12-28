@@ -191,7 +191,7 @@ fn tool_manifest() -> Value {
         ),
         describe_tool(
             "catch_up",
-            "Sum up what the person has to know: who waits for an answer from them (however long ago), what else came in since a time, and today's meetings. Newest first, with ids for read. Mail to many people, such as a newsletter, can be among those waiting",
+            "Sum up what the person has to know: who waits for an answer from them (however long ago), what else came in since a time, also when it was dealt with since (state says so), and today's meetings. Newest first, with ids for read. Mail to many people, such as a newsletter, can be among those waiting",
             json!({
                 "since": date("From when, the last 24 hours unless given"),
                 "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "How many to return of each, 20 unless given" }

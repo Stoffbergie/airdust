@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off
+import type { DatabaseSync } from "node:sqlite";
 import * as NodeTimersPromises from "node:timers/promises";
 
 import type { InboxItemView } from "@airdust/contracts";
@@ -13,9 +14,8 @@ import { excerpt } from "./scopedPages.ts";
 import type { StoreDb } from "./StoreDb.ts";
 import { doesSomebodyWait, readOpenInboxRows } from "./whoWaits.ts";
 
-const MAX_MEETINGS = 50;
-/** To tell whether somebody waits, a mail is read. The newest say enough. */
-const MAX_LOOKED_AT = 200;
+/** An invitation always waits for an answer, and a draft is the person's own. */
+const NOT_COME_IN: ReadonlySet<string> = new Set(["calendar", "agent"]);
 const STEP = 5;
 const DETAILS_OF_A_MEETING = ["notes", "attendees", "link", "calendar"];
 
@@ -36,6 +36,13 @@ export function describeInboxItem(item: InboxItemView): Record<string, unknown> 
   };
 }
 
+/** Since when to sum up, and how much of everything to give at most. */
+export interface CatchUpRequest {
+  readonly sinceMs: number;
+  readonly nowMs: number;
+  readonly limit: number;
+}
+
 /** What a person has to know to go on, with ids that `read` accepts. */
 export interface CatchUp {
   readonly since: string;
@@ -45,6 +52,7 @@ export interface CatchUp {
   readonly otherNew: ReadonlyArray<Record<string, unknown>>;
   readonly hasMoreNew: boolean;
   readonly today: ReadonlyArray<Record<string, unknown>>;
+  readonly hasMoreToday: boolean;
 }
 
 function describeMeeting(event: ScopedItem): Record<string, unknown> {
@@ -53,11 +61,14 @@ function describeMeeting(event: ScopedItem): Record<string, unknown> {
   );
 }
 
-/** Finds the newest of these that wait for an answer, in short steps, and stops at `limit`. */
+/**
+ * Finds the ones of these that wait for an answer, the newest first and in short steps. Looks at
+ * everything since a moment, and further back until there are more than `limit`.
+ */
 async function findWaiting(
   store: StoreDb,
   rows: ReadonlyArray<PlacedInboxItem>,
-  { limit, nowMs }: { readonly limit: number; readonly nowMs: number },
+  { sinceMs, nowMs, limit }: CatchUpRequest,
 ): Promise<ReadonlyArray<PlacedInboxItem>> {
   const facts = readOpenInboxRows(
     store.db,
@@ -67,46 +78,66 @@ async function findWaiting(
     const known = facts.get(id);
     return known !== undefined && doesSomebodyWait(store, known, nowMs);
   };
-  const lookedAt = rows.slice(0, MAX_LOOKED_AT);
   const waiting: Array<PlacedInboxItem> = [];
-  for (let start = 0; start < lookedAt.length && waiting.length < limit; start += STEP) {
-    const step = lookedAt.slice(start, start + STEP);
+  for (let start = 0; start < rows.length; start += STEP) {
+    const step = rows.slice(start, start + STEP);
+    const isEnough = waiting.length > limit && !step.some(({ cameAt }) => cameAt > sinceMs);
+    if (isEnough) break;
     waiting.push(...shareEnvelopeIndex(() => step.filter(isWaiting)));
     await NodeTimersPromises.setImmediate();
   }
-  return waiting.slice(0, limit);
+  return waiting;
+}
+
+/** Lists what came in since a moment, also what was dealt with or put off since. */
+function listCameIn(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  { sinceMs, nowMs }: CatchUpRequest,
+): ReadonlyArray<InboxItemView> {
+  const cameIn = readInboxRows(db, {
+    accountIds,
+    skipHiddenChats: true,
+    includeSettled: true,
+    arrivedAfterMs: sinceMs,
+  })
+    .map(({ item }) => item)
+    .filter(
+      ({ kind, triageState, arrivedAt }) =>
+        !NOT_COME_IN.has(kind) && triageState !== "deleted" && arrivedAt <= nowMs,
+    )
+    .toSorted((a, b) => b.arrivedAt - a.arrivedAt);
+  return leaveOutCopies(db, cameIn, ({ channelId }) => channelId);
 }
 
 /** Sums up what came in since a moment, who waits for an answer and what is on today. */
 export async function catchUpScoped(
   store: StoreDb,
   accountIds: ReadonlyArray<string>,
-  request: { readonly sinceMs: number; readonly nowMs: number; readonly limit: number },
+  request: CatchUpRequest,
 ): Promise<CatchUp> {
   const { sinceMs, nowMs, limit } = request;
   const { db } = store;
   const open = readInboxRows(db, { accountIds, skipHiddenChats: true });
   const rows = leaveOutCopies(db, open, ({ item }) => item.channelId);
-  const waiting = await findWaiting(store, rows, { limit: limit + 1, nowMs });
-  const shownWaiting = waiting.slice(0, limit);
-  const isNew = ({ item, cameAt }: PlacedInboxItem) => item.kind !== "calendar" && cameAt > sinceMs;
-  const otherNew = rows.filter(
-    (row) => isNew(row) && row.item.kind !== "agent" && !waiting.includes(row),
-  );
+  const waiting = await findWaiting(store, rows, request);
+  const waitingIds = new Set(waiting.map(({ id }) => id));
+  const otherNew = listCameIn(db, accountIds, request).filter(({ id }) => !waitingIds.has(id));
   const range = { fromMs: startOfDay(nowMs, false), toMs: startOfDay(nowMs, false, 1) };
-  const { events } = listScopedEvents(db, accountIds, {
-    range,
-    page: { offset: 0, limit: MAX_MEETINGS },
-  });
+  const today = listScopedEvents(db, accountIds, { range, page: { offset: 0, limit } });
   return {
     since: formatLocalIso(sinceMs),
-    waitingForAnswer: shownWaiting.map((row) => ({
-      ...describeInboxItem(row.item),
-      isNew: isNew(row) || undefined,
+    waitingForAnswer: waiting.slice(0, limit).map(({ item }) => ({
+      ...describeInboxItem(item),
+      isNew: item.arrivedAt > sinceMs || undefined,
     })),
     hasMoreWaiting: waiting.length > limit,
-    otherNew: otherNew.slice(0, limit).map(({ item }) => describeInboxItem(item)),
+    otherNew: otherNew.slice(0, limit).map((item) => ({
+      ...describeInboxItem(item),
+      state: item.triageState === "open" ? undefined : item.triageState,
+    })),
     hasMoreNew: otherNew.length > limit,
-    today: events.map(describeMeeting),
+    today: today.events.map(describeMeeting),
+    hasMoreToday: today.hasMoreEvents,
   };
 }

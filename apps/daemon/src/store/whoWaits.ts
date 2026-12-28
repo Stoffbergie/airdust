@@ -2,8 +2,11 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { isUnreadAddress } from "@airdust/shared/automaticMail";
 
+import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
+import { readConversation } from "../outbox/alreadyAnswered.ts";
 import { isFormForMe } from "../outbox/mailParties.ts";
-import { queryReplyTargets } from "../outbox/replyContext.ts";
+import { asksForAnswer, queryReplyTargets } from "../outbox/replyContext.ts";
+import { FROM_APP_FLAG } from "./chatAuthorId.ts";
 import { listThreadEntries } from "./MailThreadMessages.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
@@ -17,12 +20,14 @@ export interface OpenInboxRow {
   readonly kind: string;
   readonly accountId: string;
   readonly threadId: string;
+  /** The id its message is opened by. */
+  readonly messageId: string;
   readonly senderEmail: string;
   readonly isOwn: boolean;
   /** A message in a chat between people, or one that names the person. */
   readonly isForMe: boolean;
   readonly isFromBot: boolean;
-  /** Whether the person wrote in the same chat or thread after it. */
+  /** Whether something of the person went out after it, in the same chat or as an answer to it. */
   readonly wasAnsweredInChat: boolean;
 }
 
@@ -32,26 +37,32 @@ export function readOpenInboxRows(
   ids: ReadonlyArray<string>,
 ): ReadonlyMap<string, OpenInboxRow> {
   const ownAddresses = queryOwnMailAddresses(db);
-  const rows = sqlAll<{
-    readonly id: string;
-    readonly kind: string;
-    readonly account_id: string;
-    readonly thread_id: string;
-    readonly sender_email: string;
-    readonly is_self: number;
-    readonly is_for_me: number;
-    readonly peer_is_bot: number;
-    readonly was_answered: number;
-  }>(
+  const rows = sqlAll<
+    StoredMailIdentity & {
+      readonly id: string;
+      readonly kind: string;
+      readonly thread_id: string;
+      readonly target_id: string;
+      readonly is_self: number;
+      readonly is_for_me: number;
+      readonly peer_is_bot: number;
+      readonly is_from_app: number;
+      readonly was_answered: number;
+    }
+  >(
     db,
-    `SELECT i.id, i.kind, i.account_id, i.thread_id, IFNULL(it.sender_email, '') AS sender_email,
+    `SELECT i.id, i.kind, i.account_id, i.thread_id, i.target_id,
+            IFNULL(it.external_id, '') AS external_id, IFNULL(it.global_key, '') AS global_key,
+            IFNULL(it.created_at, 0) AS created_at, IFNULL(it.sender_email, '') AS sender_email,
             IFNULL(it.flags_mask & 8, 0) != 0 AS is_self, ${INBOX_PEER_COLUMNS_SQL},
             c.kind = 'dm' OR (it.flags_mask & ${String(MENTION_FLAG)}) != 0 AS is_for_me,
+            (it.flags_mask & ${String(FROM_APP_FLAG)}) != 0 AS is_from_app,
             EXISTS (SELECT 1 FROM items own
               WHERE own.container_id = i.channel_id AND own.created_at > i.arrived_at
                 AND (own.flags_mask & 8) != 0
-                AND (c.kind = 'dm' OR own.parent_item_id IS it.parent_item_id
-                  OR own.parent_item_id = it.id)) AS was_answered
+                AND (c.kind = 'dm' OR own.parent_item_id IN (it.id, it.parent_item_id))
+                AND NOT EXISTS (SELECT 1 FROM outbox
+                  WHERE op_id = own.id AND state <> 'confirmed')) AS was_answered
      FROM inbox_items i LEFT JOIN items it ON it.id = i.target_id AND it.account_id = i.account_id
      LEFT JOIN containers c ON c.id = i.channel_id
      WHERE i.id IN (SELECT value FROM json_each(?))`,
@@ -65,10 +76,11 @@ export function readOpenInboxRows(
         kind: row.kind,
         accountId: row.account_id,
         threadId: row.thread_id,
+        messageId: shownMessageId({ ...row, id: row.target_id }),
         senderEmail: row.sender_email,
         isOwn: row.is_self === 1 || ownAddresses.has(row.sender_email.toLowerCase()),
         isForMe: row.is_for_me === 1,
-        isFromBot: row.peer_is_bot === 1,
+        isFromBot: row.peer_is_bot === 1 || row.is_from_app === 1,
         wasAnsweredInChat: row.was_answered === 1,
       },
     ]),
@@ -77,13 +89,17 @@ export function readOpenInboxRows(
 
 /** Whether the last mail of a conversation is from somebody who reads an answer to it. */
 function doesMailWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean {
-  if (isUnreadAddress(row.senderEmail)) return false;
+  if (isUnreadAddress(row.senderEmail) && !asksForAnswer(store, row.messageId)) return false;
   const last = listThreadEntries({ db: store.db, nowMs }, row).at(-1);
   if (last === undefined) return false;
-  const isFromSomeoneElse =
-    last.author === "someone-else" || isFormForMe(last, queryOwnMailAddresses(store.db));
-  if (!isFromSomeoneElse) return false;
-  return queryReplyTargets(store, last.read(true))?.isSendOnly === false;
+  const ownAddresses = queryOwnMailAddresses(store.db);
+  if (last.author !== "someone-else" && !isFormForMe(last, ownAddresses)) return false;
+  if (queryReplyTargets(store, last.read(true))?.isSendOnly !== false) return false;
+  const everywhere = readConversation(store, { ...row, answeredItemId: last.id });
+  return !everywhere.some(
+    ({ dateReceivedMs, senderEmail }) =>
+      dateReceivedMs > last.createdAt && ownAddresses.has(senderEmail.toLowerCase()),
+  );
 }
 
 /**

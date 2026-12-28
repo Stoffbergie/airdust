@@ -37,6 +37,13 @@ function readMessageHeaders(store: StoreDb, itemId: string): ReadonlyMap<string,
   return readShownMessage(store, itemId)?.headers ?? new Map();
 }
 
+/** Whether a mail asks to answer it at a certain address, and did not go to a list as news does. */
+export function asksForAnswer(store: StoreDb, itemId: string): boolean {
+  const headers = readMessageHeaders(store, itemId);
+  const isToList = headers.has("list-unsubscribe") || headers.has("list-id");
+  return headers.has("reply-to") && !isToList;
+}
+
 /** Whether a mail is complete enough to say who asks for the answer to it. */
 export function canReadHeaders(store: StoreDb, itemId: string): boolean {
   return readMessageHeaders(store, itemId).size > 0;
