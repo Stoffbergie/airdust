@@ -1,5 +1,6 @@
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ReminderOriginView } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 import { messageMarkOf } from "@airdust/shared/mailMessageId";
 
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
@@ -38,7 +39,7 @@ export function buildReminderDraftKey(id: string, origin: ReminderOriginView | u
   if (origin.source === "mail") {
     return `${REMINDER_PREFIX}${encodedId}${REMINDER_MAIL_TAG}${messageMarkOf(origin.targetId)}`;
   }
-  if (origin.source === "teams" || origin.source === "slack") {
+  if (isChatSource(origin.source)) {
     const parentId = origin.threadParentId ?? (origin.isDirectMessage ? "" : origin.targetId);
     return `${REMINDER_PREFIX}${encodedId}:${origin.source}:${origin.channelId ?? ""}:${parentId}`;
   }

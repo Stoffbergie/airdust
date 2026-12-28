@@ -1,10 +1,8 @@
 // @effect-diagnostics globalDate:off
+import type { ChatSourceId } from "@airdust/contracts";
+
 import type { StoreDb } from "../store/StoreDb.ts";
-import {
-  type ChatSourceId,
-  listConnectedChatAccountIds,
-  recordMissingChatSessions,
-} from "./chatAccountHealth.ts";
+import { listConnectedChatAccountIds, recordMissingChatSessions } from "./chatAccountHealth.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { readConnectedAtMs, refreshChatInboxLabels } from "./chatInboxProjection.ts";
 import { forgetReachableChatConversations } from "./chatOpenedConversations.ts";

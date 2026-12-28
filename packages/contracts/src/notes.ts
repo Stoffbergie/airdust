@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { ChatSourceId } from "./accounts.ts";
+
 /** Words that look the same. */
 export const NoteSpan = Schema.Struct({
   text: Schema.String,
@@ -74,7 +76,7 @@ export type NoteSaveResult = typeof NoteSaveResult.Type;
 
 /** A mail, chat or event that a note can link to, with what is needed to open it. */
 export const NoteLinkTarget = Schema.Struct({
-  source: Schema.Literals(["mail", "teams", "slack", "calendar"]),
+  source: Schema.Literals(["mail", ...ChatSourceId.literals, "calendar"]),
   name: Schema.String,
   /** Who a mail is from, or when an event starts. */
   hint: Schema.String,

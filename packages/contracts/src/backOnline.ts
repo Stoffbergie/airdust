@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { ChatSourceId } from "./accounts.ts";
 import { OutboxItemView } from "./outbox.ts";
 
 /** A reply that was held, and what the other person wrote while it waited. */
@@ -19,7 +20,7 @@ export const AwayNewsView = Schema.Struct({
   /** Opens it: an inbox item, a conversation or an event. */
   id: Schema.String,
   kind: Schema.Literals(["inbox", "chat", "moved-event"]),
-  source: Schema.Literals(["mail", "teams", "slack", "calendar"]),
+  source: Schema.Literals(["mail", ...ChatSourceId.literals, "calendar"]),
   accountId: Schema.String,
   title: Schema.String,
   text: Schema.String,

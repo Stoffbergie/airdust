@@ -1,3 +1,4 @@
+import type { ChatSourceId } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
@@ -7,7 +8,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 /** One synced Teams or Slack conversation ready to be stored as a `containers` row. */
 export interface SyncedChatContainer {
   readonly accountId: string;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly kind: "channel" | "dm";
   readonly externalId: string;
   readonly workspaceName: string;

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { CalendarAttendeeView, ChatPersonView } from "@airdust/contracts";
+import type { CalendarAttendeeView, ChatPersonView, ChatSourceId } from "@airdust/contracts";
 import { formatClock, timeOnDay } from "@airdust/shared/inboxTime";
 
 import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
@@ -17,7 +17,7 @@ const LOOK_AHEAD_MS = 14 * DAY_MS;
 
 interface ContainerRow {
   readonly account_id: string;
-  readonly source: "teams" | "slack";
+  readonly source: ChatSourceId;
   readonly account_meta: string;
 }
 

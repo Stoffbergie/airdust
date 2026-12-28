@@ -1,3 +1,5 @@
+import type { ChatSourceId } from "@airdust/contracts";
+
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
@@ -37,11 +39,11 @@ export interface DaemonRpcContext {
   readonly isCalendarRead?: ((window: CalendarWindow) => boolean | undefined) | undefined;
   readonly onCalendarViewed?: ((window: CalendarWindow) => void) | undefined;
   readonly onSourcesChanged?:
-    | ((mailStartModeChanged: boolean, disabledChatSource?: "teams" | "slack") => void)
+    | ((mailStartModeChanged: boolean, disabledChatSource?: ChatSourceId) => void)
     | undefined;
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
   readonly onConnectChat?:
-    | ((source: "teams" | "slack") => Promise<ChatConnectResult> | undefined)
+    | ((source: ChatSourceId) => Promise<ChatConnectResult> | undefined)
     | undefined;
   readonly connectivity: Connectivity;
   readonly mailTriage?: MailTriageWriteback | undefined;

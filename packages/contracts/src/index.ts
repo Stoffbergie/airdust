@@ -4,6 +4,7 @@ export {
   AccountSummary,
   ActionGroup,
   AdapterFreshness,
+  ChatSourceId,
   ConfiguredSourceId,
   MailProvider,
   SendPolicy,

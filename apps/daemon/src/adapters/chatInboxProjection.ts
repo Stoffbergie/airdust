@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import type { ChatSourceId } from "@airdust/contracts";
+
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { readDefaultNotifyReach } from "../store/chatNotify.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
@@ -102,7 +104,7 @@ function insertChatInboxRow(
   store: StoreDb,
   args: {
     readonly inboxId: string;
-    readonly source: "teams" | "slack";
+    readonly source: ChatSourceId;
     readonly accountId: string;
     readonly accountLabel: string;
     readonly containerId: string;
@@ -252,7 +254,7 @@ export function markChatThreadRead(store: StoreDb, containerId: string, parentId
 }
 
 /** Takes messages from before the source was connected out of the inbox. */
-export function settleChatBacklog(store: StoreDb, source: "teams" | "slack"): void {
+export function settleChatBacklog(store: StoreDb, source: ChatSourceId): void {
   store.db
     .prepare(
       `UPDATE inbox_items SET state = 'settled'
@@ -266,7 +268,7 @@ export function settleChatBacklog(store: StoreDb, source: "teams" | "slack"): vo
 export function projectChatConversationToInbox(
   store: StoreDb,
   args: {
-    readonly source: "teams" | "slack";
+    readonly source: ChatSourceId;
     readonly accountId: string;
     readonly accountLabel: string;
     readonly containerId: string;

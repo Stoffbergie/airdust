@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { ChatMessageView, HoverPeekView } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { shownMessageId } from "../adapters/mail/mailIdentity.ts";
 import { isKeptByTeams } from "../adapters/teams/teamsMedia.ts";
@@ -59,7 +60,7 @@ function readPeekImage(
 ) {
   const mime = file.mime_type.toLowerCase();
   if (!mime.startsWith("image/")) return undefined;
-  const isChat = file.source === "teams" || file.source === "slack";
+  const isChat = isChatSource(file.source);
   if (!isChat && file.size_bytes > MAX_MAIL_PEEK_BYTES) return undefined;
   const { wholeUrl, hasPreview } = readSafeChatUrls(file.source, file.storage_ref);
   const hasWholeFile = isChat ? wholeUrl !== undefined : file.is_downloaded === 1;

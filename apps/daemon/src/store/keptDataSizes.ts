@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 
 import type { KeptDataView } from "@airdust/contracts";
 
+import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { readKeepRange, readKeptFlags } from "./keepRange.ts";
 import { keptFilesFolder } from "./keptFiles.ts";
 import { sqlGet } from "./queryRows.ts";
@@ -75,7 +76,7 @@ function measureChatStoreBytes(store: StoreDb): number {
      ), 0) AS bytes
      FROM items i
      LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
-     WHERE i.source IN ('teams', 'slack')`,
+     WHERE i.source IN (${CHAT_SOURCES_SQL})`,
   );
   const attachments = sqlGet<{ readonly bytes: number }>(
     store.db,
@@ -86,14 +87,14 @@ function measureChatStoreBytes(store: StoreDb): number {
      ), 0) AS bytes
      FROM attachments att
      JOIN items i ON i.id = att.item_id
-     WHERE i.source IN ('teams', 'slack')`,
+     WHERE i.source IN (${CHAT_SOURCES_SQL})`,
   );
   const pictures = sqlGet<{ readonly bytes: number }>(
     store.db,
     `SELECT coalesce(sum(length(p.bytes)), 0) AS bytes
      FROM person_pictures p
      JOIN accounts a ON a.id = p.account_id
-     WHERE a.source IN ('teams', 'slack')`,
+     WHERE a.source IN (${CHAT_SOURCES_SQL})`,
   );
   return (items?.bytes ?? 0) + (attachments?.bytes ?? 0) + (pictures?.bytes ?? 0);
 }

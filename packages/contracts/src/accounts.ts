@@ -13,6 +13,10 @@ export const SourceKind = Schema.Literals([
 ]);
 export type SourceKind = typeof SourceKind.Type;
 
+/** The apps whose conversations are shown as chats. */
+export const ChatSourceId = Schema.Literals(["teams", "slack"]);
+export type ChatSourceId = typeof ChatSourceId.Type;
+
 /** Sources exposed in onboarding and settings configuration panels. */
 export const ConfiguredSourceId = Schema.Literals([
   "mail",

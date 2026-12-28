@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeTimersPromises from "node:timers/promises";
 
+import type { ChatSourceId } from "@airdust/contracts";
+
 import { buildChatContainerId } from "./chatContainerStore.ts";
 import type { ChatDriver, ListedChatConversation } from "./chatDriver.ts";
 import { areChatRequestsPaused } from "./chatReach.ts";
@@ -77,7 +79,7 @@ export async function waitForFirstChatListing(
 }
 
 /** Forgets conversations whose sign-ins are gone, either for one source or all. */
-export function forgetReachableChatConversations(source?: "teams" | "slack"): void {
+export function forgetReachableChatConversations(source?: ChatSourceId): void {
   if (source === undefined) {
     reachable.clear();
     return;

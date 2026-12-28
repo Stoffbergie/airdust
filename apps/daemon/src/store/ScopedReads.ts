@@ -1,6 +1,8 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
+import { isChatSource } from "@airdust/shared/chatSources";
+
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { writeMailPerson } from "./mailCorrespondence.ts";
 import { queryShownThread } from "./MailThreadMessages.ts";
@@ -186,7 +188,7 @@ function readStoredItem(
       subject: item.subject,
     });
   }
-  if (item.source === "teams" || item.source === "slack") {
+  if (isChatSource(item.source)) {
     return readChat(db, accounts, {
       containerId: item.container_id ?? "",
       aroundMs: item.created_at,

@@ -1,6 +1,8 @@
 import { DialogTitle } from "@ui-sdk/react/dialog";
 import { type CSSProperties, useEffect, useEffectEvent, useState } from "react";
 
+import { isChatSource } from "@airdust/shared/chatSources";
+
 import {
   buildFirstRunSyncState,
   type FirstRunReconnectTarget,
@@ -210,7 +212,7 @@ export function FirstRunBringing({ ws, onDone }: FirstRunBringingProps) {
   };
 
   const handleRecheckProblems = () => {
-    const hasChatProblem = state.problems.some((row) => row.id === "teams" || row.id === "slack");
+    const hasChatProblem = state.problems.some((row) => isChatSource(row.id));
     if (hasChatProblem || state.isOfflineBlocked) void ws.checkNetwork();
     if (
       state.problems.some((row) => row.id === "calendar") &&

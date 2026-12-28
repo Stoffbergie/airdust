@@ -1,9 +1,11 @@
+import type { ChatSourceId } from "@airdust/contracts";
+
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { detectSlackInstallFlavor } from "./slack/slackProfile.ts";
 import { hasTeamsLocalProfile } from "./teams/tokenStore.ts";
 
-function hasConnectedAccount(store: StoreDb, source: "teams" | "slack"): boolean {
+function hasConnectedAccount(store: StoreDb, source: ChatSourceId): boolean {
   const row = sqlGet<{ readonly id: string }>(
     store.db,
     `SELECT id FROM accounts WHERE source = ? AND id NOT LIKE '%:detected' LIMIT 1`,
@@ -13,7 +15,7 @@ function hasConnectedAccount(store: StoreDb, source: "teams" | "slack"): boolean
 }
 
 /** Drops the "found on this Mac" row of a source once a real account took its place. */
-export function removeDetectedChatAccount(store: StoreDb, source: "teams" | "slack"): void {
+export function removeDetectedChatAccount(store: StoreDb, source: ChatSourceId): void {
   store.db.prepare(`DELETE FROM accounts WHERE source = ? AND id LIKE '%:detected'`).run(source);
 }
 
