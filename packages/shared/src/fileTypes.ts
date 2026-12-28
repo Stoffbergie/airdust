@@ -1,3 +1,8 @@
+/** How much of a text is read to show its first rows or lines. */
+export const FILE_START_BYTES = 32_768;
+/** Set on a file of which only the start is sent. */
+export const FILE_CUT_HEADER = "x-airdust-cut";
+
 const PDF_TYPES = new Set(["application/pdf", "application/x-pdf"]);
 const TEXT_TYPES = new Set([
   "application/csv",

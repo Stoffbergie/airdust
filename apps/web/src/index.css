@@ -972,6 +972,20 @@
   }
 }
 
+/** Fades out the end of what does not fit, which is when it has a scroll range. */
+.airdust-cut-off {
+  overflow: hidden;
+  animation: airdust-cut-off linear;
+  animation-timeline: scroll(self block);
+}
+
+@keyframes airdust-cut-off {
+  from,
+  to {
+    mask-image: linear-gradient(#000 calc(100% - 64px), transparent);
+  }
+}
+
 .airdust-mail {
   timeline-scope: --mail-subject;
 }

@@ -6,11 +6,11 @@ type FileLook = "photo" | "video" | "sound" | "file";
 /** What the window can show by itself. */
 const SHOWN_PICTURE = /^image\/(?:png|jpe?g|gif|webp|avif)$/;
 
-/** Where the window reads a file from, whole or as the small picture of it. */
+/** Where the window reads a file from: whole, the start of a text, or the small picture of it. */
 export function toFileUrl(
   itemId: string,
   partId: string,
-  size: "whole" | "preview" | "pdf",
+  size: "whole" | "start" | "preview" | "pdf",
 ): string {
   const base = `/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}?inline=1`;
   return size === "whole" ? base : `${base}&size=${size}`;

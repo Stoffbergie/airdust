@@ -5,6 +5,7 @@ import type { AttachmentView } from "@airdust/contracts";
 import { groupFiles } from "../lib/messageFiles.ts";
 import { findShownKind } from "../lib/shownFiles.ts";
 import { FilePreview } from "./FilePreview.tsx";
+import { FileStartTile } from "./FileStartTile.tsx";
 import { PhotoGrid } from "./PhotoGrid.tsx";
 import { FileRow } from "./ui/file-row.tsx";
 import { VideoTile } from "./VideoTile.tsx";
@@ -20,13 +21,41 @@ function summarizeFiles(itemId: string, files: ReadonlyArray<AttachmentView>): s
   return `${itemId}|${parts.join(",")}`;
 }
 
+/** A file by its name, with its first rows or lines under it when they can be shown. */
+function FileEntry(props: {
+  readonly itemId: string;
+  readonly file: AttachmentView;
+  readonly retryUndownloaded: boolean | undefined;
+  readonly hasStart: boolean;
+  readonly onView: () => void;
+}) {
+  const { itemId, file, onView } = props;
+  const kind = file.isDownloaded ? findShownKind(file) : undefined;
+  const isReadable = kind === "table" || kind === "text";
+  return (
+    <>
+      <FileRow
+        itemId={itemId}
+        file={file}
+        retryUndownloaded={props.retryUndownloaded}
+        onView={kind === undefined ? undefined : onView}
+      />
+      {props.hasStart && isReadable && (
+        <FileStartTile itemId={itemId} file={file} isTable={kind === "table"} onOpen={onView} />
+      )}
+    </>
+  );
+}
+
 /** What came with a message: photos, then videos, sounds and other files. */
 export function MessageFiles(props: {
   readonly itemId: string;
   readonly files: ReadonlyArray<AttachmentView>;
   readonly retryUndownloaded?: boolean | undefined;
+  /** Shows the first rows of tables and lines of texts. */
+  readonly hasStarts?: boolean;
 }) {
-  const { itemId, files } = props;
+  const { itemId, files, hasStarts = true } = props;
   const filesKey = summarizeFiles(itemId, files);
   const [notShown, setNotShown] = useState<{
     readonly of: string;
@@ -65,16 +94,13 @@ export function MessageFiles(props: {
       {groups.file.length > 0 && (
         <div className="grid justify-items-start gap-0.5">
           {groups.file.map((file) => (
-            <FileRow
+            <FileEntry
               key={file.id}
               itemId={itemId}
               file={file}
               retryUndownloaded={props.retryUndownloaded}
-              onView={
-                file.isDownloaded && findShownKind(file) !== undefined
-                  ? () => setViewedId(file.id)
-                  : undefined
-              }
+              hasStart={hasStarts}
+              onView={() => setViewedId(file.id)}
             />
           ))}
         </div>

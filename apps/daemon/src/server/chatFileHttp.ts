@@ -3,31 +3,35 @@ import type * as NodeHttp from "node:http";
 import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
 
+import { FILE_START_BYTES } from "@airdust/shared/fileTypes";
+
 import { waitForFirstChatListing } from "../adapters/chatOpenedConversations.ts";
-import { didProviderAnswer, isFileRefusedError } from "../adapters/chatProblem.ts";
+import {
+  classifyChatProblem,
+  didProviderAnswer,
+  isFileRefusedError,
+} from "../adapters/chatProblem.ts";
 import { noteChatProblem } from "../adapters/chatReach.ts";
 import { findUsableConversation } from "../adapters/chatReading.ts";
 import {
   dropKeptFile,
-  keepFile,
   type KeptFilePlace,
   type KeptFilesSource,
-  MAX_KEPT_FILE_BYTES,
   mayKeepFiles,
   openKeptFile,
   readKeptFile,
-  readKeptFileClearCount,
 } from "../store/keptFiles.ts";
 import { isWholeFile, readSentPart } from "./byteRange.ts";
+import { createCollector, readStart, readWhileComing, readWithinLimit } from "./chatFileReading.ts";
 import { type ChatFileSource, findChatFile, findType, nameFile } from "./chatFileSource.ts";
 import { buildFileHeaders, canShowInline, isReadByWindow, isShownByWindow } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
 
 const ANSWER_TIMEOUT_MS = 20_000;
-const SILENCE_TIMEOUT_MS = 30_000;
 /** How long a document is taken as it was before it is asked for again. */
 const UNCHANGED_FOR_MS = 10 * 60_000;
 const SIZES = ["whole", "preview", "pdf"] as const;
+const START_RANGE = `bytes=0-${String(FILE_START_BYTES - 1)}`;
 const PASSED_ON_HEADERS = ["content-length", "content-range", "accept-ranges"];
 
 const runningFiles = new Set<AbortController>();
@@ -50,40 +54,28 @@ interface RunningExchange extends FileExchange {
   readonly abort: AbortController;
 }
 
-/** Reads a file as it is wanted, and gives up when its provider sends nothing for a while. */
-async function* readWhileComing(
-  body: ReadableStream<Uint8Array>,
-  abort: AbortController,
-  onChunk?: (chunk: Uint8Array) => void,
-) {
-  const reader = body.getReader();
-  const stopReading = () => void reader.cancel().catch(() => undefined);
-  abort.signal.addEventListener("abort", stopReading, { once: true });
-  try {
-    for (;;) {
-      const timer = setTimeout(() => abort.abort(), SILENCE_TIMEOUT_MS);
-      const { done, value } = await reader.read().finally(() => clearTimeout(timer));
-      if (done) return;
-      onChunk?.(value);
-      yield value;
-    }
-  } finally {
-    stopReading();
-  }
+/** Whether only the first rows or lines of a text are asked for. */
+function isOnlyStart({ searchParams }: URL): boolean {
+  return searchParams.get("size") === "start";
 }
 
 /** Sends a file the window can only show as a whole, when it is what it says it is. */
 async function sendReadFile(
   { res, abort }: RunningExchange,
-  file: { readonly filename: string; readonly mimeType: string; readonly bytes: Buffer },
+  file: {
+    readonly filename: string;
+    readonly mimeType: string;
+    readonly bytes: Buffer;
+    readonly isCut?: boolean;
+  },
 ): Promise<void> {
-  const { filename, mimeType, bytes } = file;
+  const { mimeType, bytes } = file;
   if (!canShowInline(mimeType, bytes)) {
     sendJson(res, 415, { ok: false, error: "This file cannot be shown here" });
     return;
   }
   res.writeHead(200, {
-    ...buildFileHeaders({ filename, mimeType, isInline: true, bytes }),
+    ...buildFileHeaders({ ...file, isInline: true }),
     "content-length": String(bytes.length),
   });
   await NodeStreamPromises.pipeline([bytes], res, { signal: abort.signal });
@@ -106,9 +98,11 @@ async function tryServeKept(
   const mimeType = findType(file, kept.mimeType);
   const isInline = parsedUrl.searchParams.get("inline") === "1";
   if (isReadWhole(file, parsedUrl)) {
-    const bytes = await readKeptFile(kept).catch(() => undefined);
+    const maxBytes = isOnlyStart(parsedUrl) ? FILE_START_BYTES : undefined;
+    const bytes = await readKeptFile(kept, maxBytes).catch(() => undefined);
     if (bytes === undefined) return false;
-    await sendReadFile(exchange, { filename, mimeType, bytes }).catch(() => undefined);
+    const isCut = bytes.length < sizeBytes;
+    await sendReadFile(exchange, { filename, mimeType, bytes, isCut }).catch(() => undefined);
     return true;
   }
   if (isInline && !isShownByWindow(mimeType)) {
@@ -132,26 +126,6 @@ async function tryServeKept(
   return true;
 }
 
-/** Collects a file while it is passed on, to keep it once all of it was sent. */
-function createCollector(place: KeptFilePlace) {
-  const clearCount = readKeptFileClearCount(place);
-  const chunks: Array<Uint8Array> = [];
-  let size = 0;
-  return {
-    record: (chunk: Uint8Array) => {
-      size += chunk.byteLength;
-      if (size <= MAX_KEPT_FILE_BYTES) chunks.push(chunk);
-      else chunks.length = 0;
-    },
-    isTooLarge: () => size > MAX_KEPT_FILE_BYTES,
-    readAll: () => Buffer.concat(chunks),
-    save: async (filename: string, mimeType: string) => {
-      if (size > MAX_KEPT_FILE_BYTES) return;
-      await keepFile(place, { filename, mimeType, bytes: Buffer.concat(chunks) }, clearCount);
-    },
-  };
-}
-
 async function sayPastEnd(response: Response, res: NodeHttp.ServerResponse): Promise<void> {
   await response.body?.cancel();
   const length = response.headers.get("content-range");
@@ -162,24 +136,9 @@ function isReadWhole({ mimeType }: ChatFileSource, parsedUrl: URL): boolean {
   return parsedUrl.searchParams.get("inline") === "1" && isReadByWindow(mimeType);
 }
 
-/** Reads a whole file, or nothing of one that is too large to show. */
-async function readWithinLimit(
-  { body, headers }: Response,
-  collector: ReturnType<typeof createCollector>,
-  abort: AbortController,
-): Promise<Buffer | undefined> {
-  if (Number(headers.get("content-length")) > MAX_KEPT_FILE_BYTES) {
-    await body?.cancel();
-    return undefined;
-  }
-  if (body !== null) {
-    for await (const chunk of readWhileComing(body, abort)) {
-      collector.record(chunk);
-      if (collector.isTooLarge()) return undefined;
-    }
-  }
-  abort.signal.throwIfAborted();
-  return collector.readAll();
+function chooseRange(file: ChatFileSource, { parsedUrl, req }: FileExchange): string | undefined {
+  if (!isReadWhole(file, parsedUrl)) return req.headers.range;
+  return isOnlyStart(parsedUrl) ? START_RANGE : undefined;
 }
 
 async function readThenSend(
@@ -196,6 +155,20 @@ async function readThenSend(
   }
   await sendReadFile(exchange, { filename, mimeType, bytes });
   await collector.save(filename, mimeType);
+}
+
+/** Reads the start of a file and no further. A file that ends before that is kept as a whole. */
+async function readStartThenSend(
+  response: Response,
+  { name: filename, mimeType }: ChatFileSource,
+  exchange: RunningExchange,
+  place: KeptFilePlace,
+): Promise<void> {
+  const collector = createCollector(place);
+  const { bytes, isEnd } = await readStart(response, collector, exchange.abort);
+  const isWhole = isEnd && isWholeFile(response.status, response.headers.get("content-range"));
+  await sendReadFile(exchange, { filename, mimeType, bytes, isCut: !isWhole });
+  if (isWhole) await collector.save(filename, mimeType);
 }
 
 async function passOn(
@@ -235,8 +208,9 @@ async function sendAnswer(
   place: KeptFilePlace,
 ): Promise<void> {
   if (response.status === 416) return sayPastEnd(response, exchange.res);
-  if (isReadWhole(file, exchange.parsedUrl)) return readThenSend(response, file, exchange, place);
-  return passOn(response, file, exchange, place);
+  if (!isReadWhole(file, exchange.parsedUrl)) return passOn(response, file, exchange, place);
+  const send = isOnlyStart(exchange.parsedUrl) ? readStartThenSend : readThenSend;
+  return send(response, file, exchange, place);
 }
 
 function startExchange(exchange: FileExchange): RunningExchange {
@@ -271,6 +245,12 @@ async function dropCopies(
   }
 }
 
+/** Says whether a file was refused, is not given out here, or may be there the next time. */
+function findFailureStatus(err: unknown): 403 | 404 | 502 {
+  if (isFileRefusedError(err)) return 403;
+  return classifyChatProblem(err) === "refused" ? 404 : 502;
+}
+
 /** Sends an older kept file when no answer came. A refusal is passed on, so the link opens. */
 async function answerFailure(
   err: unknown,
@@ -286,7 +266,7 @@ async function answerFailure(
     return;
   }
   if (!didProviderAnswer(err) && (await tryServeKept(file, startExchange(exchange), place))) return;
-  sendJson(res, isRefused ? 403 : 502, { ok: false, error: "The file could not be read" });
+  sendJson(res, findFailureStatus(err), { ok: false, error: "The file could not be read" });
 }
 
 /** Asks Teams or Slack for a file and passes it on as it comes in, unless it is kept on this Mac. */
@@ -294,7 +274,7 @@ export async function serveChatFile(
   file: ChatFileSource | undefined,
   exchange: FileExchange,
 ): Promise<void> {
-  const { source, parsedUrl, req, res } = exchange;
+  const { source, res } = exchange;
   if (file?.url === undefined) {
     sendJson(res, 404, { ok: false, error: "This file cannot be read here" });
     return;
@@ -315,7 +295,7 @@ export async function serveChatFile(
   const { driver } = conversation;
   const timer = setTimeout(() => abort.abort(), ANSWER_TIMEOUT_MS);
   try {
-    const range = isReadWhole(file, parsedUrl) ? undefined : req.headers.range;
+    const range = chooseRange(file, exchange);
     const isWebPage = file.mimeType === "text/html";
     const request = { range, isWebPage, signal: abort.signal };
     const response = await driver.fetchFile(url, request);
