@@ -2,12 +2,14 @@ import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
 import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
+import type { OwnLook } from "../lib/chatPersonContext.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
 import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
 import type { ChatLoading } from "../lib/useChatLoader.ts";
 import { useOpenedThread } from "../lib/useConversationReading.ts";
 import { useLitCount } from "../lib/useLitCount.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
+import { useWithSending } from "../lib/useWithSending.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
@@ -24,6 +26,8 @@ interface ChatThreadDrawerProps {
   /** Absent when only its replies were downloaded. */
   readonly parentMessage: ChatEntry | undefined;
   readonly replies: ReadonlyArray<ChatEntry>;
+  readonly self: OwnLook;
+  readonly askedAtMs: number;
   readonly loading: ChatLoading;
   readonly focusedMessage: FocusedChatMessage | null;
   /** False while it is only previewed. It stays unread then. */
@@ -88,7 +92,8 @@ function useFocusedInput(focusCount: number) {
 
 /** A message and its replies, beside the conversation it is in. */
 export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
-  const { channelId, parentId, parentMessage, replies } = props;
+  const { channelId, parentId, parentMessage, self, askedAtMs } = props;
+  const replies = useWithSending(props.replies, { channelId, parentId, self, askedAtMs });
   const loadStatus = useOpenedThread(channelId, parentId, props.revision);
   const inputRef = useFocusedInput(props.focusCount);
   useOlderFiles(channelId, parentMessage ? [parentMessage, ...replies] : replies, props.revision);

@@ -169,6 +169,8 @@ export type OwnEmojiList = typeof OwnEmojiList.Type;
 /** How far a message written in Airdust has come. Absent once Teams or Slack has it. */
 export const ChatDeliveryView = Schema.Struct({
   outboxId: Schema.String,
+  /** The name the message box gave it. The window shows it under that name before it is stored. */
+  sendId: Schema.optional(Schema.String),
   /** `waiting` is for a connection, after which it goes out on its own. */
   state: Schema.Literals(["sending", "waiting", "held", "failed", "uncertain"]),
   reason: Schema.optional(Schema.String),

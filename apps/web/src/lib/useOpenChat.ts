@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView, QuotedMessageView } from "@airdust/contracts";
 
 import { chatDraftKey } from "./chatDelivery.ts";
+import { subscribe } from "./draftStorage.ts";
 import { moveEdits } from "./messageEdits.ts";
 import { useQuotedMessage } from "./quotedMessage.ts";
 import { isStarted, useSavedReply } from "./savedDrafts.ts";
+import { hasTextsInPlace } from "./sendReply.ts";
 import { isInTextBox } from "./textBoxFocus.ts";
 import { type ChatLoading, type ChatVisit, useChatLoader } from "./useChatLoader.ts";
 import type { useInboxFeed } from "./useInboxFeed.ts";
@@ -49,6 +51,10 @@ export interface OpenConversation {
   /** Absent until it was read from the store once. */
   readonly details: ChannelDetailsView | null;
   readonly loading: ChatLoading;
+  /** When what is loaded was asked for. Everything stored before then is in it. */
+  readonly askedAtMs: number;
+  /** The same for the open thread, which is loaded a moment after it was picked. */
+  readonly threadAskedAtMs: number;
   readonly focusedMessage: FocusedChatMessage | null;
   readonly hasOlderMessages: boolean;
   readonly loadOlderMessages: () => Promise<void>;
@@ -176,7 +182,8 @@ function isWithOnePerson(
 
 /**
  * Follows the open thread when its first message turns out to be a reply in an older one. Waits
- * while something is written in its box, which belongs to the thread that is open.
+ * while something is written in its box or was just sent from there, which belongs to the thread
+ * that is open.
  */
 function useMovedThread(
   { channelId, threadParentId }: ChatVisit,
@@ -186,11 +193,12 @@ function useMovedThread(
   const olderParentId = threadMessages.find(({ id }) => id === threadParentId)?.parentId;
   const boxKey = chatDraftKey(channelId, threadParentId ?? undefined);
   const isWriting = isStarted(useSavedReply(boxKey));
+  const isSending = useSyncExternalStore(subscribe, () => hasTextsInPlace(boxKey));
   useEffect(() => {
-    if (olderParentId === undefined || isWriting) return;
+    if (olderParentId === undefined || isWriting || isSending) return;
     moveEdits(boxKey, chatDraftKey(channelId, olderParentId));
     followThread(olderParentId);
-  }, [channelId, boxKey, olderParentId, isWriting, followThread]);
+  }, [channelId, boxKey, olderParentId, isWriting, isSending, followThread]);
 }
 
 /** Opens another thread in place of the open one, as picked when that was or is being written in. */

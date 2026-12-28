@@ -112,7 +112,7 @@ function RowHeading(props: {
         <span className="shrink-0 text-[12.5px] text-ink-muted">{msg.app.label}</span>
       )}
       <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">
-        {props.isSending ? "Sending" : props.time}
+        {props.isSending ? <span className="airdust-after-a-second">Sending</span> : props.time}
       </span>
       <InboxMark msg={msg} />
     </div>

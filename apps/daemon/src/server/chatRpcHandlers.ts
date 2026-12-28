@@ -16,7 +16,11 @@ import {
   refreshThreadStart,
   retryOpenedThreadLater,
 } from "../adapters/chatReading.ts";
-import { sendHeldChat, stageChatOutboxMessage } from "../outbox/heldChat.ts";
+import {
+  isChatOutboxMessageStored,
+  sendHeldChat,
+  stageChatOutboxMessage,
+} from "../outbox/heldChat.ts";
 import { readMessageText, readWritten } from "../outbox/writtenContent.ts";
 import { queryChatMessages } from "../store/ChatQueries.ts";
 import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
@@ -123,6 +127,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     if (res.state === "pending_undo") ctx.onOutboxStaged?.();
     return mutate(ctx, res);
   },
+  "chat.isStored": (ctx, p) => isChatOutboxMessageStored(ctx.store, p),
   "chat.sendAgain": async (ctx, p) => {
     const result = await sendHeldChat(ctx.store, str(p, "outboxId"));
     if (result.state === "pending_undo") ctx.onOutboxStaged?.();

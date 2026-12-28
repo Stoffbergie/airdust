@@ -91,6 +91,8 @@ it("builds no more than the limit to open a chat of 60 messages", () => {
         isOpened
         isCovered={false}
         messages={MESSAGES}
+        self={{ id: "", name: "You", initials: "YO", tint: "e" }}
+        askedAtMs={0}
         readUpToMs={undefined}
         lastLooked={undefined}
         hasConversations

@@ -1,6 +1,6 @@
 import { toast } from "@ui-sdk/react/toast";
 
-import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import { callDaemonRpc, DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
 
 import {
@@ -9,7 +9,10 @@ import {
   markSharedChatSend,
   rememberChatDraftKey,
 } from "./chatDelivery.ts";
+import { toSentText } from "./draftText.ts";
 import { WAITING_FOR_NETWORK } from "./heldMailActions.ts";
+import type { SendReply } from "./sendReply.ts";
+import { isChatStored } from "./storedTexts.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
@@ -29,6 +32,27 @@ export interface StageChatMessageInput {
   readonly keepSeparate?: boolean | undefined;
   /** Called when the daemon definitively rejected the send (not a lost reply). */
   readonly onRefused?: (() => void) | undefined;
+  /** Called with why it was not sent. Whoever takes this also shows it. */
+  readonly onFailed?: ((reason: string) => void) | undefined;
+  /** Called with its place in the outbox, when it can be taken back from there. */
+  readonly onStaged?: ((outboxId: string) => void) | undefined;
+}
+
+/** Sends what was written for a conversation or a thread from there. */
+export function sendTextTo(
+  place: Pick<StageChatMessageInput, "channelId" | "parentId">,
+  onSend: (input: StageChatMessageInput) => Promise<boolean>,
+): SendReply {
+  return (text, options) =>
+    onSend({
+      ...place,
+      sendId: options?.sendId,
+      attachments: options?.attachments,
+      keepSeparate: options?.keepSeparate,
+      onFailed: options?.onFailed,
+      onStaged: options?.onStaged,
+      ...toSentText(text, "plain"),
+    });
 }
 
 interface UnlockSessionOptions {
@@ -106,6 +130,7 @@ const STAGED_STATE_MESSAGES: Readonly<Record<string, string>> = {
   staged_no_send: "Sending is off, so this message was not sent",
   uncertain: "This message may not have arrived. Check it in the conversation",
 };
+const NOT_SENT = "Could not send the message";
 const DETACHED_SEND_ERRORS = new Set([
   "This was discarded in the outbox, so it is not sent. Send it again if you want it to go out",
   "An earlier version of this may have been sent already. This text is not sent yet",
@@ -136,9 +161,9 @@ function announceStagedChat(
   const { isShared, keepSeparate, defaultKey, boxKey, isThread, isOffline } = options;
   const { outboxId, state } = res;
   trackStagedBox(res, options);
+  const isWrittenInChat = !isShared && boxKey === defaultKey;
+  if (isWrittenInChat) return;
   if (state === "pending_undo" && outboxId !== undefined) {
-    const isWrittenInChat = !isShared && boxKey === defaultKey;
-    if (isWrittenInChat) return;
     const sending = isThread ? "Sending thread reply…" : "Sending message…";
     const label = isOffline ? WAITING_FOR_NETWORK : sending;
     announceChatSend(outboxId, isShared ? undefined : defaultKey, label, {
@@ -152,12 +177,30 @@ function announceStagedChat(
   );
 }
 
+async function isStoredWithoutAnswer(
+  err: unknown,
+  message: StageChatMessageInput,
+): Promise<boolean> {
+  if (!(err instanceof Error) || err.message !== DAEMON_UNREACHABLE_MESSAGE) return false;
+  return isChatStored(message).catch(() => false);
+}
+
+function tellNotSent(
+  err: unknown,
+  { onRefused, onFailed }: Pick<StageChatMessageInput, "onRefused" | "onFailed">,
+): void {
+  if (err instanceof Error && DETACHED_SEND_ERRORS.has(err.message)) onRefused?.();
+  if (onFailed === undefined) toastRpcError(err, NOT_SENT);
+  else onFailed(err instanceof Error ? err.message : NOT_SENT);
+}
+
 /** Chat message staging, reaction toggle, and explicit session unlock actions. */
 export function createChatActions(ctx: WorkspaceActionContext) {
   return {
     /** Sends a message. `draftKey` names the box it was written in, when that is not the chat's. */
     stageChatMessage: async (input: StageChatMessageInput, draftKey?: string): Promise<boolean> => {
-      const { isShared = false, keepSeparate = false, onRefused, ...message } = input;
+      const { isShared = false, keepSeparate = false, ...rest } = input;
+      const { onRefused, onFailed, onStaged, ...message } = rest;
       const defaultKey = chatDraftKey(message.channelId, message.parentId);
       const boxKey = draftKey ?? defaultKey;
       try {
@@ -177,11 +220,13 @@ export function createChatActions(ctx: WorkspaceActionContext) {
           isThread: message.parentId !== undefined,
           isOffline: ctx.isOffline,
         });
+        const canTakeBack = res.state === "pending_undo" && !ctx.isOffline;
+        if (canTakeBack && res.outboxId !== undefined) onStaged?.(res.outboxId);
         void ctx.refreshSnapshot();
         return true;
       } catch (err) {
-        if (err instanceof Error && DETACHED_SEND_ERRORS.has(err.message)) onRefused?.();
-        toastRpcError(err, "Could not send the message");
+        if (await isStoredWithoutAnswer(err, message)) return true;
+        tellNotSent(err, { onRefused, onFailed });
         return false;
       }
     },

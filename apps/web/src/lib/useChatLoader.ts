@@ -6,11 +6,10 @@ import type { ChannelDetailsView, ChatMessageView } from "@airdust/contracts";
 
 import { keepUnchanged } from "./keepUnchanged.ts";
 import { noteShownRevision } from "./messageEdits.ts";
+import { forgetLoadedTexts, settleStoredTexts } from "./storedTexts.ts";
+import { useTimelineLimit } from "./useTimelineLimit.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
-
-const FIRST_TIMELINE_LENGTH = 60;
-const OLDER_MESSAGES_STEP = 50;
 
 interface LoadedThread {
   readonly parentId: string;
@@ -107,6 +106,7 @@ async function fetchChat(
   { limit, revision }: { readonly limit: number; readonly revision: number },
 ): Promise<LoadedChatBundle> {
   const { channelId, threadParentId, openedMessage, reachesBackToMs } = visit;
+  await settleStoredTexts(visit);
   const askedAtMs = performance.now();
   const reachesMessageId = openedMessage?.threadParentId ?? openedMessage?.messageId;
   const [stored, details, { thread, olderThread }] = await Promise.all([
@@ -179,6 +179,29 @@ function keepShownChat(shown: LoadedChatBundle, read: LoadedChatBundle): LoadedC
   return isSame ? shown : next;
 }
 
+/** Lets go of what was kept until the conversation was read again, when that brought nothing new. */
+function noteReadAgain(visit: ChatVisit, read: LoadedChatBundle): void {
+  noteShownRevision(read.storeRevision, read.askedAtMs);
+  forgetLoadedTexts(visit, read.askedAtMs);
+}
+
+function isVisitLoaded(
+  loaded: LoadedChatBundle,
+  { reachesBackToMs, threadParentId }: ChatVisit,
+): boolean {
+  return (
+    loaded.details !== null &&
+    loaded.reachesBackToMs === reachesBackToMs &&
+    loaded.threadParentId === threadParentId
+  );
+}
+
+/** When a thread was asked for with the conversation, also when it came as the older one. */
+function readThreadAskedAtMs(loaded: LoadedChatBundle, parentId: string | null): number {
+  const isLoaded = [loaded.threadParentId, loaded.olderThread?.parentId].includes(parentId);
+  return isLoaded ? loaded.askedAtMs : EMPTY_CHAT.askedAtMs;
+}
+
 function findThread(
   { threadParentId, thread, olderThread }: LoadedChatBundle,
   parentId: string | null,
@@ -206,27 +229,6 @@ async function downloadOlderMessages(channelId: string): Promise<boolean> {
     toastRpcError(err, "Could not load earlier messages");
     return false;
   }
-}
-
-/**
- * How many messages to show during one visit to a conversation. Every visit starts over, and
- * opening another message during a visit never shows fewer, so the reader keeps their place.
- */
-function useTimelineLimit(
-  { id, openedMessage }: Pick<ChatVisit, "id" | "openedMessage">,
-  shownCount: number,
-) {
-  const [reach, setReach] = useState({ id, openedMessage, limit: FIRST_TIMELINE_LENGTH });
-  const isSameVisit = reach.id === id;
-  if (!isSameVisit || reach.openedMessage !== openedMessage) {
-    const limit = isSameVisit ? Math.max(reach.limit, shownCount) : FIRST_TIMELINE_LENGTH;
-    setReach({ id, openedMessage, limit });
-  }
-  const showOlder = () => {
-    const limit = Math.max(reach.limit, shownCount + OLDER_MESSAGES_STEP);
-    setReach((latest) => (latest === reach ? { ...reach, limit } : latest));
-  };
-  return { limit: reach.limit, showOlder };
 }
 
 /**
@@ -291,7 +293,7 @@ function useChatRequest(visit: ChatVisit, limit: number, revision: number) {
  * what is shown stays as it is until the next one, and a new visit starts without its thread.
  */
 export function useChatLoader(visit: ChatVisit, revision: number) {
-  const { id, channelId, threadParentId, openedMessage, reachesBackToMs } = visit;
+  const { id, channelId, threadParentId, openedMessage } = visit;
   const [loaded, setLoaded] = useState<LoadedChatBundle>(EMPTY_CHAT);
   if (loaded !== EMPTY_CHAT && loaded.visitId !== id) setLoaded(EMPTY_CHAT);
   useEffect(() => {
@@ -306,7 +308,7 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
   const isShown = useEffectEvent(() => loaded.visitId === id);
   const showRead = useEffectEvent((read: LoadedChatBundle) => {
     const next = keepShownChat(loaded, read);
-    if (next === loaded) noteShownRevision(read.storeRevision, read.askedAtMs);
+    if (next === loaded) noteReadAgain(visit, read);
     else setLoaded(next);
   });
 
@@ -345,10 +347,9 @@ export function useChatLoader(visit: ChatVisit, revision: number) {
       isTrying: failedRequest !== request,
       tryAgain,
     },
-    isCurrentVisitLoaded:
-      current.details !== null &&
-      current.reachesBackToMs === reachesBackToMs &&
-      current.threadParentId === threadParentId,
+    askedAtMs: current.askedAtMs,
+    threadAskedAtMs: readThreadAskedAtMs(current, threadParentId),
+    isCurrentVisitLoaded: isVisitLoaded(current, visit),
     hasOlderMessages: current.hasMoreStored || current.details?.hasOlderMessages === true,
     loadOlderMessages,
   };

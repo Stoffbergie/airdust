@@ -3,7 +3,12 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import type { ChatHeading } from "../lib/chatHeading.ts";
-import { ChatPersonContext, resolveSelfPersonId } from "../lib/chatPersonContext.ts";
+import {
+  ChatPersonContext,
+  type OwnLook,
+  resolveSelfPersonId,
+  useOwnLook,
+} from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import { prefetchChatPerson } from "../lib/useChatPerson.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
@@ -116,6 +121,7 @@ function ConversationSideContent(props: {
   readonly channelId: string;
   readonly pane: ReturnType<typeof useSidePane>;
   readonly actions: ChatMessageActions;
+  readonly self: OwnLook;
   readonly onLookAt: ReturnType<typeof useChatSpotlight>["setLookedAt"];
 }) {
   const { view, channelId, pane, actions } = props;
@@ -145,6 +151,8 @@ function ConversationSideContent(props: {
       channelId={channelId}
       accountId={heading?.accountId}
       {...pane.openThread}
+      self={props.self}
+      askedAtMs={conversation.threadAskedAtMs}
       allowSend={view.allowSend}
       canReply={!isThreadedByQuotes || canQuoteStart}
       onEnableSend={view.onEnableSend}
@@ -214,6 +222,7 @@ export function ConversationPane(props: ConversationPaneProps) {
   const pane = useSidePane(props, conversationRef);
   useOpenedConversation(channelId);
   const selfPersonId = resolveSelfPersonId(heading?.accountId);
+  const self = useOwnLook(heading?.accountId ?? "", details);
   usePrefetchDmPartner(channelId, heading, conversation, props.revision);
   const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
   const isWhatsApp = heading?.source === "whatsapp";
@@ -267,6 +276,8 @@ export function ConversationPane(props: ConversationPaneProps) {
               isOpened={conversation.isOpened}
               isCovered={pane.isCovered}
               messages={conversation.messages}
+              self={self}
+              askedAtMs={conversation.askedAtMs}
               readUpToMs={details?.readUpToMs}
               lastLooked={details?.lastLooked}
               focusedMessage={conversation.focusedMessage}
@@ -281,6 +292,7 @@ export function ConversationPane(props: ConversationPaneProps) {
           <ConversationMessageBox view={props} />
         </div>
         <ConversationSideContent
+          self={self}
           view={props}
           channelId={channelId}
           pane={pane}

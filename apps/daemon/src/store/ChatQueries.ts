@@ -6,6 +6,7 @@ import { readAuthorApp, readAuthorId } from "./chatAuthorId.ts";
 import { type ChatSenderRow, queryReplierAvatars, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { createChannelLinker } from "./chatChannelLinks.ts";
 import {
+  type ChatOutboxRow,
   describeAgentSend,
   describeChatDelivery,
   readUnsentState,
@@ -33,7 +34,7 @@ const LONGEST_REACH_BACK = 500;
 const NO_LIMIT = -1;
 const ALSO_IN_CHANNEL_FLAG = 128;
 
-interface RawChatItemRow extends ChatSenderRow {
+interface RawChatItemRow extends ChatSenderRow, ChatOutboxRow {
   readonly id: string;
   readonly container_id: string;
   readonly parent_item_id: string | null;
@@ -50,13 +51,6 @@ interface RawChatItemRow extends ChatSenderRow {
   readonly rich_codec: number | null;
   readonly rich_ir_blob: Uint8Array | null;
   readonly unsent_reply_waits: number | null;
-  readonly outbox_id: string | null;
-  readonly outbox_state: string | null;
-  readonly outbox_ref: string | null;
-  readonly outbox_has_uploads: number | null;
-  readonly outbox_is_shared: number | null;
-  readonly outbox_may_be_sent: number | null;
-  readonly outbox_is_meeting_ask: number | null;
 }
 
 const CHAT_ITEM_SELECT = `
@@ -66,7 +60,10 @@ const CHAT_ITEM_SELECT = `
          i.reply_count, i.reactions_json, b.rich_codec, b.rich_ir_blob,
          (${WITH_UNSENT_SQL} SELECT min(is_waiting) FROM unsent
           WHERE unsent.parent_item_id = i.id) AS unsent_reply_waits,
-         o.id AS outbox_id, o.state AS outbox_state, o.provider_ref AS outbox_ref,
+         o.id AS outbox_id,
+         iif(json_extract(o.payload_json, '$.sendIdDetached') IS 1, NULL,
+           json_extract(o.payload_json, '$.sendId')) AS outbox_send_id,
+         o.state AS outbox_state, o.provider_ref AS outbox_ref,
          coalesce(json_array_length(o.payload_json, '$.uploadedFileIds'), 0) > 0
            AND (o.state = 'uncertain'
              OR json_extract(o.payload_json, '$.mayHaveBeenSent') = 1) AS outbox_has_uploads,
