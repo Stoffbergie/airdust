@@ -1,4 +1,3 @@
-import { Search } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { AgentChange, ChatSourceId } from "@airdust/contracts";
@@ -10,11 +9,11 @@ import { canChangeAccess } from "../lib/agentAccess.ts";
 import { summarizeReach } from "../lib/agentReach.ts";
 import { formatPastTime } from "../lib/pastTime.ts";
 import type { AgentConnection, AgentDraftDetailView, NavSection } from "../lib/workspaceTypes.ts";
+import { AgentActivity } from "./AgentActivity.tsx";
 import { AgentReach } from "./AgentReach.tsx";
 import { AppIcon } from "./ui/account-icons.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { SoftChoices } from "./ui/soft-choices.tsx";
-import { SectionNavIcon } from "./ui/source-icons.tsx";
 
 type Activity = AgentConnection["activity"][number];
 
@@ -33,41 +32,6 @@ function PaneSection(props: { readonly heading: string; readonly children: React
       </h3>
       {props.children}
     </section>
-  );
-}
-
-function PaneRow(props: {
-  readonly icon: ReactNode;
-  readonly name: string | undefined;
-  readonly text: string;
-  /** Which of the two gets shorter when there is too little room for both. */
-  readonly shortens: "name" | "text";
-  readonly time: string;
-  readonly onOpen: (() => void) | undefined;
-}) {
-  const isNameKept = props.shortens === "text";
-  return (
-    <button
-      type="button"
-      disabled={props.onOpen === undefined}
-      onClick={props.onOpen}
-      className="-mx-2.5 flex h-[42px] w-[calc(100%+20px)] items-center gap-3 rounded-[9px] px-2.5 text-left text-[14.5px] leading-5 enabled:cursor-pointer enabled:hover:bg-surface-hover"
-    >
-      <span className="flex w-6 shrink-0 justify-center text-ink-muted">{props.icon}</span>
-      <span className="flex min-w-0 flex-1 items-baseline gap-3">
-        {props.name !== undefined && (
-          <span
-            className={`truncate font-semibold text-ink ${isNameKept ? "max-w-[70%] shrink-0" : ""}`}
-          >
-            {props.name}
-          </span>
-        )}
-        <span className={`text-ink-muted ${isNameKept ? "truncate" : "shrink-0"}`}>
-          {props.text}
-        </span>
-      </span>
-      <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{props.time}</span>
-    </button>
   );
 }
 
@@ -101,21 +65,21 @@ function WaitingDraft(props: {
       />
     );
   return (
-    <PaneRow
-      icon={icon}
-      name={draft.channelName ?? person?.name ?? draft.subject}
-      text={text}
-      shortens="text"
-      time={time}
-      onOpen={props.onOpen}
-    />
+    <button
+      type="button"
+      onClick={props.onOpen}
+      className="-mx-2.5 flex h-[42px] w-[calc(100%+20px)] cursor-pointer items-center gap-3 rounded-[9px] px-2.5 text-left text-[14.5px] leading-5 hover:bg-surface-hover"
+    >
+      <span className="flex w-6 shrink-0 justify-center">{icon}</span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-3">
+        <span className="max-w-[70%] shrink-0 truncate font-semibold text-ink">
+          {draft.channelName ?? person?.name ?? draft.subject}
+        </span>
+        <span className="truncate text-ink-muted">{text}</span>
+      </span>
+      <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{time}</span>
+    </button>
   );
-}
-
-function ActivityIcon({ source, targetSection }: Activity) {
-  if (source !== undefined) return <AppIcon source={source} size={20} />;
-  if (targetSection === "agents") return <Search size={17} strokeWidth={1.85} />;
-  return <SectionNavIcon id={targetSection} size={17} strokeWidth={1.85} />;
 }
 
 const RECIPIENT_CHOICES = [
@@ -211,30 +175,14 @@ export function AgentPane(props: {
         {!agent.isAltered && (
           <Rights agent={agent} groups={props.groups} onChange={actions.onChange} />
         )}
-        {agent.activity.length > 0 && (
-          <PaneSection heading="Lately">
-            {agent.activity.map((entry) => (
-              <PaneRow
-                key={entry.id}
-                icon={<ActivityIcon {...entry} />}
-                name={entry.title}
-                text={entry.description}
-                shortens={entry.title === undefined ? "text" : "name"}
-                time={formatPastTime(entry.at)}
-                onOpen={
-                  actions.canOpenActivity(entry)
-                    ? () =>
-                        actions.onNavigate(
-                          entry.targetSection,
-                          entry.targetInboxId,
-                          entry.targetChannelId,
-                        )
-                    : undefined
-                }
-              />
-            ))}
-          </PaneSection>
-        )}
+        <AgentActivity
+          activity={agent.activity}
+          onOpen={(entry) => {
+            if (!actions.canOpenActivity(entry)) return undefined;
+            const { targetSection, targetInboxId, targetChannelId } = entry;
+            return () => actions.onNavigate(targetSection, targetInboxId, targetChannelId);
+          }}
+        />
       </div>
     </div>
   );
