@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { removeTracking } from "@airdust/shared/webAddressNames";
+
 import { openLink } from "../lib/openLink.ts";
 
 /** A card under a message that opens one of its links. */
@@ -8,7 +10,7 @@ export function LinkCard(props: {
   readonly className: string;
   readonly children: ReactNode;
 }) {
-  const { url } = props;
+  const url = removeTracking(props.url);
   return (
     <a
       href={url}
