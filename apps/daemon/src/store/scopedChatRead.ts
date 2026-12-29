@@ -13,6 +13,7 @@ import {
   type ReadRequest,
   type ScopedItem,
 } from "./ScopedItem.ts";
+import type { Page } from "./scopedPages.ts";
 import { DELETED_FLAG } from "./shownInChannel.ts";
 
 const CHAT_MESSAGE_LIMIT = 40;
@@ -90,12 +91,13 @@ function describeChatMessage(
 
 /**
  * Finds the first message of the thread a message is in. A chat in Teams or WhatsApp has answers
- * that quote a message, but no threads.
+ * that quote a message, but no threads. Next to a message of the chat itself it goes on in the
+ * chat, also when the message that was opened got its first answer since.
  */
 function findThreadId(
   db: DatabaseSync,
   chat: ChatRow,
-  messageId: string | undefined,
+  { messageId, beside }: { readonly messageId: string | undefined } & Pick<ReadRequest, "beside">,
 ): string | undefined {
   const hasThreads = chat.kind === "channel" || chat.source === "slack";
   if (!hasThreads || messageId === undefined) return undefined;
@@ -106,14 +108,26 @@ function findThreadId(
        OR EXISTS (SELECT 1 FROM items reply WHERE reply.parent_item_id = ?1))`,
     messageId,
   );
-  return thread?.id;
+  if (thread === undefined || beside === undefined) return thread?.id;
+  const isInThread = sqlGet(
+    db,
+    `SELECT 1 FROM items WHERE id = ? AND parent_item_id = ?`,
+    beside.messageId,
+    thread.id,
+  );
+  return isInThread === undefined ? undefined : thread.id;
 }
 
-/** Counts how many of the newest messages to skip, so that a few come after the given one. */
-function countToSkip(
+/** Whether a message is still there. Next to a deleted one there is no telling what comes. */
+function hasMessage(db: DatabaseSync, messageId: string): boolean {
+  return sqlGet(db, `SELECT 1 FROM items WHERE id = ?`, messageId) !== undefined;
+}
+
+/** Counts the messages after the given one. */
+function countLater(
   db: DatabaseSync,
   { chatId, accountId, threadId }: Conversation,
-  { messageId, limit }: { readonly messageId: string; readonly limit: number },
+  messageId: string,
 ): number {
   const later = sqlGet<{ readonly amount: number }>(
     db,
@@ -124,7 +138,33 @@ function countToSkip(
     threadId ?? null,
     messageId,
   );
-  return Math.max(0, (later?.amount ?? 0) - Math.floor(limit / 4));
+  return later?.amount ?? 0;
+}
+
+/**
+ * Picks how many of the newest messages to skip, which are a few less than those after the given
+ * one. Next to a message there can be fewer messages than fit on a page.
+ */
+function pickPage(
+  db: DatabaseSync,
+  conversation: Conversation,
+  about: {
+    readonly messageId: string | undefined;
+    readonly beside: ReadRequest["beside"];
+    readonly limit: number;
+  },
+): Page {
+  const { messageId, beside, limit } = about;
+  if (beside !== undefined) {
+    const later = countLater(db, conversation, beside.messageId);
+    if (!beside.isAfter) return { offset: later + 1, limit };
+    return { offset: Math.max(0, later - limit), limit: Math.min(limit, later) };
+  }
+  if (messageId === undefined || messageId === conversation.threadId) {
+    return { offset: 0, limit };
+  }
+  const later = countLater(db, conversation, messageId);
+  return { offset: Math.max(0, later - Math.floor(limit / 4)), limit };
 }
 
 /** Reads the first message of a thread, which is on every page of it. */
@@ -177,7 +217,7 @@ const NOTHING_FURTHER = { quoted: [], earlierLinks: undefined };
 function readNewest(
   db: DatabaseSync,
   { chatId, accountId, threadId }: Conversation,
-  { limit, offset }: { readonly limit: number; readonly offset: number },
+  { limit, offset }: Page,
 ): ReadonlyArray<ChatMessageRow> {
   return sqlAll<ChatMessageRow>(
     db,
@@ -213,17 +253,19 @@ export function readScopedChat(
     ...accounts.ids,
   );
   if (chat === undefined) return undefined;
-  const threadId = findThreadId(db, chat, messageId);
+  const beside =
+    request.beside && hasMessage(db, request.beside.messageId) ? request.beside : undefined;
+  const threadId = findThreadId(db, chat, { messageId, beside });
   const threadStart = readThreadStart(db, threadId);
-  const limit = Math.max(1, (request.limit ?? CHAT_MESSAGE_LIMIT) - threadStart.length);
+  const pageLimit = Math.max(1, (request.limit ?? CHAT_MESSAGE_LIMIT) - threadStart.length);
   const conversation = { chatId, accountId: chat.account_id, threadId };
-  const startsAtMessage = messageId !== undefined && messageId !== threadId;
-  const usualOffset = startsAtMessage ? countToSkip(db, conversation, { messageId, limit }) : 0;
-  const offset = request.offset ?? usualOffset;
+  const usual = pickPage(db, conversation, { messageId, beside, limit: pageLimit });
+  const { offset = usual.offset } = request;
+  const { limit } = usual;
   const found = readNewest(db, conversation, { limit, offset });
   const shown = found.slice(0, limit).reverse();
   const { quoted, earlierLinks } =
-    messageId === undefined || offset !== usualOffset
+    messageId === undefined || beside !== undefined || offset !== usual.offset
       ? NOTHING_FURTHER
       : readFromFurtherAway(db, conversation, { messageId, threadStart, shown });
   const messages = [...threadStart, ...quoted, ...shown].toSorted(
@@ -244,6 +286,7 @@ export function readScopedChat(
     messages: messages.map((message) => ({
       ...describe(message),
       asked: message.id === messageId || undefined,
+      fromFurtherAway: quoted.includes(message) || undefined,
     })),
     earlierLinks,
   };

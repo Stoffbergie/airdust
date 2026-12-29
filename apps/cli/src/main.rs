@@ -368,6 +368,7 @@ fn tool_method(tool: &str) -> Option<&'static str> {
     match tool {
         "whoami" => Some("whoami"),
         "look" => Some("look"),
+        "open" => Some("open"),
         "catch_up" => Some("catchUp"),
         "person" => Some("person"),
         "inbox_list" => Some("inbox.list"),
@@ -509,6 +510,7 @@ fn usage() -> String {
          access [--wait]   Show whether the person answered, or wait for it up to 90 seconds\n  \
          whoami            Show what this token may do, and in which accounts\n  \
          look [more]       Show in a few lines what needs you now\n  \
+         open <ids>        Open up to five things by the short ids that look gives\n  \
          catch-up [since]  Show what is new, who waits for you and today's events\n  \
          person <name>     Show what is recent with one person\n  \
          inbox             List open inbox items\n  \
@@ -637,6 +639,7 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
     let request = match command {
         "whoami" => ("whoami", json!({})),
         "look" => ("look", json!({ "more": operand(0) })),
+        "open" => ("open", json!({ "ids": operands })),
         "catch-up" => ("catchUp", json!({ "since": operand(0) })),
         "person" => ("person", json!({ "who": operands.join(" ") })),
         "inbox" => ("inbox.list", json!({})),
@@ -733,7 +736,7 @@ fn main() {
                 params.extend(page);
             }
             let reply = call_daemon(&connection, method, &params);
-            if command == "look" {
+            if matches!(command, "look" | "open") {
                 reply.and_then(|reply| {
                     read_answer(&reply).map(|parts| without_controls(&parts.join("\n\n")))
                 })

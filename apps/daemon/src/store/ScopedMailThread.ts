@@ -9,7 +9,7 @@ import { listThreadEntries, type MailThreadKey, type ThreadEntry } from "./MailT
 import { sqlGet } from "./queryRows.ts";
 import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
 import { listMailLinks } from "./scopedMailLinks.ts";
-import { withoutPadding } from "./scopedPages.ts";
+import { type Page, withoutPadding } from "./scopedPages.ts";
 
 const MAIL_MESSAGE_LIMIT = 20;
 const MAX_TEXT_LENGTH = 10_000;
@@ -52,21 +52,29 @@ function describeMail(entry: ThreadEntry, isWhole: boolean): Record<string, unkn
 }
 
 /** Which mails to give, newest first. Without an offset, the one that was asked for is among them. */
-function pickOffset(
+function pickPage(
   entries: ReadonlyArray<ThreadEntry>,
   named: ThreadEntry | undefined,
-  { offset, limit }: { readonly offset: number | undefined; readonly limit: number },
-): number {
-  if (offset !== undefined || named === undefined) return offset ?? 0;
+  { offset, limit, beside }: Pick<ReadRequest, "offset" | "beside"> & { readonly limit: number },
+): Page {
+  const last = beside && findShownMessage(entries, beside.messageId);
+  if (last !== undefined) {
+    const newerCount = entries.length - 1 - entries.indexOf(last);
+    if (beside?.isAfter !== true) return { offset: newerCount + 1, limit };
+    return { offset: Math.max(0, newerCount - limit), limit: Math.min(limit, newerCount) };
+  }
+  if (offset !== undefined || named === undefined) {
+    return { offset: offset ?? 0, limit };
+  }
   const newerThanNamed = entries.length - 1 - entries.indexOf(named);
-  return Math.max(0, newerThanNamed + 1 - limit);
+  return { offset: Math.max(0, newerThanNamed + 1 - limit), limit };
 }
 
 /** Reads the mails of a conversation in pages, or with `full` only the named one, all of it. */
 export function readMailThread(
   db: DatabaseSync,
   thread: MailThreadKey & { readonly storedId: string; readonly subject: string },
-  { offset: askedOffset, limit = MAIL_MESSAGE_LIMIT, isFull }: ReadRequest,
+  { offset: askedOffset, limit: askedLimit = MAIL_MESSAGE_LIMIT, isFull, beside }: ReadRequest,
 ): ScopedItem | undefined {
   const entries = listThreadEntries({ db, nowMs: Date.now() }, thread);
   const named = findShownMessage(entries, thread.storedId);
@@ -85,7 +93,8 @@ export function readMailThread(
     inInbox: inbox?.state === "open",
   } as const;
   if (isFull && named !== undefined) return { ...item, messages: [describeMail(named, true)] };
-  const offset = pickOffset(entries, named, { offset: askedOffset, limit });
+  const about = { offset: askedOffset, limit: askedLimit, beside };
+  const { offset, limit } = pickPage(entries, named, about);
   const end = Math.max(0, entries.length - offset);
   const start = Math.max(0, end - limit);
   return {

@@ -14,6 +14,8 @@ export interface ReadRequest {
   /** How many of the newest messages to skip. */
   readonly offset: number | undefined;
   readonly limit: number | undefined;
+  /** Goes on right before a message, or after it, instead of with an offset. */
+  readonly beside?: { readonly messageId: string; readonly isAfter: boolean } | undefined;
   /** Gives texts with the earlier mails they repeat, however long. */
   readonly isFull: boolean;
 }
