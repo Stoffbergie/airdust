@@ -2,7 +2,7 @@ import type { SearchHitView } from "@airdust/contracts";
 
 import type { RepeatedChats } from "./repeatedChats.ts";
 import type { SearchLimits } from "./searchNarrowing.ts";
-import { foldText, parseSearchTerms } from "./searchText.ts";
+import { parseSearchTerms } from "./searchText.ts";
 
 /** A result, and how many there are in the same chat. */
 export interface HitGroup {
@@ -23,7 +23,7 @@ export function leaveOutTwinEvents(
   const firstAccounts = new Map<string, string>();
   return hits.filter(({ kind, atMs, title, accountId }) => {
     if (kind !== "calendar") return true;
-    const key = `${String(atMs)} ${foldText(title)}`;
+    const key = `${String(atMs)} ${title.trim().replace(/\s+/g, " ")}`;
     const firstAccount = firstAccounts.get(key) ?? accountId;
     firstAccounts.set(key, firstAccount);
     return firstAccount === accountId;
