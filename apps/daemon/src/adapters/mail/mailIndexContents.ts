@@ -14,6 +14,7 @@ import type { StoredMailIdentity } from "./mailIdentity.ts";
 import { discoverAppleMailAccounts, type ResolvedAppleMailAccount } from "./mailMetadata.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
 import type { StoredMailRow } from "./mailSyncPlan.ts";
+import { glanceAtMail } from "./newestMailReader.ts";
 import { readEnvelopeIndexInSteps } from "./sharedEnvelopeIndex.ts";
 
 /** What one pass over Apple Mail's index found, and how to reach the message files. */
@@ -21,6 +22,8 @@ export interface MailIndexContents {
   readonly accounts: ReadonlyMap<string, ResolvedAppleMailAccount>;
   readonly envelopes: ReadonlyArray<MailEnvelopeRecord>;
   readonly newestRowId: number;
+  /** What a glance at these messages says for as long as there is no news. */
+  readonly glance: string;
   /** When Apple Mail had last written to its index before it was read. */
   readonly writtenAt: number;
   /** What the folder list shows, to notice a change to it. */
@@ -30,7 +33,15 @@ export interface MailIndexContents {
   readonly isBodyComplete: (env: MailEnvelopeRecord, bodyRef: string | null) => boolean;
 }
 
-/** Reads accounts and messages from Apple Mail's index in steps, then lets go of the file. */
+/** Changes with the mailboxes there are and how much is in them. */
+export function describeFolders(mailRoot: string | undefined): string {
+  return JSON.stringify(discoverMailFolders(mailRoot));
+}
+
+/**
+ * Reads accounts and messages from Apple Mail's index in steps, then lets go of the file. Looks at
+ * the folders first, so that what is moved meanwhile still shows as a change the next time.
+ */
 export function* readMailIndex(
   found: {
     readonly versionRoot: string;
@@ -41,6 +52,7 @@ export function* readMailIndex(
   awaited: ReadonlyArray<StoredMailIdentity>,
 ): Generator<void, MailIndexContents> {
   const writtenAt = readIndexWrittenAt(found.indexPath);
+  const folders = describeFolders(found.mailRoot);
   const contents = yield* readEnvelopeIndexInSteps(
     found.indexPath,
     function* (db) {
@@ -51,12 +63,16 @@ export function* readMailIndex(
         accounts,
         envelopes,
         newestRowId: readNewestRowId(db),
+        glance: glanceAtMail(
+          db,
+          envelopes.map(({ rowId }) => rowId),
+        ),
         storeUuid: readMailStoreUuid(db),
       };
     },
     BACKGROUND_LOCK_WAIT_MS,
   );
-  const { accounts, envelopes, newestRowId, storeUuid } = contents;
+  const { accounts, envelopes, newestRowId, glance, storeUuid } = contents;
   const bodyFolders = new Map<string, string>();
   const bodyFolderOf = (mailboxUrl: string): string => {
     const known = bodyFolders.get(mailboxUrl);
@@ -70,8 +86,9 @@ export function* readMailIndex(
     accounts,
     envelopes,
     newestRowId,
+    glance,
     writtenAt,
-    folders: JSON.stringify(discoverMailFolders(found.mailRoot)),
+    folders,
     locateBody: (env) =>
       resolveEmlxPath({
         versionRoot: found.versionRoot,
@@ -85,15 +102,21 @@ export function* readMailIndex(
   };
 }
 
-/** Whether a message was stored without its whole text, or from a file Apple Mail has moved since. */
-export function hasMissingBodies(
+/** A message without its whole text, or whose file Apple Mail has moved, and the file it is from. */
+export interface MissingBody {
+  readonly env: MailEnvelopeRecord;
+  readonly bodyRef: string | undefined;
+}
+
+export function listMissingBodies(
   stored: ReadonlyArray<StoredMailRow>,
   index: MailIndexContents,
-): boolean {
+): ReadonlyArray<MissingBody> {
   const bodyRefs = new Map(stored.map((row) => [row.external_id, row.body_ref]));
-  return index.envelopes.some(
-    (env) => !index.isBodyComplete(env, bodyRefs.get(String(env.rowId)) ?? null),
-  );
+  return index.envelopes.flatMap((env) => {
+    const bodyRef = bodyRefs.get(String(env.rowId)) ?? null;
+    return index.isBodyComplete(env, bodyRef) ? [] : [{ env, bodyRef: bodyRef ?? undefined }];
+  });
 }
 
 function readIndexWrittenAt(indexPath: string): number {

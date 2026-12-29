@@ -1,5 +1,3 @@
-import { formatDayLabel } from "@airdust/shared/inboxTime";
-
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { TableReads } from "../store/TableChanges.ts";
@@ -7,11 +5,7 @@ import type { MailEnvelopeRecord } from "./mail/envelopeReader.ts";
 import { applyConversations } from "./mail/mailConversationSync.ts";
 import { readMailCursor, writeMailCursor } from "./mail/mailCursors.ts";
 import { renameFolderReplies } from "./mail/mailFolderEnvelope.ts";
-import {
-  hasMissingBodies,
-  type MailIndexContents,
-  readMailIndex,
-} from "./mail/mailIndexContents.ts";
+import { type MailIndexContents, readMailIndex } from "./mail/mailIndexContents.ts";
 import {
   findGoneRows,
   forgetMovedConversations,
@@ -21,6 +15,7 @@ import {
   resolveIndexGeneration,
 } from "./mail/mailIndexGeneration.ts";
 import { ingestMailMessage, type OpenedMailFile, openMailFile } from "./mail/mailIngest.ts";
+import { type LastMailSync, lookForMailNews, type MailNow, rememberMail } from "./mail/mailNews.ts";
 import { findEnvelopeIndex, readIndexFileStamp } from "./mail/mailPaths.ts";
 import { removeStraySearchEntries } from "./mail/mailSearchRepair.ts";
 import { readMailAccounts, readOwnAddress, storeMailAccounts } from "./mail/mailSyncHelpers.ts";
@@ -33,7 +28,6 @@ import {
 import { readInParts } from "./mail/readInParts.ts";
 import { inSteps, runSteps } from "./storeSteps.ts";
 
-const MISSING_BODY_RETRY_MS = 60_000;
 /** Raised when messages have to be read again because reading them has changed. */
 const READER_VERSION = "2";
 
@@ -42,14 +36,6 @@ interface MailSyncOptions {
   readonly nowMs: number;
   readonly isFixture?: boolean | undefined;
   readonly force?: boolean | undefined;
-}
-
-interface LastMailSync {
-  readonly fileStamp: string;
-  readonly atMs: number;
-  readonly newestRowId: number;
-  readonly folders: string;
-  readonly hasMissingBodies: boolean;
 }
 
 const lastMailSyncs = new WeakMap<StoreDb, LastMailSync>();
@@ -114,10 +100,13 @@ function* applyPlan(
   return changedItems.reduce((count, items) => count + items.length, changedRows + rereadCount);
 }
 
-/** Whether mail is read again without a change: for missing files, and for the names of the days. */
-function isDueAnyway(last: LastMailSync, nowMs: number): boolean {
-  if (formatDayLabel(last.atMs, nowMs) !== "Today") return true;
-  return last.hasMissingBodies && nowMs - last.atMs >= MISSING_BODY_RETRY_MS;
+/** Whether mail can stay as the last sync left it. */
+function hasNoMailNews(store: StoreDb, now: Omit<MailNow, "store">): boolean {
+  const last = lastMailSyncs.get(store);
+  const known = last === undefined ? undefined : lookForMailNews(last, { ...now, store });
+  if (known === undefined) return false;
+  lastMailSyncs.set(store, known);
+  return true;
 }
 
 /** Whether messages or folders changed since the last sync, also outside the inbox. */
@@ -141,16 +130,15 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   const { nowMs, isFixture = false } = options;
   const found = findEnvelopeIndex(options.mailRoot);
   if (found === undefined) return 0;
+  const source = { ...found, mailRoot: options.mailRoot };
   const fileStamp = readIndexFileStamp(found.indexPath);
   const last = lastMailSyncs.get(store);
-  const isUpToDate = last?.fileStamp === fileStamp && !isDueAnyway(last, nowMs);
-  if (options.force !== true && isUpToDate) return 0;
+  if (options.force !== true && hasNoMailNews(store, { ...source, fileStamp, nowMs })) return 0;
 
   const decisionsBefore = readDecisionChanges(store);
   const storedRows = yield* readStoredMailRows(store);
   const generation = resolveIndexGeneration(store, found, isFixture);
   const awaited = generation.isRebuilt ? storedRows : readAwaitedMessages(store);
-  const source = { ...found, mailRoot: options.mailRoot };
   const index = yield* readMailIndex(source, storedRows, awaited);
   yield;
   const envelopes = yield* readInParts(index.envelopes, (part) =>
@@ -184,13 +172,14 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   const rowsNow = hasNewRows ? yield* readStoredMailRows(store) : storedRows;
   yield;
   const isSecondLookDue = generation.isRebuilt || !store.tableChanges.isUnchanged(decisionsBefore);
-  lastMailSyncs.set(store, {
-    fileStamp: isSecondLookDue ? "" : fileStamp,
-    atMs: nowMs,
-    newestRowId: index.newestRowId,
-    folders: index.folders,
-    hasMissingBodies: hasMissingBodies(rowsNow, index),
-  });
+  lastMailSyncs.set(
+    store,
+    rememberMail(index, rowsNow, {
+      fileStamp: isSecondLookDue ? "" : fileStamp,
+      atMs: nowMs,
+      decisions: decisionsBefore,
+    }),
+  );
   const isShownAnew = isChangedElsewhere(last, index) || readMailAccounts(store) !== accountsBefore;
   if (changed > 0 || isShownAnew) store.bumpRevision();
   return changed;
