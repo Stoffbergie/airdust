@@ -21,7 +21,7 @@ const TERMINAL_NAMES = new Set([
   "NODE_EXTRA_CA_CERTS",
 ]);
 
-type Environment = Readonly<Record<string, string>>;
+export type Environment = Readonly<Record<string, string>>;
 
 /** What a new terminal starts from. The keys of Airdust itself are not in it. */
 function readStartEnvironment(shell: string): Environment {
@@ -48,9 +48,14 @@ function parseEnvironment(output: string): Environment | undefined {
   return Object.fromEntries(pairs);
 }
 
-/** Where these programs usually are, for when the shell does not tell. */
-function withUsualFolders(environment: Environment): Environment {
+function findShell(): string {
+  return process.env["SHELL"] ?? NodeOS.userInfo().shell ?? "/bin/zsh";
+}
+
+/** The folders these programs are usually in, for when the shell does not tell. */
+export function guessTerminalEnvironment(): Environment {
   const home = NodeOS.homedir();
+  const start = readStartEnvironment(findShell());
   const folders = [
     NodePath.join(home, ".local/bin"),
     NodePath.join(home, ".bun/bin"),
@@ -58,15 +63,16 @@ function withUsualFolders(environment: Environment): Environment {
     "/opt/homebrew/bin",
     "/usr/local/bin",
   ];
-  return { ...environment, PATH: [environment["PATH"], ...folders].join(":") };
+  return { ...start, PATH: [start["PATH"], ...folders].join(":") };
 }
 
 /**
  * Reads what programs need from the environment of a new terminal, as an app does not get the
- * `PATH` that programs were installed on. It asks the shell of the person, the way T3 Code does.
+ * `PATH` that programs were installed on. It asks the shell of the person, the way T3 Code does,
+ * and gives nothing when that did not answer.
  */
-export function readTerminalEnvironment(): Promise<Environment> {
-  const shell = process.env["SHELL"] ?? NodeOS.userInfo().shell ?? "/bin/zsh";
+export function readTerminalEnvironment(): Promise<Environment | undefined> {
+  const shell = findShell();
   const start = readStartEnvironment(shell);
   return new Promise((resolve) => {
     const child = NodeChildProcess.execFile(
@@ -81,7 +87,7 @@ export function readTerminalEnvironment(): Promise<Environment> {
       },
       (_error, output) => {
         const found = parseEnvironment(output);
-        resolve(found === undefined ? withUsualFolders(start) : { ...start, ...found });
+        resolve(found && { ...start, ...found });
       },
     );
     child.stdin?.end();

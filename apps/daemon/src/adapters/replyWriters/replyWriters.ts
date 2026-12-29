@@ -6,12 +6,26 @@ import * as NodePath from "node:path";
 import { ReplyWriterId, type ReplyWritersView } from "@airdust/contracts";
 
 import { REPLY_WRITER_PROGRAMS } from "./replyWriterPrograms.ts";
-import { readTerminalEnvironment } from "./terminalEnvironment.ts";
+import {
+  type Environment,
+  guessTerminalEnvironment,
+  readTerminalEnvironment,
+} from "./terminalEnvironment.ts";
 
 const SIGN_IN_TIMEOUT_MS = 10_000;
 const WRITE_TIMEOUT_MS = 20_000;
 
-let terminalEnvironment: ReturnType<typeof readTerminalEnvironment> | undefined;
+let known: Environment | undefined;
+let reading: Promise<Environment | undefined> | undefined;
+
+/** Keeps the last answer of the shell. One that failed is asked for again the next time. */
+async function lookUpEnvironment(): Promise<Environment> {
+  reading ??= readTerminalEnvironment().finally(() => {
+    reading = undefined;
+  });
+  known = (await reading) ?? known;
+  return known ?? guessTerminalEnvironment();
+}
 
 interface ProgramAnswer {
   readonly isInstalled: boolean;
@@ -23,6 +37,7 @@ async function runProgram(
   writer: ReplyWriterId,
   args: ReadonlyArray<string>,
   options: {
+    readonly env: Environment;
     /** An empty folder, so a program finds no project and always the same place. */
     readonly folder: string;
     readonly timeoutMs: number;
@@ -30,8 +45,6 @@ async function runProgram(
     readonly signal?: AbortSignal;
   },
 ): Promise<ProgramAnswer> {
-  terminalEnvironment ??= readTerminalEnvironment();
-  const env = await terminalEnvironment;
   if (options.signal?.aborted === true) return { isInstalled: true, hasWorked: false, output: "" };
   NodeFS.mkdirSync(options.folder, { recursive: true });
   return new Promise((resolve) => {
@@ -40,7 +53,7 @@ async function runProgram(
       args,
       {
         encoding: "utf8",
-        env,
+        env: options.env,
         cwd: options.folder,
         timeout: options.timeoutMs,
         signal: options.signal,
@@ -59,11 +72,12 @@ function writerFolder(dataDir: string): string {
 
 /** Finds the programs that can suggest a reply, and looks again each time. */
 export async function findReplyWriters(dataDir: string): Promise<ReplyWritersView["found"]> {
-  terminalEnvironment = readTerminalEnvironment();
+  const env = await lookUpEnvironment();
   const answers = await Promise.all(
     ReplyWriterId.literals.map(async (id) => ({
       id,
       answer: await runProgram(id, REPLY_WRITER_PROGRAMS[id].signInArgs, {
+        env,
         folder: writerFolder(dataDir),
         timeoutMs: SIGN_IN_TIMEOUT_MS,
       }),
@@ -81,6 +95,7 @@ export async function writeReply(
 ): Promise<string | undefined> {
   const program = REPLY_WRITER_PROGRAMS[writer];
   const { hasWorked, output } = await runProgram(writer, program.writeArgs, {
+    env: known ?? (await lookUpEnvironment()),
     folder: writerFolder(options.dataDir),
     timeoutMs: WRITE_TIMEOUT_MS,
     input: options.chat,
