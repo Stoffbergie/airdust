@@ -97,15 +97,13 @@ function findPointedId(): string | undefined {
   );
   const opened = document.querySelectorAll<HTMLElement>("header [data-agent-copy]");
   const pointedAt = [...pointed].at(-1);
-  if (pointedAt !== undefined && readCopyId(pointedAt) === undefined) return undefined;
   const reachable = [...opened].filter((button) => button.closest("[inert]") === null);
-  return (
+  const chosen =
     readCopyId(document.querySelector<HTMLElement>("[data-agent-copy]:focus-visible")) ??
     readCopyId(pointedAt) ??
-    listSelectedIds().at(-1) ??
-    readCopyId(focused) ??
-    readCopyId(reachable.at(-1))
-  );
+    listSelectedIds().at(-1);
+  if (chosen !== undefined || pointedAt !== undefined) return chosen;
+  return readCopyId(focused) ?? readCopyId(reachable.at(-1));
 }
 
 /** Copies for an assistant with Command Shift C. With Option too it copies everything as text. */
