@@ -2,12 +2,14 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { ChatSourceId } from "@airdust/contracts";
 
+import { IS_SHOWN_SHARED_CHAT_SQL } from "./groupChat.ts";
 import { toPersonKey } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { MeetingGuest } from "./ScopedEvents.ts";
 import { readWholeAddress } from "./searchNarrowing.ts";
 import { readSearchShelf } from "./searchShelf.ts";
 import { foldText, matchesEverySearchTerm, parseSearchTerms } from "./searchText.ts";
+import { DELETED_FLAG } from "./shownInChannel.ts";
 
 /** What one place knows of someone: mail, a chat account, a calendar. */
 export interface PersonRecord {
@@ -21,6 +23,8 @@ export interface PersonRecord {
   readonly chatId: string | undefined;
   /** When mail last came from them, or `0`. */
   readonly lastMailMs: number;
+  /** When they last wrote in a channel or group chat lately, or `0`. */
+  readonly lastInSharedChatsMs: number;
 }
 
 /** Someone in the allowed accounts, with everything that is surely about them. */
@@ -32,36 +36,45 @@ export interface FoundPerson {
   readonly records: ReadonlyArray<PersonRecord>;
 }
 
-/** Whom to find, and where to look for people who are only in meetings or channels. */
+/** Whom to find, and where to look for people who are only in meetings or shared chats. */
 interface PersonQuestion {
   readonly who: string;
   readonly guests: ReadonlyArray<MeetingGuest>;
-  readonly inChannelsSinceMs: number;
+  readonly inSharedChatsSinceMs: number;
 }
 
-/** Reads who wrote since a moment in channels that are switched on. */
-function readAuthorsInChannels(
+/** Reads who wrote since a moment in channels and group chats that are switched on, and when last. */
+function readAuthorsInSharedChats(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   sinceMs: number,
-): ReadonlySet<string> {
-  const rows = sqlAll<{ readonly account_id: string; readonly sender_subject_id: string }>(
+): ReadonlyMap<string, number> {
+  const rows = sqlAll<{
+    readonly account_id: string;
+    readonly sender_subject_id: string;
+    readonly last_ms: number;
+  }>(
     db,
-    `SELECT DISTINCT i.account_id, i.sender_subject_id FROM items i
-     JOIN containers c ON c.id = i.container_id AND c.kind = 'channel' AND c.is_included = 1
-     WHERE i.account_id IN (SELECT value FROM json_each(?)) AND i.created_at > ?`,
+    `SELECT i.account_id, i.sender_subject_id, max(i.created_at) AS last_ms FROM items i
+     JOIN containers c ON c.id = i.container_id AND ${IS_SHOWN_SHARED_CHAT_SQL}
+     WHERE i.account_id IN (SELECT value FROM json_each(?)) AND i.created_at > ?
+       AND (i.flags_mask & ${String(DELETED_FLAG)}) = 0
+     GROUP BY i.account_id, i.sender_subject_id ORDER BY last_ms`,
     JSON.stringify(accountIds),
     sinceMs,
   );
-  return new Set(rows.map((row) => `${row.account_id} ${toPersonKey(row.sender_subject_id)}`));
+  return new Map(
+    rows.map((row) => [`${row.account_id} ${toPersonKey(row.sender_subject_id)}`, row.last_ms]),
+  );
 }
 
-/** Lists the people with mail or a chat, those who are only in channels, and those in meetings. */
+/** Lists the people with mail or a chat, those who are only in shared chats, and those in meetings. */
 function listRecords(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  { guests, inChannelsSinceMs }: PersonQuestion,
+  { guests, inSharedChatsSinceMs }: PersonQuestion,
 ): ReadonlyArray<PersonRecord> {
+  const authors = readAuthorsInSharedChats(db, accountIds, inSharedChatsSinceMs);
   const known = readSearchShelf(db)
     .people.filter(({ accountId }) => accountIds.includes(accountId))
     .map(({ source, accountId, name, email, personKey, chatId, lastSeenMs }): PersonRecord => ({
@@ -72,10 +85,10 @@ function listRecords(
       personKey,
       chatId,
       lastMailMs: source === "mail" ? lastSeenMs : 0,
+      lastInSharedChatsMs: authors.get(`${accountId} ${personKey}`) ?? 0,
     }));
   const hasChat = new Set(known.map(({ accountId, personKey }) => `${accountId} ${personKey}`));
-  const authors = readAuthorsInChannels(db, accountIds, inChannelsSinceMs);
-  const inChannels = sqlAll<{
+  const inSharedChats = sqlAll<{
     readonly account_id: string;
     readonly source: ChatSourceId;
     readonly person_key: string;
@@ -101,6 +114,7 @@ function listRecords(
       personKey: row.person_key,
       chatId: undefined,
       lastMailMs: 0,
+      lastInSharedChatsMs: authors.get(`${row.account_id} ${row.person_key}`) ?? 0,
     }));
   const inMeetings = guests.map(({ name, email }): PersonRecord => ({
     from: "calendar",
@@ -110,8 +124,9 @@ function listRecords(
     personKey: "",
     chatId: undefined,
     lastMailMs: 0,
+    lastInSharedChatsMs: 0,
   }));
-  return [...known, ...inChannels, ...inMeetings];
+  return [...known, ...inSharedChats, ...inMeetings];
 }
 
 /** Without an address, the same name in two places can be two people. */
