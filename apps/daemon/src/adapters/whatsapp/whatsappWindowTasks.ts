@@ -206,9 +206,9 @@ function react(window, chat, { messageId, emoji, isOn }) {
   const shown = openReactions(window, chat, messageId);
   const own = shown.find((element) => ax.isOn(element, "AXSelected"));
   const isOwn = own !== undefined && isSameEmoji(labelOf(own), emoji);
-  if (isOwn === isOn) return;
-  if (isOwn && shown.indexOf(own) >= QUICK_REACTIONS) refuse("whatsapp_not_offered");
-  const quick = isOwn ? own : shown.find((element) => isSameEmoji(labelOf(element), emoji));
+  if (isOn ? isOwn : !own) return;
+  if (!isOn && shown.indexOf(own) >= QUICK_REACTIONS) refuse("whatsapp_not_offered");
+  const quick = isOn ? shown.find((element) => isSameEmoji(labelOf(element), emoji)) : own;
   if (quick) pressWhenFree(quick, "whatsapp_not_offered");
   else pickReaction(emoji);
   ax.wait(0.6);

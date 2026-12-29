@@ -89,10 +89,8 @@ interface ReactionPick {
 /** Changes the one reaction a message takes. A later pick ends one that still waits. */
 async function pickOnlyReaction(store: StoreDb, pick: ReactionPick): Promise<void> {
   const { itemId, wanted, send, onShown } = pick;
-  const only = onlyReactions.get(itemId) ?? {
-    lastPick: undefined,
-    there: readChatReactions(store, itemId).find(({ meReacted }) => meReacted),
-  };
+  const readOwn = () => readChatReactions(store, itemId).find(({ meReacted }) => meReacted);
+  const only = onlyReactions.get(itemId) ?? { lastPick: undefined, there: readOwn() };
   only.lastPick = pick;
   onlyReactions.set(itemId, only);
   const isWanted = () => only.lastPick === pick;
@@ -100,9 +98,13 @@ async function pickOnlyReaction(store: StoreDb, pick: ReactionPick): Promise<voi
     showOnlyReaction(store, itemId, reaction);
     onShown();
   };
+  const showAgain = () => {
+    only.there = readOwn();
+    showOnlyReaction(store, itemId, wanted);
+  };
   show(wanted);
   try {
-    await whileReactionWaits(itemId, () => send(isWanted));
+    await whileReactionWaits(itemId, { change: () => send(isWanted), showAgain });
     if (isWanted()) only.there = wanted;
   } catch (err) {
     if (isWanted()) throw err;
