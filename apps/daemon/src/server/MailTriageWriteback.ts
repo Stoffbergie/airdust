@@ -7,6 +7,7 @@ import {
   planMailWriteback,
   runMailWriteback,
 } from "../adapters/mail/mailWriteback.ts";
+import { recordStep } from "../feedback/traceRecorder.ts";
 import {
   cancelMailMove,
   claimDueMailWriteback,
@@ -30,6 +31,12 @@ const RETRY_DELAY_MS = 15_000;
 /** Time before a Mail that did not come up is started again. */
 const START_AGAIN_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 5;
+
+function describeFailure(result: MailWritebackResult): string | undefined {
+  if (result.status === "refused" || result.status === "closed") return result.status;
+  if (result.status !== "unavailable") return undefined;
+  return result.automationDenied ? "denied" : "did not answer";
+}
 
 /** Carries mail triage to Apple Mail from a durable queue that survives restarts and a closed Mail. */
 export class MailTriageWriteback {
@@ -129,12 +136,22 @@ export class MailTriageWriteback {
     const isUnasked = entry.aspect === "move" && !this.askedMoves.has(entry.inboxId);
     const canStartMail = isUnasked && Date.now() >= this.startMailAfter;
     if (this.isMailClosed && !canStartMail) return { status: "closed" };
+    const startedAt = Date.now();
     const result = await runMailWriteback({
       ...entry,
       runner: this.runner,
       canStartMail,
       isAllowed: () => !this.closed && this.store.safety.allowMailChanges,
     }).catch(() => ({ status: "unavailable", automationDenied: false }) as const);
+    if (result.status !== "unasked") {
+      recordStep({
+        kind: "mail",
+        name: entry.action,
+        params: { id: entry.inboxId },
+        startedAt,
+        error: describeFailure(result),
+      });
+    }
     if (canStartMail && result.status === "closed") {
       this.startMailAfter = Date.now() + START_AGAIN_MS;
     }

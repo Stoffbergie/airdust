@@ -12,6 +12,7 @@ import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { retryAgentKey, startAgentsOver } from "./agentKey.ts";
 import { describeAgentSetup } from "./agentSetup.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { FEEDBACK_RPC_HANDLERS } from "./feedbackRpcHandlers.ts";
 import { NOTIFICATION_RPC_HANDLERS } from "./notificationRpcHandlers.ts";
 import { OUTBOX_RPC_HANDLERS } from "./outboxRpcHandlers.ts";
 import { decodeAgentChange, readNewRights, str } from "./rpcHelpers.ts";
@@ -27,6 +28,7 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
 /** Agent, source, safety, and outbox RPC handlers registered on `DaemonRpcHandlers`. */
 export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   ...SOURCE_RPC_HANDLERS,
+  ...FEEDBACK_RPC_HANDLERS,
   "agents.change": (ctx, p) => {
     changeAgent(ctx.store, str(p, "agentId"), decodeAgentChange(p["change"]));
     return mutate(ctx);

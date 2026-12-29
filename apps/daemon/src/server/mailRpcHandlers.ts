@@ -6,7 +6,10 @@ import {
   listRecentFiles,
   requireOutgoingFiles,
 } from "../outbox/outgoingFiles.ts";
-import { queryMailMessagesWithReplyTargets } from "../outbox/replyContext.ts";
+import {
+  queryMailMessagesWithReplyTargets,
+  queryMailThreadWithReplyTargets,
+} from "../outbox/replyContext.ts";
 import { readSendsAt } from "../outbox/sendGrace.ts";
 import { sendOnce } from "../outbox/sendOnce.ts";
 import { requireMailThread, stageReplyToThread } from "../outbox/stageReply.ts";
@@ -38,6 +41,8 @@ export function reportStaged(
 /** RPC handlers that read, prepare and queue mail, registered on `DaemonRpcHandlers`. */
 export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
   ...COMPOSER_RPC_HANDLERS,
+  "mail.getDetail": (ctx, p) =>
+    queryMailThreadWithReplyTargets(ctx.store, str(p, "inboxId"), ctx.nowMs()) ?? null,
   "mail.getMessage": (ctx, p) => {
     const messageIds = new Set([str(p, "messageId")]);
     const [message] = queryMailMessagesWithReplyTargets(
