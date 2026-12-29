@@ -19,6 +19,7 @@ interface InboxFeedPaneProps {
   readonly lines: InboxLines;
   readonly items: ReadonlyArray<InboxItem>;
   readonly folder?: OpenMailFolder | undefined;
+  readonly meetingsNow: ReactNode;
   readonly mailClosedNote: ReactNode;
   readonly readingFirstTime: boolean;
   readonly selectedId: string | null;
@@ -56,6 +57,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
+      {props.meetingsNow}
       {items.length === 0 ? (
         <InboxFeedEmpty
           title={title}

@@ -9,7 +9,7 @@ import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { queryCalendarEvent, queryCalendarEvents } from "./CalendarQueries.ts";
 import { sqlAll } from "./queryRows.ts";
 
-interface CalendarViewContext {
+export interface CalendarViewContext {
   readonly mode: "live" | "local-fixtures";
   readonly nowMs: number;
 }

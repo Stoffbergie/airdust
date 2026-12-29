@@ -92,7 +92,7 @@ function listRowRuns(
 export class SnapshotParts {
   private readonly changes: TableChanges;
   private readonly kept = new Map<string, KeptPart>();
-  private readonly launchId = NodeCrypto.randomUUID();
+  private readonly launchId = NodeCrypto.randomBytes(6).toString("base64url");
   private versionCount = 0;
 
   constructor(changes: TableChanges) {

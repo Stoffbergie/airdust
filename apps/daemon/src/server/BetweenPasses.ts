@@ -8,6 +8,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { LocalNews } from "./LocalNews.ts";
 import { listLocalSources, type LocalReaders } from "./localSources.ts";
+import { MeetingWatch } from "./MeetingWatch.ts";
 import { keepTeamsSignedIn } from "./teamsSignInLook.ts";
 
 /** Slack says in one small answer which chats have news, so it can be asked more than each pass. */
@@ -35,6 +36,7 @@ export class BetweenPasses {
   private readonly options: BetweenPassesOptions;
   private stopKeepingTeams: (() => void) | undefined;
   private localNews: LocalNews | undefined;
+  private meetings: MeetingWatch | undefined;
   private slackTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: BetweenPassesOptions) {
@@ -46,6 +48,8 @@ export class BetweenPasses {
     this.stopKeepingTeams = keepTeamsSignedIn({ ...this.options, refreshChat });
     const readWhatsApp = () => refreshChat(["whatsapp"]);
     this.localNews = new LocalNews(listLocalSources({ ...readers, readWhatsApp }), isWatched);
+    this.meetings = new MeetingWatch({ ...this.options, isWindowOpen });
+    this.meetings.start();
     this.slackTimer = setInterval(() => {
       if (isWindowOpen()) void this.lookForSlackNews(onChatChanged);
     }, SLACK_NEWS_EVERY_MS).unref();
@@ -60,6 +64,7 @@ export class BetweenPasses {
   stop(): void {
     this.stopKeepingTeams?.();
     this.localNews?.stop();
+    this.meetings?.stop();
     clearInterval(this.slackTimer);
   }
 

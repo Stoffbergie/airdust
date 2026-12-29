@@ -15,11 +15,11 @@ import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toWallClock } from "./calendarDaySlices.ts";
 import { listIncomingCalls } from "./incomingCalls.ts";
-import { queryNextEvent } from "./NextEventQuery.ts";
+import { readEventsOfNow } from "./NextEventQuery.ts";
 import { readUnsentItems } from "./OutboxItemsQuery.ts";
 import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 import { describeAllPresence } from "./peoplePresence.ts";
-import { sqlAll, sqlGet } from "./queryRows.ts";
+import { nextMinuteMs, sqlAll, sqlGet } from "./queryRows.ts";
 import {
   queryContacts,
   queryNoteSummaries,
@@ -32,8 +32,6 @@ import { summarizeFolderCounts, summarizeWorkspaceSources } from "./SourceSummar
 import type { StoreDb } from "./StoreDb.ts";
 import { trackChatLists } from "./trackedChatLists.ts";
 import { hasItemFromLater, trackInboxCount, trackInboxItems } from "./trackedInbox.ts";
-
-const MINUTE_MS = 60_000;
 
 /** What the live sync engine currently knows, projected into the snapshot. */
 export interface LiveSyncState {
@@ -71,11 +69,6 @@ function describeDay({ mode, nowMs }: SnapshotOptions): string {
 
 function findFirstAfter(nowMs: number, times: ReadonlyArray<number>): number {
   return Math.min(...times.filter((time) => time > nowMs));
-}
-
-/** A row dated ahead of this Mac's clock shows the time it is now. */
-function nextMinuteMs(nowMs: number): number {
-  return (Math.floor(nowMs / MINUTE_MS) + 1) * MINUTE_MS;
 }
 
 function readNotesAndReminders(db: DatabaseSync, options: SnapshotOptions) {
@@ -154,20 +147,6 @@ function listMailFolders(
   if (mode !== "live" || permissions.fullDiskAccess === "denied") return [];
   const mailAccounts = accounts.filter((a) => a.source === "mail" && a.enabled);
   return discoverMailFolders(undefined, new Set(mailAccounts.map((a) => a.id)));
-}
-
-function readNextUpcomingEvent(db: DatabaseSync, options: SnapshotOptions) {
-  const { nowMs, parts } = options;
-  return parts.read("nextUpcomingEvent", nowMs, {
-    inputs: [describeDay(options)],
-    read: () => queryNextEvent(db, options),
-    changesAtMs: (next) => {
-      const marks = [nextMinuteMs(nowMs), next?.startAt, next?.endAt].filter(
-        (ms): ms is number => ms !== undefined && ms > nowMs,
-      );
-      return Math.min(...marks);
-    },
-  });
 }
 
 function querySyncedMailCount(db: DatabaseSync): number {
@@ -282,6 +261,6 @@ export function queryWorkspaceSnapshot(
     ...readInbox(db, accounts, options),
     ...readContactsAndDrafts(db, options),
     incomingCalls: listIncomingCalls(db, nowMs),
-    nextUpcomingEvent: readNextUpcomingEvent(db, options),
+    ...readEventsOfNow(db, { ...options, day: describeDay(options) }),
   };
 }

@@ -39,6 +39,7 @@ import { NothingSelectedPane } from "./NothingSelectedPane.tsx";
 import type { OpenedReminder } from "./RemindersSection.tsx";
 
 interface InboxWorkspaceViewProps {
+  readonly meetingsNow: ReactNode;
   readonly mailClosedNote: ReactNode;
   /** A chat that was opened from elsewhere, in place of what is selected in the list. */
   readonly openedChat: ReactNode;
@@ -267,6 +268,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         lines={props.lines}
         items={props.items}
         folder={props.mailFolder}
+        meetingsNow={props.meetingsNow}
         mailClosedNote={props.mailClosedNote}
         readingFirstTime={props.zeroFacts.readingFirstTime}
         selectedId={selectedItem?.id ?? null}

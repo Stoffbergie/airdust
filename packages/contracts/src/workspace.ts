@@ -7,6 +7,7 @@ import {
   AgentDraftDetailView,
   AgentKeyProblem,
 } from "./agents.ts";
+import { MeetingNowView } from "./calendar.ts";
 import { ChatChannelView, DirectMessageView, IncomingCallView } from "./chat.ts";
 import {
   AttachmentView,
@@ -213,6 +214,7 @@ export const WorkspaceSnapshot = Schema.Struct({
   unsentMail: Schema.optional(Schema.Array(UnsentMailView)),
   outboxItems: Schema.optional(Schema.Array(OutboxItemView)),
   incomingCalls: Schema.optional(Schema.Array(IncomingCallView)),
+  meetingsNow: Schema.optional(Schema.Array(MeetingNowView)),
   nextUpcomingEvent: Schema.optional(
     Schema.Struct({
       eventId: Schema.String,

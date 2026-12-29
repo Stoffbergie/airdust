@@ -3,6 +3,13 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 /** Milliseconds in one UTC day. */
 export const DAY_MS = 86_400_000;
 
+const MINUTE_MS = 60_000;
+
+/** When the next minute begins. */
+export function nextMinuteMs(nowMs: number): number {
+  return Math.floor(nowMs / MINUTE_MS) * MINUTE_MS + MINUTE_MS;
+}
+
 /** Executes a SQLite query returning all typed rows. */
 export function sqlAll<T>(
   db: DatabaseSync,
