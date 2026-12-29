@@ -155,16 +155,28 @@ function searchWithCorrectedSpelling(
   return { hits, correctedQuery: spellings.size > 0 ? [...spellings].join(" or ") : undefined };
 }
 
+function compareScores(a: SearchHitView, b: SearchHitView): number {
+  return b.score - a.score;
+}
+
+/** The search of the window gives no times, so the scores decide there. */
+function compareNewest(a: SearchHitView, b: SearchHitView): number {
+  return (b.atMs ?? 0) - (a.atMs ?? 0) || compareScores(a, b);
+}
+
+/** Shows a conversation of mails once, by its best mail, or its newest in a search without words. */
 function pickBestHits(
   ctx: SearchContext,
   hits: ReadonlyArray<SearchHitView>,
   limit: number,
 ): Array<SearchHitView> {
   const byId = new Map<string, SearchHitView>();
-  for (const hit of hits.toSorted((a, b) => b.score - a.score)) {
-    if (!byId.has(hit.id)) byId.set(hit.id, hit);
+  for (const hit of hits.toSorted(ctx.terms.length === 0 ? compareNewest : compareScores)) {
+    const id = hit.mailThreadId ?? hit.id;
+    if (!byId.has(id)) byId.set(id, hit);
   }
-  const best = [...byId.values()];
+  const shown = new Set(byId.values());
+  const best = hits.filter((hit) => shown.has(hit)).toSorted(compareScores);
   return mergeFoundCopies(best, ctx.repeatedChats, (hit) => hit.channelId).slice(0, limit);
 }
 

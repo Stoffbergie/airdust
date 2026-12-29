@@ -48,7 +48,6 @@ function describeSearchHit(hit: SearchHitView): Record<string, unknown> {
   return {
     id: hit.id,
     kind: hit.kind,
-    conversation: hit.mailThreadId,
     accountId: hit.accountId,
     title: hit.title,
     from: hit.subtitle,

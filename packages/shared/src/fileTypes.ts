@@ -7,6 +7,7 @@ const PDF_TYPES = new Set(["application/pdf", "application/x-pdf"]);
 const TEXT_TYPES = new Set([
   "application/csv",
   "application/json",
+  "message/delivery-status",
   "text/csv",
   "text/markdown",
   "text/plain",
