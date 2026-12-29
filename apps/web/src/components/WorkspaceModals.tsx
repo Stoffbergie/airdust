@@ -51,7 +51,6 @@ function OpenModal(props: WorkspaceModalsProps) {
     case null:
     case "calendar-event":
     case "command-palette":
-    case "new-chat":
     case "settings":
       return null;
     case "snooze":

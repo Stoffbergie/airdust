@@ -1,18 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { MailContact, NewMessageHints } from "@airdust/contracts";
+import type { NewMessageHints } from "@airdust/contracts";
 
 import { toReplySubject } from "../outbox/replyContext.ts";
-import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll } from "./queryRows.ts";
 
 const MAX_CONVERSATIONS = 5000;
-const MAX_RECENT_MAILS = 2000;
-const MAX_PEOPLE = 20;
 /** Words that say nothing about what a mail is about. */
 const FILLER = new Set(["and", "are", "for", "from", "fwd", "the", "with", "you", "your"]);
-/** Addresses nobody reads, which are no use as somebody to write to. */
-const MACHINE_RE = /no-?_?reply|do-?_?not-?_?reply|notif|newsletter|mailer|bounce/i;
 const SUBJECT_PREFIX_RE = /^(?:(?:re|fwd?|aw|sv|vs)\s*:\s*)+/i;
 
 function normalizeSubject(subject: string): string {
@@ -104,85 +99,6 @@ function findGoing(
   return best?.row;
 }
 
-interface WriterRow {
-  readonly name: string;
-  readonly email: string;
-  readonly latest_at: number;
-}
-
-function mergeWriters(
-  firstRows: ReadonlyArray<WriterRow>,
-  recentRows: ReadonlyArray<WriterRow>,
-): ReadonlyArray<MailContact> {
-  const byEmail = new Map<
-    string,
-    { name: string; readonly email: string; inFirst: boolean; latestAt: number }
-  >();
-  const addRows = (rows: ReadonlyArray<WriterRow>, isFirst: boolean) => {
-    for (const row of rows) {
-      const key = row.email.toLowerCase();
-      const existing = byEmail.get(key);
-      if (existing === undefined) {
-        byEmail.set(key, {
-          name: row.name,
-          email: row.email,
-          inFirst: isFirst,
-          latestAt: row.latest_at,
-        });
-        continue;
-      }
-      if (existing.name === "" && row.name !== "") existing.name = row.name;
-      if (isFirst) existing.inFirst = true;
-      if (row.latest_at > existing.latestAt) existing.latestAt = row.latest_at;
-    }
-  };
-  addRows(firstRows, true);
-  addRows(recentRows, false);
-  return [...byEmail.values()]
-    .toSorted((a, b) => Number(b.inFirst) - Number(a.inFirst) || b.latestAt - a.latestAt)
-    .map(({ name, email }) => ({ name, email }));
-}
-
-/** Everyone whose mail arrived lately, the newest first, with those of one conversation before. */
-function listWriters(
-  db: DatabaseSync,
-  accountId: string,
-  firstThreadId: string,
-): ReadonlyArray<MailContact> {
-  const recentRows = sqlAll<WriterRow>(
-    db,
-    `SELECT COALESCE(NULLIF(sender_name, ''), MAX(NULLIF(sender_name, '')), '') AS name,
-            sender_email AS email,
-            MAX(created_at) AS latest_at
-     FROM (
-       SELECT sender_name, sender_email, created_at
-       FROM items
-       WHERE account_id = ? AND source = 'mail' AND sender_email != ''
-       ORDER BY created_at DESC
-       LIMIT ?
-     )
-     GROUP BY sender_email
-     ORDER BY latest_at DESC`,
-    accountId,
-    MAX_RECENT_MAILS,
-  );
-  const firstRows =
-    firstThreadId === ""
-      ? []
-      : sqlAll<WriterRow>(
-          db,
-          `SELECT COALESCE(NULLIF(sender_name, ''), MAX(NULLIF(sender_name, '')), '') AS name,
-                  sender_email AS email,
-                  MAX(created_at) AS latest_at
-           FROM items
-           WHERE account_id = ? AND source = 'mail' AND thread_id = ? AND sender_email != ''
-           GROUP BY sender_email`,
-          accountId,
-          firstThreadId,
-        );
-  return mergeWriters(firstRows, recentRows);
-}
-
 interface NewMessage {
   readonly accountId: string;
   readonly subject: string;
@@ -190,27 +106,14 @@ interface NewMessage {
   readonly chosen: ReadonlyArray<string>;
 }
 
-/** What helps to finish a new mail: the conversation it may belong to, and whom to send it to. */
+/** What helps to finish a new mail: the conversation it may belong to. */
 export function queryNewMessageHints(db: DatabaseSync, message: NewMessage): NewMessageHints {
   const going = findGoing(db, message);
-  const ownAddresses = queryOwnMailAddresses(db);
-  const chosenAddresses = new Set(message.chosen.map((address) => address.toLowerCase()));
-  const people = listWriters(db, message.accountId, going?.thread_id ?? "").filter(({ email }) => {
-    const at = email.indexOf("@");
-    const lower = email.toLowerCase();
-    return (
-      at > 0 &&
-      !ownAddresses.has(lower) &&
-      !chosenAddresses.has(lower) &&
-      !MACHINE_RE.test(email.slice(0, at))
-    );
-  });
   return {
     going: going && {
       inboxId: going.id,
       title: going.title,
       replySubject: toReplySubject(going.title),
     },
-    people: people.slice(0, MAX_PEOPLE),
   };
 }

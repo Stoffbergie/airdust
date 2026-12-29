@@ -1,5 +1,5 @@
 import type { ConversationActions } from "../components/ConversationPane.tsx";
-import { canStartChats } from "./newChatDirectory.ts";
+import { canStartChats } from "./chatAccounts.ts";
 import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
 
 /** What can be done in a conversation, wherever it is shown. */
@@ -15,7 +15,7 @@ export function describeConversationActions(
     onEnableSend: () => void ws.setSafetyMode({ allowSend: true }),
     onOpenMessage: (channelId, { messageId, threadParentId }) =>
       ws.navigateTo("chats", messageId, channelId, threadParentId ?? undefined),
-    onStartChat: canStartChats(ws) ? ws.openNewChat : undefined,
+    onStartChat: canStartChats(ws) ? (person) => ws.openCompose(undefined, { person }) : undefined,
     onOpenCalendarEvent: (eventId) => ws.navigateTo("calendar", eventId),
   };
 }

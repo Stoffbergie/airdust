@@ -22,7 +22,8 @@ import type { TrackedList } from "./trackedList.ts";
 /** Whether the account of a note, a reminder or a contact is switched on. */
 export const IS_SWITCHED_ON_SQL = `account_id IN (SELECT id FROM accounts WHERE enabled = 1)`;
 const TEAMS_ID_WITH_AT_PATTERN = "[0-9]*:*@*";
-const IS_MAIL_ADDRESS_SQL = `value_norm LIKE '%@%' AND value_norm NOT GLOB '${TEAMS_ID_WITH_AT_PATTERN}'`;
+const IS_MAIL_ADDRESS_SQL = `value_norm LIKE '%@%' AND source <> 'whatsapp'
+  AND value_norm NOT GLOB '${TEAMS_ID_WITH_AT_PATTERN}'`;
 
 /** Lists notes for the workspace snapshot, most recently changed first. */
 export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteSummaryView> {

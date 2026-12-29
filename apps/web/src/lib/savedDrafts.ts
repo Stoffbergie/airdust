@@ -13,6 +13,7 @@ import {
 } from "./draftActivity.ts";
 import { listSavedKeys, parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
 import { type DraftText, isSameDraftText } from "./draftText.ts";
+import type { DraftChat } from "./newMessage/draftRecipients.ts";
 import { parseReminderDraftKey } from "./reminderDraftKey.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
@@ -71,6 +72,8 @@ export interface SavedEmail extends EmailDraft {
   readonly fromAccountId?: string | undefined;
   /** What a draft saved by an earlier version has instead. */
   readonly fromAddress?: string | undefined;
+  /** Given for a message that goes out in a chat, which nobody is mailed. */
+  readonly chat?: DraftChat | undefined;
 }
 
 /** A new email as the daemon hands it over: cancelled, or prepared for forwarding. */
@@ -269,9 +272,11 @@ function writeEmails(emails: ReadonlyArray<SavedEmail>): void {
   writeRaw(EMAILS_KEY, emails.length === 0 ? "" : JSON.stringify(emails));
 }
 
-/** Returns the unfinished email that was edited last. */
-export function latestSavedEmail(): SavedEmail | undefined {
-  return readEmails().findLast((email) => !isDraftSending(email.id));
+/** Returns the unfinished email that was edited last, among those that count. */
+export function latestSavedEmail(
+  isCounted: (email: SavedEmail) => boolean,
+): SavedEmail | undefined {
+  return readEmails().findLast((email) => !isDraftSending(email.id) && isCounted(email));
 }
 
 export function readSavedEmail(id: string): SavedEmail | undefined {

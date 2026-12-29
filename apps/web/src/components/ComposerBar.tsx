@@ -4,7 +4,7 @@ import type { ReactNode, RefObject } from "react";
 import { canUnderline } from "../lib/draftText.ts";
 import { useIsOffline } from "../lib/networkContext.ts";
 import type { AcceptedFiles, PickedFile } from "../lib/outgoingFiles.ts";
-import { useActiveFormats } from "../lib/useActiveFormats.ts";
+import { useActiveFormats, useHasSelectedText } from "../lib/useActiveFormats.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import { isWhatsApp } from "../lib/whatsappSending.ts";
 import { type TextFormat, toggleFormat } from "../lib/writtenEditing.ts";
@@ -42,6 +42,10 @@ export interface ComposerBarProps {
   readonly onAttachFiles?: ((files: ReadonlyArray<PickedFile>) => void) | undefined;
   readonly onEnableSend?: (() => void) | undefined;
   readonly onSend: () => void;
+  /** Shows the formatting only while some text is selected. */
+  readonly isBrief?: boolean | undefined;
+  /** Shown in front of the send button, such as the account a mail goes out from. */
+  readonly aside?: ReactNode;
   /** Replaces the send button when another set of actions belongs in its place. */
   readonly actions?: ReactNode;
 }
@@ -72,16 +76,49 @@ function SendButton(props: Pick<ComposerBarProps, "allowSend" | "canSend" | "onS
   );
 }
 
+/** The formatting. While hidden it still follows the text, and opens the link that is clicked. */
+function FormatTools({
+  boxRef,
+  accountId,
+  isShown,
+}: Pick<ComposerBarProps, "boxRef" | "accountId"> & { readonly isShown: boolean }) {
+  const active = useActiveFormats(boxRef);
+  const tools = FORMAT_TOOLS.filter(
+    ({ format }) => format !== "underline" || canUnderline(accountId),
+  );
+  return (
+    <span className={isShown ? "contents" : "hidden"}>
+      <span
+        aria-hidden="true"
+        className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong @max-[300px]:hidden"
+      />
+      {tools.map(({ format, label, icon, shortcut }) => (
+        <span
+          key={format}
+          className={`inline-flex ${format === "underline" ? "@max-[300px]:hidden" : ""}`}
+        >
+          <ComposerTool
+            label={label}
+            shortcut={shortcut}
+            icon={icon}
+            isActive={active[format]}
+            aria-pressed={active[format]}
+            onClick={() => toggleFormat(boxRef.current, format)}
+          />
+        </span>
+      ))}
+      <ComposerLinkTool boxRef={boxRef} />
+    </span>
+  );
+}
+
 /**
  * The bar under every message: files, emoji, people, formatting, links and send. Its box is a size
  * container.
  */
 export function ComposerBar(props: ComposerBarProps) {
   const { boxRef, isDisabled = false, onAttachFiles, onEnableSend } = props;
-  const active = useActiveFormats(boxRef);
-  const tools = FORMAT_TOOLS.filter(
-    ({ format }) => format !== "underline" || canUnderline(props.accountId),
-  );
+  const hasSelection = useHasSelectedText(boxRef);
   return (
     <div
       role="toolbar"
@@ -98,27 +135,14 @@ export function ComposerBar(props: ComposerBarProps) {
           />
         )}
         <ComposerEmojiTool boxRef={boxRef} accountId={props.accountId} />
-        {props.mentions !== undefined && <ComposerMentionTool mentions={props.mentions} />}
-        <span
-          aria-hidden="true"
-          className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong @max-[300px]:hidden"
+        {props.mentions !== undefined && props.isBrief !== true && (
+          <ComposerMentionTool mentions={props.mentions} />
+        )}
+        <FormatTools
+          boxRef={boxRef}
+          accountId={props.accountId}
+          isShown={props.isBrief !== true || hasSelection}
         />
-        {tools.map(({ format, label, icon, shortcut }) => (
-          <span
-            key={format}
-            className={`inline-flex ${format === "underline" ? "@max-[300px]:hidden" : ""}`}
-          >
-            <ComposerTool
-              label={label}
-              shortcut={shortcut}
-              icon={icon}
-              isActive={active[format]}
-              aria-pressed={active[format]}
-              onClick={() => toggleFormat(boxRef.current, format)}
-            />
-          </span>
-        ))}
-        <ComposerLinkTool boxRef={boxRef} />
       </fieldset>
       <span className="flex-1" />
       {!props.allowSend && onEnableSend !== undefined && (
@@ -129,6 +153,7 @@ export function ComposerBar(props: ComposerBarProps) {
       {props.allowSend && isWhatsApp(props.accountId) && (
         <WhatsAppSetupLink {...props.setupOffer} className={OFFER} />
       )}
+      {props.aside}
       {props.actions ?? <SendButton {...props} />}
     </div>
   );

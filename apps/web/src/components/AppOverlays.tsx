@@ -11,7 +11,7 @@ import {
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { CallOverlays } from "./calls/CallOverlays.tsx";
 import { FeedbackHost } from "./feedback/FeedbackHost.tsx";
-import { NewMessages } from "./NewMessages.tsx";
+import { NewMessageWindow } from "./newMessage/NewMessageWindow.tsx";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { SearchWindow } from "./search/SearchWindow.tsx";
 import { SettingsModal } from "./SettingsModal.tsx";
@@ -104,7 +104,9 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         version={ws.snapshot?.daemonVersion ?? ""}
       />
       <OverlayScrim />
-      <NewMessages ws={ws} />
+      {ws.newMessage !== undefined && (
+        <NewMessageWindow key={ws.newMessage.sessionId} ws={ws} newMessage={ws.newMessage} />
+      )}
       <WorkspaceModals
         activeModal={ws.activeModal}
         daemonMode={ws.snapshot?.mode ?? "local-fixtures"}

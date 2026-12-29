@@ -1,6 +1,4 @@
-import type { NewChatPersonOption } from "@airdust/contracts";
-
-import type { NewChatChoice } from "./newChatInput.ts";
+import type { Recipient } from "./recipients.ts";
 
 const WHATSAPP_NUMBER_RE = /^(\d+)@s\.whatsapp\.net$/;
 const TYPED_NUMBER_RE = /^\+?[\d\s().-]{3,}$/;
@@ -9,8 +7,9 @@ const COUNTRY_CODE_RE = /^(?:[17]|[2-689]\d{1,2})$/;
 const LONG_NUMBER_DIGITS = 7;
 
 /** The numbers WhatsApp knows someone by. */
-export function listPhones({ targets }: NewChatPersonOption): ReadonlyArray<string> {
-  return targets.flatMap(({ personId = "" }) => {
+export function listPhones({ ways }: Recipient): ReadonlyArray<string> {
+  return ways.flatMap((way) => {
+    const personId = way.kind === "chat" ? (way.personId ?? "") : "";
     const number = WHATSAPP_NUMBER_RE.exec(personId)?.[1];
     return number === undefined ? [] : [`+${number}`];
   });
@@ -30,7 +29,7 @@ function readTypedNumber(query: string) {
  * Finds a number however it was typed, also without the code of its country. A long one has to fit
  * from its start, because digits in the middle belong to the number of somebody else.
  */
-export function hasPhone(person: NewChatPersonOption, query: string): boolean {
+export function hasPhone(person: Recipient, query: string): boolean {
   const typed = readTypedNumber(query);
   if (typed === undefined) return false;
   const { digits, hasCountry, isLocal } = typed;
@@ -47,20 +46,7 @@ export function hasPhone(person: NewChatPersonOption, query: string): boolean {
 }
 
 /** Whether a typed number is all of someone's number, with the code of its country. */
-export function isWholePhone(person: NewChatPersonOption, query: string): boolean {
+export function isWholePhone(person: Recipient, query: string): boolean {
   const typed = readTypedNumber(query);
   return typed?.isLocal === false && listPhones(person).includes(`+${typed.digits}`);
-}
-
-/** Whether a text is the number of somebody who is not picked yet, and not just a short number. */
-export function isNumberOfOne(
-  text: string,
-  choices: ReadonlyArray<NewChatChoice>,
-  pickedKeys: ReadonlySet<string>,
-): boolean {
-  if ((readTypedNumber(text)?.digits.length ?? 0) < LONG_NUMBER_DIGITS) return false;
-  return choices.some(
-    (choice) =>
-      choice.kind === "person" && !pickedKeys.has(choice.key) && hasPhone(choice.person, text),
-  );
 }
