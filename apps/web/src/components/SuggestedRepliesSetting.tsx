@@ -12,17 +12,22 @@ import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 const NAMES: Record<ReplyWriterId, string> = { claude: "Claude", codex: "Codex" };
 const COMPANIES: Record<ReplyWriterId, string> = { claude: "Anthropic", codex: "OpenAI" };
 
+const WHERE_IT_GOES =
+  "When you open a chat that waits for your answer, its last 30 messages go to Anthropic (Claude) or OpenAI (Codex), under your own account.";
+
 function describeWriters({ chosen, found }: ReplyWritersView): string {
   if (chosen !== "off") {
     const isReady = found.some(({ id, isSignedIn }) => id === chosen && isSignedIn);
-    if (!isReady) return `${NAMES[chosen]} is not installed or not signed in on this Mac.`;
+    if (!isReady) {
+      return `${NAMES[chosen]} is not installed or not signed in on this Mac. ${WHERE_IT_GOES}`;
+    }
     return `When you open a chat that waits for your answer, its last 30 messages go from this Mac to ${COMPANIES[chosen]}, under your own ${NAMES[chosen]} account.`;
   }
   if (found.length === 0) return "Install Claude Code or Codex on this Mac to use this.";
   const signedOut = found.filter(({ isSignedIn }) => !isSignedIn).map(({ id }) => NAMES[id]);
   const signInHint =
     signedOut.length > 0 ? ` Sign in to ${signedOut.join(" and ")} in Terminal to use it.` : "";
-  return `When you open a chat that waits for your answer, its last 30 messages go to Anthropic (Claude) or OpenAI (Codex), under your own account.${signInHint}`;
+  return `${WHERE_IT_GOES}${signInHint}`;
 }
 
 /** Who writes the reply that waits in the box of a chat. Nobody does until this is chosen. */

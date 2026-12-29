@@ -56,20 +56,16 @@ export function useSuggestedReply(chat: {
 
   useEffect(() => {
     if (!isWanted || answeredId === undefined) return undefined;
-    let isCurrent = true;
     const timer = window.setTimeout(() => {
       void callDaemonRpc<SuggestedReplyView | null>("chat.suggestReply", { channelId, parentId })
         .then((reply) => {
-          if (isCurrent && reply?.answersId === answeredId) {
+          if (reply?.answersId === answeredId) {
             setSuggested({ askedFor, text: reply.text });
           }
         })
         .catch(() => undefined);
     }, ASK_DELAY_MS);
-    return () => {
-      isCurrent = false;
-      window.clearTimeout(timer);
-    };
+    return () => window.clearTimeout(timer);
   }, [isWanted, answeredId, askedFor, channelId, parentId]);
 
   if (answeredId === undefined || suggested === undefined) return undefined;
