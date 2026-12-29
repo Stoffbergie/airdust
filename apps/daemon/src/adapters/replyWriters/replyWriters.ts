@@ -120,7 +120,10 @@ async function chooseModelArgs(
   return model === undefined ? [] : ["--model", model];
 }
 
-/** Lets a program write the next message of a chat, or gives nothing when that did not work. */
+/**
+ * Lets a program write the next message of a chat, or gives nothing when that did not work. The
+ * list of models can name one the account may not use, so its own default is tried after that.
+ */
 export async function writeReply(
   writer: ReplyWriterId,
   options: { readonly dataDir: string; readonly chat: string; readonly signal: AbortSignal },
@@ -131,11 +134,14 @@ export async function writeReply(
     folder: writerFolder(options.dataDir),
     signal: options.signal,
   };
+  const write = (modelArgs: ReadonlyArray<string>) =>
+    runProgram(writer, [...program.writeArgs, ...modelArgs], {
+      ...setting,
+      timeoutMs: WRITE_TIMEOUT_MS,
+      input: options.chat,
+    });
   const modelArgs = await chooseModelArgs(writer, setting);
-  const { hasWorked, output } = await runProgram(writer, [...program.writeArgs, ...modelArgs], {
-    ...setting,
-    timeoutMs: WRITE_TIMEOUT_MS,
-    input: options.chat,
-  });
-  return hasWorked ? program.readAnswer(output) : undefined;
+  let answer = await write(modelArgs);
+  if (!answer.hasWorked && modelArgs.length > 0) answer = await write([]);
+  return answer.hasWorked ? program.readAnswer(answer.output) : undefined;
 }
