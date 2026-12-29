@@ -10,19 +10,24 @@ import {
   syncChatSource,
 } from "../chatSourceSync.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
-import { forgetMacContacts, readMacContactNames } from "./macContacts.ts";
+import { type AddedNames, forgetAddedNames, readAddedNames } from "./addedNames.ts";
 import { createWhatsAppDriver } from "./whatsappDriver.ts";
 import {
   forgetWhatsAppStore,
   hasWhatsAppChats,
   mayReadWhatsApp,
+  readWhatsAppChats,
   readWhatsAppSession,
   type WhatsAppSession,
 } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
 import { forgetWhatsAppChats } from "./whatsappListing.ts";
 import { forgetWatchedMessages } from "./whatsappPages.ts";
-import { forgetWhatsAppContacts, readWhatsAppAddressBook } from "./whatsappPeople.ts";
+import {
+  forgetWhatsAppContacts,
+  readWhatsAppAddressBook,
+  readWhatsAppPeople,
+} from "./whatsappPeople.ts";
 import { findSendShortcut } from "./whatsappShortcut.ts";
 
 interface WhatsAppUnlockResult {
@@ -42,7 +47,7 @@ let savedAddressBook:
   | {
       readonly accountId: string;
       readonly names: ReadonlyMap<string, string>;
-      readonly macNames: ReadonlyMap<string, string>;
+      readonly added: AddedNames;
     }
   | undefined;
 
@@ -57,7 +62,7 @@ export function lockWhatsApp(): void {
   forgetWhatsAppChats();
   forgetWatchedMessages();
   forgetWhatsAppContacts();
-  forgetMacContacts();
+  forgetAddedNames();
   forgetWhatsAppStore();
 }
 
@@ -137,14 +142,26 @@ export function listWhatsAppJobs(store: StoreDb): ChatSourceJobs {
   };
 }
 
+/** Lists people with an added name, by what their chats call them. */
+function listAddedPeople(
+  session: WhatsAppSession,
+  added: AddedNames,
+): ReadonlyArray<readonly [personId: string, name: string]> {
+  const personIds = new Set([...added.macContacts.keys(), ...added.businesses.keys()]);
+  return readWhatsAppChats(session, (db) => {
+    const people = readWhatsAppPeople(db, session, added);
+    return [...personIds].map((personId) => [personId, people.nameOf(personId)] as const);
+  });
+}
+
 /** Keeps who is in the address book, so a chat can be started with them. Tells whether it changed. */
 function saveAddressBook(store: StoreDb, { account, driver }: ChatAccountJob): boolean {
   if (!isWanted || !isChatAccountOn(store, account.id)) return false;
   const names = readWhatsAppAddressBook();
   const { session } = findSession();
   if (session?.accountId !== account.id) return false;
-  const macNames = readMacContactNames(session);
-  const isSame = savedAddressBook?.names === names && savedAddressBook.macNames === macNames;
+  const added = readAddedNames(session);
+  const isSame = savedAddressBook?.names === names && savedAddressBook.added === added;
   if (isSame && savedAddressBook?.accountId === account.id) return false;
   const people = [...names].map(([personId, name]) => ({
     personId,
@@ -155,14 +172,14 @@ function saveAddressBook(store: StoreDb, { account, driver }: ChatAccountJob): b
     isBot: false,
   }));
   const reachable = people.filter(({ role }) => role !== "");
+  const renamed = listAddedPeople(session, added);
   const hasChanged = store.transaction(() => {
     const hasNew = saveChatPeople(store.db, account.id, reachable, Date.now());
     const personIds = reachable.map(({ personId }) => personId);
-    const onlyOnMac = [...macNames].filter(([personId]) => !names.has(personId));
-    const hasRenamed = renameChatPeople(store.db, account.id, onlyOnMac);
+    const hasRenamed = renameChatPeople(store.db, account.id, renamed);
     return forgetOtherPeople(store.db, account.id, personIds) || hasNew || hasRenamed;
   });
-  savedAddressBook = { accountId: account.id, names, macNames };
+  savedAddressBook = { accountId: account.id, names, added };
   return hasChanged;
 }
 

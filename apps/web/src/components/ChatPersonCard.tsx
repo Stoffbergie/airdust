@@ -171,11 +171,16 @@ function PersonActions(props: {
   );
 }
 
+/** Leaves out the number of someone who is already called by it. */
+function describeRole(name: string, role: string | undefined): string | undefined {
+  return role === name.replaceAll(/[^\d+]/g, "") ? undefined : role;
+}
+
 function resolvePersonIdentity(person: ChatPersonView | null, fallback: ChatPersonFallback) {
   const name = person?.name ?? (fallback.name || "Unknown");
   return {
     name,
-    role: fallback.role ?? person?.role,
+    role: describeRole(name, fallback.role ?? person?.role),
     email: person?.email ?? fallback.email,
     initials: fallback.initials ?? initialsFromName(name),
     tint: fallback.tint ?? tintFromName(name),

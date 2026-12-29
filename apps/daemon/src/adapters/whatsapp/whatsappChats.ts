@@ -127,8 +127,8 @@ export function hasNewSession(before: string, now: string): boolean {
   return listKeys(now).some((key) => !known.has(key));
 }
 
-/** Whether the Contacts of this Mac have another name for someone than when the chat was read. */
-export function hasNewMacName(before: string, now: string): boolean {
+/** Whether someone has another added name than when the chat was read. */
+export function hasNewAddedName(before: string, now: string): boolean {
   const known = new Set(before.split(" "));
   return now.split(" ").some((part) => part.startsWith(NAME_MARK) && !known.has(part));
 }
@@ -149,7 +149,7 @@ export function findPeerId(chat: WhatsAppChat | undefined, externalId: string): 
   return chat?.listed.container.identity.value ?? externalId.replace(/^dm:/, "");
 }
 
-function describeMacName(name: string | undefined): ReadonlyArray<string> {
+function describeAddedName(name: string | undefined): ReadonlyArray<string> {
   return name === undefined ? [] : [`${NAME_MARK}${encodeURIComponent(name)}`];
 }
 
@@ -189,7 +189,7 @@ export function listWhatsAppChats(
         ...sessions.map(({ key, lastDate, counter }) =>
           [key, lastDate, counter, changes.get(key) ?? "", READING_VERSION].join(":"),
         ),
-        ...describeMacName(people.findMacName(peerId)),
+        ...describeAddedName(isGroup ? undefined : people.findAddedName(peerId)),
       ].join(" "),
       latestMs: toEpochMs(newest.lastDate),
       readUpToMs: readUpToMs(db, sessions),

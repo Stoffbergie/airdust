@@ -5,7 +5,7 @@ import type { PersonPicture } from "../../store/personPictures.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import type { ChatDriver } from "../chatDriver.ts";
 import { sniffRasterImage } from "../rasterImage.ts";
-import { readMacContactNames } from "./macContacts.ts";
+import { readAddedNames } from "./addedNames.ts";
 import { findKeptMedia } from "./whatsappFiles.ts";
 import { readWhatsAppChats, type WhatsAppSession } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
@@ -73,7 +73,7 @@ export function createWhatsAppPeopleReader(
     },
     fetchPeople: async (personIds, { onFound }) => {
       const found = readWhatsAppChats(session, (db) => {
-        const people = readWhatsAppPeople(db, session, readMacContactNames(session));
+        const people = readWhatsAppPeople(db, session, readAddedNames(session));
         return personIds.map((personId) => ({
           personId,
           name: people.nameOf(personId),
