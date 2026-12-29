@@ -71,7 +71,7 @@ To remove Airdust, drag it to the Trash and restart your Mac, which also stops t
 
 Airdust keeps its copy on your Mac. To stay up to date and to send, it talks straight to services like Teams and Slack. None of it passes through a server of ours, and you can read all of the code here to check.
 
-The one thing that does reach us is feedback you choose to send from the app. That is what you type, a picture of the window with names and messages hidden, which you can remove, any pictures you add, and technical details about your Mac, your inbox and what Airdust just did, without names or messages. The form shows you what is sent. If you later say a problem still happens, Airdust sends fresh technical details with it.
+The one thing that does reach us is feedback you choose to send from the app. That is what you type, a picture of the window, any pictures you add, and technical details about your Mac, your inbox and what Airdust just did, without names or messages. Airdust covers names and messages in its picture, but look it over: you can cover more or leave it out. The form shows you everything it sends. If you later say a problem still happens, Airdust sends fresh technical details with it.
 
 ## For assistants and scripts
 
