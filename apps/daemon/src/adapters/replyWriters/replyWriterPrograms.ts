@@ -32,6 +32,11 @@ interface ReplyWriterProgram {
   /** Reads the chat from its input, with no shell, web or plug-ins, and saves nothing of it. */
   readonly writeArgs: ReadonlyArray<string>;
   readonly readAnswer: (output: string) => string | undefined;
+  /** For a program that has no name for the newest model of a kind. */
+  readonly modelList?: {
+    readonly args: ReadonlyArray<string>;
+    readonly findNewest: (output: string) => string | undefined;
+  };
 }
 
 function readClaudeAnswer(output: string): string | undefined {
@@ -53,6 +58,20 @@ function readCodexAnswer(output: string): string | undefined {
     .map((line) => parseJsonSafe<CodexEvent>(line, {}))
     .findLast(({ type, item }) => type === "item.completed" && item?.type === "agent_message")?.item
     ?.text;
+}
+
+interface CodexModelList {
+  readonly models?: ReadonlyArray<{ readonly slug?: string }>;
+}
+
+const TERRA_NAME = /^gpt-[\d.]+-terra$/;
+
+function findNewestTerra(output: string): string | undefined {
+  const { models = [] } = parseJsonSafe<CodexModelList>(output, {});
+  return models
+    .flatMap(({ slug }) => (slug !== undefined && TERRA_NAME.test(slug) ? [slug] : []))
+    .toSorted((a, b) => a.localeCompare(b, "en", { numeric: true }))
+    .at(-1);
 }
 
 export const REPLY_WRITER_PROGRAMS: Record<ReplyWriterId, ReplyWriterProgram> = {
@@ -101,5 +120,6 @@ export const REPLY_WRITER_PROGRAMS: Record<ReplyWriterId, ReplyWriterProgram> = 
       "-",
     ],
     readAnswer: readCodexAnswer,
+    modelList: { args: ["debug", "models"], findNewest: findNewestTerra },
   },
 };
