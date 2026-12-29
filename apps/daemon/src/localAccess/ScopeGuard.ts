@@ -23,6 +23,7 @@ import {
 import { draftMessage } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
+import { showOwnMessage, withdrawOwnMessage } from "./ownMessages.ts";
 import { readAttachment } from "./readAttachment.ts";
 
 interface LocalAccessFailure {
@@ -182,24 +183,40 @@ const SEND_PROBLEMS = {
 const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
   "replies.send": (scoped, params) => {
     const text = readMessageText(params);
-    const outcome = scoped.sendReply(readId(params, "the message to answer"), text);
+    const outcome = scoped.messages.sendReply(readId(params, "the message to answer"), text);
     if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
-    const state = "goes out in one minute, unless the person stops it";
-    return { ok: true, data: { id, accountId, to, subject, state }, use: describeReply(outcome) };
+    const state = "goes out in one minute, unless the person or you stop it";
+    const finished = scoped.messages.finishText(outcome, text);
+    const data = { id, accountId, to, subject, text: finished, state };
+    return { ok: true, data, use: describeReply(outcome) };
   },
 };
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
   "drafts.reply": (scoped, params) => {
     const text = readMessageText(params);
-    const outcome = scoped.draftReply(readId(params, "the message to answer"), text);
+    const outcome = scoped.messages.draftReply(readId(params, "the message to answer"), text);
     if (!outcome.ok) return DRAFT_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
-    const data = { id, accountId, to, subject, state: "waiting for the person to approve it" };
+    const state = "waiting for the person to approve it";
+    const data = {
+      id,
+      accountId,
+      to,
+      subject,
+      text: scoped.messages.finishText(outcome, text),
+      state,
+    };
     return { ok: true, data, use: describeDraft(outcome) };
   },
   "drafts.message": draftMessage,
+};
+
+/** What a connection can always do with what it wrote itself, also when it may write no more. */
+const OWN_OPERATIONS: Readonly<Record<string, Operation>> = {
+  "messages.status": showOwnMessage,
+  "messages.withdraw": withdrawOwnMessage,
 };
 
 const describeConnection: Operation = (scoped) => {
@@ -225,9 +242,12 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "drafts.reply": ["id", "text"],
   "drafts.message": ["to", "subject", "text", "account"],
   "replies.send": ["id", "text"],
+  "messages.status": ["id"],
+  "messages.withdraw": ["id"],
 };
 
 function findOperation(name: string): Operation | undefined {
+  if (Object.hasOwn(OWN_OPERATIONS, name)) return OWN_OPERATIONS[name];
   if (Object.hasOwn(READ_OPERATIONS, name)) return READ_OPERATIONS[name];
   if (Object.hasOwn(DRAFT_OPERATIONS, name)) return DRAFT_OPERATIONS[name];
   return Object.hasOwn(SEND_OPERATIONS, name) ? SEND_OPERATIONS[name] : undefined;
