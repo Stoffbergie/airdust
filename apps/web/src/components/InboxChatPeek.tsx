@@ -107,6 +107,8 @@ function PeekMessage({
   readonly isGroupStart: boolean;
   readonly isFound: boolean;
 }) {
+  const hasReply = msg.blocks.some((block) => block.kind !== "quote");
+  const quoteClass = `text-ink-muted ${hasReply && !isFound ? "line-clamp-2" : ""}`;
   return (
     <div
       data-found={isFound || undefined}
@@ -140,7 +142,7 @@ function PeekMessage({
           {msg.blocks.map((block, index) => (
             <div
               key={`${msg.id}-${String(index)}`}
-              className={block.kind === "quote" ? "text-ink-muted" : undefined}
+              className={block.kind === "quote" ? quoteClass : undefined}
             >
               <ChatText
                 spans={readSpans(block)}
