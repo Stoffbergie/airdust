@@ -153,6 +153,7 @@ async function listConversations(
       directory.fetchedAtMs,
     ),
     correctMessages: () => fillMissingSlackNames(store, session, deps),
+    newsKey: activity && JSON.stringify([...activity]),
     findNames: () =>
       nameSlackDirectMessages(
         session,

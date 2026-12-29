@@ -7,6 +7,8 @@ const FULL_PASS_EVERY_MS = 14_000;
 
 const downloadedAtMs = new Map<string, ReadonlyArray<number>>();
 const fullPassAtMs = new Map<string, number>();
+/** What an account said when all its news was read. */
+const readNewsKeys = new Map<string, string | undefined>();
 
 /** Goes on evenly when the clock of the Mac is set. */
 const readSteadyMs = () => performance.now();
@@ -25,25 +27,41 @@ function countAllowedDownloads(accountId: string): number {
   return Math.max(1, Math.min(MAX_CHANGED_PER_PASS, left));
 }
 
+/** Has the next pass read everything, also what was read before. */
+export function requireFullPass(): void {
+  fullPassAtMs.clear();
+}
+
 interface PassPlan {
   readonly maxChanged: number;
   /** Whether it also reads what has no news and names in messages, which quick ones leave out. */
   readonly isFullPass: boolean;
+  /** Whether a quick pass can stop here, as all there is was read before. */
+  readonly hasNoNews: boolean;
   /** Counts a download of a conversation with news towards those of this minute. */
   readonly onDownload: () => void;
-  /** Lets the next full pass wait its time. One that broke off does not count. */
-  readonly noteDone: () => void;
+  /**
+   * Remembers how the pass went, so that the next full one waits its time and a quick one can stop
+   * early. One that broke off does not count.
+   */
+  readonly finish: <Result extends { readonly isComplete?: boolean | undefined }>(
+    result: Result,
+  ) => Result;
 }
 
 /** Says how much one pass may read of an account, which is all of it without a limit. */
-export function planPass(accountId: string, isLimited: boolean): PassPlan {
+export function planPass(
+  accountId: string,
+  isLimited: boolean,
+  newsKey: string | undefined,
+): PassPlan {
   if (!isLimited) {
-    const doNothing = () => undefined;
     return {
       maxChanged: Infinity,
       isFullPass: true,
-      onDownload: doNothing,
-      noteDone: doNothing,
+      hasNoNews: false,
+      onDownload: () => undefined,
+      finish: (result) => result,
     };
   }
   const startedAtMs = readSteadyMs();
@@ -51,11 +69,14 @@ export function planPass(accountId: string, isLimited: boolean): PassPlan {
   return {
     maxChanged: countAllowedDownloads(accountId),
     isFullPass,
+    hasNoNews: !isFullPass && newsKey !== undefined && readNewsKeys.get(accountId) === newsKey,
     onDownload: () => {
       downloadedAtMs.set(accountId, [...listLastMinute(accountId), readSteadyMs()]);
     },
-    noteDone: () => {
+    finish: (result) => {
+      readNewsKeys.set(accountId, result.isComplete === true ? newsKey : undefined);
       if (isFullPass) fullPassAtMs.set(accountId, startedAtMs);
+      return result;
     },
   };
 }

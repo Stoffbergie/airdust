@@ -50,6 +50,8 @@ export interface ChatListing {
    * the list is stored, because that says what was read.
    */
   readonly correctMessages?: (() => Promise<boolean>) | undefined;
+  /** Says the same as long as nothing happened in any of the conversations. */
+  readonly newsKey?: string | undefined;
   /** Looks up people without a name, and returns whether `nameFrom` may now say more. */
   readonly findNames?: (() => Promise<boolean>) | undefined;
 }

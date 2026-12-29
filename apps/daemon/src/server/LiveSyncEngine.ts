@@ -6,7 +6,7 @@ import { areChatRequestsPaused } from "../adapters/chatReach.ts";
 import {
   type ChatConnectResult,
   connectChatSource,
-  forgetUnusedChatSignIns,
+  followChatSwitches,
   listUnreadSignIns,
   lockAllChatSessions,
   refreshChatPeople,
@@ -156,7 +156,7 @@ export class LiveSyncEngine {
 
   /** Applies chat account switch changes right away, locking unused sign-ins even offline. */
   requestChatSync(disabledChatSource?: ChatSourceId): void {
-    forgetUnusedChatSignIns(this.options.store, disabledChatSource);
+    followChatSwitches(this.options.store, disabledChatSource);
     if (!this.stopped) void this.refreshChat();
   }
 
