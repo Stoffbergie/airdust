@@ -11,6 +11,7 @@ import {
   countCommaNameWords,
   countNameWords,
   findPeopleNamed,
+  rankReach,
   senderTermsOf,
 } from "./searchPeople.ts";
 import {
@@ -270,7 +271,8 @@ function nameThePerson(
   view: ViewContext,
   { who }: SearchReading,
 ): Pick<SearchAnswerView, "person"> {
-  const person = who.length === 0 ? undefined : findPeopleNamed(view.people, who)[0];
+  const named = who.length === 0 ? [] : findPeopleNamed(view.people, who);
+  const [person] = named.toSorted((a, b) => rankReach(b) - rankReach(a));
   if (person === undefined) return {};
   return {
     person: { name: person.name, email: normalizeEmail(person.email), chatId: person.chatId },

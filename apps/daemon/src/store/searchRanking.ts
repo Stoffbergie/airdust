@@ -6,6 +6,7 @@ import {
   countMatchingWords,
   type KnownPerson,
   joinSamePeople,
+  rankReach,
   stripHonorificWords,
 } from "./searchPeople.ts";
 import type { SearchReading } from "./searchReading.ts";
@@ -219,6 +220,13 @@ export function groupByKind(
     : entries.toSorted((a, b) => Number(b.kind === askedKind) - Number(a.kind === askedKind));
 }
 
+/** Finds the copy of a chat that lists show, when Slack has it in several accounts. */
+function findShownCopy({ repeatedChats, shelf, accountIds }: AnswerContext, chatId: string) {
+  const inView = shelf.chats.filter(({ accountId }) => accountIds.has(accountId));
+  const copies = repeatedChats.get(chatId) ?? [];
+  return copies.find((copyId) => inView.some(({ id }) => id === copyId)) ?? chatId;
+}
+
 function toPersonResult(ctx: AnswerContext, person: KnownPerson): SearchResultView {
   const email = normalizeEmail(person.email);
   return {
@@ -232,7 +240,7 @@ function toPersonResult(ctx: AnswerContext, person: KnownPerson): SearchResultVi
     tint: person.tint,
     avatarUrl: ctx.findPicture(person.accountId, person.subjectId),
     email,
-    chatId: person.chatId,
+    chatId: person.chatId && findShownCopy(ctx, person.chatId),
   };
 }
 
@@ -255,18 +263,19 @@ export function listPeopleInView(
 
 /**
  * Finds people by their name. Those from a chat app go before everything else. Those only known
- * from mail go last, as many are services. A search for what someone wrote finds nobody.
+ * from mail go last, as many are services, and so does everyone when the text was read as something
+ * else, such as a day. A search for what someone wrote finds nobody.
  */
 export function findPeople(ctx: AnswerContext): Array<RankedResult> {
   if (ctx.reading.when !== undefined || ctx.reading.isFromWho) return [];
   const named = ctx.people.filter(({ allNameWords }) =>
     allNameWords.some((words) => matchesEverySearchTerm(words.join(" "), ctx.terms)),
   );
-  const fromChats = named.filter(({ source }) => source !== "mail");
-  const fromMail = named.filter(({ source }) => source === "mail");
-  return [...fromChats, ...fromMail].slice(0, MAX_FOUND_PEOPLE).map((person, index) => {
+  const reachable = named.toSorted((a, b) => rankReach(b) - rankReach(a));
+  return reachable.slice(0, MAX_FOUND_PEOPLE).map((person, index) => {
     const result = toPersonResult(ctx, person);
-    const score = (person.source === "mail" ? 0 : FIRST_OF_ALL) + 1 / (100 + index);
+    const goesFirst = person.source !== "mail" && ctx.asTypedScore === undefined;
+    const score = (goesFirst ? FIRST_OF_ALL : 0) + 1 / (100 + index);
     return { id: result.id, key: result.id, score, result };
   });
 }

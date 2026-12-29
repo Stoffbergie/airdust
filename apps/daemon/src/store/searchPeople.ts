@@ -211,6 +211,12 @@ function mergeNamesByAccount(
   return merged;
 }
 
+/** Tells what someone is best reached by: their own chat, a chat account, or mail. */
+export function rankReach({ chatId, source }: KnownPerson): number {
+  if (chatId !== undefined) return 2;
+  return source === "mail" ? 0 : 1;
+}
+
 /** Puts together what several accounts know of one person, who has the same address in each. */
 export function joinSamePeople(people: ReadonlyArray<KnownPerson>): Array<KnownPerson> {
   const joined = new Map<string, KnownPerson>();
