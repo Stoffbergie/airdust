@@ -73,8 +73,14 @@ export type CalendarViewMode = "day" | "work-week" | "week";
 
 export type SetupOrigin = "onboarding" | "agents";
 
-/** A page of Settings. Each source has its own page under Sources. */
-export type SettingsPage = "look" | "sources" | "mac" | "safety" | ConfiguredSourceId;
+/** A page of Settings. Each app has its own page. */
+export type SettingsPage =
+  | "general"
+  | "look"
+  | "notifications"
+  | "replies"
+  | "offline"
+  | ConfiguredSourceId;
 
 export type NavSection =
   | "inbox"

@@ -18,7 +18,7 @@ export function SettingsNotesRows({ ws }: { readonly ws: ReturnType<typeof useAi
   });
   return (
     <>
-      <SettingGroup>
+      <SettingGroup heading="Folders">
         <MissingAccessRow ws={ws} needs="files" />
         <SourcePartRows source="notes" revision={ws.revision} canRead={canReadFiles} />
       </SettingGroup>

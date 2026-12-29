@@ -39,6 +39,15 @@ Airdust intentionally rejects third-party UI plugins. Every source adapter rende
 3. **Calendar Agenda (Apple Calendar + Teams Profiles):** Flat `max-w-[880px]` day-grouped agenda merging all accounts in the human view (collapsing matching `ical_uid`s visually only), with fixed time column, inline Accept / Maybe / Decline, Join, and jump-to-thread.
 4. **Global Search & Agent Activity (`⌘K`):** Single-column `max-w-[880px]` instant cross-source search filterable by account/source/person, plus a live Agent Activity & Approval queue showing what scoped tokens read, drafted, or queued.
 
+## Settings
+
+- **One list.** The pages about Airdust as a whole come first: General, Look, Notifications, Replies and Offline. Under them is every app with its own page, one click away.
+- **An app that needs something says so in the list** in amber, "Sign in" or "No access". One that is off or was never connected is muted. One that is well says nothing.
+- **Every app page has the same order:** its accounts, what comes in, the app itself, then what Airdust can change, which stays within reach while the app is off.
+- **A switch lives in one place.** What is about one app is on the page of that app. What is about all of them, like sending, is on a page above.
+- **Rows that belong together share one soft fill** with a name above it. A row says under its name what the switch does when the name does not.
+- **A choice that can be seen is a picture:** the themes, the inbox list and the app icon.
+
 ## Chats
 
 There is no list of all chats. The inbox has every chat that something came in from, and `⌘K` finds the others. It offers the latest chats before anything is typed, and one with something unread has a heavier name and the number. A chat that is opened there stands beside the inbox, with its row selected when it has one. Settling it there opens the next row. With one mail account on screen `⌘K` still finds every chat.
@@ -61,7 +70,7 @@ There is no list of all chats. The inbox has every chat that something came in f
 New mail only comes in while Apple Mail runs, so Airdust keeps it running out of sight: no Dock icon, no windows, on the efficiency cores.
 
 - **It starts** 20 seconds after Airdust's background service does, when it is still closed then, or once the first mail account is there. Later it only starts to send or move a mail. A read mark or a flag waits until Mail is open, and so does a move that Mail was already asked for once. That service starts at login and lives on when the window closes, so opening the window never brings back a Mail that was quit.
-- **A Mail with its Dock icon is left alone** until it is hidden with "Show Apple Mail", in Settings and in search. Hiding quits and starts it, because macOS only takes the Dock icon away at a start. A Mail that does not quit stays as it is, and one that quits a little later is started again out of sight. Showing waits for no mail. Hiding waits until a mail that is going out has a sent copy, for half a minute after it was handed over at most. When macOS leaves Mail in the Dock all the same, Airdust says so.
+- **A Mail with its Dock icon is left alone** until it is hidden with "Show Apple Mail in the Dock" in Settings, or "Show Apple Mail" in search. Hiding quits and starts it, because macOS only takes the Dock icon away at a start. A Mail that does not quit stays as it is, and one that quits a little later is started again out of sight. Showing waits for no mail. Hiding waits until a mail that is going out has a sent copy, for half a minute after it was handed over at most. When macOS leaves Mail in the Dock all the same, Airdust says so.
 - **A Mail that was quit stays closed.** One line below the inbox says so, with a button. A Mail that Airdust quit itself and that does not come up again is started again every five minutes.
 - **How Mail runs is read from macOS** and never kept as a setting, so Maildust and Airdust cannot undo each other. While Maildust runs, the restart that gives back memory is left to it.
 - **Nothing here makes macOS ask for a permission.** The windows of a quiet Mail are only closed when Airdust may control Mail already.

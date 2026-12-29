@@ -1,4 +1,3 @@
-import { FileText } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
@@ -7,7 +6,7 @@ import type { KeepRange, KeptDataView } from "@airdust/contracts";
 import { toastRpcError } from "../lib/workspaceActionHelpers.ts";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
-import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
+import { SettingsPageFrame } from "./ui/settings-page-frame.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 const POST_TRIM_REFRESH_MS = 1000;
@@ -216,7 +215,7 @@ function useKeptDataState(options: {
   return { kept, loadFailed, retrying, busy, retry, runUpdate };
 }
 
-interface SettingsOfflineSectionProps {
+interface SettingsOfflinePageProps {
   readonly isStayingOffline: boolean;
   readonly revision: number;
   readonly isWatchingTrim: boolean;
@@ -224,8 +223,8 @@ interface SettingsOfflineSectionProps {
   readonly onStayOffline: (next: boolean) => Promise<unknown>;
 }
 
-/** Offline retention, real disk sizes (Mail read-only), and Work offline switch for This Mac. */
-export function SettingsOfflineSection(props: SettingsOfflineSectionProps) {
+/** Working without internet, and what is kept on this Mac for it with its size. */
+export function SettingsOfflinePage(props: SettingsOfflinePageProps) {
   const { isStayingOffline, revision, isWatchingTrim, onWatchTrimChange, onStayOffline } = props;
   const { kept, loadFailed, retrying, busy, retry, runUpdate } = useKeptDataState({
     revision,
@@ -236,89 +235,90 @@ export function SettingsOfflineSection(props: SettingsOfflineSectionProps) {
   const controlsDisabled = busy || kept === null;
 
   return (
-    <SettingGroup heading="Offline">
-      {loadFailed && kept === null && (
-        <SettingRow name="Storage">
-          <div className="flex items-center gap-2.5">
-            <span className="text-[12.5px] text-ink-muted">Could not check offline storage</span>
-            <button
-              type="button"
-              disabled={retrying}
-              onClick={retry}
-              className="cursor-pointer rounded-[6px] bg-soft px-2 py-1 text-[12px] font-semibold text-ink transition-colors hover:bg-soft-strong disabled:cursor-default disabled:opacity-50"
-            >
-              {retrying ? "Trying…" : "Try again"}
-            </button>
+    <SettingsPageFrame title="Offline">
+      <SettingGroup>
+        <SettingRow
+          name="Work offline"
+          detail="Chats stop syncing and nothing is sent until you turn this off"
+        >
+          <ToggleSwitch
+            checked={isStayingOffline}
+            label="Work offline"
+            onChange={(next) => void onStayOffline(next)}
+          />
+        </SettingRow>
+      </SettingGroup>
+      <SettingGroup heading="Kept on this Mac" note="So you can read it without internet.">
+        {loadFailed && kept === null && (
+          <SettingRow name="Storage">
+            <div className="flex items-center gap-2.5">
+              <span className="text-[12.5px] text-ink-muted">Could not check offline storage</span>
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={retry}
+                className="cursor-pointer rounded-[6px] bg-soft px-2 py-1 text-[12px] font-semibold text-ink transition-colors hover:bg-soft-strong disabled:cursor-default disabled:opacity-50"
+              >
+                {retrying ? "Trying…" : "Try again"}
+              </button>
+            </div>
+          </SettingRow>
+        )}
+        <SettingRow name="How far back">
+          <div className={controlsDisabled ? "pointer-events-none opacity-50" : undefined}>
+            <SegmentedTabs
+              ariaLabel="How far back"
+              value={range}
+              options={RANGE_OPTIONS}
+              onChange={(next) => {
+                if (controlsDisabled) return;
+                void runUpdate(
+                  "keptData.setRange",
+                  { range: next },
+                  "Could not change how far back to keep",
+                );
+              }}
+            />
           </div>
         </SettingRow>
-      )}
-      <SettingRow name="Keep">
-        <div className={controlsDisabled ? "pointer-events-none opacity-50" : undefined}>
-          <SegmentedTabs
-            ariaLabel="Keep"
-            value={range}
-            options={RANGE_OPTIONS}
-            onChange={(next) => {
-              if (controlsDisabled) return;
+        <SettingRow name="Mail" detail={formatMailNote(kept?.mailBytes)}>
+          <span className="text-[12.5px] text-ink-muted">Kept by Apple Mail</span>
+        </SettingRow>
+        <SettingRow
+          name="Chats"
+          detail={kept === null ? undefined : formatStorageSize(kept.chatBytes)}
+        >
+          <ToggleSwitch
+            checked={kept?.keepChats ?? true}
+            disabled={controlsDisabled}
+            label="Chats"
+            onChange={(next) =>
               void runUpdate(
-                "keptData.setRange",
-                { range: next },
-                "Could not change how far back to keep",
-              );
-            }}
+                "keptData.setKeepChats",
+                { keepChats: next },
+                "Could not update chat storage",
+              )
+            }
           />
-        </div>
-      </SettingRow>
-      <SettingRow
-        name="Mail"
-        note={formatMailNote(kept?.mailBytes)}
-        icon={<SourceBrandIcon kind="mail" size={20} />}
-      >
-        <span className="text-[12.5px] text-ink-muted">Kept by Apple Mail</span>
-      </SettingRow>
-      <SettingRow
-        name="Chats"
-        note={kept === null ? undefined : formatStorageSize(kept.chatBytes)}
-        icon={<SourceBrandIcon kind="teams" size={20} />}
-      >
-        <ToggleSwitch
-          checked={kept?.keepChats ?? true}
-          disabled={controlsDisabled}
-          label="Chats"
-          onChange={(next) =>
-            void runUpdate(
-              "keptData.setKeepChats",
-              { keepChats: next },
-              "Could not update chat storage",
-            )
-          }
-        />
-      </SettingRow>
-      <SettingRow
-        name="Files"
-        note={kept === null ? undefined : formatStorageSize(kept.fileBytes)}
-        icon={<FileText size={19} strokeWidth={1.6} aria-hidden="true" />}
-      >
-        <ToggleSwitch
-          checked={kept?.keepFiles ?? true}
-          disabled={controlsDisabled}
-          label="Files"
-          onChange={(next) =>
-            void runUpdate(
-              "keptData.setKeepFiles",
-              { keepFiles: next },
-              "Could not update cached files",
-            )
-          }
-        />
-      </SettingRow>
-      <SettingRow name="Work offline">
-        <ToggleSwitch
-          checked={isStayingOffline}
-          label="Work offline"
-          onChange={(next) => void onStayOffline(next)}
-        />
-      </SettingRow>
-    </SettingGroup>
+        </SettingRow>
+        <SettingRow
+          name="Files"
+          detail={kept === null ? undefined : formatStorageSize(kept.fileBytes)}
+        >
+          <ToggleSwitch
+            checked={kept?.keepFiles ?? true}
+            disabled={controlsDisabled}
+            label="Files"
+            onChange={(next) =>
+              void runUpdate(
+                "keptData.setKeepFiles",
+                { keepFiles: next },
+                "Could not update cached files",
+              )
+            }
+          />
+        </SettingRow>
+      </SettingGroup>
+    </SettingsPageFrame>
   );
 }

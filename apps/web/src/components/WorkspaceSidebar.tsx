@@ -52,7 +52,7 @@ function renderNetworkSign(ws: Workspace) {
       collapsed={!ws.sidebarOpen}
       onTryAgain={ws.checkNetwork}
       onStayOffline={ws.setStayOffline}
-      onOpenWhatToKeep={() => ws.openSettings("mac")}
+      onOpenWhatToKeep={() => ws.openSettings("offline")}
       onOpenBackOnline={() => ws.setSection("back-online")}
     />
   );

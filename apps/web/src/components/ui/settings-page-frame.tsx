@@ -7,7 +7,7 @@ export const SettingsCloseContext = createContext<(() => void) | undefined>(unde
 /** One page of Settings: a fixed header on top, and rows that scroll underneath it. */
 export function SettingsPageFrame(props: {
   readonly title: string;
-  /** What stands before the name, like the way back and the icon of an app. */
+  /** What stands before the name, like the icon of an app. */
   readonly lead?: ReactNode;
   /** What stands at the right of the name, before the X of the dialog. */
   readonly action?: ReactNode;

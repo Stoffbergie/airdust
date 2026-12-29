@@ -5,7 +5,6 @@ import { useOptimisticToggle } from "../lib/useOptimisticToggle.ts";
 import { usePermissionChecks } from "../lib/usePermissionChecks.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { MissingAccessRow } from "./MissingAccessRow.tsx";
-import { SafetySwitchRow } from "./SafetySwitchRow.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
@@ -74,25 +73,20 @@ function SampleTeamsMeetingsRow({
   );
 }
 
-/** Every calendar with its colour, and what Airdust may do with events. */
+/** Every calendar with its colour. */
 export function SettingsCalendarRows({ ws }: { readonly ws: Workspace }) {
   const { canReadCalendars } = usePermissionChecks(ws, { scope: "none" });
   const calendars = nameCalendars(ws.accounts).filter((account) => account.source === "calendar");
   return (
-    <>
-      <SettingGroup>
-        <MissingAccessRow ws={ws} needs="calendars" />
-        {calendars.length === 0 && canReadCalendars && <SettingRow name="No calendars found" />}
-        {calendars.map((calendar) => (
-          <CalendarAccountRow key={calendar.id} ws={ws} calendar={calendar} />
-        ))}
-        {ws.daemonMode === "local-fixtures" && ws.sourceConfigs !== null && (
-          <SampleTeamsMeetingsRow ws={ws} checked={ws.sourceConfigs.calendar.cals.teams} />
-        )}
-      </SettingGroup>
-      <SettingGroup heading="Airdust can do">
-        <SafetySwitchRow ws={ws} permission="allowCalendarChanges" />
-      </SettingGroup>
-    </>
+    <SettingGroup heading="Calendars">
+      <MissingAccessRow ws={ws} needs="calendars" />
+      {calendars.length === 0 && canReadCalendars && <SettingRow name="No calendars found" />}
+      {calendars.map((calendar) => (
+        <CalendarAccountRow key={calendar.id} ws={ws} calendar={calendar} />
+      ))}
+      {ws.daemonMode === "local-fixtures" && ws.sourceConfigs !== null && (
+        <SampleTeamsMeetingsRow ws={ws} checked={ws.sourceConfigs.calendar.cals.teams} />
+      )}
+    </SettingGroup>
   );
 }

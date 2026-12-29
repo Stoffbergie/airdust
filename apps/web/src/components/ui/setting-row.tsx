@@ -38,6 +38,8 @@ export function SettingRow(props: {
 /** Rows that belong together, under a small quiet heading when they need one. */
 export function SettingGroup(props: {
   readonly heading?: string | undefined;
+  /** A line under the heading, for what the names of the rows do not say. */
+  readonly note?: string | undefined;
   readonly children: ReactNode;
 }) {
   return (
@@ -46,6 +48,9 @@ export function SettingGroup(props: {
         <h3 className="pb-1 text-[13px] leading-[18px] font-medium text-ink-muted">
           {props.heading}
         </h3>
+      )}
+      {props.note !== undefined && (
+        <p className="pb-1 text-[13px] leading-[18px] text-ink-muted">{props.note}</p>
       )}
       {props.children}
     </section>

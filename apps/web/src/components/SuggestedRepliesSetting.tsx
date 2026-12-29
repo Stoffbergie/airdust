@@ -59,7 +59,10 @@ export function SuggestedRepliesSetting() {
     (id) => id === chosen || view?.found.some((one) => one.id === id && one.isSignedIn),
   );
   return (
-    <SettingGroup heading="Suggested replies">
+    <SettingGroup
+      heading="Suggested replies"
+      note="A reply that waits in the box until you press Tab."
+    >
       <SettingRow name="Written by" detail={view && describeWriters({ ...view, chosen })}>
         <SegmentedTabs<ReplyWriterChoice>
           ariaLabel="Suggested replies are written by"

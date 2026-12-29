@@ -5,7 +5,6 @@ import { useOptimisticToggle } from "../lib/useOptimisticToggle.ts";
 import { usePermissionChecks } from "../lib/usePermissionChecks.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { MissingAccessRow } from "./MissingAccessRow.tsx";
-import { SafetySwitchRow } from "./SafetySwitchRow.tsx";
 import { AccountIconPicker } from "./ui/account-icon-picker.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
@@ -105,22 +104,30 @@ function ShowAppleMailRow({ ws }: { readonly ws: Workspace }) {
   });
   if (state === undefined) return null;
   return (
-    <SettingGroup>
-      <SettingRow name="Show Apple Mail" note={state === "closed" ? "Closed" : undefined}>
-        <ToggleSwitch checked={checked} onChange={toggle} label="Show Apple Mail" />
+    <SettingGroup heading="The Apple Mail app">
+      <SettingRow
+        name="Show Apple Mail in the Dock"
+        note={state === "closed" ? "Closed" : undefined}
+        detail={
+          state === "closed"
+            ? "New mail comes in once Apple Mail runs again"
+            : "When off, it fetches your mail out of sight"
+        }
+      >
+        <ToggleSwitch checked={checked} onChange={toggle} label="Show Apple Mail in the Dock" />
       </SettingRow>
     </SettingGroup>
   );
 }
 
-/** The accounts of Apple Mail with their names, and what Airdust may do with mail. */
+/** The accounts of Apple Mail with their names, and whether its app shows in the Dock. */
 export function SettingsMailRows({ ws }: { readonly ws: Workspace }) {
   const { canReadFiles } = usePermissionChecks(ws, { scope: "none" });
   const accounts = ws.accounts.filter((account) => account.source === "mail");
   const isReading = accounts.length === 0 && ws.snapshot?.firstSyncPending === true;
   return (
     <>
-      <SettingGroup>
+      <SettingGroup heading="Accounts">
         <MissingAccessRow ws={ws} needs="files" />
         {accounts.map((account) => (
           <MailAccountRow key={account.id} ws={ws} account={account} />
@@ -130,9 +137,6 @@ export function SettingsMailRows({ ws }: { readonly ws: Workspace }) {
         )}
       </SettingGroup>
       <ShowAppleMailRow ws={ws} />
-      <SettingGroup heading="Airdust can do">
-        <SafetySwitchRow ws={ws} permission="allowMailChanges" />
-      </SettingGroup>
     </>
   );
 }

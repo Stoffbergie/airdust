@@ -201,7 +201,7 @@ function useOpenWith(setOpen: Dispatch<SetStateAction<OpenOverMail>>, countOpeni
 /** Opens something over what is shown: a dialog, or the window a new message is written in. */
 export function useOpenOverMail(context: OpenOverMailContext) {
   const [open, setOpen] = useState<OpenOverMail>({ activeModal: null });
-  const { activeModal, newMessage, settingsPage = "look", newChatPerson } = open;
+  const { activeModal, newMessage, settingsPage = "general", newChatPerson } = open;
   const openEmailId = newMessage?.email?.id;
   useEffect(() => markComposeEmailOpen(openEmailId), [openEmailId]);
   const refs = useRef({ context, current: open });
