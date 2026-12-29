@@ -33,11 +33,6 @@ function FirstRunCover() {
   );
 }
 
-/** The account whose mail is on screen, which a new email is written from. */
-function findOpenAccount(ws: Workspace): string | null {
-  return ws.section === "inbox" ? (ws.activeMailFolder?.accountId ?? ws.accountFilter) : null;
-}
-
 async function finishOnboardingOverlay(
   ws: Workspace,
   section: "inbox" | "agents",
@@ -183,11 +178,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         }}
       />
       {ws.activeModal === "command-palette" && (
-        <SearchWindow
-          ws={ws}
-          initialAccountId={findOpenAccount(ws) ?? undefined}
-          onClose={() => ws.setActiveModal(null)}
-        />
+        <SearchWindow ws={ws} onClose={() => ws.setActiveModal(null)} />
       )}
       {ws.activeModal === "settings" && (
         <SettingsModal ws={ws} onClose={() => ws.setActiveModal(null)} />
