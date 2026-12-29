@@ -142,7 +142,7 @@ function readFromFurtherAway(
           chatId,
           threadId,
           beforeMs: first.created_at,
-          shownIds: [...shownIds, ...ids],
+          shown: [...threadStart, ...shown, ...quoted],
         });
   return { quoted, earlierLinks: earlierLinks.length === 0 ? undefined : earlierLinks };
 }

@@ -37,21 +37,26 @@ export function listQuotedWith(
   return sqlAll<{ readonly id: string }>(
     db,
     `WITH asked AS (
-       SELECT container_id, answers_item_id, coalesce(parent_item_id, id) AS first_id
+       SELECT container_id, answers_item_id,
+         CASE WHEN ?2 = 0 THEN coalesce(parent_item_id, id) END AS first_id
        FROM items WHERE id = ?1
      )
      SELECT i.id FROM asked CROSS JOIN items i
-     WHERE (i.id = asked.answers_item_id
-         OR (?2 = 0 AND (i.id = asked.first_id OR i.parent_item_id = asked.first_id)))
+     WHERE (i.id = asked.answers_item_id OR i.id = asked.first_id
+         OR i.parent_item_id = asked.first_id)
        AND +i.container_id = asked.container_id
        AND i.id NOT IN (SELECT value FROM json_each(?3))
-     ORDER BY i.id IS asked.answers_item_id DESC, i.id = asked.first_id DESC, i.created_at DESC
+     ORDER BY i.id IS asked.answers_item_id DESC, i.id IS asked.first_id DESC, i.created_at DESC
      LIMIT ?4`,
     messageId,
     options.isInThread ? 1 : 0,
     JSON.stringify(options.shownIds),
     SIDE_MESSAGE_LIMIT,
   ).map(({ id }) => id);
+}
+
+function listLinks(message: BodyRow & { readonly snippet: string }): ReadonlyArray<string> {
+  return splitWebLinks(writeChatText(message)).flatMap(({ href }) => href ?? []);
 }
 
 /**
@@ -64,7 +69,7 @@ export function listEarlierLinks(
     readonly chatId: string;
     readonly threadId: string | undefined;
     readonly beforeMs: number;
-    readonly shownIds: ReadonlyArray<string>;
+    readonly shown: ReadonlyArray<BodyRow & { readonly id: string; readonly snippet: string }>;
   },
 ): ReadonlyArray<EarlierLink> {
   const rows = sqlAll<EarlierRow>(
@@ -80,12 +85,13 @@ export function listEarlierLinks(
     place.threadId ?? null,
     place.beforeMs,
     EARLIER_MESSAGES_READ,
-    JSON.stringify(place.shownIds),
+    JSON.stringify(place.shown.map(({ id }) => id)),
   );
+  const shownLinks = new Set(place.shown.flatMap(listLinks));
   const links = new Map<string, EarlierLink>();
   for (const row of rows) {
-    for (const { href } of splitWebLinks(writeChatText(row))) {
-      if (href === undefined || links.has(href)) continue;
+    for (const href of listLinks(row)) {
+      if (shownLinks.has(href) || links.has(href)) continue;
       links.set(href, { link: href, from: row.sender_name, at: formatLocalIso(row.created_at) });
       if (links.size === EARLIER_LINK_LIMIT) return [...links.values()];
     }
