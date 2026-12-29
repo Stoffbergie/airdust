@@ -38,11 +38,10 @@ import {
   noteChatReach,
   wasChatAccountLimited,
 } from "./chatReach.ts";
+import { noteDownloads, planPass } from "./chatRequestPace.ts";
 
 /** How long one pass goes on with one kind of conversations; the rest follow in the next passes. */
 const READ_MS = 10_000;
-/** Newly active conversations in one pass while the provider limits how often it may be asked. */
-const MAX_CHANGED_WHEN_LIMITED = 8;
 /** Failures in a row after which a pass leaves the other newly active conversations for later. */
 const MAX_FAILED_IN_A_ROW = 8;
 const failedLastPass = new Set<string>();
@@ -301,11 +300,13 @@ export async function syncChatAccount(
     const { accountId } = driver;
     const eligible = filterEligibleChats(store, accountId, listing.conversations, failedLastPass);
     const isLimited = hasRequestLimit(driver);
+    const { maxChanged, isFullPass } = planPass(accountId, isLimited);
     const picked = pickConversationsToDownload(
       readAccountChatMetas(store, driver.accountId),
       eligible,
-      { accountId, maxChanged: isLimited ? MAX_CHANGED_WHEN_LIMITED : Infinity },
+      { accountId, maxChanged, isFullPass },
     );
+    noteDownloads(accountId, picked.changed.length);
     const stopAtMs = isLimited ? Infinity : Date.now() + READ_MS;
     const download = { ...options, progress };
     await downloadConversations(store, driver, picked.changed, { ...download, stopAtMs });
@@ -316,7 +317,7 @@ export async function syncChatAccount(
     const metas = readAccountChatMetas(store, accountId);
     await downloadOlderUnread(store, driver, {
       metas,
-      conversations: eligible,
+      conversations: isFullPass ? eligible : [],
       isStillOn: options.isStillOn,
       onStart: () => {
         if (progress.changed) options.onNewestStored();

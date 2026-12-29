@@ -33,11 +33,12 @@ export async function postBootOrCounts(
   fallbackTeamId: string | undefined,
   deps?: SlackApiDeps,
 ): Promise<Record<string, unknown>> {
+  const params = method === "client.counts" ? { thread_counts_by_channel: "true" } : {};
   try {
-    return await slackPostForm(method, session, {}, deps);
+    return await slackPostForm(method, session, params, deps);
   } catch (err) {
     if (fallbackTeamId === undefined || !isSlackWorkspaceId(fallbackTeamId)) throw err;
-    return slackPostForm(method, session, { team_id: fallbackTeamId }, deps);
+    return slackPostForm(method, session, { ...params, team_id: fallbackTeamId }, deps);
   }
 }
 

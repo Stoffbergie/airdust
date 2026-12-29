@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off
+// @effect-diagnostics globalDate:off globalTimers:off
 import type { ChatSourceId } from "@airdust/contracts";
 
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
@@ -8,6 +8,9 @@ import type { Connectivity } from "./Connectivity.ts";
 import { LocalNews } from "./LocalNews.ts";
 import { listLocalSources, type LocalReaders } from "./localSources.ts";
 import { keepTeamsSignedIn } from "./teamsSignInLook.ts";
+
+/** Slack says in one small answer which chats have news, so it can be asked more than each pass. */
+const SLACK_NEWS_EVERY_MS = 5000;
 
 interface BetweenPassesOptions {
   readonly store: StoreDb;
@@ -22,6 +25,7 @@ interface SourceReaders extends Omit<LocalReaders, "readWhatsApp"> {
   readonly refreshChat: (sources?: ReadonlyArray<ChatSourceId>) => Promise<void>;
   /** Whether someone looks or wants to be told. */
   readonly isWatched: () => boolean;
+  readonly isWindowOpen: () => boolean;
 }
 
 /** What has to be on time by itself, as passes are rare while nobody looks. */
@@ -29,21 +33,26 @@ export class BetweenPasses {
   private readonly options: BetweenPassesOptions;
   private stopKeepingTeams: (() => void) | undefined;
   private localNews: LocalNews | undefined;
+  private slackTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: BetweenPassesOptions) {
     this.options = options;
   }
 
   start(readers: SourceReaders): void {
-    const { refreshChat, isWatched } = readers;
+    const { refreshChat, isWatched, isWindowOpen } = readers;
     this.stopKeepingTeams = keepTeamsSignedIn({ ...this.options, refreshChat });
     const readWhatsApp = () => refreshChat(["whatsapp"]);
     this.localNews = new LocalNews(listLocalSources({ ...readers, readWhatsApp }), isWatched);
+    this.slackTimer = setInterval(() => {
+      if (isWindowOpen()) void refreshChat(["slack"]);
+    }, SLACK_NEWS_EVERY_MS).unref();
   }
 
   stop(): void {
     this.stopKeepingTeams?.();
     this.localNews?.stop();
+    clearInterval(this.slackTimer);
   }
 
   /** Reads an app on this Mac again as soon as it writes something. Asked again for new files. */
