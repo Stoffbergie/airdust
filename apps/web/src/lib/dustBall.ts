@@ -6,6 +6,8 @@ const SPIN_PER_MS = 0.000_07;
 const MOVE_MS = 520;
 const GATHER_PER_MS = 0.000_45;
 const JOINING = 0.22;
+/** How far a loose speck floats to either side, as a share of the width of the window. */
+const SWAY = 0.03;
 const HIDDEN_BEHIND = -0.12;
 /** In the unit of the design: where the words beside the ball end. */
 const WORDS_END = 590;
@@ -28,6 +30,8 @@ interface DustSpot {
   readonly reach: number;
 }
 
+const ARRIVED: DustSpot = { x: 0, y: 0, reach: 0 };
+
 function clamp(value: number, least: number, most: number): number {
   return Math.min(most, Math.max(least, value));
 }
@@ -42,19 +46,21 @@ export class DustBall {
   readonly #context: CanvasRenderingContext2D | null;
   readonly #specks: ReadonlyArray<DustSpeck> = spreadDust(SPECK_COUNT);
   #place: DustPlace;
-  #spot: DustSpot;
-  #gathered = 0;
-  #wantedGathered = 0;
+  /** How far the ball still is from its place. It shrinks to nothing while the ball glides. */
+  #offset: DustSpot = ARRIVED;
+  #gathered: number;
+  #wantedGathered: number;
   #clock = 0;
   #lastFrame = 0;
   #frame = 0;
   #isStill = false;
 
-  constructor(canvas: HTMLCanvasElement, place: DustPlace) {
+  constructor(canvas: HTMLCanvasElement, place: DustPlace, gathered: number) {
     this.#canvas = canvas;
     this.#context = canvas.getContext("2d");
     this.#place = place;
-    this.#spot = this.#findSpot();
+    this.#gathered = gathered;
+    this.#wantedGathered = gathered;
   }
 
   /** Lets the ball turn, or keeps it still for people who want less movement. */
@@ -71,7 +77,14 @@ export class DustBall {
   }
 
   moveTo(place: DustPlace, gathered: number): void {
+    const before = this.#findSpot();
     this.#place = place;
+    const after = this.#findSpot();
+    this.#offset = {
+      x: this.#offset.x + before.x - after.x,
+      y: this.#offset.y + before.y - after.y,
+      reach: this.#offset.reach + before.reach - after.reach,
+    };
     this.#wantedGathered = gathered;
     if (this.#isStill) this.#arrive();
   }
@@ -82,7 +95,6 @@ export class DustBall {
     this.#canvas.width = Math.round(this.#canvas.clientWidth * scale);
     this.#canvas.height = Math.round(this.#canvas.clientHeight * scale);
     this.#context?.setTransform(scale, 0, 0, scale, 0, 0);
-    this.#spot = this.#findSpot();
     this.#draw();
   }
 
@@ -97,7 +109,7 @@ export class DustBall {
   }
 
   #arrive(): void {
-    this.#spot = this.#findSpot();
+    this.#offset = ARRIVED;
     this.#gathered = this.#wantedGathered;
     this.#draw();
   }
@@ -106,14 +118,9 @@ export class DustBall {
     const step = this.#lastFrame === 0 ? 0 : Math.min(50, now - this.#lastFrame);
     this.#lastFrame = now;
     this.#clock += step;
-    const nearer = 1 - Math.exp(-step / MOVE_MS);
-    const { x, y, reach } = this.#spot;
-    const wanted = this.#findSpot();
-    this.#spot = {
-      x: x + (wanted.x - x) * nearer,
-      y: y + (wanted.y - y) * nearer,
-      reach: reach + (wanted.reach - reach) * nearer,
-    };
+    const left = Math.exp(-step / MOVE_MS);
+    const { x, y, reach } = this.#offset;
+    this.#offset = { x: x * left, y: y * left, reach: reach * left };
     const most = step * GATHER_PER_MS;
     this.#gathered += clamp(this.#wantedGathered - this.#gathered, -most, most);
     this.#draw();
@@ -124,7 +131,10 @@ export class DustBall {
     const context = this.#context;
     if (context === null) return;
     const { clientWidth: width, clientHeight: height } = this.#canvas;
-    const { x: middleX, y: middleY, reach } = this.#spot;
+    const spot = this.#findSpot();
+    const middleX = spot.x + this.#offset.x;
+    const middleY = spot.y + this.#offset.y;
+    const reach = spot.reach + this.#offset.reach;
     const angle = this.#clock * SPIN_PER_MS;
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
     context.clearRect(0, 0, width, height);
@@ -138,7 +148,7 @@ export class DustBall {
       const light = Math.max(0, x * -0.45 + speck.y * -0.55 + z * 0.7);
       const ballAlpha = z < HIDDEN_BEHIND ? 0 : 0.1 + 0.9 * light;
       const looseAlpha = speck.isSeenLoose ? 0.16 + 0.3 * speck.turn : 0;
-      const looseX = this.#drift(speck.looseX, speck.looseSize) * width;
+      const looseX = this.#sway(speck) * width;
       const alpha = looseAlpha + (ballAlpha - looseAlpha) * joined;
       if (alpha < 0.02) continue;
       const size = speck.looseSize + (reach * (0.0024 + light * 0.0078) - speck.looseSize) * joined;
@@ -155,9 +165,8 @@ export class DustBall {
     }
   }
 
-  /** Bigger specks are nearer, so they float past faster. */
-  #drift(from: number, size: number): number {
-    const at = from + this.#clock * size * 0.000_004;
-    return at - Math.floor(at);
+  /** Bigger specks are nearer, so they float faster. */
+  #sway({ looseX, looseSize, turn }: DustSpeck): number {
+    return looseX + Math.sin(this.#clock * looseSize * 0.000_13 + turn * FULL_CIRCLE) * SWAY;
   }
 }

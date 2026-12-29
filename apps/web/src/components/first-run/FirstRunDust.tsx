@@ -8,19 +8,21 @@ interface FirstRunDustProps {
   readonly place: DustPlace;
   /** How much of the dust is on the ball, from 0 to 1. */
   readonly gathered: number;
+  /** Whether all the dust is still loose when the window opens. */
+  readonly startsLoose: boolean;
 }
 
 /** The dust behind the welcome. It gathers into one ball while the setup goes on. */
-export function FirstRunDust({ place, gathered }: FirstRunDustProps) {
+export function FirstRunDust({ place, gathered, startsLoose }: FirstRunDustProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ballRef = useRef<DustBall | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
-    ballRef.current ??= new DustBall(canvas, place);
+    ballRef.current ??= new DustBall(canvas, place, startsLoose ? 0 : gathered);
     ballRef.current.moveTo(place, gathered);
-  }, [place, gathered]);
+  }, [place, gathered, startsLoose]);
 
   useEffect(() => {
     const [canvas, ball] = [canvasRef.current, ballRef.current];

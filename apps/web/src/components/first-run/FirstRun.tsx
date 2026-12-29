@@ -89,7 +89,7 @@ export function FirstRun({ ws, onDone }: FirstRunProps) {
   return (
     <Dialog open>
       <DialogContent className="first-run">
-        <FirstRunDust place={scene.place} gathered={gathered} />
+        <FirstRunDust place={scene.place} gathered={gathered} startsLoose={step === "welcome"} />
         <div className="airdust-drag-region absolute inset-x-0 top-0 h-[52px]" />
         <div key={step} ref={focusMainButton}>
           {step === "welcome" && <FirstRunWelcome onStart={() => go("mac")} />}

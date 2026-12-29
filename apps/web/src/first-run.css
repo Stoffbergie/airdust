@@ -18,7 +18,7 @@
   --hint-line: #3a3a3c;
   --hint-blank: #48484a;
   --hint-on: #30d158;
-  --hint-choice: #0a6fdc;
+  --hint-choice: #0a66cc;
   --hint-shadow: 0 calc(40 * var(--u)) calc(90 * var(--u)) calc(-10 * var(--u)) #000000;
   --glide: cubic-bezier(0.16, 1, 0.3, 1);
   position: fixed;
@@ -668,7 +668,9 @@
 .first-run-tile:has(.first-run-pickall input:checked) {
   background: var(--first-run-card-strong);
 }
-.first-run-tile:not(:has(.first-run-pickall input:checked)) .first-run-pickall > span {
+.first-run-tile:not(:has(.first-run-pickall input:checked))
+  .first-run-pickall
+  > span:not(.first-run-check) {
   opacity: 0.6;
 }
 .first-run-tile input {
@@ -723,7 +725,7 @@
   width: calc(24 * var(--u));
   height: calc(24 * var(--u));
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.16);
+  background: #7e7e7c;
   color: transparent;
   transition:
     background-color 0.2s ease-out,

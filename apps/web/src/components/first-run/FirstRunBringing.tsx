@@ -39,14 +39,13 @@ function useSyncProgress(
   });
 
   useEffect(() => {
-    if (isPaused) return;
     const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (shown < trueProgress) {
       const step = isReduced ? trueProgress : Math.min(trueProgress, shown + 30);
       const timer = window.setTimeout(() => advance(step), isReduced ? 120 : 280);
       return () => window.clearTimeout(timer);
     }
-    if (!isSettled) return;
+    if (isPaused || !isSettled) return;
     const finishTimer = window.setTimeout(finish, isReduced ? 220 : 560);
     return () => window.clearTimeout(finishTimer);
   }, [isPaused, isSettled, shown, trueProgress]);
