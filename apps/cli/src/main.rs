@@ -262,7 +262,7 @@ fn tool_manifest() -> Value {
         ),
         describe_tool(
             "read_attachment",
-            "Read the text of one file in a mail or chat message. Only for text, CSV, Markdown and JSON files, not for PDF, Word or Excel files or pictures. A long text comes in parts: go on with nextOffset",
+            "Read the text of one file in a mail or chat message. For PDF, Word (docx), Excel (xlsx), text, CSV, Markdown and JSON files, not for pictures. A long text comes in parts: go on with nextOffset",
             json!({
                 "id": { "type": "string", "description": "The mail or chat message the file is in" },
                 "name": { "type": "string", "description": "The name of the file, as attachments in read gives it" },
