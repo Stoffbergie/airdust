@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { findChatHeading } from "../lib/chatHeading.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -53,10 +53,21 @@ function useOpenedChatFocus(
   }, [openCount]);
 }
 
+/**
+ * How often the whole chat was opened. Opening one of its messages is no new visit: that would
+ * start at the newest one, which then counts as read.
+ */
+function useVisitCount({ openCount, conversation }: ChatStreamViewProps): number {
+  const [visitCount, setVisitCount] = useState(openCount);
+  if (conversation.focusedMessage === null && visitCount !== openCount) setVisitCount(openCount);
+  return visitCount;
+}
+
 /** A conversation that was opened from the search or a link. */
 export function ChatStreamView(props: ChatStreamViewProps) {
   const { conversation, inboxItem, triage, isForWriting } = props;
   const messageBoxRef = useRef<HTMLDivElement>(null);
+  const visitCount = useVisitCount(props);
   useOpenedChatFocus(messageBoxRef, props);
 
   return (
@@ -70,7 +81,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
       triage={inboxItem !== undefined && <ChatTriageButtons item={inboxItem} triage={triage} />}
       notice={<UnreadThreadNotice {...props} />}
       messageBoxRef={messageBoxRef}
-      visitCount={props.openCount}
+      visitCount={visitCount}
       clickCount={isForWriting ? props.openCount : 0}
       onOpenChat={props.onSelectChannel}
     />
