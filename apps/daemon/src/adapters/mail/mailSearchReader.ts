@@ -4,6 +4,7 @@ import { hasTable, sqlAll } from "../../store/queryRows.ts";
 import {
   buildRangeCondition,
   readComparableAddress,
+  type SearchedPeople,
   type SearchNarrowing,
 } from "../../store/searchConditions.ts";
 import { foldText, parseSearchTerms, type SearchTerm } from "../../store/searchText.ts";
@@ -74,16 +75,24 @@ function buildSenderCondition(narrowing: SearchNarrowing): string {
   return senderMatches.length === 0 ? "TRUE" : `(${senderMatches.join(" OR ")})`;
 }
 
-/** SQL that is true for a message `m` from or to the people a search is about. */
-function buildPeopleCondition(db: DatabaseSync, { people }: SearchNarrowing): string {
+/** Matches the name of the people a search is about, as whole words once it is known who they are. */
+function toNameMatch({ name, addresses }: SearchedPeople): string {
+  return parseSearchTerms(name)
+    .map((term) => toWordMatch(toFoldedTerm({ ...term, isPhrase: addresses.length > 0 })))
+    .join(" ");
+}
+
+/** SQL that is true for a message `m` between the owner and the people a search is about. */
+function buildPeopleCondition(db: DatabaseSync, { people, mine }: SearchNarrowing): string {
   if (people === undefined) return "TRUE";
   const isNamed = `ROWID IN (
     SELECT rowid FROM words_addresses WHERE words_addresses MATCH :peopleName)`;
   const theirs = `(SELECT ROWID FROM addresses
     WHERE lower(address) IN (SELECT value FROM json_each(:people))
       ${people.name === "" ? "" : `OR ${isNamed}`})`;
-  if (!hasTable(db, "recipients")) return `m.sender IN ${theirs}`;
-  return `(m.sender IN ${theirs}
+  const isFromThem = mine === undefined ? `m.sender IN ${theirs}` : "FALSE";
+  if (!hasTable(db, "recipients")) return isFromThem;
+  return `(${isFromThem}
     OR m.ROWID IN (SELECT message FROM recipients WHERE address IN ${theirs}))`;
 }
 
@@ -257,7 +266,7 @@ function* findMatchingRowIds(
     ...(mine !== undefined && { mine: JSON.stringify([...mine]) }),
     ...(people !== undefined && {
       people: JSON.stringify(people.addresses),
-      peopleName: parseSearchTerms(people.name).map(toFoldedTerm).map(toWordMatch).join(" "),
+      peopleName: toNameMatch(people),
     }),
   });
   for (const row of rows) yield Number(row["rowId"]);

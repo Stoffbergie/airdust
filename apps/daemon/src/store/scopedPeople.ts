@@ -52,16 +52,23 @@ function findPeopleIn(
   };
 }
 
-/** Finds everyone a name or address can mean, first in the accounts that are asked about. */
+/**
+ * Finds everyone a name or address can mean, first in the accounts that are asked about. When
+ * nobody has a name lately, someone who had it once is meant.
+ */
 export function findSearchedPeople(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   request: PeopleRequest,
 ): SearchedPeople {
-  const { onlyIn } = request;
-  if (onlyIn === undefined) return findPeopleIn(db, accountIds, request);
-  const asked = accountIds.filter((id) => onlyIn.includes(id));
-  const people = findPeopleIn(db, asked, request);
-  const isKnown = people.addresses.length + people.chatIds.length + people.authors.length > 0;
-  return isKnown ? people : findPeopleIn(db, accountIds, request);
+  const { onlyIn, range } = request;
+  if (onlyIn !== undefined) {
+    const asked = accountIds.filter((id) => onlyIn.includes(id));
+    const inAsked = findPeopleIn(db, asked, request);
+    if (inAsked.names.length > 0) return inAsked;
+  }
+  const people = findPeopleIn(db, accountIds, request);
+  const isKnown = people.names.length + people.addresses.length > 0;
+  if (isKnown || range !== undefined) return people;
+  return findPeopleIn(db, accountIds, { ...request, range: { fromMs: 1, toMs: request.nowMs } });
 }

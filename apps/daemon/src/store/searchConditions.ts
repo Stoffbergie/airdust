@@ -73,12 +73,20 @@ function joinLimits(limits: ReadonlyArray<ItemLimit>): ItemLimit {
   };
 }
 
-/** Leaves out what somebody else wrote, and mail from another address than the one asked for. */
+/** Leaves out messages that were written here and did not go out. */
+export const IS_NOT_UNSENT_SQL = `NOT EXISTS (
+  SELECT 1 FROM outbox WHERE outbox.op_id = i.id AND outbox.state != 'confirmed')`;
+
+/**
+ * Leaves out what somebody else wrote or is not sent yet, and mail from another address than the
+ * one asked for.
+ */
 function limitToWriter(narrowing: SearchNarrowing | undefined): ItemLimit {
   if (narrowing?.mine !== undefined) {
     return {
       sql: `AND iif(i.source = 'mail',
-        lower(i.sender_email) IN (SELECT value FROM json_each(?)), (i.flags_mask & 8) != 0)`,
+        lower(i.sender_email) IN (SELECT value FROM json_each(?)),
+        (i.flags_mask & 8) != 0 AND ${IS_NOT_UNSENT_SQL})`,
       params: [JSON.stringify([...narrowing.mine])],
     };
   }

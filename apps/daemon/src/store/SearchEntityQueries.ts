@@ -12,7 +12,7 @@ import {
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
-import { buildRangeCondition, limitFiles } from "./searchConditions.ts";
+import { buildRangeCondition, IS_NOT_UNSENT_SQL, limitFiles } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { foldText, matchesEverySearchTerm, matchesEveryTerm } from "./searchText.ts";
 
@@ -88,10 +88,6 @@ interface FoundFile {
   readonly sender_name: string;
   readonly sender_email: string;
 }
-
-/** Leaves out files of messages that were written here and did not go out. */
-const IS_NOT_UNSENT_SQL = `NOT EXISTS (
-  SELECT 1 FROM outbox WHERE outbox.op_id = i.id AND outbox.state != 'confirmed')`;
 
 /** Whether a file came from the person a search is limited to, if any. */
 function isSentByWanted({ narrowing }: SearchContext, file: FoundFile): boolean {

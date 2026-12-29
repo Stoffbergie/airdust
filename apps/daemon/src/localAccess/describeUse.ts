@@ -84,7 +84,8 @@ function describePlaces(
   { person, chat }: SearchedPlaces,
 ): ReadonlyArray<string> {
   const isToThem = person !== undefined && isMe(from);
-  const isFromNoted = from !== "" && query !== "" && !isToThem;
+  const isInTitle = query === "" && person === undefined;
+  const isFromNoted = from !== "" && !isInTitle && !isToThem;
   return [
     person === undefined ? "" : `${isToThem ? "to" : "with"} ${person}`,
     chat === undefined ? "" : `in ${chat}`,
