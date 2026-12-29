@@ -24,6 +24,8 @@ const KEY_STEPS: ReadonlyMap<string, number> = new Map([
   ["Home", -9],
 ]);
 
+const KEYS_THAT_LEAVE: ReadonlySet<string> = new Set(["Tab", " "]);
+
 const invite = one("#invite");
 const overlap = one("#overlap");
 const suggest = one("#suggest");
@@ -91,16 +93,21 @@ function moveInvite(time: number): void {
   verdict.textContent = isClash ? "Clashes with the dentist" : "You’re free then";
 }
 
-/** Keeps the moved meeting below the page header and above the answer, which may be pinned next. */
+/**
+ * Keeps the moved meeting below the page header and above a pinned answer. A meeting that is cut off
+ * by the screen moves up far enough for the answer too, because that scroll can pin it.
+ */
 function keepInviteInView(): void {
   if (!isColumn()) {
     return;
   }
   const answer = one(".cal .ask");
   const isPinned = one(".cal").classList.contains("pinned");
-  const end = isPinned ? answer.getBoundingClientRect().top : innerHeight - answer.offsetHeight;
   const block = invite.getBoundingClientRect();
-  const hidden = block.bottom + 16 - end;
+  const visibleEnd = isPinned ? answer.getBoundingClientRect().top : innerHeight;
+  const roomyEnd = isPinned ? visibleEnd : innerHeight - answer.offsetHeight;
+  const isCut = block.bottom > visibleEnd;
+  const hidden = isCut ? block.bottom + 16 - roomyEnd : 0;
   const covered = Math.min(0, block.top - HEADER_HEIGHT);
   const top = hidden > 0 ? hidden : covered;
   if (top !== 0) {
@@ -195,7 +202,7 @@ export function startCalendar(): void {
   invite.addEventListener("keydown", (event) => {
     const step = KEY_STEPS.get(event.key);
     if (step === undefined) {
-      hasWandered = true;
+      hasWandered ||= KEYS_THAT_LEAVE.has(event.key);
       return;
     }
     event.preventDefault();
