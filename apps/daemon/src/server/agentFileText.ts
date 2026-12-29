@@ -52,7 +52,7 @@ async function readDocument(read: () => Promise<string | undefined>): Promise<Fi
   try {
     const text = await read();
     if (text === undefined) return { problem: "hasPassword" };
-    return text === "" ? { problem: "onlyPictures" } : { text };
+    return text === "" ? { problem: "onlyPictures" } : { text: text.toWellFormed() };
   } catch (error) {
     return { problem: isTooLarge(error) ? "tooLarge" : "damaged" };
   }
