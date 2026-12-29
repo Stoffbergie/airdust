@@ -14,9 +14,11 @@ import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
 import { isBotPersonKey } from "./chatAuthorId.ts";
 import { listChatMemberKeys } from "./chatPeople.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
+import { queryMailedPeople } from "./mailedPeople.ts";
 import {
   type AccountPerson,
   CAN_START_CHATS_SQL,
+  CHAT_LAST_MS_SQL,
   mergePeopleAcrossAccounts,
   type NewChatPresence,
   pickNewerPresence,
@@ -163,6 +165,7 @@ function buildDirectMessagePerson(args: {
     presenceAtMs: resolvedPresence.presenceAtMs,
     dmId: row.dm_id,
     lastMs: Math.max(existing?.lastMs ?? 0, row.last_ms ?? 0),
+    dmLastMs: row.last_ms ?? 0,
   };
 }
 
@@ -186,10 +189,7 @@ function mergeDirectMessagePeople(
     `SELECT c.id AS dm_id, lower(e.value_norm) AS person_key,
             COALESCE(NULLIF(e.display_name, ''), c.name) AS name,
             e.initials, e.tint, e.avatar_url, e.presence,
-            COALESCE(
-              (SELECT MAX(i.created_at) FROM items i WHERE i.container_id = c.id),
-              NULLIF(json_extract(c.meta_json, '$.latestMs'), 0), 0
-            ) AS last_ms
+            ${CHAT_LAST_MS_SQL} AS last_ms
      FROM identity_endpoints e
      JOIN containers c ON c.id = e.dm_id AND c.is_included = 1
      WHERE e.account_id = ? AND e.is_self = 0 AND c.kind = 'dm'
@@ -272,7 +272,7 @@ export function queryPeopleToMention(db: DatabaseSync, channelId: string): Peopl
 }
 
 /**
- * Lists everyone and every channel or group chat that New chat can open or message. Lets the daemon
+ * Lists everyone and every channel or group chat that a new message can go to. Lets the daemon
  * answer other requests after each account.
  */
 export async function queryNewChatDirectory(db: DatabaseSync): Promise<NewChatDirectoryView> {
@@ -285,5 +285,6 @@ export async function queryNewChatDirectory(db: DatabaseSync): Promise<NewChatDi
   return {
     people: mergePeopleAcrossAccounts(entries),
     channels: readNewChatChannels(db),
+    mailed: queryMailedPeople(db),
   };
 }
