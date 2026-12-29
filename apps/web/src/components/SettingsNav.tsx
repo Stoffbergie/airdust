@@ -82,7 +82,11 @@ function NavButton(props: {
       <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2">
         <span className="max-w-full truncate">{props.name}</span>
         {need !== undefined && (
-          <span className="shrink-0 text-[12.5px] font-medium text-overlap">{need}</span>
+          <span
+            className={`shrink-0 text-[12.5px] font-medium ${props.isOpen ? "text-[color-mix(in_oklab,var(--overlap)_75%,var(--ink))]" : "text-overlap"}`}
+          >
+            {need}
+          </span>
         )}
       </span>
     </button>

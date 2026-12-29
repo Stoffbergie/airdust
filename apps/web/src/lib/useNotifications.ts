@@ -8,7 +8,8 @@ import { toastRpcError } from "./workspaceActionHelpers.ts";
 /**
  * Whether Airdust notifies. Asks again when the window comes back, as System Settings can change
  * it. When macOS does not answer then, what it said about Airdust before stays. An answer older
- * than the one shown or than a change is dropped, so it never undoes the switch.
+ * than the one shown or than a change is dropped, so it never undoes the switch. No answer counts
+ * only when nothing newer is still being asked.
  */
 export function useNotifications() {
   const [view, setView] = useState<NotificationsView | null>(null);
@@ -20,7 +21,9 @@ export function useNotifications() {
     const ask = ++newestAskRef.current;
     void callDaemonRpc<NotificationsView>("notifications.get")
       .then((next) => {
+        const isNewest = ask === newestAskRef.current;
         if (ask <= shownAskRef.current) return;
+        if (next.access === "unavailable" && !isNewest) return;
         shownAskRef.current = ask;
         setHasFailed(false);
         setView((known) =>
@@ -29,7 +32,9 @@ export function useNotifications() {
             : next,
         );
       })
-      .catch(() => setHasFailed(true));
+      .catch(() => {
+        if (ask === newestAskRef.current) setHasFailed(true);
+      });
   }, []);
   useEffect(() => {
     refresh();
