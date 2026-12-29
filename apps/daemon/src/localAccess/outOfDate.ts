@@ -7,7 +7,14 @@ import type { ScopedDb } from "../store/ScopedDb.ts";
 
 /** While nobody looks, chats are read every five minutes, so by then one look was missed. */
 const CURRENT_FOR_MS = 10 * 60_000;
-const CHAT_OPERATIONS = new Set(["catchUp", "person", "inbox.list", "search", "chats.list"]);
+const CHAT_OPERATIONS = new Set([
+  "look",
+  "catchUp",
+  "person",
+  "inbox.list",
+  "search",
+  "chats.list",
+]);
 const KINDS_WITHOUT_CHATS = new Set(["mail", "event", "note", "reminder"]);
 
 const REASONS: Partial<Record<AdapterFreshness, string>> = {

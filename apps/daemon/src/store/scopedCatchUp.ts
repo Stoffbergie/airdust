@@ -44,6 +44,8 @@ export interface CatchUpRequest {
   readonly sinceMs: number;
   readonly nowMs: number;
   readonly limit: number;
+  /** Only counts what came in and was dealt with since. */
+  readonly leaveOutDone?: boolean;
 }
 
 /** What a person has to know to go on, with ids that `read` accepts. */
@@ -54,6 +56,7 @@ export interface CatchUp {
   readonly hasMoreWaiting: boolean;
   readonly otherNew: ReadonlyArray<Record<string, unknown>>;
   readonly hasMoreNew: boolean;
+  readonly doneCount?: number | undefined;
   readonly today: ReadonlyArray<Record<string, unknown>>;
   readonly hasMoreToday: boolean;
 }
@@ -121,7 +124,7 @@ export async function catchUpScoped(
   accountIds: ReadonlyArray<string>,
   request: CatchUpRequest,
 ): Promise<CatchUp> {
-  const { sinceMs, nowMs, limit } = request;
+  const { sinceMs, nowMs, limit, leaveOutDone = false } = request;
   const { db } = store;
   const repeatedChats = readRepeatedChats(db);
   const nameEntry = createEntryNaming(repeatedChats);
@@ -137,9 +140,12 @@ export async function catchUpScoped(
   const rows = leaveOutCopies(db, newest, ({ item }) => item.channelId);
   const waiting = await findWaiting(store, rows, request);
   const waitingNames = new Set(waiting.map(({ item }) => nameEntry(item)));
-  const otherNew = listCameIn(db, accountIds, request).filter(
+  const cameIn = listCameIn(db, accountIds, request).filter(
     (item) => !waitingNames.has(nameEntry(item)),
   );
+  const otherNew = leaveOutDone
+    ? cameIn.filter((item) => readDoneState(item) === undefined)
+    : cameIn;
   const range = { fromMs: startOfDay(nowMs, false), toMs: startOfDay(nowMs, false, 1) };
   const today = listScopedEvents(db, accountIds, { range, page: { offset: 0, limit } });
   return {
@@ -156,6 +162,7 @@ export async function catchUpScoped(
       state: readDoneState(item),
     })),
     hasMoreNew: otherNew.length > limit,
+    doneCount: leaveOutDone ? cameIn.length - otherNew.length : undefined,
     today: today.events.map(describeMeeting),
     hasMoreToday: today.hasMoreEvents,
   };

@@ -7,6 +7,7 @@ import { queryInboxItems } from "./InboxQueries.ts";
 import { sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies, readRepeatedChats, REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { filterAccounts, formatLocalIso } from "./ScopedItem.ts";
+import { type Page, type PageOf, takePage } from "./scopedPages.ts";
 import { createEntryNaming, leaveOutOlderCopies, readSettledCopies } from "./settledCopies.ts";
 
 /** Picks the chats that are in the allowed accounts and that the owner has not hidden. */
@@ -63,7 +64,8 @@ export function leaveOutCopies<Item extends { readonly id: string }>(
 export function listScopedInbox(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-): ReadonlyArray<InboxItemView> {
+  page: Page,
+): PageOf<InboxItemView> {
   const limit = Number.MAX_SAFE_INTEGER;
   const repeatedChats = readRepeatedChats(db);
   const nameEntry = createEntryNaming(repeatedChats);
@@ -72,7 +74,10 @@ export function listScopedInbox(
     (item) => !settledCopies.has(nameEntry(item)),
   );
   const newest = leaveOutOlderCopies(items, repeatedChats, (item) => item);
-  return leaveOutCopies(db, newest, ({ channelId }) => channelId);
+  return takePage(
+    leaveOutCopies(db, newest, ({ channelId }) => channelId),
+    page,
+  );
 }
 
 /**
@@ -96,10 +101,10 @@ function listCopiesToLeaveOut(
 export function listScopedChats(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  writableIds: ReadonlyArray<string>,
-): Array<Record<string, unknown>> {
+  { writableIds, page }: { readonly writableIds: ReadonlyArray<string>; readonly page: Page },
+): PageOf<Record<string, unknown>> {
   const accounts = filterAccounts(accountIds);
-  return sqlAll<{
+  const chats = sqlAll<{
     readonly id: string;
     readonly account_id: string;
     readonly source: ChatSourceId;
@@ -132,4 +137,5 @@ export function listScopedChats(
     unread: row.unread_count,
     lastMessageAt: row.last_at === null ? undefined : formatLocalIso(row.last_at),
   }));
+  return takePage(chats, page);
 }

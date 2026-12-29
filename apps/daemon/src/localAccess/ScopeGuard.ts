@@ -14,12 +14,14 @@ import {
   refuseUnknownArguments,
 } from "./callArguments.ts";
 import {
+  describeCatchUp,
   describeDraft,
   describeList,
   describeRead,
   describeReply,
   describeSearch,
 } from "./describeUse.ts";
+import { writeNeedsMeNow } from "./look/needsMeNow.ts";
 import { draftMessage } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
@@ -94,6 +96,10 @@ function readSearch(scoped: ScopedDb, params: Record<string, unknown>): SearchRe
 
 const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   ...OVERVIEW_OPERATIONS,
+  look: async (scoped, params) => {
+    const { text, amount } = await writeNeedsMeNow(scoped, readText(params, "more"));
+    return { ok: true, data: text, use: describeCatchUp(amount) };
+  },
   "inbox.list": (scoped, params) => {
     const { items, nextOffset } = scoped.listInbox(readPage(params));
     return { ok: true, data: { items, nextOffset }, use: describeList("inbox", items.length) };
@@ -231,6 +237,7 @@ const describeConnection: Operation = (scoped) => {
 };
 
 const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  look: ["more"],
   catchUp: ["since", "limit"],
   person: ["who", "limit"],
   "inbox.list": ["limit", "offset"],
@@ -253,6 +260,15 @@ function findOperation(name: string): Operation | undefined {
   return Object.hasOwn(SEND_OPERATIONS, name) ? SEND_OPERATIONS[name] : undefined;
 }
 
+/** Has the ids of a call stand for what they are short for. */
+function withWholeIds(scoped: ScopedDb, params: Record<string, unknown>): Record<string, unknown> {
+  const whole = ["id", "to"].flatMap((key) => {
+    const value = params[key];
+    return typeof value === "string" ? [[key, scoped.resolveId(value.trim())]] : [];
+  });
+  return { ...params, ...Object.fromEntries(whole) };
+}
+
 async function runOperation(
   { name, run }: { readonly name: string; readonly run: Operation },
   scoped: ScopedDb,
@@ -260,7 +276,7 @@ async function runOperation(
 ): Promise<LocalAccessResult> {
   try {
     refuseUnknownArguments(params, KNOWN_ARGUMENTS[name] ?? []);
-    const outcome = await run(scoped, params);
+    const outcome = await run(scoped, withWholeIds(scoped, params));
     const note = describeOutOfDateChats(scoped, name, params);
     if (!outcome.ok) {
       const isSure = outcome.code !== "notFound" || note === undefined;

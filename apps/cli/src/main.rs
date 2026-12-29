@@ -164,7 +164,10 @@ fn read_answer(reply: &str) -> Result<Vec<String>, String> {
     let note = parsed["note"].as_str().map(str::to_string);
     Ok(note
         .into_iter()
-        .chain([parsed["data"].to_string()])
+        .chain([match &parsed["data"] {
+            Value::String(lines) => lines.clone(),
+            data => data.to_string(),
+        }])
         .collect())
 }
 
@@ -357,6 +360,7 @@ fn tool_manifest() -> Value {
 fn tool_method(tool: &str) -> Option<&'static str> {
     match tool {
         "whoami" => Some("whoami"),
+        "look" => Some("look"),
         "catch_up" => Some("catchUp"),
         "person" => Some("person"),
         "inbox_list" => Some("inbox.list"),
@@ -496,6 +500,7 @@ fn usage() -> String {
          icon <icon> [color] Suggest an icon for yourself: a name such as rocket, or an SVG path\n  \
          access [--wait]   Show whether the person answered, or wait for it up to 90 seconds\n  \
          whoami            Show what this token may do, and in which accounts\n  \
+         look [more]       Show in a few lines what needs you now\n  \
          catch-up [since]  Show what is new, who waits for you and today's events\n  \
          person <name>     Show what is recent with one person\n  \
          inbox             List open inbox items\n  \
@@ -623,6 +628,7 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
     let operand = |index: usize| operands.get(index).map(String::as_str).unwrap_or_default();
     let request = match command {
         "whoami" => ("whoami", json!({})),
+        "look" => ("look", json!({ "more": operand(0) })),
         "catch-up" => ("catchUp", json!({ "since": operand(0) })),
         "person" => ("person", json!({ "who": operands.join(" ") })),
         "inbox" => ("inbox.list", json!({})),
@@ -718,7 +724,12 @@ fn main() {
             if let Some(params) = params.as_object_mut() {
                 params.extend(page);
             }
-            call_daemon(&connection, method, &params)
+            let reply = call_daemon(&connection, method, &params);
+            if command == "look" {
+                reply.and_then(|reply| read_answer(&reply).map(|parts| parts.join("\n\n")))
+            } else {
+                reply
+            }
         }
     };
 
