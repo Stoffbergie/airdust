@@ -28,15 +28,13 @@ export const look: Operation = async (scoped, params) => {
     const { text, amount } = await writeNeedsMeNow(scoped, next);
     return { ok: true, data: text, use: describeCatchUp(amount) };
   }
-  if (/^accounts$/i.test(first) && questions.length === 1) {
-    return { ok: true, data: writeAccounts(scoped) };
-  }
   const nowMs = Date.now();
   const reader = { scoped, now: formatLocalIso(nowMs) };
   const answers: Array<string> = [];
   for (const text of questions) {
-    const question = readQuestion(text, nowMs);
-    const answer = await answerQuestion(text, { question, nowMs }, reader);
+    const answer = /^accounts$/i.test(text)
+      ? writeAccounts(scoped)
+      : await answerQuestion(text, { question: readQuestion(text, nowMs), nowMs }, reader);
     answers.push(questions.length === 1 ? answer : `> ${text}\n${answer}`);
   }
   return { ok: true, data: [writeNow(nowMs), ...answers].join("\n\n") };

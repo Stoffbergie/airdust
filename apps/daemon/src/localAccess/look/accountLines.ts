@@ -9,14 +9,18 @@ const LEVELS = {
 
 /** Says what may be read and written in which accounts, and when each was last read. */
 export function writeAccounts(scoped: ScopedDb): string {
+  const names = scoped.accounts.map(({ name }) => oneLine(name));
   const lines = scoped.accounts.map((account) => {
     const { lastReadAt } = scoped.readState(account);
     const level = scoped.levelIn(account.id);
+    const name = oneLine(account.name);
+    const isRepeated = names.indexOf(name) !== names.lastIndexOf(name);
     const note = joinParts([
+      isRepeated ? account.id : "",
       level === scoped.level ? "" : LEVELS[level],
       lastReadAt === undefined ? "" : `read ${lastReadAt.slice(0, 16).replace("T", " ")}`,
     ]);
-    return note === "" ? oneLine(account.name) : `${oneLine(account.name)} (${note})`;
+    return note === "" ? name : `${name} (${note})`;
   });
   return [`You may ${LEVELS[scoped.level]}, in ${String(lines.length)} accounts`, ...lines].join(
     "\n",

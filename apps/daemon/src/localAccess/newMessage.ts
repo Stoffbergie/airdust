@@ -7,6 +7,7 @@ import {
   readText,
 } from "./callArguments.ts";
 import { describeDraft } from "./describeUse.ts";
+import { oneLine } from "./look/plainLines.ts";
 import type { Operation } from "./ScopeGuard.ts";
 
 const PROBLEMS = {
@@ -23,7 +24,7 @@ const PROBLEMS = {
 /** Reads which account to write from, by its id or by its name, which several can have. */
 function readAccount(scoped: ScopedDb, params: Record<string, unknown>): string | undefined {
   const name = readText(params, "account");
-  const [account, ...others] = scoped.accounts.filter((one) => one.name === name);
+  const [account, ...others] = scoped.accounts.filter((one) => oneLine(one.name) === oneLine(name));
   if (account !== undefined && others.length === 0) return account.id;
   const accountIds = scoped.accounts.map(({ id }) => id);
   return readChoice(params, "account", accountIds);
