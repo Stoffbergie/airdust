@@ -49,6 +49,12 @@ Direct messages, group chats and channels that mentioned the user stand in one l
 - **The picture** is the person's own, or initials without one. A group shows two of its people, or the group sign. A channel has a square with a `#`, so it is never taken for a person.
 - **Presence** is a dot on the upper corner of the picture, because the app mark has the lower one.
 
+## Chats in the inbox
+
+- **A chat shows its latest message**, also when the user wrote it: "You: on my way", at the time it was written and in the place that goes with it. One that did not go out says "Not sent". The row leads to where that message is, so a thread only opens when the latest message is in it. A chat with something unread keeps showing that until it was read. Writing in a chat that was settled does not bring it back.
+- **A channel that only brings mentions** keeps to them: its row shows the last mention, or what the user wrote after it. Other talk there never shows in the row and never moves it, read or not.
+- **A click on the open row** writes in what is open, also in a thread the user opened there. Only when the row leads to another place than when it was opened does the click go there.
+
 ## Mail
 
 - **The mail is the page.** Its subject stands in the top bar, next to the buttons, on up to four lines when it is long. Below it come the face, who it is from, who it went to and when. The text starts on the edge of the pane, in no box of its own. Only the pane scrolls.

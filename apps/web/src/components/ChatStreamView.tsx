@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import { findChatHeading } from "../lib/chatHeading.ts";
+import { readMessageArrival } from "../lib/inboxItems.ts";
 import { canStartChats, findChatSourceToConnect } from "../lib/newChatDirectory.ts";
 import { useClickedConversationReading } from "../lib/useConversationReading.ts";
 import { hasRoomBeside } from "../lib/useIsCovered.ts";
@@ -56,6 +57,11 @@ function UnreadThreadNotice({ conversation, directMessages }: ChatStreamViewProp
   );
 }
 
+/** Whether somebody else wrote in the chat of a row after a moment. */
+function hasNewsSince(item: InboxItem | undefined, sinceMs: number): boolean {
+  return item !== undefined && readMessageArrival(item) > sinceMs;
+}
+
 /** Teams and Slack conversations: the list, and the picked one. */
 export function ChatStreamView(props: ChatStreamViewProps) {
   const { conversation, inboxItem } = props;
@@ -71,7 +77,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     keptUnread !== null &&
     keptUnread.channelId === conversation.channelId &&
     keptUnread.openCount === props.openCount &&
-    (inboxItem?.arrivedAt === undefined || inboxItem.arrivedAt <= keptUnread.arrivedAt);
+    !hasNewsSince(inboxItem, keptUnread.arrivedAt);
   if (keptUnread !== null && !isHeldUnread) setKeptUnread(null);
 
   const selectConversation = (id: string, withUnreadThread = false) => {
@@ -86,7 +92,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         unread && inboxItem !== undefined
           ? {
               channelId: conversation.channelId,
-              arrivedAt: inboxItem.arrivedAt,
+              arrivedAt: readMessageArrival(inboxItem),
               openCount: props.openCount,
             }
           : null;
