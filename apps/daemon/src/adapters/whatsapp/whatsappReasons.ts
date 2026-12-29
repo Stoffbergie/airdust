@@ -11,6 +11,7 @@ export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
   whatsapp_message_not_found: "The message could not be found in WhatsApp.",
   whatsapp_no_access: "Allow files, replies and reactions for WhatsApp in Settings first.",
   whatsapp_no_answer: "WhatsApp did not answer in time.",
+  whatsapp_no_paste: "WhatsApp did not take the file.",
   whatsapp_no_shortcut: "Set up sending for WhatsApp in Settings first.",
   whatsapp_not_listed: "This chat is locked or hidden in WhatsApp.",
   whatsapp_no_window: "WhatsApp did not show its window.",
