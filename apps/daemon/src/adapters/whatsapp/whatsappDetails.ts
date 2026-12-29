@@ -1,4 +1,4 @@
-import type { ChatReactionView, ChatTextSpan } from "@airdust/contracts";
+import type { ChatButtonView, ChatReactionView, ChatTextSpan } from "@airdust/contracts";
 
 import {
   decodeProtobufText,
@@ -16,6 +16,14 @@ const QUOTED_MESSAGE = 19;
 const REACTIONS = 7;
 const TEMPLATE = 24;
 const TEMPLATE_WORDS = [2, 6];
+const TEMPLATE_BUTTON = 8;
+const BUTTON_LABEL = 1;
+const BUTTON_TARGET = 2;
+const BUTTON_KINDS = new Map<number, ChatButtonView["kind"]>([
+  [1, "reply"],
+  [2, "link"],
+  [3, "call"],
+]);
 
 /** Where the words of a quoted message are, and what it is called when it has none. */
 const QUOTED_KINDS = [
@@ -85,6 +93,29 @@ export function readTemplateText(metadata: Uint8Array | null): string {
       TEMPLATE_WORDS.map((field) => decodeProtobufText(readNestedMessage(bytes, 1, field))),
     );
   return lines.filter(Boolean).join("\n");
+}
+
+function readButton({ field, bytes }: ProtobufField): ReadonlyArray<ChatButtonView> {
+  const kind = BUTTON_KINDS.get(field);
+  const details = readProtobufFields(bytes);
+  const label = readText(details, BUTTON_LABEL);
+  if (kind === undefined || label === "") return [];
+  if (kind === "reply") return [{ kind, label }];
+  const target = readText(details, BUTTON_TARGET);
+  const canOpen = kind === "link" ? /^https?:\/\//i.test(target) : target !== "";
+  return canOpen ? [{ kind, label, target }] : [];
+}
+
+/** Reads the buttons under a message a business sent from a template. */
+export function readTemplateButtons(
+  metadata: Uint8Array | null,
+): ReadonlyArray<ChatButtonView> | undefined {
+  const buttons = readFields(metadata)
+    .filter(({ field }) => field === TEMPLATE)
+    .flatMap(({ bytes }) => readProtobufFields(readNestedMessage(bytes, 1)))
+    .filter(({ field }) => field === TEMPLATE_BUTTON)
+    .flatMap(({ bytes }) => readProtobufFields(bytes).flatMap(readButton));
+  return buttons.length === 0 ? undefined : buttons;
 }
 
 /** Reads the names behind the numbers that stand for people in the text. */

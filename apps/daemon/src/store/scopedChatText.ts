@@ -1,5 +1,6 @@
 import type {
   ChatBodyBlock,
+  ChatButtonView,
   ChatLinkView,
   ChatReactionView,
   ChatTextSpan,
@@ -30,16 +31,24 @@ function writeCard({ title, url }: ChatLinkView, text: string, isUrlWritten: boo
   return title === "" ? url : `${title} (${url})`;
 }
 
+/** Writes the buttons under a message, as `Buttons: Track parcel (https://example.com), Yes`. */
+function writeButtons(buttons: ReadonlyArray<ChatButtonView>): string {
+  const names = buttons.map((button) =>
+    button.kind === "reply" ? button.label : `${button.label} (${button.target})`,
+  );
+  return names.length === 0 ? "" : `Buttons: ${names.join(", ")}`;
+}
+
 /** Writes a message as plain text that keeps where its links lead. */
 export function writeChatText(row: BodyRow & { readonly snippet: string }): string {
-  const { blocks, links } = readMessageBody(row);
+  const { blocks, links, buttons = [] } = readMessageBody(row);
   const text = blocks
     .filter(({ kind }) => kind !== "pictures")
     .map(writeBlock)
     .join("\n");
   const written = new Set([...listChatLinks(blocks), ...text.split(/\s+/)]);
   const cards = links.map((link) => writeCard(link, text, written.has(link.url)));
-  return [text, ...cards].filter((part) => part !== "").join("\n");
+  return [text, ...cards, writeButtons(buttons)].filter((part) => part !== "").join("\n");
 }
 
 /** Writes the reactions on a message, as `👍 3, ✅ 1 (me)`. */

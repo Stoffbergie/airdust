@@ -1,4 +1,9 @@
-import type { AvatarTint, ChatBodyBlock, ChatReactionView } from "@airdust/contracts";
+import type {
+  AvatarTint,
+  ChatBodyBlock,
+  ChatButtonView,
+  ChatReactionView,
+} from "@airdust/contracts";
 
 /** Shown for someone whose name the provider does not say, or not yet. */
 export const UNNAMED_PERSON = "Unknown person";
@@ -62,6 +67,7 @@ export interface ParsedChatMessage {
   readonly reactions: ReadonlyArray<ChatReactionView>;
   readonly files: ReadonlyArray<ParsedChatFile>;
   readonly links: ReadonlyArray<ParsedChatLink>;
+  readonly buttons?: ReadonlyArray<ChatButtonView> | undefined;
   /** True for what stays in the place of a deleted message. */
   readonly isDeleted?: boolean | undefined;
   /** What the provider sent, kept while someone in the message still has to be named. */

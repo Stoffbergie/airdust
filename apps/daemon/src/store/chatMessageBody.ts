@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { ChatBodyBlock, ChatLinkView } from "@airdust/contracts";
+import type { ChatBodyBlock, ChatButtonView, ChatLinkView } from "@airdust/contracts";
 
 import type { ParsedChatLink } from "../adapters/chatMessage.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
@@ -10,6 +10,7 @@ import { sqlGet } from "./queryRows.ts";
 interface StoredBody {
   readonly blocks?: ReadonlyArray<ChatBodyBlock>;
   readonly links?: ReadonlyArray<ParsedChatLink>;
+  readonly buttons?: ReadonlyArray<ChatButtonView>;
 }
 
 export interface BodyRow {
@@ -34,12 +35,14 @@ export function hasOwnWords(row: BodyRow): boolean {
 export function readMessageBody(row: BodyRow & { readonly snippet: string }): {
   readonly blocks: ReadonlyArray<ChatBodyBlock>;
   readonly links: ReadonlyArray<ChatLinkView>;
+  readonly buttons: ReadonlyArray<ChatButtonView> | undefined;
 } {
-  const { blocks, links = [] } = decodeBody(row);
+  const { blocks, links = [], buttons } = decodeBody(row);
   const plain: ReadonlyArray<ChatBodyBlock> =
     row.snippet.length > 0 ? [{ kind: "text", spans: [{ text: row.snippet }] }] : [];
   return {
     blocks: blocks ?? plain,
+    buttons,
     links: links.map(({ url, title, pictureUrl }, index) => ({
       url,
       title,

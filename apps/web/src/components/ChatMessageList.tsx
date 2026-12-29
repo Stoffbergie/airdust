@@ -16,6 +16,8 @@ export interface ChatMessageActions {
   /** Starts a text that answers a message with a quote, in an app without threads. */
   readonly onReply?: ((msg: ChatEntry) => void) | undefined;
   readonly onOpenChannel: (channelId: string) => void;
+  /** Puts words in the message box below, for the person to send. */
+  readonly onWriteText?: ((text: string) => void) | undefined;
   readonly onOpenQuoted?:
     | ((quoted: QuotedMessageView, isClick: boolean) => Promise<void>)
     | undefined;

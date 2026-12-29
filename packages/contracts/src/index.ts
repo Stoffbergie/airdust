@@ -1,3 +1,4 @@
+export { ChatButtonView, ChatLinkView } from "./chatMessageParts.ts";
 export { AwayNewsView, BackOnlineView, HeldReplyView } from "./backOnline.ts";
 export {
   AccountId,
@@ -71,7 +72,6 @@ export {
   ChatChannelView,
   ChatDeliveryView,
   ChatGroupView,
-  ChatLinkView,
   ChatMembersView,
   ChatNotifyView,
   ChatMessageView,

@@ -13,6 +13,7 @@ import {
 import { toAppleSeconds, toEpochMs, type WhatsAppDb } from "./whatsappDatabase.ts";
 import {
   nameMentioned,
+  readTemplateButtons,
   readWhatsAppDetails,
   readWhatsAppReactions,
   type WhatsAppQuote,
@@ -207,6 +208,7 @@ function parseMessage(
     reactions: readWhatsAppReactions(row.receiptInfo, people, session.selfId),
     files,
     links: readWhatsAppLinks(row),
+    buttons: readTemplateButtons(row.metadata),
   };
 }
 

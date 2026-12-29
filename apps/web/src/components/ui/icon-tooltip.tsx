@@ -25,7 +25,7 @@ export function IconTooltip({
         <TooltipContent
           side={side}
           sideOffset={6}
-          className="airdust-popover-enter airdust-raised z-50 inline-flex items-center gap-1.5 rounded-[7px] px-2 py-1 text-[11.5px] font-medium"
+          className="airdust-popover-enter airdust-raised z-50 inline-flex max-w-[min(420px,90vw)] items-center gap-1.5 rounded-[7px] px-2 py-1 text-[11.5px] font-medium [overflow-wrap:anywhere]"
         >
           <span>{label}</span>
           {shortcut !== undefined && (
