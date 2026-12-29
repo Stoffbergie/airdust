@@ -4,6 +4,7 @@ import { queryMessageFiles } from "./chatFiles.ts";
 import type { BodyRow } from "./chatMessageBody.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
+import { listEarlierLinks, listQuotedWith } from "./scopedChatExtras.ts";
 import { writeChatText, writeReactions } from "./scopedChatText.ts";
 import {
   type AccountFilter,
@@ -112,8 +113,63 @@ function readThreadStart(
 }
 
 /**
+ * Reads what belongs to one message of a chat and stands too far from it to be shown with it: what
+ * it answers and is answered with, and the links from before.
+ */
+function readFromFurtherAway(
+  db: DatabaseSync,
+  { chatId, threadId }: Conversation,
+  about: {
+    readonly messageId: string;
+    readonly threadStart: ReadonlyArray<ChatMessageRow>;
+    readonly shown: ReadonlyArray<ChatMessageRow>;
+  },
+) {
+  const { messageId, threadStart, shown } = about;
+  const shownIds = [...threadStart, ...shown].map(({ id }) => id);
+  const isInThread = threadId !== undefined;
+  const ids = listQuotedWith(db, messageId, { isInThread, shownIds });
+  const places = ids.map(() => "?").join(", ");
+  const quoted =
+    ids.length === 0
+      ? []
+      : sqlAll<ChatMessageRow>(db, `${MESSAGE_SELECT} WHERE i.id IN (${places})`, ...ids);
+  const [first] = shown;
+  const earlierLinks =
+    first === undefined
+      ? []
+      : listEarlierLinks(db, {
+          chatId,
+          threadId,
+          beforeMs: first.created_at,
+          shown: [...threadStart, ...shown, ...quoted],
+        });
+  return { quoted, earlierLinks: earlierLinks.length === 0 ? undefined : earlierLinks };
+}
+
+const NOTHING_FURTHER = { quoted: [], earlierLinks: undefined };
+
+/** Reads one page of a conversation, the newest first, and one message more when there is one. */
+function readNewest(
+  db: DatabaseSync,
+  { chatId, accountId, threadId }: Conversation,
+  { limit, offset }: { readonly limit: number; readonly offset: number },
+): ReadonlyArray<ChatMessageRow> {
+  return sqlAll<ChatMessageRow>(
+    db,
+    `${MESSAGE_SELECT} WHERE ${IN_CONVERSATION_SQL}
+     ORDER BY i.created_at DESC, i.rowid ASC LIMIT ?4 OFFSET ?5`,
+    chatId,
+    accountId,
+    threadId ?? null,
+    limit + 1,
+    offset,
+  );
+}
+
+/**
  * Reads the newest messages of a chat. With the id of a message it reads the thread that one is in,
- * or the part of the chat around it.
+ * or the part of the chat around it with what belongs to it from further away.
  */
 export function readScopedChat(
   db: DatabaseSync,
@@ -140,17 +196,15 @@ export function readScopedChat(
   const startsAtMessage = messageId !== undefined && messageId !== threadId;
   const usualOffset = startsAtMessage ? countToSkip(db, conversation, { messageId, limit }) : 0;
   const offset = request.offset ?? usualOffset;
-  const found = sqlAll<ChatMessageRow>(
-    db,
-    `${MESSAGE_SELECT} WHERE ${IN_CONVERSATION_SQL}
-     ORDER BY i.created_at DESC, i.rowid ASC LIMIT ?4 OFFSET ?5`,
-    chatId,
-    chat.account_id,
-    threadId ?? null,
-    limit + 1,
-    offset,
-  );
+  const found = readNewest(db, conversation, { limit, offset });
   const shown = found.slice(0, limit).reverse();
+  const { quoted, earlierLinks } =
+    messageId === undefined || offset !== usualOffset
+      ? NOTHING_FURTHER
+      : readFromFurtherAway(db, conversation, { messageId, threadStart, shown });
+  const messages = [...threadStart, ...quoted, ...shown].toSorted(
+    (a, b) => a.created_at - b.created_at,
+  );
   const hasEarlierMessages = found.length > limit;
   return {
     kind: "chat",
@@ -162,6 +216,10 @@ export function readScopedChat(
     hasLaterMessages: offset > 0,
     nextOffset: hasEarlierMessages ? offset + limit : undefined,
     laterOffset: offset > 0 ? Math.max(0, offset - limit) : undefined,
-    messages: [...threadStart, ...shown].map((message) => describeChatMessage(db, message)),
+    messages: messages.map((message) => ({
+      ...describeChatMessage(db, message),
+      asked: message.id === messageId || undefined,
+    })),
+    earlierLinks,
   };
 }
