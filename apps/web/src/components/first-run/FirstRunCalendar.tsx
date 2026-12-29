@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { setSourceOn } from "../../lib/sourceSettings.ts";
 import { CalendarHint } from "./CalendarHint.tsx";
+import { FirstRunButton } from "./FirstRunButton.tsx";
 import { FirstRunCopy } from "./FirstRunCopy.tsx";
-import { SkyButton } from "./SkyButton.tsx";
 
 interface FirstRunCalendarProps {
   readonly nowMs: number;
@@ -55,12 +55,12 @@ export function FirstRunCalendar({
   return (
     <div className="first-run-split">
       <FirstRunCopy title="And your calendar." subtitle="So you see clashes before you say yes.">
-        <SkyButton isMain isDisabled={isBusy} onClick={() => void handleAllow()}>
+        <FirstRunButton isMain isDisabled={isBusy} onClick={() => void handleAllow()}>
           Allow calendar
-        </SkyButton>
-        <SkyButton isQuiet isDisabled={isBusy} onClick={() => void handleSkip()}>
+        </FirstRunButton>
+        <FirstRunButton isQuiet isDisabled={isBusy} onClick={() => void handleSkip()}>
           Not now
-        </SkyButton>
+        </FirstRunButton>
       </FirstRunCopy>
       <div className="first-run-hint first-run-enter">
         <CalendarHint nowMs={nowMs} />

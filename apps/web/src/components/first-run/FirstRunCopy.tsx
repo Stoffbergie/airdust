@@ -13,6 +13,7 @@ export function FirstRunCopy({ title, subtitle, children }: FirstRunCopyProps) {
     <div>
       <DialogTitle className="first-run-title first-run-enter">{title}</DialogTitle>
       <p
+        aria-live="polite"
         className="first-run-subtitle first-run-enter"
         style={{ "--delay": "0.08s" } as CSSProperties}
       >

@@ -11,7 +11,6 @@
     "@airdust/client-runtime": "workspace:*",
     "@airdust/contracts": "workspace:*",
     "@airdust/shared": "workspace:*",
-    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "@ui-sdk/core": "0.1.0-beta.25",
     "@ui-sdk/react": "0.1.0-beta.25",

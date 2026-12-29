@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 
 import { useAgentCopyKeys } from "../lib/agentCopy.ts";
 import { saveFirstRunStep } from "../lib/firstRun.ts";
@@ -6,7 +6,6 @@ import { useKeepSavedFiles } from "../lib/savedDraftEntries.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { CallOverlays } from "./calls/CallOverlays.tsx";
 import { FeedbackHost } from "./feedback/FeedbackHost.tsx";
-import { FirstRun } from "./first-run/FirstRun.tsx";
 import { NewMessageWindow } from "./NewMessageWindow.tsx";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { SearchWindow } from "./search/SearchWindow.tsx";
@@ -15,6 +14,10 @@ import { OverlayScrim } from "./ui/overlay-scrim.tsx";
 import { ToastHost } from "./ui/toast-host.tsx";
 import { WindowDividers } from "./WindowDividers.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
+
+const FirstRun = lazy(() =>
+  import("./first-run/FirstRun.tsx").then((module) => ({ default: module.FirstRun })),
+);
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -84,10 +87,12 @@ function SetupOverlays({ ws }: { readonly ws: Workspace }) {
   }, [ws.setupStep]);
   if (ws.setupStep === "welcome") {
     return (
-      <FirstRun
-        ws={ws}
-        onDone={() => finishOnboardingOverlay(ws, "inbox", ws.setupStep, latestSetupStepRef)}
-      />
+      <Suspense fallback={<div className="airdust-drag-region fixed inset-0 z-50 bg-black" />}>
+        <FirstRun
+          ws={ws}
+          onDone={() => finishOnboardingOverlay(ws, "inbox", ws.setupStep, latestSetupStepRef)}
+        />
+      </Suspense>
     );
   }
   if (ws.setupStep === null || ws.sourceConfigs === null) return null;

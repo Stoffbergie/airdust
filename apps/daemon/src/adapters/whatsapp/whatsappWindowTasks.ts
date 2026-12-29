@@ -141,10 +141,17 @@ function findBubble(window, chat, messageId) {
   }
   return refuse("whatsapp_message_not_found");
 }
+/**
+ * The menu brings WhatsApp to the front, and can close when that is undone before something in it
+ * is pressed.
+ */
 function pressInMenu(bubble, id) {
   if (!ax.act(bubble, "AXShowMenu")) refuse("whatsapp_message_not_found");
-  const item = until(2, () => findById(id)) || refuse("whatsapp_not_offered");
-  press(item, "whatsapp_not_offered");
+  const item = until(2, () => findById(id));
+  const isPressed = Boolean(item) && ax.act(item, "AXPress");
+  ax.wait(0.1);
+  stayBehind();
+  if (!isPressed) refuse("whatsapp_not_offered");
 }
 function answer(window, chat, { messageId, text, mayBeLeft }) {
   if (mayBeLeft) clearLeftAnswer(window, chat, text);
@@ -199,9 +206,9 @@ function react(window, chat, { messageId, emoji, isOn }) {
   const shown = openReactions(window, chat, messageId);
   const own = shown.find((element) => ax.isOn(element, "AXSelected"));
   const isOwn = own !== undefined && isSameEmoji(labelOf(own), emoji);
-  if (isOwn === isOn) return;
-  if (isOwn && shown.indexOf(own) >= QUICK_REACTIONS) refuse("whatsapp_not_offered");
-  const quick = isOwn ? own : shown.find((element) => isSameEmoji(labelOf(element), emoji));
+  if (isOn ? isOwn : !own) return;
+  if (!isOn && shown.indexOf(own) >= QUICK_REACTIONS) refuse("whatsapp_not_offered");
+  const quick = isOn ? shown.find((element) => isSameEmoji(labelOf(element), emoji)) : own;
   if (quick) pressWhenFree(quick, "whatsapp_not_offered");
   else pickReaction(emoji);
   ax.wait(0.6);

@@ -31,6 +31,7 @@ export interface AnswerContext extends SearchContext {
     readonly id: string;
     readonly seq: number;
     readonly source: string;
+    readonly workspaceName: string;
   }>;
   readonly accountIds: ReadonlySet<string>;
   readonly ownAddresses: ReadonlySet<string>;
@@ -236,34 +237,41 @@ export function findShownCopy(
 
 function toPersonResult(ctx: AnswerContext, person: KnownPerson): SearchResultView {
   const email = normalizeEmail(person.email);
+  const isWithoutChat = person.source !== "mail" && person.chatId === undefined;
+  const account = ctx.accounts.find(({ id }) => id === person.accountId);
+  const workspaceName = isWithoutChat ? account?.workspaceName : undefined;
   return {
     id: `person:${person.accountId}:${person.subjectId}`,
     kind: "person",
     source: person.source,
     accountId: person.accountId,
     title: person.name,
-    note: email ?? "",
+    note: email ?? workspaceName ?? "",
     initials: person.initials,
     tint: person.tint,
     avatarUrl: ctx.findPicture(person.accountId, person.subjectId),
     email,
     chatId: person.chatId && findShownCopy(ctx, person.chatId),
+    personId: isWithoutChat ? person.personKey : undefined,
   };
 }
 
-const peopleByView = new WeakMap<SearchShelf, Map<string, ReadonlyArray<KnownPerson>>>();
+const peopleByView = new WeakMap<
+  ReadonlyArray<KnownPerson>,
+  Map<string, ReadonlyArray<KnownPerson>>
+>();
 
-/** Lists the people these accounts know, once for as long as the shelf stays the same. */
+/** Lists those of the people on the shelf these accounts know, once for as long as it is the same. */
 export function listPeopleInView(
-  shelf: SearchShelf,
+  shelved: ReadonlyArray<KnownPerson>,
   accountIds: ReadonlySet<string>,
 ): ReadonlyArray<KnownPerson> {
-  const views = peopleByView.get(shelf) ?? new Map<string, ReadonlyArray<KnownPerson>>();
-  peopleByView.set(shelf, views);
+  const views = peopleByView.get(shelved) ?? new Map<string, ReadonlyArray<KnownPerson>>();
+  peopleByView.set(shelved, views);
   const viewKey = JSON.stringify([...accountIds]);
   const known = views.get(viewKey);
   if (known !== undefined) return known;
-  const people = joinSamePeople(shelf.people.filter(({ accountId }) => accountIds.has(accountId)));
+  const people = joinSamePeople(shelved.filter(({ accountId }) => accountIds.has(accountId)));
   views.set(viewKey, people);
   return people;
 }

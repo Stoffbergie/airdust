@@ -39,6 +39,7 @@ export function ChatsSection({ ws }: { readonly ws: ReturnType<typeof useAirdust
         ws.setActiveThreadParentId(unreadThreadId ?? null, { isPicked: false });
       }}
       isPicking={ws.activeModal === "new-chat"}
+      newChatPerson={ws.newChatPerson}
       onChangePicking={(isPicking) => ws.setActiveModal(isPicking ? "new-chat" : null)}
       onRefreshSnapshot={ws.refreshSnapshot}
       onOpenSources={(source) => ws.openSettings(source)}
