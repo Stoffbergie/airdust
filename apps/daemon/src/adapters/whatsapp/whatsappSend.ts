@@ -5,6 +5,7 @@ import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { splitChatMessage } from "../../outbox/splitChatMessage.ts";
 import { readMessageText } from "../../outbox/writtenContent.ts";
 import { sqlGet } from "../../store/queryRows.ts";
+import { DELETED_FLAG } from "../../store/shownInChannel.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { openWhatsAppHidden } from "./whatsappApp.ts";
 import { createWhatsAppDriver } from "./whatsappDriver.ts";
@@ -31,17 +32,33 @@ function readExternalId(store: StoreDb, row: ChatOutboxMessage): string | undefi
   )?.externalId;
 }
 
-/** Finds the message that is answered: the one that was picked, or was chosen for its thread. */
+/**
+ * Finds the message that is answered: the one that was picked, or else the one that was chosen for
+ * its thread, or the first of the thread when that is gone.
+ */
 function findAnswered(store: StoreDb, { payload }: ChatOutboxMessage) {
-  const wantedId = [payload["answersId"], payload["quotesId"]].find((id) => typeof id === "string");
-  if (wantedId === undefined) return { answersId: undefined, isGone: false };
-  const answersId = sqlGet<{ readonly externalId: string }>(
+  const { channelId, answersId: pickedId, quotesId, parentId } = payload;
+  const wantedIds = (pickedId === undefined ? [quotesId, parentId] : [pickedId]).filter(
+    (id) => typeof id === "string",
+  );
+  const answersId = wantedIds
+    .map((id) => findExternalMessageId(store, id, String(channelId)))
+    .find((id) => id !== undefined);
+  return { answersId, isGone: wantedIds.length > 0 && answersId === undefined };
+}
+
+function findExternalMessageId(
+  store: StoreDb,
+  itemId: string,
+  channelId: string,
+): string | undefined {
+  return sqlGet<{ readonly externalId: string }>(
     store.db,
-    `SELECT external_id AS externalId FROM items WHERE id = ? AND container_id = ?`,
-    wantedId,
-    String(payload["channelId"]),
+    `SELECT external_id AS externalId FROM items
+     WHERE id = ? AND container_id = ? AND (flags_mask & ${String(DELETED_FLAG)}) = 0`,
+    itemId,
+    channelId,
   )?.externalId;
-  return { answersId, isGone: answersId === undefined };
 }
 
 /** Finds the chat as WhatsApp lists it now, by the id it has there. */
