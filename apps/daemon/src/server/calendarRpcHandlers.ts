@@ -67,7 +67,8 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
     );
   },
   "calendar.listPlaces": (ctx) => queryCalendarPlaces(ctx.store.db, ctx.nowMs()),
-  "calendar.searchPlaces": (_ctx, p) => searchPlaces(str(p, "words")),
+  "calendar.searchPlaces": (ctx, p) =>
+    ctx.connectivity.isOffline() ? { ok: false, places: [] } : searchPlaces(str(p, "words")),
   "calendar.listAttached": (ctx, p) =>
     queryAttachedItems(ctx.store.db, requireEvent(ctx, str(p, "eventId"))),
   "calendar.setAttached": (ctx, p) => {

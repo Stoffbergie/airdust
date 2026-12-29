@@ -3,7 +3,7 @@ import type { PlaceSearchAnswer } from "@airdust/contracts";
 import { toDateKey } from "../../lib/calendarDates.ts";
 import type { EventPlace } from "../../lib/event/eventForm.ts";
 import { formatMinute, toMinute } from "../../lib/event/formTimes.ts";
-import type { OfferedPlace } from "../../lib/event/roomTimes.ts";
+import { type OfferedPlace, placeKey } from "../../lib/event/roomTimes.ts";
 import { HoverGlide } from "../ui/hover-glide.tsx";
 import { PickRow } from "../ui/pick-row.tsx";
 import { PopPanel } from "../ui/pop-panel.tsx";
@@ -26,17 +26,18 @@ function describePlaceNote(
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
-/** Tells the places of a list apart. */
-export const placeKey = (place: EventPlace) =>
-  `${place.name} ${place.email ?? ""} ${place.address ?? ""}`;
 const placeLabelKey = ({ name, address }: EventPlace) =>
   `${name.toLowerCase()}\0${(address ?? "").toLowerCase()}`;
 
 const nameTyped = ({ kind, name }: EventPlace) => (kind === "link" ? name : `Use “${name}”`);
 
 /** Where the places come from, or that they could not be looked up. */
-function SearchNote({ search }: { readonly search: PlaceSearchAnswer | undefined }) {
-  if (search === undefined || (search.ok && search.places.length === 0)) return null;
+function SearchNote(props: {
+  readonly search: PlaceSearchAnswer | undefined;
+  readonly offered: ReadonlyArray<OfferedPlace>;
+}) {
+  const { search, offered } = props;
+  if (search === undefined || (search.ok && !offered.some(({ isFound }) => isFound))) return null;
   return (
     <p role="status" className="px-[11px] pt-1.5 pb-1 text-[12.5px] leading-4 text-ink-muted">
       {search.ok ? "Apple Maps" : "Apple Maps does not answer"}
@@ -64,7 +65,7 @@ export function PlaceSuggestions(props: {
     <PopPanel
       label="Places"
       anchor={props.field}
-      className="w-[372px] p-1.5"
+      className="max-h-(--available-height) w-[372px] overflow-y-auto p-1.5"
       isOpen={props.offered.length > 0}
       onOpenChange={(next) => {
         if (!next && document.activeElement !== props.field) props.onClose();
@@ -92,7 +93,7 @@ export function PlaceSuggestions(props: {
           />
         ))}
       </div>
-      <SearchNote search={props.search} />
+      <SearchNote search={props.search} offered={props.offered} />
     </PopPanel>
   );
 }

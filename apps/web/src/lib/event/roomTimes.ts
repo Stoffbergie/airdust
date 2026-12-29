@@ -40,7 +40,13 @@ export interface OfferedPlace {
   readonly room?: RoomState | undefined;
   /** The words as they were typed, for a place that nobody knows. */
   readonly isTyped?: boolean | undefined;
+  /** Whether Apple Maps found it. */
+  readonly isFound?: boolean | undefined;
 }
+
+/** Tells the places of a list apart. */
+export const placeKey = (place: EventPlace) =>
+  `${place.name} ${place.email ?? ""} ${place.address ?? ""}`;
 
 function toEventPlace({ name, address, isRoom, email }: CalendarPlaceView): EventPlace {
   return { kind: isRoom ? "room" : "place", name, address, email };
@@ -117,20 +123,23 @@ export function offerPlaces(options: {
   const known = options.places
     .filter(({ name, address = "" }) => `${name} ${address}`.toLowerCase().includes(query))
     .map((place) => toOffered(place, options.times, options.known));
-  const found = options.found ?? [];
+  const knownNames = new Set(known.map(({ place }) => describePlace(place)));
+  const found = (options.found ?? [])
+    .map((view): EventPlace => ({ kind: "place", ...view }))
+    .filter((place) => !knownNames.has(describePlace(place)));
   const maxKnown = found.length === 0 ? MAX_OFFERED : MAX_OFFERED_BESIDE_FOUND;
   const earlier = known.toSorted((a, b) => rankOffered(a) - rankOffered(b)).slice(0, maxKnown);
   const listed = new Set(earlier.map(({ place }) => describePlace(place)));
   const offered = [...earlier];
-  for (const view of found) {
-    const place: EventPlace = { kind: "place", ...view };
+  for (const place of found) {
     const name = describePlace(place);
-    if (!listed.has(name)) offered.push({ place });
+    if (!listed.has(name)) offered.push({ place, isFound: true });
     listed.add(name);
   }
   const typed = readTypedPlace(options.query, options.places, options);
   if (typed === undefined || listed.has(describePlace(typed))) return offered;
-  return [...offered, { place: typed, isTyped: true }];
+  const isOwnWords = typed.email === undefined && typed.address === undefined;
+  return [...offered, { place: typed, isTyped: isOwnWords }];
 }
 
 /** The chosen room as a busy-time entry when its calendar has any known busy times. */

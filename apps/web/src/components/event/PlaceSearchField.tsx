@@ -4,12 +4,12 @@ import type { CalendarPlaceView } from "@airdust/contracts";
 
 import type { EventSpan } from "../../lib/calendarEventTimes.ts";
 import { type EventPlace, readLink } from "../../lib/event/eventForm.ts";
-import { type KnownTimes, offerPlaces, readTypedPlace } from "../../lib/event/roomTimes.ts";
-import { usePlaceSearch } from "../../lib/event/usePlaceSearch.ts";
+import { type KnownTimes, readTypedPlace } from "../../lib/event/roomTimes.ts";
+import { usePlaceList } from "../../lib/event/usePlaceList.ts";
 import { FieldInput } from "../ui/field-row.tsx";
 import { SoftChoice } from "../ui/soft-choice.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
-import { placeKey, PlaceSuggestions } from "./PlaceSuggestions.tsx";
+import { PlaceSuggestions } from "./PlaceSuggestions.tsx";
 
 const ARROW_STEPS: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 };
 
@@ -29,18 +29,16 @@ export interface PlaceSearchFieldProps {
 export function PlaceSearchField(props: PlaceSearchFieldProps) {
   const { places, times, known, useUtc, withCall, onChangePlace } = props;
   const [query, setQuery] = useState("");
+  const [field, setField] = useState<HTMLInputElement | null>(null);
   const listId = useId();
   const [isOpen, setIsOpen] = useState(false);
-  const [activeKey, setActiveKey] = useState<string>();
-  const [field, setField] = useState<HTMLInputElement | null>(null);
-  const search = usePlaceSearch(query);
-  const offered = isOpen ? offerPlaces({ places, query, times, known, found: search?.places }) : [];
-  const active =
-    activeKey === undefined ? -1 : offered.findIndex(({ place }) => placeKey(place) === activeKey);
+  const [isComposing, setIsComposing] = useState(false);
+  const list = usePlaceList({ places, times, known }, { query, isOpen, isComposing });
+  const { offered, active } = list;
 
   const type = (text: string) => {
     setQuery(text);
-    setActiveKey(undefined);
+    list.letGo();
     setIsOpen(true);
   };
   const onPaste = (event: ClipboardEvent<HTMLInputElement>) => {
@@ -57,17 +55,12 @@ export function PlaceSearchField(props: PlaceSearchFieldProps) {
     }
     if (query.trim() !== "") onChangePlace(readTypedPlace(query, places, { times, known }));
   };
-  const moveActive = (step: number) => {
-    const firstIndex = step > 0 ? 0 : offered.length - 1;
-    const next = active >= 0 ? (active + step + offered.length) % offered.length : firstIndex;
-    setActiveKey(offered[next] && placeKey(offered[next].place));
-  };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return;
     const step = ARROW_STEPS[event.key];
     if (step !== undefined && offered.length > 0) {
       event.preventDefault();
-      moveActive(step);
+      list.move(step);
       return;
     }
     if (event.key === "Enter") {
@@ -101,6 +94,8 @@ export function PlaceSearchField(props: PlaceSearchFieldProps) {
         value={query}
         onChange={(event) => type(event.target.value)}
         onPaste={onPaste}
+        onCompositionStart={() => setIsComposing(true)}
+        onCompositionEnd={() => setIsComposing(false)}
         onFocus={() => setIsOpen(true)}
         onClick={() => setIsOpen(true)}
         onBlur={() => {
@@ -114,7 +109,7 @@ export function PlaceSearchField(props: PlaceSearchFieldProps) {
         field={field}
         offered={offered}
         active={active}
-        search={search}
+        search={list.search}
         useUtc={useUtc}
         onClose={() => setIsOpen(false)}
         onPick={onChangePlace}

@@ -6,7 +6,10 @@ import { runMacHelper } from "../macHelper.ts";
 const SEARCH_TIMEOUT_MS = 8000;
 const MAX_PLACES = 6;
 
-/** Asks Apple Maps which places fit words that are being typed. Only the words leave this Mac. */
+/**
+ * Asks Apple Maps which places fit words that are being typed. It gets the words and the part of
+ * the world this Mac's clock is set to, never where the Mac is.
+ */
 export async function searchPlaces(words: string): Promise<PlaceSearchAnswer> {
   const answer = await runMacHelper<PlaceSearchAnswer>(resolveCalendarHelperPath(), {
     flag: "--places",
