@@ -15,6 +15,7 @@ import {
   type RankedResult,
   rankResult,
 } from "./searchRanking.ts";
+import { foldText, matchesEverySearchTerm } from "./searchText.ts";
 
 const MAX_NOTE_LENGTH = 200;
 const KIND_OF_SOURCE: Record<string, SearchResultView["kind"]> = {
@@ -54,6 +55,13 @@ function readPlace(ctx: AnswerContext, row: FoundItemRow, kind: SearchResultView
   };
 }
 
+/** A search that names a time or a kind asks for the messages themselves. */
+function isFoundByName({ reading, terms }: AnswerContext, row: FoundItemRow): boolean {
+  if (terms.length === 0 || reading.when !== undefined || reading.kind !== undefined) return false;
+  const isIn = (text: string) => matchesEverySearchTerm(foldText(text), terms);
+  return isIn(`${row.sender_name} ${row.chat_name ?? ""}`) && !isIn(row.snippet);
+}
+
 /** Mail shows once for each conversation, at the message that matches best. */
 function toItemResult(ctx: AnswerContext, row: FoundItemRow, rankIndex: number): RankedResult {
   const kind = KIND_OF_SOURCE[row.source] ?? "mail";
@@ -77,6 +85,7 @@ function toItemResult(ctx: AnswerContext, row: FoundItemRow, rankIndex: number):
     sender: row.sender_name,
     rankIndex,
     bm25: row.score,
+    isFoundByName: kind === "chat" && isFoundByName(ctx, row),
   });
 }
 
