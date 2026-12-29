@@ -41,7 +41,7 @@ const WAITING = {
 
 const REQUEST_NOTES = {
   waiting: WAITING.note,
-  approved: "The person agreed. whoami shows what you may do",
+  approved: "The person agreed. look accounts shows what you may do",
   declined: "The person said no. Do not ask again unless they tell you to",
   expired: "Nobody answered within a day. Ask again only if it is still needed",
 };
@@ -176,7 +176,7 @@ function describeRequest(requests: AccessRequests, asker: AskerId) {
 }
 
 const REDUCED_NOTE =
-  "You got less than you asked for. whoami shows what you may do. Work with that, and do not ask for the rest again unless the person tells you to";
+  "You got less than you asked for. look accounts shows what you may do. Work with that, and do not ask for the rest again unless the person tells you to";
 
 /** Tells a connection what it asked for last, and whether it got all of that. */
 function describeOutcome(request: AccessRequest | undefined) {

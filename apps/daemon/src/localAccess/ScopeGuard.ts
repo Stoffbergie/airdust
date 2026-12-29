@@ -106,7 +106,7 @@ const DRAFT_PROBLEMS = {
   ),
   noRecipient: invalid("This mail has no address to answer"),
   incomplete: invalid(
-    "Apple Mail has not loaded all of this mail, so who to answer is not certain. Leave a draft with draft_reply",
+    "Apple Mail has not loaded all of this mail, so who to answer is not certain. Leave a draft",
   ),
   tooLong: invalid("This is too long for one message in Slack"),
   unknownRecipient: invalid(
@@ -133,13 +133,13 @@ const SEND_PROBLEMS = {
     ok: false,
     code: "forbidden",
     message:
-      "You may only send to people the person has written to before, so nothing was sent. Leave a draft with draft_reply",
+      "You may only send to people the person has written to before, so nothing was sent. Leave a draft",
   },
   sendingOff: {
     ok: false,
     code: "forbidden",
     message:
-      "Sending is turned off in Airdust, so nothing was sent. Leave a draft with draft_reply, or ask the person to turn sending on in Settings",
+      "Sending is turned off in Airdust, so nothing was sent. Leave a draft, or ask the person to turn sending on in Settings",
   },
 } as const;
 
@@ -218,10 +218,15 @@ function findOperation(name: string): Operation | undefined {
   return Object.hasOwn(SEND_OPERATIONS, name) ? SEND_OPERATIONS[name] : undefined;
 }
 
-/** Has the id of a call stand for what it is short for. */
-function withWholeId(scoped: ScopedDb, params: Record<string, unknown>): Record<string, unknown> {
-  const { id } = params;
-  return typeof id === "string" ? { ...params, id: scoped.resolveId(id.trim()) } : params;
+/** Has the ids of a call, of what to open and of the chat to write in, stand for the whole ones. */
+function withWholeIds(scoped: ScopedDb, params: Record<string, unknown>): Record<string, unknown> {
+  const resolve = (id: unknown) => (typeof id === "string" ? scoped.resolveId(id.trim()) : id);
+  const { id, to } = params;
+  return {
+    ...params,
+    ...(id !== undefined && { id: resolve(id) }),
+    ...(to !== undefined && { to: resolve(to) }),
+  };
 }
 
 async function runOperation(
@@ -231,7 +236,7 @@ async function runOperation(
 ): Promise<LocalAccessResult> {
   try {
     refuseUnknownArguments(params, KNOWN_ARGUMENTS[name] ?? []);
-    const outcome = await run(scoped, withWholeId(scoped, params));
+    const outcome = await run(scoped, withWholeIds(scoped, params));
     const note = describeOutOfDateChats(scoped, name, params);
     if (!outcome.ok) {
       const isSure = outcome.code !== "notFound" || note === undefined;
