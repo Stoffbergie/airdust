@@ -241,11 +241,11 @@ fn tool_manifest() -> Value {
         ),
         describe_tool(
             "read",
-            "Read one mail thread, chat, event, note or reminder, using an id from another tool. A mail thread or chat gives its newest messages, in the order they came; go further back with offset. Mails come without the earlier mails they repeat (historyLeftOut), and are cut at 10,000 characters (textCutShort)",
+            "Read one mail thread, chat, event, note or reminder, using an id from another tool. A mail thread or chat gives its newest messages, in the order they came; go further back with offset. The id of a channel message opens its thread by itself, when it has one. That of another chat message opens the part around it. Mails come without the earlier mails they repeat (historyLeftOut), and are cut at 10,000 characters (textCutShort)",
             json!({
                 "id": { "type": "string" },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "How many messages, 20 for mail and 40 for chat unless given, 50 at most" },
-                "offset": { "type": "integer", "minimum": 0, "description": "How many of the newest messages to skip: the nextOffset of the answer before" },
+                "offset": { "type": "integer", "minimum": 0, "description": "How many of the newest messages to skip: the nextOffset (earlier) or laterOffset (later) of the answer before, with the same id" },
                 "full": { "type": "boolean", "description": "Give the whole text. With the id of one mail, only that mail" }
             }),
             json!(["id"])

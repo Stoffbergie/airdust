@@ -20,7 +20,8 @@ type TableCell = ReadonlyArray<ChatBodyBlock>;
 const BLANK_START_RE = /^(?:\s*\n)?(?:[^\S\n]+(?!\s|(?:[•◦▪]|-?\d+\.) ))?/;
 /** The same after another block, where four spaces go on with an entry above it. */
 const LATER_BLANK_START_RE = /^(?:\s*\n)?(?:(?! {4})[^\S\n]+(?!\s|(?:[•◦▪]|-?\d+\.) ))?/;
-const CELL_LINE_BREAK = "\u2028";
+/** Stands between the lines of one cell of a table. */
+export const CELL_LINE_BREAK = "\u2028";
 const BLANK_END_RE = /\s+$/;
 /** The same before a table, which may be all there is in an entry of a list. */
 const BLANK_END_BEFORE_TABLE_RE = /(?<!(?:^|\n) *(?:[•◦▪]|-?\d+\.))\s+$/;

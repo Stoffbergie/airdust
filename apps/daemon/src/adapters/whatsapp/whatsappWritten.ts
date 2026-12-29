@@ -1,5 +1,5 @@
 import type { WrittenSpan, WrittenText } from "@airdust/contracts";
-import { markWords } from "@airdust/shared/writtenText";
+import { groupNeighbours, markWords } from "@airdust/shared/writtenText";
 
 const LINE_MARKS = { text: "", item: "- ", quote: "> " } as const;
 const MAX_LENGTH = 65_536;
@@ -22,16 +22,6 @@ function joinText(spans: Spans): string {
   return spans.map(({ text }) => text).join("");
 }
 
-function groupBy(spans: Spans, read: (span: WrittenSpan) => unknown): ReadonlyArray<Spans> {
-  const groups: Array<Array<WrittenSpan>> = [];
-  for (const span of spans) {
-    const group = groups.at(-1);
-    if (group?.[0] !== undefined && read(group[0]) === read(span)) group.push(span);
-    else groups.push([span]);
-  }
-  return groups;
-}
-
 /** Whether two spans are apart where they meet. The address of a link stands behind its words. */
 function isApart(left: WrittenSpan | undefined, right: WrittenSpan | undefined): boolean {
   if (left === undefined || right === undefined) return true;
@@ -51,7 +41,7 @@ function touchesWord(line: Spans, words: Spans): boolean {
 /** Puts signs around the bold and italic words of a line, where WhatsApp takes them as such. */
 function toMarkedText(line: Spans, spans: Spans, [next, ...others] = MARKS): string {
   if (next === undefined) return joinText(spans);
-  return groupBy(spans, (span) => span[next.look] === true)
+  return groupNeighbours(spans, (span) => span[next.look] === true)
     .map((words) => {
       const marked = toMarkedText(line, words, others);
       const hasLook = words[0]?.[next.look] === true;
@@ -65,7 +55,7 @@ function toMarkedText(line: Spans, spans: Spans, [next, ...others] = MARKS): str
  * sign may stand inside an address, because it would lead somewhere else.
  */
 function toMarkedLine(line: Spans): string {
-  return groupBy(line, ({ href }) => href)
+  return groupNeighbours(line, ({ href }) => href)
     .map((part) => {
       const href = part[0]?.href;
       if (href !== undefined && joinText(part) === href) return href;

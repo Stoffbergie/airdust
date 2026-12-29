@@ -1,0 +1,38 @@
+import type { ChatBodyBlock, ChatReactionView, ChatTextSpan } from "@airdust/contracts";
+import { groupNeighbours } from "@airdust/shared/writtenText";
+
+import { CELL_LINE_BREAK } from "../adapters/chatBody.ts";
+import { type BodyRow, readMessageBody } from "./chatMessageBody.ts";
+
+/** Writes text with one look, or a link with its address once behind all its words. */
+function writeRun(spans: ReadonlyArray<ChatTextSpan>): string {
+  const text = spans.map((span) => span.text).join("");
+  const address = spans[0]?.href?.replace(/^mailto:/, "");
+  return address === undefined || text.includes(address) ? text : `${text} (${address})`;
+}
+
+function writeBlock({ kind, spans }: ChatBodyBlock): string {
+  const text = groupNeighbours(spans, ({ href }) => href)
+    .map(writeRun)
+    .join("");
+  if (kind === "table") return text.replaceAll(CELL_LINE_BREAK, " ");
+  return kind === "quote" ? text.replace(/^/gm, "> ") : text;
+}
+
+/** Writes a message as plain text that keeps where its links lead. */
+export function writeChatText(row: BodyRow & { readonly snippet: string }): string {
+  const { blocks, links } = readMessageBody(row);
+  const text = blocks.map(writeBlock).join("\n");
+  const cards = links
+    .filter(({ url }) => !text.includes(url))
+    .map(({ title, url }) => (title === "" ? url : `${title} (${url})`));
+  return [text, ...cards].filter((part) => part !== "").join("\n");
+}
+
+/** Writes the reactions on a message, as `👍 3, ✅ 1 (me)`. */
+export function writeReactions(reactions: ReadonlyArray<ChatReactionView>): string | undefined {
+  if (reactions.length === 0) return undefined;
+  return reactions
+    .map(({ emoji, count, meReacted }) => `${emoji} ${String(count)}${meReacted ? " (me)" : ""}`)
+    .join(", ");
+}

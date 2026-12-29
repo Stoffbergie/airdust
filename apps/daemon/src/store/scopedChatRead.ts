@@ -1,0 +1,162 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import { queryMessageFiles } from "./chatFiles.ts";
+import type { BodyRow } from "./chatMessageBody.ts";
+import { parseChatReactions } from "./chatReactions.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
+import { writeChatText, writeReactions } from "./scopedChatText.ts";
+import {
+  type AccountFilter,
+  formatLocalIso,
+  type ReadRequest,
+  type ScopedItem,
+} from "./ScopedItem.ts";
+import { DELETED_FLAG } from "./shownInChannel.ts";
+
+const CHAT_MESSAGE_LIMIT = 40;
+
+interface ChatRow {
+  readonly account_id: string;
+  readonly name: string;
+  readonly kind: string;
+}
+
+interface ChatMessageRow extends BodyRow {
+  readonly id: string;
+  readonly sender_name: string;
+  readonly created_at: number;
+  readonly edited_at: number | null;
+  readonly flags_mask: number;
+  readonly snippet: string;
+  readonly reactions_json: string;
+  readonly parent_item_id: string | null;
+}
+
+/** The messages one answer is about: those of a chat, or of one thread in it. */
+interface Conversation {
+  readonly chatId: string;
+  readonly accountId: string;
+  readonly threadId: string | undefined;
+}
+
+const MESSAGE_SELECT = `SELECT i.id, i.sender_name, i.created_at, i.edited_at, i.flags_mask,
+    i.snippet, i.reactions_json, i.parent_item_id, b.rich_codec, b.rich_ir_blob
+  FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid`;
+const IN_CONVERSATION_SQL = `i.container_id = ?1 AND +i.account_id = ?2
+  AND (?3 IS NULL OR i.id = ?3 OR i.parent_item_id = ?3)`;
+
+function describeChatMessage(db: DatabaseSync, message: ChatMessageRow): Record<string, unknown> {
+  const files = queryMessageFiles(db, message.id).map(({ name }) => name);
+  return {
+    id: message.id,
+    from: message.sender_name,
+    at: formatLocalIso(message.created_at),
+    text: writeChatText(message),
+    edited: message.edited_at !== null || undefined,
+    deleted: (message.flags_mask & DELETED_FLAG) !== 0 || undefined,
+    reactions: writeReactions(parseChatReactions(message.reactions_json)),
+    replyTo: message.parent_item_id ?? undefined,
+    attachments: files.length > 0 ? files : undefined,
+  };
+}
+
+/** Finds the first message of the thread a message is in. Only a channel has threads of its own. */
+function findThreadId(
+  db: DatabaseSync,
+  chat: ChatRow,
+  messageId: string | undefined,
+): string | undefined {
+  if (chat.kind !== "channel" || messageId === undefined) return undefined;
+  const thread = sqlGet<{ readonly id: string }>(
+    db,
+    `SELECT coalesce(parent_item_id, id) AS id FROM items
+     WHERE id = ?1 AND (parent_item_id IS NOT NULL
+       OR EXISTS (SELECT 1 FROM items reply WHERE reply.parent_item_id = ?1))`,
+    messageId,
+  );
+  return thread?.id;
+}
+
+/** Counts how many of the newest messages to skip, so that a few come after the given one. */
+function countToSkip(
+  db: DatabaseSync,
+  { chatId, accountId, threadId }: Conversation,
+  { messageId, limit }: { readonly messageId: string; readonly limit: number },
+): number {
+  const later = sqlGet<{ readonly amount: number }>(
+    db,
+    `SELECT count(*) AS amount FROM items i WHERE ${IN_CONVERSATION_SQL}
+       AND i.created_at > (SELECT created_at FROM items WHERE id = ?4)`,
+    chatId,
+    accountId,
+    threadId ?? null,
+    messageId,
+  );
+  return Math.max(0, (later?.amount ?? 0) - Math.floor(limit / 4));
+}
+
+/** Reads the first message of a thread when it is not among the ones shown. */
+function readThreadStart(
+  db: DatabaseSync,
+  threadId: string | undefined,
+  shown: ReadonlyArray<ChatMessageRow>,
+): ReadonlyArray<ChatMessageRow> {
+  if (threadId === undefined || shown.some(({ id }) => id === threadId)) return [];
+  return sqlAll<ChatMessageRow>(db, `${MESSAGE_SELECT} WHERE i.id = ?`, threadId);
+}
+
+/**
+ * Reads the newest messages of a chat. With the id of a message it reads the thread that one is in,
+ * or the part of the chat around it.
+ */
+export function readScopedChat(
+  db: DatabaseSync,
+  accounts: AccountFilter,
+  target: {
+    readonly chatId: string;
+    readonly messageId?: string | undefined;
+    readonly request: ReadRequest;
+  },
+): ScopedItem | undefined {
+  const { chatId, messageId, request } = target;
+  const chat = sqlGet<ChatRow>(
+    db,
+    `SELECT account_id, name, kind FROM containers
+     WHERE id = ? AND is_included = 1 AND ${accounts.sql}`,
+    chatId,
+    ...accounts.ids,
+  );
+  if (chat === undefined) return undefined;
+  const { limit = CHAT_MESSAGE_LIMIT } = request;
+  const threadId = findThreadId(db, chat, messageId);
+  const conversation = { chatId, accountId: chat.account_id, threadId };
+  const startsAtMessage = messageId !== undefined && messageId !== threadId;
+  const usualOffset = startsAtMessage ? countToSkip(db, conversation, { messageId, limit }) : 0;
+  const offset = request.offset ?? usualOffset;
+  const found = sqlAll<ChatMessageRow>(
+    db,
+    `${MESSAGE_SELECT} WHERE ${IN_CONVERSATION_SQL}
+     ORDER BY i.created_at DESC, i.rowid ASC LIMIT ?4 OFFSET ?5`,
+    chatId,
+    chat.account_id,
+    threadId ?? null,
+    limit + 1,
+    offset,
+  );
+  const shown = found.slice(0, limit).reverse();
+  const hasEarlierMessages = found.length > limit;
+  return {
+    kind: "chat",
+    id: chatId,
+    threadId,
+    accountId: chat.account_id,
+    title: chat.name,
+    hasEarlierMessages,
+    hasLaterMessages: offset > 0,
+    nextOffset: hasEarlierMessages ? offset + limit : undefined,
+    laterOffset: offset > 0 ? Math.max(0, offset - limit) : undefined,
+    messages: [...readThreadStart(db, threadId, shown), ...shown].map((message) =>
+      describeChatMessage(db, message),
+    ),
+  };
+}
