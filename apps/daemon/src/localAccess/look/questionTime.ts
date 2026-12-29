@@ -68,6 +68,11 @@ function readOneTime(text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
   return isOnlyComing && coming.length > 0 ? coming : ranges;
 }
 
+function readToday(nowMs: number): TimeRange {
+  const today = new Date(nowMs);
+  return { fromMs: today.setHours(0, 0, 0, 0), toMs: today.setHours(24, 0, 0, 0) };
+}
+
 /**
  * Reads a time such as `today`, `last week`, `mon`, `2h`, `12-20` or `12-20..12-24`. Of a day that
  * can be the last or the next one it gives both.
@@ -82,8 +87,10 @@ export function readTimes(text: string, clock: TimeClock): ReadonlyArray<TimeRan
     const end = ends.find((one) => one !== undefined && one.toMs > fromMs);
     return end === undefined ? [] : [{ fromMs, toMs: end.toMs }];
   });
-  const todayEndMs = new Date(clock.nowMs).setHours(24, 0, 0, 0);
-  const coming = ranges.find(({ toMs }) => toMs > todayEndMs) ?? ranges.at(-1);
+  const { fromMs: todayMs, toMs: todayEndMs } = readToday(clock.nowMs);
+  const isComing = ({ fromMs, toMs }: TimeRange) =>
+    toMs > todayEndMs || (fromMs >= todayMs && toMs > clock.nowMs);
+  const coming = ranges.find(isComing) ?? ranges.at(-1);
   const range = clock.isOnlyComing ? coming : ranges[0];
   return range === undefined ? [] : [range];
 }

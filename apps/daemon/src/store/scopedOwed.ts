@@ -116,6 +116,16 @@ function listChatQuestions(
   }));
 }
 
+function listReceivers(mail: Described): ReadonlyArray<string> {
+  return [mail["to"], mail["cc"]].flatMap((people) => (people ?? []) as ReadonlyArray<string>);
+}
+
+/** Whether a mail names receivers and all of them are this person. */
+function isOnlyTo(mail: Described, isPerson: (person: string) => boolean): boolean {
+  const receivers = listReceivers(mail);
+  return receivers.length > 0 && receivers.every(isPerson);
+}
+
 /** Which mail conversation to read, and since when a question in it counts. */
 interface MailQuestionRequest {
   readonly id: string;
@@ -137,19 +147,17 @@ function readMailQuestion(
   const isOwn = (mail: Described) => isOwnPerson(String(mail["from"]));
   const mails = item["messages"] as ReadonlyArray<Described>;
   const sinceAnswer = mails.slice(mails.findLastIndex((mail) => !isOwn(mail)) + 1);
-  const isOwnSubject = sinceAnswer.length === mails.length && !SUBJECT_PREFIX.test(item.title);
-  const subject = isOwnSubject ? findQuestion(item.title) : undefined;
-  const readAsked = (mail: Described) => findQuestion(String(mail["text"])) ?? subject;
-  const asked = sinceAnswer.findLast(
-    (mail) => readAsked(mail) !== undefined && Date.parse(String(mail["at"])) >= sinceMs,
-  );
-  const receivers = [asked?.["to"], asked?.["cc"]].flatMap(
-    (people) => (people ?? []) as ReadonlyArray<string>,
-  );
-  const isOnlyToSelf = receivers.length > 0 && receivers.every(isOwnPerson);
-  if (asked === undefined || isOnlyToSelf) return [];
+  const subject = SUBJECT_PREFIX.test(item.title) ? undefined : findQuestion(item.title);
+  const isNobodyElseIn = item["nextOffset"] === undefined && sinceAnswer.length === mails.length;
+  const first = isNobodyElseIn ? mails[0] : undefined;
+  const readAsked = (mail: Described) =>
+    findQuestion(String(mail["text"])) ?? (mail === first ? subject : undefined);
+  const asked = sinceAnswer
+    .filter((mail) => !isOnlyTo(mail, isOwnPerson))
+    .findLast((mail) => readAsked(mail) !== undefined && Date.parse(String(mail["at"])) >= sinceMs);
+  if (asked === undefined) return [];
   const { accountId, title } = item;
-  const from = `to ${receivers.join(", ")}`;
+  const from = `to ${listReceivers(asked).join(", ")}`;
   const snippet = readAsked(asked);
   return [{ id: asked["id"], kind: "mail", accountId, from, title, snippet, at: asked["at"] }];
 }

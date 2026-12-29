@@ -84,7 +84,7 @@ interface FreeRequest {
 
 /** Gives the minute of a day that the clock shows at a moment, and its end when that is later. */
 function readClock(day: string, atMs: number): number {
-  if (formatLocalIso(atMs).slice(0, 10) !== day) return DAY_MS / MINUTE_MS;
+  if (atMs >= new Date(`${day}T24:00`).getTime()) return DAY_MS / MINUTE_MS;
   const at = new Date(atMs);
   return at.getHours() * 60 + at.getMinutes();
 }
@@ -92,8 +92,7 @@ function readClock(day: string, atMs: number): number {
 /** Gives the part of a day to look at: what is asked for, in the usual hours. */
 function pickHours(day: string, { fromMs, toMs }: TimeRange): Slot {
   const midnightMs = new Date(`${day}T00:00`).getTime();
-  const nextMinuteMs = Math.ceil(fromMs / MINUTE_MS) * MINUTE_MS;
-  const from = nextMinuteMs <= midnightMs ? 0 : readClock(day, nextMinuteMs);
+  const from = fromMs <= midnightMs ? 0 : readClock(day, fromMs);
   return { from: Math.max(DAY_START, from), to: Math.min(DAY_END, readClock(day, toMs)) };
 }
 
@@ -123,15 +122,18 @@ function writeFreeDay({ day, minutes, range }: FreeDay, busy: BusyDays, { now }:
   )}`;
 }
 
+const toNextMinute = (atMs: number) => Math.ceil(atMs / MINUTE_MS) * MINUTE_MS;
+
 /** Gives the time to look at from now on, for a moment one that is long enough from there. */
 function pickRange({ range, minutes, nowMs }: FreeRequest): TimeRange {
   if (range === undefined) {
     const lastMs = nowMs + USUAL_DAYS * DAY_MS;
-    return { fromMs: nowMs, toMs: new Date(lastMs).setHours(24, 0, 0, 0) };
+    return { fromMs: toNextMinute(nowMs), toMs: new Date(lastMs).setHours(24, 0, 0, 0) };
   }
   const isMoment = range.toMs - range.fromMs === MINUTE_MS;
-  const toMs = isMoment ? range.fromMs + minutes * MINUTE_MS : range.toMs;
-  return { fromMs: Math.max(nowMs, range.fromMs), toMs };
+  const startMs = toNextMinute(range.fromMs);
+  const toMs = isMoment ? startMs + minutes * MINUTE_MS : range.toMs;
+  return { fromMs: Math.max(toNextMinute(nowMs), startMs), toMs };
 }
 
 /** Says when the person has time, by day. */
