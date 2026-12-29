@@ -11,6 +11,7 @@ import type { AgentConnectResult } from "@airdust/contracts";
 
 import { useCalendarViewMode, useCalendarVisibility } from "./calendarVisibility.ts";
 import { closeCallLobby, useCallLobby } from "./callLobby.ts";
+import { startSidebarFold } from "./sidebarFold.ts";
 import { readStoredText, storeText } from "./storedPreference.ts";
 import { forgetKeptScroll } from "./useKeptScroll.ts";
 import { SHOW_ALL, useLibraryPlaces } from "./useLibraryPlaces.ts";
@@ -175,6 +176,7 @@ function useShownMail(countOpening: () => void) {
 function useSidebarWidth() {
   const [sidebarOpen, setOpen] = useState(() => readStoredText(SIDEBAR_KEY) !== "collapsed");
   const setSidebarOpen = (isOpen: boolean) => {
+    if (isOpen !== sidebarOpen) startSidebarFold();
     storeText(SIDEBAR_KEY, isOpen ? "open" : "collapsed");
     setOpen(isOpen);
   };

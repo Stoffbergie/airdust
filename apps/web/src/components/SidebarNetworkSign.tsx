@@ -29,6 +29,7 @@ function OfflineTriggerButton({
     <button
       type="button"
       {...buttonProps}
+      data-fold="network"
       aria-label="Offline"
       className={`airdust-sidebar-item flex cursor-pointer items-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)] ${
         collapsed
@@ -37,7 +38,7 @@ function OfflineTriggerButton({
       } ${open ? "airdust-sidebar-active text-[var(--sidebar-ink-active)]" : ""}`}
     >
       <CloudOff size={15.5} strokeWidth={1.85} aria-hidden="true" />
-      {!collapsed && <span>Offline</span>}
+      {!collapsed && <span className="airdust-fold-in">Offline</span>}
     </button>
   );
   return collapsed ? <IconTooltip label="Offline">{button}</IconTooltip> : button;
@@ -130,6 +131,7 @@ function SyncingSign(props: {
   const button = (
     <button
       type="button"
+      data-fold="network"
       onClick={props.onOpenBackOnline}
       aria-label="Syncing"
       className={`airdust-sidebar-item flex cursor-pointer items-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)] ${
@@ -139,7 +141,7 @@ function SyncingSign(props: {
       }`}
     >
       <Loader2 size={15} strokeWidth={1.9} className="animate-spin motion-reduce:animate-none" />
-      {!props.collapsed && <span>Syncing</span>}
+      {!props.collapsed && <span className="airdust-fold-in">Syncing</span>}
     </button>
   );
   return props.collapsed ? <IconTooltip label="Syncing">{button}</IconTooltip> : button;

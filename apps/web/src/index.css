@@ -446,11 +446,13 @@
     --usual-sidebar: 212px;
     --usual-list: 312px;
     --room-for-sidebar: 22vw;
-    --sidebar-width: round(
+    --open-sidebar: round(
       down,
       min(var(--chosen-sidebar, var(--usual-sidebar)), var(--room-for-sidebar)),
       1px
     );
+    --folded-sidebar: 48px;
+    --sidebar-width: var(--open-sidebar);
     --room-for-list: 34vw;
     --list-width: round(
       down,
@@ -482,7 +484,7 @@
 
   @media (min-width: 1016px) {
     .airdust-window[data-sidebar-collapsed="true"]:has(aside.airdust-side-pane:not(.hidden *)) {
-      --room-for-list: min(34vw, 100vw - var(--sidebar-width) - 700px);
+      --room-for-list: min(34vw, max(240px, 100vw - var(--sidebar-width) - 700px));
     }
   }
 
@@ -497,11 +499,19 @@
   }
 
   .airdust-window[data-sidebar-collapsed="true"] {
-    --sidebar-width: 48px;
+    --sidebar-width: var(--folded-sidebar);
   }
 
-  .airdust-window[data-desktop-host="true"][data-sidebar-collapsed="true"] {
-    --sidebar-width: 76px;
+  .airdust-window[data-desktop-host="true"] {
+    --folded-sidebar: 76px;
+  }
+
+  .airdust-open-width {
+    width: calc(var(--open-sidebar) - 25px);
+  }
+
+  .airdust-folded-width {
+    width: calc(var(--folded-sidebar) - 1px);
   }
 
   .airdust-raised,
@@ -548,7 +558,17 @@
 
   .airdust-sidebar {
     background: var(--sidebar-bg);
-    border-right: 1px solid var(--sidebar-line, var(--hairline));
+    --sidebar-edge: var(--sidebar-line, var(--hairline));
+    border-right: 1px solid var(--sidebar-edge);
+  }
+
+  .airdust-window[data-desktop-host="true"][data-sidebar-collapsed="true"] .airdust-sidebar {
+    border-image: linear-gradient(
+        var(--sheet-list) 53px,
+        var(--hairline) 53px 54px,
+        var(--sidebar-edge) 54px
+      )
+      0 1;
   }
 
   .airdust-sheet-list {

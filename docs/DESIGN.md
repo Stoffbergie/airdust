@@ -9,7 +9,7 @@ Airdust carries forward the visual craft and keyboard-first discipline refined i
 - **The Silent Health Rule.** Healthy states draw nothing. No permanent green "Up to date" dots, no "Available" pills, no decorative status badges. A single quiet notice bar appears only when an actionable failure requires the user (missing permission, sign-in expired, send problem) and vanishes once resolved.
 - **The Raised Rule.** Anything that opens over the page has no outline: menus, hover cards, pickers, tooltips, the message toolbar, dialogs and drawers. It sits on a lighter surface with a soft shadow (`airdust-raised`, or `airdust-pop` with rounded corners). In dark every surface, line and quiet text inside it is one step lighter than on the page.
 - **The Fill Rule.** Nothing on the page is drawn with an outline: mentions, cards, chips, buttons and choices are a soft fill, and what is chosen has a stronger one. The reply box is a fill as well, with its whole row of tools always in view. Dividers and the ring of the keyboard focus stay.
-- **Keyboard-First, Zero Printed Hints.** Every action has a shortcut and no shortcut is printed in chrome or tooltips; the shortcuts reference opens only from the command palette (`⌘K`). The one exception is the small Tab key behind a suggested reply, as nothing else says that the grey words can be taken. High-frequency navigation (`J`/`K`, folding sidebar, `⌘K`, Snooze) never animates.
+- **Keyboard-First, Zero Printed Hints.** Every action has a shortcut and no shortcut is printed in chrome or tooltips; the shortcuts reference opens only from the command palette (`⌘K`). The one exception is the small Tab key behind a suggested reply, as nothing else says that the grey words can be taken. High-frequency navigation (`J`/`K`, `⌘K`, Snooze) never animates. Folding the sidebar does: its edge and icons glide to their new places in 200ms, and a click works all the while.
 - **Locked Reply Identity.** In the Unified Inbox across all accounts, replying always locks the outbound account and source to the focused item's own account and displays a quiet account label beside Send so cross-account mistakes cannot happen.
 
 ## Ground & Themes
@@ -48,6 +48,12 @@ Direct messages, group chats and channels that mentioned the user stand in one l
 - **Nothing moves by itself.** Rows on screen keep their place while others arrive. Only at the top, with the pointer off the list, a new message brings its chat up. A chat that arrived late goes to its place when the pointer leaves the list at the top.
 - **The picture** is the person's own, or initials without one. A group shows two of its people, or the group sign. A channel has a square with a `#`, so it is never taken for a person.
 - **Presence** is a dot on the upper corner of the picture, because the app mark has the lower one.
+
+## Chats in the inbox
+
+- **A chat shows its latest message**, also when the user wrote it: "You: on my way", at the time it was written and in the place that goes with it. One that did not go out says "Not sent". The row leads to where that message is, so a thread only opens when the latest message is in it. A chat with something unread keeps showing that until it was read. Writing in a chat that was settled does not bring it back.
+- **A channel that only brings mentions** keeps to them: its row shows the last mention, or what the user wrote after it. Other talk there never shows in the row and never moves it, read or not.
+- **A click on the open row** writes in what is open, also in a thread the user opened there. Only when the row leads to another place than when it was opened does the click go there.
 
 ## Mail
 

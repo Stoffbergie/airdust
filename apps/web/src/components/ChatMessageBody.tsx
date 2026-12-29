@@ -9,9 +9,11 @@ import { MessageEditor } from "./MessageEditor.tsx";
 /** What the message says, or the box it is edited in. */
 export function ChatMessageBody({
   msg,
+  isAsSent,
   actions,
 }: {
   readonly msg: ChatEntry;
+  readonly isAsSent?: boolean | undefined;
   readonly actions: ChatMessageActions;
 }) {
   const { boxKey, onOpenChannel, onOpenQuoted } = actions;
@@ -26,7 +28,12 @@ export function ChatMessageBody({
     <div
       className={`relative text-[15px] leading-[22px] tracking-[-0.003em] [text-wrap:pretty] ${tone} ${roomForUndo}`}
     >
-      <ChatMessageContent msg={msg} onOpenChannel={onOpenChannel} onOpenQuoted={onOpenQuoted} />
+      <ChatMessageContent
+        msg={msg}
+        isAsSent={isAsSent}
+        onOpenChannel={onOpenChannel}
+        onOpenQuoted={onOpenQuoted}
+      />
       {msg.buttons !== undefined && (
         <MessageButtons buttons={msg.buttons} onWriteText={actions.onWriteText} />
       )}

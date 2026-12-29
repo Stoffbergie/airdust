@@ -26,6 +26,7 @@ export function UnsentMailEntry(props: {
       >
         <button
           type="button"
+          data-fold="outbox"
           onClick={open}
           aria-label="Outbox"
           className={`airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] ${
@@ -42,6 +43,7 @@ export function UnsentMailEntry(props: {
   return (
     <button
       type="button"
+      data-fold="outbox"
       onClick={open}
       className={`airdust-sidebar-item mt-0.5 flex h-[31px] w-full cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13.5px] tracking-[-0.01em] ${
         isActive
@@ -51,11 +53,11 @@ export function UnsentMailEntry(props: {
     >
       <span className="inline-flex items-center gap-2.5">
         <Upload size={15.5} strokeWidth={2} />
-        <span>Outbox</span>
+        <span className="airdust-fold-in">Outbox</span>
       </span>
       {totalCount > 0 && (
         <span
-          className={`text-[12px] tabular-nums ${
+          className={`airdust-fold-in text-[12px] tabular-nums ${
             hasProblem
               ? "font-semibold text-[var(--sidebar-ink-active)]"
               : "text-[var(--sidebar-muted)]"
