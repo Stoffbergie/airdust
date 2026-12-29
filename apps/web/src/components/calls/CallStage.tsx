@@ -15,8 +15,8 @@ const PLAIN_TILE: Size = { width: 240, height: 212 };
 /** Next to a shared screen the people take little room. */
 const SMALL_TILE: Size = { width: 176, height: 99 };
 
-/** What the line below the tile of someone who is alone takes up. */
-const ALONE_LINE_HEIGHT = 40;
+/** What the line below the tiles takes up. */
+const NOTE_LINE_HEIGHT = 40;
 
 function isInCall({ status }: LiveCall): boolean {
   return status !== "joining" && status !== "waiting";
@@ -40,10 +40,18 @@ function describeSoundOnly({ people }: LiveCall): string {
 }
 
 function describeStage(call: LiveCall, hasOthers: boolean): string | undefined {
+  if (call.screen.stream !== undefined && call.sharedThing === "screen") {
+    return "You are sharing your entire screen";
+  }
   if (call.status === "joining") return "Joining…";
   if (call.status === "waiting") return "Waiting for someone to let you in";
   if (!hasOthers) return "Nobody else is here yet";
   return call.request.isSoundOnly === true ? describeSoundOnly(call) : undefined;
+}
+
+/** The window this side shares. An entire screen is not shown, as Airdust would be in it again. */
+function findOwnWindow({ screen, sharedThing }: LiveCall): MediaStream | undefined {
+  return sharedThing === "window" ? screen.stream : undefined;
 }
 
 /** The own tile. It follows the buttons at once, without waiting for Teams. */
@@ -61,6 +69,29 @@ function pickTileSize(people: ReadonlyArray<CallPersonView>, isShared: boolean, 
   return { width, height: Math.floor((width * 9) / 16) };
 }
 
+/** What somebody shares, or this side when there is no `sharer`. */
+function SharedPicture(props: {
+  readonly sharer: CallPersonView | undefined;
+  readonly stream: MediaStream | undefined;
+}) {
+  const { sharer, stream } = props;
+  return (
+    <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+      {stream === undefined ? (
+        <p className="text-[15px] text-ink-muted">
+          {sharer !== undefined && `${nameSharer(sharer)} is sharing a screen`}
+        </p>
+      ) : (
+        <StreamPicture
+          stream={stream}
+          label={sharer === undefined ? "The window you share" : `Screen of ${sharer.name}`}
+          className="h-full w-full object-contain"
+        />
+      )}
+    </div>
+  );
+}
+
 /** Everyone else in the call, with their cameras and the screen that one of them shares. */
 export function CallStage({ call }: { readonly call: LiveCall }) {
   const [stageRef, room] = useElementSize();
@@ -75,8 +106,9 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
   const self = findSelf(call);
   const people = [...(self === undefined ? [] : [self]), ...(isInCall(call) ? shown : [])];
   const sharer = others.find(({ isSharing }) => isSharing);
-  const height = others.length === 0 ? room.height - ALONE_LINE_HEIGHT : room.height;
-  const tile = pickTileSize(people, sharer !== undefined, { ...room, height });
+  const isShared = sharer !== undefined || findOwnWindow(call) !== undefined;
+  const height = note === undefined ? room.height : room.height - NOTE_LINE_HEIGHT;
+  const tile = pickTileSize(people, isShared, { ...room, height });
   useWatchedPictures([
     ...(sharer === undefined
       ? []
@@ -85,7 +117,7 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
   ]);
   const findStream = (personId: string, kind: "camera" | "screen") =>
     call.pictures.find((shown) => shown.personId === personId && shown.kind === kind)?.stream;
-  const screen = sharer === undefined ? undefined : findStream(sharer.id, "screen");
+  const shared = sharer === undefined ? findOwnWindow(call) : findStream(sharer.id, "screen");
   return (
     <div
       ref={stageRef}
@@ -98,23 +130,11 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
           className="absolute right-6 bottom-3 z-10 h-[108px] w-[192px] -scale-x-100 rounded-[14px] bg-soft object-cover"
         />
       )}
-      {sharer !== undefined && (
-        <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-          {screen === undefined ? (
-            <p className="text-[15px] text-ink-muted">{nameSharer(sharer)} is sharing a screen</p>
-          ) : (
-            <StreamPicture
-              stream={screen}
-              label={`Screen of ${sharer.name}`}
-              className="h-full w-full object-contain"
-            />
-          )}
-        </div>
-      )}
+      {isShared && <SharedPicture sharer={sharer} stream={shared} />}
       {people.length > 0 && (
         <ul
           className={`flex shrink-0 flex-wrap items-center justify-center gap-3 ${
-            sharer === undefined ? "" : "max-h-2/5 overflow-y-auto"
+            isShared ? "max-h-2/5 overflow-y-auto" : ""
           }`}
         >
           {people.map((person) => (

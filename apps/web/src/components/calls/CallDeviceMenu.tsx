@@ -6,6 +6,7 @@ import { type CallDevices, useCallDevices } from "../../lib/useCallDevices.ts";
 import { IconButton } from "../ui/icon-button.tsx";
 import type { MenuEntry } from "../ui/menu-entry.tsx";
 import { PopMenu } from "../ui/pop-menu.tsx";
+import { DeviceIcon } from "./DeviceIcon.tsx";
 
 function listEntries(
   kind: CallDeviceKind,
@@ -20,6 +21,7 @@ function listEntries(
       type: "item" as const,
       id: `${kind} ${id}`,
       label: name,
+      icon: <DeviceIcon kind={kind} name={name} />,
       isChosen: id === chosen?.id,
       onSelect: () => void chooseDevice({ kind, deviceId: id }),
     })),

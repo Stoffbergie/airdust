@@ -2,11 +2,12 @@ import {
   chooseDevice,
   type DeviceChoice,
   type LiveCall,
+  shareScreen,
   toggleCamera,
   toggleMicrophone,
-  toggleScreen,
 } from "../../lib/calls/liveCall.ts";
 import { describeProblem } from "../../lib/describeLobby.ts";
+import { openDesktopSystemSettings } from "../../lib/desktopHost.ts";
 import { ClashLine } from "../ui/clash-line.tsx";
 import { DeviceProblem } from "./DeviceProblem.tsx";
 
@@ -18,7 +19,7 @@ function describeReason({ kind, problem }: DeviceChoice): string | undefined {
 
 /** What did not come on in a call, with the way to get it on. */
 export function CallProblems({ call }: { readonly call: LiveCall }) {
-  const { microphoneProblem, camera, screen, latestChoice } = call;
+  const { microphoneProblem, camera, screen, sharedThing = "window", latestChoice } = call;
   /** Closing the picker or stopping from the menu bar of macOS is a choice and not a problem. */
   const isScreenBroken = screen.problem === "busy" || screen.problem === "failed";
   return (
@@ -53,7 +54,19 @@ export function CallProblems({ call }: { readonly call: LiveCall }) {
           color="var(--overlap)"
           label="Your screen could not be shared"
           detail={screen.reason === undefined ? undefined : `· ${screen.reason}`}
-          wayOut={{ label: "Try again", onClick: toggleScreen }}
+          wayOut={{ label: "Try again", onClick: () => shareScreen(sharedThing) }}
+        />
+      )}
+      {screen.problem === "blocked" && (
+        <ClashLine
+          size="sm"
+          color="var(--overlap)"
+          label="Airdust may not show your entire screen yet"
+          detail="· Reopen Airdust after allowing it"
+          wayOut={{
+            label: "Open Settings",
+            onClick: () => void openDesktopSystemSettings("screen"),
+          }}
         />
       )}
     </>

@@ -7,7 +7,10 @@ export type DesktopSystemSettingsPane =
   | "reminders"
   | "camera"
   | "microphone"
+  | "screen"
   | "notifications";
+/** What can be shared in a call: a window the person picks, or the whole screen. */
+export type SharedThing = "window" | "screen";
 export type DesktopIconVariant = "cobalt" | "carbon" | "stone";
 
 export interface DesktopUpdateCheckResult {
@@ -96,6 +99,7 @@ interface DesktopBridgeApi extends DesktopFilesApi {
   readonly openCall?: ((link: string, signIn: string) => Promise<boolean>) | undefined;
   /** Whether macOS has a picker for what to share. */
   readonly canShareScreen?: boolean | undefined;
+  readonly prepareScreenShare?: ((what: SharedThing) => Promise<boolean>) | undefined;
   readonly openInCallApp?: ((link: string) => Promise<void>) | undefined;
   readonly takeOpenedLink?: (() => Promise<string | undefined>) | undefined;
   readonly onLinkOpened?: ((listener: () => void) => () => void) | undefined;
@@ -123,6 +127,11 @@ export function isDesktopHost(): boolean {
 /** Whether a screen can be shared from here. A browser brings its own picker. */
 export function canShareScreen(): boolean {
   return !isDesktopHost() || desktopBridge()?.canShareScreen === true;
+}
+
+/** Has the next request for a screen give this. Tells whether the system allows it. */
+export async function prepareScreenShare(what: SharedThing): Promise<boolean> {
+  return (await desktopBridge()?.prepareScreenShare?.(what)) ?? true;
 }
 
 /** Opens the matching macOS Privacy & Security System Settings pane via the Electron host. */
