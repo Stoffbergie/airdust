@@ -32,6 +32,12 @@ async function saveChange(
   return savedId;
 }
 
+/** The id an event was asked for with, and the one it had after that, as a move changes it. */
+interface SavedChange {
+  readonly askedId: string;
+  readonly savedId: string;
+}
+
 /** Saves changes to an event one after another. What was refused is kept while the event is there. */
 export function useEventChanges(options: {
   readonly eventId: string | undefined;
@@ -41,7 +47,7 @@ export function useEventChanges(options: {
   const { eventId, useUtc, problem } = options;
   const [unsaved, setUnsaved] = useState<Partial<EventForm>>();
   const refused = useRef<Partial<EventForm>>(undefined);
-  const lastSave = useRef<Promise<string>>(undefined);
+  const lastSave = useRef<Promise<SavedChange>>(undefined);
 
   if (eventId === undefined && unsaved !== undefined) setUnsaved(undefined);
   useEffect(() => {
@@ -49,23 +55,28 @@ export function useEventChanges(options: {
     refused.current = undefined;
     lastSave.current = undefined;
   }, [eventId]);
-  const save = (savedEventId: string, change: Partial<EventForm>): void => {
-    const before = lastSave.current ?? Promise.resolve(savedEventId);
-    lastSave.current = before.then(async (currentId) => {
+  const findLatestId = async (askedId: string): Promise<string> => {
+    const last = await lastSave.current;
+    return last?.askedId === askedId ? last.savedId : askedId;
+  };
+  const save = (askedId: string, change: Partial<EventForm>): void => {
+    setUnsaved((current) => ({ ...current, ...change }));
+    const current = findLatestId(askedId).then(async (currentId) => {
       const wanted = { ...refused.current, ...change };
       refused.current = undefined;
       problem.clear();
       const onFailed = (reason: string) => {
         refused.current = wanted;
-        problem.fail(`Not saved. ${reason}`, () => save(currentId, {}));
+        problem.fail(`Not saved. ${reason}`, () => save(askedId, {}));
       };
       const savedId = await saveChange(currentId, wanted, { useUtc, onFailed }).catch((err) => {
         onFailed(err instanceof Error ? err.message : "The calendar did not answer");
         return currentId;
       });
-      setUnsaved(refused.current);
-      return savedId;
+      if (lastSave.current === current) setUnsaved(refused.current);
+      return { askedId, savedId };
     });
+    lastSave.current = current;
   };
-  return { unsaved, save };
+  return { unsaved, save, findLatestId };
 }

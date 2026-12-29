@@ -2,11 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import * as Schema from "effect/Schema";
 
-import {
-  CalendarAttachedItem,
-  type CalendarEventView,
-  type MessageEventView,
-} from "@airdust/contracts";
+import { CalendarAttachedItem, type CalendarEventView } from "@airdust/contracts";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
@@ -122,25 +118,6 @@ export function queryAttachedItems(
     .filter((row) => row.is_shown === 1)
     .map((row) => parseJsonSafe<unknown>(row.item_json, undefined))
     .filter(isAttachedItem);
-}
-
-/** Lists the events that the messages of a conversation are kept with, the first date of each. */
-export function queryMessageEvents(db: DatabaseSync, channelId: string): Array<MessageEventView> {
-  const rows = sqlAll<{ readonly item_json: string; readonly event_id: string }>(
-    db,
-    `SELECT kept.item_json, event.id AS event_id, MIN(event.start_at)
-     FROM calendar_attached_items kept
-     JOIN calendar_events event ON LOWER(event.ical_uid) = kept.event_uid
-     WHERE json_extract(kept.item_json, '$.kind') = 'channel'
-       AND json_extract(kept.item_json, '$.channelId') = ?
-     GROUP BY kept.event_uid, kept.position`,
-    channelId,
-  );
-  return rows.flatMap(({ item_json, event_id }) => {
-    const item = parseJsonSafe<unknown>(item_json, undefined);
-    if (!isAttachedItem(item)) return [];
-    return [{ messageId: item.targetId, saidTime: item.saidTime, eventId: event_id }];
-  });
 }
 
 /**

@@ -4,13 +4,18 @@ import { readTimeInText, type TextRange, type TimeInText } from "./timeInText.ts
 const CLAUSE_END = /[\n!?;]|(?<!\b(?:Mr|Mrs|Ms|Dr|Prof|St|[ap]\.m))\.(?=\s|$)|\b(?:or|and)\b/i;
 const MAY_SAY_WHEN = /\d|\bnoon\b/i;
 const NOT_AHEAD = /\b(?:yesterday|ago|every|each|last (?:week|month|mon|tue|wed|thu|fri|sat|sun))/i;
-const VAGUE_DAY = /^(?:next week|sat|sun)$/;
+const VAGUE_DAY = /^(?:[Nn]ext [Ww]eek|sat|sun)$/;
+const WEEKDAY = /\b(?:mon|tue|wed|thu|fri|sat|sun)/i;
+const DAY_OR =
+  /\b(?:today|tomorrow|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?),? or\s*$/i;
+const DAY_OR_LENGTH = 20;
 const HALF_WITH_DOTS = /\b([ap])\.m\b\.?/gi;
 const DAY_MS = 86_400_000;
 const MAX_WORDS_BETWEEN = 30;
 const YEAR_BEHIND = /^,? ((?:19|20)\d{2})\b(?![:.]\d)/;
 const MAX_DAYS_AHEAD = 300;
 const MAX_NAME_LENGTH = 48;
+const MAX_READ_BEFORE = 200;
 const PLAN =
   /\b(?:meet(?:ing)?|dinner|lunch|breakfast|brunch|coffee|drinks|party|appointment|interview|viewing|call|visit|training|class|lesson|flight|inspection|pick-?up|delivery|demo|review|workshop)\b[^,:()]*$/i;
 const ENDS_LOOSELY =
@@ -37,8 +42,7 @@ function joinHalves(text: string): string {
 }
 
 /** Whether `Wednesday` beside a date can be that date, although the next Wednesday is another one. */
-function isSameWeekday(weekdayKey: string | undefined, dateKey: string | undefined): boolean {
-  if (weekdayKey === undefined || dateKey === undefined) return true;
+function isSameWeekday(weekdayKey: string, dateKey: string): boolean {
   return ((Date.parse(weekdayKey) - Date.parse(dateKey)) / DAY_MS) % 7 === 0;
 }
 
@@ -57,8 +61,12 @@ function listParts(
   const hasClock = clocks.some((range) => MAY_SAY_WHEN.test(slice(text, range)));
   if (!hasClock || days.some((range) => VAGUE_DAY.test(slice(text, range)))) return undefined;
   const other = readTimeInText(read.ranges.reduce(blank, text), sentKey);
-  if (!isSameWeekday(other.dateKey ?? read.dateKey, read.dateKey)) return undefined;
   const dayTwice = other.dateKey === undefined ? [] : other.ranges.slice(0, 1);
+  if (other.dateKey !== undefined && other.dateKey !== read.dateKey) {
+    const saysWeekday = [...days, ...dayTwice].some((range) => WEEKDAY.test(slice(text, range)));
+    const { dateKey = "" } = read;
+    if (!saysWeekday || !isSameWeekday(other.dateKey, dateKey)) return undefined;
+  }
   return [...days, ...clocks, ...dayTwice].toSorted((a, b) => a.from - b.from);
 }
 
@@ -125,7 +133,8 @@ export function findMessageTimes(text: string, sentKey: string): ReadonlyArray<M
   let start = 0;
   for (const clause of text.split(CLAUSE_END)) {
     const at = text.indexOf(clause, start);
-    const time = readClause(clause, sentKey);
+    const isEitherDay = DAY_OR.test(text.slice(Math.max(0, at - DAY_OR_LENGTH), at));
+    const time = isEitherDay ? undefined : readClause(clause, sentKey);
     if (time !== undefined) found.push({ ...time, from: at + time.from, to: at + time.to });
     start = at + clause.length;
   }
@@ -134,7 +143,8 @@ export function findMessageTimes(text: string, sentKey: string): ReadonlyArray<M
 
 /** Names a plan after what stands before its time, such as `Meet Ms. Linh`. */
 export function nameMessagePlan(before: string): string | undefined {
-  const words = PLAN.exec(before)?.[0].replace(ENDS_LOOSELY, "").trim() ?? "";
+  const words =
+    PLAN.exec(before.slice(-MAX_READ_BEFORE))?.[0].replace(ENDS_LOOSELY, "").trim() ?? "";
   if (words === "" || words.length > MAX_NAME_LENGTH || NAMES_NOBODY.test(words)) return undefined;
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

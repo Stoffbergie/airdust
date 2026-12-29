@@ -59,12 +59,17 @@ function findDayOfMonth(todayKey: string, day: number): Found | undefined {
   return undefined;
 }
 
-/** The next such weekday. With "next", one that is still in this week moves on to the week after. */
-function findWeekday(todayKey: string, name: string, isNext: boolean): Found {
+/**
+ * The next such weekday. With "next", one that is still in this week moves on to the week after,
+ * and with "this" it can be today.
+ */
+function findWeekday(todayKey: string, name: string, which = ""): Found {
   const today = toDayNumber(todayKey);
   const weekdayNow = new Date(today * DAY_MS).getUTCDay();
   const wanted = WEEKDAYS.indexOf(name.slice(0, 3).toLowerCase());
-  const days = (wanted - weekdayNow + 7) % 7 || 7;
+  const isNext = /next/i.test(which);
+  const daysUntil = (wanted - weekdayNow + 7) % 7;
+  const days = daysUntil === 0 && !/this/i.test(which) ? 7 : daysUntil;
   const daysLeftInWeek = (7 - weekdayNow) % 7;
   return fromDayNumber(today + days + (isNext && days <= daysLeftInWeek ? 7 : 0));
 }
@@ -104,11 +109,11 @@ function listDayRules(todayKey: string): ReadonlyArray<Rule> {
         return fromDayNumber(today + steps * (/week/i.test(unit ?? "") ? 7 : 1));
       },
     ],
-    [/\bnext week\b/i, () => findWeekday(todayKey, "monday", false)],
+    [/\bnext week\b/i, () => findWeekday(todayKey, "monday")],
     [/\b(today|tonight|tomorrow)\b/i, ([, name = ""]) => findNamedDay(todayKey, name)],
     [
-      /\b(?:on )?(next )?(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b/i,
-      ([, next, name = ""]) => findWeekday(todayKey, name, next !== undefined),
+      /\b(?:on )?(next |this )?(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b/i,
+      ([, which, name = ""]) => findWeekday(todayKey, name, which),
     ],
   ];
 }
@@ -210,16 +215,16 @@ function readStart([, hour, minute, half]: RegExpExecArray): Found | undefined {
 }
 
 const TIME_RULES: ReadonlyArray<Rule> = [
-  [new RegExp(String.raw`\b(?:from|at) ${CLOCK} ?(?:to|until|-|–) ?${CLOCK}\b`, "i"), readSpan],
+  [new RegExp(String.raw`\b(?:from|at) ${CLOCK} {0,3}(?:to|until|-|–) ?${CLOCK}\b`, "i"), readSpan],
   [
-    /\b(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)? ?(?:to|-|–) ?(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)\b/i,
+    /\b(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)? {0,3}(?:to|-|–) ?(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)\b/i,
     readSpan,
   ],
   [
-    /\b(\d{1,2})(?:[:.](\d{2}))? ?(am|pm) ?(?:to|-|–) ?(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)?\b/i,
+    /\b(\d{1,2})(?:[:.](\d{2}))? ?(am|pm) {0,3}(?:to|-|–) ?(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)?\b/i,
     readSpan,
   ],
-  [/\b(\d{1,2}):(\d{2})()? ?(?:to|-|–) ?(\d{1,2}):(\d{2})()?\b/, readSpan],
+  [/\b(\d{1,2}):(\d{2})()? {0,3}(?:to|-|–) ?(\d{1,2}):(\d{2})()?\b/, readSpan],
   [new RegExp(String.raw`(?:\bat |@ ?)${CLOCK}\b`, "i"), readStart],
   [/\b(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)\b/i, readStart],
   [/\b(\d{1,2}):(\d{2})\b/, readStart],

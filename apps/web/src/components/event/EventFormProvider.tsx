@@ -1,13 +1,17 @@
 import { type ReactNode, useState } from "react";
 
 import type { EventFormTarget } from "../../lib/event/eventForm.ts";
-import { type EventFormApp, EventFormAppContext } from "../../lib/event/eventFormApp.ts";
+import {
+  type EventFormApp,
+  EventFormAppContext,
+  type SavedEvent,
+} from "../../lib/event/eventFormApp.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { EventForm } from "./EventForm.tsx";
 
 interface LargeForm {
   readonly target: EventFormTarget;
-  readonly onSaved: (accountId: string) => void;
+  readonly onSaved: (saved: SavedEvent) => void;
 }
 
 /** Lets events be made anywhere in the app, such as from a message. */
@@ -43,9 +47,9 @@ export function EventFormProvider(props: {
           canWrite={app.canWrite}
           onAllowWriteback={app.onAllowWriteback}
           onClose={() => setLarge(undefined)}
-          onSaved={({ accountId }) => {
+          onSaved={(saved) => {
             setLarge(undefined);
-            large.onSaved(accountId);
+            large.onSaved(saved);
           }}
         />
       )}

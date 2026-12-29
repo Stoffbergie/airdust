@@ -7,68 +7,21 @@ import { MINUTE_MS } from "../../lib/event/formTimes.ts";
 import { isFree } from "../../lib/event/freeTimes.ts";
 import { cleanTitle } from "../../lib/event/titleReading.ts";
 import type { EventFormContext, EventFormView } from "../../lib/event/useEventForm.ts";
-import { ClashLine } from "../ui/clash-line.tsx";
 import { EventAttachedRow } from "./EventAttachedRow.tsx";
 import { EventCalendarRow } from "./EventCalendarRow.tsx";
+import { EventFormWarnings } from "./EventFormWarnings.tsx";
 import { EventInviteField } from "./EventInviteField.tsx";
 import { EventNotesField } from "./EventNotesField.tsx";
 import { EventPlaceRow } from "./EventPlaceRow.tsx";
 import { EventReminderRow } from "./EventReminderRow.tsx";
 import { EventWhenRow } from "./EventWhenRow.tsx";
 
-const WARN_COLOR = "var(--flag)";
 const QUARTER_MS = 15 * MINUTE_MS;
 
 interface FieldsProps {
   readonly target: EventFormTarget;
   readonly view: EventFormView;
   readonly context: EventFormContext;
-}
-
-function FormWarnings(props: {
-  readonly isNew: boolean;
-  readonly view: EventFormView;
-  readonly onChange: (next: Partial<EventForm>) => void;
-}) {
-  const { isNew, view, onChange } = props;
-  return (
-    <>
-      {view.isRepeatingMeeting && (
-        <div className="ml-[34px] shrink-0">
-          <ClashLine
-            size="sm"
-            color={WARN_COLOR}
-            label="Airdust can’t invite people to a repeating event yet"
-            wayOut={{ label: "Once", onClick: () => onChange({ repeats: undefined }) }}
-          />
-        </div>
-      )}
-      {view.isPastMeeting && (
-        <div className="ml-[34px] shrink-0">
-          <ClashLine
-            size="sm"
-            color={WARN_COLOR}
-            label="Invitations can’t be sent for a time that has passed"
-          />
-        </div>
-      )}
-      {view.needsSend && (
-        <div className="ml-[34px] shrink-0">
-          <ClashLine size="sm" color={WARN_COLOR} label="Sending is off, so invites can’t go out" />
-        </div>
-      )}
-      {view.setupFailed && (
-        <div className="ml-[34px] shrink-0">
-          <ClashLine
-            size="sm"
-            color={WARN_COLOR}
-            label={isNew ? "Could not load calendar setup" : "Could not load this event"}
-            wayOut={{ label: "Try again", onClick: view.retrySetup }}
-          />
-        </div>
-      )}
-    </>
-  );
 }
 
 /** Everything about the event besides its title. */
@@ -108,17 +61,6 @@ export function EventFormFields(props: FieldsProps) {
         onChangePlace={(place) => change({ place })}
         onChangeCall={(withCall) => change({ withCall })}
       />
-      {view.unbookableRoom !== undefined && (
-        <div className="ml-[34px] shrink-0">
-          <ClashLine
-            size="sm"
-            color={WARN_COLOR}
-            label="This calendar can’t book"
-            name={view.unbookableRoom.name}
-            wayOut={{ label: "Remove", onClick: () => change({ place: undefined }) }}
-          />
-        </div>
-      )}
       <EventCalendarRow
         calendars={calendars}
         chosenId={form.accountId}
@@ -133,7 +75,7 @@ export function EventFormFields(props: FieldsProps) {
         onChangeRepeats={isNew ? (repeats) => change({ repeats }) : undefined}
         onChangeReminder={(reminderMinutes) => change({ reminderMinutes })}
       />
-      <FormWarnings isNew={isNew} view={view} onChange={change} />
+      <EventFormWarnings isNew={isNew} view={view} onChange={change} />
       <EventAttachedRow
         items={form.attached ?? view.setup?.attached ?? []}
         topic={state.read === undefined ? form.title : cleanTitle(form.title, state.read.time)}

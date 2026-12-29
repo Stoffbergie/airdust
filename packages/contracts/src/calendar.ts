@@ -131,6 +131,7 @@ export const MessageEventView = Schema.Struct({
   messageId: Schema.String,
   saidTime: Schema.optional(Schema.String),
   eventId: Schema.String,
+  startAt: Schema.Number,
 });
 export type MessageEventView = typeof MessageEventView.Type;
 

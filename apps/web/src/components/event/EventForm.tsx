@@ -2,6 +2,7 @@
 import { useState } from "react";
 
 import type { EventFormTarget } from "../../lib/event/eventForm.ts";
+import type { SavedEvent } from "../../lib/event/eventFormApp.ts";
 import { settleTitle } from "../../lib/event/formState.ts";
 import { saveEventForm } from "../../lib/event/saveEventForm.ts";
 import { type EventFormContext, useEventForm } from "../../lib/event/useEventForm.ts";
@@ -12,16 +13,10 @@ import { EventFormDay } from "./EventFormDay.tsx";
 import { EventFormFields } from "./EventFormFields.tsx";
 import { EventFormTitle } from "./EventFormTitle.tsx";
 
-/** Where an event ended up, so that the calendar can show it. */
-interface SavedPlace {
-  readonly accountId: string;
-  readonly startAt: number;
-}
-
 interface EventFormProps {
   readonly target: EventFormTarget;
   readonly context: EventFormContext;
-  readonly onSaved: (saved: SavedPlace) => void;
+  readonly onSaved: (saved: SavedEvent) => void;
   readonly onClose: () => void;
 }
 
@@ -40,6 +35,7 @@ function OpenEventForm({ target, context, onSaved, onClose }: EventFormProps) {
         ? view.setup.attached
         : undefined;
     const form = { ...view.form, title, attached: view.form.attached ?? oldAttached };
+    let eventId: string | undefined;
     try {
       const isSaved = await saveEventForm(form, {
         event: target.event,
@@ -49,8 +45,11 @@ function OpenEventForm({ target, context, onSaved, onClose }: EventFormProps) {
         mailAccountId: form.mailAccountId ?? view.inviter.mail?.mailAccountId,
         withCall: view.withCall,
         useUtc: context.useUtc,
+        onSavedEventId: (savedId) => {
+          eventId = savedId;
+        },
       });
-      if (isSaved) onSaved({ accountId: form.accountId, startAt: form.times.startAt });
+      if (isSaved) onSaved({ accountId: form.accountId, startAt: form.times.startAt, eventId });
     } finally {
       setIsSaving(false);
     }

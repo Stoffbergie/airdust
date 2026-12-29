@@ -4,11 +4,7 @@ import { CalendarAttachedItem, type RsvpStatus } from "@airdust/contracts";
 
 import { askForCalendarAccess } from "../adapters/calendar/eventKitBridge.ts";
 import { searchPlaces } from "../adapters/places/applePlaces.ts";
-import {
-  queryAttachedItems,
-  queryMessageEvents,
-  setAttachedItems,
-} from "../store/CalendarAttachedItems.ts";
+import { queryAttachedItems, setAttachedItems } from "../store/CalendarAttachedItems.ts";
 import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
 import { queryCalendarPlaces } from "../store/CalendarPlacesQuery.ts";
 import {
@@ -75,7 +71,6 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
     ctx.connectivity.isOffline() ? { ok: false, places: [] } : searchPlaces(str(p, "words")),
   "calendar.listAttached": (ctx, p) =>
     queryAttachedItems(ctx.store.db, requireEvent(ctx, str(p, "eventId"))),
-  "calendar.listMessageEvents": (ctx, p) => queryMessageEvents(ctx.store.db, str(p, "channelId")),
   "calendar.setAttached": (ctx, p) => {
     const event = requireEvent(ctx, str(p, "eventId"));
     setAttachedItems(ctx.store, event, decodeAttachedItems(p["items"]));

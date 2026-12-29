@@ -33,9 +33,12 @@ export function splitAtTimes(
 ): ReadonlyArray<TimedPart> {
   if (sentKey === undefined) return [{ spans }];
   const text = spans.map((span) => span.text).join("");
-  const times = findMessageTimes(text, sentKey).filter(({ from, to }) =>
-    sliceSpans(spans, from, to).every(isPlain),
-  );
+  const plainText = spans
+    .map((span) => (isPlain(span) ? span.text : " ".repeat(span.text.length)))
+    .join("");
+  const times = findMessageTimes(plainText, sentKey)
+    .filter(({ from, to }) => sliceSpans(spans, from, to).every(isPlain))
+    .map((time) => ({ ...time, before: text.slice(time.from - time.before.length, time.from) }));
   if (times.length === 0) return [{ spans }];
   const parts: Array<TimedPart> = [];
   let at = 0;

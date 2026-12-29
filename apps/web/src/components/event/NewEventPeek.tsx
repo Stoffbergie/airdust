@@ -8,7 +8,6 @@ import {
   useEventForm,
 } from "../../lib/event/useEventForm.ts";
 import { ActionButton } from "../ui/action-button.tsx";
-import { ClashLine } from "../ui/clash-line.tsx";
 import { FieldRow } from "../ui/field-row.tsx";
 import { ToggleSwitch } from "../ui/toggle-switch.tsx";
 import { EventPeekFields } from "./EventPeekFields.tsx";
@@ -60,14 +59,6 @@ export function NewEventPeek(props: {
             />
           </span>
         </FieldRow>
-        {view.setupFailed && (
-          <ClashLine
-            size="sm"
-            color="var(--flag)"
-            label="Could not load your calendars"
-            wayOut={{ label: "Try again", onClick: view.retrySetup }}
-          />
-        )}
       </EventPeekFields>
     </form>
   );

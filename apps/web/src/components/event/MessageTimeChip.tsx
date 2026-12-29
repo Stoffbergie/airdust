@@ -85,13 +85,17 @@ function PlanChip(props: PlanProps & { readonly children: ReactNode }) {
   const { events, reload } = useMessageEvents(channelId, revision);
   const [isOpen, setIsOpen] = useState(false);
   const problem = usePlanFailure();
-  const steps = usePlanSteps({ reload, app, problem });
   const saidTime = toSaidTime(time);
-  const eventId = events?.find(
-    (event) => event.messageId === msg.id && (event.saidTime ?? saidTime) === saidTime,
-  )?.eventId;
+  const { startAt } = toPlanTimes(time, app.context.useUtc);
+  const kept = events?.find(
+    (event) =>
+      event.messageId === msg.id &&
+      (event.saidTime === undefined ? event.startAt === startAt : event.saidTime === saidTime),
+  );
+  const steps = usePlanSteps({ reload, app, problem, keptId: kept?.eventId });
+  const { eventId } = steps;
   const changes = useEventChanges({ eventId, useUtc: app.context.useUtc, problem });
-  const isPast = toPlanTimes(time, app.context.useUtc).startAt <= app.context.nowMs;
+  const isPast = startAt <= app.context.nowMs;
   const isInUse = isOpen || steps.step !== undefined || steps.draft !== undefined;
   if (isPast && eventId === undefined && !isInUse) return props.children;
 
@@ -103,14 +107,17 @@ function PlanChip(props: PlanProps & { readonly children: ReactNode }) {
       <PopPanel
         label={eventId === undefined ? "New event" : "Event"}
         className="w-[444px] max-w-[calc(100vw-16px)] px-[18px] pt-4 pb-3.5"
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
+        isOpen={isOpen && events !== undefined}
+        onOpenChange={(next) => {
+          setIsOpen(next);
+          if (events === undefined) void reload();
+        }}
         trigger={
           <TimeButton
             time={time}
             isAdded={eventId !== undefined}
             step={steps.step}
-            disabled={events === undefined || steps.step !== undefined}
+            disabled={steps.step !== undefined}
           >
             {props.children}
           </TimeButton>
@@ -132,7 +139,7 @@ function PlanChip(props: PlanProps & { readonly children: ReactNode }) {
             }}
             onDelete={() => {
               close();
-              void steps.remove(eventId);
+              void steps.remove(changes.findLatestId(eventId));
             }}
           />
         )}

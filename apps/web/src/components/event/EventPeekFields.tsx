@@ -11,6 +11,7 @@ import { isFree } from "../../lib/event/freeTimes.ts";
 import type { EventFormContext, EventFormView } from "../../lib/event/useEventForm.ts";
 import { hideClashName } from "../../lib/event/verdict.ts";
 import { EventCalendarRow } from "./EventCalendarRow.tsx";
+import { EventFormWarnings } from "./EventFormWarnings.tsx";
 import { EventPlaceRow } from "./EventPlaceRow.tsx";
 import { EventReminderChoices } from "./EventReminderChoices.tsx";
 import { EventWhenRow } from "./EventWhenRow.tsx";
@@ -80,6 +81,7 @@ export function EventPeekFields(props: {
           onChange={(reminderMinutes) => change({ reminderMinutes })}
         />
         {props.children}
+        <EventFormWarnings isNew={isNew} view={view} onChange={change} />
       </fieldset>
       <footer className="mt-3 flex min-h-[34px] items-center justify-end gap-1.5">
         <div className="mr-auto min-w-0">
