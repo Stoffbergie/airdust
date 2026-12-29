@@ -10,15 +10,10 @@ import {
 import type { WrittenText } from "@airdust/contracts";
 import { toPlainText } from "@airdust/shared/writtenText";
 
-import {
-  canUnderline,
-  hasWords,
-  isSameDraftText,
-  toDraftText,
-  withoutUnderline,
-} from "../lib/draftText.ts";
+import { canUnderline, isSameDraftText, toDraftText, withoutUnderline } from "../lib/draftText.ts";
 import { isPastedText } from "../lib/outgoingFiles.ts";
 import type { Mentions } from "../lib/useMentions.ts";
+import type { WaitingText } from "../lib/useWaitingText.ts";
 import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
 import {
   deleteSelection,
@@ -28,6 +23,7 @@ import {
   moveCursorToEnd,
   startListAfterDash,
 } from "../lib/writtenEditing.ts";
+import { ComposerHint } from "./ComposerHint.tsx";
 
 const TEXT_STYLE =
   "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5 [&_img]:mx-px [&_img]:inline-block [&_img]:h-[22px] [&_img]:align-[-.3em] [&_[data-mention]]:rounded-[5px] [&_[data-mention]]:bg-ink/8 [&_[data-mention]]:px-[5px] [&_[data-mention]]:font-semibold";
@@ -174,6 +170,7 @@ export function ComposerTextBox(props: {
   readonly mentions?: Mentions | undefined;
   readonly label: string;
   readonly placeholder: string;
+  readonly waiting?: WaitingText | undefined;
   readonly isDisabled?: boolean | undefined;
   /** Whether pasted files are attached. Only the text that came with them is used otherwise. */
   readonly takesFiles: boolean;
@@ -185,19 +182,15 @@ export function ComposerTextBox(props: {
   useShownText(boxRef, written, props.accountId);
   useTypedLooks(boxRef);
   useMentionClicks(boxRef);
-  const showsPlaceholder =
-    !hasWords(written) && written.length < 2 && written.every(({ kind }) => kind === "text");
   const hasMentionOptions = mentions !== undefined && mentions.isOpen && mentions.people.length > 0;
   return (
     <div className="group grid">
-      {showsPlaceholder && (
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none truncate text-[15px] leading-6 text-ink-muted [grid-area:1/1] group-has-[ul,blockquote]:hidden ${props.className ?? ""}`}
-        >
-          {props.placeholder}
-        </span>
-      )}
+      <ComposerHint
+        written={written}
+        placeholder={props.placeholder}
+        waiting={props.waiting}
+        className={props.className ?? ""}
+      />
       <div
         ref={boxRef}
         data-account-id={props.accountId}
@@ -209,6 +202,7 @@ export function ComposerTextBox(props: {
           hasMentionOptions ? `${mentions.listId}-${String(mentions.activeIndex)}` : undefined
         }
         aria-label={props.label}
+        aria-describedby={props.waiting?.describedBy}
         aria-disabled={isDisabled}
         tabIndex={isDisabled ? -1 : 0}
         contentEditable={!isDisabled}

@@ -4,6 +4,7 @@ import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { toDraftText } from "../lib/draftText.ts";
 import { endEdit, startLastEdit, useEditCount, useStrandedEdit } from "../lib/messageEdits.ts";
 import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
+import { useSuggestedReply } from "../lib/useSuggestedReply.ts";
 import { isWhatsApp } from "../lib/whatsappSending.ts";
 import { sendTextTo, type StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
@@ -64,6 +65,7 @@ export function ChatMessageBox(props: {
   const { channelId, parentId, boxRef } = props;
   const boxKey = chatDraftKey(channelId, parentId);
   useFocusAfterEdit(boxKey, boxRef);
+  const suggestion = useSuggestedReply({ boxKey, channelId, parentId, messages: props.messages });
   const isInWhatsApp = isWhatsApp(props.accountId);
   const canEdit = props.allowSend && !isInWhatsApp;
   return (
@@ -85,6 +87,7 @@ export function ChatMessageBox(props: {
         </>
       }
       onEditLast={canEdit ? () => startLastEdit(boxKey, props.messages) : undefined}
+      suggestion={suggestion}
       onSend={sendTextTo({ channelId, parentId }, props.onSend)}
     />
   );
