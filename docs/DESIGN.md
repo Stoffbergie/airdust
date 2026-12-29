@@ -87,7 +87,7 @@ A conversation fills its pane. The names of the writers, their words, quotes, fi
 - **Links** get at most three cards below the message, 440 px wide and filled softly without an outline: a place on a small map, or a page with its picture, title and site. A card has its full size before anything is loaded. What cannot be loaded keeps its words, with a pin or a globe.
 - **The message you went to** lights up for a moment.
 - **Fills mean something is yours or meant for you:** a reaction of your own is darker than those of others, and a mention stands in a chip.
-- **Mentions** say who it is on hover. Pressing a person opens the chat with them, or a new chat when there is none yet. Your own name, and the person whose chat is already open, keep the card.
+- **Mentions** say who it is on hover. Pressing a person opens the chat with them, or a new chat when there is none yet. Your own name, and the person whose chat is already open, keep the card. Pressing a group, a channel or everyone here lists its people beside the conversation, where Details stands: one of the two is open at a time.
 - **Who, or which app.** The top line starts with the picture of the person or group. A channel has the mark of Teams or Slack there. The app and the workspace are in its hover title.
 - **Presence** is a dot on the face in the top line. Unknown presence draws nothing.
 - **A table or a text** shows its first rows or lines under its name, and the last ones fade out. Their room is taken before they are read, so nothing moves.

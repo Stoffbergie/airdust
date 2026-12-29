@@ -2,14 +2,10 @@ import { Info, Search } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
-import type { ChatHeading } from "../lib/chatHeading.ts";
-import {
-  ChatPersonContext,
-  type OwnLook,
-  resolveSelfPersonId,
-  useOwnLook,
-} from "../lib/chatPersonContext.ts";
+import { type ChatHeading, listOwnNames } from "../lib/chatHeading.ts";
+import { ChatPersonContext, resolveSelfPersonId, useOwnLook } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
+import type { MentionedGroup } from "../lib/useChatGroup.ts";
 import { prefetchChatPerson } from "../lib/useChatPerson.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { isConversationCovered, useCoverWatch } from "../lib/useIsCovered.ts";
@@ -17,12 +13,11 @@ import type { OpenConversation } from "../lib/useOpenChat.ts";
 import { listWhatsAppActions } from "../lib/whatsappActions.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { FocusedChatMessage, NewChatPersonRef } from "../lib/workspaceTypes.ts";
-import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
-import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
 import { ConversationMessageBox } from "./ConversationMessageBox.tsx";
+import { ConversationSideContent } from "./ConversationSideContent.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 
 /** What a conversation needs from the app, the same wherever it is shown. */
@@ -57,6 +52,8 @@ export interface ConversationPaneProps extends ConversationActions {
   readonly onOpenSources?: (() => void) | undefined;
 }
 
+type WantedPane = "details" | MentionedGroup | null;
+
 /** The picked thread, once some of it is there to show or reading it failed. */
 function resolveOpenThread(conversation: OpenConversation) {
   const { threadParentId, messages, threadMessages, loading } = conversation;
@@ -68,26 +65,40 @@ function resolveOpenThread(conversation: OpenConversation) {
     : { parentId: threadParentId, parentMessage, replies };
 }
 
+/** What is beside a conversation. A thread goes before what was asked for. */
+function resolveSidePane({ conversation, heading }: ConversationPaneProps, wanted: WantedPane) {
+  const openThread = resolveOpenThread(conversation);
+  const shown = openThread === undefined && heading !== undefined ? wanted : null;
+  if (shown === null || shown === "details") {
+    return { openThread, group: null, details: shown === null ? null : conversation.details };
+  }
+  return { openThread, group: shown, details: null };
+}
+
 /**
- * The pane beside a conversation: a thread, or the details once asked for. Where it lies over the
- * conversation, going somewhere else closes the details, or they would hide what was picked.
+ * The pane beside a conversation: a thread, or the details or a group once asked for. Where it lies
+ * over the conversation, going somewhere else closes it, or it would hide what was picked.
  */
 function useSidePane(props: ConversationPaneProps, conversationRef: RefObject<HTMLElement | null>) {
-  const { heading, conversation, clickCount } = props;
+  const { conversation, clickCount } = props;
   const { channelId, focusedMessage, isTimelineHidden: isCovered } = conversation;
-  const [wantsDetails, setWantsDetails] = useState(false);
+  const [wanted, setWanted] = useState<WantedPane>(null);
   const [place, setPlace] = useState({ channelId, focusedMessage, clickCount });
-  const openThread = resolveOpenThread(conversation);
-  const canShowDetails = openThread === undefined && heading !== undefined;
-  const details = wantsDetails && canShowDetails ? conversation.details : null;
-  const hasSidePane = details !== null || openThread !== undefined;
+  const { openThread, group, details } = resolveSidePane(props, wanted);
+  const hasSidePane = group !== null || details !== null || openThread !== undefined;
   useCoverWatch(conversationRef, hasSidePane, conversation.setIsTimelineHidden);
-  const hasMoved = place.channelId !== channelId || place.focusedMessage !== focusedMessage;
+  const isAtOtherMessage = focusedMessage !== null && place.focusedMessage !== focusedMessage;
+  const hasMoved = place.channelId !== channelId || isAtOtherMessage;
   if (hasMoved || place.clickCount !== clickCount) {
     setPlace({ channelId, focusedMessage, clickCount });
-    if (isCovered) setWantsDetails(false);
+    const hasLeftGroup = wanted !== "details" && place.channelId !== channelId;
+    if (isCovered || hasLeftGroup) setWanted(null);
   }
-  return { openThread, details, setWantsDetails, hasSidePane, isCovered };
+  const show = (next: WantedPane) => {
+    conversation.selectThread(null);
+    setWanted(next);
+  };
+  return { openThread, group, details, show, close: () => setWanted(null), hasSidePane, isCovered };
 }
 
 function ConversationHeader(props: {
@@ -121,57 +132,6 @@ function ConversationHeader(props: {
       )}
       {triage}
     </ChatHeaderBar>
-  );
-}
-
-function ConversationSideContent(props: {
-  readonly view: ConversationPaneProps;
-  readonly channelId: string;
-  readonly pane: ReturnType<typeof useSidePane>;
-  readonly actions: ChatMessageActions;
-  readonly self: OwnLook;
-  readonly onLookAt: ReturnType<typeof useChatSpotlight>["setLookedAt"];
-}) {
-  const { view, channelId, pane, actions } = props;
-  const { conversation, heading, messageBoxRef } = view;
-  if (pane.details !== null) {
-    return (
-      <ChatDetailsInspector
-        key={channelId}
-        details={pane.details}
-        isOneToOne={heading?.isDirectMessage === true && heading.face?.isGroup !== true}
-        revision={view.revision}
-        messageBoxRef={messageBoxRef}
-        onOpenChat={view.onOpenChat}
-        onShowMessage={conversation.showMessage}
-        onLookAt={props.onLookAt}
-        onClose={() => pane.setWantsDetails(false)}
-      />
-    );
-  }
-  if (pane.openThread === undefined) return null;
-  return (
-    <ChatThreadDrawer
-      key={pane.openThread.parentId}
-      channelId={channelId}
-      accountId={heading?.accountId}
-      {...pane.openThread}
-      self={props.self}
-      askedAtMs={conversation.threadAskedAtMs}
-      allowSend={view.allowSend}
-      isThreadedByQuotes={heading?.isDirectMessage === true && heading.source !== "slack"}
-      onEnableSend={view.onEnableSend}
-      loading={conversation.loading}
-      isOpened={conversation.isOpened}
-      focusCount={conversation.isThreadPicked ? view.clickCount + 1 : view.clickCount}
-      focusedMessage={conversation.focusedMessage}
-      notice={pane.isCovered ? view.notice : undefined}
-      revision={view.revision}
-      actions={actions}
-      messageBoxRef={messageBoxRef}
-      onSendReply={view.onSendChatMessage}
-      onClose={() => conversation.selectThread(null)}
-    />
   );
 }
 
@@ -230,6 +190,8 @@ export function ConversationPane(props: ConversationPaneProps) {
         selfPersonId,
         revision: props.revision,
         onOpenChat: props.onOpenChat,
+        ownNames: heading && listOwnNames(heading),
+        onShowPeople: (who) => pane.show(who === "everyone here" ? "details" : who),
         onStartChat: props.onStartChat,
         onOpenCalendarEvent: props.onOpenCalendarEvent,
       }}
@@ -245,10 +207,7 @@ export function ConversationPane(props: ConversationPaneProps) {
           <ConversationHeader
             view={props}
             pane={pane}
-            onToggleDetails={() => {
-              selectThread(null);
-              pane.setWantsDetails(pane.details === null);
-            }}
+            onToggleDetails={() => pane.show(pane.details === null ? "details" : null)}
           />
           <ChatSpotlightContext value={spotlight}>
             <ChatMessagesTimeline

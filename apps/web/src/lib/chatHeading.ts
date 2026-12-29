@@ -1,4 +1,5 @@
 import type { ChatSourceId } from "@airdust/contracts";
+import { readTeamName } from "@airdust/shared/chatPlace";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { ChatChannel, DirectMessageThread, InboxItem } from "./workspaceTypes.ts";
@@ -45,4 +46,15 @@ export function describeUnlistedChat(item: InboxItem): ChatHeading {
     workspaceName: item.account,
     isDirectMessage: !isChannel,
   };
+}
+
+/**
+ * What a mention of a conversation itself, or of everyone in it, says. Teams names the channel or
+ * its team.
+ */
+export function listOwnNames(heading: ChatHeading): ReadonlyArray<string> {
+  const { source, name, workspaceName } = heading;
+  if (source === "slack") return ["here", "channel", "everyone", `#${name}`];
+  if (heading.isDirectMessage) return ["Everyone"];
+  return ["Everyone", name, readTeamName(source, workspaceName)];
 }

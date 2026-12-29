@@ -57,6 +57,7 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
       containerId: str(p, "channelId"),
       messageId: str(p, "messageId"),
       handle: str(p, "handle"),
+      isForList: p["isForList"] === true,
     };
     return (await openChatGroup(ctx.store, mentioned)) ?? null;
   },
