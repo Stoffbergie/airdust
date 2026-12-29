@@ -98,11 +98,10 @@ function useLeavingItems(ui: ReturnType<typeof useWorkspaceUiState>) {
     return {
       finish: leaving.finish,
       putBack: () => {
-        if (hasOpenedOther()) {
-          leaving.finish();
-          return;
-        }
-        leaving.putBack();
+        leaving.finish();
+        if (hasOpenedOther()) return;
+        ui.setSelectedInboxId(list.openId ?? null);
+        ui.setInspectedHistoryId(list.inspectedId);
         ui.reopenChat(ui.activeThreadParentId, ui.focusedChatMessage);
       },
     };

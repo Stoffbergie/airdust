@@ -13,6 +13,7 @@ import {
   countCommaNameWords,
   countNameWords,
   findPeopleNamed,
+  type KnownPerson,
   rankReach,
   senderTermsOf,
 } from "./searchPeople.ts";
@@ -274,6 +275,18 @@ function completeQuery(
   return person && finish(person.firstName);
 }
 
+/** The chat of the only namesake, unless the addresses of the two say they are different people. */
+function findChatOfSamePerson(
+  person: KnownPerson,
+  named: ReadonlyArray<KnownPerson>,
+): string | undefined {
+  const namesakes = named.filter((other) => other !== person && other.name === person.name);
+  const [namesake] = namesakes;
+  if (namesake === undefined || namesakes.length > 1) return undefined;
+  const areBothKnown = person.email !== undefined && namesake.email !== undefined;
+  return areBothKnown ? undefined : namesake.chatId;
+}
+
 function nameThePerson(
   view: ViewContext,
   { who }: SearchReading,
@@ -286,8 +299,8 @@ function nameThePerson(
   );
   const [person] = byPreference;
   if (person === undefined) return {};
-  const withChat = byPreference.find(({ name, chatId }) => name === person.name && chatId);
-  const chatId = withChat?.chatId && findShownCopy(view, withChat.chatId);
+  const foundChatId = person.chatId ?? findChatOfSamePerson(person, named);
+  const chatId = foundChatId && findShownCopy(view, foundChatId);
   return { person: { name: person.name, email: normalizeEmail(person.email), chatId } };
 }
 

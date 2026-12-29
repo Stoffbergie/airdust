@@ -60,15 +60,21 @@ function noteToResult(note: NoteSummaryView): SearchResultView {
   };
 }
 
-function listChats({ channels, directMessages }: RecentThings): Array<SearchResultView> {
+function listChats(things: RecentThings): Array<SearchResultView> {
+  const { channels, directMessages, inboxItems } = things;
+  const inboxMoments = new Map(
+    inboxItems.flatMap(({ kind, channelId, arrivedAt }) =>
+      kind === "channel" && channelId !== undefined ? [[channelId, arrivedAt] as const] : [],
+    ),
+  );
   const chats = [
     ...channels.map((chat) => ({ chat, last: chat.lastForUser })),
     ...directMessages.map((chat) => ({ chat, last: chat.lastMessage })),
   ];
   return chats.flatMap(({ chat, last }) => {
-    if (chat.isRepeated || last === undefined || last.atMs <= 0) return [];
     const { id, source, accountId, name: title } = chat;
-    const { atMs } = last;
+    const atMs = Math.max(last?.atMs ?? 0, inboxMoments.get(id) ?? 0);
+    if (chat.isRepeated || atMs <= 0) return [];
     return [{ id, kind: "chat" as const, source, accountId, title, note: "", atMs, chatId: id }];
   });
 }
