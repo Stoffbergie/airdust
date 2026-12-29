@@ -110,6 +110,16 @@ function findStoredItem(
   );
 }
 
+function describeAnswered({
+  author,
+  excerpt,
+  isExcerptCut,
+  isSenderOnly,
+}: NonNullable<AgentDraftDetailView["parentContext"]>): string {
+  if (isSenderOnly === true) return `${author} (what they wrote is not downloaded)`;
+  return `${author}: ${excerpt}${isExcerptCut === true ? "… (cut short)" : ""}`;
+}
+
 /** Reads who a waiting draft is for and all of its text. The inbox has only the start of it. */
 function readDraft(db: DatabaseSync, inboxId: string) {
   const draft = sqlGet<{
@@ -133,7 +143,7 @@ function readDraft(db: DatabaseSync, inboxId: string) {
   );
   return {
     state: draft.state === "approved" ? "approved" : "waits for my approval",
-    answers: answered && `${answered.author}: ${answered.excerpt}`,
+    answers: answered && describeAnswered(answered),
     to: parseJsonSafe<ReadonlyArray<MailPerson>>(draft.to_json, []).map(writeMailPerson),
     cc: parseJsonSafe<ReadonlyArray<MailPerson>>(draft.cc_json, []).map(writeMailPerson),
     text: [...paragraphs, draft.closing_text].filter(Boolean).join("\n\n"),

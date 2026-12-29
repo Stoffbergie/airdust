@@ -77,9 +77,11 @@ export function useAgentCopyNote(id: string): CopyNote | undefined {
   return useSyncExternalStore(subscribe, () => (shownNote?.id === id ? shownNote : undefined));
 }
 
+/** Reads what an element stands for, unless that is a message that is not sent yet. */
 function readCopyId(element: HTMLElement | null | undefined): string | undefined {
   const { agentCopy, chatMessage, inboxId } = element?.dataset ?? {};
-  return agentCopy ?? chatMessage ?? inboxId;
+  const sentMessage = isLoadedMessage({ id: chatMessage ?? "" }) ? chatMessage : undefined;
+  return agentCopy ?? sentMessage ?? inboxId;
 }
 
 /**
