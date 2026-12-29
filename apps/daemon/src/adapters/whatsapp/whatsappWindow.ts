@@ -61,17 +61,21 @@ async function describeNow(describeChat: DescribeChat): Promise<WindowChat | str
   }
 }
 
+/** The page knows a chat by its messages, and whether it is this account's by its own number. */
+function isKnownOnPage({ messages, ownPhone }: WindowChat): boolean {
+  return messages.length > 0 && ownPhone !== "";
+}
+
 /**
  * Does something in WhatsApp, on the linked page of WhatsApp Web when there is one and otherwise in
- * its window, in the background and one thing after the other. The page knows a chat by its
- * messages, so one without any is for the window. Asks for the conversation when its turn has come,
- * and does nothing when there is none by then.
+ * its window, in the background and one thing after the other. Asks for the conversation when its
+ * turn has come, and does nothing when there is none by then.
  */
 export function runInWindow(describeChat: DescribeChat, task: WindowTask): Promise<WindowAnswer> {
   const answer = lastTask.then(async (): Promise<WindowAnswer> => {
     let chat = await describeNow(describeChat);
     if (typeof chat === "string") return { reason: chat, mayBeSent: false };
-    if (chat.messages.length > 0 && isPageLinked()) {
+    if (isPageLinked() && isKnownOnPage(chat)) {
       const pageAnswer = await runOnPage({ ...task, chat }, TASK_TIMEOUT_MS);
       if (pageAnswer !== undefined) return pageAnswer;
       chat = await describeNow(describeChat);
