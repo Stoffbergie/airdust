@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 
 import { findChatHeading } from "../lib/chatHeading.ts";
 import { readMessageArrival } from "../lib/inboxItems.ts";
@@ -26,6 +26,7 @@ interface ChatStreamViewProps {
   readonly accounts: ReadonlyArray<AccountSummary>;
   /** Goes up whenever a chat is opened, also the one that is open already. */
   readonly openCount: number;
+  readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   readonly conversation: OpenConversation;
   readonly conversationActions: ConversationActions;
   /** Absent for a conversation that is not in the Inbox. */
@@ -64,8 +65,7 @@ function hasNewsSince(item: InboxItem | undefined, sinceMs: number): boolean {
 
 /** Teams and Slack conversations: the list, and the picked one. */
 export function ChatStreamView(props: ChatStreamViewProps) {
-  const { conversation, inboxItem } = props;
-  const messageBoxRef = useRef<HTMLDivElement>(null);
+  const { conversation, inboxItem, messageBoxRef } = props;
   const [clickCount, setClickCount] = useState(0);
   const paneRef = useRef<HTMLElement>(null);
   const [keptUnread, setKeptUnread] = useState<{

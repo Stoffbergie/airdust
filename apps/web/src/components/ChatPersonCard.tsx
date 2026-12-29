@@ -1,11 +1,11 @@
 import { Calendar, Clock } from "lucide-react";
-import { type ReactElement, useContext } from "react";
+import { type MouseEvent, type ReactElement, useContext } from "react";
 
 import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
 
-import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { ChatPersonContext, type ChatPersonContextValue } from "../lib/chatPersonContext.ts";
 import { openDesktopCall } from "../lib/desktopHost.ts";
-import { prefetchChatPerson, useChatPerson } from "../lib/useChatPerson.ts";
+import { prefetchChatPerson, readChatPerson, useChatPerson } from "../lib/useChatPerson.ts";
 import { useCopied } from "../lib/useCopied.ts";
 import { useSoleCard } from "../lib/useSoleCard.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -196,6 +196,7 @@ function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFa
   const presence: ChatPersonView["presence"] = isSelf ? "unknown" : (person?.presence ?? "unknown");
   return {
     ...resolvePersonIdentity(person, fallback),
+    isSelf,
     presence,
     statusText: isSelf ? person?.ownDay : describePresence(presence, person?.awaySince),
     nextEvent: person?.nextEvent,
@@ -205,11 +206,24 @@ function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFa
   };
 }
 
+/** How to get to the chat with someone. Absent when it is the one that is open. */
+function findWayToChat(
+  { id, dmId, isSelf }: ChatPersonView,
+  { channelId, accountId, onOpenChat, onStartChat }: ChatPersonContextValue,
+): (() => void) | undefined {
+  if (isSelf || dmId === channelId) return undefined;
+  if (dmId !== undefined) return () => onOpenChat(dmId);
+  if (accountId === undefined || onStartChat === undefined) return undefined;
+  return () => onStartChat({ accountId, personId: id });
+}
+
 /** Card showing who someone is, their availability, next event together, and supported actions. */
 export function ChatPersonCard(props: {
   readonly personId: string;
   readonly fallback: ChatPersonFallback;
   readonly trigger: ReactElement;
+  /** Has a click go to the chat with them. Where that leads nowhere the card stays open. */
+  readonly opensChatOnClick?: boolean | undefined;
 }) {
   const { personId, fallback } = props;
   const ctx = useContext(ChatPersonContext);
@@ -222,6 +236,17 @@ export function ChatPersonCard(props: {
     revision: ctx.revision,
   });
   const card = resolvePersonCard(person, fallback);
+  const openChat = async () => {
+    const found = person ?? (await readChatPerson(ctx.channelId, personId, ctx.revision));
+    const go = found === null ? undefined : findWayToChat(found, ctx);
+    setIsOpen(go === undefined);
+    go?.();
+  };
+  const handleClick = (event: MouseEvent) => {
+    if (props.opensChatOnClick !== true || card.isSelf) return;
+    event.preventDefault();
+    void openChat();
+  };
   const openEvent =
     card.nextEvent !== undefined && ctx.onOpenCalendarEvent !== undefined
       ? () => {
@@ -252,6 +277,7 @@ export function ChatPersonCard(props: {
       onOpenChange={setIsOpen}
       openOnHover
       returnsFocus={!isReplaced}
+      onTriggerClick={handleClick}
       onTriggerPointerEnter={prefetch}
       onTriggerFocus={prefetch}
       side="bottom"

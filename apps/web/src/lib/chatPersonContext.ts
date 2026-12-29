@@ -3,7 +3,7 @@ import { createContext, type RefObject, useEffect } from "react";
 import type { ChannelDetailsView, ChannelMemberView } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
-import type { ChatEntry } from "./workspaceTypes.ts";
+import type { ChatEntry, NewChatPersonRef } from "./workspaceTypes.ts";
 
 export interface ChatPersonContextValue {
   readonly channelId: string;
@@ -11,6 +11,8 @@ export interface ChatPersonContextValue {
   readonly selfPersonId?: string | undefined;
   readonly revision: number;
   readonly onOpenChat: (chatId: string) => void;
+  /** Absent where no chat can be started. */
+  readonly onStartChat?: ((person: NewChatPersonRef) => void) | undefined;
   readonly onOpenCalendarEvent?: ((eventId: string) => void) | undefined;
 }
 
