@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
 import type { AgentChange, ChatSourceId } from "@airdust/contracts";
-import { describeReceivers } from "@airdust/shared/agentRights";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import { type AccountGroup, joinSideCalendars } from "../lib/accountGroups.ts";
@@ -11,9 +10,9 @@ import { formatPastTime } from "../lib/pastTime.ts";
 import type { AgentConnection, AgentDraftDetailView, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentActivity } from "./AgentActivity.tsx";
 import { AgentReach } from "./AgentReach.tsx";
+import { SendingRules } from "./SendingRules.tsx";
 import { AppIcon } from "./ui/account-icons.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { SoftChoices } from "./ui/soft-choices.tsx";
 
 type Activity = AgentConnection["activity"][number];
 
@@ -82,38 +81,6 @@ function WaitingDraft(props: {
   );
 }
 
-const RECIPIENT_CHOICES = [
-  { id: "known-only", name: "People you know" },
-  { id: "any", name: "Anyone" },
-];
-
-/** Who gets what an agent sends by itself. */
-function SendingRules(props: {
-  readonly agent: AgentConnection;
-  readonly onChange: (change: AgentChange) => void;
-}) {
-  return (
-    <PaneSection heading="When it sends">
-      <div className="flex min-h-[50px] flex-wrap items-center gap-x-3 text-[14.5px] leading-5">
-        <span className="min-w-[160px] flex-1">
-          <span className="block font-semibold text-ink">It may answer</span>
-          <span className="block text-[13px] leading-[18px] text-ink-muted">
-            {props.agent.rights.sendPolicy === "any" ? "Answers go" : "Answers only go"}{" "}
-            {describeReceivers(props.agent.rights)}
-          </span>
-        </span>
-        <SoftChoices
-          label="It may answer"
-          value={props.agent.rights.sendPolicy}
-          options={RECIPIENT_CHOICES}
-          isDisabled={!canChangeAccess(props.agent)}
-          onChange={(id) => props.onChange({ sendPolicy: id === "any" ? "any" : "known-only" })}
-        />
-      </div>
-    </PaneSection>
-  );
-}
-
 function Rights(props: {
   readonly agent: AgentConnection;
   readonly groups: ReadonlyArray<AccountGroup>;
@@ -139,7 +106,11 @@ function Rights(props: {
           onChange={onChange}
         />
       </section>
-      {rights.write.length > 0 && <SendingRules agent={agent} onChange={onChange} />}
+      {rights.write.length > 0 && (
+        <PaneSection heading="When it sends">
+          <SendingRules rights={rights} isDisabled={!canChangeAccess(agent)} onChange={onChange} />
+        </PaneSection>
+      )}
     </>
   );
 }

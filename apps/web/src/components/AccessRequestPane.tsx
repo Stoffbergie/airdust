@@ -7,14 +7,15 @@ import { isWidened } from "@airdust/shared/agentRights";
 import {
   askQuestion,
   keepShown,
-  listRequestedRights,
+  describeGrant,
+  listRequested,
   type WaitingRequest,
 } from "../lib/accessRequests.ts";
-import { groupAccounts } from "../lib/accountGroups.ts";
+import { groupAccounts, joinSideCalendars } from "../lib/accountGroups.ts";
 import { findClientLogo, previewChange } from "../lib/agentAccess.ts";
 import { formatPastTime } from "../lib/pastTime.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
-import { AgentAccounts } from "./AgentAccounts.tsx";
+import { ReachRow } from "./ReachRow.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -54,7 +55,7 @@ function AnswerButtons(props: {
   );
 }
 
-/** One question of an agent: what it would get, each part with a switch, and a yes or a no. */
+/** One question of an agent: what it would get, each account with one choice, and a yes or a no. */
 export function AccessRequestPane(props: {
   readonly waiting: WaitingRequest;
   readonly accounts: ReadonlyArray<AccountSummary>;
@@ -67,7 +68,7 @@ export function AccessRequestPane(props: {
   const [isBusy, setIsBusy] = useState(false);
   const rights = keepShown(chosen, request);
   const groups = groupAccounts(accounts);
-  const requested = listRequestedRights(waiting, groups, rights);
+  const requested = joinSideCalendars(listRequested(waiting, groups));
   const answerWith = (answer: Answer) => {
     setIsBusy(true);
     const given =
@@ -85,7 +86,7 @@ export function AccessRequestPane(props: {
         </span>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-[min(64px,8vh)]">
-        <div className="mx-auto max-w-[600px]">
+        <div className="mx-auto max-w-[660px]">
           {agent === undefined ? (
             <Plug size={36} strokeWidth={1.7} className="-ml-1.5 text-ink" aria-hidden="true" />
           ) : (
@@ -100,30 +101,23 @@ export function AccessRequestPane(props: {
           {requested.length > 0 && (
             <div className="mt-[26px] rounded-[12px] bg-soft px-5 pt-[18px] pb-2.5">
               <p className="text-[13px] leading-[18px] font-medium text-ink-muted">
-                {agent === undefined ? "If you approve, it can" : "If you approve, it can also"}
+                {agent === undefined ? "If you approve, it can reach" : "If you approve, it gets"}
               </p>
-              {requested.map(({ right, title, detail, groups: offered }) => (
-                <section key={right} aria-label={title} className="mt-3 not-first-of-type:mt-4">
-                  <h4 className="text-[16px] leading-[23px] font-semibold tracking-[-0.01em] text-ink">
-                    {title}
-                  </h4>
-                  {detail !== undefined && (
-                    <p className="mt-px text-[13.5px] leading-5 text-ink-muted">{detail}</p>
-                  )}
-                  <AgentAccounts
-                    place="pane"
-                    right={right}
-                    groups={offered}
-                    allowedIds={offered
-                      .flatMap(({ accounts: inGroup }) => inGroup.map(({ id }) => id))
-                      .filter((id) => rights[right].includes(id))}
+              <p className="mt-px mb-1 text-[13.5px] leading-5 text-ink-muted">
+                {describeGrant(waiting, rights)}
+              </p>
+              <div className="*:last:border-b-0">
+                {requested.map((group) => (
+                  <ReachRow
+                    key={group.key}
+                    group={group}
+                    rights={rights}
+                    limits={{ before, wanted: request.wanted }}
                     isDisabled={isBusy}
-                    onChange={(accountIds, enabled) =>
-                      setChosen(previewChange(rights, { right, accountIds, enabled }, accounts))
-                    }
+                    onChange={(change) => setChosen(previewChange(rights, change, accounts))}
                   />
-                </section>
-              ))}
+                ))}
+              </div>
             </div>
           )}
           <UnknownAccounts names={request.unknownAccounts} />

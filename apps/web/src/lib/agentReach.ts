@@ -1,4 +1,5 @@
 import type { AgentChange, AgentLevel, AgentRights } from "@airdust/contracts";
+import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 import { canAnswerFrom, levelInAccount } from "@airdust/shared/agentRights";
 
 import { type AccountGroup, isSideCalendar } from "./accountGroups.ts";
@@ -52,15 +53,23 @@ function findMain(accounts: Accounts): Accounts {
   return main.length > 0 ? main : accounts;
 }
 
+/** What an agent has already and what it asks for, between which the person can choose. */
+export interface ReachLimits {
+  readonly before: AgentRights;
+  readonly wanted: AgentRights;
+}
+
 /**
  * What can be chosen for these accounts. Only mail and chats can be written in, and nothing more
  * can be given where Airdust itself is switched off.
  */
-export function offerReach(rights: AgentRights, accounts: Accounts) {
+export function offerReach(rights: AgentRights, accounts: Accounts, limits?: ReachLimits) {
   const answering = accounts.filter(({ source }) => canAnswerFrom(source));
   const offered = answering.length > 0 ? REACH_CHOICES : REACH_CHOICES.slice(0, 2);
   const now = findReach(rights, accounts);
-  return offered.map(({ id, name }) => {
+  const lowest = limits === undefined ? rank("off") : rank(findReach(limits.before, accounts));
+  const highest = limits === undefined ? rank("write") : rank(findReach(limits.wanted, accounts));
+  return offered.slice(lowest, highest + 1).map(({ id, name }) => {
     const usable = id === "read" ? findMain(accounts) : answering;
     const isKept = rank(id) < rank(now) || id === findSharedReach(rights, accounts);
     const isOffered = isKept || usable.some(({ enabled }) => enabled);
@@ -70,13 +79,21 @@ export function offerReach(rights: AgentRights, accounts: Accounts) {
 
 /**
  * The change that gives these accounts a reach. Apps that were off stay off, unless all were, or
- * all that can be written in when the agent gets to write.
+ * all that can be written in when the agent gets to write. All that is asked for comes back then.
  */
-export function changeReach(rights: AgentRights, accounts: Accounts, reach: Reach): AgentChange {
+export function changeReach(
+  rights: AgentRights,
+  accounts: Accounts,
+  reach: Reach,
+  limits?: ReachLimits,
+): AgentChange {
   const open = findOpen(rights, accounts);
   const ids = (chosen: Accounts) => chosen.map(({ id }) => id);
   if (reach === "off") return { right: "read", accountIds: ids(open), enabled: false };
-  const usual = findMain(accounts).filter(({ enabled }) => enabled);
+  const usual =
+    limits === undefined
+      ? findMain(accounts).filter(({ enabled }) => enabled)
+      : findOpen(limits.wanted, accounts);
   const canAnswer = ({ source, enabled }: AccountSummary) => enabled && canAnswerFrom(source);
   const isRaised = rank(reach) > rank(findReach(rights, accounts));
   const needsAnswering = isRaised && reach !== "read" && !open.some(canAnswer);
@@ -156,4 +173,19 @@ export function summarizeReach(rights: AgentRights, groups: ReadonlyArray<Accoun
     title: `${reads} and writes drafts`,
     detail: "Each draft waits for you, and only you can send it.",
   };
+}
+
+/**
+ * What a new connection starts with: it reads every account that is switched on and not private,
+ * without birthdays and holidays.
+ */
+export function startReading(accounts: ReadonlyArray<AccountSummary>): AgentRights {
+  const usual = accounts.filter(
+    (account) =>
+      account.enabled &&
+      !account.isPersonal &&
+      !isPlaceholderAccount(account.id) &&
+      !isSideCalendar(account),
+  );
+  return { read: usual.map(({ id }) => id), draft: [], write: [], sendPolicy: "known-only" };
 }
