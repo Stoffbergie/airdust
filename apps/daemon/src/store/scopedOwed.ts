@@ -9,6 +9,7 @@ import { isOwnAuthorKey } from "./chatWithSelf.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { DAY_MS, sqlAll } from "./queryRows.ts";
+import { createCopyNaming, readRepeatedChats } from "./repeatedChats.ts";
 import { leaveOutCopies } from "./scopedChats.ts";
 import { filterAccounts, formatLocalIso } from "./ScopedItem.ts";
 import { readScopedItem } from "./ScopedReads.ts";
@@ -26,7 +27,20 @@ const IS_LATER_FROM_OTHERS = `other.created_at > own.created_at
 const STEP = 20;
 /** How far back a question can be before mails that ask nothing. */
 const OWN_IN_A_ROW = 5;
-const LINK = /https?:\/\/\S+/g;
+/** Whether others reacted to a question or wrote after it where an answer would be. */
+const IS_ANSWERED_SQL = `(EXISTS (SELECT 1 FROM json_each(own.reactions_json) reaction
+    WHERE reaction.value ->> '$.count' > IFNULL(reaction.value ->> '$.meReacted', 0))
+  OR (${IS_DIRECT_SQL} AND EXISTS (SELECT 1 FROM items other
+    WHERE other.container_id = own.container_id AND ${IS_LATER_FROM_OTHERS}))
+  OR EXISTS (SELECT 1 FROM items other
+    WHERE other.parent_item_id = coalesce(own.parent_item_id, own.id)
+      AND other.answers_item_id IS NULL AND ${IS_LATER_FROM_OTHERS})
+  OR EXISTS (SELECT 1 FROM items other
+    WHERE other.container_id = own.container_id AND other.answers_item_id = own.id
+      AND ${IS_LATER_FROM_OTHERS}))`;
+/** What mail programs put before the subject they answer or forward, like `Re:`. */
+const SUBJECT_PREFIX = /^\s*\p{L}{1,4}:/u;
+const LINK = /https?:\/\/\S*[^\s?!]/g;
 const QUESTION = /(?:[^.!?\n]|\.(?=\S))*[?？؟][?？؟!]*(?![\p{L}\p{N}?？؟!])/gu;
 
 type Described = Record<string, unknown>;
@@ -51,6 +65,7 @@ interface OwnQuestionRow {
   readonly thread_id: string;
   readonly snippet: string;
   readonly created_at: number;
+  readonly is_answered: number;
 }
 
 /**
@@ -66,6 +81,7 @@ function listChatQuestions(
     db,
     `SELECT own.id, own.container_id AS chat_id, own.account_id, c.source, c.kind, c.name,
             coalesce(own.parent_item_id, own.id) AS thread_id, own.snippet, own.created_at,
+            ${IS_ANSWERED_SQL} AS is_answered,
             (SELECT lower(e.value_norm) FROM identity_endpoints e
              WHERE e.dm_id = c.id AND e.account_id = c.account_id AND c.kind = 'dm') AS peer
      FROM items own JOIN containers c ON c.id = own.container_id
@@ -73,21 +89,13 @@ function listChatQuestions(
        AND c.kind IN ('dm', 'channel') AND own.snippet GLOB '*[?？؟]*'
        AND ${IS_SENT_SQL}
        AND (own.flags_mask & ${String(OWN_FLAG | DELETED_FLAG)}) = ${String(OWN_FLAG)}
-       AND NOT EXISTS (SELECT 1 FROM json_each(own.reactions_json) reaction
-         WHERE reaction.value ->> '$.count' > IFNULL(reaction.value ->> '$.meReacted', 0))
-       AND NOT (${IS_DIRECT_SQL} AND EXISTS (SELECT 1 FROM items other
-         WHERE other.container_id = own.container_id AND ${IS_LATER_FROM_OTHERS}))
-       AND NOT EXISTS (SELECT 1 FROM items other
-         WHERE other.parent_item_id = coalesce(own.parent_item_id, own.id)
-           AND other.answers_item_id IS NULL
-           AND ${IS_LATER_FROM_OTHERS})
-       AND NOT EXISTS (SELECT 1 FROM items other
-         WHERE other.container_id = own.container_id AND other.answers_item_id = own.id
-           AND ${IS_LATER_FROM_OTHERS})
      ORDER BY own.created_at DESC`,
     ...accountIds,
     sinceMs,
   );
+  const nameCopy = createCopyNaming(readRepeatedChats(db));
+  const nameRow = ({ id, chat_id: channelId }: OwnQuestionRow) => nameCopy({ id, channelId });
+  const answered = new Set(rows.filter((row) => row.is_answered === 1).map(nameRow));
   const asked = new Set<string>();
   const isLastQuestion = (row: OwnQuestionRow) => {
     const place = row.kind === "dm" ? row.chat_id : row.thread_id;
@@ -96,7 +104,7 @@ function listChatQuestions(
     return true;
   };
   const questions = rows
-    .filter((row) => !isOwnAuthorKey(row, row.peer ?? ""))
+    .filter((row) => !answered.has(nameRow(row)) && !isOwnAuthorKey(row, row.peer ?? ""))
     .filter(isLastQuestion);
   return leaveOutCopies(db, questions, ({ chat_id: chatId }) => chatId).map((row) => ({
     id: row.id,
@@ -108,28 +116,41 @@ function listChatQuestions(
   }));
 }
 
+/** Which mail conversation to read, and since when a question in it counts. */
+interface MailQuestionRequest {
+  readonly id: string;
+  readonly sinceMs: number;
+}
+
 /** Reads what a mail conversation still asks in the mails of the person since the last answer. */
 function readMailQuestion(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  { id }: Described,
+  { id, sinceMs }: MailQuestionRequest,
 ): ReadonlyArray<Described> {
-  const request = { id: String(id), offset: 0, limit: OWN_IN_A_ROW, isFull: false };
+  const request = { id, offset: 0, limit: OWN_IN_A_ROW, isFull: false };
   const item = readScopedItem(db, accountIds, request);
   if (item?.kind !== "mail") return [];
   const ownAddresses = queryOwnMailAddresses(db);
-  const isOwn = (mail: Described) => {
-    const sender = /<([^>]*)>$/.exec(String(mail["from"]))?.[1] ?? "";
-    return ownAddresses.has(sender.toLowerCase());
-  };
+  const isOwnPerson = (person: string) =>
+    ownAddresses.has((/<([^>]*)>$/.exec(person)?.[1] ?? person).toLowerCase());
+  const isOwn = (mail: Described) => isOwnPerson(String(mail["from"]));
   const mails = item["messages"] as ReadonlyArray<Described>;
   const sinceAnswer = mails.slice(mails.findLastIndex((mail) => !isOwn(mail)) + 1);
-  const asked = sinceAnswer.findLast((mail) => findQuestion(String(mail["text"])) !== undefined);
-  if (asked === undefined) return [];
+  const isOwnSubject = sinceAnswer.length === mails.length && !SUBJECT_PREFIX.test(item.title);
+  const subject = isOwnSubject ? findQuestion(item.title) : undefined;
+  const readAsked = (mail: Described) => findQuestion(String(mail["text"])) ?? subject;
+  const asked = sinceAnswer.findLast(
+    (mail) => readAsked(mail) !== undefined && Date.parse(String(mail["at"])) >= sinceMs,
+  );
+  const receivers = [asked?.["to"], asked?.["cc"]].flatMap(
+    (people) => (people ?? []) as ReadonlyArray<string>,
+  );
+  const isOnlyToSelf = receivers.length > 0 && receivers.every(isOwnPerson);
+  if (asked === undefined || isOnlyToSelf) return [];
   const { accountId, title } = item;
-  const to = asked["to"] as ReadonlyArray<string> | undefined;
-  const from = `to ${(to ?? []).join(", ")}`;
-  const snippet = findQuestion(String(asked["text"]));
+  const from = `to ${receivers.join(", ")}`;
+  const snippet = readAsked(asked);
   return [{ id: asked["id"], kind: "mail", accountId, from, title, snippet, at: asked["at"] }];
 }
 
@@ -149,12 +170,12 @@ export async function listOwed(
   const range = { fromMs: nowMs - OWED_FOR_MS, toMs: nowMs };
   const hasMail = kind === undefined || kind === "mail";
   const ownMails = hasMail ? await searchOwnMail({ range, accountIds }) : [];
+  const readQuestions = ({ id }: Described) =>
+    readMailQuestion(db, accountIds, { id: String(id), sinceMs: range.fromMs });
   const mails: Array<Described> = [];
   for (let start = 0; start < ownMails.length; start += STEP) {
     const step = ownMails.slice(start, start + STEP);
-    mails.push(
-      ...shareEnvelopeIndex(() => step.flatMap((mail) => readMailQuestion(db, accountIds, mail))),
-    );
+    mails.push(...shareEnvelopeIndex(() => step.flatMap(readQuestions)));
     await NodeTimersPromises.setImmediate();
   }
   const uniqueMails = new Map(mails.map((mail) => [mail["id"], mail])).values();

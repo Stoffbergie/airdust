@@ -14,8 +14,8 @@ const [DAY_START, DAY_END] = [8 * 60, 18 * 60];
 const MINUTE_MS = 60_000;
 const MOST_DAYS = 14;
 const USUAL_DAYS = 7;
-/** Two days, of which one can have an hour more when the clocks change. */
-const LONGEST_WEEKEND_MS = 49 * 3_600_000;
+/** Five days, like Thursday to Monday, of which one can have an hour more for the clocks. */
+const LONGEST_WITH_WEEKEND_MS = 5 * DAY_MS + 3_600_000;
 
 /** Part of a day, in minutes since midnight. */
 interface Slot {
@@ -61,12 +61,10 @@ function listFree(day: Slot, taken: ReadonlyArray<Slot>): ReadonlyArray<Slot> {
   return [...free, { from, to: day.to }];
 }
 
-/** Lists the days to look at, without weekends when that is more than two days. */
-function listDays(range: TimeRange | undefined, nowMs: number): ReadonlyArray<string> {
-  const startMs = Math.max(nowMs, range?.fromMs ?? 0);
-  const endMs = range?.toMs ?? nowMs + USUAL_DAYS * DAY_MS;
+/** Lists the days to look at in a time, without weekends when it is long. */
+function listDays({ fromMs: startMs, toMs: endMs }: TimeRange): ReadonlyArray<string> {
   if (endMs <= startMs) return [];
-  const isLong = endMs - startMs > LONGEST_WEEKEND_MS;
+  const isLong = endMs - startMs > LONGEST_WITH_WEEKEND_MS;
   const start = new Date(startMs);
   const noons = Array.from({ length: MOST_DAYS }, (_, step) =>
     new Date(start.getFullYear(), start.getMonth(), start.getDate() + step, 12).getTime(),
@@ -84,19 +82,30 @@ interface FreeRequest {
   readonly nowMs: number;
 }
 
-/** Gives the part of a day to look at: what is asked for, from now on and in the usual hours. */
-function pickHours(day: string, { range, nowMs }: FreeRequest): Slot {
-  const midnightMs = new Date(`${day}T00:00`).getTime();
-  const toMinute = (atMs: number) => Math.ceil((atMs - midnightMs) / MINUTE_MS);
-  return {
-    from: Math.max(DAY_START, toMinute(Math.max(nowMs, range?.fromMs ?? 0))),
-    to: Math.min(DAY_END, toMinute(range?.toMs ?? Infinity)),
-  };
+/** Gives the minute of a day that the clock shows at a moment, and its end when that is later. */
+function readClock(day: string, atMs: number): number {
+  if (formatLocalIso(atMs).slice(0, 10) !== day) return DAY_MS / MINUTE_MS;
+  const at = new Date(atMs);
+  return at.getHours() * 60 + at.getMinutes();
 }
 
-function writeFreeDay(day: string, busy: BusyDays, request: FreeRequest, { now }: Reader) {
-  const { minutes } = request;
-  const { from, to } = pickHours(day, request);
+/** Gives the part of a day to look at: what is asked for, in the usual hours. */
+function pickHours(day: string, { fromMs, toMs }: TimeRange): Slot {
+  const midnightMs = new Date(`${day}T00:00`).getTime();
+  const nextMinuteMs = Math.ceil(fromMs / MINUTE_MS) * MINUTE_MS;
+  const from = nextMinuteMs <= midnightMs ? 0 : readClock(day, nextMinuteMs);
+  return { from: Math.max(DAY_START, from), to: Math.min(DAY_END, readClock(day, toMs)) };
+}
+
+/** What to say about a day: for how many minutes, and in which time. */
+interface FreeDay {
+  readonly day: string;
+  readonly minutes: number;
+  readonly range: TimeRange;
+}
+
+function writeFreeDay({ day, minutes, range }: FreeDay, busy: BusyDays, { now }: Reader) {
+  const { from, to } = pickHours(day, range);
   const maybe = readSlots(busy.maybe[day]).filter((slot) => slot.to > from && slot.from < to);
   const free = listFree({ from, to }, readSlots(busy.busy[day]))
     .filter((slot) => slot.to - slot.from >= minutes)
@@ -114,17 +123,22 @@ function writeFreeDay(day: string, busy: BusyDays, request: FreeRequest, { now }
   )}`;
 }
 
-/** Takes a moment as the start of a time that is long enough. */
-function widenMoment(range: TimeRange, minutes: number): TimeRange {
-  return { ...range, toMs: Math.max(range.toMs, range.fromMs + minutes * MINUTE_MS) };
+/** Gives the time to look at from now on, for a moment one that is long enough from there. */
+function pickRange({ range, minutes, nowMs }: FreeRequest): TimeRange {
+  if (range === undefined) {
+    const lastMs = nowMs + USUAL_DAYS * DAY_MS;
+    return { fromMs: nowMs, toMs: new Date(lastMs).setHours(24, 0, 0, 0) };
+  }
+  const isMoment = range.toMs - range.fromMs === MINUTE_MS;
+  const toMs = isMoment ? range.fromMs + minutes * MINUTE_MS : range.toMs;
+  return { fromMs: Math.max(nowMs, range.fromMs), toMs };
 }
 
 /** Says when the person has time, by day. */
 export function writeFreeTimes(asked: FreeRequest, reader: Reader): string {
-  const { minutes, nowMs } = asked;
-  const range = asked.range && widenMoment(asked.range, minutes);
-  const request = { ...asked, range };
-  const days = listDays(range, nowMs);
+  const { minutes } = asked;
+  const range = pickRange(asked);
+  const days = listDays(range);
   const [first, last] = [days[0], days.at(-1)];
   if (first === undefined || last === undefined) return "That time is over.";
   const searched = {
@@ -135,12 +149,13 @@ export function writeFreeTimes(asked: FreeRequest, reader: Reader): string {
   if (busy === undefined) return NO_CALENDAR;
   reader.scoped.recordUse(LOOKED_AT_BUSY_TIMES);
   const hours = writeSlot({ from: DAY_START, to: DAY_END });
-  const isCut = (range?.toMs ?? 0) - Math.max(nowMs, range?.fromMs ?? 0) > MOST_DAYS * DAY_MS;
+  const lengthMs = range.toMs - range.fromMs;
   return [
     `Free for ${String(minutes)} minutes or more, looking at ${hours}`,
-    ...days.map((day) => writeFreeDay(day, busy, request, reader)),
-    ...(isCut
-      ? [`Only the first ${String(MOST_DAYS)} days were looked at, without weekends.`]
+    ...days.map((day) => writeFreeDay({ day, minutes, range }, busy, reader)),
+    ...(lengthMs > LONGEST_WITH_WEEKEND_MS ? ["Weekends are left out."] : []),
+    ...(lengthMs > MOST_DAYS * DAY_MS
+      ? [`Only the first ${String(MOST_DAYS)} days were looked at.`]
       : []),
   ].join("\n");
 }

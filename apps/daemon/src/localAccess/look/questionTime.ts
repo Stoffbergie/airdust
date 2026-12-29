@@ -75,11 +75,17 @@ function readOneTime(text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
 export function readTimes(text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
   const [first = "", last, ...rest] = text.toLowerCase().trim().split("..");
   if (last === undefined) return readOneTime(first, clock);
-  const [from] = readOneTime(first, clock);
-  if (from === undefined || rest.length > 0) return [];
-  const ends = [...readOneTime(last, clock), readDay(last, from.fromMs + AFTER_START_MS)];
-  const end = ends.find((one) => one !== undefined && one.toMs > from.fromMs);
-  return end === undefined ? [] : [{ fromMs: from.fromMs, toMs: end.toMs }];
+  if (rest.length > 0) return [];
+  const anyTime = { ...clock, isOnlyComing: false };
+  const ranges = readOneTime(first, anyTime).flatMap(({ fromMs }) => {
+    const ends = [...readOneTime(last, anyTime), readDay(last, fromMs + AFTER_START_MS)];
+    const end = ends.find((one) => one !== undefined && one.toMs > fromMs);
+    return end === undefined ? [] : [{ fromMs, toMs: end.toMs }];
+  });
+  const todayEndMs = new Date(clock.nowMs).setHours(24, 0, 0, 0);
+  const coming = ranges.find(({ toMs }) => toMs > todayEndMs) ?? ranges.at(-1);
+  const range = clock.isOnlyComing ? coming : ranges[0];
+  return range === undefined ? [] : [range];
 }
 
 /** Finds the time that some of the words of a question name, and the words without it. */
