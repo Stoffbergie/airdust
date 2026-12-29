@@ -17,9 +17,9 @@ const UNWANTED = /[?？\r\n]|:\/\/|www\.|\bNONE\b/;
 const NUMBER = /\d+(?:[.,:]\d+)*/g;
 
 interface KeptReply {
-  readonly askedAtMs: number;
   readonly text: Promise<string | undefined>;
-  hasFailed: boolean;
+  /** On the clock that `performance.now` reads, which goes on in the sample data too. */
+  failedAtMs: number | undefined;
 }
 
 /** What was written for a chat as it was. It is gone when Airdust quits. */
@@ -47,16 +47,21 @@ function checkReply(written: string | undefined, chat: string): string | undefin
 }
 
 /** Finds what is still good. A failed one is, for a while, so a look at its chat starts no other. */
-function findKeptReply(key: string, nowMs: number): KeptReply | undefined {
+function findKeptReply(key: string): KeptReply | undefined {
   const kept = keptReplies.get(key);
-  const isOver = kept?.hasFailed === true && nowMs - kept.askedAtMs > RETRY_FAILED_AFTER_MS;
-  return isOver ? undefined : kept;
+  const failedAtMs = kept?.failedAtMs ?? Infinity;
+  return performance.now() - failedAtMs > RETRY_FAILED_AFTER_MS ? undefined : kept;
 }
 
 function keepReply(key: string, reply: KeptReply): void {
+  keptReplies.delete(key);
   keptReplies.set(key, reply);
   const oldest = keptReplies.keys().next().value;
   if (keptReplies.size > MAX_KEPT_REPLIES && oldest !== undefined) keptReplies.delete(oldest);
+}
+
+function describePlace(channelId: string, parentId = ""): string {
+  return `${channelId} ${parentId}`;
 }
 
 function stopReply(place: string): void {
@@ -67,29 +72,40 @@ function stopReply(place: string): void {
   keptReplies.delete(last.key);
 }
 
+/** Makes room for one more, but not at the cost of the conversation a thread is open beside. */
+function stopOldestReply(channelId: string): void {
+  if (running.size < MAX_RUNNING) return;
+  const oldest = [...running.keys()].find((place) => place !== describePlace(channelId));
+  if (oldest !== undefined) stopReply(oldest);
+}
+
 /** Has one reply written for a chat as it is. A newer message in it stops the one before. */
 function askForReply(
   writer: Exclude<ReplyWriterChoice, "off">,
-  place: string,
-  options: { readonly dataDir: string; readonly chat: string; readonly nowMs: number },
+  options: {
+    readonly dataDir: string;
+    readonly channelId: string;
+    readonly parentId: string | undefined;
+    readonly chat: string;
+  },
 ): Promise<string | undefined> {
-  const { chat, nowMs } = options;
+  const { channelId, parentId, chat } = options;
+  const place = describePlace(channelId, parentId);
   const key = `${writer} ${place} ${chat}`;
-  const kept = findKeptReply(key, nowMs);
+  const kept = findKeptReply(key);
   if (kept !== undefined) return kept.text;
   stopReply(place);
-  const oldest = running.keys().next().value;
-  if (running.size >= MAX_RUNNING && oldest !== undefined) stopReply(oldest);
+  stopOldestReply(channelId);
   const started: RunningReply = { key, stop: new AbortController() };
   running.set(place, started);
   const text = writeReply(writer, { ...options, signal: started.stop.signal })
     .catch(() => undefined)
     .then((written) => {
       if (running.get(place) === started) running.delete(place);
-      reply.hasFailed = written === undefined;
+      reply.failedAtMs = written === undefined ? performance.now() : undefined;
       return checkReply(written, chat);
     });
-  const reply: KeptReply = { askedAtMs: nowMs, text, hasFailed: false };
+  const reply: KeptReply = { text, failedAtMs: undefined };
   keepReply(key, reply);
   return text;
 }
@@ -102,13 +118,17 @@ async function suggestReply(
   if (writer === "off" || ctx.connectivity.isOffline()) return null;
   const channelId = str(p, "channelId");
   const parentId = optStr(p, "parentId");
-  const clock = chatClock(ctx);
-  const chat = readAnswerableChat(ctx.store.db, { channelId, parentId, clock });
+  const chat = readAnswerableChat(ctx.store.db, {
+    channelId,
+    parentId,
+    clock: chatClock(ctx),
+  });
   if (chat === undefined) return null;
-  const text = await askForReply(writer, `${channelId} ${parentId ?? ""}`, {
+  const text = await askForReply(writer, {
     dataDir: ctx.dataDir,
+    channelId,
+    parentId,
     chat: JSON.stringify(chat.messages),
-    nowMs: clock.nowMs,
   });
   return text === undefined ? null : { answersId: chat.lastMessageId, text };
 }
@@ -122,6 +142,9 @@ export const SUGGESTED_REPLY_RPC_HANDLERS: Record<string, RpcHandler> = {
   "replyWriters.choose": (ctx, p) => {
     const choice = ReplyWriterChoice.literals.find((known) => known === p["choice"]) ?? "off";
     for (const place of running.keys()) stopReply(place);
+    for (const [key, { failedAtMs }] of keptReplies) {
+      if (failedAtMs !== undefined) keptReplies.delete(key);
+    }
     saveReplyWriterChoice(ctx.store.db, choice);
     return { ok: true };
   },
