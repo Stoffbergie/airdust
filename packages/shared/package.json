@@ -21,8 +21,10 @@
     "./mailRecipients": "./src/mailRecipients.ts",
     "./noteText": "./src/noteText.ts",
     "./senderVisual": "./src/senderVisual.ts",
+    "./tidyMessage": "./src/tidyMessage.ts",
     "./timeInText": "./src/timeInText.ts",
     "./traceFailure": "./src/traceFailure.ts",
+    "./webAddressNames": "./src/webAddressNames.ts",
     "./webLinks": "./src/webLinks.ts",
     "./writtenMarkdown": "./src/writtenMarkdown.ts",
     "./writtenText": "./src/writtenText.ts"

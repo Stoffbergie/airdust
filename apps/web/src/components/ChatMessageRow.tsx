@@ -5,6 +5,7 @@ import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
 import { startEdit } from "../lib/messageEdits.ts";
 import { useIsPointedAt } from "../lib/pointedMessage.ts";
+import { useTidyMessage } from "../lib/useTidyMessage.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageBody } from "./ChatMessageBody.tsx";
@@ -203,6 +204,7 @@ export function ChatMessageRow(props: {
   const { msg, isGroupStart, actions } = props;
   const { openThread, replyInThread, reply, react, changeableIn } = listRowActions(msg, actions);
   const [isAskingToDelete, setIsAskingToDelete] = useState(false);
+  const { shown, wording } = useTidyMessage(msg);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const isSending = msg.delivery?.state === "sending";
   const isDelivered = msg.delivery === undefined;
@@ -228,7 +230,7 @@ export function ChatMessageRow(props: {
             toolbarPadding={isDelivered ? BESIDE_TOOLBAR : ""}
           />
         )}
-        <ChatMessageBody msg={msg} actions={actions} />
+        <ChatMessageBody msg={shown} actions={actions} />
         <ChatDeliveryNote msg={msg} />
         {changeableIn !== undefined && isAskingToDelete && (
           <DeleteMessageQuestion
@@ -247,6 +249,7 @@ export function ChatMessageRow(props: {
           isAboveRow={!isGroupStart}
           onReact={react}
           reactions={msg.reactions}
+          wording={wording}
           ownMenu={
             changeableIn === undefined
               ? undefined

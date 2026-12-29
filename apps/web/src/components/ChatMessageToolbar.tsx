@@ -5,8 +5,12 @@ import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { MessageBarsContext } from "../lib/messageBars.ts";
 import { useMostUsedEmoji } from "../lib/mostUsedEmoji.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import {
+  ChatMessageMenu,
+  type MessageWording,
+  type OwnMessageActions,
+} from "./ChatMessageMenu.tsx";
 import { EmojiPicker } from "./EmojiPicker.tsx";
-import { type OwnMessageActions, OwnMessageMenu } from "./OwnMessageMenu.tsx";
 import { ReactionEmoji } from "./ReactionEmoji.tsx";
 
 const ACTION_BUTTON =
@@ -43,14 +47,16 @@ export function ChatMessageToolbar(props: {
   readonly reactions: ChatEntry["reactions"];
   /** Absent on a message of somebody else. */
   readonly ownMenu: OwnMessageActions | undefined;
+  /** Absent on a message with nothing to tidy. */
+  readonly wording: MessageWording | undefined;
   /** Without a name on its first line, a row has words where the buttons would be. */
   readonly isAboveRow: boolean;
 }) {
-  const { onOpenThread, onReply, onReact } = props;
+  const { onOpenThread, onReply, onReact, ownMenu, wording } = props;
   const { accountId } = useContext(ChatPersonContext);
   const [isPicking, setIsPicking] = useState(false);
   const isDrawn = useContext(MessageBarsContext);
-  const hasActions = [onOpenThread, onReply, onReact, props.ownMenu].some(Boolean);
+  const hasActions = [onOpenThread, onReply, onReact, ownMenu, wording].some(Boolean);
   if (!isDrawn || !hasActions) return null;
   return (
     <div
@@ -101,8 +107,8 @@ export function ChatMessageToolbar(props: {
           <Reply size={17} strokeWidth={1.6} />
         </button>
       )}
-      {props.ownMenu !== undefined && (
-        <OwnMessageMenu buttonClass={ACTION_BUTTON} {...props.ownMenu} />
+      {(ownMenu !== undefined || wording !== undefined) && (
+        <ChatMessageMenu own={ownMenu} wording={wording} buttonClass={ACTION_BUTTON} />
       )}
     </div>
   );
