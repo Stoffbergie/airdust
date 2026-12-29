@@ -25,8 +25,8 @@ export const ChatChannelView = Schema.Struct({
   name: Schema.String,
   topic: Schema.String,
   unread: Schema.Number,
-  /** Unread messages that mention the user, also those that are only in a thread. */
-  unreadMentions: Schema.Number,
+  /** Unread messages that mention the user, also in a thread, or that came into the inbox. */
+  unreadForUser: Schema.Number,
   /** Newest message that mentions the user, or one they wrote here that was not delivered. */
   lastForUser: Schema.optional(ChatActivityView),
   /** Timestamp of the user's newest confirmed message in this channel, for recent share ranking. */

@@ -20,7 +20,8 @@ interface OpenedPlace {
 
 /** Undoes or confirms an item having left the list before the daemon answered. */
 export interface LeavingItem {
-  readonly putBack: () => void;
+  /** Returns whether it is open again, which it is not when something else was opened since. */
+  readonly putBack: () => boolean;
   readonly finish: () => void;
 }
 
@@ -72,13 +73,17 @@ function useLeavingItems(ui: ReturnType<typeof useWorkspaceUiState>) {
       finish: () => finish(id),
       putBack: () => {
         finish(id);
-        if (list.openId !== id || latestSelectedId.current !== neighbourId) return;
+        if (list.openId !== id || latestSelectedId.current !== neighbourId) return false;
         ui.setInspectedHistoryId((prev) => prev ?? openedFromId);
         ui.setSelectedInboxId(id);
+        return true;
       },
     };
   };
-  /** A chat opened from the search leaves like the selected row does, so the next one opens. */
+  /**
+   * A chat opened from the search leaves like the selected row does, so the next one opens. When it
+   * could not leave, it opens again with its thread, unless something else was opened since.
+   */
   const leaveListOrChat = (
     id: string,
     items: ReadonlyArray<InboxItemView>,
@@ -90,7 +95,18 @@ function useLeavingItems(ui: ReturnType<typeof useWorkspaceUiState>) {
     ui.setSection("inbox");
     ui.setInspectedHistoryId(null);
     ui.setSelectedInboxId(id);
-    return leaveList(id, { items, openId: id, inspectedId: null });
+    const hasOpenedOther = ui.watchOpenings();
+    const leaving = leaveList(id, { items, openId: id, inspectedId: null });
+    return {
+      finish: leaving.finish,
+      putBack: () => {
+        if (!leaving.putBack() || hasOpenedOther()) return false;
+        ui.setSection("chats");
+        ui.setActiveThreadParentId(ui.activeThreadParentId);
+        ui.setFocusedChatMessage(ui.focusedChatMessage);
+        return true;
+      },
+    };
   };
   return { leavingIds, leaveList: leaveListOrChat };
 }

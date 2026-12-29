@@ -38,10 +38,10 @@ export interface SearchRowContext {
 
 type RowOf<Kind extends SearchRow["kind"]> = Extract<SearchRow, { readonly kind: Kind }>;
 
-/** What is unread in a chat: every message to the person, in a channel only the mentions. */
+/** What is unread in a chat: every message to the person, in a channel only what comes to the inbox. */
 function countUnread(chat: ChatChannel | DirectMessageThread | undefined): number {
   if (chat === undefined) return 0;
-  return "unreadMentions" in chat ? chat.unreadMentions : chat.unread;
+  return "unreadForUser" in chat ? chat.unreadForUser : chat.unread;
 }
 
 interface ResultLineProps {

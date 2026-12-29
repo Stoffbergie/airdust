@@ -10,6 +10,7 @@ import type {
 import { isBotPersonKey } from "./chatAuthorId.ts";
 import { queryGroupAvatars } from "./chatAvatars.ts";
 import { readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
+import { COMES_TO_INBOX_SQL } from "./chatNotify.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
@@ -60,6 +61,17 @@ export const IS_UNREAD_SQL = `CASE
 const UNREAD_MENTIONS_SQL = `(SELECT count(*) FROM items i
     LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
     WHERE i.container_id = c.id AND ${IS_MENTION_SQL} AND ${IS_UNREAD_SQL})`;
+
+/**
+ * What is unread for the user in channel `c`: the mentions, and while its inbox row is unread every
+ * unread message that came into the inbox, at least one.
+ */
+const UNREAD_FOR_USER_SQL = `MAX(${UNREAD_MENTIONS_SQL}, IFNULL((
+  SELECT MAX(1, (SELECT count(*) FROM items i
+    WHERE i.container_id = c.id AND i.created_at > ${SETTLED_UP_TO_SQL}
+      AND (i.flags_mask & 8) = 0 AND ${IS_UNREAD_SQL} AND ${COMES_TO_INBOX_SQL}))
+  FROM inbox_items n
+  WHERE n.id = 'chat-inbox:' || c.id AND n.unread = 1 AND n.state IN ('open', 'snoozed')), 0))`;
 
 /**
  * Moment up to which direct message `c`, with inbox row `n`, was read, there or in the inbox. A row
@@ -159,14 +171,14 @@ export function queryChatChannels(
       readonly topic: string;
       readonly unread_count: number;
       readonly member_count: number;
-      readonly unread_mentions: number;
+      readonly unread_for_user: number;
       readonly last_own_ms: number | null;
     }
   >(
     db,
     `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic, c.unread_count,
             c.member_count, ${CHAT_FLAGS_SQL},
-            ${UNREAD_MENTIONS_SQL} AS unread_mentions, ${LAST_OWN_MS_SQL} AS last_own_ms,
+            ${UNREAD_FOR_USER_SQL} AS unread_for_user, ${LAST_OWN_MS_SQL} AS last_own_ms,
             ${LAST_MESSAGE_COLUMNS_SQL}
      FROM containers c
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
@@ -186,7 +198,7 @@ export function queryChatChannels(
     name: r.name,
     topic: r.topic,
     unread: r.unread_count,
-    unreadMentions: r.unread_mentions,
+    unreadForUser: r.unread_for_user,
     lastForUser:
       r.last_ms === null
         ? undefined
