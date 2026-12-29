@@ -46,7 +46,10 @@ export class DustBall {
   readonly #context: CanvasRenderingContext2D | null;
   readonly #specks: ReadonlyArray<DustSpeck> = spreadDust(SPECK_COUNT);
   #place: DustPlace;
-  /** How far the ball still is from its place. It shrinks to nothing while the ball glides. */
+  /**
+   * How far the ball still is from its place, in the same units as the place, so that it keeps its
+   * proportions in a resized window. It shrinks to nothing while the ball glides.
+   */
   #offset: DustSpot = ARRIVED;
   #gathered: number;
   #wantedGathered: number;
@@ -77,13 +80,14 @@ export class DustBall {
   }
 
   moveTo(place: DustPlace, gathered: number): void {
+    const unit = this.#findUnit();
     const before = this.#findSpot();
     this.#place = place;
     const after = this.#findSpot();
     this.#offset = {
-      x: this.#offset.x + before.x - after.x,
-      y: this.#offset.y + before.y - after.y,
-      reach: this.#offset.reach + before.reach - after.reach,
+      x: this.#offset.x + (before.x - after.x) / Math.max(1, this.#canvas.clientWidth),
+      y: this.#offset.y + (before.y - after.y) / unit,
+      reach: this.#offset.reach + (before.reach - after.reach) / unit,
     };
     this.#wantedGathered = gathered;
     if (this.#isStill) this.#arrive();
@@ -98,10 +102,15 @@ export class DustBall {
     this.#draw();
   }
 
+  #findUnit(): number {
+    const { clientWidth: width, clientHeight: height } = this.#canvas;
+    return clamp(Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT), 0.72, 1.25);
+  }
+
   #findSpot(): DustSpot {
     const { clientWidth: width, clientHeight: height } = this.#canvas;
     const { x, y, from, radius } = this.#place;
-    const unit = clamp(Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT), 0.72, 1.25);
+    const unit = this.#findUnit();
     const reach = radius * unit;
     if (from === "top") return { x: x * width, y: y * unit, reach };
     const nearest = WORDS_END * unit + reach;
@@ -132,9 +141,10 @@ export class DustBall {
     if (context === null) return;
     const { clientWidth: width, clientHeight: height } = this.#canvas;
     const spot = this.#findSpot();
-    const middleX = spot.x + this.#offset.x;
-    const middleY = spot.y + this.#offset.y;
-    const reach = spot.reach + this.#offset.reach;
+    const unit = this.#findUnit();
+    const middleX = spot.x + this.#offset.x * width;
+    const middleY = spot.y + this.#offset.y * unit;
+    const reach = spot.reach + this.#offset.reach * unit;
     const angle = this.#clock * SPIN_PER_MS;
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
     context.clearRect(0, 0, width, height);

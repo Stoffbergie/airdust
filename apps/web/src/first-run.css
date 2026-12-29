@@ -4,7 +4,7 @@
   --u: clamp(0.72px, min(100vw / 1440, 100vh / 900), 1.25px);
   --first-run-ink: #f4f4f2;
   --first-run-muted: #b4b4b1;
-  --first-run-dot: #4a4a49;
+  --first-run-dot: #656564;
   --first-run-attention: #ffc978;
   --first-run-on-ink: #000000;
   --first-run-card: #141414;
@@ -885,7 +885,7 @@
   line-height: calc(19 * var(--u));
   color: var(--first-run-muted);
 }
-.first-run-pop label:not(:has(:checked)) > span:not(.first-run-check) {
+.first-run-pop label:not(:has(:checked)) b {
   opacity: 0.74;
 }
 
