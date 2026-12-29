@@ -12,9 +12,7 @@ import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 const NAMES: Record<ReplyWriterId, string> = { claude: "Claude", codex: "Codex" };
 const COMPANIES: Record<ReplyWriterId, string> = { claude: "Anthropic", codex: "OpenAI" };
 
-function describeWriters(view: ReplyWritersView | undefined): string | undefined {
-  if (view === undefined) return undefined;
-  const { chosen, found } = view;
+function describeWriters({ chosen, found }: ReplyWritersView): string {
   if (chosen !== "off") {
     const isReady = found.some(({ id, isSignedIn }) => id === chosen && isSignedIn);
     if (!isReady) return `${NAMES[chosen]} is not installed or not signed in on this Mac.`;
@@ -30,6 +28,9 @@ function describeWriters(view: ReplyWritersView | undefined): string | undefined
 /** Who writes the reply that waits in the box of a chat. Nobody does until this is chosen. */
 export function SuggestedRepliesSetting() {
   const [view, setView] = useState<ReplyWritersView>();
+  /** Goes before what was looked up, which can be from just before the choice. */
+  const [picked, setPicked] = useState<ReplyWriterChoice>();
+  const chosen = picked ?? view?.chosen ?? "off";
   const isWindowActive = useWindowFocus();
   const look = useCallback(() => {
     void callDaemonRpc<ReplyWritersView>("replyWriters.get")
@@ -39,26 +40,24 @@ export function SuggestedRepliesSetting() {
   useEffect(() => {
     if (isWindowActive) look();
   }, [isWindowActive, look]);
-  const choose = (chosen: ReplyWriterChoice) => {
-    if (view === undefined) return;
-    setView({ ...view, chosen });
-    void callDaemonRpc("replyWriters.choose", { choice: chosen })
+  const choose = (choice: ReplyWriterChoice) => {
+    setPicked(choice);
+    void callDaemonRpc("replyWriters.choose", { choice })
       .then(noteWriterChange)
       .catch((err: unknown) => {
-        setView(view);
-        look();
+        setPicked(chosen);
         toastRpcError(err, "Could not change who writes suggested replies");
       });
   };
   const offered = ReplyWriterId.literals.filter(
-    (id) => id === view?.chosen || view?.found.some((one) => one.id === id && one.isSignedIn),
+    (id) => id === chosen || view?.found.some((one) => one.id === id && one.isSignedIn),
   );
   return (
     <SettingGroup heading="Suggested replies">
-      <SettingRow name="Written by" detail={describeWriters(view)}>
+      <SettingRow name="Written by" detail={view && describeWriters({ ...view, chosen })}>
         <SegmentedTabs<ReplyWriterChoice>
           ariaLabel="Suggested replies are written by"
-          value={view?.chosen ?? "off"}
+          value={chosen}
           onChange={choose}
           options={[
             { value: "off", label: "Off" },
