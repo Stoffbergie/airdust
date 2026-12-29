@@ -94,8 +94,8 @@ function moveInvite(time: number): void {
 }
 
 /**
- * Keeps the moved meeting below the page header and above a pinned answer. A meeting that is cut off
- * by the screen moves up far enough for the answer too, because that scroll can pin it.
+ * Keeps the moved meeting below the page header and above a pinned answer. A meeting that is cut
+ * off by the screen moves up far enough for the answer too, because that scroll can pin it.
  */
 function keepInviteInView(): void {
   if (!isColumn()) {
