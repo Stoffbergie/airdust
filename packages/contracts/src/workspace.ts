@@ -1,7 +1,12 @@
 import * as Schema from "effect/Schema";
 
 import { AccountSummary, SourceConfigMap, SourceKind, SourceStatusSummary } from "./accounts.ts";
-import { AgentConnectionView, AgentDraftDetailView, AgentKeyProblem } from "./agents.ts";
+import {
+  AccessRequestView,
+  AgentConnectionView,
+  AgentDraftDetailView,
+  AgentKeyProblem,
+} from "./agents.ts";
 import { ChatChannelView, DirectMessageView, IncomingCallView } from "./chat.ts";
 import {
   AttachmentView,
@@ -199,6 +204,7 @@ export const WorkspaceSnapshot = Schema.Struct({
   directMessages: Schema.Array(DirectMessageView),
   agents: Schema.Array(AgentConnectionView),
   agentKeyProblem: Schema.optional(AgentKeyProblem),
+  accessRequests: Schema.optional(Schema.Array(AccessRequestView)),
   drafts: Schema.Array(AgentDraftDetailView),
   notes: Schema.Array(NoteSummaryView),
   reminders: Schema.Array(ReminderSummaryView),

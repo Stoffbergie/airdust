@@ -338,16 +338,14 @@ describe("Daemon-enforced host confirmation boundary", () => {
     try {
       const gate = new ConfirmationGate();
       const prepared = gate.prepare({
-        store: server.runtime.store,
-        mode: "live",
+        host: server.runtime,
         method: "system.setSafetyMode",
         params: { allowSend: true },
         nowMs: 10_000,
       });
       expect(
         gate.consume({
-          store: server.runtime.store,
-          mode: "live",
+          host: server.runtime,
           confirmId: prepared.confirmId,
           method: "system.setSafetyMode",
           params: { allowSend: true },

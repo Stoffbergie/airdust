@@ -205,12 +205,17 @@ export class DaemonRuntime {
     this.liveSync?.notifiers.noteChange();
   }
 
+  get accessRequests() {
+    return this.agentCalls.accessRequests;
+  }
+
   async dispatchUiRpc(method: string, params: Record<string, unknown>): Promise<unknown> {
     return dispatchDaemonRpc(
       {
         store: this.store,
         dataDir: this.dataDir,
         searchLane: this.searchLane,
+        accessRequests: this.accessRequests,
         snapshotParts: this.snapshotParts,
         daemonVersion: this.daemonVersion,
         mode: this.mode,

@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { FeedbackDesk } from "../../apps/daemon/src/feedback/FeedbackDesk.ts";
+import { AccessRequests } from "../../apps/daemon/src/server/AccessRequests.ts";
 import { Connectivity } from "../../apps/daemon/src/server/Connectivity.ts";
 import {
   type DaemonRpcContext,
@@ -21,6 +22,7 @@ export class WindowQuestions {
       store,
       dataDir,
       searchLane: Object.assign(Object.create(SearchLane.prototype) as SearchLane, { store }),
+      accessRequests: new AccessRequests(),
       snapshotParts: new SnapshotParts(store.tableChanges),
       daemonVersion: "0",
       mode: "live",
