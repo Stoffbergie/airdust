@@ -13,8 +13,11 @@ const FILE_PROBLEMS = {
     "Airdust does not keep the files of chats on this Mac, as set in Settings, so it cannot be read here. The person can open it in Airdust",
   sameName: "This message has more files with that name, so only the person can open the right one",
   noText:
-    "Only the text of text, CSV, Markdown and JSON files can be read here. The person can open this file in Airdust",
-  tooLarge: "This file is larger than 5 MB, so only the person can open it",
+    "Only PDF, Word (docx), Excel (xlsx), text, CSV, Markdown and JSON files can be read here. The person can open this file in Airdust",
+  tooLarge: "This file is too large to read here, so only the person can open it",
+  hasPassword: "This file asks for a password, so only the person can open it",
+  onlyPictures: "This file has no text, only pictures, such as a scan. The person can open it",
+  damaged: "This file is damaged, or is not what its name says, so it cannot be read",
 } as const;
 
 function takePart(text: string, offset: number) {

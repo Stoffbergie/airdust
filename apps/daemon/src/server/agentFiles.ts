@@ -1,8 +1,5 @@
-import { isTextType, readFileType } from "@airdust/shared/fileTypes";
-
 import { readShownMessage } from "../adapters/mail/attachmentReader.ts";
 import { decodeAttachmentBytes } from "../adapters/mail/emlxParser.ts";
-import { decodeText } from "../adapters/mail/mimeDecoding.ts";
 import { fetchWhatsAppFile, isWhatsAppMedia } from "../adapters/whatsapp/whatsappFiles.ts";
 import { queryMessageFiles } from "../store/chatFiles.ts";
 import {
@@ -12,10 +9,10 @@ import {
   readKeptFile,
 } from "../store/keptFiles.ts";
 import type { AttachmentPlace, FileText } from "../store/scopedAttachments.ts";
+import { findTextReader } from "./agentFileText.ts";
 import { findChatFile, toPlace } from "./chatFileSource.ts";
-import { findCharset } from "./fileHeaders.ts";
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 interface FileOnMac {
   readonly mimeType: string;
@@ -67,14 +64,6 @@ function findChatFiles(
     });
 }
 
-/** Goes by the bytes, and by what the mail says for letters that they do not tell. */
-function toText(bytes: Buffer, charset: string | undefined): string {
-  const found = findCharset(bytes);
-  return found === "windows-1252"
-    ? decodeText(bytes, charset ?? found)
-    : new TextDecoder(found).decode(bytes);
-}
-
 /** Reads the text of a file from what is on this Mac, without downloading anything. */
 export async function readAgentFile(
   source: KeptFilesSource,
@@ -84,14 +73,13 @@ export async function readAgentFile(
   const [file] = files;
   if (files.length > 1) return { problem: "sameName" };
   if (file === undefined) return { problem: "notHere" };
-  if (!isTextType(readFileType({ name: place.name, mimeType: file.mimeType }))) {
-    return { problem: "noText" };
-  }
-  if (file.sizeBytes > MAX_FILE_BYTES) return { problem: "tooLarge" };
+  const reader = findTextReader({ ...file, name: place.name });
+  if (reader === undefined) return { problem: "noText" };
+  if (file.sizeBytes > reader.maxBytes) return { problem: "tooLarge" };
   const bytes = await file.read?.().catch(() => undefined);
   if (bytes === undefined) {
     return { problem: place.kind === "chat" && !mayKeepFiles(source) ? "notKept" : "notHere" };
   }
-  if (bytes.length > MAX_FILE_BYTES) return { problem: "tooLarge" };
-  return { text: toText(bytes, file.charset) };
+  if (bytes.length > reader.maxBytes) return { problem: "tooLarge" };
+  return reader.readText(bytes);
 }
