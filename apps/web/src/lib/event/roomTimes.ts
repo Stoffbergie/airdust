@@ -4,8 +4,8 @@ import type { EventSpan } from "../calendarEventTimes.ts";
 import { describePlace, type EventPlace, nameLink, readLink } from "./eventForm.ts";
 import type { PersonTimes } from "./freeTimes.ts";
 
-const MAX_OFFERED = 6;
-const MAX_OFFERED_BESIDE_FOUND = 3;
+const MAX_KNOWN = 6;
+const MAX_OFFERED = 9;
 
 /** The busy times of people and rooms, by address in small letters. */
 export type KnownTimes = ReadonlyMap<string, BusyTimesView>;
@@ -123,16 +123,14 @@ export function offerPlaces(options: {
   const known = options.places
     .filter(({ name, address = "" }) => `${name} ${address}`.toLowerCase().includes(query))
     .map((place) => toOffered(place, options.times, options.known));
-  const knownByName = new Map(known.map((option) => [describePlace(option.place), option]));
-  const found = (options.found ?? []).map((view): EventPlace => ({ kind: "place", ...view }));
-  const hasNewPlaces = found.some((place) => !knownByName.has(describePlace(place)));
-  const maxKnown = hasNewPlaces ? MAX_OFFERED_BESIDE_FOUND : MAX_OFFERED;
-  const earlier = known.toSorted((a, b) => rankOffered(a) - rankOffered(b)).slice(0, maxKnown);
-  const listed = new Set(earlier.map(({ place }) => describePlace(place)));
-  const offered = [...earlier];
-  for (const place of found) {
+  const knownNames = new Set(known.map(({ place }) => describePlace(place)));
+  const offered = known.toSorted((a, b) => rankOffered(a) - rankOffered(b)).slice(0, MAX_KNOWN);
+  const listed = new Set(offered.map(({ place }) => describePlace(place)));
+  for (const view of options.found ?? []) {
+    const place: EventPlace = { kind: "place", ...view };
     const name = describePlace(place);
-    if (!listed.has(name)) offered.push(knownByName.get(name) ?? { place, isFound: true });
+    const isNew = !knownNames.has(name) && !listed.has(name);
+    if (isNew && offered.length < MAX_OFFERED) offered.push({ place, isFound: true });
     listed.add(name);
   }
   const typed = readTypedPlace(options.query, options.places, options);
