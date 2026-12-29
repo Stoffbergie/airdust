@@ -205,6 +205,10 @@
   .first-run-hint {
     display: none;
   }
+  .first-run-split > .notify-sheet {
+    justify-self: stretch;
+    margin-top: 28px;
+  }
   .first-run-welcome {
     justify-content: flex-start;
     overflow-y: auto;
@@ -419,6 +423,75 @@
   90% {
     transform: translateX(calc(18 * var(--u)));
   }
+}
+
+.notify-sheet {
+  justify-self: end;
+  width: min(100%, max(360px, 520 * var(--u)));
+  padding: calc(10 * var(--u)) max(18px, 26 * var(--u));
+  border-radius: max(14px, 18 * var(--u));
+  color: var(--hint-ink);
+  background: var(--hint-sheet);
+  box-shadow: var(--hint-shadow);
+}
+.notify-sheet li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: max(58px, 72 * var(--u));
+  font-size: max(15px, 17 * var(--u));
+  font-weight: 600;
+}
+.notify-sheet li > :first-child {
+  width: max(28px, 34 * var(--u));
+  height: max(28px, 34 * var(--u));
+}
+.notify-sheet small {
+  display: block;
+  font-size: max(13px, 14 * var(--u));
+  font-weight: 400;
+  color: var(--hint-muted);
+}
+.notify-sheet li + li {
+  border-top: 1px solid var(--hint-line);
+}
+.notify-sheet button,
+.notify-sheet-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: max(14px, 15 * var(--u));
+  font-weight: 500;
+}
+.notify-sheet button {
+  flex: none;
+  white-space: nowrap;
+  height: 34px;
+  padding: 0 15px;
+  border-radius: 17px;
+  cursor: pointer;
+  background: var(--hint-blank);
+}
+.notify-sheet button[data-quiet="true"] {
+  padding: 0;
+  background: none;
+}
+.notify-sheet button:focus-visible {
+  outline-color: var(--hint-choice);
+}
+.notify-sheet button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.notify-sheet-state {
+  color: var(--hint-muted);
+}
+.notify-sheet > p {
+  padding: 4px 0 16px;
+  font-size: max(13px, 14 * var(--u));
+  line-height: 1.45;
+  color: var(--hint-muted);
 }
 
 .week-hint {

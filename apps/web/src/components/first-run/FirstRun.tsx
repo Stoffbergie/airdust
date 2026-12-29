@@ -5,11 +5,13 @@ import { useState } from "react";
 import type { FirstRunStep } from "../../lib/firstRun.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { useFirstRunSteps } from "../../lib/useFirstRunSteps.ts";
+import { useNotifications } from "../../lib/useNotifications.ts";
 import { FirstRunAllClear } from "./FirstRunAllClear.tsx";
 import { FirstRunBringing } from "./FirstRunBringing.tsx";
 import { FirstRunCalendar } from "./FirstRunCalendar.tsx";
 import { FirstRunLook } from "./FirstRunLook.tsx";
 import { FirstRunMac } from "./FirstRunMac.tsx";
+import { FirstRunNotifications } from "./FirstRunNotifications.tsx";
 import { FirstRunSky } from "./FirstRunSky.tsx";
 import { FirstRunSources } from "./FirstRunSources.tsx";
 import { FirstRunSwitch } from "./FirstRunSwitch.tsx";
@@ -17,7 +19,7 @@ import { FirstRunWelcome } from "./FirstRunWelcome.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
-const STEP_COUNT = 5;
+const STEP_COUNT = 6;
 const PLACES: Readonly<
   Record<
     FirstRunStep,
@@ -29,8 +31,9 @@ const PLACES: Readonly<
   switch: { dot: 1, lift: 0.06 },
   calendar: { dot: 2, lift: 0.18 },
   found: { dot: 3, lift: 0.34 },
-  look: { dot: 4, lift: 0.48 },
-  sync: { dot: 5, lift: 0.7 },
+  notify: { dot: 4, lift: 0.42 },
+  look: { dot: 5, lift: 0.52 },
+  sync: { dot: 6, lift: 0.7 },
   clear: { dot: 0, lift: 1, isMorning: true },
 };
 
@@ -65,7 +68,11 @@ function focusMainButton(step: HTMLElement | null): void {
 
 /** Welcomes somebody to Airdust on a new Mac, over the whole window. */
 export function FirstRun({ ws, onDone }: FirstRunProps) {
-  const { step, go, goBack, canRead } = useFirstRunSteps(ws);
+  const notifications = useNotifications();
+  const { step, go, goBack, canRead } = useFirstRunSteps(
+    ws,
+    notifications.view?.access !== "unavailable",
+  );
   const [didLeaveForSettings, setDidLeaveForSettings] = useState(false);
   const [isRestarting, setIsRestarting] = useState(false);
   const [isCalendarBusy, setIsCalendarBusy] = useState(false);
@@ -105,7 +112,15 @@ export function FirstRun({ ws, onDone }: FirstRunProps) {
               onContinue={() => go("found")}
             />
           )}
-          {step === "found" && <FirstRunSources ws={ws} onContinue={() => go("look")} />}
+          {step === "found" && <FirstRunSources ws={ws} onContinue={() => go("notify")} />}
+          {step === "notify" && (
+            <FirstRunNotifications
+              accounts={ws.accounts}
+              opensAtLogin={ws.launchAtLogin}
+              notifications={notifications}
+              onContinue={() => go("look")}
+            />
+          )}
           {step === "look" && <FirstRunLook ws={ws} onContinue={() => go("sync")} />}
           {step === "sync" && <FirstRunBringing ws={ws} onDone={() => go("clear")} />}
           {step === "clear" && <FirstRunAllClear ws={ws} onDone={onDone} />}

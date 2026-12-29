@@ -21,6 +21,7 @@
     "./mailAddresses": "./src/mailAddresses.ts",
     "./mailMessageId": "./src/mailMessageId.ts",
     "./mailRecipients": "./src/mailRecipients.ts",
+    "./notifyingApps": "./src/notifyingApps.ts",
     "./noteText": "./src/noteText.ts",
     "./pageLinks": "./src/pageLinks.ts",
     "./senderVisual": "./src/senderVisual.ts",

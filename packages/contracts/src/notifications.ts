@@ -1,10 +1,16 @@
 import * as Schema from "effect/Schema";
 
+/** An app that can notify about the same things as Airdust. */
+export const NotifyingApp = Schema.Literals(["mail", "teams", "slack", "whatsapp"]);
+export type NotifyingApp = typeof NotifyingApp.Type;
+
 /** Whether Airdust shows notifications, and whether macOS lets it. */
 export const NotificationsView = Schema.Struct({
   isOn: Schema.Boolean,
   /** `unavailable` where there is no macOS to show them, such as with sample data. */
   access: Schema.Literals(["granted", "denied", "not_asked", "unavailable"]),
+  /** The other apps whose notifications are known to be off. */
+  quietApps: Schema.Array(NotifyingApp),
 });
 export type NotificationsView = typeof NotificationsView.Type;
 
