@@ -21,7 +21,12 @@ export async function handleWhatsAppPageRequest(
 ): Promise<void> {
   const gone = new AbortController();
   res.once("close", () => gone.abort());
-  const report = readReport(await readJsonBody(req));
+  const body = await readJsonBody(req).catch(() => undefined);
+  if (body === undefined) {
+    if (!gone.signal.aborted) sendJson(res, 400, { ok: false, error: "The request was not valid" });
+    return;
+  }
+  const report = readReport(body);
   if (report !== undefined) {
     takePageAnswer(report);
     sendJson(res, 200, { ok: true });

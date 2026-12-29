@@ -62,16 +62,19 @@ async function describeNow(describeChat: DescribeChat): Promise<WindowChat | str
 
 /**
  * Does something in WhatsApp, on the linked page of WhatsApp Web when there is one and otherwise in
- * its window, in the background and one thing after the other. Asks for the conversation when its
- * turn has come, and does nothing when there is none by then.
+ * its window, in the background and one thing after the other. The page knows a chat by its
+ * messages, so one without any is for the window. Asks for the conversation when its turn has come,
+ * and does nothing when there is none by then.
  */
 export function runInWindow(describeChat: DescribeChat, task: WindowTask): Promise<WindowAnswer> {
   const answer = lastTask.then(async (): Promise<WindowAnswer> => {
     const chat = await describeNow(describeChat);
     if (typeof chat === "string") return { reason: chat, mayBeSent: false };
-    const pageAnswer = isPageLinked()
-      ? await runOnPage({ ...task, chat }, TASK_TIMEOUT_MS)
-      : undefined;
+    const isKnownThere = chat.messages.length > 0;
+    const pageAnswer =
+      isKnownThere && isPageLinked()
+        ? await runOnPage({ ...task, chat }, TASK_TIMEOUT_MS)
+        : undefined;
     if (pageAnswer !== undefined) return pageAnswer;
     const { reason, mayBeSent, isLeft } = await runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
     if (typeof mayBeSent !== "boolean") return { reason: "whatsapp_no_answer", mayBeSent: true };

@@ -12,6 +12,8 @@ export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
   whatsapp_no_access: "Allow files, replies and reactions for WhatsApp in Settings first.",
   whatsapp_no_answer: "WhatsApp did not answer in time.",
   whatsapp_page_signed_out: "WhatsApp is not linked any more. Link it again in Settings.",
+  whatsapp_page_other_number:
+    "Another phone is linked. Remove it there, and link the one this Mac has in Settings.",
   whatsapp_page_not_loaded: "WhatsApp Web did not load.",
   whatsapp_no_paste: "WhatsApp did not take the file.",
   whatsapp_no_shortcut: "Set up sending for WhatsApp in Settings first.",

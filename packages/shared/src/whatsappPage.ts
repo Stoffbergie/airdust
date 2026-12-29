@@ -30,6 +30,8 @@ export interface PageChat {
   readonly names: ReadonlyArray<string>;
   /** The digits of the person's number, or nothing for a group and for who hides it. */
   readonly phone: string;
+  /** The digits of the number that WhatsApp has on this Mac, which the page has to have too. */
+  readonly ownPhone: string;
   readonly messages: ReadonlyArray<{ readonly id: string }>;
 }
 

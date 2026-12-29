@@ -12,6 +12,8 @@ import { doOnWhatsAppPage } from "./whatsappPageTasks.ts";
 
 const PAGE_URL = "https://web.whatsapp.com/";
 const LOAD_MS = 45_000;
+/** Shorter than the daemon waits, so that nothing is sent once that gave up. */
+const TASK_WITHIN_MS = 110_000;
 const LINK_WITHIN_MS = 10 * 60_000;
 /** The page takes about half a gigabyte, so it is only there around the moments it is used. */
 const UNLOAD_AFTER_MS = 5 * 60_000;
@@ -125,11 +127,22 @@ async function openHiddenPage(): Promise<Electron.BrowserWindow | string> {
   return "whatsapp_page_signed_out";
 }
 
-/** Does something in WhatsApp without showing anything. */
-export async function runWhatsAppPageTask(task: PageTask): Promise<WindowAnswer> {
+async function doTask(task: PageTask): Promise<WindowAnswer> {
   const page = await openHiddenPage();
   if (typeof page === "string") return { reason: page, mayBeSent: false };
   return doOnWhatsAppPage(page.webContents, task);
+}
+
+/** Does something in WhatsApp without showing anything, and lets go of a page that got stuck. */
+export async function runWhatsAppPageTask(task: PageTask): Promise<WindowAnswer> {
+  const late = Promise.withResolvers<WindowAnswer>();
+  const timer = setTimeout(() => {
+    unloadPage();
+    late.resolve({ reason: "whatsapp_no_answer", mayBeSent: true });
+  }, TASK_WITHIN_MS);
+  const answer = await Promise.race([doTask(task), late.promise]);
+  clearTimeout(timer);
+  return answer;
 }
 
 /** Shows the page for the person to scan its code with their phone, and tells whether they did. */

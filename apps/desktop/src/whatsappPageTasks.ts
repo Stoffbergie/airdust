@@ -107,6 +107,13 @@ class PageTaskRun {
     return false;
   }
 
+  /** Refuses when the phone of another account was linked, which may share a group with this one. */
+  async requireOwnNumber(): Promise<void> {
+    const linked = await this.page.read<string | null>(`localStorage.getItem("last-wid-md")`);
+    const isOwn = linked?.match(/\d+/)?.[0] === this.chat.ownPhone;
+    if (!isOwn) refusePage("whatsapp_page_other_number");
+  }
+
   async open(): Promise<void> {
     if (await this.isOpen()) return;
     const ways = [this.chat.phone, ...this.chat.names].filter((words) => words !== "");
@@ -207,10 +214,10 @@ class PageTaskRun {
     await this.page.waitFor(`${BOX}?.innerText.trim() === ""`, "whatsapp_not_taken");
   }
 
-  /** Waits until the chat that was opened no longer counts as unread. */
+  /** Looks at the chat only now that it is certainly the right one, until it counts as read. */
   async read(): Promise<void> {
     const isRead = `${OPEN_ROW} && !${OPEN_ROW}.querySelector("[data-testid=icon-unread-count]")`;
-    await this.page.waitFor(isRead, "whatsapp_not_offered");
+    await this.page.whileLookedAt(() => this.page.waitFor(isRead, "whatsapp_not_offered"));
   }
 
   /** Gives the page a file for the picker it asks for, so that no picker ever shows. */
@@ -257,11 +264,19 @@ class PageTaskRun {
 }
 
 async function run(steps: PageTaskRun, task: PageTask): Promise<void> {
+  await steps.requireOwnNumber();
   await steps.open();
   if (task.kind === "read") await steps.read();
   if (task.kind === "react") await steps.react(task.messageId, task.emoji, task.isOn);
   if (task.kind === "answer") await steps.answer(task.messageId, task.text);
   if (task.kind === "file") await steps.sendFile(task.path);
+}
+
+/** Leaves no chat open, so that nothing that arrives there counts as read. */
+async function tidyUp(page: WhatsAppPageHands): Promise<void> {
+  await page.closeUntil(async () => !(await page.has(`document.querySelector("#main")`)));
+  await page.write(SEARCH, "");
+  page.contents.delete();
 }
 
 /** Does something in a chat on the page of WhatsApp Web, and leaves no chat open there. */
@@ -274,15 +289,12 @@ export async function doOnWhatsAppPage(
   const hasNoDialog = async () => !(await page.has(`document.querySelector("[role=dialog]")`));
   try {
     await page.closeUntil(hasNoDialog);
-    if (task.kind === "read") await page.whileLookedAt(() => run(steps, task));
-    else await run(steps, task);
+    await run(steps, task);
     return { mayBeSent: steps.mayBeSent };
   } catch (error) {
     const reason = error instanceof PageRefusal ? error.message : "whatsapp_window_changed";
     return { reason, mayBeSent: steps.mayBeSent };
   } finally {
-    await page.closeUntil(async () => !(await page.has(`document.querySelector("#main")`)));
-    await page.write(SEARCH, "").catch(() => undefined);
-    contents.delete();
+    await tidyUp(page).catch(() => undefined);
   }
 }
