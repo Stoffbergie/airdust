@@ -7,19 +7,21 @@ import { toastRpcError } from "./workspaceActionHelpers.ts";
 
 /**
  * Whether Airdust notifies. Asks again when the window comes back, as System Settings can change
- * it. When macOS does not answer then, what it said about Airdust before stays. An answer from
- * before a newer question or a change is dropped, so it never undoes the switch.
+ * it. When macOS does not answer then, what it said about Airdust before stays. An answer older
+ * than the one shown or than a change is dropped, so it never undoes the switch.
  */
 export function useNotifications() {
   const [view, setView] = useState<NotificationsView | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
   const [isChanging, setIsChanging] = useState(false);
   const newestAskRef = useRef(0);
+  const shownAskRef = useRef(0);
   const refresh = useCallback(() => {
     const ask = ++newestAskRef.current;
     void callDaemonRpc<NotificationsView>("notifications.get")
       .then((next) => {
-        if (ask !== newestAskRef.current) return;
+        if (ask <= shownAskRef.current) return;
+        shownAskRef.current = ask;
         setHasFailed(false);
         setView((known) =>
           next.access === "unavailable" && known !== null
@@ -27,9 +29,7 @@ export function useNotifications() {
             : next,
         );
       })
-      .catch(() => {
-        if (ask === newestAskRef.current) setHasFailed(true);
-      });
+      .catch(() => setHasFailed(true));
   }, []);
   useEffect(() => {
     refresh();
@@ -40,7 +40,7 @@ export function useNotifications() {
     setIsChanging(true);
     void callDaemonRpc<NotificationsView>("notifications.set", { isOn })
       .then((next) => {
-        newestAskRef.current += 1;
+        shownAskRef.current = newestAskRef.current;
         setView(next);
       })
       .catch((err: unknown) => toastRpcError(err, "Notifications could not be changed"))
