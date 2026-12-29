@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { CloseSearchView, SearchAnswerView, SearchPartKind } from "@airdust/contracts";
 
+import { normalizeEmail } from "./newChatSenders.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
@@ -271,7 +272,9 @@ function nameThePerson(
 ): Pick<SearchAnswerView, "person"> {
   const person = who.length === 0 ? undefined : findPeopleNamed(view.people, who)[0];
   if (person === undefined) return {};
-  return { person: { name: person.name, email: person.email, chatId: person.chatId } };
+  return {
+    person: { name: person.name, email: normalizeEmail(person.email), chatId: person.chatId },
+  };
 }
 
 /**

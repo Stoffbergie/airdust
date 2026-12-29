@@ -32,7 +32,7 @@ function ResultLine({
   const { result } = row;
   const { text, words, clock, chats } = context;
   const exactWords = extractExactWords(text);
-  const isWholeChat = result.kind === "chat" && result.targetId === undefined;
+  const isWholeChat = result.targetId === undefined && result.chatId !== undefined;
   const chat = isWholeChat ? chats.get(result.chatId ?? "") : undefined;
   const note = result.note !== "" ? result.note : (chat?.workspaceName ?? "");
   return (

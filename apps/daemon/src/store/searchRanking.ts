@@ -1,5 +1,6 @@
 import type { SearchAnswerView, SearchResultView } from "@airdust/contracts";
 
+import { normalizeEmail } from "./newChatSenders.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import {
   countMatchingWords,
@@ -14,6 +15,10 @@ import { foldText, matchesEverySearchTerm } from "./searchText.ts";
 
 const ABOUT_THE_PERSON = 0.1;
 const MAX_PER_GROUP = 4;
+const MAX_PEOPLE = 6;
+const MAX_FOUND_PEOPLE = 21;
+/** More than anything else can score. */
+const FIRST_OF_ALL = 1000;
 const MAX_IN_ONLY_GROUP = 20;
 const MAX_AS_TYPED_IN_FULL_GROUP = 2;
 
@@ -146,21 +151,52 @@ function prioritizeWholeChats(
   return [...ones.filter(goesFirst), ...ones.filter((one) => !goesFirst(one))];
 }
 
+/** Picks the best of a kind. The chats of people who are listed themselves are not listed again. */
 function pickBest(
   ones: ReadonlyArray<RankedResult>,
   limit: number,
   isOnlyName: boolean,
+  chatsOfPeople: ReadonlyArray<SearchResultView>,
 ): Array<RankedResult> {
-  let pool = prioritizeWholeChats(ones, isOnlyName);
+  const others = ones.filter(({ result }) => !chatsOfPeople.includes(result));
+  let pool = prioritizeWholeChats(others, isOnlyName);
   for (;;) {
     const candidate = pickSlots(pool, limit);
     const survivingWhole = candidate
       .map(({ result }) => result)
       .filter(({ kind, targetId }) => kind === "chat" && targetId === undefined);
-    const nextPool = dropMessagesOfSurvivingChats(pool, survivingWhole, isOnlyName);
+    const listedChats = [...chatsOfPeople, ...survivingWhole];
+    const nextPool = dropMessagesOfSurvivingChats(pool, listedChats, isOnlyName);
     if (nextPool.length === pool.length) return candidate;
     pool = nextPool;
   }
+}
+
+function limitOf(kind: SearchResultView["kind"], isOnlyGroup: boolean): number {
+  if (isOnlyGroup) return MAX_IN_ONLY_GROUP;
+  return kind === "person" ? MAX_PEOPLE : MAX_PER_GROUP;
+}
+
+/** Finds the chats of the people that will be listed. */
+function findChatsOfPeople(
+  found: ReadonlyArray<RankedResult>,
+  limit: number,
+): ReadonlyArray<SearchResultView> {
+  const people = found.filter(({ result }) => result.kind === "person").slice(0, limit);
+  const chatIds = new Set(people.map(({ result }) => result.chatId));
+  return found
+    .filter((one) => isWholeChat(one) && chatIds.has(one.result.chatId))
+    .map(({ result }) => result);
+}
+
+/** Tells of a person with a chat what the chat would tell: its last message, and when that was. */
+function addLastMessage(
+  result: SearchResultView,
+  chatsOfPeople: ReadonlyArray<SearchResultView>,
+): SearchResultView {
+  if (result.kind !== "person" || result.chatId === undefined) return result;
+  const chat = chatsOfPeople.find(({ chatId }) => chatId === result.chatId);
+  return chat === undefined ? result : { ...result, note: chat.note, atMs: chat.atMs };
 }
 
 /** Groups ranked results by kind, placing an explicitly requested kind first. */
@@ -170,31 +206,32 @@ export function groupByKind(
   isOnlyName = false,
 ): SearchAnswerView["groups"] {
   const groups = Map.groupBy(found, ({ result }) => result.kind);
+  const isOnlyGroup = (kind: SearchResultView["kind"]) => groups.size === 1 || kind === askedKind;
+  const chatsOfPeople = findChatsOfPeople(found, limitOf("person", isOnlyGroup("person")));
   const entries = Array.from(groups, ([kind, ones]) => ({
     kind,
-    results: pickBest(
-      ones,
-      groups.size === 1 || kind === askedKind ? MAX_IN_ONLY_GROUP : MAX_PER_GROUP,
-      isOnlyName,
-    ).map(({ result }) => result),
-  }));
+    results: pickBest(ones, limitOf(kind, isOnlyGroup(kind)), isOnlyName, chatsOfPeople).map(
+      ({ result }) => addLastMessage(result, chatsOfPeople),
+    ),
+  })).filter(({ results }) => results.length > 0);
   return askedKind === undefined
     ? entries
     : entries.toSorted((a, b) => Number(b.kind === askedKind) - Number(a.kind === askedKind));
 }
 
 function toPersonResult(ctx: AnswerContext, person: KnownPerson): SearchResultView {
+  const email = normalizeEmail(person.email);
   return {
     id: `person:${person.accountId}:${person.subjectId}`,
     kind: "person",
     source: person.source,
     accountId: person.accountId,
     title: person.name,
-    note: person.email ?? "",
+    note: email ?? "",
     initials: person.initials,
     tint: person.tint,
     avatarUrl: ctx.findPicture(person.accountId, person.subjectId),
-    email: person.email,
+    email,
     chatId: person.chatId,
   };
 }
@@ -217,18 +254,19 @@ export function listPeopleInView(
 }
 
 /**
- * Finds people by their name. They go after everything else, as a person has no time. A search for
- * what someone wrote finds nobody.
+ * Finds people by their name. Those from a chat app go before everything else. Those only known
+ * from mail go last, as many are services. A search for what someone wrote finds nobody.
  */
 export function findPeople(ctx: AnswerContext): Array<RankedResult> {
   if (ctx.reading.when !== undefined || ctx.reading.isFromWho) return [];
-  return ctx.people
-    .filter(({ allNameWords }) =>
-      allNameWords.some((words) => matchesEverySearchTerm(words.join(" "), ctx.terms)),
-    )
-    .slice(0, 21)
-    .map((person, index) => {
-      const result = toPersonResult(ctx, person);
-      return { id: result.id, key: result.id, score: 1 / (100 + index), result };
-    });
+  const named = ctx.people.filter(({ allNameWords }) =>
+    allNameWords.some((words) => matchesEverySearchTerm(words.join(" "), ctx.terms)),
+  );
+  const fromChats = named.filter(({ source }) => source !== "mail");
+  const fromMail = named.filter(({ source }) => source === "mail");
+  return [...fromChats, ...fromMail].slice(0, MAX_FOUND_PEOPLE).map((person, index) => {
+    const result = toPersonResult(ctx, person);
+    const score = (person.source === "mail" ? 0 : FIRST_OF_ALL) + 1 / (100 + index);
+    return { id: result.id, key: result.id, score, result };
+  });
 }
