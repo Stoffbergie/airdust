@@ -123,16 +123,16 @@ export function offerPlaces(options: {
   const known = options.places
     .filter(({ name, address = "" }) => `${name} ${address}`.toLowerCase().includes(query))
     .map((place) => toOffered(place, options.times, options.known));
-  const knownNames = new Set(known.map(({ place }) => describePlace(place)));
+  const knownByName = new Map(known.map((option) => [describePlace(option.place), option]));
   const found = (options.found ?? []).map((view): EventPlace => ({ kind: "place", ...view }));
-  const hasNewPlaces = found.some((place) => !knownNames.has(describePlace(place)));
+  const hasNewPlaces = found.some((place) => !knownByName.has(describePlace(place)));
   const maxKnown = hasNewPlaces ? MAX_OFFERED_BESIDE_FOUND : MAX_OFFERED;
   const earlier = known.toSorted((a, b) => rankOffered(a) - rankOffered(b)).slice(0, maxKnown);
   const listed = new Set(earlier.map(({ place }) => describePlace(place)));
   const offered = [...earlier];
   for (const place of found) {
     const name = describePlace(place);
-    if (!listed.has(name)) offered.push({ place, isFound: true });
+    if (!listed.has(name)) offered.push(knownByName.get(name) ?? { place, isFound: true });
     listed.add(name);
   }
   const typed = readTypedPlace(options.query, options.places, options);
