@@ -1,7 +1,7 @@
 //! Lets an assistant ask the owner for access, and keeps the token it gets where only this
 //! computer's user can read it.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::env;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Write};
@@ -207,9 +207,12 @@ fn look_up_access(connection: &Connection) -> Result<Value, String> {
     Ok(read_data(&reply))
 }
 
-/// Whether a connection may send by itself. Without an answer from Airdust that is not ruled out.
-pub fn may_send(connection: &Connection) -> bool {
-    look_up_access(connection).map_or(true, |access| access["level"] == "write")
+/// Gives what a connection may do, or the least while Airdust does not say.
+pub fn find_level(connection: &Connection) -> String {
+    look_up_access(connection)
+        .ok()
+        .and_then(|access| access["level"].as_str().map(str::to_string))
+        .unwrap_or_else(|| "read".to_string())
 }
 
 /// Refuses a profile in use, and also one that Airdust says nothing certain about.
@@ -261,7 +264,7 @@ fn prepare_profile(connection: &Connection, profile: &str) -> Result<NewProfile,
         socket_path: connection.socket_path.clone(),
         token: None,
         profile: Some(profile.to_string()),
-        lists_sending: Cell::new(None),
+        listed_level: RefCell::new(None),
     };
     refuse_taken_profile(&own, profile)?;
     let path = profile_path(&own.socket_path, profile);

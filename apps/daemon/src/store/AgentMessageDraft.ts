@@ -4,7 +4,7 @@ import { isKnownCorrespondent } from "../outbox/agentSendPolicy.ts";
 import { isTooLong } from "./AgentChatDraft.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
 import { describeRecipients } from "./AgentReplyDraft.ts";
-import { type AllowedChat, findChat } from "./chatToAnswer.ts";
+import { type AllowedChat, findChatOf } from "./chatToAnswer.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -14,7 +14,7 @@ export interface MessageRequest {
   /** The accounts the connection reads, and those of them it may write drafts in. */
   readonly accountIds: ReadonlyArray<string>;
   readonly allowedIds: ReadonlyArray<string>;
-  /** Mail addresses, or the id of a chat. */
+  /** Mail addresses, or the id of a chat or of something in it. */
   readonly to: string;
   readonly subject: string;
   readonly text: string;
@@ -170,7 +170,7 @@ export function createAgentMessageDraft(
 ): DraftMessageOutcome {
   const { accountIds, accountId } = request;
   const wantedIds = accountIds.filter((id) => (accountId ?? id) === id);
-  const chat = findChat(store, wantedIds, request.to);
+  const chat = findChatOf(store, wantedIds, request.to);
   return chat === undefined
     ? createMailMessageDraft(store, request)
     : createChatMessageDraft(store, request, chat);

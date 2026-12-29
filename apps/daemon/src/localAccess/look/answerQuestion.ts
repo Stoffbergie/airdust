@@ -1,4 +1,5 @@
 import { formatLocalIso } from "../../store/ScopedItem.ts";
+import type { ScopedSearchResult } from "../../store/scopedSearch.ts";
 import { foldText } from "../../store/searchText.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
@@ -106,6 +107,17 @@ interface SearchedQuestion {
   readonly nowMs: number;
 }
 
+/** Searches at any time, first with the words that were read as a time, as a title can have them. */
+async function findAnyTime(
+  { words, allWords }: Question,
+  find: (query: string) => Promise<ScopedSearchResult>,
+): Promise<ScopedSearchResult> {
+  if (words === "") return find(words);
+  const found = await find(allWords);
+  const hasAllWords = found.notAllWords === undefined && found.results.length > 0;
+  return hasAllWords ? found : find(words);
+}
+
 /** Searches for what was asked, and without the time in it when nothing is from then. */
 async function search(asked: SearchedQuestion, reader: Reader): Promise<string> {
   const { question } = asked;
@@ -122,14 +134,12 @@ async function search(asked: SearchedQuestion, reader: Reader): Promise<string> 
     return scoped.search(request);
   };
   const range = pickTime(question, { isPlan: false, nowMs: asked.nowMs });
-  const { words, allWords } = question;
+  const { words } = question;
   const answer = await writeResults(await find(words, range), asked, reader);
   const isOnlyTime = words === "" && from === undefined;
   if (answer !== "" || isOnlyTime || range === undefined) return answer;
   if (skip > 0 && (await find(words, range, 0)).results.length > 0) return "";
-  const withAllWords = await find(allWords, undefined);
-  const isWhole = withAllWords.notAllWords === undefined && withAllWords.results.length > 0;
-  const anyTime = isWhole ? withAllWords : await find(words, undefined);
+  const anyTime = await findAnyTime(question, async (query) => find(query, undefined));
   const older = await writeResults(anyTime, asked, reader);
   return older && `Nothing from the time you gave, so this is from any time.\n${older}`;
 }

@@ -3,6 +3,7 @@ import { formatLocalIso } from "../../store/ScopedItem.ts";
 import { ArgumentError, readText } from "../callArguments.ts";
 import { describeCatchUp } from "../describeUse.ts";
 import type { Operation } from "../ScopeGuard.ts";
+import { writeAccounts } from "./accountLines.ts";
 import { answerQuestion } from "./answerQuestion.ts";
 import { readNextPart, writeNeedsMeNow } from "./needsMeNow.ts";
 import { writeNow } from "./plainLines.ts";
@@ -31,8 +32,9 @@ export const look: Operation = async (scoped, params) => {
   const reader = { scoped, now: formatLocalIso(nowMs) };
   const answers: Array<string> = [];
   for (const text of questions) {
-    const question = readQuestion(text, nowMs);
-    const answer = await answerQuestion(text, { question, nowMs }, reader);
+    const answer = /^accounts$/i.test(text)
+      ? writeAccounts(scoped)
+      : await answerQuestion(text, { question: readQuestion(text, nowMs), nowMs }, reader);
     answers.push(questions.length === 1 ? answer : `> ${text}\n${answer}`);
   }
   return { ok: true, data: [writeNow(nowMs), ...answers].join("\n\n") };

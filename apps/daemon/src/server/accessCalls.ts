@@ -41,7 +41,7 @@ const WAITING = {
 
 const REQUEST_NOTES = {
   waiting: WAITING.note,
-  approved: "The person agreed. whoami shows what you may do",
+  approved: "The person agreed. look accounts shows what you may do",
   declined: "The person said no. Do not ask again unless they tell you to",
   expired: "Nobody answered within a day. Ask again only if it is still needed",
 };
@@ -103,6 +103,17 @@ function readIcon(params: CallArguments): AgentIcon {
   );
 }
 
+/** Reads the icon a connection would like, which no other may have. */
+function readFreeIcon(store: StoreDb, { connectionId }: ScopedDb, params: CallArguments) {
+  const icon = readIcon(params);
+  if (isIconTaken(store, icon, connectionId)) {
+    throw new ArgumentError(
+      `Another agent has this icon. Take another shape, or as iconColor one of ${AGENT_ICON_COLORS.join(", ")}`,
+    );
+  }
+  return icon;
+}
+
 function readWish(params: CallArguments, level: AgentLevel): AccessWish {
   const reason = readOwnWords(params, "reason", { maxLength: MAX_REASON_LENGTH, isNeeded: true });
   return { reason, level, accounts: readAccounts(params) };
@@ -114,14 +125,17 @@ function ask(requests: AccessRequests, ...asked: Parameters<AccessRequests["add"
 }
 
 function askForMore(host: AccessHost, scoped: ScopedDb, params: CallArguments): unknown {
-  refuseUnknownArguments(params, ["level", "accounts", "reason"]);
+  refuseUnknownArguments(params, ["level", "accounts", "reason", "icon", "iconColor"]);
   const wish = readWish(params, readChoice(params, "level", AGENT_LEVELS) ?? "read");
   if (hasAlready(host.store, scoped.connectionId, wish)) {
     throw new ArgumentError(
       "You have all of this that Airdust can give. Ask for a higher level, or other accounts",
     );
   }
+  const wantsIcon = readText(params, "icon") !== "";
+  const icon = wantsIcon ? readFreeIcon(host.store, scoped, params) : undefined;
   ask(host.accessRequests, { ...wish, asker: { agentId: scoped.connectionId } });
+  if (icon !== undefined) suggestAgentIcon(host.store, scoped.connectionId, icon);
   return WAITING;
 }
 
@@ -176,7 +190,7 @@ function describeRequest(requests: AccessRequests, asker: AskerId) {
 }
 
 const REDUCED_NOTE =
-  "You got less than you asked for. whoami shows what you may do. Work with that, and do not ask for the rest again unless the person tells you to";
+  "You got less than you asked for. look accounts shows what you may do. Work with that, and do not ask for the rest again unless the person tells you to";
 
 /** Tells a connection what it asked for last, and whether it got all of that. */
 function describeOutcome(request: AccessRequest | undefined) {
@@ -243,11 +257,7 @@ function suggestIcon({ store }: AccessHost, { params, scoped }: AccessCall): Loc
   if (scoped === undefined) {
     return { ok: false, code: "unauthorized", message: "Only a connected agent can do this" };
   }
-  const icon = readIcon(params);
-  if (isIconTaken(store, icon, scoped.connectionId)) {
-    throw new ArgumentError("Another agent has this icon. Take another shape or color");
-  }
-  suggestAgentIcon(store, scoped.connectionId, icon);
+  suggestAgentIcon(store, scoped.connectionId, readFreeIcon(store, scoped, params));
   return {
     ok: true,
     data: { note: "The person sees it in Airdust, under Agents, and can use it" },
