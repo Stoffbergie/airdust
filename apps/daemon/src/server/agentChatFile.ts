@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off globalTimers:off
+import { waitForFirstChatListing } from "../adapters/chatOpenedConversations.ts";
 import { isFileRefusedError } from "../adapters/chatProblem.ts";
 import { noteChatProblem } from "../adapters/chatReach.ts";
 import { findUsableConversation } from "../adapters/chatReading.ts";
@@ -15,8 +16,8 @@ import {
 } from "./chatFileSource.ts";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
-/** An assistant waits for half a minute at most. */
-const FETCH_TIMEOUT_MS = 25_000;
+/** An assistant waits for half a minute at most, and part of that can be gone by now. */
+const FETCH_TIMEOUT_MS = 20_000;
 
 async function readFromWhatsApp(url: string): Promise<Buffer> {
   const range = `bytes=0-${String(MAX_FILE_BYTES)}`;
@@ -38,14 +39,15 @@ async function download(
   file: ChatFileSource & { readonly url: string },
   part: ChatFilePart,
 ): Promise<Buffer | FileProblem> {
-  const conversation = findUsableConversation(file.containerId, part.source.store);
-  if (conversation === undefined) return { problem: "notConnected" };
+  const collector = createCollector(toPlace(part, file));
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), FETCH_TIMEOUT_MS);
   try {
+    await waitForFirstChatListing(file.containerId, abort.signal);
+    const conversation = findUsableConversation(file.containerId, part.source.store);
+    if (conversation === undefined) return { problem: "notConnected" };
     const request = { isWebPage: file.mimeType === "text/html", signal: abort.signal };
     const response = await conversation.driver.fetchFile(file.url, request);
-    const collector = createCollector(toPlace(part, file));
     const bytes = await readWithinLimit(response, collector, abort);
     if (bytes === undefined) return { problem: "tooLarge" };
     await collector.save(file.name, file.mimeType);

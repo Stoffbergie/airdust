@@ -11,7 +11,7 @@ const FILE_PROBLEMS = {
     "This file is not on the Mac yet. When the person opens it once in Airdust, or in Apple Mail or WhatsApp, it can be read",
   notConnected:
     "This file is not on the Mac yet, and Teams or Slack cannot be reached for it now. Try again later",
-  refused: "Teams or Slack no longer hands out this file, so only the person can look for it there",
+  refused: "Teams or Slack does not hand out this file, so only the person can look for it there",
   sameName: "This message has more files with that name, so only the person can open the right one",
   noText:
     "Only PDF, Word (docx), Excel (xlsx), text, CSV, Markdown and JSON files can be read here. The person can open this file in Airdust",
