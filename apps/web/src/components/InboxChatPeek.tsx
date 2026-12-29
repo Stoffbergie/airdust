@@ -140,7 +140,7 @@ function PeekMessage({
           {msg.blocks.map((block, index) => (
             <div
               key={`${msg.id}-${String(index)}`}
-              className={block.kind === "quote" ? "text-ink-muted" : undefined}
+              className={block.kind === "quote" ? "line-clamp-2 text-ink-muted" : undefined}
             >
               <ChatText
                 spans={readSpans(block)}
