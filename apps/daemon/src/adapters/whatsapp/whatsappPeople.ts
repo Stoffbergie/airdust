@@ -22,6 +22,8 @@ export interface WhatsAppPeople {
   /** One id for one person, whichever of the two WhatsApp wrote down. */
   readonly idOf: (jid: string) => string;
   readonly nameOf: (id: string) => string;
+  /** Whether someone is in the address book, or is the person themselves. */
+  readonly isSaved: (id: string) => boolean;
   /** Every id WhatsApp may have written down for a person. */
   readonly listIds: (id: string) => ReadonlyArray<string>;
 }
@@ -104,16 +106,25 @@ export function readWhatsAppAddressBook(): ReadonlyMap<string, string> {
   return loadContacts().nameById;
 }
 
-/** The name a chat or group shows for someone, or the one they gave themselves. Never a number. */
-function findWrittenName(db: WhatsAppDb, id: string): string | undefined {
+/** Invisible marks WhatsApp puts around a number, so that it reads from left to right. */
+const DIRECTION_MARKS_SQL = "char(8234, 8236)";
+
+/**
+ * The name a chat or group shows for someone, or the one they gave themselves. Without any it is
+ * their number, the way WhatsApp writes it.
+ */
+function findWrittenName(db: WhatsAppDb, ids: ReadonlyArray<string>): string | undefined {
   const row = sqlGet<{ readonly name: string }>(
     db,
-    `SELECT name FROM (
-       SELECT ZPARTNERNAME AS name FROM ZWACHATSESSION WHERE ZCONTACTJID = ?1
-       UNION ALL SELECT ZCONTACTNAME FROM ZWAGROUPMEMBER WHERE ZMEMBERJID = ?1
-       UNION ALL SELECT ZPUSHNAME FROM ZWAPROFILEPUSHNAME WHERE ZJID = ?1)
-     WHERE name <> '' AND name NOT GLOB '+[0-9]*' AND name NOT GLOB '*=' LIMIT 1`,
-    id,
+    `WITH ids AS (SELECT value FROM json_each(?)),
+     written AS (
+       SELECT 1 AS place, ZPARTNERNAME AS name FROM ZWACHATSESSION WHERE ZCONTACTJID IN ids
+       UNION ALL SELECT 2, ZCONTACTNAME FROM ZWAGROUPMEMBER WHERE ZMEMBERJID IN ids
+       UNION ALL SELECT 3, ZPUSHNAME FROM ZWAPROFILEPUSHNAME WHERE ZJID IN ids)
+     SELECT trim(name, ${DIRECTION_MARKS_SQL}) AS name FROM written
+     WHERE name <> '' AND name NOT GLOB '*='
+     ORDER BY trim(name, ${DIRECTION_MARKS_SQL}) GLOB '+[0-9]*', place LIMIT 1`,
+    JSON.stringify(ids),
   );
   return row?.name;
 }
@@ -128,13 +139,13 @@ export function readWhatsAppPeople(db: WhatsAppDb, session: WhatsAppSession): Wh
     hiddenIdByPhoneId.set(session.selfId, session.selfHiddenId);
   }
   const names = new Map([[session.selfId, session.name]]);
-  const findName = (id: string): string => {
-    const hiddenId = hiddenIdByPhoneId.get(id);
-    const written = () => findWrittenName(db, id) ?? (hiddenId && findWrittenName(db, hiddenId));
-    return nameById.get(id) ?? written() ?? describePhone(id) ?? UNNAMED_PERSON;
-  };
+  const listIds = (id: string) => [id, hiddenIdByPhoneId.get(id) ?? id];
+  const findSavedName = (id: string) => listIds(id).flatMap((one) => nameById.get(one) ?? [])[0];
+  const findName = (id: string): string =>
+    findSavedName(id) ?? findWrittenName(db, listIds(id)) ?? describePhone(id) ?? UNNAMED_PERSON;
   return {
-    listIds: (id) => [id, hiddenIdByPhoneId.get(id) ?? id],
+    listIds,
+    isSaved: (id) => id === session.selfId || findSavedName(id) !== undefined,
     idOf: (jid) => {
       const id = toWhatsAppId(jid);
       return id === session.selfHiddenId ? session.selfId : (phoneIdByHiddenId.get(id) ?? id);

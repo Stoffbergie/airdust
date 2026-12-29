@@ -18,6 +18,8 @@ export interface ChatHeading {
   readonly isDirectMessage: boolean;
   /** The person or group. Absent for a channel, and for a conversation not in the chat list. */
   readonly face?: ChatFace | undefined;
+  /** True when the person is not in the address book of the app. */
+  readonly isUnsavedPerson?: boolean | undefined;
 }
 
 /** The heading of a conversation in the chat list. Absent when it is not there. */

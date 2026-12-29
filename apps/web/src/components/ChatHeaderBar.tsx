@@ -47,6 +47,9 @@ export function ChatHeaderBar(props: {
           <h2 className="min-w-0 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink">
             {heading.name}
           </h2>
+          {heading.isUnsavedPerson === true && (
+            <span className="shrink-0 text-[12.5px] text-ink-muted">Not in your contacts</span>
+          )}
           {props.isMuted && (
             <span role="img" aria-label="Muted" title="Muted" className="shrink-0 text-ink-muted">
               <BellOff size={15} strokeWidth={1.75} />

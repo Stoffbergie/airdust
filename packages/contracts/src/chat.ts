@@ -68,6 +68,8 @@ export const DirectMessageView = Schema.Struct({
   unsent: Schema.optional(UnsentState),
   /** True for a copy that lists leave out because the chat shows under another account. */
   isRepeated: Schema.Boolean,
+  /** True when the person is not in the address book of the app. */
+  isUnsavedPerson: Schema.optional(Schema.Boolean),
   /** "unknown" shows no mark: nobody could tell, or it was too long ago. Always so for a group. */
   presence: ChatPresence,
 });

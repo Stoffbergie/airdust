@@ -1,5 +1,6 @@
 import { isShownByWindow, namePicture } from "../../server/fileHeaders.ts";
 import type { ParsedChatFile, ParsedChatLink } from "../chatMessage.ts";
+import { readTemplateText } from "./whatsappDetails.ts";
 import { toMediaUrl } from "./whatsappFiles.ts";
 
 /** What WhatsApp notes about the file, link, place or person in a message. */
@@ -20,6 +21,8 @@ export interface WhatsAppMediaRow {
   /** The width of a picture, or where a place is, when WhatsApp noted that. */
   readonly longitude: number | null;
   readonly seconds: number;
+  /** Holds the words of a business message, which has no text. */
+  readonly metadata: Uint8Array | null;
 }
 
 interface FileKind {
@@ -55,6 +58,8 @@ const SMALL_PICTURE_TYPE = "image/jpeg";
 const CONTACT = 4;
 const PLACE = 5;
 const LINK = 7;
+/** The type of a message a business sent from a template. */
+export const TEMPLATE = 19;
 const GROUP_INVITE = 27;
 /** Photos, videos and voice messages that only the phone may show, and only one time. */
 const SHOWN_ONCE = new Map([
@@ -82,6 +87,7 @@ function describeMedia(row: WhatsAppMediaRow): string {
   if (type === LINK) return row.mediaUrl;
   if (type === CONTACT) return describeContact(row);
   if (type === PLACE) return describePlace(row);
+  if (type === TEMPLATE) return readTemplateText(row.metadata);
   if (type === GROUP_INVITE) return `Invitation to a group${title === "" ? "" : `: ${title}`}`;
   const kind = FILE_KINDS.get(type);
   if (kind !== undefined) return kind.isNamed === true ? "" : title;

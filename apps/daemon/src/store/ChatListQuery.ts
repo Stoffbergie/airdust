@@ -19,6 +19,9 @@ import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { HAS_QUOTED_THREADS_SQL, IS_THREAD_REPLY_SQL, READ_FLAG } from "./shownInChannel.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
 
+/** Marks the person behind a chat who is not in the address book of the app. */
+export const UNSAVED_PERSON_KIND = "whatsapp_unsaved";
+
 const NEVER_READ_MS = Number.MAX_SAFE_INTEGER;
 
 const IS_MENTION_SQL = `(i.flags_mask & 24) = 16`;
@@ -211,6 +214,7 @@ type DirectMessageSqlRow = ListedChatRow & {
   readonly is_bot: number;
   readonly last_activity_ms: number | null;
   readonly is_group: number | null;
+  readonly person_kind: string | null;
 };
 
 function readDmPresence(row: DirectMessageSqlRow): DirectMessageView["presence"] {
@@ -256,6 +260,7 @@ function toDirectMessageView(
     unread: row.unread_count,
     unreadThreadId: row.unread_count > 0 ? readUnreadThread(db, row.id) : undefined,
     ...readChatFlags(row),
+    isUnsavedPerson: row.person_kind === UNSAVED_PERSON_KIND || undefined,
     presence: readDmPresence(row),
   };
 }
@@ -275,6 +280,7 @@ export function queryDirectMessages(
     `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic,
             ${DM_UNREAD_SQL} AS unread_count, e.value_norm, e.initials, e.tint, e.avatar_url, e.presence,
             COALESCE(p.is_bot, 0) AS is_bot,
+            e.kind AS person_kind,
             ${IS_GROUP_SQL} AS is_group, ${LAST_MESSAGE_COLUMNS_SQL},
             COALESCE(m.created_at,
                      NULLIF(json_extract(c.meta_json, '$.latestMs'), 0)) AS last_activity_ms,

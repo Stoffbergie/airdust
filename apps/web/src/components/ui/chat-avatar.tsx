@@ -48,14 +48,17 @@ function GroupPicture(props: {
   );
 }
 
-/** The person or group a conversation is with: their pictures, or initials without one. */
+/**
+ * The person or group a conversation is with: its own picture, those of the members of a group
+ * without one, or initials.
+ */
 export function ChatFaceAvatar(props: {
   readonly face: ChatFace;
   readonly app?: AvatarApp | undefined;
   readonly size?: ChatAvatarSize;
 }) {
   const { face, app, size = "md" } = props;
-  if (face.isGroup) {
+  if (face.isGroup && face.avatarUrl === undefined) {
     return (
       <AvatarMarks app={app} isLarge={size === "tile"}>
         <GroupPicture faces={face.groupAvatars ?? []} size={size} />

@@ -47,7 +47,6 @@ interface MessageRow extends WhatsAppMediaRow {
   readonly date: number;
   readonly text: string;
   readonly fromJid: string;
-  readonly metadata: Uint8Array | null;
   readonly receiptInfo: Uint8Array | null;
 }
 
