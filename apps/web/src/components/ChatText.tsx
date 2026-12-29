@@ -16,6 +16,7 @@ import { ChatGroupCard } from "./ChatGroupCard.tsx";
 import { ChatPersonCard } from "./ChatPersonCard.tsx";
 import { MessageTimeChip } from "./event/MessageTimeChip.tsx";
 import { ExternalLink, MESSAGE_LINK } from "./ExternalLink.tsx";
+import { LinkPeek } from "./LinkPeek.tsx";
 import { OwnEmojiText } from "./OwnEmojiText.tsx";
 
 const INSET_PER_SPACE_PX = 5;
@@ -151,17 +152,20 @@ function ChatSpan(props: {
 
 /** One link, of which only some words may be bold. */
 function ChatLink(props: { readonly href: string; readonly spans: ReadonlyArray<ChatTextSpan> }) {
+  const { channelId } = useContext(ChatPersonContext);
   const label = props.spans.map(({ text }) => text).join("");
   const isAddress = /^https?:\/\/\S+$/i.test(label) || showsItsAddress(label, props.href);
   const shape = isAddress ? "inline-block max-w-[min(100%,46ch)] truncate align-bottom" : "";
+  const words = keyByOffset(props.spans, ({ text }) => text.length).map(({ key, part }) => (
+    <span key={key} className={spanClassName(part)}>
+      {part.text}
+    </span>
+  ));
+  const Link = channelId.length > 0 && /^https?:/i.test(props.href) ? LinkPeek : ExternalLink;
   return (
-    <ExternalLink href={props.href} className={shape}>
-      {keyByOffset(props.spans, ({ text }) => text.length).map(({ key, part }) => (
-        <span key={key} className={spanClassName(part)}>
-          {part.text}
-        </span>
-      ))}
-    </ExternalLink>
+    <Link key={props.href} href={props.href} className={shape}>
+      {words}
+    </Link>
   );
 }
 
