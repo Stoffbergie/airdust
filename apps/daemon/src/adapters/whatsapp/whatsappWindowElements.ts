@@ -82,9 +82,16 @@ function readElements() {
       toList(pasteboard.pasteboardItems).map((item) =>
         toList(item.types).map((type) => ({ type, data: item.dataForType(type) })),
       ),
+    /** A picture goes there as a screenshot does. WhatsApp leaves one alone that is only a link. */
     putFileOnClipboard: (path) => {
+      const ending = path.split(".").at(-1).toLowerCase();
+      const pictureType = { png: "public.png", jpg: "public.jpeg", jpeg: "public.jpeg" }[ending];
       pasteboard.clearContents;
-      pasteboard.writeObjects($([$.NSURL.fileURLWithPath(path)]));
+      if (pictureType) {
+        pasteboard.setDataForType($.NSData.dataWithContentsOfFile(path), pictureType);
+      } else {
+        pasteboard.writeObjects($([$.NSURL.fileURLWithPath(path)]));
+      }
       return Number(pasteboard.changeCount);
     },
     isClipboardOurs: (changeCount) => Number(pasteboard.changeCount) === changeCount,

@@ -13,6 +13,7 @@ export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const KEEP_UNUSED_MS = 60 * 24 * 60 * 60 * 1000;
 const RECENT_FILES = 4;
 const RECENT_MESSAGES = 50;
+const OUTGOING_SCHEME = "outgoing-file:";
 const FILE_ID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const MIME_TYPE_RE = /^[\w.+-]+\/[\w.+-]+$/;
 
@@ -34,6 +35,23 @@ export interface FileToSend extends OutgoingFile {
 
 function outgoingDir(dataDir: string): string {
   return NodePath.join(dataDir, "outgoing-files");
+}
+
+/** The address of a file that is on its way out, which is only read from here. */
+export function toOutgoingUrl(id: string): string {
+  return `${OUTGOING_SCHEME}${id}`;
+}
+
+/** Finds which file on its way out an address is about. */
+export function readOutgoingId(url: string | undefined): string | undefined {
+  const id = url?.startsWith(OUTGOING_SCHEME) === true ? url.slice(OUTGOING_SCHEME.length) : "";
+  return FILE_ID_RE.test(id) ? id : undefined;
+}
+
+/** Reads a file that is on its way out, or nothing when it is no longer kept. */
+export function readOutgoingFile(dataDir: string, id: string): Buffer | undefined {
+  const path = NodePath.join(outgoingDir(dataDir), id);
+  return NodeFS.existsSync(path) ? NodeFS.readFileSync(path) : undefined;
 }
 
 function recentFileKey(path: string, file: OutgoingFile): string {
