@@ -146,8 +146,8 @@ function planWanted(
   store: StoreDb,
   request: AccessWish,
   before: AgentRights | undefined,
+  accounts: ReadonlyArray<GrantableAccount> = queryGrantableAccounts(store.db),
 ): Pick<AccessRequestView, "wanted" | "unknownAccounts"> {
-  const accounts = queryGrantableAccounts(store.db);
   const usual = accounts
     .filter(({ id, isPrivate }) => (before === undefined ? !isPrivate : before.read.includes(id)))
     .map(({ id }) => id);
@@ -178,14 +178,17 @@ function readConnection(store: StoreDb, agentId: string) {
 }
 
 /**
- * Whether a connection has everything it asks for already. An account it has no access to never
- * counts, so that the answer tells nothing about which ones there are.
+ * Whether a connection has everything it asks for already. This only looks at the accounts it
+ * reads, and a kind of app always goes to the owner, so that the answer never depends on others.
  */
 export function hasAlready(store: StoreDb, agentId: string, wish: AccessWish): boolean {
   const connection = readConnection(store, agentId);
   if (connection === undefined) return false;
-  const { wanted, unknownAccounts } = planWanted(store, wish, connection.rights);
-  return unknownAccounts.length === 0 && !isWidened(connection.rights, wanted);
+  const { rights } = connection;
+  const own = queryGrantableAccounts(store.db).filter(({ id }) => rights.read.includes(id));
+  const ownWords = new Set(own.flatMap(({ id, name }) => [id.toLowerCase(), name.toLowerCase()]));
+  if (!wish.accounts.every((wanted) => ownWords.has(wanted.toLowerCase()))) return false;
+  return !isWidened(rights, planWanted(store, wish, rights, own).wanted);
 }
 
 /** Shows the owner what waits for an answer, leaving out connections that are gone or revoked. */
