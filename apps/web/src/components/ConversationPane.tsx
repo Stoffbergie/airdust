@@ -90,7 +90,7 @@ function useSidePane(props: ConversationPaneProps, conversationRef: RefObject<HT
 
 function ConversationHeader(props: {
   readonly view: ConversationPaneProps;
-  readonly showsDetails: boolean;
+  readonly pane: ReturnType<typeof useSidePane>;
   readonly onToggleDetails: () => void;
 }) {
   const { heading, triage, conversation, onOpenSearch } = props.view;
@@ -104,10 +104,12 @@ function ConversationHeader(props: {
               <Search size={17} strokeWidth={1.6} />
             </IconButton>
           </span>
-          <span className="inline-flex @max-[380px]:hidden">
+          <span
+            className={`inline-flex ${props.pane.openThread !== undefined ? "@max-[380px]:hidden" : ""}`}
+          >
             <IconButton
               label="Details"
-              isPressed={props.showsDetails}
+              isPressed={props.pane.details !== null}
               onClick={props.onToggleDetails}
             >
               <Info size={17} strokeWidth={1.6} />
@@ -239,7 +241,7 @@ export function ConversationPane(props: ConversationPaneProps) {
         >
           <ConversationHeader
             view={props}
-            showsDetails={pane.details !== null}
+            pane={pane}
             onToggleDetails={() => {
               selectThread(null);
               pane.setWantsDetails(pane.details === null);

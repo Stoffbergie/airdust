@@ -225,12 +225,12 @@ function describeAnswer(
 /** Goes through a thread of quotes from the top, and tells of each reply what it answers. */
 export function createAnswerDescriber(): (
   message: ChatMessageView,
-  sender: string,
+  writer: string,
 ) => ChatMessageView {
-  const above: Array<{ readonly id: string; readonly sender: string }> = [];
-  return (message, sender) => {
-    const newestFromOthers = above.findLast((earlier) => earlier.sender !== sender)?.id;
-    above.push({ id: message.id, sender });
+  const above: Array<{ readonly id: string; readonly writer: string }> = [];
+  return (message, writer) => {
+    const newestFromOthers = above.findLast((earlier) => earlier.writer !== writer)?.id;
+    above.push({ id: message.id, writer });
     return describeAnswer(message, newestFromOthers);
   };
 }

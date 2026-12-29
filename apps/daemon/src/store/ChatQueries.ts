@@ -329,7 +329,8 @@ export function queryChatMessages(
     prevAt = at;
     prevDayLabel = dayLabel;
     const hydrated = hydrateChatMessageRow(db, row, options.clock, compact);
-    const message = isQuotedThread ? describeAnswer(hydrated, sender) : hydrated;
+    const writer = hydrated.isSelf ? "self" : row.sender_subject_id;
+    const message = isQuotedThread ? describeAnswer(hydrated, writer) : hydrated;
     return {
       ...message,
       lastReply: row.parent_item_id === null ? readLastReply(db, row, options.clock) : undefined,

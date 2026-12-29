@@ -43,14 +43,16 @@ export function useThreadBox(options: ThreadBoxOptions): ThreadBox {
     return { boxKey, inputRef, placeholder: undefined, canReply: true, onReply: undefined };
   }
   const first = messages.find(({ id }) => id === parentId);
+  const canReply = first !== undefined && first.isDeleted !== true;
+  const pickMessage = (msg: ChatEntry) => {
+    answerMessage(boxKey, msg);
+    inputRef.current?.focus();
+  };
   return {
     boxKey,
     inputRef,
     placeholder: describeAnswered(messages),
-    canReply: first !== undefined && first.isDeleted !== true,
-    onReply: (msg) => {
-      answerMessage(boxKey, msg);
-      inputRef.current?.focus();
-    },
+    canReply,
+    onReply: canReply ? pickMessage : undefined,
   };
 }
