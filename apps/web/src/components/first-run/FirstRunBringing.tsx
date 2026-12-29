@@ -14,13 +14,14 @@ import { formatMonthLabel } from "../../lib/inboxItems.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { readSigningIn, useChatSignIns } from "../../lib/useChatSignIn.ts";
 import { FirstRunBringingPanes } from "./FirstRunBringingPanes.tsx";
-import { SkyButton } from "./SkyButton.tsx";
+import { FirstRunButton } from "./FirstRunButton.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 type BringingMode = "syncing" | "reconnect" | "problem" | "offline";
 
 interface FirstRunBringingProps {
   readonly ws: Workspace;
+  readonly onProgress: (percent: number) => void;
   readonly onDone: () => void;
 }
 
@@ -28,20 +29,23 @@ function useSyncProgress(
   trueProgress: number,
   isSettled: boolean,
   isPaused: boolean,
-  onDone: () => void,
+  { onProgress, onDone }: Pick<FirstRunBringingProps, "onProgress" | "onDone">,
 ): number {
-  const [shown, setShown] = useState(() => Math.min(trueProgress, 64));
+  const [shown, setShown] = useState(0);
   const finish = useEffectEvent(onDone);
+  const advance = useEffectEvent((percent: number) => {
+    setShown(percent);
+    onProgress(percent);
+  });
 
   useEffect(() => {
-    if (isPaused) return;
     const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (shown < trueProgress) {
-      const step = isReduced ? trueProgress : Math.min(trueProgress, shown + 18);
-      const timer = window.setTimeout(() => setShown(step), isReduced ? 120 : 280);
+    if (shown !== trueProgress) {
+      const step = isReduced ? trueProgress : Math.min(trueProgress, shown + 30);
+      const timer = window.setTimeout(() => advance(step), isReduced ? 120 : 280);
       return () => window.clearTimeout(timer);
     }
-    if (!isSettled) return;
+    if (isPaused || !isSettled) return;
     const finishTimer = window.setTimeout(finish, isReduced ? 220 : 560);
     return () => window.clearTimeout(finishTimer);
   }, [isPaused, isSettled, shown, trueProgress]);
@@ -107,12 +111,12 @@ function BringingFooter(props: {
         className="first-run-foot-row first-run-enter"
         style={{ "--delay": "0.24s" } as CSSProperties}
       >
-        <SkyButton isMain onClick={() => props.onSignIn(firstReconnect)}>
+        <FirstRunButton isMain onClick={() => props.onSignIn(firstReconnect)}>
           {`Sign in to ${firstReconnect.label}`}
-        </SkyButton>
-        <SkyButton isQuiet onClick={() => props.onSkipReconnect(firstReconnect.key)}>
+        </FirstRunButton>
+        <FirstRunButton isQuiet onClick={() => props.onSkipReconnect(firstReconnect.key)}>
           Continue without it
-        </SkyButton>
+        </FirstRunButton>
       </div>
     );
   }
@@ -122,12 +126,12 @@ function BringingFooter(props: {
         className="first-run-foot-row first-run-enter"
         style={{ "--delay": "0.24s" } as CSSProperties}
       >
-        <SkyButton isMain onClick={props.onDone}>
+        <FirstRunButton isMain onClick={props.onDone}>
           Continue to inbox
-        </SkyButton>
-        <SkyButton isQuiet onClick={props.onRetryOffline}>
+        </FirstRunButton>
+        <FirstRunButton isQuiet onClick={props.onRetryOffline}>
           Try again
-        </SkyButton>
+        </FirstRunButton>
       </div>
     );
   }
@@ -137,12 +141,12 @@ function BringingFooter(props: {
         className="first-run-foot-row first-run-enter"
         style={{ "--delay": "0.24s" } as CSSProperties}
       >
-        <SkyButton isMain onClick={props.onDone}>
+        <FirstRunButton isMain onClick={props.onDone}>
           Continue anyway
-        </SkyButton>
-        <SkyButton isQuiet onClick={props.onRecheckProblems}>
+        </FirstRunButton>
+        <FirstRunButton isQuiet onClick={props.onRecheckProblems}>
           Recheck
-        </SkyButton>
+        </FirstRunButton>
       </div>
     );
   }
@@ -167,7 +171,7 @@ function BringingFooter(props: {
 }
 
 /** Steps 8 and 9: shows live syncing progress and handles any account that needs sign-in again. */
-export function FirstRunBringing({ ws, onDone }: FirstRunBringingProps) {
+export function FirstRunBringing({ ws, onProgress, onDone }: FirstRunBringingProps) {
   const [skippedReconnectKeys, setSkippedReconnectKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -192,7 +196,10 @@ export function FirstRunBringing({ ws, onDone }: FirstRunBringingProps) {
   });
   const mode = resolvePauseMode(state, firstSyncPending || calendarFirstSyncPending);
   const isPaused = mode !== "syncing";
-  const progress = useSyncProgress(state.progress, state.isSettled, isPaused, onDone);
+  const progress = useSyncProgress(state.progress, state.isSettled, isPaused, {
+    onProgress,
+    onDone,
+  });
   const { title, subtitle } = describeHeading(state, mode);
   const calendarDay = String(ws.snapshot?.todayDayOfMonth ?? 15);
   const calendarMonth = formatMonthLabel(ws.nowMs);

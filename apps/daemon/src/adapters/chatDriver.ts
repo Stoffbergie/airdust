@@ -98,6 +98,8 @@ export interface ChatPosition {
 export interface ChatReactionChange {
   readonly key: string;
   readonly isOn: boolean;
+  /** Turns false once the person picks another reaction for a message that takes only one. */
+  readonly isWanted?: (() => boolean) | undefined;
 }
 
 /** What goes with the question whether people are there. */

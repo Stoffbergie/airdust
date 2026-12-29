@@ -2,6 +2,7 @@ import type { NotificationsView } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
 import { readNotificationAccess } from "../adapters/macNotifier.ts";
+import { listQuietApps } from "../adapters/quietApps.ts";
 import { stageChatOutboxMessage } from "../outbox/heldChat.ts";
 import { silenceCall } from "../store/incomingCalls.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -11,9 +12,9 @@ import { optStr, str } from "./rpcHelpers.ts";
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
 async function readView({ notifier }: DaemonRpcContext): Promise<NotificationsView> {
-  if (notifier === undefined) return { isOn: false, access: "unavailable" };
+  if (notifier === undefined) return { isOn: false, access: "unavailable", quietApps: [] };
   const access = await readNotificationAccess({ ask: false });
-  return { isOn: notifier.isOn, access };
+  return { isOn: notifier.isOn, access, quietApps: await listQuietApps() };
 }
 
 /** Has macOS ask, and turns notifications on for what came in since, once they are allowed. */
@@ -24,7 +25,7 @@ async function turnOn({ notifier, nowMs }: DaemonRpcContext): Promise<Notificati
     throw new Error("Airdust could not ask macOS. Try again");
   }
   notifier.turn(access === "granted", pressedAtMs);
-  return { isOn: notifier.isOn, access };
+  return { isOn: notifier.isOn, access, quietApps: await listQuietApps() };
 }
 
 /** RPCs for the notifications of macOS. Only turning them on can bring up its question. */

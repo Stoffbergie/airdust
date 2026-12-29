@@ -1,6 +1,6 @@
 import type { SearchAnswerView } from "@airdust/contracts";
 
-import type { NavSection } from "../workspaceTypes.ts";
+import type { NavSection, NewChatPersonRef } from "../workspaceTypes.ts";
 
 export type SearchCommandIcon = NavSection | "settings" | "compose";
 
@@ -17,7 +17,7 @@ export interface SearchCommand {
 /** What the commands need of the app. A command for something that cannot be done is left out. */
 export interface SearchCommandActions {
   readonly startEmail: ((to?: string) => void) | undefined;
-  readonly startChat: (() => void) | undefined;
+  readonly startChat: ((person?: NewChatPersonRef) => void) | undefined;
   readonly startEvent: (() => void) | undefined;
   readonly openChat: (chatId: string) => void;
   readonly openSection: (section: NavSection) => void;
@@ -62,7 +62,7 @@ export function listNewCommands(actions: SearchCommandActions): Array<SearchComm
     });
   }
   if (startChat !== undefined) {
-    commands.push({ id: "new-chat", label: "New chat", icon: "chats", run: startChat });
+    commands.push({ id: "new-chat", label: "New chat", icon: "chats", run: () => startChat() });
   }
   if (startEvent !== undefined) {
     commands.push({ id: "new-event", label: "New event", icon: "calendar", run: startEvent });

@@ -35,10 +35,12 @@ import {
   resolveEffectivePicks,
   useNewChatSubmit,
 } from "./useNewChatSubmit.ts";
+import { useStartWith } from "./useStartWith.ts";
 import type { StageChatMessageInput } from "./workspaceChatActions.ts";
-import type { ChatChannel, DirectMessageThread } from "./workspaceTypes.ts";
+import type { ChatChannel, DirectMessageThread, NewChatPersonRef } from "./workspaceTypes.ts";
 
 interface UseNewChatInput {
+  readonly startWith: NewChatPersonRef | undefined;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly allowSend: boolean;
@@ -276,6 +278,7 @@ export function useNewChat(input: UseNewChatInput) {
     setError: submitState.setError,
     submit: submitState.submit,
   });
+  useStartWith({ ...input, ...derived, isLoaded, fields, toggleChoice: actions.toggleChoice });
   return {
     ...derived,
     ...actions,

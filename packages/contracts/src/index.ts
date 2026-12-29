@@ -157,7 +157,7 @@ export {
   NoteSpan,
 } from "./notes.ts";
 export { KeepRange, KeptDataView } from "./keptData.ts";
-export { ItemInView, NotificationsView } from "./notifications.ts";
+export { ItemInView, NotificationsView, NotifyingApp } from "./notifications.ts";
 export { OutboxItemView, OutboxPersonView } from "./outbox.ts";
 export {
   CloseSearchView,

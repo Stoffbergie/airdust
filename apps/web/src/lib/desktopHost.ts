@@ -1,3 +1,5 @@
+import type { NotifyingApp } from "@airdust/contracts";
+
 import type { Appearance } from "./workspaceTypes.ts";
 
 export type DesktopSystemSettingsPane =
@@ -8,7 +10,8 @@ export type DesktopSystemSettingsPane =
   | "camera"
   | "microphone"
   | "screen"
-  | "notifications";
+  | "notifications"
+  | `notifications-${NotifyingApp}`;
 /** What can be shared in a call: a window the person picks, or the whole screen. */
 export type SharedThing = "window" | "screen";
 export type DesktopIconVariant = "cobalt" | "carbon" | "stone";

@@ -37,6 +37,10 @@ function isMade(db: DatabaseSync, { name }: LaterIndex): boolean {
   return sqlGet(db, `SELECT 1 FROM sqlite_master WHERE name = ?`, name) !== undefined;
 }
 
+export function isSenderIndexMade(db: DatabaseSync): boolean {
+  return isMade(db, SENDER_NAMES);
+}
+
 export function isUsedEmojiIndexMade(db: DatabaseSync): boolean {
   return isMade(db, USED_EMOJI);
 }

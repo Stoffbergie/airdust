@@ -8,11 +8,12 @@ import { findVideoCallUrl, unwrapLink } from "@airdust/shared/calendarLinks";
 import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
 import { type CalendarRowSql, listAllCalendarRows } from "./CalendarQueries.ts";
 import { toPlainDescription } from "./eventDescription.ts";
+import { readKnownPeople } from "./knownPeople.ts";
 import { type FindPictureUrl, readPictureUrls } from "./personPictures.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { readRepeatedChats, type RepeatedChats } from "./repeatedChats.ts";
 import { buildVisibleItemCondition } from "./SearchEntityQueries.ts";
-import { type KnownPerson, readKnownPeople } from "./searchPeople.ts";
+import type { KnownPerson } from "./searchPeople.ts";
 import { foldText } from "./searchText.ts";
 
 const OVERLAY_WINDOW_MS = 2 * DAY_MS;
@@ -68,6 +69,7 @@ export interface ShelvedChat {
 export interface SearchShelf {
   readonly events: ReadonlyArray<ShelvedEvent>;
   readonly files: ReadonlyArray<ShelvedFile>;
+  /** Everyone with mail or a chat of their own. */
   readonly people: ReadonlyArray<KnownPerson>;
   readonly chats: ReadonlyArray<ShelvedChat>;
   readonly repeatedChats: RepeatedChats;

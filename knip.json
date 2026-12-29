@@ -14,7 +14,7 @@
       "ignoreDependencies": ["electron-builder"]
     },
     "apps/site": {
-      "entry": ["src/entry-ssg.tsx"],
+      "entry": ["src/entry-ssg.tsx", "src/client/main.ts"],
       "project": ["src/**/*.{ts,tsx}"]
     },
     "apps/web": {

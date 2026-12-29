@@ -2,9 +2,9 @@ import { Check } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { isDesktopHost, relaunchDesktopApp } from "../../lib/desktopHost.ts";
+import { FirstRunButton } from "./FirstRunButton.tsx";
 import { FirstRunCopy } from "./FirstRunCopy.tsx";
 import { SettingsHint } from "./SettingsHint.tsx";
-import { SkyButton } from "./SkyButton.tsx";
 
 const CHECK_EVERY_MS = 2_500;
 const SHOW_DONE_MS = 1_600;
@@ -102,14 +102,14 @@ export function FirstRunSwitch({
           )}
         </p>
         {!canRead && needsRestart && (
-          <SkyButton isQuiet isDisabled={isRestarting} onClick={() => void handleRestart()}>
+          <FirstRunButton isQuiet isDisabled={isRestarting} onClick={() => void handleRestart()}>
             It’s on, restart Airdust
-          </SkyButton>
+          </FirstRunButton>
         )}
         {!canRead && (
-          <SkyButton isQuiet isDisabled={isRestarting} onClick={onSkip}>
+          <FirstRunButton isQuiet isDisabled={isRestarting} onClick={onSkip}>
             Not now
-          </SkyButton>
+          </FirstRunButton>
         )}
       </FirstRunCopy>
       <div className="first-run-hint">

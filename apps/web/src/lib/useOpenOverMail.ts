@@ -1,11 +1,18 @@
 import { toast } from "@ui-sdk/react/toast";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { closeCallLobby, isCallLobbyOpen } from "./callLobby.ts";
 import { dismissOpenMenus } from "./dismissMenus.ts";
 import { markComposeEmailOpen } from "./draftActivity.ts";
 import { newDraftId, type SavedEmail } from "./savedDrafts.ts";
-import type { ActiveModal, NavSection, SettingsPage } from "./workspaceTypes.ts";
+import type { ActiveModal, NavSection, NewChatPersonRef, SettingsPage } from "./workspaceTypes.ts";
 
 interface NewMessage {
   /** Keeps one compose session mounted even after its draft id is recorded. */
@@ -22,6 +29,8 @@ interface OpenOverMail {
   readonly newMessage?: NewMessage | undefined;
   /** The page Settings opens on. */
   readonly settingsPage?: SettingsPage | undefined;
+  /** Who New chat starts with, or nobody. */
+  readonly newChatPerson?: NewChatPersonRef | undefined;
 }
 
 interface OpenOverMailContext {
@@ -39,7 +48,7 @@ function nextModalState(
   const resolved = typeof next === "function" ? next(open.activeModal) : next;
   if (resolved === open.activeModal) return open;
   if (resolved !== null) closeCallLobby();
-  return { ...open, activeModal: resolved, settingsPage: undefined };
+  return { ...open, activeModal: resolved, settingsPage: undefined, newChatPerson: undefined };
 }
 
 function nextUnlessBusyState(
@@ -167,10 +176,29 @@ export function useNewEventDraft() {
   return { newEventDraftId, openNewEvent, closeNewEvent, clearNewEvent };
 }
 
+/** Opens dialogs that are told what to start with. */
+function useOpenWith(setOpen: Dispatch<SetStateAction<OpenOverMail>>) {
+  const openSettings = useCallback(
+    (page: SettingsPage) => {
+      closeCallLobby();
+      setOpen((current) => ({ ...current, activeModal: "settings", settingsPage: page }));
+    },
+    [setOpen],
+  );
+  const openNewChat = useCallback(
+    (person?: NewChatPersonRef) => {
+      closeCallLobby();
+      setOpen((current) => ({ ...current, activeModal: "new-chat", newChatPerson: person }));
+    },
+    [setOpen],
+  );
+  return { openSettings, openNewChat };
+}
+
 /** Opens something over what is shown: a dialog, or the window a new message is written in. */
 export function useOpenOverMail(context: OpenOverMailContext) {
   const [open, setOpen] = useState<OpenOverMail>({ activeModal: null });
-  const { activeModal, newMessage, settingsPage = "look" } = open;
+  const { activeModal, newMessage, settingsPage = "look", newChatPerson } = open;
   const openEmailId = newMessage?.email?.id;
   useEffect(() => markComposeEmailOpen(openEmailId), [openEmailId]);
   const refs = useRef({ context, current: open });
@@ -182,10 +210,7 @@ export function useOpenOverMail(context: OpenOverMailContext) {
       setModalWithContext({ ...refs.current, setOpen }, next),
     [],
   );
-  const openSettings = useCallback((page: SettingsPage) => {
-    closeCallLobby();
-    setOpen((current) => ({ ...current, activeModal: "settings", settingsPage: page }));
-  }, []);
+  const { openSettings, openNewChat } = useOpenWith(setOpen);
   const openCompose = useCallback(
     (email?: SavedEmail, options?: { readonly keepActiveEvent?: boolean }) =>
       openComposeWithContext({ ...refs.current, setOpen }, email, options),
@@ -214,6 +239,8 @@ export function useOpenOverMail(context: OpenOverMailContext) {
     setActiveModal,
     settingsPage,
     openSettings,
+    newChatPerson,
+    openNewChat,
     isComposing: newMessage !== undefined,
     newMessage,
     openCompose,

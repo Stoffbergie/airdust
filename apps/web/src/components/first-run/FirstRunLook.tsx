@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { APPEARANCES, THEMES } from "../../lib/look.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { FirstRunAppPreview } from "./FirstRunAppPreview.tsx";
-import { SkyButton } from "./SkyButton.tsx";
+import { FirstRunButton } from "./FirstRunButton.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -93,9 +93,9 @@ export function FirstRunLook({ ws, onContinue }: FirstRunLookProps) {
           className="first-run-actions first-run-enter"
           style={{ "--delay": "0.24s" } as CSSProperties}
         >
-          <SkyButton isMain onClick={onContinue}>
+          <FirstRunButton isMain onClick={onContinue}>
             Looks good
-          </SkyButton>
+          </FirstRunButton>
         </div>
       </section>
       <FirstRunAppPreview ws={ws} variant="look" />

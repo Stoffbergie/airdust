@@ -1,0 +1,78 @@
+.around {
+  text-align: center;
+  overflow: clip;
+  padding-top: clamp(30px, 3vw, 44px);
+}
+
+.around .lead {
+  margin-inline: auto;
+  max-width: 640px;
+  text-wrap: balance;
+}
+
+.sys {
+  position: relative;
+  width: min(940px, 118vw);
+  aspect-ratio: 1/0.66;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.sys canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.sys img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+  width: 10.6%;
+}
+
+.more-link {
+  margin-top: 26px;
+  font-size: 18px;
+}
+
+.more-link a {
+  position: relative;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+}
+
+.more-link a::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+
+.around .sys {
+  aspect-ratio: 1/0.66;
+  margin-bottom: 18px;
+}
+
+@media (min-width: 901px) {
+  .around .sys {
+    width: min(1080px, 92vw);
+    aspect-ratio: 1/0.62;
+    margin-bottom: 44px;
+  }
+}
+
+@media (max-width: 600px) {
+  .sys {
+    width: 100vw;
+  }
+
+  .around .sys {
+    width: 100vw;
+    aspect-ratio: 1/0.78;
+    margin-bottom: 18px;
+  }
+}

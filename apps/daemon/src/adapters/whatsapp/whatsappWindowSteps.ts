@@ -292,20 +292,6 @@ function isOpenOneShared(window, chat) {
   return chat.sharedNames.map(clean).includes(header) || listRows(window, header).length > 1;
 }
 
-function isInUse() {
-  return !ax.isLocked() && ax.isWhatsAppInFront() && ax.secondsSinceInput() < QUIET_SECONDS;
-}
-/** Does nothing while the person uses WhatsApp, so that nothing changes under their hands. */
-function requireFree() {
-  if (ax.isLocked()) refuse("whatsapp_locked");
-  if (isInUse()) refuse("whatsapp_in_use");
-}
-
-function pressWhenFree(element, reason) {
-  requireFree();
-  press(element, reason);
-}
-
 /** Opens a conversation, does something in it, and has WhatsApp show what it showed before. */
 function inChat({ chat, kind }, work) {
   requireFree();
@@ -314,6 +300,9 @@ function inChat({ chat, kind }, work) {
   const front = ax.readFront();
   const wasInFront = ax.isWhatsAppInFront();
   const wasHidden = ax.app() ? ax.isHidden() : false;
+  stayBehind = () => {
+    if (!wasInFront && ax.isWhatsAppInFront()) ax.bringBack(front);
+  };
   const window = requireWindow();
   if (findById("MultiSend_BackButton") || findRole("AXSheet")) refuse("whatsapp_busy");
   const before = { window, header: readHeader(window), pages: 0 };
@@ -337,7 +326,7 @@ function inChat({ chat, kind }, work) {
     opened.forEach(closeChatWindow);
     if (opened.length === 0 && !isLeft) putBack(before);
     if (wasHidden) ax.hide();
-    if (!wasInFront && ax.isWhatsAppInFront()) ax.bringBack(front);
+    stayBehind();
   }
 }
 `;

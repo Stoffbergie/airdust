@@ -75,7 +75,8 @@ export function narrowSearch(
   { from = "", range }: SearchLimits,
 ): SearchNarrowing {
   const who = parseSearchTerms(from);
-  const people = who.length === 0 ? [] : listPeopleInView(readSearchShelf(db), new Set(accountIds));
+  const people =
+    who.length === 0 ? [] : listPeopleInView(readSearchShelf(db).people, new Set(accountIds));
   const address = readWholeAddress(from);
   const withAddress = address === undefined ? [] : findPeopleWithAddress(people, address);
   const known = who.length === 0 ? undefined : senderTermsOf(people, who, withAddress);

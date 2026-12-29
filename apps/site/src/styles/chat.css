@@ -1,0 +1,263 @@
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.tabs {
+  user-select: none;
+  -webkit-user-select: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-left: -14px;
+}
+
+.talkto {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: clamp(40px, 5vw, 80px);
+}
+
+.talkto h2 {
+  font-size: clamp(44px, 5vw, 72px);
+}
+
+.talk-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 44px;
+}
+
+.tabs button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 6px 16px;
+  border-radius: 30px;
+  color: #b4b4b0;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.tabs img {
+  width: min(84px, 72%);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tabs small {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.tabs button:hover img {
+  transform: translateY(-4px);
+}
+
+.tabs button[aria-selected="true"] {
+  background: #242424;
+  color: #fff;
+}
+
+.thread {
+  position: relative;
+  background: #161616;
+  border-radius: 34px;
+  padding: 22px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  height: 570px;
+}
+
+.with {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px;
+  font-size: 19px;
+}
+
+.with b {
+  font-weight: 600;
+}
+
+.with .face {
+  width: 44px;
+  height: 44px;
+}
+
+.log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding: 0 16px;
+  padding-top: 24px !important;
+}
+
+.log > :first-child {
+  margin-top: auto;
+}
+
+.write {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 34px;
+  background: #242424;
+  border-radius: 22px;
+  padding: 9px 9px 9px 22px;
+}
+
+.write:focus-within {
+  background: #303030;
+}
+
+.write input {
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  font-size: 19px;
+  outline: 0;
+}
+
+.write input::placeholder {
+  color: #a5a5a1;
+}
+
+.write button {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #fff;
+  color: #000;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.log .msg.same {
+  margin-top: -14px;
+}
+
+.log .msg.same b {
+  display: none;
+}
+
+.tabs img[src*="whatsapp"] {
+  transform: scale(1.08);
+}
+
+@media (min-width: 901px) {
+  .thread {
+    height: 496px;
+  }
+
+  .talkto {
+    padding-top: 144px;
+  }
+
+  .talk-copy {
+    justify-content: center;
+    gap: 56px;
+  }
+
+  .tabs {
+    margin-left: 0;
+  }
+
+  .tabs button:first-child {
+    margin-left: -18px;
+  }
+}
+
+@media (min-width: 1680px) {
+  .talkto h2 {
+    font-size: 86px;
+  }
+
+  .thread {
+    height: 560px;
+  }
+
+  .log .msg {
+    font-size: 30px;
+  }
+}
+
+@media (max-width: 1180px) and (min-width: 901px) {
+  .talkto {
+    gap: 40px;
+  }
+}
+
+@media (max-width: 900px) {
+  .talkto {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .talk-copy {
+    gap: 28px;
+  }
+
+  .tabs {
+    margin: 0;
+    gap: 4px;
+  }
+
+  .tabs button {
+    padding: 14px 2px 12px;
+    border-radius: 22px;
+    gap: 9px;
+  }
+
+  .tabs img {
+    width: 52px;
+  }
+
+  .tabs small {
+    font-size: 15px;
+  }
+
+  .with {
+    padding: 0 6px;
+  }
+
+  .thread {
+    border-radius: 26px;
+    padding: 24px 12px 12px;
+    height: 496px;
+  }
+
+  .log {
+    padding: 0 6px;
+  }
+
+  .talkto h2 {
+    font-size: clamp(40px, 6.6vw, 60px);
+  }
+}
+
+@media (min-width: 601px) and (max-width: 900px) {
+  .thread {
+    max-width: none;
+    height: 516px;
+  }
+
+  .log .msg {
+    font-size: 26px;
+  }
+
+  .log .msg b {
+    font-size: 18px;
+  }
+}

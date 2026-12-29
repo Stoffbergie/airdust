@@ -2,6 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { CloseSearchView, SearchAnswerView, SearchPartKind } from "@airdust/contracts";
 
+import { readPeopleAndStrangers } from "./knownPeople.ts";
+import { normalizeEmail } from "./newChatSenders.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
@@ -10,11 +12,13 @@ import {
   countCommaNameWords,
   countNameWords,
   findPeopleNamed,
+  rankReach,
   senderTermsOf,
 } from "./searchPeople.ts";
 import {
   type AnswerContext,
   findPeople,
+  findShownCopy,
   groupByKind,
   listPeopleInView,
   type RankedResult,
@@ -64,7 +68,8 @@ function openView(
   const startedAt = performance.now();
   const accounts = sqlAll<AnswerContext["accounts"][number]>(
     db,
-    `SELECT id, seq, source FROM accounts
+    `SELECT id, seq, source, coalesce(nullif(label, ''), display_name) AS workspaceName
+     FROM accounts
      WHERE enabled = 1 AND id NOT LIKE '%:detected' AND id = coalesce(?, id) ORDER BY seq`,
     accountId ?? null,
   );
@@ -78,7 +83,7 @@ function openView(
     accountIds,
     ownAddresses: queryOwnMailAddresses(db),
     shelf,
-    people: listPeopleInView(shelf, accountIds),
+    people: listPeopleInView(readPeopleAndStrangers(db, shelf), accountIds),
     repeatedChats: shelf.repeatedChats,
     findPicture: shelf.findPicture,
     isSuperseded,
@@ -269,9 +274,11 @@ function nameThePerson(
   view: ViewContext,
   { who }: SearchReading,
 ): Pick<SearchAnswerView, "person"> {
-  const person = who.length === 0 ? undefined : findPeopleNamed(view.people, who)[0];
+  const named = who.length === 0 ? [] : findPeopleNamed(view.people, who);
+  const [person] = named.toSorted((a, b) => rankReach(b) - rankReach(a));
   if (person === undefined) return {};
-  return { person: { name: person.name, email: person.email, chatId: person.chatId } };
+  const chatId = person.chatId && findShownCopy(view, person.chatId);
+  return { person: { name: person.name, email: normalizeEmail(person.email), chatId } };
 }
 
 /**
@@ -285,7 +292,7 @@ export function answerSearch(
 ): SearchAnswerView {
   const { query } = request;
   const nothing: SearchAnswerView = { query, parts: [], words: [], groups: [], close: [] };
-  if (query.trim() === "") readSearchShelf(db);
+  if (query.trim() === "") readPeopleAndStrangers(db, readSearchShelf(db));
   if (query.trim() === "" || isSuperseded()) return nothing;
   const view = openView(db, request, isSuperseded);
   const reading = readQuery(view, query);
