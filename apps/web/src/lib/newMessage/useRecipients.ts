@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { isEmptyEmail, type SavedEmail } from "../savedDrafts.ts";
+import type { SavedEmail } from "../savedDrafts.ts";
 import type { NewChatPersonRef } from "../workspaceTypes.ts";
 import type { Everyone } from "./directory.ts";
 import { readDraftRecipients, toDraftRecipients } from "./draftRecipients.ts";
@@ -31,7 +31,8 @@ function readChosen(
     );
     return { people: person === undefined ? [] : [person], wayKey: accountId };
   }
-  const isMail = draft.chat === undefined && !isEmptyEmail(draft);
+  const addressed = `${draft.target}${draft.cc}${draft.bcc}${draft.subject}`.trim();
+  const isMail = draft.chat === undefined && (addressed !== "" || draft.original !== undefined);
   return {
     people: readDraftRecipients(draft),
     wayKey: draft.chat?.account.key ?? (isMail ? "mail" : undefined),
@@ -126,6 +127,10 @@ export function useRecipients(options: {
         people.filter((other) => other !== person),
         way?.key,
       ),
+    /** Keeps who it was asked to be for from still being filled in. */
+    askAgain: () => {
+      if (picked === undefined && people.length === 0) setPicked(chosen);
+    },
     chooseWay: (wayKey: string) => change(people, wayKey),
   };
 }

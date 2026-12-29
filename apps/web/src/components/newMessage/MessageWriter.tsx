@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { toDraftText } from "../../lib/draftText.ts";
 import { MAY_HAVE_BEEN_SENT } from "../../lib/heldMailActions.ts";
@@ -6,6 +6,7 @@ import { toComposerFiles } from "../../lib/newMessage/messageFiles.ts";
 import type { Recipient } from "../../lib/newMessage/recipients.ts";
 import type { useMessageDraft } from "../../lib/newMessage/useMessageDraft.ts";
 import { useNewMessageHints } from "../../lib/newMessageHints.ts";
+import { fileDropHandlers } from "../../lib/outgoingFiles.ts";
 import { listMentionable } from "../../lib/replyPeople.ts";
 import { useFocusAfterSending } from "../../lib/useNewMessage.ts";
 import type { ContactSuggestionView } from "../../lib/workspaceTypes.ts";
@@ -19,6 +20,8 @@ const LIST_FORMAT = new Intl.ListFormat("en-GB");
 type Message = ReturnType<typeof useMessageDraft>;
 
 interface MessageWriterProps {
+  /** Who gets it, over the text. Files can be dropped there too. */
+  readonly address: ReactNode;
   readonly message: Message;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly revision: number;
@@ -95,8 +98,18 @@ export function MessageWriter(props: MessageWriterProps) {
   const accountId = isMail ? sender?.id : way.key;
   useFocusAfterSending(isSending, boxRef);
   const people = listMentionable({ to: draft.target, cc: draft.cc }, contacts, sender?.address);
+  const files = toComposerFiles(
+    {
+      attachments: draft.attachments,
+      isAttaching: message.isAttaching,
+      attach: message.attach,
+      onChange: (attachments) => message.update({ attachments }),
+    },
+    accountId,
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col [--composer-bg:transparent] [&_[role=textbox]]:min-h-[104px]">
+      <div {...fileDropHandlers(files.onAttach)}>{props.address}</div>
       <MessageComposer
         boxRef={boxRef}
         messageKey={draft.id}
@@ -116,15 +129,7 @@ export function MessageWriter(props: MessageWriterProps) {
         isDisabled={isSending}
         onSend={message.send}
         onEnableSend={props.onEnableSend}
-        files={toComposerFiles(
-          {
-            attachments: draft.attachments,
-            isAttaching: message.isAttaching,
-            attach: message.attach,
-            onChange: (attachments) => message.update({ attachments }),
-          },
-          accountId,
-        )}
+        files={files}
         isBrief
         top={
           <>

@@ -162,7 +162,7 @@ export function findContacts(
 }
 
 /** The recipients in one pasted line: a name with its address in the next cell, or one per cell. */
-function readPastedLine(line: string): Array<string> {
+export function readPastedLine(line: string): Array<string> {
   const cells = line
     .split("\t")
     .map((cell) => cell.replace(/[,;\s]+$/, "").trim())

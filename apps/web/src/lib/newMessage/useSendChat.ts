@@ -51,6 +51,8 @@ function toOpenRequest(place: ChatPlace): Record<string, unknown> {
 
 /** Sends a new message in a chat, which is made first when there is none, and opens that chat. */
 export function useSendChat(options: {
+  /** Whether the app has the chat already, without which it cannot be opened. */
+  readonly isKnownChat: (chatId: string) => boolean;
   readonly onRefreshSnapshot: () => Promise<void>;
   readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onSent: (chatId: string) => void;
@@ -72,7 +74,7 @@ export function useSendChat(options: {
           "chat.openOrCreate",
           request,
         );
-        if (request["channelId"] === undefined) {
+        if (!options.isKnownChat(channelId)) {
           await options.onRefreshSnapshot().catch(() => undefined);
         }
         const { body: text, written, attachments } = draft;

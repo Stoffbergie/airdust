@@ -6,8 +6,8 @@ import { latestSavedEmail, type SavedEmail } from "../../lib/savedDrafts.ts";
 
 /** Goes on with the message that was left last, where nobody would look for it otherwise. */
 export function UnfinishedMessage(props: { readonly onOpen: (draft: SavedEmail) => void }) {
-  const [draft] = useState(latestSavedEmail);
-  if (draft === undefined || !hasWrittenAnything(draft)) return null;
+  const [draft] = useState(() => latestSavedEmail(hasWrittenAnything));
+  if (draft === undefined) return null;
   const names = readDraftRecipients(draft).map(({ name }) => name);
   const text = draft.subject.trim() || draft.body.trim() || draft.attachments[0]?.name;
   return (

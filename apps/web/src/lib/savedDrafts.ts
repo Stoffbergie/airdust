@@ -272,9 +272,11 @@ function writeEmails(emails: ReadonlyArray<SavedEmail>): void {
   writeRaw(EMAILS_KEY, emails.length === 0 ? "" : JSON.stringify(emails));
 }
 
-/** Returns the unfinished email that was edited last. */
-export function latestSavedEmail(): SavedEmail | undefined {
-  return readEmails().findLast((email) => !isDraftSending(email.id));
+/** Returns the unfinished email that was edited last, among those that count. */
+export function latestSavedEmail(
+  isCounted: (email: SavedEmail) => boolean,
+): SavedEmail | undefined {
+  return readEmails().findLast((email) => !isDraftSending(email.id) && isCounted(email));
 }
 
 export function readSavedEmail(id: string): SavedEmail | undefined {

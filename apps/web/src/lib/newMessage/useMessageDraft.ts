@@ -69,6 +69,7 @@ export function useMessageDraft(
   const { draft } = mail;
   const close = () => ws.closeNewMessage(newMessage);
   const chat = useSendChat({
+    isKnownChat: (chatId) => [...ws.channels, ...ws.directMessages].some(({ id }) => id === chatId),
     onRefreshSnapshot: ws.refreshSnapshot,
     onSendChatMessage: ws.stageChatMessage,
     onSent: (chatId) => {

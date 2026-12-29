@@ -58,6 +58,7 @@ export function NewMessageWindow(props: {
     setIsAdding(false);
   };
   const chosen = <ChosenRecipients people={people} onRemove={message.remove} />;
+  const onDiscard = hasWrittenAnything(draft) ? message.discard : undefined;
   const canAddOthers = people.every(({ kind }) => kind === "person");
   const isDemo = ws.snapshot?.mode === "local-fixtures";
   return (
@@ -96,36 +97,38 @@ export function NewMessageWindow(props: {
               const last = people.at(-1);
               if (last !== undefined) message.remove(last);
             }}
+            onType={message.askAgain}
+            onDiscard={onDiscard}
             onClose={message.close}
           />
         ) : (
-          <>
-            <MessageAddress
-              chosen={chosen}
-              link={way.kind === "mail" ? "by" : "in"}
-              way={
-                <WayMenu
-                  way={way}
-                  ways={message.ways}
-                  isForOne={people.length === 1}
-                  boxRef={boxRef}
-                  onChoose={message.chooseWay}
-                />
-              }
-              onAdd={canAddOthers ? () => setIsAdding(true) : undefined}
-              onDiscard={hasWrittenAnything(draft) ? message.discard : undefined}
-              onClose={message.close}
-            />
-            <MessageWriter
-              message={message}
-              contacts={ws.contacts}
-              revision={ws.revision}
-              boxRef={boxRef}
-              subjectRef={subjectRef}
-              senderRef={senderRef}
-              onEnableSend={isDemo ? undefined : () => void ws.setSafetyMode({ allowSend: true })}
-            />
-          </>
+          <MessageWriter
+            address={
+              <MessageAddress
+                chosen={chosen}
+                link={way.kind === "mail" ? "by" : "in"}
+                way={
+                  <WayMenu
+                    way={way}
+                    ways={message.ways}
+                    isForOne={people.length === 1}
+                    boxRef={boxRef}
+                    onChoose={message.chooseWay}
+                  />
+                }
+                onAdd={canAddOthers ? () => setIsAdding(true) : undefined}
+                onDiscard={onDiscard}
+                onClose={message.close}
+              />
+            }
+            message={message}
+            contacts={ws.contacts}
+            revision={ws.revision}
+            boxRef={boxRef}
+            subjectRef={subjectRef}
+            senderRef={senderRef}
+            onEnableSend={isDemo ? undefined : () => void ws.setSafetyMode({ allowSend: true })}
+          />
         )}
       </div>
     </OverlayShell>

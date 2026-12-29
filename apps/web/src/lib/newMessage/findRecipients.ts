@@ -1,3 +1,5 @@
+import { isUnreadAddress } from "@airdust/shared/automaticMail";
+
 import { foldSearch } from "./foldSearch.ts";
 import { hasPhone, isWholePhone, listPhones } from "./phones.ts";
 import { emailOf, lastAtOf, lastWayOf, type Recipient, toMailRecipient } from "./recipients.ts";
@@ -17,18 +19,23 @@ function listPlaces({ ways }: Recipient): ReadonlyArray<string> {
   return ways.flatMap((way) => (way.kind === "chat" ? [way.workspaceName] : []));
 }
 
+/** Whether a whole number or address is typed, and it is theirs. */
+function isExactly(recipient: Recipient, typed: string): boolean {
+  const email = emailOf(recipient)?.toLowerCase();
+  return isWholePhone(recipient, typed) || email === typed.toLowerCase();
+}
+
 /** How well somebody fits what is typed, the best first, or nothing when they do not. */
 function rankRecipient(recipient: Recipient, typed: string): number | undefined {
   const query = foldSearch(typed.trim().replace(/^#/, ""));
-  if (isWholePhone(recipient, typed)) return 0;
+  if (isExactly(recipient, typed)) return -1;
   if (hasPhone(recipient, typed)) return 1;
   if (typed.startsWith("#") && recipient.kind !== "channel") return undefined;
   if (foldSearch(recipient.name).startsWith(query)) return 0;
   const isChat = recipient.kind !== "person";
-  const words = toWords(
-    [recipient.name, emailOf(recipient) ?? "", ...(isChat ? listPlaces(recipient) : [])].join(" "),
-  );
   const terms = toWords(query);
+  const places = isChat || terms.length > 1 ? listPlaces(recipient) : [];
+  const words = toWords([recipient.name, emailOf(recipient) ?? "", ...places].join(" "));
   if (terms.every((term) => words.some((word) => word.startsWith(term)))) return 1;
   const isInside = isChat && terms.every((term) => words.some((word) => word.includes(term)));
   return isInside ? 2 : undefined;
@@ -43,12 +50,12 @@ function comparePeopleFirst(a: Recipient, b: Recipient): number {
   return Number(b.kind === "person") - Number(a.kind === "person");
 }
 
-/** The people to choose from before anything is typed. */
+/** The people to choose from before anything is typed, or the chats when there are no people. */
 export function listFirstRecipients(everyone: ReadonlyArray<Recipient>): ReadonlyArray<Recipient> {
-  return everyone
-    .filter(({ kind }) => kind === "person")
-    .toSorted(compareRecent)
-    .slice(0, MAX_FIRST);
+  const people = everyone.filter(
+    (recipient) => recipient.kind === "person" && !isUnreadAddress(emailOf(recipient) ?? ""),
+  );
+  return (people.length > 0 ? people : everyone).toSorted(compareRecent).slice(0, MAX_FIRST);
 }
 
 /** Finds who is meant by a name, an address or a number. A whole new address is somebody too. */

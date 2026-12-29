@@ -36,7 +36,7 @@ export interface MatchedCommands {
 }
 
 const OTHER_WORDS: Readonly<Record<string, string>> = {
-  "new-message": "new write compose email mail chat",
+  "new-message": "write compose email mail chat",
   "open-calendar": "week",
   settings: "preferences theme dark accounts",
 };
@@ -119,10 +119,14 @@ function matchesDirectLabel(command: SearchCommand, typedWords: ReadonlyArray<st
   const [firstTyped = ""] = typedWords;
   const labelWords = command.label.toLowerCase().split(" ");
   if (command.id.startsWith("new-")) {
+    const [, secondTyped = ""] = typedWords;
+    const isOtherName =
+      typedWords.length === 2 &&
+      listOtherWords(command).some((word) => word.startsWith(secondTyped));
     return (
       typedWords.length >= 2 &&
       "new".startsWith(firstTyped) &&
-      matchesDistinctWords(typedWords, [...labelWords, ...listOtherWords(command)])
+      (isOtherName || matchesDistinctWords(typedWords, labelWords))
     );
   }
   if (command.id.startsWith("open-") && typedWords.length === 1 && "open".startsWith(firstTyped)) {

@@ -1,4 +1,3 @@
-import { X } from "lucide-react";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -15,13 +14,18 @@ import { readTypedRecipients } from "@airdust/shared/mailAddresses";
 import type { Everyone } from "../../lib/newMessage/directory.ts";
 import { findRecipients, listFirstRecipients } from "../../lib/newMessage/findRecipients.ts";
 import { type Recipient, toMailRecipient } from "../../lib/newMessage/recipients.ts";
+import { readPastedLine } from "../../lib/recipientInput.ts";
 import type { SearchClock } from "../../lib/search/resultTime.ts";
-import { IconButton } from "../ui/icon-button.tsx";
 import { RecipientRows } from "./RecipientRows.tsx";
+import { WindowButtons } from "./WindowButtons.tsx";
 
 /** Reads pasted addresses. A bare one, or a name, is typed text like any other. */
 function readPastedPeople(event: ClipboardEvent): ReadonlyArray<Recipient> {
-  const text = event.clipboardData.getData("text/plain").replaceAll(/[\r\n]+/g, ", ");
+  const text = event.clipboardData
+    .getData("text/plain")
+    .split(/[\r\n]+/)
+    .flatMap(readPastedLine)
+    .join(", ");
   const entries = readTypedRecipients(text);
   const people = entries.flatMap(({ person }) =>
     person === undefined ? [] : [toMailRecipient({ name: person.name, email: person.address })],
@@ -56,6 +60,16 @@ function useShownRecipients(
   );
 }
 
+/** Follows the active person, also when the list around them changes. The first one until then. */
+function useActiveRow(shown: ReadonlyArray<Recipient>) {
+  const [activeKey, setActiveKey] = useState<string>();
+  const index = shown.findIndex(({ key }) => key === activeKey);
+  return {
+    activeIndex: Math.max(0, index),
+    activate: (next: number) => setActiveKey(next === 0 ? undefined : shown[next]?.key),
+  };
+}
+
 /** Asks who a message is for, with the people written with last under the question. */
 export function RecipientPicker(props: {
   readonly recipients: ReadonlyArray<Recipient>;
@@ -71,21 +85,24 @@ export function RecipientPicker(props: {
   readonly below: ReactNode;
   readonly onPick: (people: ReadonlyArray<Recipient>) => void;
   readonly onRemoveLast: () => void;
+  /** Called once somebody is being looked for by hand. */
+  readonly onType: () => void;
+  readonly onDiscard: (() => void) | undefined;
   readonly onClose: () => void;
 }) {
   const { recipients, everyone, takesAddresses, inputRef, isAdding, onPick } = props;
   const listId = useId();
   const [typed, setTyped] = useState("");
-  const [activeIndex, setActiveIndex] = useState(0);
   useLayoutEffect(() => inputRef.current?.focus(), [inputRef]);
   const isBlank = typed.trim() === "";
   const shown = useShownRecipients(recipients, typed, takesAddresses);
+  const { activeIndex, activate } = useActiveRow(shown);
   const takeActive = () => {
     const active = shown[activeIndex];
     if (active !== undefined) onPick([active]);
   };
   const move = (step: number) => {
-    if (shown.length > 0) setActiveIndex((activeIndex + step + shown.length) % shown.length);
+    if (shown.length > 0) activate((activeIndex + step + shown.length) % shown.length);
   };
   /** What each key does here, or nothing when the browser handles it. */
   const actions: Partial<Record<string, (() => void) | false>> = {
@@ -106,7 +123,7 @@ export function RecipientPicker(props: {
   return (
     <>
       <header className="flex min-h-[60px] shrink-0 items-center gap-2 py-3 pr-4 pl-[22px]">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <div className="flex max-h-[148px] min-w-0 flex-1 flex-wrap items-center gap-1.5 overflow-y-auto">
           {props.chosen}
           <input
             ref={inputRef}
@@ -125,7 +142,8 @@ export function RecipientPicker(props: {
             placeholder={question}
             onChange={(event) => {
               setTyped(event.target.value);
-              setActiveIndex(0);
+              activate(0);
+              props.onType();
             }}
             onKeyDown={handleKeyDown}
             onPaste={(event) => {
@@ -137,9 +155,7 @@ export function RecipientPicker(props: {
             className="h-[34px] min-w-[120px] flex-1 border-0 bg-transparent p-0 text-[17px] font-medium tracking-[-0.01em] text-ink outline-none placeholder:font-normal placeholder:text-ink-muted focus-visible:outline-none"
           />
         </div>
-        <IconButton label="Close" onClick={props.onClose}>
-          <X size={16} strokeWidth={1.7} aria-hidden="true" />
-        </IconButton>
+        <WindowButtons onDiscard={props.onDiscard} onClose={props.onClose} />
       </header>
       <RecipientRows
         listId={listId}
@@ -147,7 +163,7 @@ export function RecipientPicker(props: {
         everyone={everyone.recipients}
         activeIndex={activeIndex}
         clock={props.clock}
-        onHover={setActiveIndex}
+        onHover={activate}
         onPick={(recipient) => onPick([recipient])}
       />
       {nothing !== undefined && (
