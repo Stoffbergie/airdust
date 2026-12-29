@@ -5,12 +5,12 @@ import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toPlainDescription } from "./eventDescription.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { SearchContext } from "./SearchEngine.ts";
+import { startNearMatch } from "./searchExcerpt.ts";
 import { buildRangeCondition, limitFound } from "./SearchItemQuery.ts";
 import { formatEventStart, scoreSearchHit } from "./searchScoring.ts";
 import { foldText, matchesEveryTerm } from "./searchText.ts";
 
 const MAX_EVENT_HITS = 6;
-const WORDS_BEFORE_MATCH = 5;
 
 interface EventText {
   readonly title: string;
@@ -33,9 +33,14 @@ interface CalendarSearchRow extends EventText {
   readonly end_at: number;
 }
 
+/** `đ` is a letter of its own and not a `d` with an accent, but many people type it as one. */
+function withoutBarredD(foldedText: string): string {
+  return foldedText.replaceAll("đ", "d");
+}
+
 function matchesEvent(row: EventText, foldedTerms: ReadonlyArray<string>): boolean {
   const text = [row.title, row.organizer_name, row.location_name ?? "", row.description].join("\n");
-  return matchesEveryTerm(foldText(text), foldedTerms);
+  return matchesEveryTerm(withoutBarredD(foldText(text)), foldedTerms.map(withoutBarredD));
 }
 
 function isOrganizedBy({ narrowing }: SearchContext, row: EventText): boolean {
@@ -75,15 +80,7 @@ function describeEventMatch(row: CalendarSearchRow, foldedTerms: ReadonlyArray<s
   const visibleText = foldText([row.title, row.organizer_name, location].join("\n"));
   const hiddenTerms = foldedTerms.filter((term) => !matchesEveryTerm(visibleText, [term]));
   if (hiddenTerms.length === 0) return location.length > 0 ? location : row.description;
-  const words = row.description.split(/\s+/);
-  const matchIndex = words.findIndex((_, index) =>
-    hiddenTerms.some((term) => {
-      const wordsToCompare = words.slice(index, index + term.split(" ").length);
-      return matchesEveryTerm(foldText(wordsToCompare.join(" ")), [term]);
-    }),
-  );
-  const start = Math.max(0, matchIndex - WORDS_BEFORE_MATCH);
-  return start === 0 ? row.description : `…${words.slice(start).join(" ")}`;
+  return startNearMatch(row.description, hiddenTerms);
 }
 
 function toEventHit(ctx: SearchContext, row: CalendarSearchRow, score: number): SearchHitView {

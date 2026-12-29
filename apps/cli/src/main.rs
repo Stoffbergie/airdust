@@ -228,7 +228,7 @@ fn tool_manifest() -> Value {
             "search",
             "Search mail, chat, calendar, notes and reminders in the allowed accounts, by words, by person, by date, or together. A mail conversation is one result, with the mail that matches best: read opens all of it, in pages when it is long. With from, after or before, file names and channel names are not searched",
             json!({
-                "query": { "type": "string", "description": "Words that all have to be in it" },
+                "query": { "type": "string", "description": "Words or a question. When nothing has all the words one is left out, and notAllWords says which" },
                 "from": { "type": "string", "description": "Name or address of who wrote it, or who organises the event" },
                 "after": date("From this date"),
                 "before": date("Until this date, not included"),
