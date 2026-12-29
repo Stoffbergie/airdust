@@ -172,10 +172,8 @@ function computeMentionState(options: {
 }) {
   const { isEnabled, typed, closedFor, everyone, activeId } = options;
   const isAsked = isEnabled && typed !== undefined;
-  const { isRead, here, others } = isAsked
-    ? findPeopleToMention(everyone ?? NOBODY, typed)
-    : NOBODY;
-  const people = [...here, ...others];
+  const found = isAsked ? findPeopleToMention(everyone ?? NOBODY, typed) : NOBODY;
+  const people = [...found.here, ...found.others];
   const isActive = isAsked && closedFor === undefined;
   const isPending = isActive && everyone === undefined;
   const isOpen = isActive && (people.length > 0 || (typed === "" && everyone !== undefined));
