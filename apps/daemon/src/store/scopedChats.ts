@@ -6,6 +6,7 @@ import { queryInboxItems } from "./InboxQueries.ts";
 import { sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies, readRepeatedChats, REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { filterAccounts, formatLocalIso } from "./ScopedItem.ts";
+import { createEntryNaming, leaveOutOlderCopies, readSettledCopies } from "./settledCopies.ts";
 
 /** Picks the chats that are in the allowed accounts and that the owner has not hidden. */
 export function queryIncludedChatIds(
@@ -57,14 +58,20 @@ export function leaveOutCopies<Item extends { readonly id: string }>(
   return items.filter((item) => once.has(item));
 }
 
-/** Lists what is open in the inbox, a chat that is open under two accounts once. */
+/** Lists what is open in the inbox, a chat of two accounts once and only when it is open in both. */
 export function listScopedInbox(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
 ): ReadonlyArray<InboxItemView> {
   const limit = Number.MAX_SAFE_INTEGER;
-  const items = queryInboxItems(db, { accountIds, skipHiddenChats: true, limit });
-  return leaveOutCopies(db, items, ({ channelId }) => channelId);
+  const repeatedChats = readRepeatedChats(db);
+  const nameEntry = createEntryNaming(repeatedChats);
+  const settledCopies = readSettledCopies(db, repeatedChats);
+  const items = queryInboxItems(db, { accountIds, skipHiddenChats: true, limit }).filter(
+    (item) => !settledCopies.has(nameEntry(item)),
+  );
+  const newest = leaveOutOlderCopies(items, repeatedChats, (item) => item);
+  return leaveOutCopies(db, newest, ({ channelId }) => channelId);
 }
 
 /**

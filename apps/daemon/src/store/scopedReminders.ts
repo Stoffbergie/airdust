@@ -4,10 +4,13 @@ import { sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
 
-/** Tells whether a reminder is done, and when it is due when it has a date. */
+/**
+ * Tells whether the reminder of a search result or inbox entry is done, and when it is due when it
+ * has a date: only the day when it is due all day.
+ */
 export function describeReminderState(
   db: DatabaseSync,
-  itemId: string,
+  entryId: string,
 ): Record<string, unknown> | undefined {
   const reminder = sqlGet<{
     readonly completed: number;
@@ -15,15 +18,16 @@ export function describeReminderState(
     readonly is_all_day: number;
   }>(
     db,
-    `SELECT r.completed, r.due_at, r.is_all_day FROM items i
-     JOIN reminders_index r ON r.id = i.thread_id WHERE i.id = ? AND i.source = 'reminders'`,
-    itemId,
+    `SELECT completed, due_at, is_all_day FROM reminders_index WHERE id IN (
+       SELECT thread_id FROM items WHERE id = ?1 AND source = 'reminders'
+       UNION ALL SELECT thread_id FROM inbox_items WHERE id = ?1 AND source = 'reminders')`,
+    entryId,
   );
   if (reminder === undefined) return undefined;
-  const { completed, due_at: dueAt, is_all_day: isAllDay } = reminder;
-  const due = dueAt === null ? undefined : { dueAt, isAllDay: isAllDay === 1 };
-  return {
-    state: completed === 1 ? "done" : "open",
-    dueAt: due && formatLocalIso(resolveDueTime(due)),
-  };
+  const { due_at: dueAt } = reminder;
+  const completed = reminder.completed === 1;
+  if (dueAt === null) return { completed };
+  const isAllDay = reminder.is_all_day === 1;
+  const due = formatLocalIso(resolveDueTime({ dueAt, isAllDay }));
+  return { completed, dueAt: isAllDay ? due.slice(0, 10) : due };
 }

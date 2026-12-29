@@ -7,17 +7,13 @@ import type { InboxItemView } from "@airdust/contracts";
 import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
 import { startOfDay } from "./calendarDaySlices.ts";
 import { type PlacedInboxItem, readInboxRows } from "./InboxQueries.ts";
-import { sqlAll } from "./queryRows.ts";
-import {
-  type CopiedItem,
-  createCopyNaming,
-  readRepeatedChats,
-  type RepeatedChats,
-} from "./repeatedChats.ts";
+import { readRepeatedChats } from "./repeatedChats.ts";
 import { leaveOutCopies } from "./scopedChats.ts";
 import { describeMeeting, listScopedEvents } from "./ScopedEvents.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
 import { excerpt } from "./scopedPages.ts";
+import { describeReminderState } from "./scopedReminders.ts";
+import { createEntryNaming, leaveOutOlderCopies, readSettledCopies } from "./settledCopies.ts";
 import type { StoreDb } from "./StoreDb.ts";
 import { findWaitReason, readOpenInboxRows, type WaitReason } from "./whoWaits.ts";
 
@@ -26,7 +22,7 @@ const NOT_COME_IN: ReadonlySet<string> = new Set(["calendar", "agent"]);
 const STEP = 5;
 
 /** Describes an entry of the inbox for an assistant. */
-export function describeInboxItem(item: InboxItemView): Record<string, unknown> {
+export function describeInboxItem(db: DatabaseSync, item: InboxItemView): Record<string, unknown> {
   const isInvite = item.kind === "calendar";
   return {
     id: item.id,
@@ -39,6 +35,7 @@ export function describeInboxItem(item: InboxItemView): Record<string, unknown> 
     at: formatLocalIso(item.arrivedAt),
     unread: item.unread,
     flagged: item.flagged,
+    ...(item.kind === "reminder" ? describeReminderState(db, item.id) : {}),
   };
 }
 
@@ -96,33 +93,6 @@ async function findWaiting(
   return waiting;
 }
 
-type NameEntry = (item: CopiedItem & { readonly arrivedAt: number }) => string;
-
-/** Names an entry by its chat and message, as copies of a message came in at the same moment. */
-function createEntryNaming(repeatedChats: RepeatedChats): NameEntry {
-  const nameCopy = createCopyNaming(repeatedChats);
-  return (item) => `${nameCopy(item)} ${String(item.arrivedAt)}`;
-}
-
-/** Names the entries that were dealt with under one of the accounts a chat is in. */
-function readSettledCopies(
-  db: DatabaseSync,
-  repeatedChats: RepeatedChats,
-  nameEntry: NameEntry,
-): ReadonlySet<string> {
-  const rows = sqlAll<{
-    readonly id: string;
-    readonly channelId: string;
-    readonly arrivedAt: number;
-  }>(
-    db,
-    `SELECT id, channel_id AS channelId, arrived_at AS arrivedAt FROM inbox_items
-     WHERE state <> 'open' AND channel_id IN (SELECT value FROM json_each(?))`,
-    JSON.stringify([...repeatedChats].flatMap(([id, twinIds]) => [id, ...twinIds])),
-  );
-  return new Set(rows.map(nameEntry));
-}
-
 /** Lists what came in since a moment, also what was dealt with or put off since. */
 function listCameIn(
   db: DatabaseSync,
@@ -141,7 +111,8 @@ function listCameIn(
         !NOT_COME_IN.has(kind) && triageState !== "deleted" && arrivedAt <= nowMs,
     )
     .toSorted((a, b) => b.arrivedAt - a.arrivedAt);
-  return leaveOutCopies(db, cameIn, ({ channelId }) => channelId);
+  const newest = leaveOutOlderCopies(cameIn, readRepeatedChats(db), (item) => item);
+  return leaveOutCopies(db, newest, ({ channelId }) => channelId);
 }
 
 /** Sums up what came in since a moment, who waits for an answer and what is on today. */
@@ -154,11 +125,16 @@ export async function catchUpScoped(
   const { db } = store;
   const repeatedChats = readRepeatedChats(db);
   const nameEntry = createEntryNaming(repeatedChats);
-  const settledCopies = readSettledCopies(db, repeatedChats, nameEntry);
+  const settledCopies = readSettledCopies(db, repeatedChats);
+  const readDoneState = (item: InboxItemView) => {
+    if (item.triageState !== "open") return item.triageState;
+    return settledCopies.get(nameEntry(item));
+  };
   const open = readInboxRows(db, { accountIds, skipHiddenChats: true }).filter(
     ({ item }) => !settledCopies.has(nameEntry(item)),
   );
-  const rows = leaveOutCopies(db, open, ({ item }) => item.channelId);
+  const newest = leaveOutOlderCopies(open, repeatedChats, ({ item }) => item);
+  const rows = leaveOutCopies(db, newest, ({ item }) => item.channelId);
   const waiting = await findWaiting(store, rows, request);
   const waitingNames = new Set(waiting.map(({ item }) => nameEntry(item)));
   const otherNew = listCameIn(db, accountIds, request).filter(
@@ -169,15 +145,15 @@ export async function catchUpScoped(
   return {
     since: formatLocalIso(sinceMs),
     waitingForAnswer: waiting.slice(0, limit).map(({ item, why, answeredBy }) => ({
-      ...describeInboxItem(item),
+      ...describeInboxItem(db, item),
       why,
       alreadyAnsweredBy: answeredBy.length > 0 ? answeredBy : undefined,
       isNew: item.arrivedAt > sinceMs || undefined,
     })),
     hasMoreWaiting: waiting.length > limit,
     otherNew: otherNew.slice(0, limit).map((item) => ({
-      ...describeInboxItem(item),
-      state: item.triageState === "open" ? undefined : item.triageState,
+      ...describeInboxItem(db, item),
+      state: readDoneState(item),
     })),
     hasMoreNew: otherNew.length > limit,
     today: today.events.map(describeMeeting),
