@@ -30,31 +30,9 @@ import { HoverGlide } from "./ui/hover-glide.tsx";
 import { WindowedRows } from "./ui/windowed-rows.tsx";
 
 const LOAD_MORE_DISTANCE = 600;
-const LEAVE_ACTION_COOLDOWN_MS = 350;
-const POINTER_MOVE_THRESHOLD_PX = 4;
-
-interface LastLeaveAction {
-  readonly at: number;
-  readonly x: number;
-  readonly y: number;
-}
-
-function isAccidentalRepeatClick(
-  event: ReactMouseEvent,
-  lastLeave: LastLeaveAction | null,
-): boolean {
-  if (event.detail === 0) return false;
-  if (event.detail > 1) return true;
-  if (lastLeave === null) return false;
-  if (performance.now() - lastLeave.at >= LEAVE_ACTION_COOLDOWN_MS) return false;
-  return (
-    Math.hypot(event.clientX - lastLeave.x, event.clientY - lastLeave.y) < POINTER_MOVE_THRESHOLD_PX
-  );
-}
 
 function handleRowClick(
   event: ReactMouseEvent,
-  lastLeaveRef: RefObject<LastLeaveAction | null>,
   handlers: {
     readonly selectedId: string | null;
     readonly onClickSelected: (id: string) => void;
@@ -71,16 +49,8 @@ function handleRowClick(
     if (id === handlers.selectedId) handlers.onClickSelected(id);
     return;
   }
-  if (isAccidentalRepeatClick(event, lastLeaveRef.current)) {
-    event.preventDefault();
-    event.stopPropagation();
-    return;
-  }
   handlers.closeHover();
   const action = button.dataset["lineAction"];
-  if (event.detail > 0 && (action === "settle" || action === "restore")) {
-    lastLeaveRef.current = { at: performance.now(), x: event.clientX, y: event.clientY };
-  }
   if (action === "settle") handlers.onSettle?.(id);
   if (action === "restore") handlers.onRestoreToInbox?.(id);
   if (action === "snooze") handlers.onOpenSnoozeFor?.(id);
@@ -192,7 +162,6 @@ export function InboxFeedList(props: {
   const sizes = INBOX_SIZES[lines];
   const listRef = useRef<HTMLDivElement>(null);
   const scrollTopRef = useRef(0);
-  const lastLeaveRef = useRef<LastLeaveAction | null>(null);
   const inView = useRowsInView(listRef);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const groups = useMemo(() => groupItems(items, sizes), [items, sizes]);
@@ -222,7 +191,7 @@ export function InboxFeedList(props: {
       onHighlight={setFocusedId}
       onFocus={(event) => setFocusedId(inboxIdAt(event))}
       onClick={(event) =>
-        handleRowClick(event, lastLeaveRef, {
+        handleRowClick(event, {
           selectedId: props.selectedId,
           onClickSelected: props.onClickSelected,
           closeHover: props.hoverController.close,
