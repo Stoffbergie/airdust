@@ -82,7 +82,7 @@ export function MailActionHeader(props: MailActionHeaderProps) {
       </h2>
       <Toolbar
         aria-label="Message actions"
-        className="ml-auto inline-flex shrink-0 items-center gap-1 pl-2"
+        className="ml-auto inline-flex shrink-0 items-center gap-1"
       >
         <IconTooltip label="Forward" shortcut="F">
           <ToolbarButton onClick={props.onForward} aria-label="Forward" className={TOOLBAR_BTN}>
