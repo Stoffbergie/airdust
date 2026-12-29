@@ -31,7 +31,12 @@ export class WindowQuestions {
         onChanged: () => undefined,
         onBack: () => undefined,
       }),
-      feedback: new FeedbackDesk({ dataDir, onChanged: () => undefined }),
+      feedback: new FeedbackDesk({
+        dataDir,
+        isLive: false,
+        isOffline: () => true,
+        onChanged: () => undefined,
+      }),
       onMutate: () => undefined,
     };
   }

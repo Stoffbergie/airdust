@@ -10,10 +10,10 @@ const decodeNews = Schema.decodeUnknownSync(
   Schema.Struct({ news: Schema.Record(Schema.String, FeedbackNews) }),
 );
 
-/** Where reports go. Nowhere during development, unless a server is named. */
-function findServer(): string | undefined {
+/** Where reports go. Nowhere with made-up data or during development, unless a server is named. */
+function findServer(isLive: boolean): string | undefined {
   const named = process.env["AIRDUST_FEEDBACK_URL"];
-  return named ?? (process.platform === "darwin" ? PUBLIC_SERVER : undefined);
+  return named ?? (isLive && process.platform === "darwin" ? PUBLIC_SERVER : undefined);
 }
 
 /** The server read a report and will never take it, however often it is sent. */
@@ -23,37 +23,41 @@ class ReportRefused extends Schema.TaggedError<ReportRefused>()("ReportRefused",
 
 export const isReportRefused = Schema.is(ReportRefused);
 
-async function post(path: string, body: unknown): Promise<unknown> {
-  const server = findServer();
-  if (server === undefined) throw new Error("There is no server for reports here");
-  const response = await fetch(`${server}${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "user-agent": "Airdust" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-  });
-  if (response.status === 400)
-    throw new ReportRefused({ message: "The server for reports refused this" });
-  if (!response.ok) throw new Error(`The server for reports said ${String(response.status)}`);
-  return response.json();
-}
+/** Talks to the server that turns reports into issues. */
+export class ReportServer {
+  private readonly address: string | undefined;
 
-/** Sends a report. Sending it again with the same ticket changes nothing. */
-export async function postReport(ticket: string, report: FeedbackReport): Promise<void> {
-  await post("/reports", { ticket, report });
-}
+  constructor(isLive: boolean) {
+    this.address = findServer(isLive);
+  }
 
-/** Tells that something which should be fixed still happens. */
-export async function postStillHappens(
-  ticket: string,
-  trace: FeedbackReport["trace"],
-): Promise<void> {
-  await post("/reports/again", { ticket, trace });
-}
+  /** Sends a report. Sending it again with the same ticket changes nothing. */
+  async send(ticket: string, report: FeedbackReport): Promise<void> {
+    await this.post("/reports", { ticket, report });
+  }
 
-/** Asks how reports stand, by ticket. */
-export async function fetchNews(
-  tickets: ReadonlyArray<string>,
-): Promise<Readonly<Record<string, FeedbackNews>>> {
-  return decodeNews(await post("/news", { tickets })).news;
+  /** Tells that something which should be fixed still happens. */
+  async sayStillHappens(ticket: string, trace: FeedbackReport["trace"]): Promise<void> {
+    await this.post("/reports/again", { ticket, trace });
+  }
+
+  /** Asks how reports stand, by ticket. */
+  async fetchNews(tickets: ReadonlyArray<string>): Promise<Readonly<Record<string, FeedbackNews>>> {
+    return decodeNews(await this.post("/news", { tickets })).news;
+  }
+
+  private async post(path: string, body: unknown): Promise<unknown> {
+    if (this.address === undefined) throw new Error("There is no server for reports here");
+    const response = await fetch(`${this.address}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "Airdust" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+    if (response.status === 400) {
+      throw new ReportRefused({ message: "The server for reports refused this" });
+    }
+    if (!response.ok) throw new Error(`The server for reports said ${String(response.status)}`);
+    return response.json();
+  }
 }

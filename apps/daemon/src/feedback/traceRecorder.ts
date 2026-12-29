@@ -5,6 +5,8 @@ import { describeFailure } from "@airdust/shared/traceFailure";
 const KEPT_MS = 5 * 60_000;
 const MAX_HELD_MS = 30 * 60_000;
 const MAX_KEPT_STEPS = 2000;
+/** What repeats is one step for a minute at most, so that its time stays true. */
+const MAX_REPEAT_MS = 60_000;
 const MAX_KEPT_ITEMS = 12;
 const SOURCES = new Set(["mail", "teams", "calendar", "notes", "reminders", "slack", "whatsapp"]);
 
@@ -51,6 +53,7 @@ function describeParams(params: Readonly<Record<string, unknown>>): KeptStep["wi
 
 function isSameStep(earlier: KeptStep, step: KeptStep): boolean {
   return (
+    step.at - earlier.at <= MAX_REPEAT_MS &&
     earlier.kind === step.kind &&
     earlier.name === step.name &&
     earlier.failed === step.failed &&

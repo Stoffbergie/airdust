@@ -41,12 +41,15 @@ function runSafely(label: string, task: () => void): void {
   }
 }
 
-async function runSafelyInSteps(label: string, task: () => void | Promise<void>): Promise<void> {
+/** Says whether it worked. */
+async function runSafelyInSteps(label: string, task: () => void | Promise<void>): Promise<boolean> {
   try {
     await task();
     lastSyncErrorByLabel.delete(label);
+    return true;
   } catch (err) {
     reportSyncError(label, err);
+    return false;
   }
 }
 
@@ -136,8 +139,9 @@ export async function runLiveSyncPass(
     if (options.shouldStop()) return;
     const { revision } = store;
     const startedAt = Date.now();
-    await runSafelyInSteps(label, syncProvider);
-    if (store.revision !== revision) recordStep({ kind: "read", name: label, startedAt });
+    const hasWorked = await runSafelyInSteps(label, syncProvider);
+    if (hasWorked && store.revision !== revision)
+      recordStep({ kind: "read", name: label, startedAt });
     options.onProviderSynced();
   }
 }

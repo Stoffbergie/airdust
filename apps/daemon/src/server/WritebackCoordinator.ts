@@ -66,7 +66,12 @@ export class WritebackCoordinator {
     this.heldChatSources = args.heldChatSources;
     this.connectivity = args.connectivity;
     this.onNotify = args.onNotify;
-    this.feedback = new FeedbackDesk({ dataDir: args.dataDir, onChanged: args.onNotify });
+    this.feedback = new FeedbackDesk({
+      dataDir: args.dataDir,
+      isLive: args.mode === "live",
+      isOffline: () => args.connectivity.isOffline(),
+      onChanged: args.onNotify,
+    });
     this.mailTriage = new MailTriageWriteback({
       store: args.store,
       mode: args.mode,

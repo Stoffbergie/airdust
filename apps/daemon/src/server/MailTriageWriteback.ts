@@ -32,13 +32,11 @@ const RETRY_DELAY_MS = 15_000;
 const START_AGAIN_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 5;
 
-const FAILURE_BY_STATUS: Readonly<Record<MailWritebackResult["status"], string | undefined>> = {
-  done: undefined,
-  unasked: undefined,
-  refused: "refused",
-  closed: "closed",
-  unavailable: "did not answer",
-};
+function describeFailure(result: MailWritebackResult): string | undefined {
+  if (result.status === "refused" || result.status === "closed") return result.status;
+  if (result.status !== "unavailable") return undefined;
+  return result.automationDenied ? "denied" : "did not answer";
+}
 
 /** Carries mail triage to Apple Mail from a durable queue that survives restarts and a closed Mail. */
 export class MailTriageWriteback {
@@ -145,13 +143,15 @@ export class MailTriageWriteback {
       canStartMail,
       isAllowed: () => !this.closed && this.store.safety.allowMailChanges,
     }).catch(() => ({ status: "unavailable", automationDenied: false }) as const);
-    recordStep({
-      kind: "mail",
-      name: entry.action,
-      params: { id: entry.inboxId },
-      startedAt,
-      error: FAILURE_BY_STATUS[result.status],
-    });
+    if (result.status !== "unasked") {
+      recordStep({
+        kind: "mail",
+        name: entry.action,
+        params: { id: entry.inboxId },
+        startedAt,
+        error: describeFailure(result),
+      });
+    }
     if (canStartMail && result.status === "closed") {
       this.startMailAfter = Date.now() + START_AGAIN_MS;
     }

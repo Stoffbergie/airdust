@@ -76,7 +76,14 @@ function describeInbox(
   },
 ): Array<TraceRow> {
   const { nowMs, accountIds, codeOf } = options;
-  return queryInboxItems(store.db, { liveNowMs: nowMs, limit: MAX_ROWS }).map((item) => ({
+  const items = queryInboxItems(store.db, {
+    accountIds,
+    liveNowMs: nowMs,
+    skipHiddenChats: true,
+    skipRepeatedChats: true,
+    limit: MAX_ROWS,
+  });
+  return items.map((item) => ({
     code: codeOf(item.id),
     kind: item.kind,
     source: item.source,

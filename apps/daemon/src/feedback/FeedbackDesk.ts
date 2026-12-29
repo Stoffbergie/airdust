@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodeCrypto from "node:crypto";
 
 import type { FeedbackReport, FeedbackReportView, FeedbackTrace } from "@airdust/contracts";
@@ -9,17 +9,21 @@ import {
   type StoredReport,
   writeStoredReport,
 } from "./reportFiles.ts";
-import { fetchNews, isReportRefused, postReport, postStillHappens } from "./reportServer.ts";
+import { isReportRefused, ReportServer } from "./reportServer.ts";
 
 /** A report nobody looks at is asked about a few times a day, and only when a window is used. */
 const NEWS_GAP_MS = 3 * 60 * 60_000;
 const NEWS_GAP_WHILE_LOOKING_MS = 60_000;
 const SEND_AGAIN_MS = 60_000;
-const MAX_FOLLOWED = 20;
+/** Only while a report waits, and beside every return to the window. */
+const SEND_LATER_MS = 5 * 60_000;
+/** How many reports the server tells about at once. */
+const MAX_ASKED = 20;
 const MAX_TITLE_LETTERS = 70;
 
 function writeTitle(text: string): string {
-  const sentence = /^.*?(?=[.!?](\s|$)|\n|$)/.exec(text.trim())?.[0] ?? "";
+  const [line = ""] = text.trim().split(/\r?\n/, 1);
+  const sentence = /^.*?[\p{L}\p{N}].*?(?=[.!?](\s|$)|$)/u.exec(line)?.[0] ?? line;
   if (sentence.length <= MAX_TITLE_LETTERS) return sentence;
   return `${sentence.slice(0, MAX_TITLE_LETTERS - 1).trimEnd()}…`;
 }
@@ -29,20 +33,32 @@ function isOlder(version: string, than: string): boolean {
 }
 
 function viewReport(stored: StoredReport): FeedbackReportView {
-  const { id, title, createdAt, state, version, note, isNews } = stored;
-  return { id, title, createdAt, state, version, note, isNews };
+  const { id, title, createdAt, state, isRefused, version, note, isNews } = stored;
+  return { id, title, createdAt, state, isRefused, version, note, isNews };
 }
 
 /** Keeps the reports of this Mac, sends them once there is a connection and asks how they stand. */
 export class FeedbackDesk {
   private readonly dataDir: string;
+  private readonly server: ReportServer;
+  private readonly isOffline: () => boolean;
   private readonly onChanged: () => void;
+  private laterTimer: ReturnType<typeof setTimeout> | undefined;
   private askedNewsAtMs = 0;
   private triedSendingAtMs = 0;
   private sending: Promise<void> | undefined;
 
-  constructor(options: { readonly dataDir: string; readonly onChanged: () => void }) {
+  constructor(options: {
+    readonly dataDir: string;
+    /** Whether this is someone's own Airdust, and not one with made-up data. */
+    readonly isLive: boolean;
+    /** Also true while someone chose to stay offline. */
+    readonly isOffline: () => boolean;
+    readonly onChanged: () => void;
+  }) {
     this.dataDir = options.dataDir;
+    this.server = new ReportServer(options.isLive);
+    this.isOffline = options.isOffline;
     this.onChanged = options.onChanged;
   }
 
@@ -84,20 +100,19 @@ export class FeedbackDesk {
 
   async reopen(id: string, trace: FeedbackTrace): Promise<FeedbackReportView> {
     const stored = this.find(id);
-    await postStillHappens(stored.ticket, trace);
+    if (this.isOffline()) throw new Error("Airdust is offline. Try again when you are back.");
+    await this.server.sayStillHappens(stored.ticket, trace);
     const { version: _version, note: _note, ...rest } = stored;
     const reopened: StoredReport = { ...rest, state: "sent", isNews: false };
     writeStoredReport(this.dataDir, reopened);
     return viewReport(reopened);
   }
 
-  markSeen(runningVersion: string): void {
-    for (const stored of listStoredReports(this.dataDir)) {
-      if (!stored.isNews) continue;
-      const isAwaitingUpdate =
-        stored.version !== undefined && isOlder(runningVersion, stored.version);
-      writeStoredReport(this.dataDir, { ...stored, isNews: false, isAwaitingUpdate });
-    }
+  markSeen(id: string, runningVersion: string): void {
+    const stored = this.find(id);
+    const isAwaitingUpdate =
+      stored.version !== undefined && isOlder(runningVersion, stored.version);
+    writeStoredReport(this.dataDir, { ...stored, isNews: false, isAwaitingUpdate });
   }
 
   /** Tells about a fix again once its version runs here, to hear whether it helped. */
@@ -117,15 +132,34 @@ export class FeedbackDesk {
     await this.sending;
   }
 
+  /** Sends what waits while nobody is looking. */
+  sendInBackground(): void {
+    this.sendWaiting().catch((error: unknown) => {
+      process.stderr.write(`[airdustd] could not send reports: ${String(error)}\n`);
+    });
+  }
+
+  private sendLater(): void {
+    clearTimeout(this.laterTimer);
+    this.laterTimer = setTimeout(() => this.sendInBackground(), SEND_LATER_MS);
+    this.laterTimer.unref();
+  }
+
   private async runSending(): Promise<void> {
     this.triedSendingAtMs = Date.now();
+    if (this.isOffline()) return;
     for (const stored of listStoredReports(this.dataDir)) {
-      if (stored.state !== "waiting" || stored.report === undefined) continue;
+      if (stored.state !== "waiting" || stored.isRefused === true) continue;
+      if (stored.report === undefined) continue;
       try {
-        await postReport(stored.ticket, stored.report);
+        await this.server.send(stored.ticket, stored.report);
       } catch (error) {
         process.stderr.write(`[airdustd] a report waits to be sent: ${String(error)}\n`);
-        if (isReportRefused(error)) continue;
+        if (isReportRefused(error)) {
+          writeStoredReport(this.dataDir, { ...stored, isRefused: true });
+          continue;
+        }
+        this.sendLater();
         return;
       }
       const { report: _report, ...sent } = stored;
@@ -141,13 +175,21 @@ export class FeedbackDesk {
   }
 
   private async lookForNews(gapMs: number): Promise<void> {
-    if (Date.now() - this.askedNewsAtMs < gapMs) return;
-    const open = listStoredReports(this.dataDir)
-      .filter(({ state }) => state === "sent" || state === "started")
-      .slice(0, MAX_FOLLOWED);
+    if (this.isOffline() || Date.now() - this.askedNewsAtMs < gapMs) return;
+    const open = listStoredReports(this.dataDir).filter(
+      ({ state }) => state === "sent" || state === "started",
+    );
     if (open.length === 0) return;
     this.askedNewsAtMs = Date.now();
-    const news = await fetchNews(open.map(({ ticket }) => ticket)).catch(() => undefined);
+    for (let first = 0; first < open.length; first += MAX_ASKED) {
+      await this.askAbout(open.slice(first, first + MAX_ASKED));
+    }
+  }
+
+  private async askAbout(open: ReadonlyArray<StoredReport>): Promise<void> {
+    const news = await this.server
+      .fetchNews(open.map(({ ticket }) => ticket))
+      .catch(() => undefined);
     for (const stored of open) {
       const latest = news?.[stored.ticket];
       if (latest === undefined || latest.state === stored.state) continue;

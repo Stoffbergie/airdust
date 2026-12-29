@@ -128,7 +128,7 @@ export const FeedbackPicture = Schema.Struct({
   origin: Schema.Literals(["window", "added"]),
   dataUrl: Schema.String.check(
     Schema.isPattern(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/),
-    Schema.isMaxLength(2_000_000),
+    Schema.isMaxLength(1_500_000),
   ),
 });
 export type FeedbackPicture = typeof FeedbackPicture.Type;
@@ -160,6 +160,8 @@ export const FeedbackReportView = Schema.Struct({
   title: Schema.String,
   createdAt: Schema.Number,
   state: FeedbackState,
+  /** The server will never take it as it is, so it is not sent again. */
+  isRefused: Schema.optional(Schema.Boolean),
   /** The release it is fixed in. */
   version: Schema.optional(Schema.String),
   /** What was written back about it. */

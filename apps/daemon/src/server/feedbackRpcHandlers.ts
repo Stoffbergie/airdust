@@ -31,8 +31,8 @@ export const FEEDBACK_RPC_HANDLERS: Record<string, RpcHandler> = {
   "feedback.list": (ctx, p) => ctx.feedback.list(p["isLooking"] === true, ctx.daemonVersion),
   "feedback.takeBack": (ctx, p) => ctx.feedback.takeBack(str(p, "id")),
   "feedback.reopen": (ctx, p) => ctx.feedback.reopen(str(p, "id"), decodeTrace(p["trace"])),
-  "feedback.markSeen": (ctx) => {
-    ctx.feedback.markSeen(ctx.daemonVersion);
+  "feedback.markSeen": (ctx, p) => {
+    ctx.feedback.markSeen(str(p, "id"), ctx.daemonVersion);
     return { ok: true };
   },
 };

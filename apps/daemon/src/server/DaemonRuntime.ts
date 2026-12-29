@@ -121,7 +121,7 @@ export class DaemonRuntime {
 
   private catchUp(): void {
     this.writeback.askMailAgain();
-    void this.writeback.feedback.sendWaiting();
+    this.writeback.feedback.sendInBackground();
     this.liveSync?.catchUp();
   }
 
@@ -129,6 +129,7 @@ export class DaemonRuntime {
   startLiveSync(): void {
     if (this.liveSync === undefined) return;
     removeDeletedNotes(this.store, this.dataDir);
+    this.writeback.feedback.sendInBackground();
     if (this.liveSync.start()) this.writeback.quietMail?.start();
   }
 

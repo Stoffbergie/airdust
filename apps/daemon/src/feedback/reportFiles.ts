@@ -14,6 +14,7 @@ const StoredReport = Schema.Struct({
   title: Schema.String,
   createdAt: Schema.Number,
   state: FeedbackState,
+  isRefused: Schema.optional(Schema.Boolean),
   version: Schema.optional(Schema.String),
   note: Schema.optional(Schema.String),
   isNews: Schema.Boolean,
