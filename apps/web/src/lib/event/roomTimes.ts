@@ -129,8 +129,8 @@ export function offerPlaces(options: {
   for (const view of options.found ?? []) {
     const place: EventPlace = { kind: "place", ...view };
     const name = describePlace(place);
-    const isNew = !knownNames.has(name) && !listed.has(name);
-    if (isNew && offered.length < MAX_OFFERED) offered.push({ place, isFound: true });
+    if (knownNames.has(name) || listed.has(name) || offered.length >= MAX_OFFERED) continue;
+    offered.push({ place, isFound: true });
     listed.add(name);
   }
   const typed = readTypedPlace(options.query, options.places, options);
