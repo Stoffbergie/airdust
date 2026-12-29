@@ -25,7 +25,9 @@ type Workspace = ReturnType<typeof useAirdustWorkspace>;
 function FirstRunCover() {
   return (
     <Dialog open>
-      <DialogContent className="first-run airdust-drag-region" aria-label="Welcome" />
+      <DialogContent className="first-run" aria-label="Welcome">
+        <div className="airdust-drag-region absolute inset-x-0 top-0 h-[52px]" />
+      </DialogContent>
     </Dialog>
   );
 }
