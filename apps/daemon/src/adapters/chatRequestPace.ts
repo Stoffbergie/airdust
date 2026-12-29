@@ -27,7 +27,7 @@ function countAllowedDownloads(accountId: string): number {
 
 interface PassPlan {
   readonly maxChanged: number;
-  /** Whether it also reads names and what has no news, which quick passes in between leave out. */
+  /** Whether it also reads what has no news and names in messages, which quick ones leave out. */
   readonly isFullPass: boolean;
   /** Counts a download of a conversation with news towards those of this minute. */
   readonly onDownload: () => void;

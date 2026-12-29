@@ -105,14 +105,14 @@ async function storeNamedListing(
   if (hasRenamed && isStillOn()) onStored?.();
 }
 
-/** Stores the list, and looks names up in a full pass only. Says whether messages got names. */
+/** Stores the list with names. A full pass also looks up those missing in stored messages. */
 export async function storeListingWithNames(
   store: StoreDb,
   driver: ChatDriver,
   listing: ChatListing,
   options: ChatListingOptions & { readonly isFullPass: boolean },
 ): Promise<boolean> {
-  const { findNames, correctMessages } = options.isFullPass ? listing : {};
-  await storeNamedListing(store, driver, { ...listing, findNames }, options);
-  return options.isStillOn() && (await correctMessages?.()) === true;
+  await storeNamedListing(store, driver, listing, options);
+  if (!options.isFullPass || !options.isStillOn()) return false;
+  return (await listing.correctMessages?.()) === true;
 }
