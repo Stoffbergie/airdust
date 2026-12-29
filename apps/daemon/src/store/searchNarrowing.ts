@@ -2,7 +2,9 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { SearchHitView } from "@airdust/contracts";
 
-import type { SearchNarrowing } from "./SearchItemQuery.ts";
+import { queryOwnMailAddresses } from "./ownMail.ts";
+import { sqlAll } from "./queryRows.ts";
+import type { SearchNarrowing } from "./searchConditions.ts";
 import { type KnownPerson, senderTermsOf } from "./searchPeople.ts";
 import { listPeopleInView } from "./searchRanking.ts";
 import { readSearchShelf } from "./searchShelf.ts";
@@ -19,6 +21,11 @@ export interface SearchLimits {
 
 export function isLimited(limits: SearchLimits | undefined): boolean {
   return limits?.from !== undefined || limits?.range !== undefined;
+}
+
+/** Whether this stands for the person Airdust belongs to, instead of naming someone. */
+export function isMe(who: string): boolean {
+  return /^(?:me|myself)$/i.test(who.trim());
 }
 
 /** The address that was given for a person, in small letters, or nothing when it was a name. */
@@ -68,12 +75,28 @@ function findPeopleWithAddress(
   }));
 }
 
+/** The person's addresses in mail, and those they sign in to Teams with, which its events have. */
+function readOwnAddresses(db: DatabaseSync): ReadonlySet<string> {
+  const teams = sqlAll<{ readonly address: string }>(
+    db,
+    `SELECT address FROM accounts WHERE source = 'teams' AND address LIKE '%@%'`,
+  );
+  return new Set([
+    ...queryOwnMailAddresses(db),
+    ...teams.map(({ address }) => address.toLowerCase()),
+  ]);
+}
+
 /** Looks up the other names and addresses that the allowed accounts know the person by. */
 export function narrowSearch(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   { from = "", range }: SearchLimits,
 ): SearchNarrowing {
+  const ranges = range && [range];
+  if (isMe(from)) {
+    return { sender: [], mine: readOwnAddresses(db), ranges, isTitleOnly: false };
+  }
   const who = parseSearchTerms(from);
   const people =
     who.length === 0 ? [] : listPeopleInView(readSearchShelf(db).people, new Set(accountIds));
@@ -84,7 +107,7 @@ export function narrowSearch(
     sender: known?.global ?? [],
     senderByAccount: known?.byAccount,
     address,
-    ranges: range && [range],
+    ranges,
     isTitleOnly: false,
   };
 }

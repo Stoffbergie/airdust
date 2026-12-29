@@ -4,7 +4,7 @@ import { refreshOwnEmoji } from "../adapters/ownEmoji.ts";
 import { canReactWith } from "../adapters/reactionKeys.ts";
 import { listTeamsReactionEmoji } from "../adapters/teams/teamsReactions.ts";
 import { listMostUsedEmoji, listUsedEmoji } from "../store/mostUsedEmoji.ts";
-import { queryNewChatDirectory } from "../store/NewChatQuery.ts";
+import { queryNewChatDirectory, queryPeopleToMention } from "../store/NewChatQuery.ts";
 import { queryNewMessageHints } from "../store/NewMessageHintsQuery.ts";
 import { listOwnEmoji } from "../store/ownEmoji.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -31,6 +31,7 @@ export const COMPOSER_RPC_HANDLERS: Record<string, RpcHandler> = {
   "chat.listUsedEmoji": (ctx, p) => listUsedEmoji(ctx.store.db, str(p, "accountId")),
   "chat.listTeamsReactionEmoji": () => listTeamsReactionEmoji(),
   "chat.listNewChatOptions": (ctx) => queryNewChatDirectory(ctx.store.db),
+  "chat.listPeopleToMention": (ctx, p) => queryPeopleToMention(ctx.store.db, str(p, "channelId")),
   "chat.openOrCreate": (ctx, p) =>
     openOrCreateChat(ctx, {
       channelId: optStr(p, "channelId"),

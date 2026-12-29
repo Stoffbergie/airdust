@@ -219,7 +219,7 @@ function readDraftPeek(db: DatabaseSync, inboxId: string): HoverPeekView | undef
   const claims = parseJsonSafe<Array<{ readonly removed: boolean }>>(draft.claims_json, []);
   return {
     kind: "agent",
-    text: [...paragraphs, draft.closing_text].filter((part) => part !== "").join(" "),
+    text: [...paragraphs, draft.closing_text].filter((part) => part !== "").join("\n\n"),
     recipients: people.map(({ name }) => name),
     openClaimCount: claims.filter(({ removed }) => !removed).length,
     blockedReason: findDraftBlocker(draft, people),

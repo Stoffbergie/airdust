@@ -5,7 +5,7 @@ import {
   buildRangeCondition,
   readComparableAddress,
   type SearchNarrowing,
-} from "../../store/SearchItemQuery.ts";
+} from "../../store/searchConditions.ts";
 import { foldText, type SearchTerm } from "../../store/searchText.ts";
 import {
   findEnvelopeIndex,
@@ -60,6 +60,10 @@ const RECEIVED_MS = `iif(m.date_received > 1e11, m.date_received, m.date_receive
 
 /** SQL that is true for a message `m` from the time and the person a search is limited to. */
 function buildNarrowing(narrowing: SearchNarrowing | undefined): string {
+  if (narrowing?.mine !== undefined) {
+    return `${buildRangeCondition(RECEIVED_MS, narrowing.ranges)} AND m.sender IN (
+      SELECT ROWID FROM addresses WHERE lower(address) IN (SELECT value FROM json_each(:mine)))`;
+  }
   const senderMatches =
     readComparableAddress(narrowing) === undefined
       ? (narrowing?.sender ?? []).map(
@@ -207,7 +211,7 @@ function* findMatchingRowIds(
   query: MailSearchQuery,
   match: TermMatch,
 ): Generator<number> {
-  const { sender = [] } = query.narrowing ?? {};
+  const { sender = [], mine } = query.narrowing ?? {};
   const address = readComparableAddress(query.narrowing);
   const senderWords = sender.map((term, index) => [
     `sender${String(index)}`,
@@ -225,7 +229,11 @@ function* findMatchingRowIds(
      ORDER BY m.date_received DESC`,
   );
   statement.setAllowUnknownNamedParameters(true);
-  const rows = statement.iterate({ ...match.params, ...Object.fromEntries(senderParams) });
+  const rows = statement.iterate({
+    ...match.params,
+    ...Object.fromEntries(senderParams),
+    ...(mine !== undefined && { mine: JSON.stringify([...mine]) }),
+  });
   for (const row of rows) yield Number(row["rowId"]);
 }
 

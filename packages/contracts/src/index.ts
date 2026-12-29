@@ -171,6 +171,7 @@ export {
   SearchResultKind,
   SearchResultView,
 } from "./search.ts";
+export { SearchPreviewView } from "./searchPreview.ts";
 export {
   AppleMailState,
   DaemonPushEvent,
@@ -191,3 +192,4 @@ export {
   type WorkspaceSnapshotUpdate,
 } from "./workspace.ts";
 export { WrittenLine, WrittenSpan, WrittenText } from "./written.ts";
+export type { ChatPersonToMention, PeopleToMentionView } from "./peopleToMention.ts";

@@ -226,13 +226,13 @@ fn tool_manifest() -> Value {
         ),
         describe_tool(
             "search",
-            "Search mail, chat, calendar, notes and reminders in the allowed accounts, by words, by person, by date, or together. A mail conversation is one result, with the mail that matches best: read opens all of it, in pages when it is long. With from, after or before, file names and channel names are not searched",
+            "Search mail, chat, calendar, notes and reminders in the allowed accounts, by words, by person, by date, or together. A mail conversation is one result, with the mail that matches best: read opens all of it, in pages when it is long. attachments are files by their name, also with from, after or before. kind file gives only those, up to 30, from the mail and chats Airdust has stored: a query of pdf with from finds the PDFs somebody sent. Channel names are only searched by words",
             json!({
                 "query": { "type": "string", "description": "Words or a question. When nothing has all the words one is left out, and notAllWords says which" },
-                "from": { "type": "string", "description": "Name or address of who wrote it, or who organises the event" },
+                "from": { "type": "string", "description": "Name or address of who wrote it, or who organises the event. me is the person themself" },
                 "after": date("From this date"),
                 "before": date("Until this date, not included"),
-                "kind": { "type": "string", "enum": ["mail", "chat", "event", "note", "reminder"] },
+                "kind": { "type": "string", "enum": ["mail", "chat", "event", "note", "reminder", "file"] },
                 "account": { "type": "string", "description": "The id of one account, as whoami gives it" },
                 "limit": limit,
                 "offset": search_offset

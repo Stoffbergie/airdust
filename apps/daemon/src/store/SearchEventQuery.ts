@@ -4,9 +4,10 @@ import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toPlainDescription } from "./eventDescription.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { buildRangeCondition } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { startNearMatch } from "./searchExcerpt.ts";
-import { buildRangeCondition, limitFound } from "./SearchItemQuery.ts";
+import { limitFound } from "./SearchItemQuery.ts";
 import { formatEventStart, scoreSearchHit } from "./searchScoring.ts";
 import { foldText, matchesEveryTerm } from "./searchText.ts";
 
@@ -44,6 +45,7 @@ function matchesEvent(row: EventText, foldedTerms: ReadonlyArray<string>): boole
 }
 
 function isOrganizedBy({ narrowing }: SearchContext, row: EventText): boolean {
+  if (narrowing?.mine !== undefined) return narrowing.mine.has(row.organizer_email.toLowerCase());
   if (narrowing?.address !== undefined) {
     return row.organizer_email.toLowerCase() === narrowing.address;
   }

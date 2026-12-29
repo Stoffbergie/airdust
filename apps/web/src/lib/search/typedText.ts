@@ -29,3 +29,8 @@ export function findCompletion(text: string, answer: SearchAnswerView | undefine
   const isStillTyped = completed.toLowerCase().startsWith(text.toLowerCase());
   return text !== "" && isStillTyped ? completed.slice(text.length) : "";
 }
+
+/** Tells whether a key that moves the caret on has no more text to move it through. */
+export function isCaretAtEnd({ selectionStart, selectionEnd, value }: HTMLInputElement): boolean {
+  return selectionStart === selectionEnd && selectionEnd === value.length;
+}

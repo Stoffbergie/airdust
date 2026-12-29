@@ -21,6 +21,12 @@ function nextSelectionIndex(activeIndex: number, step: number, count: number): n
   return (activeIndex + step + count) % count;
 }
 
+function listNeighbours(rows: ReadonlyArray<SearchRow>, row: SearchRow | undefined) {
+  if (row === undefined) return [];
+  const index = rows.indexOf(row);
+  return [1, -1].flatMap((step) => rows[nextSelectionIndex(index, step, rows.length)] ?? []);
+}
+
 /**
  * The lines for what is typed and the selected one, which stays selected wherever it moves. Enter
  * right after typing waits for the reply, unless a line was chosen or the text names a command.
@@ -65,7 +71,9 @@ export function useSearchRows(options: {
     groups,
     answer: reply?.answer,
     hasFailed: reply !== undefined && reply.answer === undefined,
-    selectedKey: selected?.key,
+    selected,
+    /** The lines the arrow keys go to from the selected one. */
+    nearby: listNeighbours(rows, selected),
     select,
     moveSelection: (step: number) => {
       if (rows.length === 0) return;
