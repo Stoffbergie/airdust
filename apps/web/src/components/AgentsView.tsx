@@ -7,11 +7,10 @@ import type {
   AgentConnectResult,
   AgentIcon,
   AgentKeyProblem,
-  AgentRights,
 } from "@airdust/contracts";
 import { isWidened } from "@airdust/shared/agentRights";
 
-import { listWaitingRequests } from "../lib/accessRequests.ts";
+import { listRequestGroups, type RequestAnswer, type RequestGroup } from "../lib/accessRequests.ts";
 import { groupAccounts } from "../lib/accountGroups.ts";
 import { previewChange } from "../lib/agentAccess.ts";
 import type {
@@ -32,11 +31,7 @@ import { EmptyState } from "./ui/empty-state.tsx";
 interface AgentsViewProps {
   readonly agents: ReadonlyArray<AgentConnection>;
   readonly requests: ReadonlyArray<AccessRequestView>;
-  readonly onApproveRequest: (
-    requestId: string,
-    rights: AgentRights,
-    icon: AgentIcon | undefined,
-  ) => Promise<boolean>;
+  readonly onApproveRequests: (answers: ReadonlyArray<RequestAnswer>) => Promise<boolean>;
   readonly onSetIcon: (agentId: string, icon: AgentIcon | undefined) => void;
   readonly onDeclineRequest: (requestId: string) => Promise<boolean>;
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
@@ -121,17 +116,18 @@ function OpenedAgent(props: AgentsViewProps & { readonly agent: AgentConnection 
  */
 function useOpened(
   { agents, selectedAgentId }: AgentsViewProps,
-  requests: ReturnType<typeof listWaitingRequests>,
+  requests: ReadonlyArray<RequestGroup>,
 ) {
   const [lastId, setLastId] = useState<string>();
+  const isOf = (wantedId: string | undefined) => (group: RequestGroup) =>
+    group.some(({ request }) => request.id === wantedId);
   const isThere = (wantedId: string | undefined) =>
-    agents.some(({ id }) => id === wantedId) ||
-    requests.some(({ request }) => request.id === wantedId);
-  const fallbackId = requests[0]?.request.id ?? agents[0]?.id;
+    agents.some(({ id }) => id === wantedId) || requests.some(isOf(wantedId));
+  const fallbackId = requests[0]?.[0].request.id ?? agents[0]?.id;
   const openId = [selectedAgentId, lastId].find(isThere) ?? fallbackId;
   if (openId !== lastId) setLastId(openId);
   return {
-    openRequest: requests.find(({ request }) => request.id === openId),
+    openRequest: requests.find(isOf(openId)),
     openAgent: agents.find(({ id }) => id === openId),
   };
 }
@@ -139,9 +135,9 @@ function useOpened(
 /** What agents ask for, the agents that may read here, and what the open one can do and did. */
 export function AgentsView(props: AgentsViewProps) {
   const { agents, keyProblem } = props;
-  const requests = keyProblem === undefined ? listWaitingRequests(props.requests, agents) : [];
+  const requests = keyProblem === undefined ? listRequestGroups(props.requests, agents) : [];
   const { openRequest, openAgent } = useOpened(props, requests);
-  const openId = openRequest?.request.id ?? openAgent?.id;
+  const openId = openRequest?.[0].request.id ?? openAgent?.id;
   const renderPane = () => {
     if (keyProblem !== undefined) {
       return (
@@ -155,10 +151,10 @@ export function AgentsView(props: AgentsViewProps) {
     if (openRequest !== undefined) {
       return (
         <AccessRequestPane
-          key={openRequest.request.id}
-          waiting={openRequest}
+          key={openRequest[0].request.groupId}
+          group={openRequest}
           accounts={props.accounts}
-          onApprove={props.onApproveRequest}
+          onApprove={props.onApproveRequests}
           onDecline={props.onDeclineRequest}
         />
       );

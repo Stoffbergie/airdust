@@ -50,7 +50,7 @@ export function writeConnectMessage({ command, socketPath }: AgentCommand) {
       "Connect yourself to Airdust, the app on this Mac with my mail, chats and calendar. Run this with your own name and why you need it:",
     command: `${quoteForShell(command)}${place} connect --name "…" --level read --reason "…"`,
     after:
-      "The level is read, draft (you write answers, I send them) or write (you send answers yourself). Ask for the least you need, and add --account “…” for each account I name. Give yourself an icon too, with --icon and --icon-color: a name such as rocket, or an SVG path you draw. Then do what the command tells you.",
+      "The level is read, draft (you write answers, I send them) or write (you send answers yourself). Ask for the least you need, and add --account “…” for each account I name. Give yourself an icon too, with --icon and --icon-color: a name such as rocket, or an SVG path you draw. To connect several projects, give --name again for each, with its own accounts after it. Then do what the command tells you.",
   };
 }
 
