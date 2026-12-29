@@ -18,7 +18,7 @@ export const TEXT_FORMATS = Object.keys(COMMANDS) as ReadonlyArray<TextFormat>;
  * Changes the text box the way typing does. No other way of changing it can be undone with the undo
  * key, and every browser keeps this one for that reason.
  */
-function change(command: string, value?: string): boolean {
+export function change(command: string, value?: string): boolean {
   return document.execCommand(command, false, value);
 }
 
@@ -46,7 +46,7 @@ export function isCursorAtEnd(box: HTMLElement | null): boolean {
   return behind.toString() === "";
 }
 
-function selectRange(range: Range): void {
+export function selectRange(range: Range): void {
   const selection = window.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
@@ -74,7 +74,7 @@ export function leaveMention(box: HTMLElement): void {
  * Gives a text box the keyboard, with the cursor where it was or at the end of the text. One that
  * has it is left alone: selecting again would turn off a format chosen for what is typed next.
  */
-function focusTextBox(box: HTMLElement | null): void {
+export function focusTextBox(box: HTMLElement | null): void {
   if (box === null || box === document.activeElement) return;
   const range = selectionIn(box)?.cloneRange();
   box.focus();
@@ -244,47 +244,6 @@ export function removePicture(box: HTMLElement, picture: Element): void {
 /** Makes the selected words a link, and leaves their formatting and lines as they are. */
 export function linkSelection(href: string): void {
   change("createLink", href);
-}
-
-/** The link the cursor or the whole selection is in. */
-export function linkAtCursor(box: HTMLElement | null): HTMLAnchorElement | undefined {
-  const node = box === null ? undefined : selectionIn(box)?.commonAncestorContainer;
-  const element = node instanceof Element ? node : node?.parentElement;
-  const link = element?.closest("a");
-  return link instanceof HTMLAnchorElement && box?.contains(link) === true ? link : undefined;
-}
-
-function selectLink(box: HTMLElement, link: HTMLAnchorElement): void {
-  focusTextBox(box);
-  window.getSelection()?.selectAllChildren(link);
-}
-
-/** Gives a link other words or another address, and keeps its formatting. */
-export function changeLink(
-  box: HTMLElement,
-  link: HTMLAnchorElement,
-  next: { readonly text: string; readonly href: string },
-): void {
-  selectLink(box, link);
-  if (next.text === link.textContent) linkSelection(next.href);
-  else {
-    const formats = readActiveFormats(box);
-    const span = {
-      ...next,
-      bold: formats.includes("bold"),
-      italic: formats.includes("italic"),
-      underline: formats.includes("underline"),
-    };
-    insertWritten(box, [{ kind: "text", spans: [span] }]);
-  }
-  window.getSelection()?.collapseToEnd();
-}
-
-/** Leaves the words of a link as plain text. */
-export function removeLink(box: HTMLElement, link: HTMLAnchorElement): void {
-  selectLink(box, link);
-  change("unlink");
-  window.getSelection()?.collapseToEnd();
 }
 
 /** Remembers the selected text, for a field that takes the keyboard for a while. */

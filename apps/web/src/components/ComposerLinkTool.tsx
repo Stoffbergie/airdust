@@ -4,6 +4,7 @@ import { type KeyboardEvent, type RefObject, useState } from "react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
 import { useDismissOnCover } from "../lib/dismissMenus.ts";
+import { changeLink, linkAtCursor, readLinkText, removeLink } from "../lib/linkEditing.ts";
 import { useKeptSelection } from "../lib/useKeptSelection.ts";
 import {
   type OpenLink,
@@ -12,7 +13,7 @@ import {
   useLeavingLink,
   useLinkClicks,
 } from "../lib/useOpenLink.ts";
-import { changeLink, linkAtCursor, linkSelection, removeLink } from "../lib/writtenEditing.ts";
+import { linkSelection } from "../lib/writtenEditing.ts";
 import { ComposerLinkForm } from "./ComposerLinkForm.tsx";
 import { ComposerTool } from "./ComposerTool.tsx";
 
@@ -40,6 +41,12 @@ function resolveInitialFocus({ text, link, staysInText }: LinkPanel): string {
   return text === "" && link === undefined ? "auto" : "[data-link-address]";
 }
 
+function readLinkAtCursor(box: HTMLElement | null): OpenLink | undefined {
+  const element = linkAtCursor(box);
+  const cursor = window.getSelection()?.getRangeAt(0).getBoundingClientRect();
+  return element && toOpenLink(element, cursor?.bottom ?? 0);
+}
+
 /** Adds a link where the cursor is or to the selected words, and changes one that is clicked. */
 export function ComposerLinkTool(props: { readonly boxRef: RefObject<HTMLElement | null> }) {
   const { boxRef } = props;
@@ -50,24 +57,25 @@ export function ComposerLinkTool(props: { readonly boxRef: RefObject<HTMLElement
   useDismissOnCover(isOpen, close);
   useEscapeFirst(isOpen, close);
   const { keep, returnToText, write } = useKeptSelection(boxRef);
-  const open = (element: HTMLAnchorElement | undefined, staysInText: boolean) => {
+  const open = (clicked: OpenLink | undefined, staysInText: boolean) => {
     const selectedText = keep();
-    const text = element?.textContent ?? selectedText;
+    const text = clicked ? readLinkText(boxRef.current, clicked.element) : selectedText;
     setPanel({
       opening: panel.opening + 1,
       text,
-      link: element && toOpenLink(element),
+      link: clicked,
       staysInText,
     });
     setIsOpen(true);
   };
-  useLinkClicks(boxRef, (element) => open(element, true));
+  const isInText = () => document.activeElement === boxRef.current;
+  useLinkClicks(boxRef, (clicked) => open(clicked, true));
   useLeavingLink(boxRef, isOpen ? link?.element : undefined, close);
   const handleSave = (text: string, href: string) => {
     const box = boxRef.current;
     if (box !== null && link !== undefined) {
       changeLink(box, link.element, { text, href });
-    } else if (text !== "" && text === panel.text.trim()) {
+    } else if (text !== "" && text === panel.text) {
       returnToText();
       linkSelection(href);
     } else {
@@ -82,7 +90,7 @@ export function ComposerLinkTool(props: { readonly boxRef: RefObject<HTMLElement
   return (
     <Popover
       open={isOpen}
-      onOpenChange={(next) => (next ? open(linkAtCursor(boxRef.current), false) : close())}
+      onOpenChange={(next) => (next ? open(readLinkAtCursor(boxRef.current), false) : close())}
     >
       <PopoverTrigger render={<ComposerTool label="Link" icon={Link} isActive={isOpen} />} />
       <PopoverContent
@@ -94,7 +102,7 @@ export function ComposerLinkTool(props: { readonly boxRef: RefObject<HTMLElement
         aria-label={link === undefined ? "Add a link" : "Edit link"}
         onKeyDown={handleSendKey}
         initialFocus={resolveInitialFocus(panel)}
-        finalFocus={returnToText}
+        finalFocus={() => (isInText() ? boxRef.current : returnToText())}
         className={`w-[320px] p-3 ${COMPOSER_POPOVER}`}
       >
         <ComposerLinkForm

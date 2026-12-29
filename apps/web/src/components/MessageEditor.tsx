@@ -46,7 +46,8 @@ export function MessageEditor(props: {
   const below = { ...msg, blocks: [], edited: false };
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const isInside = event.target instanceof Node && event.currentTarget.contains(event.target);
-    if (event.key !== "Escape" || !isInside || event.nativeEvent.isComposing) return;
+    if (event.key !== "Escape" || event.repeat || !isInside || event.nativeEvent.isComposing)
+      return;
     event.preventDefault();
     event.stopPropagation();
     if (!isSaving) endEdit(edit);

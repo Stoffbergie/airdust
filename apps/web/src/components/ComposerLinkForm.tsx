@@ -18,14 +18,17 @@ export function ComposerLinkForm(props: {
   /** Leaves the words without the link. Missing while the link is not there yet. */
   readonly onRemove: (() => void) | undefined;
 }) {
-  const { onRemove } = props;
-  const [text, setText] = useState(props.initialText);
-  const [address, setAddress] = useState(props.initialAddress);
-  const href = readLinkTarget(address);
+  const { initialText, initialAddress, onRemove } = props;
+  const [text, setText] = useState(initialText);
+  const [address, setAddress] = useState(initialAddress);
+  const isSameAddress = address === initialAddress && address !== "";
+  const href = isSameAddress ? address : readLinkTarget(address);
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    if (href !== undefined) props.onSave(text.trim() || address.trim(), href);
+    const isSameText = text === initialText && text.trim() !== "";
+    const words = isSameText ? text : text.trim() || address.trim();
+    if (href !== undefined) props.onSave(words, href);
   };
   return (
     <form onSubmit={handleSubmit}>

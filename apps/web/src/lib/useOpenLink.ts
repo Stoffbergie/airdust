@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useEffectEvent } from "react";
 
-import { linkAtCursor } from "./writtenEditing.ts";
+import { linkAtCursor } from "./linkEditing.ts";
 
 /** A link of the text that is being looked at, with where it stands. */
 export interface OpenLink {
@@ -8,13 +8,18 @@ export interface OpenLink {
   readonly readPlace: () => DOMRect;
 }
 
-/** Keeps the last place of a link, for the panel beside it to close where it was. */
-export function toOpenLink(element: HTMLAnchorElement): OpenLink {
-  let place = new DOMRect();
+/** Keeps the last place of the line of a link at a height, for the panel to close where it was. */
+export function toOpenLink(element: HTMLAnchorElement, height: number): OpenLink {
+  const lines = [...element.getClientRects()];
+  const line = Math.max(
+    0,
+    lines.findIndex(({ top, bottom }) => height >= top && height <= bottom),
+  );
+  let place = lines[line] ?? new DOMRect();
   return {
     element,
     readPlace: () => {
-      place = element.getClientRects()[0] ?? place;
+      place = element.getClientRects()[line] ?? place;
       return place;
     },
   };
@@ -30,14 +35,16 @@ function isInBox(box: HTMLElement | null, { target }: Event): box is HTMLElement
  */
 export function useLinkClicks(
   boxRef: RefObject<HTMLElement | null>,
-  onClickLink: (link: HTMLAnchorElement) => void,
+  onClickLink: (link: OpenLink) => void,
 ): void {
   const onClick = useEffectEvent((event: MouseEvent) => {
     const box = boxRef.current;
     if (!isInBox(box, event) || !box.isContentEditable) return;
-    const link = linkAtCursor(box);
+    const link = event.target instanceof Element ? event.target.closest("a") : null;
     const isSelecting = window.getSelection()?.isCollapsed === false;
-    if (link !== undefined && !isSelecting) onClickLink(link);
+    if (link === null || isSelecting) return;
+    if (linkAtCursor(box) !== link) window.getSelection()?.collapse(link, 0);
+    onClickLink(toOpenLink(link, event.clientY));
   });
   useEffect(() => {
     document.addEventListener("click", onClick);
