@@ -16,6 +16,7 @@ import {
   isTeamsSessionUnlocked,
   type TeamsTokenStoreDeps,
 } from "./tokenStore.ts";
+import { clearWithdrawnSignIns, noteWithdrawnSignIn } from "./withdrawnSignIns.ts";
 
 const TEAMS_ORIGIN = "https://teams.microsoft.com";
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
@@ -61,6 +62,7 @@ const sessionCache = new Map<string, TeamsAuthSession>();
 
 /** Clears all in-memory Teams Chat Service sessions (e.g. on lock or daemon shutdown). */
 export function clearTeamsApiSessions(): void {
+  clearWithdrawnSignIns();
   sessionCache.clear();
   clearTeamsLists();
 }
@@ -158,6 +160,7 @@ export async function ensureTeamsSession(
     },
     deps?.fetchImpl ?? fetch,
   );
+  noteWithdrawnSignIn(authToken.token, response);
   assertTeamsResponse("sign-in", response);
   const session = buildAuthSessionFromPayload({
     body: asRecord(await response.json()),
