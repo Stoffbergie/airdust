@@ -44,7 +44,7 @@ function requireChatLength(accountId: string, { body, written }: MessageText): v
 
 /**
  * Sorts the files of a message after its text changed. A picture taken out of the text does not go
- * out, and stays with the message for when it is put back.
+ * out, and stays with the message for when it is put back. What was uploaded with it is dropped.
  */
 function sortFiles(payload: Record<string, unknown>, { written = [] }: MessageText) {
   const attached = parseOutgoingFiles(payload["attachments"]);
@@ -54,9 +54,12 @@ function sortFiles(payload: Record<string, unknown>, { written = [] }: MessageTe
   const placedIds = new Set(listPictureIds(written));
   const isTakenOut = ({ id }: OutgoingFile) => pictureIds.has(id) && !placedIds.has(id);
   const files = [...attached, ...takenOut];
+  const attachments = files.filter((file) => !isTakenOut(file));
+  const hasChanged = attachments.length !== attached.length || attached.some(isTakenOut);
   return {
-    attachments: files.filter((file) => !isTakenOut(file)),
+    attachments,
     takenOutFiles: files.filter(isTakenOut),
+    ...(hasChanged && { uploadedFileIds: null }),
   };
 }
 
@@ -76,14 +79,20 @@ export function changeOutboxText(store: StoreDb, outboxId: string, { body, writt
       (Array.isArray(payload["attachmentNames"]) && payload["attachmentNames"].length > 0);
     if (isChat && body.trim().length === 0 && !hasFiles) throw new Error("Write something first");
     requireChatLength(accountId, { body, written });
-    const change = { body, written: written ?? null, ...(isChat && files) };
+    const change = {
+      body,
+      written: written ?? null,
+      ...(isChat && written !== undefined && files),
+    };
     const changed = store.db
       .prepare(
         `UPDATE outbox SET updated_at = ?,
            payload_json = json_patch(
              json_insert(payload_json, '$.firstText', json_object(
                'body', json_extract(payload_json, '$.body'),
-               'written', json_extract(payload_json, '$.written'))),
+               'written', json_extract(payload_json, '$.written'),
+               'fileIds', (SELECT group_concat(value ->> '$.id')
+                 FROM json_each(payload_json, '$.attachments')))),
              ?)
          WHERE id = ? AND state IN ('pending_undo', 'staged_no_send', 'failed')
            AND kind IN ('mail_new', 'mail_reply', 'chat_message', 'chat_thread_reply')

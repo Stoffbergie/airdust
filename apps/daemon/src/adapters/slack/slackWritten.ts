@@ -5,6 +5,7 @@ import {
   joinMentions,
   linkAddresses,
   markWords,
+  splitAtPictures,
   toPlainText,
   type WrittenRun,
 } from "@airdust/shared/writtenText";
@@ -120,11 +121,18 @@ export function toSlackContent(written: WrittenText): SlackContent {
   };
 }
 
-/** Refuses what Slack would refuse or cut off, while it is still in the box it was written in. */
-export function requireSlackLength(written: WrittenText): void {
+function requirePostLength(written: WrittenText): void {
   const { length } = toPlainText(written);
   const limit = isPlainWritten(written) ? MAX_TEXT : MAX_BLOCK_TEXT;
   if (length <= limit) return;
   const [most, given] = [limit, length].map((count) => count.toLocaleString("en-US"));
   throw new Error(`Slack takes ${most} characters in one message. This one has ${given}.`);
+}
+
+/**
+ * Refuses what Slack would refuse or cut off, while it is still in the box it was written in. The
+ * words behind a picture go out as a message of their own.
+ */
+export function requireSlackLength(written: WrittenText): void {
+  for (const part of splitAtPictures(written)) requirePostLength(part.written);
 }

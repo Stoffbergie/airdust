@@ -143,7 +143,8 @@ function readQueuedUnder(store: StoreDb, sendId: string, sent: SentChatText) {
     `SELECT op_id AS itemId, id AS outboxId, state, ${IS_CHANGED_SQL} AS isChanged,
        json_extract(payload_json, iif(${IS_CHANGED_SQL}, '$.firstText.body', '$.body')) AS body,
        json_extract(payload_json, iif(${IS_CHANGED_SQL}, '$.firstText.written', '$.written')) AS written,
-       coalesce(json_extract(payload_json, '$.allFileIds'),
+       coalesce(json_extract(payload_json, '$.firstText.fileIds'),
+         json_extract(payload_json, '$.allFileIds'),
          (SELECT group_concat(json_extract(value, '$.id'))
           FROM json_each(payload_json, '$.attachments'))) AS fileIds,
        json_extract(payload_json, '$.channelId') AS channelId,

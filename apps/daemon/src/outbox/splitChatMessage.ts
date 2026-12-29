@@ -29,16 +29,21 @@ export function listMessageParts({
   const parts = splitAtPictures(written);
   const placedIds = new Set(parts.flatMap(({ fileIds }) => fileIds));
   const unplaced = files.filter(({ id }) => !placedIds.has(id));
-  return parts.map((part, index) => ({
-    text: { body: toPlainText(part.written), written: part.written },
-    files: [
-      ...part.fileIds.flatMap((fileId) => files.find(({ id }) => id === fileId) ?? []),
-      ...(index === parts.length - 1 ? unplaced : []),
-    ],
-  }));
+  return parts
+    .map((part, index) => ({
+      text: { body: toPlainText(part.written), written: part.written },
+      files: [
+        ...part.fileIds.flatMap((fileId) => files.find(({ id }) => id === fileId) ?? []),
+        ...(index === parts.length - 1 ? unplaced : []),
+      ],
+    }))
+    .filter(({ text, files: own }) => text.body.trim() !== "" || own.length > 0);
 }
 
-/** Queues a part as a message of its own, right behind the one it was written with. */
+/**
+ * Queues a part as a message of its own, right behind the one it was written with. It waits there
+ * until the parts before it went out or were discarded.
+ */
 function stagePart(
   store: StoreDb,
   row: ChatOutboxMessage,
@@ -55,6 +60,9 @@ function stagePart(
     summary: `Send ${files[0]?.name ?? "more text"}`,
     payload: {
       itemId,
+      sendId: itemId,
+      partOf: row.id,
+      place,
       channelId,
       ...text,
       ...(isAnswer && { parentId, answersId, quotesId }),
@@ -79,7 +87,8 @@ export function splitChatMessage(
   row: ChatOutboxMessage,
   [kept, ...others]: ReadonlyArray<MessagePart>,
 ): ChatOutboxMessage {
-  if (kept === undefined) return row;
+  const isWhole = others.length === 0 && kept?.text.written === undefined;
+  if (kept === undefined || isWhole) return row;
   const { body, written } = kept.text;
   const attachments = kept.files.map(toStored);
   if (others.length > 0) {
