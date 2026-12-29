@@ -1,6 +1,7 @@
 //! Lets an assistant ask the owner for access, and keeps the token it gets where only this
 //! computer's user can read it.
 
+use std::cell::Cell;
 use std::env;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Write};
@@ -119,12 +120,16 @@ fn describe_next_steps(connection: &Connection, profile: &str) -> String {
          2. Wait for the answer. Run this again while it says waiting:\n   {shell} access --wait\n\
          3. Once it says connected, add Airdust to your own MCP servers under the name airdust:\n   \
          command: {}\n   arguments: {}\n   \
-         In Claude Code: claude mcp add --scope user airdust -- {shell} mcp\n   \
-         In Codex: codex mcp add airdust -- {shell} mcp\n   \
+         In Claude Code, from the folder of your project: claude mcp add --scope local airdust -- {shell} mcp\n   \
+         In Codex, in .codex/config.toml of your project, which Codex only reads once the person trusts that project:\n     \
+         [mcp_servers.airdust]\n     command = {}\n     args = {}\n   \
+         Keep it to the project it is for, so only add it for all of them if the person wants that.\n   \
          You may have to start again before you see its tools.\n\n\
          Without MCP the same commands work in a shell, such as: {shell} whoami\n\
          Your token is kept in a private file, so there is nothing to copy. Never look it up or show it.",
         command[0],
+        json!(arguments),
+        json!(command[0]),
         json!(arguments)
     )
 }
@@ -137,6 +142,11 @@ fn look_up_access(connection: &Connection) -> Result<Value, String> {
     let token = find_token(connection)?;
     let reply = post_call(connection, Some(&token), "access.status", &json!({}))?;
     Ok(read_data(&reply))
+}
+
+/// Whether a connection may send by itself. Without an answer from Airdust that is not ruled out.
+pub fn may_send(connection: &Connection) -> bool {
+    look_up_access(connection).map_or(true, |access| access["level"] == "write")
 }
 
 /// Refuses a profile in use, and also one that Airdust says nothing certain about.
@@ -165,6 +175,7 @@ pub fn connect(connection: &Connection, operands: &[String]) -> Result<String, S
         socket_path: connection.socket_path.clone(),
         token: None,
         profile: Some(profile.clone()),
+        lists_sending: Cell::new(None),
     };
     refuse_taken_profile(&own, &profile)?;
     let describe_error = |err: io::Error| format!("Could not keep the access in a file: {err}");
