@@ -1,0 +1,102 @@
+// @effect-diagnostics extendsNativeError:off globalDate:off nodeBuiltinImport:off
+import * as NodeTimersPromises from "node:timers/promises";
+
+const LOOK_INTERVAL_MS = 40;
+const DEFAULT_LOOK_MS = 5000;
+const CLOSE_PRESSES = 4;
+
+interface Place {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Why something on the page was not done, by the name the daemon has words for. */
+export class PageRefusal extends Error {}
+
+export function refusePage(reason: string): never {
+  throw new PageRefusal(reason);
+}
+
+/** Looks again and again until there is something to see. */
+export async function lookUntil<T>(
+  look: () => Promise<T | undefined>,
+  forMs = DEFAULT_LOOK_MS,
+): Promise<T | undefined> {
+  const deadline = Date.now() + forMs;
+  for (;;) {
+    const seen = await look();
+    if (seen !== undefined && seen !== false) return seen;
+    if (Date.now() >= deadline) return undefined;
+    await NodeTimersPromises.setTimeout(LOOK_INTERVAL_MS);
+  }
+}
+
+/**
+ * Reads and presses what the page of WhatsApp Web shows, as somebody with a mouse and a keyboard
+ * would. What to find is written as the JavaScript that finds it on the page.
+ */
+export class WhatsAppPageHands {
+  readonly contents: Electron.WebContents;
+
+  constructor(contents: Electron.WebContents) {
+    this.contents = contents;
+  }
+
+  async read<T>(code: string): Promise<T> {
+    return (await this.contents.executeJavaScript(code, true)) as T;
+  }
+
+  has(element: string): Promise<boolean> {
+    return this.read<boolean>(`Boolean(${element})`);
+  }
+
+  /** The middle of an element once it stands still, as what just opened may still be moving. */
+  private async findStill(element: string): Promise<Place | undefined> {
+    const place = await this.read<Place | null>(`(async () => {
+      const middle = () => {
+        const box = (${element})?.getBoundingClientRect();
+        return box?.width ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
+      };
+      const before = middle();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const after = middle();
+      const hasMoved = !before || !after || before.x !== after.x || before.y !== after.y;
+      return hasMoved ? null : after;
+    })()`);
+    return place === null ? undefined : { x: Math.round(place.x), y: Math.round(place.y) };
+  }
+
+  async pointAt(element: string, reason: string, forMs?: number): Promise<Place> {
+    const place = await lookUntil(() => this.findStill(element), forMs);
+    if (place === undefined) return refusePage(reason);
+    this.contents.sendInputEvent({ type: "mouseMove", x: place.x - 2, y: place.y });
+    this.contents.sendInputEvent({ type: "mouseMove", ...place });
+    return place;
+  }
+
+  async press(element: string, reason: string, forMs?: number): Promise<void> {
+    const place = await this.pointAt(element, reason, forMs);
+    this.contents.sendInputEvent({ type: "mouseDown", ...place, button: "left", clickCount: 1 });
+    this.contents.sendInputEvent({ type: "mouseUp", ...place, button: "left", clickCount: 1 });
+  }
+
+  /** Writes in a box, over what stands in it. */
+  async write(box: string, text: string): Promise<void> {
+    await this.read(`(() => { const box = ${box}; box?.focus(); box?.select?.(); })()`);
+    await this.contents.insertText(text);
+  }
+
+  async waitFor(element: string, reason: string, forMs?: number): Promise<void> {
+    const isThere = await lookUntil(async () => (await this.has(element)) || undefined, forMs);
+    if (isThere === undefined) refusePage(reason);
+  }
+
+  /** Closes whatever is open until `isClosed`, so that nothing that arrives there counts as read. */
+  async closeUntil(isClosed: () => Promise<boolean>): Promise<void> {
+    for (let presses = 0; presses < CLOSE_PRESSES && !(await isClosed()); presses += 1) {
+      this.contents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+      this.contents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+      await NodeTimersPromises.setTimeout(150);
+    }
+  }
+}

@@ -22,6 +22,7 @@ import {
 } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
 import { forgetWhatsAppChats } from "./whatsappListing.ts";
+import { stopGivingPageJobs } from "./whatsappPage.ts";
 import { forgetWatchedMessages } from "./whatsappPages.ts";
 import {
   forgetWhatsAppContacts,
@@ -64,6 +65,7 @@ export function lockWhatsApp(): void {
   forgetWhatsAppContacts();
   forgetAddedNames();
   forgetWhatsAppStore();
+  stopGivingPageJobs();
 }
 
 /** Finds who is signed in, or why that is not known. */

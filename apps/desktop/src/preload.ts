@@ -56,6 +56,9 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     Electron.ipcRenderer.invoke("airdust:prepare-screen-share", what),
   openInCallApp: (link: string): Promise<void> =>
     Electron.ipcRenderer.invoke("airdust:open-in-call-app", link),
+  isWhatsAppLinked: (): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:is-whatsapp-linked"),
+  linkWhatsApp: (): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:link-whatsapp"),
   takeOpenedLink: (): Promise<string | undefined> =>
     Electron.ipcRenderer.invoke("airdust:take-opened-link"),
   onLinkOpened: (listener: () => void): (() => void) => {

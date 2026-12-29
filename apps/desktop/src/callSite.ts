@@ -87,8 +87,8 @@ export function findWebCall(
   return { app: "teams", address };
 }
 
-/** Both refuse browsers they do not know by name, although this is the Chromium they support. */
-function removeAppNames(userAgent: string): string {
+/** Web clients refuse browsers they do not know by name, although this is the Chromium they support. */
+export function removeAppNames(userAgent: string): string {
   return userAgent.replaceAll(/ (?!AppleWebKit\/|Chrome\/|Safari\/)[^\s/()]+\/\S+/g, "");
 }
 

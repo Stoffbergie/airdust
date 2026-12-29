@@ -1,7 +1,10 @@
-import { openDesktopSystemSettings } from "../lib/desktopHost.ts";
+import { useEffect, useState } from "react";
+
+import { linkWhatsApp, openDesktopSystemSettings, readWhatsAppLink } from "../lib/desktopHost.ts";
 import {
   addWhatsAppShortcut,
   allowWhatsAppWindow,
+  lookAtWhatsAppSetup,
   useWhatsAppSending,
 } from "../lib/whatsappSending.ts";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -42,6 +45,35 @@ function WindowRow() {
   );
 }
 
+/** Links WhatsApp to this app, so that files, replies and reactions never open the WhatsApp app. */
+function LinkRow() {
+  const [isLinked, setIsLinked] = useState<boolean>();
+  useEffect(() => void readWhatsAppLink().then(setIsLinked), []);
+  if (isLinked === undefined) return null;
+  const link = async () => {
+    setIsLinked(await linkWhatsApp());
+    await lookAtWhatsAppSetup();
+  };
+  return (
+    <SettingRow
+      name="Work without opening WhatsApp"
+      note={
+        isLinked
+          ? "Remove it under Linked devices on your phone"
+          : "Scan a code once with your phone"
+      }
+    >
+      {isLinked ? (
+        <span className="px-2 text-[13.5px] text-ink-muted">Linked</span>
+      ) : (
+        <ActionButton aria-label="Link WhatsApp" onClick={() => void link()}>
+          Link
+        </ActionButton>
+      )}
+    </SettingRow>
+  );
+}
+
 /** What messages from Airdust need to go out with WhatsApp, and what is ready on this Mac. */
 export function WhatsAppSendingRows() {
   const { view, isAdding, hasFailed } = useWhatsAppSending({ isChecking: true });
@@ -69,6 +101,7 @@ export function WhatsAppSendingRows() {
           </ActionButton>
         )}
       </SettingRow>
+      <LinkRow />
       <WindowRow />
     </SettingGroup>
   );
