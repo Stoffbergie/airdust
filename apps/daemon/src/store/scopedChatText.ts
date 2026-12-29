@@ -25,8 +25,8 @@ function writeBlock({ kind, spans }: ChatBodyBlock): string {
 }
 
 /** Writes the card of a link, without what the text says already. */
-function writeCard({ title, url }: ChatLinkView, isWritten: boolean): string {
-  if (isWritten) return title;
+function writeCard({ title, url }: ChatLinkView, text: string, isUrlWritten: boolean): string {
+  if (isUrlWritten) return text.includes(title) ? "" : title;
   return title === "" ? url : `${title} (${url})`;
 }
 
@@ -35,9 +35,7 @@ export function writeChatText(row: BodyRow & { readonly snippet: string }): stri
   const { blocks, links } = readMessageBody(row);
   const text = blocks.map(writeBlock).join("\n");
   const written = new Set([...listChatLinks(blocks), ...text.split(/\s+/)]);
-  const cards = links
-    .filter(({ title }) => title === "" || !text.includes(title))
-    .map((link) => writeCard(link, written.has(link.url)));
+  const cards = links.map((link) => writeCard(link, text, written.has(link.url)));
   return [text, ...cards].filter((part) => part !== "").join("\n");
 }
 
