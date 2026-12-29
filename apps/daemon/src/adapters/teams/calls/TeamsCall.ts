@@ -320,7 +320,8 @@ export class TeamsCall {
     if (change !== undefined && change.presence !== "gone") {
       this.setWaiting(change.presence === "waiting");
     }
-    emit({ kind: "people", people: this.roster.listPeople() });
+    const people = this.roster.listPeople();
+    emit({ kind: "people", people, hasViewers: this.roster.hasViewers() });
     this.pictures.follow(this.roster.members);
   }
 

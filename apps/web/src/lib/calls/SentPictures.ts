@@ -20,6 +20,7 @@ export class SentPictures {
   private readonly shown = new Map<CallPictureKind, MediaStreamTrack | undefined>();
   /** What Teams was last told is on, with the size of a camera. */
   private readonly told = new Map<CallPictureKind, Told>();
+  private hasViewers = true;
 
   constructor(callId: string, lines: ConnectionLines, ownLines: OwnLines) {
     this.callId = callId;
@@ -60,6 +61,13 @@ export class SentPictures {
     await this.applyLimit(kind);
   }
 
+  /** Pictures take the same work when nobody else is in the call, so then none are made. */
+  async sendTo(hasViewers: boolean): Promise<void> {
+    if (this.hasViewers === hasViewers) return;
+    this.hasViewers = hasViewers;
+    await Promise.all([this.applyLimit("camera"), this.applyLimit("screen")]);
+  }
+
   private async send(kind: CallPictureKind, track: MediaStreamTrack | undefined): Promise<void> {
     const line = this.ownLines[kind];
     if (line !== undefined && line.direction !== "stopped") {
@@ -87,8 +95,9 @@ export class SentPictures {
   private async applyLimit(kind: CallPictureKind): Promise<void> {
     const sender = this.ownLines[kind]?.sender;
     if (sender === undefined) return;
-    await this.lines.inTurn(() =>
-      limitPicture(sender, kind, this.layers.get(kind) ?? FIRST_LAYERS[kind]),
-    );
+    await this.lines.inTurn(() => {
+      const layers = this.layers.get(kind) ?? FIRST_LAYERS[kind];
+      return limitPicture(sender, kind, this.hasViewers ? layers : []);
+    });
   }
 }

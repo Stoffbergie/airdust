@@ -159,6 +159,11 @@ function forgetOtherDevices(
   for (const [id, { view }] of members) if (view.isOtherDevice) members.delete(id);
 }
 
+/** Whether a program such as the recorder of Teams is named. It is not shown, and can watch. */
+export function hasBot(roster: Record<string, unknown>): boolean {
+  return Object.keys(asRecord(roster["participants"])).some((id) => BOT_RE.test(id));
+}
+
 /** Works the news of Teams into who was known. It only names who came, changed or left. */
 export function updateCallMembers(
   known: CallMembers,

@@ -270,7 +270,10 @@ export class CallConnection {
   }
 
   private async receive(event: CallEvent): Promise<void> {
-    if (event.kind === "people") this.listener.onPeople(event.people);
+    if (event.kind === "people") {
+      this.listener.onPeople(event.people);
+      await this.tryPicture(() => this.sent?.sendTo(event.hasViewers));
+    }
     if (event.kind === "pictures") {
       await this.tryPicture(() => this.takePictures(event.pictures));
     }
