@@ -72,3 +72,17 @@ export function mergeFoundCopies<Found extends { readonly id: string }>(
   });
   return [...new Set(firstCopies)];
 }
+
+/** Something in a chat, whose id contains the id of that chat. */
+export interface CopiedItem {
+  readonly id: string;
+  readonly channelId?: string | undefined;
+}
+
+/** Builds a function that gives all copies of one thing in a chat the same name. */
+export function createCopyNaming(repeatedChats: RepeatedChats): (item: CopiedItem) => string {
+  return ({ id, channelId = "" }) => {
+    const [firstCopyId = channelId] = repeatedChats.get(channelId) ?? [];
+    return id.replace(channelId, firstCopyId);
+  };
+}

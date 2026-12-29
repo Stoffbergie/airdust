@@ -7,11 +7,13 @@ import { readConversation } from "../outbox/alreadyAnswered.ts";
 import { isFormForMe } from "../outbox/mailParties.ts";
 import { asksForAnswer, queryReplyTargets } from "../outbox/replyContext.ts";
 import { FROM_APP_FLAG } from "./chatAuthorId.ts";
+import { isClosingMessage } from "./closingMessage.ts";
+import { IS_GROUP_SQL } from "./groupChat.ts";
 import { listThreadEntries } from "./MailThreadMessages.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
-import { sqlAll } from "./queryRows.ts";
-import { MENTION_FLAG } from "./shownInChannel.ts";
+import { parseJsonSafe, sqlAll } from "./queryRows.ts";
+import { DELETED_FLAG, MENTION_FLAG } from "./shownInChannel.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** An open row of the inbox, with what tells whether somebody waits for an answer to it. */
@@ -24,11 +26,71 @@ export interface OpenInboxRow {
   readonly messageId: string;
   readonly senderEmail: string;
   readonly isOwn: boolean;
-  /** A message in a chat between people, or one that names the person. */
-  readonly isForMe: boolean;
+  /** What makes a chat message one for the person, or nothing when it is for a whole group. */
+  readonly forMe: ForMe | undefined;
   readonly isFromBot: boolean;
-  /** Whether something of the person went out after it, in the same chat or as an answer to it. */
+  /**
+   * Whether something of the person went out after it, in the same chat or as an answer to it. A
+   * reaction of theirs is an answer too.
+   */
   readonly wasAnsweredInChat: boolean;
+  /** What its sender wrote since the person last did, or only its own text for a mail. */
+  readonly unanswered: ReadonlyArray<string>;
+  /** Who else answered it in its thread. */
+  readonly answeredBy: ReadonlyArray<string>;
+}
+
+type ForMe = "mentions you" | "answers you" | "direct message";
+
+/** Why somebody waits for the person. */
+export type WaitReason = ForMe | "mail to you" | "invitation";
+
+function hasOwnReactionSql(message: string): string {
+  return `EXISTS (SELECT 1 FROM json_each(${message}.reactions_json) reaction
+    WHERE reaction.value ->> '$.meReacted')`;
+}
+
+const FOR_ME_SQL = `CASE
+  WHEN (it.flags_mask & ${String(MENTION_FLAG)}) != 0 THEN 'mentions you'
+  WHEN EXISTS (SELECT 1 FROM items first
+    WHERE first.id = IFNULL(it.answers_item_id, it.parent_item_id) AND (first.flags_mask & 8) != 0) THEN 'answers you'
+  WHEN c.kind = 'dm' AND NOT ${IS_GROUP_SQL} THEN 'direct message' END`;
+/** Leaves out what is not sent, or not yet. */
+const IS_SENT_SQL = `NOT EXISTS (SELECT 1 FROM outbox
+  WHERE op_id = own.id AND state <> 'confirmed')`;
+const MAX_UNANSWERED = 10;
+/** A question stays one when its sender adds a thank you, so what came before counts as well. */
+const UNANSWERED_SQL = `(SELECT json_group_array(snippet) FROM (
+  SELECT said.snippet FROM items said
+  WHERE said.container_id = i.channel_id AND said.sender_subject_id = it.sender_subject_id
+    AND (c.kind = 'dm' OR said.id = it.id OR said.parent_item_id = it.parent_item_id)
+    AND said.created_at <= it.created_at
+    AND said.created_at > IFNULL((SELECT max(own.created_at) FROM items own
+      WHERE own.container_id = i.channel_id
+        AND (c.kind = 'dm' OR own.parent_item_id = it.parent_item_id)
+        AND own.created_at < it.created_at AND ${IS_SENT_SQL}
+        AND ((own.flags_mask & 8) != 0 OR ${hasOwnReactionSql("own")})), 0)
+  ORDER BY said.created_at DESC LIMIT ${String(MAX_UNANSWERED)}))`;
+/** Who answered goes by the message that is quoted, or else by the thread. */
+const ANSWERED_BY_SQL = `(SELECT json_group_array(DISTINCT other.sender_name) FROM items other
+  WHERE other.container_id = it.container_id AND (other.answers_item_id = it.id OR (other.answers_item_id IS NULL
+      AND other.parent_item_id IN (it.id, it.parent_item_id)))
+    AND other.created_at > it.created_at
+    AND (other.flags_mask & ${String(DELETED_FLAG | 8)}) = 0 AND other.sender_subject_id <> it.sender_subject_id)`;
+
+interface StoredInboxRow extends StoredMailIdentity {
+  readonly id: string;
+  readonly kind: string;
+  readonly thread_id: string;
+  readonly target_id: string;
+  readonly is_self: number;
+  readonly for_me: ForMe | null;
+  readonly peer_is_bot: number;
+  readonly is_from_app: number;
+  readonly was_answered: number;
+  readonly snippet: string;
+  readonly unanswered: string;
+  readonly answered_by: string;
 }
 
 /** Reads those facts of rows of the inbox. */
@@ -37,32 +99,20 @@ export function readOpenInboxRows(
   ids: ReadonlyArray<string>,
 ): ReadonlyMap<string, OpenInboxRow> {
   const ownAddresses = queryOwnMailAddresses(db);
-  const rows = sqlAll<
-    StoredMailIdentity & {
-      readonly id: string;
-      readonly kind: string;
-      readonly thread_id: string;
-      readonly target_id: string;
-      readonly is_self: number;
-      readonly is_for_me: number;
-      readonly peer_is_bot: number;
-      readonly is_from_app: number;
-      readonly was_answered: number;
-    }
-  >(
+  const rows = sqlAll<StoredInboxRow>(
     db,
     `SELECT i.id, i.kind, i.account_id, i.thread_id, i.target_id,
             IFNULL(it.external_id, '') AS external_id, IFNULL(it.global_key, '') AS global_key,
             IFNULL(it.created_at, 0) AS created_at, IFNULL(it.sender_email, '') AS sender_email,
             IFNULL(it.flags_mask & 8, 0) != 0 AS is_self, ${INBOX_PEER_COLUMNS_SQL},
-            c.kind = 'dm' OR (it.flags_mask & ${String(MENTION_FLAG)}) != 0 AS is_for_me,
+            ${FOR_ME_SQL} AS for_me, i.snippet, ${UNANSWERED_SQL} AS unanswered,
+            ${ANSWERED_BY_SQL} AS answered_by,
             (it.flags_mask & ${String(FROM_APP_FLAG)}) != 0 AS is_from_app,
-            EXISTS (SELECT 1 FROM items own
+            ${hasOwnReactionSql("it")} OR EXISTS (SELECT 1 FROM items own
               WHERE own.container_id = i.channel_id AND own.created_at > i.arrived_at
                 AND (own.flags_mask & 8) != 0
                 AND (c.kind = 'dm' OR own.parent_item_id IN (it.id, it.parent_item_id))
-                AND NOT EXISTS (SELECT 1 FROM outbox
-                  WHERE op_id = own.id AND state <> 'confirmed')) AS was_answered
+                AND ${IS_SENT_SQL}) AS was_answered
      FROM inbox_items i LEFT JOIN items it ON it.id = i.target_id AND it.account_id = i.account_id
      LEFT JOIN containers c ON c.id = i.channel_id
      WHERE i.id IN (SELECT value FROM json_each(?))`,
@@ -79,9 +129,14 @@ export function readOpenInboxRows(
         messageId: shownMessageId({ ...row, id: row.target_id }),
         senderEmail: row.sender_email,
         isOwn: row.is_self === 1 || ownAddresses.has(row.sender_email.toLowerCase()),
-        isForMe: row.is_for_me === 1,
+        forMe: row.for_me ?? undefined,
         isFromBot: row.peer_is_bot === 1 || row.is_from_app === 1,
         wasAnsweredInChat: row.was_answered === 1,
+        unanswered:
+          row.kind === "channel"
+            ? parseJsonSafe<ReadonlyArray<string>>(row.unanswered, [])
+            : [row.snippet],
+        answeredBy: parseJsonSafe<ReadonlyArray<string>>(row.answered_by, []),
       },
     ]),
   );
@@ -103,13 +158,21 @@ function doesMailWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean
 }
 
 /**
- * Whether somebody waits for the person to answer what is in the inbox: an invitation, a chat
+ * Says why somebody waits for the person to answer what is in the inbox: an invitation, a chat
  * message for them that they wrote nothing after, or a mail that is the last of its conversation.
- * What a program sent, as the reply box tells it, waits for nobody.
+ * What a program sent, as the reply box tells it, waits for nobody, and neither does a last word
+ * such as a thank you.
  */
-export function doesSomebodyWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean {
-  if (row.kind === "calendar") return true;
-  if (row.kind === "mail") return doesMailWait(store, row, nowMs);
-  if (row.kind !== "channel" || row.isOwn || row.isFromBot) return false;
-  return row.isForMe && !row.wasAnsweredInChat;
+export function findWaitReason(
+  store: StoreDb,
+  row: OpenInboxRow,
+  nowMs: number,
+): WaitReason | undefined {
+  if (row.kind === "calendar") return "invitation";
+  if (row.unanswered.length > 0 && row.unanswered.every(isClosingMessage)) return undefined;
+  if (row.kind === "mail") return doesMailWait(store, row, nowMs) ? "mail to you" : undefined;
+  if (row.kind !== "channel" || row.isOwn || row.isFromBot || row.wasAnsweredInChat) {
+    return undefined;
+  }
+  return row.forMe;
 }
