@@ -1,9 +1,10 @@
 import type { AvatarTint, ChatSourceId } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
+import { isChatWithSelf } from "./chatWithSelf.ts";
 import { sqlGet } from "./queryRows.ts";
 import { filterAccounts } from "./ScopedItem.ts";
-import { DELETED_FLAG } from "./shownInChannel.ts";
+import { DELETED_FLAG, SELF_FLAG } from "./shownInChannel.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** A chat, or a thread in it, with the message that an answer there is for. */
@@ -42,9 +43,14 @@ const SELECT_MESSAGE = `SELECT id, sender_name AS author, sender_initials AS ini
   sender_tint AS tint, sender_avatar_url AS avatarUrl, snippet AS text, created_at AS createdAt
   FROM items`;
 
-/** Somebody else's message that is still there. One written here may still be on its way. */
-const FROM_OTHERS_SQL = `(flags_mask & (8 | ${String(DELETED_FLAG)})) = 0
-  AND id NOT LIKE 'msg-local-%'`;
+/**
+ * A message to answer, that is still there. It is somebody else's, except in the chat a person has
+ * with themselves. One written here may still be on its way.
+ */
+function answerableSql(store: StoreDb, channelId: string): string {
+  const leftOut = isChatWithSelf(store, channelId) ? DELETED_FLAG : DELETED_FLAG | SELF_FLAG;
+  return `(flags_mask & ${String(leftOut)}) = 0 AND id NOT LIKE 'msg-local-%'`;
+}
 
 /** Finds a chat by its id, in the allowed accounts and unless the owner has hidden it. */
 export function findChat(
@@ -82,10 +88,10 @@ function findNamedMessage(store: StoreDb, id: string) {
   );
 }
 
-function findNewestFromOthers(store: StoreDb, channelId: string): ChatMessageRow | undefined {
+function findNewestToAnswer(store: StoreDb, channelId: string): ChatMessageRow | undefined {
   return sqlGet<ChatMessageRow>(
     store.db,
-    `${SELECT_MESSAGE} WHERE container_id = ? AND ${FROM_OTHERS_SQL}
+    `${SELECT_MESSAGE} WHERE container_id = ? AND ${answerableSql(store, channelId)}
      ORDER BY created_at DESC LIMIT 1`,
     channelId,
   );
@@ -111,12 +117,12 @@ export function findChatToAnswer(
   const { id: channelId, name, accountId, accountAddress, source } = chat;
   const place = { channelId, name, accountId, accountAddress, source };
   if (named === undefined) {
-    const newest = chat.kind === "dm" ? findNewestFromOthers(store, channelId) : undefined;
+    const newest = chat.kind === "dm" ? findNewestToAnswer(store, channelId) : undefined;
     return newest === undefined ? "unknownMessage" : { ...place, answered: newest };
   }
   const answered = sqlGet<ChatMessageRow>(
     store.db,
-    `${SELECT_MESSAGE} WHERE id = ? AND ${FROM_OTHERS_SQL}`,
+    `${SELECT_MESSAGE} WHERE id = ? AND ${answerableSql(store, channelId)}`,
     named.id,
   );
   if (answered === undefined) return "unknownMessage";

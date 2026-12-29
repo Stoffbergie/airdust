@@ -128,7 +128,7 @@ const DRAFT_PROBLEMS = {
     ok: false,
     code: "notFound",
     message:
-      "This id does not say which message you mean. For mail, search again and use its new id. In a channel, use the id of a message that somebody else wrote",
+      "This id does not say which message you mean. For mail, search again and use its new id. In a channel, use the id of a message that somebody else wrote. In the chat the person has with themselves, they have to write something first",
   },
   notAllowedHere: {
     ok: false,

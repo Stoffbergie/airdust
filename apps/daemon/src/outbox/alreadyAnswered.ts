@@ -8,6 +8,7 @@ import {
 } from "../adapters/mail/mailFolderEnvelope.ts";
 import { isSameMail, shownFolderMessageId } from "../adapters/mail/mailIdentity.ts";
 import { type StoredMailFile, toStoredMailFile } from "../adapters/mail/storedMailFiles.ts";
+import { isChatWithSelf } from "../store/chatWithSelf.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { DELETED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -141,13 +142,14 @@ function hasAnswerInOutbox(
 /**
  * Whether a message has an answer or somebody wrote after it, so that a connection may not answer
  * it by itself any more. The same goes for a message that cannot be found now. The answer that is
- * about to go out does not count.
+ * about to go out does not count, and nothing does in the chat a person has with themselves.
  */
 export function isAnswered(
   store: StoreDb,
   message: AnsweredMessage,
   ownOutboxId?: string,
 ): boolean {
+  if (message.channelId !== undefined && isChatWithSelf(store, message.channelId)) return false;
   const last =
     message.channelId === undefined
       ? findLastMail(store, message)
