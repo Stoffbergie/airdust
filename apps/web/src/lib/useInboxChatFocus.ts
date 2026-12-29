@@ -20,27 +20,29 @@ export function useInboxChatFocus(picking: InboxPicking): {
   /** How often the picked row was clicked since the keys last picked one. */
   readonly clickCount: number;
   readonly pickItem: InboxPicking["onSelectItem"];
-  readonly writeInChat: (id: string) => void;
+  /** Goes where the open row leads by now, a thread or the main chat, and writes there. */
+  readonly clickSelected: (id: string) => void;
 } {
   const { items, selectedItem, openThreadId } = picking;
   const chatBoxRef = useRef<HTMLDivElement>(null);
   const [clicks, setClicks] = useState<{ readonly id: string; readonly count: number }>();
   if (clicks !== undefined && clicks.id !== selectedItem?.id) setClicks(undefined);
-  const findThread = (id: string) =>
-    id === selectedItem?.id ? openThreadId : items.find((item) => item.id === id)?.threadParentId;
-  const writeInChat = (id: string) => {
+  const findRow = (id: string) => items.find((item) => item.id === id);
+  const writeInChat = (id: string, threadId: string | null | undefined) => {
     setClicks({ id, count: (clicks?.count ?? 0) + 1 });
-    if (typeof findThread(id) === "string") return;
+    if (typeof threadId === "string") return;
     window.requestAnimationFrame(() => chatBoxRef.current?.focus());
   };
-  return {
-    chatBoxRef,
-    clickCount: clicks?.count ?? 0,
-    pickItem: (id, options) => {
-      picking.onSelectItem(id, options);
-      if (options.markRead) writeInChat(id);
-      else setClicks(undefined);
-    },
-    writeInChat,
+  const pickItem: InboxPicking["onSelectItem"] = (id, options) => {
+    picking.onSelectItem(id, options);
+    if (options.markRead) writeInChat(id, findRow(id)?.threadParentId);
+    else setClicks(undefined);
   };
+  const clickSelected = (id: string) => {
+    const row = findRow(id);
+    const leadsElsewhere = row !== undefined && (row.threadParentId ?? null) !== openThreadId;
+    if (leadsElsewhere) pickItem(id, { markRead: true });
+    else writeInChat(id, openThreadId);
+  };
+  return { chatBoxRef, clickCount: clicks?.count ?? 0, pickItem, clickSelected };
 }

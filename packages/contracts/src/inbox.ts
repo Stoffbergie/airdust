@@ -98,8 +98,11 @@ export const InboxItemView = Schema.Struct({
   snippet: Schema.String,
   time: Schema.String,
   arrivedAt: Schema.Number,
-  /** True for a chat whose text, time and thread are those of an answer the person wrote. */
-  isAnswered: Schema.optional(Schema.Boolean),
+  /**
+   * Set for a chat whose text, time and thread are those of an answer the person wrote: when the
+   * message came that the row is for.
+   */
+  answeredArrivedAt: Schema.optional(Schema.Number),
   eventStartAt: Schema.optional(Schema.Number),
   initials: Schema.optional(Schema.String),
   tint: Schema.optional(AvatarTint),

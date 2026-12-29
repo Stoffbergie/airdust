@@ -42,7 +42,7 @@ interface InboxRowSql {
   readonly time_label: string;
   readonly group_label: string;
   readonly arrived_at: number;
-  readonly is_answered: number;
+  readonly answered_arrived_at: number | null;
   readonly event_start_at: number | null;
   readonly initials: string | null;
   readonly tint: string | null;
@@ -119,7 +119,7 @@ function mapInboxRow(
     snippet: row.snippet,
     time: shown.time,
     arrivedAt: row.arrived_at,
-    isAnswered: row.is_answered === 1 ? true : undefined,
+    answeredArrivedAt: row.answered_arrived_at ?? undefined,
     eventStartAt: row.event_start_at ?? undefined,
     initials: row.initials ?? undefined,
     tint: (row.tint ?? undefined) as AvatarTint | undefined,

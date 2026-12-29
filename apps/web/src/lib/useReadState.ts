@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView } from "@airdust/contracts";
 
-import { isFolderRow } from "./inboxItems.ts";
+import { isFolderRow, readMessageArrival } from "./inboxItems.ts";
 import { changeMark, readMarkedItem } from "./inboxMarks.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 
@@ -39,11 +39,12 @@ export function useReadState(
   },
 ) {
   const { isPaused, findItem } = options;
-  const [kept, setKept] = useState<Pick<InboxItemView, "id" | "arrivedAt"> | null>(null);
+  const [kept, setKept] = useState<{
+    readonly id: string;
+    readonly messageArrivedAt: number;
+  } | null>(null);
   const isKeptUnread =
-    kept !== null &&
-    item?.id === kept.id &&
-    (item.isAnswered === true || item.arrivedAt <= kept.arrivedAt);
+    kept !== null && item?.id === kept.id && readMessageArrival(item) <= kept.messageArrivedAt;
   if (kept !== null && !isKeptUnread) setKept(null);
   const isWaiting =
     !isPaused && item !== null && item.unread && !isFolderRow(item) && !isKeptUnread;
@@ -78,7 +79,8 @@ export function useReadState(
     }
   };
   const setUnread = (id: string, unread: boolean): Promise<boolean> => {
-    if (id === item?.id) setKept(unread ? { id, arrivedAt: item.arrivedAt } : null);
+    if (id === item?.id)
+      setKept(unread ? { id, messageArrivedAt: readMessageArrival(item) } : null);
     const store = (isOn: boolean) => storeUnread(id, isOn);
     const marked = findItem(id);
     if (marked === null || marked === undefined) return store(unread);

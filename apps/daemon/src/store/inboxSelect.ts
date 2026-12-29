@@ -1,3 +1,4 @@
+import { isBehindStuckPartSql } from "../outbox/outboxLanes.ts";
 import { WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { LAST_TEXT_SQL } from "./ChatListQuery.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
@@ -17,21 +18,25 @@ export const JOIN_OWN_ANSWER_SQL = `LEFT JOIN items m ON m.rowid = (
       AND c.meta_json ->> '$.keptUnreadId' = i.target_id))
   ORDER BY own.created_at DESC LIMIT 1)`;
 
+const IS_BEHIND_STUCK_PART_SQL = `EXISTS (SELECT 1 FROM outbox
+  WHERE op_id = m.id AND state = 'pending_undo' AND ${isBehindStuckPartSql("outbox")})`;
+
 const ANSWER_LABEL_SQL = `CASE (${WITH_UNSENT_SQL} SELECT is_waiting FROM unsent WHERE unsent.row = m.rowid)
-  WHEN 0 THEN 'Not sent: ' WHEN 1 THEN 'Waiting to send: ' ELSE 'You: ' END`;
+  WHEN 0 THEN 'Not sent: ' WHEN 1 THEN 'Waiting to send: '
+  ELSE IIF(${IS_BEHIND_STUCK_PART_SQL}, 'Waiting to send: ', 'You: ') END`;
 
 /** Where inbox row `i` leads: the thread of the answer `m`, or the chat itself outside a thread. */
 export const SHOWN_THREAD_SQL = `IIF(m.rowid IS NULL, i.thread_id,
   IFNULL(m.parent_item_id, m.container_id))`;
 
 /** The columns of inbox row `i` that go by the answer `m`, where there is one. */
-const ANSWERED_COLUMNS_SQL = `m.rowid IS NOT NULL AS is_answered,
+const ANSWERED_COLUMNS_SQL = `IIF(m.rowid IS NULL, NULL, i.arrived_at) AS answered_arrived_at,
   ${SHOWN_THREAD_SQL} AS thread_id,
   IIF(m.rowid IS NULL, i.snippet,
     ${ANSWER_LABEL_SQL} || substr(${LAST_TEXT_SQL}, 1, ${String(SHOWN_LENGTH)})) AS snippet,
   IFNULL(m.created_at, i.arrived_at) AS arrived_at`;
 
-const STORED_COLUMNS_SQL = `0 AS is_answered, i.thread_id, i.snippet, i.arrived_at`;
+const STORED_COLUMNS_SQL = `NULL AS answered_arrived_at, i.thread_id, i.snippet, i.arrived_at`;
 
 function buildInboxSelect(followsOwnAnswers: boolean): string {
   return `

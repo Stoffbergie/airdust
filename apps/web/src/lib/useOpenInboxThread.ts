@@ -99,12 +99,15 @@ export function useOpenInboxThread(selected: InboxItemView | null) {
     [selected, isInOtherThread, threadParentId],
   );
   const { forgetPicked, pickMovedThread, ...rowThread } = useRowThread(openItem);
-  const openedMention = describeOpenedMention(selected?.isAnswered === true ? null : selected, {
-    at,
-    isInOtherThread,
-    seenUpTo: Math.max(at ?? Infinity, readAt),
-    shownThreadId: rowThread.rowThreadId,
-  });
+  const openedMention = describeOpenedMention(
+    selected?.answeredArrivedAt === undefined ? selected : null,
+    {
+      at,
+      isInOtherThread,
+      seenUpTo: Math.max(at ?? Infinity, readAt),
+      shownThreadId: rowThread.rowThreadId,
+    },
+  );
   const followRowThread = (parentId: string) => {
     const isOfRow =
       rowThread.rowThreadId === openItem?.threadParentId || parentId === selected?.threadParentId;

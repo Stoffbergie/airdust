@@ -36,3 +36,8 @@ export function formatMonthLabel(eventStartAt: number | undefined): string | und
   if (eventStartAt === undefined) return undefined;
   return new Date(eventStartAt).toLocaleString("en-US", { month: "short" }).toUpperCase();
 }
+
+/** When the message came that a row is for, also while the row shows an answer to it. */
+export function readMessageArrival(item: InboxItem): number {
+  return item.answeredArrivedAt ?? item.arrivedAt;
+}
