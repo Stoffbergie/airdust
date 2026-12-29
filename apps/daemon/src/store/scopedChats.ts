@@ -1,7 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { InboxItemView } from "@airdust/contracts";
+import type { ChatSourceId, InboxItemView } from "@airdust/contracts";
 
+import { isOwnDirectMessage } from "./chatWithSelf.ts";
 import { queryInboxItems } from "./InboxQueries.ts";
 import { sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies, readRepeatedChats, REPEATED_CHATS_SQL } from "./repeatedChats.ts";
@@ -101,14 +102,20 @@ export function listScopedChats(
   return sqlAll<{
     readonly id: string;
     readonly account_id: string;
+    readonly source: ChatSourceId;
     readonly kind: string;
+    /** Whose direct message it is, as the account knows them. */
+    readonly peer: string | null;
     readonly name: string;
     readonly workspace_name: string;
     readonly unread_count: number;
     readonly last_at: number | null;
   }>(
     db,
-    `SELECT id, account_id, kind, name, workspace_name, unread_count,
+    `SELECT id, account_id, source, kind, name, workspace_name, unread_count,
+            (SELECT lower(e.value_norm) FROM identity_endpoints e
+             WHERE e.dm_id = containers.id AND e.account_id = containers.account_id
+               AND containers.kind = 'dm') AS peer,
             (SELECT MAX(i.created_at) FROM items i WHERE i.container_id = containers.id) AS last_at
      FROM containers WHERE ${accounts.sql} AND kind IN ('channel', 'dm') AND is_included = 1
        AND id NOT IN (SELECT value FROM json_each(?))
@@ -120,6 +127,7 @@ export function listScopedChats(
     accountId: row.account_id,
     kind: row.kind === "dm" ? "direct message" : "channel",
     name: row.name,
+    isWithSelf: isOwnDirectMessage(row) || undefined,
     workspace: row.workspace_name || undefined,
     unread: row.unread_count,
     lastMessageAt: row.last_at === null ? undefined : formatLocalIso(row.last_at),

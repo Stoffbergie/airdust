@@ -6,6 +6,7 @@ import {
   readSignedRights,
   type SignedConnectionRow,
 } from "../store/AgentConnectionQueries.ts";
+import { isChatWithSelf } from "../store/chatWithSelf.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isAnswered } from "./alreadyAnswered.ts";
@@ -70,14 +71,14 @@ export function mayAnswerByItself(
 /**
  * Whether a connection may answer in a chat without asking: one the owner wrote in before, so that
  * the people in it are known, or with the wider choice any, as somebody wrote what it answers. What
- * a connection sent there by itself does not make anybody known.
+ * a connection sent there by itself does not make anybody known. The person themselves always is.
  */
 export function mayAnswerInChat(
   store: StoreDb,
   sendPolicy: AgentSendPolicy,
   channelId: string,
 ): boolean {
-  if (sendPolicy === "any") return true;
+  if (sendPolicy === "any" || isChatWithSelf(store, channelId)) return true;
   const own = sqlGet(
     store.db,
     `SELECT 1 FROM items i

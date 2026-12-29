@@ -9,6 +9,7 @@ import { type CalendarRowSql, listEventRows } from "./CalendarQueries.ts";
 import { isBotPersonKey } from "./chatAuthorId.ts";
 import { readDirectMessageIds } from "./ChatMembersQuery.ts";
 import { type ChatClock, formatChatMoment, formatChatSince } from "./chatTimeLabels.ts";
+import { isOwnAuthorKey } from "./chatWithSelf.ts";
 import { NEW_MEETING_PREFIX } from "./meetingPayload.ts";
 import { CAN_START_CHATS_SQL } from "./newChatPeople.ts";
 import { isUnknownPersonName } from "./NewChatQuery.ts";
@@ -227,13 +228,6 @@ function describeOther(
       address: row.account_address,
     }),
   };
-}
-
-function isOwnAuthorKey(container: ContainerRow, personKey: string): boolean {
-  const ownSuffix = container.account_id.toLowerCase().split(":").at(-1) ?? "";
-  if (ownSuffix.length === 0) return false;
-  const ownAuthorKey = container.source === "teams" ? `8:orgid:${ownSuffix}` : ownSuffix;
-  return personKey === ownAuthorKey;
 }
 
 function readPersonRow(

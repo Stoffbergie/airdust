@@ -7,6 +7,8 @@ export const READ_FLAG = 512;
 export const MENTION_FLAG = 16;
 /** Set on a message with someone in it who still has to be named. */
 export const UNNAMED_FLAG = 256;
+/** Set on what the person wrote themselves. */
+export const SELF_FLAG = 8;
 /** Set on what stays in the place of a deleted message. */
 export const DELETED_FLAG = 4096;
 

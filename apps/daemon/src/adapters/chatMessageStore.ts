@@ -7,13 +7,12 @@ import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../store/chatAuthorId.ts";
 import { hasOutdatedReactions, showWaitingReaction } from "../store/chatReactions.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { readAnsweredExternalId } from "../store/quotedThreads.ts";
-import { DELETED_FLAG, MENTION_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
+import { DELETED_FLAG, MENTION_FLAG, SELF_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatBodyToSearchText } from "./chatBody.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
 import { readKeptMention, readStoredMessage, settleReplyRead } from "./chatStoredMessage.ts";
 
-const SELF_FLAG = 8;
 const ALSO_IN_CHANNEL_FLAG = 128;
 
 const NOT_DOWNLOADED_REV = "1";
