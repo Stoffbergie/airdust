@@ -121,6 +121,7 @@ export class DaemonRuntime {
 
   private catchUp(): void {
     this.writeback.askMailAgain();
+    void this.writeback.feedback.sendWaiting();
     this.liveSync?.catchUp();
   }
 
@@ -238,6 +239,7 @@ export class DaemonRuntime {
             ?.connectChat(source, wantedAccountId)
             .finally(() => this.announceChatConnected()),
         connectivity: this.connectivity,
+        feedback: this.writeback.feedback,
         mailTriage: this.writeback.mailTriage,
         quietMail: this.writeback.quietMail,
         notifier: this.liveSync?.notifiers.inbox,

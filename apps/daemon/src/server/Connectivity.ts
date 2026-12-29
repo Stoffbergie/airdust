@@ -8,6 +8,7 @@ import {
   readChatReach,
 } from "../adapters/chatReach.ts";
 import { doesNetworkAnswer, type NetworkLink, readNetworkLink } from "../adapters/networkLink.ts";
+import { recordStep } from "../feedback/traceRecorder.ts";
 import {
   forgetTriedAccounts,
   holdForNetwork,
@@ -122,6 +123,12 @@ export class Connectivity {
     if (!isSame) this.change(() => this.follow(joined));
   }
 
+  /** Notices a lost network at once, so that nothing new tries to go out. */
+  holdOutboxWhileOffline(): void {
+    this.checkLink();
+    if (this.isOffline()) holdForNetwork(this.options.store);
+  }
+
   /** Also finds out whether the network leads anywhere, when nothing answered on it. */
   async check(): Promise<void> {
     this.checkLink();
@@ -221,7 +228,10 @@ export class Connectivity {
       forgetTriedAccounts();
       forgetUnansweredIcons();
     }
-    if (this.isOffline() !== wasOffline) this.passOn();
+    if (this.isOffline() !== wasOffline) {
+      recordStep({ kind: "network", name: wasOffline ? "online" : "offline" });
+      this.passOn();
+    }
     if (!wasOffline && this.isOffline()) this.save();
     this.options.onChanged();
     if (isBack) this.options.onBack();

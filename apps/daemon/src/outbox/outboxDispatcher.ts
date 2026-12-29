@@ -1,9 +1,11 @@
+// @effect-diagnostics globalDate:off
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
 import { sendSlackOutboxRow } from "../adapters/slack/slackSend.ts";
 import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
 import { sendTeamsMeeting } from "../adapters/teams/teamsSendMeeting.ts";
 import { isTeamsSignInComing } from "../adapters/teams/teamsSignInRenewal.ts";
 import { sendWhatsAppOutboxRow } from "../adapters/whatsapp/whatsappSend.ts";
+import { recordStep } from "../feedback/traceRecorder.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { HeldChats } from "./chatOutboxReconcile.ts";
 import { checkEarlierSend, type SentCopyCheck } from "./heldMail.ts";
@@ -151,7 +153,15 @@ export async function dispatchPendingOutbox(
     }
     claimed += 1;
     const { sendingStops } = store;
+    const startedAt = Date.now();
     const outcome = await deliverOrDoubt(store, row, options);
+    recordStep({
+      kind: "send",
+      name: row.kind,
+      params: { accountId: row.accountId },
+      startedAt,
+      error: outcome.status === "confirmed" ? undefined : outcome.reason,
+    });
     if (outcome.status === "failed" && canPassByItself(row, outcome.reason)) {
       returnToQueue(store, row, sendingStops);
       unreachedAccountIds.add(row.accountId);

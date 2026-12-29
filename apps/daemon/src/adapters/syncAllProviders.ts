@@ -1,8 +1,9 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeTimersPromises from "node:timers/promises";
 
 import type { ConfiguredSourceId } from "@airdust/contracts";
 
+import { recordStep } from "../feedback/traceRecorder.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import { reindexQueuedItems } from "../store/SearchReindex.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -23,6 +24,7 @@ const lastSyncErrorByLabel = new Map<string, string>();
 
 /** Logs a provider failure once per distinct message so a broken source does not flood the log. */
 export function reportSyncError(label: string, err: unknown): void {
+  recordStep({ kind: "read", name: label.replaceAll(" ", "-"), error: err });
   const message = err instanceof Error ? err.message : String(err);
   if (lastSyncErrorByLabel.get(label) === message) return;
   lastSyncErrorByLabel.set(label, message);
@@ -132,7 +134,10 @@ export async function runLiveSyncPass(
   for (const [label, syncProvider] of providers) {
     await NodeTimersPromises.setImmediate();
     if (options.shouldStop()) return;
+    const { revision } = store;
+    const startedAt = Date.now();
     await runSafelyInSteps(label, syncProvider);
+    if (store.revision !== revision) recordStep({ kind: "read", name: label, startedAt });
     options.onProviderSynced();
   }
 }

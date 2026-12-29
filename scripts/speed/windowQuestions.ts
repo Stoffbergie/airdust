@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { FeedbackDesk } from "../../apps/daemon/src/feedback/FeedbackDesk.ts";
 import { Connectivity } from "../../apps/daemon/src/server/Connectivity.ts";
 import {
   type DaemonRpcContext,
@@ -30,6 +31,7 @@ export class WindowQuestions {
         onChanged: () => undefined,
         onBack: () => undefined,
       }),
+      feedback: new FeedbackDesk({ dataDir, onChanged: () => undefined }),
       onMutate: () => undefined,
     };
   }
