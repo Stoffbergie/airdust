@@ -19,11 +19,11 @@ const isLocked = !pdf.isNil() && pdf.isLocked;
 if (!pdf.isNil() && !isLocked) {
   for (let i = 0; i < pdf.pageCount && length < ${String(MAX_TEXT_LENGTH)}; i += 1) {
     const text = ObjC.unwrap(pdf.pageAtIndex(i).string) || "";
+    pages.push(text.slice(0, ${String(MAX_TEXT_LENGTH)} - length));
     length += text.length;
-    pages.push(text);
   }
 }
-const isCut = !pdf.isNil() && !isLocked && pages.length < pdf.pageCount;
+const isCut = !pdf.isNil() && !isLocked && (length > ${String(MAX_TEXT_LENGTH)} || pages.length < pdf.pageCount);
 JSON.stringify({ isLocked, isCut, pages });`;
 
 function runReader(file: Buffer): Promise<string> {
@@ -48,8 +48,10 @@ export async function readPdfText(file: Buffer): Promise<string | undefined> {
   }>(await runReader(file), { isLocked: false, isCut: false, pages: [] });
   if (isLocked) return undefined;
   if (pages.length === 0) throw new Error("This PDF is damaged");
-  const hasText = pages.some((text) => text.trim() !== "");
-  if (!hasText || pages.length === 1) return hasText ? (pages[0] ?? "").trim() : "";
-  const written = pages.map((text, index) => `Page ${String(index + 1)}\n${text.trim()}`);
+  if (pages.every((text) => text.trim() === "")) return "";
+  const isOnePage = pages.length === 1;
+  const written = pages.map((text, index) =>
+    isOnePage ? text.trim() : `Page ${String(index + 1)}\n${text.trim()}`,
+  );
   return [...written, ...(isCut ? ["(The rest of this file is left out)"] : [])].join("\n\n");
 }
