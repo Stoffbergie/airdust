@@ -67,7 +67,8 @@ function saveCopy(draft: FeedbackDraft, trace: FeedbackTrace): void {
 
 /** Everything a report holds, before it is sent. */
 export function SentPage({ trace }: { readonly trace: FeedbackTrace }) {
-  const { draft, isBusy } = useFeedback();
+  const { draft, isBusy, picturesToCome } = useFeedback();
+  const canSend = draft.text.trim() !== "" && !isBusy && picturesToCome === 0;
   const [showsAll, setShowsAll] = useState(false);
   const lines = writeTraceLines(trace);
   const shown = showsAll ? lines : lines.filter(({ isMinor }) => !isMinor).slice(-FIRST_SHOWN);
@@ -84,7 +85,7 @@ export function SentPage({ trace }: { readonly trace: FeedbackTrace }) {
           <ActionButton tone="ghost" onClick={() => saveCopy(draft, trace)}>
             Save a copy
           </ActionButton>
-          <ActionButton disabled={text === "" || isBusy} onClick={() => void sendFeedback()}>
+          <ActionButton disabled={!canSend} onClick={() => void sendFeedback()}>
             Send
           </ActionButton>
         </>

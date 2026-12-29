@@ -34,6 +34,25 @@ function spanArea(from: Point, to: Point): PictureArea {
   };
 }
 
+function HiddenAreas(props: {
+  readonly areas: ReadonlyArray<PictureArea>;
+  readonly size: { readonly width: number; readonly height: number };
+}) {
+  const { width, height } = props.size;
+  return props.areas.map((area) => (
+    <span
+      key={`${String(area.x)} ${String(area.y)} ${String(area.width)}`}
+      className="pointer-events-none absolute rounded-[4px] bg-black"
+      style={{
+        left: `${String((area.x / width) * 100)}%`,
+        top: `${String((area.y / height) * 100)}%`,
+        width: `${String((area.width / width) * 100)}%`,
+        height: `${String((area.height / height) * 100)}%`,
+      }}
+    />
+  ));
+}
+
 /** A picture on which someone drags over what should not be seen. */
 export function HidePartsDialog(props: {
   readonly picture: DraftPicture;
@@ -45,6 +64,7 @@ export function HidePartsDialog(props: {
   const [drawn, setDrawn] = useState<PictureArea | null>(null);
   const [size, setSize] = useState({ width: 1, height: 1 });
   const [hasFailed, setHasFailed] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const shown = drawn === null ? areas : [...areas, drawn];
 
   const finishArea = () => {
@@ -59,14 +79,20 @@ export function HidePartsDialog(props: {
       props.onDone(undefined);
       return;
     }
-    hideAreas(props.picture.dataUrl, areas).then(props.onDone, () => setHasFailed(true));
+    setIsSaving(true);
+    hideAreas(props.picture.dataUrl, areas).then(props.onDone, () => {
+      setHasFailed(true);
+      setIsSaving(false);
+    });
   };
 
   return (
     <OverlayShell
       title="Hide what we should not see"
       widthClass="w-[1012px]"
-      onClose={() => props.onDone(undefined)}
+      onClose={() => {
+        if (!isSaving) props.onDone(undefined);
+      }}
     >
       <div data-feedback className="flex min-h-0 flex-col p-[18px]">
         <header className="mb-3.5 flex items-center justify-between gap-4">
@@ -83,18 +109,21 @@ export function HidePartsDialog(props: {
           <div className="flex gap-1.5">
             <ActionButton
               tone="ghost"
-              disabled={areas.length === 0}
+              disabled={areas.length === 0 || isSaving}
               onClick={() => setAreas(areas.slice(0, -1))}
             >
               Undo
             </ActionButton>
-            <ActionButton onClick={finish}>Done</ActionButton>
+            <ActionButton disabled={isSaving} onClick={finish}>
+              Done
+            </ActionButton>
           </div>
         </header>
         <div className="flex min-h-0 justify-center">
           <div
             onPointerDown={(event) => {
               event.preventDefault();
+              if (isSaving) return;
               event.currentTarget.setPointerCapture(event.pointerId);
               startRef.current = readPoint(event);
             }}
@@ -116,18 +145,7 @@ export function HidePartsDialog(props: {
               }
               className="block max-h-[calc(100vh-170px)] max-w-full"
             />
-            {shown.map((area) => (
-              <span
-                key={`${String(area.x)} ${String(area.y)} ${String(area.width)}`}
-                className="pointer-events-none absolute rounded-[4px] bg-black"
-                style={{
-                  left: `${String((area.x / size.width) * 100)}%`,
-                  top: `${String((area.y / size.height) * 100)}%`,
-                  width: `${String((area.width / size.width) * 100)}%`,
-                  height: `${String((area.height / size.height) * 100)}%`,
-                }}
-              />
-            ))}
+            <HiddenAreas areas={shown} size={size} />
           </div>
         </div>
       </div>
