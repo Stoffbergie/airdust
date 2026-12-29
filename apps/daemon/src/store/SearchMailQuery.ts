@@ -131,6 +131,15 @@ function findReadableMail(db: DatabaseSync): ReadableMail | undefined {
   return found && { ...found, accountIds };
 }
 
+/** Changes when mail or one of its accounts is switched on or off. Nothing while that is unknown. */
+export function describeReadableMail(db: DatabaseSync): string | undefined {
+  try {
+    return JSON.stringify(findReadableMail(db) ?? "none");
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Indexes the words of the mail in Apple Mail ahead of the next search, and removes that index
  * while mail is switched off. While Mail's index cannot be read, everything stays as it is.
