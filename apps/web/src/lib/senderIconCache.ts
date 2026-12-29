@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 
+import { useFailedPicturesAfterOffline } from "./usePictureFailure.ts";
 import { whileWindowIsUsed } from "./whileWindowIsUsed.ts";
 
 const settledUrls = new Map<string, string | null>();
@@ -58,6 +59,7 @@ function askForMissingIcons(): void {
  * can have come back unseen while the window was hidden.
  */
 export function useMissingIconsAfterOffline(isOffline: boolean): void {
+  useFailedPicturesAfterOffline(isOffline);
   useEffect(() => {
     if (isOffline) return;
     return whileWindowIsUsed(() => {

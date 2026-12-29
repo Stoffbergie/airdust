@@ -8,6 +8,8 @@ export interface PlaceMapWish {
   readonly words?: string | undefined;
   readonly latitude?: number | undefined;
   readonly longitude?: number | undefined;
+  /** Whether the place is only somewhere around that position. */
+  readonly isNear?: boolean | undefined;
   readonly isDark: boolean;
 }
 
@@ -28,9 +30,12 @@ async function drawNow(wish: PlaceMapWish): Promise<Uint8Array | undefined> {
   return Buffer.from(answer.picture, "base64");
 }
 
-/** Has Apple Maps draw a small map around a place, one at a time. */
-export function drawPlaceMap(wish: PlaceMapWish): Promise<Uint8Array | undefined> {
-  const map = lastMap.then(() => drawNow(wish));
-  lastMap = map;
+/** Has Apple Maps draw a small map around a place, one at a time, if it is still wanted by then. */
+export function drawPlaceMap(
+  wish: PlaceMapWish,
+  isWanted: () => boolean,
+): Promise<Uint8Array | undefined> {
+  const map = lastMap.then(() => (isWanted() ? drawNow(wish) : undefined));
+  lastMap = map.catch(() => undefined);
   return map;
 }

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
 import type { ChatLinkView } from "@airdust/contracts";
-import { listMapLinks, readMapLink } from "@airdust/shared/mapLinks";
+import { listMapLinks, readMapLink, toPlaceKey } from "@airdust/shared/mapLinks";
 
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { LinkPreview } from "./LinkPreview.tsx";
@@ -22,7 +22,11 @@ function keyedLinks(links: ReadonlyArray<ChatLinkView>) {
 /** What the links of a message lead to: places on a map, and pages. */
 export function MessageLinks({ msg }: { readonly msg: ChatEntry }) {
   const places = useMemo(() => listMapLinks(msg.blocks).slice(0, MAX_PLACES), [msg.blocks]);
-  const pages = msg.links.filter(({ url }) => readMapLink(url) === undefined);
+  const placeKeys = new Set(places.map(toPlaceKey));
+  const pages = msg.links.filter(({ url }) => {
+    const place = readMapLink(url);
+    return place === undefined || !placeKeys.has(toPlaceKey(place));
+  });
   return (
     <>
       {places.map((place) => (

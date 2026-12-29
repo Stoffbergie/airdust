@@ -20,28 +20,37 @@ export interface PlaceMapSource extends KeptFilesSource {
 const MAP_TYPE = "image/jpeg";
 const MAX_WORDS_LENGTH = 300;
 
-const runningMaps = new Map<string, Promise<Uint8Array | undefined>>();
+interface RunningMap {
+  readonly bytes: Promise<Uint8Array | undefined>;
+  /** Everyone who asked for it, some of whom may have left by the time it is drawn. */
+  readonly answers: Array<NodeHttp.ServerResponse>;
+}
+
+const runningMaps = new Map<string, RunningMap>();
 
 function readWish(params: URLSearchParams): PlaceMapWish | undefined {
   const isDark = params.get("appearance") === "dark";
   const [latitude, longitude] = (params.get("position") ?? "").split(",").map(Number);
-  if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-    return { latitude, longitude, isDark };
-  }
+  const hasPosition = Number.isFinite(latitude) && Number.isFinite(longitude);
   const words = params.get("words")?.trim() ?? "";
-  return words === "" || words.length > MAX_WORDS_LENGTH ? undefined : { words, isDark };
+  if (words.length > MAX_WORDS_LENGTH) return undefined;
+  if (words === "") return hasPosition ? { latitude, longitude, isDark } : undefined;
+  return hasPosition ? { words, latitude, longitude, isNear: true, isDark } : { words, isDark };
 }
 
 async function findMap(
   source: PlaceMapSource,
   wish: PlaceMapWish,
+  answers: ReadonlyArray<NodeHttp.ServerResponse>,
 ): Promise<Uint8Array | undefined> {
   const place = { source, owner: EVERYBODY, name: `place map ${JSON.stringify(wish)}` };
   const kept = await openKeptFile(place);
   if (kept !== undefined) return readKeptFile(kept);
   if (source.connectivity.isOffline()) return undefined;
   const clearCount = readKeptFileClearCount(place);
-  const bytes = await drawPlaceMap(wish);
+  const isWanted = () =>
+    !source.connectivity.isOffline() && answers.some((answer) => !answer.destroyed);
+  const bytes = await drawPlaceMap(wish, isWanted);
   if (bytes === undefined) return undefined;
   await keepFile(place, { filename: "map", mimeType: MAP_TYPE, bytes }, clearCount);
   return bytes;
@@ -59,8 +68,11 @@ export async function servePlaceMapHttpRequest(
     return;
   }
   const key = JSON.stringify(wish);
-  const running = runningMaps.get(key) ?? findMap(source, wish);
-  runningMaps.set(key, running);
-  const bytes = await running.catch(() => undefined).finally(() => runningMaps.delete(key));
+  const running = runningMaps.get(key);
+  running?.answers.push(res);
+  const answers = running?.answers ?? [res];
+  const map = running?.bytes ?? findMap(source, wish, answers);
+  runningMaps.set(key, { bytes: map, answers });
+  const bytes = await map.catch(() => undefined).finally(() => runningMaps.delete(key));
   writeIconResponse(res, bytes === undefined ? "unanswered" : { contentType: MAP_TYPE, bytes });
 }
