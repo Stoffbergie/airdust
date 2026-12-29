@@ -1,9 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import type { ChatMessageView } from "@airdust/contracts";
+
 import { queryChatMessages } from "./ChatQueries.ts";
 import type { ChatClock } from "./chatTimeLabels.ts";
 import { isClosingMessage } from "./closingMessage.ts";
-import { isPersonalMessage } from "./whoWaits.ts";
+import { readForMe } from "./whoWaits.ts";
 
 const READ_MESSAGES = 30;
 const MAX_MESSAGE_LENGTH = 600;
@@ -12,6 +14,21 @@ interface AnswerableChat {
   readonly lastMessageId: string;
   /** Oldest first. The person using Airdust is `me`. */
   readonly messages: ReadonlyArray<{ readonly from: string; readonly text: string }>;
+}
+
+/** Whether it names the person. A mention of everyone or of a group they are in does not. */
+function isNamedIn({ blocks }: ChatMessageView, accountId: string): boolean {
+  const ownId = accountId.toLowerCase().split(":").at(-1) ?? "";
+  return blocks.some(({ spans }) =>
+    spans.some(({ personId }) => personId?.toLowerCase().split(":").at(-1) === ownId),
+  );
+}
+
+/** Whether it was written to the person, and not to everyone in a channel or a group. */
+function isWrittenToPerson(db: DatabaseSync, message: ChatMessageView): boolean {
+  const forMe = readForMe(db, message.id);
+  if (forMe === undefined) return false;
+  return forMe.reason !== "mentions you" || isNamedIn(message, forMe.accountId);
 }
 
 /**
@@ -33,7 +50,7 @@ export function readAnswerableChat(
   const messages = newest
     .filter(({ isDeleted, delivery, body }) => !isDeleted && !delivery && body.trim() !== "")
     .slice(-READ_MESSAGES);
-  if (!messages.some(({ isSelf }) => isSelf) || !isPersonalMessage(db, last.id)) return undefined;
+  if (!messages.some(({ isSelf }) => isSelf) || !isWrittenToPerson(db, last)) return undefined;
   return {
     lastMessageId: last.id,
     messages: messages.map(({ isSelf, author, body }) => ({

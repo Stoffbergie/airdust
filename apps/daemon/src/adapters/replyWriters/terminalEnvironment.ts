@@ -14,8 +14,10 @@ const TERMINAL_NAMES = new Set([
   "__MISE_DIFF",
   "CLAUDE_CONFIG_DIR",
   "CODEX_HOME",
-  "HTTPS_PROXY",
-  "NO_PROXY",
+  ...["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"].flatMap((name) => [
+    name,
+    name.toLowerCase(),
+  ]),
   "NODE_EXTRA_CA_CERTS",
 ]);
 

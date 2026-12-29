@@ -142,19 +142,21 @@ export function readOpenInboxRows(
   );
 }
 
-/** Whether a person wrote this chat message to the person using Airdust, and not to a whole group. */
-export function isPersonalMessage(db: DatabaseSync, messageId: string): boolean {
-  const row = sqlGet<{ readonly for_me: ForMe | null; readonly is_from_bot: number }>(
+/** What makes a chat message one for the person, unless a program wrote it. */
+export function readForMe(
+  db: DatabaseSync,
+  messageId: string,
+): { readonly reason: ForMe; readonly accountId: string } | undefined {
+  const row = sqlGet<{ readonly reason: ForMe | null; readonly accountId: string }>(
     db,
-    `SELECT ${FOR_ME_SQL} AS for_me,
-            (it.flags_mask & ${String(FROM_APP_FLAG)}) != 0 OR EXISTS (
-              SELECT 1 FROM chat_people p WHERE p.account_id = it.account_id
-                AND p.person_key = lower(it.sender_subject_id) AND p.is_bot = 1) AS is_from_bot
+    `SELECT ${FOR_ME_SQL} AS reason, it.account_id AS accountId
      FROM items it JOIN containers c ON c.id = it.container_id
-     WHERE it.id = ?`,
+     WHERE it.id = ? AND (it.flags_mask & ${String(FROM_APP_FLAG)}) = 0 AND NOT EXISTS (
+       SELECT 1 FROM chat_people p WHERE p.account_id = it.account_id
+         AND p.person_key = lower(it.sender_subject_id) AND p.is_bot = 1)`,
     messageId,
   );
-  return row !== undefined && row.for_me !== null && row.is_from_bot === 0;
+  return row?.reason ? { reason: row.reason, accountId: row.accountId } : undefined;
 }
 
 /** Whether the last mail of a conversation is from somebody who reads an answer to it. */

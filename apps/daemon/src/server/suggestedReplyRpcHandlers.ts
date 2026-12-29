@@ -11,7 +11,7 @@ type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown
 const MAX_REPLY_LENGTH = 120;
 const MAX_KEPT_REPLIES = 200;
 /** A question, a link, a second line, or the word for having nothing to say. */
-const UNWANTED = /[?？\r\n]|:\/\/|\p{L}\.\p{L}{2}|\bNONE\b/u;
+const UNWANTED = /[?？\r\n]|:\/\/|www\.|\bNONE\b/;
 const NUMBER = /\d+(?:[.,:]\d+)*/g;
 
 /** What was written for a chat as it was. It is gone when Airdust quits. */
@@ -19,6 +19,7 @@ const keptReplies = new Map<string, Promise<string | undefined>>();
 
 interface RunningReply {
   readonly key: string;
+  readonly channelId: string;
   readonly stop: AbortController;
 }
 
@@ -56,20 +57,21 @@ function stopReply(place: "chat" | "thread"): void {
 function askForReply(
   writer: Exclude<ReplyWriterChoice, "off">,
   place: "chat" | "thread",
-  options: { readonly dataDir: string; readonly chat: string },
+  options: { readonly dataDir: string; readonly channelId: string; readonly chat: string },
 ): Promise<string | undefined> {
-  const key = `${writer}\n${options.chat}`;
+  const { channelId, chat } = options;
+  const key = `${writer} ${place} ${chat}`;
   const kept = keptReplies.get(key);
   if (kept !== undefined) return kept;
   stopReply(place);
-  const started: RunningReply = { key, stop: new AbortController() };
+  const started: RunningReply = { key, channelId, stop: new AbortController() };
   running.set(place, started);
   const reply = writeReply(writer, { ...options, signal: started.stop.signal })
     .catch(() => undefined)
     .then((written) => {
       if (running.get(place) === started) running.delete(place);
       if (written === undefined && keptReplies.get(key) === reply) keptReplies.delete(key);
-      return checkReply(written, options.chat);
+      return checkReply(written, chat);
     });
   keepReply(key, reply);
   return reply;
@@ -81,15 +83,20 @@ async function suggestReply(
 ): Promise<SuggestedReplyView | null> {
   const writer = readReplyWriterChoice(ctx.store.db);
   if (writer === "off" || ctx.connectivity.isOffline()) return null;
+  const channelId = str(p, "channelId");
   const parentId = optStr(p, "parentId");
+  for (const [place, started] of running) {
+    if (started.channelId !== channelId) stopReply(place);
+  }
   const chat = readAnswerableChat(ctx.store.db, {
-    channelId: str(p, "channelId"),
+    channelId,
     parentId,
     clock: chatClock(ctx),
   });
   if (chat === undefined) return null;
   const text = await askForReply(writer, parentId === undefined ? "chat" : "thread", {
     dataDir: ctx.dataDir,
+    channelId,
     chat: JSON.stringify(chat.messages),
   });
   return text === undefined ? null : { answersId: chat.lastMessageId, text };
