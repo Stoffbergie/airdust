@@ -12,6 +12,7 @@ interface DraftBlock {
   readonly quotedExternalId?: string | undefined;
   readonly passedOnFrom?: StoredChatBlock["passedOnFrom"];
   readonly language?: string | undefined;
+  readonly pictureIds?: ReadonlyArray<string> | undefined;
 }
 
 type TableCell = ReadonlyArray<ChatBodyBlock>;
@@ -129,6 +130,13 @@ export class ChatBodyBuilder {
     block.spans.push({ ...style, text });
   }
 
+  /** Puts a picture between the words, beside the one right before it. */
+  appendPicture(pictureId: string): void {
+    const before = this.blocks.at(-1)?.pictureIds;
+    if (before !== undefined) this.blocks.pop();
+    this.blocks.push({ kind: "pictures", spans: [], pictureIds: [...(before ?? []), pictureId] });
+  }
+
   /** Starts a quote, apart from any before it. It may lead to the message it repeats. */
   startQuote(quotedExternalId?: string): void {
     this.blocks.push({ kind: "quote", spans: [], quotedExternalId });
@@ -211,12 +219,17 @@ export class ChatBodyBuilder {
     );
   }
 
-  /** Returns the finished blocks, without blank edges or empty blocks unless those are kept. */
+  /**
+   * Returns the finished blocks, without blank edges or empty blocks unless those are kept.
+   * Pictures behind the last words are left out, as every file without a place is shown there.
+   */
   build(): ReadonlyArray<ChatBodyBlock> {
     if (this.options.keepsEmptyLines === true) return this.blocks.map(endBlock);
-    return this.blocks
+    const hasWords = ({ spans }: ChatBodyBlock) => spans.some(({ text }) => text.trim().length > 0);
+    const blocks = this.blocks
       .map(trimBlock)
-      .filter((block) => block.spans.some((span) => span.text.trim().length > 0));
+      .filter((block) => block.kind === "pictures" || hasWords(block));
+    return blocks.slice(0, blocks.findLastIndex(hasWords) + 1);
   }
 }
 
@@ -227,8 +240,9 @@ function blockText(block: ChatBodyBlock): string {
 
 /** Plain text of a message for previews, without the message it quotes. */
 export function chatBodyToText(blocks: ReadonlyArray<ChatBodyBlock>): string {
-  const own = blocks.filter((block) => block.kind !== "quote");
-  return (own.length > 0 ? own : blocks).map(blockText).join("\n");
+  const texts = blocks.filter(({ kind }) => kind !== "pictures");
+  const own = texts.filter(({ kind }) => kind !== "quote");
+  return (own.length > 0 ? own : texts).map(blockText).join("\n");
 }
 
 /** Where the links of a message lead. */
@@ -238,5 +252,6 @@ export function listChatLinks(blocks: ReadonlyArray<ChatBodyBlock>): ReadonlyArr
 
 /** What a message can be found by: its text, what it quotes, and where its links lead. */
 export function chatBodyToSearchText(blocks: ReadonlyArray<ChatBodyBlock>): string {
-  return [...blocks.map(blockText), ...listChatLinks(blocks)].join("\n");
+  const words = blocks.filter(({ kind }) => kind !== "pictures").map(blockText);
+  return [...words, ...listChatLinks(blocks)].join("\n");
 }

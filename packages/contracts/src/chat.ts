@@ -122,9 +122,9 @@ export const QuotedMessageView = Schema.Struct({
 });
 export type QuotedMessageView = typeof QuotedMessageView.Type;
 
-/** Part of a message shown as prose, as a quoted message, as a code block, or as a table. */
+/** Part of a message: prose, a quoted message, a code block, a table, or pictures between those. */
 export const ChatBodyBlock = Schema.Struct({
-  kind: Schema.Literals(["text", "quote", "code", "table"]),
+  kind: Schema.Literals(["text", "quote", "code", "table", "pictures"]),
   /**
    * A table has a tab between cells, a line break between rows, and U+2028 between the lines of one
    * cell.
@@ -136,6 +136,11 @@ export const ChatBodyBlock = Schema.Struct({
   hasHeader: Schema.optional(Schema.Boolean),
   /** Whose words a quote repeats. Those are then without the name of who wrote them. */
   quoted: Schema.optional(QuotedMessageView),
+  /**
+   * Which files of the message stand here, in a block of pictures. The id of a file is the one of
+   * its message and this one, with a colon between them.
+   */
+  pictureIds: Schema.optional(Schema.Array(Schema.String)),
 });
 export type ChatBodyBlock = typeof ChatBodyBlock.Type;
 

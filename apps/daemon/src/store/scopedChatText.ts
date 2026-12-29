@@ -33,7 +33,10 @@ function writeCard({ title, url }: ChatLinkView, text: string, isUrlWritten: boo
 /** Writes a message as plain text that keeps where its links lead. */
 export function writeChatText(row: BodyRow & { readonly snippet: string }): string {
   const { blocks, links } = readMessageBody(row);
-  const text = blocks.map(writeBlock).join("\n");
+  const text = blocks
+    .filter(({ kind }) => kind !== "pictures")
+    .map(writeBlock)
+    .join("\n");
   const written = new Set([...listChatLinks(blocks), ...text.split(/\s+/)]);
   const cards = links.map((link) => writeCard(link, text, written.has(link.url)));
   return [text, ...cards].filter((part) => part !== "").join("\n");

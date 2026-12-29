@@ -1,4 +1,6 @@
-import type { AttachmentView } from "@airdust/contracts";
+import type { AttachmentView, ChatBodyBlock } from "@airdust/contracts";
+
+import type { ChatEntry } from "./workspaceTypes.ts";
 
 /** How a file of a message is shown. */
 type FileLook = "photo" | "video" | "sound" | "file";
@@ -54,4 +56,14 @@ export function groupFiles(
   };
   for (const file of files) groups[notShownIds.has(file.id) ? "file" : findLook(file)].push(file);
   return groups;
+}
+
+/** Lists the files of a message that stand between its words, in these parts of it. */
+export function findPlacedFiles(
+  { id, attachments }: ChatEntry,
+  blocks: ReadonlyArray<ChatBodyBlock>,
+): ReadonlyArray<AttachmentView> {
+  return blocks
+    .flatMap(({ pictureIds = [] }) => pictureIds)
+    .flatMap((pictureId) => attachments.find((file) => file.id === `${id}:${pictureId}`) ?? []);
 }
