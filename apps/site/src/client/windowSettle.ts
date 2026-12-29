@@ -61,6 +61,23 @@ function putBack(mail: HTMLElement): void {
   }
 }
 
+/** Brings a settled message back because its writer wrote again. */
+export function returnMail(at: number): void {
+  const mail = mailAt(at);
+  if (!mail.classList.contains("settled")) {
+    return;
+  }
+  putBack(mail);
+  steps = steps.filter((step) => step.at !== at);
+  const last = steps.at(-1);
+  if (last === undefined) {
+    endUndo();
+  } else if (undoRow.isConnected) {
+    showUndo(last);
+  }
+  showMails();
+}
+
 function undoLast(): void {
   const step = steps.pop();
   if (step === undefined) {

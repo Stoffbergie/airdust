@@ -285,6 +285,10 @@
   padding-bottom: 20px;
 }
 
+.talk:focus-visible {
+  outline-offset: -3px;
+}
+
 .talk .msg {
   font-size: 17px;
   gap: 14px;

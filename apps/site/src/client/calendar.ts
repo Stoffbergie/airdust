@@ -1,5 +1,5 @@
 import { blowAway } from "./dustFlight.ts";
-import { all, isStill, one, whenSeen } from "./page.ts";
+import { all, focusQuietly, isStill, one, whenSeen } from "./page.ts";
 
 const DAY_STARTS_AT = 9;
 const MEETING_LENGTH = 0.75;
@@ -9,6 +9,8 @@ const LATEST = 12.25;
 const INES_ANSWERS_AFTER_MS = 1500;
 const INVITE_SETTLES_AFTER_MS = 420;
 const HEADER_HEIGHT = 80;
+/** The share of the screen that the day has to rise above before its answer is pinned. */
+const PINS_BELOW = 0.45;
 const WIDEST_COLUMN_LAYOUT = 900;
 
 const KEY_STEPS: ReadonlyMap<string, number> = new Map([
@@ -29,6 +31,7 @@ const verdict = one("#verdict span");
 const times = all("[data-start]");
 let start = 10.5;
 let answerWait = 0;
+let viewWait = 0;
 
 function clock(time: number): string {
   const hours = String(Math.floor(time)).padStart(2, "0");
@@ -101,6 +104,17 @@ function keepInviteInView(): void {
   }
 }
 
+/** Follows the meeting once it has arrived, unless someone went elsewhere in the meantime. */
+function followInvite(): void {
+  window.clearTimeout(viewWait);
+  const scrolled = scrollY;
+  viewWait = window.setTimeout(() => {
+    if (scrollY === scrolled && one(".cal").contains(document.activeElement)) {
+      keepInviteInView();
+    }
+  }, INVITE_SETTLES_AFTER_MS);
+}
+
 function suggestTime(): void {
   if (suggest.getAttribute("aria-disabled") === "true") {
     return;
@@ -148,11 +162,29 @@ function dragInvite(): void {
   invite.addEventListener("pointercancel", letGo);
 }
 
+/** Keeps the answer on screen while the day fills the upper part of it. */
+function pinAnswer(): void {
+  let observer: IntersectionObserver | undefined;
+  const watch = () => {
+    observer?.disconnect();
+    observer = new IntersectionObserver(
+      ([entry]) => {
+        one(".cal").classList.toggle("pinned", entry?.isIntersecting === true);
+      },
+      { rootMargin: `0px 0px ${Math.round(innerHeight * -PINS_BELOW)}px 0px` },
+    );
+    observer.observe(one("#day"));
+  };
+  watch();
+  addEventListener("resize", watch);
+}
+
 export function startCalendar(): void {
   for (const button of times) {
     button.addEventListener("click", () => {
+      focusQuietly(button);
       moveInvite(Number(button.dataset.start));
-      window.setTimeout(keepInviteInView, INVITE_SETTLES_AFTER_MS);
+      followInvite();
     });
   }
   suggest.addEventListener("click", suggestTime);
@@ -161,17 +193,12 @@ export function startCalendar(): void {
     if (step !== undefined) {
       event.preventDefault();
       moveInvite(keepInDay(start + step));
-      window.setTimeout(keepInviteInView, INVITE_SETTLES_AFTER_MS);
+      followInvite();
     }
   });
   dragInvite();
   whenSeen(invite, 1, () => {
     invite.classList.add("nudge");
   });
-  new IntersectionObserver(
-    ([entry]) => {
-      one(".cal").classList.toggle("pinned", entry?.isIntersecting === true);
-    },
-    { rootMargin: "0px 0px -45% 0px" },
-  ).observe(one("#day"));
+  pinAnswer();
 }

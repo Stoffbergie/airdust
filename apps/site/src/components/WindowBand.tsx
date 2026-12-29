@@ -4,7 +4,7 @@ import { WindowReader } from "./WindowReader.tsx";
 
 export function WindowBand() {
   return (
-    <section className="wrap stage-wrap">
+    <section className="wrap stage-wrap" id="inbox">
       <div className="stage">
         <div className="stage-top">
           <div>

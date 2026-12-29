@@ -1,3 +1,4 @@
+import { catchUp } from "./conversation.ts";
 import { all, focusQuietly, isPressed, moveByKey, one, press, textBox } from "./page.ts";
 
 /** Below this width the list of filters makes room, so only the inbox can be shown. */
@@ -88,10 +89,7 @@ export function chooseMail(mail: HTMLElement): void {
 function openMail(mail: HTMLElement): void {
   chooseMail(mail);
   app.classList.add("open");
-  const talk = one("article:not([hidden]) .talk", app);
-  if (talk.dataset.isAtEnd !== undefined) {
-    talk.scrollTop = talk.scrollHeight;
-  }
+  catchUp(one("article:not([hidden]) .talk", app));
   if (showsOnePart()) {
     focusQuietly(back);
   }

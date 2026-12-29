@@ -19,10 +19,12 @@ const EXTRA_WORDS = {
   ticket: "coach seat by the window bring a jumper always cold",
 } as const;
 
-function listKeywords({ name, lines = [], extra, app }: InboxEntry): string {
+const DAY_WORDS = { Today: "tuesday today", Yesterday: "monday yesterday" } as const;
+
+function listKeywords({ name, lines = [], extra, app, day }: InboxEntry): string {
   const said = lines.map(({ who, text }) => `${PEOPLE[who]} ${text}`).join(" ");
   const shown = extra === undefined ? "" : EXTRA_WORDS[extra];
-  return `${name} ${said} ${shown} tuesday today december ${app}`.toLowerCase();
+  return `${name} ${said} ${shown} ${DAY_WORDS[day]} december ${app}`.toLowerCase();
 }
 
 const OLDER_HITS: ReadonlyArray<SearchHit> = [

@@ -106,8 +106,8 @@ function startHits(): void {
 /** Shows more or fewer results when the window gets wider or narrower. */
 function startListLength(box: HTMLInputElement): void {
   SMALL_SCREEN.addEventListener("change", () => {
-    if (box.value === "") {
-      search("");
+    if (wordsToFind(box.value).length === 0) {
+      search(box.value);
     }
   });
 }

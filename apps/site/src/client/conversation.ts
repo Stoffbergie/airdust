@@ -11,10 +11,20 @@ export interface Conversation {
   readonly onAnswer: (answer: string, name: string) => void;
 }
 
-/** Goes to the newest message, also when the log is hidden now and shown later. */
+/** Goes to the newest message. A log that is hidden goes there when it is shown. */
 function scrollToEnd(log: HTMLElement): void {
-  log.dataset.isAtEnd = "yes";
+  if (log.clientHeight === 0) {
+    log.dataset.goesToEnd = "yes";
+  }
   log.scrollTop = log.scrollHeight;
+}
+
+/** Goes to the message that came in while the log was hidden, once. */
+export function catchUp(log: HTMLElement): void {
+  if (log.dataset.goesToEnd !== undefined) {
+    delete log.dataset.goesToEnd;
+    log.scrollTop = log.scrollHeight;
+  }
 }
 
 /** Shows one face and name above messages that follow each other. */

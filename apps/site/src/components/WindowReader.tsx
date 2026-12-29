@@ -39,7 +39,7 @@ export function WindowReader() {
               <TickIcon />
             </button>
           </header>
-          <div className="talk">
+          <div className="talk" role="group" aria-label={`Messages, ${entry.name}`}>
             {entry.lines !== undefined && <Messages lines={entry.lines} />}
             {entry.extra !== undefined && <WindowExtra extra={entry.extra} />}
           </div>

@@ -38,10 +38,22 @@ function drawSpeck(paint: CanvasRenderingContext2D, speck: Speck, now: number): 
   paint.fill();
 }
 
+/** Matches the drawing to the window, which can change while specks are in the air. */
+function fitCanvas(paint: CanvasRenderingContext2D): void {
+  const scale = Math.min(devicePixelRatio, 2);
+  const [width, height] = [Math.round(innerWidth * scale), Math.round(innerHeight * scale)];
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+    paint.scale(scale, scale);
+  }
+}
+
 function drawFlight(now: number): void {
   if (context === null) {
     return;
   }
+  fitCanvas(context);
   context.clearRect(0, 0, innerWidth, innerHeight);
   specks = specks.filter((speck) => now < speck.start + speck.time);
   for (const speck of specks) {
@@ -75,10 +87,6 @@ function release(count: number, color: string, plan: () => Flight): void {
     return;
   }
   isFlying = true;
-  const scale = Math.min(devicePixelRatio, 2);
-  canvas.width = innerWidth * scale;
-  canvas.height = innerHeight * scale;
-  context?.scale(scale, scale);
   requestAnimationFrame(drawFlight);
 }
 

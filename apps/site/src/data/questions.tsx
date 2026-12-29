@@ -161,6 +161,7 @@ export const MORE_QUESTIONS: ReadonlyArray<Question> = [
   },
   {
     question: "Can I use an assistant with it?",
+    anchor: "agents",
     answer: (
       <p>
         If you want to. Connect Claude or Codex and choose which accounts it sees. What it reads

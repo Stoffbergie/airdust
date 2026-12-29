@@ -85,7 +85,7 @@ function CalendarDay() {
 
 export function CalendarBand() {
   return (
-    <section className="cal">
+    <section className="cal" id="calendar">
       <div className="wrap row">
         <div>
           <h2>

@@ -2,6 +2,7 @@ import type { PersonId } from "../data/people.ts";
 import { fadeWhenScrolled, onSend, startConversation } from "./conversation.ts";
 import { announce, one, textBox } from "./page.ts";
 import { mails, openedAt, preview, readAt } from "./windowMails.ts";
+import { returnMail } from "./windowSettle.ts";
 
 interface WindowPerson {
   readonly person: PersonId;
@@ -52,6 +53,7 @@ function startAttachment(): void {
 export function startWindowReplies(): void {
   const writeTo = mails.map((mail, at) => {
     const log = one(".talk", readAt(at));
+    log.tabIndex = 0;
     fadeWhenScrolled(log);
     const known = WINDOW_PEOPLE.get(one("b", mail).textContent);
     return startConversation({
@@ -60,6 +62,7 @@ export function startWindowReplies(): void {
       answers: known?.answers ?? [],
       onAnswer: (answer, name) => {
         preview(at, answer);
+        returnMail(at);
         announce(`${name}: ${answer}`);
       },
     });

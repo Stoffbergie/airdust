@@ -129,9 +129,12 @@ export class Globe {
         this.#resize();
       }).observe(this.#canvas);
     }
-    if (!isStill()) {
-      this.#frame = requestAnimationFrame(this.#tick);
+    if (isStill()) {
+      this.#share = this.#wantedShare;
+      this.#draw(0);
+      return;
     }
+    this.#frame = requestAnimationFrame(this.#tick);
   }
 
   #resize(): void {

@@ -16,17 +16,18 @@ const CHOICE_LINES: ReadonlyMap<string, string> = new Map([
 let inesWait = 0;
 let hasAgreed = false;
 
-function previewAgreed(at: number, choice: string): void {
-  if (choice === "going") {
-    preview(at, "You’re going at 12:00");
-  } else if (choice === "later") {
-    preview(at, INES_AGREES);
-  }
+const AGREED_LINES: ReadonlyMap<string, string> = new Map([
+  ["going", "You’re going at 12:00"],
+  ["later", INES_AGREES],
+]);
+
+function lineFor(choice: string): string {
+  const agreed = hasAgreed ? AGREED_LINES.get(choice) : undefined;
+  return agreed ?? CHOICE_LINES.get(choice) ?? "";
 }
 
 function answerInvite(read: HTMLElement, at: number, choice: string): void {
   if (hasAgreed) {
-    previewAgreed(at, choice);
     return;
   }
   const isLater = choice === "later";
@@ -51,7 +52,7 @@ function answerInvite(read: HTMLElement, at: number, choice: string): void {
 function choose(read: HTMLElement, button: HTMLElement): void {
   const at = Number(read.dataset.read);
   const choice = button.dataset.choice ?? "";
-  const line = CHOICE_LINES.get(choice) ?? "";
+  const line = lineFor(choice);
   if (isPressed(button)) {
     return;
   }

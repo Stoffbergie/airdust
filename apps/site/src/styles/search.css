@@ -330,7 +330,7 @@ mark {
     padding-top: 5px;
   }
 
-  #hits.one .hit[aria-expanded="true"] time {
+  #hits.one .hit[aria-expanded="true"]:not(.is-settled) time {
     display: none;
   }
 
