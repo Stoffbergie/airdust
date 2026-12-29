@@ -491,7 +491,8 @@ fn usage() -> String {
     format!(
         "{}\n\nUsage: airdust <command> [--profile <name>] [--token <token>] [--socket <path>]\n\n  \
          connect           Ask the person for access: --name <your name> --reason <why>\n                    \
-         [--level read|draft|write] [--account <which>] [--icon <icon>] [--icon-color <color>]\n  \
+         [--level read|draft|write] [--account <which>] [--icon <icon>] [--icon-color <color>]\n                    \
+         Give --name again for each other project, with what that one needs after it\n  \
          ask               Ask for more: --reason <why> [--level <level>] [--account <which>]\n  \
          icon <icon> [color] Suggest an icon for yourself: a name such as rocket, or an SVG path\n  \
          access [--wait]   Show whether the person answered, or wait for it up to 90 seconds\n  \
