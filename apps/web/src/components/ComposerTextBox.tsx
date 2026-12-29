@@ -17,7 +17,7 @@ import {
   withoutPictures,
   withoutUnderline,
 } from "../lib/draftText.ts";
-import { isPastedText } from "../lib/outgoingFiles.ts";
+import { isPastedText, isPicture } from "../lib/outgoingFiles.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import type { WaitingText } from "../lib/useWaitingText.ts";
 import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
@@ -166,7 +166,8 @@ function handlePaste(
 function handleDrop(event: DragEvent<HTMLDivElement>, placesPictures = false): void {
   event.preventDefault();
   const hasFiles = event.dataTransfer.files.length > 0;
-  if (hasFiles && !placesPictures) return;
+  const hasPictures = placesPictures && [...event.dataTransfer.files].some(isPicture);
+  if (hasFiles && !hasPictures) return;
   const range = document.caretRangeFromPoint(event.clientX, event.clientY);
   if (range !== null)
     window

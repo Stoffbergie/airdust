@@ -210,17 +210,20 @@ function isSamePlace(a: Range, b: Range): boolean {
  */
 export function insertPicturesAt(
   box: HTMLElement,
-  fileIds: ReadonlyArray<string>,
+  pictures: ReadonlyArray<{ readonly id: string }>,
   place: Range | undefined,
   waiting: ReadonlyArray<Range> = [],
 ): void {
-  if (fileIds.length === 0) return;
+  if (pictures.length === 0) return;
   const focused = findFocusedTextBox();
   const cursor = selectionIn(box)?.cloneRange();
   const hasMoved = place !== undefined && cursor !== undefined && !isSamePlace(place, cursor);
   if (hasMoved && box.contains(place.commonAncestorContainer)) selectRange(place);
   const following = place === undefined ? [] : waiting.filter((next) => isSamePlace(next, place));
-  insertPictures(box, fileIds);
+  insertPictures(
+    box,
+    pictures.map(({ id }) => id),
+  );
   const end = selectionIn(box);
   if (end !== undefined) {
     for (const next of following) next.setStart(end.startContainer, end.startOffset);

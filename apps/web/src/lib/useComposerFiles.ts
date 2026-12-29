@@ -44,6 +44,11 @@ function useWaitingPlaces() {
   };
 }
 
+/** Puts the cursor behind the selected words, so that a picture does not take their place. */
+function leaveSelection(box: HTMLElement | null): void {
+  if (box !== null && selectionIn(box) !== undefined) window.getSelection()?.collapseToEnd();
+}
+
 /**
  * The files of an unfinished reply. In a chat its pictures stand in the text, so changing that adds
  * or removes them.
@@ -75,14 +80,14 @@ export function useComposerFiles(options: {
     const attachedIds = new Set(readReply(draftKey).attachments.map(({ id }) => id));
     const pictures = added.filter((file) => isPicture(file) && attachedIds.has(file.id));
     rememberFiles(pictures);
-    const fileIds = pictures.map(({ id }) => id);
-    insertPicturesAt(box, fileIds, place, waitingPlaces.listAfter(place));
+    insertPicturesAt(box, pictures, place, waitingPlaces.listAfter(place));
   };
   const handleAttach = (picked: ReadonlyArray<PickedFile>) => {
     const files = keepAccepted(picked, accepted);
     if (options.submitting || files.length === 0) return;
     const id = saved.id ?? newDraftId("reply");
     const box = boxRef.current;
+    if (placesPictures && files.some(isPicture)) leaveSelection(box);
     const place = box === null ? undefined : selectionIn(box)?.cloneRange();
     waitingPlaces.add(place);
     void attachFiles({ id, previousIds, attachments }, files, {

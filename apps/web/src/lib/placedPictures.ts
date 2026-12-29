@@ -15,7 +15,10 @@ export function isKnownFile(fileId: string): boolean {
   return known.has(fileId);
 }
 
-/** Takes off the pictures that were removed from a text, and adds those that came back in it. */
+/**
+ * Takes off the pictures that were removed from a text, and adds those that came back in it. Those
+ * in the text are listed in its order.
+ */
 export function matchAttachments(
   attached: ReadonlyArray<AttachedFileItem>,
   before: WrittenText,
@@ -23,8 +26,8 @@ export function matchAttachments(
 ): ReadonlyArray<AttachedFileItem> {
   const placedIds = new Set(listPictureIds(after));
   const removedIds = new Set(listPictureIds(before).filter((id) => !placedIds.has(id)));
-  const left = attached.filter(({ id }) => !removedIds.has(id));
-  const attachedIds = new Set(left.map(({ id }) => id));
-  const added = [...placedIds].filter((id) => !attachedIds.has(id));
-  return [...left, ...added.flatMap((id) => known.get(id) ?? [])];
+  const unplaced = attached.filter(({ id }) => !removedIds.has(id) && !placedIds.has(id));
+  const attachedById = new Map(attached.map((file) => [file.id, file]));
+  const placed = [...placedIds].flatMap((id) => attachedById.get(id) ?? known.get(id) ?? []);
+  return [...unplaced, ...placed];
 }

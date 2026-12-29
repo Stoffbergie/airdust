@@ -72,6 +72,12 @@ function leaveUnlessTaken({ nativeEvent }: KeyboardEvent, box: HTMLElement | nul
   });
 }
 
+/** Whether a key belongs to a picture of the text that is shown large. */
+function isInOpenedPicture({ target, currentTarget }: KeyboardEvent): boolean {
+  const dialog = target instanceof Element ? target.closest('[role="dialog"]') : null;
+  return dialog !== null && currentTarget.contains(dialog);
+}
+
 function handleTextKey(
   event: KeyboardEvent,
   props: MessageComposerProps,
@@ -121,9 +127,10 @@ export function MessageComposer(props: MessageComposerProps) {
         {setup.notice}
         <div
           className={`overflow-y-auto ${placedIds.size > 0 ? "max-h-[min(440px,50vh)]" : "max-h-[240px]"}`}
-          onKeyDown={(event) =>
-            handleTextKey(event, { ...props, onSend: handleSend }, mentions, waiting)
-          }
+          onKeyDown={(event) => {
+            if (isInOpenedPicture(event)) return;
+            handleTextKey(event, { ...props, onSend: handleSend }, mentions, waiting);
+          }}
         >
           {props.aboveText}
           <ComposerTextBox
