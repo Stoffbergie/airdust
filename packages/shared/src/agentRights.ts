@@ -85,6 +85,23 @@ function moveToLevel(
   return { ...rights, draft, write };
 }
 
+/** Gives accounts exactly one level, or the nearest one they can be used at. */
+function setLevelIn(
+  rights: AgentRights,
+  { level, accountIds }: { readonly level: AgentLevel; readonly accountIds: ReadonlyArray<string> },
+  canAnswer: (accountId: string) => boolean,
+): AgentRights {
+  const others = (right: AgentLevel) => rights[right].filter((id) => !accountIds.includes(id));
+  const answering = (right: "draft" | "write") =>
+    accountIds.filter((id) => rights[right].includes(id) || canAnswer(id));
+  return {
+    ...rights,
+    read: [...others("read"), ...accountIds],
+    draft: level === "read" ? others("draft") : [...others("draft"), ...answering("draft")],
+    write: level === "write" ? [...others("write"), ...answering("write")] : others("write"),
+  };
+}
+
 /**
  * Works out what a connection may do after a change. A higher level starts with every account it
  * can be used in, and an account that loses a right loses the higher ones with it.
@@ -95,7 +112,12 @@ export function changeAgentRights(
   canAnswer: (accountId: string) => boolean,
 ): AgentRights {
   if ("level" in change) {
-    return withoutLooseRights(moveToLevel(rights, change.level, canAnswer));
+    const { level, accountIds } = change;
+    return withoutLooseRights(
+      accountIds === undefined
+        ? moveToLevel(rights, level, canAnswer)
+        : setLevelIn(rights, { level, accountIds }, canAnswer),
+    );
   }
   if ("sendPolicy" in change) {
     return withoutLooseRights({ ...rights, sendPolicy: change.sendPolicy });

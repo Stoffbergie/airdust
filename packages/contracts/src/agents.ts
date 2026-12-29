@@ -46,9 +46,15 @@ export const AgentRights = Schema.Struct({
 });
 export type AgentRights = typeof AgentRights.Type;
 
-/** One change to that: another level, a right on some accounts, or who may be answered. */
+/**
+ * One change to that: another level, for some accounts or else as a whole, a right on some
+ * accounts, or who may be answered.
+ */
 export const AgentChange = Schema.Union([
-  Schema.Struct({ level: AgentLevel }),
+  Schema.Struct({
+    level: AgentLevel,
+    accountIds: Schema.optional(Schema.Array(Schema.String)),
+  }),
   Schema.Struct({
     right: AgentLevel,
     accountIds: Schema.Array(Schema.String),
