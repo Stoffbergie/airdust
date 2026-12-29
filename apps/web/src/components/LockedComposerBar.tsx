@@ -38,6 +38,7 @@ import {
   type SendReply,
 } from "../lib/sendReply.ts";
 import { TYPING_PAUSE_MS } from "../lib/useSingleKeyShortcuts.ts";
+import type { SuggestedReply } from "../lib/useSuggestedReply.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { readWrittenDom } from "../lib/writtenDom.ts";
 import { type ComposerFiles, MessageComposer } from "./MessageComposer.tsx";
@@ -66,6 +67,8 @@ interface LockedComposerBarProps {
   readonly allowSend: boolean;
   readonly replyTargets?: MailReplyTargets | undefined;
   readonly answeredItemId?: string | undefined;
+  /** Whether the text answers a message although none was picked, as in a thread in WhatsApp. */
+  readonly isAnswer?: boolean | undefined;
   readonly canFollowNewest?: boolean | undefined;
   readonly sendBlocked?: boolean | undefined;
   readonly notice?: ReactNode;
@@ -74,6 +77,8 @@ interface LockedComposerBarProps {
   readonly onEnableSend?: (() => void) | undefined;
   /** Arrow up while the box is empty. */
   readonly onEditLast?: (() => void) | undefined;
+  /** A reply to offer while nothing else is written. */
+  readonly suggestion?: SuggestedReply | undefined;
   readonly onSend: SendReply;
   /** Called with a promise that resolves once the send succeeds or finishes restoring on failure. */
   readonly onSendStarted?: ((sending: Promise<boolean>) => void) | undefined;
@@ -198,7 +203,7 @@ function sendLockedDraft(options: {
  * the account its thread arrived in.
  */
 export function LockedComposerBar(props: LockedComposerBarProps) {
-  const { isChat = false, draftKey, replyTargets, onSend } = props;
+  const { isChat = false, draftKey, replyTargets, onSend, contacts = NO_CONTACTS } = props;
   const internalRef = useRef<HTMLDivElement>(null);
   const boxRef = props.inputRef ?? internalRef;
   const { stay, leaveSoon } = useLeaveAfterSend();
@@ -214,7 +219,6 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     () => readDraftText({ text, written: saved.written }, isChat ? "plain" : "markdown"),
     [text, saved.written, isChat],
   );
-  const { contacts = NO_CONTACTS } = props;
   const hasContent = hasWords(written) || attachments.length > 0;
   const isForNobody =
     people !== undefined && listPeople(people.to, people.cc, people.bcc).length === 0;
@@ -268,7 +272,8 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
         onEnableSend={props.onEnableSend}
         onEditLast={hasContent ? undefined : props.onEditLast}
         files={files}
-        isAnswer={saved.answered !== undefined}
+        suggestion={props.suggestion}
+        isAnswer={props.isAnswer === true || saved.answered !== undefined}
         top={
           <>
             {props.notice}

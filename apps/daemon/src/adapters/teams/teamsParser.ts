@@ -9,7 +9,7 @@ import { chatBodyToText } from "../chatBody.ts";
 import { type ParsedChatFile, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { parseTeamsMessageCards } from "./teamsCards.ts";
-import { parseTeamsHtml } from "./teamsHtml.ts";
+import { parseTeamsHtml, type PicturesInText } from "./teamsHtml.ts";
 import {
   addTeamsVoiceCards,
   readTeamsFiles,
@@ -123,6 +123,15 @@ export function readTeamsMessageMs(raw: Record<string, unknown>): number {
   return Date.parse(asString(raw["originalarrivaltime"] ?? raw["composetime"])) || Date.now();
 }
 
+function readPicturesInText(html: string): PicturesInText {
+  const pictures = new Map<string, Array<string>>();
+  for (const { place, externalId } of readTeamsMedia(html)) {
+    const address = place.url ?? place.webUrl ?? "";
+    pictures.set(address, [...(pictures.get(address) ?? []), externalId]);
+  }
+  return pictures;
+}
+
 function readMessageBodyAndFiles(raw: Record<string, unknown>): {
   readonly blocks: ReadonlyArray<ChatBodyBlock>;
   readonly files: ReadonlyArray<ParsedChatFile>;
@@ -134,9 +143,10 @@ function readMessageBodyAndFiles(raw: Record<string, unknown>): {
     return { blocks, files: readFiles(raw, []) };
   }
   const people = readMentionedPeople(raw);
-  const cards = parseTeamsMessageCards(raw, people);
+  const pictures = readPicturesInText(content);
+  const cards = parseTeamsMessageCards(raw, people, pictures);
   return {
-    blocks: cards?.blocks ?? parseTeamsHtml(content, people),
+    blocks: cards?.blocks ?? parseTeamsHtml(content, people, { pictures }),
     files: readFiles(raw, cards?.files ?? []),
   };
 }

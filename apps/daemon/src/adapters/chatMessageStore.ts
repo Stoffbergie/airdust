@@ -218,6 +218,8 @@ export function findMissingChatMessages(
   target: ChatMessageTarget,
   page: {
     readonly parentExternalId?: string | undefined;
+    /** Whether the page holds the replies next to the messages they are for. */
+    readonly includesReplies?: boolean;
     readonly fromMs: number;
     readonly beforeMs: number;
     readonly externalIds: ReadonlySet<string>;
@@ -226,11 +228,12 @@ export function findMissingChatMessages(
   const parentId =
     page.parentExternalId !== undefined ? buildChatMessageId(target, page.parentExternalId) : null;
   const parentColumn = parentId === null ? "+parent_item_id" : "parent_item_id";
+  const isOnPage = page.includesReplies === true ? "?2 IS NULL" : `${parentColumn} IS ?2`;
   const stored = sqlAll<{ readonly external_id: string }>(
     store.db,
     `SELECT external_id FROM items
-     WHERE container_id = ? AND ${parentColumn} IS ? AND created_at >= ? AND created_at < ?
-       AND id LIKE ?`,
+     WHERE container_id = ?1 AND ${isOnPage} AND created_at >= ?3 AND created_at < ?4
+       AND id LIKE ?5`,
     target.containerId,
     parentId,
     page.fromMs,
@@ -242,7 +245,7 @@ export function findMissingChatMessages(
 
 /**
  * Counts the replies stored under each message, and returns whether any count changed. Slack also
- * sends a count, which can be higher than what is stored here; Teams does not.
+ * sends a count, which can be higher than what is stored here; the others do not.
  */
 export function refreshReplyCounts(
   store: StoreDb,
@@ -263,7 +266,7 @@ export function refreshReplyCounts(
   const recountRest = store.db.prepare(
     `UPDATE items SET reply_count = ${stored}
      WHERE container_id = ? AND parent_item_id IS NULL
-       AND (reply_count < ${stored} OR (source = 'teams' AND reply_count > ${stored}))`,
+       AND (reply_count < ${stored} OR (source != 'slack' AND reply_count > ${stored}))`,
   );
   changes.push(recountRest.run(target.containerId));
   return changes.some((result) => Number(result.changes) > 0);

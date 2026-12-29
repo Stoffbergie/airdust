@@ -4,7 +4,8 @@ import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.t
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
 import type { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
-import { queryMailThreadWithReplyTargets } from "../outbox/replyContext.ts";
+import type { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
+import { recordRun } from "../feedback/traceRecorder.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import { queryHoverPeek } from "../store/InboxPeekQuery.ts";
 import { sqlAll } from "../store/queryRows.ts";
@@ -52,6 +53,7 @@ export interface DaemonRpcContext {
     | ((source: ChatSourceId, wantedAccountId?: string) => Promise<ChatConnectResult> | undefined)
     | undefined;
   readonly connectivity: Connectivity;
+  readonly feedback: FeedbackDesk;
   readonly mailTriage?: MailTriageWriteback | undefined;
   readonly quietMail?: QuietMail | undefined;
   readonly notifier?: InboxNotifier | undefined;
@@ -95,8 +97,6 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       nowMs: ctx.nowMs(),
       useUtc: ctx.mode === "local-fixtures",
     }) ?? null,
-  "mail.getDetail": (ctx, p) =>
-    queryMailThreadWithReplyTargets(ctx.store, str(p, "inboxId"), ctx.nowMs()) ?? null,
   ...DRAFT_RPC_HANDLERS,
   ...ADMIN_RPC_HANDLERS,
   ...CHAT_RPC_HANDLERS,
@@ -107,8 +107,26 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   ...MAIL_RPC_HANDLERS,
 };
 
+const METHODS_WITHOUT_HANDLER = new Set([
+  "system.recheckPermissions",
+  "search.query",
+  "search.answer",
+]);
+
 /** Dispatches a UI RPC method against `StoreDb` and `SearchLane`. */
 export async function dispatchDaemonRpc(
+  ctx: DaemonRpcContext,
+  method: string,
+  params: Record<string, unknown>,
+): Promise<unknown> {
+  if (method.startsWith("feedback.")) return answerRpc(ctx, method, params);
+  const isKnown = Object.hasOwn(RPC_TABLE, method) || METHODS_WITHOUT_HANDLER.has(method);
+  return recordRun({ kind: "ask", name: isKnown ? method : "other", params }, () =>
+    answerRpc(ctx, method, params),
+  );
+}
+
+async function answerRpc(
   ctx: DaemonRpcContext,
   method: string,
   params: Record<string, unknown>,

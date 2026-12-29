@@ -104,6 +104,7 @@ export async function readWhatsAppPage(
     },
     findDeleted: (target) => {
       const missing = findMissingChatMessages(store, target, {
+        includesReplies: true,
         fromMs: Math.max(completeFromMs, startedOverAtMs),
         beforeMs,
         externalIds: new Set(messages.map((message) => message.externalId)),

@@ -3,7 +3,8 @@ import * as NodeCrypto from "node:crypto";
 
 import { readPlainText, toChatBlocks } from "@airdust/shared/writtenText";
 
-import { type OutgoingFile, parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
+import type { ChatFilePlace } from "../adapters/chatMessage.ts";
+import { type OutgoingFile, parseOutgoingFiles, toOutgoingUrl } from "../outbox/outgoingFiles.ts";
 import { type MessageText, readWritten } from "../outbox/writtenContent.ts";
 import { quoteStoredMessage } from "./chatQuotes.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
@@ -51,10 +52,10 @@ export function persistChatAttachments(
 ): void {
   const { accountId, source, itemId, threadId, channelId, now } = options;
   const insAtt = store.db.prepare(
-    `INSERT INTO attachments(id, account_id, source, item_id, thread_id, container_id, filename, mime_type, size_bytes, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO attachments(id, account_id, source, item_id, thread_id, container_id, filename, mime_type, size_bytes, storage_ref, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  for (const { name, mimeType, sizeBytes } of options.files) {
+  for (const { id, name, mimeType, sizeBytes } of options.files) {
     insAtt.run(
       `att-${NodeCrypto.randomUUID().slice(0, 8)}`,
       accountId,
@@ -65,6 +66,7 @@ export function persistChatAttachments(
       name,
       mimeType,
       sizeBytes,
+      id === "" ? null : JSON.stringify({ url: toOutgoingUrl(id) } satisfies ChatFilePlace),
       now,
     );
   }

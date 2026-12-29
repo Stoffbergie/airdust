@@ -84,9 +84,9 @@ function until(seconds, look) {
 function press(element, reason) {
   if (!ax.act(element, "AXPress")) refuse(reason);
 }
-function findMenuItem(...ids) {
+function findMenuItem(id) {
   const bar = ax.element(ax.app(), "AXMenuBar");
-  return bar ? ids.map((id) => find(bar, id)).find((item) => item !== undefined) : undefined;
+  return bar ? find(bar, id) : undefined;
 }
 
 function findWindow() {

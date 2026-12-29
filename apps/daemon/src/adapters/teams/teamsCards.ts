@@ -12,7 +12,7 @@ import {
   collectAdaptiveCardRootImages,
 } from "./teamsAdaptiveCard.ts";
 import { appendCardLine } from "./teamsCardMarkdown.ts";
-import { parseTeamsHtml } from "./teamsHtml.ts";
+import { parseTeamsHtml, type PicturesInText } from "./teamsHtml.ts";
 import { isKeptByTeams, isPublicPicture } from "./teamsMedia.ts";
 
 const SWIFT_B64_RE = /<swift\b[^>]*\bb64=["']([^"']+)["'][^>]*\/?>/gi;
@@ -262,6 +262,7 @@ function stripFallbackText(html: string): string {
 export function parseTeamsMessageCards(
   raw: Record<string, unknown>,
   people: ReadonlyMap<string, string>,
+  pictures?: PicturesInText,
 ): ParsedTeamsCards | undefined {
   const content = asString(raw["content"]);
   const blocks: Array<ChatBodyBlock> = [];
@@ -275,7 +276,7 @@ export function parseTeamsMessageCards(
   for (const match of content.matchAll(INLINE_CARD_SEGMENT_RE)) {
     const start = match.index;
     const before = stripFallbackText(content.slice(lastIndex, start));
-    if (before.length > 0) blocks.push(...parseTeamsHtml(before, people));
+    if (before.length > 0) blocks.push(...parseTeamsHtml(before, people, { pictures }));
     const extracted = extractSwiftCards(match[0]);
     const segBlocks = buildExtractedBlocks(extracted);
     const segFiles = buildFilesFromAttachments(extracted.attachments, files.length);
@@ -286,7 +287,8 @@ export function parseTeamsMessageCards(
       files.push(...segFiles);
     } else {
       const fallbackHtml = hasAnyPropCard ? stripFallbackText(match[0]) : match[0];
-      if (fallbackHtml.length > 0) blocks.push(...parseTeamsHtml(fallbackHtml, people));
+      if (fallbackHtml.length > 0)
+        blocks.push(...parseTeamsHtml(fallbackHtml, people, { pictures }));
     }
     lastIndex = start + match[0].length;
   }
@@ -297,7 +299,7 @@ export function parseTeamsMessageCards(
   if (!hasRenderedCard && propBlocks.length === 0 && propFiles.length === 0) return undefined;
 
   const cleanTail = stripFallbackText(content.slice(lastIndex));
-  if (cleanTail.length > 0) blocks.push(...parseTeamsHtml(cleanTail, people));
+  if (cleanTail.length > 0) blocks.push(...parseTeamsHtml(cleanTail, people, { pictures }));
   blocks.push(...propBlocks);
   files.push(...propFiles);
   return { blocks, files };

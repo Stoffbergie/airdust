@@ -99,7 +99,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
     ...props.actions,
     onOpenThread: undefined,
     onReply: box.onReply,
-    boxKey: box.boxKey,
+    boxKey: props.actions.boxKey && box.boxKey,
   };
 
   return (

@@ -19,10 +19,10 @@ import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
-import { ChatMessageBox } from "./ChatMessageBox.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
 import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
+import { ConversationMessageBox } from "./ConversationMessageBox.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 
 /** What a conversation needs from the app, the same wherever it is shown. */
@@ -38,7 +38,7 @@ export interface ConversationActions {
   readonly onOpenCalendarEvent?: ((eventId: string) => void) | undefined;
 }
 
-interface ConversationPaneProps extends ConversationActions {
+export interface ConversationPaneProps extends ConversationActions {
   readonly conversation: OpenConversation;
   /** Absent while none is picked. */
   readonly heading: ChatHeading | undefined;
@@ -157,7 +157,7 @@ function ConversationSideContent(props: {
       self={props.self}
       askedAtMs={conversation.threadAskedAtMs}
       allowSend={view.allowSend}
-      isThreadedByQuotes={heading?.isDirectMessage === true && heading.source === "teams"}
+      isThreadedByQuotes={heading?.isDirectMessage === true && heading.source !== "slack"}
       onEnableSend={view.onEnableSend}
       loading={conversation.loading}
       isOpened={conversation.isOpened}
@@ -195,7 +195,7 @@ function usePrefetchDmPartner(
  * Chats.
  */
 export function ConversationPane(props: ConversationPaneProps) {
-  const { conversation, heading, messageBoxRef } = props;
+  const { conversation, heading } = props;
   const { details, selectThread } = conversation;
   const channelId = heading === undefined ? "" : conversation.channelId;
   const conversationRef = useRef<HTMLDivElement>(null);
@@ -217,7 +217,7 @@ export function ConversationPane(props: ConversationPaneProps) {
       }),
     allowSend: props.allowSend,
     boxKey: chatDraftKey(channelId),
-    ...(heading?.source === "whatsapp" && listWhatsAppActions(channelId, props)),
+    ...(heading?.source === "whatsapp" && listWhatsAppActions(props.onToggleReaction)),
   };
 
   return (
@@ -270,17 +270,7 @@ export function ConversationPane(props: ConversationPaneProps) {
           </ChatSpotlightContext>
           {props.notice}
           {heading !== undefined && (
-            <ChatMessageBox
-              key={channelId}
-              channelId={channelId}
-              messages={conversation.messages}
-              boxRef={messageBoxRef}
-              accountId={heading.accountId}
-              label={`Message ${heading.name}`}
-              allowSend={props.allowSend}
-              onEnableSend={props.onEnableSend}
-              onSend={props.onSendChatMessage}
-            />
+            <ConversationMessageBox key={channelId} view={props} heading={heading} self={self} />
           )}
         </div>
         <ConversationSideContent

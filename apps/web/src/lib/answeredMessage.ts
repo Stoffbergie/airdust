@@ -3,7 +3,7 @@ import type { ChatEntry } from "./workspaceTypes.ts";
 
 function describeWords({ blocks, attachments }: ChatEntry): string {
   const words = blocks
-    .filter(({ kind }) => kind !== "quote")
+    .filter(({ kind }) => kind !== "quote" && kind !== "pictures")
     .map(({ spans }) => spans.map(({ text }) => text).join(""))
     .join(" ")
     .trim();

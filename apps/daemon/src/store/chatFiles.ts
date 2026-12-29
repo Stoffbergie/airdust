@@ -44,14 +44,20 @@ function isOnReadableHost(webUrl: string | undefined, fileHosts: string | null):
   return host !== undefined && readable.includes(host);
 }
 
+/** Whether a file belongs to a message that is not out yet. */
+function isOnItsWay({ item_id: itemId }: ChatFileRow): boolean {
+  return itemId.startsWith("msg-local-");
+}
+
 /** Says how large a file is, or why it cannot be opened yet. */
-function describeSize({ source, size_bytes: bytes }: ChatFileRow, place: ChatFilePlace): string {
-  if (source === "whatsapp" && place.url === undefined) return "Not downloaded in WhatsApp";
+function describeSize(row: ChatFileRow, place: ChatFilePlace): string {
+  const { source, size_bytes: bytes } = row;
+  const isInWhatsApp = source === "whatsapp" && !isOnItsWay(row);
+  if (isInWhatsApp && place.url === undefined) return "Not downloaded in WhatsApp";
   return bytes > 0 ? formatBytesLabel(bytes) : "";
 }
 
 function toAttachment(row: ChatFileRow): AttachmentView {
-  const isOnItsWay = row.item_id.startsWith("msg-local-");
   const place = parseJsonSafe<ChatFilePlace>(row.storage_ref, {});
   const { width, height, durationMs, waveform, webUrl } = place;
   const isShared = place.url === undefined && isOnReadableHost(webUrl, row.file_hosts);
@@ -64,7 +70,7 @@ function toAttachment(row: ChatFileRow): AttachmentView {
     sizeLabel: describeSize(row, place),
     isInline: false,
     isDownloaded: place.url !== undefined || isShared,
-    isPlaceMissing: row.storage_ref === null && !isOnItsWay ? true : undefined,
+    isPlaceMissing: row.storage_ref === null && !isOnItsWay(row) ? true : undefined,
     hasPreview: place.previewUrl !== undefined || isSharedPicture ? true : undefined,
     width,
     height,

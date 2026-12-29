@@ -4,6 +4,7 @@ import { MailAnswerCheck } from "../adapters/mail/MailAnswerCheck.ts";
 import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import { UncertainMeetingCheck } from "../adapters/teams/teamsMeetingCheck.ts";
+import { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
 import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { ConversationLooks } from "../outbox/ConversationLooks.ts";
 import type { MeetingCalendar } from "../outbox/mailMeeting.ts";
@@ -13,7 +14,6 @@ import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
 import { reconcileUncertainMailOutbox } from "../outbox/reconcileUncertainMail.ts";
 import { nextSendAt } from "../outbox/sendGrace.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
-import { holdForNetwork } from "../outbox/waitingForNetwork.ts";
 import { hasQueuedMail, stopWaitingForMail } from "../outbox/waitingMail.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { Connectivity } from "./Connectivity.ts";
@@ -34,6 +34,7 @@ export class WritebackCoordinator {
   private readonly meetingCheck = new UncertainMeetingCheck();
   readonly mailTriage: MailTriageWriteback;
   readonly quietMail: QuietMail | undefined;
+  readonly feedback: FeedbackDesk;
   private readonly looks: ConversationLooks;
   /** Changes Apple Calendar for an invite that goes out by mail. */
   calendar: MeetingCalendar | undefined;
@@ -65,6 +66,12 @@ export class WritebackCoordinator {
     this.heldChatSources = args.heldChatSources;
     this.connectivity = args.connectivity;
     this.onNotify = args.onNotify;
+    this.feedback = new FeedbackDesk({
+      dataDir: args.dataDir,
+      isLive: args.mode === "live",
+      isOffline: () => args.connectivity.isOffline(),
+      onChanged: args.onNotify,
+    });
     this.mailTriage = new MailTriageWriteback({
       store: args.store,
       mode: args.mode,
@@ -177,8 +184,7 @@ export class WritebackCoordinator {
     takeBackAgentReplies(this.store);
     this.tellChanges(revision);
     if (this.mode !== "live" || !this.store.allowSend) return;
-    this.connectivity.checkLink();
-    if (this.connectivity.isOffline()) holdForNetwork(this.store);
+    this.connectivity.holdOutboxWhileOffline();
     if (this.outboxTimer !== undefined) {
       clearTimeout(this.outboxTimer);
       this.outboxTimer = undefined;
@@ -197,6 +203,7 @@ export class WritebackCoordinator {
   }
 
   dispose(): void {
+    this.feedback.stop();
     this.closed = true;
     this.looks.stop();
     this.mailTriage.dispose();

@@ -23,6 +23,7 @@
     "./senderVisual": "./src/senderVisual.ts",
     "./tidyMessage": "./src/tidyMessage.ts",
     "./timeInText": "./src/timeInText.ts",
+    "./traceFailure": "./src/traceFailure.ts",
     "./webAddressNames": "./src/webAddressNames.ts",
     "./webLinks": "./src/webLinks.ts",
     "./writtenMarkdown": "./src/writtenMarkdown.ts",

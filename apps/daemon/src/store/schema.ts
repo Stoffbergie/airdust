@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { toPartitionTableName } from "@airdust/shared/accountKey";
 
 import { sqlAll, sqlGet } from "./queryRows.ts";
-import { noteOlderChats, threadStoredQuotes } from "./quotedThreads.ts";
+import { noteOlderChats, threadStoredQuotes, threadStoredWhatsAppQuotes } from "./quotedThreads.ts";
 import { CALENDAR_SCHEMA_SQL } from "./schemaCalendar.ts";
 import { CORE_ENTITY_SCHEMA_SQL } from "./schemaCore.ts";
 import { DOMAIN_SCHEMA_SQL } from "./schemaDomain.ts";
@@ -158,6 +158,7 @@ export function applyStoreSchema(db: DatabaseSync): void {
   const queue = sqlGet(db, `SELECT 1 FROM sqlite_master WHERE name = 'search_reindex_queue'`);
   if (queue === undefined) db.exec(SEARCH_REINDEX_MIGRATION_SQL);
   threadStoredQuotes(db);
+  threadStoredWhatsAppQuotes(db);
   noteOlderChats(db);
 }
 

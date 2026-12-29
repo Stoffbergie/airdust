@@ -121,6 +121,7 @@ export class DaemonRuntime {
 
   private catchUp(): void {
     this.writeback.askMailAgain();
+    this.writeback.feedback.sendInBackground();
     this.liveSync?.catchUp();
   }
 
@@ -128,6 +129,7 @@ export class DaemonRuntime {
   startLiveSync(): void {
     if (this.liveSync === undefined) return;
     removeDeletedNotes(this.store, this.dataDir);
+    this.writeback.feedback.sendInBackground();
     if (this.liveSync.start()) this.writeback.quietMail?.start();
   }
 
@@ -238,6 +240,7 @@ export class DaemonRuntime {
             ?.connectChat(source, wantedAccountId)
             .finally(() => this.announceChatConnected()),
         connectivity: this.connectivity,
+        feedback: this.writeback.feedback,
         mailTriage: this.writeback.mailTriage,
         quietMail: this.writeback.quietMail,
         notifier: this.liveSync?.notifiers.inbox,

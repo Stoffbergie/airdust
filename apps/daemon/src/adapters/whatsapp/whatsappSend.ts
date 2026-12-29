@@ -5,6 +5,7 @@ import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { splitChatMessage } from "../../outbox/splitChatMessage.ts";
 import { readMessageText } from "../../outbox/writtenContent.ts";
 import { sqlGet } from "../../store/queryRows.ts";
+import { DELETED_FLAG } from "../../store/shownInChannel.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { openWhatsAppHidden } from "./whatsappApp.ts";
 import { createWhatsAppDriver } from "./whatsappDriver.ts";
@@ -31,13 +32,32 @@ function readExternalId(store: StoreDb, row: ChatOutboxMessage): string | undefi
   )?.externalId;
 }
 
-/** Finds the message that is answered, or nothing when this answers none. */
-function readAnsweredId(store: StoreDb, row: ChatOutboxMessage): string | undefined {
+/**
+ * Finds the message that is answered: the one that was picked, or else the one that was chosen for
+ * its thread, or the first of the thread when that is gone.
+ */
+function findAnswered(store: StoreDb, { payload }: ChatOutboxMessage) {
+  const { channelId, answersId: pickedId, quotesId, parentId } = payload;
+  const wantedIds = (pickedId === undefined ? [quotesId, parentId] : [pickedId]).filter(
+    (id) => typeof id === "string",
+  );
+  const answersId = wantedIds
+    .map((id) => findExternalMessageId(store, id, String(channelId)))
+    .find((id) => id !== undefined);
+  return { answersId, isGone: wantedIds.length > 0 && answersId === undefined };
+}
+
+function findExternalMessageId(
+  store: StoreDb,
+  itemId: string,
+  channelId: string,
+): string | undefined {
   return sqlGet<{ readonly externalId: string }>(
     store.db,
-    `SELECT external_id AS externalId FROM items WHERE id = ? AND container_id = ?`,
-    String(row.payload["answersId"] ?? ""),
-    String(row.payload["channelId"]),
+    `SELECT external_id AS externalId FROM items
+     WHERE id = ? AND container_id = ? AND (flags_mask & ${String(DELETED_FLAG)}) = 0`,
+    itemId,
+    channelId,
   )?.externalId;
 }
 
@@ -77,10 +97,9 @@ export async function sendWhatsAppOutboxRow(
 ): Promise<OutboxDeliveryOutcome> {
   const externalId = readExternalId(store, row);
   if (externalId === undefined) return refuse("channel_account_mismatch");
-  const { answersId: wantedId, handedOver } = row.payload;
-  const answersId = readAnsweredId(store, row);
-  if (typeof wantedId === "string" && answersId === undefined)
-    return refuse("whatsapp_message_not_found");
+  const { handedOver } = row.payload;
+  const { answersId, isGone } = findAnswered(store, row);
+  if (isGone) return refuse("whatsapp_message_not_found");
   const text = readText(row);
   const found = await prepare(row, { text, answersId });
   if (typeof found === "string") return refuse(found);
