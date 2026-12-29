@@ -1,7 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc, fetchDaemonHealth } from "@airdust/client-runtime/daemonClient";
-import type { AgentConnectResult, AgentRights } from "@airdust/contracts";
+import type { AgentConnectResult, AgentIcon, AgentRights } from "@airdust/contracts";
 
 import type { AgentRequest } from "./agentSetup.ts";
 import { confirmDesktopPrivilegedAction, isDesktopHost } from "./desktopHost.ts";
@@ -63,7 +63,7 @@ export async function runPrivilegedAction(
 export async function runApproveRequestAction(
   ctx: WorkspaceActionContext,
   requestId: string,
-  rights: AgentRights,
+  { rights, icon }: { readonly rights: AgentRights; readonly icon: AgentIcon | undefined },
 ): Promise<boolean> {
   const params = {
     requestId,
@@ -71,6 +71,7 @@ export async function runApproveRequestAction(
     draftIds: rights.draft,
     sendIds: rights.write,
     sendPolicy: rights.sendPolicy,
+    icon,
   };
   ctx.setSelectedAgentId(requestId);
   const res = await callPossiblyConfirmedRpc("agents.approveRequest", params, true);

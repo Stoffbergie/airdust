@@ -11,6 +11,7 @@ import type { AgentConnection, AgentDraftDetailView, NavSection } from "../lib/w
 import { AgentActivity } from "./AgentActivity.tsx";
 import { AgentReach } from "./AgentReach.tsx";
 import { SendingRules } from "./SendingRules.tsx";
+import { SuggestedIcon } from "./SuggestedIcon.tsx";
 import { AppIcon } from "./ui/account-icons.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
@@ -19,6 +20,7 @@ type Activity = AgentConnection["activity"][number];
 /** What a person can change or open from the pane of an agent. */
 export interface AgentPaneActions {
   readonly onChange: (change: AgentChange) => void;
+  readonly onSetIcon: (icon: AgentConnection["icon"]) => void;
   readonly canOpenActivity: (entry: Activity) => boolean;
   readonly onNavigate: (section: NavSection, targetId?: string, channelId?: string) => void;
 }
@@ -132,6 +134,7 @@ export function AgentPane(props: {
             again.
           </p>
         )}
+        <SuggestedIcon agent={agent} onSetIcon={actions.onSetIcon} />
         {drafts.length > 0 && (
           <PaneSection heading="Waiting for you">
             {drafts.map((draft) => (

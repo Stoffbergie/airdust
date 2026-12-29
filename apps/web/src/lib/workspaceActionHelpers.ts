@@ -3,6 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
   AgentChange,
+  AgentIcon,
   AgentRights,
   CalendarEventMutationInput,
   ConfiguredSourceId,
@@ -247,6 +248,22 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
   };
 }
 
+function createAccessRequestActions(ctx: WorkspaceActionContext) {
+  return {
+    approveAccessRequest: (
+      requestId: string,
+      rights: AgentRights,
+      icon: AgentIcon | undefined,
+    ): Promise<boolean> => runApproveRequestAction(ctx, requestId, { rights, icon }),
+    declineAccessRequest: (requestId: string): Promise<boolean> =>
+      runPrivilegedAction(ctx, {
+        method: "agents.declineRequest",
+        params: { requestId },
+        requiresConfirmation: false,
+      }),
+  };
+}
+
 export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
   return {
     changeAgent: (agentId: string, change: AgentChange, isWidening: boolean) => {
@@ -280,14 +297,14 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
         params: {},
         requiresConfirmation: true,
       }),
-    approveAccessRequest: (requestId: string, rights: AgentRights): Promise<boolean> =>
-      runApproveRequestAction(ctx, requestId, rights),
-    declineAccessRequest: (requestId: string): Promise<boolean> =>
-      runPrivilegedAction(ctx, {
-        method: "agents.declineRequest",
-        params: { requestId },
+    setAgentIcon: (agentId: string, icon: AgentIcon | undefined) => {
+      void runPrivilegedAction(ctx, {
+        method: "agents.setIcon",
+        params: { agentId, icon },
         requiresConfirmation: false,
-      }),
+      });
+    },
+    ...createAccessRequestActions(ctx),
     connectAgent: (request: AgentRequest): Promise<boolean> => runConnectAgentAction(ctx, request),
     setSafetyMode: (patch: Partial<SafetySwitches>): Promise<boolean> =>
       runPrivilegedAction(ctx, {

@@ -1,14 +1,15 @@
 import { useState } from "react";
 
-import { findClientLogo } from "../lib/agentAccess.ts";
 import { focusOnShow } from "../lib/focusOnShow.ts";
 import { formatPastTime } from "../lib/pastTime.ts";
 import type { AgentConnection } from "../lib/workspaceTypes.ts";
+import { AgentIconPicker } from "./AgentIconPicker.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
-import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
+import { AgentMark } from "./ui/agent-mark.tsx";
 
 interface AgentHeaderProps {
   readonly agent: AgentConnection;
+  readonly onSetIcon: (icon: AgentConnection["icon"]) => void;
   readonly onRevoke: () => Promise<boolean>;
   readonly onRestore: () => Promise<boolean>;
   readonly onRemove: () => Promise<boolean>;
@@ -121,7 +122,21 @@ export function AgentHeader(props: AgentHeaderProps) {
   const { agent } = props;
   return (
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-[18px] pl-6">
-      <SourceBrandIcon kind={findClientLogo(agent.client)} size={18} />
+      <AgentIconPicker
+        name={agent.name}
+        icon={agent.icon}
+        onChange={props.onSetIcon}
+        trigger={
+          <button
+            type="button"
+            title="Change icon"
+            aria-label={`Change the icon of ${agent.name}`}
+            className="-ml-1.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[9px] hover:bg-soft"
+          >
+            <AgentMark agent={agent} size={24} />
+          </button>
+        }
+      />
       <h2 className="min-w-0 truncate text-[16px] font-[650] tracking-[-0.01em] text-ink">
         {agent.name}
       </h2>

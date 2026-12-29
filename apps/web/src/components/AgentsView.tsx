@@ -5,6 +5,7 @@ import type {
   AccessRequestView,
   AgentChange,
   AgentConnectResult,
+  AgentIcon,
   AgentKeyProblem,
   AgentRights,
 } from "@airdust/contracts";
@@ -31,7 +32,12 @@ import { EmptyState } from "./ui/empty-state.tsx";
 interface AgentsViewProps {
   readonly agents: ReadonlyArray<AgentConnection>;
   readonly requests: ReadonlyArray<AccessRequestView>;
-  readonly onApproveRequest: (requestId: string, rights: AgentRights) => Promise<boolean>;
+  readonly onApproveRequest: (
+    requestId: string,
+    rights: AgentRights,
+    icon: AgentIcon | undefined,
+  ) => Promise<boolean>;
+  readonly onSetIcon: (agentId: string, icon: AgentIcon | undefined) => void;
   readonly onDeclineRequest: (requestId: string) => Promise<boolean>;
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
   readonly accounts: ReadonlyArray<AccountSummary>;
@@ -72,10 +78,12 @@ function NoAgents({ onConnect }: { readonly onConnect: () => void }) {
 function OpenedAgent(props: AgentsViewProps & { readonly agent: AgentConnection }) {
   const { agent, lastConnectedToken } = props;
   const { id } = agent;
+  const setIcon = (icon: AgentIcon | undefined) => props.onSetIcon(id, icon);
   return (
     <main className="airdust-sheet-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <AgentHeader
         agent={agent}
+        onSetIcon={setIcon}
         onRevoke={() => props.onSetRevoked(id, true)}
         onRestore={() => props.onSetRevoked(id, false)}
         onRemove={() => props.onRemoveAgent(id)}
@@ -98,6 +106,7 @@ function OpenedAgent(props: AgentsViewProps & { readonly agent: AgentConnection 
             const after = previewChange(agent.rights, change, props.accounts);
             props.onChangeAgent(id, change, isWidened(agent.rights, after));
           },
+          onSetIcon: setIcon,
           canOpenActivity: props.canOpenActivity,
           onNavigate: props.onNavigate,
         }}

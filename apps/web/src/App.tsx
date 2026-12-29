@@ -81,6 +81,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
     <AgentsView
       agents={ws.agents}
       requests={ws.snapshot?.accessRequests ?? []}
+      onSetIcon={ws.setAgentIcon}
       onApproveRequest={ws.approveAccessRequest}
       onDeclineRequest={ws.declineAccessRequest}
       keyProblem={ws.snapshot?.agentKeyProblem}
