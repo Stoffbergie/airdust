@@ -33,7 +33,8 @@ function toReadableId(store: StoreDb, id: string): string {
     `SELECT id FROM items WHERE thread_id = ?1 AND source IN ('notes', 'reminders')
      UNION ALL
      SELECT items.id FROM inbox_items JOIN items ON items.id = inbox_items.target_id
-     WHERE inbox_items.id = ?1 AND inbox_items.kind IN ('channel', 'mail')
+     WHERE inbox_items.id = ?1 AND (inbox_items.kind = 'channel'
+       OR (inbox_items.kind = 'mail' AND items.thread_id = inbox_items.thread_id))
      LIMIT 1`,
     id,
   );

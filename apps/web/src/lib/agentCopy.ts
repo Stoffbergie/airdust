@@ -57,7 +57,7 @@ export async function copyForAgent(id: string, way?: AgentCopyWay): Promise<void
   const selectedIds = listSelectedIds();
   const ids = selectedIds.includes(id) ? selectedIds : [id];
   try {
-    await flushOpenNote(id);
+    if (!(await flushOpenNote(id))) throw new Error("The note is not saved yet");
     const params = { ids, way };
     const copied = await callDaemonRpc<AgentCopyView>("agents.copyText", params);
     await navigator.clipboard.writeText(copied.text);
@@ -77,7 +77,10 @@ function readCopyId(element: HTMLElement | null | undefined): string | undefined
   return agentCopy ?? chatMessage ?? inboxId;
 }
 
-/** What the pointer is on, or else what is selected, has the focus or is open. */
+/**
+ * What the pointer is on, or else what is selected, has the focus or is open. A button for this
+ * that was reached with the keyboard goes first.
+ */
 function findPointedId(): string | undefined {
   const pointed = document.querySelectorAll<HTMLElement>(
     "[data-chat-message]:hover, [data-inbox-id]:hover",
@@ -88,6 +91,7 @@ function findPointedId(): string | undefined {
   const opened = document.querySelectorAll<HTMLElement>("header [data-agent-copy]");
   const reachable = [...opened].filter((button) => button.closest("[inert]") === null);
   return (
+    readCopyId(document.querySelector<HTMLElement>("[data-agent-copy]:focus-visible")) ??
     readCopyId([...pointed].at(-1)) ??
     listSelectedIds().at(-1) ??
     readCopyId(focused) ??

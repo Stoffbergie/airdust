@@ -119,7 +119,9 @@ function readDraft(db: DatabaseSync, inboxId: string) {
     readonly closing_text: string;
   }>(
     db,
-    `SELECT to_json, cc_json, body_paragraphs_json, closing_text FROM drafts WHERE inbox_id = ?`,
+    `SELECT d.to_json, d.cc_json, d.body_paragraphs_json, d.closing_text
+     FROM drafts d JOIN inbox_items i ON i.id = d.inbox_id
+     WHERE d.inbox_id = ? AND i.state != 'deleted'`,
     inboxId,
   );
   if (draft === undefined) return {};
