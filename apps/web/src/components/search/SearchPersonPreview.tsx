@@ -23,7 +23,7 @@ export function SearchPersonPreview(props: {
   const canMessage = chatId !== undefined || (personId !== undefined && startChat !== undefined);
   const callUrl = person?.callUrl;
   return (
-    <header className="flex flex-col items-center px-3 pt-4 pb-5 text-center">
+    <header className="flex shrink-0 flex-col items-center px-7 pt-4 pb-5 text-center">
       <AvatarBadge
         initials={result.initials ?? ""}
         tint={result.tint}

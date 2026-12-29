@@ -23,6 +23,7 @@ import { describeDue } from "./reminderDue.ts";
 import { IS_SWITCHED_ON_SQL, queryNoteDocument } from "./SnapshotExtrasQuery.ts";
 
 const MESSAGE_COUNT = 8;
+const PERSON_MESSAGE_COUNT = 4;
 const MESSAGES_AFTER_FOUND = 3;
 const MAX_TEXT_LENGTH = 4000;
 const MAX_NAMED_GUESTS = 4;
@@ -88,10 +89,12 @@ function readAroundFound(
   return hasFound(messages) ? { kind: "chat", messages, foundId: targetId } : undefined;
 }
 
-function readLastMessages(db: DatabaseSync, chatId: string, clock: ChatClock) {
-  return queryChatMessages(db, { channelId: chatId, limit: MESSAGE_COUNT, clock }).slice(
-    -MESSAGE_COUNT,
-  );
+function readLastMessages(
+  db: DatabaseSync,
+  chatId: string,
+  { count, clock }: { readonly count: number; readonly clock: ChatClock },
+) {
+  return queryChatMessages(db, { channelId: chatId, limit: count, clock }).slice(-count);
 }
 
 /** Someone without a chat of their own is known in every chat of their account. */
@@ -130,7 +133,10 @@ function readPerson(
   const person = isKnown ? queryChatPerson(db, { channelId, personId }, clock) : undefined;
   return {
     kind: "chat",
-    messages: chatId === undefined ? [] : readLastMessages(db, chatId, clock),
+    messages:
+      chatId === undefined
+        ? []
+        : readLastMessages(db, chatId, { count: PERSON_MESSAGE_COUNT, clock }),
     person: person?.isSelf === true ? undefined : person,
   };
 }
@@ -232,7 +238,10 @@ export function querySearchPreview(
   if (kind === "person") return readPerson(db, result, clock);
   if (targetId === undefined) {
     if (chatId === undefined) return undefined;
-    return { kind: "chat", messages: readLastMessages(db, chatId, clock) };
+    return {
+      kind: "chat",
+      messages: readLastMessages(db, chatId, { count: MESSAGE_COUNT, clock }),
+    };
   }
   if (chatId !== undefined) return readAroundFound(db, { chatId, targetId, threadParentId }, clock);
   if (kind === "event") return readEvent(db, targetId, clock);
