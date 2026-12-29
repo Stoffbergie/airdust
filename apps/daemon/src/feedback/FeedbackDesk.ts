@@ -43,6 +43,7 @@ export class FeedbackDesk {
   private readonly server: ReportServer;
   private readonly isOffline: () => boolean;
   private readonly onChanged: () => void;
+  private isStopped = false;
   private laterTimer: ReturnType<typeof setTimeout> | undefined;
   private askedNewsAtMs = 0;
   private triedSendingAtMs = 0;
@@ -139,7 +140,19 @@ export class FeedbackDesk {
     });
   }
 
+  /** The service ends now. What still waits goes out after the next start. */
+  stop(): void {
+    this.isStopped = true;
+    clearTimeout(this.laterTimer);
+    this.server.stop();
+  }
+
+  private canConnect(): boolean {
+    return this.server.isKnown && !this.isStopped && !this.isOffline();
+  }
+
   private sendLater(): void {
+    if (!this.canConnect()) return;
     clearTimeout(this.laterTimer);
     this.laterTimer = setTimeout(() => this.sendInBackground(), SEND_LATER_MS);
     this.laterTimer.unref();
@@ -147,8 +160,8 @@ export class FeedbackDesk {
 
   private async runSending(): Promise<void> {
     this.triedSendingAtMs = Date.now();
-    if (this.isOffline()) return;
     for (const stored of listStoredReports(this.dataDir)) {
+      if (!this.canConnect()) return;
       if (stored.state !== "waiting" || stored.isRefused === true) continue;
       if (stored.report === undefined) continue;
       try {
@@ -157,6 +170,7 @@ export class FeedbackDesk {
         process.stderr.write(`[airdustd] a report waits to be sent: ${String(error)}\n`);
         if (isReportRefused(error)) {
           writeStoredReport(this.dataDir, { ...stored, isRefused: true });
+          this.onChanged();
           continue;
         }
         this.sendLater();
@@ -175,26 +189,29 @@ export class FeedbackDesk {
   }
 
   private async lookForNews(gapMs: number): Promise<void> {
-    if (this.isOffline() || Date.now() - this.askedNewsAtMs < gapMs) return;
+    if (!this.canConnect() || Date.now() - this.askedNewsAtMs < gapMs) return;
     const open = listStoredReports(this.dataDir).filter(
       ({ state }) => state === "sent" || state === "started",
     );
     if (open.length === 0) return;
     this.askedNewsAtMs = Date.now();
     for (let first = 0; first < open.length; first += MAX_ASKED) {
-      await this.askAbout(open.slice(first, first + MAX_ASKED));
+      const hasAnswered = await this.askAbout(open.slice(first, first + MAX_ASKED));
+      if (!hasAnswered || !this.canConnect()) return;
     }
   }
 
-  private async askAbout(open: ReadonlyArray<StoredReport>): Promise<void> {
+  private async askAbout(open: ReadonlyArray<StoredReport>): Promise<boolean> {
     const news = await this.server
       .fetchNews(open.map(({ ticket }) => ticket))
       .catch(() => undefined);
+    if (news === undefined || this.isStopped) return false;
     for (const stored of open) {
-      const latest = news?.[stored.ticket];
+      const latest = news[stored.ticket];
       if (latest === undefined || latest.state === stored.state) continue;
       const isNews = latest.state === "fixed" || latest.state === "closed";
       writeStoredReport(this.dataDir, { ...stored, ...latest, isNews });
     }
+    return true;
   }
 }

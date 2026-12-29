@@ -25,10 +25,17 @@ export const isReportRefused = Schema.is(ReportRefused);
 
 /** Talks to the server that turns reports into issues. */
 export class ReportServer {
+  readonly isKnown: boolean;
   private readonly address: string | undefined;
+  private readonly stopping = new AbortController();
 
   constructor(isLive: boolean) {
     this.address = findServer(isLive);
+    this.isKnown = this.address !== undefined;
+  }
+
+  stop(): void {
+    this.stopping.abort();
   }
 
   /** Sends a report. Sending it again with the same ticket changes nothing. */
@@ -52,7 +59,7 @@ export class ReportServer {
       method: "POST",
       headers: { "content-type": "application/json", "user-agent": "Airdust" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      signal: AbortSignal.any([AbortSignal.timeout(SEND_TIMEOUT_MS), this.stopping.signal]),
     });
     if (response.status === 400) {
       throw new ReportRefused({ message: "The server for reports refused this" });

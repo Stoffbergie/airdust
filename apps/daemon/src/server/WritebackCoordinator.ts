@@ -203,6 +203,7 @@ export class WritebackCoordinator {
   }
 
   dispose(): void {
+    this.feedback.stop();
     this.closed = true;
     this.looks.stop();
     this.mailTriage.dispose();
