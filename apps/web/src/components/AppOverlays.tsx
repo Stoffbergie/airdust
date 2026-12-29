@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import { useAgentCopyKeys } from "../lib/agentCopy.ts";
 import { saveFirstRunStep } from "../lib/firstRun.ts";
 import { useKeepSavedFiles } from "../lib/savedDraftEntries.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
@@ -124,6 +125,7 @@ function SetupOverlays({ ws }: { readonly ws: Workspace }) {
 
 /** Global overlay coordinator wiring all modals and onboarding steps to live daemon state. */
 export function AppOverlays({ ws }: { readonly ws: Workspace }) {
+  useAgentCopyKeys();
   useKeepSavedFiles(ws.snapshot !== null);
   return (
     <>

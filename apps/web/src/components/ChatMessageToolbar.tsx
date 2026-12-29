@@ -5,6 +5,7 @@ import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { MessageBarsContext } from "../lib/messageBars.ts";
 import { useMostUsedEmoji } from "../lib/mostUsedEmoji.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { AgentCopyButton } from "./AgentCopyButton.tsx";
 import {
   ChatMessageMenu,
   type MessageWording,
@@ -41,6 +42,7 @@ function QuickReactions(props: {
 
 /** What can be done with a message, over its top right corner while the pointer or focus is on it. */
 export function ChatMessageToolbar(props: {
+  readonly messageId: string;
   readonly onOpenThread: (() => void) | undefined;
   readonly onReply: (() => void) | undefined;
   readonly onReact: ((emoji: string) => void) | undefined;
@@ -56,8 +58,7 @@ export function ChatMessageToolbar(props: {
   const { accountId } = useContext(ChatPersonContext);
   const [isPicking, setIsPicking] = useState(false);
   const isDrawn = useContext(MessageBarsContext);
-  const hasActions = [onOpenThread, onReply, onReact, ownMenu, wording].some(Boolean);
-  if (!isDrawn || !hasActions) return null;
+  if (!isDrawn) return null;
   return (
     <div
       data-message-bar=""
@@ -107,9 +108,13 @@ export function ChatMessageToolbar(props: {
           <Reply size={17} strokeWidth={1.6} />
         </button>
       )}
-      {(ownMenu !== undefined || wording !== undefined) && (
-        <ChatMessageMenu own={ownMenu} wording={wording} buttonClass={ACTION_BUTTON} />
-      )}
+      <AgentCopyButton id={props.messageId} className={ACTION_BUTTON} />
+      <ChatMessageMenu
+        messageId={props.messageId}
+        own={ownMenu}
+        wording={wording}
+        buttonClass={ACTION_BUTTON}
+      />
     </div>
   );
 }

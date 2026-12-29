@@ -1,9 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
-import { Archive, Check, Clock, Copy, Flag, Inbox, Mail, MailOpen, Trash2 } from "lucide-react";
+import { Archive, Check, Clock, Flag, Inbox, Mail, MailOpen, Trash2 } from "lucide-react";
 
 import { isFolderRow, isPutAway } from "../lib/inboxItems.ts";
 import { useMarkedItem } from "../lib/inboxMarks.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
+import { listAgentCopyEntries } from "./AgentCopyButton.tsx";
 import { ContextMenu } from "./ui/context-menu.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 
@@ -88,16 +88,7 @@ export function InboxRowMenu(props: InboxRowMenuProps) {
   const isFromFolder = isFolderRow(item);
   const entries: Array<MenuEntry> = [];
   if (!isFromFolder) appendTriageEntries(entries, item, props);
-  entries.push({
-    type: "item",
-    id: "copy-ref",
-    label: "Copy message ref",
-    icon: <Copy size={13.5} />,
-    onSelect: () => {
-      const ref = `airdust:${item.kind}/${item.id}`;
-      navigator.clipboard.writeText(ref).catch(() => toast(`Handle: ${ref}`));
-    },
-  });
+  entries.push(...listAgentCopyEntries(item.id, 13.5));
   if (!isFromFolder && props.onDelete !== undefined) {
     entries.push({
       type: "item",

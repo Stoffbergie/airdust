@@ -2,6 +2,7 @@ import { EllipsisVertical, Pencil, Text, Trash2 } from "lucide-react";
 import { type RefObject, useRef } from "react";
 
 import { isInTextBox } from "../lib/textBoxFocus.ts";
+import { listAgentCopyEntries } from "./AgentCopyButton.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 import { PopMenu } from "./ui/pop-menu.tsx";
 
@@ -28,8 +29,9 @@ function toWordingEntry({ isAsSent, onToggle }: MessageWording): MenuEntry {
   };
 }
 
-/** What else can be done with a message: seeing it as it was sent, and changing your own. */
+/** What else can be done with a message: seeing it as sent, copying it, and changing your own. */
 export function ChatMessageMenu(props: {
+  readonly messageId: string;
   readonly own: OwnMessageActions | undefined;
   readonly wording: MessageWording | undefined;
   readonly buttonClass: string;
@@ -65,8 +67,8 @@ export function ChatMessageMenu(props: {
   return (
     <PopMenu
       label="Message"
-      widthClass="w-[170px]"
-      items={[...wordingItems, ...ownItems]}
+      widthClass="w-[212px]"
+      items={[...wordingItems, ...listAgentCopyEntries(props.messageId), ...ownItems]}
       finalFocus={() => (isDeletingRef.current || isInTextBox() ? null : buttonRef.current)}
       trigger={
         <button

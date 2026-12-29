@@ -1,7 +1,7 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { copyForAgent } from "../lib/agentCopy.ts";
 import type { DraftText } from "../lib/draftText.ts";
 import { useMarkedItem } from "../lib/inboxMarks.ts";
 import type { ChosenFolder } from "../lib/moveFolders.ts";
@@ -39,15 +39,6 @@ interface MailDetailPaneProps {
     readonly contacts: ReadonlyArray<ContactSuggestionView>;
   };
   readonly onSendReply: (text: DraftText, target: MailReplyTarget) => Promise<boolean>;
-}
-
-async function copyRef(ref: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(ref);
-    toast(`Copied ${ref}`);
-  } catch {
-    toast(`Handle: ${ref}`);
-  }
 }
 
 function resolveShownIds(args: {
@@ -115,12 +106,11 @@ export function MailDetailPane({
     flushSync(() => setAskedReplyKey(replyKey));
     composerRef.current?.focus();
   };
-  const handleCopyRef = () => copyRef(loadedDetail?.handle ?? `airdust:mail/${item.id}`);
 
   useSingleKeyShortcuts(!shortcutsDisabled, {
     r: handleReply,
     f: handleForward,
-    c: () => void handleCopyRef(),
+    c: () => void copyForAgent(shownMessageId ?? item.id),
   });
 
   return (

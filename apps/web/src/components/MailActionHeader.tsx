@@ -2,6 +2,7 @@ import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Archive, Check, Clock, Flag, Forward, Inbox } from "lucide-react";
 
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
+import { AgentCopyButton } from "./AgentCopyButton.tsx";
 import { type MailFiling, MailMoreMenu } from "./MailMoreMenu.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
@@ -100,6 +101,7 @@ export function MailActionHeader(props: MailActionHeaderProps) {
             <TriageButtons {...props} />
           </>
         )}
+        <AgentCopyButton id={props.messageId ?? props.item.id} className={TOOLBAR_BTN} />
         <MailMoreMenu
           buttonClass={TOOLBAR_BTN}
           filing={props.filing}
