@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { isMe } from "../store/searchNarrowing.ts";
 import { ArgumentError, readDate, readLimitedCount, readText } from "./callArguments.ts";
 import { describeCatchUp, describeSearch } from "./describeUse.ts";
 import type { Operation } from "./ScopeGuard.ts";
@@ -21,6 +22,9 @@ export const OVERVIEW_OPERATIONS: Readonly<Record<string, Operation>> = {
   person: async (scoped, params) => {
     const who = readText(params, "who");
     if (who === "") throw new ArgumentError("Give the name or address of a person in who");
+    if (isMe(who)) {
+      throw new ArgumentError("That is the person you work for. Use search with from: me");
+    }
     const limit = readLimitedCount(params, PERSON_LIMIT);
     const outcome = await scoped.readPerson({ who, nowMs: Date.now(), limit });
     if (outcome.found !== "nobody") {

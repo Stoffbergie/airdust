@@ -16,7 +16,7 @@ import type { SearchLimits } from "./searchNarrowing.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** What a connection can limit a search to one kind of. */
-export const SEARCH_KINDS = ["mail", "chat", "event", "note", "reminder"] as const;
+export const SEARCH_KINDS = ["mail", "chat", "event", "note", "reminder", "file"] as const;
 
 const KIND_OF_HIT = {
   mail: "mail",
@@ -24,6 +24,7 @@ const KIND_OF_HIT = {
   event: "calendar",
   note: "note",
   reminder: "reminder",
+  file: "attachment",
 } as const;
 
 /** What a connection searches for, and in what. */
@@ -100,6 +101,7 @@ function isVisible(
 function canHave(source: SourceKind | undefined, kind: SearchRequest["kind"]): boolean {
   if (kind === undefined || kind === "event") return true;
   if (kind === "chat") return isChatSource(source);
+  if (kind === "file") return source === "mail" || isChatSource(source);
   if (kind === "note") return source === "notes";
   return source === (kind === "reminder" ? "reminders" : "mail");
 }
@@ -116,8 +118,10 @@ function describeChannel({ id, name, workspaceName }: GlobalSearchResponse["chan
   return { id, name, workspace: workspaceName };
 }
 
-function describeFile({ name, itemId, channelId }: GlobalSearchResponse["attachments"][number]) {
-  return { name, id: itemId, foundIn: channelId ?? itemId };
+function describeFile(file: GlobalSearchResponse["attachments"][number]) {
+  const { name, itemId, channelId, author, atMs, sizeLabel } = file;
+  const at = formatLocalIso(atMs);
+  return { name, id: itemId, foundIn: channelId ?? itemId, from: author, at, size: sizeLabel };
 }
 
 type FindByWords = (query: string) => Promise<GlobalSearchResponse>;
@@ -176,7 +180,10 @@ export async function searchAccounts(
   const isFirstPage = page.offset === 0;
   const names = isFirstPage ? found : { channels: [], attachments: [] };
   const channels = names.channels.slice(0, NAMES_SHOWN.channels);
-  const attachments = names.attachments.slice(0, NAMES_SHOWN.files);
+  const attachments = names.attachments.slice(
+    0,
+    kind === "file" ? NAMES_SHOWN.onlyFiles : NAMES_SHOWN.files,
+  );
   const hasMoreNames =
     names.channels.length > channels.length || names.attachments.length > attachments.length;
   const foundChatIds = [
