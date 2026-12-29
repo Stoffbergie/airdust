@@ -234,7 +234,9 @@ async function runOperation(
   try {
     refuseUnknownArguments(params, KNOWN_ARGUMENTS[name] ?? []);
     const outcome = await run(scoped, params);
-    const note = describeOutOfDateChats(scoped, name, params);
+    const isOpened = name === "read" && outcome.ok;
+    const about = isOpened ? { account: outcome.use?.accountId } : params;
+    const note = describeOutOfDateChats(scoped, name, about);
     if (!outcome.ok) {
       const isSure = outcome.code !== "notFound" || note === undefined;
       return isSure ? outcome : { ...outcome, message: `${outcome.message}. ${note}` };

@@ -5,16 +5,23 @@ import { isChatSource } from "@airdust/shared/chatSources";
 import type { GrantableAccount } from "../store/AgentConnectionQueries.ts";
 import type { ScopedDb } from "../store/ScopedDb.ts";
 
-/** While nobody looks, chats are read every five minutes. */
-const CURRENT_FOR_MS = 15 * 60_000;
-const CHAT_OPERATIONS = new Set(["catchUp", "person", "inbox.list", "search", "chats.list"]);
+/** While nobody looks, chats are read every five minutes, so by then one look was missed. */
+const CURRENT_FOR_MS = 10 * 60_000;
+const CHAT_OPERATIONS = new Set([
+  "catchUp",
+  "person",
+  "inbox.list",
+  "search",
+  "chats.list",
+  "read",
+]);
 const KINDS_WITHOUT_CHATS = new Set(["mail", "event", "note", "reminder"]);
 
 const REASONS: Partial<Record<AdapterFreshness, string>> = {
   reconnect_required: "it has to be signed in again",
   permission_required: "Airdust is not allowed to read it",
   degraded: "it refuses what Airdust asks",
-  stale: "it cannot be reached",
+  stale: "reading it does not work now",
 };
 
 function describeChatAccount(scoped: ScopedDb, account: GrantableAccount): string | undefined {
