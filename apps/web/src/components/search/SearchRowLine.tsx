@@ -4,12 +4,21 @@ import { extractExactWords } from "../../lib/search/matchedWords.ts";
 import { formatResultTime, type SearchClock } from "../../lib/search/resultTime.ts";
 import type { SearchRow } from "../../lib/search/searchRows.ts";
 import type { ChatChannel, DirectMessageThread } from "../../lib/workspaceTypes.ts";
+import { AvatarBadge } from "../ui/avatar-badge.tsx";
 import { MatchedText } from "./MatchedText.tsx";
 import { SearchCommandGlyph } from "./SearchCommandGlyph.tsx";
 import { SearchResultPicture } from "./SearchResultPicture.tsx";
 
 const TITLE_CLASS = "min-w-0 max-w-[78%] shrink truncate font-[550] text-ink";
 const NOTE_CLASS = "min-w-0 flex-1 truncate text-[13px] text-ink-muted";
+const LINE_CLASS = "h-11 w-full gap-3 px-3";
+const UNDER_CHAT_CLASS =
+  "relative ml-11 h-9 w-[calc(100%-44px)] gap-[9px] pr-3 pl-1.5 before:absolute before:-left-5 before:w-5 before:rounded-bl-[13px] before:border-b-[1.5px] before:border-l-[1.5px] before:border-hairline-strong";
+/** The curved line starts at the chat, or where the line to the message above it curves away. */
+const CURVE_CLASSES = {
+  first: "before:-top-1.5 before:h-[25px]",
+  later: "before:-top-[30px] before:h-[49px]",
+};
 const END_CLASS = "ml-auto shrink-0 text-[13px] text-ink-muted tabular-nums";
 
 export interface SearchRowContext {
@@ -60,6 +69,39 @@ function ResultLine({
   );
 }
 
+/** A message under its chat, which already says where it was written. */
+function MessageLine({
+  row,
+  context,
+}: {
+  readonly row: RowOf<"result">;
+  readonly context: SearchRowContext;
+}) {
+  const { note, initials = "", tint, avatarUrl, email } = row.result;
+  const [writer = "", ...words] = note.split(": ");
+  return (
+    <>
+      <AvatarBadge
+        initials={initials}
+        tint={tint}
+        avatarUrl={avatarUrl}
+        senderEmail={email}
+        size="reply"
+      />
+      <span className="min-w-0 flex-1 truncate text-ink">
+        <span className="mr-1 text-ink-muted">{writer}</span>{" "}
+        <MatchedText
+          text={words.join(": ")}
+          words={context.words}
+          exactWords={extractExactWords(context.text)}
+          boldClass="font-[650]"
+        />
+      </span>
+      <span className={END_CLASS}>{formatResultTime(row.result, context.clock)}</span>
+    </>
+  );
+}
+
 function CloseLine({
   row,
   context,
@@ -103,6 +145,7 @@ function CommandLine({ row }: { readonly row: RowOf<"command"> }) {
 function renderLine(row: SearchRow, context: SearchRowContext): ReactNode {
   if (row.kind === "command") return <CommandLine row={row} />;
   if (row.kind === "close") return <CloseLine row={row} context={context} />;
+  if (row.underChat !== undefined) return <MessageLine row={row} context={context} />;
   return <ResultLine row={row} context={context} />;
 }
 
@@ -116,6 +159,9 @@ export function SearchRowLine(props: {
   readonly onRun: () => void;
 }) {
   const { row, isSelected } = props;
+  const underChat = row.kind === "result" ? row.underChat : undefined;
+  const shapeClass =
+    underChat === undefined ? LINE_CLASS : `${UNDER_CHAT_CLASS} ${CURVE_CLASSES[underChat]}`;
   return (
     <button
       id={props.id}
@@ -125,7 +171,7 @@ export function SearchRowLine(props: {
       aria-selected={isSelected}
       onMouseMove={isSelected ? undefined : props.onSelect}
       onClick={props.onRun}
-      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 text-left text-[14px] hover:[transition:--avatar-ground_80ms_step-end_allow-discrete] ${
+      className={`flex ${shapeClass} cursor-pointer items-center rounded-[10px] text-left text-[14px] hover:[transition:--avatar-ground_80ms_step-end_allow-discrete] ${
         isSelected ? "[--avatar-ground:color-mix(in_oklab,var(--ink)_6%,var(--sheet-canvas))]" : ""
       }`}
     >

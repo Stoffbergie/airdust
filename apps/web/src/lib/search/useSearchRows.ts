@@ -6,6 +6,7 @@ import { findCommands, type SearchCommandActions } from "./searchCommands.ts";
 import {
   buildAnswerGroups,
   buildFirstGroups,
+  findFirstRow,
   type SearchRow,
   type SearchRowGroup,
 } from "./searchRows.ts";
@@ -41,7 +42,7 @@ export function useSearchRows(options: {
     accountId: options.accountId,
     revision: options.revision,
     onReply: ({ answer }) => {
-      const [first] = listRows(buildAnswerGroups(text, answer, actions));
+      const first = findFirstRow(listRows(buildAnswerGroups(text, answer, actions)));
       if (isEnterWaiting.current && (first?.kind === "result" || first?.kind === "close")) {
         onRun(first);
       }
@@ -53,7 +54,7 @@ export function useSearchRows(options: {
   const groups = showsTyped ? typedGroups : buildFirstGroups(listRecent(), actions);
   const rows = listRows(groups);
   const keptIndex = rows.findIndex(({ key }) => key === selectedKey);
-  const defaultRow = groups.find((group) => group.isFallback !== true)?.rows[0];
+  const defaultRow = findFirstRow(groups.find((group) => group.isFallback !== true)?.rows ?? []);
   const selected = keptIndex >= 0 ? rows[keptIndex] : defaultRow;
 
   const select = (key: string | undefined) => {

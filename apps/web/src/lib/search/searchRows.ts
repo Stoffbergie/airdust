@@ -5,6 +5,7 @@ import type {
   SearchResultView,
 } from "@airdust/contracts";
 
+import { putUnderChats } from "./chatRows.ts";
 import {
   findCommands,
   listFirstCommands,
@@ -14,9 +15,20 @@ import {
   type SearchCommandActions,
 } from "./searchCommands.ts";
 
+/** Something found, or the chat of a message that was. */
+export interface SearchResultRow {
+  readonly kind: "result";
+  readonly key: string;
+  readonly result: SearchResultView;
+  /** Set for a message listed under its chat, by whether it is the first there. */
+  readonly underChat?: "first" | "later";
+  /** Whether it is a chat that was not found itself. Enter runs what was found instead. */
+  readonly isOnlyHeading?: boolean;
+}
+
 /** A line of the search window. Its key stays the same wherever the line moves. */
 export type SearchRow =
-  | { readonly kind: "result"; readonly key: string; readonly result: SearchResultView }
+  | SearchResultRow
   | { readonly kind: "command"; readonly key: string; readonly command: SearchCommand }
   | { readonly kind: "close"; readonly key: string; readonly close: CloseSearchView };
 
@@ -37,13 +49,12 @@ const KIND_HEADINGS: Record<SearchResultKind, string> = {
   person: "People",
 };
 
-function groupResults(heading: string, results: ReadonlyArray<SearchResultView>): SearchRowGroup {
-  const rows = results.map((result) => ({
-    kind: "result" as const,
+function toResultRows(results: ReadonlyArray<SearchResultView>): Array<SearchResultRow> {
+  return results.map((result) => ({
+    kind: "result",
     key: `${result.kind}:${result.id}`,
     result,
   }));
-  return { heading, rows };
 }
 
 function groupCommands(heading: string, commands: ReadonlyArray<SearchCommand>): SearchRowGroup {
@@ -64,6 +75,11 @@ function groupClose(close: ReadonlyArray<CloseSearchView>): SearchRowGroup {
   return { heading: "No results, but these are close", rows };
 }
 
+/** Finds the line Enter runs when none was chosen. */
+export function findFirstRow(rows: ReadonlyArray<SearchRow>): SearchRow | undefined {
+  return rows.find((row) => row.kind !== "result" || row.isOnlyHeading !== true);
+}
+
 function withoutEmpty(groups: ReadonlyArray<SearchRowGroup>): Array<SearchRowGroup> {
   return groups.filter(({ rows }) => rows.length > 0);
 }
@@ -74,7 +90,7 @@ export function buildFirstGroups(
   actions: SearchCommandActions,
 ): Array<SearchRowGroup> {
   return withoutEmpty([
-    groupResults("Recent", recent),
+    { heading: "Recent", rows: toResultRows(recent) },
     groupCommands("Actions", listFirstCommands(actions)),
   ]);
 }
@@ -103,12 +119,10 @@ export function buildAnswerGroups(
   if (answer === undefined) return withoutEmpty([named, appleMail]);
   const { groups, close, person } = answer;
   const found = withoutEmpty(
-    groups.map(({ kind, results }) =>
-      groupResults(
-        KIND_HEADINGS[kind],
-        results.filter((result) => canOpenResult(result, actions)),
-      ),
-    ),
+    groups.map(({ kind, results }) => {
+      const rows = toResultRows(results.filter((result) => canOpenResult(result, actions)));
+      return { heading: KIND_HEADINGS[kind], rows: kind === "chat" ? putUnderChats(rows) : rows };
+    }),
   );
   if (found.length === 0 && direct.length === 0 && related.length === 0) {
     const hasClose = close.length > 0;
