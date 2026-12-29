@@ -111,7 +111,7 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
         message: "Nothing with that id is available. Ask for a new id with search or a list",
       };
     }
-    const note = item.kind === "draft" ? undefined : describeOutOfDate(scoped, [item.accountId]);
+    const note = item.kind === "chat" ? describeOutOfDate(scoped, [item.accountId]) : undefined;
     return { ok: true, data: item, use: describeRead(item), note };
   },
   readAttachment,
