@@ -22,6 +22,7 @@ import {
   extractTeamsTokensFromRows,
   formatTeamsAccountId,
 } from "./tokenCrypto.ts";
+import { isSignInWithdrawn } from "./withdrawnSignIns.ts";
 
 export { type DiscoveredTeamsAccount, type ExtractedTeamsToken };
 
@@ -314,7 +315,11 @@ export function getUnlockedTeamsAuthToken(
 ): ExtractedTeamsToken | undefined {
   const { tokens } = readUnlockedCookies(deps);
   return tokens.find(
-    (tok) => tok.name === "authtoken" && tok.tenantId === tenantId && tok.oid === oid,
+    (tok) =>
+      tok.name === "authtoken" &&
+      tok.tenantId === tenantId &&
+      tok.oid === oid &&
+      !isSignInWithdrawn(tok.token),
   );
 }
 

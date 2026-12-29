@@ -101,9 +101,16 @@ export async function findTeamsRun(): Promise<TeamsRun | undefined> {
   return { id, isShown: shown.includes(`${id}:`) };
 }
 
+/**
+ * What macOS gives Teams when it opens it at login. Teams then renews every account in the
+ * background. Otherwise it renews only the one it shows first, until its window is seen.
+ */
+const OPENED_AT_LOGIN = "msteams:system-initiated";
+
 /** Starts Teams without a window. */
 export async function openTeamsHidden(): Promise<void> {
-  await askMac("/usr/bin/open", ["-g", "-j", "-b", TEAMS_BUNDLE_ID]);
+  const args = ["-g", "-j", "-b", TEAMS_BUNDLE_ID, "--args", OPENED_AT_LOGIN];
+  await askMac("/usr/bin/open", args);
 }
 
 /** Keeps a Teams that just started out of sight, until it has settled in the background. */
