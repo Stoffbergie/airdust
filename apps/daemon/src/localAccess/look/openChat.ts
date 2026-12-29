@@ -19,6 +19,12 @@ export interface OpenedConversation {
   readonly beside: { readonly messageId: string; readonly isAfter: boolean } | undefined;
 }
 
+/** A chat or thread as it is given, and the messages of it that are in there. */
+interface WrittenChat {
+  readonly text: string;
+  readonly messages: ReadonlyArray<Entry>;
+}
+
 /** Reads the names of the files of a message exactly, as they are found by them. */
 function readEntryFiles(message: Entry): ReadonlyArray<string> {
   const files = message["attachments"];
@@ -108,26 +114,33 @@ function writeEarlierLinks(chat: Entry, { now }: Reader): string {
 }
 
 /** Sorts out the messages of an answer: the start of its thread, and those the page is about. */
-function readMessages(chat: Entry, beside: OpenedConversation["beside"]) {
+function readMessages(chat: Entry) {
   const all = readEntryList(chat, "messages");
   const threadId = readEntryBody(chat, "threadId");
   const starts = all.filter((message) => readId(message) === threadId);
   const farAway = all.filter((message) => message["fromFurtherAway"] === true);
-  const others = all.filter(
+  const messages = all.filter(
     (message) => readId(message) !== threadId && message["fromFurtherAway"] !== true,
   );
-  const isAfter = beside?.isAfter === true;
-  const before = isAfter ? others.findIndex((one) => readId(one) === beside.messageId) : -1;
-  return { all, starts, farAway, messages: others.slice(before + 1) };
+  return { all, starts, farAway, messages };
+}
+
+/** Picks the message a page starts from: the one asked for, or the one next to where it goes on. */
+function pickFocus(
+  messages: ReadonlyArray<Entry>,
+  { messageId, beside }: OpenedConversation,
+): number {
+  if (beside?.isAfter === true) return 0;
+  const asked =
+    beside === undefined ? messages.findIndex((message) => readId(message) === messageId) : -1;
+  return asked < 0 ? messages.length - 1 : asked;
 }
 
 /** Writes the messages of a chat or thread that fit, around the one that was asked for. */
-export function writeChat(chat: Entry, opened: OpenedConversation, reader: Reader): string {
-  const { shortId, messageId, beside } = opened;
-  const { all, starts, farAway, messages } = readMessages(chat, beside);
-  const asked = messages.findIndex((message) => readId(message) === messageId);
-  const newest = beside?.isAfter === true ? 0 : messages.length - 1;
-  const focus = asked < 0 ? newest : asked;
+export function writeChat(chat: Entry, opened: OpenedConversation, reader: Reader): WrittenChat {
+  const { shortId } = opened;
+  const { all, starts, farAway, messages } = readMessages(chat);
+  const focus = pickFocus(messages, opened);
   const write = (message: Entry, isFocus: boolean) => {
     const answered = all.find((one) => readId(one) === readEntryBody(message, "replyTo"));
     return writeMessage(message, { answered, isFocus }, reader);
@@ -146,7 +159,7 @@ export function writeChat(chat: Entry, opened: OpenedConversation, reader: Reade
       apart.map((message) => write(message, isWhole)),
       reader.now,
     );
-  return joinParts(
+  const text = joinParts(
     [
       writeApart(starts, true),
       hasEarlier && !isEmpty ? goOn("earlier", shown[0], "") : "",
@@ -159,4 +172,5 @@ export function writeChat(chat: Entry, opened: OpenedConversation, reader: Reade
     ],
     "\n",
   );
+  return { text, messages: [...starts, ...shown, ...farAway] };
 }

@@ -20,8 +20,10 @@ function writeLabelled(label: string, text: string): string {
 
 function writeWhen(event: Entry, now: string): string {
   const [start, end] = [readEntryText(event, "start"), readEntryText(event, "end")];
-  const [startDay, endDay] = [writeDay(start, now), writeDay(end, now)];
-  if (event["allDay"] === true) {
+  const isAllDay = event["allDay"] === true;
+  const lastDay = isAllDay ? readEntryText(event, "lastDay") : end;
+  const [startDay, endDay] = [writeDay(start, now), writeDay(lastDay, now)];
+  if (isAllDay) {
     return startDay === endDay ? `${startDay}, all day` : `${startDay} to ${endDay}, all day`;
   }
   const until = startDay === endDay ? end.slice(11, 16) : `${endDay} ${end.slice(11, 16)}`;
@@ -36,12 +38,13 @@ function writeGuests(event: Entry): ReadonlyArray<string> {
 }
 
 function writeEvent(event: Entry, { now }: Reader): ReadonlyArray<string> {
+  const isCancelled = event["cancelled"] === true;
   const link = readEntryText(event, "joinUrl") || readEntryText(event, "link");
   return [
-    writeWhen(event, now) + (event["cancelled"] === true ? " (cancelled)" : ""),
+    writeWhen(event, now) + (isCancelled ? " (cancelled)" : ""),
     writeLabelled("Calendar", readEntryText(event, "calendar")),
     writeLabelled("Place", readEntryText(event, "location")),
-    writeLabelled("Join", link),
+    writeLabelled("Join", isCancelled ? "" : link),
     writeLabelled("Organizer", readEntryText(event, "organizer")),
     writeLabelled("Your answer", readEntryText(event, "myResponse")),
     ...writeGuests(event),

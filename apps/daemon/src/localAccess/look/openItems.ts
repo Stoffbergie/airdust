@@ -67,8 +67,8 @@ async function openFile(asked: Asked, reader: Reader): Promise<Opened | undefine
   if (found === undefined) return undefined;
   const shortId = pickShortId(asked, "file", reader);
   const title = `${shortId} ${oneLine(name)}, file in ${oneLine(found.item.title)}`;
-  scoped.recordUse(describeReadFile(found.item, name));
   if ("problem" in found.file) return { text: `${title}\n${FILE_PROBLEMS[found.file.problem]}` };
+  scoped.recordUse(describeReadFile(found.item, name));
   return { text: `${title}\n  ${writeTextPart(found.file.text, shortId, { offset })}` };
 }
 
@@ -81,15 +81,27 @@ function writeRestOfMessage(item: ScopedItem, asked: Asked, reader: Reader): str
   return `  ${writeTextPart(text, shortId, { offset: asked.offset })}`;
 }
 
-function writeItem(item: ScopedItem, asked: Asked, reader: Reader): string {
+/** What is given of something, with only the messages of it that are in there. */
+interface Written {
+  readonly text: string;
+  readonly given: ScopedItem;
+}
+
+function writeItem(item: ScopedItem, asked: Asked, reader: Reader): Written {
   const shortId = pickShortId(asked, item.kind, reader);
   const isConversation = item.kind === "mail" || item.kind === "chat";
   if (!isConversation) {
-    return writeDetails(item, { shortId, part: { offset: asked.offset } }, reader);
+    const text = writeDetails(item, { shortId, part: { offset: asked.offset } }, reader);
+    return { text, given: item };
   }
-  if (asked.offset !== undefined) return writeRestOfMessage(item, asked, reader);
+  if (asked.offset !== undefined) {
+    const text = writeRestOfMessage(item, asked, reader);
+    return { text, given: { ...item, messages: [{ id: asked.id }] } };
+  }
   const opened = { shortId, messageId: asked.id, beside: asked.beside };
-  return item.kind === "mail" ? writeMail(item, opened, reader) : writeChat(item, opened, reader);
+  if (item.kind === "mail") return { text: writeMail(item, opened, reader), given: item };
+  const { text, messages } = writeChat(item, opened, reader);
+  return { text, given: { ...item, messages } };
 }
 
 function openItem(asked: Asked, reader: Reader): Opened | undefined {
@@ -97,7 +109,8 @@ function openItem(asked: Asked, reader: Reader): Opened | undefined {
   const { id, beside } = asked;
   const item = scoped.read({ id, beside, offset: undefined, limit: undefined, isFull: false });
   if (item === undefined) return undefined;
-  scoped.recordUse(describeRead(item));
+  const { text, given } = writeItem(item, asked, reader);
+  scoped.recordUse(describeRead(given));
   const account =
     scoped.accounts.find(({ id: accountId }) => accountId === item.accountId)?.name ?? "";
   const isElsewhere = item.kind === "mail" && item["inInbox"] !== true;
@@ -106,24 +119,26 @@ function openItem(asked: Asked, reader: Reader): Opened | undefined {
     oneLine(account),
     isElsewhere ? "not in the inbox" : "",
   ]);
-  return { text: `${title}\n${writeItem(item, asked, reader)}`, accountId: item.accountId };
+  return { text: `${title}\n${text}`, accountId: item.accountId };
 }
 
 /** Opens a few things in full, or as much of each as fits, each by the id a list gave. */
 export const openItems: Operation = async (scoped, params) => {
   const nowMs = Date.now();
   const reader = { scoped, now: formatLocalIso(nowMs) };
-  const texts: Array<string> = [];
-  const accountIds: Array<string> = [];
   const asked = readIds(params["ids"]).map((id) => readAsked(id, reader));
-  for (const one of asked) {
-    const opened = one.id.includes("\n") ? await openFile(one, reader) : openItem(one, reader);
-    if (opened === undefined && asked.length === 1) {
-      return { ok: false, code: "notFound", message: NOT_FOUND };
-    }
-    texts.push(opened?.text ?? `${one.shortId}: ${NOT_FOUND}`);
-    if (opened?.accountId !== undefined) accountIds.push(opened.accountId);
+  const opened = await Promise.all(
+    asked.map(async (one) =>
+      one.id.includes("\n") ? openFile(one, reader) : openItem(one, reader),
+    ),
+  );
+  if (opened.length === 1 && opened[0] === undefined) {
+    return { ok: false, code: "notFound", message: NOT_FOUND };
   }
+  const texts = opened.map(
+    (one, index) => one?.text ?? `${String(asked[index]?.shortId)}: ${NOT_FOUND}`,
+  );
+  const accountIds = opened.flatMap((one) => one?.accountId ?? []);
   const data = [writeNow(nowMs), ...texts].join("\n\n");
   return { ok: true, data, note: describeOutOfDate(scoped, accountIds) };
 };

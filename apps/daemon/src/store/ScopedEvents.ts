@@ -79,6 +79,9 @@ function mapEvent(row: CalendarRowSql): ScopedItem {
     calendar: row.calendar_label,
     ...describeTimes(row),
     allDay: isAllDay,
+    lastDay: isAllDay
+      ? formatLocalIso(Math.max(row.start_at, row.end_at - 1)).slice(0, 10)
+      : undefined,
     myResponse: asked.length === 0 ? undefined : row.rsvp_status,
     cancelled: row.is_cancelled === 1 || undefined,
     location: row.location_name ?? undefined,
@@ -234,7 +237,14 @@ export function listScopedEvents(
 
 /** Leaves out the longer details of a meeting, which `read` gives. */
 export function describeMeeting(event: ScopedItem): Record<string, unknown> {
-  const { notes: _notes, attendees: _attendees, link: _link, calendar: _calendar, ...rest } = event;
+  const {
+    notes: _notes,
+    attendees: _attendees,
+    link: _link,
+    calendar: _calendar,
+    lastDay: _lastDay,
+    ...rest
+  } = event;
   return rest;
 }
 
