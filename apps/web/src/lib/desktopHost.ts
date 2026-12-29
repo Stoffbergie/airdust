@@ -107,6 +107,8 @@ interface DesktopBridgeApi extends DesktopFilesApi {
   readonly canShareScreen?: boolean | undefined;
   readonly prepareScreenShare?: ((what: SharedThing) => Promise<boolean>) | undefined;
   readonly openInCallApp?: ((link: string) => Promise<void>) | undefined;
+  readonly isWhatsAppLinked?: (() => Promise<boolean>) | undefined;
+  readonly linkWhatsApp?: (() => Promise<boolean>) | undefined;
   readonly takeOpenedLink?: (() => Promise<string | undefined>) | undefined;
   readonly onLinkOpened?: ((listener: () => void) => () => void) | undefined;
   readonly takeWindowPicture?: (() => Promise<Uint8Array<ArrayBuffer>>) | undefined;
@@ -294,4 +296,14 @@ export async function listDesktopPrinters(): Promise<ReadonlyArray<DesktopPrinte
 export async function printOnDesktop(job: DesktopPrintJob): Promise<void> {
   const result = await desktopBridge()?.print(job);
   if (result?.ok !== true) throw new Error(result?.error ?? "Printing needs the Mac app");
+}
+
+/** Whether WhatsApp is linked to this app. Nothing in a browser, where that cannot be done. */
+export async function readWhatsAppLink(): Promise<boolean | undefined> {
+  return desktopBridge()?.isWhatsAppLinked?.();
+}
+
+/** Shows the code to scan with the phone, and tells whether the person did. */
+export async function linkWhatsApp(): Promise<boolean> {
+  return (await desktopBridge()?.linkWhatsApp?.()) === true;
 }

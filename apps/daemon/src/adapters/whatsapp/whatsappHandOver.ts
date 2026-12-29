@@ -3,6 +3,8 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
 
+import type { WindowAnswer, WindowTask } from "@airdust/shared/whatsappPage";
+
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type { OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
 import type { FileToSend } from "../../outbox/outgoingFiles.ts";
@@ -23,14 +25,7 @@ import {
 } from "./whatsappSent.ts";
 import { runSendShortcut } from "./whatsappShortcut.ts";
 import type { SendWay } from "./whatsappWays.ts";
-import {
-  FREE_INTERVAL_MS,
-  FREE_WAIT_MS,
-  isFreeLater,
-  runInWindow,
-  type WindowAnswer,
-  type WindowTask,
-} from "./whatsappWindow.ts";
+import { FREE_INTERVAL_MS, FREE_WAIT_MS, isFreeLater, runInWindow } from "./whatsappWindow.ts";
 import type { WindowChat } from "./whatsappWindowChat.ts";
 
 const LOOK_INTERVAL_MS = 400;

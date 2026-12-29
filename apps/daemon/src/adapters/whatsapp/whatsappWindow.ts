@@ -1,6 +1,9 @@
+import type { WindowAnswer, WindowTask } from "@airdust/shared/whatsappPage";
+
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import { asRecord } from "../jsonValue.ts";
 import { runMacTool } from "./macTool.ts";
+import { isPageLinked, runOnPage } from "./whatsappPage.ts";
 import type { WindowChat } from "./whatsappWindowChat.ts";
 import { WINDOW_ELEMENTS_SOURCE } from "./whatsappWindowElements.ts";
 import { WINDOW_FRONT_SOURCE } from "./whatsappWindowFront.ts";
@@ -17,33 +20,6 @@ const PROGRAM = [
 ].join("\n");
 const ASK_TIMEOUT_MS = 20_000;
 const TASK_TIMEOUT_MS = 120_000;
-
-/** Something to do in a conversation, in WhatsApp's own window. */
-export type WindowTask =
-  | { readonly kind: "file"; readonly path: string }
-  | {
-      readonly kind: "answer";
-      readonly messageId: string;
-      readonly text: string;
-      /** Whether an earlier try can have left the text in WhatsApp's box. */
-      readonly mayBeLeft: boolean;
-    }
-  | {
-      readonly kind: "react";
-      readonly messageId: string;
-      readonly emoji: string;
-      readonly isOn: boolean;
-    }
-  | { readonly kind: "read" };
-
-/** How it went. Without a reason everything was done. */
-export interface WindowAnswer {
-  readonly reason?: string | undefined;
-  /** Whether a message can be on its way, also when something went wrong after that. */
-  readonly mayBeSent: boolean;
-  /** Whether it still stands in WhatsApp's window, where the person can send it. */
-  readonly isLeft?: boolean | undefined;
-}
 
 /** How often to look whether WhatsApp's window is free, and for how long. */
 export const FREE_INTERVAL_MS = 3000;
@@ -64,10 +40,15 @@ async function runProgram(task: object, timeoutMs: number): Promise<Record<strin
   return asRecord(parseJsonSafe<unknown>(output, {}));
 }
 
-/** Whether macOS lets Airdust use the windows of other apps. It can also ask the person for it. */
-export async function mayUseWindows(isAsking = false): Promise<boolean> {
+/** Whether macOS lets Airdust use the windows of other apps, which it can also ask the person for. */
+export async function hasWindowAccess(isAsking = false): Promise<boolean> {
   const { isAllowed } = await runProgram({ kind: "ask", isAsking }, ASK_TIMEOUT_MS);
   return isAllowed === true;
+}
+
+/** Whether Airdust can do more than send texts: on the linked page of WhatsApp Web, or in a window. */
+export async function mayUseWindows(): Promise<boolean> {
+  return isPageLinked() || (await hasWindowAccess());
 }
 
 type DescribeChat = () => WindowChat | undefined | Promise<WindowChat | undefined>;
@@ -80,14 +61,26 @@ async function describeNow(describeChat: DescribeChat): Promise<WindowChat | str
   }
 }
 
+/** The page knows a chat by its messages, and whether it is this account's by its own number. */
+function isKnownOnPage({ messages, ownPhone }: WindowChat): boolean {
+  return messages.length > 0 && ownPhone !== "";
+}
+
 /**
- * Does something in WhatsApp's window, in the background and one thing after the other. Asks for
- * the conversation when its turn has come, and does nothing when there is none by then.
+ * Does something in WhatsApp, on the linked page of WhatsApp Web when there is one and otherwise in
+ * its window, in the background and one thing after the other. Asks for the conversation when its
+ * turn has come, and does nothing when there is none by then.
  */
 export function runInWindow(describeChat: DescribeChat, task: WindowTask): Promise<WindowAnswer> {
   const answer = lastTask.then(async (): Promise<WindowAnswer> => {
-    const chat = await describeNow(describeChat);
+    let chat = await describeNow(describeChat);
     if (typeof chat === "string") return { reason: chat, mayBeSent: false };
+    if (isPageLinked() && isKnownOnPage(chat)) {
+      const pageAnswer = await runOnPage({ ...task, chat }, TASK_TIMEOUT_MS);
+      if (pageAnswer !== undefined) return pageAnswer;
+      chat = await describeNow(describeChat);
+      if (typeof chat === "string") return { reason: chat, mayBeSent: false };
+    }
     const { reason, mayBeSent, isLeft } = await runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
     if (typeof mayBeSent !== "boolean") return { reason: "whatsapp_no_answer", mayBeSent: true };
     return { mayBeSent, isLeft: isLeft === true, ...(typeof reason === "string" && { reason }) };

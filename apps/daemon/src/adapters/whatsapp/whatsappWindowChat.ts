@@ -23,6 +23,8 @@ export interface WindowChat {
   readonly names: ReadonlyArray<string>;
   /** The digits of the person's number, or nothing for a group and for who hides it. */
   readonly phone: string;
+  /** The digits of the number that WhatsApp has on this Mac. */
+  readonly ownPhone: string;
   readonly isSelf: boolean;
   /** Whether another conversation has the same name. */
   readonly hasNamesake: boolean;
@@ -150,6 +152,7 @@ export function describeWindowChat(
     return {
       names: [...new Set(names)],
       phone: (describePhone(peerId) ?? "").replace("+", ""),
+      ownPhone: session.phone.replace("+", ""),
       isSelf: peerId === session.selfId,
       hasNamesake: namesakes.length > 0,
       sharedNames: listSharedNames(sessions),

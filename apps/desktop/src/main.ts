@@ -28,6 +28,7 @@ import {
   showDockUnreadCount,
 } from "./shellPrefs.ts";
 import { registerSystemIpc } from "./systemIpc.ts";
+import { registerWhatsAppPage } from "./whatsappPageWork.ts";
 
 function resolveResource(...segments: ReadonlyArray<string>): string {
   if (Electron.app.isPackaged) {
@@ -166,6 +167,7 @@ if (!isOnlyInstance) {
   registerConfirmationIpcHandlers(() => connection.current());
   registerPagePdfIpcHandler();
   registerCallIpcHandler();
+  registerWhatsAppPage(() => connection.reach());
   registerOpenedLinks({
     showWindow: () => {
       userActivated = true;
