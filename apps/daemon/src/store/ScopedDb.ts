@@ -100,7 +100,7 @@ export function createScopedDb(
       }),
     listInbox: (page) => {
       const { items, nextOffset } = takePage(listScopedInbox(store.db, accountIds), page);
-      return { items: items.map(describeInboxItem), nextOffset };
+      return { items: items.map((item) => describeInboxItem(store.db, item)), nextOffset };
     },
     search: async (search) => searchAccounts(host, accounts, search),
     read: (request) => readScopedItem(store.db, accountIds, request),
