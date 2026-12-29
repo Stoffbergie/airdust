@@ -2,8 +2,12 @@ import { Dialog, DialogContent } from "@ui-sdk/react/dialog";
 import { lazy, Suspense, useEffect, useRef } from "react";
 
 import { useAgentCopyKeys } from "../lib/agentCopy.ts";
-import { saveFirstRunStep } from "../lib/firstRun.ts";
 import { useKeepSavedFiles } from "../lib/savedDraftEntries.ts";
+import {
+  connectOnboardingAgent,
+  finishOnboardingOverlay,
+  useNewcomer,
+} from "../lib/setupOverlay.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { CallOverlays } from "./calls/CallOverlays.tsx";
 import { FeedbackHost } from "./feedback/FeedbackHost.tsx";
@@ -33,33 +37,6 @@ function FirstRunCover() {
   );
 }
 
-async function finishOnboardingOverlay(
-  ws: Workspace,
-  section: "inbox" | "agents",
-  expectedStep: Workspace["setupStep"],
-  latestSetupStepRef: { readonly current: Workspace["setupStep"] },
-): Promise<boolean> {
-  const isCompleted = await ws.completeOnboarding();
-  if (!isCompleted) return false;
-  saveFirstRunStep(null);
-  if (latestSetupStepRef.current !== expectedStep) return false;
-  ws.setOnboardingDismissed(true);
-  ws.setSetupStep(null);
-  ws.setSection(section);
-  return true;
-}
-
-async function connectOnboardingAgent(
-  ws: Workspace,
-  request: Parameters<Workspace["connectAgent"]>[0],
-): Promise<void> {
-  if (!(await ws.connectAgent(request))) return;
-  if (await ws.completeOnboarding()) saveFirstRunStep(null);
-  ws.setOnboardingDismissed(true);
-  ws.setSetupStep(null);
-  ws.setSection("agents");
-}
-
 function OpenNewMessage({ ws }: { readonly ws: Workspace }) {
   const { newMessage } = ws;
   if (newMessage === undefined) return null;
@@ -85,6 +62,12 @@ function OpenNewMessage({ ws }: { readonly ws: Workspace }) {
       onClose={() => ws.closeNewMessage(newMessage)}
     />
   );
+}
+
+/** Waits for the assistant that the person sets up. */
+function NewcomerWatch({ ws }: { readonly ws: Workspace }) {
+  useNewcomer(ws);
+  return null;
 }
 
 function SetupOverlays({ ws }: { readonly ws: Workspace }) {
@@ -184,6 +167,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         <SettingsModal ws={ws} onClose={() => ws.setActiveModal(null)} />
       )}
       <SetupOverlays ws={ws} />
+      {ws.setupStep !== null && ws.setupStep !== "welcome" && <NewcomerWatch ws={ws} />}
       <ToastHost />
     </>
   );
