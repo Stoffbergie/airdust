@@ -99,7 +99,9 @@ export function joinLineToName(box: HTMLElement, key: "Backspace" | "Delete"): b
     const joined = document.createRange();
     joined.setStartAfter(name);
     const isBehindName = joined.compareBoundaryPoints(Range.START_TO_START, cursor) === 0;
-    const isAtLineStart = line.contains(cursor.startContainer) && hasNothingBefore(line, cursor);
+    const isInFirstLine = cursor.comparePoint(line, line.childNodes.length) >= 0;
+    const isAtLineStart =
+      isInFirstLine && below.contains(cursor.startContainer) && hasNothingBefore(below, cursor);
     if (key === "Delete" ? !isBehindName : !isAtLineStart) continue;
     joined.setStartBefore(name);
     joined.setEnd(line, 0);
