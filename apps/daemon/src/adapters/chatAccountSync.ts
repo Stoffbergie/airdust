@@ -14,7 +14,7 @@ import {
 } from "./chatContainerStore.ts";
 import { storeChatPage } from "./chatConversationSync.ts";
 import type { ChatDriver, ChatListing, ListedChatConversation } from "./chatDriver.ts";
-import { storeNamedListing } from "./chatListingStore.ts";
+import { storeListingWithNames } from "./chatListingStore.ts";
 import { storeNewestChatPage } from "./chatNewestPage.ts";
 import { fetchNewMessages, MAX_CATCH_UP_PAGES } from "./chatNewMessages.ts";
 import { endWaitForChatConversations, rememberChatListing } from "./chatOpenedConversations.ts";
@@ -38,7 +38,7 @@ import {
   noteChatReach,
   wasChatAccountLimited,
 } from "./chatReach.ts";
-import { noteDownloads, planPass } from "./chatRequestPace.ts";
+import { planPass } from "./chatRequestPace.ts";
 
 /** How long one pass goes on with one kind of conversations; the rest follow in the next passes. */
 const READ_MS = 10_000;
@@ -207,15 +207,17 @@ async function downloadConversations(
   options: Pick<ChatAccountSyncOptions, "isStillOn" | "onStored"> & {
     readonly progress: ChatPassProgress;
     readonly stopAtMs: number;
+    readonly onDownload?: () => void;
   },
 ): Promise<void> {
-  const { isStillOn, onStored, progress, stopAtMs } = options;
+  const { isStillOn, onStored, progress, stopAtMs, onDownload } = options;
   let failedInARow = 0;
   for (const listed of conversations) {
     if (!isStillOn() || failedInARow === MAX_FAILED_IN_A_ROW) return;
     const id = containerIdOf(listed);
     if (!isChatContainerIncluded(store, id)) continue;
     const isConvoStillOn = () => isStillOn() && isChatContainerIncluded(store, id);
+    onDownload?.();
     const { changed } = await syncOrSkipConversation(store, driver, listed, isConvoStillOn);
     const hasFailed = failedLastPass.has(containerIdOf(listed));
     failedInARow = hasFailed ? failedInARow + 1 : 0;
@@ -294,24 +296,26 @@ export async function syncChatAccount(
     noteChatReach(driver.accountId, true);
     rememberChatListing(driver, listing.conversations);
     const isAwaited = endWaitForChatConversations(listing.conversations);
-    await storeNamedListing(store, driver, listing, { ...options, progress });
-    const hasNewNames = options.isStillOn() && (await listing.correctMessages?.()) === true;
-    if (isAwaited || hasNewNames) progress.changed = true;
     const { accountId } = driver;
-    const eligible = filterEligibleChats(store, accountId, listing.conversations, failedLastPass);
     const isLimited = hasRequestLimit(driver);
-    const { maxChanged, isFullPass } = planPass(accountId, isLimited);
+    const { maxChanged, isFullPass, onDownload, noteDone } = planPass(accountId, isLimited);
+    const pass = { ...options, progress, isFullPass };
+    const hasNewNames = await storeListingWithNames(store, driver, listing, pass);
+    if (isAwaited || hasNewNames) progress.changed = true;
+    const eligible = filterEligibleChats(store, accountId, listing.conversations, failedLastPass);
     const picked = pickConversationsToDownload(
       readAccountChatMetas(store, driver.accountId),
       eligible,
       { accountId, maxChanged, isFullPass },
     );
-    noteDownloads(accountId, picked.changed.length);
     const stopAtMs = isLimited ? Infinity : Date.now() + READ_MS;
-    const download = { ...options, progress };
-    await downloadConversations(store, driver, picked.changed, { ...download, stopAtMs });
+    await downloadConversations(store, driver, picked.changed, {
+      ...pass,
+      stopAtMs,
+      onDownload,
+    });
     await downloadConversations(store, driver, picked.rechecked, {
-      ...download,
+      ...pass,
       stopAtMs: Date.now() + READ_MS,
     });
     const metas = readAccountChatMetas(store, accountId);
@@ -326,6 +330,7 @@ export async function syncChatAccount(
         progress.changed = true;
       },
     });
+    noteDone();
     return describePass(store, metas, listing, progress);
   } catch (err) {
     const answered = didProviderAnswer(err);

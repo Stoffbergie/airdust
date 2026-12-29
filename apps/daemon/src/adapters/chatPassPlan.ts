@@ -24,6 +24,7 @@ export function containerIdOf(listed: ListedChatConversation): string {
 
 /** Remembers when a conversation was read, so that others get their turn before it. */
 export function noteConversationChecked(containerId: string): void {
+  refusedActivity.delete(containerId);
   checkedAtMs.set(containerId, Date.now());
 }
 

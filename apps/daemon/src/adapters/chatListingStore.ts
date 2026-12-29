@@ -79,7 +79,7 @@ async function storeChatListing(
 }
 
 /** Stores the list step by step, and new names when people without one were found. */
-export async function storeNamedListing(
+async function storeNamedListing(
   store: StoreDb,
   driver: ChatDriver,
   listing: ChatListing,
@@ -103,4 +103,16 @@ export async function storeNamedListing(
   };
   await storeEach(store, listing.conversations, rename, () => !isStillOn());
   if (hasRenamed && isStillOn()) onStored?.();
+}
+
+/** Stores the list, and looks names up in a full pass only. Says whether messages got names. */
+export async function storeListingWithNames(
+  store: StoreDb,
+  driver: ChatDriver,
+  listing: ChatListing,
+  options: ChatListingOptions & { readonly isFullPass: boolean },
+): Promise<boolean> {
+  const { findNames, correctMessages } = options.isFullPass ? listing : {};
+  await storeNamedListing(store, driver, { ...listing, findNames }, options);
+  return options.isStillOn() && (await correctMessages?.()) === true;
 }

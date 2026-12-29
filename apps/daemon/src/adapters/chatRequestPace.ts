@@ -1,15 +1,18 @@
-// @effect-diagnostics globalDate:off
 const MINUTE_MS = 60_000;
 const MAX_CHANGED_PER_PASS = 8;
-const MAX_CHANGED_PER_MINUTE = 32;
+/** Leaves room for the one that later passes always read, and for those without news. */
+const MAX_CHANGED_PER_MINUTE = 24;
 /** A little less than the time between two passes, so that each pass is a full one. */
 const FULL_PASS_EVERY_MS = 14_000;
 
 const downloadedAtMs = new Map<string, ReadonlyArray<number>>();
 const fullPassAtMs = new Map<string, number>();
 
+/** Goes on evenly when the clock of the Mac is set. */
+const readSteadyMs = () => performance.now();
+
 function listLastMinute(accountId: string): ReadonlyArray<number> {
-  const sinceMs = Date.now() - MINUTE_MS;
+  const sinceMs = readSteadyMs() - MINUTE_MS;
   return (downloadedAtMs.get(accountId) ?? []).filter((atMs) => atMs > sinceMs);
 }
 
@@ -22,25 +25,37 @@ function countAllowedDownloads(accountId: string): number {
   return Math.max(1, Math.min(MAX_CHANGED_PER_PASS, left));
 }
 
-/** Counts these downloads towards those of this minute. */
-export function noteDownloads(accountId: string, count: number): void {
-  const added = Array.from({ length: count }, () => Date.now());
-  downloadedAtMs.set(accountId, [...listLastMinute(accountId), ...added]);
-}
-
-/** Whether a pass also reads what has no news, which the quick ones in between leave out. */
-function takeFullPass(accountId: string): boolean {
-  const nowMs = Date.now();
-  if (nowMs - (fullPassAtMs.get(accountId) ?? 0) < FULL_PASS_EVERY_MS) return false;
-  fullPassAtMs.set(accountId, nowMs);
-  return true;
+interface PassPlan {
+  readonly maxChanged: number;
+  /** Whether it also reads names and what has no news, which quick passes in between leave out. */
+  readonly isFullPass: boolean;
+  /** Counts a download of a conversation with news towards those of this minute. */
+  readonly onDownload: () => void;
+  /** Lets the next full pass wait its time. One that broke off does not count. */
+  readonly noteDone: () => void;
 }
 
 /** Says how much one pass may read of an account, which is all of it without a limit. */
-export function planPass(
-  accountId: string,
-  isLimited: boolean,
-): { readonly maxChanged: number; readonly isFullPass: boolean } {
-  if (!isLimited) return { maxChanged: Infinity, isFullPass: true };
-  return { maxChanged: countAllowedDownloads(accountId), isFullPass: takeFullPass(accountId) };
+export function planPass(accountId: string, isLimited: boolean): PassPlan {
+  if (!isLimited) {
+    const doNothing = () => undefined;
+    return {
+      maxChanged: Infinity,
+      isFullPass: true,
+      onDownload: doNothing,
+      noteDone: doNothing,
+    };
+  }
+  const startedAtMs = readSteadyMs();
+  const isFullPass = startedAtMs - (fullPassAtMs.get(accountId) ?? -Infinity) >= FULL_PASS_EVERY_MS;
+  return {
+    maxChanged: countAllowedDownloads(accountId),
+    isFullPass,
+    onDownload: () => {
+      downloadedAtMs.set(accountId, [...listLastMinute(accountId), readSteadyMs()]);
+    },
+    noteDone: () => {
+      if (isFullPass) fullPassAtMs.set(accountId, startedAtMs);
+    },
+  };
 }

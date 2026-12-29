@@ -55,6 +55,10 @@ export function planChannelRead(store: StoreDb, containerId: string, isOlderPage
     readSinceStartMs === undefined ||
     withNewReplies.has(containerId) ||
     now - threadsReadAtMs >= DEEP_READ_INTERVAL_MS;
+  const unreadAtStart = unreadReplies.get(containerId);
+  const forgetNewReplies = () => {
+    if (unreadReplies.get(containerId) === unreadAtStart) withNewReplies.delete(containerId);
+  };
   const isDeep = isDue && !isOlderPage && completeToMs !== undefined;
   const newRepliesFromMs = Math.max(0, threadsReadAtMs - DEEP_READ_INTERVAL_MS);
   return {
@@ -66,7 +70,7 @@ export function planChannelRead(store: StoreDb, containerId: string, isOlderPage
       index < PAGE_SIZE || (root.latestReplyMs ?? 0) > newRepliesFromMs,
     noteThreadsRead: (isCaughtUp: boolean) => {
       const isAllRead = isDeep && isCaughtUp;
-      if (isAllRead) withNewReplies.delete(containerId);
+      if (isAllRead) forgetNewReplies();
       const next = isAllRead ? now : threadsReadAtMs;
       if (isOlderPage || isAheadOfClock(next)) return;
       if (isCaughtUp || isClockSetBack) threadsReadSinceStart.set(containerId, next);
