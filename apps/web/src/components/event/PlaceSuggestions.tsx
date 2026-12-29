@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+
 import type { PlaceSearchAnswer } from "@airdust/contracts";
 
 import { toDateKey } from "../../lib/calendarDates.ts";
@@ -56,6 +58,10 @@ export function PlaceSuggestions(props: {
   readonly onClose: () => void;
   readonly onPick: (place: EventPlace) => void;
 }) {
+  const { listId, active } = props;
+  useEffect(() => {
+    document.getElementById(`${listId}-${String(active)}`)?.scrollIntoView({ block: "nearest" });
+  }, [listId, active]);
   const counts = new Map<string, number>();
   for (const { place } of props.offered) {
     const key = placeLabelKey(place);

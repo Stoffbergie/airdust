@@ -23,6 +23,7 @@ export function usePlaceList(
     readonly key: string;
     readonly search: PlaceSearchAnswer | undefined;
   }>();
+  if (!isOpen && picking !== undefined) setPicking(undefined);
   const latest = usePlaceSearch(isOpen && !isComposing ? query : "");
   const search = picking === undefined ? latest : picking.search;
   const offered = isOpen ? offerPlaces({ ...options, query, found: search?.places }) : [];
