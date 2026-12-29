@@ -240,8 +240,9 @@ function blockText(block: ChatBodyBlock): string {
 
 /** Plain text of a message for previews, without the message it quotes. */
 export function chatBodyToText(blocks: ReadonlyArray<ChatBodyBlock>): string {
-  const own = blocks.filter(({ kind }) => kind !== "quote" && kind !== "pictures");
-  return (own.length > 0 ? own : blocks).map(blockText).join("\n");
+  const texts = blocks.filter(({ kind }) => kind !== "pictures");
+  const own = texts.filter(({ kind }) => kind !== "quote");
+  return (own.length > 0 ? own : texts).map(blockText).join("\n");
 }
 
 /** Where the links of a message lead. */

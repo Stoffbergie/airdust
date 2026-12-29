@@ -13,20 +13,22 @@ import { listTableCells, MAX_DEPTH } from "./teamsTable.ts";
 type ChildNode = DefaultTreeAdapterMap["childNode"];
 type Element = DefaultTreeAdapterMap["element"];
 
+/** The files a message shows in its text, by their address. One can stand in it several times. */
+export type PicturesInText = ReadonlyMap<string, Array<string>>;
+
 interface Context {
   readonly kind: ChatBodyBlock["kind"];
   readonly style: Omit<ChatTextSpan, "text">;
   /** Who each mention names, by the number it has in the message. */
   readonly people: ReadonlyMap<string, string>;
-  /** The files of the message that are pictures in its text, by their address. */
-  readonly pictures: ReadonlyMap<string, string>;
+  readonly pictures: PicturesInText;
   /** How many lists it is in, inside the same quote. */
   readonly listDepth: number;
 }
 
 const MENTION_TYPE = "http://schema.skype.com/Mention";
 const REPLY_TYPE = "http://schema.skype.com/Reply";
-const NO_PICTURES: ReadonlyMap<string, string> = new Map();
+const NO_PICTURES: PicturesInText = new Map();
 const MESSAGE_ID = /^\d{10,}$/;
 const EMOJI_TYPE = "http://schema.skype.com/Emoji";
 const SKIPPED_TAGS = new Set(["script", "style", "title", "attachment"]);
@@ -191,7 +193,7 @@ function appendWhole(
       return true;
     case "img": {
       if (readAttribute(element, "itemtype") !== EMOJI_TYPE) {
-        const pictureId = outer.pictures.get(readAttribute(element, "src"));
+        const pictureId = outer.pictures.get(readAttribute(element, "src"))?.shift();
         if (pictureId !== undefined && outer.kind === "text") body.appendPicture(pictureId);
         return true;
       }
@@ -249,7 +251,7 @@ function appendNodes(
 export function parseTeamsHtml(
   html: string,
   people: ReadonlyMap<string, string>,
-  options: ChatBodyOptions & { readonly pictures?: ReadonlyMap<string, string> } = {},
+  options: ChatBodyOptions & { readonly pictures?: PicturesInText | undefined } = {},
 ): ReadonlyArray<ChatBodyBlock> {
   const body = new ChatBodyBuilder(options);
   appendNodes(body, parseFragment(html).childNodes, {
