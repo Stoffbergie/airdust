@@ -17,20 +17,21 @@ export interface AttachmentPlace {
   readonly name: string;
 }
 
-/** The text of a file, or why there is none. */
-export type FileText =
-  | { readonly text: string }
-  | {
-      readonly problem:
-        | "notHere"
-        | "notKept"
-        | "sameName"
-        | "noText"
-        | "tooLarge"
-        | "hasPassword"
-        | "onlyPictures"
-        | "damaged";
-    };
+/** Why the text of a file cannot be given. */
+export interface FileProblem {
+  readonly problem:
+    | "notHere"
+    | "notConnected"
+    | "refused"
+    | "sameName"
+    | "noText"
+    | "tooLarge"
+    | "hasPassword"
+    | "onlyPictures"
+    | "damaged";
+}
+
+export type FileText = { readonly text: string } | FileProblem;
 
 export type ReadFile = (place: AttachmentPlace) => Promise<FileText>;
 

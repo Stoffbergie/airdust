@@ -3,9 +3,13 @@ import { readFileType } from "@airdust/shared/fileTypes";
 import { isSharePointFile, toSharePointPlaces } from "../adapters/teams/sharePointFiles.ts";
 import { findStoredChatFile, type StoredChatFile } from "../store/chatFiles.ts";
 import { findLinkPicture } from "../store/chatMessageBody.ts";
-import type { KeptFilePlace, KeptFilesSource } from "../store/keptFiles.ts";
+import { dropKeptFile, type KeptFilePlace, type KeptFilesSource } from "../store/keptFiles.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isReadByWindow, isShownByWindow, namePicture } from "./fileHeaders.ts";
+
+const SIZES = ["whole", "preview", "pdf"] as const;
+/** How long a document is taken as it was before it is asked for again. */
+export const UNCHANGED_FOR_MS = 10 * 60_000;
 
 /** A file, small picture or link picture of a chat message, before it is asked for. */
 export interface ChatFileSource {
@@ -61,9 +65,16 @@ export function findType({ name, mimeType, url = "" }: ChatFileSource, saidType:
   return readFileType({ name, mimeType: saidType });
 }
 
+/** One file or picture of a chat message. */
+export interface ChatFilePart {
+  readonly source: KeptFilesSource;
+  readonly itemId: string;
+  readonly partId: string;
+}
+
 /** Where a file of a message is kept on this Mac once it was read. */
 export function toPlace(
-  part: { readonly source: KeptFilesSource; readonly itemId: string; readonly partId: string },
+  part: ChatFilePart,
   { accountId, url = "" }: ChatFileSource,
 ): KeptFilePlace {
   return {
@@ -77,4 +88,18 @@ export function toPlace(
 export function nameFile(file: ChatFileSource, mimeType: string): string {
   if (file.mimeType !== "image/*" || !mimeType.startsWith("image/")) return file.name;
   return namePicture(file.name, mimeType);
+}
+
+/** Lets go of every copy of a file nobody may read any more, or of the one picture or PDF of it. */
+export async function dropCopies(
+  isAccessGone: boolean,
+  refused: ChatFileSource,
+  part: ChatFilePart,
+): Promise<void> {
+  const files = SIZES.map((size) => findChatFile(part.source.store, part, size));
+  const [whole] = files;
+  const isAllGone = isAccessGone || whole?.url === refused.url;
+  for (const file of isAllGone ? files : [refused]) {
+    if (file !== undefined) await dropKeptFile(toPlace(part, file));
+  }
 }
