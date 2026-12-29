@@ -138,7 +138,7 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         Some("new") => ("drafts.message", "to", &["text", "subject", "account"]),
         _ => return Err("do has to be reply, new, status, withdraw or send".to_string()),
     };
-    if !used.contains(&"account") && !arguments["account"].is_null() {
+    if used == ["text"] && !arguments["account"].is_null() {
         return Err(
             "account is only for new. An answer goes out from where the message came in"
                 .to_string(),
