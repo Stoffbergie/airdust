@@ -17,6 +17,7 @@ import {
 import {
   type AnswerContext,
   findPeople,
+  findShownCopy,
   groupByKind,
   listPeopleInView,
   type RankedResult,
@@ -274,9 +275,8 @@ function nameThePerson(
   const named = who.length === 0 ? [] : findPeopleNamed(view.people, who);
   const [person] = named.toSorted((a, b) => rankReach(b) - rankReach(a));
   if (person === undefined) return {};
-  return {
-    person: { name: person.name, email: normalizeEmail(person.email), chatId: person.chatId },
-  };
+  const chatId = person.chatId && findShownCopy(view, person.chatId);
+  return { person: { name: person.name, email: normalizeEmail(person.email), chatId } };
 }
 
 /**

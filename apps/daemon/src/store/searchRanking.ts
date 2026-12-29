@@ -221,7 +221,14 @@ export function groupByKind(
 }
 
 /** Finds the copy of a chat that lists show, when Slack has it in several accounts. */
-function findShownCopy({ repeatedChats, shelf, accountIds }: AnswerContext, chatId: string) {
+export function findShownCopy(
+  {
+    repeatedChats,
+    shelf,
+    accountIds,
+  }: Pick<AnswerContext, "repeatedChats" | "shelf" | "accountIds">,
+  chatId: string,
+): string {
   const inView = shelf.chats.filter(({ accountId }) => accountIds.has(accountId));
   const copies = repeatedChats.get(chatId) ?? [];
   return copies.find((copyId) => inView.some(({ id }) => id === copyId)) ?? chatId;
