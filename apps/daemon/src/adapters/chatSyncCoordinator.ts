@@ -206,12 +206,13 @@ export interface ChatSyncListeners {
  */
 export async function syncChatProviders(
   store: StoreDb,
-  listeners: ChatSyncListeners,
+  options: ChatSyncListeners & { readonly sources?: ReadonlyArray<ChatSourceId> | undefined },
 ): Promise<void> {
-  await Promise.all(CHAT_SOURCES.map((source) => refreshChatSource(store, source, listeners)));
+  const { sources = CHAT_SOURCES } = options;
+  await Promise.all(sources.map((source) => refreshChatSource(store, source, options)));
   if (!refreshChatInboxLabels(store)) return;
   store.bumpRevision();
-  listeners.onChanged();
+  options.onChanged();
 }
 
 function sourceOfAccount(accountId: string): ChatSourceId | undefined {
