@@ -226,7 +226,7 @@ fn tool_manifest() -> Value {
         ),
         describe_tool(
             "search",
-            "Search mail, chat, calendar, notes and reminders in the allowed accounts, by words, by person, by date, or together. With words or from, every matching mail is a result of its own; by date alone, only the newest of each conversation is. Mails with the same conversation open as one with read, in pages when it is long. With from, after or before, file names and channel names are not searched",
+            "Search mail, chat, calendar, notes and reminders in the allowed accounts, by words, by person, by date, or together. A mail conversation is one result, with the mail that matches best: read opens all of it, in pages when it is long. With from, after or before, file names and channel names are not searched",
             json!({
                 "query": { "type": "string", "description": "Words that all have to be in it" },
                 "from": { "type": "string", "description": "Name or address of who wrote it, or who organises the event" },

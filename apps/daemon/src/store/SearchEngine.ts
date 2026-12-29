@@ -162,7 +162,10 @@ function pickBestHits(
 ): Array<SearchHitView> {
   const byId = new Map<string, SearchHitView>();
   for (const hit of hits.toSorted((a, b) => b.score - a.score)) {
-    if (!byId.has(hit.id)) byId.set(hit.id, hit);
+    const id = hit.mailThreadId ?? hit.id;
+    const kept = byId.get(id);
+    const isNewerWithoutWords = ctx.terms.length === 0 && (hit.atMs ?? 0) > (kept?.atMs ?? 0);
+    if (kept === undefined || isNewerWithoutWords) byId.set(id, hit);
   }
   const best = [...byId.values()];
   return mergeFoundCopies(best, ctx.repeatedChats, (hit) => hit.channelId).slice(0, limit);
