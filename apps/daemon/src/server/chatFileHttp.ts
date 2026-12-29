@@ -14,7 +14,6 @@ import {
 import { noteChatProblem } from "../adapters/chatReach.ts";
 import { findUsableConversation } from "../adapters/chatReading.ts";
 import {
-  dropKeptFile,
   type KeptFilePlace,
   type KeptFilesSource,
   mayKeepFiles,
@@ -25,18 +24,16 @@ import { isWholeFile, readSentPart } from "./byteRange.ts";
 import { createCollector, readStart, readWhileComing, readWithinLimit } from "./chatFileReading.ts";
 import {
   type ChatFileSource,
-  findChatFile,
+  dropCopies,
   findType,
   nameFile,
   toPlace,
+  UNCHANGED_FOR_MS,
 } from "./chatFileSource.ts";
 import { buildFileHeaders, canShowInline, isReadByWindow, isShownByWindow } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
 
 const ANSWER_TIMEOUT_MS = 20_000;
-/** How long a document is taken as it was before it is asked for again. */
-const UNCHANGED_FOR_MS = 10 * 60_000;
-const SIZES = ["whole", "preview", "pdf"] as const;
 const START_RANGE = `bytes=0-${String(FILE_START_BYTES - 1)}`;
 const PASSED_ON_HEADERS = ["content-length", "content-range", "accept-ranges"];
 
@@ -228,20 +225,6 @@ function startExchange(exchange: FileExchange): RunningExchange {
     if (!res.writableFinished) abort.abort();
   });
   return { ...exchange, abort };
-}
-
-/** Lets go of every copy of a file nobody may read any more, or of the one picture or PDF of it. */
-async function dropCopies(
-  isAccessGone: boolean,
-  refused: ChatFileSource,
-  exchange: FileExchange,
-): Promise<void> {
-  const files = SIZES.map((size) => findChatFile(exchange.source.store, exchange, size));
-  const [whole] = files;
-  const isAllGone = isAccessGone || whole?.url === refused.url;
-  for (const file of isAllGone ? files : [refused]) {
-    if (file !== undefined) await dropKeptFile(toPlace(exchange, file));
-  }
 }
 
 /** Says whether a file was refused, is not given out here, or may be there the next time. */

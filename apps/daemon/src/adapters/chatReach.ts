@@ -8,7 +8,7 @@ import {
 import { reportSyncError } from "./syncAllProviders.ts";
 
 /** Whether what this id belongs to is read from this Mac, which takes no connection. */
-function isReadOnThisMac(id: string): boolean {
+export function isReadOnThisMac(id: string): boolean {
   return id.startsWith("whatsapp");
 }
 

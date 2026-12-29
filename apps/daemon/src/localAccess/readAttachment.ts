@@ -8,9 +8,10 @@ const HALF_CHARACTER_AT_END = /[\uD800-\uDBFF]$/;
 
 const FILE_PROBLEMS = {
   notHere:
-    "This file is not on the Mac yet. When the person opens it once in Airdust or in Apple Mail, it can be read",
-  notKept:
-    "Airdust does not keep the files of chats on this Mac, as set in Settings, so it cannot be read here. The person can open it in Airdust",
+    "This file is not on the Mac yet. When the person opens it once in Airdust, or in Apple Mail or WhatsApp, it can be read",
+  notConnected:
+    "This file is not on the Mac yet, and Teams or Slack cannot be reached for it now. Try again later",
+  refused: "Teams or Slack does not hand out this file, so only the person can look for it there",
   sameName: "This message has more files with that name, so only the person can open the right one",
   noText:
     "Only PDF, Word (docx), Excel (xlsx), text, CSV, Markdown and JSON files can be read here. The person can open this file in Airdust",
