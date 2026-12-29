@@ -7,8 +7,8 @@ import { findTeamsMeetingLink, findVideoCallUrl } from "@airdust/shared/calendar
 import { type CalendarViewContext, queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 
 const MINUTE_MS = 60_000;
-/** How long before its start a meeting is about to start. */
-const SOON_MS = 5 * MINUTE_MS;
+/** How long before its start a meeting is about to start, with the whole fifth minute. */
+const SOON_MS = 6 * MINUTE_MS;
 /** How long a call that nobody told the end of can go on after its planned end. */
 const LONGEST_OVER_MS = 2 * 60 * MINUTE_MS;
 /** How early people can go in and still be in the meeting that is planned. */

@@ -25,7 +25,8 @@ const refusedUntilMs = new Map<string, number>();
 const ASK_AGAIN_AFTER_MS = 5 * 60_000;
 
 /** Whether a sign-in may not read a chat, so that asking again soon gives the same. */
-const isRefusal = ({ status }: TeamsApiError) => status === 403 || status === 404;
+const isRefusal = ({ operation, status }: TeamsApiError) =>
+  operation === "messages" && (status === 403 || status === 404);
 
 /**
  * Reads from the newest messages in the chat of a meeting whether its last call began and ended,

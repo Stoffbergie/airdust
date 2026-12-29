@@ -86,6 +86,9 @@ export function noteChatProblem(accountId: string, err: unknown): ChatProblemKin
   const kind = classifyChatProblem(err);
   const isLocalRead = isReadOnThisMac(accountId) && !didProviderAnswer(err);
   if (isLocalRead) reportSyncError("whatsapp", err);
-  if (kind === "rate_limited") pausedUntilMs.set(accountId, Date.now() + readRetryAfterMs(err));
+  if (kind === "rate_limited") {
+    const untilMs = Math.max(pausedUntilMs.get(accountId) ?? 0, Date.now() + readRetryAfterMs(err));
+    pausedUntilMs.set(accountId, untilMs);
+  }
   return kind;
 }

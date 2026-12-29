@@ -47,6 +47,9 @@ export class MeetingWatch {
       const { db } = this.options.store;
       const nowMs = Date.now();
       const links = listMeetingsToWatch(db, { mode: "live", nowMs });
+      for (const link of this.failedLooks.keys()) {
+        if (!links.includes(link)) this.failedLooks.delete(link);
+      }
       for (const link of links) {
         if (!this.underway.has(link)) void this.lookAt(link);
       }
