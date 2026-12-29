@@ -28,7 +28,7 @@ function AccessRow(props: {
   else if (props.isAllowed) statusText = "Allowed";
   return (
     <SettingRow name={props.name} note={props.note} icon={props.icon}>
-      <div className="flex shrink-0 items-center gap-2.5">
+      <div className="flex max-w-full flex-wrap items-center gap-2.5">
         <span className="inline-flex shrink-0 items-center gap-1.5 text-[13.5px] text-ink-muted">
           {showAllowed && (
             <Check size={15} strokeWidth={2.6} aria-hidden="true" className="text-ok" />

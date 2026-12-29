@@ -27,7 +27,7 @@ function AppIconChoice(props: {
       onValueChange={(next) => {
         if (next !== null) props.onChange(next);
       }}
-      className="-mr-1.5 flex gap-1 py-2"
+      className="-mr-1.5 flex flex-wrap gap-1 py-2"
     >
       {APP_ICONS.map((icon) => (
         <Radio
