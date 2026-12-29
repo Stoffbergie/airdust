@@ -18,22 +18,29 @@ export interface MessageLinkCards {
   readonly otherPages: ReadonlyArray<string>;
 }
 
-const toPageKey = (url: string) => dropHash(removeTracking(url)).replace(/\/$/, "");
+const toAddressKey = (url: string) => removeTracking(url).replace(/\/$/, "");
+const toPageKey = (url: string) => toAddressKey(dropHash(url));
 
 /** Whether a title says no more than the site, such as "- YouTube". */
 function namesOnlySite({ title, host }: ChatLinkView): boolean {
   const words = title.toLowerCase().replaceAll(NOT_IN_NAME, "");
-  return [...host.split("."), host.replaceAll(".", "")].includes(words);
+  const [, ...names] = host.split(".").toReversed();
+  return [...names, host].some((name) => name.replaceAll(NOT_IN_NAME, "") === words);
 }
 
 /** Lists the cards of a message. Teams and Slack tell of all the pages they may show. */
 export function listLinkCards(msg: ChatEntry, accountId: string | undefined): MessageLinkCards {
   const places = listMapLinks(msg.blocks).slice(0, MAX_CARDS);
   const placeKeys = new Set(places.map(toPlaceKey));
+  const written = new Set(
+    msg.blocks.flatMap(({ spans }) => spans.flatMap(({ href }) => (href ? [toPageKey(href)] : []))),
+  );
+  const isUseless = (link: ChatLinkView) =>
+    isWhatsApp(accountId) && namesOnlySite(link) && written.has(toPageKey(link.url));
   const pages = msg.links.filter((link) => {
     const place = readMapLink(link.url);
     const isPlace = place !== undefined && placeKeys.has(toPlaceKey(place));
-    return !isPlace && !(isWhatsApp(accountId) && namesOnlySite(link));
+    return !isPlace && !isUseless(link);
   });
   const described = new Set(pages.map(({ url }) => toPageKey(url)));
   const canReadPages = isWhatsApp(accountId) && msg.delivery === undefined;
@@ -52,9 +59,12 @@ export function isOnlyCardLink(msg: ChatEntry, cards: MessageLinkCards): boolean
   if (block?.kind !== "text" || others.length > 0 || msg.edited === true) return false;
   const [link, ...rest] = block.spans.filter(({ text }) => text.trim() !== "");
   if (link === undefined || rest.length > 0) return false;
+  if (link.code === true || link.strike === true) return false;
   const address = removeTracking(link.href ?? link.text.trim());
   const label = removeTracking(link.text.trim());
   if (!showsItsAddress(label, address) && label !== nameAddress(address)) return false;
   const opened = [...cards.places, ...cards.pages].map(({ url }) => url);
-  return [...opened, ...cards.otherPages].some((url) => toPageKey(url) === toPageKey(address));
+  return [...opened, ...cards.otherPages].some(
+    (url) => toAddressKey(url) === toAddressKey(address),
+  );
 }
