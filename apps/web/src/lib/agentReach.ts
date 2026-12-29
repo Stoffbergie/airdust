@@ -1,0 +1,159 @@
+import type { AgentChange, AgentLevel, AgentRights } from "@airdust/contracts";
+import { canAnswerFrom, levelInAccount } from "@airdust/shared/agentRights";
+
+import { type AccountGroup, isSideCalendar } from "./accountGroups.ts";
+import type { AccountSummary } from "./workspaceTypes.ts";
+
+type Accounts = ReadonlyArray<AccountSummary>;
+
+/** How far an agent gets in an account, or that it cannot see it. */
+export type Reach = "off" | AgentLevel;
+
+const REACH_CHOICES: ReadonlyArray<{ readonly id: Reach; readonly name: string }> = [
+  { id: "off", name: "Off" },
+  { id: "read", name: "Read" },
+  { id: "draft", name: "Draft" },
+  { id: "write", name: "Send" },
+];
+
+const REACH_ORDER = REACH_CHOICES.map(({ id }) => id);
+
+/** Those of these accounts that an agent can see. */
+export function findOpen(rights: AgentRights, accounts: Accounts): Accounts {
+  const readIds = new Set(rights.read);
+  return accounts.filter(({ id }) => readIds.has(id));
+}
+
+function rank(reach: Reach): number {
+  return REACH_ORDER.indexOf(reach);
+}
+
+/** The furthest an agent gets in any of these accounts. */
+function findReach(rights: AgentRights, accounts: Accounts): Reach {
+  const reaches = findOpen(rights, accounts).map(({ id }) => levelInAccount(rights, id));
+  return REACH_ORDER.findLast((reach) => reaches.some((one) => one === reach)) ?? "off";
+}
+
+/**
+ * How far an agent gets in all of these accounts that it sees, or null when that differs. What can
+ * only be read does not count beside mail and chats.
+ */
+export function findSharedReach(rights: AgentRights, accounts: Accounts): Reach | null {
+  const open = findOpen(rights, accounts);
+  const answering = open.filter(({ source }) => canAnswerFrom(source));
+  const counted = answering.length > 0 ? answering : open;
+  const [shared, ...others] = new Set(counted.map(({ id }) => levelInAccount(rights, id)));
+  return others.length > 0 ? null : (shared ?? "off");
+}
+
+/** What an account is for: all of it but birthdays and holidays, unless it has nothing else. */
+function findMain(accounts: Accounts): Accounts {
+  const main = accounts.filter((account) => !isSideCalendar(account));
+  return main.length > 0 ? main : accounts;
+}
+
+/**
+ * What can be chosen for these accounts. Only mail and chats can be written in, and nothing more
+ * can be given where Airdust itself is switched off.
+ */
+export function offerReach(rights: AgentRights, accounts: Accounts) {
+  const answering = accounts.filter(({ source }) => canAnswerFrom(source));
+  const offered = answering.length > 0 ? REACH_CHOICES : REACH_CHOICES.slice(0, 2);
+  const now = findReach(rights, accounts);
+  return offered.map(({ id, name }) => {
+    const usable = id === "read" ? findMain(accounts) : answering;
+    const isKept = rank(id) < rank(now) || id === findSharedReach(rights, accounts);
+    const isOffered = isKept || usable.some(({ enabled }) => enabled);
+    return { id, name, isDisabled: !isOffered };
+  });
+}
+
+/**
+ * The change that gives these accounts a reach. Apps that were off stay off, unless all were, or
+ * all that can be written in when the agent gets to write.
+ */
+export function changeReach(rights: AgentRights, accounts: Accounts, reach: Reach): AgentChange {
+  const open = findOpen(rights, accounts);
+  const ids = (chosen: Accounts) => chosen.map(({ id }) => id);
+  if (reach === "off") return { right: "read", accountIds: ids(open), enabled: false };
+  const usual = findMain(accounts).filter(({ enabled }) => enabled);
+  const canAnswer = ({ source, enabled }: AccountSummary) => enabled && canAnswerFrom(source);
+  const isRaised = rank(reach) > rank(findReach(rights, accounts));
+  const needsAnswering = isRaised && reach !== "read" && !open.some(canAnswer);
+  const needed = needsAnswering ? usual.filter(canAnswer) : [];
+  return { level: reach, accountIds: ids(open.length > 0 ? [...open, ...needed] : usual) };
+}
+
+const PART_NAMES: Record<Exclude<AccountSummary["source"], "calendar">, string> = {
+  mail: "mail",
+  teams: "Teams chats",
+  slack: "Slack chats",
+  notes: "notes",
+  reminders: "reminders",
+  whatsapp: "WhatsApp",
+  safari: "Safari",
+};
+
+function capitalise(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
+/** What one part of an account is called. A calendar goes by its own name. */
+export function namePart({ source, displayName }: AccountSummary): string {
+  return source === "calendar" ? displayName : capitalise(PART_NAMES[source]);
+}
+
+function nameCalendars(calendars: Accounts): ReadonlyArray<string> {
+  const [first] = calendars;
+  if (first === undefined) return [];
+  if (calendars.length > 1) return [`${String(calendars.length)} calendars`];
+  return [`the calendar ${first.displayName}`];
+}
+
+const PART_LIST = new Intl.ListFormat("en-GB");
+
+/** Names what an agent can see of an account or, when that is nothing, what there would be. */
+export function describeParts({ accounts }: AccountGroup, rights: AgentRights): string {
+  const open = findOpen(rights, accounts);
+  const shown = open.length > 0 ? open : findMain(accounts);
+  const apps = shown.flatMap(({ source }) => (source === "calendar" ? [] : [PART_NAMES[source]]));
+  const parts = [
+    ...new Set(apps),
+    ...nameCalendars(shown.filter(({ source }) => source === "calendar")),
+  ];
+  return capitalise(PART_LIST.format(parts));
+}
+
+function countAccounts(amount: number): string {
+  return amount === 1 ? "1 account" : `${String(amount)} accounts`;
+}
+
+/** Sums up what an agent can do now, and what that means for the person. */
+export function summarizeReach(rights: AgentRights, groups: ReadonlyArray<AccountGroup>) {
+  const count = (right: AgentLevel) => {
+    const ids = new Set(rights[right]);
+    return groups.filter(({ accounts }) =>
+      accounts.some(({ id, enabled }) => enabled && ids.has(id)),
+    ).length;
+  };
+  const [read, draft, write] = [count("read"), count("draft"), count("write")];
+  if (read === 0) {
+    const isPossible = groups.some(({ accounts }) => accounts.some(({ enabled }) => enabled));
+    const next = isPossible
+      ? "Give it an account below."
+      : "Add or switch on an account in Settings first.";
+    return { title: "Can see nothing now", detail: next };
+  }
+  const reads = `Reads ${countAccounts(read)}`;
+  if (write > 0) {
+    return {
+      title: read === 1 ? `${reads} and sends from it` : `${reads} and sends from ${String(write)}`,
+      detail: "You get a minute to stop each message it sends.",
+    };
+  }
+  if (draft === 0) return { title: reads, detail: "It writes and sends nothing." };
+  return {
+    title: `${reads} and writes drafts`,
+    detail: "Each draft waits for you, and only you can send it.",
+  };
+}
