@@ -30,7 +30,7 @@ export class PresenceWatch {
   private async look(): Promise<void> {
     const wasAway = this.isAway;
     const isUntouched = await isMacUntouched();
-    this.isAway = isUntouched && (wasAway || !(await isMacWatchedOrHeard()));
+    this.isAway = isUntouched && !(await isMacWatchedOrHeard());
     if (this.isStopped) return;
     if (wasAway && !this.isAway) this.onBack();
     this.start();
