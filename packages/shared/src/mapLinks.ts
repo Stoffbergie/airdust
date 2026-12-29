@@ -26,7 +26,7 @@ export interface MapLink {
 const joinPosition = (found: RegExpExecArray | null | undefined) =>
   found ? `${found[1]},${found[2]}` : undefined;
 
-const isApple = (url: string) => readHost(url).endsWith("apple.com");
+const isApple = (url: string) => readHost(url) === "maps.apple.com";
 
 /** Where a place is. For Google, `ll` is only the middle of the map around it. */
 function readPosition({ href, pathname, searchParams }: URL): string | undefined {
