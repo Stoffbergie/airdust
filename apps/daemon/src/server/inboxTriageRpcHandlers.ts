@@ -8,6 +8,7 @@ import {
   setInboxItemUnread,
   toggleInboxItemFlag,
 } from "../store/InboxMutations.ts";
+import { queryHoverPeek } from "../store/InboxPeekQuery.ts";
 import {
   dropWaitingMailMove,
   type MailTargetFolder,
@@ -117,6 +118,11 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       nowMs: ctx.nowMs(),
       useUtc: ctx.mode === "local-fixtures",
     }),
+  "inbox.hoverPeek": (ctx, p) =>
+    queryHoverPeek(ctx.store.db, str(p, "id"), {
+      nowMs: ctx.nowMs(),
+      useUtc: ctx.mode === "local-fixtures",
+    }) ?? null,
   "inbox.settle": (ctx, p) =>
     moveInboxItem(ctx, { id: str(p, "id"), targetId: optStr(p, "targetId"), state: "settled" }),
   "inbox.archive": (ctx, p) => moveInboxItem(ctx, { id: str(p, "id"), state: "archived" }),
