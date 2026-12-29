@@ -56,6 +56,8 @@ interface LockedComposerBarProps {
   readonly draftKey: string;
   /** Names the box for screen readers, such as "Message Annelie". */
   readonly label: string;
+  /** What the empty box says while no message is picked to answer. */
+  readonly placeholder?: string | undefined;
   readonly accountId: string | undefined;
   /** The address a mail reply goes out from, which is always the one its thread arrived at. */
   readonly lockedAccount?: string | undefined;
@@ -254,7 +256,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
         boxRef={boxRef}
         messageKey={`${draftKey}:${String(sentCount)}`}
         label={props.label}
-        placeholder="Write a reply"
+        placeholder={(!saved.answered && props.placeholder) || "Write a reply"}
         written={written}
         onChange={(next) => updateReply(toDraftText(next))}
         accountId={props.accountId}

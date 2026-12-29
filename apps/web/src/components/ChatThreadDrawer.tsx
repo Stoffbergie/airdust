@@ -1,14 +1,13 @@
-import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
-import { chatDraftKey } from "../lib/chatDelivery.ts";
 import type { OwnLook } from "../lib/chatPersonContext.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
-import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
 import type { ChatLoading } from "../lib/useChatLoader.ts";
 import { useOpenedThread } from "../lib/useConversationReading.ts";
 import { useLitCount } from "../lib/useLitCount.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
+import { useThreadBox } from "../lib/useThreadBox.ts";
 import { useWithSending } from "../lib/useWithSending.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
@@ -39,8 +38,8 @@ interface ChatThreadDrawerProps {
   readonly focusCount: number;
   readonly revision: number;
   readonly allowSend: boolean;
-  /** False where a reply has to quote the first message, and that one is not here. */
-  readonly canReply: boolean;
+  /** Whether a reply quotes one of its messages, as in a Teams chat, which has no threads. */
+  readonly isThreadedByQuotes: boolean;
   readonly notice?: ReactNode;
   readonly actions: ChatMessageActions;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
@@ -81,22 +80,15 @@ function describeRepliesDay(
     : { note: undefined, shownDay: parentDay };
 }
 
-/** Leaves the cursor alone when another box is being written in by the time the replies are here. */
-function useFocusedInput(focusCount: number) {
-  const inputRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (focusCount > 0) focusUnlessTyping(inputRef.current);
-  }, [focusCount]);
-  return inputRef;
-}
-
 /** A message and its replies, beside the conversation it is in. */
 export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const { channelId, parentId, parentMessage, self, askedAtMs } = props;
   const replies = useWithSending(props.replies, { channelId, parentId, self, askedAtMs });
   const loadStatus = useOpenedThread(channelId, parentId, props.revision);
-  const inputRef = useFocusedInput(props.focusCount);
-  useOlderFiles(channelId, parentMessage ? [parentMessage, ...replies] : replies, props.revision);
+  const messages = parentMessage ? [parentMessage, ...replies] : replies;
+  useOlderFiles(channelId, messages, props.revision);
+  const { isThreadedByQuotes, focusCount } = props;
+  const box = useThreadBox({ channelId, parentId, messages, isThreadedByQuotes, focusCount });
   const litCount = useLitCount(props.focusedMessage);
   const missingNote = describeMissingReplies(props, loadStatus);
   const hasFailed = props.loading.hasThreadFailed;
@@ -106,7 +98,8 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const threadActions = {
     ...props.actions,
     onOpenThread: undefined,
-    boxKey: chatDraftKey(channelId, parentId),
+    onReply: box.onReply,
+    boxKey: box.boxKey,
   };
 
   return (
@@ -152,15 +145,16 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         />
       </ChatScrollArea>
       {props.notice}
-      {props.canReply && (
+      {box.canReply && (
         <ChatMessageBox
           channelId={channelId}
           parentId={parentId}
-          messages={parentMessage ? [parentMessage, ...replies] : replies}
+          messages={messages}
           isLoading={loadStatus === "loading" || missingNote === LOADING_NOTE}
-          boxRef={inputRef}
+          boxRef={box.inputRef}
           accountId={props.accountId}
           label="Reply in thread"
+          placeholder={box.placeholder}
           allowSend={props.allowSend}
           onEnableSend={props.onEnableSend}
           onSend={props.onSendReply}

@@ -15,7 +15,7 @@ import {
 } from "./chatDelivery.ts";
 import { queryMessageFiles } from "./chatFiles.ts";
 import { readMessageBody } from "./chatMessageBody.ts";
-import { createQuoteLinker, describeAnswer } from "./chatQuotes.ts";
+import { createAnswerDescriber, createQuoteLinker } from "./chatQuotes.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import {
   type ChatClock,
@@ -316,6 +316,7 @@ export function queryChatMessages(
   const linkQuotes = createQuoteLinker(db, options.channelId, options.clock);
   const isQuotedThread =
     options.parentId !== undefined && isThreadedByQuotes(db, options.channelId);
+  const describeAnswer = createAnswerDescriber();
   let prevSender = "";
   let prevAt = 0;
   let prevDayLabel = "";
@@ -328,7 +329,7 @@ export function queryChatMessages(
     prevAt = at;
     prevDayLabel = dayLabel;
     const hydrated = hydrateChatMessageRow(db, row, options.clock, compact);
-    const message = isQuotedThread ? describeAnswer(hydrated) : hydrated;
+    const message = isQuotedThread ? describeAnswer(hydrated, sender) : hydrated;
     return {
       ...message,
       lastReply: row.parent_item_id === null ? readLastReply(db, row, options.clock) : undefined,

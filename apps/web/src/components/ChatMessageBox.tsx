@@ -55,6 +55,7 @@ export function ChatMessageBox(props: {
   readonly isLoading?: boolean;
   readonly accountId: string | undefined;
   readonly label: string;
+  readonly placeholder?: string | undefined;
   readonly boxRef: RefObject<HTMLDivElement | null>;
   readonly allowSend: boolean;
   readonly onEnableSend: () => void;
@@ -72,6 +73,7 @@ export function ChatMessageBox(props: {
       inputRef={boxRef}
       accountId={props.accountId}
       label={props.label}
+      placeholder={props.placeholder}
       allowSend={props.allowSend}
       onEnableSend={props.onEnableSend}
       notice={

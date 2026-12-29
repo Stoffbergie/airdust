@@ -16,9 +16,9 @@ import { ChatRepliesRow } from "./ChatRepliesRow.tsx";
 import { DeleteMessageQuestion } from "./DeleteMessageQuestion.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
-/** Keeps a long name clear of the actions over the corner of its message. */
+/** Keeps a long name clear of the actions over the corner of its message. A narrow row has fewer. */
 const BESIDE_TOOLBAR =
-  "group-hover:pr-52 group-has-focus-visible:pr-52 group-has-[[data-message-bar]_[aria-expanded=true]]:pr-52";
+  "[--toolbar:13rem] @max-[480px]:[--toolbar:7rem] group-hover:pr-[var(--toolbar)] group-has-focus-visible:pr-[var(--toolbar)] group-has-[[data-message-bar]_[aria-expanded=true]]:pr-[var(--toolbar)]";
 
 /** Shown on a message that comes into the inbox, while that is being chosen. */
 function InboxMark({ msg }: { readonly msg: ChatEntry }) {

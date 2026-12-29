@@ -40,6 +40,33 @@ export function readAnsweredExternalId(
   return start?.passedOnFrom === undefined ? start?.quotedExternalId : undefined;
 }
 
+interface ThreadReply {
+  readonly channelId: string;
+  readonly parentId?: string | undefined;
+  readonly answersId?: string | undefined;
+}
+
+/**
+ * Chooses what a reply in a thread made of quotes goes out with, when nothing was picked. That is
+ * the newest message of somebody else that is there now, as another can arrive before it is sent.
+ */
+export function chooseQuote(
+  db: DatabaseSync,
+  { channelId, parentId, answersId }: ThreadReply,
+): string | undefined {
+  if (parentId === undefined || answersId !== undefined) return undefined;
+  if (!isThreadedByQuotes(db, channelId)) return undefined;
+  return sqlGet<{ readonly id: string }>(
+    db,
+    `SELECT id FROM items
+     WHERE parent_item_id = ? AND container_id = ?
+       AND (flags_mask & ${String(DELETED_FLAG | 8)}) = 0
+     ORDER BY created_at DESC LIMIT 1`,
+    parentId,
+    channelId,
+  )?.id;
+}
+
 interface MovedReply {
   readonly id: string;
   /** Null when it goes back into the conversation. */

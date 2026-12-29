@@ -86,7 +86,10 @@ function validateTeamsTarget(
   }
   const { accountId } = row;
   const parentId = asString(row.payload["parentId"]);
-  const place = findTeamsReplyPlace(store, { channelId, accountId, parentId });
+  const answersId = asString(row.payload["answersId"]);
+  const quotesId = asString(row.payload["quotesId"]);
+  const thread = { channelId, accountId, parentId };
+  const place = findTeamsReplyPlace(store, thread, { answersId, quotesId });
   if (place === undefined) return { ok: false, reason: "error:parent_channel_mismatch" };
   const bodyText = resolveChatBody(row);
   if (bodyText.length === 0 && row.files === undefined)

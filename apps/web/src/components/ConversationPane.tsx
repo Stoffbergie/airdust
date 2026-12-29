@@ -99,16 +99,20 @@ function ConversationHeader(props: {
     <ChatHeaderBar heading={heading} isMuted={isMuted}>
       {heading !== undefined && (
         <>
-          <IconButton label="Search" shortcut="⌘K" onClick={onOpenSearch}>
-            <Search size={17} strokeWidth={1.6} />
-          </IconButton>
-          <IconButton
-            label="Details"
-            isPressed={props.showsDetails}
-            onClick={props.onToggleDetails}
-          >
-            <Info size={17} strokeWidth={1.6} />
-          </IconButton>
+          <span className="inline-flex @max-[440px]:hidden">
+            <IconButton label="Search" shortcut="⌘K" onClick={onOpenSearch}>
+              <Search size={17} strokeWidth={1.6} />
+            </IconButton>
+          </span>
+          <span className="inline-flex @max-[380px]:hidden">
+            <IconButton
+              label="Details"
+              isPressed={props.showsDetails}
+              onClick={props.onToggleDetails}
+            >
+              <Info size={17} strokeWidth={1.6} />
+            </IconButton>
+          </span>
         </>
       )}
       {triage}
@@ -142,9 +146,6 @@ function ConversationSideContent(props: {
     );
   }
   if (pane.openThread === undefined) return null;
-  const { parentMessage } = pane.openThread;
-  const isThreadedByQuotes = heading?.isDirectMessage === true && heading.source === "teams";
-  const canQuoteStart = parentMessage !== undefined && parentMessage.isDeleted !== true;
   return (
     <ChatThreadDrawer
       key={pane.openThread.parentId}
@@ -154,7 +155,7 @@ function ConversationSideContent(props: {
       self={props.self}
       askedAtMs={conversation.threadAskedAtMs}
       allowSend={view.allowSend}
-      canReply={!isThreadedByQuotes || canQuoteStart}
+      isThreadedByQuotes={heading?.isDirectMessage === true && heading.source === "teams"}
       onEnableSend={view.onEnableSend}
       loading={conversation.loading}
       isOpened={conversation.isOpened}
