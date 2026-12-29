@@ -35,6 +35,13 @@ export function describeList(section: keyof typeof LISTS, amount: number): Agent
   return { title, description: `Looked at ${count(amount, singular)}`, section };
 }
 
+/** What a request for busy times is called in the activity of a connection. */
+export const LOOKED_AT_BUSY_TIMES: AgentUse = {
+  title: "Calendar",
+  description: "Looked at when you are busy",
+  section: "calendar",
+};
+
 /** Describes a summary of what is new, who waits and what is on today. */
 export function describeCatchUp(amount: number): AgentUse {
   return {

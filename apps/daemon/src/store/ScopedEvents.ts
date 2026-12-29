@@ -30,7 +30,7 @@ const ANSWERS: Readonly<Record<RsvpStatus, string>> = {
 };
 
 /** Lists who is asked to come, which the organizer and a room are not. */
-function listAsked(row: CalendarRowSql): ReadonlyArray<CalendarAttendeeView> {
+export function listAsked(row: CalendarRowSql): ReadonlyArray<CalendarAttendeeView> {
   const attendees = parseJsonSafe<Array<CalendarAttendeeView>>(row.attendees_json, []);
   const organizerEmail = row.organizer_email.toLowerCase();
   return attendees.filter(
@@ -56,6 +56,18 @@ function describeGuests(
   );
 }
 
+/** Says when an event starts and ends, with only the days when it lasts all day. */
+export function describeTimes(row: CalendarRowSql): {
+  readonly start: string;
+  readonly end: string;
+} {
+  const start = formatLocalIso(row.start_at);
+  const end = formatLocalIso(row.end_at);
+  return row.is_all_day === 1
+    ? { start: start.slice(0, 10), end: end.slice(0, 10) }
+    : { start, end };
+}
+
 function mapEvent(row: CalendarRowSql): ScopedItem {
   const isAllDay = row.is_all_day === 1;
   const asked = listAsked(row);
@@ -65,8 +77,7 @@ function mapEvent(row: CalendarRowSql): ScopedItem {
     accountId: row.account_id,
     title: row.title,
     calendar: row.calendar_label,
-    start: isAllDay ? formatLocalIso(row.start_at).slice(0, 10) : formatLocalIso(row.start_at),
-    end: isAllDay ? formatLocalIso(row.end_at).slice(0, 10) : formatLocalIso(row.end_at),
+    ...describeTimes(row),
     allDay: isAllDay,
     myResponse: asked.length === 0 ? undefined : row.rsvp_status,
     cancelled: row.is_cancelled === 1 || undefined,
@@ -175,7 +186,7 @@ function toEventKey(row: CalendarRowSql): string {
 }
 
 /** Reads the events overlapping a time range in the allowed calendars, earliest first. */
-function readEvents(
+export function readEvents(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   range: TimeRange,

@@ -51,10 +51,21 @@ export function writeChatText(row: BodyRow & { readonly snippet: string }): stri
   return [text, ...cards, writeButtons(buttons)].filter((part) => part !== "").join("\n");
 }
 
-/** Writes the reactions on a message, as `👍 3, ✅ 1 (me)`. */
-export function writeReactions(reactions: ReadonlyArray<ChatReactionView>): string | undefined {
+const REACTORS_NAMED = 10;
+
+/** Writes the reactions on a message, as `👍 3 (me, Anna, 1 more), ✅ 1 (Piet)`. */
+export function writeReactions(
+  reactions: ReadonlyArray<ChatReactionView>,
+  nameOf: (personId: string) => string | undefined,
+): string | undefined {
   if (reactions.length === 0) return undefined;
   return reactions
-    .map(({ emoji, count, meReacted }) => `${emoji} ${String(count)}${meReacted ? " (me)" : ""}`)
+    .map(({ emoji, count, meReacted, by = [] }) => {
+      const others = by.slice(0, REACTORS_NAMED).flatMap((id) => nameOf(id) ?? []);
+      const names = meReacted ? ["me", ...others] : others;
+      const left = count - names.length;
+      const who = names.length > 0 && left > 0 ? [...names, `${String(left)} more`] : names;
+      return `${emoji} ${String(count)}${who.length > 0 ? ` (${who.join(", ")})` : ""}`;
+    })
     .join(", ");
 }

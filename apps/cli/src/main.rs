@@ -268,8 +268,8 @@ fn tool_manifest() -> Value {
         ),
         describe_tool(
             "calendar_list",
-            "List calendar events, earliest first, for the next seven days unless dates are given. Long notes are cut short; read gives all of them",
-            json!({ "from": date("Start"), "to": date("End, not included"), "limit": limit, "offset": offset }),
+            "List calendar events, earliest first, for the next seven days unless dates are given. Long notes are cut short; read gives all of them. With busy it says in a few words when the person is busy, to find a free time",
+            json!({ "from": date("Start"), "to": date("End, not included"), "busy": { "type": "boolean", "description": "Give only the hours they are busy, day by day. maybe is what they did not accept yet, wholeDays what takes a day or longer. Every other time is free" }, "limit": limit, "offset": offset }),
             json!([])
         ),
         describe_reply_tool(
