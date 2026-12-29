@@ -157,6 +157,13 @@ fn post_call(
     )
 }
 
+/// Leaves out the characters that a terminal would take for commands.
+fn without_controls(text: &str) -> String {
+    text.chars()
+        .filter(|one| matches!(one, '\n' | '\t') || !one.is_control())
+        .collect()
+}
+
 /// Returns the data as text, after a note when some of it may be out of date or missing.
 fn read_answer(reply: &str) -> Result<Vec<String>, String> {
     let parsed: Value =
@@ -726,7 +733,9 @@ fn main() {
             }
             let reply = call_daemon(&connection, method, &params);
             if command == "look" {
-                reply.and_then(|reply| read_answer(&reply).map(|parts| parts.join("\n\n")))
+                reply.and_then(|reply| {
+                    read_answer(&reply).map(|parts| without_controls(&parts.join("\n\n")))
+                })
             } else {
                 reply
             }

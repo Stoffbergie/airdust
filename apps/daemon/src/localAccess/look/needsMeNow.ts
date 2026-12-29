@@ -2,7 +2,16 @@
 import type { ScopedDb } from "../../store/ScopedDb.ts";
 import { formatLocalIso } from "../../store/ScopedItem.ts";
 import { ArgumentError } from "../callArguments.ts";
-import { type Entry, type Reader, readEntryText, writeEntry, writeMeeting } from "./entryLines.ts";
+import {
+  type Entry,
+  type Reader,
+  isLater,
+  readEntryId,
+  readEntryText,
+  shortenEntryId,
+  writeEntry,
+  writeMeeting,
+} from "./entryLines.ts";
 import { writeNow } from "./plainLines.ts";
 
 const DAY_MS = 86_400_000;
@@ -19,15 +28,26 @@ interface SectionEntries {
   readonly hasMore: boolean;
 }
 
-/** Reads where to go on: a section and how many of it were given, such as `waiting:8`. */
-function readMore(
-  more: string,
-): { readonly section: Section; readonly offset: number } | undefined {
+/** Where to go on: after which entry, and how many were given up to that one. */
+interface NextPart {
+  readonly section: Section;
+  readonly lastId: string;
+  readonly count: number;
+}
+
+/** Reads where to go on, such as `waiting:m4+8`. */
+function readMore(more: string): NextPart | undefined {
   if (more === "") return undefined;
-  const [name, offset = ""] = more.split(":");
-  const isKnown = name === "waiting" || name === "new";
-  if (isKnown && /^\d{1,3}$/.test(offset)) return { section: name, offset: Number(offset) };
-  throw new ArgumentError(`more has to be what the answer before gave, such as "waiting:8"`);
+  const [, name, lastId = "", count] = /^(waiting|new):([a-z]\d+)\+(\d{1,3})$/.exec(more) ?? [];
+  if (name === "waiting" || name === "new") return { section: name, lastId, count: Number(count) };
+  throw new ArgumentError(`more has to be what the answer before gave, such as "waiting:m4+8"`);
+}
+
+/** Finds how many entries to skip. The last one that was given can be gone from the list by now. */
+function findOffset(entries: ReadonlyArray<Entry>, next: NextPart, { scoped }: Reader): number {
+  const lastId = scoped.resolveId(next.lastId);
+  const index = entries.findIndex((entry) => readEntryId(entry) === lastId);
+  return index < 0 ? next.count - 1 : index + 1;
 }
 
 function writeSection(
@@ -39,7 +59,9 @@ function writeSection(
   const end = offset + PAGE_LENGTHS[section];
   const lines = entries.slice(offset, end).map((entry) => writeEntry(entry, reader));
   const rest = entries.length - end;
-  const more = `${String(rest)} more: look again with more "${section}:${String(end)}"`;
+  const last = entries[end - 1];
+  const next = last && `${section}:${shortenEntryId(last, reader)}+${String(end)}`;
+  const more = `${String(rest)}${hasMore ? " or more" : ""} more: look again with more "${next}"`;
   const unlisted = hasMore ? NOT_ALL : "";
   return [TITLES[section], ...lines, rest > 0 ? more : unlisted]
     .filter((line) => line !== "")
@@ -49,10 +71,14 @@ function writeSection(
 /** Whether an event is not over. One that lasts all day has only the days it is on. */
 function isStillToCome(event: Entry, now: string): boolean {
   const end = readEntryText(event, "end");
-  return event["allDay"] === true ? end >= now.slice(0, 10) : end > now;
+  return event["allDay"] === true ? end >= now.slice(0, 10) : isLater(end, now);
 }
 
 function writeToday({ entries: events, hasMore }: SectionEntries, reader: Reader): string {
+  const nowMs = Date.parse(reader.now);
+  const isReadable =
+    reader.scoped.calendar.listBusyTimes({ fromMs: nowMs, toMs: nowMs + 1 }) !== undefined;
+  if (!isReadable) return "No calendar can be read here, so meetings are not known.";
   if (events.length === 0) return "No meetings today.";
   const coming = events.filter((event) => isStillToCome(event, reader.now));
   const endedCount = events.length - coming.length;
@@ -77,7 +103,8 @@ export async function writeNeedsMeNow(
   };
   const amount = found.waitingForAnswer.length + found.otherNew.length + found.today.length;
   if (asked !== undefined) {
-    const { section, offset } = asked;
+    const { section } = asked;
+    const offset = findOffset(sections[section].entries, asked, reader);
     const text = writeSection(section, { ...sections[section], offset }, reader);
     return { text: text || "Nothing more there.", amount };
   }
@@ -87,7 +114,7 @@ export async function writeNeedsMeNow(
     writeSection("waiting", sections.waiting, reader) || "Nobody waits for an answer.",
     writeToday({ entries: found.today, hasMore: found.hasMoreToday }, reader),
     writeSection("new", sections.new, reader),
-    doneCount > 0 ? `${String(doneCount)} more came in and are dealt with.` : "",
+    doneCount > 0 ? `${String(doneCount)} more came in and are dealt with or put off.` : "",
   ];
   return { text: parts.filter((part) => part !== "").join("\n\n"), amount };
 }

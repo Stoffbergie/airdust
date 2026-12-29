@@ -17,7 +17,7 @@ function writeDay(at: string, now: string): string {
 /** Writes a local time as short as it is clear: only the clock when it is today. */
 export function writeTime(at: string, now: string): string {
   const clock = at.slice(11, 16);
-  if (at.slice(0, 10) === now.slice(0, 10)) return clock;
+  if (at.slice(0, 10) === now.slice(0, 10)) return clock || "today";
   return clock === "" ? writeDay(at, now) : `${writeDay(at, now)} ${clock}`;
 }
 

@@ -7,6 +7,7 @@ import type { InboxItemView } from "@airdust/contracts";
 import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
 import { startOfDay } from "./calendarDaySlices.ts";
 import { type PlacedInboxItem, readInboxRows } from "./InboxQueries.ts";
+import { sqlGet } from "./queryRows.ts";
 import { readRepeatedChats } from "./repeatedChats.ts";
 import { leaveOutCopies } from "./scopedChats.ts";
 import { describeMeeting, listScopedEvents } from "./ScopedEvents.ts";
@@ -96,6 +97,13 @@ async function findWaiting(
   return waiting;
 }
 
+/** Reads which message an entry about a chat stands for now. The entry moves on to newer ones. */
+function readMessageId(db: DatabaseSync, { id, kind }: InboxItemView): string | undefined {
+  if (kind !== "channel") return undefined;
+  const sql = `SELECT target_id AS id FROM inbox_items WHERE id = ?`;
+  return sqlGet<{ readonly id: string }>(db, sql, id)?.id;
+}
+
 /** Lists what came in since a moment, also what was dealt with or put off since. */
 function listCameIn(
   db: DatabaseSync,
@@ -152,6 +160,7 @@ export async function catchUpScoped(
     since: formatLocalIso(sinceMs),
     waitingForAnswer: waiting.slice(0, limit).map(({ item, why, answeredBy }) => ({
       ...describeInboxItem(db, item),
+      messageId: readMessageId(db, item),
       why,
       alreadyAnsweredBy: answeredBy.length > 0 ? answeredBy : undefined,
       isNew: item.arrivedAt > sinceMs || undefined,
@@ -159,6 +168,7 @@ export async function catchUpScoped(
     hasMoreWaiting: waiting.length > limit,
     otherNew: otherNew.slice(0, limit).map((item) => ({
       ...describeInboxItem(db, item),
+      messageId: readMessageId(db, item),
       state: readDoneState(item),
     })),
     hasMoreNew: otherNew.length > limit,

@@ -260,13 +260,10 @@ function findOperation(name: string): Operation | undefined {
   return Object.hasOwn(SEND_OPERATIONS, name) ? SEND_OPERATIONS[name] : undefined;
 }
 
-/** Has the ids of a call stand for what they are short for. */
-function withWholeIds(scoped: ScopedDb, params: Record<string, unknown>): Record<string, unknown> {
-  const whole = ["id", "to"].flatMap((key) => {
-    const value = params[key];
-    return typeof value === "string" ? [[key, scoped.resolveId(value.trim())]] : [];
-  });
-  return { ...params, ...Object.fromEntries(whole) };
+/** Has the id of a call stand for what it is short for. */
+function withWholeId(scoped: ScopedDb, params: Record<string, unknown>): Record<string, unknown> {
+  const { id } = params;
+  return typeof id === "string" ? { ...params, id: scoped.resolveId(id.trim()) } : params;
 }
 
 async function runOperation(
@@ -276,7 +273,7 @@ async function runOperation(
 ): Promise<LocalAccessResult> {
   try {
     refuseUnknownArguments(params, KNOWN_ARGUMENTS[name] ?? []);
-    const outcome = await run(scoped, withWholeIds(scoped, params));
+    const outcome = await run(scoped, withWholeId(scoped, params));
     const note = describeOutOfDateChats(scoped, name, params);
     if (!outcome.ok) {
       const isSure = outcome.code !== "notFound" || note === undefined;
