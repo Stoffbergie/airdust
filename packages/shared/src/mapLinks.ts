@@ -4,7 +4,7 @@ import { tidyMessage } from "./tidyMessage.ts";
 import { isMapsAddress, readHost, readMapPlace } from "./webAddressNames.ts";
 
 const PLACE_POSITION = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/;
-const POSITION = /^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/;
+const POSITION = /^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)(?=\s*(?:\(|$))/;
 const SHOWN_POSITION = /^\/maps\/place\/[^/]+\/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/;
 const ROUTE_OR_SEARCH = /^\/maps\/(?:dir|search\/[^/])|^\/(?:directions|search)/;
 const ROUTE_KEYS = ["daddr", "saddr", "destination"];
@@ -26,8 +26,12 @@ export interface MapLink {
 const joinPosition = (found: RegExpExecArray | null | undefined) =>
   found ? `${found[1]},${found[2]}` : undefined;
 
-function readPosition({ pathname, searchParams }: URL): string | undefined {
-  const asked = ["coordinate", "ll", "q", "query"].map((key) => searchParams.get(key) ?? "");
+const isApple = (url: string) => readHost(url).endsWith("apple.com");
+
+/** Where a place is. For Google, `ll` is only the middle of the map around it. */
+function readPosition({ href, pathname, searchParams }: URL): string | undefined {
+  const keys = isApple(href) ? ["coordinate", "ll", "q"] : ["q", "query"];
+  const asked = keys.map((key) => searchParams.get(key) ?? "");
   const found =
     PLACE_POSITION.exec(pathname) ??
     asked.map((text) => POSITION.exec(text)).find((match) => match !== null);
@@ -40,7 +44,7 @@ function readName(url: URL): Pick<MapLink, "name" | "address" | "words"> {
   if (words === undefined) return {};
   const address = url.searchParams.get("address");
   if (address && address !== words) return { name: words, address, words: `${words}, ${address}` };
-  const [name, ...rest] = words.split(/,\s*/);
+  const [name, ...rest] = words.split(/,\s+/);
   return { name, address: rest.join(", ") || undefined, words };
 }
 
@@ -53,7 +57,9 @@ export function readMapLink(url: string): MapLink | undefined {
   const place = readName(parsed);
   const position = readPosition(parsed);
   if (place.words === undefined && position === undefined) return undefined;
-  const near = joinPosition(SHOWN_POSITION.exec(parsed.pathname));
+  const near = joinPosition(
+    SHOWN_POSITION.exec(parsed.pathname) ?? POSITION.exec(parsed.searchParams.get("ll") ?? ""),
+  );
   return { url, ...place, position, near: position === undefined ? near : undefined };
 }
 
@@ -62,8 +68,7 @@ export const toPlaceKey = ({ url, words, position, near = "" }: MapLink) =>
   position ?? (words === undefined ? url : `${words} ${near}`);
 
 /** The app a link to a place opens in. */
-export const nameMapsApp = ({ url }: MapLink) =>
-  readHost(url).endsWith("apple.com") ? "Apple Maps" : "Google Maps";
+export const nameMapsApp = ({ url }: MapLink) => (isApple(url) ? "Apple Maps" : "Google Maps");
 
 /** The places a message links to, each once. What it quotes or passes on is left out. */
 export function listMapLinks(blocks: ReadonlyArray<ChatBodyBlock>): ReadonlyArray<MapLink> {

@@ -62,17 +62,20 @@ export function isMapsAddress({ hostname, pathname }: URL): boolean {
   return hostname.startsWith("maps.") || /^\/maps(?:\/|$)/.test(pathname);
 }
 
+/** Whether words name a place, unlike a position or the address of a site. */
+const isPlaceName = (words: string) =>
+  words !== "" && !COORDINATES.test(words) && listNamedHosts(words).length === 0;
+
 /** The words a link to Google Maps or Apple Maps looks a place up with. */
 export function readMapPlace(address: string): string | undefined {
   const url = URL.canParse(address) ? new URL(address) : undefined;
   if (url === undefined || !isMapsAddress(url)) return undefined;
   const inPath = PLACE_IN_PATH.exec(url.pathname)?.[1];
-  const asked = ["q", "query", "name", "address"]
-    .map((key) => url.searchParams.get(key))
-    .find(Boolean);
-  const words = inPath === undefined ? asked?.trim() : decodeWords(inPath);
-  if (words === undefined || words === "" || COORDINATES.test(words)) return undefined;
-  return listNamedHosts(words).length > 0 ? undefined : words;
+  const words =
+    inPath === undefined
+      ? ["q", "query", "name", "address"].map((key) => url.searchParams.get(key)?.trim() ?? "")
+      : [decodeWords(inPath) ?? ""];
+  return words.find(isPlaceName);
 }
 
 const dropStart = (address: string) =>
