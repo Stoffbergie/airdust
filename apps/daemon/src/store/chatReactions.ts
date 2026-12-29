@@ -60,8 +60,26 @@ export function readChatReactions(store: StoreDb, itemId: string): ReadonlyArray
   return parseChatReactions(readStoredReactions(store, itemId));
 }
 
+const waitingCounts = new Map<string, number>();
+
+/** Keeps the person's own reaction as it is shown while its change is on its way. */
+export async function whileReactionWaits(
+  itemId: string,
+  change: () => Promise<void>,
+): Promise<void> {
+  waitingCounts.set(itemId, (waitingCounts.get(itemId) ?? 0) + 1);
+  try {
+    await change();
+  } finally {
+    const left = (waitingCounts.get(itemId) ?? 1) - 1;
+    if (left > 0) waitingCounts.set(itemId, left);
+    else waitingCounts.delete(itemId);
+  }
+}
+
 /** Whether the person reacted here just now, so a download may not show it yet. */
 export function isOwnReactionSettling(itemId: string): boolean {
+  if (waitingCounts.has(itemId)) return true;
   return Date.now() - (setAtMsByItem.get(itemId) ?? 0) < SETTLES_WITHIN_MS;
 }
 

@@ -1,4 +1,8 @@
-import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
+import {
+  readChatReactions,
+  setOwnChatReaction,
+  whileReactionWaits,
+} from "../store/chatReactions.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatChangeWords,
@@ -91,14 +95,13 @@ export async function toggleProviderReaction(
   };
   show(isOn);
   try {
-    await sendInOrder(`${itemId}:${emoji}`, {
-      isOn,
-      send: async () => {
-        const { driver: current, listed, externalId } = findChatChangeTarget(store, itemId, WORDS);
-        await current.setReaction(toConversationRef(listed), externalId, { key, isOn });
-      },
-      onSettled: show,
-    });
+    const send = async () => {
+      const { driver: current, listed, externalId } = findChatChangeTarget(store, itemId, WORDS);
+      await current.setReaction(toConversationRef(listed), externalId, { key, isOn });
+    };
+    await whileReactionWaits(itemId, () =>
+      sendInOrder(`${itemId}:${emoji}`, { isOn, send, onSettled: show }),
+    );
   } catch (err) {
     throw toChatChangeError(store, err, WORDS);
   }

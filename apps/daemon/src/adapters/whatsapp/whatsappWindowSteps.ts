@@ -212,46 +212,6 @@ function isRightChat(window, chat) {
   return false;
 }
 
-function pageBack(window, pages) {
-  const list = find(window, LIST);
-  for (let page = 0; list && page < pages; page += 1) {
-    ax.act(list, "AXScrollUpByPage");
-    ax.wait(0.15);
-  }
-}
-function listRows(window, name) {
-  const list = find(window, LIST);
-  const isNamed = (label) => label === name || label.startsWith(name + ",");
-  return ax.list(list, "AXChildren").filter((row) => isNamed(labelOf(row)));
-}
-function pressRow(row) {
-  ax.act(row, "AXScrollToVisible");
-  ax.wait(0.2);
-  press(row, "whatsapp_chat_not_found");
-}
-/** Presses a conversation in the list, further down when needed, and counts the pages. */
-function openFromList(window, chat) {
-  const name = clean(chat.names[0]);
-  const list = find(window, LIST);
-  const listLabels = () => ax.list(list, "AXChildren").map(labelOf).join("\n");
-  for (let pages = 0; ; pages += 1) {
-    const rows = listRows(window, name);
-    if (rows.length === 1) {
-      pressRow(rows[0]);
-      return pages + 1;
-    }
-    const before = listLabels();
-    const hasMoved =
-      rows.length === 0 &&
-      pages < MAX_PAGES &&
-      ax.act(list, "AXScrollDownByPage") &&
-      until(1, () => listLabels() !== before);
-    if (hasMoved) continue;
-    pageBack(window, pages);
-    refuse(rows.length > 1 ? "whatsapp_same_name" : "whatsapp_chat_not_found");
-  }
-}
-
 /** Closes what this program opened over a conversation, such as a menu or the reactions. */
 function closeOverlays() {
   for (let tries = 0; tries < 3; tries += 1) {
@@ -314,6 +274,10 @@ function inChat({ chat, kind }, work) {
   const front = ax.readFront();
   const wasInFront = ax.isWhatsAppInFront();
   const wasHidden = ax.app() ? ax.isHidden() : false;
+  /** A link can bring WhatsApp to the front, which would look as if the person went there. */
+  const stayBehind = () => {
+    if (!wasInFront && ax.isWhatsAppInFront()) ax.bringBack(front);
+  };
   const window = requireWindow();
   if (findById("MultiSend_BackButton") || findRole("AXSheet")) refuse("whatsapp_busy");
   const before = { window, header: readHeader(window), pages: 0 };
@@ -323,12 +287,17 @@ function inChat({ chat, kind }, work) {
   try {
     if (!isRightChat(window, chat)) {
       if (isOpenOneShared(window, chat)) refuse("whatsapp_open_namesake");
-      hasLinked = chat.phone !== "";
+      const rows = chat.phone === "" ? [] : listRows(window, clean(chat.names[0]));
+      hasLinked = chat.phone !== "" && rows.length !== 1;
       if (hasLinked) ax.openLink("whatsapp://send?phone=" + chat.phone);
+      else if (rows.length === 1) pressRow(rows[0]);
       else before.pages = openFromList(window, chat);
     }
     const isThere = (shown) => isRightChat(shown, chat);
-    const place = until(8, () => [window, ...listChatWindows()].find(isThere));
+    const place = until(8, () => {
+      stayBehind();
+      return [window, ...listChatWindows()].find(isThere);
+    });
     if (!place) refuse("whatsapp_chat_not_found");
     return work(place);
   } finally {
@@ -337,7 +306,7 @@ function inChat({ chat, kind }, work) {
     opened.forEach(closeChatWindow);
     if (opened.length === 0 && !isLeft) putBack(before);
     if (wasHidden) ax.hide();
-    if (!wasInFront && ax.isWhatsAppInFront()) ax.bringBack(front);
+    stayBehind();
   }
 }
 `;

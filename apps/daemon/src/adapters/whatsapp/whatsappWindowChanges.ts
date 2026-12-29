@@ -5,7 +5,13 @@ import { ChatEditRefusal } from "../chatEditRefusal.ts";
 import { isWhatsAppOpen, openWhatsAppHidden } from "./whatsappApp.ts";
 import type { WhatsAppSession } from "./whatsappFolder.ts";
 import { WHATSAPP_REASONS } from "./whatsappReasons.ts";
-import { mayUseWindows, runInWindow } from "./whatsappWindow.ts";
+import {
+  FREE_INTERVAL_MS,
+  FREE_WAIT_MS,
+  isFreeLater,
+  mayUseWindows,
+  runInWindow,
+} from "./whatsappWindow.ts";
 import { describeWindowChat, type PlaceInWhatsApp, readPlace } from "./whatsappWindowChat.ts";
 
 const LOOK_INTERVAL_MS = 400;
@@ -45,14 +51,25 @@ function isStored(reaction: OwnReaction): boolean {
   }
 }
 
-/** Reacts to a message in WhatsApp's window, and waits until WhatsApp has stored it. */
-export async function reactInWhatsApp(reaction: OwnReaction): Promise<void> {
+/** Reacts in WhatsApp's window, after waiting a while when the person is using WhatsApp. */
+async function reactWhenFree(reaction: OwnReaction): Promise<string | undefined> {
   const { session, place, emoji, isOn, mayReact } = reaction;
-  if (!(await mayUseWindows())) throw refuse("whatsapp_no_access");
-  if (!(await openWhatsAppHidden())) throw refuse("whatsapp_closed");
   const task = { kind: "react", messageId: place.reachesId, emoji, isOn } as const;
   const describeWhenAllowed = () => (mayReact() ? describeWindowChat(session, place) : undefined);
-  const { reason } = await runInWindow(describeWhenAllowed, task);
+  const deadline = Date.now() + FREE_WAIT_MS;
+  for (;;) {
+    const { reason } = await runInWindow(describeWhenAllowed, task);
+    const canWait = reason !== undefined && isFreeLater(reason) && Date.now() < deadline;
+    if (!canWait) return reason;
+    await NodeTimersPromises.setTimeout(FREE_INTERVAL_MS);
+  }
+}
+
+/** Reacts to a message in WhatsApp's window, and waits until WhatsApp has stored it. */
+export async function reactInWhatsApp(reaction: OwnReaction): Promise<void> {
+  if (!(await mayUseWindows())) throw refuse("whatsapp_no_access");
+  if (!(await openWhatsAppHidden())) throw refuse("whatsapp_closed");
+  const reason = await reactWhenFree(reaction);
   if (reason !== undefined) throw refuse(reason);
   const deadline = Date.now() + LOOK_FOR_MS;
   while (!isStored(reaction)) {
