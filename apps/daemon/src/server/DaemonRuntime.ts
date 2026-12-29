@@ -202,7 +202,7 @@ export class DaemonRuntime {
     this.forgetWaitingChatNews();
     const revision = this.revisionForWindow();
     for (const listener of this.listeners) listener(revision);
-    this.liveSync?.notifiers.noteChange();
+    this.liveSync?.notifiers.noteChange(this.accessRequests);
   }
 
   get accessRequests() {

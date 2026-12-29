@@ -189,6 +189,13 @@ function createAppleMailActions(ctx: WorkspaceActionContext) {
   };
 }
 
+/** Opens one thing in a part of Airdust that only needs its id. */
+function openTarget(ctx: WorkspaceActionContext, section: NavSection, targetId: string): void {
+  if (section === "calendar") ctx.openCalendarEvent(targetId);
+  if (section === "reminders") ctx.openReminder(targetId);
+  if (section === "agents") ctx.setSelectedAgentId(targetId);
+}
+
 function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
   return {
     saveSourceConfig: <K extends ConfiguredSourceId>(
@@ -230,12 +237,8 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
           ctx.setInspectedHistoryId(targetId);
           ctx.countPick();
         }
-      } else if (targetSection === "calendar" && targetId !== undefined) {
-        ctx.openCalendarEvent(targetId);
       }
-      if (targetSection === "reminders" && targetId !== undefined) {
-        ctx.openReminder(targetId);
-      }
+      if (targetId !== undefined) openTarget(ctx, targetSection, targetId);
       if (channelId !== undefined) ctx.setActiveChannelId(channelId);
       if (targetSection === "chats" && targetId !== undefined) {
         ctx.focusChatMessage(targetId, threadParentId ?? null);

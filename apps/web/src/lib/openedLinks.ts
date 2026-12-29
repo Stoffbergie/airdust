@@ -20,6 +20,7 @@ export const ITEM_SECTIONS = {
   whatsapp: "chats",
   calendar: "calendar",
   reminders: "reminders",
+  agents: "agents",
 } as const;
 
 function hasChat(
@@ -54,7 +55,7 @@ export function useOpenedLinks(
   const openPlace = async ({ source, targetId, channelId, threadParentId }: ItemPlace) => {
     const isNewChat =
       channelId !== undefined && ws.snapshot !== null && !hasChat(ws.snapshot, channelId);
-    if (isNewChat) await ws.reloadSnapshot();
+    if (isNewChat || source === "agents") await ws.reloadSnapshot();
     ws.navigateTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId);
   };
   const openCall = async (callId: string) => {

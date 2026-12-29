@@ -64,6 +64,7 @@ function readOwnWords(
   limits: { readonly maxLength: number; readonly isNeeded: boolean },
 ): string {
   const text = readText(params, key)
+    .toWellFormed()
     .replaceAll(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, " ")
     .trim();
   if (text === "" && limits.isNeeded) throw new ArgumentError(`Give a ${key}`);

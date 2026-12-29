@@ -192,13 +192,16 @@ export function hasAlready(store: StoreDb, agentId: string, wish: AccessWish): b
   return !isWidened(rights, planWanted(store, wish, rights, own).wanted);
 }
 
-/** Shows the owner what waits for an answer, leaving out connections that are gone or revoked. */
+/**
+ * Shows the owner what waits for an answer, leaving out connections that are gone or revoked.
+ * Nothing shows while agents are paused, because nothing can be approved then.
+ */
 export function listAccessRequests(
   store: StoreDb,
   requests: AccessRequests,
 ): Array<AccessRequestView> | undefined {
   const waiting = requests.listWaiting();
-  if (waiting.length === 0) return undefined;
+  if (waiting.length === 0 || store.macKeyProblem !== undefined) return undefined;
   return waiting.flatMap((request) => {
     const { id, asker, reason, askedAtMs: askedAt } = request;
     const view = { id, reason, askedAt };
