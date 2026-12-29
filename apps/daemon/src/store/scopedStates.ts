@@ -110,7 +110,7 @@ function listReminders(
             IFNULL(r.completed_at, r.created_at) AS at
      FROM reminders_index r JOIN items i ON i.thread_id = r.id AND i.source = 'reminders'
      WHERE r.${accounts.sql} AND r.is_included = 1 AND r.completed = ?
-     ORDER BY at DESC`,
+     ORDER BY r.completed_at IS NULL, at DESC`,
     ...accounts.ids,
     isDone ? 1 : 0,
   );

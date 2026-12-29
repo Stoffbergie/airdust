@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { EntryState } from "../../store/scopedStates.ts";
-import { isMe } from "../../store/searchNarrowing.ts";
+import { isMe, readWholeAddress } from "../../store/searchNarrowing.ts";
 import { foldText } from "../../store/searchText.ts";
 import { ArgumentError } from "../callArguments.ts";
 import { describeList } from "../describeUse.ts";
@@ -41,9 +41,10 @@ function hasWords(entry: Entry, words: string): boolean {
 
 /** Whether an entry is from the person with this address, or with a name that starts like this. */
 function isFrom(entry: Entry, who: string): boolean {
-  if (who.includes("@"))
-    return readEntryText(entry, "fromEmail").toLowerCase() === who.toLowerCase();
-  const names = foldText(readEntryText(entry, "from")).split(" ");
+  const address = readWholeAddress(who);
+  if (address !== undefined) return readEntryText(entry, "fromEmail").toLowerCase() === address;
+  const inviter = entry["kind"] === "calendar" ? readEntryText(entry, "title") : "";
+  const names = foldText(`${readEntryText(entry, "from")} ${inviter}`).split(" ");
   return foldText(who)
     .split(" ")
     .every((word) => names.some((name) => name.startsWith(word)));
