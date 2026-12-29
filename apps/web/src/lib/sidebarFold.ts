@@ -76,7 +76,7 @@ export function glideSidebar(): void {
     ...findAll(".airdust-sidebar .airdust-hover-glide").map((element) =>
       hold(element, { visibility: "hidden" }),
     ),
-    ...findAll(".airdust-sidebar-divider").map((element) =>
+    ...findAll(".airdust-window-divider").map((element) =>
       hold(element, { pointerEvents: "none" }),
     ),
   ];

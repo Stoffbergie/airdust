@@ -13,7 +13,7 @@ export function SidebarHeaderBar(props: {
 }) {
   const nativeTrafficLights = isDesktopHost();
   return (
-    <div className="airdust-drag-region airdust-open-width flex h-[54px] shrink-0 items-center justify-between px-1.5">
+    <div className="airdust-drag-region airdust-open-width relative z-10 flex h-[54px] shrink-0 items-center justify-between px-1.5">
       {nativeTrafficLights ? (
         <span className="inline-block w-[56px]" aria-hidden="true" />
       ) : (
