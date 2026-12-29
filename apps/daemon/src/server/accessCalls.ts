@@ -103,15 +103,15 @@ function readIcon(params: CallArguments): AgentIcon {
   );
 }
 
-/** Keeps the icon a connection would like. It changes nothing until the owner uses it. */
-function keepIcon(store: StoreDb, { connectionId }: ScopedDb, params: CallArguments): void {
+/** Reads the icon a connection would like, which no other may have. */
+function readFreeIcon(store: StoreDb, { connectionId }: ScopedDb, params: CallArguments) {
   const icon = readIcon(params);
   if (isIconTaken(store, icon, connectionId)) {
     throw new ArgumentError(
       `Another agent has this icon. Take another shape, or as iconColor one of ${AGENT_ICON_COLORS.join(", ")}`,
     );
   }
-  suggestAgentIcon(store, connectionId, icon);
+  return icon;
 }
 
 function readWish(params: CallArguments, level: AgentLevel): AccessWish {
@@ -132,8 +132,10 @@ function askForMore(host: AccessHost, scoped: ScopedDb, params: CallArguments): 
       "You have all of this that Airdust can give. Ask for a higher level, or other accounts",
     );
   }
-  if (readText(params, "icon") !== "") keepIcon(host.store, scoped, params);
+  const wantsIcon = readText(params, "icon") !== "";
+  const icon = wantsIcon ? readFreeIcon(host.store, scoped, params) : undefined;
   ask(host.accessRequests, { ...wish, asker: { agentId: scoped.connectionId } });
+  if (icon !== undefined) suggestAgentIcon(host.store, scoped.connectionId, icon);
   return WAITING;
 }
 
@@ -249,12 +251,13 @@ function answerStatus(requests: AccessRequests, call: AccessCall): LocalAccessRe
   return { ok: true, data: { state: "unknown", note: UNKNOWN_TOKEN_NOTE } };
 }
 
+/** Keeps the icon a connection would like. It changes nothing until the owner uses it. */
 function suggestIcon({ store }: AccessHost, { params, scoped }: AccessCall): LocalAccessResult {
   refuseUnknownArguments(params, ["icon", "iconColor"]);
   if (scoped === undefined) {
     return { ok: false, code: "unauthorized", message: "Only a connected agent can do this" };
   }
-  keepIcon(store, scoped, params);
+  suggestAgentIcon(store, scoped.connectionId, readFreeIcon(store, scoped, params));
   return {
     ok: true,
     data: { note: "The person sees it in Airdust, under Agents, and can use it" },
