@@ -124,7 +124,7 @@ export function readFirstName(name: string): string {
 }
 
 /** Shows the last message of a chat in one line. */
-export function describeLastMessage(row: LastMessageRow, namesSender: boolean): string {
+function describeLastMessage(row: LastMessageRow, namesSender: boolean): string {
   if (row.last_is_own === 1) return `You: ${row.last_text}`;
   return namesSender ? `${readFirstName(row.last_sender ?? "")}: ${row.last_text}` : row.last_text;
 }

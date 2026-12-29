@@ -11,14 +11,19 @@ import { ChannelEmblem } from "../ui/channel-emblem.tsx";
 import { ChatAvatar } from "../ui/chat-avatar.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 
-const PICTURE_SIZE = 24;
+const PICTURE_SIZE = { sm: 24, md: 28 };
+type PictureSize = keyof typeof PICTURE_SIZE;
 
-function EventDayIcon(props: { readonly atMs: number; readonly useUtc: boolean }) {
+function EventDayIcon(props: {
+  readonly atMs: number;
+  readonly useUtc: boolean;
+  readonly size: PictureSize;
+}) {
   const { day, monthShort } = parseDateKey(toDateKey(props.atMs, props.useUtc));
   return (
     <SourceBrandIcon
       kind="calendar"
-      size={PICTURE_SIZE}
+      size={PICTURE_SIZE[props.size]}
       dayNum={String(day)}
       monthLabel={monthShort.toUpperCase()}
     />
@@ -35,13 +40,15 @@ export function SearchResultPicture(props: {
   /** The conversation, when the result is a whole one. */
   readonly chat: ChatChannel | DirectMessageThread | undefined;
   readonly clock: SearchClock;
+  readonly size?: PictureSize;
 }) {
-  const { result, chat, clock } = props;
+  const { result, chat, clock, size = "sm" } = props;
   if (result.kind === "event") {
-    return <EventDayIcon atMs={result.atMs ?? clock.nowMs} useUtc={clock.useUtc} />;
+    return <EventDayIcon atMs={result.atMs ?? clock.nowMs} useUtc={clock.useUtc} size={size} />;
   }
-  if (result.kind === "note") return <SourceBrandIcon kind="notes" size={PICTURE_SIZE} />;
-  if (result.kind === "reminder") return <SourceBrandIcon kind="reminders" size={PICTURE_SIZE} />;
+  if (result.kind === "note") return <SourceBrandIcon kind="notes" size={PICTURE_SIZE[size]} />;
+  if (result.kind === "reminder")
+    return <SourceBrandIcon kind="reminders" size={PICTURE_SIZE[size]} />;
   if (result.kind === "file") {
     return (
       <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-ink-muted">
@@ -49,9 +56,9 @@ export function SearchResultPicture(props: {
       </span>
     );
   }
-  if (chat !== undefined) return <ChatAvatar chat={chat} size="sm" />;
+  if (chat !== undefined) return <ChatAvatar chat={chat} size={size} />;
   const app = findApp(result);
-  if (result.isInChannel === true) return <ChannelEmblem app={app} size="sm" />;
+  if (result.isInChannel === true) return <ChannelEmblem app={app} size={size} />;
   return (
     <AvatarBadge
       initials={result.initials ?? ""}
@@ -59,7 +66,7 @@ export function SearchResultPicture(props: {
       avatarUrl={result.avatarUrl}
       senderEmail={result.email}
       app={app}
-      size="sm"
+      size={size}
     />
   );
 }

@@ -1,7 +1,7 @@
 import { Search } from "lucide-react";
 import { Fragment, type KeyboardEvent, type RefObject, useRef } from "react";
 
-import type { TypedStretch } from "../../lib/search/typedText.ts";
+import { isCaretAtEnd, type TypedStretch } from "../../lib/search/typedText.ts";
 
 interface SearchFieldProps {
   readonly text: string;
@@ -39,10 +39,6 @@ function UnderstoodText(props: Pick<SearchFieldProps, "text" | "understood" | "c
       <span className="text-ink-faint">{completion}</span>
     </>
   );
-}
-
-function isCaretAtEnd({ selectionStart, selectionEnd, value }: HTMLInputElement): boolean {
-  return selectionStart === selectionEnd && selectionEnd === value.length;
 }
 
 /** The search field. Tab or the right arrow takes the rest of a name it offers. */

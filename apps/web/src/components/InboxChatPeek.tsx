@@ -101,12 +101,17 @@ function PeekAttachments({ msg }: { readonly msg: ChatEntry }) {
 function PeekMessage({
   msg,
   isGroupStart,
+  isFound,
 }: {
   readonly msg: ChatEntry;
   readonly isGroupStart: boolean;
+  readonly isFound: boolean;
 }) {
   return (
-    <div className={`flex gap-2 ${isGroupStart ? "mt-2 first:mt-0" : "mt-0.5"}`}>
+    <div
+      data-found={isFound || undefined}
+      className={`flex gap-(--peek-gap) ${isGroupStart ? "mt-2 first:mt-0" : "mt-0.5"} ${isFound ? "-mx-3 rounded-[12px] bg-soft px-3 py-2.5" : ""}`}
+    >
       <span className="w-[22px] shrink-0">
         {isGroupStart && (
           <AvatarBadge
@@ -131,7 +136,7 @@ function PeekMessage({
             </span>
           </p>
         )}
-        <div className="line-clamp-4 text-ink [&_ul]:block">
+        <div className={`text-ink [&_ul]:block ${isFound ? "" : "line-clamp-4"}`}>
           {msg.blocks.map((block, index) => (
             <div
               key={`${msg.id}-${String(index)}`}
@@ -156,12 +161,18 @@ function PeekMessage({
   );
 }
 
-/** The last few messages of a chat, to look at and nothing more. */
+const CARD_LAYOUT_CLASS =
+  "flex max-h-[calc(100vh-120px)] flex-col justify-end overflow-hidden text-[13px] leading-[18px] [--peek-gap:8px]";
+
+/** A few messages of a chat, to look at and nothing more. */
 export function InboxChatPeek(props: {
   readonly accountId: string;
   readonly messages: ReadonlyArray<ChatEntry>;
+  /** The message a search found, which stands out. */
+  readonly foundId?: string | undefined;
+  readonly layoutClass?: string;
 }) {
-  const { accountId, messages } = props;
+  const { accountId, messages, foundId, layoutClass = CARD_LAYOUT_CLASS } = props;
   return (
     <ChatPersonContext
       value={{
@@ -172,12 +183,14 @@ export function InboxChatPeek(props: {
         onOpenChat: openNothing,
       }}
     >
-      <div
-        inert
-        className="flex max-h-[calc(100vh-120px)] flex-col justify-end overflow-hidden text-[13px] leading-[18px]"
-      >
+      <div inert className={layoutClass}>
         {messages.map((msg, index) => (
-          <PeekMessage key={msg.id} msg={msg} isGroupStart={index === 0 || !msg.compact} />
+          <PeekMessage
+            key={msg.id}
+            msg={msg}
+            isGroupStart={index === 0 || !msg.compact}
+            isFound={msg.id === foundId}
+          />
         ))}
       </div>
     </ChatPersonContext>

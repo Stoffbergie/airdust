@@ -103,7 +103,7 @@ export const SearchResultView = Schema.Struct({
   tint: Schema.optional(AvatarTint),
   avatarUrl: Schema.optional(Schema.String),
   email: Schema.optional(Schema.String),
-  /** Who to start a chat with, for someone in a chat account there is no chat with yet. */
+  /** Who someone in a chat account is there, to start a chat with them or to look them up. */
   personId: Schema.optional(Schema.String),
   /** Set for something in a channel, which has no person's picture. */
   isInChannel: Schema.optional(Schema.Boolean),

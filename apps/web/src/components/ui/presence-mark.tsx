@@ -26,6 +26,16 @@ export function presenceLabel(presence: string): string | undefined {
   return PRESENCE.get(presence)?.label;
 }
 
+/** The same with since when someone is not there, when that is known. */
+export function describePresence(
+  presence: string,
+  awaySince: string | undefined,
+): string | undefined {
+  const label = presenceLabel(presence);
+  if (label === undefined || awaySince === undefined) return label;
+  return `${label} since ${awaySince}`;
+}
+
 /** Text and icon color class matching a known presence dot. */
 export function presenceTextTone(presence: string): string | undefined {
   return PRESENCE.get(presence)?.textTone;
