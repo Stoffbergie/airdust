@@ -167,7 +167,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         <SettingsModal ws={ws} onClose={() => ws.setActiveModal(null)} />
       )}
       <SetupOverlays ws={ws} />
-      {ws.setupStep === "agent" && <NewcomerWatch ws={ws} />}
+      {ws.setupStep !== null && ws.setupStep !== "welcome" && <NewcomerWatch ws={ws} />}
       <ToastHost />
     </>
   );

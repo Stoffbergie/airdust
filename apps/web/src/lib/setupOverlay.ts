@@ -46,12 +46,15 @@ function useWhenTrue(isTrue: boolean, run: () => void): void {
   }, [isTrue]);
 }
 
-/** Shows the request once an assistant that is not connected yet asks for access. */
+/**
+ * Shows the request of an assistant that is not connected yet once the person is at that step, also
+ * when it asked while they were at another one.
+ */
 export function useNewcomer(ws: Workspace): void {
   const requests = ws.snapshot?.accessRequests ?? [];
   const [earlierIds] = useState(() => new Set(requests.map(({ id }) => id)));
   const newcomer = requests.find(({ id, agentId }) => agentId === undefined && !earlierIds.has(id));
-  useWhenTrue(newcomer !== undefined, () => {
+  useWhenTrue(newcomer !== undefined && ws.setupStep === "agent", () => {
     if (newcomer !== undefined) ws.setSelectedAgentId(newcomer.id);
     void leaveSetupForAgents(ws);
   });
