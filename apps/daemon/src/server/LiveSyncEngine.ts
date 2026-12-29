@@ -240,7 +240,7 @@ export class LiveSyncEngine {
     const providerSync = readInTurn(() => this.requestProviderSync({ reingestMail: false }));
     this.pace.notePass([providerSync, calendarRefresh]);
     await providerSync;
-    if (this.fullDiskAccess !== "denied") this.betweenPasses.followLocalNews();
+    if (!this.stopped && this.fullDiskAccess !== "denied") this.betweenPasses.followLocalNews();
     if (!this.stopped) await this.options.runOutboxTick();
     await chatRefresh;
     if (this.stopped) return;

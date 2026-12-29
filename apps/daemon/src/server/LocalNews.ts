@@ -33,9 +33,17 @@ class LocalSourceNews {
     this.isWanted = isWanted;
   }
 
-  /** Watches the files there are now. SQLite writes to a file of its own beside each database. */
+  /**
+   * Watches the files there are now, and reads what was written before that. SQLite writes to a
+   * file of its own beside each database.
+   */
   follow(): void {
-    this.databases = this.source.listDatabases();
+    try {
+      this.databases = this.source.listDatabases();
+    } catch (err) {
+      reportSyncError(`${this.source.name}-watch`, err);
+      return;
+    }
     const paths = new Set(this.databases.flatMap((path) => [path, `${path}-wal`]));
     for (const path of this.watchers.keys()) if (!paths.has(path)) this.unwatch(path);
     for (const path of paths) this.watch(path);
@@ -55,6 +63,7 @@ class LocalSourceNews {
       });
       watcher.on("error", () => this.unwatch(path));
       this.watchers.set(path, watcher);
+      this.readSoon();
     } catch (err) {
       reportSyncError(`${this.source.name}-watch`, err);
     }
