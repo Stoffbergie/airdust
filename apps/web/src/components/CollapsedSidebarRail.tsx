@@ -16,16 +16,26 @@ import { HoverGlide } from "./ui/hover-glide.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { AccountGlyph, SectionNavIcon } from "./ui/source-icons.tsx";
 
+interface SectionButton {
+  readonly id: NavSection;
+  readonly label: string;
+  /** Whether something in it waits for a yes or no. */
+  readonly needsAnswer?: boolean;
+}
+
 function listSections(
   hasReminders: boolean,
-): ReadonlyArray<{ readonly id: NavSection; readonly label: string }> {
+  hasAccessRequests: boolean,
+): ReadonlyArray<SectionButton> {
   return [
     { id: "inbox", label: "Inbox" },
     { id: "chats", label: "Chats" },
     { id: "calendar", label: "Calendar" },
     { id: "notes", label: "Notes" },
     ...(hasReminders ? [{ id: "reminders" as const, label: "Reminders" }] : []),
-    { id: "agents", label: "Agents" },
+    hasAccessRequests
+      ? { id: "agents", label: "Agents, waiting for you", needsAnswer: true }
+      : { id: "agents", label: "Agents" },
   ];
 }
 
@@ -125,7 +135,7 @@ function CollapsedAccountsList(props: {
 }
 
 function CollapsedNavButtons(props: {
-  readonly items: ReadonlyArray<{ readonly id: NavSection; readonly label: string }>;
+  readonly items: ReadonlyArray<SectionButton>;
   readonly activeSection: NavSection;
   readonly hasInboxSubSelection: boolean;
   readonly onSelectSection: (section: NavSection) => void;
@@ -151,13 +161,19 @@ function CollapsedNavButtons(props: {
                   : undefined
               }
               aria-label={item.label}
-              className={`airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] ${
+              className={`airdust-sidebar-item relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] ${
                 isActive
                   ? "airdust-sidebar-active text-[var(--sidebar-ink-active)]"
                   : "text-[var(--sidebar-ink)]"
               }`}
             >
               <SectionNavIcon id={item.id} size={15.5} strokeWidth={2} />
+              {item.needsAnswer === true && (
+                <span
+                  className="absolute top-1 right-1 h-2 w-2 rounded-full bg-flag"
+                  aria-hidden="true"
+                />
+              )}
             </button>
           </IconTooltip>
         );
@@ -179,6 +195,7 @@ export function CollapsedSidebarRail(props: {
   readonly mailByAccount: Readonly<Record<string, number>>;
   readonly snoozedCount: number;
   readonly settledCount: number;
+  readonly hasAccessRequests: boolean;
   readonly showRemindersSection?: boolean | undefined;
   readonly onExpand: () => void;
   readonly onSelectSection: (section: NavSection) => void;
@@ -202,7 +219,7 @@ export function CollapsedSidebarRail(props: {
           className="rounded-[7px] bg-[var(--sidebar-hover)]"
         />
         <CollapsedNavButtons
-          items={listSections(props.showRemindersSection === true)}
+          items={listSections(props.showRemindersSection === true, props.hasAccessRequests)}
           activeSection={props.activeSection}
           hasInboxSubSelection={
             props.activeAccountFilter !== null || props.activeMailFolder !== null

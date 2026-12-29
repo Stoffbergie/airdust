@@ -1,5 +1,7 @@
-import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
+import { Listbox, ListboxGroup, ListboxGroupLabel, ListboxItem } from "@ui-sdk/react/listbox";
+import { Plug } from "lucide-react";
 
+import type { WaitingRequest } from "../lib/accessRequests.ts";
 import type { AccountGroup } from "../lib/accountGroups.ts";
 import { describeAccess, findClientLogo } from "../lib/agentAccess.ts";
 import { formatPastTime } from "../lib/pastTime.ts";
@@ -39,9 +41,51 @@ function AgentRow({ agent, access }: { readonly agent: AgentConnection; readonly
   );
 }
 
-/** The connected agents, with the accounts each can read. */
+function RequestRow({ waiting }: { readonly waiting: WaitingRequest }) {
+  const { request, agent } = waiting;
+  return (
+    <ListboxItem
+      value={request.id}
+      className="flex h-[62px] w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-[8px] bg-[color-mix(in_oklab,var(--flag)_9%,transparent)] px-2.5 text-left text-ink -outline-offset-2 hover:bg-[color-mix(in_oklab,var(--flag)_13%,transparent)] data-[selected]:bg-[color-mix(in_oklab,var(--flag)_18%,transparent)] data-[selected]:outline-none"
+    >
+      <span className="flex w-7 shrink-0 justify-center">
+        {agent === undefined ? (
+          <Plug size={19} strokeWidth={1.85} aria-hidden="true" />
+        ) : (
+          <SourceBrandIcon kind={findClientLogo(agent.client)} size={22} />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13.5px] leading-[18px] font-semibold">
+          {request.name}
+        </span>
+        <span className="mt-0.5 block truncate text-[13px] leading-[18px]">
+          {agent === undefined ? "Wants to connect" : "Wants more access"}
+        </span>
+      </span>
+      <span className="shrink-0 text-[12.5px] font-semibold text-ink">Review</span>
+    </ListboxItem>
+  );
+}
+
+function RequestGroup({ requests }: { readonly requests: ReadonlyArray<WaitingRequest> }) {
+  return (
+    <ListboxGroup className="mb-[18px] flex flex-col gap-1">
+      <ListboxGroupLabel className="flex h-[26px] items-center gap-[7px] px-2.5 text-[12.5px] font-semibold text-ink select-none">
+        <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-flag" aria-hidden="true" />
+        Waiting for you
+      </ListboxGroupLabel>
+      {requests.map((waiting) => (
+        <RequestRow key={waiting.request.id} waiting={waiting} />
+      ))}
+    </ListboxGroup>
+  );
+}
+
+/** What agents ask for, and the connected ones with the accounts each can read. */
 export function AgentList(props: {
   readonly agents: ReadonlyArray<AgentConnection>;
+  readonly requests: ReadonlyArray<WaitingRequest>;
   readonly groups: ReadonlyArray<AccountGroup>;
   readonly openId: string | undefined;
   readonly shortcutsDisabled: boolean;
@@ -50,11 +94,12 @@ export function AgentList(props: {
   readonly onConnect: () => void;
   readonly onOpenSearch: () => void;
 }) {
-  const { agents, onOpen } = props;
-  const openIndex = agents.findIndex(({ id }) => id === props.openId);
+  const { agents, requests, onOpen } = props;
+  const ids = [...requests.map(({ request }) => request.id), ...agents.map(({ id }) => id)];
+  const openIndex = ids.findIndex((id) => id === props.openId);
   const step = (distance: number) => {
-    const next = agents[openIndex + distance];
-    return next === undefined ? undefined : () => onOpen(next.id);
+    const next = ids[openIndex + distance];
+    return next === undefined ? undefined : () => onOpen(next);
   };
   useSingleKeyShortcuts(!props.shortcutsDisabled, {
     j: step(1),
@@ -75,9 +120,19 @@ export function AgentList(props: {
         className="relative isolate flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2 outline-none select-none"
       >
         <HoverGlide rows=".airdust-row" className="rounded-[8px] bg-surface-hover" />
-        {agents.map((agent) => (
-          <AgentRow key={agent.id} agent={agent} access={describeAccess(agent, props.groups)} />
-        ))}
+        {requests.length > 0 && <RequestGroup requests={requests} />}
+        {agents.length > 0 && (
+          <ListboxGroup className="flex flex-col gap-0.5">
+            {requests.length > 0 && (
+              <ListboxGroupLabel className="flex h-[26px] items-center px-2.5 text-[12.5px] font-medium text-ink-muted select-none">
+                Connected
+              </ListboxGroupLabel>
+            )}
+            {agents.map((agent) => (
+              <AgentRow key={agent.id} agent={agent} access={describeAccess(agent, props.groups)} />
+            ))}
+          </ListboxGroup>
+        )}
       </Listbox>
       {props.canConnect && (
         <button

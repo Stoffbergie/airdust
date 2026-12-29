@@ -18,6 +18,11 @@ function countPendingInvites({ inboxItems, rsvpById }: Workspace): number {
   ).length;
 }
 
+function countAccessRequests({ snapshot }: Workspace): number {
+  if (snapshot?.agentKeyProblem !== undefined) return 0;
+  return snapshot?.accessRequests?.length ?? 0;
+}
+
 function countMailByAccount(items: Workspace["inboxItems"]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const item of items) {
@@ -44,6 +49,7 @@ function buildSidebarCounts(ws: Workspace, chats: number, mailByAccount: Record<
     remindersOpen: ws.reminders.filter((r) => !r.completed).length,
     snoozed: ws.snoozedCount,
     settled: ws.settledCount,
+    accessRequests: countAccessRequests(ws),
     mailByAccount,
   };
 }
@@ -129,6 +135,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         mailByAccount={mailByAccount}
         snoozedCount={ws.snoozedCount}
         settledCount={ws.settledCount}
+        hasAccessRequests={countAccessRequests(ws) > 0}
         showRemindersSection={showRemindersSection}
         onExpand={() => ws.setSidebarOpen(true)}
         onSelectSection={actions.selectSection}

@@ -15,17 +15,19 @@ export const LEVEL_CHOICES: ReadonlyArray<{ readonly id: AgentLevel; readonly na
   { id: "write", name: "Write" },
 ];
 
+/** Says as a sentence who gets what an agent sends by itself. */
+export function writeReceivers(rights: AgentRights): string {
+  const receivers = describeReceivers(rights);
+  if (rights.sendPolicy !== "any") return `Only ${receivers}.`;
+  return `${receivers.charAt(0).toUpperCase()}${receivers.slice(1)}.`;
+}
+
 /** Says in plain words what an agent does with its rights. */
 function describeLevel(rights: AgentRights): string {
   const level = levelOf(rights);
   if (level === "read") return "Reads your accounts. It writes and sends nothing.";
   if (level === "draft") return "Reads your accounts and writes messages. You send them.";
-  const receivers = describeReceivers(rights);
-  const sentence =
-    rights.sendPolicy === "any"
-      ? `${receivers.charAt(0).toUpperCase()}${receivers.slice(1)}`
-      : `Only ${receivers}`;
-  return `Reads your accounts, writes answers and sends them by itself. ${sentence}.`;
+  return `Reads your accounts, writes answers and sends them by itself. ${writeReceivers(rights)}`;
 }
 
 /** The levels to choose from and what the present one means. Only Read needs nothing to answer in. */

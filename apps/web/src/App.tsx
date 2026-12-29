@@ -84,6 +84,9 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   return (
     <AgentsView
       agents={ws.agents}
+      requests={ws.snapshot?.accessRequests ?? []}
+      onApproveRequest={ws.approveAccessRequest}
+      onDeclineRequest={ws.declineAccessRequest}
       keyProblem={ws.snapshot?.agentKeyProblem}
       onRetryKey={ws.retryAgentKey}
       onStartOver={ws.startAgentsOver}

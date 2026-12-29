@@ -3,6 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
   AgentChange,
+  AgentRights,
   CalendarEventMutationInput,
   ConfiguredSourceId,
   RsvpHorizonView,
@@ -12,7 +13,11 @@ import type {
 } from "@airdust/contracts";
 
 import type { AgentRequest } from "./agentSetup.ts";
-import { runConnectAgentAction, runPrivilegedAction } from "./privilegedActions.ts";
+import {
+  runApproveRequestAction,
+  runConnectAgentAction,
+  runPrivilegedAction,
+} from "./privilegedActions.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 import type { NavSection } from "./workspaceTypes.ts";
 
@@ -271,6 +276,14 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
         method: "agents.startOver",
         params: {},
         requiresConfirmation: true,
+      }),
+    approveAccessRequest: (requestId: string, rights: AgentRights): Promise<boolean> =>
+      runApproveRequestAction(ctx, requestId, rights),
+    declineAccessRequest: (requestId: string): Promise<boolean> =>
+      runPrivilegedAction(ctx, {
+        method: "agents.declineRequest",
+        params: { requestId },
+        requiresConfirmation: false,
       }),
     connectAgent: (request: AgentRequest): Promise<boolean> => runConnectAgentAction(ctx, request),
     setSafetyMode: (patch: Partial<SafetySwitches>): Promise<boolean> =>

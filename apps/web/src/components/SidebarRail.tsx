@@ -22,6 +22,8 @@ interface SidebarCounts {
   readonly remindersOpen: number;
   readonly snoozed: number;
   readonly settled: number;
+  /** What agents ask for, which waits for a yes or no. */
+  readonly accessRequests: number;
   readonly mailByAccount: Readonly<Record<string, number>>;
 }
 
@@ -47,6 +49,13 @@ interface SidebarRailProps {
   readonly onOpenMailSettings: () => void;
   readonly onOpenSettings: () => void;
   readonly onToggleCollapse: () => void;
+}
+
+function NavCount(props: { readonly count: number; readonly needsAnswer: boolean }) {
+  const look = props.needsAnswer
+    ? "-mr-1.5 min-w-5 rounded-full bg-flag px-1.5 text-center leading-5 font-bold text-black/85"
+    : "font-normal text-[var(--sidebar-muted)]";
+  return <span className={`airdust-fold-in text-[12px] tabular-nums ${look}`}>{props.count}</span>;
 }
 
 function SidebarPrimaryNav(props: {
@@ -81,6 +90,7 @@ function SidebarPrimaryNav(props: {
   navItems.push({
     id: "agents",
     label: "Agents",
+    count: props.counts.accessRequests > 0 ? props.counts.accessRequests : undefined,
   });
   return (
     <nav className="flex flex-col gap-0.5" aria-label="Primary">
@@ -112,9 +122,7 @@ function SidebarPrimaryNav(props: {
               <span className="airdust-fold-in">{item.label}</span>
             </span>
             {item.count !== undefined && (
-              <span className="airdust-fold-in text-[12px] font-normal text-[var(--sidebar-muted)] tabular-nums">
-                {item.count}
-              </span>
+              <NavCount count={item.count} needsAnswer={item.id === "agents"} />
             )}
           </button>
         );

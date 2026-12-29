@@ -1,8 +1,15 @@
 import { Sun } from "lucide-react";
 
-import type { AgentChange, AgentConnectResult, AgentKeyProblem } from "@airdust/contracts";
+import type {
+  AccessRequestView,
+  AgentChange,
+  AgentConnectResult,
+  AgentKeyProblem,
+  AgentRights,
+} from "@airdust/contracts";
 import { isWidened } from "@airdust/shared/agentRights";
 
+import { listWaitingRequests } from "../lib/accessRequests.ts";
 import { groupAccounts } from "../lib/accountGroups.ts";
 import { previewChange } from "../lib/agentAccess.ts";
 import type {
@@ -11,6 +18,7 @@ import type {
   AgentDraftDetailView,
   NavSection,
 } from "../lib/workspaceTypes.ts";
+import { AccessRequestPane } from "./AccessRequestPane.tsx";
 import { AgentHeader } from "./AgentHeader.tsx";
 import { AgentKeyNotice } from "./AgentKeyNotice.tsx";
 import { AgentList } from "./AgentList.tsx";
@@ -21,6 +29,9 @@ import { EmptyState } from "./ui/empty-state.tsx";
 
 interface AgentsViewProps {
   readonly agents: ReadonlyArray<AgentConnection>;
+  readonly requests: ReadonlyArray<AccessRequestView>;
+  readonly onApproveRequest: (requestId: string, rights: AgentRights) => Promise<boolean>;
+  readonly onDeclineRequest: (requestId: string) => Promise<boolean>;
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly keyProblem: AgentKeyProblem | undefined;
@@ -94,10 +105,24 @@ function OpenedAgent(props: AgentsViewProps & { readonly agent: AgentConnection 
   );
 }
 
-/** The agents that may read here, and for the open one what it can read and do and what it did. */
+/** Finds what is open: what the person chose, or else what waits for them, or the first agent. */
+function findOpened(
+  { agents, selectedAgentId }: AgentsViewProps,
+  requests: ReturnType<typeof listWaitingRequests>,
+) {
+  const chosenRequest = requests.find(({ request }) => request.id === selectedAgentId);
+  const chosenAgent = agents.find(({ id }) => id === selectedAgentId);
+  const openRequest = chosenRequest ?? (chosenAgent === undefined ? requests[0] : undefined);
+  const openAgent = openRequest === undefined ? (chosenAgent ?? agents[0]) : undefined;
+  return { openRequest, openAgent };
+}
+
+/** What agents ask for, the agents that may read here, and what the open one can do and did. */
 export function AgentsView(props: AgentsViewProps) {
   const { agents, keyProblem } = props;
-  const opened = agents.find(({ id }) => id === props.selectedAgentId) ?? agents[0];
+  const requests = keyProblem === undefined ? listWaitingRequests(props.requests, agents) : [];
+  const { openRequest, openAgent } = findOpened(props, requests);
+  const openId = openRequest?.request.id ?? openAgent?.id;
   const renderPane = () => {
     if (keyProblem !== undefined) {
       return (
@@ -108,17 +133,29 @@ export function AgentsView(props: AgentsViewProps) {
         />
       );
     }
-    if (opened === undefined) return <NoAgents onConnect={props.onConnectAgent} />;
-    return <OpenedAgent key={opened.id} {...props} agent={opened} />;
+    if (openRequest !== undefined) {
+      return (
+        <AccessRequestPane
+          key={openRequest.request.id}
+          waiting={openRequest}
+          accounts={props.accounts}
+          onApprove={props.onApproveRequest}
+          onDecline={props.onDeclineRequest}
+        />
+      );
+    }
+    if (openAgent === undefined) return <NoAgents onConnect={props.onConnectAgent} />;
+    return <OpenedAgent key={openAgent.id} {...props} agent={openAgent} />;
   };
   return (
     <>
       <AgentList
         agents={agents}
+        requests={requests}
         groups={groupAccounts(props.accounts)}
-        openId={opened?.id}
+        openId={openId}
         shortcutsDisabled={props.shortcutsDisabled}
-        canConnect={keyProblem === undefined && opened !== undefined}
+        canConnect={keyProblem === undefined && openId !== undefined}
         onOpen={props.onSelectAgent}
         onConnect={props.onConnectAgent}
         onOpenSearch={props.onOpenSearch}
