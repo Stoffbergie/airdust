@@ -159,9 +159,13 @@ function compareScores(a: SearchHitView, b: SearchHitView): number {
   return b.score - a.score;
 }
 
-/** For a search without words. The search of the window gives no times, so the scores order it. */
-function compareNewest(a: SearchHitView, b: SearchHitView): number {
-  return (b.atMs ?? 0) - (a.atMs ?? 0) || compareScores(a, b);
+/**
+ * For a search without words. What is still to come goes first, in the order its scores give. The
+ * search of the window gives no times, so there the scores order everything.
+ */
+function compareNewest(a: SearchHitView, b: SearchHitView, nowMs: number): number {
+  const readPastMs = ({ atMs = 0 }: SearchHitView) => Math.min(atMs, nowMs);
+  return readPastMs(b) - readPastMs(a) || compareScores(a, b);
 }
 
 function pickBestHits(
@@ -170,7 +174,11 @@ function pickBestHits(
   limit: number,
 ): Array<SearchHitView> {
   const byId = new Map<string, SearchHitView>();
-  for (const hit of hits.toSorted(ctx.terms.length === 0 ? compareNewest : compareScores)) {
+  const isWithoutWords = ctx.terms.length === 0;
+  const ordered = hits.toSorted((a, b) =>
+    isWithoutWords ? compareNewest(a, b, ctx.nowMs) : compareScores(a, b),
+  );
+  for (const hit of ordered) {
     const id = hit.mailThreadId ?? hit.id;
     if (!byId.has(id)) byId.set(id, hit);
   }
