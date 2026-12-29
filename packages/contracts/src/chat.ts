@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { ChatSourceId } from "./accounts.ts";
+import { ChatButtonView, ChatLinkView } from "./chatMessageParts.ts";
 import { AvatarTint, AttachmentView, ChatPresence } from "./inbox.ts";
 import { WrittenText } from "./written.ts";
 
@@ -160,16 +161,6 @@ export const AnsweredMessage = Schema.Struct({
 });
 export type AnsweredMessage = typeof AnsweredMessage.Type;
 
-/** What a link in a message leads to, as Teams or Slack describes it. */
-export const ChatLinkView = Schema.Struct({
-  url: Schema.String,
-  title: Schema.String,
-  host: Schema.String,
-  /** Names its picture among the files of the message. */
-  pictureId: Schema.optional(Schema.String),
-});
-export type ChatLinkView = typeof ChatLinkView.Type;
-
 /** The emoji people of a Slack workspace made themselves. */
 export const OwnEmojiList = Schema.Struct({
   workspace: Schema.String,
@@ -260,6 +251,7 @@ export const ChatMessageView = Schema.Struct({
   reactions: Schema.Array(ChatReactionView),
   attachments: Schema.Array(AttachmentView),
   links: Schema.Array(ChatLinkView),
+  buttons: Schema.optional(Schema.Array(ChatButtonView)),
   delivery: Schema.optional(ChatDeliveryView),
 });
 export type ChatMessageView = typeof ChatMessageView.Type;

@@ -90,7 +90,8 @@ function describeMedia(row: WhatsAppMediaRow): string {
   if (type === TEMPLATE) return readTemplateText(row.metadata);
   if (type === GROUP_INVITE) return `Invitation to a group${title === "" ? "" : `: ${title}`}`;
   const kind = FILE_KINDS.get(type);
-  if (kind !== undefined) return kind.isNamed === true ? "" : title;
+  if (kind !== undefined)
+    return kind.isNamed === true ? "" : title || readTemplateText(row.metadata);
   return SHOWN_ONCE.get(type) ?? "";
 }
 

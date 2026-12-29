@@ -186,6 +186,7 @@ function storeChatMessage(
       text: message.bodyText,
       blocks: message.blocks,
       links: message.links,
+      buttons: message.buttons,
       senderPictureUrl: message.senderPictureUrl,
     },
     sourceRaw: message.unnamedSource,

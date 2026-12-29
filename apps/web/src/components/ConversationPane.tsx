@@ -217,7 +217,7 @@ export function ConversationPane(props: ConversationPaneProps) {
       }),
     allowSend: props.allowSend,
     boxKey: chatDraftKey(channelId),
-    ...(heading?.source === "whatsapp" && listWhatsAppActions(props.onToggleReaction)),
+    ...(heading?.source === "whatsapp" && listWhatsAppActions(channelId, props)),
   };
 
   return (

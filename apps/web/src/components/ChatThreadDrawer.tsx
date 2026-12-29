@@ -11,6 +11,7 @@ import { useThreadBox } from "../lib/useThreadBox.ts";
 import { useWithSending } from "../lib/useWithSending.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
+import { writeInBox } from "../lib/writeInBox.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
 import { ChatLoadFailure } from "./ChatLoadFailure.tsx";
 import { ChatMessageBox } from "./ChatMessageBox.tsx";
@@ -99,6 +100,9 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
     ...props.actions,
     onOpenThread: undefined,
     onReply: box.onReply,
+    onWriteText: box.canReply
+      ? (text: string) => writeInBox(box.boxKey, box.inputRef, text)
+      : undefined,
     boxKey: props.actions.boxKey && box.boxKey,
   };
 
