@@ -11,7 +11,9 @@ export interface Conversation {
   readonly onAnswer: (answer: string, name: string) => void;
 }
 
+/** Goes to the newest message, also when the log is hidden now and shown later. */
 function scrollToEnd(log: HTMLElement): void {
+  log.dataset.isAtEnd = "yes";
   log.scrollTop = log.scrollHeight;
 }
 

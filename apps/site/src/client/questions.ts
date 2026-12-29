@@ -1,8 +1,8 @@
 import { all, focusQuietly, one } from "./page.ts";
 
 /** Opens an answer when the address points at it. */
-function openLinkedAnswer(hash: string): void {
-  const answer = hash === "" ? null : document.querySelector(`details${hash}`);
+function openLinkedAnswer(): void {
+  const answer = document.getElementById(location.hash.slice(1));
   if (answer instanceof HTMLDetailsElement) {
     answer.open = true;
   }
@@ -15,12 +15,11 @@ export function startQuestions(): void {
     more.hidden = true;
     focusQuietly(one("#rest summary"));
   });
-  for (const link of all("a[href^='#']")) {
+  for (const link of all("a[href='#privacy'], a[href='#access']")) {
     link.addEventListener("click", () => {
-      openLinkedAnswer(link.getAttribute("href") ?? "");
+      window.setTimeout(openLinkedAnswer);
     });
   }
-  if (/^#[a-z]+$/.test(location.hash)) {
-    openLinkedAnswer(location.hash);
-  }
+  addEventListener("hashchange", openLinkedAnswer);
+  openLinkedAnswer();
 }

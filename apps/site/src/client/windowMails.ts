@@ -1,5 +1,8 @@
 import { all, focusQuietly, isPressed, moveByKey, one, press, textBox } from "./page.ts";
 
+/** Below this width the list of filters makes room, so only the inbox can be shown. */
+const WITHOUT_RAIL = "(max-width: 1180px)";
+
 export const mails = all("[data-open]");
 const reads = all("[data-read]");
 const filters = all("[data-only]");
@@ -68,7 +71,8 @@ export function closeMail(): void {
   app.classList.remove("open");
 }
 
-export function openMail(mail: HTMLElement): void {
+/** Puts a message in the reader. On a small screen the list stays in front of it. */
+export function chooseMail(mail: HTMLElement): void {
   const before = mails[openedAt()];
   if (before !== undefined) {
     drafts.set(before, box.value);
@@ -79,7 +83,15 @@ export function openMail(mail: HTMLElement): void {
   for (const read of reads) {
     read.hidden = read.dataset.read !== mail.dataset.open;
   }
+}
+
+function openMail(mail: HTMLElement): void {
+  chooseMail(mail);
   app.classList.add("open");
+  const talk = one("article:not([hidden]) .talk", app);
+  if (talk.dataset.isAtEnd !== undefined) {
+    talk.scrollTop = talk.scrollHeight;
+  }
   if (showsOnePart()) {
     focusQuietly(back);
   }
@@ -108,6 +120,16 @@ export function showMails(): void {
   }
 }
 
+function chooseFilter(filter: HTMLElement): void {
+  press(filters, filter);
+  showMails();
+  one(".mails h3").textContent = one("span", filter).textContent;
+  const first = firstShown();
+  if (first !== undefined) {
+    chooseMail(first);
+  }
+}
+
 function chooseLook(looks: ReadonlyArray<HTMLElement>, look: HTMLElement): void {
   press(looks, look);
   one(".stage").classList.toggle("light", look.dataset.look === "light");
@@ -132,16 +154,16 @@ export function startWindowMails(onFilter: () => void): void {
   });
   for (const filter of filters) {
     filter.addEventListener("click", () => {
-      press(filters, filter);
       onFilter();
-      showMails();
-      one(".mails h3").textContent = one("span", filter).textContent;
-      const first = firstShown();
-      if (first !== undefined) {
-        openMail(first);
-      }
+      chooseFilter(filter);
     });
   }
+  matchMedia(WITHOUT_RAIL).addEventListener("change", ({ matches }) => {
+    const [inbox] = filters;
+    if (matches && inbox !== undefined && !isPressed(inbox)) {
+      chooseFilter(inbox);
+    }
+  });
   const looks = all("[data-look]");
   for (const look of looks) {
     look.addEventListener("click", () => {

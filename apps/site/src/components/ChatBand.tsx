@@ -53,7 +53,7 @@ export function ChatBand() {
             id={`log-${app}`}
             aria-labelledby={`tab-${app}`}
             data-log={app}
-            tabIndex={-1}
+            tabIndex={0}
             hidden={i > 0}
           >
             <Messages lines={lines} />

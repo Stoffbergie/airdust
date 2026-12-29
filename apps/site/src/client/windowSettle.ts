@@ -2,13 +2,13 @@ import { blowAway } from "./dustFlight.ts";
 import { all, announce, DOUBLE_CLICK_MS, focusQuietly, one } from "./page.ts";
 import { markSettled } from "./settledHits.ts";
 import {
+  chooseMail,
   closeMail,
   firstShown,
   isLight,
   mailAt,
   mailsOfChosenKind,
   nameOf,
-  openMail,
   preview,
   readAt,
   showMails,
@@ -34,9 +34,7 @@ export function endUndo(): void {
   steps = [];
 }
 
-function showUndo({ at, words }: SettledStep): void {
-  undoWords.textContent = words;
-  mailAt(at).before(undoRow);
+function waitToEndUndo(): void {
   window.clearTimeout(undoWait);
   undoWait = window.setTimeout(() => {
     if (!undoRow.contains(document.activeElement)) {
@@ -45,9 +43,15 @@ function showUndo({ at, words }: SettledStep): void {
   }, UNDO_STAYS_MS);
 }
 
+function showUndo({ at, words }: SettledStep): void {
+  undoWords.textContent = words;
+  mailAt(at).before(undoRow);
+  waitToEndUndo();
+}
+
 function putBack(mail: HTMLElement): void {
   mail.classList.remove("settled");
-  markSettled(nameOf(mail), false);
+  markSettled("window", nameOf(mail), false);
   if (mail.dataset.kind === "reminders") {
     const at = Number(mail.dataset.open);
     preview(at, "The good one");
@@ -65,9 +69,7 @@ function undoLast(): void {
   const mail = mailAt(step.at);
   putBack(mail);
   showMails();
-  if (!showsOnePart()) {
-    openMail(mail);
-  }
+  chooseMail(mail);
   announce("Back in the inbox");
   const before = steps.at(-1);
   if (before === undefined) {
@@ -85,7 +87,7 @@ export function settleMail(at: number, words = "Settled"): void {
   const isOnePart = showsOnePart();
   blowAway(isOnePart ? one("header", readAt(at)) : mail, isLight() ? "#141414" : "#fff");
   mail.classList.add("settled");
-  markSettled(nameOf(mail), true);
+  markSettled("window", nameOf(mail), true);
   const step = { at, words };
   steps.push(step);
   showUndo(step);
@@ -96,11 +98,8 @@ export function settleMail(at: number, words = "Settled"): void {
     focusQuietly(one("#refill"));
     return;
   }
-  if (isOnePart) {
-    closeMail();
-  } else {
-    openMail(next);
-  }
+  chooseMail(next);
+  closeMail();
   focusQuietly(next);
 }
 
@@ -114,9 +113,7 @@ function refill(): void {
   if (first === undefined) {
     return;
   }
-  if (!showsOnePart()) {
-    openMail(first);
-  }
+  chooseMail(first);
   focusQuietly(first);
 }
 
@@ -125,6 +122,7 @@ export function startWindowSettle(): void {
   undoButton.type = "button";
   undoButton.textContent = "Undo";
   undoButton.addEventListener("click", undoLast);
+  undoButton.addEventListener("blur", waitToEndUndo);
   undoRow.append(undoWords, undoButton);
   one("#refill").addEventListener("click", refill);
 

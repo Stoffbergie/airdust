@@ -14,7 +14,8 @@ export function startHeader(): void {
         return;
       }
       header.classList.toggle("floating", isPastHero);
-      header.classList.toggle("shown", isPastHero && scrollY < lastY);
+      const isInUse = header.querySelector(":focus-visible") !== null;
+      header.classList.toggle("shown", isPastHero && (scrollY < lastY || isInUse));
       lastY = scrollY;
     },
     { passive: true },

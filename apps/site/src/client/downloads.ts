@@ -22,12 +22,14 @@ async function sendLink(): Promise<void> {
 
 /** A phone cannot run a Mac app, so there the download buttons send the link instead. */
 export function startDownloads(): void {
+  if (!matchMedia(TOUCH_ONLY).matches) {
+    return;
+  }
   for (const link of all(".get")) {
+    link.setAttribute("href", "/");
     link.addEventListener("click", (event) => {
-      if (matchMedia(TOUCH_ONLY).matches) {
-        event.preventDefault();
-        void sendLink();
-      }
+      event.preventDefault();
+      void sendLink();
     });
   }
 }

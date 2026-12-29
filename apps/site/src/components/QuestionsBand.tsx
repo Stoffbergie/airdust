@@ -1,6 +1,9 @@
 import { ISSUES_URL } from "../data/links.ts";
 import { FIRST_QUESTIONS, MORE_QUESTIONS, type Question } from "../data/questions.tsx";
 
+/** Without the page's script nothing can open the rest, so it is open from the start. */
+const NO_SCRIPT_CSS = "#rest[hidden]{display:block!important}#rest-button{display:none!important}";
+
 interface QuestionRowProps {
   readonly entry: Question;
 }
@@ -45,6 +48,9 @@ export function QuestionsBand() {
         <button type="button" className="btn small" id="rest-button">
           {MORE_QUESTIONS.length} more questions
         </button>
+        <noscript>
+          <style>{NO_SCRIPT_CSS}</style>
+        </noscript>
         <div id="rest" hidden>
           {MORE_QUESTIONS.map((entry) => (
             <QuestionRow key={entry.question} entry={entry} />

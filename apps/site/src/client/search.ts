@@ -4,6 +4,7 @@ import { holdsWord, simplify, wordsToFind } from "./searchWords.ts";
 const MOST_HITS = 6;
 const MOST_HITS_ON_PHONE = 3;
 const TYPES_EVERY_MS = 45;
+const SMALL_SCREEN = matchMedia("(max-width: 599px)");
 
 interface Hit {
   readonly row: HTMLElement;
@@ -62,7 +63,7 @@ function search(typed: string): void {
   const exact = fits(false);
   const isForgiving = exact.length === 0;
   const found = isForgiving ? fits(true) : exact;
-  const isShortList = words.length === 0 && innerWidth < 600;
+  const isShortList = words.length === 0 && SMALL_SCREEN.matches;
   const shown = new Set(found.slice(0, isShortList ? MOST_HITS_ON_PHONE : MOST_HITS));
   const holds: Holds = (text) => words.some((word) => holdsWord(simplify(text), word, isForgiving));
   for (const hit of hits) {
@@ -100,6 +101,15 @@ function startHits(): void {
   new ResizeObserver(([entry]) => {
     one("#fit").style.height = `${entry?.contentRect.height ?? 0}px`;
   }).observe(one("#found"));
+}
+
+/** Shows more or fewer results when the window gets wider or narrower. */
+function startListLength(box: HTMLInputElement): void {
+  SMALL_SCREEN.addEventListener("change", () => {
+    if (box.value === "") {
+      search("");
+    }
+  });
 }
 
 /** The words the page types by itself, until someone takes over. */
@@ -192,6 +202,7 @@ export function startSearch(): void {
     });
   }
   startHits();
+  startListLength(box);
   search(box.value);
   whenSeen(box, 0.9, () => {
     if (!isTouched) {

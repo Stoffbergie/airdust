@@ -22,8 +22,7 @@ export function simplify(text: string): string {
 export function wordsToFind(typed: string): ReadonlyArray<string> {
   return simplify(typed)
     .split(/\s+/)
-    .filter((word) => word !== "" && !IGNORED_WORDS.has(word))
-    .map((word) => SAME_WORDS.get(word) ?? word);
+    .filter((word) => word !== "" && !IGNORED_WORDS.has(word));
 }
 
 /** Tells whether two words are the same but for one wrong, missing or extra letter. */
@@ -41,7 +40,7 @@ function isNearlySame(first: string, second: string): boolean {
 }
 
 /** Tells whether simplified text holds a word, its singular or, when forgiving, a near miss. */
-export function holdsWord(text: string, word: string, isForgiving: boolean): boolean {
+function holdsExactWord(text: string, word: string, isForgiving: boolean): boolean {
   const known = text.split(/\s+/);
   const isLong = word.length > 3;
   const singular = isLong && word.endsWith("s") ? word.slice(0, -1) : word;
@@ -49,4 +48,13 @@ export function holdsWord(text: string, word: string, isForgiving: boolean): boo
     return true;
   }
   return isForgiving && isLong && known.some((other) => isNearlySame(word, other));
+}
+
+/** Tells whether simplified text holds a word or another word for the same thing. */
+export function holdsWord(text: string, word: string, isForgiving: boolean): boolean {
+  const same = SAME_WORDS.get(word);
+  return (
+    holdsExactWord(text, word, isForgiving) ||
+    (same !== undefined && holdsExactWord(text, same, isForgiving))
+  );
 }

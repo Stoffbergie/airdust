@@ -1,5 +1,5 @@
 import { type DustPoint, ORBIT_HEIGHT, ORBIT_WIDTH, orbitAngle, spreadDust } from "./dustPoints.ts";
-import { isStill } from "./page.ts";
+import { isStill, onMotionChange } from "./page.ts";
 
 const FULL_CIRCLE = Math.PI * 2;
 const MOST_TILT = 0.9;
@@ -61,6 +61,7 @@ export class Globe {
   #beganAt = 0;
   #frame = 0;
   #isHeld = false;
+  #isNear = false;
 
   constructor(canvas: HTMLCanvasElement, look: Partial<GlobeLook> = {}) {
     this.#canvas = canvas;
@@ -74,10 +75,14 @@ export class Globe {
   start(): void {
     new IntersectionObserver(
       ([entry]) => {
-        this.#showOrRest(entry?.isIntersecting === true);
+        this.#isNear = entry?.isIntersecting === true;
+        this.#showOrRest();
       },
       { rootMargin: NEARLY_ON_SCREEN },
     ).observe(this.#canvas);
+    onMotionChange(() => {
+      this.#showOrRest();
+    });
   }
 
   setShare(share: number): void {
@@ -104,14 +109,18 @@ export class Globe {
     }
   }
 
-  letGo(): void {
+  /** Lets the ball roll on, unless the finger had already come to rest. */
+  letGo(isResting: boolean): void {
     this.#isHeld = false;
+    if (isResting) {
+      this.#velocity = 0;
+    }
   }
 
-  #showOrRest(isNear: boolean): void {
+  #showOrRest(): void {
     cancelAnimationFrame(this.#frame);
     this.#lastFrame = 0;
-    if (!isNear) {
+    if (!this.#isNear) {
       return;
     }
     if (this.#points.length === 0) {

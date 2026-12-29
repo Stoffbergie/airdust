@@ -2,6 +2,7 @@ import { Globe } from "./Globe.ts";
 import { all, drawing } from "./page.ts";
 
 const FIRST_SHARE = 0.34;
+const RESTS_AFTER_MS = 80;
 
 /** Starts a ball of dust that people can spin with a mouse or a finger. */
 function startSpinnable(canvas: HTMLCanvasElement, globe: Globe): void {
@@ -10,13 +11,16 @@ function startSpinnable(canvas: HTMLCanvasElement, globe: Globe): void {
   canvas.style.cursor = "grab";
   canvas.style.touchAction = "pan-y";
   canvas.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary) {
+      return;
+    }
     held = event;
     globe.hold();
     canvas.setPointerCapture(event.pointerId);
     canvas.style.cursor = "grabbing";
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (held === null) {
+    if (held === null || !event.isPrimary) {
       return;
     }
     globe.turn(
@@ -26,9 +30,12 @@ function startSpinnable(canvas: HTMLCanvasElement, globe: Globe): void {
     );
     held = event;
   });
-  const release = () => {
+  const release = (event: PointerEvent) => {
+    if (held === null || !event.isPrimary) {
+      return;
+    }
+    globe.letGo(event.timeStamp - held.timeStamp > RESTS_AFTER_MS);
     held = null;
-    globe.letGo();
     canvas.style.cursor = "grab";
   };
   canvas.addEventListener("pointerup", release);

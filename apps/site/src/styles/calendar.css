@@ -354,11 +354,12 @@
   }
 
   #suggest {
-    min-width: 124px;
+    min-width: 0;
     padding: 0 6px;
   }
 
   .ask {
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 0 8px;
   }
 }
@@ -390,5 +391,14 @@
   }
   75% {
     transform: translateY(4px);
+  }
+}
+
+@media (max-width: 370px) {
+  #suggest {
+    grid-column: 1/-1;
+    justify-self: start;
+    margin-top: 8px;
+    padding: 0 21px;
   }
 }

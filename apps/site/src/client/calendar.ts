@@ -58,6 +58,9 @@ function showOverlap(time: number, isClash: boolean): void {
 }
 
 function moveInvite(time: number): void {
+  if (time === start) {
+    return;
+  }
   const isClash = clashesAt(time);
   const slot = `${clock(time)} to ${clock(time + MEETING_LENGTH)}`;
   if (clashesAt(start) && !isClash) {
@@ -115,6 +118,9 @@ function dragInvite(): void {
   const along = (event: PointerEvent) => (isColumn() ? event.clientY : event.clientX);
 
   invite.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary) {
+      return;
+    }
     const isOnGrip = event.target instanceof Element && event.target.closest(".grip") !== null;
     if (isColumn() && event.pointerType === "touch" && !isOnGrip) {
       return;
@@ -125,16 +131,16 @@ function dragInvite(): void {
     invite.classList.add("held");
   });
   invite.addEventListener("pointermove", (event) => {
-    if (grip === null) {
+    if (grip === null || !event.isPrimary) {
       return;
     }
     const moved = (along(event) - grip.at) / grip.hour;
-    const time = keepInDay(Math.round((grip.start + moved) * 4) / 4);
-    if (time !== start) {
-      moveInvite(time);
-    }
+    moveInvite(keepInDay(Math.round((grip.start + moved) * 4) / 4));
   });
-  const letGo = () => {
+  const letGo = (event: PointerEvent) => {
+    if (!event.isPrimary) {
+      return;
+    }
     grip = null;
     invite.classList.remove("held");
   };
@@ -155,6 +161,7 @@ export function startCalendar(): void {
     if (step !== undefined) {
       event.preventDefault();
       moveInvite(keepInDay(start + step));
+      window.setTimeout(keepInviteInView, INVITE_SETTLES_AFTER_MS);
     }
   });
   dragInvite();

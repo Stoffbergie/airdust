@@ -3,11 +3,18 @@ const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)");
 /** The site shows other words on a phone; the styles use this same question. */
 export const TOUCH_ONLY = "(pointer: coarse)";
 
+/** Browsers may report an element that is fully on screen as a hair less than that. */
+const ROUNDING = 0.01;
+
 /** Two clicks closer together than this are one double click. */
 export const DOUBLE_CLICK_MS = 170;
 
 export function isStill(): boolean {
   return REDUCED_MOTION.matches;
+}
+
+export function onMotionChange(act: () => void): void {
+  REDUCED_MOTION.addEventListener("change", act);
 }
 
 export function all(selector: string, inside: ParentNode = document): Array<HTMLElement> {
@@ -95,7 +102,7 @@ export function moveByKey(
 export function whenSeen(element: HTMLElement, threshold: number, act: () => void): void {
   new IntersectionObserver(
     ([entry], observer) => {
-      if (entry?.isIntersecting !== true) {
+      if (entry === undefined || entry.intersectionRatio < threshold - ROUNDING) {
         return;
       }
       observer.disconnect();

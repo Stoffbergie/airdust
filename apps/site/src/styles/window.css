@@ -739,6 +739,11 @@ button.file:hover b {
     transform: none;
   }
 
+  .app.open .mails {
+    visibility: hidden;
+    transition: visibility 0s 0.3s;
+  }
+
   .back {
     display: flex;
     align-items: center;
