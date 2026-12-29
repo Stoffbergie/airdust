@@ -255,6 +255,9 @@ function keepWanted(
   );
 }
 
+/** What links start with. The words of a message that can be found have all links in it. */
+const LINK_START = "http";
+
 function cannotFind(terms: ReadonlyArray<SearchTerm>, options: ScopedSearchOptions): boolean {
   if (terms.length === 0 && !isLimited(options.limits)) return true;
   return options.isConnectionSearch === true && options.allowedAccounts.length === 0;
@@ -277,7 +280,10 @@ export function runScopedSearch(
     channels: [],
     attachments: [],
   };
-  const terms = parseSearchTerms(options.query);
+  const terms = [
+    ...(options.limits?.hasLink === true ? parseSearchTerms(LINK_START) : []),
+    ...parseSearchTerms(options.query),
+  ];
   if (cannotFind(terms, options)) return emptyResponse;
   const ctx = buildSearchContext(db, terms, accountIds, options);
   const places = [searchCalendarMatches(ctx, accountIds)];

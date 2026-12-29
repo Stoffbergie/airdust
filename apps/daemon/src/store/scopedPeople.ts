@@ -1,0 +1,74 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import { findPeople } from "./peopleToFind.ts";
+import { DAY_MS } from "./queryRows.ts";
+import { listMeetingGuests } from "./ScopedEvents.ts";
+import type { SearchedPeople } from "./searchConditions.ts";
+import { readWholeAddress } from "./searchNarrowing.ts";
+import type { TimeRange } from "./searchTimeWords.ts";
+
+const KNOWN_FROM_MS = 90 * DAY_MS;
+
+/** Whom to find, and as of when. */
+export interface PeopleRequest {
+  readonly who: string;
+  readonly nowMs: number;
+  /** The accounts to know them from, unless they are in none of these. */
+  readonly onlyIn?: ReadonlyArray<string> | undefined;
+  /** The time that is asked about, as they can have written only then. */
+  readonly range?: TimeRange | undefined;
+}
+
+/** Since when to know people: from the time that is asked about, or some time before its end. */
+function findKnownFromMs({ nowMs, range }: PeopleRequest): number {
+  const lately = nowMs - KNOWN_FROM_MS;
+  if (range === undefined) return lately;
+  return Math.min(lately, range.fromMs > 0 ? range.fromMs : range.toMs - KNOWN_FROM_MS);
+}
+
+function findPeopleIn(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  request: PeopleRequest,
+): SearchedPeople {
+  const { who, nowMs } = request;
+  const range = { fromMs: findKnownFromMs(request), toMs: nowMs + KNOWN_FROM_MS };
+  const people = findPeople(db, accountIds, {
+    who,
+    guests: listMeetingGuests(db, accountIds, range),
+    inSharedChatsSinceMs: range.fromMs,
+  });
+  const address = readWholeAddress(who);
+  const records = people.flatMap((person) => person.records);
+  const addresses = [address, ...people.map(({ email }) => email?.toLowerCase())];
+  return {
+    name: address === undefined ? who : "",
+    names: people.map((person) => person.name.toLowerCase()),
+    addresses: [...new Set(addresses.filter((one) => one !== undefined))],
+    chatIds: records.flatMap(({ chatId }) => chatId ?? []),
+    authors: records
+      .filter(({ personKey }) => personKey !== "")
+      .map(({ accountId, personKey }) => [accountId, personKey] as const),
+  };
+}
+
+/**
+ * Finds everyone a name or address can mean, first in the accounts that are asked about. When
+ * nobody has a name lately, someone who had it once is meant.
+ */
+export function findSearchedPeople(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  request: PeopleRequest,
+): SearchedPeople {
+  const { onlyIn, range } = request;
+  if (onlyIn !== undefined) {
+    const asked = accountIds.filter((id) => onlyIn.includes(id));
+    const inAsked = findPeopleIn(db, asked, request);
+    if (inAsked.names.length > 0) return inAsked;
+  }
+  const people = findPeopleIn(db, accountIds, request);
+  const isKnown = people.names.length + people.addresses.length > 0;
+  if (isKnown || range !== undefined) return people;
+  return findPeopleIn(db, accountIds, { ...request, range: { fromMs: 1, toMs: request.nowMs } });
+}

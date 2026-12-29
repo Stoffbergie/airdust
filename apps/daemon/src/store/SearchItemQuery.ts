@@ -3,7 +3,7 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import type { ChatSenderRow } from "./chatAvatars.ts";
 import { sqlAll } from "./queryRows.ts";
-import { buildRangeCondition, limitToWriter } from "./searchConditions.ts";
+import { buildRangeCondition, limitItems } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { buildVisibleItemCondition } from "./SearchEntityQueries.ts";
 import { buildFtsExpression, type SearchTerm } from "./searchText.ts";
@@ -96,14 +96,14 @@ function queryNewestRows(
   ftsExpr: string,
   limit: number,
 ): Array<FoundItemRow> {
-  const fromWriter = limitToWriter(ctx);
+  const limited = limitItems(ctx);
   return sqlAll<FoundItemRow>(
     ctx.db,
     `SELECT ${ITEM_COLS} FROM ${table} CROSS JOIN items i ON i.rowid = ${table}.rowid
-     WHERE ${table} MATCH ? ${fromWriter.sql} AND ${buildRowCondition(ctx)}
+     WHERE ${table} MATCH ? ${limited.sql} AND ${buildRowCondition(ctx)}
      ORDER BY ${table}.rowid DESC LIMIT ?`,
     ftsExpr,
-    ...fromWriter.params,
+    ...limited.params,
     limit,
   );
 }
@@ -111,13 +111,13 @@ function queryNewestRows(
 /** Counts what matches, up to one more than can be ranked. */
 function countMatches(ctx: SearchContext, bodyTable: string, ftsExpr: string): number {
   const isInRange = buildRangeCondition("i.created_at", ctx.narrowing?.ranges);
-  const fromWriter = limitToWriter(ctx);
+  const limited = limitItems(ctx);
   return sqlAll<{ readonly rowid: number }>(
     ctx.db,
     `SELECT ${bodyTable}.rowid FROM ${bodyTable} CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
-     WHERE ${bodyTable} MATCH ? ${fromWriter.sql} AND ${isInRange} LIMIT ?`,
+     WHERE ${bodyTable} MATCH ? ${limited.sql} AND ${isInRange} LIMIT ?`,
     ftsExpr,
-    ...fromWriter.params,
+    ...limited.params,
     MAX_RANKED_MATCHES + 1,
   ).length;
 }
@@ -127,15 +127,15 @@ function queryMostRelevantRows(
   bodyTable: string,
   ftsExpr: string,
 ): Array<FoundItemRow> {
-  const fromWriter = limitToWriter(ctx);
+  const limited = limitItems(ctx);
   return sqlAll<FoundItemRow>(
     ctx.db,
     `SELECT ${ITEM_COLS}, bm25(${bodyTable}) AS score FROM ${bodyTable}
      CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
-     WHERE ${bodyTable} MATCH ? ${fromWriter.sql} AND ${buildRowCondition(ctx)}
+     WHERE ${bodyTable} MATCH ? ${limited.sql} AND ${buildRowCondition(ctx)}
      ORDER BY score LIMIT 20`,
     ftsExpr,
-    ...fromWriter.params,
+    ...limited.params,
   );
 }
 
@@ -145,15 +145,15 @@ function queryRowsWithoutWords(
   account: { readonly id: string; readonly source?: string | undefined },
   limit: number,
 ): Array<FoundItemRow> {
-  const fromWriter = limitToWriter(ctx);
+  const limited = limitItems(ctx);
   if (account.source !== "mail") {
     return sqlAll<FoundItemRow>(
       ctx.db,
       `SELECT ${ITEM_COLS} FROM items i
-       WHERE i.account_id = ? ${fromWriter.sql} AND ${buildRowCondition(ctx)}
+       WHERE i.account_id = ? ${limited.sql} AND ${buildRowCondition(ctx)}
        ORDER BY i.created_at DESC LIMIT ?`,
       account.id,
-      ...fromWriter.params,
+      ...limited.params,
       limit,
     );
   }
@@ -167,13 +167,13 @@ function queryRowsWithoutWords(
            ORDER BY i.created_at DESC, i.rowid DESC
          ) AS rn
          FROM items i
-         WHERE i.account_id = ? ${fromWriter.sql} AND ${buildRowCondition(ctx)}
+         WHERE i.account_id = ? ${limited.sql} AND ${buildRowCondition(ctx)}
        )
        WHERE rn = 1
      )
      ORDER BY i.created_at DESC LIMIT ?`,
     account.id,
-    ...fromWriter.params,
+    ...limited.params,
     limit,
   );
 }

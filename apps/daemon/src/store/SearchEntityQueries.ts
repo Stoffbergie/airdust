@@ -12,7 +12,7 @@ import {
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
-import { buildRangeCondition, limitToWriter } from "./searchConditions.ts";
+import { buildRangeCondition, IS_NOT_UNSENT_SQL, limitFiles } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { foldText, matchesEverySearchTerm, matchesEveryTerm } from "./searchText.ts";
 
@@ -89,10 +89,6 @@ interface FoundFile {
   readonly sender_email: string;
 }
 
-/** Leaves out files of messages that were written here and did not go out. */
-const IS_NOT_UNSENT_SQL = `NOT EXISTS (
-  SELECT 1 FROM outbox WHERE outbox.op_id = i.id AND outbox.state != 'confirmed')`;
-
 /** Whether a file came from the person a search is limited to, if any. */
 function isSentByWanted({ narrowing }: SearchContext, file: FoundFile): boolean {
   const isWithAddress = narrowing?.address !== undefined && file.sender_email !== "";
@@ -110,18 +106,18 @@ function findAttachmentIds(
   accountIds: ReadonlyArray<string>,
   shown: number,
 ): Array<string> {
-  const fromWriter = limitToWriter(ctx);
+  const limited = limitFiles(ctx);
   const files = sqlAll<FoundFile>(
     ctx.db,
     `SELECT a.id, a.account_id, a.filename, a.container_id, i.sender_name, i.sender_email
      FROM attachments a JOIN items i ON i.id = a.item_id
      WHERE a.account_id IN (${sqlPlaceholders(accountIds)}) AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
-       AND ${buildVisibleItemCondition("a")} ${fromWriter.sql}
+       AND ${buildVisibleItemCondition("a")} ${limited.sql}
        AND ${buildRangeCondition("i.created_at", ctx.narrowing?.ranges)}
        ${ctx.isConnectionSearch ? `AND ${IS_NOT_UNSENT_SQL}` : ""}
      ORDER BY a.created_at DESC`,
     ...accountIds,
-    ...fromWriter.params,
+    ...limited.params,
   ).filter((row) => {
     const filename = foldText(row.filename);
     return isSentByWanted(ctx, row) && ctx.foldedTerms.every((term) => filename.includes(term));

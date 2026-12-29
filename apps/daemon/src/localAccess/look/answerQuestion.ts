@@ -1,5 +1,6 @@
 import { formatLocalIso } from "../../store/ScopedItem.ts";
 import type { ScopedSearchResult } from "../../store/scopedSearch.ts";
+import { isMe } from "../../store/searchNarrowing.ts";
 import { foldText } from "../../store/searchText.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
@@ -32,6 +33,34 @@ function findAccounts(name: string, { scoped }: Reader): ReadonlyArray<string> {
   throw new ArgumentError(
     `No account you may read has "${name}" in its name. There are ${names.slice(0, NAMES_LENGTH)}`,
   );
+}
+
+/**
+ * Finds the chat with this id, those that are called this, or else those with all of these words in
+ * their name.
+ */
+function findChats(
+  name: string,
+  accountIds: ReadonlyArray<string> | undefined,
+  { scoped }: Reader,
+): ReadonlyArray<string> {
+  const page = { offset: 0, limit: MOST_CHATS };
+  const { items } = scoped.listChats(page, accountIds);
+  const wantedId = scoped.resolveId(name);
+  const isWanted = (chat: Entry) => readEntryText(chat, "id") === wantedId;
+  if (items.some(isWanted) || scoped.listChats(page).items.some(isWanted)) return [wantedId];
+  const wanted = foldText(name.replace(/^#/, ""));
+  const chats = items.map((chat) => ({
+    id: readEntryText(chat, "id"),
+    name: foldText(readEntryText(chat, "name")),
+  }));
+  const exact = chats.filter((chat) => chat.name === wanted);
+  const found =
+    exact.length > 0
+      ? exact
+      : chats.filter((chat) => wanted.split(" ").every((word) => chat.name.includes(word)));
+  if (found.length > 0) return found.map(({ id }) => id);
+  throw new ArgumentError(`No chat you may read has "${name}" in its name`);
 }
 
 /** Opens the chat that is called exactly this, unless it is a direct one, which a person has. */
@@ -99,6 +128,19 @@ function pickTime(
   return times.find(({ toMs }) => toMs > nowMs) ?? times.at(-1);
 }
 
+/** Finds the accounts, chats and people to search for, when only some were asked for. */
+function findPlaces({ account, chat, person, times }: Question, nowMs: number, reader: Reader) {
+  const accountIds = account === undefined ? undefined : findAccounts(account, reader);
+  return {
+    people:
+      person === undefined
+        ? undefined
+        : reader.scoped.findPeople({ who: person, nowMs, onlyIn: accountIds, range: times[0] }),
+    accountIds,
+    chatIds: chat === undefined ? undefined : findChats(chat, accountIds, reader),
+  };
+}
+
 /** What to search for, and whether the meetings of those days are listed elsewhere. */
 interface SearchedQuestion {
   readonly text: string;
@@ -118,26 +160,35 @@ async function findAnyTime(
   return hasAllWords ? found : find(words);
 }
 
+/** Whether only what the person wrote to someone is asked for. */
+function isToSomeone({ from, person }: Question): boolean {
+  return person !== undefined && isMe(from ?? "");
+}
+
+function isOnlyTime({ words, hasLink, from, person, chat }: Question): boolean {
+  return words === "" && !hasLink && (from ?? person ?? chat) === undefined;
+}
+
 /** Searches for what was asked, and without the time in it when nothing is from then. */
 async function search(asked: SearchedQuestion, reader: Reader): Promise<string> {
   const { question } = asked;
   const { scoped } = reader;
-  const { from, kind, account, skip } = question;
-  const accountIds = account === undefined ? undefined : findAccounts(account, reader);
+  const { from, kind, hasLink, fileType, skip } = question;
+  const places = findPlaces(question, asked.nowMs, reader);
   const always = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
   const find = async (query: string, time: TimeRange | undefined, offset = skip) => {
     const range = time ?? (query === "" ? always : undefined);
     const page = { offset, limit: RESULTS };
-    const leavesOutEvents = asked.isBesideMeetings;
-    const request = { query, from, kind, accountIds, range, leavesOutEvents, page };
-    scoped.recordUse(describeSearch(request, account));
+    const leavesOutEvents = asked.isBesideMeetings || isToSomeone(question) || hasLink;
+    const limits = { from, kind, ...places, hasLink, fileType, range, leavesOutEvents };
+    const request = { query, ...limits, page };
+    scoped.recordUse(describeSearch(request, question));
     return scoped.search(request);
   };
   const range = pickTime(question, { isPlan: false, nowMs: asked.nowMs });
   const { words } = question;
   const answer = await writeResults(await find(words, range), asked, reader);
-  const isOnlyTime = words === "" && from === undefined;
-  if (answer !== "" || isOnlyTime || range === undefined) return answer;
+  if (answer !== "" || isOnlyTime(question) || range === undefined) return answer;
   if (skip > 0 && (await find(words, range, 0)).results.length > 0) return "";
   const anyTime = await findAnyTime(question, async (query) => find(query, undefined));
   const older = await writeResults(anyTime, asked, reader);
@@ -196,8 +247,9 @@ function findFreeTimes(
   { minutes, nowMs }: { readonly minutes: number; readonly nowMs: number },
   reader: Reader,
 ): string {
-  const { words, from, kind, account, state } = question;
-  if (words !== "" || (from ?? kind ?? account ?? state) !== undefined) {
+  const { words, from, person, chat, kind, account, state, hasLink } = question;
+  const isLimited = (from ?? person ?? chat ?? kind ?? account ?? state) !== undefined;
+  if (words !== "" || isLimited || hasLink) {
     throw new ArgumentError("free: only goes with a time, like free:30m tomorrow");
   }
   return writeFreeTimes({ minutes, range: question.times[0], nowMs }, reader);
@@ -209,8 +261,8 @@ async function answerPlainly(
   { question, nowMs }: { readonly question: Question; readonly nowMs: number },
   reader: Reader,
 ): Promise<string | undefined> {
-  const { words, from, kind, account, times } = question;
-  if ((from ?? kind ?? account) !== undefined) return undefined;
+  const { words, from, person, kind, account, times, hasLink } = question;
+  if ((from ?? person ?? kind ?? account) !== undefined || hasLink) return undefined;
   if (words === "" && times.length > 0) return describeDays(text, question, nowMs, reader);
   return findByName(question, nowMs, reader);
 }
@@ -231,5 +283,7 @@ export async function answerQuestion(
   if (direct !== undefined) return direct;
   const found = await search({ text, question, isBesideMeetings: false, nowMs }, reader);
   const noCalendar = kind === "event" && !canReadCalendar(reader) ? ` ${NO_CALENDAR}` : "";
-  return found || `${NOTHING} for ${quote(text)}.${noCalendar}`;
+  const hasSentFiles = kind === "file" && question.person !== undefined;
+  const noSentFiles = hasSentFiles ? " Files in mail the person sent are not looked at." : "";
+  return found || `${NOTHING} for ${quote(text)}.${noCalendar}${noSentFiles}`;
 }

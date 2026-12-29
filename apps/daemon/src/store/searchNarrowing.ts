@@ -4,7 +4,7 @@ import type { SearchHitView } from "@airdust/contracts";
 
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll } from "./queryRows.ts";
-import type { SearchNarrowing } from "./searchConditions.ts";
+import type { SearchedPeople, SearchNarrowing } from "./searchConditions.ts";
 import { type KnownPerson, senderTermsOf } from "./searchPeople.ts";
 import { listPeopleInView } from "./searchRanking.ts";
 import { readSearchShelf } from "./searchShelf.ts";
@@ -16,13 +16,22 @@ export interface SearchLimits {
   /** The name or address of who wrote it. */
   readonly from?: string | undefined;
   readonly range?: TimeRange | undefined;
+  /** The people it has to be from, to or with. */
+  readonly people?: SearchedPeople | undefined;
+  /** Whether it has to have a link. */
+  readonly hasLink?: boolean | undefined;
+  /** How the name of a file has to end. */
+  readonly fileType?: string | undefined;
+  /** The chats it has to be in. */
+  readonly chatIds?: ReadonlyArray<string> | undefined;
   readonly kind?: SearchHitView["kind"] | undefined;
   /** Whether to give everything but events. */
   readonly leavesOutEvents?: boolean | undefined;
 }
 
 export function isLimited(limits: SearchLimits | undefined): boolean {
-  return limits?.from !== undefined || limits?.range !== undefined;
+  const limit = limits?.from ?? limits?.range ?? limits?.people ?? limits?.chatIds;
+  return limit !== undefined || limits?.hasLink === true;
 }
 
 /** Whether this stands for the person Airdust belongs to, instead of naming someone. */
@@ -93,11 +102,11 @@ function readOwnAddresses(db: DatabaseSync): ReadonlySet<string> {
 export function narrowSearch(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  { from = "", range }: SearchLimits,
+  { from = "", range, people: withPeople, chatIds, hasLink, fileType }: SearchLimits,
 ): SearchNarrowing {
-  const ranges = range && [range];
+  const places = { people: withPeople, chatIds, hasLink, fileType, ranges: range && [range] };
   if (isMe(from)) {
-    return { sender: [], mine: readOwnAddresses(db), ranges, isTitleOnly: false };
+    return { sender: [], mine: readOwnAddresses(db), ...places, isTitleOnly: false };
   }
   const who = parseSearchTerms(from);
   const people =
@@ -109,7 +118,7 @@ export function narrowSearch(
     sender: known?.global ?? [],
     senderByAccount: known?.byAccount,
     address,
-    ranges,
+    ...places,
     isTitleOnly: false,
   };
 }

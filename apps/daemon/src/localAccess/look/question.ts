@@ -1,5 +1,6 @@
 import { SEARCH_KINDS } from "../../store/scopedSearch.ts";
 import { type EntryState, STATES } from "../../store/scopedStates.ts";
+import { isMe } from "../../store/searchNarrowing.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
 import { readLength } from "./freeTime.ts";
@@ -8,8 +9,12 @@ import { readTimes, takeTime, type TimeClock } from "./questionTime.ts";
 const PARTS = /([a-z]+):("[^"]*"|\S*)|"[^"]*"|\S+/gi;
 const OPERATORS = [
   "from",
+  "to",
+  "with",
   "type",
   "account",
+  "in",
+  "has",
   "on",
   "after",
   "before",
@@ -19,11 +24,13 @@ const OPERATORS = [
   "skip",
 ] as const;
 const NOT_HERE = new Set(
-  "to cc bcc with in has subject label folder size filename since until date sender kind by priority status tag category importance".split(
+  "cc bcc subject label folder size filename since until date sender kind by priority status tag category importance".split(
     " ",
   ),
 );
+const NOT_WITH_STATE = ["with", "in", "has"] as const;
 const ASKED_STATES = STATES.filter((state) => state !== "mentioned");
+const FILE_TYPE = /^(?:pdf|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|gif|zip|ics|md)$/;
 const LATEST = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
 
 type Operator = (typeof OPERATORS)[number];
@@ -35,8 +42,15 @@ export interface Question {
   /** The words with the time that was among them. */
   readonly allWords: string;
   readonly from: string | undefined;
+  /** Whom it has to be from, to or with. */
+  readonly person: string | undefined;
   readonly kind: (typeof SEARCH_KINDS)[number] | undefined;
   readonly account: string | undefined;
+  /** The name of the chat it has to be in. */
+  readonly chat: string | undefined;
+  readonly hasLink: boolean;
+  /** What type of file it has to be, such as pdf. */
+  readonly fileType?: string | undefined;
   /** What state it has to be in, such as unread. */
   readonly state: EntryState | undefined;
   /** For how many minutes the person has to be free. */
@@ -65,10 +79,49 @@ function readKind(text: string | undefined): Question["kind"] {
   throw new ArgumentError(`type: has to be one of ${SEARCH_KINDS.join(", ")}`);
 }
 
+/** Reads who wrote it and with whom it is. What is to someone is what the person wrote to them. */
+function readPeople(given: ReadonlyMap<Operator, string>): Pick<Question, "from" | "person"> {
+  const [from, to, person] = [given.get("from"), given.get("to"), given.get("with")];
+  if (isMe(person ?? "")) throw new ArgumentError("Leave out with:me, or use from:me");
+  if (to === undefined) return { from, person };
+  if ((person ?? from) !== undefined)
+    throw new ArgumentError("to: does not go with from: or with:");
+  if (isMe(to)) throw new ArgumentError("to: is for what you wrote to someone. Leave out to:me");
+  return { from: "me", person: to };
+}
+
+/** Reads what something has to have: a link, a file, or a type of file. */
+function readHas(given: ReadonlyMap<Operator, string>): Pick<Question, "hasLink" | "fileType"> & {
+  readonly isFile: boolean;
+} {
+  const has = given.get("has")?.toLowerCase() ?? "";
+  const one = has.replace(/s$/, "");
+  if (has === "" || one === "link") return { isFile: false, hasLink: one === "link" };
+  if (one === "file") return { isFile: true, hasLink: false };
+  const fileType = [has, one].find((type) => FILE_TYPE.test(type));
+  if (fileType !== undefined) return { isFile: true, hasLink: false, fileType };
+  throw new ArgumentError("has: has to be file, link, or a type of file such as pdf");
+}
+
+/** Reads the kind of thing to find. In a chat there are only messages and files. */
+function pickKind(given: ReadonlyMap<Operator, string>): Question["kind"] {
+  const type = readKind(given.get("type"));
+  const kind = readHas(given).isFile ? "file" : type;
+  if (type !== undefined && kind !== type)
+    throw new ArgumentError("has: of a file needs type:file");
+  if (!given.has("in")) return kind;
+  if (kind === undefined || kind === "chat" || kind === "file") return kind ?? "chat";
+  throw new ArgumentError("in: only goes with type:chat or type:file");
+}
+
 function readState(given: ReadonlyMap<Operator, string>): EntryState | undefined {
   const [asked, who] = [given.get("is"), given.get("mentions")];
   if (who !== undefined && who.toLowerCase() !== "me") {
     throw new ArgumentError("mentions: only knows me. Search for other names by their words");
+  }
+  const isElsewhere = NOT_WITH_STATE.some((name) => given.has(name));
+  if ((asked ?? who) !== undefined && isElsewhere) {
+    throw new ArgumentError("with:, in: and has: do not go with is: or mentions:");
   }
   if (asked === undefined) return who === undefined ? undefined : "mentioned";
   if (who !== undefined) throw new ArgumentError("Give is: or mentions:, not both");
@@ -125,6 +178,7 @@ export function readQuestion(text: string, nowMs: number): Question {
     if (isOperator(operator)) addLimit(given, operator, value);
     else words.push(part);
   }
+  const { hasLink, fileType } = readHas(given);
   const skip = Number(given.get("skip") ?? 0);
   if (!Number.isSafeInteger(skip) || skip < 0) throw new ArgumentError("skip: has to be a number");
   const free = given.get("free");
@@ -134,9 +188,12 @@ export function readQuestion(text: string, nowMs: number): Question {
   return {
     words: found.words.join(" "),
     allWords: words.join(" "),
-    from: given.get("from"),
-    kind: readKind(given.get("type")),
+    ...readPeople(given),
+    kind: pickKind(given),
     account: given.get("account"),
+    chat: given.get("in"),
+    hasLink,
+    fileType,
     state: readState(given),
     freeFor: free === undefined ? undefined : readLength(free),
     times: found.times,

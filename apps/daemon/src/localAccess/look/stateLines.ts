@@ -73,13 +73,31 @@ function isFromTime(entry: Entry, { times }: Question, state: EntryState): boole
   return times.some(({ fromMs, toMs }) => atMs + SECOND_MS > fromMs && atMs < toMs);
 }
 
-function createFilter({ question, state }: StateRequest) {
+/** Finds what was asked of a person, whose name stands behind `to`, or who has this address. */
+function createReceiverFilter({ question, nowMs }: StateRequest, { scoped }: Reader) {
+  const { person } = question;
+  if (person === undefined) return () => true;
+  const address = readWholeAddress(person);
+  if (address === undefined) return (entry: Entry) => isFrom(entry, person);
+  const { chatIds } = scoped.findPeople({ who: person, nowMs });
+  return (entry: Entry) =>
+    chatIds.includes(readEntryText(entry, "chatId")) ||
+    readEntryText(entry, "from")
+      .toLowerCase()
+      .split(/[\s,<>]+/)
+      .includes(address);
+}
+
+function createFilter(request: StateRequest, reader: Reader) {
+  const { question, state } = request;
   const { words, from, kind } = question;
+  const isTo = createReceiverFilter(request, reader);
   return (entry: Entry): boolean => {
     const entryKind = readEntryText(entry, "kind");
     return (
       (kind === undefined || (ASKED_KINDS[entryKind] ?? entryKind) === kind) &&
       (from === undefined || isMe(from) || isFrom(entry, from)) &&
+      isTo(entry) &&
       hasWords(entry, words) &&
       isFromTime(entry, question, state)
     );
@@ -98,12 +116,12 @@ export async function writeInState(
   }
   if (state === "owed" && question.from !== undefined && !isMe(question.from)) {
     throw new ArgumentError(
-      "is:owed lists what the person asked. Leave out from: and give the other name as a word",
+      "is:owed lists what the person asked. Use to: for whom they asked, like to:ann",
     );
   }
   const { scoped } = reader;
   const all = await scoped.listByState({ state, nowMs, onlyIn: accountIds, kind: question.kind });
-  const found = all.filter(createFilter(request));
+  const found = all.filter(createFilter(request, reader));
   const shown = found.slice(question.skip, question.skip + RESULTS);
   scoped.recordUse(describeList("inbox", shown.length));
   const name = NAMES[state] ?? state;

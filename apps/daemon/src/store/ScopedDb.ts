@@ -16,6 +16,7 @@ import { openScopedCalendar, type ScopedCalendar } from "./scopedCalendar.ts";
 import { type CatchUp, catchUpScoped, describeInboxItem } from "./scopedCatchUp.ts";
 import { listScopedChats, listScopedInbox } from "./scopedChats.ts";
 import type { Page, PageOf } from "./scopedPages.ts";
+import { findSearchedPeople, type PeopleRequest } from "./scopedPeople.ts";
 import { type PersonOutcome, type PersonRequest, readScopedPerson } from "./scopedPerson.ts";
 import { readScopedItem } from "./ScopedReads.ts";
 import {
@@ -26,6 +27,7 @@ import {
   type SearchRequest,
 } from "./scopedSearch.ts";
 import { listByState, type ListedState } from "./scopedStates.ts";
+import type { SearchedPeople } from "./searchConditions.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import { resolveId, shortenId } from "./shortIds.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -49,10 +51,13 @@ export interface ScopedDb {
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   /** Lists what is unread, flagged, done and so on. */
   listByState(asked: ListedState): Promise<ReadonlyArray<Record<string, unknown>>>;
+  /** Finds whom a search can be about. */
+  findPeople(request: PeopleRequest): SearchedPeople;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
   read(request: Parameters<typeof readScopedItem>[2]): ReturnType<typeof readScopedItem>;
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
-  listChats(page: Page): PageOf<Record<string, unknown>>;
+  /** Lists the chats of all its accounts, or of some. */
+  listChats(page: Page, onlyIn?: ReadonlyArray<string>): PageOf<Record<string, unknown>>;
   readonly calendar: ScopedCalendar;
   /** What it writes, and what became of it. */
   readonly messages: ScopedMessages;
@@ -97,6 +102,7 @@ export function createScopedDb(
         searchOwnMail: async (request) => searchOwnMail(host, accounts, request),
       }),
     catchUp: (request) => catchUpScoped(store, accountIds, request),
+    findPeople: (request) => findSearchedPeople(store.db, accountIds, request),
     readPerson: (request) =>
       readScopedPerson(store, accountIds, {
         ...request,
@@ -112,7 +118,12 @@ export function createScopedDb(
       const found = findScopedAttachment(store.db, accountIds, request);
       return found && { ...found, file: await host.readFile(found) };
     },
-    listChats: (page) => listScopedChats(store.db, accountIds, { writableIds: rights.draft, page }),
+    listChats: (page, onlyIn = accountIds) =>
+      listScopedChats(
+        store.db,
+        accountIds.filter((id) => onlyIn.includes(id)),
+        { writableIds: rights.draft, page },
+      ),
     calendar: openScopedCalendar(store.db, accountIds),
     messages: openScopedMessages(store, { ...grant, rights, accountIds }),
   };

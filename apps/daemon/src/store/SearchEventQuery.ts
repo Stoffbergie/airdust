@@ -106,6 +106,25 @@ function toEventHit(ctx: SearchContext, row: CalendarSearchRow, score: number): 
   };
 }
 
+/** SQL that is true for an event some people organize or were asked to, with its parameters. */
+function buildGuestCondition({ narrowing }: SearchContext): {
+  readonly sql: string;
+  readonly params: ReadonlyArray<string>;
+} {
+  if (narrowing?.people === undefined) return { sql: "TRUE", params: [] };
+  const { names, addresses } = narrowing.people;
+  const isThem = (email: string, guestName: string) =>
+    `(lower(${email}) IN (SELECT value FROM json_each(?)) OR (coalesce(${email}, '') = ''
+      AND lower(${guestName}) IN (SELECT value FROM json_each(?))))`;
+  const them = [JSON.stringify(addresses), JSON.stringify(names)];
+  return {
+    sql: `(${isThem("organizer_email", "organizer_name")} OR EXISTS (
+      SELECT 1 FROM json_each(attendees_json) guest
+      WHERE ${isThem("guest.value ->> 'email'", "guest.value ->> 'name'")}))`,
+    params: [...them, ...them],
+  };
+}
+
 /** Finds matching events. The occurrences of a series share their text, so each text is read once. */
 function findMatchingEvents(
   ctx: SearchContext,
@@ -140,13 +159,15 @@ function findMatchingEvents(
     for (const rowid of parseJsonSafe<Array<number>>(rowids, [])) textByRowid.set(rowid, text);
   }
   const isFixture = ctx.isFixtureMode === true || isSample;
+  const withGuest = buildGuestCondition(ctx);
   const rows = sqlAll<Omit<CalendarSearchRow, keyof EventText> & { readonly rowid: number }>(
     ctx.db,
     `SELECT rowid, id, account_id, calendar_id, ical_uid, day_of_month, duration_minutes, is_all_day, is_cancelled, start_at, end_at
      FROM calendar_events WHERE rowid IN (SELECT value FROM json_each(?))
-       AND ${buildRangeCondition("start_at", ctx.narrowing?.ranges)}
+       AND ${buildRangeCondition("start_at", ctx.narrowing?.ranges)} AND ${withGuest.sql}
      ORDER BY account_id, calendar_id, provider_event_id, occurrence_key`,
     JSON.stringify([...textByRowid.keys()]),
+    ...withGuest.params,
   );
   return rows.flatMap(({ rowid, ...row }) => {
     const text = textByRowid.get(rowid);

@@ -109,11 +109,17 @@ function listChatQuestions(
   return leaveOutCopies(db, questions, ({ chat_id: chatId }) => chatId).map((row) => ({
     id: row.id,
     kind: "channel",
+    chatId: row.chat_id,
     accountId: row.account_id,
     from: `to ${row.name}`,
     snippet: findQuestion(row.snippet),
     at: formatLocalIso(row.created_at),
   }));
+}
+
+/** Reads the address of someone in a mail, who can be written as `Ann <ann@k.example>`. */
+function readAddress(person: string): string {
+  return (/<([^>]*)>$/.exec(person)?.[1] ?? person).toLowerCase();
 }
 
 function listReceivers(mail: Described): ReadonlyArray<string> {
@@ -124,6 +130,22 @@ function listReceivers(mail: Described): ReadonlyArray<string> {
 function isOnlyTo(mail: Described, isPerson: (person: string) => boolean): boolean {
   const receivers = listReceivers(mail);
   return receivers.length > 0 && receivers.every(isPerson);
+}
+
+/** Leaves out the mails whose main receivers were all asked again in a later one. */
+function leaveOutAskedAgain(
+  asked: ReadonlyArray<Described>,
+  ownAddresses: ReadonlySet<string>,
+): ReadonlyArray<Described> {
+  const listAsked = (mail: Described) =>
+    ((mail["to"] ?? []) as ReadonlyArray<string>)
+      .map(readAddress)
+      .filter((address) => !ownAddresses.has(address));
+  return asked.filter((mail, index) => {
+    const later = asked.slice(index + 1);
+    const askedLater = new Set(later.flatMap(listAsked));
+    return later.length === 0 || listAsked(mail).some((address) => !askedLater.has(address));
+  });
 }
 
 /** Which mail conversation to read, and since when a question in it counts. */
@@ -142,8 +164,7 @@ function readMailQuestion(
   const item = readScopedItem(db, accountIds, request);
   if (item?.kind !== "mail") return [];
   const ownAddresses = queryOwnMailAddresses(db);
-  const isOwnPerson = (person: string) =>
-    ownAddresses.has((/<([^>]*)>$/.exec(person)?.[1] ?? person).toLowerCase());
+  const isOwnPerson = (person: string) => ownAddresses.has(readAddress(person));
   const isOwn = (mail: Described) => isOwnPerson(String(mail["from"]));
   const mails = item["messages"] as ReadonlyArray<Described>;
   const sinceAnswer = mails.slice(mails.findLastIndex((mail) => !isOwn(mail)) + 1);
@@ -154,12 +175,17 @@ function readMailQuestion(
     findQuestion(String(mail["text"])) ?? (mail === first ? subject : undefined);
   const asked = sinceAnswer
     .filter((mail) => !isOnlyTo(mail, isOwnPerson))
-    .findLast((mail) => readAsked(mail) !== undefined && Date.parse(String(mail["at"])) >= sinceMs);
-  if (asked === undefined) return [];
+    .filter((mail) => readAsked(mail) !== undefined && Date.parse(String(mail["at"])) >= sinceMs);
   const { accountId, title } = item;
-  const from = `to ${listReceivers(asked).join(", ")}`;
-  const snippet = readAsked(asked);
-  return [{ id: asked["id"], kind: "mail", accountId, from, title, snippet, at: asked["at"] }];
+  return leaveOutAskedAgain(asked, ownAddresses).map((mail) => ({
+    id: mail["id"],
+    kind: "mail",
+    accountId,
+    from: `to ${listReceivers(mail).join(", ")}`,
+    title,
+    snippet: readAsked(mail),
+    at: mail["at"],
+  }));
 }
 
 /** As of when to look, for which kind when not all, and how to find the person's own mail. */

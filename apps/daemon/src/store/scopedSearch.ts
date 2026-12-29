@@ -5,6 +5,7 @@ import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { GrantableAccount } from "./AgentConnectionQueries.ts";
 import { DAY_MS } from "./queryRows.ts";
+import { listChatCopies } from "./repeatedChats.ts";
 import { queryIncludedChatIds } from "./scopedChats.ts";
 import { excerptMatches } from "./scopedExcerpt.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
@@ -169,12 +170,13 @@ export async function searchAccounts(
     const seq = store.getAccountSeq(id);
     return seq === undefined ? [] : [{ id, seq, source }];
   });
+  const chatIds = limits.chatIds?.flatMap((id) => listChatCopies(store.db, id));
   const { found, leftOut } = await findWithMostWords(query, async (words) =>
     searchLane.searchForConnection({
       query: words,
       allowedAccounts,
       limit: page.offset + page.limit + 1,
-      limits: { ...limits, kind: kind && KIND_OF_HIT[kind] },
+      limits: { ...limits, kind: kind && KIND_OF_HIT[kind], chatIds },
       isConnectionSearch: true,
     }),
   );
