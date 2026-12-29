@@ -9,7 +9,9 @@ import { readRepeatedChats } from "./repeatedChats.ts";
 import { catchUpScoped, describeInboxItem, pickMessageId } from "./scopedCatchUp.ts";
 import { leaveOutCopies } from "./scopedChats.ts";
 import { filterAccounts, formatLocalIso } from "./ScopedItem.ts";
+import { listOwed, type OwedRequest } from "./scopedOwed.ts";
 import { describeReminderState } from "./scopedReminders.ts";
+import type { SearchRequest } from "./scopedSearch.ts";
 import { createEntryNaming, leaveOutOlderCopies, readSettledCopies } from "./settledCopies.ts";
 import { DELETED_FLAG } from "./shownInChannel.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -18,6 +20,7 @@ import type { StoreDb } from "./StoreDb.ts";
 export const STATES = [
   "unread",
   "waiting",
+  "owed",
   "flagged",
   "snoozed",
   "settled",
@@ -27,12 +30,15 @@ export const STATES = [
   "mentioned",
 ] as const;
 
-/** `open` and `done` are reminders, `mentioned` is where the person is named, others are inbox. */
+/**
+ * `owed` is what others have not answered, `open` and `done` are reminders, `mentioned` is where
+ * the person is named, others are inbox.
+ */
 export type EntryState = (typeof STATES)[number];
 
 const EVERYONE = 100_000;
 
-type InboxState = Exclude<EntryState, "waiting" | "open" | "done" | "mentioned">;
+type InboxState = Exclude<EntryState, "waiting" | "owed" | "open" | "done" | "mentioned">;
 
 /** Which rows of the inbox to read for a state. */
 function pickRows(state: InboxState): Parameters<typeof readInboxRows>[1] {
@@ -173,13 +179,14 @@ export interface ListedState {
   readonly state: EntryState;
   readonly nowMs: number;
   readonly onlyIn?: ReadonlyArray<string> | undefined;
+  readonly kind?: SearchRequest["kind"];
 }
 
 /** Lists what is in one state in the allowed accounts. */
 export async function listByState(
   store: StoreDb,
   allowedIds: ReadonlyArray<string>,
-  { state, nowMs, onlyIn }: ListedState,
+  { state, nowMs, onlyIn, kind, searchOwnMail }: ListedState & Pick<OwedRequest, "searchOwnMail">,
 ): Promise<ReadonlyArray<Record<string, unknown>>> {
   const { db } = store;
   const accountIds = allowedIds.filter((id) => onlyIn?.includes(id) ?? true);
@@ -188,6 +195,8 @@ export async function listByState(
       const request = { sinceMs: nowMs, nowMs, limit: EVERYONE };
       return (await catchUpScoped(store, accountIds, request)).waitingForAnswer;
     }
+    case "owed":
+      return listOwed(db, accountIds, { nowMs, kind, searchOwnMail });
     case "open":
     case "done":
       return listReminders(db, accountIds, state === "done");

@@ -2,7 +2,8 @@ import { SEARCH_KINDS } from "../../store/scopedSearch.ts";
 import { type EntryState, STATES } from "../../store/scopedStates.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
-import { readTimes, takeTime } from "./questionTime.ts";
+import { readLength } from "./freeTime.ts";
+import { readTimes, takeTime, type TimeClock } from "./questionTime.ts";
 
 const PARTS = /([a-z]+):("[^"]*"|\S*)|"[^"]*"|\S+/gi;
 const OPERATORS = [
@@ -14,10 +15,11 @@ const OPERATORS = [
   "before",
   "is",
   "mentions",
+  "free",
   "skip",
 ] as const;
 const NOT_HERE = new Set(
-  "free to cc bcc with in has subject label folder size filename since until date sender kind by priority status tag category importance".split(
+  "to cc bcc with in has subject label folder size filename since until date sender kind by priority status tag category importance".split(
     " ",
   ),
 );
@@ -37,6 +39,8 @@ export interface Question {
   readonly account: string | undefined;
   /** What state it has to be in, such as unread. */
   readonly state: EntryState | undefined;
+  /** For how many minutes the person has to be free. */
+  readonly freeFor: number | undefined;
   /** The time asked for. A weekday can be the last or the next one. */
   readonly times: ReadonlyArray<TimeRange>;
   /** How many results were given before. */
@@ -47,8 +51,8 @@ function isOperator(name: string): name is Operator {
   return OPERATORS.some((operator) => operator === name);
 }
 
-function readTime(operator: Operator, text: string, nowMs: number): ReadonlyArray<TimeRange> {
-  const times = readTimes(text, nowMs);
+function readTime(operator: Operator, text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
+  const times = readTimes(text, clock);
   if (times.length > 0) return times;
   throw new ArgumentError(
     `${operator}: does not know "${text}". Use today, mon, "last week", 2h, 2026-12-20 or 12-20..12-24`,
@@ -89,16 +93,19 @@ export function skipTo(text: string, skip: number): string {
 }
 
 /** Joins the limits of a time into one, or says that there is no such time. */
-function readLimits(given: ReadonlyMap<Operator, string>, nowMs: number): ReadonlyArray<TimeRange> {
+function readLimits(
+  given: ReadonlyMap<Operator, string>,
+  clock: TimeClock,
+): ReadonlyArray<TimeRange> {
   const [on, after, before] = [given.get("on"), given.get("after"), given.get("before")];
   const hasEnds = after !== undefined || before !== undefined;
   if (on !== undefined) {
     if (hasEnds) throw new ArgumentError("on: does not go with after: or before:");
-    return readTime("on", on, nowMs);
+    return readTime("on", on, clock);
   }
   if (!hasEnds) return [];
-  const [start = LATEST] = after === undefined ? [] : readTime("after", after, nowMs);
-  const [end] = before === undefined ? [] : readTime("before", before, nowMs);
+  const [start = LATEST] = after === undefined ? [] : readTime("after", after, clock);
+  const [end] = before === undefined ? [] : readTime("before", before, clock);
   const range = { fromMs: start.fromMs, toMs: end?.fromMs ?? LATEST.toMs };
   if (range.toMs > range.fromMs) return [range];
   throw new ArgumentError("before: has to be a later time than after:");
@@ -119,8 +126,10 @@ export function readQuestion(text: string, nowMs: number): Question {
   }
   const skip = Number(given.get("skip") ?? 0);
   if (!Number.isSafeInteger(skip) || skip < 0) throw new ArgumentError("skip: has to be a number");
-  const limits = readLimits(given, nowMs);
-  const found = limits.length > 0 ? { words, times: limits } : takeTime(words, nowMs);
+  const free = given.get("free");
+  const clock = { nowMs, isOnlyComing: free !== undefined };
+  const limits = readLimits(given, clock);
+  const found = limits.length > 0 ? { words, times: limits } : takeTime(words, clock);
   return {
     words: found.words.join(" "),
     allWords: words.join(" "),
@@ -128,6 +137,7 @@ export function readQuestion(text: string, nowMs: number): Question {
     kind: readKind(given.get("type")),
     account: given.get("account"),
     state: readState(given),
+    freeFor: free === undefined ? undefined : readLength(free),
     times: found.times,
     skip,
   };

@@ -6,6 +6,7 @@ import { toComparedTitle } from "@airdust/shared/calendarLayout";
 import type { CalendarRowSql } from "./CalendarQueries.ts";
 import { DAY_MS } from "./queryRows.ts";
 import {
+  describeLastDay,
   describeTimes,
   foldCalendars,
   hasReadableCalendar,
@@ -28,6 +29,7 @@ export interface BusyDays {
     readonly title: string;
     readonly start: string;
     readonly end: string;
+    readonly lastDay: string;
     readonly myResponse?: string | undefined;
   }>;
 }
@@ -111,6 +113,7 @@ function listScopedBusyTimes(
     wholeDays: rows.filter(isLong).map((row) => ({
       title: row.title,
       ...describeTimes(row),
+      lastDay: describeLastDay(row),
       myResponse: isAccepted(row) ? undefined : describeAnswer(row),
     })),
   };

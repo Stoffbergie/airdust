@@ -5,6 +5,7 @@ import { ArgumentError } from "../callArguments.ts";
 import { describeList, describeSearch } from "../describeUse.ts";
 import { type Entry, type Reader, readEntryText } from "./entryLines.ts";
 import { canReadCalendar, NO_CALENDAR, writeEventsByDay } from "./eventLines.ts";
+import { writeFreeTimes } from "./freeTime.ts";
 import { openOne } from "./openItems.ts";
 import { writePerson } from "./personLines.ts";
 import { joinParts, quote, writeDay } from "./plainLines.ts";
@@ -179,22 +180,45 @@ async function findByName(
   return (await openChatCalled(allWords, reader)) ?? findPerson(allWords, reader, nowMs);
 }
 
+/** Says when the person is free, in all calendars that may be read. */
+function findFreeTimes(
+  question: Question,
+  { minutes, nowMs }: { readonly minutes: number; readonly nowMs: number },
+  reader: Reader,
+): string {
+  const { words, from, kind, account, state } = question;
+  if (words !== "" || (from ?? kind ?? account ?? state) !== undefined) {
+    throw new ArgumentError("free: only goes with a time, like free:30m tomorrow");
+  }
+  return writeFreeTimes({ minutes, range: question.times[0], nowMs }, reader);
+}
+
+/** Answers a question that is only a time or a name, without anything that limits it. */
+async function answerPlainly(
+  text: string,
+  { question, nowMs }: { readonly question: Question; readonly nowMs: number },
+  reader: Reader,
+): Promise<string | undefined> {
+  const { words, from, kind, account, times } = question;
+  if ((from ?? kind ?? account) !== undefined) return undefined;
+  if (words === "" && times.length > 0) return describeDays(text, question, nowMs, reader);
+  return findByName(question, nowMs, reader);
+}
+
 /** Answers one question: a day, a chat or person by name, or else what a search for it finds. */
 export async function answerQuestion(
   text: string,
   { question, nowMs }: { readonly question: Question; readonly nowMs: number },
   reader: Reader,
 ): Promise<string> {
-  const { words, from, kind, account, state, times } = question;
+  const { kind, account, state, freeFor } = question;
+  if (freeFor !== undefined) return findFreeTimes(question, { minutes: freeFor, nowMs }, reader);
   if (state !== undefined) {
     const accountIds = account === undefined ? undefined : findAccounts(account, reader);
     return writeInState(text, { question, state, accountIds, nowMs }, reader);
   }
-  if ((from ?? kind ?? account) === undefined) {
-    if (words === "" && times.length > 0) return describeDays(text, question, nowMs, reader);
-    const named = await findByName(question, nowMs, reader);
-    if (named !== undefined) return named;
-  }
+  const direct = await answerPlainly(text, { question, nowMs }, reader);
+  if (direct !== undefined) return direct;
   const found = await search({ text, question, isBesideMeetings: false, nowMs }, reader);
   const noCalendar = kind === "event" && !canReadCalendar(reader) ? ` ${NO_CALENDAR}` : "";
   return found || `${NOTHING} for ${quote(text)}.${noCalendar}`;

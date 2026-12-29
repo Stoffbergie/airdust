@@ -21,6 +21,7 @@ import { readScopedItem } from "./ScopedReads.ts";
 import {
   searchAccounts,
   searchNewestMailFrom,
+  searchOwnMail,
   type ScopedSearchResult,
   type SearchRequest,
 } from "./scopedSearch.ts";
@@ -90,7 +91,11 @@ export function createScopedDb(
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     shortenId: (kind, id) => shortenId(store, kind, id),
     resolveId: (id) => resolveId(store, id),
-    listByState: async (asked) => listByState(store, accountIds, asked),
+    listByState: async (asked) =>
+      listByState(store, accountIds, {
+        ...asked,
+        searchOwnMail: async (request) => searchOwnMail(host, accounts, request),
+      }),
     catchUp: (request) => catchUpScoped(store, accountIds, request),
     readPerson: (request) =>
       readScopedPerson(store, accountIds, {

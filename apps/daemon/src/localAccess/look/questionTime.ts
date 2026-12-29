@@ -15,6 +15,12 @@ const MOMENT = /^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2
 const AFTER_START_MS = 90 * DAY_MS;
 const WEEKDAYS = "sunday monday tuesday wednesday thursday friday saturday".split(" ");
 
+/** As of when a time is read, and whether a day that is over cannot be meant. */
+export interface TimeClock {
+  readonly nowMs: number;
+  readonly isOnlyComing: boolean;
+}
+
 function startOfDate(year: number, month: number, day: number): number | undefined {
   const date = new Date(year, month - 1, day);
   return date.getMonth() === month - 1 ? date.getTime() : undefined;
@@ -53,22 +59,25 @@ function readMoment(text: string, nowMs: number): TimeRange | undefined {
   return { fromMs: momentMs, toMs: momentMs + (UNIT_MS["m"] ?? 0) };
 }
 
-function readOneTime(text: string, nowMs: number): ReadonlyArray<TimeRange> {
+function readOneTime(text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
+  const { nowMs, isOnlyComing } = clock;
   const range = readMoment(text, nowMs) ?? readDay(text, nowMs);
   if (range !== undefined) return [range];
-  return readTimeWords(expandWeekdays(text), { nowMs, useUtc: false }) ?? [];
+  const ranges = readTimeWords(expandWeekdays(text), { nowMs, useUtc: false }) ?? [];
+  const coming = ranges.filter(({ toMs }) => toMs > nowMs);
+  return isOnlyComing && coming.length > 0 ? coming : ranges;
 }
 
 /**
  * Reads a time such as `today`, `last week`, `mon`, `2h`, `12-20` or `12-20..12-24`. Of a day that
  * can be the last or the next one it gives both.
  */
-export function readTimes(text: string, nowMs: number): ReadonlyArray<TimeRange> {
+export function readTimes(text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
   const [first = "", last, ...rest] = text.toLowerCase().trim().split("..");
-  if (last === undefined) return readOneTime(first, nowMs);
-  const [from] = readOneTime(first, nowMs);
+  if (last === undefined) return readOneTime(first, clock);
+  const [from] = readOneTime(first, clock);
   if (from === undefined || rest.length > 0) return [];
-  const ends = [...readOneTime(last, nowMs), readDay(last, from.fromMs + AFTER_START_MS)];
+  const ends = [...readOneTime(last, clock), readDay(last, from.fromMs + AFTER_START_MS)];
   const end = ends.find((one) => one !== undefined && one.toMs > from.fromMs);
   return end === undefined ? [] : [{ fromMs: from.fromMs, toMs: end.toMs }];
 }
@@ -76,11 +85,11 @@ export function readTimes(text: string, nowMs: number): ReadonlyArray<TimeRange>
 /** Finds the time that some of the words of a question name, and the words without it. */
 export function takeTime(
   words: ReadonlyArray<string>,
-  nowMs: number,
+  clock: TimeClock,
 ): { readonly words: ReadonlyArray<string>; readonly times: ReadonlyArray<TimeRange> } {
   for (let length = MAX_TIME_WORDS; length > 0; length -= 1) {
     for (let start = 0; start + length <= words.length; start += 1) {
-      const times = readTimes(words.slice(start, start + length).join(" "), nowMs);
+      const times = readTimes(words.slice(start, start + length).join(" "), clock);
       if (times.length > 0) return { words: words.toSpliced(start, length), times };
     }
   }
