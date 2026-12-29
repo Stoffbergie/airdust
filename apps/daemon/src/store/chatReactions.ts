@@ -60,8 +60,29 @@ export function readChatReactions(store: StoreDb, itemId: string): ReadonlyArray
   return parseChatReactions(readStoredReactions(store, itemId));
 }
 
+const showAgainByItem = new Map<string, () => void>();
+
+/** Keeps a change of the person's own reaction shown while it is on its way, also after a sync. */
+export async function whileReactionWaits(
+  itemId: string,
+  { change, showAgain }: { readonly change: () => Promise<void>; readonly showAgain: () => void },
+): Promise<void> {
+  showAgainByItem.set(itemId, showAgain);
+  try {
+    await change();
+  } finally {
+    if (showAgainByItem.get(itemId) === showAgain) showAgainByItem.delete(itemId);
+  }
+}
+
+/** Shows a reaction that is still on its way on top of the downloaded ones. */
+export function showWaitingReaction(itemId: string): void {
+  showAgainByItem.get(itemId)?.();
+}
+
 /** Whether the person reacted here just now, so a download may not show it yet. */
 export function isOwnReactionSettling(itemId: string): boolean {
+  if (showAgainByItem.has(itemId)) return true;
   return Date.now() - (setAtMsByItem.get(itemId) ?? 0) < SETTLES_WITHIN_MS;
 }
 
