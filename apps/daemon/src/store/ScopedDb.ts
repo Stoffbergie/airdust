@@ -22,7 +22,6 @@ import {
 import { openScopedCalendar, type ScopedCalendar } from "./scopedCalendar.ts";
 import { type CatchUp, catchUpScoped, describeInboxItem } from "./scopedCatchUp.ts";
 import { listScopedChats, listScopedInbox } from "./scopedChats.ts";
-import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
 import { type Page, type PageOf, takePage } from "./scopedPages.ts";
 import { type PersonOutcome, type PersonRequest, readScopedPerson } from "./scopedPerson.ts";
 import { readScopedItem } from "./ScopedReads.ts";
@@ -49,7 +48,7 @@ export interface ScopedDb {
   readPerson(request: PersonRequest): Promise<PersonOutcome>;
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
-  read(request: ReadRequest): ScopedItem | undefined;
+  read(request: Parameters<typeof readScopedItem>[2]): ReturnType<typeof readScopedItem>;
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
   listChats(page: Page): PageOf<Record<string, unknown>>;
   readonly calendar: ScopedCalendar;
