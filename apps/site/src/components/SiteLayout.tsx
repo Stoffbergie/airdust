@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 
-import { HERO_PREVIEW_AVIF_SRCSET, HERO_PREVIEW_SIZES } from "../data/siteContent.ts";
-
 interface SiteLayoutProps {
   readonly title: string;
   readonly description: string;
   readonly canonicalUrl?: string;
-  readonly preloadHero?: boolean;
+  /** Address of the page's script. Pages without one are plain HTML. */
+  readonly script?: string;
   readonly children: ReactNode;
 }
 
@@ -14,7 +13,7 @@ export function SiteLayout({
   title,
   description,
   canonicalUrl,
-  preloadHero = false,
+  script,
   children,
 }: SiteLayoutProps) {
   return (
@@ -24,8 +23,8 @@ export function SiteLayout({
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
         <meta name="description" content={description} />
-        <meta name="color-scheme" content="light" />
-        <meta name="theme-color" content="#1c296c" />
+        <meta name="color-scheme" content="dark" />
+        <meta name="theme-color" content="#000000" />
         {canonicalUrl !== undefined && <link rel="canonical" href={canonicalUrl} />}
         <link rel="icon" type="image/avif" href="/images/icon-dust.avif" />
         <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2" />
@@ -34,18 +33,10 @@ export function SiteLayout({
         {canonicalUrl !== undefined && <meta property="og:url" content={canonicalUrl} />}
         <meta property="og:title" content={title} />
         <meta property="og:description" content={description} />
-        <meta property="og:image" content="https://airdust.stoff.dev/images/app-preview.jpg" />
-        <link rel="dns-prefetch" href="https://github.com" />
-        {preloadHero && (
-          <link
-            rel="preload"
-            as="image"
-            type="image/avif"
-            imageSrcSet={HERO_PREVIEW_AVIF_SRCSET}
-            imageSizes={HERO_PREVIEW_SIZES}
-            fetchPriority="high"
-          />
-        )}
+        <meta property="og:image" content="https://airdust.stoff.dev/images/share.jpg" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
         <link
           rel="preload"
           as="font"
@@ -53,16 +44,8 @@ export function SiteLayout({
           href="/fonts/hanken-grotesk-latin-wght-normal.woff2"
           crossOrigin="anonymous"
         />
-        {preloadHero && (
-          <link
-            rel="preload"
-            as="font"
-            type="font/woff2"
-            href="/fonts/bricolage-grotesque-latin-opsz-normal.woff2"
-            crossOrigin="anonymous"
-          />
-        )}
         <style data-airdust-css="1" />
+        {script !== undefined && <script type="module" src={script} />}
       </head>
       <body>{children}</body>
     </html>
