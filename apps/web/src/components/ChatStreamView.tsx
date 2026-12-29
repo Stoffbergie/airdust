@@ -11,6 +11,7 @@ import type {
   ConfiguredSourceId,
   DirectMessageThread,
   InboxItem,
+  NewChatPersonRef,
 } from "../lib/workspaceTypes.ts";
 import { ChatListPane } from "./ChatListPane.tsx";
 import { ChatNotice } from "./ChatNotice.tsx";
@@ -32,6 +33,8 @@ interface ChatStreamViewProps {
   readonly shortcutsDisabled: boolean;
   /** Whether the list to start a new chat from is open. */
   readonly isPicking: boolean;
+  /** Who New chat starts with, or nobody. */
+  readonly newChatPerson: NewChatPersonRef | undefined;
   readonly onChangePicking: (isPicking: boolean) => void;
   /** Its unread thread opens along with it when asked to. */
   readonly onSelectChannel: (id: string, withUnreadThread: boolean) => void;
@@ -143,12 +146,11 @@ export function ChatStreamView(props: ChatStreamViewProps) {
       />
       {props.isPicking && (
         <NewChatModal
+          {...props.conversationActions}
+          startWith={props.newChatPerson}
           channels={props.channels}
           directMessages={props.directMessages}
-          allowSend={props.conversationActions.allowSend}
-          onEnableSend={props.conversationActions.onEnableSend}
           onRefreshSnapshot={props.onRefreshSnapshot}
-          onSendChatMessage={props.conversationActions.onSendChatMessage}
           onOpened={handleOpenedNewChat}
           onClose={() => props.onChangePicking(false)}
         />

@@ -1,0 +1,271 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import type { AvatarTint, ChatSourceId } from "@airdust/contracts";
+import { isUnreadAddress } from "@airdust/shared/automaticMail";
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
+
+import { FROM_APP_FLAG } from "./chatAuthorId.ts";
+import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
+import { IS_SHOWN_SHARED_CHAT_SQL } from "./groupChat.ts";
+import { CAN_START_CHATS_SQL } from "./newChatPeople.ts";
+import { normalizeEmail } from "./newChatSenders.ts";
+import { toPersonKey } from "./personPictures.ts";
+import { sqlAll } from "./queryRows.ts";
+import { HONORIFIC_TITLE, type KnownPerson, stripHonorificWords } from "./searchPeople.ts";
+import type { SearchShelf } from "./searchShelf.ts";
+import { foldText } from "./searchText.ts";
+import { isUnnamedChat } from "./unnamedChat.ts";
+
+const OWN_FLAG = 8;
+const RECENT_MAILS_PER_ACCOUNT = 500;
+const ANNOUNCING_ADDRESS =
+  /^(notifications?|mailer-daemon|postmaster|bounces?|newsletters?|alerts?)\b/i;
+const CHAT_ID = /^\d+:/;
+
+function isAutomated(address: string): boolean {
+  return isUnreadAddress(address) || ANNOUNCING_ADDRESS.test(address);
+}
+
+interface PersonRow {
+  readonly account_id: string;
+  readonly source: "mail" | ChatSourceId;
+  readonly subject_id: string;
+  readonly value_norm: string;
+  readonly display_name: string;
+  readonly initials: string;
+  readonly tint: string;
+  readonly chat_id: string | null;
+  readonly chat_at: number | null;
+}
+
+/** Everyone in the mail accounts, and everyone with a chat of their own. A group is nobody. */
+const PEOPLE_SQL = `
+  SELECT e.account_id, e.source, e.subject_id, e.value_norm, e.display_name, e.initials, e.tint,
+         c.id AS chat_id,
+         (SELECT max(i.created_at) FROM items i WHERE i.container_id = c.id) AS chat_at
+  FROM identity_endpoints e
+  LEFT JOIN containers c ON c.id = e.dm_id AND c.is_included = 1
+  WHERE e.is_self = 0 AND (e.source = 'mail' OR (c.id IS NOT NULL
+    AND (e.value_norm != c.external_id OR c.external_id LIKE '%@unq.gbl.spaces')))`;
+
+interface ChatPersonRow {
+  readonly account_id: string;
+  readonly person_key: string;
+  readonly name: string;
+  readonly email: string;
+  readonly is_self: number;
+  readonly is_bot: number;
+}
+
+/** Reads what Teams and Slack tell about the people in chats. */
+function readChatPeople(db: DatabaseSync): ReadonlyMap<string, ChatPersonRow> {
+  const rows = sqlAll<ChatPersonRow>(
+    db,
+    `SELECT account_id, person_key, name, email, is_self, is_bot FROM chat_people`,
+  );
+  return new Map(rows.map((row) => [`${row.account_id} ${row.person_key}`, row]));
+}
+
+function readPersonKey(row: PersonRow): string {
+  return row.source === "mail" ? "" : toPersonKey(row.value_norm);
+}
+
+function readAddress(row: PersonRow, chatPerson: ChatPersonRow | undefined): string | undefined {
+  if (chatPerson !== undefined && chatPerson.email !== "") return chatPerson.email;
+  const isAddress = row.value_norm.includes("@") && !CHAT_ID.test(row.value_norm);
+  return isAddress ? row.value_norm : undefined;
+}
+
+function readLastMailMoments(db: DatabaseSync): ReadonlyMap<string, number> {
+  const moments = new Map<string, number>();
+  const mailAccounts = sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT id FROM accounts WHERE source = 'mail' AND enabled = 1`,
+  );
+  for (const { id } of mailAccounts) {
+    const newest = sqlAll<{ readonly email: string; readonly created_at: number }>(
+      db,
+      `SELECT lower(sender_email) AS email, created_at FROM items
+       WHERE account_id = ? AND source = 'mail' AND sender_email <> ''
+       ORDER BY created_at DESC LIMIT ?`,
+      id,
+      RECENT_MAILS_PER_ACCOUNT,
+    );
+    for (const { email, created_at } of newest) {
+      const key = `${id} ${email}`;
+      if (!moments.has(key)) moments.set(key, created_at);
+    }
+  }
+  return moments;
+}
+
+function readFirstName(displayName: string): string {
+  const rawParts = displayName.trim().split(/\s+/);
+  const first = rawParts[0] ?? displayName;
+  const second = rawParts[1];
+  const picked = second !== undefined && HONORIFIC_TITLE.test(foldText(first)) ? second : first;
+  return picked.replace(/[^\p{L}\p{N}]+$/u, "");
+}
+
+function isPersonName(name: string): boolean {
+  return !name.includes("@") && !isUnnamedChat(name) && /\p{L}/u.test(name);
+}
+
+/** Orders mail people alike in every other way. Chat people stay in the order they are stored in. */
+function readMailSubject(person: KnownPerson): string {
+  return person.source === "mail" ? person.subjectId : "";
+}
+
+/** The names someone is found by. */
+function describeNames(accountId: string, name: string) {
+  const rawWords = foldText(name).split(" ");
+  const nameWords = stripHonorificWords(rawWords);
+  const allNameWords = nameWords.length < rawWords.length ? [nameWords, rawWords] : [rawWords];
+  return {
+    name,
+    firstName: readFirstName(name),
+    nameWords,
+    allNameWords,
+    commaNameWords: name.includes(",") ? allNameWords : [],
+    namesByAccount: new Map([[accountId, allNameWords]]),
+  };
+}
+
+interface WriterRow {
+  readonly account_id: string;
+  readonly person: string;
+  readonly name: string;
+  readonly last_ms: number;
+}
+
+/**
+ * Everyone who wrote in a channel or group chat, and when last. Goes from one writer in the index
+ * to the next, as reading every message for this takes several times as long.
+ */
+const WRITERS_SQL = `
+  WITH RECURSIVE writers(account_id, chat_id, person) AS (
+    SELECT c.account_id, c.id,
+           (SELECT min(sender_subject_id) FROM items
+            WHERE container_id = c.id AND sender_subject_id > '')
+    FROM containers c WHERE c.source IN (${CHAT_SOURCES_SQL}) AND ${IS_SHOWN_SHARED_CHAT_SQL}
+    UNION ALL
+    SELECT account_id, chat_id,
+           (SELECT min(sender_subject_id) FROM items
+            WHERE container_id = chat_id AND sender_subject_id > person)
+    FROM writers WHERE person IS NOT NULL
+  ), newest AS (
+    SELECT account_id, chat_id, person,
+           max((SELECT max(created_at) FROM items
+                WHERE container_id = chat_id AND sender_subject_id = person)) AS last_ms
+    FROM writers WHERE person IS NOT NULL GROUP BY account_id, person
+  )
+  SELECT newest.account_id, person, sender_name AS name, last_ms
+  FROM newest JOIN items
+    ON container_id = chat_id AND sender_subject_id = person AND created_at = last_ms
+  WHERE (flags_mask & ${String(OWN_FLAG | FROM_APP_FLAG)}) = 0`;
+
+/** Reads the chat accounts in which a new chat can be started. */
+function readOpenAccounts(db: DatabaseSync): ReadonlyMap<string, ChatSourceId> {
+  const rows = sqlAll<{ readonly id: string; readonly source: ChatSourceId }>(
+    db,
+    `SELECT id, source FROM accounts
+     WHERE source IN (${CHAT_SOURCES_SQL}) AND enabled = 1 AND ${CAN_START_CHATS_SQL}`,
+  );
+  return new Map(rows.map(({ id, source }) => [id, source]));
+}
+
+/** Lists the people of chat accounts there is no chat with yet, but who are in a shared one. */
+function readPeopleWithoutChat(
+  db: DatabaseSync,
+  chatPeople: ReadonlyMap<string, ChatPersonRow>,
+  known: ReadonlyArray<KnownPerson>,
+): Array<KnownPerson> {
+  const openAccounts = readOpenAccounts(db);
+  const knownKeys = new Set(known.map((person) => `${person.accountId} ${person.personKey}`));
+  const writers = new Map(
+    sqlAll<WriterRow>(db, WRITERS_SQL).map((row) => [
+      `${row.account_id} ${toPersonKey(row.person)}`,
+      row,
+    ]),
+  );
+  const isNew = (key: string) => {
+    const listed = chatPeople.get(key);
+    return listed?.is_self !== 1 && listed?.is_bot !== 1 && !knownKeys.has(key);
+  };
+  const newKeys = new Set([...chatPeople.keys(), ...writers.keys()].filter(isNew));
+  return [...newKeys].flatMap((key) => {
+    const listed = chatPeople.get(key);
+    const writer = writers.get(key);
+    const accountId = listed?.account_id ?? writer?.account_id ?? "";
+    const source = openAccounts.get(accountId);
+    const name = listed?.name || writer?.name || "";
+    const hasName = isPersonName(name) && name.toLowerCase() !== "unknown person";
+    if (source === undefined || !hasName) return [];
+    const personKey = listed?.person_key ?? toPersonKey(writer?.person ?? "");
+    return [
+      {
+        accountId,
+        source,
+        ...describeNames(accountId, name),
+        ...buildSenderVisual(name),
+        email: normalizeEmail(listed?.email),
+        chatId: undefined,
+        subjectId: personKey,
+        personKey,
+        lastSeenMs: 0,
+        lastInSharedChatsMs: writer?.last_ms ?? 0,
+      },
+    ];
+  });
+}
+
+/** Lists the people of every account, and those with the ones there is no chat with yet. */
+export function readKnownPeople(
+  db: DatabaseSync,
+): Pick<SearchShelf, "people" | "peopleAndStrangers"> {
+  const chatPeople = readChatPeople(db);
+  const people = readPeopleWithChatOrMail(db, chatPeople);
+  const strangers = readPeopleWithoutChat(db, chatPeople, people);
+  return { people, peopleAndStrangers: [...people, ...strangers] };
+}
+
+/** Lists everyone with mail or a chat of their own, the one heard from last first. */
+function readPeopleWithChatOrMail(
+  db: DatabaseSync,
+  chatPeople: ReadonlyMap<string, ChatPersonRow>,
+): Array<KnownPerson> {
+  const lastMails = readLastMailMoments(db);
+  return sqlAll<PersonRow>(db, PEOPLE_SQL)
+    .flatMap((row) => {
+      const personKey = readPersonKey(row);
+      const chatPerson = chatPeople.get(`${row.account_id} ${personKey}`);
+      const email = readAddress(row, chatPerson);
+      const isPerson = isPersonName(row.display_name) && !isAutomated(email ?? "");
+      if (!isPerson || chatPerson?.is_bot === 1) return [];
+      const lastMailMs =
+        row.source === "mail" && email !== undefined
+          ? (lastMails.get(`${row.account_id} ${email.toLowerCase()}`) ?? 0)
+          : 0;
+      return [
+        {
+          accountId: row.account_id,
+          source: row.source,
+          ...describeNames(row.account_id, row.display_name),
+          email,
+          chatId: row.chat_id ?? undefined,
+          subjectId: row.subject_id,
+          personKey,
+          initials: row.initials,
+          tint: row.tint as AvatarTint,
+          lastSeenMs: Math.max(row.chat_at ?? 0, lastMailMs),
+          lastInSharedChatsMs: 0,
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        b.lastSeenMs - a.lastSeenMs ||
+        a.name.localeCompare(b.name) ||
+        readMailSubject(a).localeCompare(readMailSubject(b)),
+    );
+}

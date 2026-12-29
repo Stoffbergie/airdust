@@ -7,7 +7,7 @@ import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 import type { NewChatDestination } from "../lib/newChatInput.ts";
 import { useNewChat } from "../lib/useNewChat.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
-import type { ChatChannel, DirectMessageThread } from "../lib/workspaceTypes.ts";
+import type { ChatChannel, DirectMessageThread, NewChatPersonRef } from "../lib/workspaceTypes.ts";
 import { NewChatPromptHeader } from "./NewChatPromptHeader.tsx";
 import { NewChatRows } from "./NewChatRows.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -140,6 +140,7 @@ function submitButtonLabel(hasMessage: boolean, allowSend: boolean): string {
 
 /** Starts a new 1:1 or group chat, or jumps to a channel, with an optional first message. */
 export function NewChatModal(props: {
+  readonly startWith: NewChatPersonRef | undefined;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly allowSend: boolean;

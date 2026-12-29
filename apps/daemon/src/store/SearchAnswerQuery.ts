@@ -81,7 +81,7 @@ function openView(
     accountIds,
     ownAddresses: queryOwnMailAddresses(db),
     shelf,
-    people: listPeopleInView(shelf, accountIds),
+    people: listPeopleInView(shelf.peopleAndStrangers, accountIds),
     repeatedChats: shelf.repeatedChats,
     findPicture: shelf.findPicture,
     isSuperseded,

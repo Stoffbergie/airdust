@@ -101,6 +101,8 @@ export const SearchResultView = Schema.Struct({
   tint: Schema.optional(AvatarTint),
   avatarUrl: Schema.optional(Schema.String),
   email: Schema.optional(Schema.String),
+  /** Who to start a chat with, for someone in a chat account there is no chat with yet. */
+  personId: Schema.optional(Schema.String),
   /** Set for something in a channel, which has no person's picture. */
   isInChannel: Schema.optional(Schema.Boolean),
   /** What opens: a message, an event, a note, a reminder, or nothing for a whole chat. */
