@@ -85,6 +85,7 @@ export class LocalAgentCalls {
         { ...call, scoped },
       );
       if (answer.ok && call.operation === "access.request") this.onUsed();
+      if (answer.ok && call.operation === "access.suggestIcon") this.scheduleNotice();
       return answer;
     }
     const revisionBefore = store.revision;

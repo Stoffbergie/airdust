@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import {
   AgentChange,
+  type AgentIcon,
   type AgentRights,
   type CalendarEventMutationInput,
   type CalendarEventView,
@@ -9,6 +10,7 @@ import {
   type MailFolderKind,
   NewCalendarRepeat,
 } from "@airdust/contracts";
+import { readAgentIcon } from "@airdust/shared/agentIcon";
 
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
 import { queryCalendarEvent } from "../store/CalendarQueries.ts";
@@ -72,6 +74,15 @@ export function readNewRights(p: Record<string, unknown>): AgentRights {
     write: readStringList(p, "sendIds"),
     sendPolicy: p["sendPolicy"] === "any" ? "any" : "known-only",
   };
+}
+
+/** Reads the icon that the owner chose, or nothing for none. */
+export function readChosenIcon(p: Record<string, unknown>): AgentIcon | undefined {
+  if (p["icon"] === undefined || p["icon"] === null) return undefined;
+  const { glyph, path, color } = p["icon"] as Record<string, unknown>;
+  const icon = readAgentIcon(glyph ?? path, color);
+  if (icon === undefined) throw new Error("This icon cannot be used");
+  return icon;
 }
 
 /** Reads which account is meant, for mail or chats, which has to be switched on. */

@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./accountKey": "./src/accountKey.ts",
+    "./agentIcon": "./src/agentIcon.ts",
     "./agentRights": "./src/agentRights.ts",
     "./automaticMail": "./src/automaticMail.ts",
     "./calendarLayout": "./src/calendarLayout.ts",

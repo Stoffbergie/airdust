@@ -1,4 +1,10 @@
-import type { AgentLevel } from "@airdust/contracts";
+import {
+  AGENT_GLYPHS,
+  AGENT_ICON_COLORS,
+  type AgentIcon,
+  type AgentLevel,
+} from "@airdust/contracts";
+import { readAgentIcon } from "@airdust/shared/agentIcon";
 import { AGENT_LEVELS } from "@airdust/shared/agentRights";
 
 import {
@@ -9,6 +15,7 @@ import {
   refuseUnknownArguments,
 } from "../localAccess/callArguments.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
+import { isIconTaken, suggestAgentIcon } from "../store/AgentIcons.ts";
 import { mintAgentToken } from "../store/AgentSourceMutations.ts";
 import type { ScopedDb } from "../store/ScopedDb.ts";
 import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
@@ -53,9 +60,11 @@ interface AccessCall {
   readonly scoped: ScopedDb | undefined;
 }
 
+const ACCESS_OPERATIONS = new Set(["access.request", "access.status", "access.suggestIcon"]);
+
 /** Whether a call is about the access itself, so that it needs none and is told nothing else. */
 export function isAccessCall(operation: string): boolean {
-  return operation === "access.request" || operation === "access.status";
+  return ACCESS_OPERATIONS.has(operation);
 }
 
 /** Reads words of an assistant as one line, without anything that could pass for something else. */
@@ -83,6 +92,16 @@ function readAccounts(params: CallArguments): ReadonlyArray<string> {
   );
 }
 
+/** Reads the icon an assistant would like, one from the set or a drawing of its own. */
+function readIcon(params: CallArguments): AgentIcon {
+  const color = readChoice(params, "iconColor", AGENT_ICON_COLORS) ?? "blue";
+  const icon = readAgentIcon(readText(params, "icon"), color);
+  if (icon !== undefined) return icon;
+  throw new ArgumentError(
+    `icon has to be one of ${AGENT_GLYPHS.join(", ")}, or the path of a line on a grid of 24 by 24, such as M4 12h16, in 1200 characters at most`,
+  );
+}
+
 function readWish(params: CallArguments, level: AgentLevel): AccessWish {
   const reason = readOwnWords(params, "reason", { maxLength: MAX_REASON_LENGTH, isNeeded: true });
   return { reason, level, accounts: readAccounts(params) };
@@ -107,11 +126,13 @@ function askForMore(host: AccessHost, scoped: ScopedDb, params: CallArguments): 
 
 /** The token opens nothing until the owner approves, and is not told to anyone else or again. */
 function askToConnect(requests: AccessRequests, params: CallArguments): unknown {
-  refuseUnknownArguments(params, ["name", "level", "accounts", "reason"]);
+  refuseUnknownArguments(params, ["name", "level", "accounts", "reason", "icon", "iconColor"]);
   const name = readOwnWords(params, "name", { maxLength: MAX_NAME_LENGTH, isNeeded: true });
   const wish = readWish(params, readChoice(params, "level", AGENT_LEVELS) ?? "read");
+  const wantsIcon = readText(params, "icon") !== "" || readText(params, "iconColor") !== "";
+  const icon = wantsIcon ? readIcon(params) : undefined;
   const token = mintAgentToken();
-  ask(requests, { tokenHash: hashBearerToken(token), name }, wish);
+  ask(requests, { tokenHash: hashBearerToken(token), name, icon }, wish);
   return { ...WAITING, token };
 }
 
@@ -179,6 +200,23 @@ function answerStatus(requests: AccessRequests, call: AccessCall): LocalAccessRe
   return { ok: true, data: { state: "unknown", note: UNKNOWN_TOKEN_NOTE } };
 }
 
+/** Keeps the icon a connection would like. It changes nothing until the owner uses it. */
+function suggestIcon({ store }: AccessHost, { params, scoped }: AccessCall): LocalAccessResult {
+  refuseUnknownArguments(params, ["icon", "iconColor"]);
+  if (scoped === undefined) {
+    return { ok: false, code: "unauthorized", message: "Only a connected agent can do this" };
+  }
+  const icon = readIcon(params);
+  if (isIconTaken(store, icon, scoped.connectionId)) {
+    throw new ArgumentError("Another agent has this icon. Take another shape or color");
+  }
+  suggestAgentIcon(store, scoped.connectionId, icon);
+  return {
+    ok: true,
+    data: { note: "The person sees it in Airdust, under Agents, and can use it" },
+  };
+}
+
 /**
  * Lets an assistant ask the owner for access and see what became of it. Asking gives nothing, and
  * no answer tells which accounts there are.
@@ -186,9 +224,9 @@ function answerStatus(requests: AccessRequests, call: AccessCall): LocalAccessRe
 export function answerAccessCall(host: AccessHost, call: AccessCall): LocalAccessResult {
   if (host.store.macKeyProblem !== undefined) return AGENTS_PAUSED;
   try {
-    return call.operation === "access.request"
-      ? answerRequest(host, call)
-      : answerStatus(host.accessRequests, call);
+    if (call.operation === "access.request") return answerRequest(host, call);
+    if (call.operation === "access.suggestIcon") return suggestIcon(host, call);
+    return answerStatus(host.accessRequests, call);
   } catch (error) {
     if (!(error instanceof ArgumentError)) throw error;
     return { ok: false, code: "invalid", message: error.message };

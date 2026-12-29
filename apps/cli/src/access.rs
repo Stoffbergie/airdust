@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::{Connection, post_call};
 
 const MISSING_TOKEN: &str = "Not connected to Airdust yet. Run connect with this same program to ask the person for access, or pass --profile, --token or AIRDUST_TOKEN if you are connected.";
-const CONNECT_USAGE: &str = "Usage: airdust connect --name <your name> --reason <why> [--level read|draft|write] [--account <which>]...";
+const CONNECT_USAGE: &str = "Usage: airdust connect --name <your name> --reason <why> [--level read|draft|write] [--account <which>]... [--icon <name or path>] [--icon-color <color>]";
 const ASK_USAGE: &str = "Usage: airdust --profile <profile> ask --reason <why> [--level read|draft|write] [--account <which>]...";
 
 /// Shorter than the two minutes that many assistants allow one command.
@@ -74,6 +74,8 @@ fn read_wish(operands: &[String], can_name: bool) -> Option<Value> {
         let [option, value] = pair else { return None };
         match option.as_str() {
             "--name" if can_name => wish["name"] = json!(value),
+            "--icon" if can_name => wish["icon"] = json!(value),
+            "--icon-color" if can_name => wish["iconColor"] = json!(value),
             "--reason" => wish["reason"] = json!(value),
             "--level" => wish["level"] = json!(value),
             "--account" => wish["accounts"].as_array_mut()?.push(json!(value)),

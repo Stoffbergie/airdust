@@ -66,11 +66,63 @@ export const AgentChange = Schema.Union([
 ]);
 export type AgentChange = typeof AgentChange.Type;
 
+/** The shapes an agent can choose from. None is the logo of an app. */
+export const AGENT_GLYPHS = [
+  "home",
+  "plane",
+  "globe",
+  "briefcase",
+  "bank",
+  "card",
+  "heart",
+  "cloud",
+  "rocket",
+  "book",
+  "pen",
+  "terminal",
+  "chart",
+  "receipt",
+  "leaf",
+  "hammer",
+  "music",
+  "camera",
+  "school",
+  "shield",
+  "mail",
+] as const;
+
+export const AGENT_ICON_COLORS = [
+  "blue",
+  "teal",
+  "green",
+  "amber",
+  "red",
+  "pink",
+  "violet",
+  "gray",
+] as const;
+
+/**
+ * How an agent is told apart: a shape from the set, or one it drew itself. A drawing is the path of
+ * a line on a grid of 24 by 24, never a picture or a file.
+ */
+export const AgentIcon = Schema.Union([
+  Schema.Struct({
+    glyph: Schema.Literals(AGENT_GLYPHS),
+    color: Schema.Literals(AGENT_ICON_COLORS),
+  }),
+  Schema.Struct({ path: Schema.String, color: Schema.Literals(AGENT_ICON_COLORS) }),
+]);
+export type AgentIcon = typeof AgentIcon.Type;
+
 /** MAC-signed local agent connection displayed in Agents view. */
 export const AgentConnectionView = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   client: Schema.String,
+  icon: Schema.optional(AgentIcon),
+  /** The icon it would like to have, until the owner uses it or not. */
+  suggestedIcon: Schema.optional(AgentIcon),
   summary: Schema.String,
   lastActive: Schema.optional(Schema.Number),
   revoked: Schema.Boolean,
@@ -91,6 +143,8 @@ export const AccessRequestView = Schema.Struct({
   /** The connection that asks for more. Left out when the assistant is not connected yet. */
   agentId: Schema.optional(Schema.String),
   name: Schema.String,
+  /** The icon it would like to have. Left out when another connection has that one. */
+  icon: Schema.optional(AgentIcon),
   reason: Schema.String,
   askedAt: Schema.Number,
   /** What it would have if the owner agreed to all of it. */

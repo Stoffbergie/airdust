@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodePath from "node:path";
 
+import { setAgentIcon } from "../store/AgentIcons.ts";
 import {
   changeAgent,
   connectNewAgent,
@@ -17,7 +18,13 @@ import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { FEEDBACK_RPC_HANDLERS } from "./feedbackRpcHandlers.ts";
 import { NOTIFICATION_RPC_HANDLERS } from "./notificationRpcHandlers.ts";
 import { OUTBOX_RPC_HANDLERS } from "./outboxRpcHandlers.ts";
-import { decodeAgentChange, readNewRights, readStringList, str } from "./rpcHelpers.ts";
+import {
+  decodeAgentChange,
+  readChosenIcon,
+  readNewRights,
+  readStringList,
+  str,
+} from "./rpcHelpers.ts";
 import { SOURCE_RPC_HANDLERS } from "./sourceRpcHandlers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
@@ -35,12 +42,17 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     changeAgent(ctx.store, str(p, "agentId"), decodeAgentChange(p["change"]));
     return mutate(ctx);
   },
+  "agents.setIcon": (ctx, p) => {
+    setAgentIcon(ctx.store, str(p, "agentId"), readChosenIcon(p));
+    return mutate(ctx);
+  },
   "agents.setRevoked": (ctx, p) => {
     setAgentRevoked(ctx.store, { agentId: str(p, "agentId"), revoked: p["revoked"] === true });
     return mutate(ctx);
   },
   "agents.approveRequest": (ctx, p) => {
-    const agentId = approveAccessRequest(ctx, str(p, "requestId"), readNewRights(p));
+    const answer = { rights: readNewRights(p), icon: readChosenIcon(p) };
+    const agentId = approveAccessRequest(ctx, str(p, "requestId"), answer);
     return mutate(ctx, { agentId });
   },
   "agents.declineRequest": (ctx, p) => {
