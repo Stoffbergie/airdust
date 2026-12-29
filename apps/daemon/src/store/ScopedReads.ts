@@ -4,11 +4,11 @@ import type { DatabaseSync } from "node:sqlite";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
-import { queryMessageFiles } from "./chatFiles.ts";
 import { findFolderMail } from "./FolderMailQuery.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
-import { sqlAll, sqlGet } from "./queryRows.ts";
+import { sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
+import { readScopedChat } from "./scopedChatRead.ts";
 import { queryIncludedChatIds } from "./scopedChats.ts";
 import { findEvent } from "./ScopedEvents.ts";
 import {
@@ -19,10 +19,7 @@ import {
   type ScopedItem,
 } from "./ScopedItem.ts";
 import { readMailThread } from "./ScopedMailThread.ts";
-import type { Page } from "./scopedPages.ts";
 import { queryNoteBody } from "./SnapshotExtrasQuery.ts";
-
-const CHAT_MESSAGE_LIMIT = 40;
 
 interface ItemRow extends StoredMailIdentity {
   readonly id: string;
@@ -31,78 +28,6 @@ interface ItemRow extends StoredMailIdentity {
   readonly container_id: string | null;
   readonly subject: string;
   readonly snippet: string;
-}
-
-interface ChatMessageRow {
-  readonly id: string;
-  readonly sender_name: string;
-  readonly created_at: number;
-  readonly snippet: string;
-  readonly parent_item_id: string | null;
-}
-
-function describeChatMessage(db: DatabaseSync, message: ChatMessageRow): Record<string, unknown> {
-  const files = queryMessageFiles(db, message.id).map(({ name }) => name);
-  return {
-    id: message.id,
-    from: message.sender_name,
-    at: formatLocalIso(message.created_at),
-    text: message.snippet,
-    replyTo: message.parent_item_id ?? undefined,
-    attachments: files.length > 0 ? files : undefined,
-  };
-}
-
-function readChat(
-  db: DatabaseSync,
-  accounts: AccountFilter,
-  target: {
-    readonly containerId: string;
-    readonly aroundMs: number;
-    readonly request: ReadRequest;
-  },
-): ScopedItem | undefined {
-  const container = sqlGet<{ readonly account_id: string; readonly name: string }>(
-    db,
-    `SELECT account_id, name FROM containers WHERE id = ? AND is_included = 1 AND ${accounts.sql}`,
-    target.containerId,
-    ...accounts.ids,
-  );
-  if (container === undefined) return undefined;
-  const { offset = 0, limit = CHAT_MESSAGE_LIMIT } = target.request;
-  const readMessages = (condition: string, page: Page) =>
-    sqlAll<ChatMessageRow>(
-      db,
-      `SELECT id, sender_name, created_at, snippet, parent_item_id FROM items
-       WHERE container_id = ? AND +account_id = ? AND created_at ${condition} LIMIT ? OFFSET ?`,
-      target.containerId,
-      container.account_id,
-      target.aroundMs,
-      page.limit + 1,
-      page.offset,
-    );
-  const mostLater = offset === 0 ? Math.floor(limit / 4) : 0;
-  const later = readMessages("> ? ORDER BY created_at ASC, rowid DESC", {
-    offset: 0,
-    limit: mostLater,
-  });
-  const shownLater = later.slice(0, mostLater);
-  const mostEarlier = limit - shownLater.length;
-  const earlier = readMessages("<= ? ORDER BY created_at DESC, rowid ASC", {
-    offset,
-    limit: mostEarlier,
-  });
-  const messages = [...earlier.slice(0, mostEarlier).reverse(), ...shownLater];
-  return {
-    kind: "chat",
-    id: target.containerId,
-    accountId: container.account_id,
-    title: container.name,
-    hasEarlierMessages: earlier.length > mostEarlier,
-    hasLaterMessages: offset > 0 || later.length > mostLater,
-    nextOffset: earlier.length > mostEarlier ? offset + mostEarlier : undefined,
-    messages: messages.map((message) => describeChatMessage(db, message)),
-  };
 }
 
 function readStoredItem(
@@ -123,11 +48,8 @@ function readStoredItem(
     );
   }
   if (isChatSource(item.source)) {
-    return readChat(db, accounts, {
-      containerId: item.container_id ?? "",
-      aroundMs: item.created_at,
-      request,
-    });
+    const chatId = item.container_id ?? "";
+    return readScopedChat(db, accounts, { chatId, messageId: item.id, request });
   }
   const base = { id: item.id, accountId: item.account_id, title: item.subject };
   if (item.source === "notes") {
@@ -189,10 +111,9 @@ function readInboxEntry(
     readonly channel_id: string | null;
     readonly title: string;
     readonly snippet: string;
-    readonly arrived_at: number;
   }>(
     db,
-    `SELECT id, account_id, kind, target_id, thread_id, channel_id, title, snippet, arrived_at
+    `SELECT id, account_id, kind, target_id, thread_id, channel_id, title, snippet
      FROM inbox_items WHERE id = ? AND ${accounts.sql}`,
     id,
     ...accounts.ids,
@@ -225,11 +146,7 @@ function readInboxEntry(
     };
   }
   if (entry.channel_id !== null) {
-    return readChat(db, accounts, {
-      containerId: entry.channel_id,
-      aroundMs: entry.arrived_at,
-      request,
-    });
+    return readScopedChat(db, accounts, { chatId: entry.channel_id, request });
   }
   const item = findStoredItem(db, accounts, [entry.target_id, `item-${entry.thread_id}`]);
   return item === undefined ? undefined : readStoredItem(db, accounts, { item, request });
@@ -250,6 +167,6 @@ export function readScopedItem(
   return (
     readInboxEntry(db, accounts, { id, request }) ??
     findEvent(db, accounts, id) ??
-    readChat(db, accounts, { containerId: id, aroundMs: Number.MAX_SAFE_INTEGER, request })
+    readScopedChat(db, accounts, { chatId: id, request })
   );
 }

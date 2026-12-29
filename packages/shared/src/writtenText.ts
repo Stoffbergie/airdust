@@ -168,3 +168,19 @@ export function toChatBlocks(written: WrittenText): ReadonlyArray<ChatBodyBlock>
   }
   return blocks;
 }
+
+/** Puts neighbours that are the same in one respect together, and keeps the order. */
+export function groupNeighbours<Item>(
+  items: ReadonlyArray<Item>,
+  read: (item: Item) => unknown,
+): ReadonlyArray<ReadonlyArray<Item>> {
+  const groups: Array<Array<Item>> = [];
+  let last: unknown;
+  for (const item of items) {
+    const group = groups.at(-1);
+    if (group !== undefined && last === read(item)) group.push(item);
+    else groups.push([item]);
+    last = read(item);
+  }
+  return groups;
+}

@@ -1,0 +1,48 @@
+import type {
+  ChatBodyBlock,
+  ChatLinkView,
+  ChatReactionView,
+  ChatTextSpan,
+} from "@airdust/contracts";
+import { groupNeighbours } from "@airdust/shared/writtenText";
+
+import { CELL_LINE_BREAK, listChatLinks } from "../adapters/chatBody.ts";
+import { type BodyRow, readMessageBody } from "./chatMessageBody.ts";
+
+/** Writes text with one look, or a link with its address once behind all its words. */
+function writeRun(spans: ReadonlyArray<ChatTextSpan>): string {
+  const text = spans.map((span) => span.text).join("");
+  const address = spans[0]?.href?.replace(/^mailto:/, "");
+  return address === undefined || text.trim() === address ? text : `${text} (${address})`;
+}
+
+function writeBlock({ kind, spans }: ChatBodyBlock): string {
+  const text = groupNeighbours(spans, ({ href }) => href)
+    .map(writeRun)
+    .join("");
+  if (kind === "table") return text.replaceAll(CELL_LINE_BREAK, " ");
+  return kind === "quote" ? text.replace(/^/gm, "> ") : text;
+}
+
+/** Writes the card of a link, without what the text says already. */
+function writeCard({ title, url }: ChatLinkView, text: string, isUrlWritten: boolean): string {
+  if (isUrlWritten) return text.includes(title) ? "" : title;
+  return title === "" ? url : `${title} (${url})`;
+}
+
+/** Writes a message as plain text that keeps where its links lead. */
+export function writeChatText(row: BodyRow & { readonly snippet: string }): string {
+  const { blocks, links } = readMessageBody(row);
+  const text = blocks.map(writeBlock).join("\n");
+  const written = new Set([...listChatLinks(blocks), ...text.split(/\s+/)]);
+  const cards = links.map((link) => writeCard(link, text, written.has(link.url)));
+  return [text, ...cards].filter((part) => part !== "").join("\n");
+}
+
+/** Writes the reactions on a message, as `👍 3, ✅ 1 (me)`. */
+export function writeReactions(reactions: ReadonlyArray<ChatReactionView>): string | undefined {
+  if (reactions.length === 0) return undefined;
+  return reactions
+    .map(({ emoji, count, meReacted }) => `${emoji} ${String(count)}${meReacted ? " (me)" : ""}`)
+    .join(", ");
+}
