@@ -7,7 +7,7 @@ import {
   type CallMembersOptions,
   describeRoster,
   findSelf,
-  hasBot,
+  updateCallBots,
   isMutedAnew,
   listCallPeople,
   updateCallMembers,
@@ -23,7 +23,7 @@ interface SelfChange extends Pick<CallMember, "presence"> {
 export class CallRoster {
   members: CallMembers = new Map();
   private lastNote = "";
-  private hadBot = false;
+  private bots: ReadonlySet<string> = new Set();
 
   /** This side of the call, as Teams sees it. */
   get self(): CallMember | undefined {
@@ -34,9 +34,9 @@ export class CallRoster {
     return listCallPeople(this.members);
   }
 
-  /** Whether the own camera and screen may be watched. A recorder counts for the whole call. */
+  /** Whether the own camera and screen may be watched. A recorder can watch too. */
   hasViewers(): boolean {
-    return this.hadBot || this.listPeople().some(({ isSelf }) => !isSelf);
+    return this.bots.size > 0 || this.listPeople().some(({ isSelf }) => !isSelf);
   }
 
   /** Works in what Teams tells. The same news over and over is only written down once. */
@@ -44,7 +44,7 @@ export class CallRoster {
     const known = this.members;
     const before = this.self;
     this.members = updateCallMembers(known, news, options);
-    this.hadBot ||= hasBot(news);
+    this.bots = updateCallBots(this.bots, news);
     const note = describeRoster(news, known, this.members, options);
     if (note !== this.lastNote) logCall(`people: ${note}`);
     this.lastNote = note;
