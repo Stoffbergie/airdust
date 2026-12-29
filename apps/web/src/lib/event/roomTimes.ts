@@ -1,10 +1,11 @@
-import type { BusyTimesView, CalendarPlaceView } from "@airdust/contracts";
+import type { BusyTimesView, CalendarPlaceView, PlaceSearchAnswer } from "@airdust/contracts";
 
 import type { EventSpan } from "../calendarEventTimes.ts";
-import { type EventPlace, nameLink, readLink } from "./eventForm.ts";
+import { describePlace, type EventPlace, nameLink, readLink } from "./eventForm.ts";
 import type { PersonTimes } from "./freeTimes.ts";
 
-const MAX_OFFERED = 6;
+const MAX_KNOWN = 6;
+const MAX_OFFERED = 9;
 
 /** The busy times of people and rooms, by address in small letters. */
 export type KnownTimes = ReadonlyMap<string, BusyTimesView>;
@@ -37,7 +38,15 @@ export function findRoomState(
 export interface OfferedPlace {
   readonly place: EventPlace;
   readonly room?: RoomState | undefined;
+  /** The words as they were typed, for a place that nobody knows. */
+  readonly isTyped?: boolean | undefined;
+  /** Whether Apple Maps found it. */
+  readonly isFound?: boolean | undefined;
 }
+
+/** Tells the places of a list apart. */
+export const placeKey = (place: EventPlace) =>
+  `${place.name} ${place.email ?? ""} ${place.address ?? ""}`;
 
 function toEventPlace({ name, address, isRoom, email }: CalendarPlaceView): EventPlace {
   return { kind: isRoom ? "room" : "place", name, address, email };
@@ -98,21 +107,36 @@ export function readTypedPlace(
   return ranked[0]!.place;
 }
 
-/** The places that fit what is typed: free rooms, other rooms, places, and the typed text itself. */
+/**
+ * The places that fit what is typed: free rooms, other rooms, earlier places, those Apple Maps
+ * found, and the typed text itself.
+ */
 export function offerPlaces(options: {
   readonly places: ReadonlyArray<CalendarPlaceView>;
   readonly query: string;
   readonly times: EventSpan;
   readonly known: KnownTimes;
+  /** What Apple Maps found. Left out while it is not asked. */
+  readonly found?: PlaceSearchAnswer["places"] | undefined;
 }): ReadonlyArray<OfferedPlace> {
   const query = options.query.trim().toLowerCase();
-  const found = options.places
+  const known = options.places
     .filter(({ name, address = "" }) => `${name} ${address}`.toLowerCase().includes(query))
     .map((place) => toOffered(place, options.times, options.known));
-  const offered = found.toSorted((a, b) => rankOffered(a) - rankOffered(b)).slice(0, MAX_OFFERED);
+  const knownNames = new Set(known.map(({ place }) => describePlace(place)));
+  const offered = known.toSorted((a, b) => rankOffered(a) - rankOffered(b)).slice(0, MAX_KNOWN);
+  const listed = new Set(offered.map(({ place }) => describePlace(place)));
+  for (const view of options.found ?? []) {
+    const place: EventPlace = { kind: "place", ...view };
+    const name = describePlace(place);
+    if (knownNames.has(name) || listed.has(name) || offered.length >= MAX_OFFERED) continue;
+    offered.push({ place, isFound: true });
+    listed.add(name);
+  }
   const typed = readTypedPlace(options.query, options.places, options);
-  const isListed = offered.some(({ place }) => place.name === typed?.name);
-  return typed === undefined || isListed ? offered : [...offered, { place: typed }];
+  if (typed === undefined || listed.has(describePlace(typed))) return offered;
+  const isOwnWords = typed.email === undefined && typed.address === undefined;
+  return [...offered, { place: typed, isTyped: isOwnWords }];
 }
 
 /** The chosen room as a busy-time entry when its calendar has any known busy times. */

@@ -539,6 +539,8 @@ if args.count >= 2 && ["--create", "--update", "--delete", "--open"].contains(ar
     reportReminderAccess()
 } else if args.count >= 2 && args[1] == "--reminder-ask" {
     askForReminderAccess()
+} else if args.count >= 2 && args[1] == "--places" {
+    runPlacesCommand()
 } else {
     runSnapshot(
         from: dateArgument("--from", defaultDaysFromNow: -30),
