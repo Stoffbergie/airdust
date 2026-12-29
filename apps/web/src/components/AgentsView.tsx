@@ -107,19 +107,20 @@ function OpenedAgent(props: AgentsViewProps & { readonly agent: AgentConnection 
 }
 
 /**
- * Finds what is open: what the person chose, or else what was there first. Something new only opens
- * by itself when that is gone, so that it never replaces what is being looked at.
+ * Finds what is open: what the person chose, or else what was open already. Another one only opens
+ * by itself when that is gone, so that nothing new replaces what is being looked at.
  */
 function useOpened(
   { agents, selectedAgentId }: AgentsViewProps,
   requests: ReturnType<typeof listWaitingRequests>,
 ) {
-  const newestId = requests[0]?.request.id ?? agents[0]?.id;
-  const [firstId] = useState(newestId);
+  const [lastId, setLastId] = useState<string>();
   const isThere = (wantedId: string | undefined) =>
     agents.some(({ id }) => id === wantedId) ||
     requests.some(({ request }) => request.id === wantedId);
-  const openId = [selectedAgentId, firstId].find(isThere) ?? newestId;
+  const fallbackId = requests[0]?.request.id ?? agents[0]?.id;
+  const openId = [selectedAgentId, lastId].find(isThere) ?? fallbackId;
+  if (openId !== lastId) setLastId(openId);
   return {
     openRequest: requests.find(({ request }) => request.id === openId),
     openAgent: agents.find(({ id }) => id === openId),
