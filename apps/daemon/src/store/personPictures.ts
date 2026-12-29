@@ -13,7 +13,7 @@ export interface PersonPicture {
 const READ_AGAIN_AFTER_MS = 7 * DAY_MS;
 const ASK_AGAIN_AFTER_MS = DAY_MS;
 const DELETED_AFTER_MS = 30 * DAY_MS;
-const MAX_PEOPLE_PER_ACCOUNT = 1500;
+const MAX_PEOPLE_PER_ACCOUNT = 3500;
 
 /** Keeps the pictures of the person's own accounts, whatever id their messages were stored under. */
 export const SELF_PERSON = "self";

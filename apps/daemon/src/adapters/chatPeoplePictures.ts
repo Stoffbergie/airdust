@@ -17,6 +17,9 @@ import { isChatAccountOn } from "./chatSourceSync.ts";
 import { isTemporaryPictureError } from "./teams/teamsBotPicture.ts";
 
 const MAX_PEOPLE_PER_PASS = 40;
+const MAX_CHATS = 200;
+/** Its pictures are files on this Mac, so nobody is asked for them. */
+const MAX_WHATSAPP_CHATS = 1000;
 const REFUSED_PAUSE_MS = 30 * 60_000;
 const FAILED_PERSON_PAUSE_MS = 10 * 60_000;
 const NOBODY_MISSING_PAUSE_MS = 60_000;
@@ -56,29 +59,36 @@ interface ListedPerson {
 
 /** Who, or which group, the latest direct chats are with. */
 function listLatestChatsSql(condition: string): string {
-  return `SELECT e.value_norm AS person, json_extract(c.meta_json, '$.workspaceTeamId') AS teamId
+  return `SELECT e.value_norm AS person, json_extract(c.meta_json, '$.workspaceTeamId') AS teamId,
+      json_extract(c.meta_json, '$.latestMs') AS latestMs
     FROM containers c
     JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
     WHERE c.account_id = ?1 AND c.kind = 'dm' AND c.is_included = 1 AND ${condition}
-    ORDER BY json_extract(c.meta_json, '$.latestMs') DESC LIMIT 200`;
+    ORDER BY latestMs DESC LIMIT ?2`;
 }
 
 /**
  * Lists yourself, the people in the latest one-to-one chats and then whoever wrote last. Only
- * WhatsApp has pictures of groups to read, so it has those after its one-to-one chats.
+ * WhatsApp has pictures of groups to read, so it has those among its one-to-one chats.
  */
-function listPeople(store: StoreDb, { accountId, selfId }: ChatDriver): Map<string, ListedPerson> {
+function listPeople(
+  store: StoreDb,
+  { accountId, selfId, source }: ChatDriver,
+): Map<string, ListedPerson> {
   const others = sqlAll<ListedPerson>(
     store.db,
-    `SELECT * FROM (${listLatestChatsSql("e.value_norm != c.external_id")})
-     UNION ALL SELECT * FROM (
-       ${listLatestChatsSql("e.value_norm = c.external_id AND c.source = 'whatsapp'")})
+    `SELECT person, teamId FROM (
+       SELECT * FROM (${listLatestChatsSql("e.value_norm != c.external_id")})
+       UNION ALL SELECT * FROM (
+         ${listLatestChatsSql("e.value_norm = c.external_id AND c.source = 'whatsapp'")})
+       ORDER BY latestMs DESC)
      UNION ALL SELECT * FROM (
        SELECT i.sender_subject_id, json_extract(c.meta_json, '$.workspaceTeamId')
        FROM items i JOIN containers c ON c.id = i.container_id
        WHERE i.account_id = ?1 AND c.is_included = 1 AND (i.flags_mask & 8) = 0
        ORDER BY i.created_at DESC LIMIT 1000)`,
     accountId,
+    source === "whatsapp" ? MAX_WHATSAPP_CHATS : MAX_CHATS,
   );
   const people = new Map<string, ListedPerson>([[SELF_PERSON, { person: selfId, teamId: null }]]);
   for (const other of others) {
