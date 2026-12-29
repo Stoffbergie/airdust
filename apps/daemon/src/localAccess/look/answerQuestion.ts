@@ -1,21 +1,21 @@
 import { formatLocalIso } from "../../store/ScopedItem.ts";
-import type { ScopedSearchResult } from "../../store/scopedSearch.ts";
 import { foldText } from "../../store/searchText.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
 import { describeList, describeSearch } from "../describeUse.ts";
-import { type Entry, type Reader, readEntryText, withNotes, writeEntry } from "./entryLines.ts";
+import { type Entry, type Reader, readEntryText } from "./entryLines.ts";
 import { canReadCalendar, NO_CALENDAR, writeEventsByDay } from "./eventLines.ts";
 import { openOne } from "./openItems.ts";
 import { writePerson } from "./personLines.ts";
-import { joinParts, oneLine, quote, writeDay, writeTime } from "./plainLines.ts";
+import { joinParts, quote, writeDay } from "./plainLines.ts";
 import type { Question } from "./question.ts";
+import { FEW, RESULTS, writeResults } from "./resultLines.ts";
 
-const RESULTS = 10;
-const FEW = 5;
 const EVENTS = 40;
 const MOST_CHATS = 100_000;
 const NAMES_LENGTH = 500;
+/** The last moment a date can have. */
+const LAST_MS = 8_640_000_000_000_000 - 86_400_000;
 const NOTHING = "Nothing found";
 
 /** Finds the accounts a short name stands for. */
@@ -35,9 +35,13 @@ function findAccounts(name: string, { scoped }: Reader): ReadonlyArray<string> {
 async function openChatCalled(name: string, reader: Reader): Promise<string | undefined> {
   const wanted = foldText(name).replace(/^#/, "");
   const { items } = reader.scoped.listChats({ offset: 0, limit: MOST_CHATS });
-  const [chat, ...others] = items.filter(
-    (one) => one["kind"] !== "direct message" && foldText(readEntryText(one, "name")) === wanted,
-  );
+  const isExact = (one: Entry) =>
+    readEntryText(one, "name").toLowerCase() === name.toLowerCase().replace(/^#/, "");
+  const [chat, ...others] = items
+    .filter(
+      (one) => one["kind"] !== "direct message" && foldText(readEntryText(one, "name")) === wanted,
+    )
+    .toSorted((a, b) => Number(isExact(b)) - Number(isExact(a)));
   if (chat === undefined) return undefined;
   const opened = await openOne(readEntryText(chat, "id"), reader);
   const ids = others.map((one) => reader.scoped.shortenId("chat", readEntryText(one, "id")));
@@ -64,14 +68,14 @@ function isCalled(
 async function findPerson(who: string, reader: Reader, nowMs: number): Promise<string | undefined> {
   const { scoped } = reader;
   const outcome = await scoped.readPerson({ who, nowMs, limit: RESULTS });
+  scoped.recordUse(describeSearch({ query: who }));
   if (outcome.found === "nobody") return undefined;
   if (outcome.found === "one") {
     return isCalled(outcome, who) ? writePerson(outcome, reader) : undefined;
   }
   const choices = outcome.choices.filter((one) => isCalled(one, who));
-  const [first, ...others] = choices.toSorted((a, b) =>
-    readEntryText(b, "lastHeardFrom").localeCompare(readEntryText(a, "lastHeardFrom")),
-  );
+  const heardAt = (one: Entry) => Date.parse(readEntryText(one, "lastHeardFrom")) || 0;
+  const [first, ...others] = choices.toSorted((a, b) => heardAt(b) - heardAt(a));
   if (first === undefined) return undefined;
   const likelyWho = readEntryText(first, "who");
   const likely = await scoped.readPerson({ who: likelyWho, nowMs, limit: RESULTS });
@@ -88,71 +92,16 @@ function pickTime({ times, kind }: Question, isPlan: boolean): TimeRange | undef
   return isPlan || kind === "event" ? times.at(-1) : times[0];
 }
 
-function writeHit(hit: Entry, reader: Reader): string {
-  const { scoped, now } = reader;
-  const [from = "", ...rest] = readEntryText(hit, "from").split(" · ");
-  if (hit["kind"] !== "calendar") return writeEntry({ ...hit, from }, reader);
-  const id = scoped.shortenId("event", readEntryText(hit, "id"));
-  const time = writeTime(readEntryText(hit, "at"), now);
-  return withNotes(`${id} ${time} ${readEntryText(hit, "title")}`, [from, ...rest]);
-}
-
-/** Leaves out an event that another calendar has as well. */
-function withoutTwins(hits: ReadonlyArray<Entry>): ReadonlyArray<Entry> {
-  const keyOf = (hit: Entry) => `${readEntryText(hit, "at")} ${readEntryText(hit, "title")}`;
-  return hits.filter(
-    (hit, index) =>
-      hit["kind"] !== "calendar" ||
-      hits.findIndex((one) => one["kind"] === "calendar" && keyOf(one) === keyOf(hit)) === index,
-  );
-}
-
-function writeFile(file: Entry, { scoped, now }: Reader): string {
-  const name = String(file["name"]);
-  const id = scoped.shortenId("file", `${readEntryText(file, "id")}\n${name}`);
-  const time = writeTime(readEntryText(file, "at"), now);
-  return `${id} file ${withNotes(oneLine(name), [readEntryText(file, "from"), time, readEntryText(file, "size")])}`;
-}
-
-/** Writes what a search found: the best result in full when there are few, and a line for others. */
-async function writeResults(
-  found: ScopedSearchResult,
-  { text, question }: { readonly text: string; readonly question: Question },
-  reader: Reader,
-): Promise<string> {
-  const { scoped } = reader;
-  const isAboutDays = question.words === "" && question.kind === undefined;
-  const hits = withoutTwins(found.results).filter(
-    (hit) => !isAboutDays || question.from !== undefined || hit["kind"] !== "calendar",
-  );
-  const files = found.attachments.map((file) => writeFile(file, reader));
-  const chats = found.channels.map(
-    (chat) =>
-      `${scoped.shortenId("chat", readEntryText(chat, "id"))} chat ${readEntryText(chat, "name")}`,
-  );
-  const isFew = question.words !== "" && question.skip === 0 && hits.length <= FEW;
-  const [best] = hits;
-  const opened =
-    isFew && best !== undefined ? await openOne(readEntryText(best, "id"), reader) : undefined;
-  const lines = (opened === undefined ? hits : hits.slice(1)).map((hit) => writeHit(hit, reader));
-  const asked = text.replaceAll(/\s*\bskip:\d+/g, "");
-  const more = `[more: look ${JSON.stringify(`${asked} skip:${String(question.skip + RESULTS)}`)}]`;
-  return joinParts(
-    [
-      found.notAllWords && `${found.notAllWords}.`,
-      opened,
-      opened !== undefined && lines.length + files.length > 0 ? "\nAlso found:" : "",
-      ...lines,
-      ...files,
-      ...chats,
-      found.nextOffset === undefined ? found.moreNotShown : more,
-    ],
-    "\n",
-  );
+/** What to search for, and whether the meetings of those days are listed elsewhere. */
+interface SearchedQuestion {
+  readonly text: string;
+  readonly question: Question;
+  readonly isBesideMeetings: boolean;
 }
 
 /** Searches for what was asked, and without the time in it when nothing is from then. */
-async function search(text: string, question: Question, reader: Reader): Promise<string> {
+async function search(asked: SearchedQuestion, reader: Reader): Promise<string> {
+  const { question } = asked;
   const { scoped } = reader;
   const { from, kind, account, skip } = question;
   const accountIds = account === undefined ? undefined : findAccounts(account, reader);
@@ -160,20 +109,34 @@ async function search(text: string, question: Question, reader: Reader): Promise
     const page = { offset: skip, limit: RESULTS };
     const request = { query, from, kind, accountIds, range, page };
     scoped.recordUse(describeSearch(request, account));
-    return writeResults(await scoped.search(request), { text, question }, reader);
+    return scoped.search(request);
   };
   const range = pickTime(question, false);
   const always = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
   const { words, allWords } = question;
-  const answer = await find(words, range ?? (words === "" ? always : undefined));
-  if (answer !== "" || words === "" || words === allWords) return answer;
-  const anyTime = await find(allWords, undefined);
-  return anyTime && `Nothing from the time you gave, so this is from any time.\n${anyTime}`;
+  const found = await find(words, range ?? (words === "" ? always : undefined));
+  const answer = await writeResults(found, asked, reader);
+  if (answer !== "" || words === "" || range === undefined) return answer;
+  const withAllWords = await find(allWords, undefined);
+  const isWhole = withAllWords.notAllWords === undefined && withAllWords.results.length > 0;
+  const anyTime = isWhole ? withAllWords : await find(words, undefined);
+  const older = await writeResults(anyTime, asked, reader);
+  return older && `Nothing from the time you gave, so this is from any time.\n${older}`;
 }
 
-/** Tells what is on in some days, and what came in on them. */
+/** Says which days a time is about, such as `from Mon 28 Dec on`. */
+function describeSpan({ fromMs, toMs }: TimeRange, { now }: Reader): string {
+  const [first, last] = [fromMs, Math.min(toMs, LAST_MS) - 1].map((atMs) =>
+    writeDay(formatLocalIso(atMs), now),
+  );
+  if (first === last) return `on ${first}`;
+  if (toMs > LAST_MS) return `from ${first} on`;
+  return fromMs === 0 ? `up to ${last}` : `from ${first} to ${last}`;
+}
+
+/** Tells what is on in some days, and what was written on them. */
 async function describeDays(text: string, question: Question, nowMs: number, reader: Reader) {
-  if (question.skip > 0) return search(text, question, reader);
+  if (question.skip > 0) return search({ text, question, isBesideMeetings: true }, reader);
   const range = pickTime(question, true) ?? { fromMs: nowMs, toMs: nowMs };
   const { events, hasMoreEvents } = reader.scoped.calendar.listEvents(range, {
     offset: 0,
@@ -181,17 +144,18 @@ async function describeDays(text: string, question: Question, nowMs: number, rea
   });
   reader.scoped.recordUse(describeList("calendar", events.length));
   const past = { ...question, times: [{ ...range, toMs: Math.min(range.toMs, nowMs) }] };
-  const cameIn = range.fromMs < nowMs ? await search(text, past, reader) : "";
-  const [first, last] = [range.fromMs, range.toMs - 1].map((atMs) =>
-    writeDay(formatLocalIso(atMs), reader.now),
-  );
-  const days = first === last ? `on ${first}` : `from ${first} to ${last}`;
-  const noMeetings = canReadCalendar(reader) ? `No meetings ${days}.` : NO_CALENDAR;
+  const cameIn =
+    range.fromMs < nowMs
+      ? await search({ text, question: past, isBesideMeetings: true }, reader)
+      : "";
+  const noMeetings = canReadCalendar(reader)
+    ? `No meetings ${describeSpan(range, reader)}.`
+    : NO_CALENDAR;
   return joinParts(
     [
       events.length === 0 ? noMeetings : writeEventsByDay(events, reader),
       hasMoreEvents ? `Only the first ${String(EVENTS)} are listed here.` : "",
-      cameIn === "" ? "" : `\nCAME IN\n${cameIn}`,
+      cameIn === "" ? "" : `\nMAIL, CHATS AND OTHERS\n${cameIn}`,
     ],
     "\n",
   );
@@ -219,5 +183,7 @@ export async function answerQuestion(
     const named = await findByName(question, nowMs, reader);
     if (named !== undefined) return named;
   }
-  return (await search(text, question, reader)) || `${NOTHING} for ${quote(text)}.`;
+  const found = await search({ text, question, isBesideMeetings: false }, reader);
+  const noCalendar = kind === "event" && !canReadCalendar(reader) ? ` ${NO_CALENDAR}` : "";
+  return found || `${NOTHING} for ${quote(text)}.${noCalendar}`;
 }

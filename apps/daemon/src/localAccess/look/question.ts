@@ -3,7 +3,7 @@ import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
 import { readTimes, takeTime } from "./questionTime.ts";
 
-const PARTS = /([a-z]+):("[^"]*"|\S+)|"[^"]*"|\S+/gi;
+const PARTS = /([a-z]+):("[^"]*"|\S*)|"[^"]*"|\S+/gi;
 const OPERATORS = ["from", "type", "account", "on", "after", "before", "skip"] as const;
 const LATEST = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
 
@@ -42,11 +42,28 @@ function readKind(text: string | undefined): Question["kind"] {
   throw new ArgumentError(`type: has to be one of ${SEARCH_KINDS.join(", ")}`);
 }
 
+/** Adds a limit. One without a value would find more than was asked for. */
+function addLimit(given: Map<Operator, string>, name: Operator, value: string): void {
+  const text = value.replaceAll('"', "").trim();
+  if (text === "") throw new ArgumentError(`${name}: needs something behind it, without a space`);
+  given.set(name, text);
+}
+
+/** Gives a question as it was, but with other results left out at the start. */
+export function skipTo(text: string, skip: number): string {
+  const parts = [...text.matchAll(PARTS)].filter(([, name]) => name?.toLowerCase() !== "skip");
+  return [...parts.map(([part]) => part), `skip:${String(skip)}`].join(" ");
+}
+
 /** Joins the limits of a time into one, or says that there is no such time. */
 function readLimits(given: ReadonlyMap<Operator, string>, nowMs: number): ReadonlyArray<TimeRange> {
   const [on, after, before] = [given.get("on"), given.get("after"), given.get("before")];
-  if (on !== undefined) return readTime("on", on, nowMs);
-  if (after === undefined && before === undefined) return [];
+  const hasEnds = after !== undefined || before !== undefined;
+  if (on !== undefined) {
+    if (hasEnds) throw new ArgumentError("on: does not go with after: or before:");
+    return readTime("on", on, nowMs);
+  }
+  if (!hasEnds) return [];
   const [start = LATEST] = after === undefined ? [] : readTime("after", after, nowMs);
   const [end] = before === undefined ? [] : readTime("before", before, nowMs);
   const range = { fromMs: start.fromMs, toMs: end?.fromMs ?? LATEST.toMs };
@@ -60,7 +77,7 @@ export function readQuestion(text: string, nowMs: number): Question {
   const words: Array<string> = [];
   for (const [part, name = "", value = ""] of text.matchAll(PARTS)) {
     const operator = name.toLowerCase();
-    if (isOperator(operator)) given.set(operator, value.replaceAll('"', ""));
+    if (isOperator(operator)) addLimit(given, operator, value);
     else words.push(part);
   }
   const skip = Number(given.get("skip") ?? 0);

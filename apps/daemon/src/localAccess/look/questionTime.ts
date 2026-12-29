@@ -10,7 +10,7 @@ const UNIT_MS: Readonly<Record<string, number>> = {
 };
 const TIME_AGO = /^(\d{1,3})([mhdw])$/;
 const DAY = /^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/;
-const MOMENT = /^(\d{4}-\d{2}-\d{2}t\d{2}:\d{2}).*$/;
+const MOMENT = /^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:\d{2})?$/;
 const WEEKDAYS = "sunday monday tuesday wednesday thursday friday saturday".split(" ");
 
 function startOfDate(year: number, month: number, day: number): number | undefined {
@@ -45,8 +45,9 @@ function readMoment(text: string, nowMs: number): TimeRange | undefined {
   if (amount !== undefined) {
     return { fromMs: nowMs - Number(amount) * (UNIT_MS[unit] ?? 0), toMs: nowMs };
   }
-  const momentMs = Date.parse(MOMENT.exec(text)?.[1]?.toUpperCase() ?? "");
-  return Number.isNaN(momentMs) ? undefined : { fromMs: momentMs, toMs: momentMs };
+  const momentMs = MOMENT.test(text) ? Date.parse(text.toUpperCase()) : NaN;
+  if (Number.isNaN(momentMs)) return undefined;
+  return { fromMs: momentMs, toMs: momentMs + (UNIT_MS["m"] ?? 0) };
 }
 
 function readOneTime(text: string, nowMs: number): ReadonlyArray<TimeRange> {

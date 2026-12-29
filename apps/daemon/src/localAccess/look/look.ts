@@ -17,6 +17,10 @@ export const look: Operation = async (scoped, params) => {
   if (questions.length > MOST_QUESTIONS) {
     throw new ArgumentError(`Ask ${String(MOST_QUESTIONS)} questions at most in one call`);
   }
+  const isRest = (question: string) => readNextPart(question) !== undefined;
+  if (questions.length > 1 && questions.some(isRest)) {
+    throw new ArgumentError("Ask for the rest of a list on its own, not with other questions");
+  }
   const [first = ""] = questions;
   const next = readNextPart(first);
   if (first === "" || next !== undefined) {

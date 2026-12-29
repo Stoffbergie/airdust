@@ -39,7 +39,7 @@ export function writePerson(person: OnePerson, reader: Reader): string {
       ),
     ),
     ...inChannels.map((one) => writeMessage(one, readEntryText(one, "chat"), reader)),
-  ].toSorted((a, b) => b.at.localeCompare(a.at));
+  ].toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const meetings = [...nextMeetings.slice(0, MEETINGS), ...lastMeetings.slice(0, 1)];
   const isCut = messages.length > MESSAGES;
   return joinParts(

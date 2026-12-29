@@ -237,14 +237,7 @@ export function listScopedEvents(
 
 /** Leaves out the longer details of a meeting, which `read` gives. */
 export function describeMeeting(event: ScopedItem): Record<string, unknown> {
-  const {
-    notes: _notes,
-    attendees: _attendees,
-    link: _link,
-    calendar: _calendar,
-    lastDay: _lastDay,
-    ...rest
-  } = event;
+  const { notes: _notes, attendees: _attendees, link: _link, calendar: _calendar, ...rest } = event;
   return rest;
 }
 

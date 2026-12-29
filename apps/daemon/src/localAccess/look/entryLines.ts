@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { ScopedDb } from "../../store/ScopedDb.ts";
-import { joinParts, oneLine, quote, writeTime } from "./plainLines.ts";
+import { joinParts, oneLine, quote, writeDay, writeTime } from "./plainLines.ts";
 
 /** The kinds whose short ids start with another letter than their own name. */
 const KIND_NAMES: Partial<Record<string, string>> = {
@@ -100,7 +100,9 @@ function writeHours(start: string, end: string, day: string): string {
 export function writeMeeting(event: Entry, { scoped, now }: Reader, day = now): string {
   const [start, end] = [readEntryText(event, "start"), readEntryText(event, "end")];
   const isAllDay = event["allDay"] === true;
-  const time = isAllDay ? "all day" : writeHours(start, end, day);
+  const lastDay = readEntryText(event, "lastDay");
+  const days = lastDay > start ? `all day until ${writeDay(lastDay, now)}` : "all day";
+  const time = isAllDay ? days : writeHours(start, end, day);
   const isOn = isLater(end, now) && !isLater(start, now);
   const isCancelled = event["cancelled"] === true;
   const answer = readEntryText(event, "myResponse");
