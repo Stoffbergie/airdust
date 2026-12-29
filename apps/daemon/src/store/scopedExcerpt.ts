@@ -28,14 +28,16 @@ function readWholeText(
 
 /** Shows the place with the most of the terms, and one with what is further away. */
 function excerptPlaces(text: string, foldedTerms: ReadonlyArray<string>): string {
-  const nearest = excerpt(startNearMatch(text, foldedTerms));
-  const [foldedNearest, foldedAll] = [foldText(nearest), foldText(text)];
-  const furtherAway = foldedTerms.filter(
-    (term) => !matchesEveryTerm(foldedNearest, [term]) && matchesEveryTerm(foldedAll, [term]),
-  );
-  if (furtherAway.length === 0) return nearest;
-  const other = startNearMatch(text, furtherAway);
-  return `${excerpt(nearest, PLACE_CHARS)} ${excerpt(other, PLACE_CHARS)}`;
+  const nearest = startNearMatch(text, foldedTerms);
+  const foldedText = foldText(text);
+  const findMissing = (shown: string) =>
+    foldedTerms.filter(
+      (term) => !matchesEveryTerm(foldText(shown), [term]) && matchesEveryTerm(foldedText, [term]),
+    );
+  const whole = excerpt(nearest);
+  if (findMissing(whole).length === 0) return whole;
+  const first = excerpt(nearest, PLACE_CHARS);
+  return `${first} ${excerpt(startNearMatch(text, findMissing(first)), PLACE_CHARS)}`;
 }
 
 /**

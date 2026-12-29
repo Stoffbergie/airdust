@@ -134,7 +134,7 @@ async function findWithMostWords(
   const asTyped = await find(query);
   if (hasFound(asTyped)) return { found: asTyped };
   const words = dropQuestionWords(query);
-  const found = await find(words);
+  const found = words === query ? asTyped : await find(words);
   if (hasFound(found)) return { found };
   const shorter = await Promise.all(
     listShorterSearches(words).map(async ({ query: fewer, leftOut }) => ({
