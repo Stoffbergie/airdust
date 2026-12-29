@@ -247,13 +247,13 @@ interface FirstMessagePlace {
 
 /** Sends the first message, or puts it in the box of the chat while it cannot go out from there. */
 async function placeFirstMessage(
-  channelId: string,
+  { channelId, created }: OpenOrCreateChatResult,
   text: string,
   { destination, allowSend, onSendChatMessage }: FirstMessagePlace,
 ): Promise<void> {
   if (text.length === 0) return;
   const draftKey = chatDraftKey(channelId);
-  if (allowSend && (await checkWhatsAppSetup(readAccountId(destination)))) {
+  if (allowSend && (await checkWhatsAppSetup(readAccountId(destination), created))) {
     restoreChatText(draftKey, { text, written: undefined, keepSeparate: true });
     return;
   }
@@ -293,7 +293,7 @@ export function useNewChatSubmit(
     try {
       const opened = await callDaemonRpc<OpenOrCreateChatResult>("chat.openOrCreate", payload);
       await refreshIfNeeded(opened, args.knownChannelIds, args.onRefreshSnapshot);
-      await placeFirstMessage(opened.channelId, trimmed, args);
+      await placeFirstMessage(opened, trimmed, args);
       if (isShownRef.current) args.onOpened(opened.channelId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open that chat.");

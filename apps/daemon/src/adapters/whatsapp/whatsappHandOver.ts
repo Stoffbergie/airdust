@@ -153,7 +153,7 @@ async function withNamedFile<T>(
 }
 
 function toTask(
-  { file, answersId = "", text }: OutgoingMessage,
+  { file, answersId, text }: OutgoingMessage,
   path: string,
   mayBeLeft: boolean,
 ): WindowTask {

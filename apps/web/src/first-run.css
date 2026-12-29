@@ -72,6 +72,29 @@
 .first-run-split .first-run-subtitle {
   max-width: calc(440 * var(--u));
 }
+.first-run-todo {
+  display: grid;
+  gap: calc(10 * var(--u));
+  margin-top: calc(28 * var(--u));
+  font-size: max(14px, 17 * var(--u));
+  font-weight: 500;
+  line-height: 1.5;
+  list-style: decimal inside;
+}
+.first-run-todo > li::marker {
+  color: var(--first-run-muted);
+}
+.first-run-code {
+  --code-side: max(260px, 380 * var(--u));
+  --code-ground: var(--hint-sheet);
+  --code-button: var(--hint-blank);
+  justify-self: end;
+}
+.first-run-code > .whatsapp-code {
+  border-radius: calc(28 * var(--u));
+  font-size: max(15px, 19 * var(--u));
+  box-shadow: var(--hint-shadow);
+}
 .first-run-actions {
   display: flex;
   flex-wrap: wrap;
@@ -189,6 +212,11 @@
   }
   .first-run-hint {
     display: none;
+  }
+  .first-run-split:has(> .first-run-code) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 28px;
   }
   .first-run-split > .notify-sheet {
     justify-self: stretch;

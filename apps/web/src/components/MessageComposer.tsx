@@ -44,6 +44,8 @@ export interface MessageComposerProps {
   readonly suggestion?: SuggestedReply | undefined;
   /** Whether it goes out with a quote of the message it answers. */
   readonly isAnswer?: boolean | undefined;
+  /** Whether nothing was written in the chat yet. */
+  readonly isFirst?: boolean | undefined;
   /** Shown above the text, such as who gets it. */
   readonly top?: ReactNode;
   /** Shown inside the scrolling text area above the editable text. */

@@ -15,6 +15,7 @@ export function ConversationMessageBox(props: {
     <ChatMessageBox
       channelId={channelId}
       messages={useWithSending(messages, { channelId, self, askedAtMs })}
+      isFirst={askedAtMs >= 0 && messages.every(({ delivery }) => delivery !== undefined)}
       boxRef={view.messageBoxRef}
       accountId={heading.accountId}
       label={`Message ${heading.name}`}

@@ -6,6 +6,7 @@ import { INBOX_LINK, type ItemPlace, writeItemLink } from "@airdust/shared/itemL
 import { changeMacNotes } from "../adapters/macNotes.ts";
 import type { MacNote } from "../adapters/macNotifier.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
+import { isPageLinked } from "../adapters/whatsapp/whatsappPage.ts";
 import { hasSendShortcut } from "../adapters/whatsapp/whatsappShortcut.ts";
 import { type InboxNews, queryInboxNews, queryInviteIds } from "../store/InboxNewsQuery.ts";
 import { isCallMessage } from "../store/incomingCalls.ts";
@@ -86,10 +87,13 @@ function describeInvite(item: InboxNews): MacNote {
   };
 }
 
-/** WhatsApp messages need more than sending turned on: the shortcut that the person adds. */
+/**
+ * WhatsApp messages need more than sending turned on: the shortcut that the person adds, or the
+ * page they linked.
+ */
 function canAnswer(item: InboxNews, isSendingOn: boolean): boolean {
   if (item.kind !== "channel" || !isSendingOn) return false;
-  return item.source !== "whatsapp" || hasSendShortcut();
+  return item.source !== "whatsapp" || hasSendShortcut() || isPageLinked();
 }
 
 function describeActions(

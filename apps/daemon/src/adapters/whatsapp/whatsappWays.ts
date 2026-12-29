@@ -1,4 +1,5 @@
 import type { WhatsAppSession } from "./whatsappFolder.ts";
+import { isPageLinked } from "./whatsappPage.ts";
 import { findSendShortcut } from "./whatsappShortcut.ts";
 import { mayUseWindows } from "./whatsappWindow.ts";
 import { describeWindowChat, type PlaceInWhatsApp, type WindowChat } from "./whatsappWindowChat.ts";
@@ -17,7 +18,7 @@ interface MessageParts {
 
 /**
  * Finds what is needed to send a message, or says what is missing. A text goes out by the shortcut
- * the person added. Files and answers go through WhatsApp's own window.
+ * the person added, or on the linked page. Files and answers go through WhatsApp's own window.
  */
 export async function findShortcut(
   parts: MessageParts,
@@ -27,7 +28,8 @@ export async function findShortcut(
   if ((hasFiles || isAnswer) && !(await mayUseWindows())) return "whatsapp_no_access";
   if (!hasText || isAnswer) return {};
   const shortcutId = await findSendShortcut();
-  return shortcutId === undefined ? "whatsapp_no_shortcut" : { shortcutId };
+  if (shortcutId === undefined && !isPageLinked()) return "whatsapp_no_shortcut";
+  return { shortcutId };
 }
 
 /** Picks how one part of a message goes out: a text by the shortcut, anything else in the window. */

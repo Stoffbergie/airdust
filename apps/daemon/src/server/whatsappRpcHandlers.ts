@@ -8,11 +8,15 @@ import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
 async function readSending(ctx: DaemonRpcContext): Promise<WhatsAppSendingView> {
-  if (ctx.mode !== "live") return { hasShortcut: true, mayUseWindow: true, hasWindowAccess: true };
+  if (ctx.mode !== "live") {
+    return { hasShortcut: true, isLinked: false, mayUseWindow: true, hasWindowAccess: true };
+  }
   const [shortcutId, hasAccess] = await Promise.all([findSendShortcut(), hasWindowAccess()]);
+  const isLinked = isPageLinked();
   return {
     hasShortcut: shortcutId !== undefined,
-    mayUseWindow: hasAccess || isPageLinked(),
+    isLinked,
+    mayUseWindow: hasAccess || isLinked,
     hasWindowAccess: hasAccess,
   };
 }

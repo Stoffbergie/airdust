@@ -66,6 +66,11 @@ function isKnownOnPage({ messages, ownPhone }: WindowChat): boolean {
   return messages.length > 0 && ownPhone !== "";
 }
 
+/** The window only writes answers, so a text without a quote is for the page or the shortcut. */
+function isPlainText(task: WindowTask): boolean {
+  return task.kind === "answer" && task.messageId === undefined;
+}
+
 /**
  * Does something in WhatsApp, on the linked page of WhatsApp Web when there is one and otherwise in
  * its window, in the background and one thing after the other. Asks for the conversation when its
@@ -81,6 +86,7 @@ export function runInWindow(describeChat: DescribeChat, task: WindowTask): Promi
       chat = await describeNow(describeChat);
       if (typeof chat === "string") return { reason: chat, mayBeSent: false };
     }
+    if (isPlainText(task)) return { reason: "whatsapp_no_shortcut", mayBeSent: false };
     const { reason, mayBeSent, isLeft } = await runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
     if (typeof mayBeSent !== "boolean") return { reason: "whatsapp_no_answer", mayBeSent: true };
     return { mayBeSent, isLeft: isLeft === true, ...(typeof reason === "string" && { reason }) };

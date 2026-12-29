@@ -109,6 +109,10 @@ interface DesktopBridgeApi extends DesktopFilesApi {
   readonly openInCallApp?: ((link: string) => Promise<void>) | undefined;
   readonly isWhatsAppLinked?: (() => Promise<boolean>) | undefined;
   readonly linkWhatsApp?: (() => Promise<boolean>) | undefined;
+  readonly stopLinkingWhatsApp?: (() => Promise<void>) | undefined;
+  readonly onWhatsAppCode?:
+    | ((listener: (picture: string | undefined) => void) => () => void)
+    | undefined;
   readonly takeOpenedLink?: (() => Promise<string | undefined>) | undefined;
   readonly onLinkOpened?: ((listener: () => void) => () => void) | undefined;
   readonly takeWindowPicture?: (() => Promise<Uint8Array<ArrayBuffer>>) | undefined;
@@ -298,12 +302,33 @@ export async function printOnDesktop(job: DesktopPrintJob): Promise<void> {
   if (result?.ok !== true) throw new Error(result?.error ?? "Printing needs the Mac app");
 }
 
+/** Whether WhatsApp can be linked to this app, which a browser cannot do. */
+export function canLinkWhatsApp(): boolean {
+  return desktopBridge()?.linkWhatsApp !== undefined;
+}
+
 /** Whether WhatsApp is linked to this app. Nothing in a browser, where that cannot be done. */
 export async function readWhatsAppLink(): Promise<boolean | undefined> {
   return desktopBridge()?.isWhatsAppLinked?.();
 }
 
-/** Shows the code to scan with the phone, and tells whether the person did. */
-export async function linkWhatsApp(): Promise<boolean> {
-  return (await desktopBridge()?.linkWhatsApp?.()) === true;
+/**
+ * Links WhatsApp to this app, and tells whether that worked. Shows each code to scan as a picture,
+ * and then nothing once a phone scanned it.
+ */
+export async function linkWhatsApp(
+  showCode: (picture: string | undefined) => void,
+): Promise<boolean> {
+  const bridge = desktopBridge();
+  const stopListening = bridge?.onWhatsAppCode?.(showCode);
+  try {
+    return (await bridge?.linkWhatsApp?.()) === true;
+  } finally {
+    stopListening?.();
+  }
+}
+
+/** Stops showing codes. A phone that scanned one already is still linked. */
+export function stopLinkingWhatsApp(): void {
+  void desktopBridge()?.stopLinkingWhatsApp?.();
 }

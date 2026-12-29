@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import {
   addWhatsAppShortcut,
   allowWhatsAppWindow,
+  maySendTexts,
   useWhatsAppSending,
 } from "../lib/whatsappSending.ts";
 
@@ -12,6 +13,8 @@ export interface WhatsAppSetupOffer {
   readonly windowOffer?: string | undefined;
   /** Whether it needs the shortcut. A file by itself and a reply do not. */
   readonly needsShortcut?: boolean | undefined;
+  /** Whether it begins the chat, for which being linked is not enough. */
+  readonly isFirst?: boolean | undefined;
 }
 
 /** Offers to set up sending with WhatsApp, for as long as that was not done on this Mac. */
@@ -19,6 +22,7 @@ export function WhatsAppSetupLink({
   className,
   windowOffer,
   needsShortcut = true,
+  isFirst,
   otherwise = null,
 }: WhatsAppSetupOffer & {
   readonly className: string;
@@ -34,7 +38,7 @@ export function WhatsAppSetupLink({
       </button>
     );
   }
-  if (view.hasShortcut || !needsShortcut) return otherwise;
+  if (maySendTexts(view, isFirst) || !needsShortcut) return otherwise;
   if (isAdding) return <span className={className}>Choose Add Shortcut</span>;
   return (
     <button type="button" onClick={() => void addWhatsAppShortcut()} className={className}>
