@@ -2,7 +2,6 @@ import { useContext, useMemo, useRef } from "react";
 
 import type { ChatBodyBlock, QuotedMessageView } from "@airdust/contracts";
 
-import { toDateKey } from "../lib/calendarDates.ts";
 import {
   ChatMessageContext,
   ChatMessageNotesContext,
@@ -33,8 +32,9 @@ function ChatBlock(props: {
   readonly block: ChatBodyBlock;
   readonly isEdited: boolean;
   readonly markerLength: number | undefined;
-  /** The day it was sent, which "tomorrow" in its text is counted from. */
-  readonly sentKey: string;
+  /** When it was sent, which "tomorrow" in its text is counted from. */
+  readonly sentAt: number;
+  readonly isOnlyText: boolean;
   readonly isAnswered: boolean;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenQuoted: OpenQuoted;
@@ -72,7 +72,8 @@ function ChatBlock(props: {
       <ChatText
         spans={spans}
         markerLength={props.markerLength}
-        sentKey={props.sentKey}
+        sentAt={props.sentAt}
+        isOnlyText={props.isOnlyText}
         suffix={props.isEdited ? <EditedLabel /> : null}
         onOpenChannel={props.onOpenChannel}
       />
@@ -100,6 +101,8 @@ export function ChatMessageContent(props: {
   const isCardEnough = props.isAsSent !== true && isOnlyCardLink(msg, cards);
   const blocks = isCardEnough ? msg.blocks.filter(({ kind }) => kind === "quote") : msg.blocks;
   const lastBlock = msg.blocks.at(-1);
+  const isOnlyText =
+    msg.blocks.filter(({ kind }) => kind !== "quote" && kind !== "pictures").length === 1;
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
     <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>
@@ -118,7 +121,8 @@ export function ChatMessageContent(props: {
                 block={block}
                 isEdited={block === editedText}
                 markerLength={readMarkerLengthBefore(blocks, index)}
-                sentKey={toDateKey(msg.createdAt, false)}
+                sentAt={msg.createdAt}
+                isOnlyText={isOnlyText}
                 isAnswered={index === 0 && msg.answersReply === true}
                 onOpenChannel={props.onOpenChannel}
                 onOpenQuoted={props.onOpenQuoted}

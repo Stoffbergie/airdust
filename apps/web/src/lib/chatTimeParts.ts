@@ -11,7 +11,8 @@ const isPlain = (span: ChatTextSpan) =>
   span.href === undefined &&
   span.mention !== true &&
   span.channelId === undefined &&
-  span.code !== true;
+  span.code !== true &&
+  span.strike !== true;
 
 function sliceSpans(
   spans: ReadonlyArray<ChatTextSpan>,
@@ -29,14 +30,19 @@ function sliceSpans(
 /** Takes the words apart that say on which day and at what time something is. */
 export function splitAtTimes(
   spans: ReadonlyArray<ChatTextSpan>,
-  sentKey: string | undefined,
+  sent: { readonly sentAt: number | undefined; readonly isWholeMessage: boolean },
 ): ReadonlyArray<TimedPart> {
-  if (sentKey === undefined) return [{ spans }];
+  const { sentAt, isWholeMessage } = sent;
+  if (sentAt === undefined) return [{ spans }];
   const text = spans.map((span) => span.text).join("");
+  const saysOnlyWords = spans.every((span) => isPlain(span) || span.mention === true);
   const plainText = spans
     .map((span) => (isPlain(span) ? span.text : " ".repeat(span.text.length)))
     .join("");
-  const times = findMessageTimes(plainText, sentKey)
+  const times = findMessageTimes(plainText, {
+    sentAt,
+    isWholeMessage: isWholeMessage && saysOnlyWords,
+  })
     .filter(({ from, to }) => sliceSpans(spans, from, to).every(isPlain))
     .map((time) => ({ ...time, before: text.slice(time.from - time.before.length, time.from) }));
   if (times.length === 0) return [{ spans }];
