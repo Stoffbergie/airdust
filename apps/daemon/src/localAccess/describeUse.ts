@@ -8,6 +8,7 @@ import {
 } from "../store/AgentActivity.ts";
 import { formatLocalIso, type ScopedItem } from "../store/ScopedItem.ts";
 import type { SearchRequest } from "../store/scopedSearch.ts";
+import { isMe } from "../store/searchNarrowing.ts";
 import type { TimeRange } from "../store/searchTimeWords.ts";
 
 const MAX_TITLE_LENGTH = 80;
@@ -77,8 +78,27 @@ function describeRange({ fromMs, toMs }: TimeRange): ReadonlyArray<string> {
   ];
 }
 
-function describeContents({ fileType, hasLink }: SearchedPlaces): ReadonlyArray<string> {
+/** Says whom and where a search was about. */
+function describePlaces(
+  { query, from = "" }: Pick<SearchRequest, "query" | "from">,
+  { person, chat }: SearchedPlaces,
+): ReadonlyArray<string> {
+  const isToThem = person !== undefined && isMe(from);
+  const isFromNoted = from !== "" && query !== "" && !isToThem;
   return [
+    person === undefined ? "" : `${isToThem ? "to" : "with"} ${person}`,
+    chat === undefined ? "" : `in ${chat}`,
+    isFromNoted ? `from ${from}` : "",
+  ];
+}
+
+/** Says what the results had to be or have. */
+function describeContents(
+  kind: SearchRequest["kind"],
+  { fileType, hasLink }: SearchedPlaces,
+): ReadonlyArray<string> {
+  return [
+    kind === undefined ? "" : `only ${KIND_NAMES[kind]}`,
     fileType === undefined ? "" : `only ${fileType}`,
     hasLink === true ? "only with links" : "",
   ];
@@ -86,21 +106,19 @@ function describeContents({ fileType, hasLink }: SearchedPlaces): ReadonlyArray<
 
 /** Describes a search by its words, and by what it was limited to besides them. */
 export function describeSearch(
-  { query, from, range, kind }: Omit<SearchRequest, "page">,
+  request: Omit<SearchRequest, "page">,
   places: SearchedPlaces = {},
 ): AgentUse {
+  const { query, from, range, kind } = request;
   const { account, person, chat } = places;
   const limits = [
-    person === undefined ? "" : `with ${person}`,
-    chat === undefined ? "" : `in ${chat}`,
-    from !== undefined && query !== "" ? `from ${from}` : "",
+    ...describePlaces(request, places),
     ...(range === undefined ? [] : describeRange(range)),
-    kind === undefined ? "" : `only ${KIND_NAMES[kind]}`,
-    ...describeContents(places),
+    ...describeContents(kind, places),
     account === undefined ? "" : `in ${account}`,
   ].filter((limit) => limit !== "");
   return {
-    title: shorten(query || from || person || chat || "Everything"),
+    title: shorten(query || person || from || chat || "Everything"),
     description: ["Searched for this", ...limits].join(", "),
   };
 }

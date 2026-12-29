@@ -7,6 +7,8 @@ export interface SearchedPeople {
   /** The name that was given, to look for among those who only got mail, or empty. */
   readonly name: string;
   readonly addresses: ReadonlyArray<string>;
+  /** What they are called, in small letters, for guests of whom only the name is known. */
+  readonly names: ReadonlyArray<string>;
   readonly chatIds: ReadonlyArray<string>;
   /** For each chat account they write in, its id and how its messages say that it was them. */
   readonly authors: ReadonlyArray<readonly [accountId: string, personKey: string]>;
@@ -110,11 +112,14 @@ function limitToChats(chatIds: ReadonlyArray<string> | undefined): ItemLimit {
   };
 }
 
-/** Leaves out what names HTTP without a link to anything, as in `HTTP 500`. */
+/**
+ * Leaves out messages that name HTTP without a link to anything, as in `HTTP 500`. Of a mail only
+ * the beginning is known here, so a link can still be further on.
+ */
 function limitToLinks(hasLink: boolean | undefined): ItemLimit {
   if (hasLink !== true) return NO_LIMIT;
   return {
-    sql: `AND (i.snippet NOT LIKE '%http%' OR i.snippet LIKE '%http://%'
+    sql: `AND (i.source = 'mail' OR i.snippet NOT LIKE '%http%' OR i.snippet LIKE '%http://%'
       OR i.snippet LIKE '%https://%')`,
     params: [],
   };

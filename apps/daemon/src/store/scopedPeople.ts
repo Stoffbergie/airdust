@@ -43,6 +43,7 @@ function findPeopleIn(
   const addresses = [address, ...people.map(({ email }) => email?.toLowerCase())];
   return {
     name: address === undefined ? who : "",
+    names: people.map((person) => person.name.toLowerCase()),
     addresses: [...new Set(addresses.filter((one) => one !== undefined))],
     chatIds: records.flatMap(({ chatId }) => chatId ?? []),
     authors: records

@@ -44,15 +44,16 @@ function findChats(
   accountIds: ReadonlyArray<string> | undefined,
   { scoped }: Reader,
 ): ReadonlyArray<string> {
-  const wanted = foldText(name.replace(/^#/, ""));
-  const chats = scoped
-    .listChats({ offset: 0, limit: MOST_CHATS }, accountIds)
-    .items.map((chat) => ({
-      id: readEntryText(chat, "id"),
-      name: foldText(readEntryText(chat, "name")),
-    }));
+  const page = { offset: 0, limit: MOST_CHATS };
+  const { items } = scoped.listChats(page, accountIds);
   const wantedId = scoped.resolveId(name);
-  if (chats.some(({ id }) => id === wantedId)) return [wantedId];
+  const isWanted = (chat: Entry) => readEntryText(chat, "id") === wantedId;
+  if (items.some(isWanted) || scoped.listChats(page).items.some(isWanted)) return [wantedId];
+  const wanted = foldText(name.replace(/^#/, ""));
+  const chats = items.map((chat) => ({
+    id: readEntryText(chat, "id"),
+    name: foldText(readEntryText(chat, "name")),
+  }));
   const exact = chats.filter((chat) => chat.name === wanted);
   const found =
     exact.length > 0
