@@ -1,9 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
 import { MoreVertical } from "lucide-react";
 import { useState } from "react";
 
 import { findCallApp } from "@airdust/shared/calendarLinks";
 
+import { copyLink } from "../lib/copyLink.ts";
 import { formatMonthLabel } from "../lib/inboxItems.ts";
 import type { MeetingPhase } from "../lib/meetingTimes.ts";
 import type { InboxItem, RsvpHorizonView } from "../lib/workspaceTypes.ts";
@@ -30,14 +30,6 @@ interface MeetingHeaderProps {
 
 const JOIN_LABELS = { ahead: "Join early", soon: "Join", running: "Join now" } as const;
 
-async function copyCallLink(joinUrl: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(joinUrl);
-  } catch {
-    toast("The link could not be copied");
-  }
-}
-
 function MeetingMoreMenu(props: {
   readonly joinUrl: string | undefined;
   readonly onOpenCalendar: () => void;
@@ -52,7 +44,7 @@ function MeetingMoreMenu(props: {
       type: "item",
       id: "copy-link",
       label: "Copy call link",
-      onSelect: () => void copyCallLink(joinUrl),
+      onSelect: () => void copyLink(joinUrl),
     });
   }
   return (

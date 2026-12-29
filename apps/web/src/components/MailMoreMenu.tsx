@@ -1,7 +1,7 @@
-import { toast } from "@ui-sdk/react/toast";
 import { Folder, Link, Mail, MailOpen, MoreVertical, Printer, Trash2 } from "lucide-react";
 import { useCallback, useState } from "react";
 
+import { copyLink } from "../lib/copyLink.ts";
 import { isDesktopHost } from "../lib/desktopHost.ts";
 import type { ChosenFolder } from "../lib/moveFolders.ts";
 import type { MailThreadDetail } from "../lib/workspaceTypes.ts";
@@ -20,14 +20,6 @@ export interface MailFiling {
   readonly onToggleUnread: () => void;
   readonly onMoveToFolder: (folder: ChosenFolder) => void;
   readonly onDelete: () => void;
-}
-
-async function copyLink(link: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(link);
-  } catch {
-    toast("The link could not be copied");
-  }
 }
 
 function listEntries(options: {
