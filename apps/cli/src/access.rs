@@ -207,12 +207,12 @@ fn look_up_access(connection: &Connection) -> Result<Value, String> {
     Ok(read_data(&reply))
 }
 
-/// Gives what a connection may do. Without an answer from Airdust nothing is ruled out.
+/// Gives what a connection may do, or the least while Airdust does not say.
 pub fn find_level(connection: &Connection) -> String {
     look_up_access(connection)
         .ok()
         .and_then(|access| access["level"].as_str().map(str::to_string))
-        .unwrap_or_else(|| "write".to_string())
+        .unwrap_or_else(|| "read".to_string())
 }
 
 /// Refuses a profile in use, and also one that Airdust says nothing certain about.

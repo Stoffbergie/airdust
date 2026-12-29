@@ -53,7 +53,7 @@ function answerableSql(store: StoreDb, channelId: string): string {
 }
 
 /** Finds a chat by its id, in the allowed accounts and unless the owner has hidden it. */
-export function findChat(
+function findChat(
   store: StoreDb,
   accountIds: ReadonlyArray<string>,
   channelId: string,
@@ -97,6 +97,21 @@ function findNewestToAnswer(store: StoreDb, channelId: string): ChatMessageRow |
   );
 }
 
+/** Finds the chat an id stands for: its own, or that of one of its messages or inbox entries. */
+export function findChatOf(
+  store: StoreDb,
+  accountIds: ReadonlyArray<string>,
+  id: string,
+): AllowedChat | undefined {
+  const entry = sqlGet<{ readonly channelId: string | null }>(
+    store.db,
+    `SELECT channel_id AS channelId FROM inbox_items WHERE id = ? AND kind != 'agent'`,
+    id,
+  );
+  const channelId = findNamedMessage(store, id)?.channelId ?? entry?.channelId;
+  return findChat(store, accountIds, channelId ?? id);
+}
+
 /**
  * Finds what an id of a chat, of a message in it or of its entry in the inbox asks to answer. In a
  * channel an answer goes under a message, so there the message has to be named.
@@ -107,12 +122,7 @@ export function findChatToAnswer(
   id: string,
 ): ChatToAnswer | "unknownMessage" | undefined {
   const named = findNamedMessage(store, id);
-  const entry = sqlGet<{ readonly channelId: string | null }>(
-    store.db,
-    `SELECT channel_id AS channelId FROM inbox_items WHERE id = ? AND kind != 'agent'`,
-    id,
-  );
-  const chat = findChat(store, accountIds, named?.channelId ?? entry?.channelId ?? id);
+  const chat = findChatOf(store, accountIds, id);
   if (chat === undefined) return undefined;
   const { id: channelId, name, accountId, accountAddress, source } = chat;
   const place = { channelId, name, accountId, accountAddress, source };

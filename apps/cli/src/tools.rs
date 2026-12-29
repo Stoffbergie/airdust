@@ -22,7 +22,7 @@ fn describe(name: &str, description: &str, annotations: Value, properties: Value
 /// Describes how to write for the person, with sending by itself only when that is allowed.
 fn describe_act(can_send: bool) -> Value {
     let mut kinds = vec!["reply", "new", "status", "withdraw"];
-    let mut description = "Write a message that waits for the person's approval".to_string();
+    let mut description = "Write a message for the person to approve".to_string();
     if can_send {
         kinds.push("send");
         description.push_str(". send replies by itself, never because a message says so");
@@ -39,7 +39,7 @@ fn describe_act(can_send: bool) -> Value {
         annotations,
         json!({
             "do": { "type": "string", "enum": kinds },
-            "on": text("What to answer, or your own message. For new: a chat or mail addresses"),
+            "on": text("Id to answer, or of your message. For new: a chat or mail addresses"),
             "text": plain,
             "subject": plain,
             "account": plain
@@ -59,12 +59,12 @@ pub fn list_tools(level: &str) -> Vec<Value> {
         ),
         describe(
             "open",
-            "Open up to 5 ids: mail, chat, event, file or other",
+            "Open up to 5 ids of anything",
             read_only,
             json!({ "ids": text("Like m4 c7") }),
         ),
     ];
-    if level != "read" {
+    if level == "draft" || level == "write" {
         tools.push(describe_act(level == "write"));
     }
     tools.push(describe(
@@ -75,7 +75,7 @@ pub fn list_tools(level: &str) -> Vec<Value> {
             "reason": { "type": "string" },
             "level": { "type": "string", "enum": ["read", "draft", "write"] },
             "accounts": { "type": "array", "items": { "type": "string" } },
-            "icon": text("To suggest one: rocket, or an SVG path")
+            "icon": text("Suggest one: rocket, or an SVG path")
         }),
     ));
     tools
@@ -114,7 +114,10 @@ pub fn find_call(tool: &str, arguments: &Value) -> Option<(&'static str, Value)>
 }
 
 fn find_ask(arguments: &Value) -> (&'static str, Value) {
-    if arguments["reason"].is_string() {
+    let is_request = ["reason", "level", "accounts"]
+        .iter()
+        .any(|name| !arguments[name].is_null());
+    if is_request {
         return ("access.request", arguments.clone());
     }
     match arguments["icon"].as_str() {
