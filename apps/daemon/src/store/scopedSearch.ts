@@ -4,6 +4,7 @@ import type { GlobalSearchResponse, SearchHitView, SourceKind } from "@airdust/c
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { GrantableAccount } from "./AgentConnectionQueries.ts";
+import { DAY_MS } from "./queryRows.ts";
 import { queryIncludedChatIds } from "./scopedChats.ts";
 import { excerptMatches } from "./scopedExcerpt.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
@@ -13,6 +14,7 @@ import { dropQuestionWords, listShorterSearches } from "./scopedSearchWords.ts";
 import { NAMES_SHOWN } from "./SearchEntityQueries.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import type { SearchLimits } from "./searchNarrowing.ts";
+import type { TimeRange } from "./searchTimeWords.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** What a connection can limit a search to one kind of. */
@@ -84,6 +86,7 @@ async function describeHits(
 
 /** Mail of several accounts comes one after the other, so the newest are picked from this many. */
 const MAX_MAIL_COMPARED = 200;
+const WEEK_MS = 7 * DAY_MS;
 
 interface SearchHost {
   readonly store: StoreDb;
@@ -223,4 +226,29 @@ export async function searchNewestMailFrom(
   return results
     .toSorted((a, b) => Date.parse(String(b["at"])) - Date.parse(String(a["at"])))
     .slice(0, limit);
+}
+
+/** Between which moments the person wrote, and in which accounts. */
+export interface OwnMailRequest {
+  readonly range: TimeRange;
+  readonly accountIds: ReadonlyArray<string>;
+}
+
+/**
+ * Finds the mail conversations the person wrote in. One search gives a limited number, so it looks
+ * week by week, and a conversation of several weeks is in it more than once.
+ */
+export async function searchOwnMail(
+  host: SearchHost,
+  accounts: ReadonlyArray<GrantableAccount>,
+  { range, accountIds }: OwnMailRequest,
+): Promise<ScopedSearchResult["results"]> {
+  const page = { offset: 0, limit: MAX_MAIL_COMPARED };
+  const found: Array<Record<string, unknown>> = [];
+  for (let { toMs } = range; toMs > range.fromMs; toMs -= WEEK_MS) {
+    const week = { fromMs: Math.max(range.fromMs, toMs - WEEK_MS), toMs };
+    const request = { query: "", from: "me", kind: "mail", accountIds, range: week, page } as const;
+    found.push(...(await searchAccounts(host, accounts, request)).results);
+  }
+  return found;
 }

@@ -17,6 +17,7 @@ const ASKED_KINDS: Partial<Record<string, string>> = {
 };
 const NAMES: Partial<Record<EntryState, string>> = {
   waiting: "waiting for an answer",
+  owed: "asked in the last 30 days, without an answer",
   open: "open reminders",
   done: "done reminders",
   mentioned: "messages that mention you",
@@ -74,7 +75,7 @@ function createFilter({ question, state }: StateRequest) {
     const entryKind = readEntryText(entry, "kind");
     return (
       (kind === undefined || (ASKED_KINDS[entryKind] ?? entryKind) === kind) &&
-      (from === undefined || isFrom(entry, from)) &&
+      (from === undefined || isMe(from) || isFrom(entry, from)) &&
       hasWords(entry, words) &&
       isFromTime(entry, question, state)
     );
@@ -88,11 +89,16 @@ export async function writeInState(
   reader: Reader,
 ): Promise<string> {
   const { question, state, accountIds, nowMs } = request;
-  if (isMe(question.from ?? "")) {
+  if (state !== "owed" && isMe(question.from ?? "")) {
     throw new ArgumentError("from:me does not go with is:, which is about what others sent");
   }
+  if (state === "owed" && question.from !== undefined && !isMe(question.from)) {
+    throw new ArgumentError(
+      "is:owed lists what the person asked. Leave out from: and give the other name as a word",
+    );
+  }
   const { scoped } = reader;
-  const all = await scoped.listByState({ state, nowMs, onlyIn: accountIds });
+  const all = await scoped.listByState({ state, nowMs, onlyIn: accountIds, kind: question.kind });
   const found = all.filter(createFilter(request));
   const shown = found.slice(question.skip, question.skip + RESULTS);
   scoped.recordUse(describeList("inbox", shown.length));

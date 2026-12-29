@@ -56,7 +56,7 @@ const FOR_ME_SQL = `CASE
     WHERE first.id = IFNULL(it.answers_item_id, it.parent_item_id) AND (first.flags_mask & 8) != 0) THEN 'answers you'
   WHEN c.kind = 'dm' AND NOT ${IS_GROUP_SQL} THEN 'direct message' END`;
 /** Leaves out what is not sent, or not yet. */
-const IS_SENT_SQL = `NOT EXISTS (SELECT 1 FROM outbox
+export const IS_SENT_SQL = `NOT EXISTS (SELECT 1 FROM outbox
   WHERE op_id = own.id AND state <> 'confirmed')`;
 const MAX_UNANSWERED = 10;
 /** A question stays one when its sender adds a thank you, so what came before counts as well. */

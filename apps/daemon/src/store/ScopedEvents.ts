@@ -68,6 +68,11 @@ export function describeTimes(row: CalendarRowSql): {
     : { start, end };
 }
 
+/** Gives the last day an event is on. An event of whole days ends when the day after it starts. */
+export function describeLastDay({ start_at: startMs, end_at: endMs }: CalendarRowSql): string {
+  return formatLocalIso(Math.max(startMs, endMs - 1)).slice(0, 10);
+}
+
 function mapEvent(row: CalendarRowSql): ScopedItem {
   const isAllDay = row.is_all_day === 1;
   const asked = listAsked(row);
@@ -79,9 +84,7 @@ function mapEvent(row: CalendarRowSql): ScopedItem {
     calendar: row.calendar_label,
     ...describeTimes(row),
     allDay: isAllDay,
-    lastDay: isAllDay
-      ? formatLocalIso(Math.max(row.start_at, row.end_at - 1)).slice(0, 10)
-      : undefined,
+    lastDay: isAllDay ? describeLastDay(row) : undefined,
     myResponse: asked.length === 0 ? undefined : row.rsvp_status,
     cancelled: row.is_cancelled === 1 || undefined,
     location: row.location_name ?? undefined,
