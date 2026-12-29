@@ -1,10 +1,11 @@
-import type { BusyTimesView, CalendarPlaceView } from "@airdust/contracts";
+import type { BusyTimesView, CalendarPlaceView, PlaceSearchAnswer } from "@airdust/contracts";
 
 import type { EventSpan } from "../calendarEventTimes.ts";
-import { type EventPlace, nameLink, readLink } from "./eventForm.ts";
+import { describePlace, type EventPlace, nameLink, readLink } from "./eventForm.ts";
 import type { PersonTimes } from "./freeTimes.ts";
 
 const MAX_OFFERED = 6;
+const MAX_OFFERED_BESIDE_FOUND = 3;
 
 /** The busy times of people and rooms, by address in small letters. */
 export type KnownTimes = ReadonlyMap<string, BusyTimesView>;
@@ -37,6 +38,8 @@ export function findRoomState(
 export interface OfferedPlace {
   readonly place: EventPlace;
   readonly room?: RoomState | undefined;
+  /** The words as they were typed, for a place that nobody knows. */
+  readonly isTyped?: boolean | undefined;
 }
 
 function toEventPlace({ name, address, isRoom, email }: CalendarPlaceView): EventPlace {
@@ -98,21 +101,36 @@ export function readTypedPlace(
   return ranked[0]!.place;
 }
 
-/** The places that fit what is typed: free rooms, other rooms, places, and the typed text itself. */
+/**
+ * The places that fit what is typed: free rooms, other rooms, earlier places, those Apple Maps
+ * found, and the typed text itself.
+ */
 export function offerPlaces(options: {
   readonly places: ReadonlyArray<CalendarPlaceView>;
   readonly query: string;
   readonly times: EventSpan;
   readonly known: KnownTimes;
+  /** What Apple Maps found. Left out while it is not asked. */
+  readonly found?: PlaceSearchAnswer["places"] | undefined;
 }): ReadonlyArray<OfferedPlace> {
   const query = options.query.trim().toLowerCase();
-  const found = options.places
+  const known = options.places
     .filter(({ name, address = "" }) => `${name} ${address}`.toLowerCase().includes(query))
     .map((place) => toOffered(place, options.times, options.known));
-  const offered = found.toSorted((a, b) => rankOffered(a) - rankOffered(b)).slice(0, MAX_OFFERED);
+  const found = options.found ?? [];
+  const maxKnown = found.length === 0 ? MAX_OFFERED : MAX_OFFERED_BESIDE_FOUND;
+  const earlier = known.toSorted((a, b) => rankOffered(a) - rankOffered(b)).slice(0, maxKnown);
+  const listed = new Set(earlier.map(({ place }) => describePlace(place)));
+  const offered = [...earlier];
+  for (const view of found) {
+    const place: EventPlace = { kind: "place", ...view };
+    const name = describePlace(place);
+    if (!listed.has(name)) offered.push({ place });
+    listed.add(name);
+  }
   const typed = readTypedPlace(options.query, options.places, options);
-  const isListed = offered.some(({ place }) => place.name === typed?.name);
-  return typed === undefined || isListed ? offered : [...offered, { place: typed }];
+  if (typed === undefined || listed.has(describePlace(typed))) return offered;
+  return [...offered, { place: typed, isTyped: true }];
 }
 
 /** The chosen room as a busy-time entry when its calendar has any known busy times. */

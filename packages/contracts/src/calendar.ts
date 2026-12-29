@@ -99,6 +99,15 @@ export const CalendarPlaceView = Schema.Struct({
 });
 export type CalendarPlaceView = typeof CalendarPlaceView.Type;
 
+/** The places Apple Maps knows for some words. Not `ok` when it did not answer. */
+export const PlaceSearchAnswer = Schema.Struct({
+  ok: Schema.Boolean,
+  places: Schema.Array(
+    Schema.Struct({ name: Schema.String, address: Schema.optional(Schema.String) }),
+  ),
+});
+export type PlaceSearchAnswer = typeof PlaceSearchAnswer.Type;
+
 /** A mail, chat, note, reminder or file kept with an event. Only Airdust knows it belongs there. */
 export const CalendarAttachedItem = Schema.Struct({
   kind: Schema.Literals(["mail", "channel", "note", "reminder", "attachment"]),

@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { CalendarAttachedItem, type RsvpStatus } from "@airdust/contracts";
 
 import { askForCalendarAccess } from "../adapters/calendar/eventKitBridge.ts";
+import { searchPlaces } from "../adapters/places/applePlaces.ts";
 import { queryAttachedItems, setAttachedItems } from "../store/CalendarAttachedItems.ts";
 import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
 import { queryCalendarPlaces } from "../store/CalendarPlacesQuery.ts";
@@ -66,6 +67,7 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
     );
   },
   "calendar.listPlaces": (ctx) => queryCalendarPlaces(ctx.store.db, ctx.nowMs()),
+  "calendar.searchPlaces": (_ctx, p) => searchPlaces(str(p, "words")),
   "calendar.listAttached": (ctx, p) =>
     queryAttachedItems(ctx.store.db, requireEvent(ctx, str(p, "eventId"))),
   "calendar.setAttached": (ctx, p) => {

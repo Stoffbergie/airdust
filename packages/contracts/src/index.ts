@@ -34,6 +34,7 @@ export {
   CalendarEventMutationInput,
   CalendarEventView,
   CalendarPlaceView,
+  PlaceSearchAnswer,
   CalendarRepeat,
   CalendarTone,
   NewCalendarRepeat,

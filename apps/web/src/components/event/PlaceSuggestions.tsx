@@ -1,0 +1,98 @@
+import type { PlaceSearchAnswer } from "@airdust/contracts";
+
+import { toDateKey } from "../../lib/calendarDates.ts";
+import type { EventPlace } from "../../lib/event/eventForm.ts";
+import { formatMinute, toMinute } from "../../lib/event/formTimes.ts";
+import type { OfferedPlace } from "../../lib/event/roomTimes.ts";
+import { HoverGlide } from "../ui/hover-glide.tsx";
+import { PickRow } from "../ui/pick-row.tsx";
+import { PopPanel } from "../ui/pop-panel.tsx";
+import { PLACE_ICONS } from "./PlaceIcons.tsx";
+
+function describeRoom({ room }: OfferedPlace, useUtc: boolean): string | undefined {
+  if (room === undefined) return undefined;
+  if (room.busyUntil === undefined) return "Free";
+  const until = toMinute(room.busyUntil, toDateKey(room.busyUntil, useUtc), useUtc);
+  return `Busy until ${formatMinute(until)}`;
+}
+
+function describePlaceNote(
+  option: OfferedPlace,
+  useUtc: boolean,
+  needsEmail: boolean,
+): string | undefined {
+  const where = needsEmail ? (option.place.email ?? option.place.address) : option.place.address;
+  const parts = [describeRoom(option, useUtc), where].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
+/** Tells the places of a list apart. */
+export const placeKey = (place: EventPlace) =>
+  `${place.name} ${place.email ?? ""} ${place.address ?? ""}`;
+const placeLabelKey = ({ name, address }: EventPlace) =>
+  `${name.toLowerCase()}\0${(address ?? "").toLowerCase()}`;
+
+const nameTyped = ({ kind, name }: EventPlace) => (kind === "link" ? name : `Use “${name}”`);
+
+/** Where the places come from, or that they could not be looked up. */
+function SearchNote({ search }: { readonly search: PlaceSearchAnswer | undefined }) {
+  if (search === undefined || (search.ok && search.places.length === 0)) return null;
+  return (
+    <p role="status" className="px-[11px] pt-1.5 pb-1 text-[12.5px] leading-4 text-ink-muted">
+      {search.ok ? "Apple Maps" : "Apple Maps does not answer"}
+    </p>
+  );
+}
+
+/** The places to choose from while typing, below the field. */
+export function PlaceSuggestions(props: {
+  readonly listId: string;
+  readonly field: HTMLInputElement | null;
+  readonly offered: ReadonlyArray<OfferedPlace>;
+  readonly active: number;
+  readonly search: PlaceSearchAnswer | undefined;
+  readonly useUtc: boolean;
+  readonly onClose: () => void;
+  readonly onPick: (place: EventPlace) => void;
+}) {
+  const counts = new Map<string, number>();
+  for (const { place } of props.offered) {
+    const key = placeLabelKey(place);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return (
+    <PopPanel
+      label="Places"
+      anchor={props.field}
+      className="w-[372px] p-1.5"
+      isOpen={props.offered.length > 0}
+      onOpenChange={(next) => {
+        if (!next && document.activeElement !== props.field) props.onClose();
+      }}
+    >
+      <div id={props.listId} role="listbox" aria-label="Places" className="relative isolate">
+        <HoverGlide follows="active" className="rounded-[9px] bg-soft" />
+        <HoverGlide rows="button:not([data-active])" className="rounded-[9px] bg-soft" />
+        {props.offered.map((option, index) => (
+          <PickRow
+            key={placeKey(option.place)}
+            id={`${props.listId}-${String(index)}`}
+            isOption
+            isStacked
+            label={option.isTyped === true ? nameTyped(option.place) : option.place.name}
+            note={describePlaceNote(
+              option,
+              props.useUtc,
+              (counts.get(placeLabelKey(option.place)) ?? 0) > 1,
+            )}
+            picture={PLACE_ICONS[option.place.kind]}
+            isQuiet={option.room?.busyUntil !== undefined}
+            isActive={index === props.active}
+            onPick={() => props.onPick(option.place)}
+          />
+        ))}
+      </div>
+      <SearchNote search={props.search} />
+    </PopPanel>
+  );
+}
