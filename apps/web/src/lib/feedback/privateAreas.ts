@@ -3,7 +3,6 @@ import type { PictureArea } from "./pictureCanvas.ts";
 /** The words of Airdust in its sidebar. Anything else that is written on screen is hidden. */
 const SIDEBAR_WORDS = new Set([
   "Inbox",
-  "Chats",
   "Calendar",
   "Notes",
   "Reminders",

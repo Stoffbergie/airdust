@@ -22,6 +22,14 @@ function startEmailTo(ws: Workspace, to: string, shownAccountId: string | undefi
   });
 }
 
+/** Opens a chat beside the inbox, at its newest message. */
+export function openChat(ws: Workspace, chatId: string): void {
+  ws.setFocusedChatMessage(null);
+  ws.setActiveChannelId(chatId);
+  ws.setActiveThreadParentId(null);
+  ws.setSection("chats");
+}
+
 /** What the search field can start in this workspace. */
 export function createSearchActions(
   ws: Workspace,
@@ -41,24 +49,14 @@ export function createSearchActions(
           else startEmailTo(ws, to, shownAccountId);
         }
       : undefined,
-    startChat: canStartChats(ws)
-      ? (person) => {
-          ws.setSection("chats");
-          ws.openNewChat(person);
-        }
-      : undefined,
+    startChat: canStartChats(ws) ? (person) => ws.openNewChat(person) : undefined,
     startEvent: hasCalendar
       ? () => {
           ws.setSection("calendar");
           ws.openNewEvent();
         }
       : undefined,
-    openChat: (chatId) => {
-      ws.setFocusedChatMessage(null);
-      ws.setActiveChannelId(chatId);
-      ws.setActiveThreadParentId(null);
-      ws.setSection("chats");
-    },
+    openChat: (chatId) => openChat(ws, chatId),
     openSection: (section) => ws.navigateTo(section),
     openSettings: () => ws.setActiveModal("settings"),
     showAppleMail: mailState === undefined ? undefined : () => void ws.showAppleMail(true),

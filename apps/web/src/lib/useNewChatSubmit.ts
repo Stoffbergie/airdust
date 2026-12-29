@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
@@ -250,16 +250,15 @@ async function placeFirstMessage(
   channelId: string,
   text: string,
   { destination, allowSend, onSendChatMessage }: FirstMessagePlace,
-): Promise<boolean> {
-  if (text.length === 0) return false;
+): Promise<void> {
+  if (text.length === 0) return;
   const draftKey = chatDraftKey(channelId);
   if (allowSend && (await checkWhatsAppSetup(readAccountId(destination)))) {
     restoreChatText(draftKey, { text, written: undefined, keepSeparate: true });
-    return false;
+    return;
   }
   const message = { id: undefined, text, keepSeparate: true };
   void sendWrittenText(draftKey, message, sendTextTo({ channelId }, onSendChatMessage));
-  return true;
 }
 
 /** Handles opening or creating the chosen chat and sending any optional first message. */
@@ -269,12 +268,19 @@ export function useNewChatSubmit(
     readonly isBlocked: boolean;
     readonly knownChannelIds: ReadonlySet<string>;
     readonly onRefreshSnapshot?: (() => Promise<void>) | undefined;
-    readonly onOpened: (channelId: string, sentMessage: boolean) => void;
+    readonly onOpened: (channelId: string) => void;
   },
 ) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submittingRef = useRef(false);
+  const isShownRef = useRef(false);
+  useEffect(() => {
+    isShownRef.current = true;
+    return () => {
+      isShownRef.current = false;
+    };
+  }, []);
   const submit = async () => {
     if (submittingRef.current || args.isBlocked) return;
     if (!args.allowSend && needsCreateConversation(args.destination)) return;
@@ -287,8 +293,8 @@ export function useNewChatSubmit(
     try {
       const opened = await callDaemonRpc<OpenOrCreateChatResult>("chat.openOrCreate", payload);
       await refreshIfNeeded(opened, args.knownChannelIds, args.onRefreshSnapshot);
-      const hasSent = await placeFirstMessage(opened.channelId, trimmed, args);
-      args.onOpened(opened.channelId, hasSent);
+      await placeFirstMessage(opened.channelId, trimmed, args);
+      if (isShownRef.current) args.onOpened(opened.channelId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open that chat.");
       submittingRef.current = false;

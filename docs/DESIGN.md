@@ -35,25 +35,19 @@ The setup of a new Mac is black in every theme, with one ball of dust behind it 
 Airdust intentionally rejects third-party UI plugins. Every source adapter renders inside one of four hardcoded, sub-millisecond archetypes:
 
 1. **Unified Inbox (Notifications & Triage):** Three panes (Sidebar -> virtualised notification list -> polymorphic native right pane). Incoming emails, DMs, channel messages/mentions, calendar invites, and agent approval drafts land in one feed with one universal verb (`E` settle, `H` snooze, `S` flag, `R` reply). The right pane swaps cleanly to Mail reader, Chat stream, Invite RSVP card, or Agent draft approval based on the focused row.
-2. **Chat Stream (Teams, Slack, WhatsApp):** Conversation list, one column of messages with a docked composer, and a pane beside it for a thread or for details on request. See "Chat list" and "Conversations".
+2. **Chat Stream (Teams, Slack, WhatsApp):** One column of messages beside the inbox with a docked composer, and a pane beside it for a thread or for details on request. See "Chats" and "Conversations".
 3. **Calendar Agenda (Apple Calendar + Teams Profiles):** Flat `max-w-[880px]` day-grouped agenda merging all accounts in the human view (collapsing matching `ical_uid`s visually only), with fixed time column, inline Accept / Maybe / Decline, Join, and jump-to-thread.
 4. **Global Search & Agent Activity (`⌘K`):** Single-column `max-w-[880px]` instant cross-source search filterable by account/source/person, plus a live Agent Activity & Approval queue showing what scoped tokens read, drafted, or queued.
 
-## Chat list
+## Chats
 
-Direct messages, group chats and channels that mentioned the user stand in one list without headings, newest first. A channel stands at its last mention, or at a message of the user there that was not sent when that is newer. One with a message that was not sent is listed too, so the message is not forgotten. Every other channel is reached through search and the picker, and opens without a row.
-
-- **A row** is a picture with the mark of its app, a name, the last message, its time and the unread number. A channel has its team beside the name. A chat has its workspace there only when another chat has the same name, or its account when the workspace is the same too.
-- **Unread** is weight and a number, not a colour.
-- **Nothing moves by itself.** Rows on screen keep their place while others arrive. Only at the top, with the pointer off the list, a new message brings its chat up. A chat that arrived late goes to its place when the pointer leaves the list at the top.
-- **The picture** is the person's own, or initials without one. A group shows two of its people, or the group sign. A channel has a square with a `#`, so it is never taken for a person.
-- **Presence** is a dot on the upper corner of the picture, because the app mark has the lower one.
-
-## Chats in the inbox
+There is no list of all chats. The inbox has every chat that something came in from, and `⌘K` finds the others. It offers the latest chats before anything is typed, and one with something unread has a heavier name and the number. A chat that is opened there stands beside the inbox, with its row selected when it has one.
 
 - **A chat shows its latest message**, also when the user wrote it: "You: on my way", at the time it was written and in the place that goes with it. One that did not go out says "Not sent". The row leads to where that message is, so a thread only opens when the latest message is in it. A chat with something unread keeps showing that until it was read. Writing in a chat that was settled does not bring it back.
 - **A channel that only brings mentions** keeps to them: its row shows the last mention, or what the user wrote after it. Other talk there never shows in the row and never moves it, read or not.
 - **A click on the open row** writes in what is open, also in a thread the user opened there. Only when the row leads to another place than when it was opened does the click go there.
+- **The picture** is the person's own, or initials without one. A group shows two of its people, or the group sign. A channel has a square with a `#`, so it is never taken for a person.
+- **Presence** is a dot on the upper corner of the picture, because the app mark has the lower one.
 
 ## Mail
 

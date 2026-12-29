@@ -6,6 +6,7 @@ import type { InboxItemView } from "@airdust/contracts";
 
 import { isFolderRow, readMessageArrival } from "./inboxItems.ts";
 import { changeMark, readMarkedItem } from "./inboxMarks.ts";
+import type { OpenConversation } from "./useOpenChat.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 
 const DWELL_MS = 2_000;
@@ -27,11 +28,61 @@ export function markOpenedRead(item: InboxItemView): void {
   void changeMark(item, { name: "unread", isOn: false }, store);
 }
 
+interface HeldChat {
+  readonly rowId: string;
+  readonly channelId: string;
+  readonly openCount: number;
+  readonly messageArrivedAt: number;
+}
+
+interface OpenedChat {
+  readonly conversation: OpenConversation;
+  /** How often a chat was opened from the search or a link, or `null` while none is on screen. */
+  readonly openCount: number | null;
+  /** Finds a row in the list on screen, such as the snoozed ones, or else in the inbox. */
+  readonly findItem: (id: string) => InboxItemView | null | undefined;
+}
+
+/**
+ * Keeps a chat that was opened from the search or a link unread once it was marked so, until
+ * somebody else writes in it or it is opened again.
+ */
+function useHeldUnread(
+  { conversation, openCount, findItem }: OpenedChat,
+  storeUnread: (id: string, unread: boolean) => Promise<boolean>,
+) {
+  const { channelId } = conversation;
+  const [held, setHeld] = useState<HeldChat | null>(null);
+  const heldRow = held === null ? undefined : findItem(held.rowId);
+  const hasNews =
+    held !== null &&
+    heldRow !== undefined &&
+    heldRow !== null &&
+    readMessageArrival(heldRow) > held.messageArrivedAt;
+  const isHeldUnread =
+    held !== null && held.channelId === channelId && held.openCount === openCount && !hasNews;
+  if (held !== null && !isHeldUnread) setHeld(null);
+
+  const setUnread = async (id: string, unread: boolean): Promise<boolean> => {
+    const row = findItem(id);
+    const isOfOpenedChat = row?.kind === "channel" && row.channelId === channelId;
+    if (openCount === null || !isOfOpenedChat) return storeUnread(id, unread);
+    const messageArrivedAt = readMessageArrival(row);
+    const hold = unread ? { rowId: id, channelId, openCount, messageArrivedAt } : null;
+    setHeld(hold);
+    const ok = await storeUnread(id, unread);
+    if (!ok) setHeld((current) => (current === hold ? null : current));
+    return ok;
+  };
+  const isOpened = conversation.isOpened && !isHeldUnread;
+  return { conversation: { ...conversation, isOpened }, setUnread };
+}
+
 /**
  * Marks the open item read once it has been on screen in a focused window for a moment, unless it
  * was just marked unread on purpose.
  */
-export function useReadState(
+function useItemReading(
   item: InboxItemView | null,
   options: {
     readonly isPaused: boolean;
@@ -87,4 +138,13 @@ export function useReadState(
     return changeMark(marked, { name: "unread", isOn: unread }, store);
   };
   return { setUnread };
+}
+
+/** Marks what is open read, and keeps unread what the person marked so while it stays open. */
+export function useReadState(
+  item: InboxItemView | null,
+  options: OpenedChat & { readonly isPaused: boolean },
+) {
+  const { setUnread } = useItemReading(item, options);
+  return useHeldUnread(options, setUnread);
 }

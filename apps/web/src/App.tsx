@@ -1,7 +1,6 @@
 import { AgentsView } from "./components/AgentsView.tsx";
 import { AppOverlays } from "./components/AppOverlays.tsx";
 import { CalendarAgendaView } from "./components/CalendarAgendaView.tsx";
-import { ChatsSection } from "./components/ChatsSection.tsx";
 import { EventFormProvider } from "./components/event/EventFormProvider.tsx";
 import { InboxSection } from "./components/InboxSection.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
@@ -12,15 +11,12 @@ import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
 import { describeConnectionProblem } from "./lib/workspaceProblem.ts";
-import { canOpenActivity, readNoteReminders } from "./lib/workspaceSlices.ts";
+import { canOpenActivity, isInboxListShown, readNoteReminders } from "./lib/workspaceSlices.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
 function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
-  if (ws.section === "inbox") {
-    return <InboxSection ws={ws} />;
-  }
-  if (ws.section === "chats") return <ChatsSection ws={ws} />;
+  if (isInboxListShown(ws.section)) return <InboxSection ws={ws} />;
   if (ws.section === "calendar") {
     return (
       <CalendarAgendaView
@@ -119,7 +115,7 @@ export function App() {
       data-section={ws.section}
       data-sidebar-collapsed={!ws.sidebarOpen}
       data-desktop-host={isDesktopHost()}
-      data-wide-list={ws.section === "inbox" && ws.look.inboxLines === "one"}
+      data-wide-list={isInboxListShown(ws.section) && ws.look.inboxLines === "one"}
       className="airdust-window relative grid h-screen w-screen overflow-clip outline-none"
     >
       <WorkspaceSidebar ws={ws} />

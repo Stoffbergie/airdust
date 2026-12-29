@@ -12,6 +12,7 @@ import { closeCallLobby, isCallLobbyOpen } from "./callLobby.ts";
 import { dismissOpenMenus } from "./dismissMenus.ts";
 import { markComposeEmailOpen } from "./draftActivity.ts";
 import { isEmptyEmail, newDraftId, type SavedEmail } from "./savedDrafts.ts";
+import { isInboxListShown } from "./workspaceSlices.ts";
 import type { ActiveModal, NavSection, NewChatPersonRef, SettingsPage } from "./workspaceTypes.ts";
 
 interface NewMessage {
@@ -131,7 +132,7 @@ function openComposeWithContext(
     toast(isBlank ? "Finish or close your new event first" : "Draft kept in Unsent");
     return;
   }
-  const shownAccountId = context.section === "inbox" ? context.shownInboxAccountId : null;
+  const shownAccountId = isInboxListShown(context.section) ? context.shownInboxAccountId : null;
   dismissOpenMenus();
   closeCallLobby();
   context.leaveNewEvent();
@@ -178,7 +179,7 @@ export function useNewEventDraft() {
 }
 
 /** Opens dialogs that are told what to start with. */
-function useOpenWith(setOpen: Dispatch<SetStateAction<OpenOverMail>>) {
+function useOpenWith(setOpen: Dispatch<SetStateAction<OpenOverMail>>, countOpening: () => void) {
   const openSettings = useCallback(
     (page: SettingsPage) => {
       closeCallLobby();
@@ -189,9 +190,10 @@ function useOpenWith(setOpen: Dispatch<SetStateAction<OpenOverMail>>) {
   const openNewChat = useCallback(
     (person?: NewChatPersonRef) => {
       closeCallLobby();
+      countOpening();
       setOpen((current) => ({ ...current, activeModal: "new-chat", newChatPerson: person }));
     },
-    [setOpen],
+    [setOpen, countOpening],
   );
   return { openSettings, openNewChat };
 }
@@ -211,7 +213,7 @@ export function useOpenOverMail(context: OpenOverMailContext) {
       setModalWithContext({ ...refs.current, setOpen }, next),
     [],
   );
-  const { openSettings, openNewChat } = useOpenWith(setOpen);
+  const { openSettings, openNewChat } = useOpenWith(setOpen, context.countOpening);
   const openCompose = useCallback(
     (email?: SavedEmail, options?: { readonly keepActiveEvent?: boolean }) =>
       openComposeWithContext({ ...refs.current, setOpen }, email, options),

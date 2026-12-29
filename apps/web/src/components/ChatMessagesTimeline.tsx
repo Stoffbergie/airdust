@@ -1,4 +1,3 @@
-import { MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
@@ -13,8 +12,6 @@ import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatLoadFailure } from "./ChatLoadFailure.tsx";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
-import { ActionButton } from "./ui/action-button.tsx";
-import { EmptyState } from "./ui/empty-state.tsx";
 
 interface ChatMessagesTimelineProps {
   readonly channelId: string;
@@ -29,12 +26,10 @@ interface ChatMessagesTimelineProps {
   readonly askedAtMs: number;
   readonly readUpToMs: number | undefined;
   readonly lastLooked: string | undefined;
-  readonly hasConversations: boolean;
   readonly hasOlderMessages: boolean;
   readonly onLoadOlder: () => Promise<void>;
   readonly focusedMessage: FocusedChatMessage | null;
   readonly actions: ChatMessageActions;
-  readonly onOpenSources?: (() => void) | undefined;
 }
 
 function TimelineNote({ text }: { readonly text: ReactNode }) {
@@ -43,25 +38,6 @@ function TimelineNote({ text }: { readonly text: ReactNode }) {
       <div className={`pt-6 ${CHAT_COLUMN}`}>
         <p className={`text-[14px] text-ink-muted ${CHAT_TEXT_EDGE}`}>{text}</p>
       </div>
-    </div>
-  );
-}
-
-function NotConnected({ onOpenSources }: Pick<ChatMessagesTimelineProps, "onOpenSources">) {
-  return (
-    <div className="flex flex-1 items-center justify-center">
-      <EmptyState
-        icon={<MessageSquare size={20} strokeWidth={1.75} />}
-        title="No chat channels connected"
-        description="Connect Teams, Slack or WhatsApp to read and reply to your chats here."
-        actions={
-          onOpenSources !== undefined ? (
-            <ActionButton tone="primary" size="md" onClick={onOpenSources}>
-              Connect a chat app
-            </ActionButton>
-          ) : undefined
-        }
-      />
     </div>
   );
 }
@@ -122,15 +98,8 @@ function VisitedTimeline(props: ChatMessagesTimelineProps) {
   );
 }
 
-/** The messages of the picked conversation, or why there are none. */
+/** The messages of the open conversation, or why there are none yet. */
 export function ChatMessagesTimeline(props: ChatMessagesTimelineProps) {
-  if (props.channelId.length === 0) {
-    return props.hasConversations ? (
-      <TimelineNote text="Pick a conversation." />
-    ) : (
-      <NotConnected onOpenSources={props.onOpenSources} />
-    );
-  }
   if (!props.isLoaded) {
     return (
       <>

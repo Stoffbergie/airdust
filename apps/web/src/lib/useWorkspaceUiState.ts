@@ -30,14 +30,12 @@ const LAST_CHAT_KEY = "airdust.lastChat";
 
 function useOpenChatThread(countOpening: () => void) {
   const [activeThreadParentId, setRaw] = useState<string | null>(null);
-  const [isActiveThreadPicked, setIsPicked] = useState(true);
   const parentRef = useRef<string | null>(null);
   const setActiveThreadParentId = useCallback(
-    (parentId: string | null, { isPicked = true }: { readonly isPicked?: boolean } = {}) => {
+    (parentId: string | null) => {
       if (parentId !== parentRef.current) countOpening();
       parentRef.current = parentId;
       setRaw(parentId);
-      setIsPicked(isPicked);
     },
     [countOpening],
   );
@@ -47,7 +45,6 @@ function useOpenChatThread(countOpening: () => void) {
   }, []);
   return {
     activeThreadParentId,
-    isActiveThreadPicked,
     setActiveThreadParentId,
     clearActiveThread,
   };
@@ -55,7 +52,8 @@ function useOpenChatThread(countOpening: () => void) {
 
 /**
  * The open section and chat, with the thread open in it and the message opened from a search
- * result. Leaving Chats closes both. The chat stays open, also after a restart.
+ * result. Leaving the chat closes both. The chat stays open, also after a restart. While there is
+ * none, the inbox shows its own item.
  */
 function useOpenPlace(countOpening: () => void) {
   const [section, setSectionRaw] = useState<NavSection>("inbox");
@@ -100,14 +98,12 @@ function useOpenPlace(countOpening: () => void) {
     clearActiveThread();
   }, [clearActiveThread]);
   return {
-    section,
+    section: section === "chats" && activeChannelId === "" ? "inbox" : section,
     setSection,
     activeChannelId,
     setActiveChannelId,
     clearActiveChannel,
     chatOpenCount,
-    /** The message box of the open conversation in Chats. */
-    chatBoxRef: useRef<HTMLDivElement>(null),
     focusedChatMessage,
     setFocusedChatMessage,
     ...activeThread,

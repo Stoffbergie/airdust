@@ -9,7 +9,6 @@ import { moveEdits } from "./messageEdits.ts";
 import { useQuotedMessage } from "./quotedMessage.ts";
 import { isStarted, useSavedReply } from "./savedDrafts.ts";
 import { hasTextsInPlace } from "./sendReply.ts";
-import { isInTextBox } from "./textBoxFocus.ts";
 import { type ChatLoading, type ChatVisit, useChatLoader } from "./useChatLoader.ts";
 import type { useInboxFeed } from "./useInboxFeed.ts";
 import { useItemInView } from "./useItemInView.ts";
@@ -24,13 +23,10 @@ interface OpenChatPlace {
   readonly section: NavSection;
   readonly activeChannelId: string;
   readonly activeThreadParentId: string | null;
-  /** False for a thread that was opened with its chat, because it is unread. */
-  readonly isActiveThreadPicked: boolean;
+  /** Goes up whenever a chat is opened from the search or a link, also the one that is open. */
+  readonly chatOpenCount: number;
   readonly focusedChatMessage: FocusedChatMessage | null;
-  readonly setActiveThreadParentId: (
-    parentId: string | null,
-    options?: { readonly isPicked: boolean },
-  ) => void;
+  readonly setActiveThreadParentId: (parentId: string | null) => void;
   /** The chat row that was picked in the Inbox and is not marked read yet. */
   readonly pickedRowId: string | null;
   readonly setPickedRowId: (id: string | null) => void;
@@ -111,6 +107,7 @@ function describeVisit(place: OpenChatPlace, feed: InboxFeed): ChatVisit {
 
 interface PickedMessage {
   readonly visitId: string;
+  readonly openCount: number;
   /** What the visit was opened for by then. Opening it for something else ends the pick. */
   readonly openedMessage: FocusedChatMessage | null;
   readonly reachesBackToMs: number | undefined;
@@ -120,12 +117,14 @@ interface PickedMessage {
 /** Keeps the message that was gone to within a conversation, for as long as the visit lasts. */
 function usePickedMessage(
   { id, openedMessage, reachesBackToMs }: ChatVisit,
-  noteGoneTo: InboxFeed["noteGoneTo"],
+  { chatOpenCount: openCount }: OpenChatPlace,
+  { noteGoneTo }: InboxFeed,
 ) {
   const [picked, setPicked] = useState<PickedMessage | null>(null);
   const isCurrent =
     picked !== null &&
     picked.visitId === id &&
+    picked.openCount === openCount &&
     picked.openedMessage === openedMessage &&
     picked.reachesBackToMs === reachesBackToMs;
   if (picked !== null && !isCurrent) setPicked(null);
@@ -133,7 +132,7 @@ function usePickedMessage(
     pickedMessage: isCurrent ? picked.message : null,
     pickMessage: (message: FocusedChatMessage) => {
       noteGoneTo(message.messageId);
-      setPicked({ visitId: id, openedMessage, reachesBackToMs, message });
+      setPicked({ visitId: id, openCount, openedMessage, reachesBackToMs, message });
     },
   };
 }
@@ -201,16 +200,15 @@ function useMovedThread(
   }, [channelId, boxKey, olderParentId, isWriting, isSending, followThread]);
 }
 
-/** Opens another thread in place of the open one, as picked when that was or is being written in. */
+/** Opens another thread in place of the open one. */
 function createThreadFollower(place: OpenChatPlace, feed: InboxFeed): (parentId: string) => void {
   return (parentId) => {
     if (place.section !== "chats") return feed.followRowThread(parentId);
-    const isPicked = place.isActiveThreadPicked || isInTextBox();
-    place.setActiveThreadParentId(parentId, { isPicked });
+    place.setActiveThreadParentId(parentId);
   };
 }
 
-/** Keeps the conversation that is open in Chats or in the Inbox loaded, and says what is open. */
+/** Keeps the conversation that is open loaded, from the Inbox or the search, and says what is open. */
 export function useOpenChat(
   place: OpenChatPlace,
   options: {
@@ -222,7 +220,7 @@ export function useOpenChat(
 ): OpenConversation {
   const { feed, directMessages, revision, isPaused = false } = options;
   const opened = describeVisit(place, feed);
-  const { pickedMessage, pickMessage } = usePickedMessage(opened, feed.noteGoneTo);
+  const { pickedMessage, pickMessage } = usePickedMessage(opened, place, feed);
   const visit = { ...opened, openedMessage: pickedMessage ?? opened.openedMessage };
   const loaded = useChatLoader(visit, revision);
   const rowMessage = useRowMessage(visit, loaded, isWithOnePerson(directMessages, visit));
@@ -251,7 +249,7 @@ export function useOpenChat(
     channelId: visit.channelId,
     isOpened: !isPaused && (isInChats || (!isUnread && !isNewerElsewhere)),
     threadParentId: visit.threadParentId,
-    isThreadPicked: isInChats ? place.isActiveThreadPicked : feed.isRowThreadPicked,
+    isThreadPicked: isInChats || feed.isRowThreadPicked,
     focusedMessage: visit.openedMessage ?? rowMessage,
     selectThread: (parentId) => {
       if (parentId !== null) forgetPress();

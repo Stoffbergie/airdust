@@ -197,6 +197,16 @@ function isChatMentionReady(
   const shown = mentionThreadId === null ? conversation.messages : conversation.threadMessages;
   return shown.some((message) => message.createdAt >= item.arrivedAt);
 }
+/** The open item of the inbox, unless something newer in it is not on screen yet. */
+function findReadyItem(
+  feed: Pick<ReturnType<typeof useInboxFeed>, "selectedInboxItem" | "openedMention">,
+  conversation: OpenConversation,
+): InboxItemView | null {
+  const { selectedInboxItem, openedMention } = feed;
+  return isChatMentionReady(selectedInboxItem, conversation, openedMention)
+    ? selectedInboxItem
+    : null;
+}
 function isReadingPaused(
   ui: ReturnType<typeof useWorkspaceUiState>,
   setupStep: SourceSetupId | null,
@@ -213,20 +223,19 @@ export function useAirdustWorkspace() {
   useRefusedChangeNotices(revision);
   if (isShownAccountOff(snapshot, ui)) ui.showEveryAccount();
   const slices = deriveSnapshotSlices(snapshot, ui.accountFilter);
-  const { directMessages } = slices;
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
   const { listActions, showNewestThread, ...feed } = useInboxFeed(ui, slices, revision);
   const isPaused = isReadingPaused(ui, setupStep);
   const conversation = useOpenChat(
     { ...ui, activeChannelId: resolveActiveChatId(snapshot, ui) },
-    { feed, directMessages, revision, isPaused },
+    { feed, directMessages: slices.directMessages, revision, isPaused },
   );
   const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
-  const isItemOnScreen =
-    isInboxOnScreen && isChatMentionReady(feed.selectedInboxItem, conversation, feed.openedMention);
-  const { setUnread } = useReadState(isItemOnScreen ? feed.selectedInboxItem : null, {
+  const readState = useReadState(isInboxOnScreen ? findReadyItem(feed, conversation) : null, {
     isPaused,
     findItem: listActions.findItem,
+    conversation,
+    openCount: ui.section === "chats" ? ui.chatOpenCount : null,
   });
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
@@ -252,7 +261,7 @@ export function useAirdustWorkspace() {
     ...actions,
     ...slices,
     ...feed,
-    setUnread,
+    ...readState,
     ...createSelectionHelpers(ui, feed.visibleInboxItems, showNewestThread),
     setupStep,
     ...calendar,
@@ -263,6 +272,5 @@ export function useAirdustWorkspace() {
     mailDetail: inboxLoad.mailDetail,
     retryMailDetail: inboxLoad.retryMailDetail,
     rsvpHorizon: inboxLoad.rsvpHorizon,
-    conversation,
   };
 }

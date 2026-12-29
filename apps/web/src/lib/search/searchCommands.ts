@@ -40,14 +40,7 @@ const OTHER_WORDS: Readonly<Record<string, string>> = {
   settings: "preferences theme dark accounts",
 };
 
-const SECTIONS: ReadonlyArray<NavSection> = [
-  "calendar",
-  "inbox",
-  "chats",
-  "notes",
-  "reminders",
-  "agents",
-];
+const SECTIONS: ReadonlyArray<NavSection> = ["calendar", "inbox", "notes", "reminders", "agents"];
 
 /** The commands that start something new. */
 export function listNewCommands(actions: SearchCommandActions): Array<SearchCommand> {

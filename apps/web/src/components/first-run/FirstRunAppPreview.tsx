@@ -3,7 +3,6 @@ import {
   CheckSquare,
   FileText,
   Inbox,
-  MessageSquare,
   PanelLeft,
   Search,
   Settings,
@@ -27,7 +26,6 @@ interface FirstRunAppPreviewProps {
 
 const BASE_NAV_ITEMS = [
   { id: "inbox", label: "Inbox", icon: Inbox },
-  { id: "chats", label: "Chats", icon: MessageSquare },
   { id: "calendar", label: "Calendar", icon: Calendar },
   { id: "notes", label: "Notes", icon: FileText },
 ] as const;

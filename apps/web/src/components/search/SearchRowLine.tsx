@@ -10,7 +10,9 @@ import { SearchCommandGlyph } from "./SearchCommandGlyph.tsx";
 import { SearchPreviewKey } from "./SearchPreviewKey.tsx";
 import { SearchResultPicture } from "./SearchResultPicture.tsx";
 
-const TITLE_CLASS = "min-w-0 max-w-[78%] shrink truncate font-[550] text-ink";
+const TITLE_SHAPE = "min-w-0 max-w-[78%] shrink truncate text-ink";
+const TITLE_CLASS = `${TITLE_SHAPE} font-[550]`;
+const UNREAD_TITLE_CLASS = `${TITLE_SHAPE} font-[700]`;
 const NOTE_CLASS = "min-w-0 flex-1 truncate text-[13px] text-ink-muted";
 const LINE_CLASS = "h-11 w-full gap-3 px-3";
 const UNDER_CHAT_CLASS =
@@ -30,9 +32,17 @@ export interface SearchRowContext {
   readonly chats: ReadonlyMap<string, ChatChannel | DirectMessageThread>;
   readonly isPreviewOpen: boolean;
   readonly onTogglePreview: () => void;
+  /** Where the chats are that have the same name as another. */
+  readonly places: ReadonlyMap<string, string>;
 }
 
 type RowOf<Kind extends SearchRow["kind"]> = Extract<SearchRow, { readonly kind: Kind }>;
+
+/** What is unread in a chat: every message to the person, in a channel only the mentions. */
+function countUnread(chat: ChatChannel | DirectMessageThread | undefined): number {
+  if (chat === undefined) return 0;
+  return "unreadMentions" in chat ? chat.unreadMentions : chat.unread;
+}
 
 interface ResultLineProps {
   readonly row: RowOf<"result">;
@@ -50,15 +60,18 @@ function ResultEnd({ row, context, isSelected }: ResultLineProps) {
 function ResultLine(props: ResultLineProps) {
   const { row, context } = props;
   const { result } = row;
-  const { text, words, clock, chats } = context;
+  const { text, words, clock, chats, places } = context;
   const exactWords = extractExactWords(text);
   const isWholeChat = result.targetId === undefined && result.chatId !== undefined;
   const chat = isWholeChat ? chats.get(result.chatId ?? "") : undefined;
-  const note = result.note !== "" ? result.note : (chat?.workspaceName ?? "");
+  const place = chat === undefined ? undefined : places.get(chat.id);
+  const parts = result.note === "" ? [place ?? chat?.workspaceName] : [place, result.note];
+  const note = parts.filter(Boolean).join(" · ");
+  const unread = countUnread(chat);
   return (
     <>
       <SearchResultPicture result={result} chat={chat} clock={clock} />
-      <span className={TITLE_CLASS}>
+      <span className={unread > 0 ? UNREAD_TITLE_CLASS : TITLE_CLASS}>
         <MatchedText
           text={result.title}
           words={words}
@@ -75,6 +88,12 @@ function ResultLine(props: ResultLineProps) {
           boldClass="font-semibold text-ink"
         />
       </span>
+      {unread > 0 && (
+        <span className="shrink-0 text-[13px] font-[650] text-ink tabular-nums">
+          {unread}
+          <span className="sr-only"> unread</span>
+        </span>
+      )}
       <ResultEnd {...props} />
     </>
   );

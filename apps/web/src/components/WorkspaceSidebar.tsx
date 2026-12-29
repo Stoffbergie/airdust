@@ -1,9 +1,9 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 
-import { listChatRows } from "../lib/chatRows.ts";
 import { glideSidebar } from "../lib/sidebarFold.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { findSourceProblem } from "../lib/workspaceProblem.ts";
+import { isInboxListShown } from "../lib/workspaceSlices.ts";
 import type { MailFolderSelection } from "../lib/workspaceTypes.ts";
 import { CollapsedSidebarRail } from "./CollapsedSidebarRail.tsx";
 import { SidebarNetworkSign } from "./SidebarNetworkSign.tsx";
@@ -31,19 +31,9 @@ function countMailByAccount(items: Workspace["inboxItems"]): Record<string, numb
   return counts;
 }
 
-/** The unread chats, or none while the sidebar is collapsed and does not show them. */
-function useUnreadChats({ sidebarOpen, channels, directMessages, accounts }: Workspace): number {
-  return useMemo(() => {
-    if (!sidebarOpen) return 0;
-    const rows = listChatRows(channels, directMessages, accounts);
-    return rows.reduce((sum, chat) => sum + chat.unread, 0);
-  }, [sidebarOpen, channels, directMessages, accounts]);
-}
-
-function buildSidebarCounts(ws: Workspace, chats: number, mailByAccount: Record<string, number>) {
+function buildSidebarCounts(ws: Workspace, mailByAccount: Record<string, number>) {
   return {
     inbox: ws.snapshot?.openInboxCount ?? ws.inboxItems.length,
-    chats,
     calendarPending: countPendingInvites(ws),
     notes: ws.libraryNotes.length,
     remindersOpen: ws.reminders.filter((r) => !r.completed).length,
@@ -118,7 +108,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   const actions = useMailActions(ws);
   const showRemindersSection = ws.reminders.length > 0;
   const mailByAccount = countMailByAccount(ws.inboxItems);
-  const unreadChats = useUnreadChats(ws);
+  const activeSection = isInboxListShown(ws.section) ? "inbox" : ws.section;
   const networkSign = renderNetworkSign(ws);
   useLayoutEffect(glideSidebar, [ws.sidebarOpen]);
   if (!ws.sidebarOpen) {
@@ -127,7 +117,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         unsentEntry={<UnsentMailEntry ws={ws} collapsed />}
         problem={problem}
         networkSign={networkSign}
-        activeSection={ws.section}
+        activeSection={activeSection}
         activeAccountFilter={ws.accountFilter}
         activeMailFolder={ws.activeMailFolder}
         accounts={ws.accounts}
@@ -156,13 +146,13 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       unsentEntry={<UnsentMailEntry ws={ws} />}
       problem={problem}
       networkSign={networkSign}
-      activeSection={ws.section}
+      activeSection={activeSection}
       activeAccountFilter={ws.accountFilter}
       activeMailFolder={ws.activeMailFolder}
       showRemindersSection={showRemindersSection}
       accounts={ws.accounts}
       mailFolders={ws.mailFolders}
-      counts={buildSidebarCounts(ws, unreadChats, mailByAccount)}
+      counts={buildSidebarCounts(ws, mailByAccount)}
       onSelectSection={actions.selectSection}
       openAccountIds={openAccountIds}
       renamingId={renamingId}

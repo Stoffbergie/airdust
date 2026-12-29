@@ -159,6 +159,13 @@ export function useInboxFeed(
     selectedInboxItem: openItem,
     selectedKnowledgeItem,
     ...openThread,
+    /** The row of a chat: the one in the list on screen, or one that a filter leaves out. */
+    findChatRow: (channelId: string) => {
+      const staying = slices.inboxItems.filter((item) => !leavingIds.has(item.id));
+      return [...visibleInboxItems, ...staying].find(
+        (item) => item.kind === "channel" && item.channelId === channelId,
+      );
+    },
     listActions: {
       findItem: (id: string) =>
         [...visibleInboxItems, ...slices.inboxItems, openItem].find((item) => item?.id === id),
