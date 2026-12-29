@@ -6,6 +6,8 @@ import type { MentionSource } from "../lib/mentions.ts";
 import { type AcceptedFiles, fileDropHandlers, type PickedFile } from "../lib/outgoingFiles.ts";
 import { useKeptFocus } from "../lib/useKeptFocus.ts";
 import { type Mentions, useMentions } from "../lib/useMentions.ts";
+import type { SuggestedReply } from "../lib/useSuggestedReply.ts";
+import { useWaitingText, type WaitingText } from "../lib/useWaitingText.ts";
 import { isWhatsApp } from "../lib/whatsappSending.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { insertLine } from "../lib/writtenEditing.ts";
@@ -47,6 +49,7 @@ export interface MessageComposerProps {
   /** Arrow up, for as long as there is nothing in the box. */
   readonly onEditLast?: (() => void) | undefined;
   readonly files?: ComposerFiles | undefined;
+  readonly suggestion?: SuggestedReply | undefined;
   /** Whether it goes out with a quote of the message it answers. */
   readonly isAnswer?: boolean | undefined;
   /** Shown above the text, such as who gets it. */
@@ -81,8 +84,10 @@ function handleTextKey(
   event: KeyboardEvent,
   props: MessageComposerProps,
   mentions: Mentions,
+  waiting: WaitingText | undefined,
 ): void {
-  if (props.isDisabled === true || event.nativeEvent.isComposing || mentions.takeKey(event)) return;
+  if (props.isDisabled === true || event.nativeEvent.isComposing) return;
+  if (mentions.takeKey(event) || waiting?.takeKey(event) === true) return;
   if (event.key === "Escape") leaveUnlessTaken(event, props.boxRef.current);
   if (event.key !== "Enter") {
     handleArrowUp(event, props.onEditLast);
@@ -105,6 +110,7 @@ export function MessageComposer(props: MessageComposerProps) {
   useKeptFocus(areaRef, boxRef);
   const mentionable = isWhatsApp(props.accountId) ? undefined : props.mentionable;
   const mentions = useMentions(boxRef, mentionable);
+  const waiting = useWaitingText(boxRef, props.written, props.suggestion);
   const setup = useWhatsAppSetupStop(props);
   const handleSend = () => {
     if (!props.canSend || !setup.stopsSend()) props.onSend();
@@ -121,7 +127,9 @@ export function MessageComposer(props: MessageComposerProps) {
         {setup.notice}
         <div
           className="max-h-[240px] overflow-y-auto"
-          onKeyDown={(event) => handleTextKey(event, { ...props, onSend: handleSend }, mentions)}
+          onKeyDown={(event) =>
+            handleTextKey(event, { ...props, onSend: handleSend }, mentions, waiting)
+          }
         >
           {props.aboveText}
           <ComposerTextBox
@@ -132,6 +140,7 @@ export function MessageComposer(props: MessageComposerProps) {
             mentions={activeMentions}
             label={props.label}
             placeholder={props.placeholder}
+            waiting={waiting}
             written={props.written}
             accountId={props.accountId}
             onChange={props.onChange}

@@ -9,6 +9,7 @@ import {
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { usePermissionChecks } from "../lib/usePermissionChecks.ts";
 import { SafetySwitchRow } from "./SafetySwitchRow.tsx";
+import { SuggestedRepliesSetting } from "./SuggestedRepliesSetting.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { SettingsPageFrame } from "./ui/settings-page-frame.tsx";
@@ -113,6 +114,7 @@ export function SettingsSafetyPage({
         <SafetySwitchRow ws={ws} permission="allowChatReadMarks" />
         <SafetySwitchRow ws={ws} permission="allowSend" />
       </SettingGroup>
+      <SuggestedRepliesSetting />
     </SettingsPageFrame>
   );
 }

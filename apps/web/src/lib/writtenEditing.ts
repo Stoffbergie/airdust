@@ -35,6 +35,16 @@ export function moveCursorToEnd(box: HTMLElement): void {
   selection?.collapseToEnd();
 }
 
+/** Whether the next letter would come behind the last one. */
+export function isCursorAtEnd(box: HTMLElement | null): boolean {
+  const range = box === null ? undefined : selectionIn(box);
+  if (box === null || range?.collapsed !== true) return false;
+  const behind = document.createRange();
+  behind.selectNodeContents(box);
+  behind.setStart(range.endContainer, range.endOffset);
+  return behind.toString() === "";
+}
+
 function selectRange(range: Range): void {
   const selection = window.getSelection();
   selection?.removeAllRanges();
