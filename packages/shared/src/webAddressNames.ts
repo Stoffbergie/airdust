@@ -1,12 +1,12 @@
 const TRACKING_KEY = /^(?:utm_\w+|fbclid|gclid|dclid|msclkid|igshid|igsh|mc_[ce]id|mkt_tok)$/i;
 const TRACKING_IN_ADDRESS =
   /[?&](?:utm_|fbclid=|gclid=|dclid=|msclkid=|igshid=|igsh=|mc_[ce]id=|mkt_tok=)/i;
-const GOOGLE_MAPS_HOST = /^(?:maps\.google(?:\.\w{2,3}){1,2}|(?:www\.)?google(?:\.\w{2,3}){1,2})$/;
+const GOOGLE_MAPS_HOST = /^(?:maps\.|www\.)?google\.(?:com|(?:com?\.)?[a-z]{2})$/;
 const APPLE_MAPS_HOST = "maps.apple.com";
 const COORDINATES = /^-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?$/;
 const NOT_IN_HOST = /[^\p{L}\p{N}.-]+/u;
 const HOST_ENDING = /[\p{L}\p{N}-]\.\p{L}{2}/u;
-const MAY_NAME_A_SITE = /\S[.:/\\@。．｡]\S|\p{Cf}/u;
+const HIDES_A_SITE = /\p{Cf}|[。．｡]|\\\.|\b\d{1,3}(?:\.\d{1,3}){3}\b/u;
 const PLACE_IN_PATH = /^\/maps\/(?:place|search)\/([^/@]+)/;
 
 /** Takes out what only tells a site where its visitor came from. Everything else stays. */
@@ -14,6 +14,7 @@ export function removeTracking(address: string): string {
   if (!TRACKING_IN_ADDRESS.test(address) || !URL.canParse(address)) return address;
   const [beforeHash = "", ...hash] = address.split("#");
   const [page = "", ...query] = beforeHash.split("?");
+  if (query.length === 0) return address;
   const kept = query
     .join("?")
     .split("&")
@@ -40,9 +41,8 @@ function listNamedHosts(words: string): ReadonlyArray<string> {
 
 /** Whether words could be taken for another address than the one they open. */
 export function namesOtherSite(words: string, address: string): boolean {
-  if (!MAY_NAME_A_SITE.test(words)) return false;
-  const named = listNamedHosts(words);
-  return named.length === 0 || named.some((host) => host !== readHost(address));
+  if (HIDES_A_SITE.test(words)) return true;
+  return listNamedHosts(words).some((host) => host !== readHost(address));
 }
 
 function decodeWords(text: string): string | undefined {
@@ -56,7 +56,7 @@ function decodeWords(text: string): string | undefined {
 function isMapsAddress({ hostname, pathname }: URL): boolean {
   if (hostname === APPLE_MAPS_HOST) return true;
   if (!GOOGLE_MAPS_HOST.test(hostname)) return false;
-  return hostname.startsWith("maps.") || pathname.startsWith("/maps");
+  return hostname.startsWith("maps.") || /^\/maps(?:\/|$)/.test(pathname);
 }
 
 /** The words a link to Google Maps or Apple Maps looks a place up with. */
@@ -70,9 +70,14 @@ function readMapPlace(address: string): string | undefined {
   return listNamedHosts(words).length > 0 ? undefined : words;
 }
 
+const dropStart = (address: string) =>
+  address.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/\/$/, "");
+
+/** Whether a link shows nothing but the address it opens. */
+export const showsItsAddress = (label: string, address: string) =>
+  dropStart(label) === dropStart(address);
+
 /** What a link is called when nobody gave it a name: its place, or its address without the start. */
 export function nameAddress(address: string): string {
-  const place = readMapPlace(address);
-  if (place !== undefined) return place;
-  return address.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/\/$/, "");
+  return readMapPlace(address) ?? dropStart(address);
 }

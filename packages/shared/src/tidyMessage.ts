@@ -7,11 +7,14 @@ type Spans = ReadonlyArray<ChatTextSpan>;
 
 interface TidyRule {
   readonly pattern: RegExp;
+  /** Whether the marks are part of a name or of code. Without it no part of the match may be. */
+  readonly isBlocked?: (spans: Spans) => boolean;
   /** What stands there instead, given the spans that matched. Nothing leaves them as they are. */
   readonly replace: (match: RegExpExecArray, spans: Spans) => Spans | undefined;
 }
 
 const MAY_BE_UNTIDY = /https?:\/\/|\*\S|^#{2,6} |\\[&.*#]/im;
+const RAW_CODE = /```|`[^`\n]+`/;
 const ADDRESS = /^https?:\/\/\S+$/i;
 const ESCAPED_IN_ADDRESS = /\\(?=[&_*~()[\]#.-])/g;
 
@@ -33,22 +36,46 @@ function isFixed({ code, mention, channelId }: ChatTextSpan): boolean {
 
 /** A name that mentions another site than the link opens gets the real one beside it. */
 function nameLink(label: string, href: string): string {
-  if (ADDRESS.test(label.trim())) return nameAddress(href);
-  return namesOtherSite(label, href) ? `${label} (${readHost(href)})` : label;
+  const isAddress = ADDRESS.test(label.trim());
+  if (isAddress && readHost(label.trim()) === readHost(href)) return nameAddress(href);
+  return isAddress || namesOtherSite(label, href) ? `${label} (${readHost(href)})` : label;
 }
 
-function toNamedLink(label: string, target: string, look: ChatTextSpan): ChatTextSpan {
+/** Makes a link of the words, which keep their look unless the link gets another name. */
+function toNamedLink(words: Spans, target: string): Spans | undefined {
   const href = removeTracking(target.replaceAll(ESCAPED_IN_ADDRESS, ""));
-  return { ...look, text: nameLink(label, href), href };
+  const [first] = words;
+  if (first === undefined || !URL.canParse(href)) return undefined;
+  const label = joinText(words);
+  const name = nameLink(label, href);
+  if (name === label) return words.map((span) => ({ ...span, href }));
+  return [{ ...first, text: name, href }];
 }
+
+const isFirstFixed = ([first]: Spans) => first !== undefined && isFixed(first);
+const isEitherEndFixed = (spans: Spans) => isFirstFixed(spans) || isFirstFixed(spans.slice(-1));
 
 const MARK_RULES: ReadonlyArray<TidyRule> = [
   {
     pattern: /\[([^\]\n]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/gi,
-    replace: ([, label = "", target = ""], [look]) => look && [toNamedLink(label, target, look)],
+    replace: ([, label = "", target = ""], spans) =>
+      spans[0]?.href === undefined
+        ? toNamedLink(sliceSpans(spans, 1, 1 + label.length), target)
+        : undefined,
+  },
+  {
+    pattern: /(?<![^\s([{"'“‘])\*{3}(?=\S)([^*\n]+)(?<=\S)\*{3}(?![^\s.,;:!?)\]}"'”’])/g,
+    isBlocked: isEitherEndFixed,
+    replace: ([whole], spans) =>
+      sliceSpans(spans, 3, whole.length - 3).map((span) => ({
+        ...span,
+        bold: true,
+        italic: true,
+      })),
   },
   {
     pattern: /(?<![^\s([{"'“‘])\*\*(?=\S)([^\n]+?)(?<=\S)\*\*(?![^\s.,;:!?)\]}"'”’])/g,
+    isBlocked: isEitherEndFixed,
     replace: ([whole], spans) =>
       sliceSpans(spans, 2, whole.length - 2).map((span) => ({ ...span, bold: true })),
   },
@@ -62,28 +89,34 @@ const MARK_RULES: ReadonlyArray<TidyRule> = [
   },
   {
     pattern: /^#{2,6} (?=\S)[^\n]+$/gm,
+    isBlocked: isFirstFixed,
     replace: ([whole], spans) =>
       sliceSpans(spans, whole.indexOf(" ") + 1, whole.length).map((span) => ({
         ...span,
-        heading: 3 as const,
+        bold: true,
+        heading: whole.startsWith("## ") ? (2 as const) : (3 as const),
       })),
   },
 ];
 
 const ESCAPE_RULE: TidyRule = {
   pattern: /\\[&*#]|(?<=^\d+)\\\.(?= )/gm,
-  replace: (_match, spans) =>
-    spans.some(({ href }) => href !== undefined) ? undefined : sliceSpans(spans, 1, 2),
+  replace: (_match, spans) => sliceSpans(spans, 1, 2),
 };
 
-function applyRule(spans: Spans, { pattern, replace }: TidyRule): Spans {
+function applyRule(spans: Spans, rule: TidyRule): Spans {
+  const { pattern, replace, isBlocked = (matched) => matched.some(isFixed) } = rule;
   const text = joinText(spans);
+  const addresses = splitWebLinks(text).filter(({ href }) => href !== undefined);
+  const isInAddress = (index: number) =>
+    addresses.some(({ start, text: address }) => start < index && index < start + address.length);
   const tidied: Array<ChatTextSpan> = [];
   let done = 0;
   for (const match of text.matchAll(pattern)) {
     const end = match.index + match[0].length;
     const matched = sliceSpans(spans, match.index, end);
-    const words = matched.some(isFixed) ? undefined : replace(match, matched);
+    const isKept = isBlocked(matched) || isInAddress(match.index);
+    const words = isKept ? undefined : replace(match, matched);
     if (words === undefined) continue;
     tidied.push(...sliceSpans(spans, done, match.index), ...words);
     done = end;
@@ -91,18 +124,18 @@ function applyRule(spans: Spans, { pattern, replace }: TidyRule): Spans {
   return done === 0 ? spans : [...tidied, ...sliceSpans(spans, done, text.length)];
 }
 
-/** Shortens a link that shows its own address. One with a name of its own keeps it. */
+/** Shortens a link that shows its own address. One with a name of its own keeps that name. */
 function shortenLinks(span: ChatTextSpan): Spans {
   if (isFixed(span)) return [span];
   if (span.href !== undefined) {
     const isOwnAddress = span.text === span.href && ADDRESS.test(span.text);
-    return isOwnAddress ? [toNamedLink(span.text, span.href, span)] : [span];
+    if (isOwnAddress) return toNamedLink([span], span.href) ?? [span];
+    return [{ ...span, href: removeTracking(span.href) }];
   }
-  return splitWebLinks(span.text).map(({ text, href }) =>
-    href === undefined || !ADDRESS.test(text)
-      ? { ...span, text, ...(href !== undefined && { href }) }
-      : toNamedLink(text, href, span),
-  );
+  return splitWebLinks(span.text).flatMap(({ text, href }) => {
+    const piece = { ...span, text };
+    return href === undefined ? [piece] : (toNamedLink([piece], href) ?? [piece]);
+  });
 }
 
 function isSameSpan(a: ChatTextSpan, b: ChatTextSpan | undefined): boolean {
@@ -111,7 +144,9 @@ function isSameSpan(a: ChatTextSpan, b: ChatTextSpan | undefined): boolean {
 
 function tidyBlock(block: ChatBodyBlock): ChatBodyBlock {
   if (block.kind !== "text" && block.kind !== "quote") return block;
-  if (!MAY_BE_UNTIDY.test(joinText(block.spans))) return block;
+  const text = joinText(block.spans);
+  const hasLink = block.spans.some(({ href }) => href !== undefined);
+  if (RAW_CODE.test(text) || (!hasLink && !MAY_BE_UNTIDY.test(text))) return block;
   const linked = MARK_RULES.reduce(applyRule, block.spans).flatMap(shortenLinks);
   const spans = applyRule(linked, ESCAPE_RULE);
   const isSame =

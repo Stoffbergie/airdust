@@ -1,6 +1,7 @@
 import { type ComponentProps, type ReactNode, useContext } from "react";
 
 import type { ChatTextSpan } from "@airdust/contracts";
+import { showsItsAddress } from "@airdust/shared/webAddressNames";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import {
@@ -28,7 +29,6 @@ const HEADING_LOOK: Readonly<Record<number, string>> = {
   2: `mt-3 first:mt-0 ${HEADING_SIZE[2] ?? ""}`,
   3: "mt-2.5 first:mt-0",
 };
-const BARE_LINK = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)*(?::\d+)?[/?#]\S+$/i;
 
 function keyByOffset<T>(
   parts: ReadonlyArray<T>,
@@ -132,7 +132,8 @@ function ChatSpan(props: {
 
 /** One link, of which only some words may be bold. */
 function ChatLink(props: { readonly href: string; readonly spans: ReadonlyArray<ChatTextSpan> }) {
-  const isBare = BARE_LINK.test(props.spans.map(({ text }) => text).join(""));
+  const label = props.spans.map(({ text }) => text).join("");
+  const isBare = showsItsAddress(label, props.href);
   const shape = isBare ? "inline-block max-w-[min(100%,46ch)] truncate align-bottom" : "";
   return (
     <ExternalLink href={props.href} className={shape}>
