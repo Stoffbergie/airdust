@@ -122,6 +122,20 @@ export function prefetchChatPerson(channelId: string, personId: string, revision
   refreshLivePerson(channelId, personId, revision);
 }
 
+/** What is stored about someone, once the read that pointing at them started is done. */
+export async function readChatPerson(
+  channelId: string,
+  personId: string,
+  revision: number,
+): Promise<ChatPersonView | null> {
+  const key = cacheKey(channelId, personId);
+  if (readCachedPerson(key) === null) {
+    fetchStoredPerson(channelId, personId, revision);
+    await pendingReads.get(key);
+  }
+  return readCachedPerson(key);
+}
+
 /**
  * Reads what is stored about someone in a conversation, serving prefetched data immediately and
  * refreshing profile and presence once the card opens.

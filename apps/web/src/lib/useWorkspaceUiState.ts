@@ -106,6 +106,8 @@ function useOpenPlace(countOpening: () => void) {
     setActiveChannelId,
     clearActiveChannel,
     chatOpenCount,
+    /** The message box of the open conversation in Chats. */
+    chatBoxRef: useRef<HTMLDivElement>(null),
     focusedChatMessage,
     setFocusedChatMessage,
     ...activeThread,

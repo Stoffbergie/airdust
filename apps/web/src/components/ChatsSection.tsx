@@ -11,6 +11,7 @@ export function ChatsSection({ ws }: { readonly ws: ReturnType<typeof useAirdust
       directMessages={ws.directMessages}
       accounts={ws.accounts}
       openCount={ws.chatOpenCount}
+      messageBoxRef={ws.chatBoxRef}
       conversation={ws.conversation}
       conversationActions={describeConversationActions(ws)}
       inboxItem={ws.inboxItems.find(

@@ -1,3 +1,5 @@
+import { flushSync } from "react-dom";
+
 import { describeConversationActions } from "../lib/conversationActions.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import {
@@ -32,9 +34,12 @@ function openInboxSnooze(ws: Workspace, id: string | null) {
 }
 
 function openInboxChannel(ws: Workspace, channelId: string, threadParentId?: string) {
-  ws.setActiveChannelId(channelId);
-  ws.setActiveThreadParentId(threadParentId ?? null);
-  ws.setSection("chats");
+  flushSync(() => {
+    ws.setActiveChannelId(channelId);
+    ws.setActiveThreadParentId(threadParentId ?? null);
+    ws.setSection("chats");
+  });
+  if (threadParentId === undefined) ws.chatBoxRef.current?.focus();
 }
 
 function buildAskActions(ws: Workspace) {

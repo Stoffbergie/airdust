@@ -10,10 +10,14 @@ import { isBotPersonKey } from "./chatAuthorId.ts";
 import { readDirectMessageIds } from "./ChatMembersQuery.ts";
 import { type ChatClock, formatChatMoment, formatChatSince } from "./chatTimeLabels.ts";
 import { NEW_MEETING_PREFIX } from "./meetingPayload.ts";
+import { CAN_START_CHATS_SQL } from "./newChatPeople.ts";
+import { isUnknownPersonName } from "./NewChatQuery.ts";
 import { readPresenceObservation } from "./peoplePresence.ts";
 import { readPersonPictureUrl, SELF_PERSON, toPersonKey } from "./personPictures.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { readRepeatedChats, REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 
+const SLACKBOT_KEY = "uslackbot";
 const LOOK_AHEAD_MS = 14 * DAY_MS;
 
 interface ContainerRow {
@@ -21,6 +25,7 @@ interface ContainerRow {
   readonly source: ChatSourceId;
   readonly account_address: string;
   readonly account_meta: string;
+  readonly can_start_chats: number;
 }
 
 interface PersonRow extends ContainerRow {
@@ -143,6 +148,52 @@ function describeSelf(
   };
 }
 
+/** Teams names a person's older chat after the chat instead of after them. */
+function findOlderTeamsDm(
+  db: DatabaseSync,
+  { source, account_id: accountId }: PersonRow,
+  personKey: string,
+): string | undefined {
+  if (source !== "teams") return undefined;
+  return sqlGet<{ readonly dm_id: string }>(
+    db,
+    `SELECT e.dm_id FROM identity_endpoints e
+     JOIN containers c ON c.id = e.dm_id AND c.is_included = 1 AND c.kind = 'dm'
+     JOIN chat_members m ON m.container_id = c.id AND m.person_key = ?2
+     WHERE e.account_id = ?1 AND e.value_norm LIKE '19:%'
+       AND c.external_id LIKE '%@unq.gbl.spaces' LIMIT 1`,
+    accountId,
+    personKey,
+  )?.dm_id;
+}
+
+/** Whether the list leaves a chat out, because it shows another copy of it. */
+function isLeftOut(db: DatabaseSync, chatId: string): boolean {
+  return sqlGet(db, `SELECT 1 FROM (${REPEATED_CHATS_SQL}) WHERE id = ?`, chatId) !== undefined;
+}
+
+/** Finds the chat with someone in the account they were mentioned in. */
+function findDirectMessage(db: DatabaseSync, row: PersonRow, personKey: string) {
+  return (
+    readDirectMessageIds(db, row.account_id).get(personKey) ?? findOlderTeamsDm(db, row, personKey)
+  );
+}
+
+/** Finds the copy of a chat that the list shows, which may be under another account. */
+function findShownCopy(db: DatabaseSync, dmId: string | undefined): string | undefined {
+  if (dmId === undefined || !isLeftOut(db, dmId)) return dmId;
+  return readRepeatedChats(db).get(dmId)?.[0] ?? dmId;
+}
+
+const isBotPerson = (row: PersonRow, personKey: string) =>
+  row.is_bot === 1 || isBotPersonKey(personKey);
+
+/** Whether New chat lists someone: it leaves out who has no name yet, and apps but for Slackbot. */
+function isInNewChat(row: PersonRow, personKey: string): boolean {
+  if (row.can_start_chats === 0 || !row.name || isUnknownPersonName(row.name)) return false;
+  return personKey === SLACKBOT_KEY || !isBotPerson(row, personKey);
+}
+
 function describeOther(
   db: DatabaseSync,
   row: PersonRow,
@@ -151,13 +202,13 @@ function describeOther(
 ): Omit<ChatPersonView, "id" | "name" | "role" | "email" | "isSelf" | "ownDay"> {
   const { account_id: accountId } = row;
   const email = row.email ?? "";
-  const dmId = readDirectMessageIds(db, accountId).get(personKey);
+  const dmId = findDirectMessage(db, row, personKey);
   const dm = sqlGet<DirectMessageRow>(
     db,
     `SELECT external_id, meta_json FROM containers WHERE id = ?`,
     dmId ?? "",
   );
-  const isBot = row.is_bot === 1 || isBotPersonKey(personKey);
+  const isBot = isBotPerson(row, personKey);
   const seen = isBot ? undefined : readPresenceObservation(accountId, personKey);
   const awaySinceMs = seen?.awaySinceMs;
   return {
@@ -167,7 +218,8 @@ function describeOther(
       : (seen?.presence ?? ((row.presence ?? "unknown") as ChatPersonView["presence"])),
     awaySince: awaySinceMs === undefined ? undefined : formatChatSince(awaySinceMs, clock),
     nextEvent: findNextEventTogether(db, email, clock),
-    dmId,
+    dmId: findShownCopy(db, dmId),
+    canStartChat: isInNewChat(row, personKey),
     callUrl: buildCallUrl(row, email, dm),
     callSignIn: nameCallSignIn({
       id: accountId,
@@ -241,9 +293,9 @@ export function queryChatPerson(
   const personKey = toPersonKey(person.personId);
   const container = sqlGet<ContainerRow>(
     db,
-    `SELECT c.account_id, c.source, a.meta_json AS account_meta,
-            a.address AS account_address
-     FROM containers c JOIN accounts a ON a.id = c.account_id
+    `SELECT c.account_id, c.source, accounts.meta_json AS account_meta,
+            accounts.address AS account_address, ${CAN_START_CHATS_SQL} AS can_start_chats
+     FROM containers c JOIN accounts ON accounts.id = c.account_id
      WHERE c.id = ?`,
     person.channelId,
   );

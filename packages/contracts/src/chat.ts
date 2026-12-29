@@ -310,6 +310,8 @@ export const ChatPersonView = Schema.Struct({
     Schema.Struct({ id: Schema.String, title: Schema.String, when: Schema.String }),
   ),
   dmId: Schema.optional(Schema.String),
+  /** Whether New chat knows them. It does not know apps, and people not looked up yet. */
+  canStartChat: Schema.optional(Schema.Boolean),
   /** Starts a call in Teams or Slack. */
   callUrl: Schema.optional(Schema.String),
   /** The sign-in that call is made with. */
