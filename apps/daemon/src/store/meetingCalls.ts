@@ -22,6 +22,9 @@ export interface MeetingCall {
   readonly endedAtMs?: number | undefined;
 }
 
+/** More meetings than anyone has in the hours that count. */
+const MAX_KNOWN_CALLS = 50;
+
 /** By the link that names the chat of the meeting. Kept in memory, as calls go on without Airdust. */
 const knownCalls = new Map<string, MeetingCall>();
 
@@ -29,8 +32,15 @@ const knownCalls = new Map<string, MeetingCall>();
 export function rememberMeetingCall(chatLink: string, call: MeetingCall): boolean {
   const before = knownCalls.get(chatLink);
   knownCalls.set(chatLink, call);
+  const [oldestLink = chatLink] = knownCalls.keys();
+  if (knownCalls.size > MAX_KNOWN_CALLS) knownCalls.delete(oldestLink);
   const isSame = before?.startedAtMs === call.startedAtMs && before?.endedAtMs === call.endedAtMs;
   return before === undefined || !isSame;
+}
+
+/** Forgets a call that cannot be seen anymore. Returns whether anything was known of it. */
+export function forgetMeetingCall(chatLink: string): boolean {
+  return knownCalls.delete(chatLink);
 }
 
 /** Says what is known of all calls, as what depends on them has to be read again when it changes. */
@@ -73,25 +83,37 @@ function listPlannedMeetings(
       const chatLink = findTeamsMeetingLink(event);
       const call = findCallOf(event, chatLink);
       return joinUrl === undefined ? [] : [{ event, joinUrl, chatLink, call }];
-    })
-    .filter(({ event, call }) => nowMs < event.endAt || isOn(call));
+    });
 }
 
-/** Lists the links of the meetings to look at. One that is over can be taken up again. */
+/**
+ * Lists the links of the meetings to look at: until just after their end, and longer while the call
+ * goes on or nothing is known of it. One that is over can be taken up again.
+ */
 export function listMeetingsToWatch(
   db: DatabaseSync,
   context: CalendarViewContext,
 ): ReadonlyArray<string> {
-  const links = listPlannedMeetings(db, context).flatMap(({ chatLink }) => chatLink ?? []);
+  const links = listPlannedMeetings(db, context)
+    .filter(
+      ({ event, call }) =>
+        call === undefined || isOn(call) || context.nowMs < event.endAt + MINUTE_MS,
+    )
+    .flatMap(({ chatLink }) => chatLink ?? []);
   return [...new Set(links)];
 }
 
-/** Lists the meetings that are on, about to start or go on past their end, the ones held first. */
+/**
+ * Lists the meetings that are on, about to start or go on past their end, the ones held first.
+ * Gives the same for the whole minute, unless something about a call changes.
+ */
 export function queryMeetingsNow(
   db: DatabaseSync,
   context: CalendarViewContext,
 ): ReadonlyArray<MeetingNowView> {
-  return listPlannedMeetings(db, context)
+  const nowMs = Math.floor(context.nowMs / MINUTE_MS) * MINUTE_MS;
+  return listPlannedMeetings(db, { ...context, nowMs })
+    .filter(({ event, call }) => nowMs < event.endAt || isOn(call))
     .filter(({ event, call }) => (call?.endedAtMs ?? 0) <= event.startAt)
     .toSorted(
       (a, b) => Number(isOn(b.call)) - Number(isOn(a.call)) || a.event.startAt - b.event.startAt,

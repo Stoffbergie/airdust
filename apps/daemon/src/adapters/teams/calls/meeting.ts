@@ -14,7 +14,7 @@ export interface Meeting {
 }
 
 /** What Teams calls the chat of a meeting that does not belong to a post in a channel. */
-const NO_MESSAGE = "0";
+export const NO_MESSAGE = "0";
 const PLACE_RE = /^\/l\/meetup-join\/([^/]+)(?:\/([^/]+))?/i;
 const CODE_RE = /^\/meet\/([\da-z-]+)/i;
 const readContext = Schema.decodeUnknownOption(

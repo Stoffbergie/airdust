@@ -2,6 +2,7 @@
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import { lookAtMeetingCall } from "../adapters/teams/teamsMeetingCalls.ts";
 import {
+  forgetMeetingCall,
   listMeetingsToWatch,
   queryMeetingsNow,
   rememberMeetingCall,
@@ -9,6 +10,7 @@ import {
 import type { StoreDb } from "../store/StoreDb.ts";
 
 const LOOK_EVERY_MS = 20_000;
+const FAILED_LOOKS_TO_FORGET = 3;
 
 interface MeetingWatchOptions {
   readonly store: StoreDb;
@@ -16,22 +18,14 @@ interface MeetingWatchOptions {
   readonly isWindowOpen: () => boolean;
 }
 
-/** Looks at one meeting. Returns whether something about its call is new. */
-async function lookForNews(chatLink: string): Promise<boolean> {
-  try {
-    const call = await lookAtMeetingCall(chatLink);
-    return call !== undefined && rememberMeetingCall(chatLink, call);
-  } catch (err) {
-    reportSyncError("meetings", err);
-    return false;
-  }
-}
-
 /** Keeps an eye on the meetings of right now while the window is open, and on nothing in between. */
 export class MeetingWatch {
   private readonly options: MeetingWatchOptions;
   private timer: ReturnType<typeof setInterval> | undefined;
-  private isLooking = false;
+  /** The meetings being looked at, so that one with a slow chat does not hold up the others. */
+  private readonly underway = new Set<string>();
+  /** How many looks in a row told nothing, by meeting. */
+  private readonly failedLooks = new Map<string, number>();
   private shownIds = "";
 
   constructor(options: MeetingWatchOptions) {
@@ -40,7 +34,7 @@ export class MeetingWatch {
 
   start(): void {
     this.timer = setInterval(() => {
-      if (!this.isLooking && this.options.isWindowOpen()) void this.look();
+      if (this.options.isWindowOpen()) this.look();
     }, LOOK_EVERY_MS).unref();
   }
 
@@ -48,23 +42,48 @@ export class MeetingWatch {
     clearInterval(this.timer);
   }
 
-  private async look(): Promise<void> {
-    this.isLooking = true;
+  private look(): void {
     try {
       const { db } = this.options.store;
       const nowMs = Date.now();
-      const links = listMeetingsToWatch(db, { mode: "live", nowMs: nowMs + LOOK_EVERY_MS });
-      const looks = await Promise.all(links.map(lookForNews));
+      const links = listMeetingsToWatch(db, { mode: "live", nowMs });
+      for (const link of links) {
+        if (!this.underway.has(link)) void this.lookAt(link);
+      }
       const ids = queryMeetingsNow(db, { mode: "live", nowMs })
         .map(({ eventId }) => eventId)
         .join();
-      const hasNews = looks.includes(true) || ids !== this.shownIds;
+      if (ids === this.shownIds) return;
       this.shownIds = ids;
-      if (hasNews) this.options.onChanged();
+      this.options.onChanged();
+    } catch (err) {
+      reportSyncError("meetings", err);
+    }
+  }
+
+  /** Looks at one meeting, and shows at once what is new about its call. */
+  private async lookAt(chatLink: string): Promise<void> {
+    this.underway.add(chatLink);
+    try {
+      const call = await lookAtMeetingCall(this.options.store, chatLink);
+      if (call === undefined) {
+        if (this.noteFailedLook(chatLink)) this.options.onChanged();
+        return;
+      }
+      this.failedLooks.delete(chatLink);
+      const isNews = call !== "further-back" && rememberMeetingCall(chatLink, call);
+      if (isNews) this.options.onChanged();
     } catch (err) {
       reportSyncError("meetings", err);
     } finally {
-      this.isLooking = false;
+      this.underway.delete(chatLink);
     }
+  }
+
+  /** What was seen of a call says nothing once it cannot be seen for a while. */
+  private noteFailedLook(chatLink: string): boolean {
+    const count = (this.failedLooks.get(chatLink) ?? 0) + 1;
+    this.failedLooks.set(chatLink, count);
+    return count >= FAILED_LOOKS_TO_FORGET && forgetMeetingCall(chatLink);
   }
 }

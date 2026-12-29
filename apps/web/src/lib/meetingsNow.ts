@@ -14,8 +14,9 @@ interface MeetingNowWords {
   readonly isDue: boolean;
 }
 
+/** Counts minutes the way a clock does, as the time now is also a whole minute. */
 function minutesSince(fromMs: number, nowMs: number): number {
-  return Math.max(0, Math.floor((nowMs - fromMs) / MINUTE_MS));
+  return Math.max(0, Math.floor(nowMs / MINUTE_MS) - Math.floor(fromMs / MINUTE_MS));
 }
 
 function describeStarted(
@@ -39,7 +40,7 @@ function describeStarted(
 export function describeMeetingNow(meeting: MeetingNowView, clock: Clock): MeetingNowWords {
   const { startAt, endAt, call, joinUrl } = meeting;
   if (call?.startedAt !== undefined) return describeStarted(endAt, call.startedAt, clock);
-  const minutesLeft = Math.ceil((startAt - clock.nowMs) / MINUTE_MS);
+  const minutesLeft = minutesSince(clock.nowMs, startAt);
   const isAhead = minutesLeft > 0;
   const isKnown = call !== undefined;
   const unknown =
