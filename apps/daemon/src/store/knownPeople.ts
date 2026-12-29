@@ -201,14 +201,21 @@ function readPeopleWithoutChat(
   known: ReadonlyArray<KnownPerson>,
 ): Array<KnownPerson> {
   const openAccounts = readOpenAccounts(db);
-  const ownKeys = [...chatPeople.values()].filter(({ is_self }) => is_self === 1);
-  const excludedKeys = new Set(ownKeys.map(({ person_key }) => person_key));
+  const ownPeople = [...chatPeople.values()].filter(({ is_self }) => is_self === 1);
+  const readOwnKeys = (accountId: string) =>
+    new Set(
+      ownPeople
+        .filter(({ account_id }) => account_id === accountId)
+        .map(({ person_key }) => person_key),
+    );
   const knownKeys = new Set(
     known.map((person) => {
       const { accountId, chatId: dmId, personKey } = person;
       const isOldTeamsChat = dmId !== undefined && personKey.startsWith("19:");
-      const resolved = isOldTeamsChat && resolveTeamsDmPersonKey({ db, dmId, excludedKeys });
-      return `${accountId} ${resolved || personKey}`;
+      if (!isOldTeamsChat) return `${accountId} ${personKey}`;
+      const excludedKeys = readOwnKeys(accountId);
+      const resolved = resolveTeamsDmPersonKey({ db, dmId, excludedKeys });
+      return `${accountId} ${resolved ?? personKey}`;
     }),
   );
   const writers = readWriters(db);

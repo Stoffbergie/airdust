@@ -4,7 +4,7 @@ import type { NewChatChoice } from "./newChatInput.ts";
 import type { PromptFields } from "./newChatState.ts";
 import type { NewChatPersonRef } from "./workspaceTypes.ts";
 
-/** Picks who the chat is started with once everyone is loaded, and goes on to the first message. */
+/** Picks who the chat is started with once everyone is loaded, and leaves the focus where it was. */
 export function useStartWith(args: {
   readonly startWith: NewChatPersonRef | undefined;
   readonly isLoaded: boolean;
@@ -24,9 +24,10 @@ export function useStartWith(args: {
         ),
     );
     if (choice === undefined) return;
+    const focused = document.activeElement;
     toggleChoice(choice);
     fields.setChosenAccountId(startWith.accountId);
-    fields.messageRef.current?.focus();
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
   });
   useEffect(() => {
     if (isLoaded) pick();
