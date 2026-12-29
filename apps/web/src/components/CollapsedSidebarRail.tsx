@@ -170,7 +170,7 @@ function CollapsedNavButtons(props: {
               <SectionNavIcon id={item.id} size={15.5} strokeWidth={2} />
               {item.needsAnswer === true && (
                 <span
-                  className="absolute top-1 right-1 h-2 w-2 rounded-full bg-flag"
+                  className="absolute top-1 right-1 h-2 w-2 rounded-full bg-flag ring-1 ring-[var(--sidebar-ink-active)]"
                   aria-hidden="true"
                 />
               )}
