@@ -1,6 +1,11 @@
 import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
-import { type AgentUse, describeSentReply, WROTE_A_DRAFT } from "../store/AgentActivity.ts";
+import {
+  type AgentUse,
+  describeSentReply,
+  READ_A_FILE,
+  WROTE_A_DRAFT,
+} from "../store/AgentActivity.ts";
 import { formatLocalIso, type ScopedItem } from "../store/ScopedItem.ts";
 import type { SearchRequest } from "../store/scopedSearch.ts";
 
@@ -139,7 +144,7 @@ function describeAmount(item: ScopedItem): string {
 
 /** Describes a file that was read and points to the conversation it is in. */
 export function describeReadFile(item: ScopedItem, name: string): AgentUse {
-  return { ...describeRead(item), title: shorten(name), description: "Read this file" };
+  return { ...describeRead(item), title: shorten(name), description: READ_A_FILE };
 }
 
 /** Describes an opened item and points back to it. */

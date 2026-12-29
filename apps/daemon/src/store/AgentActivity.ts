@@ -8,12 +8,18 @@ import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 const KEPT_PER_CONNECTION = 200;
-const SHOWN_PER_CONNECTION = 12;
+const SHOWN_PER_CONNECTION = 40;
 const OUTBOX_ID_PREFIX = "outbox-";
 const UNDERWAY = new Set(["pending_undo", "dispatching", "uncertain"]);
 
 /** What a connection did when it left a draft. Its line stays, also when the draft is then read. */
 export const WROTE_A_DRAFT = "Wrote a draft";
+
+/** What a connection did when it read a file that came with a message. */
+export const READ_A_FILE = "Read this file";
+
+/** How the line of an empty list starts. It is not kept, so that it takes the place of nothing. */
+const EMPTY_LIST = "Looked at 0 ";
 
 /** What a connection did when it queued a reply by itself, until it is known what became of it. */
 export function describeSentReply(receivers?: string): string {
@@ -43,14 +49,15 @@ interface LatestActivityRow {
 
 /**
  * Whether a connection did the same thing again, so that its last line can say so. An item or a
- * chat is the same one with more in it. A list or a search with another sentence showed something
- * else.
+ * chat is the same one with more in it, but not a file that came with it. A list or a search with
+ * another sentence showed something else.
  */
 function isRepeat(latest: LatestActivityRow, use: AgentUse): boolean {
   const hasTarget = use.inboxId !== undefined || use.channelId !== undefined;
   return (
     latest.description !== WROTE_A_DRAFT &&
     (hasTarget || latest.description === use.description) &&
+    (latest.description === READ_A_FILE) === (use.description === READ_A_FILE) &&
     latest.title === use.title &&
     latest.target_section === (use.section ?? "agents") &&
     latest.target_inbox_id === (use.inboxId ?? null) &&
@@ -109,7 +116,7 @@ export function recordAgentUse(store: StoreDb, connectionId: string, use?: Agent
       store.db
         .prepare(`UPDATE connections SET last_active = ? WHERE id = ?`)
         .run(String(nowMs), connectionId);
-      if (use !== undefined) {
+      if (use !== undefined && !use.description.startsWith(EMPTY_LIST)) {
         saveActivity(store, connectionId, use, nowMs);
       }
     });
@@ -119,32 +126,50 @@ export function recordAgentUse(store: StoreDb, connectionId: string, use?: Agent
   }
 }
 
-/**
- * Says what became of a reply that a connection queued by itself. One that was stopped, or that the
- * person sent after all, is a draft.
- */
-function describeOutcome(row: {
+interface OutcomeRow {
+  readonly id: string;
   readonly description: string;
   readonly outbox_state: string | null;
   readonly sent_by_agent: number | null;
-}): string {
-  if (row.outbox_state === null) return row.description;
-  if (row.sent_by_agent !== 1) return WROTE_A_DRAFT;
-  if (row.outbox_state === "confirmed") return row.description;
-  if (!UNDERWAY.has(row.outbox_state)) return WROTE_A_DRAFT;
-  return row.description.replace(/^Sent/, "Is sending");
+}
+
+function readLookKind(description: string): "read" | "file" | "list" | "search" {
+  if (description === READ_A_FILE) return "file";
+  if (description.startsWith("Searched")) return "search";
+  return description.startsWith("Read") ? "read" : "list";
+}
+
+/**
+ * Tells what a line is about, with what became of a reply that a connection queued by itself. One
+ * that was stopped, or that the person sent after all, is a draft.
+ */
+function readKind(row: OutcomeRow): AgentActivityView["kind"] {
+  if (row.outbox_state === null) {
+    if (row.description === WROTE_A_DRAFT) return "draft";
+    if (row.id.startsWith(OUTBOX_ID_PREFIX)) return "sent";
+    return readLookKind(row.description);
+  }
+  if (row.sent_by_agent !== 1) return "draft";
+  if (row.outbox_state === "confirmed") return "sent";
+  return UNDERWAY.has(row.outbox_state) ? "sending" : "draft";
+}
+
+function describeOutcome(row: OutcomeRow): string {
+  const kind = readKind(row);
+  if (kind === "draft") return WROTE_A_DRAFT;
+  return kind === "sending" ? row.description.replace(/^Sent/, "Is sending") : row.description;
 }
 
 /** What a line opens. For a reply that became a draft, that is the draft. */
 function readTarget(
-  row: Parameters<typeof describeOutcome>[0] & {
+  row: OutcomeRow & {
     readonly target_section: string;
     readonly target_inbox_id: string | null;
     readonly target_channel_id: string | null;
     readonly draft_inbox_id: string | null;
   },
 ): Pick<AgentActivityView, "targetSection" | "targetInboxId" | "targetChannelId"> {
-  if (row.draft_inbox_id !== null && describeOutcome(row) === WROTE_A_DRAFT) {
+  if (row.draft_inbox_id !== null && readKind(row) === "draft") {
     return { targetSection: "inbox", targetInboxId: row.draft_inbox_id };
   }
   return {
@@ -154,7 +179,7 @@ function readTarget(
   };
 }
 
-/** Lists the most recent things a connection did. */
+/** Lists the most recent things a connection did, without the lists that were empty. */
 export function queryAgentActivity(
   db: DatabaseSync,
   connectionId: string,
@@ -179,10 +204,12 @@ export function queryAgentActivity(
             o.payload_json ->> '$.inboxId' AS draft_inbox_id
      FROM activity_log l LEFT JOIN accounts a ON a.id = l.target_account_id
      LEFT JOIN outbox o ON o.id = l.id
-     WHERE l.connection_id = ? ORDER BY l.created_at DESC, l.rowid DESC LIMIT ${String(SHOWN_PER_CONNECTION)}`,
+     WHERE l.connection_id = ? AND l.description NOT LIKE '${EMPTY_LIST}%'
+     ORDER BY l.created_at DESC, l.rowid DESC LIMIT ${String(SHOWN_PER_CONNECTION)}`,
     connectionId,
   ).map((row) => ({
     id: row.id,
+    kind: readKind(row),
     title: row.title ?? undefined,
     description: describeOutcome(row),
     source: row.source ?? undefined,

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { findClientLogo } from "../lib/agentAccess.ts";
 import { focusOnShow } from "../lib/focusOnShow.ts";
+import { formatPastTime } from "../lib/pastTime.ts";
 import type { AgentConnection } from "../lib/workspaceTypes.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
@@ -109,9 +110,10 @@ function AccessButtons({ agent, onRevoke, onRestore, onRemove }: AgentHeaderProp
   );
 }
 
-function describePlace({ name, client, revoked }: AgentConnection): string {
+function describeLastUse({ revoked, lastActive }: AgentConnection): string {
   if (revoked) return "Access revoked";
-  return name.startsWith(client) ? "On this Mac" : `${client} on this Mac`;
+  if (lastActive === undefined) return "Not used yet";
+  return `Last used ${formatPastTime(lastActive).replace("Yesterday", "yesterday")}`;
 }
 
 /** Which agent this is and, at the right, the way to take away its access. */
@@ -124,7 +126,7 @@ export function AgentHeader(props: AgentHeaderProps) {
         {agent.name}
       </h2>
       <span className="ml-0.5 min-w-0 flex-1 truncate text-[13.5px] text-ink-muted">
-        {describePlace(agent)}
+        {describeLastUse(agent)}
       </span>
       <AccessButtons {...props} />
     </header>
