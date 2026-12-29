@@ -7,6 +7,7 @@ import type { InboxItemView } from "@airdust/contracts";
 import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
 import { startOfDay } from "./calendarDaySlices.ts";
 import { type PlacedInboxItem, readInboxRows } from "./InboxQueries.ts";
+import { sqlGet } from "./queryRows.ts";
 import { readRepeatedChats } from "./repeatedChats.ts";
 import { leaveOutCopies } from "./scopedChats.ts";
 import { describeMeeting, listScopedEvents } from "./ScopedEvents.ts";
@@ -96,9 +97,13 @@ async function findWaiting(
   return waiting;
 }
 
-/** Tells which message an entry about a chat stands for. The entry moves on to newer ones. */
-function pickMessageId({ item, targetId }: PlacedInboxItem): string | undefined {
-  return item.kind === "channel" ? targetId : undefined;
+/**
+ * Tells which message an entry about a chat stands for, as the entry moves on to newer ones. A
+ * deleted message can be gone, and then there is only the chat to open.
+ */
+function pickMessageId(db: DatabaseSync, { item, targetId }: PlacedInboxItem): string | undefined {
+  if (item.kind !== "channel") return undefined;
+  return sqlGet<{ readonly id: string }>(db, `SELECT id FROM items WHERE id = ?`, targetId)?.id;
 }
 
 /** Lists what came in since a moment, also what was dealt with or put off since. */
@@ -156,7 +161,7 @@ export async function catchUpScoped(
     since: formatLocalIso(sinceMs),
     waitingForAnswer: waiting.slice(0, limit).map(({ why, answeredBy, ...row }) => ({
       ...describeInboxItem(db, row.item),
-      messageId: pickMessageId(row),
+      messageId: pickMessageId(db, row),
       why,
       alreadyAnsweredBy: answeredBy.length > 0 ? answeredBy : undefined,
       isNew: row.item.arrivedAt > sinceMs || undefined,
@@ -164,7 +169,7 @@ export async function catchUpScoped(
     hasMoreWaiting: waiting.length > limit,
     otherNew: otherNew.slice(0, limit).map((row) => ({
       ...describeInboxItem(db, row.item),
-      messageId: pickMessageId(row),
+      messageId: pickMessageId(db, row),
       state: readDoneState(row.item),
     })),
     hasMoreNew: otherNew.length > limit,
