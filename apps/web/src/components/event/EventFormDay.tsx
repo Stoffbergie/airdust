@@ -6,6 +6,7 @@ import { changeForm, moveForm } from "../../lib/event/formState.ts";
 import { atMinute, moveStartTo, moveToDay, nameDay, toMinute } from "../../lib/event/formTimes.ts";
 import { cleanTitle } from "../../lib/event/titleReading.ts";
 import type { EventFormContext, EventFormView } from "../../lib/event/useEventForm.ts";
+import { hideClashName } from "../../lib/event/verdict.ts";
 import type { CalendarEventItem } from "../../lib/workspaceTypes.ts";
 import { type DayLane, EventDayPanel } from "./EventDayPanel.tsx";
 import { TimeVerdictLine } from "./TimeVerdictLine.tsx";
@@ -65,11 +66,7 @@ export function EventFormDay(props: {
     setState((current) => moveForm(current, moved, useUtc));
   };
 
-  const visibleIds = new Set(view.events.map(({ id }) => id));
-  const shownVerdict =
-    verdict?.kind === "own" && verdict.clash !== undefined && !visibleIds.has(verdict.clash.id)
-      ? { ...verdict, clash: { ...verdict.clash, title: "Busy on a hidden calendar" } }
-      : verdict;
+  const shownVerdict = hideClashName(verdict, view.events);
 
   return (
     <EventDayPanel

@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useContext } from "react";
+import { type ComponentProps, Fragment, type ReactNode, useContext } from "react";
 
 import type { ChatTextSpan } from "@airdust/contracts";
 import { showsItsAddress } from "@airdust/shared/webAddressNames";
@@ -11,8 +11,10 @@ import {
   readMarkerLength,
   splitChatText,
 } from "../lib/chatTextParts.ts";
+import { splitAtTimes } from "../lib/chatTimeParts.ts";
 import { ChatGroupCard } from "./ChatGroupCard.tsx";
 import { ChatPersonCard } from "./ChatPersonCard.tsx";
+import { MessageTimeChip } from "./event/MessageTimeChip.tsx";
 import { ExternalLink, MESSAGE_LINK } from "./ExternalLink.tsx";
 import { OwnEmojiText } from "./OwnEmojiText.tsx";
 
@@ -209,17 +211,30 @@ export function ChatText(props: {
   readonly suffix?: ReactNode;
   /** The longest marker of the list above, when the text may go on with its last entry. */
   readonly markerLength?: number | undefined;
+  /** The day it was sent. With it, a day and time in the text can be added to the calendar. */
+  readonly sentKey?: string | undefined;
   readonly onOpenChannel: (channelId: string) => void;
 }) {
   const parts = splitChatText(props.spans, props.markerLength !== undefined);
   const entryStart = LIST_START_PX + markerWidth(props.markerLength ?? 1);
-  const renderSpans = (spans: ReadonlyArray<ChatTextSpan>) =>
+  const renderWords = (spans: ReadonlyArray<ChatTextSpan>) =>
     keyByOffset(groupLinks(spans), textLength).map(({ key, part }) => {
       const [first] = part;
       if (first === undefined) return null;
       if (first.href !== undefined) return <ChatLink key={key} href={first.href} spans={part} />;
       return <ChatSpan key={key} span={first} onOpenChannel={props.onOpenChannel} />;
     });
+  const renderSpans = (spans: ReadonlyArray<ChatTextSpan>) =>
+    keyByOffset(splitAtTimes(spans, props.sentKey), ({ spans }) => textLength(spans)).map(
+      ({ key, part: { time, spans: words } }) =>
+        time === undefined ? (
+          <Fragment key={key}>{renderWords(words)}</Fragment>
+        ) : (
+          <MessageTimeChip key={key} time={time}>
+            {renderWords(words)}
+          </MessageTimeChip>
+        ),
+    );
   return keyByOffset(parts, partLength).map(({ key, part }) => {
     const suffix = part === parts.at(-1) ? props.suffix : null;
     const spacing = part.isSpaced ? "mt-2.5" : "mt-0.5 first:mt-0";

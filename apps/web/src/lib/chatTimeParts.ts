@@ -1,0 +1,52 @@
+import type { ChatTextSpan } from "@airdust/contracts";
+import { findMessageTimes, type MessageTime } from "@airdust/shared/messageTimes";
+
+/** Words that belong together, and when something is if that is what they say. */
+interface TimedPart {
+  readonly spans: ReadonlyArray<ChatTextSpan>;
+  readonly time?: MessageTime | undefined;
+}
+
+const isPlain = (span: ChatTextSpan) =>
+  span.href === undefined &&
+  span.mention !== true &&
+  span.channelId === undefined &&
+  span.code !== true;
+
+function sliceSpans(
+  spans: ReadonlyArray<ChatTextSpan>,
+  from: number,
+  to: number,
+): ReadonlyArray<ChatTextSpan> {
+  let offset = 0;
+  return spans.flatMap((span) => {
+    const text = span.text.slice(Math.max(0, from - offset), Math.max(0, to - offset));
+    offset += span.text.length;
+    return text === "" ? [] : [{ ...span, text }];
+  });
+}
+
+/** Takes the words apart that say on which day and at what time something is. */
+export function splitAtTimes(
+  spans: ReadonlyArray<ChatTextSpan>,
+  sentKey: string | undefined,
+): ReadonlyArray<TimedPart> {
+  if (sentKey === undefined) return [{ spans }];
+  const text = spans.map((span) => span.text).join("");
+  const plainText = spans
+    .map((span) => (isPlain(span) ? span.text : " ".repeat(span.text.length)))
+    .join("");
+  const times = findMessageTimes(plainText, sentKey)
+    .filter(({ from, to }) => sliceSpans(spans, from, to).every(isPlain))
+    .map((time) => ({ ...time, before: text.slice(time.from - time.before.length, time.from) }));
+  if (times.length === 0) return [{ spans }];
+  const parts: Array<TimedPart> = [];
+  let at = 0;
+  for (const time of times) {
+    parts.push({ spans: sliceSpans(spans, at, time.from) });
+    parts.push({ spans: sliceSpans(spans, time.from, time.to), time });
+    at = time.to;
+  }
+  parts.push({ spans: sliceSpans(spans, at, text.length) });
+  return parts.filter((part) => part.spans.length > 0);
+}

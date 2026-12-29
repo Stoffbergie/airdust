@@ -8,6 +8,7 @@ import { refreshChatMembers, refreshChatPerson } from "../adapters/chatPeople.ts
 import { queryChatMembers } from "../store/ChatMembersQuery.ts";
 import { queryChatPerson } from "../store/ChatPersonQuery.ts";
 import { queryChannelDetails } from "../store/ChatQueries.ts";
+import { queryMessageEvents } from "../store/MessageEvents.ts";
 import { CALL_RPC_HANDLERS } from "./callRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { chatClock, str } from "./rpcHelpers.ts";
@@ -19,6 +20,7 @@ const readNotifyView = Schema.decodeUnknownSync(ChatNotifyView);
 /** Handlers for a conversation as a whole and the people in it. */
 export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
   ...CALL_RPC_HANDLERS,
+  "calendar.listMessageEvents": (ctx, p) => queryMessageEvents(ctx.store.db, str(p, "channelId")),
   "chat.getDetails": (ctx, p) =>
     queryChannelDetails(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
   "chat.getMembers": (ctx, p) => queryChatMembers(ctx.store.db, str(p, "channelId")) ?? null,

@@ -16,7 +16,7 @@ import {
 
 import { formatEventTimeRange, sliceEventByDay, toWallClock } from "./calendarDaySlices.ts";
 import { loadMeetingOverlay } from "./MeetingOverlay.ts";
-import { MEETING_KINDS, NEW_MEETING_PREFIX } from "./meetingPayload.ts";
+import { MEETING_KINDS, NEW_MEETING_PREFIX, toSeriesUid } from "./meetingPayload.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 /** One stored event. */
@@ -145,6 +145,22 @@ export function listAllCalendarRows(db: DatabaseSync): Array<CalendarRowSql> {
   const overlay = loadMeetingOverlay(db);
   const stored = sqlAll<CalendarRowSql>(db, CAL_SELECT).flatMap((row) => overlay.apply(row) ?? []);
   return [...stored, ...overlay.newMeetings];
+}
+
+/** Reads the events with these ids, each date of a series and new meetings too. */
+export function listSeriesRows(
+  db: DatabaseSync,
+  seriesUids: ReadonlyArray<string>,
+): Array<CalendarRowSql> {
+  const overlay = loadMeetingOverlay(db);
+  const stored = sqlAll<CalendarRowSql>(
+    db,
+    `${CAL_SELECT} WHERE lower(substr(ical_uid, 1, instr(ical_uid || '/RID=', '/RID=') - 1)) IN (
+         SELECT value FROM json_each(?))`,
+    JSON.stringify(seriesUids),
+  ).flatMap((row) => overlay.apply(row) ?? []);
+  const isAsked = ({ ical_uid }: CalendarRowSql) => seriesUids.includes(toSeriesUid(ical_uid));
+  return [...stored, ...overlay.newMeetings.filter(isAsked)];
 }
 
 /** Reads one event exactly as Apple Calendar last gave it. */

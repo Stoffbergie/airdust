@@ -2,7 +2,7 @@ import { getNowMarker, toDateKey } from "../calendarDates.ts";
 import { isWritableCalendar } from "../calendarEventDraft.ts";
 import { readStoredText, storeText } from "../storedPreference.ts";
 import type { AccountSummary } from "../workspaceTypes.ts";
-import type { EventFormTarget } from "./eventForm.ts";
+import type { NewEventTarget } from "./eventForm.ts";
 import { atMinute, MINUTE_MS } from "./formTimes.ts";
 
 const LAST_CALENDAR_KEY = "airdust.calendar.lastUsed";
@@ -19,7 +19,7 @@ export function startNewEvent(options: {
   readonly nowMs: number;
   readonly useUtc: boolean;
   readonly accounts: ReadonlyArray<AccountSummary>;
-}): EventFormTarget {
+}): NewEventTarget {
   const { dateKey, nowMs, useUtc } = options;
   const nextHour = Math.min(LAST_HOUR, Math.floor(getNowMarker(nowMs, useUtc).hour) + 1);
   const hour = dateKey === toDateKey(nowMs, useUtc) ? nextHour : FIRST_HOUR;

@@ -33,6 +33,17 @@ export function judgeTime(
   return { kind, clash, busyNames, unknownNames, freeStart };
 }
 
+/** Keeps the name of an event in a calendar that is switched off out of a verdict. */
+export function hideClashName(
+  verdict: TimeVerdict | undefined,
+  shown: ReadonlyArray<CalendarEventItem>,
+): TimeVerdict | undefined {
+  const clash = verdict?.clash;
+  if (verdict?.kind !== "own" || clash === undefined) return verdict;
+  if (shown.some(({ id }) => id === clash.id)) return verdict;
+  return { ...verdict, clash: { ...clash, title: "Busy on a hidden calendar" } };
+}
+
 /** Joins first names the way a person would say them. */
 export function sayNames(names: ReadonlyArray<string>): string {
   if (names.length > MANY_BUSY) return `${String(names.length)} people`;

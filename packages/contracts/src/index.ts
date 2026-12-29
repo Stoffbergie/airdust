@@ -30,6 +30,7 @@ export {
 } from "./agents.ts";
 export {
   CalendarAttachedItem,
+  MessageEventView,
   CalendarAttendeeView,
   CalendarEventMutationInput,
   CalendarEventView,

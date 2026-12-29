@@ -43,7 +43,7 @@ export function startFormState(target: EventFormTarget, useUtc: boolean): FormSt
   const form = startEventForm(target, useUtc);
   return {
     form,
-    readsTitle: target.event === undefined,
+    readsTitle: target.kind === "new" && !target.event && !target.filled,
     unsaid: form.times,
     overruled: {},
     named: [],

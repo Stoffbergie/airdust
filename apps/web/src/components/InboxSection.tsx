@@ -1,10 +1,10 @@
+import { describeConversationActions } from "../lib/conversationActions.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import {
   readNoteReminders,
   resolveAccountFilterLabel,
   resolveMailFolderLabel,
 } from "../lib/workspaceSlices.ts";
-import type { ConversationActions } from "./ConversationPane.tsx";
 import { InboxWorkspaceView } from "./InboxWorkspaceView.tsx";
 import { MailClosedNote } from "./MailClosedNote.tsx";
 import { RemindersSection } from "./RemindersSection.tsx";
@@ -46,13 +46,7 @@ function buildAskActions(ws: Workspace) {
 }
 
 /** The Inbox: its list, and beside it the open item. */
-export function InboxSection({
-  ws,
-  conversationActions,
-}: {
-  readonly ws: Workspace;
-  readonly conversationActions: ConversationActions;
-}) {
+export function InboxSection({ ws }: { readonly ws: Workspace }) {
   const zeroFacts = buildZeroFacts(ws);
   return (
     <InboxWorkspaceView
@@ -81,7 +75,7 @@ export function InboxSection({
       channels={ws.channels}
       directMessages={ws.directMessages}
       conversation={ws.conversation}
-      conversationActions={conversationActions}
+      conversationActions={describeConversationActions(ws)}
       revision={ws.revision}
       isLive={ws.snapshot !== null && ws.snapshot.mode !== "local-fixtures"}
       zeroFacts={zeroFacts}

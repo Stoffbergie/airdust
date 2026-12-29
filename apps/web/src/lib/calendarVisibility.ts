@@ -90,7 +90,7 @@ export function useCalendarVisibility() {
     setVisibleCals((prev) => ({ ...prev, [key]: !prev[key] }));
   };
   const setAccountsVisible = (accountIds: ReadonlyArray<string>, visible: boolean) => {
-    const next = new Set(hiddenAccountIds);
+    const next = new Set(readHiddenCalendars());
     for (const id of accountIds) {
       if (visible) next.delete(id);
       else next.add(id);
