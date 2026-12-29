@@ -139,10 +139,12 @@ fn look_up_access(connection: &Connection) -> Result<Value, String> {
     Ok(read_data(&reply))
 }
 
+/// Refuses a profile in use, and also one that Airdust says nothing certain about.
 fn refuse_taken_profile(own: &Connection, profile: &str) -> Result<(), String> {
-    let Ok(access) = look_up_access(own) else {
+    if !profile_path(&own.socket_path, profile).exists() {
         return Ok(());
-    };
+    }
+    let access = look_up_access(own)?;
     match access["state"].as_str() {
         Some("connected" | "waiting") => Err(format!(
             "The profile {profile} is taken: its access is {}. If that is you, use --profile {profile}. If not, ask with another --name.",

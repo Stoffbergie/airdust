@@ -124,12 +124,8 @@ const AGENTS_PAUSED: LocalAccessResult = {
   message: "All agents are paused. Tell the person to open Airdust, Agents, to see why",
 };
 
-const UNKNOWN_TOKEN: LocalAccessResult = {
-  ok: false,
-  code: "unauthorized",
-  message:
-    "Airdust does not know this token, or its access was revoked. Run connect with the same airdust program to ask again",
-};
+const UNKNOWN_TOKEN_NOTE =
+  "Airdust does not know this token, or its access was revoked. Run connect with the same airdust program to ask again";
 
 /** Says what became of asking to connect when a token opens nothing yet, or nothing else is known. */
 export function explainRefusedToken(
@@ -147,7 +143,9 @@ function answerRequest(host: AccessHost, call: AccessCall): LocalAccessResult {
   if (scoped !== undefined) return { ok: true, data: askForMore(host, scoped, params) };
   if (token === "") return { ok: true, data: askToConnect(requests, params) };
   const own = describeRequest(requests, { tokenHash: hashBearerToken(token) });
-  if (own === undefined || own.state === "approved") return UNKNOWN_TOKEN;
+  if (own === undefined || own.state === "approved") {
+    return { ok: false, code: "unauthorized", message: UNKNOWN_TOKEN_NOTE };
+  }
   if (own.state === "waiting") throw new ArgumentError(`You asked already. ${own.note}`);
   throw new ArgumentError(`This token cannot ask again, only a new one can. ${own.note}`);
 }
@@ -160,7 +158,8 @@ function answerStatus(requests: AccessRequests, call: AccessCall): LocalAccessRe
     return { ok: true, data: { state: "connected", level: scoped.level, request } };
   }
   const own = describeRequest(requests, { tokenHash: hashBearerToken(token) });
-  return own === undefined || own.state === "approved" ? UNKNOWN_TOKEN : { ok: true, data: own };
+  if (own !== undefined && own.state !== "approved") return { ok: true, data: own };
+  return { ok: true, data: { state: "unknown", note: UNKNOWN_TOKEN_NOTE } };
 }
 
 /**
