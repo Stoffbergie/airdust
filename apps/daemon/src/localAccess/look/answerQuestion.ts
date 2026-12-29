@@ -46,9 +46,8 @@ function findChats(
 ): ReadonlyArray<string> {
   const wanted = foldText(name.replace(/^#/, ""));
   const chats = scoped
-    .listChats({ offset: 0, limit: MOST_CHATS })
-    .items.filter((chat) => accountIds?.includes(readEntryText(chat, "accountId")) ?? true)
-    .map((chat) => ({
+    .listChats({ offset: 0, limit: MOST_CHATS }, accountIds)
+    .items.map((chat) => ({
       id: readEntryText(chat, "id"),
       name: foldText(readEntryText(chat, "name")),
     }));

@@ -56,7 +56,8 @@ export interface ScopedDb {
   search(search: SearchRequest): Promise<ScopedSearchResult>;
   read(request: Parameters<typeof readScopedItem>[2]): ReturnType<typeof readScopedItem>;
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
-  listChats(page: Page): PageOf<Record<string, unknown>>;
+  /** Lists the chats of all its accounts, or of some. */
+  listChats(page: Page, onlyIn?: ReadonlyArray<string>): PageOf<Record<string, unknown>>;
   readonly calendar: ScopedCalendar;
   /** What it writes, and what became of it. */
   readonly messages: ScopedMessages;
@@ -117,7 +118,12 @@ export function createScopedDb(
       const found = findScopedAttachment(store.db, accountIds, request);
       return found && { ...found, file: await host.readFile(found) };
     },
-    listChats: (page) => listScopedChats(store.db, accountIds, { writableIds: rights.draft, page }),
+    listChats: (page, onlyIn = accountIds) =>
+      listScopedChats(
+        store.db,
+        accountIds.filter((id) => onlyIn.includes(id)),
+        { writableIds: rights.draft, page },
+      ),
     calendar: openScopedCalendar(store.db, accountIds),
     messages: openScopedMessages(store, { ...grant, rights, accountIds }),
   };
