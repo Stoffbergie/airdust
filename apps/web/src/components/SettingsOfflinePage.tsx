@@ -239,7 +239,7 @@ export function SettingsOfflinePage(props: SettingsOfflinePageProps) {
       <SettingGroup>
         <SettingRow
           name="Work offline"
-          detail="Airdust stays off the internet until you turn this off"
+          detail="Your apps stop syncing and sending until you turn this off"
         >
           <ToggleSwitch
             checked={isStayingOffline}

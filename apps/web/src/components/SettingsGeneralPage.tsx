@@ -72,7 +72,8 @@ function UpdatesRow({ version }: { readonly version: string | undefined }) {
   return (
     <SettingRow
       name="Updates"
-      detail={(isChecking ? undefined : describeCheck(result)) ?? currentVersion}
+      note={currentVersion}
+      detail={isChecking ? undefined : describeCheck(result)}
     >
       <span role="status" aria-live="polite" className="sr-only">
         {announceCheck(isChecking, result)}

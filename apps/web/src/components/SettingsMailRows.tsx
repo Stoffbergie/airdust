@@ -5,7 +5,6 @@ import { useOptimisticToggle } from "../lib/useOptimisticToggle.ts";
 import { usePermissionChecks } from "../lib/usePermissionChecks.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { MissingAccessRow } from "./MissingAccessRow.tsx";
-import { SafetySwitchRow } from "./SafetySwitchRow.tsx";
 import { AccountIconPicker } from "./ui/account-icon-picker.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
@@ -109,7 +108,11 @@ function ShowAppleMailRow({ ws }: { readonly ws: Workspace }) {
       <SettingRow
         name="Show Apple Mail in the Dock"
         note={state === "closed" ? "Closed" : undefined}
-        detail="When off, it fetches your mail out of sight"
+        detail={
+          state === "closed"
+            ? "New mail comes in once Apple Mail runs again"
+            : "When off, it fetches your mail out of sight"
+        }
       >
         <ToggleSwitch checked={checked} onChange={toggle} label="Show Apple Mail in the Dock" />
       </SettingRow>
@@ -117,7 +120,7 @@ function ShowAppleMailRow({ ws }: { readonly ws: Workspace }) {
   );
 }
 
-/** The accounts of Apple Mail with their names, and what Airdust may do with mail. */
+/** The accounts of Apple Mail with their names, and whether its app shows in the Dock. */
 export function SettingsMailRows({ ws }: { readonly ws: Workspace }) {
   const { canReadFiles } = usePermissionChecks(ws, { scope: "none" });
   const accounts = ws.accounts.filter((account) => account.source === "mail");
@@ -132,9 +135,6 @@ export function SettingsMailRows({ ws }: { readonly ws: Workspace }) {
         {accounts.length === 0 && canReadFiles && (
           <SettingRow name={isReading ? "Reading Apple Mail" : "No accounts in Apple Mail yet"} />
         )}
-      </SettingGroup>
-      <SettingGroup heading="Airdust can change">
-        <SafetySwitchRow ws={ws} permission="allowMailChanges" />
       </SettingGroup>
       <ShowAppleMailRow ws={ws} />
     </>

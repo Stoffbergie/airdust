@@ -13,7 +13,7 @@ const NAMES: Record<keyof SafetySwitches, string> = {
 };
 
 const DETAILS: Record<keyof SafetySwitches, string> = {
-  allowMailChanges: "When off, Airdust only reads your mail",
+  allowMailChanges: "When off, your mailbox is left as it is",
   allowCalendarChanges: "When off, Airdust only reads your calendars",
   allowReminderChanges: "When off, Airdust only reads your reminders",
   allowChatReadMarks: "In Teams, Slack and WhatsApp",

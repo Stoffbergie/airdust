@@ -1,3 +1,4 @@
+import type { SafetySwitches } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import { setSourceOn } from "../lib/sourceSettings.ts";
@@ -5,16 +6,24 @@ import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { cancelChatSignInSource } from "../lib/useChatSignIn.ts";
 import { useOptimisticToggle } from "../lib/useOptimisticToggle.ts";
 import type { ConfiguredSourceId } from "../lib/workspaceTypes.ts";
+import { SafetySwitchRow } from "./SafetySwitchRow.tsx";
 import { SettingsCalendarRows } from "./SettingsCalendarRows.tsx";
 import { SettingsChatRows } from "./SettingsChatRows.tsx";
 import { SettingsMailRows } from "./SettingsMailRows.tsx";
 import { SettingsNotesRows } from "./SettingsNotesRows.tsx";
 import { SettingsRemindersRows } from "./SettingsRemindersRows.tsx";
+import { SettingGroup } from "./ui/setting-row.tsx";
 import { SettingsPageFrame } from "./ui/settings-page-frame.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
+
+const CHANGE_PERMISSIONS: Partial<Record<ConfiguredSourceId, keyof SafetySwitches>> = {
+  mail: "allowMailChanges",
+  calendar: "allowCalendarChanges",
+  reminders: "allowReminderChanges",
+};
 
 function SourceRows({
   ws,
@@ -39,7 +48,10 @@ function SourceRows({
   }
 }
 
-/** One app: what of it Airdust reads, with a switch for all of it beside its name. */
+/**
+ * One app: what of it Airdust reads, with a switch for all of it beside its name. What Airdust may
+ * change stays within reach while the app is off, so that can be taken back at any time.
+ */
 export function SettingsSourcePage(props: {
   readonly ws: Workspace;
   readonly source: ConfiguredSourceId;
@@ -48,6 +60,7 @@ export function SettingsSourcePage(props: {
   const summary = ws.sources.find((entry) => entry.id === source);
   const state = summary?.state ?? "on";
   const name = summary?.name ?? "";
+  const changePermission = CHANGE_PERMISSIONS[source];
   const { checked: isOn, toggle: toggleSource } = useOptimisticToggle({
     key: source,
     value: state === "on",
@@ -79,6 +92,13 @@ export function SettingsSourcePage(props: {
       <div inert={isLocked} className={isLocked ? "airdust-source-off" : ""}>
         <SourceRows ws={ws} source={source} />
       </div>
+      {changePermission !== undefined && (
+        <div className="pt-[22px]">
+          <SettingGroup heading="Airdust can change">
+            <SafetySwitchRow ws={ws} permission={changePermission} />
+          </SettingGroup>
+        </div>
+      )}
     </SettingsPageFrame>
   );
 }

@@ -11,17 +11,19 @@ import { toastRpcError } from "./workspaceActionHelpers.ts";
  */
 export function useNotifications() {
   const [view, setView] = useState<NotificationsView | null>(null);
+  const [hasFailed, setHasFailed] = useState(false);
   const [isChanging, setIsChanging] = useState(false);
   const refresh = useCallback(() => {
     void callDaemonRpc<NotificationsView>("notifications.get")
-      .then((next) =>
+      .then((next) => {
+        setHasFailed(false);
         setView((known) =>
           next.access === "unavailable" && known !== null
             ? { ...next, access: known.access }
             : next,
-        ),
-      )
-      .catch(() => undefined);
+        );
+      })
+      .catch(() => setHasFailed(true));
   }, []);
   useEffect(() => {
     refresh();
@@ -36,5 +38,5 @@ export function useNotifications() {
       .finally(() => setIsChanging(false));
   };
   const isOn = view?.isOn === true && view.access !== "denied" && view.access !== "not_asked";
-  return { view, isOn, isChanging, turn };
+  return { view, hasFailed, refresh, isOn, isChanging, turn };
 }

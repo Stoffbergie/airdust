@@ -42,8 +42,22 @@ export function SettingsNotificationsPage({
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly opensAtLogin: boolean;
 }) {
-  const { view, isOn, isChanging, turn } = useNotifications();
-  if (view === null) return <SettingsPageFrame title="Notifications">{null}</SettingsPageFrame>;
+  const { view, hasFailed, refresh, isOn, isChanging, turn } = useNotifications();
+  if (view === null) {
+    return (
+      <SettingsPageFrame title="Notifications">
+        {hasFailed && (
+          <SettingGroup>
+            <SettingRow name="Could not check notifications">
+              <ActionButton tone="soft" size="sm" onClick={refresh}>
+                Try again
+              </ActionButton>
+            </SettingRow>
+          </SettingGroup>
+        )}
+      </SettingsPageFrame>
+    );
+  }
   if (view.access === "unavailable" && !view.isOn) {
     return (
       <SettingsPageFrame title="Notifications">

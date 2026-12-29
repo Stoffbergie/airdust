@@ -2,12 +2,11 @@ import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useOptimisticToggle } from "../lib/useOptimisticToggle.ts";
 import { usePermissionChecks } from "../lib/usePermissionChecks.ts";
 import { MissingAccessRow } from "./MissingAccessRow.tsx";
-import { SafetySwitchRow } from "./SafetySwitchRow.tsx";
 import { SourcePartRows } from "./SourcePartRows.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
-/** Every list of Apple Reminders, whether due ones come into the inbox, and what may be changed. */
+/** Every list of Apple Reminders, and whether due ones come into the inbox. */
 export function SettingsRemindersRows({
   ws,
 }: {
@@ -38,9 +37,6 @@ export function SettingsRemindersRows({
           </SettingRow>
         </SettingGroup>
       )}
-      <SettingGroup heading="Airdust can change">
-        <SafetySwitchRow ws={ws} permission="allowReminderChanges" />
-      </SettingGroup>
     </>
   );
 }

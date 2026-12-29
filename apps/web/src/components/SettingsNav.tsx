@@ -72,17 +72,19 @@ function NavButton(props: {
       type="button"
       aria-current={props.isOpen ? "page" : undefined}
       onClick={props.onOpen}
-      className={`flex h-[34px] w-full shrink-0 cursor-pointer items-center gap-[11px] rounded-[9px] px-2.5 text-left text-[14px] font-medium aria-[current]:bg-ink/10 aria-[current]:font-semibold aria-[current]:text-ink ${isMuted ? "text-ink-muted" : "text-ink-secondary"}`}
+      className={`flex min-h-[34px] w-full shrink-0 cursor-pointer items-center gap-[11px] rounded-[9px] px-2.5 py-1 text-left text-[14px] font-medium aria-[current]:bg-ink/10 aria-[current]:font-semibold aria-[current]:text-ink ${isMuted ? "text-ink-muted" : "text-ink-secondary"}`}
     >
       <span
         className={`flex w-[18px] shrink-0 items-center justify-center ${isMuted ? "opacity-45 grayscale" : ""}`}
       >
         {props.icon}
       </span>
-      <span className="min-w-0 flex-1 truncate">{props.name}</span>
-      {need !== undefined && (
-        <span className="shrink-0 text-[12.5px] font-medium text-flag">{need}</span>
-      )}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2">
+        <span className="max-w-full truncate">{props.name}</span>
+        {need !== undefined && (
+          <span className="shrink-0 text-[12.5px] font-medium text-overlap">{need}</span>
+        )}
+      </span>
     </button>
   );
 }
