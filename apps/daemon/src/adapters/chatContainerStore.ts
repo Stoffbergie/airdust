@@ -38,6 +38,7 @@ function upsertDmIdentity(store: StoreDb, conv: SyncedChatContainer, containerId
          initials, tint, presence, dm_id
        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unknown', ?)
        ON CONFLICT(account_id, source, subject_id) DO UPDATE SET
+         kind = excluded.kind,
          value_norm = excluded.value_norm,
          display_name = excluded.display_name,
          initials = excluded.initials,
@@ -60,7 +61,8 @@ function upsertDmIdentity(store: StoreDb, conv: SyncedChatContainer, containerId
 function hasSameFields(store: StoreDb, conv: SyncedChatContainer, id: string): boolean {
   const row = sqlGet<Record<string, string | number | null>>(
     store.db,
-    `SELECT c.kind, c.workspace_name, c.name, c.topic, c.member_count, e.value_norm AS person
+    `SELECT c.kind, c.workspace_name, c.name, c.topic, c.member_count, e.value_norm AS person,
+       e.kind AS person_kind
      FROM containers c
      LEFT JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
      WHERE c.id = ?`,
@@ -73,7 +75,8 @@ function hasSameFields(store: StoreDb, conv: SyncedChatContainer, id: string): b
     row["name"] === conv.name &&
     row["topic"] === conv.topic &&
     row["member_count"] === conv.memberCount &&
-    (conv.kind !== "dm" || row["person"] === conv.identity.value)
+    (conv.kind !== "dm" ||
+      (row["person"] === conv.identity.value && row["person_kind"] === conv.identity.kind))
   );
 }
 

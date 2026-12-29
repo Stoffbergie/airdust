@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 
+import { UNSAVED_PERSON_KIND } from "../../store/ChatListQuery.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { ListedChatConversation } from "../chatDriver.ts";
 import { readWhatsAppChangeKeys } from "./whatsappChanges.ts";
@@ -9,6 +10,8 @@ import { IS_WRITTEN_SQL } from "./whatsappMessage.ts";
 import type { WhatsAppPeople } from "./whatsappPeople.ts";
 
 const SECOND_MS = 1000;
+/** Another number makes Airdust read every chat once more, after it learned to read more of them. */
+const READING_VERSION = 2;
 /** Set on a chat the person locked, which WhatsApp only shows after a fingerprint or code. */
 const LOCKED_FLAG = 0x20000;
 const IS_KEPT_SQL = `(COALESCE(s.ZHIDDEN, 0) <> 0
@@ -160,11 +163,15 @@ export function listWhatsAppChats(
         name: isGroup ? newest.name || "Group" : people.nameOf(peerId),
         topic: "",
         memberCount: isGroup ? newest.memberCount : 2,
-        identity: { subjectId: peerId, kind: "whatsapp_user", value: peerId },
+        identity: {
+          subjectId: peerId,
+          kind: isGroup || people.isSaved(peerId) ? "whatsapp_user" : UNSAVED_PERSON_KIND,
+          value: peerId,
+        },
       },
       activityKey: sessions
         .map(({ key, lastDate, counter }) =>
-          [key, lastDate, counter, changes.get(key) ?? ""].join(":"),
+          [key, lastDate, counter, changes.get(key) ?? "", READING_VERSION].join(":"),
         )
         .join(" "),
       latestMs: toEpochMs(newest.lastDate),

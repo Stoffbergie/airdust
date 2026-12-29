@@ -121,7 +121,10 @@ export function readPlace(
   return readWhatsAppChats(session, (db) => readBackTo(toReader(db, session, known), reachesId));
 }
 
-/** Describes a conversation with its newest messages, back to one of them when that is given. */
+/**
+ * Describes a conversation with its newest messages, back to one of them when that is given. The
+ * window of WhatsApp titles someone who is not saved by their number, and not by their own name.
+ */
 export function describeWindowChat(
   session: WhatsAppSession,
   { externalId, known, reachesId }: PlaceInWhatsApp,
@@ -129,10 +132,11 @@ export function describeWindowChat(
   const peerId = findPeerId(known, externalId);
   return readWhatsAppChats(session, (db) => {
     const reader = toReader(db, session, known);
-    const names = [
-      ...listOwnNames(reader),
-      known?.listed.container.name ?? reader.people.nameOf(peerId),
-    ];
+    const ownNames = listOwnNames(reader);
+    const isTitleKnown = ownNames.length > 0 && !reader.people.isSaved(peerId);
+    const names = isTitleKnown
+      ? ownNames
+      : [...ownNames, known?.listed.container.name ?? reader.people.nameOf(peerId)];
     const sessions = listNamedSessions(db);
     const shownNames = new Set(names.map(toShownName));
     const namesakes = sessions.filter(

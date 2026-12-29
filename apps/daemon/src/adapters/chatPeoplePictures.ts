@@ -54,7 +54,10 @@ interface ListedPerson {
   readonly teamId: string | null;
 }
 
-/** Lists yourself, the people in the latest one-to-one chats and then whoever wrote last. */
+/**
+ * Lists yourself, the people in the latest one-to-one chats and then whoever wrote last. Only
+ * WhatsApp has pictures of groups to read, so it has those among them.
+ */
 function listPeople(store: StoreDb, { accountId, selfId }: ChatDriver): Map<string, ListedPerson> {
   const others = sqlAll<ListedPerson>(
     store.db,
@@ -63,7 +66,7 @@ function listPeople(store: StoreDb, { accountId, selfId }: ChatDriver): Map<stri
        FROM containers c
        JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
        WHERE c.account_id = ?1 AND c.kind = 'dm' AND c.is_included = 1
-         AND e.value_norm != c.external_id
+         AND (e.value_norm != c.external_id OR c.source = 'whatsapp')
        ORDER BY json_extract(c.meta_json, '$.latestMs') DESC LIMIT 200)
      UNION ALL SELECT * FROM (
        SELECT i.sender_subject_id, json_extract(c.meta_json, '$.workspaceTeamId')

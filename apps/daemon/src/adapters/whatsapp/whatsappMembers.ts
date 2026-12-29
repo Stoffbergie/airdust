@@ -10,6 +10,11 @@ import { readWhatsAppChats, type WhatsAppSession } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
 import { readWhatsAppPeople } from "./whatsappPeople.ts";
 
+/** Where the person's own picture is, which WhatsApp does not list with the others. */
+const OWN_PICTURE_PATH = "Media/Profile/Photo";
+/** WhatsApp keeps a small picture, the full one, or both. */
+const PICTURE_ENDINGS = [".thumb", ".jpg"];
+
 function readMemberIds(
   session: WhatsAppSession,
   sessionKeys: ReadonlyArray<number>,
@@ -29,7 +34,7 @@ function readMemberIds(
   });
 }
 
-/** Reads the newest small picture WhatsApp still has of someone, under either of their two ids. */
+/** Reads the newest picture WhatsApp still has of a person, under either of their ids, or a group. */
 async function readPicture(
   session: WhatsAppSession,
   personId: string,
@@ -44,7 +49,10 @@ async function readPicture(
       ids,
     ).map(({ path }) => path);
   });
-  const [file] = paths.flatMap((path) => findKeptMedia("", `${path}.thumb`) ?? []);
+  if (personId === session.selfId) paths.push(OWN_PICTURE_PATH);
+  const [file] = paths.flatMap((path) =>
+    PICTURE_ENDINGS.flatMap((ending) => findKeptMedia("", `${path}${ending}`) ?? []),
+  );
   if (file === undefined) return undefined;
   const bytes = await NodeFSP.readFile(file.path);
   const contentType = sniffRasterImage(bytes);

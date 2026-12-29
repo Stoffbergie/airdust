@@ -14,6 +14,8 @@ const QUOTED_SENDER = 6;
 const MENTIONED = 8;
 const QUOTED_MESSAGE = 19;
 const REACTIONS = 7;
+const TEMPLATE = 24;
+const TEMPLATE_WORDS = [2, 6];
 
 /** Where the words of a quoted message are, and what it is called when it has none. */
 const QUOTED_KINDS = [
@@ -73,6 +75,16 @@ export function readWhatsAppDetails(metadata: Uint8Array | null): WhatsAppDetail
       .filter(({ field }) => field === MENTIONED)
       .map(({ bytes }) => decodeProtobufText(bytes)),
   };
+}
+
+/** Reads the title and words of a message a business sent from a template. */
+export function readTemplateText(metadata: Uint8Array | null): string {
+  const lines = readFields(metadata)
+    .filter(({ field }) => field === TEMPLATE)
+    .flatMap(({ bytes }) =>
+      TEMPLATE_WORDS.map((field) => decodeProtobufText(readNestedMessage(bytes, 1, field))),
+    );
+  return lines.filter(Boolean).join("\n");
 }
 
 /** Reads the names behind the numbers that stand for people in the text. */
