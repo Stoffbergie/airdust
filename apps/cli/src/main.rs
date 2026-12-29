@@ -509,7 +509,7 @@ fn usage() -> String {
          icon <icon> [color] Suggest an icon for yourself: a name such as rocket, or an SVG path\n  \
          access [--wait]   Show whether the person answered, or wait for it up to 90 seconds\n  \
          whoami            Show what this token may do, and in which accounts\n  \
-         look [more]       Show in a few lines what needs you now\n  \
+         look [question]   Show what needs you now, or a day, person, chat or search\n  \
          open <ids>        Open up to five things by the short ids that look gives\n  \
          catch-up [since]  Show what is new, who waits for you and today's events\n  \
          person <name>     Show what is recent with one person\n  \
@@ -638,7 +638,7 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
     let operand = |index: usize| operands.get(index).map(String::as_str).unwrap_or_default();
     let request = match command {
         "whoami" => ("whoami", json!({})),
-        "look" => ("look", json!({ "more": operand(0) })),
+        "look" => ("look", json!({ "q": operands.join(" ") })),
         "open" => ("open", json!({ "ids": operands })),
         "catch-up" => ("catchUp", json!({ "since": operand(0) })),
         "person" => ("person", json!({ "who": operands.join(" ") })),

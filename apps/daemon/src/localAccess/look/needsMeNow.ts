@@ -1,7 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { ScopedDb } from "../../store/ScopedDb.ts";
 import { formatLocalIso } from "../../store/ScopedItem.ts";
-import { ArgumentError } from "../callArguments.ts";
 import {
   type Entry,
   type Reader,
@@ -12,6 +11,7 @@ import {
   writeEntry,
   writeMeeting,
 } from "./entryLines.ts";
+import { canReadCalendar, NO_CALENDAR } from "./eventLines.ts";
 import { writeNow } from "./plainLines.ts";
 
 const DAY_MS = 86_400_000;
@@ -29,18 +29,17 @@ interface SectionEntries {
 }
 
 /** Where to go on: after which entry, and how many were given up to that one. */
-interface NextPart {
+export interface NextPart {
   readonly section: Section;
   readonly lastId: string;
   readonly count: number;
 }
 
-/** Reads where to go on, such as `waiting:m4+8`. */
-function readMore(more: string): NextPart | undefined {
-  if (more === "") return undefined;
-  const [, name, lastId = "", count] = /^(waiting|new):([a-z]\d+)\+(\d{1,3})$/.exec(more) ?? [];
-  if (name === "waiting" || name === "new") return { section: name, lastId, count: Number(count) };
-  throw new ArgumentError(`more has to be what the answer before gave, such as "waiting:m4+8"`);
+/** Reads where to go on, such as `waiting:m4+8`, or nothing when it is another question. */
+export function readNextPart(question: string): NextPart | undefined {
+  const [, name, lastId = "", count] = /^(waiting|new):([a-z]\d+)\+(\d{1,3})$/.exec(question) ?? [];
+  if (name !== "waiting" && name !== "new") return undefined;
+  return { section: name, lastId, count: Number(count) };
 }
 
 /** Finds how many entries to skip. The last one that was given can be gone from the list by now. */
@@ -61,7 +60,7 @@ function writeSection(
   const rest = entries.length - end;
   const last = entries[end - 1];
   const next = last && `${section}:${shortenEntryId(last, reader)}+${String(end)}`;
-  const more = `${String(rest)}${hasMore ? " or more" : ""} more: look again with more "${next}"`;
+  const more = `${String(rest)}${hasMore ? " or more" : ""} more: look "${next}"`;
   const unlisted = hasMore ? NOT_ALL : "";
   return [TITLES[section], ...lines, rest > 0 ? more : unlisted]
     .filter((line) => line !== "")
@@ -75,10 +74,7 @@ function isStillToCome(event: Entry, now: string): boolean {
 }
 
 function writeToday({ entries: events, hasMore }: SectionEntries, reader: Reader): string {
-  const nowMs = Date.parse(reader.now);
-  const isReadable =
-    reader.scoped.calendar.listBusyTimes({ fromMs: nowMs, toMs: nowMs + 1 }) !== undefined;
-  if (!isReadable) return "No calendar can be read here, so meetings are not known.";
+  if (!canReadCalendar(reader)) return NO_CALENDAR;
   if (events.length === 0) return "No meetings today.";
   const coming = events.filter((event) => isStillToCome(event, reader.now));
   const endedCount = events.length - coming.length;
@@ -90,9 +86,8 @@ function writeToday({ entries: events, hasMore }: SectionEntries, reader: Reader
 /** Says in plain lines what needs the person now, or goes on with one part of that. */
 export async function writeNeedsMeNow(
   scoped: ScopedDb,
-  more: string,
+  asked?: NextPart,
 ): Promise<{ readonly text: string; readonly amount: number }> {
-  const asked = readMore(more);
   const nowMs = Date.now();
   const reader = { scoped, now: formatLocalIso(nowMs) };
   const sinceMs = nowMs - DAY_MS;

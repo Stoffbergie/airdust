@@ -31,7 +31,7 @@ const KIND_OF_HIT = {
 export interface SearchRequest extends Omit<SearchLimits, "kind"> {
   readonly query: string;
   readonly kind?: (typeof SEARCH_KINDS)[number] | undefined;
-  readonly accountId?: string | undefined;
+  readonly accountIds?: ReadonlyArray<string> | undefined;
   readonly page: Page;
 }
 
@@ -156,10 +156,10 @@ async function findWithMostWords(
 export async function searchAccounts(
   { store, searchLane }: SearchHost,
   accounts: ReadonlyArray<GrantableAccount>,
-  { query, kind, accountId, page, ...limits }: SearchRequest,
+  { query, kind, accountIds: onlyIn, page, ...limits }: SearchRequest,
 ): Promise<ScopedSearchResult> {
   const searched = accounts
-    .filter(({ id }) => accountId === undefined || id === accountId)
+    .filter(({ id }) => onlyIn?.includes(id) ?? true)
     .filter(({ source }) => canHave(source, kind));
   const accountIds = searched.map(({ id }) => id);
   const allowedAccounts = searched.flatMap(({ id, source }) => {

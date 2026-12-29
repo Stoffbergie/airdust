@@ -7,17 +7,10 @@ import {
   readId,
   readPage,
   readRequest,
-  readText,
   refuseUnknownArguments,
 } from "./callArguments.ts";
-import {
-  describeCatchUp,
-  describeDraft,
-  describeList,
-  describeRead,
-  describeReply,
-} from "./describeUse.ts";
-import { writeNeedsMeNow } from "./look/needsMeNow.ts";
+import { describeDraft, describeList, describeRead, describeReply } from "./describeUse.ts";
+import { look } from "./look/look.ts";
 import { openItems } from "./look/openItems.ts";
 import { draftMessage } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
@@ -66,10 +59,7 @@ function invalid(message: string): LocalAccessFailure {
 
 const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   ...OVERVIEW_OPERATIONS,
-  look: async (scoped, params) => {
-    const { text, amount } = await writeNeedsMeNow(scoped, readText(params, "more"));
-    return { ok: true, data: text, use: describeCatchUp(amount) };
-  },
+  look,
   open: openItems,
   "inbox.list": (scoped, params) => {
     const { items, nextOffset } = scoped.listInbox(readPage(params));
@@ -204,7 +194,7 @@ const describeConnection: Operation = (scoped) => {
 };
 
 const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
-  look: ["more"],
+  look: ["q"],
   open: ["ids"],
   catchUp: ["since", "limit"],
   person: ["who", "limit"],
