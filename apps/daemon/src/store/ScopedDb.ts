@@ -16,6 +16,7 @@ import { openScopedCalendar, type ScopedCalendar } from "./scopedCalendar.ts";
 import { type CatchUp, catchUpScoped, describeInboxItem } from "./scopedCatchUp.ts";
 import { listScopedChats, listScopedInbox } from "./scopedChats.ts";
 import type { Page, PageOf } from "./scopedPages.ts";
+import { findSearchedPeople, type PeopleRequest } from "./scopedPeople.ts";
 import { type PersonOutcome, type PersonRequest, readScopedPerson } from "./scopedPerson.ts";
 import { readScopedItem } from "./ScopedReads.ts";
 import {
@@ -26,6 +27,7 @@ import {
   type SearchRequest,
 } from "./scopedSearch.ts";
 import { listByState, type ListedState } from "./scopedStates.ts";
+import type { SearchedPeople } from "./searchConditions.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import { resolveId, shortenId } from "./shortIds.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -49,6 +51,8 @@ export interface ScopedDb {
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   /** Lists what is unread, flagged, done and so on. */
   listByState(asked: ListedState): Promise<ReadonlyArray<Record<string, unknown>>>;
+  /** Finds whom a search can be about, or nothing when nobody is called this. */
+  findPeople(request: PeopleRequest): SearchedPeople | undefined;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
   read(request: Parameters<typeof readScopedItem>[2]): ReturnType<typeof readScopedItem>;
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
@@ -97,6 +101,7 @@ export function createScopedDb(
         searchOwnMail: async (request) => searchOwnMail(host, accounts, request),
       }),
     catchUp: (request) => catchUpScoped(store, accountIds, request),
+    findPeople: (request) => findSearchedPeople(store.db, accountIds, request),
     readPerson: (request) =>
       readScopedPerson(store, accountIds, {
         ...request,

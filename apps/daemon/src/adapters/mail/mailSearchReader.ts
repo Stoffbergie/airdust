@@ -58,21 +58,40 @@ function toFoldedTerm({ text, isPhrase }: SearchTerm): string {
 
 const RECEIVED_MS = `iif(m.date_received > 1e11, m.date_received, m.date_received * 1000)`;
 
-/** SQL that is true for a message `m` from the time and the person a search is limited to. */
-function buildNarrowing(narrowing: SearchNarrowing | undefined): string {
-  if (narrowing?.mine !== undefined) {
-    return `${buildRangeCondition(RECEIVED_MS, narrowing.ranges)} AND m.sender IN (
+/** SQL that is true for a message `m` from the person a search is limited to. */
+function buildSenderCondition(narrowing: SearchNarrowing): string {
+  if (narrowing.mine !== undefined) {
+    return `m.sender IN (
       SELECT ROWID FROM addresses WHERE lower(address) IN (SELECT value FROM json_each(:mine)))`;
   }
-  const senderMatches =
-    readComparableAddress(narrowing) === undefined
-      ? (narrowing?.sender ?? []).map(
-          (_, index) => `m.sender IN (
+  if (readComparableAddress(narrowing) !== undefined) {
+    return "m.sender IN (SELECT ROWID FROM addresses WHERE lower(address) = :address)";
+  }
+  const senderMatches = narrowing.sender.map(
+    (_, index) => `m.sender IN (
       SELECT rowid FROM words_addresses WHERE words_addresses MATCH :sender${String(index)})`,
-        )
-      : ["m.sender IN (SELECT ROWID FROM addresses WHERE lower(address) = :address)"];
-  const isFromSender = senderMatches.length === 0 ? [] : [`(${senderMatches.join(" OR ")})`];
-  return [buildRangeCondition(RECEIVED_MS, narrowing?.ranges), ...isFromSender].join(" AND ");
+  );
+  return senderMatches.length === 0 ? "TRUE" : `(${senderMatches.join(" OR ")})`;
+}
+
+/** SQL that is true for a message `m` from or to the people a search is about. */
+function buildPeopleCondition(db: DatabaseSync, { people }: SearchNarrowing): string {
+  if (people === undefined) return "TRUE";
+  const theirs = `(SELECT ROWID FROM addresses
+    WHERE lower(address) IN (SELECT value FROM json_each(:people)))`;
+  if (!hasTable(db, "recipients")) return `m.sender IN ${theirs}`;
+  return `(m.sender IN ${theirs}
+    OR m.ROWID IN (SELECT message FROM recipients WHERE address IN ${theirs}))`;
+}
+
+/** SQL that is true for a message `m` from the time and with the people a search is limited to. */
+function buildNarrowing(db: DatabaseSync, narrowing: SearchNarrowing | undefined): string {
+  if (narrowing === undefined) return "TRUE";
+  return [
+    buildRangeCondition(RECEIVED_MS, narrowing.ranges),
+    buildSenderCondition(narrowing),
+    buildPeopleCondition(db, narrowing),
+  ].join(" AND ");
 }
 
 function listMailboxes(db: DatabaseSync, query: MailSearchQuery) {
@@ -211,7 +230,7 @@ function* findMatchingRowIds(
   query: MailSearchQuery,
   match: TermMatch,
 ): Generator<number> {
-  const { sender = [], mine } = query.narrowing ?? {};
+  const { sender = [], mine, people } = query.narrowing ?? {};
   const address = readComparableAddress(query.narrowing);
   const senderWords = sender.map((term, index) => [
     `sender${String(index)}`,
@@ -220,7 +239,7 @@ function* findMatchingRowIds(
   const senderParams = address === undefined ? senderWords : [["address", address]];
   const conditions = [
     ...match.conditions,
-    buildNarrowing(query.narrowing),
+    buildNarrowing(db, query.narrowing),
     isShownMail(db, listMailboxes(db, query)),
   ];
   const statement = db.prepare(
@@ -233,6 +252,7 @@ function* findMatchingRowIds(
     ...match.params,
     ...Object.fromEntries(senderParams),
     ...(mine !== undefined && { mine: JSON.stringify([...mine]) }),
+    ...(people !== undefined && { people: JSON.stringify(people.addresses) }),
   });
   for (const row of rows) yield Number(row["rowId"]);
 }

@@ -1,5 +1,6 @@
 import { SEARCH_KINDS } from "../../store/scopedSearch.ts";
 import { type EntryState, STATES } from "../../store/scopedStates.ts";
+import { isMe } from "../../store/searchNarrowing.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
 import { readLength } from "./freeTime.ts";
@@ -8,6 +9,8 @@ import { readTimes, takeTime, type TimeClock } from "./questionTime.ts";
 const PARTS = /([a-z]+):("[^"]*"|\S*)|"[^"]*"|\S+/gi;
 const OPERATORS = [
   "from",
+  "to",
+  "with",
   "type",
   "account",
   "in",
@@ -21,10 +24,11 @@ const OPERATORS = [
   "skip",
 ] as const;
 const NOT_HERE = new Set(
-  "to cc bcc with subject label folder size filename since until date sender kind by priority status tag category importance".split(
+  "cc bcc subject label folder size filename since until date sender kind by priority status tag category importance".split(
     " ",
   ),
 );
+const NOT_WITH_STATE = ["to", "with", "in", "has"] as const;
 const ASKED_STATES = STATES.filter((state) => state !== "mentioned");
 const FILE_TYPE = /^(?:pdf|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|gif|zip|ic|md)$/;
 const LATEST = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
@@ -38,6 +42,8 @@ export interface Question {
   /** The words with the time that was among them. */
   readonly allWords: string;
   readonly from: string | undefined;
+  /** Whom it has to be from, to or with. */
+  readonly person: string | undefined;
   readonly kind: (typeof SEARCH_KINDS)[number] | undefined;
   readonly account: string | undefined;
   /** The name of the chat it has to be in. */
@@ -70,6 +76,16 @@ function readKind(text: string | undefined): Question["kind"] {
   throw new ArgumentError(`type: has to be one of ${SEARCH_KINDS.join(", ")}`);
 }
 
+/** Reads who wrote it and with whom it is. What is to someone is what the person wrote to them. */
+function readPeople(given: ReadonlyMap<Operator, string>): Pick<Question, "from" | "person"> {
+  const [from, to, person] = [given.get("from"), given.get("to"), given.get("with")];
+  if (to === undefined) return { from, person };
+  if ((person ?? from) !== undefined)
+    throw new ArgumentError("to: does not go with from: or with:");
+  if (isMe(to)) throw new ArgumentError("to: is for what you wrote to someone. Leave out to:me");
+  return { from: "me", person: to };
+}
+
 /** Reads what something has to have, as a kind of thing and a word to find. */
 function readHas(asked: string | undefined): {
   readonly kind?: Question["kind"];
@@ -99,8 +115,9 @@ function readState(given: ReadonlyMap<Operator, string>): EntryState | undefined
   if (who !== undefined && who.toLowerCase() !== "me") {
     throw new ArgumentError("mentions: only knows me. Search for other names by their words");
   }
-  if ((asked ?? who) !== undefined && (given.has("in") || given.has("has"))) {
-    throw new ArgumentError("in: and has: do not go with is: or mentions:");
+  const isElsewhere = NOT_WITH_STATE.some((name) => given.has(name));
+  if ((asked ?? who) !== undefined && isElsewhere) {
+    throw new ArgumentError("to:, with:, in: and has: do not go with is: or mentions:");
   }
   if (asked === undefined) return who === undefined ? undefined : "mentioned";
   if (who !== undefined) throw new ArgumentError("Give is: or mentions:, not both");
@@ -168,7 +185,7 @@ export function readQuestion(text: string, nowMs: number): Question {
   return {
     words: found.words.join(" "),
     allWords: words.join(" "),
-    from: given.get("from"),
+    ...readPeople(given),
     kind: pickKind(given),
     account: given.get("account"),
     chat: given.get("in"),

@@ -69,7 +69,8 @@ function toMailHit(
 
 /** Whether a conversation is found once, by its newest mail, as for a connection's date alone. */
 function isOneOfEach({ isConnectionSearch, terms, narrowing }: SearchContext): boolean {
-  const hasWriter = narrowing?.mine !== undefined || (narrowing?.sender ?? []).length > 0;
+  const isAboutPeople = (narrowing?.mine ?? narrowing?.people) !== undefined;
+  const hasWriter = isAboutPeople || (narrowing?.sender ?? []).length > 0;
   return isConnectionSearch && terms.length === 0 && !hasWriter;
 }
 
@@ -180,7 +181,7 @@ export function findUnstoredMail(
 ): Array<MailEnvelopeRecord> {
   if (!isMailEnabled(ctx.db)) return [];
   try {
-    const isStored = readStoredCheck(ctx.db);
+    const isStored = ctx.narrowing?.people === undefined ? readStoredCheck(ctx.db) : () => false;
     const isDeleted = readDeletedCheck(ctx);
     const isOnePerConversation = isOneOfEach(ctx);
     const hasNewerStored = isOnePerConversation ? readNewerStoredCheck(ctx) : () => false;
