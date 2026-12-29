@@ -1,6 +1,8 @@
 // @effect-diagnostics globalTimers:off nodeBuiltinImport:off
 import * as NodePath from "node:path";
 
+import type { PageChat, PageTask, WindowAnswer } from "@airdust/shared/whatsappPage";
+
 import { lookUntil, PageRefusal, refusePage, WhatsAppPageHands } from "./whatsappPageHands.ts";
 
 const CHAT_LOOK_MS = 6000;
@@ -12,37 +14,22 @@ const PREVIEW_LOOK_MS = 20_000;
 const SEARCH = `document.querySelector("[data-testid=chat-list-search-container] input")`;
 const BOX = `document.querySelector("#main footer [contenteditable=true]")`;
 const QUOTE = `document.querySelector("#main footer [data-testid=quoted-message]")`;
-const SEND = `document.querySelector("#main footer [data-testid=compose-btn-send], #main footer [aria-label=Send]")`;
+const FOOTER_BUTTONS = `[...document.querySelectorAll("#main footer button")]`;
 const MENU_ITEMS = `[...document.querySelectorAll("[role=menuitem], [role=application] li")]`;
 const FLOATING = `[...document.querySelectorAll("[role=dialog] button, [role=dialog] [role=button]")]
   .filter((button) => !button.closest("#main [data-id]"))`;
-const EMOJI_SEARCH = `document.querySelector("[aria-label='Search reaction']")`;
+const EMOJI_SEARCH = `document.querySelector("[data-testid=reaction_emoji_picker] input")`;
+const OPEN_ROW = `document.querySelector("#pane-side [aria-selected=true]")`;
+/** Signs that only turn the direction of a text, or ask for the coloured look of an emoji. */
+const UNSEEN = "[\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufe0f]";
 
-/** A chat as the daemon describes it, with its newest messages first. */
-interface PageChat {
-  readonly names: ReadonlyArray<string>;
-  readonly phone: string;
-  readonly messages: ReadonlyArray<{ readonly id: string }>;
+/** The first of these elements with this icon, as their words are in the language of the Mac. */
+function withIcon(elements: string, icon: string): string {
+  return `${elements}.find((element) =>
+    [...element.querySelectorAll("svg title")].some((title) => title.textContent.endsWith("${icon}")))`;
 }
 
-/** Something to do in a chat, as the daemon asks for it. */
-export type PageTask = { readonly chat: PageChat } & (
-  | { readonly kind: "file"; readonly path: string }
-  | { readonly kind: "answer"; readonly messageId: string; readonly text: string }
-  | {
-      readonly kind: "react";
-      readonly messageId: string;
-      readonly emoji: string;
-      readonly isOn: boolean;
-    }
-  | { readonly kind: "read" }
-);
-
-/** How it went. Without a reason everything was done. */
-export interface PageAnswer {
-  readonly reason?: string;
-  readonly mayBeSent: boolean;
-}
+const SEND = withIcon(FOOTER_BUTTONS, "ic-send-filled");
 
 function messageAt(id: string): string {
   return `document.querySelector('#main [data-id="' + CSS.escape(${JSON.stringify(id)}) + '"]')`;
@@ -101,9 +88,11 @@ class PageTaskRun {
     const digits = JSON.stringify(this.chat.phone);
     const names = JSON.stringify(this.chat.names);
     const rows = `[...document.querySelectorAll("#pane-side [role=row]")].filter((row) => {
-      const title = row.querySelector("[data-testid=cell-frame-title]")?.innerText.trim() ?? "";
+      const clean = (name) =>
+        name.normalize("NFC").replace(/${UNSEEN}/g, "").replace(/\\s+/g, " ").trim();
+      const title = clean(row.querySelector("[data-testid=cell-frame-title] [title]")?.title ?? "");
       const isPhone = ${digits} !== "" && title.replace(/\\D/g, "") === ${digits};
-      return isPhone || ${names}.includes(title.replace(/\\s*\\((You|Jy)\\)$/, ""));
+      return isPhone || ${names}.some((name) => clean(name) === title);
     })`;
     await this.page.write(SEARCH, words);
     const count = await lookUntil(
@@ -201,13 +190,13 @@ class PageTaskRun {
     const message = await this.pointAtMessage(id);
     const options = `${message}?.querySelector("[data-testid=icon-down-context]")`;
     await this.page.press(options, "whatsapp_not_offered");
-    const reply = `${MENU_ITEMS}.find((item) => item.innerText.trim() === "Reply")`;
-    await this.page.press(reply, "whatsapp_not_offered");
+    await this.page.press(withIcon(MENU_ITEMS, "ic-reply"), "whatsapp_not_offered");
     await this.page.waitFor(QUOTE, "whatsapp_not_offered");
     await this.page.write(BOX, text);
     const letters = (words: string) => words.replaceAll(/[^\p{L}\p{N}]+/gu, "");
     const written = await this.page.read<string>(`${BOX}.innerText`);
-    const isReady = letters(written) === letters(text) && (await this.page.has(QUOTE));
+    const isWritten = letters(written) === letters(text) && (await this.page.has(QUOTE));
+    const isReady = isWritten && (await lookUntil(() => this.page.has(SEND))) === true;
     if (!isReady) {
       await this.clearBox();
       refusePage("whatsapp_not_typed");
@@ -216,6 +205,12 @@ class PageTaskRun {
     this.mayBeSent = true;
     await this.page.press(SEND, "whatsapp_not_typed");
     await this.page.waitFor(`${BOX}?.innerText.trim() === ""`, "whatsapp_not_taken");
+  }
+
+  /** Waits until the chat that was opened no longer counts as unread. */
+  async read(): Promise<void> {
+    const isRead = `${OPEN_ROW} && !${OPEN_ROW}.querySelector("[data-testid=icon-unread-count]")`;
+    await this.page.waitFor(isRead, "whatsapp_not_offered");
   }
 
   /** Gives the page a file for the picker it asks for, so that no picker ever shows. */
@@ -230,8 +225,7 @@ class PageTaskRun {
         if (method === "Page.fileChooserOpened") resolve(asked.backendNodeId);
       });
       const timer = setTimeout(() => resolve(undefined), ROW_LOOK_MS);
-      const item = `${MENU_ITEMS}.find((entry) => entry.innerText.trim() === "Document")`;
-      await this.page.press(item, "whatsapp_file_refused");
+      await this.page.press(withIcon(MENU_ITEMS, "ic-description-filled"), "whatsapp_file_refused");
       const backendNodeId = await promise;
       clearTimeout(timer);
       if (backendNodeId === undefined) refusePage("whatsapp_file_refused");
@@ -244,10 +238,7 @@ class PageTaskRun {
 
   async sendFile(path: string): Promise<void> {
     await this.requireEmptyBox();
-    await this.page.press(
-      `document.querySelector("#main footer [aria-label=Attach]")`,
-      "whatsapp_file_refused",
-    );
+    await this.page.press(withIcon(FOOTER_BUTTONS, "ic-add"), "whatsapp_file_refused");
     await this.chooseFile(path);
     const name = JSON.stringify(NodePath.basename(path));
     await this.page.waitFor(
@@ -255,8 +246,9 @@ class PageTaskRun {
       "whatsapp_file_refused",
       PREVIEW_LOOK_MS,
     );
-    const send = `[...document.querySelectorAll("[aria-label^=Send]")]
-      .findLast((button) => !button.closest("#main footer"))`;
+    const buttons = `[...document.querySelectorAll("button, [role=button]")]
+      .filter((button) => !button.closest("#main footer"))`;
+    const send = withIcon(buttons, "ic-send-filled");
     await this.page.pointAt(send, "whatsapp_file_refused", PREVIEW_LOOK_MS);
     this.mayBeSent = true;
     await this.page.press(send, "whatsapp_file_refused");
@@ -266,6 +258,7 @@ class PageTaskRun {
 
 async function run(steps: PageTaskRun, task: PageTask): Promise<void> {
   await steps.open();
+  if (task.kind === "read") await steps.read();
   if (task.kind === "react") await steps.react(task.messageId, task.emoji, task.isOn);
   if (task.kind === "answer") await steps.answer(task.messageId, task.text);
   if (task.kind === "file") await steps.sendFile(task.path);
@@ -275,13 +268,14 @@ async function run(steps: PageTaskRun, task: PageTask): Promise<void> {
 export async function doOnWhatsAppPage(
   contents: Electron.WebContents,
   task: PageTask,
-): Promise<PageAnswer> {
+): Promise<WindowAnswer> {
   const page = new WhatsAppPageHands(contents);
   const steps = new PageTaskRun(page, task.chat);
   const hasNoDialog = async () => !(await page.has(`document.querySelector("[role=dialog]")`));
   try {
     await page.closeUntil(hasNoDialog);
-    await run(steps, task);
+    if (task.kind === "read") await page.whileLookedAt(() => run(steps, task));
+    else await run(steps, task);
     return { mayBeSent: steps.mayBeSent };
   } catch (error) {
     const reason = error instanceof PageRefusal ? error.message : "whatsapp_window_changed";

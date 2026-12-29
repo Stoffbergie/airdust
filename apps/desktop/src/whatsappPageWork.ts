@@ -3,26 +3,23 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 import * as Electron from "electron";
 
+import type { PageJob, PageReport } from "@airdust/shared/whatsappPage";
+
 import type { DaemonEndpoint } from "./daemonProcess.ts";
-import { isWhatsAppPageLinked, linkWhatsAppPage, runWhatsAppPageTask } from "./whatsappPage.ts";
-import type { PageAnswer, PageTask } from "./whatsappPageTasks.ts";
+import {
+  findPageUse,
+  isWhatsAppPageLinked,
+  linkWhatsAppPage,
+  runWhatsAppPageTask,
+  usePage,
+} from "./whatsappPage.ts";
 
 const TRY_AGAIN_MS = 3000;
 
-interface PageJob {
-  readonly id: string;
-  readonly task: PageTask;
-}
-
-interface PageReport {
-  readonly jobId: string;
-  readonly answer: PageAnswer;
-}
-
-/** Tells the daemon how the last thing went, and waits until it has something else to do. */
-async function askForJob(
+/** Tells the daemon how a job went, or waits until there is one when there is nothing to tell. */
+async function callDaemon(
   daemon: DaemonEndpoint,
-  report: PageReport | undefined,
+  report?: PageReport,
 ): Promise<PageJob | undefined> {
   const response = await fetch(`http://127.0.0.1:${String(daemon.port)}/api/whatsapp-page`, {
     method: "POST",
@@ -43,24 +40,35 @@ let isWorking = false;
 async function work(reachDaemon: () => Promise<DaemonEndpoint | null>): Promise<void> {
   if (isWorking) return;
   isWorking = true;
-  let report: PageReport | undefined;
-  while (isWhatsAppPageLinked() || report !== undefined) {
+  while (isWhatsAppPageLinked()) {
     try {
       const daemon = await reachDaemon();
       if (daemon === null) throw new Error("The daemon is not there");
-      const job = await askForJob(daemon, report);
-      report = job && { jobId: job.id, answer: await runWhatsAppPageTask(job.task) };
+      const job = await callDaemon(daemon);
+      if (job === undefined) continue;
+      await usePage(async () => {
+        await callDaemon(daemon, { jobId: job.id, answer: await runWhatsAppPageTask(job.task) });
+      });
     } catch {
-      report = undefined;
       await NodeTimersPromises.setTimeout(TRY_AGAIN_MS);
     }
   }
   isWorking = false;
 }
 
+/** Quits a moment later when something is on its way, so that nobody loses a message that way. */
+function finishBeforeQuitting(event: Electron.Event): void {
+  const use = findPageUse();
+  if (use === undefined) return;
+  event.preventDefault();
+  for (const win of Electron.BrowserWindow.getAllWindows()) win.hide();
+  void use.then(() => Electron.app.quit());
+}
+
 /** Starts working for the daemon when the page is linked, and lets the main window link it. */
 export function registerWhatsAppPage(reachDaemon: () => Promise<DaemonEndpoint | null>): void {
   void work(reachDaemon);
+  Electron.app.on("before-quit", finishBeforeQuitting);
   Electron.ipcMain.handle("airdust:is-whatsapp-linked", () => isWhatsAppPageLinked());
   Electron.ipcMain.handle("airdust:link-whatsapp", async () => {
     const isLinked = await linkWhatsAppPage();

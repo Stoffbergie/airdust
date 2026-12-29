@@ -1,19 +1,20 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
+import type { PageReport } from "@airdust/shared/whatsappPage";
+
 import { asRecord } from "../adapters/jsonValue.ts";
-import { type PageReport, takePageJob } from "../adapters/whatsapp/whatsappPage.ts";
+import { takePageAnswer, waitForPageJob } from "../adapters/whatsapp/whatsappPage.ts";
 import { readJsonBody, sendJson } from "./httpHelpers.ts";
 
-function readReport(body: Record<string, unknown>): PageReport {
+function readReport(body: Record<string, unknown>): PageReport | undefined {
   const { jobId, answer } = body;
-  const { mayBeSent, reason, isLeft } = asRecord(answer);
-  if (typeof jobId !== "string" || typeof mayBeSent !== "boolean") return {};
-  const hasReason = typeof reason === "string";
-  return { jobId, answer: { mayBeSent, isLeft: isLeft === true, ...(hasReason && { reason }) } };
+  const { mayBeSent, reason } = asRecord(answer);
+  if (typeof jobId !== "string" || typeof mayBeSent !== "boolean") return undefined;
+  return { jobId, answer: { mayBeSent, ...(typeof reason === "string" && { reason }) } };
 }
 
-/** Answers the app with the next thing to do on its page of WhatsApp Web, once there is one. */
+/** Takes what the app says about a job, or answers with the next thing to do once there is one. */
 export async function handleWhatsAppPageRequest(
   req: NodeHttp.IncomingMessage,
   res: NodeHttp.ServerResponse,
@@ -21,6 +22,11 @@ export async function handleWhatsAppPageRequest(
   const gone = new AbortController();
   res.once("close", () => gone.abort());
   const report = readReport(await readJsonBody(req));
-  const job = await takePageJob(report, gone.signal);
+  if (report !== undefined) {
+    takePageAnswer(report);
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+  const job = await waitForPageJob(gone.signal);
   if (!gone.signal.aborted) sendJson(res, 200, { ok: true, job });
 }

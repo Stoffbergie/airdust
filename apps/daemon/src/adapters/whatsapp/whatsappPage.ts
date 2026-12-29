@@ -1,26 +1,11 @@
 // @effect-diagnostics globalDate:off globalTimers:off nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
-import type { WindowAnswer, WindowTask } from "./whatsappWindow.ts";
-import type { WindowChat } from "./whatsappWindowChat.ts";
+import type { PageJob, PageReport, PageTask, WindowAnswer } from "@airdust/shared/whatsappPage";
 
 /** The app asks for work again right after an answer, so a gap this long means it is gone. */
 const GONE_AFTER_MS = 5000;
 const HOLD_MS = 60_000;
-
-type PageTask = WindowTask & { readonly chat: WindowChat };
-
-/** One thing to do on the hidden page of WhatsApp Web that the app keeps. */
-interface PageJob {
-  readonly id: string;
-  readonly task: PageTask;
-}
-
-/** What the app says when it asks for work: how its last job went, when it had one. */
-export interface PageReport {
-  readonly jobId?: string | undefined;
-  readonly answer?: WindowAnswer | undefined;
-}
 
 const NO_ANSWER: WindowAnswer = { reason: "whatsapp_no_answer", mayBeSent: true };
 
@@ -53,18 +38,21 @@ export async function runOnPage(task: PageTask, timeoutMs: number): Promise<Wind
   return answer;
 }
 
+/** Takes the answer to the job that the app was given. */
+export function takePageAnswer({ jobId, answer }: PageReport): void {
+  if (handedOut?.id !== jobId) return;
+  lastAskedAtMs = Date.now();
+  handedOut = undefined;
+  finishJob?.(answer);
+}
+
 /**
- * Takes the answer to the last job and waits for the next one. An app that asks without an answer
- * to the job it was given has started again meanwhile.
+ * Waits for the next job. An app that asks without having answered the one it was given has started
+ * again meanwhile.
  */
-export async function takePageJob(
-  { jobId, answer }: PageReport,
-  isGone: AbortSignal,
-): Promise<PageJob | undefined> {
-  if (handedOut !== undefined) {
-    finishJob?.(jobId === handedOut.id && answer !== undefined ? answer : NO_ANSWER);
-    handedOut = undefined;
-  }
+export async function waitForPageJob(isGone: AbortSignal): Promise<PageJob | undefined> {
+  if (handedOut !== undefined) finishJob?.(NO_ANSWER);
+  handedOut = undefined;
   giveToApp?.(undefined);
   const { promise, resolve } = Promise.withResolvers<PageJob | undefined>();
   const giveNothing = () => resolve(undefined);

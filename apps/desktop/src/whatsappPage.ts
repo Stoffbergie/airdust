@@ -4,9 +4,11 @@ import * as NodePath from "node:path";
 
 import * as Electron from "electron";
 
+import type { PageTask, WindowAnswer } from "@airdust/shared/whatsappPage";
+
 import { removeAppNames } from "./callSite.ts";
 import { lookUntil } from "./whatsappPageHands.ts";
-import { doOnWhatsAppPage, type PageAnswer, type PageTask } from "./whatsappPageTasks.ts";
+import { doOnWhatsAppPage } from "./whatsappPageTasks.ts";
 
 const PAGE_URL = "https://web.whatsapp.com/";
 const LOAD_MS = 45_000;
@@ -71,11 +73,38 @@ async function readState(win: Electron.BrowserWindow): Promise<PageState> {
 let hiddenPage: Electron.BrowserWindow | undefined;
 let unloadTimer: NodeJS.Timeout | undefined;
 
+let currentUse: Promise<void> | undefined;
+
+/** Resolves once nothing is done on the page any more, or is nothing when that is so already. */
+export function findPageUse(): Promise<void> | undefined {
+  return currentUse;
+}
+
 /** Lets go of the page, which also lets the app quit when nothing else is open. */
-export function unloadWhatsAppPage(): void {
+function unloadPage(): void {
   clearTimeout(unloadTimer);
   hiddenPage?.destroy();
   hiddenPage = undefined;
+}
+
+/** Lets go of the page as soon as what is done there is finished. */
+export async function unloadWhatsAppPage(): Promise<void> {
+  await currentUse;
+  unloadPage();
+}
+
+/** Keeps the page there until something was done and told to who asked for it. */
+export async function usePage(work: () => Promise<void>): Promise<void> {
+  clearTimeout(unloadTimer);
+  const use = Promise.withResolvers<void>();
+  currentUse = use.promise;
+  try {
+    await work();
+  } finally {
+    currentUse = undefined;
+    unloadTimer = setTimeout(unloadPage, UNLOAD_AFTER_MS);
+    use.resolve();
+  }
 }
 
 /** Has the page ready out of sight, or says why it is not. */
@@ -90,25 +119,22 @@ async function openHiddenPage(): Promise<Electron.BrowserWindow | string> {
     return seen === "loading" ? undefined : seen;
   }, LOAD_MS);
   if (state === "linked") return win;
-  unloadWhatsAppPage();
+  unloadPage();
   if (state === undefined) return "whatsapp_page_not_loaded";
   NodeFS.rmSync(linkedMark(), { force: true });
   return "whatsapp_page_signed_out";
 }
 
 /** Does something in WhatsApp without showing anything. */
-export async function runWhatsAppPageTask(task: PageTask): Promise<PageAnswer> {
-  clearTimeout(unloadTimer);
+export async function runWhatsAppPageTask(task: PageTask): Promise<WindowAnswer> {
   const page = await openHiddenPage();
   if (typeof page === "string") return { reason: page, mayBeSent: false };
-  const answer = await doOnWhatsAppPage(page.webContents, task);
-  unloadTimer = setTimeout(unloadWhatsAppPage, UNLOAD_AFTER_MS);
-  return answer;
+  return doOnWhatsAppPage(page.webContents, task);
 }
 
 /** Shows the page for the person to scan its code with their phone, and tells whether they did. */
 export async function linkWhatsAppPage(): Promise<boolean> {
-  unloadWhatsAppPage();
+  unloadPage();
   const win = createPageWindow(true);
   win.webContents.loadURL(PAGE_URL).catch(() => undefined);
   const outcome = await lookUntil(async () => {

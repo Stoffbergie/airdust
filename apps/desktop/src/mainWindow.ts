@@ -101,7 +101,7 @@ export function createMainWindow(options: {
   const matchBackground = () => win.setBackgroundColor(windowBackground());
   Electron.nativeTheme.on("updated", matchBackground);
   win.once("closed", () => Electron.nativeTheme.off("updated", matchBackground));
-  win.once("closed", unloadWhatsAppPage);
+  win.once("closed", () => void unloadWhatsAppPage());
   win.once("ready-to-show", () => {
     win.show();
     win.focus();

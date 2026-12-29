@@ -91,6 +91,18 @@ export class WhatsAppPageHands {
     if (isThere === undefined) refusePage(reason);
   }
 
+  /** Has the page take itself for the one in front, without which it counts nothing as read. */
+  async whileLookedAt(run: () => Promise<void>): Promise<void> {
+    const { debugger: protocol } = this.contents;
+    protocol.attach("1.3");
+    try {
+      await protocol.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+      await run();
+    } finally {
+      protocol.detach();
+    }
+  }
+
   /** Closes whatever is open until `isClosed`, so that nothing that arrives there counts as read. */
   async closeUntil(isClosed: () => Promise<boolean>): Promise<void> {
     for (let presses = 0; presses < CLOSE_PRESSES && !(await isClosed()); presses += 1) {

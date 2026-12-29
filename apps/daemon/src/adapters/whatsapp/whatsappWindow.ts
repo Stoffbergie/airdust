@@ -1,3 +1,5 @@
+import type { WindowAnswer, WindowTask } from "@airdust/shared/whatsappPage";
+
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import { asRecord } from "../jsonValue.ts";
 import { runMacTool } from "./macTool.ts";
@@ -18,33 +20,6 @@ const PROGRAM = [
 ].join("\n");
 const ASK_TIMEOUT_MS = 20_000;
 const TASK_TIMEOUT_MS = 120_000;
-
-/** Something to do in a conversation, in WhatsApp's own window. */
-export type WindowTask =
-  | { readonly kind: "file"; readonly path: string }
-  | {
-      readonly kind: "answer";
-      readonly messageId: string;
-      readonly text: string;
-      /** Whether an earlier try can have left the text in WhatsApp's box. */
-      readonly mayBeLeft: boolean;
-    }
-  | {
-      readonly kind: "react";
-      readonly messageId: string;
-      readonly emoji: string;
-      readonly isOn: boolean;
-    }
-  | { readonly kind: "read" };
-
-/** How it went. Without a reason everything was done. */
-export interface WindowAnswer {
-  readonly reason?: string | undefined;
-  /** Whether a message can be on its way, also when something went wrong after that. */
-  readonly mayBeSent: boolean;
-  /** Whether it still stands in WhatsApp's window, where the person can send it. */
-  readonly isLeft?: boolean | undefined;
-}
 
 /** How often to look whether WhatsApp's window is free, and for how long. */
 export const FREE_INTERVAL_MS = 3000;
