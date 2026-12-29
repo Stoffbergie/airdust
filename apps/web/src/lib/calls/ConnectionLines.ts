@@ -21,6 +21,8 @@ export class ConnectionLines {
   private readonly used = new Map<"in" | "out", ReadonlyArray<string>>();
   /** Two changes at once would get in each other's way. */
   private lastChange: Promise<void> = Promise.resolve();
+  /** Limits the own pictures again, as every description of Teams turns all their sizes on. */
+  limitPictures: () => Promise<void> = () => Promise.resolve();
 
   constructor(peer: RTCPeerConnection) {
     this.peer = peer;
@@ -30,9 +32,11 @@ export class ConnectionLines {
   async takeAnswer(sdp: string): Promise<void> {
     if (this.latest !== undefined) return;
     this.latest = { type: "answer", sdp };
-    await this.inTurn(() =>
-      this.peer.setRemoteDescription({ type: "answer", sdp: restPictures(sdp, this.listUsed()) }),
-    );
+    await this.inTurn(async () => {
+      const rested = restPictures(sdp, this.listUsed());
+      await this.peer.setRemoteDescription({ type: "answer", sdp: rested });
+      await this.limitPictures();
+    });
   }
 
   /** Follows a change by Teams. `answer` sends the reply, which holds all lines. */
@@ -41,6 +45,7 @@ export class ConnectionLines {
     await this.inTurn(async () => {
       await this.peer.setRemoteDescription({ type: "offer", sdp });
       await this.peer.setLocalDescription();
+      await this.limitPictures();
       await answer();
     });
   }
@@ -77,5 +82,6 @@ export class ConnectionLines {
     const sdp = restPictures(latest.sdp, this.listUsed());
     await peer.setRemoteDescription({ type: latest.type, sdp });
     if (!isAnswer) await peer.setLocalDescription();
+    await this.limitPictures();
   }
 }

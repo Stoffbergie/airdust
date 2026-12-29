@@ -92,6 +92,8 @@ export class CallConnection {
   private startTimer: number | undefined;
   private isToldMuted: boolean | undefined;
   private isWaiting = false;
+  /** Teams can tell who is in the call before there is a connection. */
+  private hasViewers = true;
   private isClosed = false;
 
   constructor(request: CallRequest, listener: CallListener) {
@@ -245,7 +247,10 @@ export class CallConnection {
     this.lines = new ConnectionLines(peer);
     preferPlainOpus(peer.addTransceiver("audio", { direction: "sendrecv" }));
     const ownLines = this.request.isSoundOnly === true ? {} : addPictureLines(peer);
-    this.sent = new SentPictures(this.callId, this.lines, ownLines);
+    this.sent = new SentPictures(this.callId, this.lines, {
+      ownLines,
+      hasViewers: this.hasViewers,
+    });
     peer.addEventListener("track", ({ track }) => {
       if (track.kind !== "audio") return;
       void this.others.play(track);
@@ -270,7 +275,11 @@ export class CallConnection {
   }
 
   private async receive(event: CallEvent): Promise<void> {
-    if (event.kind === "people") this.listener.onPeople(event.people);
+    if (event.kind === "people") {
+      this.listener.onPeople(event.people);
+      this.hasViewers = event.hasViewers;
+      await this.tryPicture(() => this.sent?.sendTo(event.hasViewers));
+    }
     if (event.kind === "pictures") {
       await this.tryPicture(() => this.takePictures(event.pictures));
     }

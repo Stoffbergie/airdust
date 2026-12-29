@@ -61,7 +61,12 @@ export const CallEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("answer"), sdp: Schema.String }),
   /** Teams wants to change the connection, which the window answers with `calls.answer`. */
   Schema.Struct({ kind: Schema.Literal("offer"), sdp: Schema.String }),
-  Schema.Struct({ kind: Schema.Literal("people"), people: Schema.Array(CallPersonView) }),
+  /** Who is in the call. `hasViewers` also counts a recorder, which is not among the people. */
+  Schema.Struct({
+    kind: Schema.Literal("people"),
+    people: Schema.Array(CallPersonView),
+    hasViewers: Schema.Boolean,
+  }),
   /** Which pictures come in now, or are asked for. */
   Schema.Struct({ kind: Schema.Literal("pictures"), pictures: Schema.Array(CallPicture) }),
   /** Which sizes of an own picture somebody watches. The others need not be made. */

@@ -159,6 +159,20 @@ function forgetOtherDevices(
   for (const [id, { view }] of members) if (view.isOtherDevice) members.delete(id);
 }
 
+/** Which programs are in the call, such as the recorder of Teams. They are not shown. */
+export function updateCallBots(
+  known: ReadonlySet<string>,
+  roster: Record<string, unknown>,
+): ReadonlySet<string> {
+  const bots = new Set(known);
+  for (const [id, news] of Object.entries(asRecord(roster["participants"]))) {
+    if (!BOT_RE.test(id)) continue;
+    if (news === null || asRecord(news)["state"] === "inactive") bots.delete(id);
+    else bots.add(id);
+  }
+  return bots;
+}
+
 /** Works the news of Teams into who was known. It only names who came, changed or left. */
 export function updateCallMembers(
   known: CallMembers,

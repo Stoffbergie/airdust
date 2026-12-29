@@ -2,6 +2,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { CallPictureKind, CallPictureLayer, ShowPictureInput } from "@airdust/contracts";
 
 import type { ConnectionLines } from "./ConnectionLines.ts";
+import { noteCall } from "./noteCall.ts";
 import { FIRST_LAYERS, limitPicture } from "./ownVideo.ts";
 
 interface Told {
@@ -20,11 +21,19 @@ export class SentPictures {
   private readonly shown = new Map<CallPictureKind, MediaStreamTrack | undefined>();
   /** What Teams was last told is on, with the size of a camera. */
   private readonly told = new Map<CallPictureKind, Told>();
+  private hasViewers: boolean;
 
-  constructor(callId: string, lines: ConnectionLines, ownLines: OwnLines) {
+  constructor(
+    callId: string,
+    lines: ConnectionLines,
+    { ownLines, hasViewers }: { readonly ownLines: OwnLines; readonly hasViewers: boolean },
+  ) {
     this.callId = callId;
     this.lines = lines;
     this.ownLines = ownLines;
+    this.hasViewers = hasViewers;
+    lines.limitPictures = () =>
+      this.limitAll().catch((error: unknown) => noteCall("a picture was not limited", error));
   }
 
   /**
@@ -57,7 +66,14 @@ export class SentPictures {
   /** Makes a picture only in the sizes that somebody watches. */
   async limit(kind: CallPictureKind, layers: ReadonlyArray<CallPictureLayer>): Promise<void> {
     this.layers.set(kind, layers);
-    await this.applyLimit(kind);
+    await this.lines.inTurn(() => this.applyLimit(kind));
+  }
+
+  /** Pictures take the same work when nobody else is in the call, so then none are made. */
+  async sendTo(hasViewers: boolean): Promise<void> {
+    if (this.hasViewers === hasViewers) return;
+    this.hasViewers = hasViewers;
+    await this.lines.inTurn(() => this.limitAll());
   }
 
   private async send(kind: CallPictureKind, track: MediaStreamTrack | undefined): Promise<void> {
@@ -70,7 +86,7 @@ export class SentPictures {
     if (line?.currentDirection?.startsWith("send") !== true) {
       throw new Error("Teams does not take this picture");
     }
-    await this.applyLimit(kind);
+    await this.lines.inTurn(() => this.applyLimit(kind));
   }
 
   private async tell(picture: Omit<ShowPictureInput, "callId">): Promise<void> {
@@ -84,11 +100,14 @@ export class SentPictures {
     });
   }
 
+  private async limitAll(): Promise<void> {
+    await Promise.all([this.applyLimit("camera"), this.applyLimit("screen")]);
+  }
+
   private async applyLimit(kind: CallPictureKind): Promise<void> {
     const sender = this.ownLines[kind]?.sender;
     if (sender === undefined) return;
-    await this.lines.inTurn(() =>
-      limitPicture(sender, kind, this.layers.get(kind) ?? FIRST_LAYERS[kind]),
-    );
+    const layers = this.layers.get(kind) ?? FIRST_LAYERS[kind];
+    await limitPicture(sender, kind, this.hasViewers ? layers : []);
   }
 }
