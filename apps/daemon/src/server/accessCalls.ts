@@ -122,7 +122,7 @@ const UNKNOWN_TOKEN: LocalAccessResult = {
   ok: false,
   code: "unauthorized",
   message:
-    "Airdust does not know this token, or its access was revoked. To ask again, connect without it",
+    "Airdust does not know this token, or its access was revoked. Run connect with the same airdust program to ask again",
 };
 
 /** Says what became of asking to connect when a token opens nothing yet, or nothing else is known. */
