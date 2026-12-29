@@ -43,8 +43,9 @@ export const NewChatChannelOption = Schema.Struct({
 });
 export type NewChatChannelOption = typeof NewChatChannelOption.Type;
 
-/** Somebody I wrote mail with, and when I last did. */
+/** Somebody I wrote mail to, and when I last did. */
 export const MailedPerson = Schema.Struct({
+  name: Schema.String,
   email: Schema.String,
   lastAtMs: Schema.Number,
 });

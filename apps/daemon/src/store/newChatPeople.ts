@@ -22,10 +22,14 @@ import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 export const CAN_START_CHATS_SQL = `(accounts.source <> 'whatsapp'
   OR accounts.freshness <> 'reconnect_required')`;
 
-/** When the last message of the chat `c` was written, or 0 when nothing says so. */
-export const CHAT_LAST_MS_SQL = `COALESCE(
-  (SELECT MAX(i.created_at) FROM items i WHERE i.container_id = c.id),
-  NULLIF(json_extract(c.meta_json, '$.latestMs'), 0), 0
+/**
+ * When the last message of the chat `c` was written, or 0 when nothing says so. It may not be
+ * downloaded yet. One of mine that is not known to have been sent does not count.
+ */
+export const CHAT_LAST_MS_SQL = `MAX(
+  COALESCE((SELECT MAX(i.created_at) FROM items i
+            WHERE i.container_id = c.id AND i.id NOT LIKE 'msg-local-%'), 0),
+  COALESCE(json_extract(c.meta_json, '$.latestMs'), 0)
 )`;
 
 export type NewChatPresence = DirectMessageView["presence"];

@@ -1,36 +1,37 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { MailedPerson } from "@airdust/contracts";
+import { isUnreadAddress, nameMailbox } from "@airdust/shared/automaticMail";
 
+import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
+import { listPeopleWrittenTo } from "../adapters/mail/peopleWrittenTo.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll } from "./queryRows.ts";
 
-const MAX_RECENT_MAILS = 5000;
+/** Whether a mail to this address is only read by a program. */
+function isMachineAddress(email: string): boolean {
+  return isUnreadAddress(email) || email.includes("unsubscribe");
+}
 
 /**
- * Lists who wrote in the mail conversations I wrote in too, with when I last did. Somebody who only
- * sends me mail, such as a newsletter, is not in it.
+ * Lists who I wrote a mail to lately, with when I last did. Somebody who only sends me mail, such
+ * as a newsletter, is not in it.
  */
-export function queryMailedPeople(db: DatabaseSync): Array<MailedPerson> {
-  const own = JSON.stringify([...queryOwnMailAddresses(db)]);
-  return sqlAll<{ readonly email: string; readonly last_ms: number }>(
+export function queryMailedPeople(db: DatabaseSync): ReadonlyArray<MailedPerson> {
+  const accounts = sqlAll<{ readonly id: string }>(
     db,
-    `WITH own AS (SELECT value AS address FROM json_each(?)),
-     recent AS (
-       SELECT i.thread_id, i.created_at, lower(i.sender_email) AS sender
-       FROM items i JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-       WHERE i.source = 'mail' ORDER BY i.created_at DESC LIMIT ?
-     ),
-     mine AS (
-       SELECT thread_id, MAX(created_at) AS last_ms FROM recent
-       WHERE sender IN (SELECT address FROM own) GROUP BY thread_id
-     )
-     SELECT lower(i.sender_email) AS email, MAX(mine.last_ms) AS last_ms
-     FROM mine JOIN items i ON i.thread_id = mine.thread_id
-     WHERE i.source = 'mail' AND i.sender_email LIKE '%_@_%'
-       AND lower(i.sender_email) NOT IN (SELECT address FROM own)
-     GROUP BY lower(i.sender_email)`,
-    own,
-    MAX_RECENT_MAILS,
-  ).map(({ email, last_ms: lastAtMs }) => ({ email, lastAtMs }));
+    `SELECT id FROM accounts WHERE source = 'mail' AND enabled = 1`,
+  );
+  const ownAddresses = queryOwnMailAddresses(db);
+  const byEmail = new Map<string, MailedPerson>();
+  for (const sentTo of listPeopleWrittenTo(new Set(accounts.map(({ id }) => id)))) {
+    const email = sentTo.address.toLowerCase();
+    if (ownAddresses.has(email) || isMachineAddress(email)) continue;
+    const lastAtMs = sentTo.sentAtSeconds * 1000;
+    const known = byEmail.get(email);
+    if (known !== undefined && known.lastAtMs >= lastAtMs) continue;
+    const name = nameMailbox(decodeMimeHeaderWord(sentTo.name), email);
+    byEmail.set(email, { name, email, lastAtMs });
+  }
+  return [...byEmail.values()];
 }

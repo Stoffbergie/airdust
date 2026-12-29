@@ -179,6 +179,7 @@ interface AccountReadContext {
   readonly hasRepeatedChats: boolean;
 }
 
+/** Adds the chats with one person. The newest counts for somebody who has several. */
 function mergeDirectMessagePeople(
   ctx: AccountReadContext,
   byKey: Map<string, AccountPerson>,
@@ -195,7 +196,8 @@ function mergeDirectMessagePeople(
      WHERE e.account_id = ? AND e.is_self = 0 AND c.kind = 'dm'
        AND c.external_id NOT LIKE '48:%' AND lower(e.value_norm) NOT LIKE '48:%'
        ${hasRepeatedChats ? "" : `AND c.id NOT IN (${REPEATED_CHATS_SQL})`}
-       AND (e.value_norm != c.external_id OR c.external_id LIKE '%@unq.gbl.spaces')`,
+       AND (e.value_norm != c.external_id OR c.external_id LIKE '%@unq.gbl.spaces')
+     ORDER BY last_ms`,
     account.id,
   );
   for (const row of rows) {
