@@ -113,6 +113,14 @@ function createHoveredRow() {
   };
 }
 
+function canPeekAt(
+  id: string,
+  items: ReadonlyArray<InboxItem>,
+  selectedId: string | null,
+): boolean {
+  return id !== selectedId && items.some((item) => item.id === id);
+}
+
 /** The hover card beside the list. It loads each time it opens and stays away from the open item. */
 export function useHoverPeek(
   items: ReadonlyArray<InboxItem>,
@@ -162,7 +170,7 @@ export function useHoverPeek(
 
   const onOpenChange = (open: boolean, details: { readonly cancel: () => void }) => {
     const next = open ? controller.getPayload() : undefined;
-    if (next !== undefined && next.id === selectedId) {
+    if (next !== undefined && !canPeekAt(next.id, items, selectedId)) {
       details.cancel();
       return;
     }
