@@ -5,6 +5,14 @@ import type { NotificationsView } from "@airdust/contracts";
 
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 
+function keepKnownAccess(
+  next: NotificationsView,
+  known: NotificationsView | null,
+): NotificationsView {
+  if (next.access !== "unavailable" || known === null) return next;
+  return { ...next, access: known.access };
+}
+
 /**
  * Whether Airdust notifies. Asks again when the window comes back, as System Settings can change
  * it. When macOS does not answer then, what it said about Airdust before stays. An answer older
@@ -26,11 +34,7 @@ export function useNotifications() {
         if (next.access === "unavailable" && !isNewest) return;
         shownAskRef.current = ask;
         setHasFailed(false);
-        setView((known) =>
-          next.access === "unavailable" && known !== null
-            ? { ...next, access: known.access }
-            : next,
-        );
+        setView((known) => keepKnownAccess(next, known));
       })
       .catch(() => {
         if (ask === newestAskRef.current) setHasFailed(true);
@@ -46,7 +50,7 @@ export function useNotifications() {
     void callDaemonRpc<NotificationsView>("notifications.set", { isOn })
       .then((next) => {
         shownAskRef.current = newestAskRef.current;
-        setView(next);
+        setView((known) => keepKnownAccess(next, known));
       })
       .catch((err: unknown) => toastRpcError(err, "Notifications could not be changed"))
       .finally(() => setIsChanging(false));
