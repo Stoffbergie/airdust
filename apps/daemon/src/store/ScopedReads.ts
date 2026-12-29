@@ -8,6 +8,7 @@ import { findFolderMail } from "./FolderMailQuery.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
+import { queryReminderSteps } from "./ReminderExtras.ts";
 import { readScopedChat } from "./scopedChatRead.ts";
 import { queryIncludedChatIds } from "./scopedChats.ts";
 import { findEvent } from "./ScopedEvents.ts";
@@ -28,6 +29,36 @@ interface ItemRow extends StoredMailIdentity {
   readonly container_id: string | null;
   readonly subject: string;
   readonly snippet: string;
+}
+
+/** Reads what a reminder says besides its title. */
+function readReminder(db: DatabaseSync, reminderId: string) {
+  const reminder = sqlGet<{
+    readonly list_name: string;
+    readonly due_at: number | null;
+    readonly is_all_day: number;
+    readonly completed: number;
+    readonly notes: string;
+  }>(
+    db,
+    `SELECT list_name, due_at, is_all_day, completed, notes FROM reminders_index WHERE id = ?`,
+    reminderId,
+  );
+  const dueAt = reminder?.due_at ?? undefined;
+  const steps = (queryReminderSteps(db).get(reminderId) ?? []).map(
+    ({ title, isDone }) => `${isDone ? "[x]" : "[ ]"} ${title}`,
+  );
+  const allDay = reminder?.is_all_day === 1;
+  return {
+    kind: "reminder" as const,
+    list: reminder?.list_name,
+    dueAt:
+      dueAt === undefined ? undefined : formatLocalIso(resolveDueTime({ dueAt, isAllDay: allDay })),
+    allDay,
+    completed: reminder?.completed === 1,
+    notes: reminder?.notes || undefined,
+    steps: steps.length === 0 ? undefined : steps,
+  };
 }
 
 function readStoredItem(
@@ -59,27 +90,7 @@ function readStoredItem(
     return { kind: "note", ...base, text, updatedAt: formatLocalIso(item.created_at) };
   }
   if (item.source !== "reminders") return undefined;
-  const reminder = sqlGet<{
-    readonly list_name: string;
-    readonly due_at: number | null;
-    readonly is_all_day: number;
-    readonly completed: number;
-  }>(
-    db,
-    `SELECT list_name, due_at, is_all_day, completed FROM reminders_index WHERE id = ?`,
-    item.thread_id,
-  );
-  const dueAt = reminder?.due_at ?? undefined;
-  const allDay = reminder?.is_all_day === 1;
-  return {
-    kind: "reminder",
-    ...base,
-    list: reminder?.list_name,
-    dueAt:
-      dueAt === undefined ? undefined : formatLocalIso(resolveDueTime({ dueAt, isAllDay: allDay })),
-    allDay,
-    completed: reminder?.completed === 1,
-  };
+  return { ...base, ...readReminder(db, item.thread_id) };
 }
 
 function findStoredItem(
