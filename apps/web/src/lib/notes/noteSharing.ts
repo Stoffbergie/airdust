@@ -16,7 +16,7 @@ import {
   readEmails,
   saveEmail,
 } from "../savedDrafts.ts";
-import { chooseFirstSender } from "../useEmailDraft.ts";
+import { pickMailSenderId } from "../useEmailDraft.ts";
 import type { WorkspaceActionContext } from "../workspaceActions.ts";
 import type { StageChatMessageInput } from "../workspaceChatActions.ts";
 import type { ChatChannel, DirectMessageThread } from "../workspaceTypes.ts";
@@ -83,11 +83,6 @@ export function writeChatMessage(
     title === "" ? [] : [{ kind: "text", spans: [{ text: title, bold: true }] }];
   const written = [...intro, ...name, ...writeAsMessage(blocks)];
   return { body: toPlainText(written), written };
-}
-
-function pickMailSenderId(accounts: ReadonlyArray<AccountSummary>): string | undefined {
-  const mailAccounts = accounts.filter((account) => account.source === "mail" && account.enabled);
-  return chooseFirstSender(mailAccounts, null)?.id;
 }
 
 async function attachNoteFiles(

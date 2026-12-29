@@ -35,6 +35,12 @@ export function chooseFirstSender(
   );
 }
 
+/** The mailbox an email starts from when no mail is on screen. */
+export function pickMailSenderId(accounts: ReadonlyArray<AccountSummary>): string | undefined {
+  const mailAccounts = accounts.filter((account) => account.source === "mail" && account.enabled);
+  return chooseFirstSender(mailAccounts, null)?.id;
+}
+
 export function rememberSender(accountId: string): void {
   writeRaw(LAST_FROM_KEY, accountId);
 }

@@ -3,9 +3,13 @@ import { useEffect, useEffectEvent } from "react";
 import type { WorkspaceSnapshot } from "@airdust/contracts";
 import { INBOX_LINK, type ItemPlace, readCallLink, readItemLink } from "@airdust/shared/itemLink";
 
+import type { EmailDraft } from "./composeHelpers.ts";
 import { followOpenedLinks } from "./desktopHost.ts";
 import { answerCall, findToldCall } from "./incomingCall.ts";
+import { readMailtoLink } from "./mailtoLink.ts";
 import { readNoteAddress } from "./notes/noteAddress.ts";
+import { newDraftId, type SavedEmail, saveEmail } from "./savedDrafts.ts";
+import { pickMailSenderId } from "./useEmailDraft.ts";
 import type { JumpTo, NoteSummaryView } from "./workspaceTypes.ts";
 
 /** The part of Airdust that shows what comes from each app. */
@@ -33,6 +37,7 @@ export function useOpenedLinks(ws: {
   readonly navigateTo: JumpTo;
   readonly setActiveModal: (modal: null) => void;
   readonly closeCompose: () => void;
+  readonly openCompose: (email: SavedEmail, options: { readonly keepActiveEvent: boolean }) => void;
   readonly setOpenNoteId: (noteId: string) => void;
 }): void {
   const isReady = ws.snapshot !== null;
@@ -53,7 +58,18 @@ export function useOpenedLinks(ws: {
     if (call === null) ws.navigateTo("inbox");
     else answerCall(call);
   };
+  const writeEmail = (asked: EmailDraft) => {
+    const fromAccountId = pickMailSenderId(ws.snapshot?.accounts ?? []);
+    const email = { ...asked, id: newDraftId("email"), fromAccountId };
+    saveEmail(email);
+    ws.openCompose(email, { keepActiveEvent: true });
+  };
   const open = useEffectEvent((link: string) => {
+    const email = readMailtoLink(link);
+    if (email !== undefined) {
+      writeEmail(email);
+      return;
+    }
     const noteId = readNoteAddress(link);
     const callId = readCallLink(link);
     const place = readItemLink(link);

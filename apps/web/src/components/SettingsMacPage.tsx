@@ -6,6 +6,7 @@ import {
   openExternalLink,
 } from "../lib/desktopHost.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
+import { useDefaultEmailApp } from "../lib/useDefaultEmailApp.ts";
 import { useRestoreButtonFocus } from "../lib/useRestoreButtonFocus.ts";
 import { NotificationSettings } from "./NotificationSettings.tsx";
 import { SettingsOfflineSection } from "./SettingsOfflineSection.tsx";
@@ -96,6 +97,20 @@ function UpdatesRow({ version }: { readonly version: string }) {
   );
 }
 
+function DefaultEmailAppRow() {
+  const { isDefault, makeDefault } = useDefaultEmailApp();
+  if (isDefault === undefined) return null;
+  return (
+    <SettingRow name="Default email app" note={isDefault ? "Airdust" : undefined}>
+      {!isDefault && (
+        <ActionButton tone="soft" onClick={() => void makeDefault()}>
+          Make default
+        </ActionButton>
+      )}
+    </SettingRow>
+  );
+}
+
 /** What Airdust does on this Mac, its version and its updates. */
 export function SettingsMacPage(props: {
   readonly ws: ReturnType<typeof useAirdustWorkspace>;
@@ -121,6 +136,7 @@ export function SettingsMacPage(props: {
             label="Free up memory when the window is closed"
           />
         </SettingRow>
+        <DefaultEmailAppRow />
       </SettingGroup>
       <NotificationSettings accounts={ws.accounts} opensAtLogin={ws.launchAtLogin} />
       {ws.snapshot !== null && (
