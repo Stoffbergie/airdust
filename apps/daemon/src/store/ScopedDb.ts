@@ -24,6 +24,7 @@ import {
   type ScopedSearchResult,
   type SearchRequest,
 } from "./scopedSearch.ts";
+import { type EntryState, listByState } from "./scopedStates.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import { resolveId, shortenId } from "./shortIds.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -45,6 +46,11 @@ export interface ScopedDb {
   catchUp(request: Parameters<typeof catchUpScoped>[2]): Promise<CatchUp>;
   readPerson(request: PersonRequest): Promise<PersonOutcome>;
   listInbox(page: Page): PageOf<Record<string, unknown>>;
+  /** Lists what is unread, flagged, done and so on. */
+  listByState(asked: {
+    readonly state: EntryState;
+    readonly nowMs: number;
+  }): Promise<ReadonlyArray<Record<string, unknown>>>;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
   read(request: Parameters<typeof readScopedItem>[2]): ReturnType<typeof readScopedItem>;
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
@@ -87,6 +93,7 @@ export function createScopedDb(
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     shortenId: (kind, id) => shortenId(store, kind, id),
     resolveId: (id) => resolveId(store, id),
+    listByState: async (asked) => listByState(store, accountIds, asked),
     catchUp: (request) => catchUpScoped(store, accountIds, request),
     readPerson: (request) =>
       readScopedPerson(store, accountIds, {

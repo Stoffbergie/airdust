@@ -10,6 +10,7 @@ import { writePerson } from "./personLines.ts";
 import { joinParts, quote, writeDay } from "./plainLines.ts";
 import type { Question } from "./question.ts";
 import { FEW, RESULTS, writeResults } from "./resultLines.ts";
+import { writeInState } from "./stateLines.ts";
 
 const EVENTS = 40;
 const MOST_CHATS = 100_000;
@@ -184,7 +185,11 @@ export async function answerQuestion(
   { question, nowMs }: { readonly question: Question; readonly nowMs: number },
   reader: Reader,
 ): Promise<string> {
-  const { words, from, kind, account, times } = question;
+  const { words, from, kind, account, state, times } = question;
+  if (state !== undefined) {
+    const accountIds = account === undefined ? undefined : findAccounts(account, reader);
+    return writeInState(text, { question, state, accountIds, nowMs }, reader);
+  }
   if ((from ?? kind ?? account) === undefined) {
     if (words === "" && times.length > 0) return describeDays(text, question, nowMs, reader);
     const named = await findByName(question, nowMs, reader);

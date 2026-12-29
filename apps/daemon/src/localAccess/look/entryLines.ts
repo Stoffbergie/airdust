@@ -72,11 +72,13 @@ export function writeEntry(entry: Entry, { scoped, now }: Reader): string {
   const text = joinParts([isChat ? "" : title, quote(readEntryText(entry, "snippet"))], " ");
   const answeredBy = readEntryTexts(entry, "alreadyAnsweredBy").join(", ");
   const dueAt = readEntryText(entry, "dueAt");
+  const until = readEntryText(entry, "until");
   const id = shortenEntryId(entry, { scoped, now });
   return withNotes(joinParts([`${id} ${source}`, text], ": "), [
     readEntryText(entry, "why"),
     entry["completed"] === true ? "done" : "",
     dueAt === "" ? "" : `due ${writeTime(dueAt, now)}`,
+    until === "" ? "" : `put off until ${writeTime(until, now)}`,
     entry["flagged"] === true ? "flagged" : "",
     answeredBy === "" ? "" : `already answered by ${answeredBy}`,
   ]);

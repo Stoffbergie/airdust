@@ -101,7 +101,10 @@ async function findWaiting(
  * Tells which message an entry about a chat stands for, as the entry moves on to newer ones. A
  * deleted message can be gone, and then there is only the chat to open.
  */
-function pickMessageId(db: DatabaseSync, { item, targetId }: PlacedInboxItem): string | undefined {
+export function pickMessageId(
+  db: DatabaseSync,
+  { item, targetId }: PlacedInboxItem,
+): string | undefined {
   if (item.kind !== "channel") return undefined;
   return sqlGet<{ readonly id: string }>(db, `SELECT id FROM items WHERE id = ?`, targetId)?.id;
 }
