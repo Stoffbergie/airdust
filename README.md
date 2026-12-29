@@ -51,7 +51,7 @@ It uses the apps and sign-ins you already have. There is no Airdust account, and
 | Calendar, Notes and Reminders   | Nothing extra, Airdust reads the ones from Apple  |
 | WhatsApp, from the next release | The Mac app, signed in, and one shortcut to reply |
 
-New WhatsApp messages come in while its app is running. Airdust helps you add the shortcut, which sends your text. Files, reactions and replies to one message also need Accessibility access.
+New WhatsApp messages come in while its app is running. Airdust helps you add the shortcut, which sends your text. Anything beyond that, such as files, reactions, replies to one message or marking a chat as read, also needs Accessibility access.
 
 Airdust is independent. Apple, Microsoft, Slack and WhatsApp did not make it or check it. If your company limits which apps you may use, ask them first.
 
@@ -65,17 +65,17 @@ You need a Mac with Apple silicon (M1 or newer) on macOS 14 or later.
 
 Sending is off until you turn it on.
 
-To remove Airdust, drag it to the Trash and restart your Mac, which also stops the part that syncs in the background. Your messages stay in `~/Library/Application Support/Airdust` until you delete that folder. Nothing changes in your other apps.
+To remove Airdust, drag it to the Trash and restart your Mac, which also stops the part that syncs in the background. Your messages stay in `~/Library/Application Support/Airdust` until you delete that folder, and `~/.airdust-dev` too if a very early version left it. Nothing changes in your other apps.
 
 ## Where your messages go
 
 Airdust keeps its copy on your Mac. To stay up to date and to send, it talks straight to services like Teams and Slack. None of it passes through a server of ours, and you can read all of the code here to check.
 
-The one thing that does reach us is feedback you choose to send from the app: your words, your pictures, and what Airdust did in the last five minutes without names or messages. You can look at all of it before you send it.
+The one thing that does reach us is feedback you choose to send from the app. That is what you type, a picture of the window with names and messages hidden, which you can remove, any pictures you add, and technical details about your Mac, your inbox and what Airdust just did, without names or messages. The form shows you what is sent. If you later say a problem still happens, Airdust sends fresh technical details with it.
 
 ## For assistants and scripts
 
-Airdust comes with a command line tool and an MCP server, so an assistant such as Claude or Codex can look things up in the accounts you pick. You choose for each connection whether it can read, also write drafts for you to approve, or also send by itself. Reading is the default, and Airdust asks you to confirm before a connection works. What an assistant reads goes to the company behind it. How the limits work is in [Architecture](docs/ARCHITECTURE.md).
+Airdust comes with a command line tool and an MCP server, so an assistant such as Claude or Codex can look things up in the accounts you pick. You choose for each connection whether it can read, also write drafts for you to approve, or also send replies by itself. New emails and chats always wait for you. Reading is the default, and Airdust asks you to confirm before a connection works. What an assistant reads goes to the company behind it. How the limits work is in [Architecture](docs/ARCHITECTURE.md).
 
 ## Build it yourself
 
