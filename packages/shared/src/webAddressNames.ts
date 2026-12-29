@@ -47,7 +47,7 @@ export function namesOtherSite(words: string, address: string): boolean {
   return listNamedHosts(words).some((host) => host !== readHost(address));
 }
 
-function decodeWords(text: string): string | undefined {
+export function decodeWords(text: string): string | undefined {
   try {
     return decodeURIComponent(text.replaceAll("+", " ")).trim();
   } catch {

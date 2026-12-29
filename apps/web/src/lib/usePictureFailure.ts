@@ -9,18 +9,20 @@ export function useFailedPicturesAfterOffline(isOffline: boolean): void {
   }, [isOffline]);
 }
 
+/** Tells when there is a connection again, until the returned function is called. */
+export function onBackOnline(run: () => void): () => void {
+  window.addEventListener("online", run);
+  window.addEventListener(BACK_ONLINE_EVENT, run);
+  return () => {
+    window.removeEventListener("online", run);
+    window.removeEventListener(BACK_ONLINE_EVENT, run);
+  };
+}
+
 /** Whether a picture could not be loaded. It is tried again once there is a connection. */
 export function usePictureFailure(pictureKey: string | undefined) {
   const [failedKey, setFailedKey] = useState<string>();
-  useEffect(() => {
-    const retry = () => setFailedKey(undefined);
-    window.addEventListener("online", retry);
-    window.addEventListener(BACK_ONLINE_EVENT, retry);
-    return () => {
-      window.removeEventListener("online", retry);
-      window.removeEventListener(BACK_ONLINE_EVENT, retry);
-    };
-  }, []);
+  useEffect(() => onBackOnline(() => setFailedKey(undefined)), []);
   return {
     hasFailed: pictureKey !== undefined && failedKey === pictureKey,
     onError: () => setFailedKey(pictureKey),

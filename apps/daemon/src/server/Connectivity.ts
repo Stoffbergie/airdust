@@ -24,6 +24,7 @@ import {
   freezeTimeAwayEvents,
   readTimeAway,
 } from "../store/timeAway.ts";
+import { forgetUnansweredPages } from "./pagePreview.ts";
 import { forgetUnansweredIcons } from "./senderIconHttp.ts";
 
 const ASK_AGAIN_MS = 60_000;
@@ -227,6 +228,7 @@ export class Connectivity {
       this.onlineSinceMs = performance.now();
       forgetTriedAccounts();
       forgetUnansweredIcons();
+      forgetUnansweredPages();
     }
     if (this.isOffline() !== wasOffline) {
       recordStep({ kind: "network", name: wasOffline ? "online" : "offline" });

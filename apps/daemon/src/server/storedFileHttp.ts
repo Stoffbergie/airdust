@@ -6,6 +6,7 @@ import { readPersonPicture } from "../store/personPictures.ts";
 import { serveAttachmentHttpRequest } from "./attachmentHttp.ts";
 import { endChatFiles as endRunningChatFiles } from "./chatFileHttp.ts";
 import { type NoteFileSource, serveNoteFileHttpRequest } from "./noteFileHttp.ts";
+import { servePagePictureHttpRequest } from "./pagePreview.ts";
 import { type PlaceMapSource, servePlaceMapHttpRequest } from "./placeMapHttp.ts";
 import { serveSenderIconHttpRequest, writeIconResponse } from "./senderIconHttp.ts";
 
@@ -81,6 +82,9 @@ export function findFileRoute(pathname: string): FileRoute | undefined {
   }
   if (pathname === "/api/place-map") {
     return (source, parsedUrl, res) => void servePlaceMapHttpRequest(source, parsedUrl, res);
+  }
+  if (pathname === "/api/page-picture") {
+    return (source, parsedUrl, res) => void servePagePictureHttpRequest(source, parsedUrl, res);
   }
   if (pathname === "/api/own-emoji") return serveOwnEmojiHttpRequest;
   return undefined;

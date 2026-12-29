@@ -11,6 +11,7 @@ import { queryChannelDetails } from "../store/ChatQueries.ts";
 import { queryMessageEvents } from "../store/MessageEvents.ts";
 import { CALL_RPC_HANDLERS } from "./callRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { previewPage } from "./pagePreview.ts";
 import { chatClock, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
@@ -19,6 +20,12 @@ const readNotifyView = Schema.decodeUnknownSync(ChatNotifyView);
 
 /** Handlers for a conversation as a whole and the people in it. */
 export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "chat.previewPage": async (ctx, p) => {
+    const page = await previewPage(ctx, str(p, "url"));
+    return page === undefined
+      ? null
+      : { title: page.title, hasPicture: page.pictureUrl !== undefined };
+  },
   ...CALL_RPC_HANDLERS,
   "calendar.listMessageEvents": (ctx, p) => queryMessageEvents(ctx.store.db, str(p, "channelId")),
   "chat.getDetails": (ctx, p) =>
