@@ -48,6 +48,26 @@ function WindowButtonsBar() {
   );
 }
 
+/** Stands above the rows that scroll, so it is always in reach. */
+function ExpandButton({ onExpand }: { readonly onExpand: () => void }) {
+  return (
+    <div className="airdust-no-drag airdust-folded-width flex shrink-0 flex-col items-center gap-1.5 pt-3 pb-1.5">
+      <IconTooltip label="Expand sidebar" side="right">
+        <button
+          type="button"
+          data-fold="toggle"
+          onClick={onExpand}
+          aria-label="Expand sidebar"
+          className="airdust-sidebar-item inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]"
+        >
+          <PanelLeft size={15} strokeWidth={1.9} />
+        </button>
+      </IconTooltip>
+      <ShortLine />
+    </div>
+  );
+}
+
 function CollapsedAccountsList(props: {
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
   readonly activeSection: NavSection;
@@ -170,33 +190,17 @@ export function CollapsedSidebarRail(props: {
   readonly onOpenSettings: () => void;
 }) {
   const [menu, setMenu] = useState<SidebarMenuState | null>(null);
-  const hasWindowButtons = isDesktopHost();
   const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
 
   return (
-    <div
-      className={`airdust-sidebar airdust-drag-region flex h-full min-h-0 flex-col items-start justify-between overflow-hidden pb-3 ${hasWindowButtons ? "" : "pt-3"}`}
-    >
-      {hasWindowButtons && <WindowButtonsBar />}
-      <div
-        className={`airdust-no-drag airdust-folded-width airdust-folded-rows relative isolate flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto ${hasWindowButtons ? "pt-3" : ""}`}
-      >
+    <div className="airdust-sidebar airdust-drag-region flex h-full min-h-0 flex-col items-start justify-between overflow-hidden pb-3">
+      {isDesktopHost() && <WindowButtonsBar />}
+      <ExpandButton onExpand={props.onExpand} />
+      <div className="airdust-no-drag airdust-folded-width airdust-folded-rows relative isolate flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto">
         <HoverGlide
           rows=".airdust-sidebar-item"
           className="rounded-[7px] bg-[var(--sidebar-hover)]"
         />
-        <IconTooltip label="Expand sidebar" side="right">
-          <button
-            type="button"
-            data-fold="toggle"
-            onClick={props.onExpand}
-            aria-label="Expand sidebar"
-            className="airdust-sidebar-item inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]"
-          >
-            <PanelLeft size={15} strokeWidth={1.9} />
-          </button>
-        </IconTooltip>
-        <ShortLine />
         <CollapsedNavButtons
           items={listSections(props.showRemindersSection === true)}
           activeSection={props.activeSection}

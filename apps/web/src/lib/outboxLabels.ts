@@ -42,7 +42,7 @@ export function describeOutboxSubtitle(
     const waitingCount = items.filter((item) => item.state === "waiting").length;
     if (waitingCount === 0 && needing.length > 0) return formatNeedingCount(needing);
     if (needing.length > 0)
-      return `Goes out when you’re online · ${String(needing.length)} need you`;
+      return `${formatNeedingCount(needing)} · The rest goes out when you’re online`;
     return "Goes out when you’re online";
   }
   if (needing.length === 0) return "Sending…";
