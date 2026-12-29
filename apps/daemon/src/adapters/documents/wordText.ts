@@ -1,8 +1,8 @@
 import { collectText, type CollectedText, readAttribute, walkXml } from "./xmlReader.ts";
 import { openZip } from "./zipFile.ts";
 
-/** Codes of fields, second versions of a drawing and where tabs stop, which nobody sees as text. */
-const HIDDEN = new Set(["instrText", "Fallback", "tabs"]);
+/** Codes of fields, second versions of a drawing, where tabs stop and how a text looked before. */
+const HIDDEN = new Set(["instrText", "Fallback", "tabs", "rPrChange"]);
 const MANY_EMPTY_LINES = /\n{3,}/g;
 
 /** Puts the text of a document in order, with each row of a table on one line. */
@@ -27,7 +27,7 @@ class WordWriter {
 
   readonly onOpen = (name: string, tag: string): void => {
     if (name === "r") this.isRunHidden = false;
-    if (name === "vanish")
+    if (name === "vanish" && this.hiddenDepth === 0)
       this.isRunHidden = !/^(?:0|false|off)$/.test(readAttribute(tag, "val") ?? "");
     if (HIDDEN.has(name)) this.hiddenDepth += 1;
     if (name === "tc") this.cellDepth += 1;

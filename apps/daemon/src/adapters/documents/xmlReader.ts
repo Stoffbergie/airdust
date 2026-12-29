@@ -11,7 +11,7 @@ const MAX_TEXT_LENGTH = 2_000_000;
 /** The longest name, number or reference that is read from a tag. */
 const MAX_ATTRIBUTE_LENGTH = 32_767;
 /** The rest of a tag, in which a value between quotes can hold a `>`. */
-const TAG_REST = /[^">]*(?:"[^"]*"[^">]*)*>/y;
+const TAG_REST = /[^"'>]*(?:(?:"[^"]*"|'[^']*')[^"'>]*)*>/y;
 const COMMENT = { start: "<!--", end: "-->" };
 const PLAIN_TEXT = { start: "<![CDATA[", end: "]]>" };
 const TAG_NAME = /^\/?(?:[\w.-]+:)?([\w.-]+)/;
@@ -75,8 +75,9 @@ export async function walkXml(xml: string, visitor: XmlVisitor): Promise<void> {
 
 /** Reads an attribute of a tag, without the prefix its name can have. */
 export function readAttribute(tag: string, name: string): string | undefined {
-  const value = new RegExp(`\\s(?:\\w+:)?${name}="([^"]*)"`).exec(tag)?.[1];
-  return value === undefined ? undefined : decodeEntities(value.slice(0, MAX_ATTRIBUTE_LENGTH));
+  const quoted = new RegExp(`\\s(?:\\w+:)?${name}=("[^"]*"|'[^']*')`).exec(tag)?.[1];
+  if (quoted === undefined) return undefined;
+  return decodeEntities(quoted.slice(1, -1).slice(0, MAX_ATTRIBUTE_LENGTH));
 }
 
 /** The text of a file is longer than what is read of it. */

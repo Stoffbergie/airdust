@@ -19,14 +19,15 @@ const MAX_CELL_LENGTH = 32_767;
 /** Longer than any row somebody reads. Many cells can point to the same long text. */
 const MAX_ROW_LENGTH = 200_000;
 
-/** Writes a cell on one line. Excel writes some letters as `_x000D_`. */
-const tidyCell = (text: string) =>
+/** Excel writes some letters as `_x000D_`, which is this much longer than the letter. */
+const ESCAPED_LETTER_LENGTH = 7;
+
+const readEscapedLetters = (text: string) =>
   text
-    .slice(0, MAX_CELL_LENGTH)
+    .slice(0, MAX_CELL_LENGTH * ESCAPED_LETTER_LENGTH)
     .replace(/_x([\dA-F]{4})_/gi, (_, code: string) =>
       String.fromCharCode(Number.parseInt(code, 16)),
-    )
-    .replace(/\s+/g, " ");
+    );
 
 /** Collects the pieces of a cell, up to the length a cell can have. */
 class CellText {
@@ -35,14 +36,14 @@ class CellText {
 
   add(read: () => string): void {
     if (this.length >= MAX_CELL_LENGTH) return;
-    const piece = read();
+    const piece = readEscapedLetters(read());
     this.pieces.push(piece);
     this.length += piece.length;
   }
 
-  /** Gives the text and starts with the next cell. */
+  /** Gives the text on one line and starts with the next cell. */
   take(): string {
-    const text = tidyCell(this.pieces.join(""));
+    const text = this.pieces.join("").slice(0, MAX_CELL_LENGTH).replace(/\s+/g, " ");
     this.pieces = [];
     this.length = 0;
     return text;
