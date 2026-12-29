@@ -55,7 +55,8 @@ function decodeWords(text: string): string | undefined {
   }
 }
 
-function isMapsAddress({ hostname, pathname }: URL): boolean {
+/** Whether an address is on Google Maps or Apple Maps. */
+export function isMapsAddress({ hostname, pathname }: URL): boolean {
   if (hostname === APPLE_MAPS_HOST) return true;
   if (!GOOGLE_MAPS_HOST.test(hostname)) return false;
   return hostname.startsWith("maps.") || /^\/maps(?:\/|$)/.test(pathname);

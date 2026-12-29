@@ -1,6 +1,6 @@
 import { useContext, useRef } from "react";
 
-import type { ChatBodyBlock, ChatLinkView, QuotedMessageView } from "@airdust/contracts";
+import type { ChatBodyBlock, QuotedMessageView } from "@airdust/contracts";
 
 import { toDateKey } from "../lib/calendarDates.ts";
 import {
@@ -17,8 +17,8 @@ import { ChatQuote } from "./ChatQuote.tsx";
 import { ChatTable } from "./ChatTable.tsx";
 import { ChatText } from "./ChatText.tsx";
 import { CodeBlock } from "./CodeBlock.tsx";
-import { LinkPreview } from "./LinkPreview.tsx";
 import { MessageFiles } from "./MessageFiles.tsx";
+import { MessageLinks } from "./MessageLinks.tsx";
 import { QuotedMessage } from "./QuotedMessage.tsx";
 
 /** Goes to a message that is quoted. Absent where a conversation can only be read. */
@@ -79,16 +79,6 @@ function ChatBlock(props: {
   );
 }
 
-function keyedLinks(links: ReadonlyArray<ChatLinkView>) {
-  const seen = new Map<string, number>();
-  return links.map((link) => {
-    const base = `${link.url} ${link.title} ${link.pictureId ?? ""}`;
-    const count = seen.get(base) ?? 0;
-    seen.set(base, count + 1);
-    return { key: count === 0 ? base : `${base} #${String(count)}`, link };
-  });
-}
-
 /** Text, quotes, code, links and files of one Teams or Slack message. */
 export function ChatMessageContent(props: {
   readonly msg: ChatEntry;
@@ -132,9 +122,7 @@ export function ChatMessageContent(props: {
         </ChatMessageNotesContext>
       </ChatMessageContext>
       <div ref={notesRef} className="empty:hidden" />
-      {keyedLinks(msg.links).map(({ key, link }) => (
-        <LinkPreview key={key} itemId={msg.id} link={link} />
-      ))}
+      <MessageLinks msg={msg} />
       {filesBelow.length > 0 && <MessageFiles itemId={msg.id} files={filesBelow} />}
       {isEdited && editedText === undefined && <EditedLabel />}
     </div>

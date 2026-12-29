@@ -541,6 +541,8 @@ if args.count >= 2 && ["--create", "--update", "--delete", "--open"].contains(ar
     askForReminderAccess()
 } else if args.count >= 2 && args[1] == "--places" {
     runPlacesCommand()
+} else if args.count >= 2 && args[1] == "--place-map" {
+    runPlaceMapCommand()
 } else {
     runSnapshot(
         from: dateArgument("--from", defaultDaysFromNow: -30),

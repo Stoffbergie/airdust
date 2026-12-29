@@ -22,6 +22,7 @@
     "./noteText": "./src/noteText.ts",
     "./senderVisual": "./src/senderVisual.ts",
     "./tidyMessage": "./src/tidyMessage.ts",
+    "./mapLinks": "./src/mapLinks.ts",
     "./messageTimes": "./src/messageTimes.ts",
     "./timeInText": "./src/timeInText.ts",
     "./traceFailure": "./src/traceFailure.ts",

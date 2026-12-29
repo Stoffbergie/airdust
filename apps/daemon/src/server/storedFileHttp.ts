@@ -6,6 +6,7 @@ import { readPersonPicture } from "../store/personPictures.ts";
 import { serveAttachmentHttpRequest } from "./attachmentHttp.ts";
 import { endChatFiles as endRunningChatFiles } from "./chatFileHttp.ts";
 import { type NoteFileSource, serveNoteFileHttpRequest } from "./noteFileHttp.ts";
+import { type PlaceMapSource, servePlaceMapHttpRequest } from "./placeMapHttp.ts";
 import { serveSenderIconHttpRequest, writeIconResponse } from "./senderIconHttp.ts";
 
 const runningEmoji = new Set<AbortController>();
@@ -17,7 +18,7 @@ export function endChatFiles(): void {
 }
 
 type FileRoute = (
-  source: NoteFileSource,
+  source: NoteFileSource & PlaceMapSource,
   parsedUrl: URL,
   res: NodeHttp.ServerResponse,
   req: NodeHttp.IncomingMessage,
@@ -77,6 +78,9 @@ export function findFileRoute(pathname: string): FileRoute | undefined {
       const pictureId = parsedUrl.searchParams.get("id") ?? "";
       writeIconResponse(res, readPersonPicture(store.db, pictureId) ?? "none");
     };
+  }
+  if (pathname === "/api/place-map") {
+    return (source, parsedUrl, res) => void servePlaceMapHttpRequest(source, parsedUrl, res);
   }
   if (pathname === "/api/own-emoji") return serveOwnEmojiHttpRequest;
   return undefined;
