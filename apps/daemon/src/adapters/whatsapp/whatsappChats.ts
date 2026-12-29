@@ -11,7 +11,7 @@ import type { WhatsAppPeople } from "./whatsappPeople.ts";
 
 const SECOND_MS = 1000;
 /** Another number makes Airdust read every chat once more, after it learned to read more of them. */
-const READING_VERSION = 2;
+const READING_VERSION = 3;
 /** Set on a chat the person locked, which WhatsApp only shows after a fingerprint or code. */
 const LOCKED_FLAG = 0x20000;
 const IS_KEPT_SQL = `(COALESCE(s.ZHIDDEN, 0) <> 0
@@ -113,12 +113,24 @@ export function listKeptChatIds(db: WhatsAppDb, people: WhatsAppPeople): Readonl
   return new Set(keptIds.filter((id) => !shownIds.has(id)));
 }
 
+/** Marks the part of an activity key that is a name, where the others are sessions. */
+const NAME_MARK = "name-";
+
 /** Whether messages came into a chat with a session it did not have when it was last read. */
 export function hasNewSession(before: string, now: string): boolean {
   const listKeys = (activityKey: string) =>
-    activityKey.split(" ").map((part) => part.split(":")[0]);
+    activityKey
+      .split(" ")
+      .filter((part) => !part.startsWith(NAME_MARK))
+      .map((part) => part.split(":")[0]);
   const known = new Set(listKeys(before));
   return listKeys(now).some((key) => !known.has(key));
+}
+
+/** Whether the Contacts of this Mac have another name for someone than when the chat was read. */
+export function hasNewMacName(before: string, now: string): boolean {
+  const known = new Set(before.split(" "));
+  return now.split(" ").some((part) => part.startsWith(NAME_MARK) && !known.has(part));
 }
 
 /** A conversation, and where WhatsApp keeps its messages. */
@@ -135,6 +147,10 @@ export interface WhatsAppChat {
 /** Names the person or group a chat is with, by the id WhatsApp has for them now. */
 export function findPeerId(chat: WhatsAppChat | undefined, externalId: string): string {
   return chat?.listed.container.identity.value ?? externalId.replace(/^dm:/, "");
+}
+
+function describeMacName(name: string | undefined): ReadonlyArray<string> {
+  return name === undefined ? [] : [`${NAME_MARK}${encodeURIComponent(name)}`];
 }
 
 /** Lists the conversations that are open in WhatsApp, newest first. */
@@ -169,11 +185,12 @@ export function listWhatsAppChats(
           value: peerId,
         },
       },
-      activityKey: sessions
-        .map(({ key, lastDate, counter }) =>
+      activityKey: [
+        ...sessions.map(({ key, lastDate, counter }) =>
           [key, lastDate, counter, changes.get(key) ?? "", READING_VERSION].join(":"),
-        )
-        .join(" "),
+        ),
+        ...describeMacName(people.findMacName(peerId)),
+      ].join(" "),
       latestMs: toEpochMs(newest.lastDate),
       readUpToMs: readUpToMs(db, sessions),
       isMuted: newest.isArchived === 1 || mutedUntilMs > Date.now(),

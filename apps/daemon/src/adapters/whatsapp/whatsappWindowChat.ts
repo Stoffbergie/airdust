@@ -128,7 +128,8 @@ export function readPlace(
 
 /**
  * Describes a conversation with its newest messages, back to one of them when that is given. The
- * window of WhatsApp titles someone who is not saved by their number, and not by their own name.
+ * window of WhatsApp titles someone who is not saved by their number, and not by their own name. It
+ * does not know the Contacts of this Mac, so names from there are left out.
  */
 export function describeWindowChat(
   session: WhatsAppSession,
@@ -139,9 +140,7 @@ export function describeWindowChat(
     const reader = toReader(db, session, known);
     const ownNames = listOwnNames(reader);
     const isTitleKnown = ownNames.length > 0 && !reader.people.isSaved(peerId);
-    const names = isTitleKnown
-      ? ownNames
-      : [...ownNames, known?.listed.container.name ?? reader.people.nameOf(peerId)];
+    const names = isTitleKnown ? ownNames : [...ownNames, reader.people.nameOf(peerId)];
     const sessions = listNamedSessions(db);
     const shownNames = new Set(names.map(toShownName));
     const namesakes = sessions.filter(

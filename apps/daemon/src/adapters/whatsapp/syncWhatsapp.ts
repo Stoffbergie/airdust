@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { forgetOtherPeople, saveChatPeople } from "../../store/chatPeople.ts";
+import { forgetOtherPeople, renameChatPeople, saveChatPeople } from "../../store/chatPeople.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ChatProblemKind } from "../chatProblem.ts";
@@ -10,6 +10,7 @@ import {
   syncChatSource,
 } from "../chatSourceSync.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
+import { forgetMacContacts, readMacContactNames } from "./macContacts.ts";
 import { createWhatsAppDriver } from "./whatsappDriver.ts";
 import {
   forgetWhatsAppStore,
@@ -38,7 +39,11 @@ interface AccountMeta {
 
 let isWanted = false;
 let savedAddressBook:
-  | { readonly accountId: string; readonly names: ReadonlyMap<string, string> }
+  | {
+      readonly accountId: string;
+      readonly names: ReadonlyMap<string, string>;
+      readonly macNames: ReadonlyMap<string, string>;
+    }
   | undefined;
 
 export function isWhatsAppUnlocked(): boolean {
@@ -52,6 +57,7 @@ export function lockWhatsApp(): void {
   forgetWhatsAppChats();
   forgetWatchedMessages();
   forgetWhatsAppContacts();
+  forgetMacContacts();
   forgetWhatsAppStore();
 }
 
@@ -135,8 +141,11 @@ export function listWhatsAppJobs(store: StoreDb): ChatSourceJobs {
 function saveAddressBook(store: StoreDb, { account, driver }: ChatAccountJob): boolean {
   if (!isWanted || !isChatAccountOn(store, account.id)) return false;
   const names = readWhatsAppAddressBook();
-  if (savedAddressBook?.names === names && savedAddressBook.accountId === account.id) return false;
-  if (findSession().session?.accountId !== account.id) return false;
+  const { session } = findSession();
+  if (session?.accountId !== account.id) return false;
+  const macNames = readMacContactNames(session);
+  const isSame = savedAddressBook?.names === names && savedAddressBook.macNames === macNames;
+  if (isSame && savedAddressBook?.accountId === account.id) return false;
   const people = [...names].map(([personId, name]) => ({
     personId,
     name,
@@ -149,9 +158,11 @@ function saveAddressBook(store: StoreDb, { account, driver }: ChatAccountJob): b
   const hasChanged = store.transaction(() => {
     const hasNew = saveChatPeople(store.db, account.id, reachable, Date.now());
     const personIds = reachable.map(({ personId }) => personId);
-    return forgetOtherPeople(store.db, account.id, personIds) || hasNew;
+    const onlyOnMac = [...macNames].filter(([personId]) => !names.has(personId));
+    const hasRenamed = renameChatPeople(store.db, account.id, onlyOnMac);
+    return forgetOtherPeople(store.db, account.id, personIds) || hasNew || hasRenamed;
   });
-  savedAddressBook = { accountId: account.id, names };
+  savedAddressBook = { accountId: account.id, names, macNames };
   return hasChanged;
 }
 

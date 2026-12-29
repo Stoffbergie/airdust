@@ -6,8 +6,9 @@ import { readChatContainerMeta } from "../chatContainerMeta.ts";
 import { buildChatContainerId } from "../chatContainerStore.ts";
 import type { ChatConversationRef, ChatMessagePage } from "../chatDriver.ts";
 import { findMissingChatMessages } from "../chatMessageStore.ts";
+import { readMacContactNames } from "./macContacts.ts";
 import { findOldestChange, readWatchedMessages, type WatchedMessages } from "./whatsappChanges.ts";
-import { hasNewSession } from "./whatsappChats.ts";
+import { hasNewMacName, hasNewSession } from "./whatsappChats.ts";
 import { toAppleSeconds } from "./whatsappDatabase.ts";
 import { readWhatsAppChats, type WhatsAppSession } from "./whatsappFolder.ts";
 import { findWhatsAppChat } from "./whatsappListing.ts";
@@ -58,14 +59,17 @@ function hasMoreSessions(store: StoreDb, { containerId, activityKey }: ListedAct
 
 /**
  * Finds the oldest message in Airdust that changed since it was stored. After a start that is not
- * known, so it is the oldest one that is watched when anything in the chat changed.
+ * known, so it is the oldest one that is watched when anything in the chat changed. With another
+ * name for the person it is the oldest one there is, because all of them show it.
  */
 function findChange(store: StoreDb, now: WatchedMessages, chat: ListedActivity): number {
   const { completeFromMs, activityKey } = readChatContainerMeta(store, chat.containerId);
   if (completeFromMs === undefined) return Number.POSITIVE_INFINITY;
+  const fromSeconds = toAppleSeconds(completeFromMs);
+  if (hasNewMacName(activityKey ?? "", chat.activityKey ?? "")) return fromSeconds;
   const isSame = activityKey === chat.activityKey;
   const before = storedMessages.get(chat.containerId) ?? (isSame ? now : undefined);
-  return findOldestChange(before, now, toAppleSeconds(completeFromMs));
+  return findOldestChange(before, now, fromSeconds);
 }
 
 /** Reads one page, after giving everything else a turn, because nothing here waits by itself. */
@@ -83,7 +87,8 @@ export async function readWhatsAppPage(
   const activity = { containerId, activityKey: chat.listed.activityKey };
   const startsOver = beforeMs === NEWEST && hasMoreSessions(store, activity);
   const { messages, completeFromMs, watched } = readWhatsAppChats(session, (db) => {
-    const reader = { db, people: readWhatsAppPeople(db, session), session, sessionKeys };
+    const people = readWhatsAppPeople(db, session, readMacContactNames(session));
+    const reader = { db, people, session, sessionKeys };
     if (beforeMs !== NEWEST)
       return { ...readWhatsAppMessages(reader, beforeMs), watched: undefined };
     const watched = readWatchedMessages(db, sessionKeys);
