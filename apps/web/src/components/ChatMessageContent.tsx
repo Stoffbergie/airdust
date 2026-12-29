@@ -5,6 +5,7 @@ import type { ChatBodyBlock, ChatLinkView, QuotedMessageView } from "@airdust/co
 import { ChatMessageIdContext, ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
 import { isOnlyEmoji } from "../lib/emojiOnly.ts";
+import { findPlacedFiles } from "../lib/messageFiles.ts";
 import { useOwnEmojiCatalog } from "../lib/ownEmoji.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatQuote } from "./ChatQuote.tsx";
@@ -91,27 +92,37 @@ export function ChatMessageContent(props: {
   const { accountId, revision } = useContext(ChatPersonContext);
   const ownEmoji = useOwnEmojiCatalog(accountId, revision);
   const size = isOnlyEmoji(msg.blocks, ownEmoji.names) ? "text-[30px] leading-[1.3]" : "";
+  const placed = new Set(findPlacedFiles(msg, msg.blocks));
+  const filesBelow = msg.attachments.filter((file) => !placed.has(file));
   const lastBlock = msg.blocks.at(-1);
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
     <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>
       <ChatMessageIdContext value={msg.id}>
-        {msg.blocks.map((block, index) => (
-          <ChatBlock
-            key={`${msg.id}-${String(index)}`}
-            block={block}
-            isEdited={block === editedText}
-            markerLength={readMarkerLengthBefore(msg.blocks, index)}
-            isAnswered={index === 0 && msg.answersReply === true}
-            onOpenChannel={props.onOpenChannel}
-            onOpenQuoted={props.onOpenQuoted}
-          />
-        ))}
+        {msg.blocks.map((block, index) =>
+          block.kind === "pictures" ? (
+            <MessageFiles
+              key={`${msg.id}-${String(index)}`}
+              itemId={msg.id}
+              files={findPlacedFiles(msg, [block])}
+            />
+          ) : (
+            <ChatBlock
+              key={`${msg.id}-${String(index)}`}
+              block={block}
+              isEdited={block === editedText}
+              markerLength={readMarkerLengthBefore(msg.blocks, index)}
+              isAnswered={index === 0 && msg.answersReply === true}
+              onOpenChannel={props.onOpenChannel}
+              onOpenQuoted={props.onOpenQuoted}
+            />
+          ),
+        )}
       </ChatMessageIdContext>
       {keyedLinks(msg.links).map(({ key, link }) => (
         <LinkPreview key={key} itemId={msg.id} link={link} />
       ))}
-      {msg.attachments.length > 0 && <MessageFiles itemId={msg.id} files={msg.attachments} />}
+      {filesBelow.length > 0 && <MessageFiles itemId={msg.id} files={filesBelow} />}
       {isEdited && editedText === undefined && <EditedLabel />}
     </div>
   );

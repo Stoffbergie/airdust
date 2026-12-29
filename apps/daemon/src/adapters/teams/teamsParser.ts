@@ -135,10 +135,14 @@ function readMessageBodyAndFiles(raw: Record<string, unknown>): {
   }
   const people = readMentionedPeople(raw);
   const cards = parseTeamsMessageCards(raw, people);
-  return {
-    blocks: cards?.blocks ?? parseTeamsHtml(content, people),
-    files: readFiles(raw, cards?.files ?? []),
-  };
+  const files = readFiles(raw, cards?.files ?? []);
+  const pictures = new Map(
+    files.flatMap(({ place, externalId }) => {
+      const address = place.url ?? place.webUrl;
+      return address === undefined ? [] : [[address, externalId] as const];
+    }),
+  );
+  return { blocks: cards?.blocks ?? parseTeamsHtml(content, people, { pictures }), files };
 }
 
 /** The words of a message for previews. A file that only answers another message has none. */

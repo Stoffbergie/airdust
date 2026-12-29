@@ -18,12 +18,15 @@ interface Context {
   readonly style: Omit<ChatTextSpan, "text">;
   /** Who each mention names, by the number it has in the message. */
   readonly people: ReadonlyMap<string, string>;
+  /** The files of the message that are pictures in its text, by their address. */
+  readonly pictures: ReadonlyMap<string, string>;
   /** How many lists it is in, inside the same quote. */
   readonly listDepth: number;
 }
 
 const MENTION_TYPE = "http://schema.skype.com/Mention";
 const REPLY_TYPE = "http://schema.skype.com/Reply";
+const NO_PICTURES: ReadonlyMap<string, string> = new Map();
 const MESSAGE_ID = /^\d{10,}$/;
 const EMOJI_TYPE = "http://schema.skype.com/Emoji";
 const SKIPPED_TAGS = new Set(["script", "style", "title", "attachment"]);
@@ -63,20 +66,22 @@ function resolveContext(element: Element, outer: Context): Context {
     return { ...outer, kind: "code", style: {} };
   }
   if (outer.kind === "code") return outer;
-  const { people } = outer;
+  const { people, pictures } = outer;
   const isQuote = element.tagName === "blockquote";
   const kind = isQuote ? "quote" : outer.kind;
   const isList = ["ul", "ol"].includes(element.tagName);
   const listDepth = (isQuote ? 0 : outer.listDepth) + (isList ? 1 : 0);
   if (element.tagName === "a") {
-    return { people, kind, listDepth, style: { ...outer.style, href: readSafeLink(element) } };
+    const style = { ...outer.style, href: readSafeLink(element) };
+    return { people, pictures, kind, listDepth, style };
   }
   if (readAttribute(element, "itemtype") === MENTION_TYPE) {
     const personId = people.get(readAttribute(element, "itemid"))?.toLowerCase();
-    return { people, kind, listDepth, style: { ...outer.style, mention: true, personId } };
+    const style = { ...outer.style, mention: true, personId };
+    return { people, pictures, kind, listDepth, style };
   }
   const style = { ...outer.style, ...STYLE_BY_TAG[element.tagName] };
-  return { people, kind, listDepth, style };
+  return { people, pictures, kind, listDepth, style };
 }
 
 function startLine(body: ChatBodyBuilder, kind: Context["kind"]): void {
@@ -153,7 +158,11 @@ function appendTable(
   const readCell = (cell: Element | undefined) => {
     const cellBody = new ChatBodyBuilder();
     if (cell !== undefined) {
-      const cellContext = { ...resolveContext(cell, context), listDepth: 0 };
+      const cellContext = {
+        ...resolveContext(cell, context),
+        listDepth: 0,
+        pictures: NO_PICTURES,
+      };
       appendNodes(cellBody, cell.childNodes, cellContext, depth + 1);
     }
     return cellBody.build();
@@ -181,7 +190,11 @@ function appendWhole(
       body.append(outer.kind, "\n", outer.kind === "code" ? {} : outer.style);
       return true;
     case "img": {
-      if (readAttribute(element, "itemtype") !== EMOJI_TYPE) return true;
+      if (readAttribute(element, "itemtype") !== EMOJI_TYPE) {
+        const pictureId = outer.pictures.get(readAttribute(element, "src"));
+        if (pictureId !== undefined && outer.kind === "text") body.appendPicture(pictureId);
+        return true;
+      }
       setInLine(body, outer);
       body.append(outer.kind, readAttribute(element, "alt"), outer.style);
       return true;
@@ -232,17 +245,18 @@ function appendNodes(
   }
 }
 
-/** Reads Teams message HTML into styled blocks. */
+/** Reads Teams message HTML into styled blocks, with its pictures in place when those are given. */
 export function parseTeamsHtml(
   html: string,
   people: ReadonlyMap<string, string>,
-  options?: ChatBodyOptions,
+  options: ChatBodyOptions & { readonly pictures?: ReadonlyMap<string, string> } = {},
 ): ReadonlyArray<ChatBodyBlock> {
   const body = new ChatBodyBuilder(options);
   appendNodes(body, parseFragment(html).childNodes, {
     kind: "text",
     style: {},
     people,
+    pictures: options.pictures ?? NO_PICTURES,
     listDepth: 0,
   });
   return body.build();
