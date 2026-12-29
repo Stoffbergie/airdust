@@ -9,6 +9,8 @@ const LATEST = 12.25;
 const INES_ANSWERS_AFTER_MS = 1500;
 const INVITE_SETTLES_AFTER_MS = 420;
 const HEADER_HEIGHT = 80;
+/** How far the focus outline reaches outside the meeting. */
+const FOCUS_REACH = 8;
 /** The share of the screen that the day has to rise above before its answer is pinned. */
 const PINS_BELOW = 0.45;
 const WIDEST_COLUMN_LAYOUT = 900;
@@ -106,7 +108,7 @@ function keepInviteInView(): void {
   const block = invite.getBoundingClientRect();
   const visibleEnd = isPinned ? answer.getBoundingClientRect().top : innerHeight;
   const roomyEnd = isPinned ? visibleEnd : innerHeight - answer.offsetHeight;
-  const isCut = block.bottom > visibleEnd;
+  const isCut = block.bottom + FOCUS_REACH > visibleEnd;
   const hidden = isCut ? block.bottom + 16 - roomyEnd : 0;
   const covered = Math.min(0, block.top - HEADER_HEIGHT);
   const top = hidden > 0 ? hidden : covered;
