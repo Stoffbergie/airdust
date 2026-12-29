@@ -17,6 +17,8 @@ export {
   WhatsAppSendingView,
 } from "./accounts.ts";
 export {
+  AGENT_GLYPHS,
+  AGENT_ICON_COLORS,
   AgentActivityView,
   AgentChange,
   AccessRequestView,
@@ -25,6 +27,7 @@ export {
   type AgentCopyView,
   type AgentCopyWay,
   AgentDraftDetailView,
+  AgentIcon,
   AgentKeyProblem,
   AgentLevel,
   AgentRights,

@@ -1,14 +1,18 @@
-import type { AgentRights } from "@airdust/contracts";
+import type { AgentIcon, AgentRights } from "@airdust/contracts";
 
+import { setAgentIcon } from "../store/AgentIcons.ts";
 import { addAgent, grantAgentRights } from "../store/AgentSourceMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type AccessRequests, isLessThanAsked } from "./AccessRequests.ts";
 
-/** Gives an assistant the rights the owner saw and agreed to, and returns its connection. */
+/**
+ * Gives an assistant the rights and the icon the owner saw and agreed to, and returns its
+ * connection.
+ */
 export function approveAccessRequest(
   host: { readonly store: StoreDb; readonly accessRequests: AccessRequests },
   requestId: string,
-  rights: AgentRights,
+  { rights, icon }: { readonly rights: AgentRights; readonly icon: AgentIcon | undefined },
 ): string {
   const { store, accessRequests } = host;
   const request = accessRequests.requireWaiting(requestId);
@@ -19,7 +23,12 @@ export function approveAccessRequest(
     accessRequests.settle(requestId, "approved", isReduced);
     return asker.agentId;
   }
-  const agentId = addAgent(store, { clientLabel: asker.name, rights, tokenHash: asker.tokenHash });
+  const { name: clientLabel, tokenHash } = asker;
+  const agentId = store.transaction(() => {
+    const newId = addAgent(store, { clientLabel, rights, tokenHash });
+    setAgentIcon(store, newId, icon);
+    return newId;
+  });
   accessRequests.settle(requestId, "approved", isReduced);
   return agentId;
 }

@@ -5,6 +5,7 @@ import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 import { NO_RIGHTS, parseAgentRights } from "@airdust/shared/agentRights";
 
 import { queryAgentActivity } from "./AgentActivity.ts";
+import { parseStoredIcon, readSuggestedIcon } from "./AgentIcons.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -161,11 +162,13 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
       readonly client: string;
       readonly last_active: string | null;
       readonly created_at: number;
+      readonly icon_json: string | null;
+      readonly suggested_icon_json: string | null;
     }
   >(
     db,
     `SELECT id, name, client, token_hash, account_ids_json, groups_json, send_policy, last_active,
-            revoked, auth_generation, mac, created_at
+            revoked, auth_generation, mac, created_at, icon_json, suggested_icon_json
      FROM connections ORDER BY created_at DESC`,
   );
 
@@ -180,6 +183,8 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
       id: r.id,
       name: r.name,
       client: r.client,
+      icon: parseStoredIcon(r.icon_json),
+      suggestedIcon: readSuggestedIcon(store, r),
       summary:
         isAltered && r.revoked === 0
           ? "Changed outside Airdust"

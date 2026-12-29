@@ -322,6 +322,16 @@ fn tool_manifest() -> Value {
             }),
             json!(["reason"])
         ),
+        describe_write_tool(
+            "suggest_icon",
+            "Suggest an icon for this connection, so that the person can tell it from others. They see it in Airdust, under Agents, and decide. Suggest one that fits what this project is about, once",
+            false,
+            json!({
+                "icon": { "type": "string", "description": "home, plane, globe, briefcase, bank, card, heart, cloud, rocket, book, pen, terminal, chart, receipt, leaf, hammer, music, camera, school, shield or mail. Or your own drawing: the path of an SVG, drawn as a line of 2 wide on a grid of 24 by 24, such as M4 12h16" },
+                "iconColor": { "type": "string", "enum": ["blue", "teal", "green", "amber", "red", "pink", "violet", "gray"] }
+            }),
+            json!(["icon"])
+        ),
         describe_tool(
             "access_status",
             "Say whether the person answered the last request_access: waiting, approved, declined or expired",
@@ -346,6 +356,7 @@ fn tool_method(tool: &str) -> Option<&'static str> {
         "draft_message" => Some("drafts.message"),
         SEND_TOOL => Some("replies.send"),
         "request_access" => Some("access.request"),
+        "suggest_icon" => Some("access.suggestIcon"),
         "access_status" => Some("access.status"),
         _ => None,
     }
@@ -465,8 +476,9 @@ fn usage() -> String {
     format!(
         "{}\n\nUsage: airdust <command> [--profile <name>] [--token <token>] [--socket <path>]\n\n  \
          connect           Ask the person for access: --name <your name> --reason <why>\n                    \
-         [--level read|draft|write] [--account <which>]\n  \
+         [--level read|draft|write] [--account <which>] [--icon <icon>] [--icon-color <color>]\n  \
          ask               Ask for more: --reason <why> [--level <level>] [--account <which>]\n  \
+         icon <icon> [color] Suggest an icon for yourself: a name such as rocket, or an SVG path\n  \
          access [--wait]   Show whether the person answered, or wait for it up to 90 seconds\n  \
          whoami            Show what this token may do, and in which accounts\n  \
          catch-up [since]  Show what is new, who waits for you and today's events\n  \
@@ -597,6 +609,10 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
         "catch-up" => ("catchUp", json!({ "since": operand(0) })),
         "person" => ("person", json!({ "who": operands.join(" ") })),
         "inbox" => ("inbox.list", json!({})),
+        "icon" => (
+            "access.suggestIcon",
+            json!({ "icon": operand(0), "iconColor": operands.get(1) }),
+        ),
         "search" => ("search", json!({ "query": operands.join(" ") })),
         "read" => ("read", json!({ "id": operand(0) })),
         "file" => (
@@ -657,6 +673,9 @@ fn main() {
             exit_with("Usage: airdust search <words>", 2)
         }
         "read" if operands.is_empty() => exit_with("Usage: airdust read <id>", 2),
+        "icon" if !(1..=2).contains(&operands.len()) => {
+            exit_with("Usage: airdust icon <name or drawing> [color]", 2)
+        }
         "file" if operands.len() < 2 => exit_with("Usage: airdust file <id> <name>", 2),
         MESSAGE_COMMAND if !(2..=4).contains(&operands.len()) => exit_with(
             "Usage: airdust [--token <token>] message <to> <text> [subject] [account]",

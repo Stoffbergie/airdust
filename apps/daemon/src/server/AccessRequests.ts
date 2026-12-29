@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
-import type { AccessRequestView, AgentLevel, AgentRights } from "@airdust/contracts";
+import type { AccessRequestView, AgentIcon, AgentLevel, AgentRights } from "@airdust/contracts";
 import { isWidened, NO_RIGHTS } from "@airdust/shared/agentRights";
 
 import {
@@ -11,6 +11,7 @@ import {
   readSignedRights,
   type SignedConnectionRow,
 } from "../store/AgentConnectionQueries.ts";
+import { isIconTaken } from "../store/AgentIcons.ts";
 import { limitNewRights } from "../store/AgentSourceMutations.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -31,7 +32,11 @@ export type AskerId = { readonly agentId: string } | { readonly tokenHash: strin
 /** Who asks. One that is not connected yet gives its own name. */
 export type AccessAsker =
   | { readonly agentId: string }
-  | { readonly tokenHash: string; readonly name: string };
+  | {
+      readonly tokenHash: string;
+      readonly name: string;
+      readonly icon?: AgentIcon | undefined;
+    };
 
 /** What an assistant asks for, in its own words. */
 export interface AccessWish {
@@ -249,11 +254,13 @@ export function listAccessRequests(
 ): Array<AccessRequestView> | undefined {
   const waiting = requests.listWaiting();
   if (waiting.length === 0 || store.macKeyProblem !== undefined) return undefined;
-  return waiting.flatMap((request) => {
+  return waiting.flatMap((request): Array<AccessRequestView> => {
     const { id, asker, reason, askedAtMs: askedAt } = request;
     const view = { id, reason, askedAt };
     if (!("agentId" in asker)) {
-      return [{ ...view, name: asker.name, ...planWanted(store, request, undefined) }];
+      const { name, icon: wished } = asker;
+      const icon = wished === undefined || isIconTaken(store, wished) ? undefined : wished;
+      return [{ ...view, name, icon, ...planWanted(store, request, undefined) }];
     }
     const { agentId } = asker;
     const connection = readConnection(store, agentId);
