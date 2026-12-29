@@ -273,7 +273,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         accountFilterLabel={props.accountFilter}
         onClearFilter={props.onClearFilter}
         onSelectItem={pickItem}
-        onClickSelected={chatFocus.writeInChat}
+        onClickSelected={chatFocus.clickSelected}
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
         onArchive={props.onArchive}

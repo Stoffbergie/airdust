@@ -12,8 +12,8 @@ import { setSourceOn, useSourceParts } from "../../lib/sourceSettings.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { readSigningIn, useChatSignIns } from "../../lib/useChatSignIn.ts";
 import type { ConfiguredSourceId } from "../../lib/workspaceTypes.ts";
+import { FirstRunButton } from "./FirstRunButton.tsx";
 import { FirstRunSourceTile } from "./FirstRunSourceTile.tsx";
-import { SkyButton } from "./SkyButton.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -269,9 +269,9 @@ export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
         className="first-run-foot first-run-enter"
         style={{ "--delay": "0.24s" } as CSSProperties}
       >
-        <SkyButton isMain isDisabled={isDiscoveringMail} onClick={onContinue}>
+        <FirstRunButton isMain isDisabled={isDiscoveringMail} onClick={onContinue}>
           {isDiscoveringMail ? "Finding Mail accounts…" : "Bring it in"}
-        </SkyButton>
+        </FirstRunButton>
       </div>
     </div>
   );

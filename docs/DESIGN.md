@@ -21,6 +21,15 @@ Airdust carries forward the visual craft and keyboard-first discipline refined i
 - Body text keeps at least 4.5:1 contrast on its ground.
 - Typography: Hanken Grotesk (`@fontsource-variable/hanken-grotesk`) for UI and body, system monospace for code, `tabular-nums` for times and counts.
 
+## First run
+
+The setup of a new Mac is black in every theme, with one ball of dust behind it (`lib/dustBall.ts`).
+
+- **The dust is the progress.** It floats loose at the welcome and gathers on the ball with every step. While accounts sync it follows the real progress, and at "All clear" the ball is whole.
+- **One ball, never cut.** It glides from its place in one step to its place in the next, always beside or below the words and never behind them.
+- **White on black.** Buttons, dots and progress are white, cards are a dark fill. The only colours are those of the apps, of a macOS switch or question that is shown, and amber for something that needs attention.
+- **Less movement** keeps the ball still and puts it in place at once.
+
 ## The Four First-Party Layout Archetypes
 
 Airdust intentionally rejects third-party UI plugins. Every source adapter renders inside one of four hardcoded, sub-millisecond archetypes:
@@ -39,6 +48,12 @@ Direct messages, group chats and channels that mentioned the user stand in one l
 - **Nothing moves by itself.** Rows on screen keep their place while others arrive. Only at the top, with the pointer off the list, a new message brings its chat up. A chat that arrived late goes to its place when the pointer leaves the list at the top.
 - **The picture** is the person's own, or initials without one. A group shows two of its people, or the group sign. A channel has a square with a `#`, so it is never taken for a person.
 - **Presence** is a dot on the upper corner of the picture, because the app mark has the lower one.
+
+## Chats in the inbox
+
+- **A chat shows its latest message**, also when the user wrote it: "You: on my way", at the time it was written and in the place that goes with it. One that did not go out says "Not sent". The row leads to where that message is, so a thread only opens when the latest message is in it. A chat with something unread keeps showing that until it was read. Writing in a chat that was settled does not bring it back.
+- **A channel that only brings mentions** keeps to them: its row shows the last mention, or what the user wrote after it. Other talk there never shows in the row and never moves it, read or not.
+- **A click on the open row** writes in what is open, also in a thread the user opened there. Only when the row leads to another place than when it was opened does the click go there.
 
 ## Mail
 

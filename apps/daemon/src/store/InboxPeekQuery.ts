@@ -7,6 +7,7 @@ import { shownMessageId } from "../adapters/mail/mailIdentity.ts";
 import { isKeptByTeams } from "../adapters/teams/teamsMedia.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
 import { queryChatMessages } from "./ChatQueries.ts";
+import { JOIN_OWN_ANSWER_SQL, SHOWN_THREAD_SQL } from "./inboxSelect.ts";
 import { queryInvitePeek } from "./InvitePeekQuery.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { describeDue } from "./reminderDue.ts";
@@ -248,8 +249,9 @@ export function queryHoverPeek(
 ): HoverPeekView | undefined {
   const row = sqlGet<PeekInboxRow>(
     db,
-    `SELECT id, account_id, kind, target_id, thread_id, channel_id, sender, title, snippet
-     FROM inbox_items WHERE id = ?`,
+    `SELECT i.id, i.account_id, i.kind, IFNULL(m.id, i.target_id) AS target_id,
+            ${SHOWN_THREAD_SQL} AS thread_id, i.channel_id, i.sender, i.title, i.snippet
+     FROM inbox_items i ${JOIN_OWN_ANSWER_SQL} WHERE i.id = ?`,
     inboxId,
   );
   if (row === undefined) return undefined;

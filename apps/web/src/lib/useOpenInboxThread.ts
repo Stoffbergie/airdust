@@ -50,7 +50,10 @@ function isSameOpening(
   return opened?.id === selected?.id && !isInQuotedThread;
 }
 
-/** A newer reply in the thread of the row is elsewhere too, once that thread was closed. */
+/**
+ * A newer reply in the thread of the row is elsewhere too, once that thread was closed. Nothing is
+ * newer without a row, or in one that shows what the person wrote.
+ */
 function describeOpenedMention(
   selected: InboxItemView | null,
   opened: {
@@ -65,7 +68,9 @@ function describeOpenedMention(
   const { kind, unread, arrivedAt, threadParentId } = selected;
   const isNewerHere = kind === "channel" && unread && arrivedAt > seenUpTo;
   const isThreadClosed = threadParentId !== undefined && threadParentId !== shownThreadId;
-  const isNewerElsewhere = (isInOtherThread && at !== arrivedAt) || (isNewerHere && isThreadClosed);
+  const isNewerInOther =
+    isInOtherThread && at !== arrivedAt && (unread || arrivedAt > (at ?? Infinity));
+  const isNewerElsewhere = isNewerInOther || (isNewerHere && isThreadClosed);
   return { at, hasNewer: isNewerElsewhere || isNewerHere, isNewerElsewhere };
 }
 
@@ -94,12 +99,15 @@ export function useOpenInboxThread(selected: InboxItemView | null) {
     [selected, isInOtherThread, threadParentId],
   );
   const { forgetPicked, pickMovedThread, ...rowThread } = useRowThread(openItem);
-  const openedMention = describeOpenedMention(selected, {
-    at,
-    isInOtherThread,
-    seenUpTo: Math.max(at ?? Infinity, readAt),
-    shownThreadId: rowThread.rowThreadId,
-  });
+  const openedMention = describeOpenedMention(
+    selected?.answeredArrivedAt === undefined ? selected : null,
+    {
+      at,
+      isInOtherThread,
+      seenUpTo: Math.max(at ?? Infinity, readAt),
+      shownThreadId: rowThread.rowThreadId,
+    },
+  );
   const followRowThread = (parentId: string) => {
     const isOfRow =
       rowThread.rowThreadId === openItem?.threadParentId || parentId === selected?.threadParentId;

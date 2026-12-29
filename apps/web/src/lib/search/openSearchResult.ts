@@ -42,9 +42,9 @@ export function createSearchActions(
         }
       : undefined,
     startChat: canStartChats(ws)
-      ? () => {
+      ? (person) => {
           ws.setSection("chats");
-          ws.setActiveModal("new-chat");
+          ws.openNewChat(person);
         }
       : undefined,
     startEvent: hasCalendar
@@ -68,9 +68,11 @@ export function createSearchActions(
 }
 
 function openPerson(result: SearchResultView, actions: SearchCommandActions): void {
-  const { chatId, email, title } = result;
+  const { accountId, chatId, personId, email, title } = result;
   if (chatId !== undefined) actions.openChat(chatId);
-  else if (email !== undefined && actions.startEmail !== undefined) {
+  else if (personId !== undefined && actions.startChat !== undefined) {
+    actions.startChat({ accountId, personId });
+  } else if (email !== undefined && actions.startEmail !== undefined) {
     actions.startEmail(formatRecipient(title, email));
   }
 }

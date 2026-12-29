@@ -8,8 +8,8 @@ import { describeAppButton, listNotifyingApps } from "../../lib/notifyingApps.ts
 import type { useNotifications } from "../../lib/useNotifications.ts";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { AirdustMark } from "./AirdustMark.tsx";
+import { FirstRunButton } from "./FirstRunButton.tsx";
 import { FirstRunCopy } from "./FirstRunCopy.tsx";
-import { SkyButton } from "./SkyButton.tsx";
 
 interface FirstRunNotificationsProps {
   readonly accounts: ReadonlyArray<AccountSummary>;
@@ -53,13 +53,13 @@ export function FirstRunNotifications(props: FirstRunNotificationsProps) {
         title="Hear it once."
         subtitle="Let Airdust notify you, then turn the other apps off so nothing rings twice."
       >
-        <SkyButton buttonRef={mainRef} isMain isDisabled={isWaiting} onClick={main.onClick}>
+        <FirstRunButton buttonRef={mainRef} isMain isDisabled={isWaiting} onClick={main.onClick}>
           {main.label}
-        </SkyButton>
+        </FirstRunButton>
         {!isOn && (
-          <SkyButton isQuiet onClick={onContinue}>
+          <FirstRunButton isQuiet onClick={onContinue}>
             Not now
-          </SkyButton>
+          </FirstRunButton>
         )}
       </FirstRunCopy>
       <div className="notify-sheet first-run-enter">

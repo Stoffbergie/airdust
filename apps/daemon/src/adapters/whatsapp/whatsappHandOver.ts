@@ -23,7 +23,14 @@ import {
 } from "./whatsappSent.ts";
 import { runSendShortcut } from "./whatsappShortcut.ts";
 import type { SendWay } from "./whatsappWays.ts";
-import { runInWindow, type WindowAnswer, type WindowTask } from "./whatsappWindow.ts";
+import {
+  FREE_INTERVAL_MS,
+  FREE_WAIT_MS,
+  isFreeLater,
+  runInWindow,
+  type WindowAnswer,
+  type WindowTask,
+} from "./whatsappWindow.ts";
 import type { WindowChat } from "./whatsappWindowChat.ts";
 
 const LOOK_INTERVAL_MS = 400;
@@ -31,10 +38,6 @@ const LOOK_AGAIN_MS = 5000;
 const LOOK_AFTER_SEND_MS = 20_000;
 const LOOK_AFTER_FILE_MS = 60_000;
 const LOOK_AFTER_TROUBLE_MS = 10_000;
-const FREE_INTERVAL_MS = 3000;
-const FREE_WAIT_MS = 60_000;
-/** Why WhatsApp's window cannot be used at this moment, while it may be a little later. */
-const NOT_FREE = new Set(["whatsapp_in_use", "whatsapp_locked"]);
 
 /** For a message that turned up in the conversation by itself, which settled it already. */
 const SETTLED = { status: "uncertain", reason: "not_seen" } as const;
@@ -212,7 +215,7 @@ async function runWhenFree(
     isLeft ||= answer.isLeft === true;
     if (reason === undefined) return { mayBeSent };
     waitsFor = `error:${reason}`;
-    const canWait = NOT_FREE.has(reason) && !isPreviewLeft(message, isLeft);
+    const canWait = isFreeLater(reason) && !isPreviewLeft(message, isLeft);
     if (mayBeSent || !canWait || Date.now() >= deadline) {
       return { reason: waitsFor, mayBeSent, isLeft };
     }

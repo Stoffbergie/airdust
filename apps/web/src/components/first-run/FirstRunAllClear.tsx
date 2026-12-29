@@ -3,7 +3,7 @@ import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from 
 
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { FirstRunAppPreview } from "./FirstRunAppPreview.tsx";
-import { SkyButton } from "./SkyButton.tsx";
+import { FirstRunButton } from "./FirstRunButton.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -18,7 +18,7 @@ function formatInboxSubtitle(count: number): string {
   return `${count.toLocaleString("en-US")} things need you today. The rest is already settled.`;
 }
 
-/** Step 10: morning sky celebration with real inbox count and app grow-in into the inbox. */
+/** Step 10: all the dust is on the ball, with the real inbox count and app grow-in into the inbox. */
 export function FirstRunAllClear({ ws, onDone }: FirstRunAllClearProps) {
   const [isOpening, setIsOpening] = useState(false);
   const openButtonRef = useRef<HTMLButtonElement>(null);
@@ -62,14 +62,14 @@ export function FirstRunAllClear({ ws, onDone }: FirstRunAllClearProps) {
           className="first-run-actions first-run-clear-actions first-run-enter"
           style={{ "--delay": "0.16s" } as CSSProperties}
         >
-          <SkyButton
+          <FirstRunButton
             buttonRef={openButtonRef}
             isMain
             isDisabled={isOpening}
             onClick={() => setIsOpening(true)}
           >
             Open your inbox
-          </SkyButton>
+          </FirstRunButton>
         </div>
       </header>
       <FirstRunAppPreview ws={ws} variant="clear" isExpanding={isOpening} />

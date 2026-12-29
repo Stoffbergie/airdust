@@ -98,6 +98,11 @@ export const InboxItemView = Schema.Struct({
   snippet: Schema.String,
   time: Schema.String,
   arrivedAt: Schema.Number,
+  /**
+   * Set for a chat whose text, time and thread are those of an answer the person wrote: when the
+   * message came that the row is for.
+   */
+  answeredArrivedAt: Schema.optional(Schema.Number),
   eventStartAt: Schema.optional(Schema.Number),
   initials: Schema.optional(Schema.String),
   tint: Schema.optional(AvatarTint),
@@ -105,7 +110,7 @@ export const InboxItemView = Schema.Struct({
   /** Set for a one-to-one chat while it is known. */
   presence: Schema.optional(ChatPresence),
   channelId: Schema.optional(Schema.String),
-  /** Set when the newest chat message is a reply inside a thread. */
+  /** Set when the message a chat row shows is a reply inside a thread. */
   threadParentId: Schema.optional(Schema.String),
   calendarDay: Schema.optional(Schema.String),
   calendarDayNum: Schema.optional(Schema.Number),
