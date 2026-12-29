@@ -28,7 +28,7 @@ export function findAcceptedFiles(accountId: string | undefined): AcceptedFiles 
 /** The pictures Teams takes. */
 export const PICTURE_TYPES = "image/png,image/jpeg,image/gif";
 
-function isPicture(file: PickedFile): boolean {
+export function isPicture(file: File | AttachedFileItem): boolean {
   return PICTURE_TYPES.split(",").includes(file instanceof File ? file.type : file.mimeType);
 }
 

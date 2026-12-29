@@ -5,7 +5,7 @@ import type { AttachmentView } from "@airdust/contracts";
 
 import { isDesktopHost, openExternalLink } from "../lib/desktopHost.ts";
 import { openFile, openLinkInstead, saveFile } from "../lib/fileTransfers.ts";
-import { canShowWholePhoto, toFileUrl, toPhotoUrl } from "../lib/messageFiles.ts";
+import { canShowWholePhoto, isOnlyInWindow, toFileUrl, toPhotoUrl } from "../lib/messageFiles.ts";
 import { MailImageLightbox } from "./MailImageLightbox.tsx";
 
 const TILE = { width: 150, height: 112 };
@@ -45,6 +45,7 @@ async function openOpenedPhoto(itemId: string, photo: AttachmentView): Promise<v
 }
 
 function buildPhotoOpenAction(itemId: string, opened: AttachmentView): (() => void) | undefined {
+  if (isOnlyInWindow(itemId)) return undefined;
   if (opened.isDownloaded && isDesktopHost()) return () => void openOpenedPhoto(itemId, opened);
   if (!opened.isDownloaded && opened.webUrl !== undefined) {
     return () => openExternalLink(opened.webUrl ?? "");
@@ -69,6 +70,7 @@ export function PhotoGrid(props: {
   const isSizeKnown = first?.width !== undefined && first.height !== undefined;
   const tile = isAlone ? measureAlone(isSizeKnown ? first : (loadedSizes[first.id] ?? {})) : TILE;
   const columns = countColumns(photos.length);
+  const canSave = opened?.isDownloaded === true && !isOnlyInWindow(itemId);
 
   const handleTileError = (photo: AttachmentView) => {
     if (!wholeIds.has(photo.id) && photo.hasPreview === true && canShowWholePhoto(photo)) {
@@ -131,7 +133,7 @@ export function PhotoGrid(props: {
             opened.hasPreview === true ? toFileUrl(itemId, opened.id, "preview") : undefined
           }
           att={opened}
-          onSave={opened.isDownloaded ? () => void saveOpenedPhoto(itemId, opened) : undefined}
+          onSave={canSave ? () => void saveOpenedPhoto(itemId, opened) : undefined}
           onOpenExternal={buildPhotoOpenAction(itemId, opened)}
           onClose={() => setOpenedId(undefined)}
         />

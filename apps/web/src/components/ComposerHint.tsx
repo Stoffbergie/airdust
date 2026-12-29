@@ -1,6 +1,6 @@
 import type { WrittenText } from "@airdust/contracts";
 
-import { hasWords } from "../lib/draftText.ts";
+import { hasContent } from "../lib/draftText.ts";
 import type { WaitingText } from "../lib/useWaitingText.ts";
 import { WaitingTextLine } from "./WaitingTextLine.tsx";
 
@@ -13,7 +13,7 @@ export function ComposerHint(props: {
 }) {
   const { written, waiting, className } = props;
   const isEmpty =
-    !hasWords(written) && written.length < 2 && written.every(({ kind }) => kind === "text");
+    !hasContent(written) && written.length < 2 && written.every(({ kind }) => kind === "text");
   return (
     <>
       {isEmpty && waiting?.isShown !== true && (

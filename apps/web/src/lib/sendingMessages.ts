@@ -6,6 +6,7 @@ import { toChatBlocks } from "@airdust/shared/writtenText";
 
 import type { OwnLook } from "./chatPersonContext.ts";
 import { toSentText } from "./draftText.ts";
+import { isPicture } from "./outgoingFiles.ts";
 import type { AcceptedText, WaitingText } from "./sendReply.ts";
 import type { ChatEntry } from "./workspaceTypes.ts";
 
@@ -84,9 +85,10 @@ export function toSendingEntry(
     reactions: [],
     attachments: attachments.map((file) => ({
       ...file,
+      id: `${toSendingId(sendId)}:${file.id}`,
       sizeLabel: "",
       isInline: false,
-      isDownloaded: false,
+      isDownloaded: isPicture(file),
     })),
     links: [],
     delivery: {

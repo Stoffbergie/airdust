@@ -10,8 +10,14 @@ import {
 import type { WrittenText } from "@airdust/contracts";
 import { toPlainText } from "@airdust/shared/writtenText";
 
-import { canUnderline, isSameDraftText, toDraftText, withoutUnderline } from "../lib/draftText.ts";
-import { isPastedText } from "../lib/outgoingFiles.ts";
+import {
+  canUnderline,
+  isSameDraftText,
+  toDraftText,
+  withoutPictures,
+  withoutUnderline,
+} from "../lib/draftText.ts";
+import { isPastedText, isPicture } from "../lib/outgoingFiles.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import type { WaitingText } from "../lib/useWaitingText.ts";
 import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
@@ -24,9 +30,10 @@ import {
   startListAfterDash,
 } from "../lib/writtenEditing.ts";
 import { ComposerHint } from "./ComposerHint.tsx";
+import { PictureTools } from "./PictureTools.tsx";
 
 const TEXT_STYLE =
-  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5 [&_img]:mx-px [&_img]:inline-block [&_img]:h-[22px] [&_img]:align-[-.3em] [&_[data-mention]]:rounded-[5px] [&_[data-mention]]:bg-ink/8 [&_[data-mention]]:px-[5px] [&_[data-mention]]:font-semibold";
+  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5 [&_img]:mx-px [&_img]:inline-block [&_img]:h-[22px] [&_img]:align-[-.3em] [&_img[data-file-id]]:mx-0 [&_img[data-file-id]]:my-1 [&_img[data-file-id]]:mr-2 [&_img[data-file-id]]:h-[132px] [&_img[data-file-id]]:max-w-full [&_img[data-file-id]]:cursor-pointer [&_img[data-file-id]]:rounded-[10px] [&_img[data-file-id]]:object-cover [&_img[data-file-id]]:align-bottom [&_[data-mention]]:rounded-[5px] [&_[data-mention]]:bg-ink/8 [&_[data-mention]]:px-[5px] [&_[data-mention]]:font-semibold";
 
 /** Shows a text that was changed elsewhere. What was typed here is in the box already. */
 function useShownText(
@@ -115,7 +122,7 @@ function copySelectionWithEmoji(event: ClipboardEvent<HTMLDivElement>, isCut: bo
   const range = selection.getRangeAt(0);
   if (!event.currentTarget.contains(range.commonAncestorContainer)) return false;
   const fragment = range.cloneContents();
-  if (fragment.querySelector("img[data-emoji]") === null) return false;
+  if (fragment.querySelector("img[data-emoji], img[data-file-id]") === null) return false;
   const trailingBreak = hasTrailingEmptyBlock(fragment);
   const box = wrapWithAncestors(fragment, range.commonAncestorContainer, event.currentTarget);
   const plain = toPlainText(readWrittenDom(box));
@@ -129,21 +136,38 @@ function copySelectionWithEmoji(event: ClipboardEvent<HTMLDivElement>, isCut: bo
   return isCut;
 }
 
-function insertTransfer(box: HTMLDivElement, transfer: DataTransfer): void {
+interface FileSupport {
+  /** Whether pasted files are attached. Only the text that came with them is used otherwise. */
+  readonly takesFiles: boolean;
+  /** Whether pictures that were copied from a message stand in the text and go out with it. */
+  readonly placesPictures?: boolean | undefined;
+}
+
+function insertTransfer(
+  box: HTMLDivElement,
+  transfer: DataTransfer,
+  placesPictures: boolean,
+): void {
   const accountId = box.dataset["accountId"];
-  const written = readTransfer(transfer, accountId);
+  const pasted = readTransfer(transfer, accountId);
+  const written = placesPictures ? pasted : withoutPictures(pasted);
   insertWritten(box, canUnderline(accountId) ? written : withoutUnderline(written));
 }
 
-function handlePaste(event: ClipboardEvent<HTMLDivElement>, takesFiles: boolean): void {
+function handlePaste(
+  event: ClipboardEvent<HTMLDivElement>,
+  { takesFiles, placesPictures = false }: FileSupport,
+): void {
   event.preventDefault();
   if (takesFiles && !isPastedText(event.clipboardData)) return;
-  insertTransfer(event.currentTarget, event.clipboardData);
+  insertTransfer(event.currentTarget, event.clipboardData, placesPictures);
 }
 
-function handleDrop(event: DragEvent<HTMLDivElement>): void {
+function handleDrop(event: DragEvent<HTMLDivElement>, placesPictures = false): void {
   event.preventDefault();
-  if (event.dataTransfer.files.length > 0) return;
+  const hasFiles = event.dataTransfer.files.length > 0;
+  const hasPictures = placesPictures && [...event.dataTransfer.files].some(isPicture);
+  if (hasFiles && !hasPictures) return;
   const range = document.caretRangeFromPoint(event.clientX, event.clientY);
   if (range !== null)
     window
@@ -154,29 +178,30 @@ function handleDrop(event: DragEvent<HTMLDivElement>): void {
         range.startContainer,
         range.startOffset,
       );
-  insertTransfer(event.currentTarget, event.dataTransfer);
+  if (hasFiles) return;
+  insertTransfer(event.currentTarget, event.dataTransfer, placesPictures);
 }
 
 /**
  * The box a message is written in, which shows bold, lists and links as they will arrive. It grows
  * with its text. `className` sets the space around the text, where a click also puts the cursor.
  */
-export function ComposerTextBox(props: {
-  readonly boxRef: RefObject<HTMLDivElement | null>;
-  readonly written: WrittenText;
-  /** The account it goes out from, whose workspace may have its own emoji. */
-  readonly accountId?: string | undefined;
-  /** The list of people that opens while a name is typed. */
-  readonly mentions?: Mentions | undefined;
-  readonly label: string;
-  readonly placeholder: string;
-  readonly waiting?: WaitingText | undefined;
-  readonly isDisabled?: boolean | undefined;
-  /** Whether pasted files are attached. Only the text that came with them is used otherwise. */
-  readonly takesFiles: boolean;
-  readonly className?: string | undefined;
-  readonly onChange: (written: WrittenText) => void;
-}) {
+export function ComposerTextBox(
+  props: FileSupport & {
+    readonly boxRef: RefObject<HTMLDivElement | null>;
+    readonly written: WrittenText;
+    /** The account it goes out from, whose workspace may have its own emoji. */
+    readonly accountId?: string | undefined;
+    /** The list of people that opens while a name is typed. */
+    readonly mentions?: Mentions | undefined;
+    readonly label: string;
+    readonly placeholder: string;
+    readonly waiting?: WaitingText | undefined;
+    readonly isDisabled?: boolean | undefined;
+    readonly className?: string | undefined;
+    readonly onChange: (written: WrittenText) => void;
+  },
+) {
   const { boxRef, written, mentions, isDisabled = false } = props;
   const cutFiredInputRef = useRef(false);
   useShownText(boxRef, written, props.accountId);
@@ -184,7 +209,7 @@ export function ComposerTextBox(props: {
   useMentionClicks(boxRef);
   const hasMentionOptions = mentions !== undefined && mentions.isOpen && mentions.people.length > 0;
   return (
-    <div className="group grid">
+    <div className="group relative grid">
       <ComposerHint
         written={written}
         placeholder={props.placeholder}
@@ -220,11 +245,12 @@ export function ComposerTextBox(props: {
             props.onChange(readWrittenDom(event.currentTarget));
           }
         }}
-        onPaste={(event) => handlePaste(event, props.takesFiles)}
-        onDrop={handleDrop}
+        onPaste={(event) => handlePaste(event, props)}
+        onDrop={(event) => handleDrop(event, props.placesPictures)}
         onDragStart={(event) => event.preventDefault()}
         className={`min-w-0 [grid-area:1/1] ${TEXT_STYLE} ${isDisabled ? "opacity-50" : ""} ${props.className ?? ""}`}
       />
+      <PictureTools boxRef={boxRef} />
     </div>
   );
 }

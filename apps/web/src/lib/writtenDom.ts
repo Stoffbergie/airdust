@@ -1,7 +1,9 @@
 import type { WrittenLine, WrittenSpan, WrittenText } from "@airdust/contracts";
 import { groupWritten, readPlainText, trimWritten } from "@airdust/shared/writtenText";
 
+import { toUnsentPictureUrl } from "./messageFiles.ts";
 import { ownEmojiUrl } from "./ownEmoji.ts";
+import { isKnownFile } from "./placedPictures.ts";
 
 type Style = Omit<WrittenSpan, "text">;
 type LineKind = WrittenLine["kind"];
@@ -71,7 +73,7 @@ function readKeepsSpace({ tagName, style }: HTMLElement, outer: boolean): boolea
 }
 
 function isSameStyle(a: Style, b: Style): boolean {
-  return (["bold", "italic", "underline", "href", "mentionId", "emoji"] as const).every(
+  return (["bold", "italic", "underline", "href", "mentionId", "emoji", "fileId"] as const).every(
     (key) => a[key] === b[key],
   );
 }
@@ -139,9 +141,18 @@ class LineReader {
     if (number !== undefined) this.append(number.text, number.place);
   }
 
+  /** A picture copied before a restart has no file any more. */
+  private addFile(fileId: string, kind: LineKind): void {
+    if (this.isPasted && !isKnownFile(fileId)) return;
+    this.placeNumber();
+    this.endsInSpace = false;
+    this.current(kind).spans.push({ text: "", fileId });
+  }
+
   /** Copied text may go to another app, where the emoji does not exist. */
   addPicture({ dataset }: HTMLElement, place: Place): void {
-    const { emoji, accountId } = dataset;
+    const { emoji, accountId, fileId } = dataset;
+    if (fileId !== undefined) this.addFile(fileId, place.kind);
     if (emoji === undefined) return;
     const text = `:${emoji}:`;
     const isSameAccount = accountId !== undefined && accountId === this.accountId;
@@ -258,6 +269,14 @@ function renderEmoji(name: string, accountId: string | undefined): Node {
   return picture;
 }
 
+function renderPicture(fileId: string): Node {
+  const picture = document.createElement("img");
+  picture.dataset["fileId"] = fileId;
+  picture.alt = "Picture";
+  picture.src = toUnsentPictureUrl(fileId);
+  return picture;
+}
+
 function renderMention(id: string, text: string): Node {
   const name = document.createElement("span");
   name.dataset["mention"] = id;
@@ -267,7 +286,8 @@ function renderMention(id: string, text: string): Node {
 }
 
 function renderSpan(span: WrittenSpan, accountId: string | undefined): Node {
-  const { text, bold, italic, underline, href, mentionId, emoji } = span;
+  const { text, bold, italic, underline, href, mentionId, emoji, fileId } = span;
+  if (fileId !== undefined) return renderPicture(fileId);
   if (emoji !== undefined) return renderEmoji(emoji, accountId);
   let node: Node =
     mentionId === undefined ? document.createTextNode(text) : renderMention(mentionId, text);
@@ -288,11 +308,15 @@ function renderLine(tagName: "div" | "li", nodes: ReadonlyArray<Node>): HTMLElem
   return line;
 }
 
+export function isFilledSpan({ text, fileId }: WrittenSpan): boolean {
+  return text.length > 0 || fileId !== undefined;
+}
+
 /** Writes a message as the elements a text box holds. The account is where its emoji are from. */
 export function renderWritten(written: WrittenText, accountId?: string): DocumentFragment {
   const fragment = document.createDocumentFragment();
   const renderSpans = (spans: ReadonlyArray<WrittenSpan>) =>
-    spans.filter(({ text }) => text.length > 0).map((span) => renderSpan(span, accountId));
+    spans.filter(isFilledSpan).map((span) => renderSpan(span, accountId));
   for (const { kind, lines } of groupWritten(written)) {
     if (kind === "text") {
       fragment.append(...lines.map((spans) => renderLine("div", renderSpans(spans))));

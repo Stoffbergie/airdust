@@ -190,7 +190,8 @@ export async function saveOutboxEdit(
   written?: WrittenText,
 ): Promise<boolean> {
   try {
-    await callDaemonRpc("outbox.change", { outboxId, body, written });
+    const change = body === "" ? { body, written: written ?? [] } : { body, written };
+    await callDaemonRpc("outbox.change", { outboxId, ...change });
     return true;
   } catch (err) {
     toastRpcError(err, "Could not update this message");

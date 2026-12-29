@@ -8,12 +8,26 @@ type FileLook = "photo" | "video" | "sound" | "file";
 /** What the window can show by itself. */
 const SHOWN_PICTURE = /^image\/(?:png|jpe?g|gif|webp|avif)$/;
 
+/** A message that only the window has, whose files are found by their own id. */
+const UNSENT_MESSAGE = /^(?:sending|unsent)-/;
+
+/** Whether a message is only in the window, so that its files cannot be opened or saved yet. */
+export function isOnlyInWindow(itemId: string): boolean {
+  return UNSENT_MESSAGE.test(itemId);
+}
+
+/** Where the window reads a picture that was not sent yet. */
+export function toUnsentPictureUrl(fileId: string): string {
+  return `/api/attachments/unsent/${encodeURIComponent(fileId)}?inline=1`;
+}
+
 /** Where the window reads a file from: whole, the start of a text, or the small picture of it. */
 export function toFileUrl(
   itemId: string,
   partId: string,
   size: "whole" | "start" | "preview" | "pdf",
 ): string {
+  if (isOnlyInWindow(itemId)) return toUnsentPictureUrl(partId.replace(/^.*:/, ""));
   const base = `/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}?inline=1`;
   return size === "whole" ? base : `${base}&size=${size}`;
 }
@@ -60,10 +74,10 @@ export function groupFiles(
 
 /** Lists the files of a message that stand between its words, in these parts of it. */
 export function findPlacedFiles(
-  { id, attachments }: ChatEntry,
+  { attachments }: ChatEntry,
   blocks: ReadonlyArray<ChatBodyBlock>,
 ): ReadonlyArray<AttachmentView> {
   return blocks
     .flatMap(({ pictureIds = [] }) => pictureIds)
-    .flatMap((pictureId) => attachments.find((file) => file.id === `${id}:${pictureId}`) ?? []);
+    .flatMap((pictureId) => attachments.find((file) => file.id.endsWith(`:${pictureId}`)) ?? []);
 }

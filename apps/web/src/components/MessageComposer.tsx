@@ -1,15 +1,16 @@
 import { type KeyboardEvent, type ReactNode, type RefObject, useRef } from "react";
 
 import type { WrittenText } from "@airdust/contracts";
+import { listPictureIds } from "@airdust/shared/writtenText";
 
 import type { MentionSource } from "../lib/mentions.ts";
-import { type AcceptedFiles, fileDropHandlers, type PickedFile } from "../lib/outgoingFiles.ts";
+import { fileDropHandlers } from "../lib/outgoingFiles.ts";
+import type { ComposerFiles } from "../lib/useComposerFiles.ts";
 import { useKeptFocus } from "../lib/useKeptFocus.ts";
 import { type Mentions, useMentions } from "../lib/useMentions.ts";
 import type { SuggestedReply } from "../lib/useSuggestedReply.ts";
 import { useWaitingText, type WaitingText } from "../lib/useWaitingText.ts";
 import { isWhatsApp } from "../lib/whatsappSending.ts";
-import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { insertLine } from "../lib/writtenEditing.ts";
 import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
 import { ComposerBar } from "./ComposerBar.tsx";
@@ -18,15 +19,6 @@ import { useWhatsAppSetupStop } from "./WhatsAppSetupNotice.tsx";
 
 /** Which key sends: Enter in a chat, or Command or Control with Enter in a mail. */
 export type SendKey = "enter" | "modifier-enter";
-
-/** The files on the message, and how to add or remove some. */
-export interface ComposerFiles {
-  readonly attached: ReadonlyArray<AttachedFileItem>;
-  readonly isAttaching: boolean;
-  readonly accepted?: AcceptedFiles | undefined;
-  readonly onAttach: (files: ReadonlyArray<PickedFile>) => void;
-  readonly onChange: (files: ReadonlyArray<AttachedFileItem>) => void;
-}
 
 export interface MessageComposerProps {
   readonly boxRef: RefObject<HTMLDivElement | null>;
@@ -80,6 +72,12 @@ function leaveUnlessTaken({ nativeEvent }: KeyboardEvent, box: HTMLElement | nul
   });
 }
 
+/** Whether a key belongs to a picture of the text that is shown large. */
+function isInOpenedPicture({ target, currentTarget }: KeyboardEvent): boolean {
+  const dialog = target instanceof Element ? target.closest('[role="dialog"]') : null;
+  return dialog !== null && currentTarget.contains(dialog);
+}
+
 function handleTextKey(
   event: KeyboardEvent,
   props: MessageComposerProps,
@@ -112,6 +110,8 @@ export function MessageComposer(props: MessageComposerProps) {
   const mentions = useMentions(boxRef, mentionable);
   const waiting = useWaitingText(boxRef, props.written, props.suggestion);
   const setup = useWhatsAppSetupStop(props);
+  const placedIds = new Set(listPictureIds(props.written));
+  const listed = files?.attached.filter(({ id }) => !placedIds.has(id)) ?? [];
   const handleSend = () => {
     if (!props.canSend || !setup.stopsSend()) props.onSend();
   };
@@ -126,15 +126,17 @@ export function MessageComposer(props: MessageComposerProps) {
         {props.top}
         {setup.notice}
         <div
-          className="max-h-[240px] overflow-y-auto"
-          onKeyDown={(event) =>
-            handleTextKey(event, { ...props, onSend: handleSend }, mentions, waiting)
-          }
+          className={`overflow-y-auto ${placedIds.size > 0 ? "max-h-[min(440px,50vh)]" : "max-h-[240px]"}`}
+          onKeyDown={(event) => {
+            if (isInOpenedPicture(event)) return;
+            handleTextKey(event, { ...props, onSend: handleSend }, mentions, waiting);
+          }}
         >
           {props.aboveText}
           <ComposerTextBox
             key={props.messageKey}
             takesFiles={files !== undefined}
+            placesPictures={files?.placesPictures}
             isDisabled={props.isDisabled}
             boxRef={boxRef}
             mentions={activeMentions}
@@ -149,11 +151,14 @@ export function MessageComposer(props: MessageComposerProps) {
         </div>
         <div className="px-4 pb-3 empty:hidden">
           {props.below}
-          {files !== undefined && (files.attached.length > 0 || files.isAttaching) && (
+          {files !== undefined && (listed.length > 0 || files.isAttaching) && (
             <AttachedFilesRow
-              files={files.attached}
+              files={listed}
               isAttaching={files.isAttaching}
-              onChange={files.onChange}
+              onChange={(left) => {
+                const placed = files.attached.filter(({ id }) => placedIds.has(id));
+                files.onChange([...placed, ...left]);
+              }}
             />
           )}
         </div>

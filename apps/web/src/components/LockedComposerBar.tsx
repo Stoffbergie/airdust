@@ -10,13 +10,6 @@ import { hasWords, readDraftText, toDraftText } from "../lib/draftText.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import type { MentionSource } from "../lib/mentions.ts";
 import {
-  type AcceptedFiles,
-  attachFiles,
-  findAcceptedFiles,
-  keepAccepted,
-  type PickedFile,
-} from "../lib/outgoingFiles.ts";
-import {
   listMentionable,
   listPeople,
   resolveReplyPeople,
@@ -26,7 +19,6 @@ import {
   isTied,
   keepAnsweredMessage,
   type MailPeople,
-  newDraftId,
   releaseEmptyReply,
   type SavedReply,
   useSavedReply,
@@ -37,11 +29,12 @@ import {
   sendMailReply,
   type SendReply,
 } from "../lib/sendReply.ts";
+import { useComposerFiles } from "../lib/useComposerFiles.ts";
 import { TYPING_PAUSE_MS } from "../lib/useSingleKeyShortcuts.ts";
 import type { SuggestedReply } from "../lib/useSuggestedReply.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { readWrittenDom } from "../lib/writtenDom.ts";
-import { type ComposerFiles, MessageComposer } from "./MessageComposer.tsx";
+import { MessageComposer } from "./MessageComposer.tsx";
 import { ReplyPeople } from "./ReplyPeople.tsx";
 
 const CONVERSATION_COLUMN = `pt-2 pb-5 ${CHAT_COLUMN}`;
@@ -111,20 +104,7 @@ function useReplyDraft(
     const label = labelPeople({ ...saved, ...patch });
     saved.update(label === undefined ? patch : { ...patch, recipients: label });
   };
-  const handleFiles = (picked: ReadonlyArray<PickedFile>, accepted: AcceptedFiles) => {
-    const files = keepAccepted(picked, accepted);
-    if (submitting || files.length === 0) return;
-    const id = saved.id ?? newDraftId("reply");
-    void attachFiles(
-      { id, previousIds: saved.previousIds, attachments: saved.attachments },
-      files,
-      {
-        keepDraft: () => updateReply({ id }),
-        addFiles: (added) => saved.addFiles(id, added),
-      },
-    );
-  };
-  return { saved, submitting, isAttaching, updateReply, handleFiles };
+  return { saved, submitting, isAttaching, updateReply };
 }
 
 /** Whom the text can name: who is in the chat, or who gets the reply. */
@@ -208,17 +188,22 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
   const boxRef = props.inputRef ?? internalRef;
   const { stay, leaveSoon } = useLeaveAfterSend();
   const [sentCount, setSentCount] = useState(0);
-  const { saved, submitting, isAttaching, updateReply, handleFiles } = useReplyDraft(
-    draftKey,
-    replyTargets,
-    props.answeredItemId,
-  );
+  const draft = useReplyDraft(draftKey, replyTargets, props.answeredItemId);
+  const { saved, submitting, isAttaching, updateReply } = draft;
   const { text, attachments } = saved;
   const people = replyTargets && resolveReplyPeople(replyTargets, saved);
   const written = useMemo(
     () => readDraftText({ text, written: saved.written }, isChat ? "plain" : "markdown"),
     [text, saved.written, isChat],
   );
+  const { files, handleText } = useComposerFiles({
+    ...draft,
+    draftKey,
+    boxRef,
+    written,
+    accountId: props.accountId,
+    placesPictures: isChat,
+  });
   const hasContent = hasWords(written) || attachments.length > 0;
   const isForNobody =
     people !== undefined && listPeople(people.to, people.cc, people.bcc).length === 0;
@@ -245,15 +230,6 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     props.onSendStarted?.(sending);
     return true;
   };
-  const accepted = findAcceptedFiles(props.accountId);
-  const files: ComposerFiles = {
-    attached: attachments,
-    isAttaching,
-    accepted,
-    onAttach: (picked) => handleFiles(picked, accepted),
-    onChange: (next) => updateReply({ attachments: next }),
-  };
-
   return (
     <div className={props.column ?? CONVERSATION_COLUMN}>
       <MessageComposer
@@ -262,7 +238,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
         label={props.label}
         placeholder={(!saved.answered && props.placeholder) || "Write a reply"}
         written={written}
-        onChange={(next) => updateReply(toDraftText(next))}
+        onChange={handleText}
         accountId={props.accountId}
         mentionable={findMentionable(props, people)}
         sendKey={isChat ? "enter" : "modifier-enter"}
