@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { sqlGet } from "./queryRows.ts";
 import type { ScopedItem } from "./ScopedItem.ts";
 import { readScopedItem } from "./ScopedReads.ts";
 
@@ -34,8 +35,14 @@ interface MessageWithFiles {
   readonly attachments?: ReadonlyArray<string> | undefined;
 }
 
+/** Finds the message an entry of the inbox in a chat is about, which can be further back by now. */
+function findInboxMessageId(db: DatabaseSync, id: string): string | undefined {
+  const sql = `SELECT target_id FROM inbox_items WHERE id = ? AND channel_id IS NOT NULL`;
+  return sqlGet<{ readonly target_id: string }>(db, sql, id)?.target_id;
+}
+
 /** Finds the newest message with this file in what `read` gives for the id, so never in more. */
-export function findScopedAttachment(
+function findInConversation(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   { id, name }: AttachmentRequest,
@@ -49,4 +56,15 @@ export function findScopedAttachment(
     attachments?.includes(name),
   );
   return message && { kind: item.kind, messageId: message.id, name, item };
+}
+
+/** Finds a file in the message that is named, or else in the conversation around it. */
+export function findScopedAttachment(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  { id, name }: AttachmentRequest,
+): Omit<ScopedAttachment, "file"> | undefined {
+  const messageId = findInboxMessageId(db, id);
+  const inMessage = messageId && findInConversation(db, accountIds, { id: messageId, name });
+  return inMessage || findInConversation(db, accountIds, { id, name });
 }

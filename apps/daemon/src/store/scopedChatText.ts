@@ -1,14 +1,14 @@
 import type { ChatBodyBlock, ChatReactionView, ChatTextSpan } from "@airdust/contracts";
 import { groupNeighbours } from "@airdust/shared/writtenText";
 
-import { CELL_LINE_BREAK } from "../adapters/chatBody.ts";
+import { CELL_LINE_BREAK, listChatLinks } from "../adapters/chatBody.ts";
 import { type BodyRow, readMessageBody } from "./chatMessageBody.ts";
 
 /** Writes text with one look, or a link with its address once behind all its words. */
 function writeRun(spans: ReadonlyArray<ChatTextSpan>): string {
   const text = spans.map((span) => span.text).join("");
   const address = spans[0]?.href?.replace(/^mailto:/, "");
-  return address === undefined || text.includes(address) ? text : `${text} (${address})`;
+  return address === undefined || text.trim() === address ? text : `${text} (${address})`;
 }
 
 function writeBlock({ kind, spans }: ChatBodyBlock): string {
@@ -23,8 +23,9 @@ function writeBlock({ kind, spans }: ChatBodyBlock): string {
 export function writeChatText(row: BodyRow & { readonly snippet: string }): string {
   const { blocks, links } = readMessageBody(row);
   const text = blocks.map(writeBlock).join("\n");
+  const written = new Set(listChatLinks(blocks));
   const cards = links
-    .filter(({ url }) => !text.includes(url))
+    .filter(({ url }) => !written.has(url))
     .map(({ title, url }) => (title === "" ? url : `${title} (${url})`));
   return [text, ...cards].filter((part) => part !== "").join("\n");
 }

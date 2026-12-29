@@ -19,6 +19,7 @@ interface ChatRow {
   readonly account_id: string;
   readonly name: string;
   readonly kind: string;
+  readonly source: string;
 }
 
 interface ChatMessageRow extends BodyRow {
@@ -30,6 +31,7 @@ interface ChatMessageRow extends BodyRow {
   readonly snippet: string;
   readonly reactions_json: string;
   readonly parent_item_id: string | null;
+  readonly reply_count: number;
 }
 
 /** The messages one answer is about: those of a chat, or of one thread in it. */
@@ -40,10 +42,10 @@ interface Conversation {
 }
 
 const MESSAGE_SELECT = `SELECT i.id, i.sender_name, i.created_at, i.edited_at, i.flags_mask,
-    i.snippet, i.reactions_json, i.parent_item_id, b.rich_codec, b.rich_ir_blob
+    i.snippet, i.reactions_json, i.parent_item_id, i.reply_count, b.rich_codec, b.rich_ir_blob
   FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid`;
 const IN_CONVERSATION_SQL = `i.container_id = ?1 AND +i.account_id = ?2
-  AND (?3 IS NULL OR i.id = ?3 OR i.parent_item_id = ?3)`;
+  AND (?3 IS NULL OR i.parent_item_id = ?3)`;
 
 function describeChatMessage(db: DatabaseSync, message: ChatMessageRow): Record<string, unknown> {
   const files = queryMessageFiles(db, message.id).map(({ name }) => name);
@@ -56,21 +58,26 @@ function describeChatMessage(db: DatabaseSync, message: ChatMessageRow): Record<
     deleted: (message.flags_mask & DELETED_FLAG) !== 0 || undefined,
     reactions: writeReactions(parseChatReactions(message.reactions_json)),
     replyTo: message.parent_item_id ?? undefined,
+    replies: message.reply_count || undefined,
     attachments: files.length > 0 ? files : undefined,
   };
 }
 
-/** Finds the first message of the thread a message is in. Only a channel has threads of its own. */
+/**
+ * Finds the first message of the thread a message is in. A chat in Teams or WhatsApp has answers
+ * that quote a message, but no threads.
+ */
 function findThreadId(
   db: DatabaseSync,
   chat: ChatRow,
   messageId: string | undefined,
 ): string | undefined {
-  if (chat.kind !== "channel" || messageId === undefined) return undefined;
+  const hasThreads = chat.kind === "channel" || chat.source === "slack";
+  if (!hasThreads || messageId === undefined) return undefined;
   const thread = sqlGet<{ readonly id: string }>(
     db,
     `SELECT coalesce(parent_item_id, id) AS id FROM items
-     WHERE id = ?1 AND (parent_item_id IS NOT NULL
+     WHERE id = ?1 AND (parent_item_id IS NOT NULL OR reply_count > 0
        OR EXISTS (SELECT 1 FROM items reply WHERE reply.parent_item_id = ?1))`,
     messageId,
   );
@@ -86,7 +93,7 @@ function countToSkip(
   const later = sqlGet<{ readonly amount: number }>(
     db,
     `SELECT count(*) AS amount FROM items i WHERE ${IN_CONVERSATION_SQL}
-       AND i.created_at > (SELECT created_at FROM items WHERE id = ?4)`,
+       AND (i.created_at, -i.rowid) > (SELECT created_at, -rowid FROM items WHERE id = ?4)`,
     chatId,
     accountId,
     threadId ?? null,
@@ -95,13 +102,12 @@ function countToSkip(
   return Math.max(0, (later?.amount ?? 0) - Math.floor(limit / 4));
 }
 
-/** Reads the first message of a thread when it is not among the ones shown. */
+/** Reads the first message of a thread, which is on every page of it. */
 function readThreadStart(
   db: DatabaseSync,
   threadId: string | undefined,
-  shown: ReadonlyArray<ChatMessageRow>,
 ): ReadonlyArray<ChatMessageRow> {
-  if (threadId === undefined || shown.some(({ id }) => id === threadId)) return [];
+  if (threadId === undefined) return [];
   return sqlAll<ChatMessageRow>(db, `${MESSAGE_SELECT} WHERE i.id = ?`, threadId);
 }
 
@@ -121,14 +127,15 @@ export function readScopedChat(
   const { chatId, messageId, request } = target;
   const chat = sqlGet<ChatRow>(
     db,
-    `SELECT account_id, name, kind FROM containers
+    `SELECT account_id, name, kind, source FROM containers
      WHERE id = ? AND is_included = 1 AND ${accounts.sql}`,
     chatId,
     ...accounts.ids,
   );
   if (chat === undefined) return undefined;
-  const { limit = CHAT_MESSAGE_LIMIT } = request;
   const threadId = findThreadId(db, chat, messageId);
+  const threadStart = readThreadStart(db, threadId);
+  const limit = Math.max(1, (request.limit ?? CHAT_MESSAGE_LIMIT) - threadStart.length);
   const conversation = { chatId, accountId: chat.account_id, threadId };
   const startsAtMessage = messageId !== undefined && messageId !== threadId;
   const usualOffset = startsAtMessage ? countToSkip(db, conversation, { messageId, limit }) : 0;
@@ -155,8 +162,6 @@ export function readScopedChat(
     hasLaterMessages: offset > 0,
     nextOffset: hasEarlierMessages ? offset + limit : undefined,
     laterOffset: offset > 0 ? Math.max(0, offset - limit) : undefined,
-    messages: [...readThreadStart(db, threadId, shown), ...shown].map((message) =>
-      describeChatMessage(db, message),
-    ),
+    messages: [...threadStart, ...shown].map((message) => describeChatMessage(db, message)),
   };
 }
