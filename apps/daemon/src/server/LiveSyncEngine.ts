@@ -96,7 +96,12 @@ export class LiveSyncEngine {
     expectFirstChatListing();
     this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
     this.syncTimer = setInterval(() => this.syncWhenDue(), this.options.intervalMs).unref();
-    this.betweenPasses.start(() => this.refreshChat());
+    this.betweenPasses.start({
+      refreshChat: (sources) => this.refreshChat(sources),
+      readCalendar: () => this.calendar.refresh(),
+      readOthers: () => this.requestProviderSync({ reingestMail: false }),
+      isWatched: () => !this.stopped && this.isWatched(),
+    });
     return true;
   }
 
@@ -161,14 +166,15 @@ export class LiveSyncEngine {
   /** Resets chat trimming and kicks off a check after retention settings change. */
   restartTrimming(): void {
     this.trimmer.restart();
-    if (!this.stopped && !areChatRequestsPaused() && !this.options.connectivity.isOffline()) {
-      void this.trimmer
-        .step(this.options.store)
-        .then(() => {
-          if (!this.stopped) this.options.onChanged();
-        })
-        .catch(() => undefined);
-    }
+    if (!this.stopped && !areChatRequestsPaused()) void this.trimChats().catch(() => undefined);
+  }
+
+  private async trimChats(): Promise<void> {
+    const { connectivity, store, onChanged } = this.options;
+    if (connectivity.isOffline()) return;
+    const beforeTrim = store.revision;
+    await this.trimmer.step(store, () => connectivity.isOffline());
+    if (store.revision !== beforeTrim && !this.stopped) onChanged();
   }
 
   /** Reads everything again and sends what waits, right after a connection came back. */
@@ -212,11 +218,7 @@ export class LiveSyncEngine {
   }
 
   private async tick(): Promise<void> {
-    try {
-      await this.syncEverything();
-    } catch (err) {
-      reportSyncError("sync", err);
-    }
+    await this.syncEverything().catch((err: unknown) => reportSyncError("sync", err));
   }
 
   private async syncEverything(): Promise<void> {
@@ -238,14 +240,11 @@ export class LiveSyncEngine {
     const providerSync = readInTurn(() => this.requestProviderSync({ reingestMail: false }));
     this.pace.notePass([providerSync, calendarRefresh]);
     await providerSync;
+    if (!this.stopped && this.fullDiskAccess !== "denied") this.betweenPasses.followLocalNews();
     if (!this.stopped) await this.options.runOutboxTick();
     await chatRefresh;
     if (this.stopped) return;
-    if (!connectivity.isOffline()) {
-      const beforeTrim = store.revision;
-      await this.trimmer.step(store, () => connectivity.isOffline());
-      if (store.revision !== beforeTrim && !this.stopped) this.options.onChanged();
-    }
+    await this.trimChats();
     await connectivity.check();
     await calendarRefresh;
     const isComplete =
@@ -327,13 +326,14 @@ export class LiveSyncEngine {
   }
 
   /** Teams and Slack each go on by themselves, so the slower one never holds up the other. */
-  private async refreshChat(): Promise<void> {
+  private async refreshChat(sources?: ReadonlyArray<ChatSourceId>): Promise<void> {
     try {
       await syncChatProviders(this.options.store, {
         onChanged: this.notifyUnlessStopped,
         onSignInsRead: (source) => {
           if (this.heldChats.delete(source)) void this.options.runOutboxTick();
         },
+        sources,
       });
     } catch (err) {
       reportSyncError("chat", err);

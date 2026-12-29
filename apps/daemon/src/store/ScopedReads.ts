@@ -1,12 +1,15 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
+import type { AgentDraftDetailView, MailPerson } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
+import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
 import { findFolderMail } from "./FolderMailQuery.ts";
+import { writeMailPerson } from "./mailCorrespondence.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
-import { sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
 import { queryReminderSteps } from "./ReminderExtras.ts";
 import { readScopedChat } from "./scopedChatRead.ts";
@@ -108,6 +111,57 @@ function findStoredItem(
   );
 }
 
+function describeDraftState(draft: {
+  readonly state: string;
+  readonly is_agent_revoked: number;
+}): string {
+  if (draft.state === "approved") return "approved";
+  if (draft.is_agent_revoked === 1) return "cannot be sent, as its connection was revoked";
+  return "waits for my approval";
+}
+
+function describeAnswered({
+  author,
+  excerpt,
+  isExcerptCut,
+  isSenderOnly,
+}: NonNullable<AgentDraftDetailView["parentContext"]>): string {
+  if (isSenderOnly === true) return `${author} (what they wrote is not downloaded)`;
+  return `${author}: ${excerpt}${isExcerptCut === true ? "… (cut short)" : ""}`;
+}
+
+/** Reads who a waiting draft is for and all of its text. The inbox has only the start of it. */
+function readDraft(db: DatabaseSync, inboxId: string) {
+  const draft = sqlGet<{
+    readonly to_json: string;
+    readonly cc_json: string;
+    readonly body_paragraphs_json: string;
+    readonly closing_text: string;
+    readonly parent_context_json: string | null;
+    readonly state: string;
+    readonly is_agent_revoked: number;
+  }>(
+    db,
+    `SELECT to_json, cc_json, body_paragraphs_json, closing_text, parent_context_json, state,
+            ${IS_WRITER_REVOKED} AS is_agent_revoked
+     FROM drafts d WHERE inbox_id = ?`,
+    inboxId,
+  );
+  if (draft === undefined) return {};
+  const paragraphs = parseJsonSafe<ReadonlyArray<string>>(draft.body_paragraphs_json, []);
+  const answered = parseJsonSafe<AgentDraftDetailView["parentContext"]>(
+    draft.parent_context_json,
+    undefined,
+  );
+  return {
+    state: describeDraftState(draft),
+    answers: answered && describeAnswered(answered),
+    to: parseJsonSafe<ReadonlyArray<MailPerson>>(draft.to_json, []).map(writeMailPerson),
+    cc: parseJsonSafe<ReadonlyArray<MailPerson>>(draft.cc_json, []).map(writeMailPerson),
+    text: [...paragraphs, draft.closing_text].filter(Boolean).join("\n\n"),
+  };
+}
+
 function readInboxEntry(
   db: DatabaseSync,
   accounts: AccountFilter,
@@ -125,7 +179,8 @@ function readInboxEntry(
   }>(
     db,
     `SELECT id, account_id, kind, target_id, thread_id, channel_id, title, snippet
-     FROM inbox_items WHERE id = ? AND ${accounts.sql}`,
+     FROM inbox_items
+     WHERE id = ? AND NOT (kind = 'agent' AND state = 'deleted') AND ${accounts.sql}`,
     id,
     ...accounts.ids,
   );
@@ -148,13 +203,8 @@ function readInboxEntry(
     !queryIncludedChatIds(db, accounts.ids, [entry.channel_id]).has(entry.channel_id);
   if (isInHiddenChat) return undefined;
   if (entry.kind === "agent") {
-    return {
-      kind: "draft",
-      id: entry.id,
-      accountId: entry.account_id,
-      title: entry.title,
-      text: entry.snippet,
-    };
+    const base = { kind: "draft", id: entry.id, accountId: entry.account_id } as const;
+    return { ...base, title: entry.title, text: entry.snippet, ...readDraft(db, entry.id) };
   }
   if (entry.channel_id !== null) {
     return readScopedChat(db, accounts, { chatId: entry.channel_id, request });

@@ -23,7 +23,7 @@ function toSendingId(sendId: string): string {
 }
 
 /** Whether a message came with the conversation, and is not one that was only written here. */
-export function isLoadedMessage({ id }: ChatEntry): boolean {
+export function isLoadedMessage({ id }: Pick<ChatEntry, "id">): boolean {
   return !id.startsWith(SENDING) && !id.startsWith(UNSENT);
 }
 

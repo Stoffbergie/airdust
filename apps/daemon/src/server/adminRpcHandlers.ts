@@ -11,11 +11,12 @@ import { markOnboardingCompleted } from "../store/OnboardingState.ts";
 import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { retryAgentKey, startAgentsOver } from "./agentKey.ts";
 import { describeAgentSetup } from "./agentSetup.ts";
+import { copyForAgent } from "./copyForAgent.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { FEEDBACK_RPC_HANDLERS } from "./feedbackRpcHandlers.ts";
 import { NOTIFICATION_RPC_HANDLERS } from "./notificationRpcHandlers.ts";
 import { OUTBOX_RPC_HANDLERS } from "./outboxRpcHandlers.ts";
-import { decodeAgentChange, readNewRights, str } from "./rpcHelpers.ts";
+import { decodeAgentChange, readNewRights, readStringList, str } from "./rpcHelpers.ts";
 import { SOURCE_RPC_HANDLERS } from "./sourceRpcHandlers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
@@ -48,6 +49,13 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   "agents.startOver": async (ctx) => {
     await startAgentsOver(ctx).finally(ctx.onMutate);
     return { ok: true };
+  },
+  "agents.copyText": (ctx, p) => {
+    const way = p["way"];
+    return copyForAgent(ctx.store, {
+      ids: readStringList(p, "ids"),
+      way: way === "reference" || way === "context" ? way : undefined,
+    });
   },
   "agents.connect": (ctx, p) => {
     const minted = connectNewAgent(ctx.store, {

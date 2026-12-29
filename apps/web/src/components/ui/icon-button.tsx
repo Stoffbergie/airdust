@@ -9,6 +9,9 @@ interface IconButtonProps extends Omit<ComponentProps<"button">, "aria-label" | 
   readonly isPressed?: boolean | undefined;
 }
 
+export const ICON_BUTTON =
+  "airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[8px] hover:bg-soft hover:text-ink aria-expanded:bg-soft aria-expanded:text-ink";
+
 /**
  * A round-cornered button with only an icon. Its name shows when the pointer rests on it. It can be
  * the trigger of a `PopMenu` or a `PopPanel`.
@@ -22,7 +25,7 @@ export function IconButton({ label, shortcut, isPressed, ...button }: IconButton
         aria-pressed={isPressed}
         {...button}
         aria-label={label}
-        className={`airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[8px] hover:bg-soft hover:text-ink aria-expanded:bg-soft aria-expanded:text-ink ${tone}`}
+        className={`${ICON_BUTTON} ${tone}`}
       />
     </IconTooltip>
   );

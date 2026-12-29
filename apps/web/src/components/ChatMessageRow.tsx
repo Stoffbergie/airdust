@@ -244,6 +244,7 @@ export function ChatMessageRow(props: {
       </div>
       {isDelivered && (
         <ChatMessageToolbar
+          messageId={msg.id}
           onOpenThread={replyInThread}
           onReply={reply}
           isAboveRow={!isGroupStart}
