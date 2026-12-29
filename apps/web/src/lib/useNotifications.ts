@@ -29,5 +29,6 @@ export function useNotifications() {
       .catch((err: unknown) => toastRpcError(err, "Notifications could not be changed"))
       .finally(() => setIsChanging(false));
   };
-  return { view, isChanging, turn };
+  const isOn = view?.isOn === true && view.access !== "denied" && view.access !== "not_asked";
+  return { view, isOn, isChanging, turn };
 }

@@ -1,5 +1,7 @@
 import * as Electron from "electron";
 
+import type { NOTIFYING_APP_IDS } from "@airdust/shared/notifyingApps";
+
 /** The first macOS whose own picker lets the person choose what to share. */
 const FIRST_WITH_SCREEN_PICKER = 15;
 
@@ -14,7 +16,8 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
       | "camera"
       | "microphone"
       | "screen"
-      | "notifications",
+      | "notifications"
+      | `notifications-${keyof typeof NOTIFYING_APP_IDS}`,
   ): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:open-system-settings", pane),
   relaunchApp: (): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:relaunch-app"),
   setAppIcon: (theme: "cobalt" | "carbon" | "stone"): Promise<boolean> =>
