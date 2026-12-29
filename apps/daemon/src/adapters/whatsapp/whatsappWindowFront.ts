@@ -17,6 +17,7 @@ function pressWhenFree(element, reason) {
 /** Puts the app the person is in back in front, when WhatsApp came there by itself. */
 let stayBehind = () => undefined;
 
+const NEEDS_PRESSES = ["react", "answer"];
 /** A hidden WhatsApp takes no presses, so it comes out behind the app that is in front. */
 function comeOutBehind() {
   if (!ax.isHidden()) return;
@@ -24,11 +25,16 @@ function comeOutBehind() {
   if (!until(2, () => !ax.isHidden())) refuse("whatsapp_no_window");
 }
 
-/** The conversation in the part of the list that shows. A link can bring the window forward. */
-function findOnlyRow(window, chat) {
-  if (chat.hasNamesake) return undefined;
+/**
+ * Opens a conversation that shows in the list, because a link can bring the window forward. A row
+ * can turn out to be another one, whose name begins the same.
+ */
+function openShownRow(window, chat) {
+  if (chat.hasNamesake || ax.isHidden()) return false;
   const rows = listRows(window, clean(chat.names[0]));
-  return rows.length === 1 ? rows[0] : undefined;
+  if (rows.length !== 1) return false;
+  pressRow(rows[0]);
+  return Boolean(until(3, () => isRightChat(window, chat)));
 }
 
 /** The newest message, when it is the last thing that shows in the conversation. */

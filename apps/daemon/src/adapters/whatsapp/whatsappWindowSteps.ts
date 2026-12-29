@@ -255,7 +255,7 @@ function openFromList(window, chat) {
 /** Closes what this program opened over a conversation, such as a menu or the reactions. */
 function closeOverlays() {
   for (let tries = 0; tries < 3; tries += 1) {
-    const overlay = findRole("AXPopover") || findById(REACTION);
+    const overlay = findById(REACTION) || findRole("AXPopover");
     if (!overlay) return;
     if (idOf(overlay) === REACTION) ax.pressKey(ESCAPE_KEY);
     else ax.act(overlay, "AXCancel");
@@ -302,7 +302,9 @@ function inChat({ chat, kind }, work) {
   const wasInFront = ax.isWhatsAppInFront();
   const wasHidden = ax.app() ? ax.isHidden() : false;
   stayBehind = () => {
-    if (!wasInFront && ax.isWhatsAppInFront()) ax.bringBack(front);
+    if (wasInFront || !ax.isWhatsAppInFront()) return;
+    ax.bringBack(front);
+    until(1, () => !ax.isWhatsAppInFront());
   };
   const window = requireWindow();
   if (findById("MultiSend_BackButton") || findRole("AXSheet")) refuse("whatsapp_busy");
@@ -311,17 +313,18 @@ function inChat({ chat, kind }, work) {
   const isNew = (open) => !chatWindows.some((known) => ax.isSame(known, open));
   let hasLinked = false;
   try {
+    if (NEEDS_PRESSES.includes(kind)) comeOutBehind();
     if (!isRightChat(window, chat)) {
       if (isOpenOneShared(window, chat)) refuse("whatsapp_open_namesake");
-      const row = wasHidden ? undefined : findOnlyRow(window, chat);
-      hasLinked = !row && chat.phone !== "";
-      if (row) pressRow(row);
-      else if (hasLinked) ax.openLink("whatsapp://send?phone=" + chat.phone);
-      else before.pages = openFromList(window, chat);
+      const isOpened = openShownRow(window, chat);
+      hasLinked = !isOpened && chat.phone !== "";
+      if (hasLinked) ax.openLink("whatsapp://send?phone=" + chat.phone);
+      else if (!isOpened) before.pages = openFromList(window, chat);
     }
     const isThere = (shown) => isRightChat(shown, chat);
     const place = until(8, () => [window, ...listChatWindows()].find(isThere));
     if (!place) refuse("whatsapp_chat_not_found");
+    stayBehind();
     return work(place);
   } finally {
     closeOverlays();

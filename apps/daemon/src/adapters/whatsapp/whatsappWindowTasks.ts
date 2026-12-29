@@ -158,7 +158,6 @@ function pressInMenu(bubble, id) {
 function answer(window, chat, { messageId, text, mayBeLeft }) {
   if (mayBeLeft) clearLeftAnswer(window, chat, text);
   requireComposer(window);
-  comeOutBehind();
   pressInMenu(findBubble(window, chat, messageId), "reply");
   if (!until(3, () => find(window, QUOTE))) refuse("whatsapp_not_offered");
   try {
@@ -178,7 +177,6 @@ function withoutTone(emoji) {
 }
 /** Opens the reactions of a message: six quick ones, then the person's own when it is another. */
 function openReactions(window, chat, messageId) {
-  comeOutBehind();
   if (!openNewestReactions(window, chat, messageId)) {
     pressInMenu(findBubble(window, chat, messageId), "react");
   }
