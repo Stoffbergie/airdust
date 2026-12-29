@@ -260,7 +260,9 @@ export function queryPeopleToMention(db: DatabaseSync, channelId: string): Peopl
     (isHere ? here : others).push({ id, name, email, initials, tint, avatarUrl });
   }
   const meta = parseJsonSafe<ChatContainerMeta>(chat?.meta_json ?? "", {});
-  const isWithOnePerson = people.some(({ dmId }) => dmId === channelId);
+  const isWithOnePerson = people.some(
+    ({ personId, dmId }) => personId !== undefined && dmId === channelId,
+  );
   return {
     isRead: meta.membersReadAtMs !== undefined,
     isComplete: meta.hasAllMembers === true || isWithOnePerson,
