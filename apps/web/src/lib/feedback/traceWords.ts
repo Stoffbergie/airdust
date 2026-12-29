@@ -85,6 +85,7 @@ function isReadAgain(steps: ReadonlyArray<TraceStep>, index: number): boolean {
   const step = steps[index];
   if (step === undefined || !OPENING_QUESTIONS.has(step.name)) return false;
   const earlier = steps.slice(0, index).findLast(({ name }) => OPENING_QUESTIONS.has(name));
+  if (earlier?.failed !== undefined) return false;
   return earlier?.name === step.name && findItem(earlier) === findItem(step);
 }
 

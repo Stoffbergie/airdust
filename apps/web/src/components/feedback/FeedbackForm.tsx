@@ -2,7 +2,12 @@ import { useEffect, useRef } from "react";
 
 import type { FeedbackKind } from "@airdust/contracts";
 
-import { addPictures, sendFeedback, showTrace } from "../../lib/feedback/feedbackActions.ts";
+import {
+  addPictures,
+  sendFeedback,
+  showTrace,
+  showWaiting,
+} from "../../lib/feedback/feedbackActions.ts";
 import { changeDraft, useFeedback } from "../../lib/feedback/feedbackState.ts";
 import { fileDropHandlers } from "../../lib/outgoingFiles.ts";
 import { ActionButton } from "../ui/action-button.tsx";
@@ -22,11 +27,12 @@ const DROP_HANDLERS = fileDropHandlers((files) => void addPictures(files));
 
 /** Where someone writes what is wrong or could be better, with pictures. */
 export function FeedbackForm() {
-  const { draft, isBusy } = useFeedback();
+  const { draft, isBusy, picturesToCome, reports } = useFeedback();
+  const waiting = reports.find(({ state }) => state === "waiting");
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => fieldRef.current?.focus(), []);
   const hasWindowPicture = draft.pictures.some(({ origin }) => origin === "window");
-  const canSend = draft.text.trim() !== "" && !isBusy;
+  const canSend = draft.text.trim() !== "" && !isBusy && picturesToCome === 0;
   return (
     <FeedbackPanel
       title="Feedback"
@@ -76,6 +82,15 @@ export function FeedbackForm() {
           See what is sent
         </button>
       </p>
+      {waiting !== undefined && (
+        <button
+          type="button"
+          onClick={() => showWaiting(waiting.id)}
+          className="cursor-pointer self-start text-left text-[13px] text-ink-muted hover:text-ink"
+        >
+          An earlier report still waits to be sent
+        </button>
+      )}
     </FeedbackPanel>
   );
 }

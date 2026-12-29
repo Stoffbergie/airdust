@@ -7,6 +7,7 @@ const MAX_SHOWN = 5;
 const JUST_NOW_MS = 5 * 60_000;
 
 function describeState(report: FeedbackReportView, nowMs: number): string {
+  if (report.isRefused === true) return "Not taken";
   if (report.state === "waiting") return "Waiting to send";
   if (report.state === "started") return "Being fixed";
   if (report.state === "fixed") return "Fixed";

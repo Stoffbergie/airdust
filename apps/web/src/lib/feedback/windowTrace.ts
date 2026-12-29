@@ -18,12 +18,15 @@ const NAMED_KEYS = new Set([
 ]);
 
 let keptSteps: Array<TraceStep> = [];
-let heldFromMs = 0;
+let heldAtMs = 0;
+
+function isHeld(nowMs: number): boolean {
+  return nowMs - heldAtMs < MAX_HELD_MS;
+}
 
 function forgetOldSteps(): void {
   const nowMs = Date.now();
-  const isHeld = heldFromMs > 0 && nowMs - heldFromMs < MAX_HELD_MS;
-  const keepFrom = isHeld ? heldFromMs : nowMs - KEPT_MS;
+  const keepFrom = (isHeld(nowMs) ? heldAtMs : nowMs) - KEPT_MS;
   keptSteps = keptSteps.filter(({ at }) => at >= keepFrom);
 }
 
@@ -76,12 +79,12 @@ export function followWindowSteps(): void {
 
 /** Keeps what led up to a report while it is being written. */
 export function holdWindowSteps(): void {
-  const isHeld = heldFromMs > 0 && Date.now() - heldFromMs < MAX_HELD_MS;
-  if (!isHeld) heldFromMs = Date.now() - KEPT_MS;
+  const nowMs = Date.now();
+  if (!isHeld(nowMs)) heldAtMs = nowMs;
 }
 
 export function releaseWindowSteps(): void {
-  heldFromMs = 0;
+  heldAtMs = 0;
 }
 
 export function listWindowSteps(): ReadonlyArray<TraceStep> {

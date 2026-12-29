@@ -20,7 +20,7 @@ export function FeedbackButton({ isWide = false }: { readonly isWide?: boolean }
     "data-feedback": true,
     "aria-label": label,
     "aria-expanded": page !== null,
-    onClick: () => (page === null ? void openFeedback() : closeFeedback()),
+    onClick: () => (page === null ? openFeedback() : closeFeedback()),
   } as const;
   if (isWide) {
     return (

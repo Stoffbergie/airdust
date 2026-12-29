@@ -32,11 +32,12 @@ export function FeedbackPanel(props: {
       aria-label={props.title}
       {...props.dropHandlers}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing)
+          return;
         event.stopPropagation();
         closeFeedback();
       }}
-      className={`airdust-no-drag airdust-raised fixed bottom-3 left-[calc(var(--sidebar-width)+8px)] z-40 flex max-h-[calc(100vh-24px)] max-w-[calc(100vw-var(--sidebar-width)-20px)] flex-col rounded-[16px] px-[18px] pt-4 pb-[18px] text-[14px] leading-5 text-ink shadow-[var(--shadow-modal)] outline-none [--sidebar-width:inherit] ${props.isWide === true ? "w-[640px]" : "w-[400px]"}`}
+      className={`airdust-no-drag airdust-raised fixed bottom-3 left-[calc(var(--sidebar-width)+8px)] z-[46] flex max-h-[calc(100vh-24px)] max-w-[calc(100vw-var(--sidebar-width)-20px)] flex-col rounded-[16px] px-[18px] pt-4 pb-[18px] text-[14px] leading-5 text-ink shadow-[var(--shadow-modal)] outline-none [--sidebar-width:inherit] ${props.isWide === true ? "w-[640px]" : "w-[400px]"}`}
     >
       <header className="flex h-7 shrink-0 items-center gap-1">
         {props.onBack !== undefined && (

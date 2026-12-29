@@ -5,7 +5,9 @@ import { hideAreas, type PictureArea } from "../../lib/feedback/pictureCanvas.ts
 import { ActionButton } from "../ui/action-button.tsx";
 import { OverlayShell } from "../ui/overlay-shell.tsx";
 
+/** Less than this is a click and not a drag. */
 const SMALLEST_AREA = 6;
+const THINNEST_SIDE = 2;
 
 interface Point {
   readonly x: number;
@@ -27,8 +29,8 @@ function spanArea(from: Point, to: Point): PictureArea {
   return {
     x: Math.floor(Math.min(from.x, to.x)),
     y: Math.floor(Math.min(from.y, to.y)),
-    width: Math.ceil(Math.abs(to.x - from.x)),
-    height: Math.ceil(Math.abs(to.y - from.y)),
+    width: Math.max(THINNEST_SIDE, Math.ceil(Math.abs(to.x - from.x))),
+    height: Math.max(THINNEST_SIDE, Math.ceil(Math.abs(to.y - from.y))),
   };
 }
 
@@ -46,7 +48,7 @@ export function HidePartsDialog(props: {
   const shown = drawn === null ? areas : [...areas, drawn];
 
   const finishArea = () => {
-    if (drawn !== null && Math.min(drawn.width, drawn.height) >= SMALLEST_AREA) {
+    if (drawn !== null && Math.max(drawn.width, drawn.height) >= SMALLEST_AREA) {
       setAreas([...areas, drawn]);
     }
     startRef.current = null;

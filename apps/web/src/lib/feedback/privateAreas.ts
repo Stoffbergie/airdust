@@ -1,40 +1,15 @@
 import type { PictureArea } from "./pictureCanvas.ts";
 
-/** The words of Airdust itself. Anything else that is written on screen is hidden. */
-const OWN_WORDS = new Set([
+/** The words of Airdust in its sidebar. Anything else that is written on screen is hidden. */
+const SIDEBAR_WORDS = new Set([
   "Inbox",
   "Chats",
   "Calendar",
   "Notes",
   "Reminders",
   "Agents",
-  "Feedback",
-  "Settings",
-  "Settled",
-  "Snoozed",
-  "Drafts",
-  "Sent",
-  "Archive",
-  "Trash",
   "Accounts",
-  "Today",
-  "Yesterday",
-  "Tomorrow",
-  "Reply",
-  "Reply all",
-  "Forward",
-  "Send",
-  "Settle",
-  "Snooze",
-  "Search",
-  "New",
-  "Join",
-  "Accept",
-  "Maybe",
-  "Decline",
-  "Day",
-  "Week",
-  "Month",
+  "Feedback",
 ]);
 const PICTURES = "img, video, canvas, iframe, object, embed, input, textarea, select, audio";
 const MARGIN = 2;
@@ -62,7 +37,8 @@ function listTextRects(): Array<DOMRect> {
   const range = document.createRange();
   for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
     const words = text.nodeValue?.trim() ?? "";
-    if (words === "" || OWN_WORDS.has(words)) continue;
+    const isInSidebar = Boolean(text.parentElement?.closest(".airdust-sidebar"));
+    if (words === "" || (isInSidebar && SIDEBAR_WORDS.has(words))) continue;
     range.selectNodeContents(text);
     rects.push(...range.getClientRects());
   }

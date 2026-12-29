@@ -1,7 +1,7 @@
 import type { FeedbackReportView } from "@airdust/contracts";
 
 import { openExternalLink } from "../../lib/desktopHost.ts";
-import { reportStillHappens } from "../../lib/feedback/feedbackActions.ts";
+import { reportStillHappens, writeFeedback } from "../../lib/feedback/feedbackActions.ts";
 import { useFeedback } from "../../lib/feedback/feedbackState.ts";
 import { ActionButton } from "../ui/action-button.tsx";
 import { FeedbackPanel } from "./FeedbackPanel.tsx";
@@ -31,6 +31,9 @@ export function FeedbackNews(props: {
       title={isFixed ? title : "We looked at it"}
       buttons={
         <>
+          <ActionButton tone="ghost" onClick={() => void writeFeedback()}>
+            Write another
+          </ActionButton>
           {!needsUpdate && (
             <ActionButton tone="ghost" onClick={() => void reportStillHappens(report.id)}>
               Still happens

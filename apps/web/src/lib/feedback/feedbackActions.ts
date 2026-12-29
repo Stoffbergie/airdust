@@ -4,7 +4,7 @@ import type { FeedbackPicture } from "@airdust/contracts";
 import {
   holdSteps,
   listReports,
-  markReportsSeen,
+  markReportSeen,
   prepareTrace,
   releaseSteps,
   reopenReport,
@@ -16,6 +16,7 @@ import {
   changeFeedback,
   type DraftPicture,
   EMPTY_DRAFT,
+  type FeedbackDraft,
   readFeedback,
 } from "./feedbackState.ts";
 import { readPicture } from "./pictureCanvas.ts";
@@ -33,26 +34,44 @@ function createPicture(picture: FeedbackPicture): DraftPicture {
   return { ...picture, id: crypto.randomUUID() };
 }
 
+/** Counts up when the panel opens, closes or sends, so that a late answer knows it is late. */
+let session = 0;
+
+function startSession(): number {
+  session += 1;
+  return session;
+}
+
+/** Whether someone wrote or added something, beside the picture Airdust took. */
+function hasWork({ text, pictures }: FeedbackDraft): boolean {
+  return text.trim() !== "" || pictures.some(({ origin }) => origin === "added");
+}
+
 /** Reads the reports of before, which also asks how they stand when that was a while ago. */
 export async function refreshReports(isLooking: boolean): Promise<void> {
   const reports = await listReports(isLooking).catch(() => undefined);
   if (reports === undefined) return;
-  const { page } = readFeedback();
-  const hasSentWaiting = page === "waiting" && !reports.some(({ state }) => state === "waiting");
-  changeFeedback({ reports, ...(hasSentWaiting && { page: "sent" }) });
+  const { page, shownId } = readFeedback();
+  const shown = reports.find(({ id }) => id === shownId);
+  const hasSentShown = page === "waiting" && shown !== undefined && shown.state !== "waiting";
+  changeFeedback({ reports, ...(hasSentShown && { page: "sent" }) });
 }
 
-/** Opens the panel, after a picture was taken of the window without it. */
-export async function openFeedback(): Promise<void> {
+function showNews(id: string): void {
+  const reports = readFeedback().reports.map((report) =>
+    report.id === id ? { ...report, isNews: false } : report,
+  );
+  changeFeedback({ page: "news", shownId: id, reports, problem: null });
+  void markReportSeen(id).catch(() => undefined);
+}
+
+/** Opens the panel to write, after a picture was taken of the window without it. */
+export async function writeFeedback(): Promise<void> {
   if (readFeedback().isOpening) return;
-  const { draft, reports } = readFeedback();
-  if (reports.some(({ isNews }) => isNews)) {
-    changeFeedback({ page: "news", problem: null });
-    void markReportsSeen().catch(() => undefined);
-    return;
-  }
+  startSession();
   holdSteps();
-  if (draft.text !== "" || draft.pictures.length > 0) {
+  const { draft, page } = readFeedback();
+  if (page !== null || draft.text !== "" || draft.pictures.length > 0) {
     changeFeedback({ page: "write", problem: null });
     return;
   }
@@ -71,35 +90,42 @@ export async function openFeedback(): Promise<void> {
   void refreshReports(true);
 }
 
+/** Opens the panel with news about a report, or else to write. */
+export function openFeedback(): void {
+  const news = readFeedback().reports.find(({ isNews }) => isNews);
+  if (news === undefined) void writeFeedback();
+  else showNews(news.id);
+}
+
 export function closeFeedback(): void {
-  const { draft, reports } = readFeedback();
-  const isUnwritten =
-    draft.text.trim() === "" && draft.pictures.every(({ origin }) => origin === "window");
+  startSession();
+  const { draft, picturesToCome } = readFeedback();
+  const isUnwritten = picturesToCome === 0 && !hasWork(draft);
   if (isUnwritten) releaseSteps();
-  changeFeedback({
-    page: null,
-    trace: null,
-    reports: reports.map((report) => ({ ...report, isNews: false })),
-    ...(isUnwritten && { draft: EMPTY_DRAFT }),
-  });
+  changeFeedback({ page: null, trace: null, ...(isUnwritten && { draft: EMPTY_DRAFT }) });
 }
 
 export async function addPictures(files: ReadonlyArray<File>): Promise<void> {
-  const room = MAX_PICTURES - readFeedback().draft.pictures.length;
+  const { draft, picturesToCome } = readFeedback();
+  const room = MAX_PICTURES - draft.pictures.length - picturesToCome;
   const pictures = files.filter((file) => file.type.startsWith("image/"));
   if (pictures.length === 0) {
     changeFeedback({ problem: "Only pictures can go with a report" });
     return;
   }
-  const read = await Promise.allSettled(pictures.slice(0, room).map(readPicture));
+  const taken = pictures.slice(0, Math.max(0, room));
+  const isFull = pictures.length > taken.length;
+  changeFeedback({
+    picturesToCome: picturesToCome + taken.length,
+    problem: isFull ? "Four pictures go with a report at most" : null,
+  });
+  const read = await Promise.allSettled(taken.map(readPicture));
   const added = read.flatMap((result) =>
     result.status === "fulfilled" ? createPicture({ origin: "added", dataUrl: result.value }) : [],
   );
-  const hasFailed = added.length < Math.min(pictures.length, room);
-  const problem = hasFailed ? "That picture could not be read" : null;
-  const isFull = pictures.length > room;
-  changeDraft({ pictures: [...readFeedback().draft.pictures, ...added].slice(0, MAX_PICTURES) });
-  changeFeedback({ problem: isFull ? "Four pictures go with a report at most" : problem });
+  changeDraft({ pictures: [...readFeedback().draft.pictures, ...added] });
+  changeFeedback({ picturesToCome: readFeedback().picturesToCome - taken.length });
+  if (added.length < taken.length) changeFeedback({ problem: "That picture could not be read" });
 }
 
 export function removePicture(id: string): void {
@@ -123,57 +149,73 @@ async function runInPanel(run: () => Promise<void>): Promise<void> {
 }
 
 export function showTrace(): Promise<void> {
-  return runInPanel(async () => changeFeedback({ trace: await prepareTrace(), page: "trace" }));
+  const own = session;
+  return runInPanel(async () => {
+    const trace = readFeedback().draft.trace ?? (await prepareTrace());
+    if (session === own) changeFeedback({ trace, page: "trace" });
+  });
 }
 
-/** Whether the panel is still waiting for an answer, and was not closed in the meantime. */
-function isSendingShown(): boolean {
-  return readFeedback().page === "sending";
+/** Shows at once that something is on its way. Says later whether that is still what is shown. */
+function showSending(): () => boolean {
+  const own = startSession();
+  changeFeedback({ page: "sending", trace: null, problem: null });
+  return () => session === own;
 }
 
 /** Sends the report. From the page that shows what is sent, exactly that goes out. */
 export async function sendFeedback(): Promise<void> {
-  const { draft, trace } = readFeedback();
-  changeFeedback({ draft: EMPTY_DRAFT, trace: null, page: "sending", problem: null });
+  const { draft, trace: seenTrace, picturesToCome } = readFeedback();
+  if (picturesToCome > 0) return;
+  const isStillShown = showSending();
+  changeFeedback({ draft: EMPTY_DRAFT });
+  let trace = seenTrace ?? draft.trace;
   try {
+    trace ??= await prepareTrace();
     const kept = await sendReport({
       kind: draft.kind,
       text: draft.text.trim(),
       pictures: draft.pictures.map(({ origin, dataUrl }) => ({ origin, dataUrl })),
-      trace: trace ?? (await prepareTrace()),
+      trace,
     });
     const others = readFeedback().reports.filter(({ id }) => id !== kept.id);
     changeFeedback({ reports: [kept, ...others] });
-    if (isSendingShown()) changeFeedback({ page: kept.state === "waiting" ? "waiting" : "sent" });
+    const page = kept.state === "waiting" ? "waiting" : "sent";
+    if (isStillShown()) changeFeedback({ page, shownId: kept.id });
   } catch (error) {
-    if (readFeedback().draft.text === "") changeFeedback({ draft });
-    if (isSendingShown()) changeFeedback({ page: "write", problem: describeProblem(error) });
+    if (!hasWork(readFeedback().draft)) changeFeedback({ draft: { ...draft, trace } });
+    if (isStillShown()) changeFeedback({ page: "write", problem: describeProblem(error) });
   }
   await refreshReports(true);
 }
 
-/** Takes back the newest report that waits, to go on writing it. */
-export function takeBackFeedback(): Promise<void> {
+export function showWaiting(id: string): void {
+  changeFeedback({ page: "waiting", shownId: id, problem: null });
+}
+
+/** Takes back a report that waits, to go on writing it. A newer draft is never lost for it. */
+export function takeBackFeedback(id: string): Promise<void> {
+  const own = session;
   return runInPanel(async () => {
-    const waiting = readFeedback().reports.find(({ state }) => state === "waiting");
-    if (waiting === undefined) return;
-    const { kind, text, pictures } = await takeReportBack(waiting.id);
-    holdSteps();
-    changeFeedback({
-      draft: { kind, text, pictures: pictures.map(createPicture) },
-      page: "write",
-    });
+    const report = await takeReportBack(id);
+    if (session !== own || hasWork(readFeedback().draft)) {
+      await sendReport(report);
+      changeFeedback({ problem: "Send or clear what you are writing first" });
+    } else {
+      const pictures = report.pictures.map(createPicture);
+      changeFeedback({ draft: { ...report, pictures }, page: "write" });
+    }
     await refreshReports(true);
   });
 }
 
 export async function reportStillHappens(id: string): Promise<void> {
-  changeFeedback({ page: "sending", problem: null });
+  const isStillShown = showSending();
   try {
     await reopenReport(id);
-    if (isSendingShown()) changeFeedback({ page: "sent" });
+    if (isStillShown()) changeFeedback({ page: "sent" });
   } catch (error) {
-    if (isSendingShown()) changeFeedback({ page: "news", problem: describeProblem(error) });
+    if (isStillShown()) changeFeedback({ page: "news", problem: describeProblem(error) });
   }
   await refreshReports(true);
 }

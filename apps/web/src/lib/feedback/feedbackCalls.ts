@@ -54,6 +54,6 @@ export async function reopenReport(id: string): Promise<void> {
   await callDaemonRpc("feedback.reopen", { id, trace: await prepareTrace() });
 }
 
-export function markReportsSeen(): Promise<unknown> {
-  return callDaemonRpc("feedback.markSeen");
+export function markReportSeen(id: string): Promise<unknown> {
+  return callDaemonRpc("feedback.markSeen", { id });
 }

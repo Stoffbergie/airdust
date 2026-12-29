@@ -14,8 +14,8 @@ export interface PictureArea {
 export function drawPicture(source: ImageBitmap): HTMLCanvasElement {
   const scale = Math.min(1, MAX_WIDTH / source.width, MAX_HEIGHT / source.height);
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(source.width * scale);
-  canvas.height = Math.round(source.height * scale);
+  canvas.width = Math.max(1, Math.round(source.width * scale));
+  canvas.height = Math.max(1, Math.round(source.height * scale));
   const pen = canvas.getContext("2d");
   if (pen === null) throw new Error("This picture cannot be drawn");
   pen.fillStyle = "#fff";

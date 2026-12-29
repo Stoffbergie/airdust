@@ -18,6 +18,8 @@ export interface FeedbackDraft {
   readonly kind: FeedbackKind;
   readonly text: string;
   readonly pictures: ReadonlyArray<DraftPicture>;
+  /** What was looked at or kept before, so that exactly that goes with it. */
+  readonly trace: FeedbackTrace | null;
 }
 
 interface FeedbackState {
@@ -25,22 +27,28 @@ interface FeedbackState {
   readonly page: FeedbackPage | null;
   readonly isOpening: boolean;
   readonly isBusy: boolean;
+  /** Pictures that are still being read, for which sending waits. */
+  readonly picturesToCome: number;
   readonly draft: FeedbackDraft;
   /** What the page about what is sent shows, which is also what goes out from there. */
   readonly trace: FeedbackTrace | null;
   readonly reports: ReadonlyArray<FeedbackReportView>;
+  /** The report the page is about, when it waits or has news. */
+  readonly shownId: string | null;
   readonly problem: string | null;
 }
 
-export const EMPTY_DRAFT: FeedbackDraft = { kind: "problem", text: "", pictures: [] };
+export const EMPTY_DRAFT: FeedbackDraft = { kind: "problem", text: "", pictures: [], trace: null };
 
 let state: FeedbackState = {
   page: null,
   isOpening: false,
   isBusy: false,
+  picturesToCome: 0,
   draft: EMPTY_DRAFT,
   trace: null,
   reports: [],
+  shownId: null,
   problem: null,
 };
 const listeners = new Set<() => void>();
