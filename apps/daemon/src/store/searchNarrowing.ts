@@ -102,9 +102,9 @@ function readOwnAddresses(db: DatabaseSync): ReadonlySet<string> {
 export function narrowSearch(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  { from = "", range, people: withPeople, chatIds, fileType }: SearchLimits,
+  { from = "", range, people: withPeople, chatIds, hasLink, fileType }: SearchLimits,
 ): SearchNarrowing {
-  const places = { people: withPeople, chatIds, fileType, ranges: range && [range] };
+  const places = { people: withPeople, chatIds, hasLink, fileType, ranges: range && [range] };
   if (isMe(from)) {
     return { sender: [], mine: readOwnAddresses(db), ...places, isTitleOnly: false };
   }

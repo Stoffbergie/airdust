@@ -109,6 +109,7 @@ function listChatQuestions(
   return leaveOutCopies(db, questions, ({ chat_id: chatId }) => chatId).map((row) => ({
     id: row.id,
     kind: "channel",
+    chatId: row.chat_id,
     accountId: row.account_id,
     from: `to ${row.name}`,
     snippet: findQuestion(row.snippet),

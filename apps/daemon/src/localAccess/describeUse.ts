@@ -66,6 +66,8 @@ interface SearchedPlaces {
   readonly account?: string | undefined;
   readonly person?: string | undefined;
   readonly chat?: string | undefined;
+  readonly hasLink?: boolean | undefined;
+  readonly fileType?: string | undefined;
 }
 
 function describeRange({ fromMs, toMs }: TimeRange): ReadonlyArray<string> {
@@ -75,17 +77,26 @@ function describeRange({ fromMs, toMs }: TimeRange): ReadonlyArray<string> {
   ];
 }
 
+function describeContents({ fileType, hasLink }: SearchedPlaces): ReadonlyArray<string> {
+  return [
+    fileType === undefined ? "" : `only ${fileType}`,
+    hasLink === true ? "only with links" : "",
+  ];
+}
+
 /** Describes a search by its words, and by what it was limited to besides them. */
 export function describeSearch(
   { query, from, range, kind }: Omit<SearchRequest, "page">,
-  { account, person, chat }: SearchedPlaces = {},
+  places: SearchedPlaces = {},
 ): AgentUse {
+  const { account, person, chat } = places;
   const limits = [
     person === undefined ? "" : `with ${person}`,
     chat === undefined ? "" : `in ${chat}`,
     from !== undefined && query !== "" ? `from ${from}` : "",
     ...(range === undefined ? [] : describeRange(range)),
     kind === undefined ? "" : `only ${KIND_NAMES[kind]}`,
+    ...describeContents(places),
     account === undefined ? "" : `in ${account}`,
   ].filter((limit) => limit !== "");
   return {

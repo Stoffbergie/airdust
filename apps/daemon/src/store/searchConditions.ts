@@ -26,6 +26,8 @@ export interface SearchNarrowing {
   readonly chatIds?: ReadonlyArray<string> | undefined;
   /** The people it has to be from, to or with. */
   readonly people?: SearchedPeople | undefined;
+  /** Whether it has to have a link, which starts with a word that is searched for as well. */
+  readonly hasLink?: boolean | undefined;
   /** How the name of a file has to end, or start to end: `doc` also stands for `docx`. */
   readonly fileType?: string | undefined;
   /** The times it can be from, or nothing for any time. */
@@ -108,6 +110,16 @@ function limitToChats(chatIds: ReadonlyArray<string> | undefined): ItemLimit {
   };
 }
 
+/** Leaves out what names HTTP without a link to anything, as in `HTTP 500`. */
+function limitToLinks(hasLink: boolean | undefined): ItemLimit {
+  if (hasLink !== true) return NO_LIMIT;
+  return {
+    sql: `AND (i.snippet NOT LIKE '%http%' OR i.snippet LIKE '%http://%'
+      OR i.snippet LIKE '%https://%')`,
+    params: [],
+  };
+}
+
 /** Leaves out files that are not from these people. Whom a mail went to is not known here. */
 export function limitFiles(ctx: Pick<SearchContext, "narrowing">): ItemLimit {
   const { people, mine, chatIds, fileType } = ctx.narrowing ?? {};
@@ -131,5 +143,6 @@ export function limitItems({ narrowing }: Pick<SearchContext, "narrowing">): Ite
     limitToWriter(narrowing),
     limitToPeople(narrowing?.people),
     limitToChats(narrowing?.chatIds),
+    limitToLinks(narrowing?.hasLink),
   ]);
 }

@@ -112,12 +112,16 @@ function buildGuestCondition({ narrowing }: SearchContext): {
   readonly params: ReadonlyArray<string>;
 } {
   if (narrowing?.people === undefined) return { sql: "TRUE", params: [] };
-  const theirs = JSON.stringify(narrowing.people.addresses);
+  const { name, addresses } = narrowing.people;
+  const isThem = (email: string, guestName: string) =>
+    `(lower(${email}) IN (SELECT value FROM json_each(?)) OR (coalesce(${email}, '') = ''
+      AND ? != '' AND instr(' ' || lower(${guestName}), ' ' || ?) > 0))`;
+  const them = [JSON.stringify(addresses), name.toLowerCase(), name.toLowerCase()];
   return {
-    sql: `(lower(organizer_email) IN (SELECT value FROM json_each(?)) OR EXISTS (
+    sql: `(${isThem("organizer_email", "organizer_name")} OR EXISTS (
       SELECT 1 FROM json_each(attendees_json) guest
-      WHERE lower(guest.value ->> 'email') IN (SELECT value FROM json_each(?))))`,
-    params: [theirs, theirs],
+      WHERE ${isThem("guest.value ->> 'email'", "guest.value ->> 'name'")}))`,
+    params: [...them, ...them],
   };
 }
 

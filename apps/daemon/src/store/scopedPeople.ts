@@ -5,6 +5,7 @@ import { DAY_MS } from "./queryRows.ts";
 import { listMeetingGuests } from "./ScopedEvents.ts";
 import type { SearchedPeople } from "./searchConditions.ts";
 import { readWholeAddress } from "./searchNarrowing.ts";
+import type { TimeRange } from "./searchTimeWords.ts";
 
 const KNOWN_FROM_MS = 90 * DAY_MS;
 
@@ -12,15 +13,26 @@ const KNOWN_FROM_MS = 90 * DAY_MS;
 export interface PeopleRequest {
   readonly who: string;
   readonly nowMs: number;
+  /** The accounts to know them from, unless they are in none of these. */
+  readonly onlyIn?: ReadonlyArray<string> | undefined;
+  /** The time that is asked about, as they can have written only then. */
+  readonly range?: TimeRange | undefined;
 }
 
-/** Finds everyone a name or address can mean. */
-export function findSearchedPeople(
+/** Since when to know people: from the time that is asked about, or some time before its end. */
+function findKnownFromMs({ nowMs, range }: PeopleRequest): number {
+  const lately = nowMs - KNOWN_FROM_MS;
+  if (range === undefined) return lately;
+  return Math.min(lately, range.fromMs > 0 ? range.fromMs : range.toMs - KNOWN_FROM_MS);
+}
+
+function findPeopleIn(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  { who, nowMs }: PeopleRequest,
+  request: PeopleRequest,
 ): SearchedPeople {
-  const range = { fromMs: nowMs - KNOWN_FROM_MS, toMs: nowMs + KNOWN_FROM_MS };
+  const { who, nowMs } = request;
+  const range = { fromMs: findKnownFromMs(request), toMs: nowMs + KNOWN_FROM_MS };
   const people = findPeople(db, accountIds, {
     who,
     guests: listMeetingGuests(db, accountIds, range),
@@ -37,4 +49,18 @@ export function findSearchedPeople(
       .filter(({ personKey }) => personKey !== "")
       .map(({ accountId, personKey }) => [accountId, personKey] as const),
   };
+}
+
+/** Finds everyone a name or address can mean, first in the accounts that are asked about. */
+export function findSearchedPeople(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  request: PeopleRequest,
+): SearchedPeople {
+  const { onlyIn } = request;
+  if (onlyIn === undefined) return findPeopleIn(db, accountIds, request);
+  const asked = accountIds.filter((id) => onlyIn.includes(id));
+  const people = findPeopleIn(db, asked, request);
+  const isKnown = people.addresses.length + people.chatIds.length + people.authors.length > 0;
+  return isKnown ? people : findPeopleIn(db, accountIds, request);
 }

@@ -128,10 +128,13 @@ function pickTime(
 }
 
 /** Finds the accounts, chats and people to search for, when only some were asked for. */
-function findPlaces({ account, chat, person }: Question, nowMs: number, reader: Reader) {
+function findPlaces({ account, chat, person, times }: Question, nowMs: number, reader: Reader) {
   const accountIds = account === undefined ? undefined : findAccounts(account, reader);
   return {
-    people: person === undefined ? undefined : reader.scoped.findPeople({ who: person, nowMs }),
+    people:
+      person === undefined
+        ? undefined
+        : reader.scoped.findPeople({ who: person, nowMs, onlyIn: accountIds, range: times[0] }),
     accountIds,
     chatIds: chat === undefined ? undefined : findChats(chat, accountIds, reader),
   };
@@ -243,8 +246,9 @@ function findFreeTimes(
   { minutes, nowMs }: { readonly minutes: number; readonly nowMs: number },
   reader: Reader,
 ): string {
-  const { words, from, person, kind, account, state } = question;
-  if (words !== "" || (from ?? person ?? kind ?? account ?? state) !== undefined) {
+  const { words, from, person, chat, kind, account, state, hasLink } = question;
+  const isLimited = (from ?? person ?? chat ?? kind ?? account ?? state) !== undefined;
+  if (words !== "" || isLimited || hasLink) {
     throw new ArgumentError("free: only goes with a time, like free:30m tomorrow");
   }
   return writeFreeTimes({ minutes, range: question.times[0], nowMs }, reader);
@@ -256,8 +260,8 @@ async function answerPlainly(
   { question, nowMs }: { readonly question: Question; readonly nowMs: number },
   reader: Reader,
 ): Promise<string | undefined> {
-  const { words, from, person, kind, account, times } = question;
-  if ((from ?? person ?? kind ?? account) !== undefined) return undefined;
+  const { words, from, person, kind, account, times, hasLink } = question;
+  if ((from ?? person ?? kind ?? account) !== undefined || hasLink) return undefined;
   if (words === "" && times.length > 0) return describeDays(text, question, nowMs, reader);
   return findByName(question, nowMs, reader);
 }
