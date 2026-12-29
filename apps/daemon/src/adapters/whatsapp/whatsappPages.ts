@@ -6,6 +6,7 @@ import { readChatContainerMeta } from "../chatContainerMeta.ts";
 import { buildChatContainerId } from "../chatContainerStore.ts";
 import type { ChatConversationRef, ChatMessagePage } from "../chatDriver.ts";
 import { findMissingChatMessages } from "../chatMessageStore.ts";
+import { readMacContactNames } from "./macContacts.ts";
 import { findOldestChange, readWatchedMessages, type WatchedMessages } from "./whatsappChanges.ts";
 import { hasNewSession } from "./whatsappChats.ts";
 import { toAppleSeconds } from "./whatsappDatabase.ts";
@@ -83,7 +84,8 @@ export async function readWhatsAppPage(
   const activity = { containerId, activityKey: chat.listed.activityKey };
   const startsOver = beforeMs === NEWEST && hasMoreSessions(store, activity);
   const { messages, completeFromMs, watched } = readWhatsAppChats(session, (db) => {
-    const reader = { db, people: readWhatsAppPeople(db, session), session, sessionKeys };
+    const people = readWhatsAppPeople(db, session, readMacContactNames(session));
+    const reader = { db, people, session, sessionKeys };
     if (beforeMs !== NEWEST)
       return { ...readWhatsAppMessages(reader, beforeMs), watched: undefined };
     const watched = readWatchedMessages(db, sessionKeys);

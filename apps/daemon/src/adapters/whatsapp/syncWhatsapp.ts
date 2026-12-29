@@ -10,6 +10,7 @@ import {
   syncChatSource,
 } from "../chatSourceSync.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
+import { forgetMacContacts } from "./macContacts.ts";
 import { createWhatsAppDriver } from "./whatsappDriver.ts";
 import {
   forgetWhatsAppStore,
@@ -52,6 +53,7 @@ export function lockWhatsApp(): void {
   forgetWhatsAppChats();
   forgetWatchedMessages();
   forgetWhatsAppContacts();
+  forgetMacContacts();
   forgetWhatsAppStore();
 }
 
