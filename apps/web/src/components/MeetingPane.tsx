@@ -3,7 +3,8 @@ import { useState } from "react";
 import { formatDayLabel } from "@airdust/shared/inboxTime";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
-import { describeCountdown, findMeetingPhase } from "../lib/meetingTimes.ts";
+import { useMeetingCall } from "../lib/meetingCall.ts";
+import { describeCountdown, describeRealStart, findMeetingPhase } from "../lib/meetingTimes.ts";
 import { type Clock, useClock } from "../lib/useClock.ts";
 import { useMeetingAnswer } from "../lib/useMeetingAnswer.ts";
 import type { InboxItem, JumpTo, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
@@ -74,6 +75,8 @@ function UnreadMeeting(props: {
 function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock: Clock }) {
   const { horizon, clock, isLive } = props;
   const { nowMs, useUtc } = clock;
+  const call = useMeetingCall(horizon);
+  const realStart = describeRealStart(call, clock);
   const currentRsvp = isLive ? horizon.rsvpStatus : props.rsvpStatus;
   const switchesKey = `${props.allowSend}:${props.allowCalendarChanges}`;
   const answerControl = useMeetingAnswer(horizon.eventId, props.revision, isLive, switchesKey);
@@ -82,10 +85,10 @@ function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h1 className="font-display text-[40px] leading-[44px] font-bold tracking-[-0.03em] text-ink">
-            {describeCountdown(horizon, clock)}
+            {describeCountdown(horizon, clock, call)}
           </h1>
           <p className="mt-1.5 text-[15px] leading-[22px] text-ink-muted">
-            {formatDayLabel(horizon.startAt, nowMs, useUtc)}, {horizon.timeRange}
+            {realStart ?? `${formatDayLabel(horizon.startAt, nowMs, useUtc)},`} {horizon.timeRange}
           </p>
         </div>
         <MeetingAnswers
@@ -136,12 +139,13 @@ function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock
 export function MeetingPane(props: MeetingPaneProps) {
   const { item, horizon } = props;
   const clock = useClock(props.fixedNowMs);
+  const call = useMeetingCall(horizon);
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
       <MeetingHeader
         item={item}
         horizon={horizon}
-        phase={horizon === null ? "ahead" : findMeetingPhase(horizon, clock.nowMs)}
+        phase={horizon === null ? "ahead" : findMeetingPhase(horizon, clock.nowMs, call)}
         triage={{
           onSettle: props.onSettle,
           onRestoreToInbox: props.onRestoreToInbox,

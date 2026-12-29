@@ -1,4 +1,5 @@
-import { timeOnDay } from "@airdust/shared/inboxTime";
+import type { MeetingNowView } from "@airdust/contracts";
+import { formatClock, timeOnDay } from "@airdust/shared/inboxTime";
 
 import type { Clock } from "./useClock.ts";
 import type { RsvpHorizonView } from "./workspaceTypes.ts";
@@ -11,7 +12,13 @@ export type MeetingPhase = "ahead" | "soon" | "running" | "over";
 
 type MeetingSpan = Pick<RsvpHorizonView, "startAt" | "endAt">;
 
-export function findMeetingPhase({ startAt, endAt }: MeetingSpan, nowMs: number): MeetingPhase {
+/** Where a meeting is by its planned times. One whose call is on runs, also past its end. */
+export function findMeetingPhase(
+  { startAt, endAt }: MeetingSpan,
+  nowMs: number,
+  call?: MeetingNowView["call"],
+): MeetingPhase {
+  if (call?.startedAt !== undefined) return "running";
   if (nowMs >= endAt) return "over";
   if (nowMs >= startAt) return "running";
   return startAt - nowMs <= SOON_MS ? "soon" : "ahead";
@@ -39,14 +46,37 @@ function describeStart(
   return days === 1 ? "Tomorrow" : `In ${spell(days, "day")}`;
 }
 
-/** How far away a meeting is, such as `In 45 minutes` or `Started 3 minutes ago`. */
+/** Counts minutes the way a clock does, as the time now is also a whole minute. */
+export function countMinutes(fromMs: number, toMs: number): number {
+  return Math.max(0, Math.floor(toMs / MINUTE_MS) - Math.floor(fromMs / MINUTE_MS));
+}
+
+/** Says when the call of a meeting began next to when it was planned. */
+export function describeRealStart(
+  call: MeetingNowView["call"],
+  { useUtc }: Clock,
+): string | undefined {
+  if (call?.startedAt === undefined) return undefined;
+  return `Started ${formatClock(call.startedAt, useUtc)}, planned`;
+}
+
+/**
+ * How far away a meeting is, such as `In 45 minutes` or `Started 3 minutes ago`. Goes by its call
+ * when that is known, as in `On for 6 minutes` or `Not started yet`.
+ */
 export function describeCountdown(
   meeting: MeetingSpan & Pick<RsvpHorizonView, "isAllDay">,
   clock: Clock,
+  call?: MeetingNowView["call"],
 ): string {
   const phase = findMeetingPhase(meeting, clock.nowMs);
+  if (call?.startedAt !== undefined) {
+    const minutesOn = countMinutes(call.startedAt, clock.nowMs);
+    return minutesOn === 0 ? "Just started" : `On for ${spellMinutes(minutesOn)}`;
+  }
   if (phase === "over") return "This is over";
   if (phase !== "running") return describeStart(meeting, clock);
+  if (call !== undefined) return "Not started yet";
   const minutes = Math.floor((clock.nowMs - meeting.startAt) / MINUTE_MS);
   if (meeting.isAllDay || minutes >= DAY_MS / MINUTE_MS) return "Now";
   return minutes === 0 ? "Starting now" : `Started ${spellMinutes(minutes)} ago`;

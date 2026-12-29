@@ -9,6 +9,7 @@ import { RemindersSection } from "./components/RemindersSection.tsx";
 import { WorkspaceNotice } from "./components/WorkspaceNotice.tsx";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
+import { MeetingsNowContext } from "./lib/meetingCall.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
 import { describeConnectionProblem } from "./lib/workspaceProblem.ts";
 import { canOpenActivity, isInboxListShown, readNoteReminders } from "./lib/workspaceSlices.ts";
@@ -112,25 +113,27 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
 export function App() {
   const ws = useAirdustWorkspace();
   return (
-    <div
-      data-section={ws.section}
-      data-sidebar-collapsed={!ws.sidebarOpen}
-      data-desktop-host={isDesktopHost()}
-      data-wide-list={isInboxListShown(ws.section) && ws.look.inboxLines === "one"}
-      className="airdust-window relative grid h-screen w-screen overflow-clip outline-none"
-    >
-      <WorkspaceSidebar ws={ws} />
-      <div className="contents" inert={ws.lobbyCall !== null}>
-        {ws.snapshot === null ? (
-          <main className="airdust-sheet-canvas col-span-2" />
-        ) : (
-          <EventFormProvider ws={ws}>
-            <ActiveWorkspacePane ws={ws} />
-          </EventFormProvider>
-        )}
+    <MeetingsNowContext value={ws.snapshot?.meetingsNow}>
+      <div
+        data-section={ws.section}
+        data-sidebar-collapsed={!ws.sidebarOpen}
+        data-desktop-host={isDesktopHost()}
+        data-wide-list={isInboxListShown(ws.section) && ws.look.inboxLines === "one"}
+        className="airdust-window relative grid h-screen w-screen overflow-clip outline-none"
+      >
+        <WorkspaceSidebar ws={ws} />
+        <div className="contents" inert={ws.lobbyCall !== null}>
+          {ws.snapshot === null ? (
+            <main className="airdust-sheet-canvas col-span-2" />
+          ) : (
+            <EventFormProvider ws={ws}>
+              <ActiveWorkspacePane ws={ws} />
+            </EventFormProvider>
+          )}
+        </div>
+        <WorkspaceNotice message={describeConnectionProblem(ws)} />
+        <AppOverlays ws={ws} />
       </div>
-      <WorkspaceNotice message={describeConnectionProblem(ws)} />
-      <AppOverlays ws={ws} />
-    </div>
+    </MeetingsNowContext>
   );
 }

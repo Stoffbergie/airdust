@@ -1,4 +1,5 @@
 import { describeOthers, describeStart, listOthers } from "../lib/describeLobby.ts";
+import { useMeetingCall } from "../lib/meetingCall.ts";
 import type { Clock } from "../lib/useClock.ts";
 import type { LobbyEventState } from "../lib/useLobbyEvent.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -6,6 +7,7 @@ import { AvatarBadge } from "./ui/avatar-badge.tsx";
 /** Who was invited and when it starts. It keeps its place while the event is read. */
 export function LobbyMeeting(props: { readonly loaded: LobbyEventState; readonly clock: Clock }) {
   const { loaded, clock } = props;
+  const meetingCall = useMeetingCall(loaded.event);
   if (loaded.status === "loading" || loaded.status === "none") {
     return <div className="h-[38px] flex-1" />;
   }
@@ -19,7 +21,7 @@ export function LobbyMeeting(props: { readonly loaded: LobbyEventState; readonly
   const { event } = loaded;
   const others = listOthers(event);
   const [first] = others;
-  const start = describeStart(event, clock);
+  const start = describeStart(event, clock, meetingCall);
   const people = describeOthers(others);
   return (
     <>

@@ -7,6 +7,8 @@ import { useCloseOnEmptySpace } from "../../lib/event/useCloseOnEmptySpace.ts";
 import type { EventFormContext } from "../../lib/event/useEventForm.ts";
 import { type EventPanelView, useEventPanel } from "../../lib/event/useEventPanel.ts";
 import { keepWithEvent, usePanelSteps } from "../../lib/event/usePanelSteps.ts";
+import { useMeetingCall } from "../../lib/meetingCall.ts";
+import type { Clock } from "../../lib/useClock.ts";
 import type { CalendarEventItem } from "../../lib/workspaceTypes.ts";
 import { AllowCalendarChanges } from "../AllowCalendarChanges.tsx";
 import { ClashLine } from "../ui/clash-line.tsx";
@@ -70,6 +72,25 @@ function isOwnOrganizer(
   return ownAddresses.some((address) => address.toLowerCase() === email);
 }
 
+/** How far away the event is, or since when its call is on. */
+function EventMoment(props: {
+  readonly event: CalendarEventItem;
+  readonly view: EventPanelView;
+  readonly clock: Clock;
+}) {
+  const { event, view, clock } = props;
+  const call = useMeetingCall(event);
+  const times = view.isMoved ? view.form.times : undefined;
+  return (
+    <p className="mt-[3px] text-[14px] leading-5 text-ink-muted">
+      {describeMoment(event, times, { ...clock, call })}
+      <span hidden={!view.isSaving} className="airdust-late" style={{ animationDelay: "1s" }}>
+        {" · Saving"}
+      </span>
+    </p>
+  );
+}
+
 /** What the reader can do with the event. */
 function listChoices({ event, context, isInNoCalendar }: EventPanelProps, view: EventPanelView) {
   const { meeting, canChange, canRemove, canAnswer } = view;
@@ -131,12 +152,7 @@ export function EventPanel(props: EventPanelProps) {
           >
             {event.title}
           </h2>
-          <p className="mt-[3px] text-[14px] leading-5 text-ink-muted">
-            {describeMoment(event, view.isMoved ? view.form.times : undefined, context)}
-            <span hidden={!view.isSaving} className="airdust-late" style={{ animationDelay: "1s" }}>
-              {" · Saving"}
-            </span>
-          </p>
+          <EventMoment event={event} view={view} clock={context} />
           <EventSendTrouble
             send={view.meeting?.lastSend}
             isBusy={steps.isBusy}

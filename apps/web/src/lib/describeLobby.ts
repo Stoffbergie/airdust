@@ -1,4 +1,4 @@
-import type { CalendarAttendeeView } from "@airdust/contracts";
+import type { CalendarAttendeeView, MeetingNowView } from "@airdust/contracts";
 
 import { describeCountdown } from "./meetingTimes.ts";
 import type { Clock } from "./useClock.ts";
@@ -60,9 +60,13 @@ export function describeOthers(others: ReadonlyArray<CalendarAttendeeView>): str
   return `With ${firstNameOf(first)} and ${String(others.length - 1)} others`;
 }
 
-export function describeStart(event: CalendarEventItem, clock: Clock): string {
+export function describeStart(
+  event: CalendarEventItem,
+  clock: Clock,
+  call?: MeetingNowView["call"],
+): string {
   if (event.isCancelled) return "Cancelled";
-  const countdown = describeCountdown(event, clock);
+  const countdown = describeCountdown(event, clock, call);
   const start = countdown.startsWith("In ") ? `Starts in ${countdown.slice(3)}` : countdown;
   return event.isAllDay ? start : `${start} · ${event.timeRange}`;
 }
