@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CloseSearchView, SearchAnswerView, SearchPartKind } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { readPeopleAndStrangers } from "./knownPeople.ts";
 import { normalizeEmail } from "./newChatSenders.ts";
@@ -12,6 +13,7 @@ import {
   countCommaNameWords,
   countNameWords,
   findPeopleNamed,
+  type KnownPerson,
   rankReach,
   senderTermsOf,
 } from "./searchPeople.ts";
@@ -41,7 +43,7 @@ const SPANS = ["week", "month"];
 /** What the search window asks for. */
 export interface SearchAnswerRequest {
   readonly query: string;
-  /** The one account in view, or nothing for all of them. */
+  /** The one account to look in besides the chats, or nothing for all of them. */
   readonly accountId?: string | undefined;
   readonly clock: SearchClock;
 }
@@ -59,7 +61,10 @@ type ViewContext = Omit<
   readonly clock: SearchClock;
 };
 
-/** Reads the accounts in view. A switched off account is in no view, also when it is asked for. */
+/**
+ * Reads the accounts in view, which always has the chats and what was sent in them, as only the
+ * search lists them all. A switched off account is in no view, also when it is asked for.
+ */
 function openView(
   db: DatabaseSync,
   { accountId, clock }: SearchAnswerRequest,
@@ -70,9 +75,8 @@ function openView(
     db,
     `SELECT id, seq, source, coalesce(nullif(label, ''), display_name) AS workspaceName
      FROM accounts
-     WHERE enabled = 1 AND id NOT LIKE '%:detected' AND id = coalesce(?, id) ORDER BY seq`,
-    accountId ?? null,
-  );
+     WHERE enabled = 1 AND id NOT LIKE '%:detected' ORDER BY seq`,
+  ).filter(({ id, source }) => (accountId ?? id) === id || isChatSource(source));
   const shelf = readSearchShelf(db);
   const accountIds = new Set(accounts.map(({ id }) => id));
   return {
@@ -81,6 +85,7 @@ function openView(
     nowMs: clock.nowMs,
     accounts,
     accountIds,
+    chosenAccountIds: new Set([...accountIds].filter((id) => (accountId ?? id) === id)),
     ownAddresses: queryOwnMailAddresses(db),
     shelf,
     people: listPeopleInView(readPeopleAndStrangers(db, shelf), accountIds),
@@ -270,14 +275,32 @@ function completeQuery(
   return person && finish(person.firstName);
 }
 
+/** The chat of the only namesake, unless the addresses of the two say they are different people. */
+function findChatOfSamePerson(
+  person: KnownPerson,
+  named: ReadonlyArray<KnownPerson>,
+): string | undefined {
+  const namesakes = named.filter((other) => other !== person && other.name === person.name);
+  const [namesake] = namesakes;
+  if (namesake === undefined || namesakes.length > 1) return undefined;
+  const areBothKnown = person.email !== undefined && namesake.email !== undefined;
+  return areBothKnown ? undefined : namesake.chatId;
+}
+
 function nameThePerson(
   view: ViewContext,
   { who }: SearchReading,
 ): Pick<SearchAnswerView, "person"> {
   const named = who.length === 0 ? [] : findPeopleNamed(view.people, who);
-  const [person] = named.toSorted((a, b) => rankReach(b) - rankReach(a));
+  const isInChosenAccount = ({ namesByAccount }: (typeof named)[number]) =>
+    Number([...namesByAccount.keys()].some((id) => view.chosenAccountIds.has(id)));
+  const byPreference = named.toSorted(
+    (a, b) => isInChosenAccount(b) - isInChosenAccount(a) || rankReach(b) - rankReach(a),
+  );
+  const [person] = byPreference;
   if (person === undefined) return {};
-  const chatId = person.chatId && findShownCopy(view, person.chatId);
+  const foundChatId = person.chatId ?? findChatOfSamePerson(person, named);
+  const chatId = foundChatId && findShownCopy(view, foundChatId);
   return { person: { name: person.name, email: normalizeEmail(person.email), chatId } };
 }
 

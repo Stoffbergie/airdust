@@ -46,7 +46,7 @@ interface UseNewChatInput {
   readonly allowSend: boolean;
   readonly onRefreshSnapshot?: (() => Promise<void>) | undefined;
   readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
-  readonly onOpened: (channelId: string, sentMessage: boolean) => void;
+  readonly onOpened: (channelId: string) => void;
 }
 
 function resolveEffectiveInlineMessage(derived: {

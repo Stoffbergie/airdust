@@ -29,7 +29,6 @@ function listSections(
 ): ReadonlyArray<SectionButton> {
   return [
     { id: "inbox", label: "Inbox" },
-    { id: "chats", label: "Chats" },
     { id: "calendar", label: "Calendar" },
     { id: "notes", label: "Notes" },
     ...(hasReminders ? [{ id: "reminders" as const, label: "Reminders" }] : []),

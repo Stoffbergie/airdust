@@ -43,6 +43,19 @@ function findNeighbourId(items: ReadonlyArray<InboxItemView>, id: string): strin
   return (items[index + 1] ?? items[index - 1])?.id ?? null;
 }
 
+function findRowOfChat(
+  items: ReadonlyArray<InboxItemView>,
+  channelId: string,
+): InboxItemView | undefined {
+  return items.find((item) => item.kind === "channel" && item.channelId === channelId);
+}
+
+interface OpenList {
+  readonly items: ReadonlyArray<InboxItemView>;
+  readonly openId: string | undefined;
+  readonly inspectedId: string | null;
+}
+
 function useLeavingItems(ui: ReturnType<typeof useWorkspaceUiState>) {
   const [leavingIds, setLeavingIds] = useState(NO_IDS);
   const latestSelectedId = useRef(ui.selectedInboxId);
@@ -51,12 +64,10 @@ function useLeavingItems(ui: ReturnType<typeof useWorkspaceUiState>) {
   }, [ui.selectedInboxId]);
   const finish = (id: string) =>
     setLeavingIds((prev) => new Set([...prev].filter((entry) => entry !== id)));
-  const leaveList = (
-    id: string,
-    list: { readonly items: ReadonlyArray<InboxItemView>; readonly openId: string | undefined },
-  ): LeavingItem => {
+  const leaveList = (id: string, list: OpenList): LeavingItem => {
     const neighbourId = findNeighbourId(list.items, id);
-    const openedFromId = list.openId === id ? ui.inspectedHistoryId : id;
+    const openedFromId = list.openId === id ? list.inspectedId : id;
+    if (list.openId === id) ui.countOpening();
     setLeavingIds((prev) => new Set([...prev, id]));
     ui.setInspectedHistoryId((prev) => (prev === openedFromId ? null : prev));
     ui.setSelectedInboxId((prev) => (prev === id ? neighbourId : prev));
@@ -70,7 +81,32 @@ function useLeavingItems(ui: ReturnType<typeof useWorkspaceUiState>) {
       },
     };
   };
-  return { leavingIds, leaveList };
+  /**
+   * Settling the chat that was opened from the search goes back to the list: to the next row, or to
+   * what was open there when a filter hides the row. When it fails the chat opens again as it was,
+   * unless something else was opened since.
+   */
+  const leaveOpenedChat = (id: string, list: OpenList): LeavingItem => {
+    const isListed = list.items.some((item) => item.id === id);
+    ui.setSection("inbox");
+    if (isListed) {
+      ui.setInspectedHistoryId(null);
+      ui.setSelectedInboxId(id);
+    }
+    const leaving = leaveList(id, isListed ? { ...list, openId: id, inspectedId: null } : list);
+    const hasOpenedOther = ui.watchOpenings();
+    return {
+      finish: leaving.finish,
+      putBack: () => {
+        leaving.finish();
+        if (hasOpenedOther()) return;
+        ui.setSelectedInboxId(list.openId ?? null);
+        ui.setInspectedHistoryId(list.inspectedId);
+        ui.reopenChat(ui.activeThreadParentId, ui.focusedChatMessage);
+      },
+    };
+  };
+  return { leavingIds, leaveList, leaveOpenedChat };
 }
 
 function describeList(ui: ReturnType<typeof useWorkspaceUiState>): string {
@@ -133,7 +169,7 @@ export function useInboxFeed(
 ) {
   const folder = ui.activeMailFolder;
   const mailFolder = useMailFolder(folder, revision);
-  const { leavingIds, leaveList } = useLeavingItems(ui);
+  const { leavingIds, leaveList, leaveOpenedChat } = useLeavingItems(ui);
   const listed = folder === null ? slices.visibleInboxItems : mailFolder.items;
   const openIds = useMemo(
     () => new Set(slices.inboxItems.map((item) => item.id)),
@@ -149,6 +185,11 @@ export function useInboxFeed(
     revision,
   });
   const { openItem, ...openThread } = useOpenInboxThread(selectedInboxItem);
+  /** The row of a chat: the one in the list on screen, or one that a filter leaves out. */
+  const findChatRow = (channelId: string) => {
+    const staying = slices.inboxItems.filter((item) => !leavingIds.has(item.id));
+    return findRowOfChat([...visibleInboxItems, ...staying], channelId);
+  };
   useEffect(() => {
     noteLoadedItems([...slices.inboxItems, ...listed, ...(openItem === null ? [] : [openItem])]);
   }, [slices.inboxItems, listed, openItem]);
@@ -159,12 +200,20 @@ export function useInboxFeed(
     selectedInboxItem: openItem,
     selectedKnowledgeItem,
     ...openThread,
+    findChatRow,
     listActions: {
       findItem: (id: string) =>
         [...visibleInboxItems, ...slices.inboxItems, openItem].find((item) => item?.id === id),
       isListed: (id: string) => visibleInboxItems.some((item) => item.id === id),
-      leaveList: (id: string) =>
-        leaveList(id, { items: visibleInboxItems, openId: selectedInboxItem?.id }),
+      leaveList: (id: string) => {
+        const isOpenedChat = ui.section === "chats" && findChatRow(ui.activeChannelId)?.id === id;
+        const list = {
+          items: visibleInboxItems,
+          openId: selectedInboxItem?.id,
+          inspectedId: ui.inspectedHistoryId,
+        };
+        return isOpenedChat ? leaveOpenedChat(id, list) : leaveList(id, list);
+      },
     },
   };
 }

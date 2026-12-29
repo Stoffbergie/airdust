@@ -2,21 +2,17 @@ import { describeConversationActions } from "../lib/conversationActions.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { ChatStreamView } from "./ChatStreamView.tsx";
 
-/** Every chat, with the one that is open. */
+/** The chat that was opened from the search, a link or a new message. */
 export function ChatsSection({ ws }: { readonly ws: ReturnType<typeof useAirdustWorkspace> }) {
-  const { channelId } = ws.conversation;
   return (
     <ChatStreamView
       channels={ws.channels}
       directMessages={ws.directMessages}
-      accounts={ws.accounts}
       openCount={ws.chatOpenCount}
-      messageBoxRef={ws.chatBoxRef}
+      isForWriting={ws.isChatForWriting}
       conversation={ws.conversation}
       conversationActions={describeConversationActions(ws)}
-      inboxItem={ws.inboxItems.find(
-        (item) => item.kind === "channel" && item.channelId === channelId,
-      )}
+      inboxItem={ws.findChatRow(ws.conversation.channelId)}
       triage={{
         onSettle: ws.settleItem,
         onRestoreToInbox: ws.restoreToInbox,
@@ -29,21 +25,10 @@ export function ChatsSection({ ws }: { readonly ws: ReturnType<typeof useAirdust
         onArchive: ws.archiveItem,
         onDelete: ws.deleteItem,
       }}
-      shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
-      onSelectChannel={(id, withUnreadThread) => {
+      onSelectChannel={(id) => {
         ws.setActiveChannelId(id);
-        const chat = ws.directMessages.find((directMessage) => directMessage.id === id);
-        const unreadThreadId = withUnreadThread ? chat?.unreadThreadId : undefined;
-        const isOpen = id === ws.conversation.channelId;
-        const keepsThread = isOpen && withUnreadThread && !ws.conversation.isThreadPicked;
-        if (keepsThread && unreadThreadId === undefined) return;
-        ws.setActiveThreadParentId(unreadThreadId ?? null, { isPicked: false });
+        ws.setActiveThreadParentId(null);
       }}
-      isPicking={ws.activeModal === "new-chat"}
-      newChatPerson={ws.newChatPerson}
-      onChangePicking={(isPicking) => ws.setActiveModal(isPicking ? "new-chat" : null)}
-      onRefreshSnapshot={ws.refreshSnapshot}
-      onOpenSources={(source) => ws.openSettings(source)}
     />
   );
 }

@@ -15,6 +15,7 @@ import {
   saveEmail,
   useSavedEmail,
 } from "./savedDrafts.ts";
+import { isInboxListShown } from "./workspaceSlices.ts";
 import type { AccountSummary, MailFolderSelection, NavSection } from "./workspaceTypes.ts";
 
 const LAST_FROM_KEY = "last-from";
@@ -48,7 +49,7 @@ export function findOpenAccount({
   activeMailFolder,
   accountFilter,
 }: ShownMail): string | null {
-  return section === "inbox" ? (activeMailFolder?.accountId ?? accountFilter) : null;
+  return isInboxListShown(section) ? (activeMailFolder?.accountId ?? accountFilter) : null;
 }
 
 /** The mailbox an email starts from, chosen among the mail accounts that are on. */

@@ -9,7 +9,12 @@ import type {
 
 import { MAILBOX_ROLES } from "./mailboxRoles.ts";
 import type { OpenedItem } from "./useOpenedItemLoader.ts";
-import type { AccountSummary, MailFolderSelection, MailFolderSummary } from "./workspaceTypes.ts";
+import type {
+  AccountSummary,
+  MailFolderSelection,
+  MailFolderSummary,
+  NavSection,
+} from "./workspaceTypes.ts";
 
 /** What fills the reading pane when the opened item has no inbox row of its own. */
 export type SelectedKnowledgeItem =
@@ -198,4 +203,9 @@ export function readNoteReminders(ws: {
     isSampleMode: ws.snapshot?.mode === "local-fixtures",
     onAllowChanges: () => ws.setSafetyMode({ allowReminderChanges: true }),
   };
+}
+
+/** Whether the inbox is the list on screen. A chat that was searched for opens beside it. */
+export function isInboxListShown(section: NavSection): boolean {
+  return section === "inbox" || section === "chats";
 }

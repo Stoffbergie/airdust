@@ -40,6 +40,8 @@ import type { OpenedReminder } from "./RemindersSection.tsx";
 
 interface InboxWorkspaceViewProps {
   readonly mailClosedNote: ReactNode;
+  /** A chat that was opened from elsewhere, in place of what is selected in the list. */
+  readonly openedChat: ReactNode;
   readonly folderLabel: string | null;
   readonly calendars: ShownCalendars;
   readonly items: ReadonlyArray<InboxItem>;
@@ -97,7 +99,6 @@ interface InboxWorkspaceViewProps {
   readonly onSendHeldMail: (outboxId: string, inboxId: string) => void;
   readonly onEditHeldMail: (outboxId: string, inboxId: string) => void;
   readonly onEnableSend: () => void;
-  readonly onOpenSources?: (() => void) | undefined;
   readonly onOpenChannel: (channelId: string, threadParentId?: string) => void;
   readonly onOpenCalendar: (eventId?: string) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
@@ -273,7 +274,11 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         accountFilterLabel={props.accountFilter}
         onClearFilter={props.onClearFilter}
         onSelectItem={pickItem}
-        onClickSelected={chatFocus.clickSelected}
+        onClickSelected={
+          props.openedChat === null
+            ? chatFocus.clickSelected
+            : (id) => pickItem(id, { markRead: true })
+        }
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
         onArchive={props.onArchive}
@@ -284,7 +289,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
-      <ActiveInboxDetailPane {...openItemProps} chatFocus={chatFocus} />
+      {props.openedChat ?? <ActiveInboxDetailPane {...openItemProps} chatFocus={chatFocus} />}
     </>
   );
 }

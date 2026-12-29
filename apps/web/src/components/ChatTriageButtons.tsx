@@ -50,7 +50,7 @@ function listMoreEntries(item: InboxItem, triage: ChatTriage): ReadonlyArray<Men
   ];
 }
 
-/** Settles, snoozes or flags the Inbox row of the open conversation, the same in Inbox and Chats. */
+/** Settles, snoozes or flags the Inbox row of the open conversation. */
 export function ChatTriageButtons(props: {
   readonly item: InboxItem;
   readonly triage: ChatTriage;

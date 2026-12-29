@@ -16,7 +16,6 @@ import { SectionNavIcon } from "./ui/source-icons.tsx";
 
 interface SidebarCounts {
   readonly inbox: number;
-  readonly chats: number;
   readonly calendarPending: number;
   readonly notes: number;
   readonly remindersOpen: number;
@@ -72,7 +71,6 @@ function SidebarPrimaryNav(props: {
     readonly count?: number | undefined;
   }> = [
     { id: "inbox", label: "Inbox", count: props.counts.inbox > 0 ? props.counts.inbox : undefined },
-    { id: "chats", label: "Chats", count: props.counts.chats > 0 ? props.counts.chats : undefined },
     {
       id: "calendar",
       label: "Calendar",

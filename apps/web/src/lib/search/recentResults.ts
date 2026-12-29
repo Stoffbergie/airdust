@@ -11,7 +11,7 @@ interface RecentThings extends Pick<
   readonly nextEvent: NextEvent | undefined;
 }
 
-const MAX_RECENT = 5;
+const MAX_RECENT = 8;
 
 function eventToResult({ id, accountId, title, note, startAt }: NextEvent): SearchResultView {
   return {
@@ -60,15 +60,21 @@ function noteToResult(note: NoteSummaryView): SearchResultView {
   };
 }
 
-function listChats({ channels, directMessages }: RecentThings): Array<SearchResultView> {
+function listChats(things: RecentThings): Array<SearchResultView> {
+  const { channels, directMessages, inboxItems } = things;
+  const inboxMoments = new Map(
+    inboxItems.flatMap(({ kind, channelId, arrivedAt }) =>
+      kind === "channel" && channelId !== undefined ? [[channelId, arrivedAt] as const] : [],
+    ),
+  );
   const chats = [
     ...channels.map((chat) => ({ chat, last: chat.lastForUser })),
     ...directMessages.map((chat) => ({ chat, last: chat.lastMessage })),
   ];
   return chats.flatMap(({ chat, last }) => {
-    if (chat.isRepeated || last === undefined || last.atMs <= 0) return [];
     const { id, source, accountId, name: title } = chat;
-    const { atMs } = last;
+    const atMs = Math.max(last?.atMs ?? 0, inboxMoments.get(id) ?? 0);
+    if (chat.isRepeated || atMs <= 0) return [];
     return [{ id, kind: "chat" as const, source, accountId, title, note: "", atMs, chatId: id }];
   });
 }
@@ -79,7 +85,8 @@ function sortNewestFirst(results: ReadonlyArray<SearchResultView>): Array<Search
 
 /**
  * What the search field offers before anything is typed: the next event, then the newest draft that
- * waits, mail, chat and note. More mail fills it up when one of those is missing.
+ * waits, mail and note, among the chats that something was written in last. More mail fills it up.
+ * One account limits everything but the chats.
  */
 export function listRecentResults(
   things: RecentThings,
@@ -91,14 +98,14 @@ export function listRecentResults(
     );
   const listInbox = (kind: InboxItem["kind"]) =>
     newest(things.inboxItems.filter((item) => item.kind === kind).map(inboxItemToResult));
-  const [firstMail, ...otherMail] = listInbox("mail");
   const events = newest(things.nextEvent === undefined ? [] : [eventToResult(things.nextEvent)]);
+  const [firstMail, ...otherMail] = listInbox("mail");
   const mixed = [
     listInbox("agent")[0],
     firstMail,
-    newest(listChats(things))[0],
     newest(things.notes.map(noteToResult))[0],
   ].filter((result) => result !== undefined);
-  const filling = otherMail.slice(0, MAX_RECENT - events.length - mixed.length);
+  const others = [...sortNewestFirst(listChats(things)), ...otherMail];
+  const filling = others.slice(0, MAX_RECENT - events.length - mixed.length);
   return [...events, ...sortNewestFirst([...mixed, ...filling])];
 }

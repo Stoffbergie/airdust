@@ -31,7 +31,6 @@ export function InboxChatPane(props: InboxChatPaneProps) {
       {...props.conversationActions}
       conversation={conversation}
       heading={heading}
-      hasConversations
       triage={<ChatTriageButtons item={item} triage={props.triage} />}
       notice={
         openedMention.isNewerElsewhere && (

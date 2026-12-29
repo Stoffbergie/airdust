@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 
+import { findPlacesOfNamesakes } from "../../lib/search/chatPlaces.ts";
 import { createSearchActions, openSearchResult } from "../../lib/search/openSearchResult.ts";
 import { listRecentResults } from "../../lib/search/recentResults.ts";
 import type { SearchRow } from "../../lib/search/searchRows.ts";
@@ -26,13 +27,16 @@ type Workspace = ReturnType<typeof useAirdustWorkspace>;
 const ARROW_STEPS: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 };
 
 function useRowContext(ws: Workspace, text: string, words: ReadonlyArray<string>) {
-  const { channels, directMessages } = ws;
-  const chats = useMemo(
-    () => new Map([...channels, ...directMessages].map((chat) => [chat.id, chat])),
-    [channels, directMessages],
-  );
+  const { channels, directMessages, accounts } = ws;
+  const { chats, places } = useMemo(() => {
+    const all = [...channels, ...directMessages];
+    return {
+      chats: new Map(all.map((chat) => [chat.id, chat])),
+      places: findPlacesOfNamesakes(all, accounts),
+    };
+  }, [channels, directMessages, accounts]);
   const clock = { nowMs: ws.nowMs, useUtc: ws.daemonMode === "local-fixtures" };
-  return { text, words, clock, chats };
+  return { text, words, clock, chats, places };
 }
 
 function SearchStatus(props: { readonly hasFailed: boolean; readonly isEmpty: boolean }) {
@@ -74,7 +78,7 @@ function SearchFrame(props: {
 
 /**
  * Finds anything in the accounts in view by who, when and kind, and starts new things. With one
- * account on screen it only looks in that one.
+ * account on screen it only looks in that one and in the chats, which no other list has all of.
  */
 export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: () => void }) {
   const { ws, onClose } = props;

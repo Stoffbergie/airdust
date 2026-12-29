@@ -95,7 +95,6 @@ it("builds no more than the limit to open a chat of 60 messages", () => {
         askedAtMs={0}
         readUpToMs={undefined}
         lastLooked={undefined}
-        hasConversations
         hasOlderMessages={false}
         onLoadOlder={() => Promise.resolve()}
         focusedMessage={null}

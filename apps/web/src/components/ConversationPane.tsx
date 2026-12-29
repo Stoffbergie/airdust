@@ -36,10 +36,11 @@ export interface ConversationActions {
 }
 
 export interface ConversationPaneProps extends ConversationActions {
+  /** How often it was opened, where opening it again goes to its newest message. */
+  readonly visitCount?: number | undefined;
   readonly conversation: OpenConversation;
   /** Absent while none is picked. */
   readonly heading: ChatHeading | undefined;
-  readonly hasConversations: boolean;
   /** Buttons at the end of the header. */
   readonly triage?: ReactNode;
   /** Stands above the message box. */
@@ -47,9 +48,7 @@ export interface ConversationPaneProps extends ConversationActions {
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   /** Goes up when its row in the list is clicked, also when it is open already. */
   readonly clickCount: number;
-  readonly paneRef?: RefObject<HTMLElement | null>;
   readonly onOpenChat: (chatId: string) => void;
-  readonly onOpenSources?: (() => void) | undefined;
 }
 
 type WantedPane = "details" | MentionedGroup | null;
@@ -152,10 +151,7 @@ function usePrefetchDmPartner(
   }, [channelId, dmPartnerId, revision]);
 }
 
-/**
- * A Teams, Slack or WhatsApp conversation with its thread or details beside it, in Inbox and in
- * Chats.
- */
+/** A Teams, Slack or WhatsApp conversation with its thread or details beside it. */
 export function ConversationPane(props: ConversationPaneProps) {
   const { conversation, heading } = props;
   const { details, selectThread } = conversation;
@@ -196,10 +192,7 @@ export function ConversationPane(props: ConversationPaneProps) {
         onOpenCalendarEvent: props.onOpenCalendarEvent,
       }}
     >
-      <main
-        ref={props.paneRef}
-        className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden"
-      >
+      <main className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden">
         <div
           ref={conversationRef}
           className={`@container flex min-w-0 flex-1 flex-col overflow-hidden ${pane.hasSidePane ? "@max-[700px]/chat:invisible" : ""}`}
@@ -212,6 +205,7 @@ export function ConversationPane(props: ConversationPaneProps) {
           <ChatSpotlightContext value={spotlight}>
             <ChatMessagesTimeline
               channelId={channelId}
+              visitCount={props.visitCount}
               revision={props.revision}
               isLoaded={details !== null}
               loading={conversation.loading}
@@ -224,10 +218,8 @@ export function ConversationPane(props: ConversationPaneProps) {
               lastLooked={details?.lastLooked}
               focusedMessage={conversation.focusedMessage}
               actions={actions}
-              hasConversations={props.hasConversations}
               hasOlderMessages={conversation.hasOlderMessages}
               onLoadOlder={conversation.loadOlderMessages}
-              onOpenSources={props.onOpenSources}
             />
           </ChatSpotlightContext>
           {props.notice}

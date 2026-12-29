@@ -15,12 +15,7 @@ export function describeConversationActions(
     onEnableSend: () => void ws.setSafetyMode({ allowSend: true }),
     onOpenMessage: (channelId, { messageId, threadParentId }) =>
       ws.navigateTo("chats", messageId, channelId, threadParentId ?? undefined),
-    onStartChat: canStartChats(ws)
-      ? (person) => {
-          ws.setSection("chats");
-          ws.openNewChat(person);
-        }
-      : undefined,
+    onStartChat: canStartChats(ws) ? ws.openNewChat : undefined,
     onOpenCalendarEvent: (eventId) => ws.navigateTo("calendar", eventId),
   };
 }

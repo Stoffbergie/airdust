@@ -38,7 +38,7 @@ function DirectMessagesRow({ ws, source }: ChatRowsProps) {
   return (
     <SettingRow
       name={DIRECT_LABEL}
-      note="Off keeps them in Chats only"
+      note="Off keeps them out of the inbox"
       icon={<AtSign size={16} strokeWidth={1.7} aria-hidden="true" />}
     >
       <ToggleSwitch checked={dmsToggle.checked} onChange={dmsToggle.toggle} label={DIRECT_LABEL} />

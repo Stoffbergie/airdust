@@ -1,5 +1,3 @@
-import { flushSync } from "react-dom";
-
 import { describeConversationActions } from "../lib/conversationActions.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import {
@@ -7,6 +5,7 @@ import {
   resolveAccountFilterLabel,
   resolveMailFolderLabel,
 } from "../lib/workspaceSlices.ts";
+import { ChatsSection } from "./ChatsSection.tsx";
 import { InboxWorkspaceView } from "./InboxWorkspaceView.tsx";
 import { MailClosedNote } from "./MailClosedNote.tsx";
 import { RemindersSection } from "./RemindersSection.tsx";
@@ -34,12 +33,9 @@ function openInboxSnooze(ws: Workspace, id: string | null) {
 }
 
 function openInboxChannel(ws: Workspace, channelId: string, threadParentId?: string) {
-  flushSync(() => {
-    ws.setActiveChannelId(channelId);
-    ws.setActiveThreadParentId(threadParentId ?? null);
-    ws.setSection("chats");
-  });
-  if (threadParentId === undefined) ws.chatBoxRef.current?.focus();
+  ws.setActiveChannelId(channelId);
+  ws.setActiveThreadParentId(threadParentId ?? null);
+  ws.setSection("chats");
 }
 
 function buildAskActions(ws: Workspace) {
@@ -47,6 +43,22 @@ function buildAskActions(ws: Workspace) {
     allowSend: ws.snapshot?.allowSend ?? false,
     onAsk: ws.askOrganizer,
     onTakeBackAsk: ws.takeBackAsk,
+  };
+}
+
+/** What is selected in the list while a chat from elsewhere is open: its own row, if it has one. */
+function describeOpenedChat(ws: Workspace) {
+  if (ws.section !== "chats") return { openedChat: null };
+  const row = ws.findChatRow(ws.conversation.channelId);
+  return {
+    openedChat: <ChatsSection ws={ws} />,
+    selectedItem: row ?? null,
+    openedMention: { at: undefined, hasNewer: false, isNewerElsewhere: false },
+    onOpenSnooze: () => openInboxSnooze(ws, row?.id ?? null),
+    onSelectItem: (id: string, options: { readonly markRead: boolean }) => {
+      ws.setSection("inbox");
+      ws.selectInboxItem(id, options);
+    },
   };
 }
 
@@ -125,7 +137,6 @@ export function InboxSection({ ws }: { readonly ws: Workspace }) {
       }
       onEditHeldMail={(outboxId, inboxId) => void ws.editHeldMail(outboxId, inboxId)}
       onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
-      onOpenSources={zeroFacts.onOpenSources}
       onOpenChannel={(channelId, threadParentId) => openInboxChannel(ws, channelId, threadParentId)}
       onOpenCalendar={(eventId) => ws.navigateTo("calendar", eventId)}
       onAnswerInCalendar={ws.openEventInCalendar}
@@ -137,6 +148,7 @@ export function InboxSection({ ws }: { readonly ws: Workspace }) {
       }}
       onMailNote={ws.mailNote}
       noteReminders={readNoteReminders(ws)}
+      {...describeOpenedChat(ws)}
     />
   );
 }

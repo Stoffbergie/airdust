@@ -42,13 +42,6 @@ export function canStartChats(workspace: {
   return hasAccount || chats.some(({ accountId }) => !replacedIds.has(accountId));
 }
 
-/** Where in Settings somebody without a chat app gets one: at the WhatsApp to sign in to again. */
-export function findChatSourceToConnect(
-  accounts: ReadonlyArray<AccountSummary>,
-): "whatsapp" | "teams" {
-  return accounts.some(isReplaced) ? "whatsapp" : "teams";
-}
-
 const NOBODY_YET: NewChatDirectoryView = { people: [], channels: [] };
 
 /**
