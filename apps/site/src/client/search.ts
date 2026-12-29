@@ -106,9 +106,12 @@ function startHits(): void {
 /** Shows more or fewer results when the window gets wider or narrower. */
 function startListLength(box: HTMLInputElement): void {
   SMALL_SCREEN.addEventListener("change", () => {
-    if (wordsToFind(box.value).length === 0) {
-      search(box.value);
+    if (wordsToFind(box.value).length > 0) {
+      return;
     }
+    const opened = hits.find(({ row }) => row.getAttribute("aria-expanded") === "true");
+    search(box.value);
+    opened?.row.setAttribute("aria-expanded", String(!opened.row.hidden));
   });
 }
 

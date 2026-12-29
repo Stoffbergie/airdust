@@ -7,12 +7,12 @@ function showAllQuestions(): void {
 
 /** Opens an answer when the address points at it. */
 function openLinkedAnswer(): void {
-  const answer = document.getElementById(location.hash.slice(1));
+  const answer = document.querySelector(":target");
   if (!(answer instanceof HTMLDetailsElement)) {
     return;
   }
   answer.open = true;
-  if (one("#rest").contains(answer)) {
+  if (one("#rest").hidden && one("#rest").contains(answer)) {
     showAllQuestions();
     answer.scrollIntoView();
   }

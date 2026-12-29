@@ -42,10 +42,10 @@ function drawSpeck(paint: CanvasRenderingContext2D, speck: Speck, now: number): 
 function fitCanvas(paint: CanvasRenderingContext2D): void {
   const scale = Math.min(devicePixelRatio, 2);
   const [width, height] = [Math.round(innerWidth * scale), Math.round(innerHeight * scale)];
-  if (canvas.width !== width || canvas.height !== height) {
+  if (canvas.width !== width || canvas.height !== height || paint.getTransform().a !== scale) {
     canvas.width = width;
     canvas.height = height;
-    paint.scale(scale, scale);
+    paint.setTransform(scale, 0, 0, scale, 0, 0);
   }
 }
 

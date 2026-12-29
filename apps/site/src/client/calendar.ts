@@ -32,6 +32,7 @@ const times = all("[data-start]");
 let start = 10.5;
 let answerWait = 0;
 let viewWait = 0;
+let hasWandered = false;
 
 function clock(time: number): string {
   const hours = String(Math.floor(time)).padStart(2, "0");
@@ -90,13 +91,15 @@ function moveInvite(time: number): void {
   verdict.textContent = isClash ? "Clashes with the dentist" : "You’re free then";
 }
 
-/** Keeps the moved meeting between the page header and the pinned answer. */
+/** Keeps the moved meeting below the page header and above the pinned answer. */
 function keepInviteInView(): void {
-  if (!isColumn() || !one(".cal").classList.contains("pinned")) {
+  if (!isColumn()) {
     return;
   }
+  const isPinned = one(".cal").classList.contains("pinned");
+  const end = isPinned ? one(".cal .ask").getBoundingClientRect().top : innerHeight;
   const block = invite.getBoundingClientRect();
-  const hidden = block.bottom + 16 - one(".cal .ask").getBoundingClientRect().top;
+  const hidden = block.bottom + 16 - end;
   const covered = Math.min(0, block.top - HEADER_HEIGHT);
   const top = hidden > 0 ? hidden : covered;
   if (top !== 0) {
@@ -107,9 +110,9 @@ function keepInviteInView(): void {
 /** Follows the meeting once it has arrived, unless someone went elsewhere in the meantime. */
 function followInvite(): void {
   window.clearTimeout(viewWait);
-  const scrolled = scrollY;
+  hasWandered = false;
   viewWait = window.setTimeout(() => {
-    if (scrollY === scrolled && one(".cal").contains(document.activeElement)) {
+    if (!hasWandered && one(".cal").contains(document.activeElement)) {
       keepInviteInView();
     }
   }, INVITE_SETTLES_AFTER_MS);
@@ -196,6 +199,15 @@ export function startCalendar(): void {
       followInvite();
     }
   });
+  for (const gesture of ["wheel", "touchmove"]) {
+    addEventListener(
+      gesture,
+      () => {
+        hasWandered = true;
+      },
+      { passive: true },
+    );
+  }
   dragInvite();
   whenSeen(invite, 1, () => {
     invite.classList.add("nudge");

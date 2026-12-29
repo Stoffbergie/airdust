@@ -21,7 +21,7 @@ function scrollToEnd(log: HTMLElement): void {
 
 /** Goes to the message that came in while the log was hidden, once. */
 export function catchUp(log: HTMLElement): void {
-  if (log.dataset.goesToEnd !== undefined) {
+  if (log.dataset.goesToEnd !== undefined && log.clientHeight > 0) {
     delete log.dataset.goesToEnd;
     log.scrollTop = log.scrollHeight;
   }

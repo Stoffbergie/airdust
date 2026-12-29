@@ -67,6 +67,9 @@ export function returnMail(at: number): void {
   if (!mail.classList.contains("settled")) {
     return;
   }
+  const wasEmpty = firstShown() === undefined;
+  const { activeElement } = document;
+  const losesFocus = undoRow.contains(activeElement) || activeElement === one("#refill");
   putBack(mail);
   steps = steps.filter((step) => step.at !== at);
   const last = steps.at(-1);
@@ -76,6 +79,12 @@ export function returnMail(at: number): void {
     showUndo(last);
   }
   showMails();
+  if (wasEmpty) {
+    chooseMail(mail);
+  }
+  if (losesFocus && !mail.hidden) {
+    focusQuietly(mail);
+  }
 }
 
 function undoLast(): void {

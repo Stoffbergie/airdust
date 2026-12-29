@@ -84,6 +84,7 @@ export function chooseMail(mail: HTMLElement): void {
   for (const read of reads) {
     read.hidden = read.dataset.read !== mail.dataset.open;
   }
+  catchUp(one(".talk", readAt(Number(mail.dataset.open))));
 }
 
 function openMail(mail: HTMLElement): void {
