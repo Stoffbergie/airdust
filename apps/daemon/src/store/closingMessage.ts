@@ -3,21 +3,31 @@ const CLOSING_PHRASES =
 const THANKS = "thanks|thank you|thanks for that|thanks for this|thx|dankie|baie dankie";
 const EXTRA_WORDS =
   "so much|very much|a lot|again|then|sir|man|bro|dude|mate|boss|buddy|guys|all|everyone|team";
+const CLOSING_WORDS = `(?:${CLOSING_PHRASES}|${THANKS})(?: (?:${EXTRA_WORDS}))*`;
+/** Few enough that a long text cannot keep this busy. */
+const MAX_BEFORE = 4;
 const CLOSING_PART = new RegExp(
-  `^(?:(?:${CLOSING_PHRASES}|${THANKS})(?: (?:${EXTRA_WORDS}))*|(?:${THANKS}) \\p{L}+)$`,
+  `^(?:${CLOSING_WORDS} ){0,${String(MAX_BEFORE)}}(?:${CLOSING_WORDS}|(?:${THANKS}) \\p{L}+)$`,
   "iu",
 );
-const PART_ENDS = /[^\p{L}\p{N}\s'’?]+/u;
+const PART_ENDS = /[^\p{L}\p{N}\s'’?,]+/u;
+
+function clean(text: string): string {
+  return text.replace(/[\s,]+/g, " ").trim();
+}
+
+/** A comma can stand before a name, as in `Thanks, John`, or between two last words. */
+function isClosingPart(part: string): boolean {
+  if (CLOSING_PART.test(clean(part))) return true;
+  const pieces = part.split(",").map(clean);
+  return pieces.every((piece) => piece === "" || CLOSING_PART.test(piece));
+}
 
 /**
  * Whether a message only rounds off a conversation, as `All done, thanks` or a thumbs up. Every
  * part of it has to, so what also asks or tells something is no last word.
  */
 export function isClosingMessage(text: string): boolean {
-  const parts = text
-    .replaceAll("’", "'")
-    .split(PART_ENDS)
-    .map((part) => part.replace(/\s+/g, " ").trim())
-    .filter((part) => part !== "");
-  return text.trim() !== "" && parts.every((part) => CLOSING_PART.test(part));
+  const parts = text.replaceAll("’", "'").split(PART_ENDS);
+  return text.trim() !== "" && parts.every((part) => clean(part) === "" || isClosingPart(part));
 }

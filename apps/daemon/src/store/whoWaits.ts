@@ -13,7 +13,7 @@ import { listThreadEntries } from "./MailThreadMessages.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
-import { MENTION_FLAG } from "./shownInChannel.ts";
+import { DELETED_FLAG, MENTION_FLAG } from "./shownInChannel.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** An open row of the inbox, with what tells whether somebody waits for an answer to it. */
@@ -53,23 +53,30 @@ function hasOwnReactionSql(message: string): string {
 const FOR_ME_SQL = `CASE
   WHEN (it.flags_mask & ${String(MENTION_FLAG)}) != 0 THEN 'mentions you'
   WHEN EXISTS (SELECT 1 FROM items first
-    WHERE first.id = it.parent_item_id AND (first.flags_mask & 8) != 0) THEN 'answers you'
+    WHERE first.id = IFNULL(it.answers_item_id, it.parent_item_id) AND (first.flags_mask & 8) != 0) THEN 'answers you'
   WHEN c.kind = 'dm' AND NOT ${IS_GROUP_SQL} THEN 'direct message' END`;
+/** Leaves out what is not sent, or not yet. */
+const IS_SENT_SQL = `NOT EXISTS (SELECT 1 FROM outbox
+  WHERE op_id = own.id AND state <> 'confirmed')`;
 const MAX_UNANSWERED = 10;
 /** A question stays one when its sender adds a thank you, so what came before counts as well. */
 const UNANSWERED_SQL = `(SELECT json_group_array(snippet) FROM (
   SELECT said.snippet FROM items said
   WHERE said.container_id = i.channel_id AND said.sender_subject_id = it.sender_subject_id
-    AND (c.kind = 'dm' OR said.parent_item_id IS it.parent_item_id)
+    AND (c.kind = 'dm' OR said.id = it.id OR said.parent_item_id = it.parent_item_id)
     AND said.created_at <= it.created_at
     AND said.created_at > IFNULL((SELECT max(own.created_at) FROM items own
       WHERE own.container_id = i.channel_id
-        AND (c.kind = 'dm' OR own.parent_item_id IS it.parent_item_id)
+        AND (c.kind = 'dm' OR own.parent_item_id = it.parent_item_id)
+        AND own.created_at < it.created_at AND ${IS_SENT_SQL}
         AND ((own.flags_mask & 8) != 0 OR ${hasOwnReactionSql("own")})), 0)
   ORDER BY said.created_at DESC LIMIT ${String(MAX_UNANSWERED)}))`;
+/** Who answered goes by the message that is quoted, or else by the thread. */
 const ANSWERED_BY_SQL = `(SELECT json_group_array(DISTINCT other.sender_name) FROM items other
-  WHERE other.parent_item_id IN (it.id, it.parent_item_id) AND other.created_at > it.created_at
-    AND (other.flags_mask & 8) = 0 AND other.sender_subject_id <> it.sender_subject_id)`;
+  WHERE (other.answers_item_id = it.id OR (other.answers_item_id IS NULL
+      AND other.parent_item_id IN (it.id, it.parent_item_id)))
+    AND other.created_at > it.created_at
+    AND (other.flags_mask & ${String(DELETED_FLAG | 8)}) = 0 AND other.sender_subject_id <> it.sender_subject_id)`;
 
 interface StoredInboxRow extends StoredMailIdentity {
   readonly id: string;
@@ -105,8 +112,7 @@ export function readOpenInboxRows(
               WHERE own.container_id = i.channel_id AND own.created_at > i.arrived_at
                 AND (own.flags_mask & 8) != 0
                 AND (c.kind = 'dm' OR own.parent_item_id IN (it.id, it.parent_item_id))
-                AND NOT EXISTS (SELECT 1 FROM outbox
-                  WHERE op_id = own.id AND state <> 'confirmed')) AS was_answered
+                AND ${IS_SENT_SQL}) AS was_answered
      FROM inbox_items i LEFT JOIN items it ON it.id = i.target_id AND it.account_id = i.account_id
      LEFT JOIN containers c ON c.id = i.channel_id
      WHERE i.id IN (SELECT value FROM json_each(?))`,

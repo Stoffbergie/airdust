@@ -96,20 +96,31 @@ async function findWaiting(
   return waiting;
 }
 
-/** Reads when the entries came in that were dealt with under one of the accounts a chat is in. */
+type NameEntry = (item: CopiedItem & { readonly arrivedAt: number }) => string;
+
+/** Names an entry by its chat and message, as copies of a message came in at the same moment. */
+function createEntryNaming(repeatedChats: RepeatedChats): NameEntry {
+  const nameCopy = createCopyNaming(repeatedChats);
+  return (item) => `${nameCopy(item)} ${String(item.arrivedAt)}`;
+}
+
+/** Names the entries that were dealt with under one of the accounts a chat is in. */
 function readSettledCopies(
   db: DatabaseSync,
   repeatedChats: RepeatedChats,
-  nameCopy: (item: CopiedItem) => string,
-): ReadonlyMap<string, number> {
-  const rows = sqlAll<{ readonly id: string; readonly channelId: string; readonly at: number }>(
+  nameEntry: NameEntry,
+): ReadonlySet<string> {
+  const rows = sqlAll<{
+    readonly id: string;
+    readonly channelId: string;
+    readonly arrivedAt: number;
+  }>(
     db,
-    `SELECT id, channel_id AS channelId, arrived_at AS at FROM inbox_items
-     WHERE state <> 'open' AND channel_id IN (SELECT value FROM json_each(?))
-     ORDER BY arrived_at`,
+    `SELECT id, channel_id AS channelId, arrived_at AS arrivedAt FROM inbox_items
+     WHERE state <> 'open' AND channel_id IN (SELECT value FROM json_each(?))`,
     JSON.stringify([...repeatedChats].flatMap(([id, twinIds]) => [id, ...twinIds])),
   );
-  return new Map(rows.map((row) => [nameCopy(row), row.at]));
+  return new Set(rows.map(nameEntry));
 }
 
 /** Lists what came in since a moment, also what was dealt with or put off since. */
@@ -142,16 +153,16 @@ export async function catchUpScoped(
   const { sinceMs, nowMs, limit } = request;
   const { db } = store;
   const repeatedChats = readRepeatedChats(db);
-  const nameCopy = createCopyNaming(repeatedChats);
-  const settledCopies = readSettledCopies(db, repeatedChats, nameCopy);
+  const nameEntry = createEntryNaming(repeatedChats);
+  const settledCopies = readSettledCopies(db, repeatedChats, nameEntry);
   const open = readInboxRows(db, { accountIds, skipHiddenChats: true }).filter(
-    ({ item }) => (settledCopies.get(nameCopy(item)) ?? 0) < item.arrivedAt,
+    ({ item }) => !settledCopies.has(nameEntry(item)),
   );
   const rows = leaveOutCopies(db, open, ({ item }) => item.channelId);
   const waiting = await findWaiting(store, rows, request);
-  const waitingNames = new Set(waiting.map(({ item }) => nameCopy(item)));
+  const waitingNames = new Set(waiting.map(({ item }) => nameEntry(item)));
   const otherNew = listCameIn(db, accountIds, request).filter(
-    (item) => !waitingNames.has(nameCopy(item)),
+    (item) => !waitingNames.has(nameEntry(item)),
   );
   const range = { fromMs: startOfDay(nowMs, false), toMs: startOfDay(nowMs, false, 1) };
   const today = listScopedEvents(db, accountIds, { range, page: { offset: 0, limit } });
