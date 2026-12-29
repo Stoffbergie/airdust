@@ -22,6 +22,16 @@ import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 export const CAN_START_CHATS_SQL = `(accounts.source <> 'whatsapp'
   OR accounts.freshness <> 'reconnect_required')`;
 
+/**
+ * When the last message of the chat `c` was written, or 0 when nothing says so. It may not be
+ * downloaded yet. One of mine that is not known to have been sent does not count.
+ */
+export const CHAT_LAST_MS_SQL = `MAX(
+  COALESCE((SELECT MAX(i.created_at) FROM items i
+            WHERE i.container_id = c.id AND i.id NOT LIKE 'msg-local-%'), 0),
+  COALESCE(json_extract(c.meta_json, '$.latestMs'), 0)
+)`;
+
 export type NewChatPresence = DirectMessageView["presence"];
 
 export interface TimedPresence {
@@ -40,7 +50,10 @@ export interface AccountPerson extends TimedPresence {
   readonly tint: AvatarTint;
   readonly avatarUrl?: string | undefined;
   readonly dmId?: string | undefined;
+  /** The last sign of them in any chat. */
   readonly lastMs: number;
+  /** The last message in the chat with only them. */
+  readonly dmLastMs?: number | undefined;
 }
 
 /** Returns whichever presence observation is newer by timestamp, falling back to non-unknown. */
@@ -57,6 +70,7 @@ function toTarget(person: AccountPerson): NewChatTargetOption {
     workspaceName: person.workspaceName,
     ...(person.personId !== undefined ? { personId: person.personId } : {}),
     ...(person.dmId !== undefined ? { dmId: person.dmId } : {}),
+    lastAtMs: person.dmLastMs ?? 0,
   };
 }
 
@@ -243,6 +257,7 @@ interface NewChatChannelRow {
   readonly has_all: number;
   readonly total_members: number;
   readonly is_self_dm: number;
+  readonly last_ms: number;
 }
 
 /** Lists all included channels and group DMs for the New chat directory. */
@@ -261,7 +276,8 @@ export function readNewChatChannels(db: DatabaseSync): Array<NewChatChannelOptio
               OR (c.source IN ('slack', 'whatsapp') AND c.kind = 'dm' AND e.value_norm IS NOT NULL
                   AND (self_p.person_key IS NOT NULL
                        OR lower(c.account_id) LIKE '%:' || lower(e.value_norm)))
-              THEN 1 ELSE 0 END AS is_self_dm
+              THEN 1 ELSE 0 END AS is_self_dm,
+            ${CHAT_LAST_MS_SQL} AS last_ms
      FROM containers c
      JOIN accounts ON accounts.id = c.account_id AND accounts.enabled = 1
        AND ${CAN_START_CHATS_SQL}
@@ -294,6 +310,7 @@ export function readNewChatChannels(db: DatabaseSync): Array<NewChatChannelOptio
       isGroup: row.is_group === 1,
       memberCount,
       memberPersonIds: roster,
+      lastAtMs: row.last_ms,
     };
   });
 }

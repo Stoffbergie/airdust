@@ -86,10 +86,6 @@ export {
   IncomingCallView,
   MessageToEdit,
   QuotedMessageView,
-  NewChatChannelOption,
-  NewChatDirectoryView,
-  NewChatPersonOption,
-  NewChatTargetOption,
   OpenOrCreateChatResult,
   OwnEmojiList,
   type UnsentState,
@@ -194,3 +190,10 @@ export {
 } from "./workspace.ts";
 export { WrittenLine, WrittenSpan, WrittenText } from "./written.ts";
 export type { ChatPersonToMention, PeopleToMentionView } from "./peopleToMention.ts";
+export {
+  MailedPerson,
+  NewChatChannelOption,
+  NewChatDirectoryView,
+  NewChatPersonOption,
+  NewChatTargetOption,
+} from "./newChat.ts";

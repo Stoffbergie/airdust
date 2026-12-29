@@ -42,7 +42,7 @@ export function canStartChats(workspace: {
   return hasAccount || chats.some(({ accountId }) => !replacedIds.has(accountId));
 }
 
-const NOBODY_YET: NewChatDirectoryView = { people: [], channels: [] };
+const NOBODY_YET: NewChatDirectoryView = { people: [], channels: [], mailed: [] };
 
 /**
  * Loads everyone a chat can go to. Nobody is offered before that, because only the daemon can tell
