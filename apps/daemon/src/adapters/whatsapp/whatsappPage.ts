@@ -11,7 +11,7 @@ const NO_ANSWER: WindowAnswer = { reason: "whatsapp_no_answer", mayBeSent: true 
 
 let waitingJob: PageJob | undefined;
 let handedOut: PageJob | undefined;
-let finishJob: ((answer: WindowAnswer) => void) | undefined;
+let finishJob: ((answer: WindowAnswer | undefined) => void) | undefined;
 let giveToApp: ((job: PageJob | undefined) => void) | undefined;
 let lastAskedAtMs = Number.NEGATIVE_INFINITY;
 
@@ -21,16 +21,26 @@ export function isPageLinked(): boolean {
   return isAsking || Date.now() - lastAskedAtMs < GONE_AFTER_MS;
 }
 
-/** Does something on the page. Only one thing at a time may be asked of it. */
-export async function runOnPage(task: PageTask, timeoutMs: number): Promise<WindowAnswer> {
+/**
+ * Does something on the page. Only one thing at a time may be asked of it. There is no answer when
+ * the app turns out to be gone before it took the job, so nothing was done then.
+ */
+export async function runOnPage(
+  task: PageTask,
+  timeoutMs: number,
+): Promise<WindowAnswer | undefined> {
   const job = { id: NodeCrypto.randomUUID(), task };
-  const { promise, resolve } = Promise.withResolvers<WindowAnswer>();
+  const { promise, resolve } = Promise.withResolvers<WindowAnswer | undefined>();
   finishJob = resolve;
   waitingJob = job;
   giveToApp?.(job);
-  const giveUp = () => resolve(waitingJob === job ? { ...NO_ANSWER, mayBeSent: false } : NO_ANSWER);
-  const timer = setTimeout(giveUp, timeoutMs);
+  const giveUpUntaken = () => {
+    if (waitingJob === job) resolve(undefined);
+  };
+  const takeTimer = setTimeout(giveUpUntaken, GONE_AFTER_MS);
+  const timer = setTimeout(() => resolve(NO_ANSWER), timeoutMs);
   const answer = await promise;
+  clearTimeout(takeTimer);
   clearTimeout(timer);
   waitingJob = undefined;
   handedOut = undefined;

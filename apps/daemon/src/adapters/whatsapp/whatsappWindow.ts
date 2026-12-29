@@ -69,7 +69,10 @@ export function runInWindow(describeChat: DescribeChat, task: WindowTask): Promi
   const answer = lastTask.then(async (): Promise<WindowAnswer> => {
     const chat = await describeNow(describeChat);
     if (typeof chat === "string") return { reason: chat, mayBeSent: false };
-    if (isPageLinked()) return runOnPage({ ...task, chat }, TASK_TIMEOUT_MS);
+    const pageAnswer = isPageLinked()
+      ? await runOnPage({ ...task, chat }, TASK_TIMEOUT_MS)
+      : undefined;
+    if (pageAnswer !== undefined) return pageAnswer;
     const { reason, mayBeSent, isLeft } = await runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
     if (typeof mayBeSent !== "boolean") return { reason: "whatsapp_no_answer", mayBeSent: true };
     return { mayBeSent, isLeft: isLeft === true, ...(typeof reason === "string" && { reason }) };
