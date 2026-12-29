@@ -29,7 +29,7 @@ function withKnownEmoji(reaction: ChatReactionView): ChatReactionView {
 
 function addUp(a: ChatReactionView, b: ChatReactionView): ChatReactionView {
   const own = b.meReacted ? b : a;
-  return { ...own, count: a.count + b.count };
+  return { ...own, count: a.count + b.count, by: [...(a.by ?? []), ...(b.by ?? [])] };
 }
 
 function parseStoredReactions(stored: string): Array<ChatReactionView> {
@@ -112,6 +112,7 @@ export function setOwnChatReaction(
     key: existing?.key ?? own.key,
     count: (existing?.count ?? 0) + (own.isOn ? 1 : -1),
     meReacted: own.isOn,
+    by: existing?.by,
   };
   const next =
     existing === undefined
