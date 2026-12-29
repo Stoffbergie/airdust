@@ -56,7 +56,9 @@ export const OVERVIEW_OPERATIONS: Readonly<Record<string, Operation>> = {
     if (toMs <= fromMs) throw new ArgumentError("to has to be a later date than from");
     if (readSwitch(params, "busy")) {
       const data = scoped.calendar.listBusyTimes({ fromMs, toMs });
-      return { ok: true, data, use: LOOKED_AT_BUSY_TIMES };
+      if (data !== undefined) return { ok: true, data, use: LOOKED_AT_BUSY_TIMES };
+      const message = "No calendar can be read here, so nobody knows which time is free";
+      return { ok: false, code: "notFound", message };
     }
     const list = scoped.calendar.listEvents({ fromMs, toMs }, readPage(params));
     return { ok: true, data: list, use: describeList("calendar", list.events.length) };

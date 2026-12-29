@@ -61,7 +61,7 @@ export function writeReactions(
   if (reactions.length === 0) return undefined;
   return reactions
     .map(({ emoji, count, meReacted, by = [] }) => {
-      const others = by.slice(0, REACTORS_NAMED).flatMap((id) => nameOf(id) ?? []);
+      const others = by.flatMap((id) => nameOf(id) ?? []).slice(0, REACTORS_NAMED);
       const names = meReacted ? ["me", ...others] : others;
       const left = count - names.length;
       const who = names.length > 0 && left > 0 ? [...names, `${String(left)} more`] : names;

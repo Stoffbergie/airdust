@@ -43,7 +43,7 @@ function describeMail(entry: ThreadEntry, isWhole: boolean): Record<string, unkn
     ...described,
     ...listMailLinks(message.bodyHtml ?? "", {
       shownText: described.text,
-      cut: (text) => describeText(text, limits).text,
+      cut: (text) => (isWhole ? text : withoutHistory(withoutPadding(text), entry.subject)),
     }),
     notFullyDownloaded: isMissingPart || undefined,
     attachments: message.attachments.map((attachment) => attachment.name),

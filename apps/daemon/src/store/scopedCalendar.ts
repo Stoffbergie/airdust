@@ -5,6 +5,8 @@ import type { CalendarRowSql } from "./CalendarQueries.ts";
 import { DAY_MS } from "./queryRows.ts";
 import {
   describeTimes,
+  foldCalendars,
+  hasReadableCalendar,
   listAsked,
   listScopedEvents,
   readEvents,
@@ -17,13 +19,14 @@ import type { TimeRange } from "./searchTimeWords.ts";
 /** When the owner is busy, by day, as `09:00-10:30`. */
 export interface BusyDays {
   readonly busy: Readonly<Record<string, ReadonlyArray<string>>>;
-  /** Times with a meeting they did not accept yet, or only maybe go to. */
+  /** Times with a meeting they are not known to have accepted. */
   readonly maybe: Readonly<Record<string, ReadonlyArray<string>>>;
   /** What takes a day or longer, which can leave time in between. */
   readonly wholeDays: ReadonlyArray<{
     readonly title: string;
     readonly start: string;
     readonly end: string;
+    readonly myResponse?: string | undefined;
   }>;
 }
 
@@ -53,9 +56,9 @@ function writeByDay(
   const written = joinTimes(times)
     .flatMap(splitByDay)
     .map(({ fromMs, toMs }) => {
-      const end = writeHour(toMs);
-      const hours = `${writeHour(fromMs)}-${end === "00:00" ? "24:00" : end}`;
-      return { day: formatLocalIso(fromMs).slice(0, 10), hours };
+      const day = formatLocalIso(fromMs).slice(0, 10);
+      const isSameDay = formatLocalIso(toMs).startsWith(day);
+      return { day, hours: `${writeHour(fromMs)}-${isSameDay ? writeHour(toMs) : "24:00"}` };
     });
   const byDay = Map.groupBy(written, ({ day }) => day);
   return Object.fromEntries(
@@ -63,37 +66,52 @@ function writeByDay(
   );
 }
 
-const toTime = (row: CalendarRowSql): TimeRange => ({ fromMs: row.start_at, toMs: row.end_at });
+/** Whether they go to an event. Apple Calendar does not always pass on what they answered. */
+function isCertain(row: CalendarRowSql): boolean {
+  const own = listAsked(row).find(({ role }) => role === "You");
+  return row.rsvp_status === "accepted" && (own?.responseStatus ?? "accepted") === "accepted";
+}
 
-/** Says when the owner is busy in a time range, in the allowed calendars, without what it is. */
+/** An answer that was given in another app can still be missing. */
+const describeAnswer = ({ rsvp_status: answer }: CalendarRowSql) =>
+  answer === "accepted" ? "no answer known" : answer;
+
+const isLong = (row: CalendarRowSql) => row.is_all_day === 1 || row.end_at - row.start_at >= DAY_MS;
+
+/**
+ * Says when the owner is busy in a time range, in the allowed calendars, without what it is. Gives
+ * nothing when there is no calendar to read.
+ */
 function listScopedBusyTimes(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   range: TimeRange,
-): BusyDays {
-  const rows = readEvents(db, accountIds, range).filter(
+): BusyDays | undefined {
+  if (!hasReadableCalendar(db, accountIds)) return undefined;
+  const going = readEvents(db, accountIds, range).filter(
     (row) => row.is_cancelled !== 1 && row.rsvp_status !== "declined",
   );
-  const isCertain = (row: CalendarRowSql) =>
-    row.rsvp_status === "accepted" || listAsked(row).length === 0;
-  const isLong = (row: CalendarRowSql) =>
-    row.is_all_day === 1 || row.end_at - row.start_at >= DAY_MS;
+  const rows = foldCalendars(going).map(({ row }) => row);
   const timed = rows.filter((row) => !isLong(row) && row.end_at > row.start_at);
-  const wholeDays = rows.filter(isLong).map((row) => ({
-    title: row.title,
-    ...describeTimes(row),
-  }));
+  const toTime = (row: CalendarRowSql): TimeRange => ({
+    fromMs: Math.max(row.start_at, range.fromMs),
+    toMs: Math.min(row.end_at, range.toMs),
+  });
   return {
     busy: writeByDay(timed.filter(isCertain).map(toTime)),
     maybe: writeByDay(timed.filter((row) => !isCertain(row)).map(toTime)),
-    wholeDays: [...new Map(wholeDays.map((day) => [JSON.stringify(day), day])).values()],
+    wholeDays: rows.filter(isLong).map((row) => ({
+      title: row.title,
+      ...describeTimes(row),
+      myResponse: isCertain(row) ? undefined : describeAnswer(row),
+    })),
   };
 }
 
 /** The calendars a connection may read. */
 export interface ScopedCalendar {
   listEvents(range: TimeRange, page: Page): ScopedEventList;
-  listBusyTimes(range: TimeRange): BusyDays;
+  listBusyTimes(range: TimeRange): BusyDays | undefined;
 }
 
 /** Opens the calendars of the allowed accounts. */

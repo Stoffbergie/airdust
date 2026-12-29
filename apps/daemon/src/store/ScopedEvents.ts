@@ -138,7 +138,7 @@ function numberAlike(events: ReadonlyArray<ReadonlyArray<ComparedRow>>): Array<C
  * Gives an event that is in several calendars once, as in the app. Two events of one calendar are
  * never copies, whatever they are called.
  */
-function foldCalendars(rows: ReadonlyArray<CalendarRowSql>): ReadonlyArray<ComparedRow> {
+export function foldCalendars(rows: ReadonlyArray<CalendarRowSql>): ReadonlyArray<ComparedRow> {
   const occurrences = Map.groupBy(rows.map(toComparedEvent), ({ row }) =>
     row.ical_uid === "" ? row.id : `${row.ical_uid}\n${row.occurrence_key}`,
   );
@@ -183,6 +183,18 @@ function isReadable(
 
 function toEventKey(row: CalendarRowSql): string {
   return [row.account_id, row.calendar_id, row.provider_event_id, row.occurrence_key].join("\n");
+}
+
+/** Whether there is a calendar to read, as without one nobody can tell what time is free. */
+export function hasReadableCalendar(db: DatabaseSync, accountIds: ReadonlyArray<string>): boolean {
+  const { isOff, allowedTones } = readScopedCalendarFilter(db);
+  if (isOff || allowedTones?.length === 0) return false;
+  const event = sqlGet(
+    db,
+    `SELECT 1 FROM calendar_events WHERE account_id IN (SELECT value FROM json_each(?)) LIMIT 1`,
+    JSON.stringify(accountIds),
+  );
+  return event !== undefined;
 }
 
 /** Reads the events overlapping a time range in the allowed calendars, earliest first. */
