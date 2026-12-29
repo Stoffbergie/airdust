@@ -21,6 +21,7 @@ import {
   describeSearch,
 } from "./describeUse.ts";
 import { draftMessage } from "./newMessage.ts";
+import { describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
 import { readAttachment } from "./readAttachment.ts";
 
@@ -31,7 +32,14 @@ interface LocalAccessFailure {
 }
 
 /** Result returned by `ScopeGuard` when authorizing a local CLI/MCP request. */
-export type LocalAccessResult = { readonly ok: true; readonly data: unknown } | LocalAccessFailure;
+export type LocalAccessResult =
+  | {
+      readonly ok: true;
+      readonly data: unknown;
+      /** What can be missing from it. */
+      readonly note?: string | undefined;
+    }
+  | LocalAccessFailure;
 
 /** Resolver callback provided by daemon wiring so `localAccess` never imports `StoreDb`. */
 export type ScopeResolver = (token: string) => ScopedDb | undefined;
@@ -205,7 +213,7 @@ const describeConnection: Operation = (scoped) => {
     id: account.id,
     name: account.name,
     level: scoped.levelIn(account.id),
-    lastReadAt: scoped.lastReadAt(account),
+    lastReadAt: scoped.readState(account).lastReadAt,
   }));
   return { ok: true, data: { connectionId, level, access: ACCESS_NOTES[level], accounts } };
 };
@@ -238,9 +246,13 @@ async function runOperation(
   try {
     refuseUnknownArguments(params, KNOWN_ARGUMENTS[name] ?? []);
     const outcome = await run(scoped, params);
-    if (!outcome.ok) return outcome;
+    const note = describeOutOfDateChats(scoped, name, params);
+    if (!outcome.ok) {
+      const isSure = outcome.code !== "notFound" || note === undefined;
+      return isSure ? outcome : { ...outcome, message: `${outcome.message}. ${note}` };
+    }
     scoped.recordUse(outcome.use);
-    return { ok: true, data: outcome.data };
+    return { ok: true, data: outcome.data, note };
   } catch (error) {
     if (error instanceof ArgumentError) return invalid(error.message);
     throw error;

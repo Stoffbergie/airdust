@@ -2,6 +2,7 @@ import type { AgentLevel, AgentRights } from "@airdust/contracts";
 import { levelInAccount, levelOf, withoutLooseRights } from "@airdust/shared/agentRights";
 
 import type { SignedMail } from "../outbox/mailSignature.ts";
+import { type AccountReadState, describeReadState } from "./accountReadState.ts";
 import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
 import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
 import {
@@ -43,7 +44,7 @@ export interface ScopedDb {
   /** What it may do in one of its accounts. */
   levelIn(accountId: string): AgentLevel;
   /** When an account was last read, or nothing when it was not since Airdust started. */
-  lastReadAt(account: GrantableAccount): string | undefined;
+  readState(account: GrantableAccount): AccountReadState;
   recordUse(use?: AgentUse): void;
   catchUp(request: Parameters<typeof catchUpScoped>[2]): Promise<CatchUp>;
   readPerson(request: PersonRequest): Promise<PersonOutcome>;
@@ -91,10 +92,7 @@ export function createScopedDb(
     accounts,
     level: levelOf(rights),
     levelIn: (accountId) => levelInAccount(rights, accountId),
-    lastReadAt: (account) => {
-      const atMs = host.lastReadAtMs(account);
-      return atMs === undefined ? undefined : formatLocalIso(atMs);
-    },
+    readState: (account) => describeReadState(store.db, account.id, host.lastReadAtMs(account)),
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     catchUp: (request) => catchUpScoped(store, accountIds, request),
     readPerson: (request) =>

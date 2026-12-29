@@ -140,14 +140,14 @@ fn call_daemon(connection: &Connection, method: &str, params: &Value) -> Result<
     )
 }
 
-/// Returns the data as text, followed by a note when some of it may be out of date.
+/// Returns the data as text, after a note when some of it may be out of date or missing.
 fn read_answer(reply: &str) -> Result<Vec<String>, String> {
     let parsed: Value =
         serde_json::from_str(reply).map_err(|err| format!("Unreadable reply: {err}"))?;
     let note = parsed["note"].as_str().map(str::to_string);
-    Ok([parsed["data"].to_string()]
+    Ok(note
         .into_iter()
-        .chain(note)
+        .chain([parsed["data"].to_string()])
         .collect())
 }
 
