@@ -1,5 +1,6 @@
 import type { ChatButtonView, ChatReactionView, ChatTextSpan } from "@airdust/contracts";
 
+import { listReactors } from "../chatMessage.ts";
 import {
   decodeProtobufText,
   type ProtobufField,
@@ -154,5 +155,9 @@ export function readWhatsAppReactions(
     emoji,
     count: entries.length,
     meReacted: entries.some(([person]) => person === selfId),
+    by: listReactors(
+      entries.map(([person]) => person),
+      selfId,
+    ),
   }));
 }

@@ -79,7 +79,7 @@ function findPeopleWithAddress(
 function readOwnAddresses(db: DatabaseSync): ReadonlySet<string> {
   const teams = sqlAll<{ readonly address: string }>(
     db,
-    `SELECT address FROM accounts WHERE source = 'teams' AND address LIKE '%@%'`,
+    `SELECT address FROM accounts WHERE source = 'teams' AND enabled = 1 AND address LIKE '%@%'`,
   );
   return new Set([
     ...queryOwnMailAddresses(db),

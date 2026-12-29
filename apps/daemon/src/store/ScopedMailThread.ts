@@ -8,6 +8,7 @@ import { withoutHistory } from "./mailHistory.ts";
 import { listThreadEntries, type MailThreadKey, type ThreadEntry } from "./MailThreadMessages.ts";
 import { sqlGet } from "./queryRows.ts";
 import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
+import { listMailLinks } from "./scopedMailLinks.ts";
 import { withoutPadding } from "./scopedPages.ts";
 
 const MAIL_MESSAGE_LIMIT = 20;
@@ -16,7 +17,7 @@ const MAX_TEXT_LENGTH = 10_000;
 function describeText(
   text: string,
   { subject, isWhole }: { readonly subject: string; readonly isWhole: boolean },
-): Record<string, unknown> {
+): { readonly text: string } & Record<string, unknown> {
   if (isWhole) return { text };
   const clean = withoutPadding(text);
   const own = withoutHistory(clean, subject);
@@ -31,13 +32,20 @@ function describeMail(entry: ThreadEntry, isWhole: boolean): Record<string, unkn
   const message = entry.read(true);
   const isMissingPart =
     message.isPartial || message.attachments.some((attachment) => !attachment.isDownloaded);
+  const limits = { subject: entry.subject, isWhole };
+  const described = describeText(message.bodyParagraphs.join("\n\n"), limits);
   return {
     id: message.id,
     from: `${message.senderName} <${message.senderEmail}>`,
     to: message.to.map(writeMailPerson),
     cc: message.cc.map(writeMailPerson),
     at: formatLocalIso(message.createdAt),
-    ...describeText(message.bodyParagraphs.join("\n\n"), { subject: entry.subject, isWhole }),
+    ...described,
+    ...listMailLinks(message.bodyHtml ?? "", {
+      shownText: described.text,
+      maxLength: isWhole ? Infinity : MAX_TEXT_LENGTH,
+      cut: (text) => (isWhole ? text : withoutHistory(withoutPadding(text), entry.subject)),
+    }),
     notFullyDownloaded: isMissingPart || undefined,
     attachments: message.attachments.map((attachment) => attachment.name),
   };

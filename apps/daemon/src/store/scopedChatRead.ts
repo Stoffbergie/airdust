@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { queryMessageFiles } from "./chatFiles.ts";
 import type { BodyRow } from "./chatMessageBody.ts";
+import { readPersonNames } from "./chatPeople.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { listEarlierLinks, listQuotedWith } from "./scopedChatExtras.ts";
@@ -48,7 +49,30 @@ const MESSAGE_SELECT = `SELECT i.id, i.sender_name, i.created_at, i.edited_at, i
 const IN_CONVERSATION_SQL = `i.container_id = ?1 AND +i.account_id = ?2
   AND (?3 IS NULL OR i.parent_item_id = ?3)`;
 
-function describeChatMessage(db: DatabaseSync, message: ChatMessageRow): Record<string, unknown> {
+/** Prepares the messages of one answer to be described, with the names of who reacted to them. */
+function createDescriber(
+  db: DatabaseSync,
+  { chatId, accountId }: Conversation,
+  rows: ReadonlyArray<ChatMessageRow>,
+): (message: ChatMessageRow) => Record<string, unknown> {
+  const reactionsById = new Map(
+    rows.map(({ id, reactions_json: stored }) => [id, parseChatReactions(stored)]),
+  );
+  const reactors = [...reactionsById.values()].flat().flatMap(({ by = [] }) => by);
+  const names = readPersonNames(db, { accountId, chatId }, reactors);
+  return (message) =>
+    describeChatMessage(
+      db,
+      message,
+      writeReactions(reactionsById.get(message.id) ?? [], (id) => names.get(id)),
+    );
+}
+
+function describeChatMessage(
+  db: DatabaseSync,
+  message: ChatMessageRow,
+  reactions: string | undefined,
+): Record<string, unknown> {
   const files = queryMessageFiles(db, message.id).map(({ name }) => name);
   return {
     id: message.id,
@@ -57,7 +81,7 @@ function describeChatMessage(db: DatabaseSync, message: ChatMessageRow): Record<
     text: writeChatText(message),
     edited: message.edited_at !== null || undefined,
     deleted: (message.flags_mask & DELETED_FLAG) !== 0 || undefined,
-    reactions: writeReactions(parseChatReactions(message.reactions_json)),
+    reactions,
     replyTo: message.parent_item_id ?? undefined,
     replies: message.reply_count || undefined,
     attachments: files.length > 0 ? files : undefined,
@@ -205,6 +229,7 @@ export function readScopedChat(
   const messages = [...threadStart, ...quoted, ...shown].toSorted(
     (a, b) => a.created_at - b.created_at,
   );
+  const describe = createDescriber(db, conversation, messages);
   const hasEarlierMessages = found.length > limit;
   return {
     kind: "chat",
@@ -217,7 +242,7 @@ export function readScopedChat(
     nextOffset: hasEarlierMessages ? offset + limit : undefined,
     laterOffset: offset > 0 ? Math.max(0, offset - limit) : undefined,
     messages: messages.map((message) => ({
-      ...describeChatMessage(db, message),
+      ...describe(message),
       asked: message.id === messageId || undefined,
     })),
     earlierLinks,

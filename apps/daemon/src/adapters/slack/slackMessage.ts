@@ -3,7 +3,7 @@ import type { ChatReactionView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { type ChatBodyOptions, chatBodyToText } from "../chatBody.ts";
-import { type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
+import { listReactors, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { readSlackSender } from "./slackAppSender.ts";
 import {
   isSlackForEveryone,
@@ -103,6 +103,7 @@ function readReactions(
       key: asString(reaction["name"]),
       count: Number(reaction["count"] ?? users.length) || users.length,
       meReacted: users.includes(selfUserId),
+      by: listReactors(users.map(asString), selfUserId),
     };
   });
 }

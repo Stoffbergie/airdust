@@ -58,11 +58,6 @@ function invalid(message: string): LocalAccessFailure {
   return { ok: false, code: "invalid", message };
 }
 
-function addDays(timestampMs: number, days: number): number {
-  const date = new Date(timestampMs);
-  return date.setDate(date.getDate() + days);
-}
-
 const ALWAYS = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
 
 function readRange(params: Record<string, unknown>): SearchRequest["range"] {
@@ -117,13 +112,6 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   "chats.list": (scoped, params) => {
     const { items: chats, nextOffset } = scoped.listChats(readPage(params));
     return { ok: true, data: { chats, nextOffset }, use: describeList("chats", chats.length) };
-  },
-  "calendar.list": (scoped, params) => {
-    const fromMs = readDate(params, "from") ?? Date.now();
-    const toMs = readDate(params, "to") ?? addDays(fromMs, 7);
-    if (toMs <= fromMs) return invalid("to has to be a later date than from");
-    const list = scoped.listEvents({ fromMs, toMs }, readPage(params));
-    return { ok: true, data: list, use: describeList("calendar", list.events.length) };
   },
 };
 
@@ -226,7 +214,7 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   read: ["id", "limit", "offset", "full"],
   readAttachment: ["id", "name", "offset"],
   "chats.list": ["limit", "offset"],
-  "calendar.list": ["from", "to", "limit", "offset"],
+  "calendar.list": ["from", "to", "busy", "limit", "offset"],
   "drafts.reply": ["id", "text"],
   "drafts.message": ["to", "subject", "text", "account"],
   "replies.send": ["id", "text"],

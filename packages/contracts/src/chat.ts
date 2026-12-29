@@ -82,6 +82,8 @@ export const ChatReactionView = Schema.Struct({
   key: Schema.optional(Schema.String),
   count: Schema.Number,
   meReacted: Schema.Boolean,
+  /** Ids of others who reacted, as far as they are known. */
+  by: Schema.optional(Schema.Array(Schema.String)),
 });
 export type ChatReactionView = typeof ChatReactionView.Type;
 

@@ -59,7 +59,8 @@ function readCount(params: CallArguments, key: string, least: number): number | 
   throw new ArgumentError(`${key} has to be a whole number, ${String(least)} or more`);
 }
 
-function readSwitch(params: CallArguments, key: string): boolean {
+/** Reads an argument that is on or off, and off when it is not given. */
+export function readSwitch(params: CallArguments, key: string): boolean {
   const value = params[key] ?? false;
   if (typeof value !== "boolean") throw new ArgumentError(`${key} has to be true or false`);
   return value;

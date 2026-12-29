@@ -1,8 +1,14 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
+import { isAccessCall } from "./accessCalls.ts";
 import type { DaemonRuntime } from "./DaemonRuntime.ts";
 import { readJsonBody, sendJson } from "./httpHelpers.ts";
+
+/** Asking for access needs nothing read, and must not tell what is read. */
+async function readFor(runtime: DaemonRuntime, method: string) {
+  return isAccessCall(method) ? undefined : runtime.catchUpForReader();
+}
 
 async function handleLocalCallRequest(
   runtime: DaemonRuntime,
@@ -20,7 +26,7 @@ async function handleLocalCallRequest(
       !Array.isArray(body["params"])
         ? (body["params"] as Record<string, unknown>)
         : {};
-    const note = await runtime.catchUpForReader();
+    const note = await readFor(runtime, method);
     const outcome = await runtime.dispatchLocalAgentCall(token, method, params);
     const notes = outcome.ok ? [note, outcome.note].filter((part) => part !== undefined) : [];
     const answer = notes.length > 0 ? { ...outcome, note: notes.join(" ") } : outcome;
