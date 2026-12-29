@@ -1,0 +1,45 @@
+name: Something is broken
+description: Airdust does the wrong thing, or nothing at all.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This page is public. Please leave out names, addresses and message text.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      placeholder: |
+        1. Open a chat in Teams
+        2. Press ...
+    validations:
+      required: true
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app is it about?
+      multiple: true
+      options:
+        - Mail
+        - Teams
+        - Slack
+        - WhatsApp
+        - Calendar
+        - Notes
+        - Reminders
+        - Airdust itself
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: Your Airdust and macOS versions.
+      placeholder: Airdust 0.2.2, macOS 26.1
+    validations:
+      required: true
