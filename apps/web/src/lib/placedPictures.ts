@@ -17,7 +17,7 @@ export function isKnownFile(fileId: string): boolean {
 
 /**
  * Takes off the pictures that were removed from a text, and adds those that came back in it. Those
- * in the text are listed in its order.
+ * in the text come first, in its order.
  */
 export function matchAttachments(
   attached: ReadonlyArray<AttachedFileItem>,
@@ -29,5 +29,5 @@ export function matchAttachments(
   const unplaced = attached.filter(({ id }) => !removedIds.has(id) && !placedIds.has(id));
   const attachedById = new Map(attached.map((file) => [file.id, file]));
   const placed = [...placedIds].flatMap((id) => attachedById.get(id) ?? known.get(id) ?? []);
-  return [...unplaced, ...placed];
+  return [...placed, ...unplaced];
 }

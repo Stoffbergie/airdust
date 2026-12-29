@@ -54,7 +54,8 @@ function subscribeOwnEmojiNames(accountId: string, listener: () => void): () => 
   };
 }
 
-function readCachedOwnEmojiCatalog(accountId: string): OwnEmojiCatalog {
+/** The own emoji of an account as they are known here now. */
+export function readCachedOwnEmojiCatalog(accountId: string): OwnEmojiCatalog {
   return cachedNamesByAccount.get(accountId)?.catalog ?? EMPTY_CATALOG;
 }
 

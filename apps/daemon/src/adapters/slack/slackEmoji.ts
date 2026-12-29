@@ -1,8 +1,10 @@
+import { findCountryFlag, nameCountryFlag } from "@airdust/shared/countryFlag";
+import { SLACK_EMOJI_NAMES } from "@airdust/shared/emojiNames";
+
 import type { OwnEmoji } from "../../store/ownEmoji.ts";
 import type { PersonPicture } from "../../store/personPictures.ts";
 import { readPictureResponse } from "../pictureResponse.ts";
 import { splitSkinTone, withSkinTone } from "../skinTone.ts";
-import { SLACK_EMOJI_NAMES } from "./slackEmojiNames.ts";
 import {
   asRecord,
   asString,
@@ -16,15 +18,8 @@ const EMOJI_BY_SHORTCODE: ReadonlyMap<string, string> = new Map(
   [...SLACK_EMOJI_NAMES.matchAll(/(\S+) (\S+)/g)].map(([, name = "", emoji = ""]) => [name, emoji]),
 );
 
-const FLAG_SHORTCODE = /^flag-([a-z])([a-z])$/;
-const FLAG_LETTER_OFFSET = 0x1f1e6 - 0x61;
-
 function findEmoji(shortcode: string): string | undefined {
-  const letters = FLAG_SHORTCODE.exec(shortcode)?.slice(1);
-  if (letters === undefined) return EMOJI_BY_SHORTCODE.get(shortcode);
-  return String.fromCodePoint(
-    ...letters.map((letter) => letter.charCodeAt(0) + FLAG_LETTER_OFFSET),
-  );
+  return findCountryFlag(shortcode) ?? EMOJI_BY_SHORTCODE.get(shortcode);
 }
 
 /**
@@ -58,13 +53,8 @@ const SHORTCODES: ReadonlyMap<string, string> = new Map(
     .map(([shortcode, emoji]) => [splitSkinTone(emoji).base, shortcode]),
 );
 
-const COUNTRY_FLAG = /^[\u{1F1E6}-\u{1F1FF}]{2}$/u;
-
 function findShortcode(emoji: string): string | undefined {
-  const known = SHORTCODES.get(emoji);
-  if (known !== undefined || !COUNTRY_FLAG.test(emoji)) return known;
-  const letters = Array.from(emoji, (sign) => (sign.codePointAt(0) ?? 0) - FLAG_LETTER_OFFSET);
-  return `flag-${String.fromCodePoint(...letters)}`;
+  return SHORTCODES.get(emoji) ?? nameCountryFlag(emoji);
 }
 
 /** Finds the Slack shortcode of an emoji. */

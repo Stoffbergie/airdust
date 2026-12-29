@@ -1,6 +1,6 @@
 /**
- * The standard emoji by the names Slack gives them, the usual name first. Flags of countries are
- * left out.
+ * The standard emoji by the names Slack gives them, the usual name first. For flags of countries
+ * there is `findCountryFlag`.
  */
 export const SLACK_EMOJI_NAMES = `grinning 😀 smiley 😃 smile 😄 grin 😁 laughing 😆 satisfied 😆 sweat_smile 😅 rolling_on_the_floor_laughing 🤣 joy 😂 slightly_smiling_face 🙂 upside_down_face 🙃 melting_face 🫠 wink 😉 blush 😊 innocent 😇
 smiling_face_with_3_hearts 🥰 heart_eyes 😍 star-struck 🤩 grinning_face_with_star_eyes 🤩 kissing_heart 😘 kissing 😗 relaxed ☺️ kissing_closed_eyes 😚 kissing_smiling_eyes 😙 smiling_face_with_tear 🥲 yum 😋 stuck_out_tongue 😛

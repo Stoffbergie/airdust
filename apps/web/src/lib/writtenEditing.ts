@@ -46,7 +46,7 @@ export function isCursorAtEnd(box: HTMLElement | null): boolean {
   return behind.toString() === "";
 }
 
-function selectRange(range: Range): void {
+export function selectRange(range: Range): void {
   const selection = window.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
@@ -149,7 +149,7 @@ export function insertWritten(box: HTMLElement | null, written: WrittenText): vo
 const LINES = "div, li";
 
 /** The line the cursor is in. The first line of a box has no element until there is a second. */
-function findLine(box: HTMLElement, { startContainer: node }: Range): Element {
+export function findLine(box: HTMLElement, { startContainer: node }: Range): Element {
   const element = node instanceof Element ? node : node.parentElement;
   return element?.closest(LINES) ?? box;
 }
