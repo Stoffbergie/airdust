@@ -15,6 +15,8 @@ import { ChatScrollArea } from "./ChatScrollArea.tsx";
 
 interface ChatMessagesTimelineProps {
   readonly channelId: string;
+  /** Each number is a visit of its own, which starts at the newest message. */
+  readonly visitCount?: number | undefined;
   readonly revision: number;
   /** False until the conversation was read from the store once. */
   readonly isLoaded: boolean;
@@ -108,5 +110,5 @@ export function ChatMessagesTimeline(props: ChatMessagesTimelineProps) {
       </>
     );
   }
-  return <VisitedTimeline key={props.channelId} {...props} />;
+  return <VisitedTimeline key={`${props.channelId} ${String(props.visitCount ?? 0)}`} {...props} />;
 }

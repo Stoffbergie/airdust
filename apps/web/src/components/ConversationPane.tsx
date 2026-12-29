@@ -36,6 +36,8 @@ export interface ConversationActions {
 }
 
 export interface ConversationPaneProps extends ConversationActions {
+  /** How often it was opened, where opening it again goes to its newest message. */
+  readonly visitCount?: number | undefined;
   readonly conversation: OpenConversation;
   /** Absent while none is picked. */
   readonly heading: ChatHeading | undefined;
@@ -203,6 +205,7 @@ export function ConversationPane(props: ConversationPaneProps) {
           <ChatSpotlightContext value={spotlight}>
             <ChatMessagesTimeline
               channelId={channelId}
+              visitCount={props.visitCount}
               revision={props.revision}
               isLoaded={details !== null}
               loading={conversation.loading}

@@ -70,6 +70,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
       triage={inboxItem !== undefined && <ChatTriageButtons item={inboxItem} triage={triage} />}
       notice={<UnreadThreadNotice {...props} />}
       messageBoxRef={messageBoxRef}
+      visitCount={props.openCount}
       clickCount={isForWriting ? props.openCount : 0}
       onOpenChat={props.onSelectChannel}
     />

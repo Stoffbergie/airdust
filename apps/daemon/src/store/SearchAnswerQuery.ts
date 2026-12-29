@@ -281,11 +281,13 @@ function nameThePerson(
   const named = who.length === 0 ? [] : findPeopleNamed(view.people, who);
   const isInChosenAccount = ({ namesByAccount }: (typeof named)[number]) =>
     Number([...namesByAccount.keys()].some((id) => view.chosenAccountIds.has(id)));
-  const [person] = named.toSorted(
+  const byPreference = named.toSorted(
     (a, b) => isInChosenAccount(b) - isInChosenAccount(a) || rankReach(b) - rankReach(a),
   );
+  const [person] = byPreference;
   if (person === undefined) return {};
-  const chatId = person.chatId && findShownCopy(view, person.chatId);
+  const withChat = byPreference.find(({ name, chatId }) => name === person.name && chatId);
+  const chatId = withChat?.chatId && findShownCopy(view, withChat.chatId);
   return { person: { name: person.name, email: normalizeEmail(person.email), chatId } };
 }
 
