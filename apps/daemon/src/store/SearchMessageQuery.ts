@@ -11,6 +11,7 @@ import { findItemRows, findRowsNamedOnly, type FoundItemRow } from "./SearchItem
 import { findUnstoredMail } from "./SearchMailQuery.ts";
 import {
   type AnswerContext,
+  findShownCopy,
   isNamedPerson,
   type RankedResult,
   rankResult,
@@ -33,9 +34,7 @@ function describeWriter(ctx: AnswerContext, name: string, email: string): string
 
 function describeItem(ctx: AnswerContext, row: FoundItemRow): string {
   if (row.source === "mail") return describeWriter(ctx, row.sender_name, row.sender_email);
-  if (row.source === "notes" || row.source === "reminders") return row.snippet;
-  const writer = row.is_self === 1 ? "You" : readFirstName(row.sender_name);
-  return `${writer}: ${row.snippet}`;
+  return row.snippet;
 }
 
 /** What only some kinds of results have: a chat to open, or somewhere else to find the target. */
@@ -48,6 +47,8 @@ function readPlace(ctx: AnswerContext, row: FoundItemRow, kind: SearchResultView
   if (kind !== "chat") return place;
   return {
     ...place,
+    writer: row.is_self === 1 ? "You" : readFirstName(row.sender_name),
+    shownChatId: findShownCopy(ctx, row.container_id ?? ""),
     isInChannel: row.chat_kind === "channel",
     chatId: row.container_id ?? undefined,
     threadParentId: row.parent_item_id ?? undefined,

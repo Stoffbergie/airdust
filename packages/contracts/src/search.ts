@@ -93,6 +93,8 @@ export const SearchResultView = Schema.Struct({
   title: Schema.String,
   /** The small text after the title. */
   note: Schema.String,
+  /** Who wrote a chat message, as `Thabo` or `You`. */
+  writer: Schema.optional(Schema.String),
   /** When it is from, or starts. */
   atMs: Schema.optional(Schema.Number),
   isAllDay: Schema.optional(Schema.Boolean),
@@ -108,6 +110,8 @@ export const SearchResultView = Schema.Struct({
   /** What opens: a message, an event, a note, a reminder, or nothing for a whole chat. */
   targetId: Schema.optional(Schema.String),
   chatId: Schema.optional(Schema.String),
+  /** The chat that lists show, when Slack has the one of `chatId` in several accounts. */
+  shownChatId: Schema.optional(Schema.String),
   threadParentId: Schema.optional(Schema.String),
 });
 export type SearchResultView = typeof SearchResultView.Type;
