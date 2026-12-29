@@ -249,6 +249,7 @@ function SvgAssetIcon({ src, size }: { readonly src: string; readonly size: numb
     <img
       src={src}
       alt=""
+      draggable={false}
       width={size}
       height={size}
       style={{ width: size, height: size }}

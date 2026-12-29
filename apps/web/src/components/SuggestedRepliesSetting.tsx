@@ -8,6 +8,7 @@ import { useWindowFocus } from "../lib/useWindowFocus.ts";
 import { toastRpcError } from "../lib/workspaceActionHelpers.ts";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const NAMES: Record<ReplyWriterId, string> = { claude: "Claude", codex: "Codex" };
 const COMPANIES: Record<ReplyWriterId, string> = { claude: "Anthropic", codex: "OpenAI" };
@@ -66,7 +67,11 @@ export function SuggestedRepliesSetting() {
           onChange={choose}
           options={[
             { value: "off", label: "Off" },
-            ...offered.map((id) => ({ value: id, label: NAMES[id] })),
+            ...offered.map((id) => ({
+              value: id,
+              label: NAMES[id],
+              icon: <SourceBrandIcon kind={id} size={15} />,
+            })),
           ]}
         />
       </SettingRow>
