@@ -6,6 +6,7 @@ import type { SearchRow } from "../../lib/search/searchRows.ts";
 import { findCompletion, findUnderstood } from "../../lib/search/typedText.ts";
 import { useSearchRows } from "../../lib/search/useSearchRows.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
+import { findOpenAccount } from "../../lib/useEmailDraft.ts";
 import { OverlayShell } from "../ui/overlay-shell.tsx";
 import { SearchField } from "./SearchField.tsx";
 import { SearchResultList, toRowId } from "./SearchResultList.tsx";
@@ -28,13 +29,9 @@ function useRowContext(ws: Workspace, text: string, words: ReadonlyArray<string>
  * Finds anything in the accounts in view by who, when and kind, and starts new things. With one
  * account on screen it only looks in that one.
  */
-export function SearchWindow(props: {
-  readonly ws: Workspace;
-  readonly initialAccountId: string | undefined;
-  readonly onClose: () => void;
-}) {
+export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: () => void }) {
   const { ws, onClose } = props;
-  const [accountId] = useState(() => props.initialAccountId);
+  const [accountId] = useState(() => findOpenAccount(ws) ?? undefined);
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);

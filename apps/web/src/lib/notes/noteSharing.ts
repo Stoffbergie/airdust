@@ -136,7 +136,7 @@ export async function mailNote(
 ): Promise<void> {
   const written = writeAsMessage(blocks);
   const body = toPlainText(written);
-  const fromAccountId = pickMailSenderId(accounts);
+  const fromAccountId = pickMailSenderId(accounts, null);
   const email = {
     ...EMPTY_EMAIL_DRAFT,
     id: newDraftId("email"),

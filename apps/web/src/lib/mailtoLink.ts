@@ -1,4 +1,4 @@
-import { formatMailAddresses, parseMailAddresses } from "@airdust/shared/mailAddresses";
+import { readTypedRecipients } from "@airdust/shared/mailAddresses";
 import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
 
 import { EMPTY_EMAIL_DRAFT, type EmailDraft } from "./composeHelpers.ts";
@@ -15,14 +15,14 @@ function decodePart(part: string): string {
 }
 
 function toOneLine(text: string): string {
-  return text.replace(/[\p{Cc}\s]+/gu, " ").trim();
+  return text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim();
 }
 
-/** Leaves out names, because a link could call an address anything. */
+/** Leaves out names, because a link could call an address anything. What is unclear stays as it is. */
 function readRecipients(lists: ReadonlyArray<string>): string {
-  const { addresses, invalid } = parseMailAddresses(toOneLine(lists.join(",")));
-  const known = formatMailAddresses(addresses.map(({ address }) => ({ name: "", address })));
-  return [known, ...invalid].filter((entry) => entry !== "").join(", ");
+  return readTypedRecipients(toOneLine(lists.join(",")))
+    .map(({ raw, person }) => person?.address ?? raw)
+    .join(", ");
 }
 
 /**

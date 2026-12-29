@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import {
   checkDesktopForUpdates,
@@ -99,11 +99,36 @@ function UpdatesRow({ version }: { readonly version: string }) {
 
 function DefaultEmailAppRow() {
   const { isDefault, makeDefault } = useDefaultEmailApp();
+  const chosenRef = useRef<HTMLSpanElement>(null);
+  const wasAskedRef = useRef(false);
+  useEffect(() => {
+    if (isDefault !== true || !wasAskedRef.current) return;
+    wasAskedRef.current = false;
+    const isFocusLost = document.activeElement?.contains(chosenRef.current) ?? true;
+    if (isFocusLost) chosenRef.current?.focus();
+  }, [isDefault]);
   if (isDefault === undefined) return null;
   return (
-    <SettingRow name="Default email app" note={isDefault ? "Airdust" : undefined}>
-      {!isDefault && (
-        <ActionButton tone="soft" onClick={() => void makeDefault()}>
+    <SettingRow name="Default email app">
+      <span role="status" aria-live="polite" className="sr-only">
+        {isDefault ? "Airdust is the default email app" : ""}
+      </span>
+      {isDefault ? (
+        <span
+          ref={chosenRef}
+          tabIndex={-1}
+          className="px-2 text-[13.5px] font-medium text-ink-muted outline-none"
+        >
+          Airdust
+        </span>
+      ) : (
+        <ActionButton
+          tone="soft"
+          onClick={() => {
+            wasAskedRef.current = true;
+            void makeDefault();
+          }}
+        >
           Make default
         </ActionButton>
       )}
