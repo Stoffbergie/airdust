@@ -18,7 +18,7 @@ export const TEXT_FORMATS = Object.keys(COMMANDS) as ReadonlyArray<TextFormat>;
  * Changes the text box the way typing does. No other way of changing it can be undone with the undo
  * key, and every browser keeps this one for that reason.
  */
-function change(command: string, value?: string): boolean {
+export function change(command: string, value?: string): boolean {
   return document.execCommand(command, false, value);
 }
 
@@ -74,7 +74,7 @@ export function leaveMention(box: HTMLElement): void {
  * Gives a text box the keyboard, with the cursor where it was or at the end of the text. One that
  * has it is left alone: selecting again would turn off a format chosen for what is typed next.
  */
-function focusTextBox(box: HTMLElement | null): void {
+export function focusTextBox(box: HTMLElement | null): void {
   if (box === null || box === document.activeElement) return;
   const range = selectionIn(box)?.cloneRange();
   box.focus();
