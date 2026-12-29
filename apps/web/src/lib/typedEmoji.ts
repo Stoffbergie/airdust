@@ -42,7 +42,7 @@ const LETTER_END_RE = /[\p{L}\p{N}]$/u;
 let standardNames: ReadonlyMap<string, string> = new Map();
 
 /** Loads the names of the standard emoji, such as `tada`, the usual name of each first. */
-async function loadStandardNames(): Promise<ReadonlyMap<string, string>> {
+export async function loadStandardNames(): Promise<ReadonlyMap<string, string>> {
   if (standardNames.size > 0) return standardNames;
   const { SLACK_EMOJI_NAMES } = await import("@airdust/shared/emojiNames");
   const words = SLACK_EMOJI_NAMES.split(/\s+/);
@@ -83,7 +83,7 @@ function isInCodeBlock(box: HTMLElement, cursor: Range): boolean {
 }
 
 /** The word right before the cursor, unless it is in a link or in code. */
-function readTypedWord(
+export function readTypedWord(
   box: HTMLElement | null,
 ): { readonly word: string; readonly range: Range } | undefined {
   const cursor = box === null ? undefined : selectionIn(box);
