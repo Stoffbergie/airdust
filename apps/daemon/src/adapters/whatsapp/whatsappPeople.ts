@@ -196,7 +196,8 @@ export function readWhatsAppPeople(
   const listIds = (id: string) => [id, hiddenIdByPhoneId.get(id) ?? id];
   const findWhatsAppName = (id: string) => {
     const savedNames = listIds(id).flatMap((one) => nameById.get(one) ?? []);
-    return savedNames.find(isRealName) ?? savedNames[0];
+    const realName = added === undefined ? undefined : savedNames.find(isRealName);
+    return realName ?? savedNames[0];
   };
   const findSavedName = (id: string) => findWhatsAppName(id) ?? added?.macContacts.get(id);
   const findName = (id: string): string => {

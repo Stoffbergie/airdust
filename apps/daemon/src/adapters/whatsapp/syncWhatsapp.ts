@@ -169,7 +169,7 @@ function saveAddressBook(store: StoreDb, { account, driver }: ChatAccountJob): b
   const shownNames = readShownNames(session, names, added);
   const people = [...names].map(([personId, savedName]) => ({
     personId,
-    name: shownNames.get(personId) ?? savedName,
+    name: driver.isSelf(personId) ? savedName : (shownNames.get(personId) ?? savedName),
     role: describePhone(personId) ?? "",
     email: "",
     isSelf: driver.isSelf(personId),
