@@ -1,20 +1,26 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
 
-import { sqlAll, sqlGet } from "../../store/queryRows.ts";
+import { sqlAll } from "../../store/queryRows.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
+import type { AddedNames } from "./addedNames.ts";
 import { readDatabaseStamp, readWhatsAppDatabase, type WhatsAppDb } from "./whatsappDatabase.ts";
 import { whatsAppPath, type WhatsAppSession } from "./whatsappFolder.ts";
 import { describePhone, toWhatsAppId } from "./whatsappIds.ts";
 
 const NUMBERS_FILE = "LID.sqlite";
 const CONTACTS_FILE = "ContactsV2.sqlite";
+const BUSINESSES_FILE = "Biz/Biz.sqlite";
+/** A number with the signs people and WhatsApp write in it. */
+const NUMBER_RE = /^[\s\u202a-\u202e+().-]*\d[\d\s\u202a-\u202e().-]*$/;
 
 /** What the address book of WhatsApp says. */
 interface WhatsAppContacts {
   readonly nameById: ReadonlyMap<string, string>;
   /** The number behind an id that hides it, as far as WhatsApp knows. */
   readonly phoneIdByHiddenId: ReadonlyMap<string, string>;
+  /** Businesses by their number and by the id that hides it. */
+  readonly businessNameById: ReadonlyMap<string, string>;
 }
 
 /** Tells people apart and what they are called. */
@@ -24,8 +30,8 @@ export interface WhatsAppPeople {
   readonly nameOf: (id: string) => string;
   /** Whether someone is in one of the address books, or is the person themselves. */
   readonly isSaved: (id: string) => boolean;
-  /** What only the Contacts of this Mac call someone. */
-  readonly findMacName: (id: string) => string | undefined;
+  /** The name of someone when it was added to those WhatsApp has in its chats. */
+  readonly findAddedName: (id: string) => string | undefined;
   /** Every id WhatsApp may have written down for a person. */
   readonly listIds: (id: string) => ReadonlyArray<string>;
 }
@@ -82,9 +88,30 @@ function readContacts(path: string, phoneIdByHiddenId: Map<string, string>): Map
   return nameById;
 }
 
-/** Changes whenever WhatsApp wrote to its address book. */
+/** Reads what businesses are called, which WhatsApp keeps apart from people. */
+function readBusinesses(
+  path: string,
+  phoneIdByHiddenId: ReadonlyMap<string, string>,
+): Map<string, string> {
+  if (!NodeFS.existsSync(path)) return new Map();
+  const rows = readWhatsAppDatabase(path, (db) =>
+    sqlAll<{ readonly jid: string; readonly name: string }>(
+      db,
+      `SELECT ZJID AS jid, ZNAME AS name FROM ZWABIZVERIFIEDNAMEDATA
+       WHERE ZJID <> '' AND ZNAME <> ''`,
+    ),
+  );
+  return new Map(
+    rows.flatMap(({ jid, name }) => {
+      const id = toWhatsAppId(jid);
+      return [id, phoneIdByHiddenId.get(id) ?? id].map((one) => [one, name] as const);
+    }),
+  );
+}
+
+/** Changes whenever WhatsApp wrote to its address book or list of businesses. */
 export function readWhatsAppContactsStamp(): string {
-  return [NUMBERS_FILE, CONTACTS_FILE]
+  return [NUMBERS_FILE, CONTACTS_FILE, BUSINESSES_FILE]
     .map((file) => readDatabaseStamp(whatsAppPath(file)))
     .join(" ");
 }
@@ -95,7 +122,8 @@ function loadContacts(): WhatsAppContacts {
   if (known?.stamp === stamp) return known.contacts;
   const phoneIdByHiddenId = readNumbers(whatsAppPath(NUMBERS_FILE));
   const nameById = readContacts(whatsAppPath(CONTACTS_FILE), phoneIdByHiddenId);
-  const contacts = { nameById, phoneIdByHiddenId };
+  const businessNameById = readBusinesses(whatsAppPath(BUSINESSES_FILE), phoneIdByHiddenId);
+  const contacts = { nameById, phoneIdByHiddenId, businessNameById };
   known = { stamp, contacts };
   return contacts;
 }
@@ -113,15 +141,25 @@ export function readWhatsAppAddressBook(): ReadonlyMap<string, string> {
   return loadContacts().nameById;
 }
 
+/** Lists what businesses are called. The same list while it is unchanged. */
+export function readWhatsAppBusinessNames(): ReadonlyMap<string, string> {
+  return loadContacts().businessNameById;
+}
+
 /** Invisible marks WhatsApp puts around a number, so that it reads from left to right. */
 const DIRECTION_MARKS_SQL = "char(8234, 8236)";
 
+/** Whether someone is called something else than their number. */
+function isRealName(name: string | undefined): name is string {
+  return name !== undefined && !NUMBER_RE.test(name);
+}
+
 /**
- * The name a chat or group shows for someone, or the one they gave themselves. Without any it is
+ * The names a chat or group shows for someone, then the one they gave themselves. Some are only
  * their number, the way WhatsApp writes it.
  */
-function findWrittenName(db: WhatsAppDb, ids: ReadonlyArray<string>): string | undefined {
-  const row = sqlGet<{ readonly name: string }>(
+function listWrittenNames(db: WhatsAppDb, ids: ReadonlyArray<string>): ReadonlyArray<string> {
+  const rows = sqlAll<{ readonly name: string }>(
     db,
     `WITH ids AS (SELECT value FROM json_each(?)),
      written AS (
@@ -130,20 +168,22 @@ function findWrittenName(db: WhatsAppDb, ids: ReadonlyArray<string>): string | u
        UNION ALL SELECT 3, ZPUSHNAME FROM ZWAPROFILEPUSHNAME WHERE ZJID IN ids)
      SELECT trim(name, ${DIRECTION_MARKS_SQL}) AS name FROM written
      WHERE name <> '' AND name NOT GLOB '*='
-     ORDER BY trim(name, ${DIRECTION_MARKS_SQL}) GLOB '+[0-9]*', place LIMIT 1`,
+     GROUP BY 1 ORDER BY min(place)`,
     JSON.stringify(ids),
   );
-  return row?.name;
+  return rows.map(({ name }) => name);
 }
 
 /**
- * Reads names from the address book of WhatsApp first, then from the Contacts of this Mac when they
- * are given, then from the chats themselves.
+ * Reads names from the address book of WhatsApp first, then from the Contacts of this Mac, then
+ * from the chats themselves. What is only a number gives way to the name of a business. The names
+ * WhatsApp does not have in its chats are left out unless they are given. Without those it gives
+ * what WhatsApp itself shows, so also a number somebody is saved under.
  */
 export function readWhatsAppPeople(
   db: WhatsAppDb,
   session: WhatsAppSession,
-  macContactNames: ReadonlyMap<string, string> = new Map(),
+  added?: AddedNames,
 ): WhatsAppPeople {
   const { nameById, phoneIdByHiddenId } = loadContacts();
   const hiddenIdByPhoneId = new Map(
@@ -154,24 +194,41 @@ export function readWhatsAppPeople(
   }
   const names = new Map([[session.selfId, session.name]]);
   const listIds = (id: string) => [id, hiddenIdByPhoneId.get(id) ?? id];
-  const findWhatsAppName = (id: string) => listIds(id).flatMap((one) => nameById.get(one) ?? [])[0];
-  const findMacName = (id: string) =>
-    findWhatsAppName(id) === undefined ? macContactNames.get(id) : undefined;
-  const findSavedName = (id: string) => findWhatsAppName(id) ?? findMacName(id);
-  const findName = (id: string): string =>
-    findSavedName(id) ?? findWrittenName(db, listIds(id)) ?? describePhone(id) ?? UNNAMED_PERSON;
+  const findWhatsAppName = (id: string) => {
+    const savedNames = listIds(id).flatMap((one) => nameById.get(one) ?? []);
+    const realName = added === undefined ? undefined : savedNames.find(isRealName);
+    return realName ?? savedNames[0];
+  };
+  const findSavedName = (id: string) => findWhatsAppName(id) ?? added?.macContacts.get(id);
+  const findName = (id: string): string => {
+    const ownName = findWhatsAppName(id);
+    const savedName =
+      added === undefined ? ownName : [ownName, added.macContacts.get(id)].find(isRealName);
+    if (savedName !== undefined) return savedName;
+    const writtenNames = listWrittenNames(db, listIds(id));
+    const writtenName = writtenNames.find(isRealName);
+    if (writtenName !== undefined) return writtenName;
+    const number = findSavedName(id) ?? writtenNames[0] ?? describePhone(id);
+    return added?.businesses.get(id) ?? number ?? UNNAMED_PERSON;
+  };
+  const nameOf = (id: string): string => {
+    const name = names.get(id) ?? findName(id);
+    names.set(id, name);
+    return name;
+  };
   return {
     listIds,
-    findMacName,
+    findAddedName: (id) => {
+      const name = nameOf(id);
+      if (name === findWhatsAppName(id)) return undefined;
+      const addedNames = [added?.macContacts.get(id), added?.businesses.get(id)];
+      return addedNames.includes(name) ? name : undefined;
+    },
     isSaved: (id) => id === session.selfId || findSavedName(id) !== undefined,
     idOf: (jid) => {
       const id = toWhatsAppId(jid);
       return id === session.selfHiddenId ? session.selfId : (phoneIdByHiddenId.get(id) ?? id);
     },
-    nameOf: (id) => {
-      const name = names.get(id) ?? findName(id);
-      names.set(id, name);
-      return name;
-    },
+    nameOf,
   };
 }

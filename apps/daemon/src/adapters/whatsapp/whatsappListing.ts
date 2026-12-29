@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { readMacContactNames } from "./macContacts.ts";
+import { type AddedNames, readAddedNames } from "./addedNames.ts";
 import { listKeptChatIds, listWhatsAppChats, type WhatsAppChat } from "./whatsappChats.ts";
 import { readDatabaseStamp } from "./whatsappDatabase.ts";
 import {
@@ -17,7 +17,7 @@ type WhatsAppChatsById = ReadonlyMap<string, WhatsAppChat>;
 
 interface LastListing {
   readonly key: string;
-  readonly macContactNames: ReadonlyMap<string, string>;
+  readonly addedNames: AddedNames;
   readonly chats: WhatsAppChatsById;
   /** Chats that are locked or hidden in WhatsApp. */
   readonly keptIds: ReadonlySet<string>;
@@ -49,13 +49,13 @@ export function readWhatsAppListing(store: StoreDb, session: WhatsAppSession): L
   requireWhatsAppAccess();
   const stamps = [readDatabaseStamp(whatsAppChatsPath()), readWhatsAppContactsStamp()];
   const key = [workspaceName, session.storeId, ...stamps].join(" ");
-  const macContactNames = readMacContactNames(session);
+  const addedNames = readAddedNames(session);
   const last = lastListings.get(accountId);
-  const isSame = last?.key === key && last.macContactNames === macContactNames;
+  const isSame = last?.key === key && last.addedNames === addedNames;
   if (isSame && Date.now() < last.endsAtMs) return last;
   const storedIds = listStoredIds(store, accountId);
   const { chats, keptIds } = readWhatsAppChats(session, (db) => {
-    const people = readWhatsAppPeople(db, session, macContactNames);
+    const people = readWhatsAppPeople(db, session, addedNames);
     return {
       chats: listWhatsAppChats(db, people, { accountId, workspaceName }, storedIds),
       keptIds: listKeptChatIds(db, people),
@@ -63,7 +63,7 @@ export function readWhatsAppListing(store: StoreDb, session: WhatsAppSession): L
   });
   const muteEndsMs = [...chats.values()].map(({ mutedUntilMs }) => mutedUntilMs);
   const endsAtMs = Math.min(...muteEndsMs.filter((ms) => ms > Date.now()));
-  const listing = { key, macContactNames, chats, keptIds, endsAtMs };
+  const listing = { key, addedNames, chats, keptIds, endsAtMs };
   lastListings.set(accountId, listing);
   return listing;
 }

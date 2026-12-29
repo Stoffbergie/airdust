@@ -6,9 +6,9 @@ import { readChatContainerMeta } from "../chatContainerMeta.ts";
 import { buildChatContainerId } from "../chatContainerStore.ts";
 import type { ChatConversationRef, ChatMessagePage } from "../chatDriver.ts";
 import { findMissingChatMessages } from "../chatMessageStore.ts";
-import { readMacContactNames } from "./macContacts.ts";
+import { readAddedNames } from "./addedNames.ts";
 import { findOldestChange, readWatchedMessages, type WatchedMessages } from "./whatsappChanges.ts";
-import { hasNewMacName, hasNewSession } from "./whatsappChats.ts";
+import { hasNewAddedName, hasNewSession } from "./whatsappChats.ts";
 import { toAppleSeconds } from "./whatsappDatabase.ts";
 import { readWhatsAppChats, type WhatsAppSession } from "./whatsappFolder.ts";
 import { findWhatsAppChat } from "./whatsappListing.ts";
@@ -66,7 +66,7 @@ function findChange(store: StoreDb, now: WatchedMessages, chat: ListedActivity):
   const { completeFromMs, activityKey } = readChatContainerMeta(store, chat.containerId);
   if (completeFromMs === undefined) return Number.POSITIVE_INFINITY;
   const fromSeconds = toAppleSeconds(completeFromMs);
-  if (hasNewMacName(activityKey ?? "", chat.activityKey ?? "")) return fromSeconds;
+  if (hasNewAddedName(activityKey ?? "", chat.activityKey ?? "")) return fromSeconds;
   const isSame = activityKey === chat.activityKey;
   const before = storedMessages.get(chat.containerId) ?? (isSame ? now : undefined);
   return findOldestChange(before, now, fromSeconds);
@@ -87,7 +87,7 @@ export async function readWhatsAppPage(
   const activity = { containerId, activityKey: chat.listed.activityKey };
   const startsOver = beforeMs === NEWEST && hasMoreSessions(store, activity);
   const { messages, completeFromMs, watched } = readWhatsAppChats(session, (db) => {
-    const people = readWhatsAppPeople(db, session, readMacContactNames(session));
+    const people = readWhatsAppPeople(db, session, readAddedNames(session));
     const reader = { db, people, session, sessionKeys };
     if (beforeMs !== NEWEST)
       return { ...readWhatsAppMessages(reader, beforeMs), watched: undefined };
