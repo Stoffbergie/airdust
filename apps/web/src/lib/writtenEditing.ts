@@ -246,6 +246,47 @@ export function linkSelection(href: string): void {
   change("createLink", href);
 }
 
+/** The link the cursor or the whole selection is in. */
+export function linkAtCursor(box: HTMLElement | null): HTMLAnchorElement | undefined {
+  const node = box === null ? undefined : selectionIn(box)?.commonAncestorContainer;
+  const element = node instanceof Element ? node : node?.parentElement;
+  const link = element?.closest("a");
+  return link instanceof HTMLAnchorElement && box?.contains(link) === true ? link : undefined;
+}
+
+function selectLink(box: HTMLElement, link: HTMLAnchorElement): void {
+  focusTextBox(box);
+  window.getSelection()?.selectAllChildren(link);
+}
+
+/** Gives a link other words or another address, and keeps its formatting. */
+export function changeLink(
+  box: HTMLElement,
+  link: HTMLAnchorElement,
+  next: { readonly text: string; readonly href: string },
+): void {
+  selectLink(box, link);
+  if (next.text === link.textContent) linkSelection(next.href);
+  else {
+    const formats = readActiveFormats(box);
+    const span = {
+      ...next,
+      bold: formats.includes("bold"),
+      italic: formats.includes("italic"),
+      underline: formats.includes("underline"),
+    };
+    insertWritten(box, [{ kind: "text", spans: [span] }]);
+  }
+  window.getSelection()?.collapseToEnd();
+}
+
+/** Leaves the words of a link as plain text. */
+export function removeLink(box: HTMLElement, link: HTMLAnchorElement): void {
+  selectLink(box, link);
+  change("unlink");
+  window.getSelection()?.collapseToEnd();
+}
+
 /** Remembers the selected text, for a field that takes the keyboard for a while. */
 export function keepSelection(box: HTMLElement | null): {
   readonly text: string;
