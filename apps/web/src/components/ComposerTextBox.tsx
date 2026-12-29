@@ -18,6 +18,7 @@ import {
   withoutUnderline,
 } from "../lib/draftText.ts";
 import { isPastedText, isPicture } from "../lib/outgoingFiles.ts";
+import { useTypedEmoji } from "../lib/typedEmoji.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import type { WaitingText } from "../lib/useWaitingText.ts";
 import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
@@ -206,6 +207,7 @@ export function ComposerTextBox(
   const cutFiredInputRef = useRef(false);
   useShownText(boxRef, written, props.accountId);
   useTypedLooks(boxRef);
+  useTypedEmoji(boxRef);
   useMentionClicks(boxRef);
   const hasMentionOptions = mentions !== undefined && mentions.isOpen && mentions.people.length > 0;
   return (
