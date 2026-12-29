@@ -90,6 +90,9 @@ interface DesktopBridgeApi extends DesktopFilesApi {
   readonly setAppearance?: ((appearance: Appearance) => Promise<boolean>) | undefined;
   readonly setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
   readonly setUnloadOnClose: (enabled: boolean) => Promise<boolean>;
+  /** Undefined where the default cannot be chosen, as in development. */
+  readonly isDefaultEmailApp?: (() => Promise<boolean | undefined>) | undefined;
+  readonly makeDefaultEmailApp?: (() => Promise<boolean>) | undefined;
   readonly setUnreadCount?: ((count: number) => Promise<void>) | undefined;
   readonly getShellPrefs?: (() => Promise<DesktopShellPrefsView>) | undefined;
   readonly confirmPrivilegedAction?:
@@ -189,6 +192,16 @@ export async function setDesktopLaunchAtLogin(enabled: boolean): Promise<boolean
   return (await desktopBridge()?.setLaunchAtLogin(enabled)) ?? false;
 }
 
+/** Whether macOS opens email links in Airdust. Undefined where that cannot be chosen. */
+export async function isDefaultEmailApp(): Promise<boolean | undefined> {
+  return desktopBridge()?.isDefaultEmailApp?.();
+}
+
+/** Asks macOS to open email links in Airdust. Tells whether macOS took the request. */
+export async function makeDefaultEmailApp(): Promise<boolean> {
+  return (await desktopBridge()?.makeDefaultEmailApp?.()) ?? false;
+}
+
 /** Controls whether closing the last window unloads the renderer while staying in the Dock. */
 export async function setDesktopUnloadOnClose(enabled: boolean): Promise<boolean> {
   return (await desktopBridge()?.setUnloadOnClose(enabled)) ?? false;
@@ -241,7 +254,7 @@ export async function saveDesktopPageAsPdf(name: string): Promise<boolean> {
   return false;
 }
 
-/** Calls back with every link to something in Airdust that is opened in another app. */
+/** Calls back with every link for Airdust that is opened in another app. */
 export function followOpenedLinks(onOpen: (link: string) => void): () => void {
   const { takeOpenedLink, onLinkOpened } = desktopBridge() ?? {};
   if (takeOpenedLink === undefined || onLinkOpened === undefined) return () => undefined;

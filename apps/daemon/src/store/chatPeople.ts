@@ -1,7 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { UNNAMED_PERSON } from "../adapters/chatMessage.ts";
 import { toPersonKey } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
+import { UNNAMED_CHAT } from "./unnamedChat.ts";
 
 /** Someone in Teams or Slack as last read. */
 export interface StoredChatPerson {
@@ -121,4 +123,32 @@ export function listChatMemberKeys(db: DatabaseSync, containerId: string): Reado
     `SELECT person_key FROM chat_members WHERE container_id = ?`,
     containerId,
   ).map((row) => row.person_key);
+}
+
+/** Reads what people are called in one chat, by their key, from whatever Airdust stored of them. */
+export function readPersonNames(
+  db: DatabaseSync,
+  { accountId, chatId }: { readonly accountId: string; readonly chatId: string },
+  personKeys: ReadonlyArray<string>,
+): ReadonlyMap<string, string> {
+  if (personKeys.length === 0) return new Map();
+  const rows = sqlAll<{ readonly person: string; readonly name: string }>(
+    db,
+    `WITH wanted AS (SELECT DISTINCT value AS person FROM json_each(?3))
+     SELECT person, coalesce(
+       (SELECT nullif(name, '') FROM chat_people WHERE account_id = ?1 AND person_key = person),
+       (SELECT display_name FROM identity_endpoints
+        WHERE account_id = ?1 AND lower(value_norm) = person AND display_name NOT IN ('', ?5) LIMIT 1),
+       (SELECT sender_name FROM items
+        WHERE container_id = ?2 AND sender_name NOT IN ('', ?4)
+          AND substr('/' || lower(sender_subject_id), -length(person) - 1) = '/' || person
+        ORDER BY created_at DESC LIMIT 1)
+     ) AS name FROM wanted WHERE name IS NOT NULL`,
+    accountId,
+    chatId,
+    JSON.stringify(personKeys),
+    UNNAMED_PERSON,
+    UNNAMED_CHAT.direct,
+  );
+  return new Map(rows.map(({ person, name }) => [person, name]));
 }

@@ -6,9 +6,10 @@ import {
   queryKnownAccounts,
   readSignedRights,
 } from "../store/AgentConnectionQueries.ts";
-import { limitNewRights, planAgentChange } from "../store/AgentSourceMutations.ts";
+import { limitNewRights, planAgentChange, planAgentGrant } from "../store/AgentSourceMutations.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { AccessRequests } from "./AccessRequests.ts";
 import { decodeAgentChange, readNewRights, str } from "./rpcHelpers.ts";
 
 /** Outcome of evaluating whether an RPC invocation requires confirmation on the desktop. */
@@ -19,7 +20,7 @@ export type ConfirmationRequirement =
 function sanitizeLabel(raw: unknown, fallback: string): string {
   const text = typeof raw === "string" ? raw : "";
   const cleaned = text
-    .replace(/[\x00-\x1f\x7f"\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(/[\x00-\x1f\x7f"“”\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, "")
     .trim();
   return cleaned.length > 0 ? cleaned.slice(0, 64) : fallback;
 }
@@ -88,13 +89,14 @@ function describeWidening(
 ): string {
   const added = (right: "read" | "draft" | "write") =>
     after[right].filter((id) => !before[right].includes(id));
-  if (added("write").length > 0 || after.sendPolicy !== before.sendPolicy) {
-    return `let ${name} ${describeSending(store, after)}`;
-  }
-  if (added("draft").length > 0) {
-    return `let ${name} ${describeDrafting(store, added("draft"))}`;
-  }
-  return `give ${name} access to ${nameAccounts(store, added("read"))}`;
+  const draftOnly = added("draft").filter((id) => !after.write.includes(id));
+  const isSendingMore = added("write").length > 0 || after.sendPolicy !== before.sendPolicy;
+  const abilities = [
+    ...(isSendingMore ? [describeSending(store, after)] : []),
+    ...(draftOnly.length > 0 ? [describeDrafting(store, draftOnly)] : []),
+    ...(added("read").length > 0 ? [`read ${nameAccounts(store, added("read"))}`] : []),
+  ];
+  return `let “${name}” ${abilities.join(", and ")}`;
 }
 
 export function evaluateConnect(
@@ -106,8 +108,35 @@ export function evaluateConnect(
   const rights = limitNewRights(store, readNewRights(params));
   return {
     required: true,
-    reason: `connect agent ${clientLabel} with ${describeAll(store, rights)}`,
+    reason: `connect agent “${clientLabel}” with ${describeAll(store, rights)}`,
     fingerprint: JSON.stringify([rights, findAccounts(store, rights.read)]),
+  };
+}
+
+/** Asks about exactly the rights that the window showed, whatever the assistant asked for. */
+export function evaluateApproveRequest(
+  store: StoreDb,
+  accessRequests: AccessRequests,
+  params: Record<string, unknown>,
+): ConfirmationRequirement {
+  store.requireMacSecret();
+  const { id, asker } = accessRequests.requireWaiting(str(params, "requestId"));
+  const wanted = readNewRights(params);
+  if (!("agentId" in asker)) {
+    const rights = limitNewRights(store, wanted);
+    if (rights.read.length === 0) throw new Error("Choose an account first");
+    return {
+      required: true,
+      reason: `connect agent “${sanitizeLabel(asker.name, "agent")}” with ${describeAll(store, rights)}`,
+      fingerprint: JSON.stringify([id, rights, findAccounts(store, rights.read)]),
+    };
+  }
+  const { row, before, after } = planAgentGrant(store, asker.agentId, wanted);
+  if (!isWidened(before, after)) throw new Error("This gives it nothing it does not have already");
+  return {
+    required: true,
+    reason: describeWidening(store, sanitizeLabel(row.name, "agent"), before, after),
+    fingerprint: JSON.stringify([id, before, after, findAccounts(store, after.read)]),
   };
 }
 
@@ -154,7 +183,7 @@ export function evaluateSetRevoked(
   const rights = readSignedRights(conn);
   return {
     required: true,
-    reason: `restore ${sanitizeLabel(conn.name, "agent")} with ${describeAll(store, rights)}`,
+    reason: `restore “${sanitizeLabel(conn.name, "agent")}” with ${describeAll(store, rights)}`,
     fingerprint: JSON.stringify([agentId, conn.revoked, rights, findAccounts(store, rights.read)]),
   };
 }

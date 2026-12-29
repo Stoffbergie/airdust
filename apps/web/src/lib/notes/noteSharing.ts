@@ -16,7 +16,7 @@ import {
   readEmails,
   saveEmail,
 } from "../savedDrafts.ts";
-import { chooseFirstSender } from "../useEmailDraft.ts";
+import { pickMailSenderId } from "../useEmailDraft.ts";
 import type { WorkspaceActionContext } from "../workspaceActions.ts";
 import type { StageChatMessageInput } from "../workspaceChatActions.ts";
 import type { ChatChannel, DirectMessageThread } from "../workspaceTypes.ts";
@@ -85,11 +85,6 @@ export function writeChatMessage(
   return { body: toPlainText(written), written };
 }
 
-function pickMailSenderId(accounts: ReadonlyArray<AccountSummary>): string | undefined {
-  const mailAccounts = accounts.filter((account) => account.source === "mail" && account.enabled);
-  return chooseFirstSender(mailAccounts, null)?.id;
-}
-
 async function attachNoteFiles(
   noteId: string,
   email: ReturnType<typeof readEmails>[number],
@@ -141,7 +136,7 @@ export async function mailNote(
 ): Promise<void> {
   const written = writeAsMessage(blocks);
   const body = toPlainText(written);
-  const fromAccountId = pickMailSenderId(accounts);
+  const fromAccountId = pickMailSenderId(accounts, null);
   const email = {
     ...EMPTY_EMAIL_DRAFT,
     id: newDraftId("email"),

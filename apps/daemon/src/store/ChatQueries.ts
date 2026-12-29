@@ -13,15 +13,11 @@ import {
   WITH_UNSENT_SQL,
 } from "./chatDelivery.ts";
 import { queryMessageFiles } from "./chatFiles.ts";
+import { readLastReply } from "./chatLastReply.ts";
 import { readMessageBody } from "./chatMessageBody.ts";
 import { createAnswerDescriber, createQuoteLinker } from "./chatQuotes.ts";
 import { parseChatReactions } from "./chatReactions.ts";
-import {
-  type ChatClock,
-  formatChatActivityTime,
-  formatChatDayLabel,
-  formatChatMessageTime,
-} from "./chatTimeLabels.ts";
+import { type ChatClock, formatChatDayLabel, formatChatMessageTime } from "./chatTimeLabels.ts";
 import { keepWrittenOrder } from "./chatWrittenOrder.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { isThreadedByQuotes } from "./quotedThreads.ts";
@@ -76,39 +72,6 @@ const CHAT_ITEM_SELECT = `
 
 /** Messages of one person this close together stand under one name. */
 const GROUP_MS = 5 * 60_000;
-
-interface LastReplyRow {
-  readonly sender_name: string;
-  readonly is_self: number;
-  readonly created_at: number;
-}
-
-/**
- * Tells who replied last to a message in the timeline, unless a later reply is missing here. Slack
- * counts its replies. Teams does not, but the timeline only goes back to the last gap.
- */
-function readLastReply(
-  db: DatabaseSync,
-  row: RawChatItemRow,
-  clock: ChatClock,
-): ChatMessageView["lastReply"] {
-  if (row.reply_count === 0) return undefined;
-  const reply = sqlGet<LastReplyRow>(
-    db,
-    `SELECT sender_name, (flags_mask & 8) != 0 AS is_self, created_at FROM items
-     WHERE parent_item_id = ?1 AND id NOT LIKE 'msg-local-%'
-       AND ?2 <= (SELECT count(*) FROM items WHERE parent_item_id = ?1 AND id NOT LIKE 'msg-local-%')
-     ORDER BY created_at DESC, external_id DESC LIMIT 1`,
-    row.id,
-    row.reply_count,
-  );
-  if (reply === undefined) return undefined;
-  return {
-    author: reply.sender_name,
-    isSelf: reply.is_self === 1,
-    time: formatChatActivityTime(reply.created_at, clock),
-  };
-}
 
 function hydrateChatMessageRow(
   db: DatabaseSync,
@@ -192,8 +155,10 @@ function queryNewestTimelineRows(
     readonly backToMs: number;
     readonly messageId: string;
     readonly endsAtMessageId: string | undefined;
+    readonly showsQuotingReplies: boolean;
   },
 ): ReadonlyArray<RawChatItemRow> {
+  const showsReplies = reach.showsQuotingReplies && isThreadedByQuotes(db, channelId);
   const fromMs =
     sqlGet<{ readonly from_ms: number | null }>(
       db,
@@ -206,7 +171,7 @@ function queryNewestTimelineRows(
      WHERE i.container_id = ?1
        AND ${isTimelineRowVisibleSql("i")}
        AND ${isUpToMessageSql("?6")}
-       AND (i.parent_item_id IS NULL OR i.id = ?5 OR (i.flags_mask & ${String(ALSO_IN_CHANNEL_FLAG)}) != 0
+       AND (?7 OR i.parent_item_id IS NULL OR i.id = ?5 OR (i.flags_mask & ${String(ALSO_IN_CHANNEL_FLAG)}) != 0
          OR NOT EXISTS (SELECT 1 FROM items p WHERE p.id = i.parent_item_id AND p.created_at >= ?2))
      ORDER BY i.created_at DESC, i.external_id DESC
      LIMIT MAX(?3,
@@ -220,7 +185,9 @@ function queryNewestTimelineRows(
     reach.backToMs,
     reach.messageId,
     reach.endsAtMessageId ?? null,
+    showsReplies ? 1 : 0,
   );
+  if (showsReplies) return rows.toReversed();
   const returnedIds = new Set(rows.map((row) => row.id));
   const shown = rows
     .filter(
@@ -292,6 +259,8 @@ export function queryChatMessages(
     readonly reachesMessageId?: string | undefined;
     /** Leaves out what was sent after this message. */
     readonly endsAtMessageId?: string | undefined;
+    /** Shows replies among the rest in a chat where they only quote, instead of under their message. */
+    readonly showsQuotingReplies?: boolean;
     readonly clock: ChatClock;
   },
 ): Array<ChatMessageView> {
@@ -309,6 +278,7 @@ export function queryChatMessages(
           backToMs: options.reachesBackToMs ?? Infinity,
           messageId: options.reachesMessageId ?? "",
           endsAtMessageId: options.endsAtMessageId,
+          showsQuotingReplies: options.showsQuotingReplies === true,
         });
 
   const linkChannels = createChannelLinker(db, options.channelId);

@@ -5,6 +5,8 @@ import type {
   ChatReactionView,
 } from "@airdust/contracts";
 
+import { toPersonKey } from "../store/personPictures.ts";
+
 /** Shown for someone whose name the provider does not say, or not yet. */
 export const UNNAMED_PERSON = "Unknown person";
 
@@ -83,4 +85,17 @@ export function chatMessagePreview(message: ParsedChatMessage): string {
 /** Whether a message is a reply that was not also sent to its channel. */
 export function isOnlyInThread(message: ParsedChatMessage): boolean {
   return message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
+}
+
+const MAX_REACTORS = 30;
+
+/** Lists who else reacted with one emoji, in the form people are stored in. */
+export function listReactors(
+  personIds: ReadonlyArray<string>,
+  selfId: string,
+): ReadonlyArray<string> {
+  return personIds
+    .filter((id) => id !== "" && id !== selfId)
+    .slice(0, MAX_REACTORS)
+    .map(toPersonKey);
 }

@@ -11,6 +11,7 @@ import type {
 import {
   canAnswerFrom,
   changeAgentRights,
+  NO_RIGHTS,
   toAgentGroups,
   withoutLooseRights,
 } from "@airdust/shared/agentRights";
@@ -175,17 +176,51 @@ function nameNewConnection(store: StoreDb, clientLabel: string): string {
   return name;
 }
 
-/** The rights a new connection gets of those asked for: only in accounts that are switched on. */
-export function limitNewRights(store: StoreDb, wanted: AgentRights): AgentRights {
+/**
+ * The rights a connection gets of those asked for: what it had before, and more only in accounts
+ * that are switched on.
+ */
+export function limitNewRights(
+  store: StoreDb,
+  wanted: AgentRights,
+  before: AgentRights = NO_RIGHTS,
+): AgentRights {
   const canAnswer = readAnswerableAccounts(store);
+  const readable = [...before.read, ...queryGrantableAccounts(store.db).map(({ id }) => id)];
   return withoutLooseRights({
-    read: queryGrantableAccounts(store.db)
-      .map(({ id }) => id)
-      .filter((id) => wanted.read.includes(id)),
-    draft: wanted.draft.filter(canAnswer),
-    write: wanted.write,
+    read: readable.filter((id) => wanted.read.includes(id)),
+    draft: wanted.draft.filter((id) => before.draft.includes(id) || canAnswer(id)),
+    write: wanted.write.filter((id) => before.write.includes(id) || canAnswer(id)),
     sendPolicy: wanted.sendPolicy,
   });
+}
+
+/**
+ * Works out what a connection may do once the owner agrees to more, without giving it. It keeps
+ * what it has now, also when that changed since the owner opened the request.
+ */
+export function planAgentGrant(store: StoreDb, agentId: string, wanted: AgentRights) {
+  const row = loadConnectionRow(store, agentId);
+  if (row.revoked === 1) throw new Error("This connection was revoked");
+  const before = readSignedRights(row);
+  const together = {
+    read: [...before.read, ...wanted.read],
+    draft: [...before.draft, ...wanted.draft],
+    write: [...before.write, ...wanted.write],
+    sendPolicy: before.sendPolicy,
+  };
+  return { row, before, after: limitNewRights(store, together, before) };
+}
+
+/** Gives a connection the rights the owner agreed to and signs it again. */
+export function grantAgentRights(store: StoreDb, agentId: string, wanted: AgentRights): void {
+  const { row, after } = planAgentGrant(store, agentId, wanted);
+  saveSignedConnection(store, row, { rights: after });
+}
+
+/** Makes a token that opens nothing until a connection is signed with its hash. */
+export function mintAgentToken(): string {
+  return `ad_${NodeCrypto.randomBytes(24).toString("hex")}`;
 }
 
 /** Mints a new HMAC-signed local agent connection and returns its one-time bearer token. */
@@ -193,12 +228,24 @@ export function connectNewAgent(
   store: StoreDb,
   options: { readonly clientLabel: string; readonly rights: AgentRights },
 ): { readonly agentId: string; readonly token: string } {
+  const token = mintAgentToken();
+  return { agentId: addAgent(store, { ...options, tokenHash: hashBearerToken(token) }), token };
+}
+
+/** Signs a new connection for whoever holds the token with this hash, and returns its id. */
+export function addAgent(
+  store: StoreDb,
+  options: {
+    readonly clientLabel: string;
+    readonly rights: AgentRights;
+    readonly tokenHash: string;
+  },
+): string {
   const id = `agent-${NodeCrypto.randomUUID().slice(0, 6)}`;
-  const rawToken = `ad_${NodeCrypto.randomBytes(24).toString("hex")}`;
   const signed = toSignedColumns(limitNewRights(store, options.rights));
   const record = {
     id,
-    tokenHash: hashBearerToken(rawToken),
+    tokenHash: options.tokenHash,
     accountIdsJson: signed.account_ids_json,
     groupsJson: signed.groups_json,
     sendPolicy: signed.send_policy,
@@ -224,7 +271,7 @@ export function connectNewAgent(
       Date.now(),
     );
   store.bumpRevision();
-  return { agentId: id, token: rawToken };
+  return id;
 }
 
 /** Persists the changed source settings and updates account/channel inclusion in SQLite. */
