@@ -84,7 +84,7 @@ function pickEvents(ctx: AnswerContext): Array<ShelvedEvent> {
   const bySeries = new Map<string, ShelvedEvent>();
   for (const event of ctx.shelf.events) {
     if (
-      !ctx.eventAccountIds.has(event.accountId) ||
+      !ctx.chosenAccountIds.has(event.accountId) ||
       !overlapsTime(ctx, event.start_at, event.end_at)
     ) {
       continue;

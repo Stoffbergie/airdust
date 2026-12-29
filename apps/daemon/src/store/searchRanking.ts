@@ -34,8 +34,8 @@ export interface AnswerContext extends SearchContext {
     readonly workspaceName: string;
   }>;
   readonly accountIds: ReadonlySet<string>;
-  /** The accounts whose events are in view, which a chat account is not just for its chats. */
-  readonly eventAccountIds: ReadonlySet<string>;
+  /** The accounts in view without those that are only there for their chats. */
+  readonly chosenAccountIds: ReadonlySet<string>;
   readonly ownAddresses: ReadonlySet<string>;
   readonly shelf: SearchShelf;
   /** The people the accounts in view know, the one heard from last first. */

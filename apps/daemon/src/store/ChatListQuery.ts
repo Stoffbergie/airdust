@@ -17,7 +17,12 @@ import { readPersonPresence } from "./peoplePresence.ts";
 import { type FindPictureUrl, findPicturesFor } from "./personPictures.ts";
 import { filterByIds, sqlAll, sqlGet } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
-import { HAS_QUOTED_THREADS_SQL, IS_THREAD_REPLY_SQL, READ_FLAG } from "./shownInChannel.ts";
+import {
+  DELETED_FLAG,
+  HAS_QUOTED_THREADS_SQL,
+  IS_THREAD_REPLY_SQL,
+  READ_FLAG,
+} from "./shownInChannel.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
 
 /** Marks the person behind a chat who is not in the address book of the app. */
@@ -63,7 +68,7 @@ const UNREAD_MENTIONS_SQL = `(SELECT count(*) FROM items i
     WHERE i.container_id = c.id AND ${IS_MENTION_SQL} AND ${IS_UNREAD_SQL})`;
 
 /** SQL that is true for an unread message `i` of someone else that came into the inbox. */
-const IS_UNREAD_ARRIVAL_SQL = `(i.flags_mask & 8) = 0 AND ${COMES_TO_INBOX_SQL} AND ${IS_UNREAD_SQL}
+const IS_UNREAD_ARRIVAL_SQL = `(i.flags_mask & ${String(DELETED_FLAG | 8)}) = 0 AND ${COMES_TO_INBOX_SQL} AND ${IS_UNREAD_SQL}
   AND (${IS_THREAD_REPLY_SQL} OR i.created_at > IFNULL(c.meta_json ->> '$.inboxReadMs', 0))`;
 
 /**

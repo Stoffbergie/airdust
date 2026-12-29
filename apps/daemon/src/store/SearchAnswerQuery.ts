@@ -84,7 +84,7 @@ function openView(
     nowMs: clock.nowMs,
     accounts,
     accountIds,
-    eventAccountIds: new Set([...accountIds].filter((id) => (accountId ?? id) === id)),
+    chosenAccountIds: new Set([...accountIds].filter((id) => (accountId ?? id) === id)),
     ownAddresses: queryOwnMailAddresses(db),
     shelf,
     people: listPeopleInView(readPeopleAndStrangers(db, shelf), accountIds),
@@ -279,7 +279,11 @@ function nameThePerson(
   { who }: SearchReading,
 ): Pick<SearchAnswerView, "person"> {
   const named = who.length === 0 ? [] : findPeopleNamed(view.people, who);
-  const [person] = named.toSorted((a, b) => rankReach(b) - rankReach(a));
+  const isInChosenAccount = ({ namesByAccount }: (typeof named)[number]) =>
+    Number([...namesByAccount.keys()].some((id) => view.chosenAccountIds.has(id)));
+  const [person] = named.toSorted(
+    (a, b) => isInChosenAccount(b) - isInChosenAccount(a) || rankReach(b) - rankReach(a),
+  );
   if (person === undefined) return {};
   const chatId = person.chatId && findShownCopy(view, person.chatId);
   return { person: { name: person.name, email: normalizeEmail(person.email), chatId } };
