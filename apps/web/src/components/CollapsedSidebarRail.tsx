@@ -160,7 +160,7 @@ function CollapsedNavButtons(props: {
                     }
                   : undefined
               }
-              aria-label={item.needsAnswer === true ? `${item.label}, waiting for you` : item.label}
+              aria-label={item.label}
               className={`airdust-sidebar-item relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] ${
                 isActive
                   ? "airdust-sidebar-active text-[var(--sidebar-ink-active)]"
