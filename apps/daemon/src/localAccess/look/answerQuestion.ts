@@ -1,5 +1,7 @@
 import { formatLocalIso } from "../../store/ScopedItem.ts";
 import type { ScopedSearchResult } from "../../store/scopedSearch.ts";
+import type { SearchedPeople } from "../../store/searchConditions.ts";
+import { isMe } from "../../store/searchNarrowing.ts";
 import { foldText } from "../../store/searchText.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
@@ -115,9 +117,17 @@ function pickTime(
   return times.find(({ toMs }) => toMs > nowMs) ?? times.at(-1);
 }
 
-/** Finds the accounts and chats to search, when only some were asked for. */
-function findPlaces({ account, chat }: Question, reader: Reader) {
+/** Finds whom a name can mean. */
+function findPeople(who: string, nowMs: number, { scoped }: Reader): SearchedPeople {
+  const people = scoped.findPeople({ who, nowMs });
+  if (people !== undefined) return people;
+  throw new ArgumentError(`Nobody you may read about is called "${who}"`);
+}
+
+/** Finds the accounts, chats and people to search for, when only some were asked for. */
+function findPlaces({ account, chat, person }: Question, nowMs: number, reader: Reader) {
   return {
+    people: person === undefined ? undefined : findPeople(person, nowMs, reader),
     accountIds: account === undefined ? undefined : findAccounts(account, reader),
     chatIds: chat === undefined ? undefined : findChats(chat, reader),
   };
@@ -146,13 +156,14 @@ async function findAnyTime(
 async function search(asked: SearchedQuestion, reader: Reader): Promise<string> {
   const { question } = asked;
   const { scoped } = reader;
-  const { from, kind, account, chat, skip } = question;
-  const places = findPlaces(question, reader);
+  const { from, person, kind, account, chat, skip } = question;
+  const isToSomeone = person !== undefined && isMe(from ?? "");
+  const places = findPlaces(question, asked.nowMs, reader);
   const always = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
   const find = async (query: string, time: TimeRange | undefined, offset = skip) => {
     const range = time ?? (query === "" ? always : undefined);
     const page = { offset, limit: RESULTS };
-    const leavesOutEvents = asked.isBesideMeetings;
+    const leavesOutEvents = asked.isBesideMeetings || isToSomeone;
     const request = { query, from, kind, ...places, range, leavesOutEvents, page };
     scoped.recordUse(describeSearch(request, account));
     return scoped.search(request);
@@ -160,7 +171,7 @@ async function search(asked: SearchedQuestion, reader: Reader): Promise<string> 
   const range = pickTime(question, { isPlan: false, nowMs: asked.nowMs });
   const { words } = question;
   const answer = await writeResults(await find(words, range), asked, reader);
-  const isOnlyTime = words === "" && (from ?? chat) === undefined;
+  const isOnlyTime = words === "" && (from ?? person ?? chat) === undefined;
   if (answer !== "" || isOnlyTime || range === undefined) return answer;
   if (skip > 0 && (await find(words, range, 0)).results.length > 0) return "";
   const anyTime = await findAnyTime(question, async (query) => find(query, undefined));
@@ -220,8 +231,8 @@ function findFreeTimes(
   { minutes, nowMs }: { readonly minutes: number; readonly nowMs: number },
   reader: Reader,
 ): string {
-  const { words, from, kind, account, chat, state } = question;
-  if (words !== "" || (from ?? kind ?? account ?? chat ?? state) !== undefined) {
+  const { words, from, person, kind, account, state } = question;
+  if (words !== "" || (from ?? person ?? kind ?? account ?? state) !== undefined) {
     throw new ArgumentError("free: only goes with a time, like free:30m tomorrow");
   }
   return writeFreeTimes({ minutes, range: question.times[0], nowMs }, reader);
@@ -233,8 +244,8 @@ async function answerPlainly(
   { question, nowMs }: { readonly question: Question; readonly nowMs: number },
   reader: Reader,
 ): Promise<string | undefined> {
-  const { words, from, kind, account, times } = question;
-  if ((from ?? kind ?? account) !== undefined) return undefined;
+  const { words, from, person, kind, account, times } = question;
+  if ((from ?? person ?? kind ?? account) !== undefined) return undefined;
   if (words === "" && times.length > 0) return describeDays(text, question, nowMs, reader);
   return findByName(question, nowMs, reader);
 }

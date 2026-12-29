@@ -4,7 +4,7 @@ import type { SearchHitView } from "@airdust/contracts";
 
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll } from "./queryRows.ts";
-import type { SearchNarrowing } from "./searchConditions.ts";
+import type { SearchedPeople, SearchNarrowing } from "./searchConditions.ts";
 import { type KnownPerson, senderTermsOf } from "./searchPeople.ts";
 import { listPeopleInView } from "./searchRanking.ts";
 import { readSearchShelf } from "./searchShelf.ts";
@@ -16,6 +16,8 @@ export interface SearchLimits {
   /** The name or address of who wrote it. */
   readonly from?: string | undefined;
   readonly range?: TimeRange | undefined;
+  /** The people it has to be from, to or with. */
+  readonly people?: SearchedPeople | undefined;
   /** The chats it has to be in. */
   readonly chatIds?: ReadonlyArray<string> | undefined;
   readonly kind?: SearchHitView["kind"] | undefined;
@@ -24,7 +26,7 @@ export interface SearchLimits {
 }
 
 export function isLimited(limits: SearchLimits | undefined): boolean {
-  return (limits?.from ?? limits?.range ?? limits?.chatIds) !== undefined;
+  return (limits?.from ?? limits?.range ?? limits?.people ?? limits?.chatIds) !== undefined;
 }
 
 /** Whether this stands for the person Airdust belongs to, instead of naming someone. */
@@ -95,11 +97,11 @@ function readOwnAddresses(db: DatabaseSync): ReadonlySet<string> {
 export function narrowSearch(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  { from = "", range, chatIds }: SearchLimits,
+  { from = "", range, people: withPeople, chatIds }: SearchLimits,
 ): SearchNarrowing {
-  const ranges = range && [range];
+  const places = { people: withPeople, chatIds, ranges: range && [range] };
   if (isMe(from)) {
-    return { sender: [], mine: readOwnAddresses(db), chatIds, ranges, isTitleOnly: false };
+    return { sender: [], mine: readOwnAddresses(db), ...places, isTitleOnly: false };
   }
   const who = parseSearchTerms(from);
   const people =
@@ -111,8 +113,7 @@ export function narrowSearch(
     sender: known?.global ?? [],
     senderByAccount: known?.byAccount,
     address,
-    chatIds,
-    ranges,
+    ...places,
     isTitleOnly: false,
   };
 }

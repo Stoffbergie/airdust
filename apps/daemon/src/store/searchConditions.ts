@@ -2,6 +2,14 @@ import type { SearchContext } from "./SearchEngine.ts";
 import type { SearchTerm } from "./searchText.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
 
+/** Who a search is about: their addresses in small letters, direct chats, and names as a writer. */
+export interface SearchedPeople {
+  readonly addresses: ReadonlyArray<string>;
+  readonly chatIds: ReadonlyArray<string>;
+  /** For each chat account they write in, its id and how its messages say that it was them. */
+  readonly authors: ReadonlyArray<readonly [accountId: string, personKey: string]>;
+}
+
 /** What a search from the window limits its results to, besides its words. */
 export interface SearchNarrowing {
   /** Typed sender phrase and known addresses safe to match across every account. */
@@ -14,6 +22,8 @@ export interface SearchNarrowing {
   readonly mine?: ReadonlySet<string> | undefined;
   /** The chats it can be in, or nothing for anywhere. */
   readonly chatIds?: ReadonlyArray<string> | undefined;
+  /** The people it has to be from, to or with. */
+  readonly people?: SearchedPeople | undefined;
   /** The times it can be from, or nothing for any time. */
   readonly ranges: ReadonlyArray<TimeRange> | undefined;
   /** Whether only a title can match. */
@@ -62,12 +72,40 @@ function limitToWriter(narrowing: SearchNarrowing | undefined): ItemLimit {
   return { sql: "AND (i.source != 'mail' OR lower(i.sender_email) = ?)", params: [address] };
 }
 
-/** Leaves out what is from another writer, or in another chat, than was asked for. */
-export function limitItems({ narrowing }: Pick<SearchContext, "narrowing">): ItemLimit {
-  const writer = limitToWriter(narrowing);
-  if (narrowing?.chatIds === undefined) return writer;
+/**
+ * Leaves out what is not in a direct chat with some people or written by them. Mail is left out as
+ * well, because only Apple Mail knows who it went to.
+ */
+function limitToPeople(people: SearchedPeople | undefined): ItemLimit {
+  if (people === undefined) return NO_LIMIT;
   return {
-    sql: `${writer.sql} AND i.container_id IN (SELECT value FROM json_each(?))`,
-    params: [...writer.params, JSON.stringify(narrowing.chatIds)],
+    sql: `AND i.source != 'mail' AND (i.container_id IN (SELECT value FROM json_each(?))
+      OR EXISTS (SELECT 1 FROM json_each(?) author
+        WHERE i.account_id = author.value ->> 0
+          AND substr('/' || lower(i.sender_subject_id), -length(author.value ->> 1) - 1)
+            = '/' || (author.value ->> 1)))`,
+    params: [JSON.stringify(people.chatIds), JSON.stringify(people.authors)],
+  };
+}
+
+/** Leaves out what is not in some chats. */
+function limitToChats(chatIds: ReadonlyArray<string> | undefined): ItemLimit {
+  if (chatIds === undefined) return NO_LIMIT;
+  return {
+    sql: "AND i.container_id IN (SELECT value FROM json_each(?))",
+    params: [JSON.stringify(chatIds)],
+  };
+}
+
+/** Leaves out what is from another writer, with other people or in another chat than asked for. */
+export function limitItems({ narrowing }: Pick<SearchContext, "narrowing">): ItemLimit {
+  const limits = [
+    limitToWriter(narrowing),
+    limitToPeople(narrowing?.people),
+    limitToChats(narrowing?.chatIds),
+  ];
+  return {
+    sql: limits.map(({ sql }) => sql).join(" "),
+    params: limits.flatMap(({ params }) => params),
   };
 }
