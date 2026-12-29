@@ -51,8 +51,8 @@ export interface ScopedDb {
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   /** Lists what is unread, flagged, done and so on. */
   listByState(asked: ListedState): Promise<ReadonlyArray<Record<string, unknown>>>;
-  /** Finds whom a search can be about, or nothing when nobody is called this. */
-  findPeople(request: PeopleRequest): SearchedPeople | undefined;
+  /** Finds whom a search can be about. */
+  findPeople(request: PeopleRequest): SearchedPeople;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
   read(request: Parameters<typeof readScopedItem>[2]): ReturnType<typeof readScopedItem>;
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;

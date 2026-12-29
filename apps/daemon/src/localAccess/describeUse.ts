@@ -8,6 +8,7 @@ import {
 } from "../store/AgentActivity.ts";
 import { formatLocalIso, type ScopedItem } from "../store/ScopedItem.ts";
 import type { SearchRequest } from "../store/scopedSearch.ts";
+import type { TimeRange } from "../store/searchTimeWords.ts";
 
 const MAX_TITLE_LENGTH = 80;
 
@@ -60,22 +61,35 @@ function formatDay(timestampMs: number): string {
   return formatLocalIso(timestampMs).slice(0, 10);
 }
 
+/** Where and about whom a search was, by the names that were given. */
+interface SearchedPlaces {
+  readonly account?: string | undefined;
+  readonly person?: string | undefined;
+  readonly chat?: string | undefined;
+}
+
+function describeRange({ fromMs, toMs }: TimeRange): ReadonlyArray<string> {
+  return [
+    fromMs > 0 ? `since ${formatDay(fromMs)}` : "",
+    toMs < Number.MAX_SAFE_INTEGER ? `before ${formatDay(toMs)}` : "",
+  ];
+}
+
 /** Describes a search by its words, and by what it was limited to besides them. */
 export function describeSearch(
   { query, from, range, kind }: Omit<SearchRequest, "page">,
-  account?: string,
+  { account, person, chat }: SearchedPlaces = {},
 ): AgentUse {
   const limits = [
+    person === undefined ? "" : `with ${person}`,
+    chat === undefined ? "" : `in ${chat}`,
     from !== undefined && query !== "" ? `from ${from}` : "",
-    range !== undefined && range.fromMs > 0 ? `since ${formatDay(range.fromMs)}` : "",
-    range !== undefined && range.toMs < Number.MAX_SAFE_INTEGER
-      ? `before ${formatDay(range.toMs)}`
-      : "",
+    ...(range === undefined ? [] : describeRange(range)),
     kind === undefined ? "" : `only ${KIND_NAMES[kind]}`,
     account === undefined ? "" : `in ${account}`,
   ].filter((limit) => limit !== "");
   return {
-    title: shorten(query || from || "Everything"),
+    title: shorten(query || from || person || chat || "Everything"),
     description: ["Searched for this", ...limits].join(", "),
   };
 }

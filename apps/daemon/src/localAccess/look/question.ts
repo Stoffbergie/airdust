@@ -28,9 +28,9 @@ const NOT_HERE = new Set(
     " ",
   ),
 );
-const NOT_WITH_STATE = ["to", "with", "in", "has"] as const;
+const NOT_WITH_STATE = ["with", "in", "has"] as const;
 const ASKED_STATES = STATES.filter((state) => state !== "mentioned");
-const FILE_TYPE = /^(?:pdf|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|gif|zip|ic|md)$/;
+const FILE_TYPE = /^(?:pdf|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|gif|zip|ics|md)$/;
 const LATEST = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
 
 type Operator = (typeof OPERATORS)[number];
@@ -48,6 +48,9 @@ export interface Question {
   readonly account: string | undefined;
   /** The name of the chat it has to be in. */
   readonly chat: string | undefined;
+  readonly hasLink: boolean;
+  /** What type of file it has to be, such as pdf. */
+  readonly fileType?: string | undefined;
   /** What state it has to be in, such as unread. */
   readonly state: EntryState | undefined;
   /** For how many minutes the person has to be free. */
@@ -79,6 +82,7 @@ function readKind(text: string | undefined): Question["kind"] {
 /** Reads who wrote it and with whom it is. What is to someone is what the person wrote to them. */
 function readPeople(given: ReadonlyMap<Operator, string>): Pick<Question, "from" | "person"> {
   const [from, to, person] = [given.get("from"), given.get("to"), given.get("with")];
+  if (isMe(person ?? "")) throw new ArgumentError("Leave out with:me, or use from:me");
   if (to === undefined) return { from, person };
   if ((person ?? from) !== undefined)
     throw new ArgumentError("to: does not go with from: or with:");
@@ -86,23 +90,23 @@ function readPeople(given: ReadonlyMap<Operator, string>): Pick<Question, "from"
   return { from: "me", person: to };
 }
 
-/** Reads what something has to have, as a kind of thing and a word to find. */
-function readHas(asked: string | undefined): {
-  readonly kind?: Question["kind"];
-  readonly word?: string;
+/** Reads what something has to have: a link, a file, or a type of file. */
+function readHas(given: ReadonlyMap<Operator, string>): Pick<Question, "hasLink" | "fileType"> & {
+  readonly isFile: boolean;
 } {
-  const has = asked?.toLowerCase().replace(/s$/, "");
-  if (has === undefined) return {};
-  if (has === "link") return { word: "http" };
-  if (has === "file") return { kind: "file" };
-  if (FILE_TYPE.test(has)) return { kind: "file", word: has };
+  const has = given.get("has")?.toLowerCase() ?? "";
+  const one = has.replace(/s$/, "");
+  if (has === "" || one === "link") return { isFile: false, hasLink: one === "link" };
+  if (one === "file") return { isFile: true, hasLink: false };
+  const fileType = [has, one].find((type) => FILE_TYPE.test(type));
+  if (fileType !== undefined) return { isFile: true, hasLink: false, fileType };
   throw new ArgumentError("has: has to be file, link, or a type of file such as pdf");
 }
 
 /** Reads the kind of thing to find. In a chat there are only messages and files. */
 function pickKind(given: ReadonlyMap<Operator, string>): Question["kind"] {
   const type = readKind(given.get("type"));
-  const kind = readHas(given.get("has")).kind ?? type;
+  const kind = readHas(given).isFile ? "file" : type;
   if (type !== undefined && kind !== type)
     throw new ArgumentError("has: of a file needs type:file");
   if (!given.has("in")) return kind;
@@ -117,7 +121,7 @@ function readState(given: ReadonlyMap<Operator, string>): EntryState | undefined
   }
   const isElsewhere = NOT_WITH_STATE.some((name) => given.has(name));
   if ((asked ?? who) !== undefined && isElsewhere) {
-    throw new ArgumentError("to:, with:, in: and has: do not go with is: or mentions:");
+    throw new ArgumentError("with:, in: and has: do not go with is: or mentions:");
   }
   if (asked === undefined) return who === undefined ? undefined : "mentioned";
   if (who !== undefined) throw new ArgumentError("Give is: or mentions:, not both");
@@ -174,8 +178,7 @@ export function readQuestion(text: string, nowMs: number): Question {
     if (isOperator(operator)) addLimit(given, operator, value);
     else words.push(part);
   }
-  const { word } = readHas(given.get("has"));
-  if (word !== undefined) words.push(word);
+  const { hasLink, fileType } = readHas(given);
   const skip = Number(given.get("skip") ?? 0);
   if (!Number.isSafeInteger(skip) || skip < 0) throw new ArgumentError("skip: has to be a number");
   const free = given.get("free");
@@ -189,6 +192,8 @@ export function readQuestion(text: string, nowMs: number): Question {
     kind: pickKind(given),
     account: given.get("account"),
     chat: given.get("in"),
+    hasLink,
+    fileType,
     state: readState(given),
     freeFor: free === undefined ? undefined : readLength(free),
     times: found.times,

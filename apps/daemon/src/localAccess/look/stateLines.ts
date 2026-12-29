@@ -69,13 +69,22 @@ function isFromTime(entry: Entry, { times }: Question, state: EntryState): boole
   return times.some(({ fromMs, toMs }) => atMs + SECOND_MS > fromMs && atMs < toMs);
 }
 
+/** Whether what is owed was asked of this person, whose name or address stands behind `to`. */
+function isTo(entry: Entry, who: string): boolean {
+  const receivers = readEntryText(entry, "from");
+  const address = readWholeAddress(who);
+  if (address !== undefined) return receivers.toLowerCase().includes(address);
+  return isFrom(entry, who);
+}
+
 function createFilter({ question, state }: StateRequest) {
-  const { words, from, kind } = question;
+  const { words, from, person, kind } = question;
   return (entry: Entry): boolean => {
     const entryKind = readEntryText(entry, "kind");
     return (
       (kind === undefined || (ASKED_KINDS[entryKind] ?? entryKind) === kind) &&
       (from === undefined || isMe(from) || isFrom(entry, from)) &&
+      (person === undefined || isTo(entry, person)) &&
       hasWords(entry, words) &&
       isFromTime(entry, question, state)
     );

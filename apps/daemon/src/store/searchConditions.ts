@@ -2,8 +2,10 @@ import type { SearchContext } from "./SearchEngine.ts";
 import type { SearchTerm } from "./searchText.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
 
-/** Who a search is about: their addresses in small letters, direct chats, and names as a writer. */
+/** Who a search is about. An address is in small letters. */
 export interface SearchedPeople {
+  /** The name that was given, to look for among those who only got mail, or empty. */
+  readonly name: string;
   readonly addresses: ReadonlyArray<string>;
   readonly chatIds: ReadonlyArray<string>;
   /** For each chat account they write in, its id and how its messages say that it was them. */
@@ -24,6 +26,8 @@ export interface SearchNarrowing {
   readonly chatIds?: ReadonlyArray<string> | undefined;
   /** The people it has to be from, to or with. */
   readonly people?: SearchedPeople | undefined;
+  /** How the name of a file has to end, or start to end: `doc` also stands for `docx`. */
+  readonly fileType?: string | undefined;
   /** The times it can be from, or nothing for any time. */
   readonly ranges: ReadonlyArray<TimeRange> | undefined;
   /** Whether only a title can match. */
@@ -57,6 +61,13 @@ interface ItemLimit {
 }
 
 const NO_LIMIT: ItemLimit = { sql: "", params: [] };
+
+function joinLimits(limits: ReadonlyArray<ItemLimit>): ItemLimit {
+  return {
+    sql: limits.map(({ sql }) => sql).join(" "),
+    params: limits.flatMap(({ params }) => params),
+  };
+}
 
 /** Leaves out what somebody else wrote, and mail from another address than the one asked for. */
 function limitToWriter(narrowing: SearchNarrowing | undefined): ItemLimit {
@@ -97,15 +108,28 @@ function limitToChats(chatIds: ReadonlyArray<string> | undefined): ItemLimit {
   };
 }
 
+/** Leaves out files that are not from these people. Whom a mail went to is not known here. */
+export function limitFiles(ctx: Pick<SearchContext, "narrowing">): ItemLimit {
+  const { people, mine, fileType } = ctx.narrowing ?? {};
+  const type: ItemLimit =
+    fileType === undefined
+      ? NO_LIMIT
+      : { sql: "AND a.filename LIKE '%.' || ? || '%'", params: [fileType] };
+  const items = limitItems(ctx);
+  if (people === undefined || mine !== undefined) return joinLimits([items, type]);
+  const inMail = {
+    sql: `AND ((i.source = 'mail' AND lower(i.sender_email) IN (SELECT value FROM json_each(?)))
+      OR (TRUE ${items.sql}))`,
+    params: [JSON.stringify(people.addresses), ...items.params],
+  };
+  return joinLimits([inMail, type]);
+}
+
 /** Leaves out what is from another writer, with other people or in another chat than asked for. */
 export function limitItems({ narrowing }: Pick<SearchContext, "narrowing">): ItemLimit {
-  const limits = [
+  return joinLimits([
     limitToWriter(narrowing),
     limitToPeople(narrowing?.people),
     limitToChats(narrowing?.chatIds),
-  ];
-  return {
-    sql: limits.map(({ sql }) => sql).join(" "),
-    params: limits.flatMap(({ params }) => params),
-  };
+  ]);
 }

@@ -6,7 +6,7 @@ import {
   readComparableAddress,
   type SearchNarrowing,
 } from "../../store/searchConditions.ts";
-import { foldText, type SearchTerm } from "../../store/searchText.ts";
+import { foldText, parseSearchTerms, type SearchTerm } from "../../store/searchText.ts";
 import {
   findEnvelopeIndex,
   isInMailboxes,
@@ -77,8 +77,11 @@ function buildSenderCondition(narrowing: SearchNarrowing): string {
 /** SQL that is true for a message `m` from or to the people a search is about. */
 function buildPeopleCondition(db: DatabaseSync, { people }: SearchNarrowing): string {
   if (people === undefined) return "TRUE";
+  const isNamed = `ROWID IN (
+    SELECT rowid FROM words_addresses WHERE words_addresses MATCH :peopleName)`;
   const theirs = `(SELECT ROWID FROM addresses
-    WHERE lower(address) IN (SELECT value FROM json_each(:people)))`;
+    WHERE lower(address) IN (SELECT value FROM json_each(:people))
+      ${people.name === "" ? "" : `OR ${isNamed}`})`;
   if (!hasTable(db, "recipients")) return `m.sender IN ${theirs}`;
   return `(m.sender IN ${theirs}
     OR m.ROWID IN (SELECT message FROM recipients WHERE address IN ${theirs}))`;
@@ -252,7 +255,10 @@ function* findMatchingRowIds(
     ...match.params,
     ...Object.fromEntries(senderParams),
     ...(mine !== undefined && { mine: JSON.stringify([...mine]) }),
-    ...(people !== undefined && { people: JSON.stringify(people.addresses) }),
+    ...(people !== undefined && {
+      people: JSON.stringify(people.addresses),
+      peopleName: parseSearchTerms(people.name).map(toFoldedTerm).map(toWordMatch).join(" "),
+    }),
   });
   for (const row of rows) yield Number(row["rowId"]);
 }
