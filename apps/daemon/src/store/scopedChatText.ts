@@ -23,7 +23,7 @@ function writeBlock({ kind, spans }: ChatBodyBlock): string {
 export function writeChatText(row: BodyRow & { readonly snippet: string }): string {
   const { blocks, links } = readMessageBody(row);
   const text = blocks.map(writeBlock).join("\n");
-  const written = new Set(listChatLinks(blocks));
+  const written = new Set([...listChatLinks(blocks), ...text.split(/\s+/)]);
   const cards = links
     .filter(({ url }) => !written.has(url))
     .map(({ title, url }) => (title === "" ? url : `${title} (${url})`));
