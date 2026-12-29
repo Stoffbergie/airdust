@@ -2,9 +2,17 @@
 import type { DatabaseSync } from "node:sqlite";
 import * as NodeTimersPromises from "node:timers/promises";
 
-import type { AvatarTint, NewChatDirectoryView } from "@airdust/contracts";
+import type {
+  AvatarTint,
+  ChatPersonToMention,
+  NewChatDirectoryView,
+  PeopleToMentionView,
+} from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
+import { isBotPersonKey } from "./chatAuthorId.ts";
+import { listChatMemberKeys } from "./chatPeople.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import {
   type AccountPerson,
@@ -19,7 +27,7 @@ import {
 import { type ChatAccountRow, mergeSenderPeople, normalizeEmail } from "./newChatSenders.ts";
 import { readPresenceObservation } from "./peoplePresence.ts";
 import { readPictureUrls, toPersonKey } from "./personPictures.ts";
-import { sqlAll } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
 
@@ -211,6 +219,45 @@ function mergeDirectMessagePeople(
   }
 }
 
+/** Lists everyone known in one account, except the person themself, and bots with their own chat. */
+function readAccountPeople(
+  db: DatabaseSync,
+  account: ChatAccountRow,
+  findPicture: AccountReadContext["findPicture"],
+): ReadonlyArray<AccountPerson> {
+  const { selfKeys, excludedKeys } = readAccountKeySets(db, account);
+  const byKey = new Map<string, AccountPerson>();
+  addKnownAccountPeople(db, account, findPicture, byKey);
+  mergeDirectMessagePeople({ db, account, selfKeys, excludedKeys, findPicture }, byKey);
+  mergeSenderPeople(db, account, excludedKeys, byKey);
+  return [...byKey.values()];
+}
+
+/** Lists whom a message in a chat can name, those written with last first. */
+export function queryPeopleToMention(db: DatabaseSync, channelId: string): PeopleToMentionView {
+  const chat = sqlGet<{ readonly account_id: string; readonly meta_json: string }>(
+    db,
+    `SELECT account_id, meta_json FROM containers WHERE id = ?`,
+    channelId,
+  );
+  const account = readEnabledChatAccounts(db).find(({ id }) => id === chat?.account_id);
+  if (account === undefined) return { isRead: true, here: [], others: [] };
+  const { excludedKeys } = readAccountKeySets(db, account);
+  const memberKeys = new Set(listChatMemberKeys(db, channelId));
+  const here: Array<ChatPersonToMention> = [];
+  const others: Array<ChatPersonToMention> = [];
+  const people = readAccountPeople(db, account, readPictureUrls(db)).toSorted(
+    (a, b) => b.lastMs - a.lastMs || a.name.localeCompare(b.name),
+  );
+  for (const { personId: id, dmId, name, initials, tint, avatarUrl } of people) {
+    if (id === undefined || excludedKeys.has(id) || isBotPersonKey(id)) continue;
+    const isHere = memberKeys.has(id) || dmId === channelId;
+    (isHere ? here : others).push({ id, name, initials, tint, avatarUrl });
+  }
+  const meta = parseJsonSafe<ChatContainerMeta>(chat?.meta_json ?? "", {});
+  return { isRead: meta.membersReadAtMs !== undefined, here, others };
+}
+
 /**
  * Lists everyone and every channel or group chat that New chat can open or message. Lets the daemon
  * answer other requests after each account.
@@ -219,12 +266,7 @@ export async function queryNewChatDirectory(db: DatabaseSync): Promise<NewChatDi
   const findPicture = readPictureUrls(db);
   const entries: Array<AccountPerson> = [];
   for (const account of readEnabledChatAccounts(db)) {
-    const { selfKeys, excludedKeys } = readAccountKeySets(db, account);
-    const byKey = new Map<string, AccountPerson>();
-    addKnownAccountPeople(db, account, findPicture, byKey);
-    mergeDirectMessagePeople({ db, account, selfKeys, excludedKeys, findPicture }, byKey);
-    mergeSenderPeople(db, account, excludedKeys, byKey);
-    entries.push(...byKey.values());
+    entries.push(...readAccountPeople(db, account, findPicture));
     await NodeTimersPromises.setImmediate();
   }
   return {

@@ -1,13 +1,10 @@
-import type { ChannelMemberView } from "@airdust/contracts";
+import type { ChatPersonToMention, PeopleToMentionView } from "@airdust/contracts";
 
 import { insertName } from "./mentionEditing.ts";
 import { insertWritten, selectionIn } from "./writtenEditing.ts";
 
 /** Somebody a message can name. The id is theirs in Teams or Slack, or their address in a mail. */
-export type MentionPerson = Pick<
-  ChannelMemberView,
-  "id" | "name" | "initials" | "tint" | "avatarUrl"
->;
+export type MentionPerson = ChatPersonToMention;
 
 /** Whom a message can name: who is in a chat, or who gets the mail. */
 export type MentionSource =
@@ -15,6 +12,7 @@ export type MentionSource =
   | { readonly people: ReadonlyArray<MentionPerson> };
 
 const QUERY_RE = /(?:^|[\s(])@(?<name>|[^\s@]{1,40}(?:\s[^\s@]{0,40}){0,4})$/u;
+const MAX_OTHERS = 30;
 const WORD_TAIL_RE = /^[\p{L}\p{N}_-]+/u;
 
 function toWords(text: string): ReadonlyArray<string> {
@@ -23,7 +21,7 @@ function toWords(text: string): ReadonlyArray<string> {
 }
 
 /** Finds the people whose name has a word that starts with each typed one, best matches first. */
-export function findMentions(
+function findMentions(
   people: ReadonlyArray<MentionPerson>,
   typed: string,
 ): ReadonlyArray<MentionPerson> {
@@ -40,6 +38,18 @@ export function findMentions(
   return [...found.filter(startsWithIt), ...found.filter((entry) => !startsWithIt(entry))].map(
     ({ person }) => person,
   );
+}
+
+/** Finds whom to offer for what is typed. Those who are here come first. */
+export function findPeopleToMention(
+  people: PeopleToMentionView,
+  typed: string,
+): PeopleToMentionView {
+  return {
+    isRead: people.isRead,
+    here: findMentions(people.here, typed),
+    others: findMentions(people.others, typed).slice(0, MAX_OTHERS),
+  };
 }
 
 /** Reads the name that is being typed behind an at sign, with where it stands. */

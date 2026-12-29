@@ -189,3 +189,4 @@ export {
   type WorkspaceSnapshotUpdate,
 } from "./workspace.ts";
 export { WrittenLine, WrittenSpan, WrittenText } from "./written.ts";
+export type { ChatPersonToMention, PeopleToMentionView } from "./peopleToMention.ts";
