@@ -100,11 +100,14 @@ const DM_UNREAD_SQL = `MAX(
       AND (i.flags_mask & ${String(READ_FLAG | 8)}) = 0
       AND i.created_at > ${DM_READ_UP_TO_SQL}) + (SELECT count(*) ${UNREAD_QUOTED_REPLIES_SQL})))`;
 
+/** What the last message `m` of a chat says, or the names of its files. */
+export const LAST_TEXT_SQL = `COALESCE(NULLIF(m.snippet, ''),
+  (SELECT group_concat(filename, ', ') FROM attachments WHERE item_id = m.id), '')`;
+
 /** Columns with the last message `m` of a chat. */
 export const LAST_MESSAGE_COLUMNS_SQL = `m.created_at AS last_ms, m.sender_name AS last_sender,
   (m.flags_mask & 8) != 0 AS last_is_own,
-  COALESCE(NULLIF(m.snippet, ''), (SELECT group_concat(filename, ', ') FROM attachments
-                                   WHERE item_id = m.id), '') AS last_text`;
+  ${LAST_TEXT_SQL} AS last_text`;
 
 /** What `LAST_MESSAGE_COLUMNS_SQL` reads. */
 export interface LastMessageRow {

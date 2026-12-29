@@ -53,6 +53,11 @@ function UnreadThreadNotice({ conversation, directMessages }: ChatStreamViewProp
   );
 }
 
+/** Whether somebody else wrote in the chat of a row after a moment. */
+function hasNewsSince(item: InboxItem | undefined, sinceMs: number): boolean {
+  return item !== undefined && item.isAnswered !== true && item.arrivedAt > sinceMs;
+}
+
 /** Teams and Slack conversations: the list, and the picked one. */
 export function ChatStreamView(props: ChatStreamViewProps) {
   const { conversation, inboxItem } = props;
@@ -68,7 +73,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     keptUnread !== null &&
     keptUnread.channelId === conversation.channelId &&
     keptUnread.openCount === props.openCount &&
-    (inboxItem?.arrivedAt === undefined || inboxItem.arrivedAt <= keptUnread.arrivedAt);
+    !hasNewsSince(inboxItem, keptUnread.arrivedAt);
   if (keptUnread !== null && !isHeldUnread) setKeptUnread(null);
 
   const selectConversation = (id: string, withUnreadThread = false) => {

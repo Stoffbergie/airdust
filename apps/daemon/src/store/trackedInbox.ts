@@ -42,7 +42,12 @@ export function trackInboxItems(
     readonly liveNowMs: number | undefined;
   },
 ): TrackedList<PlacedInboxItem, ReadonlyArray<InboxItemView>> {
-  const listed = { ...options, skipHiddenChats: true, skipRepeatedChats: true };
+  const listed = {
+    ...options,
+    skipHiddenChats: true,
+    skipRepeatedChats: true,
+    followsOwnAnswers: true,
+  };
   return {
     tables: INBOX_TABLES,
     findTouched: (changes) => findTouchedRows(db, changes),

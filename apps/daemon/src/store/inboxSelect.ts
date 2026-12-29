@@ -1,0 +1,55 @@
+import { WITH_UNSENT_SQL } from "./chatDelivery.ts";
+import { LAST_TEXT_SQL } from "./ChatListQuery.ts";
+import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
+import { DELETED_FLAG } from "./shownInChannel.ts";
+
+const SHOWN_LENGTH = 180;
+
+/**
+ * Joins `m`, what the person wrote last in the chat of inbox row `i` after the message the row is
+ * for. An unread row keeps showing that message, unless the person marked it unread themself.
+ */
+export const JOIN_OWN_ANSWER_SQL = `LEFT JOIN items m ON m.rowid = (
+  SELECT own.rowid FROM items own JOIN containers c ON c.id = own.container_id
+  WHERE i.kind = 'channel' AND own.container_id = i.channel_id AND own.created_at > i.arrived_at
+    AND (own.flags_mask & ${String(DELETED_FLAG | 8)}) = 8
+    AND (i.unread = 0 OR (c.meta_json ->> '$.keptUnreadAtMs' IS NOT NULL
+      AND c.meta_json ->> '$.keptUnreadId' = i.target_id))
+  ORDER BY own.created_at DESC LIMIT 1)`;
+
+const ANSWER_LABEL_SQL = `CASE (${WITH_UNSENT_SQL} SELECT is_waiting FROM unsent WHERE unsent.row = m.rowid)
+  WHEN 0 THEN 'Not sent: ' WHEN 1 THEN 'Waiting to send: ' ELSE 'You: ' END`;
+
+/** Where inbox row `i` leads: the thread of the answer `m`, or the chat itself outside a thread. */
+export const SHOWN_THREAD_SQL = `IIF(m.rowid IS NULL, i.thread_id,
+  IFNULL(m.parent_item_id, m.container_id))`;
+
+/** The columns of inbox row `i` that go by the answer `m`, where there is one. */
+const ANSWERED_COLUMNS_SQL = `m.rowid IS NOT NULL AS is_answered,
+  ${SHOWN_THREAD_SQL} AS thread_id,
+  IIF(m.rowid IS NULL, i.snippet,
+    ${ANSWER_LABEL_SQL} || substr(${LAST_TEXT_SQL}, 1, ${String(SHOWN_LENGTH)})) AS snippet,
+  IFNULL(m.created_at, i.arrived_at) AS arrived_at`;
+
+const STORED_COLUMNS_SQL = `0 AS is_answered, i.thread_id, i.snippet, i.arrived_at`;
+
+function buildInboxSelect(followsOwnAnswers: boolean): string {
+  return `
+  SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id,
+         ${followsOwnAnswers ? ANSWERED_COLUMNS_SQL : STORED_COLUMNS_SQL},
+         i.channel_id, i.calendar_day, i.calendar_day_num, i.draft_ref, i.agent_client, i.sender,
+         it.sender_email, COALESCE(it.sender_subject_id, '') AS sender_subject_id,
+         ${INBOX_PEER_COLUMNS_SQL},
+         COALESCE(it.flags_mask & 8, 0) != 0 AS is_self,
+         i.title, i.time_label, i.group_label, i.event_start_at,
+         i.initials, i.tint, i.avatar_url AS sender_avatar_url, i.unread, i.flagged, i.overlap_cue, i.rev, i.state,
+         t.snoozed_until, t.woke_at
+  FROM inbox_items i LEFT JOIN local_triage_intent t ON t.inbox_id = i.id
+  LEFT JOIN items it ON it.id = i.target_id AND it.account_id = i.account_id
+  ${followsOwnAnswers ? JOIN_OWN_ANSWER_SQL : ""}`;
+}
+
+/** Selects the rows as the window shows them, where a chat goes by the last answer in it. */
+export const SHOWN_SELECT = buildInboxSelect(true);
+/** Selects the rows by the message each is for. */
+export const STORED_SELECT = buildInboxSelect(false);

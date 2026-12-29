@@ -40,7 +40,10 @@ export function useReadState(
 ) {
   const { isPaused, findItem } = options;
   const [kept, setKept] = useState<Pick<InboxItemView, "id" | "arrivedAt"> | null>(null);
-  const isKeptUnread = kept !== null && item?.id === kept.id && item.arrivedAt === kept.arrivedAt;
+  const isKeptUnread =
+    kept !== null &&
+    item?.id === kept.id &&
+    (item.isAnswered === true || item.arrivedAt <= kept.arrivedAt);
   if (kept !== null && !isKeptUnread) setKept(null);
   const isWaiting =
     !isPaused && item !== null && item.unread && !isFolderRow(item) && !isKeptUnread;

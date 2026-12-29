@@ -10,7 +10,8 @@ import type {
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
-import { INBOX_PEER_COLUMNS_SQL, readPersonPresenceForRow } from "./peoplePresence.ts";
+import { SHOWN_SELECT, STORED_SELECT } from "./inboxSelect.ts";
+import { readPersonPresenceForRow } from "./peoplePresence.ts";
 import {
   findPicturesFor,
   type FindPictureUrl,
@@ -41,6 +42,7 @@ interface InboxRowSql {
   readonly time_label: string;
   readonly group_label: string;
   readonly arrived_at: number;
+  readonly is_answered: number;
   readonly event_start_at: number | null;
   readonly initials: string | null;
   readonly tint: string | null;
@@ -117,6 +119,7 @@ function mapInboxRow(
     snippet: row.snippet,
     time: shown.time,
     arrivedAt: row.arrived_at,
+    isAnswered: row.is_answered === 1 ? true : undefined,
     eventStartAt: row.event_start_at ?? undefined,
     initials: row.initials ?? undefined,
     tint: (row.tint ?? undefined) as AvatarTint | undefined,
@@ -139,18 +142,6 @@ function mapInboxRow(
 const MAX_LISTED_ITEMS = 2_000;
 const MIN_LISTED_PER_ACCOUNT = 200;
 const NO_LIMIT = -1;
-
-const INBOX_SELECT = `
-  SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id, i.thread_id,
-         i.channel_id, i.calendar_day, i.calendar_day_num, i.draft_ref, i.agent_client, i.sender,
-         it.sender_email, COALESCE(it.sender_subject_id, '') AS sender_subject_id,
-         ${INBOX_PEER_COLUMNS_SQL},
-         COALESCE(it.flags_mask & 8, 0) != 0 AS is_self,
-         i.title, i.snippet, i.time_label, i.group_label, i.arrived_at, i.event_start_at,
-         i.initials, i.tint, i.avatar_url AS sender_avatar_url, i.unread, i.flagged, i.overlap_cue, i.rev, i.state,
-         t.snoozed_until, t.woke_at
-  FROM inbox_items i LEFT JOIN local_triage_intent t ON t.inbox_id = i.id
-  LEFT JOIN items it ON it.id = i.target_id AND it.account_id = i.account_id`;
 
 const NOT_A_HIDDEN_CHAT_SQL = `((i.channel_id IS NULL AND i.kind != 'channel') OR i.kind = 'agent' OR EXISTS (
   SELECT 1 FROM containers c
@@ -184,6 +175,8 @@ interface InboxListOptions {
   readonly accountIds?: ReadonlyArray<string>;
   readonly skipHiddenChats?: boolean;
   readonly skipRepeatedChats?: boolean;
+  /** Has a chat show what the person wrote in it last, when that is newer than its message. */
+  readonly followsOwnAnswers?: boolean;
   readonly liveNowMs?: number | undefined;
   readonly limit?: number | undefined;
 }
@@ -209,7 +202,7 @@ function buildListedRowsSql(
   if (options.skipHiddenChats === true) whereParts.push(NOT_A_HIDDEN_CHAT_SQL);
   if (options.skipRepeatedChats === true) whereParts.push(NOT_A_REPEATED_CHAT_SQL);
   return `SELECT *, ${CAME_AT_SQL} AS came_at
-    FROM (${INBOX_SELECT} WHERE ${whereParts.join(" AND ")}
+    FROM (${options.followsOwnAnswers === true ? SHOWN_SELECT : STORED_SELECT} WHERE ${whereParts.join(" AND ")}
       ${filterByIds("i.id", ids).sql})`;
 }
 
@@ -281,7 +274,7 @@ export function queryInboxItemsByStates(
   const rows = states.flatMap((state) =>
     sqlAll<InboxRowSql>(
       db,
-      `${INBOX_SELECT}
+      `${SHOWN_SELECT}
        JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
        WHERE i.state = ? AND i.account_id = ifnull(?, i.account_id)
          AND ${IS_IN_INBOX_SQL}
@@ -335,7 +328,7 @@ export function queryInboxItemById(
 ): InboxItemView | undefined {
   const row = sqlGet<InboxRowSql>(
     db,
-    `${INBOX_SELECT}
+    `${SHOWN_SELECT}
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
      WHERE (i.id = ? OR i.thread_id = (SELECT thread_id FROM items WHERE id = ?))
        AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_SWITCHED_OFF_SQL}`,
