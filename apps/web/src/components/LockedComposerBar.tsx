@@ -66,6 +66,8 @@ interface LockedComposerBarProps {
   readonly allowSend: boolean;
   readonly replyTargets?: MailReplyTargets | undefined;
   readonly answeredItemId?: string | undefined;
+  /** Whether the text answers a message although none was picked, as in a thread in WhatsApp. */
+  readonly isAnswer?: boolean | undefined;
   readonly canFollowNewest?: boolean | undefined;
   readonly sendBlocked?: boolean | undefined;
   readonly notice?: ReactNode;
@@ -268,7 +270,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
         onEnableSend={props.onEnableSend}
         onEditLast={hasContent ? undefined : props.onEditLast}
         files={files}
-        isAnswer={saved.answered !== undefined}
+        isAnswer={props.isAnswer === true || saved.answered !== undefined}
         top={
           <>
             {props.notice}

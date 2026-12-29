@@ -99,15 +99,16 @@ function validateChatFiles(source: string, files: ReadonlyArray<OutgoingFile>): 
 /** Refuses an answer that could not go out with the message it answers. */
 function assertCanAnswer(store: StoreDb, source: string, options: StageChatMessageOptions): void {
   const { answersId, channelId, parentId, body } = options;
-  if (answersId === undefined) return;
   const isWhatsApp = source === "whatsapp";
+  const isAnswer = answersId !== undefined || parentId !== undefined;
+  if (isWhatsApp && isAnswer && body.trim().length === 0)
+    throw new Error("Write something to go with your reply");
+  if (answersId === undefined) return;
   const canQuote =
     isWhatsApp || (parentId !== undefined && isThreadedByQuotes(store.db, channelId));
   if (!canQuote || quoteStoredMessage(store.db, answersId, channelId) === undefined) {
     throw new Error("The message you answer is no longer there");
   }
-  if (isWhatsApp && body.trim().length === 0)
-    throw new Error("Write something to go with your reply");
 }
 
 function writeNewStagedChat(
@@ -170,9 +171,6 @@ export function stageChatMessage(
   const { beforeStage, verifyAttachments, ...payloadBase } = options;
   const ch = loadChatContainer(store, options.channelId);
   assertChatParentOwned(store, options.channelId, ch.account_id, options.parentId);
-  if (ch.source === "whatsapp" && options.parentId !== undefined) {
-    throw new Error("WhatsApp has no threads. Write in the chat instead.");
-  }
   assertCanAnswer(store, ch.source, options);
   if (ch.source === "slack" && options.written !== undefined) requireSlackLength(options.written);
   if (ch.source === "whatsapp") {

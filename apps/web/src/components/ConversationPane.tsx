@@ -157,7 +157,7 @@ function ConversationSideContent(props: {
       self={props.self}
       askedAtMs={conversation.threadAskedAtMs}
       allowSend={view.allowSend}
-      isThreadedByQuotes={heading?.isDirectMessage === true && heading.source === "teams"}
+      isThreadedByQuotes={heading?.isDirectMessage === true && heading.source !== "slack"}
       onEnableSend={view.onEnableSend}
       loading={conversation.loading}
       isOpened={conversation.isOpened}
@@ -217,7 +217,7 @@ export function ConversationPane(props: ConversationPaneProps) {
       }),
     allowSend: props.allowSend,
     boxKey: chatDraftKey(channelId),
-    ...(heading?.source === "whatsapp" && listWhatsAppActions(channelId, props)),
+    ...(heading?.source === "whatsapp" && listWhatsAppActions(props.onToggleReaction)),
   };
 
   return (

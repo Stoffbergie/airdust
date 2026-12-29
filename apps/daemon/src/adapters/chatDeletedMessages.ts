@@ -77,7 +77,7 @@ function emptyPlace(store: StoreDb, target: ChatMessageTarget, itemId: string): 
 
 /**
  * Removes the messages a page says were deleted, and returns whether any were stored here. Slack
- * sends what stays in the place of one with replies, and Teams does not.
+ * sends what stays in the place of one with replies, and the others do not.
  */
 export function removeDeletedMessages(
   store: StoreDb,
@@ -92,7 +92,7 @@ export function removeDeletedMessages(
     const itemId = buildChatMessageId(target, externalId);
     const keepsPlace =
       externalId === deletedStartId ||
-      (target.source === "teams" &&
+      (target.source !== "slack" &&
         (repliedToIds.has(externalId) || hasStoredReplies(store.db, itemId)));
     const isNew = keepsPlace ? emptyPlace(store, target, itemId) : store.deleteItem(itemId);
     if (!isNew) continue;
