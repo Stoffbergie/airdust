@@ -3,6 +3,7 @@ import { ListboxItem } from "@ui-sdk/react/listbox";
 import { Check, Clock, Inbox } from "lucide-react";
 import { memo } from "react";
 
+import { useAgentCopyNote } from "../lib/agentCopy.ts";
 import { isFolderRow, isPutAway } from "../lib/inboxItems.ts";
 import { useMarkedItem } from "../lib/inboxMarks.ts";
 import {
@@ -65,6 +66,7 @@ export const InboxFeedLine = memo(function InboxFeedLine({
   const item = useMarkedItem(loadedItem);
   const cue = resolveRowCue(item, rsvp);
   const hasActions = !isFolderRow(item);
+  const hasCopyNote = useAgentCopyNote(item.id) !== undefined;
   return (
     <HoverCardTrigger
       controller={hoverController}
@@ -96,7 +98,9 @@ export const InboxFeedLine = memo(function InboxFeedLine({
           {resolveRowSubtitle(item, rsvp)}
         </span>
         {cue !== undefined && <OverlapCue label={cue} compact />}
-        <span className="airdust-line-time inline-flex shrink-0 group-hover:hidden">
+        <span
+          className={`inline-flex shrink-0 ${hasCopyNote ? "" : "airdust-line-time group-hover:hidden"}`}
+        >
           <InboxRowTime item={item} />
         </span>
       </ListboxItem>

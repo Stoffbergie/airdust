@@ -20,6 +20,8 @@ interface MailActionHeaderProps {
   /** The conversation once it is read, with the mail that is meant when only one is. */
   readonly detail: MailThreadDetail | undefined;
   readonly messageId: string | undefined;
+  /** What is copied for an assistant: the shown message, or the conversation. */
+  readonly copyId: string;
   readonly onSettle: () => void;
   readonly onRestoreToInbox?: (() => void) | undefined;
   readonly onToggleFlag: () => void;
@@ -101,12 +103,13 @@ export function MailActionHeader(props: MailActionHeaderProps) {
             <TriageButtons {...props} />
           </>
         )}
-        <AgentCopyButton id={props.messageId ?? props.item.id} className={TOOLBAR_BTN} />
+        <AgentCopyButton id={props.copyId} className={TOOLBAR_BTN} />
         <MailMoreMenu
           buttonClass={TOOLBAR_BTN}
           filing={props.filing}
           detail={props.detail}
           messageId={props.messageId}
+          copyId={props.copyId}
         />
       </Toolbar>
     </header>

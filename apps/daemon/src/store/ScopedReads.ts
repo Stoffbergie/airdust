@@ -1,12 +1,14 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
+import type { MailPerson } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { findFolderMail } from "./FolderMailQuery.ts";
+import { writeMailPerson } from "./mailCorrespondence.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
-import { sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
 import { queryReminderSteps } from "./ReminderExtras.ts";
 import { readScopedChat } from "./scopedChatRead.ts";
@@ -108,6 +110,27 @@ function findStoredItem(
   );
 }
 
+/** Reads who a waiting draft is for and all of its text. The inbox has only the start of it. */
+function readDraft(db: DatabaseSync, inboxId: string) {
+  const draft = sqlGet<{
+    readonly to_json: string;
+    readonly cc_json: string;
+    readonly body_paragraphs_json: string;
+    readonly closing_text: string;
+  }>(
+    db,
+    `SELECT to_json, cc_json, body_paragraphs_json, closing_text FROM drafts WHERE inbox_id = ?`,
+    inboxId,
+  );
+  if (draft === undefined) return {};
+  const paragraphs = parseJsonSafe<ReadonlyArray<string>>(draft.body_paragraphs_json, []);
+  return {
+    to: parseJsonSafe<ReadonlyArray<MailPerson>>(draft.to_json, []).map(writeMailPerson),
+    cc: parseJsonSafe<ReadonlyArray<MailPerson>>(draft.cc_json, []).map(writeMailPerson),
+    text: [...paragraphs, draft.closing_text].filter(Boolean).join("\n\n"),
+  };
+}
+
 function readInboxEntry(
   db: DatabaseSync,
   accounts: AccountFilter,
@@ -148,13 +171,8 @@ function readInboxEntry(
     !queryIncludedChatIds(db, accounts.ids, [entry.channel_id]).has(entry.channel_id);
   if (isInHiddenChat) return undefined;
   if (entry.kind === "agent") {
-    return {
-      kind: "draft",
-      id: entry.id,
-      accountId: entry.account_id,
-      title: entry.title,
-      text: entry.snippet,
-    };
+    const base = { kind: "draft", id: entry.id, accountId: entry.account_id } as const;
+    return { ...base, title: entry.title, text: entry.snippet, ...readDraft(db, entry.id) };
   }
   if (entry.channel_id !== null) {
     return readScopedChat(db, accounts, { chatId: entry.channel_id, request });

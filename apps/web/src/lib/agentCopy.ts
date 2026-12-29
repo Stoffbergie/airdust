@@ -4,7 +4,11 @@ import { useEffect, useSyncExternalStore } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { AgentCopyView, AgentCopyWay } from "@airdust/contracts";
 
+import { flushOpenNote } from "./notes/noteSaver.ts";
+import { isLoadedMessage } from "./sendingMessages.ts";
+
 const SHOWN_FOR_MS = 1_800;
+const OPEN_ON_TOP = 'dialog[open]:not(.airdust-side-drawer), [role="dialog"], [role="menu"]';
 
 interface CopyNote {
   readonly id: string;
@@ -34,14 +38,15 @@ function describeCopy({ way, messageCount }: AgentCopyView): string {
   return `Copied with ${String(messageCount)} ${messageCount === 1 ? "message" : "messages"}`;
 }
 
-/** The messages that text is selected in, when this is one of them. Otherwise only this one. */
-function listChosenIds(id: string): ReadonlyArray<string> {
+/** The messages that text is selected in, without those that are still being sent. */
+function listSelectedIds(): ReadonlyArray<string> {
   const selection = window.getSelection();
-  if (selection === null || selection.isCollapsed) return [id];
+  if (selection === null || selection.isCollapsed) return [];
   const selected = [...document.querySelectorAll<HTMLElement>("[data-chat-message]")]
     .filter((row) => selection.containsNode(row, true))
-    .map((row) => row.dataset["chatMessage"] ?? "");
-  return selected.includes(id) ? [...new Set(selected)] : [id];
+    .map((row) => row.dataset["chatMessage"] ?? "")
+    .filter((id) => isLoadedMessage({ id }));
+  return [...new Set(selected)];
 }
 
 /**
@@ -49,8 +54,11 @@ function listChosenIds(id: string): ReadonlyArray<string> {
  * it with what was said around it. How that went shows where it was asked for.
  */
 export async function copyForAgent(id: string, way?: AgentCopyWay): Promise<void> {
+  const selectedIds = listSelectedIds();
+  const ids = selectedIds.includes(id) ? selectedIds : [id];
   try {
-    const params = { ids: listChosenIds(id), way };
+    await flushOpenNote(id);
+    const params = { ids, way };
     const copied = await callDaemonRpc<AgentCopyView>("agents.copyText", params);
     await navigator.clipboard.writeText(copied.text);
     showNote({ id, label: describeCopy(copied), hasFailed: false });
@@ -64,11 +72,27 @@ export function useAgentCopyNote(id: string): CopyNote | undefined {
   return useSyncExternalStore(subscribe, () => (shownNote?.id === id ? shownNote : undefined));
 }
 
-/** What the pointer is on, or else what is open. */
+function readCopyId(element: HTMLElement | null | undefined): string | undefined {
+  const { agentCopy, chatMessage, inboxId } = element?.dataset ?? {};
+  return agentCopy ?? chatMessage ?? inboxId;
+}
+
+/** What the pointer is on, or else what is selected, has the focus or is open. */
 function findPointedId(): string | undefined {
-  const pointed = document.querySelectorAll<HTMLElement>("[data-chat-message]:hover");
+  const pointed = document.querySelectorAll<HTMLElement>(
+    "[data-chat-message]:hover, [data-inbox-id]:hover",
+  );
+  const focused = document.activeElement?.closest<HTMLElement>(
+    "[data-agent-copy], [data-chat-message], [data-inbox-id]",
+  );
   const opened = document.querySelectorAll<HTMLElement>("header [data-agent-copy]");
-  return [...pointed].at(-1)?.dataset["chatMessage"] ?? [...opened].at(-1)?.dataset["agentCopy"];
+  const reachable = [...opened].filter((button) => button.closest("[inert]") === null);
+  return (
+    readCopyId([...pointed].at(-1)) ??
+    listSelectedIds().at(-1) ??
+    readCopyId(focused) ??
+    readCopyId(reachable.at(-1))
+  );
 }
 
 /** Copies for an assistant with Command Shift C. With Option too it copies everything as text. */
@@ -77,6 +101,7 @@ export function useAgentCopyKeys(): void {
     const onKeyDown = (event: KeyboardEvent) => {
       const hasCommand = event.metaKey || event.ctrlKey;
       if (event.code !== "KeyC" || !hasCommand || !event.shiftKey || event.repeat) return;
+      if (document.querySelector(OPEN_ON_TOP) !== null) return;
       const id = findPointedId();
       if (id === undefined) return;
       event.preventDefault();

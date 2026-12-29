@@ -95,6 +95,7 @@ export function MailDetailPane({
     openedId: opened?.id,
     openedMessageId,
   });
+  const copyId = shownMessageId ?? openedMessageId ?? item.id;
   const handleForward = () => onForward(item.id, isOpenedKnown ? messageToAnswerId : undefined);
   const accountAddress = loadedDetail?.accountAddress ?? item.account;
   const subject = loadedDetail?.subject ?? item.title;
@@ -110,7 +111,7 @@ export function MailDetailPane({
   useSingleKeyShortcuts(!shortcutsDisabled, {
     r: handleReply,
     f: handleForward,
-    c: () => void copyForAgent(shownMessageId ?? item.id),
+    c: () => void copyForAgent(copyId),
   });
 
   return (
@@ -120,6 +121,7 @@ export function MailDetailPane({
         subject={subject}
         detail={loadedDetail}
         messageId={shownMessageId}
+        copyId={copyId}
         isSettledOrSnoozed={isSettledOrSnoozed}
         onForward={handleForward}
         onArchive={() => onArchive(item.id)}

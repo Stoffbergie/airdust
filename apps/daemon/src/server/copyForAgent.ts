@@ -1,4 +1,6 @@
+// @effect-diagnostics globalDate:off
 import type { AgentCopyView, AgentCopyWay } from "@airdust/contracts";
+import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { queryAgents, queryGrantableAccounts } from "../store/AgentConnectionQueries.ts";
 import { sqlGet } from "../store/queryRows.ts";
@@ -23,7 +25,7 @@ function canAnyAgentRead(store: StoreDb, accountId: string): boolean {
 
 /**
  * Notes and reminders are known in the window by another id than the one `read` takes, and a chat
- * in the inbox stands for the message that put it there.
+ * or mail in the inbox stands for the message that put it there.
  */
 function toReadableId(store: StoreDb, id: string): string {
   const item = sqlGet<{ readonly id: string }>(
@@ -31,7 +33,7 @@ function toReadableId(store: StoreDb, id: string): string {
     `SELECT id FROM items WHERE thread_id = ?1 AND source IN ('notes', 'reminders')
      UNION ALL
      SELECT items.id FROM inbox_items JOIN items ON items.id = inbox_items.target_id
-     WHERE inbox_items.id = ?1 AND inbox_items.kind = 'channel'
+     WHERE inbox_items.id = ?1 AND inbox_items.kind IN ('channel', 'mail')
      LIMIT 1`,
     id,
   );
@@ -56,7 +58,7 @@ function readChosen(store: StoreDb, ids: ReadonlyArray<string>): ScopedItem | un
   const others = ids
     .filter((id) => !readIds.has(id))
     .flatMap((id) => listMessages(readItem(store, id, 1)).filter((message) => message.id === id));
-  const all = [...messages, ...others].toSorted((a, b) => a.at.localeCompare(b.at));
+  const all = [...messages, ...others].toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
   return { ...item, messages: all };
 }
 
@@ -77,7 +79,10 @@ export function copyForAgent(
   const automaticWay = canAnyAgentRead(store, item.accountId) ? "reference" : "context";
   const way = askedWay ?? automaticWay;
   const account = queryGrantableAccounts(store.db).find(({ id }) => id === item.accountId);
-  const place = { ids, accountName: account?.name ?? "" };
+  const chosenIds = listMessages(item)
+    .map(({ id }) => id)
+    .filter((id) => ids.includes(id) || ids.includes(rowIdOfShownMessage(id)));
+  const place = { ids: chosenIds.length > 0 ? chosenIds : ids, accountName: account?.name ?? "" };
   const written = writeCopiedItem(item, place);
   const text =
     way === "reference"
@@ -86,6 +91,6 @@ export function copyForAgent(
   return {
     text: `${text}\n`,
     way,
-    messageCount: way === "context" ? listMessages(item).length : 0,
+    messageCount: way === "context" ? written.messageCount : 0,
   };
 }

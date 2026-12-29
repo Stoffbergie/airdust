@@ -33,7 +33,7 @@ async function copyLink(link: string): Promise<void> {
 function listEntries(options: {
   readonly filing: MailFiling | undefined;
   readonly link: string | undefined;
-  readonly copyId: string | undefined;
+  readonly copyId: string;
   readonly onMove: () => void;
   readonly onPrint: (() => void) | undefined;
 }): ReadonlyArray<MenuEntry> {
@@ -61,7 +61,7 @@ function listEntries(options: {
       onSelect: () => void copyLink(link),
     });
   }
-  if (options.copyId !== undefined) entries.push(...listAgentCopyEntries(options.copyId));
+  entries.push(...listAgentCopyEntries(options.copyId));
   if (filing !== undefined) {
     entries.push(
       { type: "separator", id: "before-delete" },
@@ -85,6 +85,7 @@ export function MailMoreMenu(props: {
   /** The conversation once it is read, with the mail that is meant when only one is. */
   readonly detail: MailThreadDetail | undefined;
   readonly messageId: string | undefined;
+  readonly copyId: string;
 }) {
   const { filing, detail, messageId } = props;
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
@@ -105,7 +106,7 @@ export function MailMoreMenu(props: {
   const entries = listEntries({
     filing,
     link: mail?.link,
-    copyId: messageId ?? detail?.inboxId,
+    copyId: props.copyId,
     onMove: () => {
       if (filing !== undefined) setOpened({ kind: "folders", inboxId: filing.inboxId });
     },
