@@ -81,13 +81,16 @@ pub fn list_tools(level: &str) -> Vec<Value> {
     tools
 }
 
+/// What to ask the daemon, and with what.
+type Call = (&'static str, Value);
+
 /// Gives the call that a tool stands for. The names from before the new tools keep working.
-pub fn find_call(tool: &str, arguments: &Value) -> Option<(&'static str, Value)> {
+pub fn find_call(tool: &str, arguments: &Value) -> Result<Call, String> {
     if tool == ACT_TOOL {
         return find_act(arguments);
     }
     if tool == ASK_TOOL {
-        return Some(find_ask(arguments));
+        return Ok(find_ask(arguments));
     }
     let method = match tool {
         "look" => "look",
@@ -108,12 +111,12 @@ pub fn find_call(tool: &str, arguments: &Value) -> Option<(&'static str, Value)>
         "withdraw_message" => "messages.withdraw",
         "suggest_icon" => "access.suggestIcon",
         "access_status" => "access.status",
-        _ => return None,
+        _ => return Err(format!("Unknown tool: {tool}")),
     };
-    Some((method, arguments.clone()))
+    Ok((method, arguments.clone()))
 }
 
-fn find_ask(arguments: &Value) -> (&'static str, Value) {
+fn find_ask(arguments: &Value) -> Call {
     let is_request = ["reason", "level", "accounts"]
         .iter()
         .any(|name| !arguments[name].is_null());
@@ -126,15 +129,21 @@ fn find_ask(arguments: &Value) -> (&'static str, Value) {
     }
 }
 
-fn find_act(arguments: &Value) -> Option<(&'static str, Value)> {
-    let (method, target, used): (_, _, &[&str]) = match arguments["do"].as_str()? {
-        "reply" => ("drafts.reply", "id", &["text"]),
-        "send" => ("replies.send", "id", &["text"]),
-        "status" => ("messages.status", "id", &[]),
-        "withdraw" => ("messages.withdraw", "id", &[]),
-        "new" => ("drafts.message", "to", &["text", "subject", "account"]),
-        _ => return None,
+fn find_act(arguments: &Value) -> Result<Call, String> {
+    let (method, target, used): (_, _, &[&str]) = match arguments["do"].as_str() {
+        Some("reply") => ("drafts.reply", "id", &["text"]),
+        Some("send") => ("replies.send", "id", &["text"]),
+        Some("status") => ("messages.status", "id", &[]),
+        Some("withdraw") => ("messages.withdraw", "id", &[]),
+        Some("new") => ("drafts.message", "to", &["text", "subject", "account"]),
+        _ => return Err("do has to be reply, new, status, withdraw or send".to_string()),
     };
+    if !used.contains(&"account") && !arguments["account"].is_null() {
+        return Err(
+            "account is only for new. An answer goes out from where the message came in"
+                .to_string(),
+        );
+    }
     let mut params = Map::new();
     params.insert(target.to_string(), arguments["on"].clone());
     for name in used {
@@ -142,5 +151,5 @@ fn find_act(arguments: &Value) -> Option<(&'static str, Value)> {
             params.insert(name.to_string(), arguments[name].clone());
         }
     }
-    Some((method, Value::Object(params)))
+    Ok((method, Value::Object(params)))
 }

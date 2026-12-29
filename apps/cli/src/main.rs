@@ -189,12 +189,9 @@ fn rpc_error(id: &Value, code: i32, message: &str) -> Value {
 
 fn call_tool(connection: &Connection, id: &Value, params: &Value) -> Value {
     let tool = params["name"].as_str().unwrap_or_default();
-    let Some((method, arguments)) = tools::find_call(tool, &params["arguments"]) else {
-        let message = match tool {
-            "act" => "do has to be reply, new, status, withdraw or send".to_string(),
-            _ => format!("Unknown tool: {tool}"),
-        };
-        return rpc_error(id, -32602, &message);
+    let (method, arguments) = match tools::find_call(tool, &params["arguments"]) {
+        Ok(call) => call,
+        Err(message) => return rpc_error(id, -32602, &message),
     };
     let reply = call_daemon(connection, method, &arguments);
     let result = match reply.and_then(|body| read_answer(&body)) {
