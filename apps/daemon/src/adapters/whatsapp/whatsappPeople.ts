@@ -140,11 +140,12 @@ export function readWhatsAppPeople(db: WhatsAppDb, session: WhatsAppSession): Wh
   }
   const names = new Map([[session.selfId, session.name]]);
   const listIds = (id: string) => [id, hiddenIdByPhoneId.get(id) ?? id];
+  const findSavedName = (id: string) => listIds(id).flatMap((one) => nameById.get(one) ?? [])[0];
   const findName = (id: string): string =>
-    nameById.get(id) ?? findWrittenName(db, listIds(id)) ?? describePhone(id) ?? UNNAMED_PERSON;
+    findSavedName(id) ?? findWrittenName(db, listIds(id)) ?? describePhone(id) ?? UNNAMED_PERSON;
   return {
     listIds,
-    isSaved: (id) => id === session.selfId || nameById.has(id),
+    isSaved: (id) => id === session.selfId || findSavedName(id) !== undefined,
     idOf: (jid) => {
       const id = toWhatsAppId(jid);
       return id === session.selfHiddenId ? session.selfId : (phoneIdByHiddenId.get(id) ?? id);

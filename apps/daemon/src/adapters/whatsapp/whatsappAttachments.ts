@@ -58,7 +58,8 @@ const SMALL_PICTURE_TYPE = "image/jpeg";
 const CONTACT = 4;
 const PLACE = 5;
 const LINK = 7;
-const TEMPLATE = 19;
+/** The type of a message a business sent from a template. */
+export const TEMPLATE = 19;
 const GROUP_INVITE = 27;
 /** Photos, videos and voice messages that only the phone may show, and only one time. */
 const SHOWN_ONCE = new Map([

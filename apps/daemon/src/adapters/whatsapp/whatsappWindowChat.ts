@@ -1,7 +1,9 @@
 import { sqlAll } from "../../store/queryRows.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
+import { TEMPLATE } from "./whatsappAttachments.ts";
 import { findPeerId, type WhatsAppChat } from "./whatsappChats.ts";
 import type { WhatsAppDb } from "./whatsappDatabase.ts";
+import { readTemplateText } from "./whatsappDetails.ts";
 import { readWhatsAppChats, type WhatsAppSession } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
 import {
@@ -84,13 +86,15 @@ function toLetters(text: string): string {
 }
 
 function readWordsIn(db: WhatsAppDb, sessions: ReadonlyArray<NamedSession>): ReadonlySet<string> {
-  const rows = sqlAll<{ readonly text: string }>(
+  const rows = sqlAll<{ readonly text: string; readonly metadata: Uint8Array | null }>(
     db,
-    `SELECT ZTEXT AS text FROM ZWAMESSAGE
-     WHERE ZCHATSESSION IN (SELECT value FROM json_each(?)) AND ZTEXT <> ''`,
+    `SELECT COALESCE(m.ZTEXT, '') AS text, f.ZMETADATA AS metadata
+     FROM ZWAMESSAGE m LEFT JOIN ZWAMEDIAITEM f ON f.Z_PK = m.ZMEDIAITEM
+     WHERE m.ZCHATSESSION IN (SELECT value FROM json_each(?))
+       AND (m.ZTEXT <> '' OR m.ZMESSAGETYPE = ${String(TEMPLATE)})`,
     JSON.stringify(sessions.map(({ key }) => key)),
   );
-  return new Set(rows.map(({ text }) => toLetters(text)));
+  return new Set(rows.map(({ text, metadata }) => toLetters(text || readTemplateText(metadata))));
 }
 
 function toReader(
