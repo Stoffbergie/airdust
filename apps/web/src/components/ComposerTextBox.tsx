@@ -17,6 +17,7 @@ import {
   withoutPictures,
   withoutUnderline,
 } from "../lib/draftText.ts";
+import { joinLineToName, leaveMention, lockMentions } from "../lib/mentionEditing.ts";
 import { isPastedText, isPicture } from "../lib/outgoingFiles.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import type { WaitingText } from "../lib/useWaitingText.ts";
@@ -24,8 +25,6 @@ import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.t
 import {
   deleteSelection,
   insertWritten,
-  leaveMention,
-  lockMentions,
   moveCursorToEnd,
   startListAfterDash,
 } from "../lib/writtenEditing.ts";
@@ -46,11 +45,17 @@ function useShownText(
     if (box === null) return;
     if (isSameDraftText(toDraftText(readWrittenDom(box)), toDraftText(written))) return;
     box.replaceChildren(renderWritten(written, accountId));
+    lockMentions(box);
     if (document.activeElement === box) moveCursorToEnd(box);
   }, [boxRef, written, accountId]);
 }
 
-/** Starts a list after a typed dash, and refuses a look that does not arrive. */
+const LINE_JOINING_KEYS: Partial<Record<string, "Backspace" | "Delete">> = {
+  deleteContentBackward: "Backspace",
+  deleteContentForward: "Delete",
+};
+
+/** Starts a list after a typed dash, joins lines at a name, and refuses a look that gets lost. */
 function useTypedLooks(boxRef: RefObject<HTMLDivElement | null>): void {
   useEffect(() => {
     const box = boxRef.current;
@@ -59,7 +64,11 @@ function useTypedLooks(boxRef: RefObject<HTMLDivElement | null>): void {
       const isSpace = event.inputType === "insertText" && event.data === " ";
       const isLost =
         event.inputType === "formatUnderline" && !canUnderline(box.dataset["accountId"]);
-      if (isLost || (isSpace && startListAfterDash(box))) event.preventDefault();
+      const joiningKey = LINE_JOINING_KEYS[event.inputType];
+      const isDone =
+        (isSpace && startListAfterDash(box)) ||
+        (joiningKey !== undefined && joinLineToName(box, joiningKey));
+      if (isLost || isDone) event.preventDefault();
     };
     box.addEventListener("beforeinput", onBeforeInput);
     return () => box.removeEventListener("beforeinput", onBeforeInput);
@@ -80,9 +89,7 @@ function useMentionClicks(boxRef: RefObject<HTMLDivElement | null>): void {
 function leaveStart(box: HTMLDivElement): void {
   const selection = window.getSelection();
   const isAtStart = selection?.isCollapsed === true && selection.anchorOffset === 0;
-  if (selection?.anchorNode === box || (isAtStart && box.contains(selection.anchorNode))) {
-    moveCursorToEnd(box);
-  }
+  if (isAtStart && box.contains(selection.anchorNode)) moveCursorToEnd(box);
 }
 
 const BLOCK_TAGS = new Set(["DIV", "P", "LI", "BLOCKQUOTE"]);
@@ -234,6 +241,7 @@ export function ComposerTextBox(
         onInput={(event) => {
           cutFiredInputRef.current = true;
           lockMentions(event.currentTarget);
+          leaveMention(event.currentTarget);
           props.onChange(readWrittenDom(event.currentTarget));
         }}
         onFocus={(event) => leaveStart(event.currentTarget)}

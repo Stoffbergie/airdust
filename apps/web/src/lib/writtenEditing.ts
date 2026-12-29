@@ -18,7 +18,7 @@ export const TEXT_FORMATS = Object.keys(COMMANDS) as ReadonlyArray<TextFormat>;
  * Changes the text box the way typing does. No other way of changing it can be undone with the undo
  * key, and every browser keeps this one for that reason.
  */
-function change(command: string, value?: string): boolean {
+export function change(command: string, value?: string): boolean {
   return document.execCommand(command, false, value);
 }
 
@@ -46,28 +46,10 @@ export function isCursorAtEnd(box: HTMLElement | null): boolean {
   return behind.toString() === "";
 }
 
-function selectRange(range: Range): void {
+export function selectRange(range: Range): void {
   const selection = window.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
-}
-
-/** Lets nothing be typed inside of a name, also not in one that Redo brought back. */
-export function lockMentions(box: HTMLElement): void {
-  for (const name of box.querySelectorAll<HTMLElement>("[data-mention]")) {
-    name.contentEditable = "false";
-  }
-}
-
-/** Puts the cursor behind a name that was clicked: nothing can be typed inside of it. */
-export function leaveMention(box: HTMLElement): void {
-  const node = selectionIn(box)?.commonAncestorContainer;
-  const element = node instanceof Element ? node : node?.parentElement;
-  const mention = element?.closest("[data-mention]");
-  if (!(mention instanceof HTMLElement)) return;
-  const behind = document.createRange();
-  behind.setStartAfter(mention);
-  selectRange(behind);
 }
 
 /**
@@ -154,7 +136,7 @@ function findLine(box: HTMLElement, { startContainer: node }: Range): Element {
   return element?.closest(LINES) ?? box;
 }
 
-function hasNothingBefore(line: Element, cursor: Range): boolean {
+export function hasNothingBefore(line: Element, cursor: Range): boolean {
   const before = document.createRange();
   before.setStart(line, 0);
   before.setEnd(cursor.startContainer, cursor.startOffset);
