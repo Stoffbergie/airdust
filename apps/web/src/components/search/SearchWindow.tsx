@@ -78,7 +78,7 @@ function SearchFrame(props: {
 
 /**
  * Finds anything in the accounts in view by who, when and kind, and starts new things. With one
- * account on screen it only looks in that one.
+ * account on screen it only looks in that one and in the chats, which no other list has all of.
  */
 export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: () => void }) {
   const { ws, onClose } = props;

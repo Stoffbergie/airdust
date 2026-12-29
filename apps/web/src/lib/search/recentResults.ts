@@ -80,6 +80,7 @@ function sortNewestFirst(results: ReadonlyArray<SearchResultView>): Array<Search
 /**
  * What the search field offers before anything is typed: the next event, then the newest draft that
  * waits, mail and note, among the chats that something was written in last. More mail fills it up.
+ * One account limits everything but the chats.
  */
 export function listRecentResults(
   things: RecentThings,
@@ -98,7 +99,7 @@ export function listRecentResults(
     firstMail,
     newest(things.notes.map(noteToResult))[0],
   ].filter((result) => result !== undefined);
-  const others = [...newest(listChats(things)), ...otherMail];
+  const others = [...sortNewestFirst(listChats(things)), ...otherMail];
   const filling = others.slice(0, MAX_RECENT - events.length - mixed.length);
   return [...events, ...sortNewestFirst([...mixed, ...filling])];
 }

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CloseSearchView, SearchAnswerView, SearchPartKind } from "@airdust/contracts";
+import { isChatSource } from "@airdust/shared/chatSources";
 
 import { readPeopleAndStrangers } from "./knownPeople.ts";
 import { normalizeEmail } from "./newChatSenders.ts";
@@ -41,7 +42,7 @@ const SPANS = ["week", "month"];
 /** What the search window asks for. */
 export interface SearchAnswerRequest {
   readonly query: string;
-  /** The one account in view, or nothing for all of them. */
+  /** The one account to look in besides the chats, or nothing for all of them. */
   readonly accountId?: string | undefined;
   readonly clock: SearchClock;
 }
@@ -59,7 +60,10 @@ type ViewContext = Omit<
   readonly clock: SearchClock;
 };
 
-/** Reads the accounts in view. A switched off account is in no view, also when it is asked for. */
+/**
+ * Reads the accounts in view, which always has the chats and what was sent in them, as only the
+ * search lists them all. A switched off account is in no view, also when it is asked for.
+ */
 function openView(
   db: DatabaseSync,
   { accountId, clock }: SearchAnswerRequest,
@@ -70,9 +74,8 @@ function openView(
     db,
     `SELECT id, seq, source, coalesce(nullif(label, ''), display_name) AS workspaceName
      FROM accounts
-     WHERE enabled = 1 AND id NOT LIKE '%:detected' AND id = coalesce(?, id) ORDER BY seq`,
-    accountId ?? null,
-  );
+     WHERE enabled = 1 AND id NOT LIKE '%:detected' ORDER BY seq`,
+  ).filter(({ id, source }) => (accountId ?? id) === id || isChatSource(source));
   const shelf = readSearchShelf(db);
   const accountIds = new Set(accounts.map(({ id }) => id));
   return {

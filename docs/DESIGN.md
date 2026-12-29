@@ -41,7 +41,7 @@ Airdust intentionally rejects third-party UI plugins. Every source adapter rende
 
 ## Chats
 
-There is no list of all chats. The inbox has every chat that something came in from, and `⌘K` finds the others. It offers the latest chats before anything is typed, and one with something unread has a heavier name and the number. A chat that is opened there stands beside the inbox, with its row selected when it has one.
+There is no list of all chats. The inbox has every chat that something came in from, and `⌘K` finds the others. It offers the latest chats before anything is typed, and one with something unread has a heavier name and the number. A chat that is opened there stands beside the inbox, with its row selected when it has one. Settling it there opens the next row. With one mail account on screen `⌘K` still finds every chat.
 
 - **A chat shows its latest message**, also when the user wrote it: "You: on my way", at the time it was written and in the place that goes with it. One that did not go out says "Not sent". The row leads to where that message is, so a thread only opens when the latest message is in it. A chat with something unread keeps showing that until it was read. Writing in a chat that was settled does not bring it back.
 - **A channel that only brings mentions** keeps to them: its row shows the last mention, or what the user wrote after it. Other talk there never shows in the row and never moves it, read or not.
