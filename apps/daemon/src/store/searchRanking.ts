@@ -31,6 +31,7 @@ export interface AnswerContext extends SearchContext {
     readonly id: string;
     readonly seq: number;
     readonly source: string;
+    readonly workspaceName: string;
   }>;
   readonly accountIds: ReadonlySet<string>;
   readonly ownAddresses: ReadonlySet<string>;
@@ -237,13 +238,15 @@ export function findShownCopy(
 function toPersonResult(ctx: AnswerContext, person: KnownPerson): SearchResultView {
   const email = normalizeEmail(person.email);
   const isWithoutChat = person.source !== "mail" && person.chatId === undefined;
+  const account = ctx.accounts.find(({ id }) => id === person.accountId);
+  const workspaceName = isWithoutChat ? account?.workspaceName : undefined;
   return {
     id: `person:${person.accountId}:${person.subjectId}`,
     kind: "person",
     source: person.source,
     accountId: person.accountId,
     title: person.name,
-    note: email ?? "",
+    note: email ?? workspaceName ?? "",
     initials: person.initials,
     tint: person.tint,
     avatarUrl: ctx.findPicture(person.accountId, person.subjectId),

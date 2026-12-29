@@ -71,8 +71,6 @@ export interface SearchShelf {
   readonly files: ReadonlyArray<ShelvedFile>;
   /** Everyone with mail or a chat of their own. */
   readonly people: ReadonlyArray<KnownPerson>;
-  /** Also everyone chat accounts know but have no chat with. A connection does not search by them. */
-  readonly peopleAndStrangers: ReadonlyArray<KnownPerson>;
   readonly chats: ReadonlyArray<ShelvedChat>;
   readonly repeatedChats: RepeatedChats;
   readonly findPicture: FindPictureUrl;
@@ -270,7 +268,7 @@ export function readSearchShelf(db: DatabaseSync): SearchShelf {
   const shelf: SearchShelf = {
     events: readEvents(db),
     files: readFiles(db),
-    ...readKnownPeople(db),
+    people: readKnownPeople(db),
     chats: readChats(db),
     repeatedChats: readRepeatedChats(db),
     findPicture: readPictureUrls(db),

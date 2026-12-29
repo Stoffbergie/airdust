@@ -250,21 +250,24 @@ function readPeopleWithoutChat(
   });
 }
 
-/** Lists the people of every account, and those with the ones there is no chat with yet. */
-export function readKnownPeople(
+const everyoneByShelf = new WeakMap<SearchShelf, ReadonlyArray<KnownPerson>>();
+
+/** Lists the people on the shelf and those there is no chat with yet, once for each shelf. */
+export function readPeopleAndStrangers(
   db: DatabaseSync,
-): Pick<SearchShelf, "people" | "peopleAndStrangers"> {
-  const chatPeople = readChatPeople(db);
-  const people = readPeopleWithChatOrMail(db, chatPeople);
-  const strangers = readPeopleWithoutChat(db, chatPeople, people);
-  return { people, peopleAndStrangers: [...people, ...strangers] };
+  shelf: SearchShelf,
+): ReadonlyArray<KnownPerson> {
+  const known = everyoneByShelf.get(shelf);
+  if (known !== undefined) return known;
+  const strangers = readPeopleWithoutChat(db, readChatPeople(db), shelf.people);
+  const everyone = [...shelf.people, ...strangers];
+  everyoneByShelf.set(shelf, everyone);
+  return everyone;
 }
 
 /** Lists everyone with mail or a chat of their own, the one heard from last first. */
-function readPeopleWithChatOrMail(
-  db: DatabaseSync,
-  chatPeople: ReadonlyMap<string, ChatPersonRow>,
-): Array<KnownPerson> {
+export function readKnownPeople(db: DatabaseSync): Array<KnownPerson> {
+  const chatPeople = readChatPeople(db);
   const lastMails = readLastMailMoments(db);
   return sqlAll<PersonRow>(db, PEOPLE_SQL)
     .flatMap((row) => {
