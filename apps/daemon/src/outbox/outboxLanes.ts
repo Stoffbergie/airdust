@@ -37,7 +37,7 @@ const MOVING_STATES = `'pending_undo', 'dispatching'`;
 const STUCK_STATES = `'failed', 'uncertain', 'staged_no_send'`;
 
 /** Whether a message can only go out once the person did something about a part before it. */
-export const IS_BEHIND_STUCK_PART_SQL = followsPartSql("outbox", STUCK_STATES);
+export const isBehindStuckPartSql = (row: string) => followsPartSql(row, STUCK_STATES);
 
 /**
  * Has a chat message wait for the ones written before it in the same conversation. Those that still
@@ -54,5 +54,5 @@ export const IN_ORDER_SQL = `AND NOT EXISTS (
     AND earlier.payload_json ->> '$.parentId' IS outbox.payload_json ->> '$.parentId'
     AND ${wholeMessageSql("earlier")} <> ${wholeMessageSql("outbox")}
     AND (${writtenAtSql("earlier")}, earlier.rowid) < (${writtenAtSql("outbox")}, outbox.rowid)
-    AND NOT ${followsPartSql("earlier", STUCK_STATES)})
+    AND NOT ${isBehindStuckPartSql("earlier")})
   AND NOT ${followsPartSql("outbox", `${MOVING_STATES}, ${STUCK_STATES}`)}`;

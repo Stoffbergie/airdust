@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import type { WrittenText } from "@airdust/contracts";
 import { listPictureIds, readPlainText } from "@airdust/shared/writtenText";
 
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
@@ -46,7 +47,7 @@ function requireChatLength(accountId: string, { body, written }: MessageText): v
  * Sorts the files of a message after its text changed. A picture taken out of the text does not go
  * out, and stays with the message for when it is put back. What was uploaded with it is dropped.
  */
-function sortFiles(payload: Record<string, unknown>, { written = [] }: MessageText) {
+function sortFiles(payload: Record<string, unknown>, written: WrittenText) {
   const attached = parseOutgoingFiles(payload["attachments"]);
   const takenOut = parseOutgoingFiles(payload["takenOutFiles"]);
   const placedBefore = listPictureIds(readWritten(payload["written"]) ?? []);
@@ -73,17 +74,14 @@ export function changeOutboxText(store: StoreDb, outboxId: string, { body, writt
   return store.transaction(() => {
     const { kind, account_id: accountId, payload } = readRow(store, outboxId);
     const isChat = CHAT_KINDS.has(kind);
-    const files = sortFiles(payload, { body, written });
+    const files = isChat && written !== undefined ? sortFiles(payload, written) : undefined;
+    const attachments = files?.attachments ?? parseOutgoingFiles(payload["attachments"]);
     const hasFiles =
-      files.attachments.length > 0 ||
+      attachments.length > 0 ||
       (Array.isArray(payload["attachmentNames"]) && payload["attachmentNames"].length > 0);
     if (isChat && body.trim().length === 0 && !hasFiles) throw new Error("Write something first");
     requireChatLength(accountId, { body, written });
-    const change = {
-      body,
-      written: written ?? null,
-      ...(isChat && written !== undefined && files),
-    };
+    const change = { body, written: written ?? null, ...files };
     const changed = store.db
       .prepare(
         `UPDATE outbox SET updated_at = ?,

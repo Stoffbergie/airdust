@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 
 import { splitAtPictures, toPlainText } from "@airdust/shared/writtenText";
 
+import { sqlGet } from "../store/queryRows.ts";
 import { showQueuedChatMessage } from "../store/queuedChatMessage.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ChatOutboxMessage } from "./outboxPolicy.ts";
@@ -40,6 +41,27 @@ export function listMessageParts({
     .filter(({ text, files: own }) => text.body.trim() !== "" || own.length > 0);
 }
 
+/** How far apart the parts of a message are stored, which leaves room for more between two. */
+const PLACE_MS = 100;
+
+/** Where a message stands among the parts of the one it was written in. The first has no place. */
+function readPlace({ payload }: ChatOutboxMessage): number {
+  return typeof payload["place"] === "number" ? payload["place"] : 0;
+}
+
+/** How far it is to the next part of the same message, for a part that is split once more. */
+function readRoomBehind(store: StoreDb, row: ChatOutboxMessage): number {
+  const place = readPlace(row);
+  const next = sqlGet<{ readonly place: number | null }>(
+    store.db,
+    `SELECT min(payload_json ->> '$.place') AS place FROM outbox
+     WHERE payload_json ->> '$.partOf' = ? AND payload_json ->> '$.place' > ?`,
+    String(row.payload.partOf ?? row.id),
+    place,
+  )?.place;
+  return typeof next === "number" ? next - place : 1;
+}
+
 /**
  * Queues a part as a message of its own, right behind the one it was written with. It waits there
  * until the parts before it went out or were discarded.
@@ -49,6 +71,7 @@ function stagePart(
   row: ChatOutboxMessage,
   { text, files, place }: MessagePart & { readonly place: number },
 ): void {
+  const ownPlace = readPlace(row);
   const itemId = `msg-local-${NodeCrypto.randomUUID().slice(0, 8)}`;
   const { channelId, parentId, answersId, quotesId } = row.payload;
   const isAnswer = text.body.trim() !== "";
@@ -61,7 +84,7 @@ function stagePart(
     payload: {
       itemId,
       sendId: itemId,
-      partOf: row.id,
+      partOf: row.payload.partOf ?? row.id,
       place,
       channelId,
       ...text,
@@ -73,7 +96,7 @@ function stagePart(
     .prepare(
       `UPDATE outbox SET created_at = ? + (SELECT created_at FROM outbox WHERE id = ?) WHERE id = ?`,
     )
-    .run(place, row.id, id);
+    .run(Math.round((place - ownPlace) * PLACE_MS), row.id, id);
   showQueuedChatMessage(store, id);
 }
 
@@ -93,7 +116,11 @@ export function splitChatMessage(
   const attachments = kept.files.map(toStored);
   if (others.length > 0) {
     store.transaction(() => {
-      others.forEach((part, index) => stagePart(store, row, { ...part, place: index + 1 }));
+      const ownPlace = readPlace(row);
+      const step = readRoomBehind(store, row) / (others.length + 1);
+      others.forEach((part, index) => {
+        stagePart(store, row, { ...part, place: ownPlace + (index + 1) * step });
+      });
       store.db
         .prepare(
           `UPDATE outbox SET payload_json = json_patch(
