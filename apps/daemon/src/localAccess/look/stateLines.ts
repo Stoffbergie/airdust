@@ -40,8 +40,12 @@ function hasWords(entry: Entry, words: string): boolean {
   return wanted.every((part) => text.includes(foldText(part.replaceAll('"', ""))));
 }
 
-/** Whether an entry is from the person with this address, or with a name that starts like this. */
+/**
+ * Whether an entry is from the person with this address, or with a name that starts like this. A
+ * draft is from nobody, and says who it is for.
+ */
 function isFrom(entry: Entry, who: string): boolean {
+  if (entry["kind"] === "agent") return false;
   const address = readWholeAddress(who);
   const email = readEntryText(entry, "fromEmail");
   if (address !== undefined) return email.toLowerCase() === address;
