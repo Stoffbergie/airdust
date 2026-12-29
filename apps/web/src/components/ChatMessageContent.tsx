@@ -1,8 +1,13 @@
-import { useContext } from "react";
+import { useContext, useRef } from "react";
 
 import type { ChatBodyBlock, ChatLinkView, QuotedMessageView } from "@airdust/contracts";
 
-import { ChatMessageIdContext, ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { toDateKey } from "../lib/calendarDates.ts";
+import {
+  ChatMessageContext,
+  ChatMessageNotesContext,
+  ChatPersonContext,
+} from "../lib/chatPersonContext.ts";
 import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
 import { isOnlyEmoji } from "../lib/emojiOnly.ts";
 import { findPlacedFiles } from "../lib/messageFiles.ts";
@@ -27,6 +32,8 @@ function ChatBlock(props: {
   readonly block: ChatBodyBlock;
   readonly isEdited: boolean;
   readonly markerLength: number | undefined;
+  /** The day it was sent, which "tomorrow" in its text is counted from. */
+  readonly sentKey: string;
   readonly isAnswered: boolean;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenQuoted: OpenQuoted;
@@ -64,6 +71,7 @@ function ChatBlock(props: {
       <ChatText
         spans={spans}
         markerLength={props.markerLength}
+        sentKey={props.sentKey}
         suffix={props.isEdited ? <EditedLabel /> : null}
         onOpenChannel={props.onOpenChannel}
       />
@@ -91,6 +99,7 @@ export function ChatMessageContent(props: {
   const isEdited = msg.edited === true;
   const { accountId, revision } = useContext(ChatPersonContext);
   const ownEmoji = useOwnEmojiCatalog(accountId, revision);
+  const notesRef = useRef<HTMLDivElement>(null);
   const size = isOnlyEmoji(msg.blocks, ownEmoji.names) ? "text-[30px] leading-[1.3]" : "";
   const placed = new Set(findPlacedFiles(msg, msg.blocks));
   const filesBelow = msg.attachments.filter((file) => !placed.has(file));
@@ -98,27 +107,31 @@ export function ChatMessageContent(props: {
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
     <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>
-      <ChatMessageIdContext value={msg.id}>
-        {msg.blocks.map((block, index) =>
-          block.kind === "pictures" ? (
-            <MessageFiles
-              key={`${msg.id}-${String(index)}`}
-              itemId={msg.id}
-              files={findPlacedFiles(msg, [block])}
-            />
-          ) : (
-            <ChatBlock
-              key={`${msg.id}-${String(index)}`}
-              block={block}
-              isEdited={block === editedText}
-              markerLength={readMarkerLengthBefore(msg.blocks, index)}
-              isAnswered={index === 0 && msg.answersReply === true}
-              onOpenChannel={props.onOpenChannel}
-              onOpenQuoted={props.onOpenQuoted}
-            />
-          ),
-        )}
-      </ChatMessageIdContext>
+      <ChatMessageContext value={msg}>
+        <ChatMessageNotesContext value={notesRef}>
+          {msg.blocks.map((block, index) =>
+            block.kind === "pictures" ? (
+              <MessageFiles
+                key={`${msg.id}-${String(index)}`}
+                itemId={msg.id}
+                files={findPlacedFiles(msg, [block])}
+              />
+            ) : (
+              <ChatBlock
+                key={`${msg.id}-${String(index)}`}
+                block={block}
+                isEdited={block === editedText}
+                markerLength={readMarkerLengthBefore(msg.blocks, index)}
+                sentKey={toDateKey(msg.createdAt, false)}
+                isAnswered={index === 0 && msg.answersReply === true}
+                onOpenChannel={props.onOpenChannel}
+                onOpenQuoted={props.onOpenQuoted}
+              />
+            ),
+          )}
+        </ChatMessageNotesContext>
+      </ChatMessageContext>
+      <div ref={notesRef} className="empty:hidden" />
       {keyedLinks(msg.links).map(({ key, link }) => (
         <LinkPreview key={key} itemId={msg.id} link={link} />
       ))}

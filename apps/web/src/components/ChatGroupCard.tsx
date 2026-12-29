@@ -3,7 +3,7 @@ import { type ReactElement, useContext } from "react";
 
 import type { ChatGroupView } from "@airdust/contracts";
 
-import { ChatMessageIdContext, ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { ChatMessageContext, ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { readChatGroup, useChatGroup } from "../lib/useChatGroup.ts";
 import { useSoleCard } from "../lib/useSoleCard.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -50,7 +50,7 @@ function describeTotal(group: ChatGroupView | null | undefined): string | undefi
 export function ChatGroupCard(props: { readonly handle: string; readonly trigger: ReactElement }) {
   const { handle } = props;
   const { channelId } = useContext(ChatPersonContext);
-  const messageId = useContext(ChatMessageIdContext);
+  const messageId = useContext(ChatMessageContext)?.id ?? "";
   const mentioned = { channelId, messageId, handle };
   const { isOpen, isReplaced, setIsOpen } = useSoleCard();
   const group = useChatGroup(mentioned, isOpen);

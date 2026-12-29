@@ -121,8 +121,18 @@ export const CalendarAttachedItem = Schema.Struct({
   threadParentId: Schema.optional(Schema.String),
   /** Which file it is, as one message can have more files with the same name. */
   attachmentId: Schema.optional(Schema.String),
+  /** The time in the message that the event was made from, such as `2026-12-09 17:00`. */
+  saidTime: Schema.optional(Schema.String),
 });
 export type CalendarAttachedItem = typeof CalendarAttachedItem.Type;
+
+/** An event that was made from a message of a conversation. */
+export const MessageEventView = Schema.Struct({
+  messageId: Schema.String,
+  saidTime: Schema.optional(Schema.String),
+  eventId: Schema.String,
+});
+export type MessageEventView = typeof MessageEventView.Type;
 
 /** Dynamic RSVP Horizon Strip payload computed from live cross-calendar intervals. */
 export const RsvpHorizonView = Schema.Struct({

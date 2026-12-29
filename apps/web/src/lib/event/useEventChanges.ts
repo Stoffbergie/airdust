@@ -1,0 +1,71 @@
+// @effect-diagnostics cryptoRandomUUID:off
+import { useEffect, useRef, useState } from "react";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+
+import type { CalendarEventItem } from "../workspaceTypes.ts";
+import { type EventForm, startEventForm } from "./eventForm.ts";
+import { saveEventForm } from "./saveEventForm.ts";
+import type { usePlanFailure } from "./usePlanFailure.ts";
+
+/** Saves a change on top of the event as it is by then, so that nothing else is written over. */
+async function saveChange(
+  eventId: string,
+  change: Partial<EventForm>,
+  options: { readonly useUtc: boolean; readonly onFailed: (reason: string) => void },
+): Promise<string> {
+  const event = await callDaemonRpc<CalendarEventItem | null>("calendar.getEvent", { eventId });
+  if (event === null) throw new Error("This event is no longer in your calendar");
+  let savedId = eventId;
+  const form = { ...startEventForm({ kind: "existing", event }, options.useUtc), ...change };
+  await saveEventForm(form, {
+    ...options,
+    event,
+    isNew: false,
+    sendId: crypto.randomUUID(),
+    isMeeting: false,
+    withCall: false,
+    onSavedEventId: (nextId) => {
+      savedId = nextId;
+    },
+  });
+  return savedId;
+}
+
+/** Saves changes to an event one after another. What was refused is kept while the event is there. */
+export function useEventChanges(options: {
+  readonly eventId: string | undefined;
+  readonly useUtc: boolean;
+  readonly problem: ReturnType<typeof usePlanFailure>;
+}) {
+  const { eventId, useUtc, problem } = options;
+  const [unsaved, setUnsaved] = useState<Partial<EventForm>>();
+  const refused = useRef<Partial<EventForm>>(undefined);
+  const lastSave = useRef<Promise<string>>(undefined);
+
+  if (eventId === undefined && unsaved !== undefined) setUnsaved(undefined);
+  useEffect(() => {
+    if (eventId !== undefined) return;
+    refused.current = undefined;
+    lastSave.current = undefined;
+  }, [eventId]);
+  const save = (savedEventId: string, change: Partial<EventForm>): void => {
+    const before = lastSave.current ?? Promise.resolve(savedEventId);
+    lastSave.current = before.then(async (currentId) => {
+      const wanted = { ...refused.current, ...change };
+      refused.current = undefined;
+      problem.clear();
+      const onFailed = (reason: string) => {
+        refused.current = wanted;
+        problem.fail(`Not saved. ${reason}`, () => save(currentId, {}));
+      };
+      const savedId = await saveChange(currentId, wanted, { useUtc, onFailed }).catch((err) => {
+        onFailed(err instanceof Error ? err.message : "The calendar did not answer");
+        return currentId;
+      });
+      setUnsaved(refused.current);
+      return savedId;
+    });
+  };
+  return { unsaved, save };
+}

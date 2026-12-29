@@ -10,6 +10,7 @@ import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { SearchWindow } from "./search/SearchWindow.tsx";
 import { SettingsModal } from "./SettingsModal.tsx";
 import { OverlayScrim } from "./ui/overlay-scrim.tsx";
+import { ToastHost } from "./ui/toast-host.tsx";
 import { WindowDividers } from "./WindowDividers.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
 
@@ -168,6 +169,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         <SettingsModal ws={ws} onClose={() => ws.setActiveModal(null)} />
       )}
       <SetupOverlays ws={ws} />
+      <ToastHost />
     </>
   );
 }

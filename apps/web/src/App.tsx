@@ -1,13 +1,12 @@
 import { AgentsView } from "./components/AgentsView.tsx";
 import { AppOverlays } from "./components/AppOverlays.tsx";
 import { CalendarAgendaView } from "./components/CalendarAgendaView.tsx";
-import { ChatStreamView } from "./components/ChatStreamView.tsx";
-import type { ConversationActions } from "./components/ConversationPane.tsx";
+import { ChatsSection } from "./components/ChatsSection.tsx";
+import { EventFormProvider } from "./components/event/EventFormProvider.tsx";
 import { InboxSection } from "./components/InboxSection.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
 import { OfflineSectionPane } from "./components/OfflineSectionPane.tsx";
 import { RemindersSection } from "./components/RemindersSection.tsx";
-import { ToastHost } from "./components/ui/toast-host.tsx";
 import { WorkspaceNotice } from "./components/WorkspaceNotice.tsx";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
@@ -17,68 +16,11 @@ import { canOpenActivity, readNoteReminders } from "./lib/workspaceSlices.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
-function describeConversationActions(ws: Workspace): ConversationActions {
-  return {
-    allowSend: ws.snapshot?.allowSend ?? false,
-    revision: ws.revision,
-    onSendChatMessage: ws.stageChatMessage,
-    onToggleReaction: ws.toggleChatReaction,
-    onOpenSearch: () => ws.setActiveModal("command-palette"),
-    onEnableSend: () => void ws.setSafetyMode({ allowSend: true }),
-    onOpenMessage: (channelId, { messageId, threadParentId }) =>
-      ws.navigateTo("chats", messageId, channelId, threadParentId ?? undefined),
-    onOpenCalendarEvent: (eventId) => ws.navigateTo("calendar", eventId),
-  };
-}
-
-function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
-  const { channelId } = ws.conversation;
-  return (
-    <ChatStreamView
-      channels={ws.channels}
-      directMessages={ws.directMessages}
-      accounts={ws.accounts}
-      openCount={ws.chatOpenCount}
-      conversation={ws.conversation}
-      conversationActions={describeConversationActions(ws)}
-      inboxItem={ws.inboxItems.find(
-        (item) => item.kind === "channel" && item.channelId === channelId,
-      )}
-      triage={{
-        onSettle: ws.settleItem,
-        onRestoreToInbox: ws.restoreToInbox,
-        onOpenSnoozeFor: (id) => {
-          ws.setSnoozeTargetId(id);
-          ws.setActiveModal("snooze");
-        },
-        onToggleFlag: ws.toggleFlag,
-        onSetUnread: ws.setUnread,
-        onArchive: ws.archiveItem,
-        onDelete: ws.deleteItem,
-      }}
-      shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
-      onSelectChannel={(id, withUnreadThread) => {
-        ws.setActiveChannelId(id);
-        const chat = ws.directMessages.find((directMessage) => directMessage.id === id);
-        const unreadThreadId = withUnreadThread ? chat?.unreadThreadId : undefined;
-        const isOpen = id === ws.conversation.channelId;
-        const keepsThread = isOpen && withUnreadThread && !ws.conversation.isThreadPicked;
-        if (keepsThread && unreadThreadId === undefined) return;
-        ws.setActiveThreadParentId(unreadThreadId ?? null, { isPicked: false });
-      }}
-      isPicking={ws.activeModal === "new-chat"}
-      onChangePicking={(isPicking) => ws.setActiveModal(isPicking ? "new-chat" : null)}
-      onRefreshSnapshot={ws.refreshSnapshot}
-      onOpenSources={(source) => ws.openSettings(source)}
-    />
-  );
-}
-
 function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   if (ws.section === "inbox") {
-    return <InboxSection ws={ws} conversationActions={describeConversationActions(ws)} />;
+    return <InboxSection ws={ws} />;
   }
-  if (ws.section === "chats") return <ChatsSectionView ws={ws} />;
+  if (ws.section === "chats") return <ChatsSection ws={ws} />;
   if (ws.section === "calendar") {
     return (
       <CalendarAgendaView
@@ -181,12 +123,13 @@ export function App() {
         {ws.snapshot === null ? (
           <main className="airdust-sheet-canvas col-span-2" />
         ) : (
-          <ActiveWorkspacePane ws={ws} />
+          <EventFormProvider ws={ws}>
+            <ActiveWorkspacePane ws={ws} />
+          </EventFormProvider>
         )}
       </div>
       <WorkspaceNotice message={describeConnectionProblem(ws)} />
       <AppOverlays ws={ws} />
-      <ToastHost />
     </div>
   );
 }

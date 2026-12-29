@@ -62,7 +62,7 @@ function isMapsAddress({ hostname, pathname }: URL): boolean {
 }
 
 /** The words a link to Google Maps or Apple Maps looks a place up with. */
-function readMapPlace(address: string): string | undefined {
+export function readMapPlace(address: string): string | undefined {
   const url = URL.canParse(address) ? new URL(address) : undefined;
   if (url === undefined || !isMapsAddress(url)) return undefined;
   const inPath = PLACE_IN_PATH.exec(url.pathname)?.[1];

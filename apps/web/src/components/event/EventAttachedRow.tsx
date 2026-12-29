@@ -140,7 +140,7 @@ export function EventAttachedRow(props: {
           onOpen={onOpen && (() => onOpen(item))}
           onRemove={disabled ? undefined : () => onChange(items.filter((other) => other !== item))}
         >
-          <span className="max-w-[150px]">
+          <span className="max-w-[190px]">
             {item.kind === "attachment" ? (
               <FileName name={item.title} />
             ) : (

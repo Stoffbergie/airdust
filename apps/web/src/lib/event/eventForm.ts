@@ -51,14 +51,22 @@ export interface EventForm {
 
 /** What the form is for: an event that exists, or a new one and what it starts from. */
 export type EventFormTarget =
-  | { readonly kind: "existing"; readonly event: CalendarEventItem }
   | {
-      readonly kind: "new";
-      /** One that an older version kept in Airdust alone, so it has yet to get a calendar. */
-      readonly event?: CalendarEventItem | undefined;
-      readonly times: EventSpan;
-      readonly accountId: string;
-    };
+      readonly kind: "existing";
+      readonly event: CalendarEventItem;
+      readonly filled?: Partial<EventForm> | undefined;
+    }
+  | NewEventTarget;
+
+export interface NewEventTarget {
+  readonly kind: "new";
+  /** One that an older version kept in Airdust alone, so it has yet to get a calendar. */
+  readonly event?: CalendarEventItem | undefined;
+  readonly times: EventSpan;
+  readonly accountId: string;
+  /** What is known of it already, such as from the message it is made from. */
+  readonly filled?: Partial<EventForm> | undefined;
+}
 
 const CALL_SERVICES: ReadonlyArray<readonly [host: RegExp, name: string]> = [
   [/(?:^|\.)zoom(?:gov)?\.(?:us|com)$/, "Zoom call"],
@@ -154,5 +162,6 @@ export function startEventForm(target: EventFormTarget, useUtc: boolean): EventF
     withCall: event && hasTeamsCall(event),
     reminderMinutes: event === undefined ? TEN_MINUTES : (event.reminderMinutes ?? null),
     notes: toPlainNotes(event?.description ?? ""),
+    ...target.filled,
   };
 }

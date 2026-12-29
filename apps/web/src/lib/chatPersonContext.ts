@@ -1,7 +1,9 @@
-import { createContext, useEffect } from "react";
+import { createContext, type RefObject, useEffect } from "react";
 
 import type { ChannelDetailsView, ChannelMemberView } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
+
+import type { ChatEntry } from "./workspaceTypes.ts";
 
 export interface ChatPersonContextValue {
   readonly channelId: string;
@@ -22,8 +24,13 @@ export function resolveSelfPersonId(accountId: string | undefined): string | und
   return isChatSource(parts[0]) ? ownId : undefined;
 }
 
-/** The message whose text is shown, for what only its source knows about it. */
-export const ChatMessageIdContext = createContext("");
+/** The message whose text is shown, for what is asked about it or made from its words. */
+export const ChatMessageContext = createContext<ChatEntry | undefined>(undefined);
+
+/** Where a message says what went wrong with something in its text, below all of that text. */
+export const ChatMessageNotesContext = createContext<RefObject<HTMLElement | null> | undefined>(
+  undefined,
+);
 
 /** Shared callbacks and revision for person cards opened from messages in a conversation. */
 export const ChatPersonContext = createContext<ChatPersonContextValue>({
