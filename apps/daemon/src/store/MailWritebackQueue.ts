@@ -316,6 +316,12 @@ export function forgetFinishedMailMove(store: StoreDb, inboxId: string): void {
     .run(inboxId);
 }
 
+/** Whether a move that Apple Mail reported as done has not been checked in its index yet. */
+export function hasFinishedMailMoves(store: StoreDb): boolean {
+  const sql = `SELECT 1 FROM mail_writeback WHERE aspect = 'move' AND state = 'moved' LIMIT 1`;
+  return sqlGet(store.db, sql) !== undefined;
+}
+
 /**
  * Clears finished moves and shows mail that is still in the inbox, once Apple Mail has written its
  * index after the move. Until then the index has the mail where it was. Returns whether any were.
