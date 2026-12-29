@@ -32,12 +32,6 @@ async function saveChange(
   return savedId;
 }
 
-/** The id an event was asked for with, and the one it had after that, as a move changes it. */
-interface SavedChange {
-  readonly askedId: string;
-  readonly savedId: string;
-}
-
 /** Saves changes to an event one after another. What was refused is kept while the event is there. */
 export function useEventChanges(options: {
   readonly eventId: string | undefined;
@@ -47,7 +41,9 @@ export function useEventChanges(options: {
   const { eventId, useUtc, problem } = options;
   const [unsaved, setUnsaved] = useState<Partial<EventForm>>();
   const refused = useRef<Partial<EventForm>>(undefined);
-  const lastSave = useRef<Promise<SavedChange>>(undefined);
+  const lastSave = useRef<Promise<void>>(undefined);
+  /** Which id an event got each time a change moved it. */
+  const moves = useRef(new Map<string, string>());
 
   if (eventId === undefined && unsaved !== undefined) setUnsaved(undefined);
   useEffect(() => {
@@ -56,8 +52,13 @@ export function useEventChanges(options: {
     lastSave.current = undefined;
   }, [eventId]);
   const findLatestId = async (askedId: string): Promise<string> => {
-    const last = await lastSave.current;
-    return last?.askedId === askedId ? last.savedId : askedId;
+    await lastSave.current;
+    let latestId = askedId;
+    for (let next = moves.current.get(askedId); next !== undefined;) {
+      latestId = next;
+      next = moves.current.get(next);
+    }
+    return latestId;
   };
   const save = (askedId: string, change: Partial<EventForm>): void => {
     setUnsaved((current) => ({ ...current, ...change }));
@@ -74,7 +75,8 @@ export function useEventChanges(options: {
         return currentId;
       });
       if (lastSave.current === current) setUnsaved(refused.current);
-      return { askedId, savedId };
+      moves.current.delete(savedId);
+      if (savedId !== currentId) moves.current.set(currentId, savedId);
     });
     lastSave.current = current;
   };

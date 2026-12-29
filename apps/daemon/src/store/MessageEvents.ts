@@ -4,13 +4,16 @@ import * as Schema from "effect/Schema";
 
 import { CalendarAttachedItem, type MessageEventView } from "@airdust/contracts";
 
-import { listSeriesRows } from "./CalendarQueries.ts";
+import { type CalendarRowSql, listSeriesRows } from "./CalendarQueries.ts";
 import { toSeriesUid } from "./meetingPayload.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 
 const isAttachedItem = Schema.is(CalendarAttachedItem);
 
-/** Lists the events that the messages of a conversation are kept with, the first date of each. */
+/**
+ * Lists the events that the messages of a conversation are kept with, the first date of each. A
+ * copy in an account that is switched off only counts when there is no other.
+ */
 export function queryMessageEvents(db: DatabaseSync, channelId: string): Array<MessageEventView> {
   const kept = sqlAll<{ readonly event_uid: string; readonly item_json: string }>(
     db,
@@ -21,10 +24,13 @@ export function queryMessageEvents(db: DatabaseSync, channelId: string): Array<M
     channelId,
   );
   if (kept.length === 0) return [];
-  const rows = listSeriesRows(
-    db,
-    kept.map(({ event_uid }) => event_uid),
-  ).toSorted((a, b) => a.start_at - b.start_at);
+  const accounts = sqlAll<{ readonly id: string }>(db, `SELECT id FROM accounts WHERE enabled = 1`);
+  const enabledIds = new Set(accounts.map(({ id }) => id));
+  const isOff = (row: CalendarRowSql) => Number(!enabledIds.has(row.account_id));
+  const seriesUids = kept.map(({ event_uid }) => event_uid);
+  const rows = listSeriesRows(db, seriesUids)
+    .filter((row) => row.is_cancelled !== 1)
+    .toSorted((a, b) => isOff(a) - isOff(b) || a.start_at - b.start_at);
   return kept.flatMap(({ event_uid, item_json }) => {
     const item = parseJsonSafe<unknown>(item_json, undefined);
     const event = rows.find((row) => toSeriesUid(row.ical_uid) === event_uid);

@@ -147,7 +147,7 @@ export function listAllCalendarRows(db: DatabaseSync): Array<CalendarRowSql> {
   return [...stored, ...overlay.newMeetings];
 }
 
-/** Reads the events with these ids that can be shown, each date of a series and new meetings too. */
+/** Reads the events with these ids, each date of a series and new meetings too. */
 export function listSeriesRows(
   db: DatabaseSync,
   seriesUids: ReadonlyArray<string>,
@@ -155,8 +155,7 @@ export function listSeriesRows(
   const overlay = loadMeetingOverlay(db);
   const stored = sqlAll<CalendarRowSql>(
     db,
-    `${CAL_SELECT} WHERE account_id IN (SELECT id FROM accounts WHERE enabled = 1)
-       AND lower(substr(ical_uid, 1, instr(ical_uid || '/RID=', '/RID=') - 1)) IN (
+    `${CAL_SELECT} WHERE lower(substr(ical_uid, 1, instr(ical_uid || '/RID=', '/RID=') - 1)) IN (
          SELECT value FROM json_each(?))`,
     JSON.stringify(seriesUids),
   ).flatMap((row) => overlay.apply(row) ?? []);

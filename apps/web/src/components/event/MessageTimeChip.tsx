@@ -36,10 +36,13 @@ interface PlanProps {
 function PlanPeek(
   props: PlanProps & {
     readonly steps: ReturnType<typeof usePlanSteps>;
+    /** Whether it is known by now that no event was made from it yet. */
+    readonly hasLooked: boolean;
     readonly onClose: () => void;
   },
 ) {
   const { msg, app, source, steps, onClose } = props;
+  if (!props.hasLooked) return <div className="h-[260px]" />;
   if (!app.canWrite) {
     return (
       <div className="flex flex-col items-start gap-3.5 text-[14px] leading-5 text-ink-secondary">
@@ -107,7 +110,7 @@ function PlanChip(props: PlanProps & { readonly children: ReactNode }) {
       <PopPanel
         label={eventId === undefined ? "New event" : "Event"}
         className="w-[444px] max-w-[calc(100vw-16px)] px-[18px] pt-4 pb-3.5"
-        isOpen={isOpen && events !== undefined}
+        isOpen={isOpen}
         onOpenChange={(next) => {
           setIsOpen(next);
           if (events === undefined) void reload();
@@ -124,7 +127,7 @@ function PlanChip(props: PlanProps & { readonly children: ReactNode }) {
         }
       >
         {eventId === undefined ? (
-          <PlanPeek {...props} steps={steps} onClose={close} />
+          <PlanPeek {...props} steps={steps} hasLooked={events !== undefined} onClose={close} />
         ) : (
           <AddedEventPeek
             eventId={eventId}

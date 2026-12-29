@@ -88,10 +88,7 @@ export function usePlanSteps(options: {
   const openLarge = (form: EventForm) => {
     const target = toDraft(form);
     setDraft(target);
-    app.onOpenLarge(target, (saved) => {
-      setAddedId(saved.eventId);
-      void finish(saved.accountId);
-    });
+    app.onOpenLarge(target, (accountId) => void finish(accountId));
   };
   return { step, draft, eventId, add, remove, openLarge };
 }
