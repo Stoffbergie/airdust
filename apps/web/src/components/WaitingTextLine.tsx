@@ -10,8 +10,7 @@ export function WaitingTextLine(props: {
     <div
       key={`${typed}${rest}`}
       id={id}
-      aria-hidden="true"
-      className={`pointer-events-none min-w-0 [grid-area:1/1] ${isShown ? "" : "invisible"} ${props.className}`}
+      className={`pointer-events-none min-w-0 [grid-area:1/1] group-has-[ul,blockquote]:hidden ${isShown ? "" : "invisible"} ${props.className}`}
     >
       <div
         ref={measure}
@@ -22,6 +21,7 @@ export function WaitingTextLine(props: {
         <button
           type="button"
           tabIndex={-1}
+          aria-label="Use this reply"
           onMouseDown={(event) => event.preventDefault()}
           onClick={onTake}
           className="pointer-events-auto relative z-[1] ml-2 h-5 shrink-0 cursor-pointer rounded-[6px] bg-ink/8 px-1.5 text-[11.5px] leading-5 font-medium text-ink-secondary hover:text-ink"

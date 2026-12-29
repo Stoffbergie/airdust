@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type RefObject, useCallback, useId, useState } from "react";
 
 import type { WrittenText } from "@airdust/contracts";
-import { readPlainText } from "@airdust/shared/writtenText";
+import { isPlainWritten, readPlainText } from "@airdust/shared/writtenText";
 
 import { toDraftText } from "./draftText.ts";
 import type { SuggestedReply } from "./useSuggestedReply.ts";
@@ -32,20 +32,22 @@ export function useWaitingText(
   const [isShown, setIsShown] = useState(false);
   const measure = useCallback((line: HTMLElement | null) => {
     if (line === null) return undefined;
-    const observer = new ResizeObserver(() => setIsShown(line.scrollWidth <= line.clientWidth));
+    const check = () => setIsShown(line.clientWidth > 0 && line.scrollWidth <= line.clientWidth);
+    check();
+    const observer = new ResizeObserver(check);
     observer.observe(line);
     return () => observer.disconnect();
   }, []);
   const typed = toDraftText(written).text;
-  if (suggestion === undefined || typed === suggestion.text || !suggestion.text.startsWith(typed)) {
-    return undefined;
-  }
+  if (suggestion === undefined || !isPlainWritten(written)) return undefined;
+  if (typed === suggestion.text || !suggestion.text.startsWith(typed)) return undefined;
   const rest = suggestion.text.slice(typed.length);
   const onTake = () => {
     const box = boxRef.current;
     if (box === null) return;
     box.focus();
-    moveCursorToEnd(box);
+    if (typed === "") window.getSelection()?.selectAllChildren(box);
+    else moveCursorToEnd(box);
     insertWritten(box, readPlainText(rest));
   };
   const takeKey = (event: KeyboardEvent): boolean => {

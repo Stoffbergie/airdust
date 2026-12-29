@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { ReplyWriterChoice, ReplyWriterId, ReplyWritersView } from "@airdust/contracts";
+import { type ReplyWriterChoice, ReplyWriterId, type ReplyWritersView } from "@airdust/contracts";
 
 import { noteWriterChange } from "../lib/useSuggestedReply.ts";
+import { useWindowFocus } from "../lib/useWindowFocus.ts";
 import { toastRpcError } from "../lib/workspaceActionHelpers.ts";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
@@ -29,17 +30,15 @@ function describeWriters(view: ReplyWritersView | undefined): string | undefined
 /** Who writes the reply that waits in the box of a chat. Nobody does until this is chosen. */
 export function SuggestedRepliesSetting() {
   const [view, setView] = useState<ReplyWritersView>();
-  useEffect(() => {
-    let isCurrent = true;
+  const isWindowActive = useWindowFocus();
+  const look = useCallback(() => {
     void callDaemonRpc<ReplyWritersView>("replyWriters.get")
-      .then((next) => {
-        if (isCurrent) setView(next);
-      })
+      .then(setView)
       .catch((err: unknown) => toastRpcError(err, "Could not look for Claude and Codex"));
-    return () => {
-      isCurrent = false;
-    };
   }, []);
+  useEffect(() => {
+    if (isWindowActive) look();
+  }, [isWindowActive, look]);
   const choose = (chosen: ReplyWriterChoice) => {
     if (view === undefined) return;
     setView({ ...view, chosen });
@@ -47,11 +46,12 @@ export function SuggestedRepliesSetting() {
       .then(noteWriterChange)
       .catch((err: unknown) => {
         setView(view);
+        look();
         toastRpcError(err, "Could not change who writes suggested replies");
       });
   };
-  const offered = (view?.found ?? []).filter(
-    ({ id, isSignedIn }) => isSignedIn || id === view?.chosen,
+  const offered = ReplyWriterId.literals.filter(
+    (id) => id === view?.chosen || view?.found.some((one) => one.id === id && one.isSignedIn),
   );
   return (
     <SettingGroup heading="Suggested replies">
@@ -62,7 +62,7 @@ export function SuggestedRepliesSetting() {
           onChange={choose}
           options={[
             { value: "off", label: "Off" },
-            ...offered.map(({ id }) => ({ value: id, label: NAMES[id] })),
+            ...offered.map((id) => ({ value: id, label: NAMES[id] })),
           ]}
         />
       </SettingRow>

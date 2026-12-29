@@ -48,12 +48,11 @@ export function useSuggestedReply(chat: {
   const isWindowActive = useWindowFocus();
   const last = chat.messages.at(-1);
   const answeredId = last?.isSelf === false && !putAwayIds.has(last.id) ? last.id : undefined;
-  const isBoxEmpty = text === "" && attachments.length === 0;
-  const isForNewest = answered === undefined;
+  const isOffered = answered === undefined && attachments.length === 0;
   const changes = useSyncExternalStore(subscribeToWriter, () => writer.changes);
   const askedFor = JSON.stringify([changes, answeredId, last?.body]);
   const isCurrentReply = suggested?.askedFor === askedFor;
-  const isWanted = isWindowActive && isBoxEmpty && isForNewest && !isCurrentReply;
+  const isWanted = isWindowActive && isOffered && text === "" && !isCurrentReply;
 
   useEffect(() => {
     if (!isWanted || answeredId === undefined) return undefined;
@@ -74,7 +73,7 @@ export function useSuggestedReply(chat: {
   }, [isWanted, answeredId, askedFor, channelId, parentId]);
 
   if (answeredId === undefined || suggested === undefined) return undefined;
-  if (!isCurrentReply || !isForNewest) return undefined;
+  if (!isCurrentReply || !isOffered) return undefined;
   return {
     text: suggested.text,
     onPutAway: () => {
