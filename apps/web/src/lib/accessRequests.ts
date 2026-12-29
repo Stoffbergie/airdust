@@ -1,5 +1,5 @@
 import type { AccessRequestView, AgentLevel, AgentRights } from "@airdust/contracts";
-import { NO_RIGHTS } from "@airdust/shared/agentRights";
+import { NO_RIGHTS, withoutLooseRights } from "@airdust/shared/agentRights";
 
 import type { AccountGroup } from "./accountGroups.ts";
 import { filterGroups, writeReceivers } from "./agentLevels.ts";
@@ -42,6 +42,21 @@ export function listWaitingRequests(
   });
 }
 
+function keepOnly(ids: ReadonlyArray<string>, allowed: ReadonlyArray<string>) {
+  const allowedIds = new Set(allowed);
+  return ids.filter((id) => allowedIds.has(id));
+}
+
+/** Keeps of what was chosen only what the request still shows, which can change while it is open. */
+export function keepShown(chosen: AgentRights, { wanted }: AccessRequestView): AgentRights {
+  return withoutLooseRights({
+    read: keepOnly(chosen.read, wanted.read),
+    draft: keepOnly(chosen.draft, wanted.draft),
+    write: keepOnly(chosen.write, wanted.write),
+    sendPolicy: wanted.sendPolicy,
+  });
+}
+
 function keepAdded(
   { request, before }: WaitingRequest,
   groups: ReadonlyArray<AccountGroup>,
@@ -53,11 +68,17 @@ function keepAdded(
   );
 }
 
-function describeRight(right: AgentLevel, chosen: AgentRights): string | undefined {
+function describeRight(
+  right: AgentLevel,
+  chosen: AgentRights,
+  before: AgentRights,
+): string | undefined {
   if (right === "read") return undefined;
   if (right === "draft") return "They wait in Airdust until you send them.";
-  if (chosen.write.length === 0) return "Off for every account.";
-  return `${writeReceivers(chosen)} You get a minute to stop each one.`;
+  const hadIds = new Set(before.write);
+  const write = chosen.write.filter((id) => !hadIds.has(id));
+  if (write.length === 0) return "Off for every account.";
+  return `${writeReceivers({ ...chosen, write })} You get a minute to stop each one.`;
 }
 
 /**
@@ -77,7 +98,7 @@ export function listRequestedRights(
   return SHOWN_ORDER.map((right) => ({
     right,
     title: RIGHT_TITLES[right],
-    detail: describeRight(right, chosen),
+    detail: describeRight(right, chosen, waiting.before),
     groups: filterGroups(keepAdded(waiting, groups, right), ({ id }) => isOffered[right](id)),
   })).filter((requested) => requested.groups.length > 0);
 }

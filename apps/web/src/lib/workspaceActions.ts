@@ -1,4 +1,5 @@
 import { toast } from "@ui-sdk/react/toast";
+import type { Dispatch, SetStateAction } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
@@ -86,7 +87,7 @@ export interface WorkspaceActionContext {
   ) => void;
   readonly setAccountFilter: (acc: string | null) => void;
   readonly setSection: (sec: NavSection) => void;
-  readonly setSelectedAgentId: (id: string) => void;
+  readonly setSelectedAgentId: Dispatch<SetStateAction<string>>;
   readonly openCalendarEvent: (eventId: string) => void;
   readonly openReminder: (reminderId: string) => void;
   readonly openNote: (noteId: string) => void;

@@ -59,7 +59,7 @@ export async function runPrivilegedAction(
   return true;
 }
 
-/** Gives an agent what the person agreed to, and opens its connection. */
+/** Gives an agent what the person agreed to. Opens its connection, unless they went on meanwhile. */
 export async function runApproveRequestAction(
   ctx: WorkspaceActionContext,
   requestId: string,
@@ -72,6 +72,7 @@ export async function runApproveRequestAction(
     sendIds: rights.write,
     sendPolicy: rights.sendPolicy,
   };
+  ctx.setSelectedAgentId(requestId);
   const res = await callPossiblyConfirmedRpc("agents.approveRequest", params, true);
   if (!res.ok) {
     toast(res.error);
@@ -79,7 +80,7 @@ export async function runApproveRequestAction(
   }
   const { agentId } = res.result as { readonly agentId: string };
   await ctx.refreshSnapshot();
-  ctx.setSelectedAgentId(agentId);
+  ctx.setSelectedAgentId((openId) => (openId === requestId ? agentId : openId));
   return true;
 }
 

@@ -1,4 +1,5 @@
 import { Sun } from "lucide-react";
+import { useState } from "react";
 
 import type {
   AccessRequestView,
@@ -105,23 +106,31 @@ function OpenedAgent(props: AgentsViewProps & { readonly agent: AgentConnection 
   );
 }
 
-/** Finds what is open: what the person chose, or else what waits for them, or the first agent. */
-function findOpened(
+/**
+ * Finds what is open: what the person chose, or else what was there first. Something new only opens
+ * by itself when that is gone, so that it never replaces what is being looked at.
+ */
+function useOpened(
   { agents, selectedAgentId }: AgentsViewProps,
   requests: ReturnType<typeof listWaitingRequests>,
 ) {
-  const chosenRequest = requests.find(({ request }) => request.id === selectedAgentId);
-  const chosenAgent = agents.find(({ id }) => id === selectedAgentId);
-  const openRequest = chosenRequest ?? (chosenAgent === undefined ? requests[0] : undefined);
-  const openAgent = openRequest === undefined ? (chosenAgent ?? agents[0]) : undefined;
-  return { openRequest, openAgent };
+  const newestId = requests[0]?.request.id ?? agents[0]?.id;
+  const [firstId] = useState(newestId);
+  const isThere = (wantedId: string | undefined) =>
+    agents.some(({ id }) => id === wantedId) ||
+    requests.some(({ request }) => request.id === wantedId);
+  const openId = [selectedAgentId, firstId].find(isThere) ?? newestId;
+  return {
+    openRequest: requests.find(({ request }) => request.id === openId),
+    openAgent: agents.find(({ id }) => id === openId),
+  };
 }
 
 /** What agents ask for, the agents that may read here, and what the open one can do and did. */
 export function AgentsView(props: AgentsViewProps) {
   const { agents, keyProblem } = props;
   const requests = keyProblem === undefined ? listWaitingRequests(props.requests, agents) : [];
-  const { openRequest, openAgent } = findOpened(props, requests);
+  const { openRequest, openAgent } = useOpened(props, requests);
   const openId = openRequest?.request.id ?? openAgent?.id;
   const renderPane = () => {
     if (keyProblem !== undefined) {

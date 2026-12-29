@@ -4,7 +4,12 @@ import { useState } from "react";
 import type { AgentRights } from "@airdust/contracts";
 import { isWidened } from "@airdust/shared/agentRights";
 
-import { askQuestion, listRequestedRights, type WaitingRequest } from "../lib/accessRequests.ts";
+import {
+  askQuestion,
+  keepShown,
+  listRequestedRights,
+  type WaitingRequest,
+} from "../lib/accessRequests.ts";
 import { groupAccounts } from "../lib/accountGroups.ts";
 import { findClientLogo, previewChange } from "../lib/agentAccess.ts";
 import { formatPastTime } from "../lib/pastTime.ts";
@@ -26,23 +31,22 @@ function UnknownAccounts({ names }: { readonly names: ReadonlyArray<string> }) {
 
 function AnswerButtons(props: {
   readonly canApprove: boolean;
-  readonly onAnswer: (answer: Answer) => Promise<unknown>;
+  readonly isBusy: boolean;
+  readonly onAnswer: (answer: Answer) => void;
 }) {
-  const [isBusy, setIsBusy] = useState(false);
-  const give = (answer: Answer) => {
-    setIsBusy(true);
-    void props.onAnswer(answer).finally(() => setIsBusy(false));
-  };
+  const { isBusy, onAnswer } = props;
   return (
     <div className="mt-[22px] flex gap-1.5">
-      <ActionButton disabled={isBusy || !props.canApprove} onClick={() => give("approve")}>
+      <ActionButton disabled={isBusy || !props.canApprove} onClick={() => onAnswer("approve")}>
         Approve
       </ActionButton>
       <ActionButton
         tone="ghost"
         className="text-ink!"
         disabled={isBusy}
-        onClick={() => give("decline")}
+        onClick={({ detail: clicksInARow }) => {
+          if (clicksInARow <= 1) onAnswer("decline");
+        }}
       >
         Decline
       </ActionButton>
@@ -59,9 +63,17 @@ export function AccessRequestPane(props: {
 }) {
   const { waiting, accounts } = props;
   const { request, agent, before } = waiting;
-  const [rights, setRights] = useState(request.wanted);
+  const [chosen, setChosen] = useState(request.wanted);
+  const [isBusy, setIsBusy] = useState(false);
+  const rights = keepShown(chosen, request);
   const groups = groupAccounts(accounts);
   const requested = listRequestedRights(waiting, groups, rights);
+  const answerWith = (answer: Answer) => {
+    setIsBusy(true);
+    const given =
+      answer === "approve" ? props.onApprove(request.id, rights) : props.onDecline(request.id);
+    void given.finally(() => setIsBusy(false));
+  };
   return (
     <main className="airdust-sheet-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <header className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-hairline px-6">
@@ -105,9 +117,9 @@ export function AccessRequestPane(props: {
                     allowedIds={offered
                       .flatMap(({ accounts: inGroup }) => inGroup.map(({ id }) => id))
                       .filter((id) => rights[right].includes(id))}
-                    isDisabled={false}
+                    isDisabled={isBusy}
                     onChange={(accountIds, enabled) =>
-                      setRights(previewChange(rights, { right, accountIds, enabled }, accounts))
+                      setChosen(previewChange(rights, { right, accountIds, enabled }, accounts))
                     }
                   />
                 </section>
@@ -117,11 +129,8 @@ export function AccessRequestPane(props: {
           <UnknownAccounts names={request.unknownAccounts} />
           <AnswerButtons
             canApprove={isWidened(before, rights)}
-            onAnswer={(answer) =>
-              answer === "approve"
-                ? props.onApprove(request.id, rights)
-                : props.onDecline(request.id)
-            }
+            isBusy={isBusy}
+            onAnswer={answerWith}
           />
           <p className="mt-3.5 text-[13px] leading-[19px] text-ink-muted">
             {agent === undefined
