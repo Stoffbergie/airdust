@@ -25,24 +25,27 @@ const ANSWERS: Readonly<Record<RsvpStatus, string>> = {
   accepted: "accepted",
   maybe: "maybe",
   declined: "declined",
-  pending: "no answer",
+  pending: "no answer known",
   proposed: "proposed another time",
 };
 
-/**
- * Lists the guests by what they answered. The owner is left out, as `myResponse` says that, and so
- * is the organizer, who is never asked.
- */
-function describeGuests(
-  attendees: ReadonlyArray<CalendarAttendeeView>,
-  organizerEmail: string,
-): Record<string, ReadonlyArray<string>> | undefined {
-  const guests = attendees.filter(
+/** Lists who is asked to come, which the organizer and a room are not. */
+function listAsked(row: CalendarRowSql): ReadonlyArray<CalendarAttendeeView> {
+  const attendees = parseJsonSafe<Array<CalendarAttendeeView>>(row.attendees_json, []);
+  const organizerEmail = row.organizer_email.toLowerCase();
+  return attendees.filter(
     ({ role, email }) =>
-      role !== "You" &&
       role !== "Organizer" &&
-      (email === "" || email.toLowerCase() !== organizerEmail.toLowerCase()),
+      role !== "Room" &&
+      (email === "" || email.toLowerCase() !== organizerEmail),
   );
+}
+
+/** Lists the guests by what they answered, without the owner, as `myResponse` says that. */
+function describeGuests(
+  asked: ReadonlyArray<CalendarAttendeeView>,
+): Record<string, ReadonlyArray<string>> | undefined {
+  const guests = asked.filter(({ role }) => role !== "You");
   if (guests.length === 0) return undefined;
   const byAnswer = Map.groupBy(guests, ({ responseStatus }) => ANSWERS[responseStatus]);
   return Object.fromEntries(
@@ -55,7 +58,7 @@ function describeGuests(
 
 function mapEvent(row: CalendarRowSql): ScopedItem {
   const isAllDay = row.is_all_day === 1;
-  const attendees = parseJsonSafe<Array<CalendarAttendeeView>>(row.attendees_json, []);
+  const asked = listAsked(row);
   return {
     kind: "event",
     id: row.id,
@@ -65,7 +68,7 @@ function mapEvent(row: CalendarRowSql): ScopedItem {
     start: isAllDay ? formatLocalIso(row.start_at).slice(0, 10) : formatLocalIso(row.start_at),
     end: isAllDay ? formatLocalIso(row.end_at).slice(0, 10) : formatLocalIso(row.end_at),
     allDay: isAllDay,
-    myResponse: attendees.length === 0 ? undefined : row.rsvp_status,
+    myResponse: asked.length === 0 ? undefined : row.rsvp_status,
     cancelled: row.is_cancelled === 1 || undefined,
     location: row.location_name ?? undefined,
     link: row.join_url ?? undefined,
@@ -76,7 +79,7 @@ function mapEvent(row: CalendarRowSql): ScopedItem {
       isCancelled: row.is_cancelled === 1,
     }),
     organizer: row.organizer_name || undefined,
-    attendees: describeGuests(attendees, row.organizer_email),
+    attendees: describeGuests(asked),
     notes: row.description || undefined,
   };
 }
