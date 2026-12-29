@@ -16,13 +16,15 @@ export interface SearchLimits {
   /** The name or address of who wrote it. */
   readonly from?: string | undefined;
   readonly range?: TimeRange | undefined;
+  /** The chats it has to be in. */
+  readonly chatIds?: ReadonlyArray<string> | undefined;
   readonly kind?: SearchHitView["kind"] | undefined;
   /** Whether to give everything but events. */
   readonly leavesOutEvents?: boolean | undefined;
 }
 
 export function isLimited(limits: SearchLimits | undefined): boolean {
-  return limits?.from !== undefined || limits?.range !== undefined;
+  return (limits?.from ?? limits?.range ?? limits?.chatIds) !== undefined;
 }
 
 /** Whether this stands for the person Airdust belongs to, instead of naming someone. */
@@ -93,11 +95,11 @@ function readOwnAddresses(db: DatabaseSync): ReadonlySet<string> {
 export function narrowSearch(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  { from = "", range }: SearchLimits,
+  { from = "", range, chatIds }: SearchLimits,
 ): SearchNarrowing {
   const ranges = range && [range];
   if (isMe(from)) {
-    return { sender: [], mine: readOwnAddresses(db), ranges, isTitleOnly: false };
+    return { sender: [], mine: readOwnAddresses(db), chatIds, ranges, isTitleOnly: false };
   }
   const who = parseSearchTerms(from);
   const people =
@@ -109,6 +111,7 @@ export function narrowSearch(
     sender: known?.global ?? [],
     senderByAccount: known?.byAccount,
     address,
+    chatIds,
     ranges,
     isTitleOnly: false,
   };

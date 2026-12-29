@@ -12,6 +12,8 @@ export interface SearchNarrowing {
   readonly address?: string | undefined;
   /** The person's own addresses, when only what they wrote themself is wanted. */
   readonly mine?: ReadonlySet<string> | undefined;
+  /** The chats it can be in, or nothing for anywhere. */
+  readonly chatIds?: ReadonlyArray<string> | undefined;
   /** The times it can be from, or nothing for any time. */
   readonly ranges: ReadonlyArray<TimeRange> | undefined;
   /** Whether only a title can match. */
@@ -38,11 +40,16 @@ export function readComparableAddress(
   return address !== undefined && /^[!-~]+$/.test(address) ? address : undefined;
 }
 
-/** Leaves out what somebody else wrote, and mail from another address than the one asked for. */
-export function limitToWriter({ narrowing }: Pick<SearchContext, "narrowing">): {
+/** SQL that comes after another condition on an item `i`, with its parameters. */
+interface ItemLimit {
   readonly sql: string;
   readonly params: ReadonlyArray<string>;
-} {
+}
+
+const NO_LIMIT: ItemLimit = { sql: "", params: [] };
+
+/** Leaves out what somebody else wrote, and mail from another address than the one asked for. */
+function limitToWriter(narrowing: SearchNarrowing | undefined): ItemLimit {
   if (narrowing?.mine !== undefined) {
     return {
       sql: `AND iif(i.source = 'mail',
@@ -51,6 +58,16 @@ export function limitToWriter({ narrowing }: Pick<SearchContext, "narrowing">): 
     };
   }
   const address = readComparableAddress(narrowing);
-  if (address === undefined) return { sql: "", params: [] };
+  if (address === undefined) return NO_LIMIT;
   return { sql: "AND (i.source != 'mail' OR lower(i.sender_email) = ?)", params: [address] };
+}
+
+/** Leaves out what is from another writer, or in another chat, than was asked for. */
+export function limitItems({ narrowing }: Pick<SearchContext, "narrowing">): ItemLimit {
+  const writer = limitToWriter(narrowing);
+  if (narrowing?.chatIds === undefined) return writer;
+  return {
+    sql: `${writer.sql} AND i.container_id IN (SELECT value FROM json_each(?))`,
+    params: [...writer.params, JSON.stringify(narrowing.chatIds)],
+  };
 }
