@@ -7,7 +7,7 @@ import { toastRpcError } from "./workspaceActionHelpers.ts";
 
 /**
  * Whether Airdust notifies. Asks again when the window comes back, as System Settings can change
- * it. When macOS does not answer then, what it said before stays.
+ * it. When macOS does not answer then, what it said about Airdust before stays.
  */
 export function useNotifications() {
   const [view, setView] = useState<NotificationsView | null>(null);
@@ -15,7 +15,11 @@ export function useNotifications() {
   const refresh = useCallback(() => {
     void callDaemonRpc<NotificationsView>("notifications.get")
       .then((next) =>
-        setView((known) => (next.access === "unavailable" && known !== null ? known : next)),
+        setView((known) =>
+          next.access === "unavailable" && known !== null
+            ? { ...next, access: known.access }
+            : next,
+        ),
       )
       .catch(() => undefined);
   }, []);

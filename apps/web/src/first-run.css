@@ -438,7 +438,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  height: max(58px, 72 * var(--u));
+  min-height: max(58px, 72 * var(--u));
   font-size: max(15px, 17 * var(--u));
   font-weight: 600;
 }
@@ -465,11 +465,17 @@
   font-weight: 500;
 }
 .notify-sheet button {
+  flex: none;
+  white-space: nowrap;
   height: 34px;
   padding: 0 15px;
   border-radius: 17px;
   cursor: pointer;
   background: var(--hint-blank);
+}
+.notify-sheet button[data-quiet="true"] {
+  padding: 0;
+  background: none;
 }
 .notify-sheet button:focus-visible {
   outline-color: var(--hint-choice);

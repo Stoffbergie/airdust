@@ -3,7 +3,11 @@ import { Check } from "lucide-react";
 import type { AccountSummary } from "@airdust/contracts";
 
 import { openDesktopSystemSettings } from "../lib/desktopHost.ts";
-import { listNotifyingApps, type OtherNotifyingApp } from "../lib/notifyingApps.ts";
+import {
+  describeAppButton,
+  listNotifyingApps,
+  type OtherNotifyingApp,
+} from "../lib/notifyingApps.ts";
 import { useNotifications } from "../lib/useNotifications.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
@@ -13,21 +17,15 @@ import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 function OtherAppRow({ app }: { readonly app: OtherNotifyingApp }) {
   return (
     <SettingRow name={app.name} note={app.note} icon={<SourceBrandIcon kind={app.id} size={18} />}>
-      {app.isQuiet ? (
-        <span className="flex items-center gap-1.5 text-[13.5px] text-ink-muted">
-          <Check size={15} aria-hidden="true" />
-          Off
-        </span>
-      ) : (
-        <ActionButton
-          tone="soft"
-          size="sm"
-          aria-label={`Turn off the notifications of ${app.name} in System Settings`}
-          onClick={() => void openDesktopSystemSettings(`notifications-${app.id}`)}
-        >
-          Turn off
-        </ActionButton>
-      )}
+      <ActionButton
+        tone={app.isQuiet ? "ghost" : "soft"}
+        size="sm"
+        aria-label={describeAppButton(app)}
+        onClick={() => void openDesktopSystemSettings(`notifications-${app.id}`)}
+      >
+        {app.isQuiet && <Check size={15} aria-hidden="true" />}
+        {app.isQuiet ? "Off" : "Turn off"}
+      </ActionButton>
     </SettingRow>
   );
 }

@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import type { AccountSummary } from "@airdust/contracts";
 
 import { openDesktopSystemSettings } from "../../lib/desktopHost.ts";
-import { listNotifyingApps } from "../../lib/notifyingApps.ts";
+import { describeAppButton, listNotifyingApps } from "../../lib/notifyingApps.ts";
 import type { useNotifications } from "../../lib/useNotifications.ts";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { AirdustMark } from "./AirdustMark.tsx";
@@ -43,7 +43,8 @@ export function FirstRunNotifications(props: FirstRunNotificationsProps) {
   }
   const mainRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!isWaiting) mainRef.current?.focus();
+    const isFocusFree = document.activeElement?.matches("button:enabled") !== true;
+    if (!isWaiting && isFocusFree) mainRef.current?.focus();
   }, [isWaiting]);
   const otherApps = listNotifyingApps(accounts, view);
   return (
@@ -80,19 +81,16 @@ export function FirstRunNotifications(props: FirstRunNotificationsProps) {
                 {name}
                 {note !== undefined && <small>{note}</small>}
               </span>
-              {isQuiet ? (
-                <State>Off</State>
-              ) : (
-                <button
-                  type="button"
-                  className="airdust-no-drag"
-                  disabled={!isOn}
-                  aria-label={`Turn off the notifications of ${name} in System Settings`}
-                  onClick={() => void openDesktopSystemSettings(`notifications-${id}`)}
-                >
-                  Turn off
-                </button>
-              )}
+              <button
+                type="button"
+                className="airdust-no-drag"
+                disabled={!isOn && !isQuiet}
+                data-quiet={isQuiet}
+                aria-label={describeAppButton({ name, isQuiet })}
+                onClick={() => void openDesktopSystemSettings(`notifications-${id}`)}
+              >
+                {isQuiet ? <State>Off</State> : "Turn off"}
+              </button>
             </li>
           ))}
         </ul>

@@ -31,9 +31,19 @@ export function listNotifyingApps(
     signedIn.filter(({ enabled }) => !enabled).map(({ source }) => source),
   );
   const quietApps = new Set(view?.quietApps);
+  const noteFor = ({ id, note }: (typeof OTHER_APPS)[number]) => {
+    if (!partlyUsed.has(id)) return note;
+    return [note, "Also for the accounts you left out"].filter(Boolean).join(". ");
+  };
   return OTHER_APPS.filter(({ id }) => usedSources.has(id)).map((app) => ({
     ...app,
-    note: partlyUsed.has(app.id) ? "Also for the accounts you left out" : app.note,
+    note: noteFor(app),
     isQuiet: quietApps.has(app.id),
   }));
+}
+
+/** Names the button that opens the page of an app in System Settings, by what it is for. */
+export function describeAppButton(app: Pick<OtherNotifyingApp, "name" | "isQuiet">): string {
+  const action = app.isQuiet ? "Off. Change" : "Turn off";
+  return `${action} the notifications of ${app.name} in System Settings`;
 }
