@@ -13,7 +13,7 @@ import { describeMeeting, listScopedEvents } from "./ScopedEvents.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
 import { excerpt } from "./scopedPages.ts";
 import { describeReminderState } from "./scopedReminders.ts";
-import { createEntryNaming, readSettledCopies } from "./settledCopies.ts";
+import { createEntryNaming, leaveOutOlderCopies, readSettledCopies } from "./settledCopies.ts";
 import type { StoreDb } from "./StoreDb.ts";
 import { findWaitReason, readOpenInboxRows, type WaitReason } from "./whoWaits.ts";
 
@@ -111,7 +111,8 @@ function listCameIn(
         !NOT_COME_IN.has(kind) && triageState !== "deleted" && arrivedAt <= nowMs,
     )
     .toSorted((a, b) => b.arrivedAt - a.arrivedAt);
-  return leaveOutCopies(db, cameIn, ({ channelId }) => channelId);
+  const newest = leaveOutOlderCopies(cameIn, readRepeatedChats(db), (item) => item);
+  return leaveOutCopies(db, newest, ({ channelId }) => channelId);
 }
 
 /** Sums up what came in since a moment, who waits for an answer and what is on today. */
@@ -127,12 +128,13 @@ export async function catchUpScoped(
   const settledCopies = readSettledCopies(db, repeatedChats);
   const readDoneState = (item: InboxItemView) => {
     if (item.triageState !== "open") return item.triageState;
-    return settledCopies.has(nameEntry(item)) ? "settled" : undefined;
+    return settledCopies.get(nameEntry(item));
   };
   const open = readInboxRows(db, { accountIds, skipHiddenChats: true }).filter(
     ({ item }) => !settledCopies.has(nameEntry(item)),
   );
-  const rows = leaveOutCopies(db, open, ({ item }) => item.channelId);
+  const newest = leaveOutOlderCopies(open, repeatedChats, ({ item }) => item);
+  const rows = leaveOutCopies(db, newest, ({ item }) => item.channelId);
   const waiting = await findWaiting(store, rows, request);
   const waitingNames = new Set(waiting.map(({ item }) => nameEntry(item)));
   const otherNew = listCameIn(db, accountIds, request).filter(

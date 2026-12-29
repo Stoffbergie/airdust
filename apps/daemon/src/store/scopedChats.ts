@@ -6,7 +6,7 @@ import { queryInboxItems } from "./InboxQueries.ts";
 import { sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies, readRepeatedChats, REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { filterAccounts, formatLocalIso } from "./ScopedItem.ts";
-import { createEntryNaming, readSettledCopies } from "./settledCopies.ts";
+import { createEntryNaming, leaveOutOlderCopies, readSettledCopies } from "./settledCopies.ts";
 
 /** Picks the chats that are in the allowed accounts and that the owner has not hidden. */
 export function queryIncludedChatIds(
@@ -70,7 +70,8 @@ export function listScopedInbox(
   const items = queryInboxItems(db, { accountIds, skipHiddenChats: true, limit }).filter(
     (item) => !settledCopies.has(nameEntry(item)),
   );
-  return leaveOutCopies(db, items, ({ channelId }) => channelId);
+  const newest = leaveOutOlderCopies(items, repeatedChats, (item) => item);
+  return leaveOutCopies(db, newest, ({ channelId }) => channelId);
 }
 
 /**
