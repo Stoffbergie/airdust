@@ -3,16 +3,18 @@ import { formatDayLabel } from "@airdust/shared/inboxTime";
 import { hasFinishedMailMoves } from "../../store/MailWritebackQueue.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { TableReads } from "../../store/TableChanges.ts";
-import { BACKGROUND_LOCK_WAIT_MS, withEnvelopeIndex } from "./envelopeReader.ts";
+import { BACKGROUND_LOCK_WAIT_MS, readShownEnvelopes, readNewestRowId } from "./envelopeReader.ts";
 import {
   describeFolders,
+  fingerprintEnvelopes,
   listMissingBodies,
   type MailIndexContents,
   type MissingBody,
 } from "./mailIndexContents.ts";
 import { isIndexOfLastSync } from "./mailIndexGeneration.ts";
 import type { StoredMailRow } from "./mailSyncPlan.ts";
-import { glanceAtMail } from "./newestMailReader.ts";
+import { readInParts } from "./readInParts.ts";
+import { readEnvelopeIndexInSteps } from "./sharedEnvelopeIndex.ts";
 
 const LOOK_FOR_BODIES_MS = 60_000;
 /** Mail that just came in may get its text a moment later, so the newest are looked for sooner. */
@@ -23,7 +25,7 @@ const GLANCE_COUNTS_MS = 10 * 60_000;
 /** What the last mail sync found, to tell whether there is news since. */
 export interface LastMailSync extends Pick<
   MailIndexContents,
-  "newestRowId" | "folders" | "glance" | "locateBody"
+  "newestRowId" | "folders" | "fingerprint" | "locateBody"
 > {
   /** Empty when mail has to be read once more. */
   readonly fileStamp: string;
@@ -50,7 +52,7 @@ export function rememberMail(
     lookedForBodiesAtMs: sync.atMs,
     newestRowId: index.newestRowId,
     folders: index.folders,
-    glance: index.glance,
+    fingerprint: index.fingerprint,
     rowIds: index.envelopes.map(({ rowId }) => rowId),
     missingBodies: listMissingBodies(storedRows, index),
     locateBody: index.locateBody,
@@ -68,17 +70,20 @@ export interface MailNow {
 }
 
 /** An older message that was moved to an inbox shows in how much is in the folders. */
-function hasSameMail(last: LastMailSync, now: MailNow): boolean {
+function* hasSameMail(last: LastMailSync, now: MailNow): Generator<void, boolean> {
   const { store, mailRoot, indexPath } = now;
   if (!store.tableChanges.isUnchanged(last.decisions) || hasFinishedMailMoves(store)) return false;
   if (!isIndexOfLastSync(store, now)) return false;
   if (describeFolders(mailRoot) !== last.folders) return false;
-  const glance = withEnvelopeIndex(
+  return yield* readEnvelopeIndexInSteps(
     indexPath,
-    (db) => glanceAtMail(db, last.rowIds),
+    function* (db) {
+      if (readNewestRowId(db) !== last.newestRowId) return false;
+      const envelopes = yield* readInParts(last.rowIds, (part) => readShownEnvelopes(db, part));
+      return fingerprintEnvelopes(envelopes) === last.fingerprint;
+    },
     BACKGROUND_LOCK_WAIT_MS,
   );
-  return glance === last.glance;
 }
 
 /** Whether mail is read again whatever a glance says. */
@@ -98,12 +103,15 @@ function hasFoundBody(last: LastMailSync, missing: ReadonlyArray<MissingBody>): 
  * Looks whether mail has to be read again: for a change, for a file Apple Mail has downloaded or
  * moved by now, or for the names of the days. Returns what is known from now on when it has not.
  */
-export function lookForMailNews(last: LastMailSync, now: MailNow): LastMailSync | undefined {
+export function* lookForMailNews(
+  last: LastMailSync,
+  now: MailNow,
+): Generator<void, LastMailSync | undefined> {
   const { fileStamp, nowMs } = now;
   const hasWritten = last.fileStamp !== fileStamp;
   const hasSkippedWrite = hasWritten || last.hasSkippedWrite;
   if (isReadDue({ ...last, hasSkippedWrite }, nowMs)) return undefined;
-  if (hasWritten && !hasSameMail(last, now)) return undefined;
+  if (hasWritten && !(yield* hasSameMail(last, now))) return undefined;
   const isLookDue = nowMs - last.lookedForBodiesAtMs >= LOOK_FOR_BODIES_MS;
   if (!hasWritten && !isLookDue) return last;
   const missing = isLookDue ? last.missingBodies : last.missingBodies.slice(0, NEWEST_BODIES);

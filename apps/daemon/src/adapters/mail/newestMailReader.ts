@@ -97,23 +97,3 @@ export function readNewestRowIds(
   const byRowId = new Map([...located, ...labelled].map((row) => [row.rowId, row]));
   return takeNewest([...byRowId.values()], limit).map(({ rowId }) => rowId);
 }
-
-/**
- * Says the same as long as nothing changed about these messages and no other came in. Takes a
- * fraction of the time that reading them takes, for the many times Apple Mail writes to its index
- * without news.
- */
-export function glanceAtMail(db: DatabaseSync, rowIds: ReadonlyArray<number>): string {
-  const labels = hasTable(db, "labels")
-    ? `(SELECT group_concat(mailbox_id) FROM labels WHERE message_id = m.ROWID)`
-    : "''";
-  const messages = sqlAll(
-    db,
-    `SELECT group_concat(concat_ws(' ', m.ROWID, m.mailbox, m.conversation_id, m.global_message_id,
-       m.sender, m.subject, m.summary, m.date_received, m.read, m.flagged, m.deleted, ${labels}))
-     FROM json_each(?) part CROSS JOIN messages m ON m.ROWID = part.value`,
-    JSON.stringify(rowIds),
-  );
-  const newest = sqlAll(db, `SELECT max(ROWID) FROM messages`);
-  return JSON.stringify([newest, messages]);
-}

@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
@@ -14,7 +15,6 @@ import type { StoredMailIdentity } from "./mailIdentity.ts";
 import { discoverAppleMailAccounts, type ResolvedAppleMailAccount } from "./mailMetadata.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
 import type { StoredMailRow } from "./mailSyncPlan.ts";
-import { glanceAtMail } from "./newestMailReader.ts";
 import { readEnvelopeIndexInSteps } from "./sharedEnvelopeIndex.ts";
 
 /** What one pass over Apple Mail's index found, and how to reach the message files. */
@@ -22,8 +22,8 @@ export interface MailIndexContents {
   readonly accounts: ReadonlyMap<string, ResolvedAppleMailAccount>;
   readonly envelopes: ReadonlyArray<MailEnvelopeRecord>;
   readonly newestRowId: number;
-  /** What a glance at these messages says for as long as there is no news. */
-  readonly glance: string;
+  /** The same for as long as nothing changes about these messages. */
+  readonly fingerprint: string;
   /** When Apple Mail had last written to its index before it was read. */
   readonly writtenAt: number;
   /** What the folder list shows, to notice a change to it. */
@@ -31,6 +31,12 @@ export interface MailIndexContents {
   readonly locateBody: (env: MailEnvelopeRecord) => string | undefined;
   /** Whether a stored file is the whole message, in the mailbox the message is in now. */
   readonly isBodyComplete: (env: MailEnvelopeRecord, bodyRef: string | null) => boolean;
+}
+
+/** Says the same for the same messages, in whichever order. */
+export function fingerprintEnvelopes(envelopes: ReadonlyArray<MailEnvelopeRecord>): string {
+  const byRowId = envelopes.toSorted((a, b) => a.rowId - b.rowId);
+  return NodeCrypto.hash("sha256", JSON.stringify(byRowId));
 }
 
 /** Changes with the mailboxes there are and how much is in them. */
@@ -63,16 +69,12 @@ export function* readMailIndex(
         accounts,
         envelopes,
         newestRowId: readNewestRowId(db),
-        glance: glanceAtMail(
-          db,
-          envelopes.map(({ rowId }) => rowId),
-        ),
         storeUuid: readMailStoreUuid(db),
       };
     },
     BACKGROUND_LOCK_WAIT_MS,
   );
-  const { accounts, envelopes, newestRowId, glance, storeUuid } = contents;
+  const { accounts, envelopes, newestRowId, storeUuid } = contents;
   const bodyFolders = new Map<string, string>();
   const bodyFolderOf = (mailboxUrl: string): string => {
     const known = bodyFolders.get(mailboxUrl);
@@ -86,7 +88,7 @@ export function* readMailIndex(
     accounts,
     envelopes,
     newestRowId,
-    glance,
+    fingerprint: fingerprintEnvelopes(envelopes),
     writtenAt,
     folders,
     locateBody: (env) =>

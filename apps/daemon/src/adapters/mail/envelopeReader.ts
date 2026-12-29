@@ -216,16 +216,11 @@ export function* readMailEnvelopes(
     readEnvelopesByMessageId(db, part).map((env) => env.rowId),
   );
   const rowIds = new Set([...newest, ...storedByRowId.keys(), ...awaitedRowIds]);
-  const selectShown = `${envelopeSelect(db, inInbox)}
-     WHERE m.ROWID IN (SELECT value FROM json_each(?)) AND ${isShownMail(db, mailboxes)}`;
-  const rows = yield* readInParts(
+  const envelopes = yield* readInParts(
     [...rowIds].toSorted((a, b) => a - b),
-    (part) => sqlAll<RawEnvelopeRow>(db, selectShown, JSON.stringify(part)),
+    (part) => readShownEnvelopes(db, part),
   );
-  rows.sort((a, b) => b.dateReceived - a.dateReceived);
-  const envelopes = yield* readInParts(rows, (part) =>
-    part.flatMap((row) => toEnvelopeRecord(row) ?? []),
-  );
+  envelopes.sort((a, b) => b.dateReceivedMs - a.dateReceivedMs);
   const tracked = yield* readInParts(envelopes, (part) =>
     part.filter((env) => {
       const stored = storedByRowId.get(env.rowId);
@@ -235,6 +230,21 @@ export function* readMailEnvelopes(
   const found = new Set(tracked);
   for (const env of findAwaitedMessages(envelopes, tracked, awaited)) found.add(env);
   return envelopes.filter((env) => found.has(env));
+}
+
+/** Reads those of some messages that are outside trash, junk and drafts. */
+export function readShownEnvelopes(
+  db: DatabaseSync,
+  rowIds: ReadonlyArray<number>,
+): ReadonlyArray<MailEnvelopeRecord> {
+  const mailboxes = readMailboxCatalog(db);
+  const inboxes = mailboxes.filter(({ role }) => role === "inbox");
+  return sqlAll<RawEnvelopeRow>(
+    db,
+    `${envelopeSelect(db, isInMailboxes(db, inboxes))}
+     WHERE m.ROWID IN (SELECT value FROM json_each(?)) AND ${isShownMail(db, mailboxes)}`,
+    JSON.stringify(rowIds),
+  ).flatMap((row) => toEnvelopeRecord(row) ?? []);
 }
 
 /** Picks one copy, in the inbox if there is one, of every awaited message not tracked already. */

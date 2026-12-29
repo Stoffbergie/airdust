@@ -101,9 +101,9 @@ function* applyPlan(
 }
 
 /** Whether mail can stay as the last sync left it. */
-function hasNoMailNews(store: StoreDb, now: Omit<MailNow, "store">): boolean {
+function* hasNoMailNews(store: StoreDb, now: Omit<MailNow, "store">): Generator<void, boolean> {
   const last = lastMailSyncs.get(store);
-  const known = last === undefined ? undefined : lookForMailNews(last, { ...now, store });
+  const known = last && (yield* lookForMailNews(last, { ...now, store }));
   if (known === undefined) return false;
   lastMailSyncs.set(store, known);
   return true;
@@ -133,7 +133,8 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   const source = { ...found, mailRoot: options.mailRoot };
   const fileStamp = readIndexFileStamp(found.indexPath);
   const last = lastMailSyncs.get(store);
-  if (options.force !== true && hasNoMailNews(store, { ...source, fileStamp, nowMs })) return 0;
+  const now = { ...source, fileStamp, nowMs };
+  if (options.force !== true && (yield* hasNoMailNews(store, now))) return 0;
 
   const decisionsBefore = readDecisionChanges(store);
   const storedRows = yield* readStoredMailRows(store);
