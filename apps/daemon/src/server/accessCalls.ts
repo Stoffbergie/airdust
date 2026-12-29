@@ -103,6 +103,17 @@ function readIcon(params: CallArguments): AgentIcon {
   );
 }
 
+/** Keeps the icon a connection would like. It changes nothing until the owner uses it. */
+function keepIcon(store: StoreDb, { connectionId }: ScopedDb, params: CallArguments): void {
+  const icon = readIcon(params);
+  if (isIconTaken(store, icon, connectionId)) {
+    throw new ArgumentError(
+      `Another agent has this icon. Take another shape, or as iconColor one of ${AGENT_ICON_COLORS.join(", ")}`,
+    );
+  }
+  suggestAgentIcon(store, connectionId, icon);
+}
+
 function readWish(params: CallArguments, level: AgentLevel): AccessWish {
   const reason = readOwnWords(params, "reason", { maxLength: MAX_REASON_LENGTH, isNeeded: true });
   return { reason, level, accounts: readAccounts(params) };
@@ -114,13 +125,14 @@ function ask(requests: AccessRequests, ...asked: Parameters<AccessRequests["add"
 }
 
 function askForMore(host: AccessHost, scoped: ScopedDb, params: CallArguments): unknown {
-  refuseUnknownArguments(params, ["level", "accounts", "reason"]);
+  refuseUnknownArguments(params, ["level", "accounts", "reason", "icon", "iconColor"]);
   const wish = readWish(params, readChoice(params, "level", AGENT_LEVELS) ?? "read");
   if (hasAlready(host.store, scoped.connectionId, wish)) {
     throw new ArgumentError(
       "You have all of this that Airdust can give. Ask for a higher level, or other accounts",
     );
   }
+  if (readText(params, "icon") !== "") keepIcon(host.store, scoped, params);
   ask(host.accessRequests, { ...wish, asker: { agentId: scoped.connectionId } });
   return WAITING;
 }
@@ -237,17 +249,12 @@ function answerStatus(requests: AccessRequests, call: AccessCall): LocalAccessRe
   return { ok: true, data: { state: "unknown", note: UNKNOWN_TOKEN_NOTE } };
 }
 
-/** Keeps the icon a connection would like. It changes nothing until the owner uses it. */
 function suggestIcon({ store }: AccessHost, { params, scoped }: AccessCall): LocalAccessResult {
   refuseUnknownArguments(params, ["icon", "iconColor"]);
   if (scoped === undefined) {
     return { ok: false, code: "unauthorized", message: "Only a connected agent can do this" };
   }
-  const icon = readIcon(params);
-  if (isIconTaken(store, icon, scoped.connectionId)) {
-    throw new ArgumentError("Another agent has this icon. Take another shape or color");
-  }
-  suggestAgentIcon(store, scoped.connectionId, icon);
+  keepIcon(store, scoped, params);
   return {
     ok: true,
     data: { note: "The person sees it in Airdust, under Agents, and can use it" },

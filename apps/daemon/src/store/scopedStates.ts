@@ -18,6 +18,7 @@ import type { StoreDb } from "./StoreDb.ts";
 
 /** What something can be asked for by, besides its words. */
 export const STATES = [
+  "inbox",
   "unread",
   "waiting",
   "owed",
@@ -42,7 +43,7 @@ type InboxState = Exclude<EntryState, "waiting" | "owed" | "open" | "done" | "me
 
 /** Which rows of the inbox to read for a state. */
 function pickRows(state: InboxState): Parameters<typeof readInboxRows>[1] {
-  if (state === "unread") return { state: "open" };
+  if (state === "inbox" || state === "unread") return { state: "open" };
   if (state === "flagged") return { includeSettled: true, isFlagged: true };
   return { state };
 }
@@ -61,9 +62,10 @@ function listInboxInState(
   const repeatedChats = readRepeatedChats(db);
   const nameEntry = createEntryNaming(repeatedChats);
   const settledCopies = readSettledCopies(db, repeatedChats);
+  const isOpen = state === "inbox" || state === "unread";
   const rows = readInboxRows(db, { ...pickRows(state), accountIds, skipHiddenChats: true })
     .filter(({ item }) => isWanted(item, state))
-    .filter(({ item }) => state !== "unread" || !settledCopies.has(nameEntry(item)));
+    .filter(({ item }) => !isOpen || !settledCopies.has(nameEntry(item)));
   const newest = leaveOutOlderCopies(rows, repeatedChats, ({ item }) => item);
   return leaveOutCopies(db, newest, ({ item }) => item.channelId).map((row) => ({
     ...describeInboxItem(db, row.item),
@@ -204,6 +206,7 @@ export async function listByState(
       return listMentions(db, accountIds);
     case "snoozed":
       return listSnoozed(db, accountIds);
+    case "inbox":
     case "unread":
     case "flagged":
     case "settled":
