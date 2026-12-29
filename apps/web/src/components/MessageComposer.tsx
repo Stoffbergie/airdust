@@ -129,6 +129,7 @@ export function MessageComposer(props: MessageComposerProps) {
           <ComposerTextBox
             key={props.messageKey}
             takesFiles={files !== undefined}
+            placesPictures={files?.placesPictures}
             isDisabled={props.isDisabled}
             boxRef={boxRef}
             mentions={activeMentions}

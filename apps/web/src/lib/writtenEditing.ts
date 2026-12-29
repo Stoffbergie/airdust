@@ -1,5 +1,6 @@
 import type { WrittenText } from "@airdust/contracts";
 
+import { findFocusedTextBox } from "./textBoxFocus.ts";
 import { isFilledSpan, writtenToHtml } from "./writtenDom.ts";
 
 export type TextFormat = "bold" | "italic" | "underline" | "list";
@@ -172,7 +173,7 @@ function findPicturesAbove(box: HTMLElement, line: Element): Element | undefined
  * Puts pictures on a line of their own where the cursor is, or beside the ones right above it. The
  * cursor is under them after that.
  */
-export function insertPictures(box: HTMLElement, fileIds: ReadonlyArray<string>): void {
+function insertPictures(box: HTMLElement, fileIds: ReadonlyArray<string>): void {
   if (fileIds.length === 0) return;
   focusTextBox(box);
   const cursor = selectionIn(box);
@@ -182,7 +183,7 @@ export function insertPictures(box: HTMLElement, fileIds: ReadonlyArray<string>)
   ];
   const html = writtenToHtml(pictures, undefined);
   const line = findLine(box, cursor);
-  const above = findPicturesAbove(box, line);
+  const above = cursor.collapsed ? findPicturesAbove(box, line) : undefined;
   if (above !== undefined) {
     window.getSelection()?.selectAllChildren(above);
     window.getSelection()?.collapseToEnd();
@@ -194,6 +195,31 @@ export function insertPictures(box: HTMLElement, fileIds: ReadonlyArray<string>)
   if (!hasNothingBefore(line, selectionIn(box) ?? cursor)) insertLine();
   change("insertHTML", html);
   insertLine();
+}
+
+function isSamePlace(a: Range, b: Range): boolean {
+  return (
+    a.compareBoundaryPoints(Range.START_TO_START, b) === 0 &&
+    a.compareBoundaryPoints(Range.END_TO_END, b) === 0
+  );
+}
+
+/**
+ * Puts pictures where they were pasted. When the person went on somewhere else meanwhile, the
+ * cursor and the keyboard stay there.
+ */
+export function insertPicturesAt(
+  box: HTMLElement,
+  fileIds: ReadonlyArray<string>,
+  place: Range | undefined,
+): void {
+  const focused = findFocusedTextBox();
+  const cursor = selectionIn(box)?.cloneRange();
+  const hasMoved = place !== undefined && cursor !== undefined && !isSamePlace(place, cursor);
+  if (hasMoved && box.contains(place.commonAncestorContainer)) selectRange(place);
+  insertPictures(box, fileIds);
+  if (hasMoved) selectRange(cursor);
+  focused?.focus();
 }
 
 /** Takes a picture out of a text, in a way that Undo brings back. */

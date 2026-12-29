@@ -57,7 +57,9 @@ export function PictureTools(props: { readonly boxRef: RefObject<HTMLDivElement 
           tabIndex={-1}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
-            if (boxRef.current !== null) removePicture(boxRef.current, hovered);
+            if (boxRef.current?.contains(hovered) === true) {
+              removePicture(boxRef.current, hovered);
+            }
             setHovered(undefined);
           }}
           style={{

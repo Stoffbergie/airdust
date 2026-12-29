@@ -1,7 +1,8 @@
 import { hasContent } from "./draftText.ts";
 import { readWrittenDom } from "./writtenDom.ts";
 
-function findFocusedTextBox(): HTMLElement | undefined {
+/** The box or field that has the keyboard. */
+export function findFocusedTextBox(): HTMLElement | undefined {
   const focused = document.activeElement;
   if (!(focused instanceof HTMLElement)) return undefined;
   return focused.isContentEditable || focused.matches("input, textarea") ? focused : undefined;

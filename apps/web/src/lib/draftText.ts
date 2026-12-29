@@ -39,6 +39,13 @@ export function withoutUnderline(written: WrittenText): WrittenText {
   }));
 }
 
+export function withoutPictures(written: WrittenText): WrittenText {
+  return written.map((line) => ({
+    ...line,
+    spans: line.spans.filter(({ fileId }) => fileId === undefined),
+  }));
+}
+
 export function toDraftText(written: WrittenText): DraftText {
   return written.length < 2 && !hasContent(written)
     ? { text: "", written: undefined }

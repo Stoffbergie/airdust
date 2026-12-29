@@ -10,7 +10,13 @@ import {
 import type { WrittenText } from "@airdust/contracts";
 import { toPlainText } from "@airdust/shared/writtenText";
 
-import { canUnderline, isSameDraftText, toDraftText, withoutUnderline } from "../lib/draftText.ts";
+import {
+  canUnderline,
+  isSameDraftText,
+  toDraftText,
+  withoutPictures,
+  withoutUnderline,
+} from "../lib/draftText.ts";
 import { isPastedText } from "../lib/outgoingFiles.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import type { WaitingText } from "../lib/useWaitingText.ts";
@@ -130,19 +136,34 @@ function copySelectionWithEmoji(event: ClipboardEvent<HTMLDivElement>, isCut: bo
   return isCut;
 }
 
-function insertTransfer(box: HTMLDivElement, transfer: DataTransfer): void {
+interface FileSupport {
+  /** Whether pasted files are attached. Only the text that came with them is used otherwise. */
+  readonly takesFiles: boolean;
+  /** Whether pictures that were copied from a message stand in the text and go out with it. */
+  readonly placesPictures?: boolean | undefined;
+}
+
+function insertTransfer(
+  box: HTMLDivElement,
+  transfer: DataTransfer,
+  placesPictures: boolean,
+): void {
   const accountId = box.dataset["accountId"];
-  const written = readTransfer(transfer, accountId);
+  const pasted = readTransfer(transfer, accountId);
+  const written = placesPictures ? pasted : withoutPictures(pasted);
   insertWritten(box, canUnderline(accountId) ? written : withoutUnderline(written));
 }
 
-function handlePaste(event: ClipboardEvent<HTMLDivElement>, takesFiles: boolean): void {
+function handlePaste(
+  event: ClipboardEvent<HTMLDivElement>,
+  { takesFiles, placesPictures = false }: FileSupport,
+): void {
   event.preventDefault();
   if (takesFiles && !isPastedText(event.clipboardData)) return;
-  insertTransfer(event.currentTarget, event.clipboardData);
+  insertTransfer(event.currentTarget, event.clipboardData, placesPictures);
 }
 
-function handleDrop(event: DragEvent<HTMLDivElement>): void {
+function handleDrop(event: DragEvent<HTMLDivElement>, placesPictures = false): void {
   event.preventDefault();
   const range = document.caretRangeFromPoint(event.clientX, event.clientY);
   if (range !== null)
@@ -155,29 +176,29 @@ function handleDrop(event: DragEvent<HTMLDivElement>): void {
         range.startOffset,
       );
   if (event.dataTransfer.files.length > 0) return;
-  insertTransfer(event.currentTarget, event.dataTransfer);
+  insertTransfer(event.currentTarget, event.dataTransfer, placesPictures);
 }
 
 /**
  * The box a message is written in, which shows bold, lists and links as they will arrive. It grows
  * with its text. `className` sets the space around the text, where a click also puts the cursor.
  */
-export function ComposerTextBox(props: {
-  readonly boxRef: RefObject<HTMLDivElement | null>;
-  readonly written: WrittenText;
-  /** The account it goes out from, whose workspace may have its own emoji. */
-  readonly accountId?: string | undefined;
-  /** The list of people that opens while a name is typed. */
-  readonly mentions?: Mentions | undefined;
-  readonly label: string;
-  readonly placeholder: string;
-  readonly waiting?: WaitingText | undefined;
-  readonly isDisabled?: boolean | undefined;
-  /** Whether pasted files are attached. Only the text that came with them is used otherwise. */
-  readonly takesFiles: boolean;
-  readonly className?: string | undefined;
-  readonly onChange: (written: WrittenText) => void;
-}) {
+export function ComposerTextBox(
+  props: FileSupport & {
+    readonly boxRef: RefObject<HTMLDivElement | null>;
+    readonly written: WrittenText;
+    /** The account it goes out from, whose workspace may have its own emoji. */
+    readonly accountId?: string | undefined;
+    /** The list of people that opens while a name is typed. */
+    readonly mentions?: Mentions | undefined;
+    readonly label: string;
+    readonly placeholder: string;
+    readonly waiting?: WaitingText | undefined;
+    readonly isDisabled?: boolean | undefined;
+    readonly className?: string | undefined;
+    readonly onChange: (written: WrittenText) => void;
+  },
+) {
   const { boxRef, written, mentions, isDisabled = false } = props;
   const cutFiredInputRef = useRef(false);
   useShownText(boxRef, written, props.accountId);
@@ -221,8 +242,8 @@ export function ComposerTextBox(props: {
             props.onChange(readWrittenDom(event.currentTarget));
           }
         }}
-        onPaste={(event) => handlePaste(event, props.takesFiles)}
-        onDrop={handleDrop}
+        onPaste={(event) => handlePaste(event, props)}
+        onDrop={(event) => handleDrop(event, props.placesPictures)}
         onDragStart={(event) => event.preventDefault()}
         className={`min-w-0 [grid-area:1/1] ${TEXT_STYLE} ${isDisabled ? "opacity-50" : ""} ${props.className ?? ""}`}
       />

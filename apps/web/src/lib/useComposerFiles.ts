@@ -14,12 +14,14 @@ import {
 import { matchAttachments, rememberFiles } from "./placedPictures.ts";
 import { newDraftId, readReply, type SavedReply, type useSavedReply } from "./savedDrafts.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
-import { insertPictures } from "./writtenEditing.ts";
+import { insertPicturesAt, selectionIn } from "./writtenEditing.ts";
 
 /** The files on the message, and how to add or remove some. */
 export interface ComposerFiles {
   readonly attached: ReadonlyArray<AttachedFileItem>;
   readonly isAttaching: boolean;
+  /** Whether pictures stand in the text instead of under it. */
+  readonly placesPictures: boolean;
   readonly accepted?: AcceptedFiles | undefined;
   readonly onAttach: (files: ReadonlyArray<PickedFile>) => void;
   readonly onChange: (files: ReadonlyArray<AttachedFileItem>) => void;
@@ -45,26 +47,30 @@ export function useComposerFiles(options: {
   useEffect(() => rememberFiles(attachments), [attachments]);
   const accepted = findAcceptedFiles(options.accountId);
 
-  const placeIn = (box: HTMLElement | null, added: ReadonlyArray<AttachedFileItem>) => {
+  const placeIn = (
+    box: HTMLElement | null,
+    added: ReadonlyArray<AttachedFileItem>,
+    place: Range | undefined,
+  ) => {
     const isStillShown = box !== null && box === boxRef.current;
     if (!placesPictures || !isStillShown) return;
-    const pictures = added.filter(isPicture);
+    const attachedIds = new Set(readReply(draftKey).attachments.map(({ id }) => id));
+    const pictures = added.filter((file) => isPicture(file) && attachedIds.has(file.id));
     rememberFiles(pictures);
-    insertPictures(
-      box,
-      pictures.map(({ id }) => id),
-    );
+    const fileIds = pictures.map(({ id }) => id);
+    insertPicturesAt(box, fileIds, place);
   };
   const handleAttach = (picked: ReadonlyArray<PickedFile>) => {
     const files = keepAccepted(picked, accepted);
     if (options.submitting || files.length === 0) return;
     const id = saved.id ?? newDraftId("reply");
     const box = boxRef.current;
+    const place = box === null ? undefined : selectionIn(box)?.cloneRange();
     void attachFiles({ id, previousIds, attachments }, files, {
       keepDraft: () => updateReply({ id }),
       addFiles: (added) => {
         saved.addFiles(id, added);
-        placeIn(box, added);
+        placeIn(box, added, place);
       },
     });
   };
@@ -76,6 +82,7 @@ export function useComposerFiles(options: {
     files: {
       attached: attachments,
       isAttaching,
+      placesPictures,
       accepted,
       onAttach: handleAttach,
       onChange: (next) => updateReply({ attachments: next }),
