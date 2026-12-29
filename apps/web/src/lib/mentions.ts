@@ -1,5 +1,6 @@
 import type { ChannelMemberView } from "@airdust/contracts";
 
+import { insertName } from "./mentionEditing.ts";
 import { insertWritten, selectionIn } from "./writtenEditing.ts";
 
 /** Somebody a message can name. The id is theirs in Teams or Slack, or their address in a mail. */
@@ -65,7 +66,7 @@ function select(range: Range): void {
 /** Names a person in place of what is typed behind the at sign. A word that was there stays. */
 export function insertMention(box: HTMLElement | null, person: MentionPerson): void {
   const typed = readTypedMention(box);
-  if (typed === undefined) return;
+  if (box === null || typed === undefined) return;
   const { name, range } = typed;
   if (range.endContainer instanceof Text) {
     const tail = WORD_TAIL_RE.exec(range.endContainer.data.slice(range.endOffset))?.[0] ?? "";
@@ -73,8 +74,7 @@ export function insertMention(box: HTMLElement | null, person: MentionPerson): v
     if (isRestOfName) range.setEnd(range.endContainer, range.endOffset + tail.length);
   }
   select(range);
-  const spans = [{ text: `@${person.name}`, mentionId: person.id }, { text: " " }];
-  insertWritten(box, [{ kind: "text", spans }]);
+  insertName(box, { text: `@${person.name}`, mentionId: person.id });
 }
 
 /** Puts the cursor behind the selection and behind a link it is in. */

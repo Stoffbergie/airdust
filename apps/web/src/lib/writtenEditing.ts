@@ -52,24 +52,6 @@ export function selectRange(range: Range): void {
   selection?.addRange(range);
 }
 
-/** Lets nothing be typed inside of a name, also not in one that Redo brought back. */
-export function lockMentions(box: HTMLElement): void {
-  for (const name of box.querySelectorAll<HTMLElement>("[data-mention]")) {
-    name.contentEditable = "false";
-  }
-}
-
-/** Puts the cursor behind a name that was clicked: nothing can be typed inside of it. */
-export function leaveMention(box: HTMLElement): void {
-  const node = selectionIn(box)?.commonAncestorContainer;
-  const element = node instanceof Element ? node : node?.parentElement;
-  const mention = element?.closest("[data-mention]");
-  if (!(mention instanceof HTMLElement)) return;
-  const behind = document.createRange();
-  behind.setStartAfter(mention);
-  selectRange(behind);
-}
-
 /**
  * Gives a text box the keyboard, with the cursor where it was or at the end of the text. One that
  * has it is left alone: selecting again would turn off a format chosen for what is typed next.
@@ -154,7 +136,7 @@ export function findLine(box: HTMLElement, { startContainer: node }: Range): Ele
   return element?.closest(LINES) ?? box;
 }
 
-function hasNothingBefore(line: Element, cursor: Range): boolean {
+export function hasNothingBefore(line: Element, cursor: Range): boolean {
   const before = document.createRange();
   before.setStart(line, 0);
   before.setEnd(cursor.startContainer, cursor.startOffset);
