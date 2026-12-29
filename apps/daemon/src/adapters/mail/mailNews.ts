@@ -1,5 +1,6 @@
 import { formatDayLabel } from "@airdust/shared/inboxTime";
 
+import { hasFinishedMailMoves } from "../../store/MailWritebackQueue.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { TableReads } from "../../store/TableChanges.ts";
 import { BACKGROUND_LOCK_WAIT_MS, withEnvelopeIndex } from "./envelopeReader.ts";
@@ -9,6 +10,7 @@ import {
   type MailIndexContents,
   type MissingBody,
 } from "./mailIndexContents.ts";
+import { isIndexOfLastSync } from "./mailIndexGeneration.ts";
 import type { StoredMailRow } from "./mailSyncPlan.ts";
 import { glanceAtMail } from "./newestMailReader.ts";
 
@@ -26,6 +28,8 @@ export interface LastMailSync extends Pick<
   /** Empty when mail has to be read once more. */
   readonly fileStamp: string;
   readonly atMs: number;
+  /** Whether Apple Mail wrote since, of which only a glance was taken. */
+  readonly hasSkippedWrite: boolean;
   readonly lookedForBodiesAtMs: number;
   /** How often the user's decisions had changed, as a sync also settles those with Mail. */
   readonly decisions: TableReads;
@@ -42,6 +46,7 @@ export function rememberMail(
 ): LastMailSync {
   return {
     ...sync,
+    hasSkippedWrite: false,
     lookedForBodiesAtMs: sync.atMs,
     newestRowId: index.newestRowId,
     folders: index.folders,
@@ -56,14 +61,17 @@ export function rememberMail(
 export interface MailNow {
   readonly store: StoreDb;
   readonly mailRoot: string | undefined;
+  readonly versionRoot: string;
   readonly indexPath: string;
   readonly fileStamp: string;
   readonly nowMs: number;
 }
 
 /** An older message that was moved to an inbox shows in how much is in the folders. */
-function hasSameMail(last: LastMailSync, { store, mailRoot, indexPath }: MailNow): boolean {
-  if (!store.tableChanges.isUnchanged(last.decisions)) return false;
+function hasSameMail(last: LastMailSync, now: MailNow): boolean {
+  const { store, mailRoot, indexPath } = now;
+  if (!store.tableChanges.isUnchanged(last.decisions) || hasFinishedMailMoves(store)) return false;
+  if (!isIndexOfLastSync(store, now)) return false;
   if (describeFolders(mailRoot) !== last.folders) return false;
   const glance = withEnvelopeIndex(
     indexPath,
@@ -73,21 +81,33 @@ function hasSameMail(last: LastMailSync, { store, mailRoot, indexPath }: MailNow
   return glance === last.glance;
 }
 
+/** Whether mail is read again whatever a glance says. */
+function isReadDue({ fileStamp, atMs, hasSkippedWrite }: LastMailSync, nowMs: number): boolean {
+  if (fileStamp === "" || formatDayLabel(atMs, nowMs) !== "Today") return true;
+  return hasSkippedWrite && nowMs - atMs >= GLANCE_COUNTS_MS;
+}
+
+function hasFoundBody(last: LastMailSync, missing: ReadonlyArray<MissingBody>): boolean {
+  return missing.some(({ env, bodyRef }) => {
+    const path = last.locateBody(env);
+    return path !== undefined && path !== bodyRef;
+  });
+}
+
 /**
  * Looks whether mail has to be read again: for a change, for a file Apple Mail has downloaded or
  * moved by now, or for the names of the days. Returns what is known from now on when it has not.
  */
 export function lookForMailNews(last: LastMailSync, now: MailNow): LastMailSync | undefined {
   const { fileStamp, nowMs } = now;
-  if (last.fileStamp === "" || formatDayLabel(last.atMs, nowMs) !== "Today") return undefined;
   const hasWritten = last.fileStamp !== fileStamp;
-  if (hasWritten) {
-    const isGlanceEnough = nowMs - last.atMs < GLANCE_COUNTS_MS;
-    if (!isGlanceEnough || !hasSameMail(last, now)) return undefined;
-  }
+  const hasSkippedWrite = hasWritten || last.hasSkippedWrite;
+  if (isReadDue({ ...last, hasSkippedWrite }, nowMs)) return undefined;
+  if (hasWritten && !hasSameMail(last, now)) return undefined;
   const isLookDue = nowMs - last.lookedForBodiesAtMs >= LOOK_FOR_BODIES_MS;
   if (!hasWritten && !isLookDue) return last;
   const missing = isLookDue ? last.missingBodies : last.missingBodies.slice(0, NEWEST_BODIES);
-  if (missing.some(({ env, bodyRef }) => last.locateBody(env) !== bodyRef)) return undefined;
-  return { ...last, fileStamp, lookedForBodiesAtMs: isLookDue ? nowMs : last.lookedForBodiesAtMs };
+  if (hasFoundBody(last, missing)) return undefined;
+  const lookedForBodiesAtMs = isLookDue ? nowMs : last.lookedForBodiesAtMs;
+  return { ...last, fileStamp, hasSkippedWrite, lookedForBodiesAtMs };
 }
