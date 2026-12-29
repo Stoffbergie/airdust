@@ -1,3 +1,4 @@
+import { Dialog, DialogContent } from "@ui-sdk/react/dialog";
 import { lazy, Suspense, useEffect, useRef } from "react";
 
 import { saveFirstRunStep } from "../lib/firstRun.ts";
@@ -87,12 +88,16 @@ function SetupOverlays({ ws }: { readonly ws: Workspace }) {
   }, [ws.setupStep]);
   if (ws.setupStep === "welcome") {
     return (
-      <Suspense fallback={<div className="fixed inset-0 z-50 bg-[var(--sheet-canvas)]" />}>
-        <FirstRun
-          ws={ws}
-          onDone={() => finishOnboardingOverlay(ws, "inbox", ws.setupStep, latestSetupStepRef)}
-        />
-      </Suspense>
+      <Dialog open>
+        <DialogContent className="first-run">
+          <Suspense fallback={null}>
+            <FirstRun
+              ws={ws}
+              onDone={() => finishOnboardingOverlay(ws, "inbox", ws.setupStep, latestSetupStepRef)}
+            />
+          </Suspense>
+        </DialogContent>
+      </Dialog>
     );
   }
   if (ws.setupStep === null || ws.sourceConfigs === null) return null;

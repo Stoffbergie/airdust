@@ -1,4 +1,3 @@
-import { Dialog, DialogContent } from "@ui-sdk/react/dialog";
 import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 
@@ -66,7 +65,7 @@ function focusMainButton(step: HTMLElement | null): void {
   step?.querySelector<HTMLElement>("[data-first-run-main]")?.focus();
 }
 
-/** Welcomes somebody to Airdust on a new Mac, over the whole window. */
+/** Welcomes somebody to Airdust on a new Mac. It fills the dialog it stands in. */
 export function FirstRun({ ws, onDone }: FirstRunProps) {
   const notifications = useNotifications();
   const { step, go, goBack, canRead } = useFirstRunSteps(
@@ -78,66 +77,64 @@ export function FirstRun({ ws, onDone }: FirstRunProps) {
   const [isCalendarBusy, setIsCalendarBusy] = useState(false);
   const place = PLACES[step];
   return (
-    <Dialog open>
-      <DialogContent className="first-run">
-        <FirstRunSky lift={place.lift} isMorning={place.isMorning} />
-        <div className="airdust-drag-region absolute inset-x-0 top-0 h-[52px]" />
-        <div key={step} ref={focusMainButton}>
-          {step === "welcome" && <FirstRunWelcome onStart={() => go("mac")} />}
-          {step === "mac" && (
-            <FirstRunMac
-              onOpen={(didLeave) => {
-                setDidLeaveForSettings(didLeave);
-                go("switch");
-              }}
-              onSkip={() => go("calendar")}
-            />
-          )}
-          {step === "switch" && (
-            <FirstRunSwitch
-              canRead={canRead}
-              initialHasLeft={didLeaveForSettings}
-              isRestarting={isRestarting}
-              onRestartChange={setIsRestarting}
-              onCheck={ws.recheckPermissions}
-              onDone={() => go("calendar")}
-              onSkip={() => go("calendar")}
-            />
-          )}
-          {step === "calendar" && (
-            <FirstRunCalendar
-              nowMs={ws.nowMs}
-              onBusyChange={setIsCalendarBusy}
-              onAsk={() => ws.askForCalendarAccess({ enableOnGrant: true })}
-              onContinue={() => go("found")}
-            />
-          )}
-          {step === "found" && <FirstRunSources ws={ws} onContinue={() => go("notify")} />}
-          {step === "notify" && (
-            <FirstRunNotifications
-              accounts={ws.accounts}
-              opensAtLogin={ws.launchAtLogin}
-              notifications={notifications}
-              onContinue={() => go("look")}
-            />
-          )}
-          {step === "look" && <FirstRunLook ws={ws} onContinue={() => go("sync")} />}
-          {step === "sync" && <FirstRunBringing ws={ws} onDone={() => go("clear")} />}
-          {step === "clear" && <FirstRunAllClear ws={ws} onDone={onDone} />}
-        </div>
-        {goBack !== undefined && (
-          <button
-            type="button"
-            disabled={isRestarting || isCalendarBusy}
-            onClick={goBack}
-            className="first-run-back airdust-no-drag"
-          >
-            <ChevronLeft size={18} aria-hidden="true" />
-            Back
-          </button>
+    <>
+      <FirstRunSky lift={place.lift} isMorning={place.isMorning} />
+      <div className="airdust-drag-region absolute inset-x-0 top-0 h-[52px]" />
+      <div key={step} ref={focusMainButton}>
+        {step === "welcome" && <FirstRunWelcome onStart={() => go("mac")} />}
+        {step === "mac" && (
+          <FirstRunMac
+            onOpen={(didLeave) => {
+              setDidLeaveForSettings(didLeave);
+              go("switch");
+            }}
+            onSkip={() => go("calendar")}
+          />
         )}
-        {place.dot > 0 && <StepDots current={place.dot} />}
-      </DialogContent>
-    </Dialog>
+        {step === "switch" && (
+          <FirstRunSwitch
+            canRead={canRead}
+            initialHasLeft={didLeaveForSettings}
+            isRestarting={isRestarting}
+            onRestartChange={setIsRestarting}
+            onCheck={ws.recheckPermissions}
+            onDone={() => go("calendar")}
+            onSkip={() => go("calendar")}
+          />
+        )}
+        {step === "calendar" && (
+          <FirstRunCalendar
+            nowMs={ws.nowMs}
+            onBusyChange={setIsCalendarBusy}
+            onAsk={() => ws.askForCalendarAccess({ enableOnGrant: true })}
+            onContinue={() => go("found")}
+          />
+        )}
+        {step === "found" && <FirstRunSources ws={ws} onContinue={() => go("notify")} />}
+        {step === "notify" && (
+          <FirstRunNotifications
+            accounts={ws.accounts}
+            opensAtLogin={ws.launchAtLogin}
+            notifications={notifications}
+            onContinue={() => go("look")}
+          />
+        )}
+        {step === "look" && <FirstRunLook ws={ws} onContinue={() => go("sync")} />}
+        {step === "sync" && <FirstRunBringing ws={ws} onDone={() => go("clear")} />}
+        {step === "clear" && <FirstRunAllClear ws={ws} onDone={onDone} />}
+      </div>
+      {goBack !== undefined && (
+        <button
+          type="button"
+          disabled={isRestarting || isCalendarBusy}
+          onClick={goBack}
+          className="first-run-back airdust-no-drag"
+        >
+          <ChevronLeft size={18} aria-hidden="true" />
+          Back
+        </button>
+      )}
+      {place.dot > 0 && <StepDots current={place.dot} />}
+    </>
   );
 }
