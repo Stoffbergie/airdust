@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
+import { LinkMenu } from "./components/LinkMenu.tsx";
 import { followWindowSteps } from "./lib/feedback/windowTrace.ts";
 import { showFocusRingsForKeysOnly } from "./lib/focusRings.ts";
 import { isMacDark, paintLook, readLook, resolveAppearance } from "./lib/look.ts";
@@ -19,6 +20,7 @@ if (rootElement) {
   createRoot(rootElement).render(
     <StrictMode>
       <App />
+      <LinkMenu />
     </StrictMode>,
   );
 }

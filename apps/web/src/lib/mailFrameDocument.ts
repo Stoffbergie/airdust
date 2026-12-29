@@ -1,3 +1,5 @@
+import { dismissOpenMenus } from "./dismissMenus.ts";
+import { openLinkMenu } from "./linkMenu.ts";
 import { openLink } from "./openLink.ts";
 
 const FRAME_CSP =
@@ -107,7 +109,7 @@ function findImage(doc: Document, event: Event): HTMLImageElement | undefined {
   return Array.from(doc.images).find((image) => image === event.target);
 }
 
-/** Wires load, error, link-click, and keyboard forwarding listeners on a mail iframe document. */
+/** Wires load, error, link, press, and keyboard forwarding listeners on a mail iframe document. */
 export function attachFrameListeners(
   iframe: HTMLIFrameElement,
   doc: Document,
@@ -142,6 +144,20 @@ export function attachFrameListeners(
       if (href === null) return;
       event.preventDefault();
       followLink(doc, href);
+    },
+    capture,
+  );
+  doc.addEventListener("pointerdown", dismissOpenMenus, capture);
+  doc.addEventListener("scroll", dismissOpenMenus, capture);
+  doc.addEventListener(
+    "contextmenu",
+    (event) => {
+      const href = findLinkHref(event.target);
+      if (href === null) return;
+      const frame = iframe.getBoundingClientRect();
+      const x = frame.left + event.clientX;
+      const y = frame.top + event.clientY;
+      if (openLinkMenu({ href, x, y })) event.preventDefault();
     },
     capture,
   );
