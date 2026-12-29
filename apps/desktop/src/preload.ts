@@ -28,6 +28,10 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     Electron.ipcRenderer.invoke("airdust:set-appearance", appearance),
   setLaunchAtLogin: (enabled: boolean): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:set-launch-at-login", enabled),
+  isDefaultEmailApp: (): Promise<boolean | undefined> =>
+    Electron.ipcRenderer.invoke("airdust:is-default-email-app"),
+  makeDefaultEmailApp: (): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:make-default-email-app"),
   setUnloadOnClose: (enabled: boolean): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:set-unload-on-close", enabled),
   getShellPrefs: (): Promise<{

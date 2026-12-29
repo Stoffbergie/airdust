@@ -15,7 +15,7 @@ import {
   saveEmail,
   useSavedEmail,
 } from "./savedDrafts.ts";
-import type { AccountSummary } from "./workspaceTypes.ts";
+import type { AccountSummary, MailFolderSelection, NavSection } from "./workspaceTypes.ts";
 
 const LAST_FROM_KEY = "last-from";
 
@@ -33,6 +33,31 @@ export function chooseFirstSender(
     mailAccounts.find((account) => account.id === last || account.address === last) ??
     (mailAccounts.length === 1 ? mailAccounts[0] : undefined)
   );
+}
+
+/** What the inbox can be narrowed to. */
+export interface ShownMail {
+  readonly section: NavSection;
+  readonly activeMailFolder: MailFolderSelection | null;
+  readonly accountFilter: string | null;
+}
+
+/** The account whose mail is on screen, which a new email is written from. */
+export function findOpenAccount({
+  section,
+  activeMailFolder,
+  accountFilter,
+}: ShownMail): string | null {
+  return section === "inbox" ? (activeMailFolder?.accountId ?? accountFilter) : null;
+}
+
+/** The mailbox an email starts from, chosen among the mail accounts that are on. */
+export function pickMailSenderId(
+  accounts: ReadonlyArray<AccountSummary>,
+  shownAccountId: string | null,
+): string | undefined {
+  const mailAccounts = accounts.filter((account) => account.source === "mail" && account.enabled);
+  return chooseFirstSender(mailAccounts, shownAccountId)?.id;
 }
 
 export function rememberSender(accountId: string): void {

@@ -9,6 +9,7 @@ import {
 } from "../store/AgentSourceMutations.ts";
 import { markOnboardingCompleted } from "../store/OnboardingState.ts";
 import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
+import { approveAccessRequest } from "./accessRequestAnswers.ts";
 import { retryAgentKey, startAgentsOver } from "./agentKey.ts";
 import { describeAgentSetup } from "./agentSetup.ts";
 import { copyForAgent } from "./copyForAgent.ts";
@@ -36,6 +37,14 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "agents.setRevoked": (ctx, p) => {
     setAgentRevoked(ctx.store, { agentId: str(p, "agentId"), revoked: p["revoked"] === true });
+    return mutate(ctx);
+  },
+  "agents.approveRequest": (ctx, p) => {
+    const agentId = approveAccessRequest(ctx, str(p, "requestId"), readNewRights(p));
+    return mutate(ctx, { agentId });
+  },
+  "agents.declineRequest": (ctx, p) => {
+    ctx.accessRequests.settle(str(p, "requestId"), "declined");
     return mutate(ctx);
   },
   "agents.remove": (ctx, p) => {

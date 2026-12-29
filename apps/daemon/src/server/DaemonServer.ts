@@ -134,12 +134,7 @@ export class DaemonServer {
       const method = String(body["method"] ?? "");
       const params = extractParams(body);
       if (this.requireHostConfirmation) {
-        const reqConfirm = evaluateConfirmationRequirement(
-          this.runtime.store,
-          this.runtime.mode,
-          method,
-          params,
-        );
+        const reqConfirm = evaluateConfirmationRequirement(this.runtime, method, params);
         if (reqConfirm.required) {
           sendJson(res, 403, {
             ok: false,

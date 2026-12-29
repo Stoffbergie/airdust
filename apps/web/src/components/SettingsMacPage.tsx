@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import {
   checkDesktopForUpdates,
@@ -6,6 +6,7 @@ import {
   openExternalLink,
 } from "../lib/desktopHost.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
+import { useDefaultEmailApp } from "../lib/useDefaultEmailApp.ts";
 import { useRestoreButtonFocus } from "../lib/useRestoreButtonFocus.ts";
 import { NotificationSettings } from "./NotificationSettings.tsx";
 import { SettingsOfflineSection } from "./SettingsOfflineSection.tsx";
@@ -96,6 +97,45 @@ function UpdatesRow({ version }: { readonly version: string }) {
   );
 }
 
+function DefaultEmailAppRow() {
+  const { isDefault, makeDefault } = useDefaultEmailApp();
+  const chosenRef = useRef<HTMLSpanElement>(null);
+  const wasAskedRef = useRef(false);
+  useEffect(() => {
+    if (isDefault !== true || !wasAskedRef.current) return;
+    wasAskedRef.current = false;
+    const isFocusLost = document.activeElement?.contains(chosenRef.current) ?? true;
+    if (isFocusLost) chosenRef.current?.focus();
+  }, [isDefault]);
+  if (isDefault === undefined) return null;
+  return (
+    <SettingRow name="Default email app">
+      <span role="status" aria-live="polite" className="sr-only">
+        {isDefault ? "Airdust is the default email app" : ""}
+      </span>
+      {isDefault ? (
+        <span
+          ref={chosenRef}
+          tabIndex={-1}
+          className="px-2 text-[13.5px] font-medium text-ink-muted outline-none"
+        >
+          Airdust
+        </span>
+      ) : (
+        <ActionButton
+          tone="soft"
+          onClick={() => {
+            wasAskedRef.current = true;
+            void makeDefault();
+          }}
+        >
+          Make default
+        </ActionButton>
+      )}
+    </SettingRow>
+  );
+}
+
 /** What Airdust does on this Mac, its version and its updates. */
 export function SettingsMacPage(props: {
   readonly ws: ReturnType<typeof useAirdustWorkspace>;
@@ -121,6 +161,7 @@ export function SettingsMacPage(props: {
             label="Free up memory when the window is closed"
           />
         </SettingRow>
+        <DefaultEmailAppRow />
       </SettingGroup>
       <NotificationSettings accounts={ws.accounts} opensAtLogin={ws.launchAtLogin} />
       {ws.snapshot !== null && (

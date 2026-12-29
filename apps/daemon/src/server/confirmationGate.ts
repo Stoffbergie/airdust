@@ -6,9 +6,11 @@ import type { SafetySwitches } from "@airdust/contracts";
 import { sqlAll } from "../store/queryRows.ts";
 import { SAMPLE_MODE_REFUSAL } from "../store/SafetyPolicy.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { AccessRequests } from "./AccessRequests.ts";
 import {
   type ConfirmationRequirement,
   evaluateAgentChange,
+  evaluateApproveRequest,
   evaluateConnect,
   evaluateSetRevoked,
 } from "./agentConfirmation.ts";
@@ -16,6 +18,13 @@ import { timingSafeTokenMatch } from "./httpHelpers.ts";
 
 const CONFIRM_TTL_MS = 5 * 60_000;
 const MAX_PENDING_CONFIRMATIONS = 32;
+
+/** The parts of the daemon that a question to the owner is about. */
+interface ConfirmationHost {
+  readonly store: StoreDb;
+  readonly mode: "live" | "local-fixtures";
+  readonly accessRequests: AccessRequests;
+}
 
 interface PendingConfirmation {
   readonly method: string;
@@ -83,12 +92,13 @@ function evaluateSafetyModeConfirmation(
  * confirmation on the desktop, returning the daemon-authoritative prompt reason when required.
  */
 export function evaluateConfirmationRequirement(
-  store: StoreDb,
-  mode: "live" | "local-fixtures",
+  { store, mode, accessRequests }: ConfirmationHost,
   method: string,
   params: Record<string, unknown>,
 ): ConfirmationRequirement {
   switch (method) {
+    case "agents.approveRequest":
+      return evaluateApproveRequest(store, accessRequests, params);
     case "agents.connect":
       return evaluateConnect(store, params);
     case "agents.change":
@@ -117,13 +127,12 @@ export class ConfirmationGate {
   }
 
   prepare(args: {
-    readonly store: StoreDb;
-    readonly mode: "live" | "local-fixtures";
+    readonly host: ConfirmationHost;
     readonly method: string;
     readonly params: Record<string, unknown>;
     readonly nowMs?: number | undefined;
   }): { readonly confirmId: string; readonly reason: string; readonly expiresAt: number } {
-    const req = evaluateConfirmationRequirement(args.store, args.mode, args.method, args.params);
+    const req = evaluateConfirmationRequirement(args.host, args.method, args.params);
     if (!req.required) {
       throw new Error(`Method does not require host confirmation: ${args.method}`);
     }
@@ -147,8 +156,7 @@ export class ConfirmationGate {
   }
 
   consume(args: {
-    readonly store: StoreDb;
-    readonly mode: "live" | "local-fixtures";
+    readonly host: ConfirmationHost;
     readonly confirmId: string;
     readonly method: string;
     readonly params: Record<string, unknown>;
@@ -166,12 +174,7 @@ export class ConfirmationGate {
     if (!timingSafeTokenMatch(entry.paramsHash, canonicalParamsHash(args.params))) {
       return false;
     }
-    const recheck = evaluateConfirmationRequirement(
-      args.store,
-      args.mode,
-      args.method,
-      args.params,
-    );
+    const recheck = evaluateConfirmationRequirement(args.host, args.method, args.params);
     return (
       recheck.required &&
       recheck.reason === entry.reason &&
