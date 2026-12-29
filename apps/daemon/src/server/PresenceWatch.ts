@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off
-import { isMacLeftAlone } from "../adapters/macPresence.ts";
+import { isMacUntouched, isMacWatchedOrHeard } from "../adapters/macPresence.ts";
 
 const LOOK_WHILE_THERE_MS = 60_000;
 /** Who comes back wants to see the news soon. */
@@ -29,7 +29,8 @@ export class PresenceWatch {
 
   private async look(): Promise<void> {
     const wasAway = this.isAway;
-    this.isAway = await isMacLeftAlone();
+    const isUntouched = await isMacUntouched();
+    this.isAway = isUntouched && (wasAway || !(await isMacWatchedOrHeard()));
     if (this.isStopped) return;
     if (wasAway && !this.isAway) this.onBack();
     this.start();

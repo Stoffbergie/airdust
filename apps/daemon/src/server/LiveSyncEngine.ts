@@ -69,7 +69,7 @@ export class LiveSyncEngine {
     this.options = { ...options, isWindowOpen: () => options.isWindowOpen() && !this.pace.isAway };
     this.pace = new SyncPace({ isWatched: () => this.isWatched(), onBack: () => this.catchUp() });
     this.betweenPasses = new BetweenPasses(options);
-    this.notifiers = new Notifiers(this.options, () => this.calendar.knowsInvites);
+    this.notifiers = new Notifiers(options, () => this.calendar.knowsInvites);
     this.heldChats = options.intervalMs > 0 ? listUnreadSignIns() : new Set();
     this.persistedFirstSync = hasFinishedFirstSync(options.store);
     this.hadInitialSyncAtLaunch = this.persistedFirstSync;

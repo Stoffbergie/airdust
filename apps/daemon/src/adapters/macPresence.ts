@@ -18,12 +18,17 @@ export async function isMacInUse(): Promise<boolean> {
   return /^\s*UserIsActive\s+1/m.test(output);
 }
 
-/** Whether nobody has been at this Mac for a while. Without an answer someone is. */
-export async function isMacLeftAlone(): Promise<boolean> {
-  const idleArgs = ["-rd1", "-c", "IOHIDSystem", "-k", "HIDIdleTime"];
-  const { output } = await runMacTool("/usr/sbin/ioreg", idleArgs, TOOL_TIMEOUT_MS);
+/** Whether nobody touched this Mac for a while. Without an answer someone did. */
+export async function isMacUntouched(): Promise<boolean> {
+  if (process.platform !== "darwin") return false;
+  const args = ["-rd1", "-c", "IOHIDSystem", "-k", "HIDIdleTime"];
+  const { output } = await runMacTool("/usr/sbin/ioreg", args, TOOL_TIMEOUT_MS);
   const idleMs = Number(IDLE_NANOSECONDS.exec(output)?.[1] ?? 0) / 1_000_000;
-  if (idleMs < AWAY_AFTER_MS) return false;
-  const awake = await listWhatKeepsMacAwake();
-  return awake.hasWorked && !WATCHES_OR_LISTENS.test(awake.output);
+  return idleMs >= AWAY_AFTER_MS;
+}
+
+/** Whether someone may watch or listen without touching this Mac. Without an answer they do. */
+export async function isMacWatchedOrHeard(): Promise<boolean> {
+  const { hasWorked, output } = await listWhatKeepsMacAwake();
+  return !hasWorked || WATCHES_OR_LISTENS.test(output);
 }
