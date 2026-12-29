@@ -47,10 +47,10 @@ export function readMapLink(url: string): MapLink | undefined {
 export const nameMapsApp = ({ url }: MapLink) =>
   readHost(url).endsWith("apple.com") ? "Apple Maps" : "Google Maps";
 
-/** The places a message links to, each once. What a reply only quotes is left out. */
+/** The places a message links to, each once. What it quotes or passes on is left out. */
 export function listMapLinks(blocks: ReadonlyArray<ChatBodyBlock>): ReadonlyArray<MapLink> {
-  const mayHaveMap = ({ spans, quoted }: ChatBodyBlock) =>
-    (quoted === undefined || quoted.place !== undefined) &&
+  const mayHaveMap = ({ kind, spans }: ChatBodyBlock) =>
+    kind !== "quote" &&
     spans.some(({ text, href = "" }) => MAY_HAVE_MAP.test(text) || MAY_HAVE_MAP.test(href));
   const found = new Map<string, MapLink>();
   for (const { spans } of tidyMessage(blocks.filter(mayHaveMap))) {
