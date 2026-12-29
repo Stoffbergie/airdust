@@ -206,19 +206,25 @@ function isSamePlace(a: Range, b: Range): boolean {
 
 /**
  * Puts pictures where they were pasted. When the person went on somewhere else meanwhile, the
- * cursor and the keyboard stay there.
+ * cursor and the keyboard stay there. Other pictures that wait for the same place follow them.
  */
 export function insertPicturesAt(
   box: HTMLElement,
   fileIds: ReadonlyArray<string>,
   place: Range | undefined,
+  waiting: ReadonlyArray<Range> = [],
 ): void {
   if (fileIds.length === 0) return;
   const focused = findFocusedTextBox();
   const cursor = selectionIn(box)?.cloneRange();
   const hasMoved = place !== undefined && cursor !== undefined && !isSamePlace(place, cursor);
   if (hasMoved && box.contains(place.commonAncestorContainer)) selectRange(place);
+  const following = place === undefined ? [] : waiting.filter((next) => isSamePlace(next, place));
   insertPictures(box, fileIds);
+  const end = selectionIn(box);
+  if (end !== undefined) {
+    for (const next of following) next.setStart(end.startContainer, end.startOffset);
+  }
   if (hasMoved) selectRange(cursor);
   focused?.focus();
 }

@@ -1,4 +1,4 @@
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 import type { WrittenText } from "@airdust/contracts";
 
@@ -27,6 +27,23 @@ export interface ComposerFiles {
   readonly onChange: (files: ReadonlyArray<AttachedFileItem>) => void;
 }
 
+/** Remembers where pictures go that are still being read, in the order they were pasted. */
+function useWaitingPlaces() {
+  const placesRef = useRef<ReadonlyArray<Range | undefined>>([]);
+  return {
+    add: (place: Range | undefined) => {
+      placesRef.current = [...placesRef.current, place];
+    },
+    remove: (place: Range | undefined) => {
+      placesRef.current = placesRef.current.filter((waiting) => waiting !== place);
+    },
+    listAfter: (place: Range | undefined): ReadonlyArray<Range> =>
+      placesRef.current
+        .slice(placesRef.current.indexOf(place) + 1)
+        .filter((waiting) => waiting !== undefined),
+  };
+}
+
 /**
  * The files of an unfinished reply. In a chat its pictures stand in the text, so changing that adds
  * or removes them.
@@ -46,6 +63,7 @@ export function useComposerFiles(options: {
   const { attachments, previousIds } = saved;
   useEffect(() => rememberFiles(attachments), [attachments]);
   const accepted = findAcceptedFiles(options.accountId);
+  const waitingPlaces = useWaitingPlaces();
 
   const placeIn = (
     box: HTMLElement | null,
@@ -58,7 +76,7 @@ export function useComposerFiles(options: {
     const pictures = added.filter((file) => isPicture(file) && attachedIds.has(file.id));
     rememberFiles(pictures);
     const fileIds = pictures.map(({ id }) => id);
-    insertPicturesAt(box, fileIds, place);
+    insertPicturesAt(box, fileIds, place, waitingPlaces.listAfter(place));
   };
   const handleAttach = (picked: ReadonlyArray<PickedFile>) => {
     const files = keepAccepted(picked, accepted);
@@ -66,13 +84,14 @@ export function useComposerFiles(options: {
     const id = saved.id ?? newDraftId("reply");
     const box = boxRef.current;
     const place = box === null ? undefined : selectionIn(box)?.cloneRange();
+    waitingPlaces.add(place);
     void attachFiles({ id, previousIds, attachments }, files, {
       keepDraft: () => updateReply({ id }),
       addFiles: (added) => {
         saved.addFiles(id, added);
         placeIn(box, added, place);
       },
-    });
+    }).finally(() => waitingPlaces.remove(place));
   };
   const handleText = (next: WrittenText) => {
     const attached = readReply(draftKey).attachments;
