@@ -5,6 +5,7 @@ import {
   isInMailboxes,
   isShownMail,
   readMailboxCatalog,
+  sentAtOf,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
 import { messageIdForms } from "./mailIdentity.ts";
@@ -38,10 +39,10 @@ export function listPeopleWrittenTo(accountIds: ReadonlySet<string>): ReadonlyAr
       return sqlAll<SentTo>(
         db,
         `WITH sent AS (
-           SELECT m.ROWID AS id, m.date_received AS sent_at FROM messages m
+           SELECT m.ROWID AS id, ${sentAtOf(db)} AS sent_at FROM messages m
            WHERE m.deleted = 0 AND m.ROWID IN (
              SELECT ROWID FROM messages WHERE mailbox IN (${ids}) ${labelled})
-           ORDER BY m.date_received DESC LIMIT ?
+           ORDER BY sent_at DESC LIMIT ?
          )
          SELECT trim(a.address) AS address, coalesce(trim(a.comment), '') AS name,
                 max(sent.sent_at) AS sentAtSeconds

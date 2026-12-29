@@ -107,6 +107,11 @@ export function subjectPrefixOf(db: DatabaseSync): string {
   return columnOrElse(db, "subject_prefix", "''");
 }
 
+/** SQL for when a message `m` was sent, or when it came in while that is unknown. */
+export function sentAtOf(db: DatabaseSync): string {
+  return `coalesce(nullif(${columnOrElse(db, "date_sent", "0")}, 0), m.date_received)`;
+}
+
 function envelopeSelect(db: DatabaseSync, inInbox: string): string {
   const sentMailboxes = readMailboxCatalog(db).filter(({ role }) => role === "sent");
   return `
