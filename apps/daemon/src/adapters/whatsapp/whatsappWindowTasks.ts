@@ -5,6 +5,8 @@ const EDITOR_PERSON = "WAMultiSendBottomBarView_AudienceSelector";
 const QUOTE = "ReplyContextView_DismissButton";
 const REACTION = "ReactionsTray_ReactionButton";
 const QUICK_REACTIONS = 6;
+const RIGHT_ARROW_KEY = 124;
+const ESCAPE_KEY = 53;
 /** WhatsApp drops these lines, but only counts text as typed when the box changes its height. */
 const PADDING = "\n\n\n";
 
@@ -156,6 +158,7 @@ function pressInMenu(bubble, id) {
 function answer(window, chat, { messageId, text, mayBeLeft }) {
   if (mayBeLeft) clearLeftAnswer(window, chat, text);
   requireComposer(window);
+  comeOutBehind();
   pressInMenu(findBubble(window, chat, messageId), "reply");
   if (!until(3, () => find(window, QUOTE))) refuse("whatsapp_not_offered");
   try {
@@ -175,7 +178,10 @@ function withoutTone(emoji) {
 }
 /** Opens the reactions of a message: six quick ones, then the person's own when it is another. */
 function openReactions(window, chat, messageId) {
-  pressInMenu(findBubble(window, chat, messageId), "react");
+  comeOutBehind();
+  if (!openNewestReactions(window, chat, messageId)) {
+    pressInMenu(findBubble(window, chat, messageId), "react");
+  }
   const list = () => findAnywhere((_, id) => id === REACTION);
   if (!until(3, () => list().length >= QUICK_REACTIONS)) refuse("whatsapp_not_offered");
   ax.wait(0.6);

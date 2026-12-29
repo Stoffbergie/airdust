@@ -65,6 +65,8 @@ function readElements() {
     },
     isHidden: () => Boolean(findApp().isHidden),
     hide: () => findApp().hide,
+    /** Shows the window again behind the app that is in front. */
+    unhide: () => findApp().unhide,
     readFront: () => workspace.frontmostApplication,
     isWhatsAppInFront: () => Boolean(findApp() && findApp().isActive),
     bringBack: (app) => app.activateWithOptions(0),
@@ -102,6 +104,12 @@ function readElements() {
     paste: () => {
       sendKey(V_KEY, true, COMMAND);
       sendKey(V_KEY, false, 0);
+    },
+    /** Presses a key in WhatsApp only, also while it is not in front. */
+    pressKey: (key) => {
+      sendKey(key, true, 0);
+      delay(0.03);
+      sendKey(key, false, 0);
     },
     isClipboardOurs: (changeCount) => Number(pasteboard.changeCount) === changeCount,
     restoreClipboard: (kept, changeCount) => {

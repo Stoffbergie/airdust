@@ -255,9 +255,10 @@ function openFromList(window, chat) {
 /** Closes what this program opened over a conversation, such as a menu or the reactions. */
 function closeOverlays() {
   for (let tries = 0; tries < 3; tries += 1) {
-    const overlay = findRole("AXPopover") || findById("ReactionsTray_ReactionButton");
+    const overlay = findRole("AXPopover") || findById(REACTION);
     if (!overlay) return;
-    ax.act(overlay, "AXCancel");
+    if (idOf(overlay) === REACTION) ax.pressKey(ESCAPE_KEY);
+    else ax.act(overlay, "AXCancel");
     ax.wait(0.25);
   }
 }
@@ -312,8 +313,10 @@ function inChat({ chat, kind }, work) {
   try {
     if (!isRightChat(window, chat)) {
       if (isOpenOneShared(window, chat)) refuse("whatsapp_open_namesake");
-      hasLinked = chat.phone !== "";
-      if (hasLinked) ax.openLink("whatsapp://send?phone=" + chat.phone);
+      const row = wasHidden ? undefined : findOnlyRow(window, chat);
+      hasLinked = !row && chat.phone !== "";
+      if (row) pressRow(row);
+      else if (hasLinked) ax.openLink("whatsapp://send?phone=" + chat.phone);
       else before.pages = openFromList(window, chat);
     }
     const isThere = (shown) => isRightChat(shown, chat);

@@ -16,4 +16,44 @@ function pressWhenFree(element, reason) {
 
 /** Puts the app the person is in back in front, when WhatsApp came there by itself. */
 let stayBehind = () => undefined;
+
+/** A hidden WhatsApp takes no presses, so it comes out behind the app that is in front. */
+function comeOutBehind() {
+  if (!ax.isHidden()) return;
+  ax.unhide();
+  if (!until(2, () => !ax.isHidden())) refuse("whatsapp_no_window");
+}
+
+/** The conversation in the part of the list that shows. A link can bring the window forward. */
+function findOnlyRow(window, chat) {
+  if (chat.hasNamesake) return undefined;
+  const rows = listRows(window, clean(chat.names[0]));
+  return rows.length === 1 ? rows[0] : undefined;
+}
+
+/** The newest message, when it is the last thing that shows in the conversation. */
+function isNewestShown(window, chat) {
+  const table = find(window, MESSAGES);
+  const last = table && ax.list(table, "AXChildren").at(-1);
+  const newest = findShown(listBubbles(window).reverse(), chat.messages, 0);
+  if (last && newest && ax.isSame(last, newest)) return true;
+  if (table) ax.act(table, "AXScrollDownByPage");
+  return false;
+}
+/**
+ * Opens the reactions of the newest message with WhatsApp's own key for that. It only works in an
+ * empty message box, and never brings WhatsApp to the front, as the menu of a message does.
+ */
+function openNewestReactions(window, chat, messageId) {
+  if (chat.messages[0]?.id !== messageId) return false;
+  const composer = find(window, COMPOSER);
+  if (!composer || clean(valueOf(composer)) !== "" || find(window, QUOTE)) return false;
+  if (!until(1, () => isNewestShown(window, chat))) return false;
+  requireFree();
+  ax.set(composer, "AXFocused", true);
+  ax.wait(0.2);
+  if (!isNewestShown(window, chat)) return false;
+  ax.pressKey(RIGHT_ARROW_KEY);
+  return Boolean(until(2, () => findById(REACTION)));
+}
 `;
