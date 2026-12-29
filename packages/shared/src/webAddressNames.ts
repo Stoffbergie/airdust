@@ -4,7 +4,8 @@ const TRACKING_IN_ADDRESS =
 const GOOGLE_MAPS_HOST = /^(?:maps\.google(?:\.\w{2,3}){1,2}|(?:www\.)?google(?:\.\w{2,3}){1,2})$/;
 const APPLE_MAPS_HOST = "maps.apple.com";
 const COORDINATES = /^-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?$/;
-const HOST_IN_WORDS = /[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+const NOT_IN_HOST = /[^\p{L}\p{N}.-]+/u;
+const HOST_ENDING = /[\p{L}\p{N}-]\.\p{L}{2}/u;
 const MAY_NAME_A_SITE = /\S[.:/\\@。．｡]\S|\p{Cf}/u;
 const PLACE_IN_PATH = /^\/maps\/(?:place|search)\/([^/@]+)/;
 
@@ -30,7 +31,11 @@ export function readHost(address: string): string {
 
 /** The sites that some words mention, with or without the rest of an address. */
 function listNamedHosts(words: string): ReadonlyArray<string> {
-  return (words.match(HOST_IN_WORDS) ?? []).map(dropWww);
+  return words
+    .split(NOT_IN_HOST)
+    .map((word) => word.split(".").filter(Boolean).join("."))
+    .filter((word) => HOST_ENDING.test(word))
+    .map(dropWww);
 }
 
 /** Whether words could be taken for another address than the one they open. */
