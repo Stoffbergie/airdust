@@ -99,17 +99,24 @@ export function ComposerBar(props: ComposerBarProps) {
         )}
         <ComposerEmojiTool boxRef={boxRef} accountId={props.accountId} />
         {props.mentions !== undefined && <ComposerMentionTool mentions={props.mentions} />}
-        <span aria-hidden="true" className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong" />
+        <span
+          aria-hidden="true"
+          className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong @max-[300px]:hidden"
+        />
         {tools.map(({ format, label, icon, shortcut }) => (
-          <ComposerTool
+          <span
             key={format}
-            label={label}
-            shortcut={shortcut}
-            icon={icon}
-            isActive={active[format]}
-            aria-pressed={active[format]}
-            onClick={() => toggleFormat(boxRef.current, format)}
-          />
+            className={`inline-flex ${format === "underline" ? "@max-[300px]:hidden" : ""}`}
+          >
+            <ComposerTool
+              label={label}
+              shortcut={shortcut}
+              icon={icon}
+              isActive={active[format]}
+              aria-pressed={active[format]}
+              onClick={() => toggleFormat(boxRef.current, format)}
+            />
+          </span>
         ))}
         <ComposerLinkTool boxRef={boxRef} />
       </fieldset>

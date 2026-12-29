@@ -28,7 +28,7 @@ function QuickReactions(props: {
       aria-label={`React with ${emoji}`}
       aria-pressed={own.has(emoji)}
       onClick={() => props.onReact(emoji)}
-      className={ACTION_BUTTON}
+      className={`${ACTION_BUTTON} @max-[480px]:hidden`}
     >
       <ReactionEmoji emoji={emoji} />
     </button>

@@ -25,6 +25,7 @@ import {
   listSentFileIds,
   unwrapQueuedChatOutcome,
 } from "./queuedChatSend.ts";
+import { chooseQuote, isThreadedByQuotes } from "./quotedThreads.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 export {
@@ -97,13 +98,16 @@ function validateChatFiles(source: string, files: ReadonlyArray<OutgoingFile>): 
 
 /** Refuses an answer that could not go out with the message it answers. */
 function assertCanAnswer(store: StoreDb, source: string, options: StageChatMessageOptions): void {
-  const { answersId, channelId, body } = options;
+  const { answersId, channelId, parentId, body } = options;
   if (answersId === undefined) return;
-  const quote = quoteStoredMessage(store.db, answersId, channelId);
-  if (source !== "whatsapp" || quote === undefined) {
+  const isWhatsApp = source === "whatsapp";
+  const canQuote =
+    isWhatsApp || (parentId !== undefined && isThreadedByQuotes(store.db, channelId));
+  if (!canQuote || quoteStoredMessage(store.db, answersId, channelId) === undefined) {
     throw new Error("The message you answer is no longer there");
   }
-  if (body.trim().length === 0) throw new Error("Write something to go with your reply");
+  if (isWhatsApp && body.trim().length === 0)
+    throw new Error("Write something to go with your reply");
 }
 
 function writeNewStagedChat(
@@ -116,6 +120,7 @@ function writeNewStagedChat(
   const itemId = `msg-local-${NodeCrypto.randomUUID().slice(0, 8)}`;
   const threadId = options.parentId ?? options.channelId;
   const senderAddress = ch.address ?? ch.name;
+  const quotesId = chooseQuote(store.db, options);
   persistStagedChatItem(store, {
     itemId,
     accountId: ch.account_id,
@@ -150,6 +155,7 @@ function writeNewStagedChat(
       itemId,
       ...options,
       attachments,
+      ...(quotesId !== undefined && { quotesId }),
       ...(attachments.length < givenFiles.length && { allFileIds }),
     },
   });

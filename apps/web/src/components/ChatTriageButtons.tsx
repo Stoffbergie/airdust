@@ -59,7 +59,7 @@ export function ChatTriageButtons(props: {
   const item = useMarkedItem(props.item);
   return (
     <>
-      <span aria-hidden="true" className="mx-1 h-5 w-px bg-hairline-strong" />
+      <span aria-hidden="true" className="mx-1 h-5 w-px bg-hairline-strong @max-[380px]:hidden" />
       <InboxTriageButtons
         item={item}
         onSettle={triage.onSettle}

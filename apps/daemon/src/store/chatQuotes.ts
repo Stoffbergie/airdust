@@ -202,18 +202,37 @@ function locateQuoted(
 }
 
 /**
- * Tells what a reply in a thread of quotes answers. Leaves out the quote it starts with when all
- * that says is which thread the reply is in.
+ * Tells what a reply in a thread of quotes answers. Leaves out the quote it starts with when that
+ * is of the first message, or of `newestFromOthers` above it, as anyone takes it to answer those.
  */
-export function describeAnswer(message: ChatMessageView): ChatMessageView {
+function describeAnswer(
+  message: ChatMessageView,
+  newestFromOthers: string | undefined,
+): ChatMessageView {
   const [start, ...rest]: ReadonlyArray<StoredChatBlock> = message.blocks;
   const isAnswer = start?.quotedExternalId !== undefined && start.passedOnFrom === undefined;
   if (!isAnswer || message.parentId === undefined) return message;
-  if (!message.parentId.endsWith(`:${start.quotedExternalId}`)) {
+  const isExpected = [message.parentId, newestFromOthers].some((id) =>
+    id?.endsWith(`:${String(start.quotedExternalId)}`),
+  );
+  if (!isExpected) {
     return { ...message, answersReply: true };
   }
   const saysMore = rest.length > 0 || message.attachments.length > 0;
   return saysMore ? { ...message, blocks: rest, hasHiddenAnswer: true } : message;
+}
+
+/** Goes through a thread of quotes from the top, and tells of each reply what it answers. */
+export function createAnswerDescriber(): (
+  message: ChatMessageView,
+  writer: string,
+) => ChatMessageView {
+  const above: Array<{ readonly id: string; readonly writer: string }> = [];
+  return (message, writer) => {
+    const newestFromOthers = above.findLast((earlier) => earlier.writer !== writer)?.id;
+    above.push({ id: message.id, writer });
+    return describeAnswer(message, newestFromOthers);
+  };
 }
 
 /**

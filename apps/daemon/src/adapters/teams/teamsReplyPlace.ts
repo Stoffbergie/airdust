@@ -37,10 +37,17 @@ function shorten(text: string): string {
   return `${letters.slice(0, PREVIEW_LENGTH).join("")}...`;
 }
 
+/** A thread of a conversation. */
+interface TeamsThread {
+  readonly channelId: string;
+  readonly accountId: string;
+  readonly parentId: string;
+}
+
 /** Quotes a stored message the way Teams does when somebody replies to it, unless it is deleted. */
 function quoteMessage(
   store: StoreDb,
-  accountId: string,
+  { accountId, channelId }: TeamsThread,
   messageId: string,
 ): TeamsReplyQuote | undefined {
   const message = sqlGet<QuotedRow>(
@@ -48,9 +55,11 @@ function quoteMessage(
     `SELECT m.external_id, m.sender_subject_id, a.display_name AS own_name,
        ${LAST_MESSAGE_COLUMNS_SQL}
      FROM items m JOIN accounts a ON a.id = m.account_id WHERE m.id = ? AND a.id = ?
+       AND m.container_id = ?
        AND (m.flags_mask & ${String(DELETED_FLAG)}) = 0`,
     messageId,
     accountId,
+    channelId,
   );
   if (message === undefined) return undefined;
   const isOwn = message.last_is_own === 1;
@@ -72,16 +81,23 @@ function quoteMessage(
 
 /**
  * Finds how a reply gets into its thread: at the address of the thread in a channel, and with a
- * quote of its first message in a chat, or as a plain message once that one is gone. Nothing for a
- * thread that is not of this conversation.
+ * quote in a chat. A message that was picked to be answered is the only one that is quoted then, so
+ * without it the reply is a plain message. Otherwise it is the one that was chosen when the reply
+ * was written, or else the first of the thread. Nothing for a thread that is not of this
+ * conversation.
  */
 export function findTeamsReplyPlace(
   store: StoreDb,
-  thread: { readonly channelId: string; readonly accountId: string; readonly parentId: string },
+  thread: TeamsThread,
+  reply: { readonly answersId: string; readonly quotesId: string },
 ): TeamsReplyPlace | undefined {
   if (thread.parentId.length === 0) return {};
   const parentExternalId = findChatThreadRoot(store, thread);
   if (parentExternalId === undefined) return undefined;
   if (!isThreadedByQuotes(store.db, thread.channelId)) return { parentExternalId };
-  return { quote: quoteMessage(store, thread.accountId, thread.parentId) };
+  if (reply.answersId.length > 0) return { quote: quoteMessage(store, thread, reply.answersId) };
+  return {
+    quote:
+      quoteMessage(store, thread, reply.quotesId) ?? quoteMessage(store, thread, thread.parentId),
+  };
 }
