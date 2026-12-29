@@ -89,6 +89,10 @@ interface FoundFile {
   readonly sender_email: string;
 }
 
+/** Leaves out files of messages that were written here and did not go out. */
+const IS_NOT_UNSENT_SQL = `NOT EXISTS (
+  SELECT 1 FROM outbox WHERE outbox.op_id = i.id AND outbox.state != 'confirmed')`;
+
 /** Whether a file came from the person a search is limited to, if any. */
 function isSentByWanted({ narrowing }: SearchContext, file: FoundFile): boolean {
   const isWithAddress = narrowing?.address !== undefined && file.sender_email !== "";
@@ -114,6 +118,7 @@ function findAttachmentIds(
      WHERE a.account_id IN (${sqlPlaceholders(accountIds)}) AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
        AND ${buildVisibleItemCondition("a")} ${fromWriter.sql}
        AND ${buildRangeCondition("i.created_at", ctx.narrowing?.ranges)}
+       ${ctx.isConnectionSearch ? `AND ${IS_NOT_UNSENT_SQL}` : ""}
      ORDER BY a.created_at DESC`,
     ...accountIds,
     ...fromWriter.params,

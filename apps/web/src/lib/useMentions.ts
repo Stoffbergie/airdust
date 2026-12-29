@@ -1,10 +1,10 @@
 import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { ChatMembersView } from "@airdust/contracts";
+import type { PeopleToMentionView } from "@airdust/contracts";
 
 import {
-  findMentions,
+  findPeopleToMention,
   insertAtSign,
   insertMention,
   type MentionPerson,
@@ -13,22 +13,28 @@ import {
   removeAtSign,
 } from "./mentions.ts";
 
-/** Who is in a chat, once somebody is about to be named: those known here, then all of them. */
-function useMentionPeople(
+const NOBODY: PeopleToMentionView = { isRead: true, isComplete: true, here: [], others: [] };
+
+/**
+ * Who can be named in a chat, once somebody is about to be: those in it who are known here, then
+ * all of them, and everyone else in its account.
+ */
+function usePeopleToMention(
   source: MentionSource | undefined,
   isWanted: boolean,
-): ReadonlyArray<MentionPerson> | undefined {
-  const [found, setFound] = useState<{ channelId: string; people: ReadonlyArray<MentionPerson> }>();
+): PeopleToMentionView | undefined {
+  const [found, setFound] = useState<{ channelId: string; people: PeopleToMentionView }>();
   const channelId = source !== undefined && "channelId" in source ? source.channelId : undefined;
   useEffect(() => {
     if (!isWanted || channelId === undefined) return undefined;
     let isCurrent = true;
+    let known = NOBODY;
     const load = async () => {
-      const members = await callDaemonRpc<ChatMembersView | null>("chat.getMembers", { channelId });
-      const people = members?.members.filter(({ isSelf }) => !isSelf) ?? [];
-      const isEveryoneNamed = members?.isRead === true && members.total === members.members.length;
-      const isKnown = people.length > 0 || isEveryoneNamed;
-      if (isCurrent && isKnown) setFound({ channelId, people });
+      known = await callDaemonRpc<PeopleToMentionView>("chat.listPeopleToMention", {
+        channelId,
+      });
+      const isKnown = known.isRead || known.here.length > 0;
+      if (isCurrent && isKnown) setFound({ channelId, people: known });
     };
     const loadAll = async () => {
       await load();
@@ -39,15 +45,15 @@ function useMentionPeople(
       .catch(() => undefined)
       .finally(() => {
         if (isCurrent) {
-          setFound((prev) => (prev?.channelId === channelId ? prev : { channelId, people: [] }));
+          setFound((prev) => (prev?.channelId === channelId ? prev : { channelId, people: known }));
         }
       });
     return () => {
       isCurrent = false;
     };
   }, [channelId, isWanted]);
-  if (source === undefined) return [];
-  if ("people" in source) return source.people;
+  if (source === undefined) return NOBODY;
+  if ("people" in source) return { ...NOBODY, here: source.people };
   return found?.channelId === channelId ? found?.people : undefined;
 }
 
@@ -78,6 +84,8 @@ export interface Mentions {
   readonly listId: string;
   readonly isOpen: boolean;
   readonly people: ReadonlyArray<MentionPerson>;
+  /** How many of them, from the first, are in the chat or get the mail, when all of those are known. */
+  readonly hereCount: number | undefined;
   readonly activeIndex: number;
   /** Where the list opens, so that it does not cover what is typed. */
   readonly readPlace: () => DOMRect;
@@ -151,20 +159,33 @@ function handleMentionKey(
   return true;
 }
 
+function countHere({ isComplete, here }: PeopleToMentionView): number | undefined {
+  return isComplete ? here.length : undefined;
+}
+
 function computeMentionState(options: {
   readonly isEnabled: boolean;
   readonly typed: string | undefined;
   readonly closedFor: string | undefined;
-  readonly everyone: ReadonlyArray<MentionPerson> | undefined;
+  readonly everyone: PeopleToMentionView | undefined;
   readonly activeId: string | undefined;
 }) {
   const { isEnabled, typed, closedFor, everyone, activeId } = options;
-  const people = !isEnabled || typed === undefined ? [] : findMentions(everyone ?? [], typed);
-  const isActive = isEnabled && typed !== undefined && closedFor === undefined;
+  const isAsked = isEnabled && typed !== undefined;
+  const found = isAsked ? findPeopleToMention(everyone ?? NOBODY, typed) : NOBODY;
+  const people = [...found.here, ...found.others];
+  const isActive = isAsked && closedFor === undefined;
   const isPending = isActive && everyone === undefined;
   const isOpen = isActive && (people.length > 0 || (typed === "" && everyone !== undefined));
   const foundIndex = activeId === undefined ? -1 : people.findIndex(({ id }) => id === activeId);
-  return { people, isPending, isOpen, activeIndex: foundIndex === -1 ? 0 : foundIndex };
+  const activeIndex = foundIndex === -1 ? 0 : foundIndex;
+  return {
+    people,
+    hereCount: countHere(found),
+    isPending,
+    isOpen,
+    activeIndex,
+  };
 }
 
 /** Lets a text box name people, with a list that opens behind an at sign or from a button. */
@@ -181,11 +202,11 @@ export function useMentions(
     readonly id: string | undefined;
   }>({ name: undefined, id: undefined });
   const isEnabled = source !== undefined;
-  const everyone = useMentionPeople(source, isEnabled && typed !== undefined);
+  const everyone = usePeopleToMention(source, isEnabled && typed !== undefined);
   if (closedFor !== undefined && typed !== closedFor) setClosedFor(undefined);
   if (active.name !== typed) setActive({ name: typed, id: undefined });
 
-  const { people, isPending, isOpen, activeIndex } = computeMentionState({
+  const { people, hereCount, isPending, isOpen, activeIndex } = computeMentionState({
     isEnabled,
     typed,
     closedFor,
@@ -217,6 +238,7 @@ export function useMentions(
     listId,
     isOpen,
     people,
+    hereCount,
     activeIndex,
     readPlace,
     onPoint,
