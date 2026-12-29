@@ -7,12 +7,12 @@ import type { ReminderWriteback } from "../adapters/reminders/reminderWriteback.
 import type { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
 import { recordRun } from "../feedback/traceRecorder.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
-import { queryHoverPeek } from "../store/InboxPeekQuery.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
 import type { SnapshotParts } from "../store/SnapshotParts.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
+import { type AccessRequests, listAccessRequests } from "./AccessRequests.ts";
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
 import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
 import type { CallNotifier } from "./CallNotifier.ts";
@@ -37,6 +37,7 @@ export interface DaemonRpcContext {
   readonly store: StoreDb;
   readonly dataDir: string;
   readonly searchLane: SearchLane;
+  readonly accessRequests: AccessRequests;
   readonly snapshotParts: SnapshotParts;
   readonly daemonVersion: string;
   readonly mode: "live" | "local-fixtures";
@@ -73,8 +74,8 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   "workspace.snapshot": (ctx, { heldTags, canTakeRows }) => {
     const now = ctx.nowMs();
     if (wakeDueSnoozedItems(ctx.store, now) > 0) ctx.onMutate();
-    const snapshot = ctx.store.tableChanges.readTogether(() =>
-      queryWorkspaceSnapshot(ctx.store, {
+    const snapshot = ctx.store.tableChanges.readTogether(() => ({
+      ...queryWorkspaceSnapshot(ctx.store, {
         daemonVersion: ctx.daemonVersion,
         mode: ctx.mode,
         nowMs: now,
@@ -83,7 +84,8 @@ const RPC_TABLE: Record<string, RpcHandler> = {
         appleMail: ctx.quietMail?.view(),
         parts: ctx.snapshotParts,
       }),
-    );
+      accessRequests: listAccessRequests(ctx.store, ctx.accessRequests),
+    }));
     if (typeof heldTags !== "object" || heldTags === null) return snapshot;
     return ctx.snapshotParts.leaveOutHeld(
       snapshot,
@@ -92,11 +94,6 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     );
   },
   ...INBOX_TRIAGE_RPC_HANDLERS,
-  "inbox.hoverPeek": (ctx, p) =>
-    queryHoverPeek(ctx.store.db, str(p, "id"), {
-      nowMs: ctx.nowMs(),
-      useUtc: ctx.mode === "local-fixtures",
-    }) ?? null,
   ...DRAFT_RPC_HANDLERS,
   ...ADMIN_RPC_HANDLERS,
   ...CHAT_RPC_HANDLERS,

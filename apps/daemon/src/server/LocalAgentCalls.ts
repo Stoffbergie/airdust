@@ -14,6 +14,8 @@ import type { AttachmentPlace } from "../store/scopedAttachments.ts";
 import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
 import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
+import { answerAccessCall, explainRefusedToken, isAccessCall } from "./accessCalls.ts";
+import { AccessRequests } from "./AccessRequests.ts";
 import { readAgentFile } from "./agentFiles.ts";
 
 const USE_NOTICE_DELAY_MS = 1_000;
@@ -57,6 +59,7 @@ function resolveScopedDb(host: AgentHost, rawToken: string): ScopedDb | undefine
 
 /** Answers token-holding assistants and tells the app, at most once a second, that they were active. */
 export class LocalAgentCalls {
+  readonly accessRequests = new AccessRequests();
   private readonly host: AgentHost;
   private readonly outbox: { scheduleOutboxSweep(): void };
   private readonly onUsed: () => void;
@@ -75,11 +78,23 @@ export class LocalAgentCalls {
     readonly params: Record<string, unknown>;
   }): Promise<LocalAccessResult> {
     const { store } = this.host;
+    if (isAccessCall(call.operation)) {
+      const scoped = resolveScopedDb(this.host, call.token);
+      const answer = answerAccessCall(
+        { store, accessRequests: this.accessRequests },
+        { ...call, scoped },
+      );
+      if (answer.ok && call.operation === "access.request") this.onUsed();
+      return answer;
+    }
     const revisionBefore = store.revision;
     const outcome = await executeScopedLocalCall({
       ...call,
       resolveScope: (token) => resolveScopedDb(this.host, token),
     });
+    if (!outcome.ok && outcome.code === "unauthorized") {
+      return explainRefusedToken(this.accessRequests, call.token) ?? outcome;
+    }
     if (outcome.ok && call.operation === "replies.send") this.outbox.scheduleOutboxSweep();
     if (store.revision !== revisionBefore) {
       this.scheduleNotice();

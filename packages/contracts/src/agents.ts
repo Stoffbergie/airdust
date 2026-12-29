@@ -74,6 +74,24 @@ export const AgentConnectionView = Schema.Struct({
 });
 export type AgentConnectionView = typeof AgentConnectionView.Type;
 
+/**
+ * What an assistant asks the owner for. Its name and reason are its own words, which nobody
+ * checked, and asking gives it nothing.
+ */
+export const AccessRequestView = Schema.Struct({
+  id: Schema.String,
+  /** The connection that asks for more. Left out when the assistant is not connected yet. */
+  agentId: Schema.optional(Schema.String),
+  name: Schema.String,
+  reason: Schema.String,
+  askedAt: Schema.Number,
+  /** What it would have if the owner agreed to all of it. */
+  wanted: AgentRights,
+  /** What it asked for that fits no account here. */
+  unknownAccounts: Schema.Array(Schema.String),
+});
+export type AccessRequestView = typeof AccessRequestView.Type;
+
 /** New connection with its one-time token and how to reach the daemon from an assistant. */
 export const AgentConnectResult = Schema.Struct({
   agentId: Schema.String,

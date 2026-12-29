@@ -11,7 +11,7 @@ import {
 import { closeCallLobby, isCallLobbyOpen } from "./callLobby.ts";
 import { dismissOpenMenus } from "./dismissMenus.ts";
 import { markComposeEmailOpen } from "./draftActivity.ts";
-import { newDraftId, type SavedEmail } from "./savedDrafts.ts";
+import { isEmptyEmail, newDraftId, type SavedEmail } from "./savedDrafts.ts";
 import type { ActiveModal, NavSection, NewChatPersonRef, SettingsPage } from "./workspaceTypes.ts";
 
 interface NewMessage {
@@ -127,7 +127,8 @@ function openComposeWithContext(
   const { context, current, setOpen } = state;
   const hasActiveEvent = context.hasNewEventDraft || current.activeModal === "calendar-event";
   if (options?.keepActiveEvent === true && hasActiveEvent) {
-    toast("Draft kept in Unsent");
+    const isBlank = email === undefined || isEmptyEmail(email);
+    toast(isBlank ? "Finish or close your new event first" : "Draft kept in Unsent");
     return;
   }
   const shownAccountId = context.section === "inbox" ? context.shownInboxAccountId : null;

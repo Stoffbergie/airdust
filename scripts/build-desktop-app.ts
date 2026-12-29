@@ -165,7 +165,10 @@ function buildElectronBuilderConfig(options: {
   return {
     appId: APP_ID,
     productName: PRODUCT_NAME,
-    protocols: [{ name: "Airdust link", schemes: ["airdust"] }],
+    protocols: [
+      { name: "Airdust link", schemes: ["airdust"] },
+      { name: "Email address", schemes: ["mailto"] },
+    ],
     electronVersion: options.electronVersion,
     electronDist: NodePath.join(electronDir, "dist"),
     directories: { output: options.packDir, buildResources: stageResources },

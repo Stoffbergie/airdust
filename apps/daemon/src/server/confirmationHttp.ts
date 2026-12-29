@@ -73,8 +73,7 @@ export async function handleConfirmHttpRequest(
     const params = extractParams(body);
     if (pathname === "/api/confirm/prepare") {
       const prepared = ctx.gate.prepare({
-        store: ctx.runtime.store,
-        mode: ctx.runtime.mode,
+        host: ctx.runtime,
         method,
         params,
       });
@@ -84,8 +83,7 @@ export async function handleConfirmHttpRequest(
     const confirmId = String(body["confirmId"] ?? "");
     if (
       !ctx.gate.consume({
-        store: ctx.runtime.store,
-        mode: ctx.runtime.mode,
+        host: ctx.runtime,
         confirmId,
         method,
         params,

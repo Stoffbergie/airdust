@@ -75,9 +75,22 @@ async function checkLatestRelease(currentVersion: string) {
   }
 }
 
+/** Lets the window see and choose who opens email links. Only the installed app can be chosen. */
+function registerDefaultEmailAppIpc(): void {
+  const canBeDefault = process.platform === "darwin" && Electron.app.isPackaged;
+  Electron.ipcMain.handle("airdust:is-default-email-app", () =>
+    canBeDefault ? Electron.app.isDefaultProtocolClient("mailto") : undefined,
+  );
+  Electron.ipcMain.handle(
+    "airdust:make-default-email-app",
+    () => canBeDefault && Electron.app.setAsDefaultProtocolClient("mailto"),
+  );
+}
+
 /** Lets the window use System Settings, share the screen, restart Airdust and look for updates. */
 export function registerSystemIpc(getDaemon: () => DaemonEndpoint | null): void {
   registerScreenShareIpc();
+  registerDefaultEmailAppIpc();
   Electron.ipcMain.handle("airdust:open-system-settings", async (_event, pane: unknown) => {
     if (typeof pane !== "string" || !Object.hasOwn(SYSTEM_SETTINGS_URLS, pane)) return false;
     const target = SYSTEM_SETTINGS_URLS[pane];

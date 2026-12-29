@@ -19,6 +19,7 @@ export {
 export {
   AgentActivityView,
   AgentChange,
+  AccessRequestView,
   AgentConnectionView,
   AgentConnectResult,
   type AgentCopyView,

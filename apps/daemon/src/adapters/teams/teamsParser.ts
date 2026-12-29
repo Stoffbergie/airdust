@@ -6,7 +6,12 @@ import { toPersonKey } from "../../store/personPictures.ts";
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import { readAnsweredExternalId } from "../../store/quotedThreads.ts";
 import { chatBodyToText } from "../chatBody.ts";
-import { type ParsedChatFile, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
+import {
+  listReactors,
+  type ParsedChatFile,
+  type ParsedChatMessage,
+  UNNAMED_PERSON,
+} from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { parseTeamsMessageCards } from "./teamsCards.ts";
 import { parseTeamsHtml, type PicturesInText } from "./teamsHtml.ts";
@@ -66,6 +71,7 @@ function readReactions(
         key,
         count: mris.length,
         meReacted: mris.includes(selfMri.toLowerCase()),
+        by: listReactors(mris, selfMri.toLowerCase()),
       };
     })
     .filter((reaction) => reaction.key.length > 0 && reaction.count > 0);

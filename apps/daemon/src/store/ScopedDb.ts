@@ -18,9 +18,9 @@ import {
   type ReadFile,
   type ScopedAttachment,
 } from "./scopedAttachments.ts";
+import { openScopedCalendar, type ScopedCalendar } from "./scopedCalendar.ts";
 import { type CatchUp, catchUpScoped, describeInboxItem } from "./scopedCatchUp.ts";
 import { listScopedChats, listScopedInbox } from "./scopedChats.ts";
-import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
 import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
 import { type Page, type PageOf, takePage } from "./scopedPages.ts";
 import { type PersonOutcome, type PersonRequest, readScopedPerson } from "./scopedPerson.ts";
@@ -32,7 +32,6 @@ import {
   type SearchRequest,
 } from "./scopedSearch.ts";
 import type { SearchLane } from "./SearchLane.ts";
-import type { TimeRange } from "./searchTimeWords.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** Fail-closed, account-scoped database facade exposed to `localAccess` handlers. */
@@ -52,7 +51,7 @@ export interface ScopedDb {
   read(request: ReadRequest): ScopedItem | undefined;
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
   listChats(page: Page): PageOf<Record<string, unknown>>;
-  listEvents(range: TimeRange, page: Page): ScopedEventList;
+  readonly calendar: ScopedCalendar;
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
   draftReply(itemId: string, text: string): DraftReplyOutcome;
   /** Leaves a message of its own waiting for the person, at every level that may write drafts. */
@@ -113,7 +112,7 @@ export function createScopedDb(
       return found && { ...found, file: await host.readFile(found) };
     },
     listChats: (page) => takePage(listScopedChats(store.db, accountIds, rights.draft), page),
-    listEvents: (range, page) => listScopedEvents(store.db, accountIds, { range, page }),
+    calendar: openScopedCalendar(store.db, accountIds),
     draftReply: (itemId, text) =>
       createAgentReplyDraft(store, {
         connectionId: grant.connectionId,
