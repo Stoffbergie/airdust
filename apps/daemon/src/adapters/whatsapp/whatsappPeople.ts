@@ -72,7 +72,12 @@ function readContacts(path: string, phoneIdByHiddenId: Map<string, string>): Map
     }
     if (name === "") continue;
     if (phone !== "") nameById.set(toPhoneId(phone), name);
-    if (hidden !== "") nameById.set(toHiddenId(hidden), name);
+    if (hidden === "") continue;
+    nameById.set(toHiddenId(hidden), name);
+    const linkedPhoneId = phoneIdByHiddenId.get(toHiddenId(hidden));
+    if (linkedPhoneId !== undefined && !nameById.has(linkedPhoneId)) {
+      nameById.set(linkedPhoneId, name);
+    }
   }
   return nameById;
 }

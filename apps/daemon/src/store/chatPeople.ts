@@ -54,14 +54,15 @@ export function saveChatPeople(
   return isChanged;
 }
 
-/** Gives people who were read before the name they have now, and returns whether any is new. */
+/** Gives other people who were read before the name they have now, and returns whether any is new. */
 export function renameChatPeople(
   db: DatabaseSync,
   accountId: string,
   names: ReadonlyArray<readonly [personId: string, name: string]>,
 ): boolean {
   const rename = db.prepare(
-    `UPDATE chat_people SET name = ?1 WHERE account_id = ?2 AND person_key = ?3 AND name <> ?1`,
+    `UPDATE chat_people SET name = ?1
+     WHERE account_id = ?2 AND person_key = ?3 AND is_self = 0 AND name <> ?1`,
   );
   const changes = names.map(([personId, name]) =>
     Number(rename.run(name, accountId, toPersonKey(personId)).changes),

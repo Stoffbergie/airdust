@@ -56,7 +56,7 @@ function toFullNumber(written: string, ownNumber: string): string {
   const dialled = written.replaceAll(/[^\d+]/g, "");
   if (/^(?:\+|00)/.test(dialled)) return dialled.replace(/^(?:\+|00)/, "");
   const [countryCode = ""] = COUNTRY_CODE_RE.exec(ownNumber) ?? [];
-  const hasCode = dialled.startsWith(countryCode) && dialled.length === ownNumber.length;
+  const hasCode = !dialled.startsWith("0") && dialled.length === ownNumber.length;
   return hasCode ? dialled : `${countryCode}${dialled.replace(/^0/, "")}`;
 }
 

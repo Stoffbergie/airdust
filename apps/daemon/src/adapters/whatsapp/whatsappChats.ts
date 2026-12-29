@@ -113,12 +113,24 @@ export function listKeptChatIds(db: WhatsAppDb, people: WhatsAppPeople): Readonl
   return new Set(keptIds.filter((id) => !shownIds.has(id)));
 }
 
+/** Marks the part of an activity key that is a name, where the others are sessions. */
+const NAME_MARK = "name-";
+
 /** Whether messages came into a chat with a session it did not have when it was last read. */
 export function hasNewSession(before: string, now: string): boolean {
   const listKeys = (activityKey: string) =>
-    activityKey.split(" ").map((part) => part.split(":")[0]);
+    activityKey
+      .split(" ")
+      .filter((part) => !part.startsWith(NAME_MARK))
+      .map((part) => part.split(":")[0]);
   const known = new Set(listKeys(before));
   return listKeys(now).some((key) => !known.has(key));
+}
+
+/** Whether the Contacts of this Mac have another name for someone than when the chat was read. */
+export function hasNewMacName(before: string, now: string): boolean {
+  const known = new Set(before.split(" "));
+  return now.split(" ").some((part) => part.startsWith(NAME_MARK) && !known.has(part));
 }
 
 /** A conversation, and where WhatsApp keeps its messages. */
@@ -137,9 +149,8 @@ export function findPeerId(chat: WhatsAppChat | undefined, externalId: string): 
   return chat?.listed.container.identity.value ?? externalId.replace(/^dm:/, "");
 }
 
-/** A new name counts as another session, so that all messages are read again and get it too. */
 function describeMacName(name: string | undefined): ReadonlyArray<string> {
-  return name === undefined ? [] : [`name-${encodeURIComponent(name)}`];
+  return name === undefined ? [] : [`${NAME_MARK}${encodeURIComponent(name)}`];
 }
 
 /** Lists the conversations that are open in WhatsApp, newest first. */
