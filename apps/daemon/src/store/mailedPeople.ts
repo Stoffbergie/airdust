@@ -10,7 +10,7 @@ import { sqlAll } from "./queryRows.ts";
 
 /** Whether a mail to this address is only read by a program. */
 function isMachineAddress(email: string): boolean {
-  return isUnreadAddress(email) || email.includes("unsubscribe");
+  return isUnreadAddress(email) || /unsubscribe.*@/.test(email);
 }
 
 /**
@@ -27,7 +27,7 @@ export function queryMailedPeople(db: DatabaseSync): ReadonlyArray<MailedPerson>
   for (const sentTo of listPeopleWrittenTo(new Set(accounts.map(({ id }) => id)))) {
     const email = sentTo.address.toLowerCase();
     if (ownAddresses.has(email) || isMachineAddress(email)) continue;
-    const lastAtMs = sentTo.sentAtSeconds * 1000;
+    const lastAtMs = sentTo.sentAtMs;
     const known = byEmail.get(email);
     if (known !== undefined && known.lastAtMs >= lastAtMs) continue;
     const name = nameMailbox(decodeMimeHeaderWord(sentTo.name), email);

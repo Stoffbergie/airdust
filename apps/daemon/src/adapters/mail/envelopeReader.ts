@@ -107,9 +107,13 @@ export function subjectPrefixOf(db: DatabaseSync): string {
   return columnOrElse(db, "subject_prefix", "''");
 }
 
-/** SQL for when a message `m` was sent, or when it came in while that is unknown. */
-export function sentAtOf(db: DatabaseSync): string {
-  return `coalesce(nullif(${columnOrElse(db, "date_sent", "0")}, 0), m.date_received)`;
+/**
+ * SQL for when a message `m` was sent, in milliseconds, or when it came in while that is unknown.
+ * Apple Mail keeps either in seconds or in milliseconds.
+ */
+export function sentAtMsOf(db: DatabaseSync): string {
+  const sentAt = `coalesce(nullif(${columnOrElse(db, "date_sent", "0")}, 0), m.date_received)`;
+  return `(${sentAt} * iif(${sentAt} > 1e11, 1, 1000))`;
 }
 
 function envelopeSelect(db: DatabaseSync, inInbox: string): string {

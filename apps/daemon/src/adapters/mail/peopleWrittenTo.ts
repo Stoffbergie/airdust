@@ -5,7 +5,7 @@ import {
   isInMailboxes,
   isShownMail,
   readMailboxCatalog,
-  sentAtOf,
+  sentAtMsOf,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
 import { messageIdForms } from "./mailIdentity.ts";
@@ -16,7 +16,7 @@ const MAX_RECENT_SENT_MAILS = 2000;
 interface SentTo {
   readonly name: string;
   readonly address: string;
-  readonly sentAtSeconds: number;
+  readonly sentAtMs: number;
 }
 
 /**
@@ -39,13 +39,13 @@ export function listPeopleWrittenTo(accountIds: ReadonlySet<string>): ReadonlyAr
       return sqlAll<SentTo>(
         db,
         `WITH sent AS (
-           SELECT m.ROWID AS id, ${sentAtOf(db)} AS sent_at FROM messages m
+           SELECT m.ROWID AS id, ${sentAtMsOf(db)} AS sent_at_ms FROM messages m
            WHERE m.deleted = 0 AND m.ROWID IN (
              SELECT ROWID FROM messages WHERE mailbox IN (${ids}) ${labelled})
-           ORDER BY sent_at DESC LIMIT ?
+           ORDER BY sent_at_ms DESC LIMIT ?
          )
          SELECT trim(a.address) AS address, coalesce(trim(a.comment), '') AS name,
-                max(sent.sent_at) AS sentAtSeconds
+                max(sent.sent_at_ms) AS sentAtMs
          FROM sent JOIN recipients r ON r.message = sent.id
          JOIN addresses a ON a.ROWID = r.address
          WHERE a.address LIKE '%_@_%' GROUP BY a.ROWID`,

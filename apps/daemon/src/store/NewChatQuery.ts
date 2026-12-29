@@ -163,9 +163,9 @@ function buildDirectMessagePerson(args: {
     avatarUrl: existing?.avatarUrl ?? dmVisual.avatarUrl,
     presence: resolvedPresence.presence,
     presenceAtMs: resolvedPresence.presenceAtMs,
-    dmId: row.dm_id,
+    dmId: existing?.dmId ?? row.dm_id,
     lastMs: Math.max(existing?.lastMs ?? 0, row.last_ms ?? 0),
-    dmLastMs: row.last_ms ?? 0,
+    dmLastMs: existing?.dmLastMs ?? row.last_ms ?? 0,
   };
 }
 
@@ -177,9 +177,14 @@ interface AccountReadContext {
   readonly findPicture: (accountId: string, personId: string) => string | undefined;
   /** Whether chats that show under another account of the same organisation count here too. */
   readonly hasRepeatedChats: boolean;
+  /** The chat that this is read for. */
+  readonly openChatId?: string | undefined;
 }
 
-/** Adds the chats with one person. The newest counts for somebody who has several. */
+/**
+ * Adds the chats with one person. For somebody who has several, the one that is open counts, or
+ * else the newest.
+ */
 function mergeDirectMessagePeople(
   ctx: AccountReadContext,
   byKey: Map<string, AccountPerson>,
@@ -197,8 +202,9 @@ function mergeDirectMessagePeople(
        AND c.external_id NOT LIKE '48:%' AND lower(e.value_norm) NOT LIKE '48:%'
        ${hasRepeatedChats ? "" : `AND c.id NOT IN (${REPEATED_CHATS_SQL})`}
        AND (e.value_norm != c.external_id OR c.external_id LIKE '%@unq.gbl.spaces')
-     ORDER BY last_ms`,
+     ORDER BY c.id IS ? DESC, last_ms DESC`,
     account.id,
+    ctx.openChatId ?? null,
   );
   for (const row of rows) {
     if (row.name.length === 0 || isUnnamedChat(row.name) || isUnknownPersonName(row.name)) continue;
@@ -254,6 +260,7 @@ export function queryPeopleToMention(db: DatabaseSync, channelId: string): Peopl
     account,
     findPicture: readPictureUrls(db),
     hasRepeatedChats: true,
+    openChatId: channelId,
   });
   const people = known.toSorted((a, b) => b.lastMs - a.lastMs || a.name.localeCompare(b.name));
   for (const { personId: id, dmId, name, email, initials, tint, avatarUrl } of people) {
