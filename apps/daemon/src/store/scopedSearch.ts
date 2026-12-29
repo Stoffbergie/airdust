@@ -89,16 +89,20 @@ function describeSearchHit(
 async function describeHits(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  found: { readonly groups: ReadonlyArray<HitGroup>; readonly query: string },
+  found: {
+    readonly groups: ReadonlyArray<HitGroup>;
+    readonly query: string;
+    readonly isCut: boolean;
+  },
 ): Promise<ScopedSearchResult["results"]> {
-  const { groups, query } = found;
+  const { groups, query, isCut } = found;
   const excerpts = await excerptMatches(db, accountIds, {
     hits: groups.map(({ hit }) => hit),
     query,
   });
   return groups.map(({ hit, count }) => ({
     ...describeSearchHit(hit, excerpts.get(hit)),
-    ...(count > 1 ? { foundTimes: count } : {}),
+    ...(count > 1 ? { foundTimes: `${String(count)}${isCut ? " or more" : ""}` } : {}),
     ...(hit.kind === "reminder" ? describeReminderState(db, hit.id) : {}),
   }));
 }
@@ -230,6 +234,7 @@ export async function searchAccounts(
     results: await describeHits(store.db, accountIds, {
       groups: items,
       query: found.query,
+      isCut,
     }),
     channels: channels.filter(({ id }) => includedChats.has(id)).map(describeChannel),
     attachments: attachments

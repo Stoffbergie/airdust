@@ -57,7 +57,7 @@ function writeCounts(found: ScopedSearchResult, { kind, skip }: Question): strin
   if (counts === undefined || skip > 0) return "";
   const total = counts.kinds.reduce((sum, [, amount]) => sum + amount, 0);
   const name = `${String(total)}${counts.isCut ? " or more" : ""} found`;
-  if (kind !== undefined || counts.kinds.length === 1) return `${name}.`;
+  if (kind !== undefined) return `${name}.`;
   const kinds = counts.kinds.map(([one, amount]) => `${String(amount)} ${COUNTED[one] ?? one}`);
   return `${name}: ${kinds.join(", ")}.`;
 }

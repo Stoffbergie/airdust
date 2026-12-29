@@ -2,6 +2,7 @@ import type { SearchHitView } from "@airdust/contracts";
 
 import type { RepeatedChats } from "./repeatedChats.ts";
 import type { SearchLimits } from "./searchNarrowing.ts";
+import { parseSearchTerms } from "./searchText.ts";
 
 /** A result, and how many there are in the same chat. */
 export interface HitGroup {
@@ -34,7 +35,7 @@ export function isForWords(
   query: string,
   { from, people, chatIds }: Pick<SearchLimits, "from" | "people" | "chatIds">,
 ): boolean {
-  return query !== "" && (from ?? people ?? chatIds) === undefined;
+  return parseSearchTerms(query).length > 0 && (from ?? people ?? chatIds) === undefined;
 }
 
 export function listEach(hits: ReadonlyArray<SearchHitView>): ReadonlyArray<HitGroup> {
@@ -46,8 +47,10 @@ export function groupByChat(
   hits: ReadonlyArray<SearchHitView>,
   repeatedChats: RepeatedChats,
 ): ReadonlyArray<HitGroup> {
-  const nameGroup = ({ id, channelId }: SearchHitView) =>
-    channelId === undefined ? id : (repeatedChats.get(channelId)?.[0] ?? channelId);
+  const nameGroup = ({ id, kind, channelId }: SearchHitView) =>
+    kind !== "channel" || channelId === undefined
+      ? id
+      : (repeatedChats.get(channelId)?.[0] ?? channelId);
   return [...Map.groupBy(hits, nameGroup).values()].flatMap(([hit, ...others]) =>
     hit === undefined ? [] : [{ hit, count: others.length + 1 }],
   );
