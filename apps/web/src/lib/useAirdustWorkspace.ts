@@ -255,7 +255,6 @@ export function useAirdustWorkspace() {
     setUnread,
     ...createSelectionHelpers(ui, feed.visibleInboxItems, showNewestThread),
     setupStep,
-    selectedAgentId: ui.selectedAgentId || slices.agents[0]?.id || "",
     ...calendar,
     snapshot,
     revision,

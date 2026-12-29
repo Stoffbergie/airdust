@@ -1,7 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc, fetchDaemonHealth } from "@airdust/client-runtime/daemonClient";
-import type { AgentConnectResult } from "@airdust/contracts";
+import type { AgentConnectResult, AgentRights } from "@airdust/contracts";
 
 import type { AgentRequest } from "./agentSetup.ts";
 import { confirmDesktopPrivilegedAction, isDesktopHost } from "./desktopHost.ts";
@@ -56,6 +56,31 @@ export async function runPrivilegedAction(
   if (options.toastText !== undefined) {
     toast(options.toastText);
   }
+  return true;
+}
+
+/** Gives an agent what the person agreed to. Opens its connection, unless they went on meanwhile. */
+export async function runApproveRequestAction(
+  ctx: WorkspaceActionContext,
+  requestId: string,
+  rights: AgentRights,
+): Promise<boolean> {
+  const params = {
+    requestId,
+    accountIds: rights.read,
+    draftIds: rights.draft,
+    sendIds: rights.write,
+    sendPolicy: rights.sendPolicy,
+  };
+  ctx.setSelectedAgentId(requestId);
+  const res = await callPossiblyConfirmedRpc("agents.approveRequest", params, true);
+  if (!res.ok) {
+    toast(res.error);
+    return false;
+  }
+  const { agentId } = res.result as { readonly agentId: string };
+  await ctx.refreshSnapshot();
+  ctx.setSelectedAgentId((openId) => (openId === requestId ? agentId : openId));
   return true;
 }
 
