@@ -61,7 +61,9 @@ export function SettingsNotificationsPage({
   if (view.access === "unavailable" && !view.isOn) {
     return (
       <SettingsPageFrame title="Notifications">
-        <SettingRow name="macOS does not offer notifications for Airdust here" />
+        <SettingGroup>
+          <SettingRow name="macOS does not offer notifications for Airdust here" />
+        </SettingGroup>
       </SettingsPageFrame>
     );
   }

@@ -74,7 +74,7 @@ function MailAccountRow({
     onToggle: (enabled) => ws.updateAccount({ accountId, enabled }),
   });
   return (
-    <div className="flex min-h-[49px] items-center gap-3 border-b border-hairline last:border-b-0">
+    <div className="flex min-h-[49px] items-center gap-3 border-b border-hairline px-4 py-2 last:border-b-0">
       <AccountIconPicker
         value={account.icon ?? "mail"}
         provider={account.mailProvider}
