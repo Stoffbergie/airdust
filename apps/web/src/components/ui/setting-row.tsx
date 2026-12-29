@@ -65,7 +65,9 @@ export function SettingGroup(props: {
 }) {
   return (
     <SettingSection heading={props.heading} note={props.note}>
-      <div className="overflow-hidden rounded-[14px] bg-ink/4">{props.children}</div>
+      <div className="[scrollbar-width:none] overflow-x-auto rounded-[14px] bg-ink/4">
+        {props.children}
+      </div>
     </SettingSection>
   );
 }
