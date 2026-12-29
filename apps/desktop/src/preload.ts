@@ -13,6 +13,7 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
       | "reminders"
       | "camera"
       | "microphone"
+      | "screen"
       | "notifications",
   ): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:open-system-settings", pane),
   relaunchApp: (): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:relaunch-app"),
@@ -46,6 +47,8 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
   canShareScreen:
     process.platform === "darwin" &&
     Number.parseInt(process.getSystemVersion(), 10) >= FIRST_WITH_SCREEN_PICKER,
+  prepareScreenShare: (what: "window" | "screen"): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:prepare-screen-share", what),
   openInCallApp: (link: string): Promise<void> =>
     Electron.ipcRenderer.invoke("airdust:open-in-call-app", link),
   takeOpenedLink: (): Promise<string | undefined> =>

@@ -22,6 +22,7 @@ export function CallDevicePickers(props: {
     <div className="-ml-[11px] flex min-w-0 gap-1">
       <CallDevicePicker
         label="Microphone"
+        kind="Microphone"
         Icon={Mic}
         devices={devices.audioinput}
         chosenId={microphone.deviceId}
@@ -30,6 +31,7 @@ export function CallDevicePickers(props: {
       />
       <CallDevicePicker
         label="Camera"
+        kind="Camera"
         Icon={Video}
         devices={devices.videoinput}
         chosenId={camera.deviceId}
@@ -38,6 +40,7 @@ export function CallDevicePickers(props: {
       />
       <CallDevicePicker
         label="Speaker"
+        kind="Speaker"
         Icon={Volume2}
         devices={devices.audiooutput}
         chosenId={speakerId}

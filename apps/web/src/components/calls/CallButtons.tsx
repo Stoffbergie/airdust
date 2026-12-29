@@ -1,39 +1,46 @@
 import {
+  AppWindow,
   type LucideIcon,
   Mic,
   MicOff,
+  Monitor,
   PhoneOff,
   ScreenShare,
   ScreenShareOff,
   Video,
   VideoOff,
 } from "lucide-react";
+import type { ComponentProps } from "react";
 
 import {
   leaveCall,
   type LiveCall,
+  shareScreen,
+  stopSharing,
   toggleCamera,
   toggleMicrophone,
-  toggleScreen,
 } from "../../lib/calls/liveCall.ts";
 import { canShareScreen } from "../../lib/desktopHost.ts";
+import type { MenuEntry } from "../ui/menu-entry.tsx";
+import { PopMenu } from "../ui/pop-menu.tsx";
 
-/** One of the round buttons. A loud one stands out, for what is worth to know during a call. */
-function DeviceButton(props: {
+interface DeviceButtonProps extends Omit<ComponentProps<"button">, "aria-label" | "className"> {
   readonly label: string;
   readonly icon: LucideIcon;
   readonly isLoud: boolean;
   readonly isSmall: boolean;
-  readonly isDisabled?: boolean;
-  readonly onClick: () => void;
-}) {
-  const { label, icon: Icon, isLoud, isSmall, isDisabled = false, onClick } = props;
+}
+
+/**
+ * One of the round buttons. A loud one stands out, for what is worth to know during a call. It can
+ * be the trigger of a `PopMenu`.
+ */
+function DeviceButton({ label, icon: Icon, isLoud, isSmall, ...button }: DeviceButtonProps) {
   return (
     <button
       type="button"
+      {...button}
       aria-label={label}
-      disabled={isDisabled}
-      onClick={onClick}
       className={`airdust-press flex shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-40 ${
         isSmall ? "h-8 w-8" : "h-[46px] w-[46px]"
       } ${isLoud ? "bg-ink text-[var(--sheet-canvas)] hover:bg-ink/85" : "bg-soft text-ink hover:bg-soft-strong"}`}
@@ -62,18 +69,53 @@ function CameraButton({ call, isSmall = false }: ButtonsProps) {
   );
 }
 
+const SHARED_THINGS: ReadonlyArray<MenuEntry> = [
+  {
+    type: "item",
+    id: "window",
+    label: "A window",
+    icon: <AppWindow size={16} strokeWidth={1.7} aria-hidden="true" />,
+    onSelect: () => shareScreen("window"),
+  },
+  {
+    type: "item",
+    id: "screen",
+    label: "Entire screen",
+    icon: <Monitor size={16} strokeWidth={1.7} aria-hidden="true" />,
+    onSelect: () => shareScreen("screen"),
+  },
+];
+
 /** Nothing can be shared before this side is in the call, where nobody would see it. */
 function ScreenButton({ call, isSmall = false }: ButtonsProps) {
   const { isOn } = call.screen;
-  if (!canShareScreen() || (isSmall && !isOn)) return null;
+  if (isOn) {
+    return (
+      <DeviceButton
+        label="Stop sharing"
+        icon={ScreenShareOff}
+        isLoud
+        isSmall={isSmall}
+        onClick={stopSharing}
+      />
+    );
+  }
+  if (!canShareScreen() || isSmall) return null;
   return (
-    <DeviceButton
-      label={isOn ? "Stop sharing" : "Share screen"}
-      icon={isOn ? ScreenShareOff : ScreenShare}
-      isLoud={isOn}
-      isSmall={isSmall}
-      isDisabled={!isOn && call.status !== "joined"}
-      onClick={toggleScreen}
+    <PopMenu
+      label="Share screen"
+      side="top"
+      widthClass="w-[190px]"
+      items={SHARED_THINGS}
+      trigger={
+        <DeviceButton
+          label="Share screen"
+          icon={ScreenShare}
+          isLoud={false}
+          isSmall={false}
+          disabled={call.status !== "joined"}
+        />
+      }
     />
   );
 }

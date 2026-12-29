@@ -1,5 +1,6 @@
 import type { CallPictureKind, CallPictureLayer } from "@airdust/contracts";
 
+import { prepareScreenShare, type SharedThing } from "../desktopHost.ts";
 import { openChosen, type OpenedDevice } from "./openChosen.ts";
 
 /** The side of the squares in which video is measured. */
@@ -35,11 +36,26 @@ export async function openCamera(deviceId: string | undefined): Promise<OpenedDe
   return opened;
 }
 
-/** Lets the person choose a screen or window to show, at a size that stays readable. */
-export async function openScreen(): Promise<OpenedDevice> {
-  const stream = await navigator.mediaDevices.getDisplayMedia({
-    video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: MOST.screen.frames } },
-  });
+/** Closing the picker is a choice, so that is told apart from a system that does not allow it. */
+function requestScreen(what: SharedThing): Promise<MediaStream> {
+  const displaySurface = what === "screen" ? "monitor" : "window";
+  const frameRate = { max: MOST.screen.frames };
+  return navigator.mediaDevices
+    .getDisplayMedia({
+      video: { displaySurface, width: { max: 1920 }, height: { max: 1080 }, frameRate },
+    })
+    .catch((error: unknown) => {
+      if (!(error instanceof DOMException) || error.name !== "NotAllowedError") throw error;
+      throw new DOMException("Nothing was chosen", "NotFoundError");
+    });
+}
+
+/** Opens a window the person picks or the whole screen, at a size that stays readable. */
+export async function openScreen(what: SharedThing): Promise<OpenedDevice> {
+  if (!(await prepareScreenShare(what))) {
+    throw new DOMException("The system does not allow it", "NotAllowedError");
+  }
+  const stream = await requestScreen(what);
   const [track] = stream.getVideoTracks();
   if (track === undefined) throw new Error("There is no screen");
   track.contentHint = "detail";

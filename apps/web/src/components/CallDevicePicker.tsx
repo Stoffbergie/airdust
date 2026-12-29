@@ -1,12 +1,16 @@
 import { ChevronDown, type LucideIcon } from "lucide-react";
 
+import type { CallDeviceKind } from "../lib/calls/CallConnection.ts";
 import type { CallDevice, CallDevices } from "../lib/useCallDevices.ts";
+import { DeviceIcon } from "./calls/DeviceIcon.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 import { PopMenu } from "./ui/pop-menu.tsx";
 
 /** One choice under the picture before a call: a device, or whom to join as. */
 export function CallDevicePicker(props: {
   readonly label: string;
+  /** Absent for a choice that is not a device. */
+  readonly kind?: CallDeviceKind;
   readonly Icon: LucideIcon;
   readonly devices: CallDevices;
   readonly chosenId: string | undefined;
@@ -15,7 +19,7 @@ export function CallDevicePicker(props: {
   readonly reselect?: boolean;
   readonly onChoose: (device: CallDevice) => void;
 }) {
-  const { label, Icon, devices, onChoose, reselect = false } = props;
+  const { label, kind, Icon, devices, onChoose, reselect = false } = props;
   const { choices, usual } = devices;
   const chosen = choices.find((choice) => choice.id === props.chosenId) ?? usual;
   const entries: ReadonlyArray<MenuEntry> =
@@ -25,6 +29,7 @@ export function CallDevicePicker(props: {
           type: "item",
           id: choice.id,
           label: choice.name,
+          icon: kind === undefined ? undefined : <DeviceIcon kind={kind} name={choice.name} />,
           isChosen: choice.id === chosen?.id,
           onSelect: () => onChoose(choice),
         }));

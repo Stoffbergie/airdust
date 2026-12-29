@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import type { CallPersonView, CallPictureKind, WantedPicture } from "@airdust/contracts";
 
 import { closeCallLobby, isCallShown, type LobbyCall } from "../callLobby.ts";
+import type { SharedThing } from "../desktopHost.ts";
 import { announceDevices, findProblem, type MediaProblem } from "../useMediaInput.ts";
 import type {
   CallConnection,
@@ -29,6 +30,8 @@ export interface LiveCall {
   readonly microphoneProblem?: MediaProblem | undefined;
   readonly camera: OwnPictureView;
   readonly screen: OwnPictureView;
+  /** What was last chosen to share. */
+  readonly sharedThing?: SharedThing;
   /** The last change to another device in this call. */
   readonly latestChoice?: DeviceChoice | undefined;
 }
@@ -82,7 +85,7 @@ const camera = new OwnPicture({
 });
 
 const screen = new OwnPicture({
-  open: openScreen,
+  open: () => openScreen(liveCall?.sharedThing ?? "window"),
   onChange: (view) => {
     change({ screen: view });
     showOwnPictures();
@@ -336,9 +339,15 @@ export async function chooseDevice({ kind, deviceId }: DeviceChoice): Promise<vo
   }
 }
 
-/** Lets the person choose a screen to share once they are in the call, or stops sharing it. */
-export function toggleScreen(): void {
-  if (liveCall?.screen.isOn === true || liveCall?.status === "joined") void screen.toggle();
+/** Shares a window the person picks or the whole screen, once they are in the call. */
+export function shareScreen(sharedThing: SharedThing): void {
+  if (liveCall?.status !== "joined") return;
+  change({ sharedThing });
+  void screen.turnOn();
+}
+
+export function stopSharing(): void {
+  screen.turnOff();
 }
 
 /** Says which pictures of others are on screen, and how large. */

@@ -14,6 +14,7 @@ import { createMainWindow } from "./mainWindow.ts";
 import { registerOpenedLinks } from "./openedLinks.ts";
 import { registerPagePdfIpcHandler } from "./pagePdfIpc.ts";
 import { registerPrintIpcHandlers } from "./printIpc.ts";
+import { registerScreenShareIpc } from "./screenPicker.ts";
 import {
   applyDesktopAppearance,
   applyDesktopDockIcon,
@@ -35,6 +36,7 @@ const SYSTEM_SETTINGS_URLS: Readonly<Record<string, string>> = {
   reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
   camera: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",
   microphone: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+  screen: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
   notifications:
     "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=dev.stoff.airdust.notifier",
 };
@@ -149,6 +151,7 @@ function registerDesktopIpcHandlers(args: {
   readonly updatePrefs: (patch: Partial<DesktopShellPrefs>) => void;
 }): void {
   registerSystemIpc(args.getDaemon);
+  registerScreenShareIpc();
 
   Electron.ipcMain.handle("airdust:get-shell-prefs", () => {
     const current = args.getPrefs();
