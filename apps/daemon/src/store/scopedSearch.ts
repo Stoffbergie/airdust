@@ -1,10 +1,15 @@
-import type { SearchHitView, SourceKind } from "@airdust/contracts";
+import type { DatabaseSync } from "node:sqlite";
+
+import type { GlobalSearchResponse, SearchHitView, SourceKind } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { GrantableAccount } from "./AgentConnectionQueries.ts";
 import { queryIncludedChatIds } from "./scopedChats.ts";
+import { excerptMatches } from "./scopedExcerpt.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
-import { excerpt, type Page, takePage } from "./scopedPages.ts";
+import { type Page, takePage } from "./scopedPages.ts";
+import { describeReminderState } from "./scopedReminders.ts";
+import { dropQuestionWords, listShorterSearches } from "./scopedSearchWords.ts";
 import { NAMES_SHOWN } from "./SearchEntityQueries.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import type { SearchLimits } from "./searchNarrowing.ts";
@@ -37,6 +42,8 @@ export interface ScopedSearchResult {
   readonly attachments: ReadonlyArray<Record<string, unknown>>;
   readonly nextOffset: number | undefined;
   readonly moreNotShown: string | undefined;
+  /** Says which word is not in the results, when nothing has all of them. */
+  readonly notAllWords?: string | undefined;
 }
 
 const MORE_NOT_SHOWN =
@@ -44,7 +51,10 @@ const MORE_NOT_SHOWN =
 const MORE_NAMES_NOT_SHOWN =
   "More files or channels have a name like this. Give more words of the name to see the right one";
 
-function describeSearchHit(hit: SearchHitView): Record<string, unknown> {
+function describeSearchHit(
+  hit: SearchHitView,
+  snippet: string | undefined,
+): Record<string, unknown> {
   return {
     id: hit.id,
     kind: hit.kind,
@@ -52,10 +62,23 @@ function describeSearchHit(hit: SearchHitView): Record<string, unknown> {
     title: hit.title,
     from: hit.subtitle,
     fromEmail: hit.senderEmail,
-    snippet: excerpt(hit.snippet),
+    snippet,
     time: hit.time,
     at: hit.atMs === undefined ? undefined : formatLocalIso(hit.atMs),
   };
+}
+
+/** Describes results with the part of their text that was searched for. */
+async function describeHits(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  found: { readonly hits: ReadonlyArray<SearchHitView>; readonly query: string },
+): Promise<ScopedSearchResult["results"]> {
+  const excerpts = await excerptMatches(db, accountIds, found);
+  return found.hits.map((hit) => ({
+    ...describeSearchHit(hit, excerpts.get(hit)),
+    ...(hit.kind === "reminder" ? describeReminderState(db, hit.id) : {}),
+  }));
 }
 
 /** Mail of several accounts comes one after the other, so the newest are picked from this many. */
@@ -89,6 +112,42 @@ function describeMore(hasMoreResults: boolean, hasMoreNames: boolean): string | 
   return notes.length === 0 ? undefined : notes.join(". ");
 }
 
+function describeChannel({ id, name, workspaceName }: GlobalSearchResponse["channels"][number]) {
+  return { id, name, workspace: workspaceName };
+}
+
+function describeFile({ name, itemId, channelId }: GlobalSearchResponse["attachments"][number]) {
+  return { name, id: itemId, foundIn: channelId ?? itemId };
+}
+
+type FindByWords = (query: string) => Promise<GlobalSearchResponse>;
+
+function hasFound({ bestMatch, channels, attachments }: GlobalSearchResponse): boolean {
+  return bestMatch !== undefined || channels.length + attachments.length > 0;
+}
+
+/** Searches for all words, then for those that are more than a question, then for one less. */
+async function findWithMostWords(
+  query: string,
+  find: FindByWords,
+): Promise<{ readonly found: GlobalSearchResponse; readonly leftOut?: string | undefined }> {
+  const asTyped = await find(query);
+  if (hasFound(asTyped)) return { found: asTyped };
+  const words = dropQuestionWords(query);
+  const found = await find(words);
+  if (hasFound(found)) return { found };
+  const shorter = await Promise.all(
+    listShorterSearches(words).map(async ({ query: fewer, leftOut }) => ({
+      found: await find(fewer),
+      leftOut,
+    })),
+  );
+  const [best] = shorter
+    .filter((one) => hasFound(one.found))
+    .toSorted((a, b) => (b.found.bestMatch?.score ?? 0) - (a.found.bestMatch?.score ?? 0));
+  return best ?? { found };
+}
+
 /** Searches the allowed accounts, and gives one page of what they have. */
 export async function searchAccounts(
   { store, searchLane }: SearchHost,
@@ -103,20 +162,23 @@ export async function searchAccounts(
     const seq = store.getAccountSeq(id);
     return seq === undefined ? [] : [{ id, seq, source }];
   });
-  const found = await searchLane.searchForConnection({
-    query,
-    allowedAccounts,
-    limit: page.offset + page.limit + 1,
-    limits: { ...limits, kind: kind && KIND_OF_HIT[kind] },
-    isConnectionSearch: true,
-  });
+  const { found, leftOut } = await findWithMostWords(query, async (words) =>
+    searchLane.searchForConnection({
+      query: words,
+      allowedAccounts,
+      limit: page.offset + page.limit + 1,
+      limits: { ...limits, kind: kind && KIND_OF_HIT[kind] },
+      isConnectionSearch: true,
+    }),
+  );
   const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];
   const { items, nextOffset } = takePage(hits, page);
   const isFirstPage = page.offset === 0;
-  const channels = isFirstPage ? found.channels.slice(0, NAMES_SHOWN.channels) : [];
-  const attachments = isFirstPage ? found.attachments.slice(0, NAMES_SHOWN.files) : [];
+  const names = isFirstPage ? found : { channels: [], attachments: [] };
+  const channels = names.channels.slice(0, NAMES_SHOWN.channels);
+  const attachments = names.attachments.slice(0, NAMES_SHOWN.files);
   const hasMoreNames =
-    found.channels.length > channels.length || found.attachments.length > attachments.length;
+    names.channels.length > channels.length || names.attachments.length > attachments.length;
   const foundChatIds = [
     ...channels.map((channel) => channel.id),
     ...[...hits, ...attachments].flatMap(({ channelId }) => channelId ?? []),
@@ -124,26 +186,21 @@ export async function searchAccounts(
   const includedChats = queryIncludedChatIds(store.db, accountIds, foundChatIds);
   return {
     query,
-    results: items.filter((hit) => isVisible(hit, includedChats)).map(describeSearchHit),
-    channels: channels
-      .filter((channel) => includedChats.has(channel.id))
-      .map((channel) => ({
-        id: channel.id,
-        name: channel.name,
-        workspace: channel.workspaceName,
-      })),
+    notAllWords:
+      leftOut === undefined ? undefined : `Nothing has all these words. "${leftOut}" is left out`,
+    results: await describeHits(store.db, accountIds, {
+      hits: items.filter((hit) => isVisible(hit, includedChats)),
+      query: found.query,
+    }),
+    channels: channels.filter(({ id }) => includedChats.has(id)).map(describeChannel),
     attachments: attachments
       .filter(
-        (attachment) =>
-          attachment.targetSection !== "chats" || includedChats.has(attachment.channelId ?? ""),
+        ({ targetSection, channelId }) =>
+          targetSection !== "chats" || includedChats.has(channelId ?? ""),
       )
-      .map((attachment) => ({
-        name: attachment.name,
-        id: attachment.itemId,
-        foundIn: attachment.channelId ?? attachment.itemId,
-      })),
+      .map(describeFile),
     nextOffset,
-    moreNotShown: describeMore(found.mayHaveMore === true, isFirstPage && hasMoreNames),
+    moreNotShown: describeMore(found.mayHaveMore === true, hasMoreNames),
   };
 }
 

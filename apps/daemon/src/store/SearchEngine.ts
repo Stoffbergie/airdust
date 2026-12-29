@@ -164,6 +164,22 @@ function compareNewest(a: SearchHitView, b: SearchHitView): number {
   return (b.atMs ?? 0) - (a.atMs ?? 0) || compareScores(a, b);
 }
 
+/**
+ * Orders by time what was found without words: what was, the newest first, and then what is to
+ * come, the nearest first. Events alone are scored in the order to show them in.
+ */
+function compareInTime(
+  hits: ReadonlyArray<SearchHitView>,
+  nowMs: number,
+): (a: SearchHitView, b: SearchHitView) => number {
+  if (hits.every(({ kind }) => kind === "calendar")) return compareScores;
+  const isAhead = ({ atMs = 0 }: SearchHitView) => atMs > nowMs;
+  return (a, b) => {
+    if (isAhead(a) !== isAhead(b)) return isAhead(a) ? 1 : -1;
+    return isAhead(a) ? compareNewest(b, a) : compareNewest(a, b);
+  };
+}
+
 /** Shows a conversation of mails once, by its best mail, or its newest in a search without words. */
 function pickBestHits(
   ctx: SearchContext,
@@ -171,12 +187,15 @@ function pickBestHits(
   limit: number,
 ): Array<SearchHitView> {
   const byId = new Map<string, SearchHitView>();
-  for (const hit of hits.toSorted(ctx.terms.length === 0 ? compareNewest : compareScores)) {
+  const isWithoutWords = ctx.terms.length === 0;
+  for (const hit of hits.toSorted(isWithoutWords ? compareNewest : compareScores)) {
     const id = hit.mailThreadId ?? hit.id;
     if (!byId.has(id)) byId.set(id, hit);
   }
   const shown = new Set(byId.values());
-  const best = hits.filter((hit) => shown.has(hit)).toSorted(compareScores);
+  const best = hits
+    .filter((hit) => shown.has(hit))
+    .toSorted(isWithoutWords ? compareInTime(hits, ctx.nowMs) : compareScores);
   return mergeFoundCopies(best, ctx.repeatedChats, (hit) => hit.channelId).slice(0, limit);
 }
 

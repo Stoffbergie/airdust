@@ -32,8 +32,8 @@ export function withoutPadding(text: string): string {
 }
 
 /** Shortens a text for a list. `read` gives all of it. */
-export function excerpt(text: string): string {
+export function excerpt(text: string, length = EXCERPT_LENGTH): string {
   const clean = withoutPadding(text).trim();
-  if (clean.length <= EXCERPT_LENGTH) return clean;
-  return `${clean.slice(0, EXCERPT_LENGTH).replace(HALF_CHARACTER_AT_END, "").trimEnd()}…`;
+  if (clean.length <= length) return clean;
+  return `${clean.slice(0, length).replace(HALF_CHARACTER_AT_END, "").trimEnd()}…`;
 }
