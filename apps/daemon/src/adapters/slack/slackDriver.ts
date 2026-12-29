@@ -126,6 +126,14 @@ function listConversation(
   };
 }
 
+/** Also changes with a new list of channels, and as long as names are still being looked up. */
+function toNewsKey(
+  { fetchedAtMs, names }: SlackDirectory,
+  activity: SlackActivityMap | undefined,
+): string | undefined {
+  return activity && JSON.stringify([fetchedAtMs, names.size, ...activity]);
+}
+
 async function listConversations(
   store: StoreDb,
   session: SlackWorkspaceSession,
@@ -153,6 +161,7 @@ async function listConversations(
       directory.fetchedAtMs,
     ),
     correctMessages: () => fillMissingSlackNames(store, session, deps),
+    newsKey: isCut ? undefined : toNewsKey(directory, activity),
     findNames: () =>
       nameSlackDirectMessages(
         session,

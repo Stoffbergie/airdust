@@ -298,16 +298,15 @@ export async function syncChatAccount(
     const isAwaited = endWaitForChatConversations(listing.conversations);
     const { accountId } = driver;
     const isLimited = hasRequestLimit(driver);
-    const { maxChanged, isFullPass, onDownload, noteDone } = planPass(accountId, isLimited);
+    const plan = planPass(accountId, isLimited, listing.newsKey);
+    if (plan.hasNoNews && !isAwaited) return { changed: false, isComplete: true };
+    const { isFullPass, onDownload } = plan;
     const pass = { ...options, progress, isFullPass };
-    const hasNewNames = await storeListingWithNames(store, driver, listing, pass);
-    if (isAwaited || hasNewNames) progress.changed = true;
+    progress.changed = isAwaited;
+    if (await storeListingWithNames(store, driver, listing, pass)) progress.changed = true;
     const eligible = filterEligibleChats(store, accountId, listing.conversations, failedLastPass);
-    const picked = pickConversationsToDownload(
-      readAccountChatMetas(store, driver.accountId),
-      eligible,
-      { accountId, maxChanged, isFullPass },
-    );
+    const known = readAccountChatMetas(store, accountId);
+    const picked = pickConversationsToDownload(known, eligible, { accountId, ...plan });
     const stopAtMs = isLimited ? Infinity : Date.now() + READ_MS;
     await downloadConversations(store, driver, picked.changed, {
       ...pass,
@@ -316,7 +315,7 @@ export async function syncChatAccount(
     });
     await downloadConversations(store, driver, picked.rechecked, {
       ...pass,
-      stopAtMs: Date.now() + READ_MS,
+      stopAtMs: Date.now() + plan.recheckMs,
     });
     const metas = readAccountChatMetas(store, accountId);
     await downloadOlderUnread(store, driver, {
@@ -330,8 +329,7 @@ export async function syncChatAccount(
         progress.changed = true;
       },
     });
-    noteDone();
-    return describePass(store, metas, listing, progress);
+    return plan.finish(describePass(store, metas, listing, progress));
   } catch (err) {
     const answered = didProviderAnswer(err);
     if (options.isStillOn() && (answered || isConnectionLost(err)))

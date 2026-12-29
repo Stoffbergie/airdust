@@ -130,6 +130,45 @@ async function syncJob(
   }
 }
 
+const runningReads = new Map<string, Promise<void>>();
+
+/** Reads an account once nothing else reads it, so two never download the same messages. */
+function readAfterRunning(
+  store: StoreDb,
+  job: ChatAccountJob,
+  onStored: () => void,
+): Promise<void> {
+  const { id } = job.account;
+  const read = (runningReads.get(id) ?? Promise.resolve()).then(async () => {
+    if (isChatAccountOn(store, id)) await syncJob(store, job, onStored);
+  });
+  const finished = read
+    .catch(() => undefined)
+    .then(() => {
+      if (runningReads.get(id) === finished) runningReads.delete(id);
+    });
+  runningReads.set(id, finished);
+  return read;
+}
+
+const showStoredIn = (store: StoreDb, onChanged?: () => void) => () => {
+  store.bumpRevision();
+  onChanged?.();
+};
+
+/** Reads the accounts that were read well before and are not being read now. */
+export async function lookForChatNews(
+  store: StoreDb,
+  sourceJobs: ChatSourceJobs,
+  onChanged: () => void,
+): Promise<void> {
+  const isIdle = ({ account }: ChatAccountJob) =>
+    !runningReads.has(account.id) && readAccountRow(store, account.id)?.freshness === "live";
+  const showStored = showStoredIn(store, onChanged);
+  const jobs = listEnabledJobs(store, sourceJobs).filter(isIdle);
+  await Promise.all(jobs.map((job) => readAfterRunning(store, job, showStored)));
+}
+
 /**
  * Syncs the signed-in accounts of one chat source side by side, so a slow or failing one never
  * holds up the rest. Each account shows as soon as it is done, and a new one fills in as it is
@@ -140,10 +179,7 @@ export async function syncChatSource(
   sourceJobs: ChatSourceJobs,
   onChanged?: () => void,
 ): Promise<void> {
-  const showStored = () => {
-    store.bumpRevision();
-    onChanged?.();
-  };
+  const showStored = showStoredIn(store, onChanged);
   if (storeSignedInAccounts(store, sourceJobs)) showStored();
   const enabledJobs = listEnabledJobs(store, sourceJobs);
   keepChatReach(
@@ -152,5 +188,5 @@ export async function syncChatSource(
   );
   const { source, jobs, isSilent } = sourceJobs;
   if (jobs.length === 0 && isSilent === true) noteChatReach(`${source}:`, false);
-  await Promise.all(enabledJobs.map((job) => syncJob(store, job, showStored)));
+  await Promise.all(enabledJobs.map((job) => readAfterRunning(store, job, showStored)));
 }

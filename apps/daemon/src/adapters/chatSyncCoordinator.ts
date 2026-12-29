@@ -12,6 +12,7 @@ import { forgetReachableChatConversations } from "./chatOpenedConversations.ts";
 import { refreshPeoplePictures } from "./chatPeoplePictures.ts";
 import { refreshPeoplePresence } from "./chatPeoplePresence.ts";
 import { areChatRequestsPaused, keepChatReach } from "./chatReach.ts";
+import { requireFullPass } from "./chatRequestPace.ts";
 import { listEnabledJobs, storeSignedInAccounts } from "./chatSourceSync.ts";
 import { SOURCES } from "./liveChatSources.ts";
 import { reportSyncError } from "./syncAllProviders.ts";
@@ -163,8 +164,12 @@ function forgetUnusedSignIns(
   if (SOURCES[source].isUnlocked()) SOURCES[source].lock();
 }
 
-/** Locks a chat app immediately once its last account is switched off. */
-export function forgetUnusedChatSignIns(store: StoreDb, disabledSource?: ChatSourceId): void {
+/**
+ * Has the next pass read everything once chats are switched on or off, and locks a chat app
+ * immediately once its last account is switched off.
+ */
+export function followChatSwitches(store: StoreDb, disabledSource?: ChatSourceId): void {
+  requireFullPass();
   if (disabledSource !== undefined) {
     forgetUnusedSignIns(store, disabledSource, true);
     return;
