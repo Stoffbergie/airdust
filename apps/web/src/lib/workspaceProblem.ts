@@ -55,7 +55,7 @@ export function findSourceProblem(ws: Workspace): SourceProblem | null {
     return {
       message: lostAccess.notice,
       opens: "settings",
-      onResolve: () => ws.openSettings("safety"),
+      onResolve: () => ws.openSettings("general"),
     };
   }
   const signedOut = troubled.find((source) => source.freshness === "reconnect_required");

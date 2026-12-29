@@ -10,7 +10,6 @@ import { useChatSignIn } from "../lib/useChatSignIn.ts";
 import { useOptimisticToggle } from "../lib/useOptimisticToggle.ts";
 import { useRestoreButtonFocus } from "../lib/useRestoreButtonFocus.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
-import { SafetySwitchRow } from "./SafetySwitchRow.tsx";
 import { SourcePartRows } from "./SourcePartRows.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
@@ -38,7 +37,7 @@ function DirectMessagesRow({ ws, source }: ChatRowsProps) {
   return (
     <SettingRow
       name={DIRECT_LABEL}
-      note="Off keeps them out of the inbox"
+      detail="When off, they stay out of the inbox"
       icon={<AtSign size={16} strokeWidth={1.7} aria-hidden="true" />}
     >
       <ToggleSwitch checked={dmsToggle.checked} onChange={dmsToggle.toggle} label={DIRECT_LABEL} />
@@ -249,8 +248,8 @@ function ChatAccountsGroup({ ws, source }: ChatRowsProps) {
     isSigningIn,
   );
   return (
-    <div ref={groupRef}>
-      <SettingGroup heading="Account">
+    <SettingGroup heading="Account">
+      <div ref={groupRef}>
         {accounts.map((account) => {
           const accountName = account.label || account.displayName;
           const isNameShared = accounts.some(
@@ -287,27 +286,21 @@ function ChatAccountsGroup({ ws, source }: ChatRowsProps) {
             onSignIn={() => signIn()}
           />
         )}
-      </SettingGroup>
-    </div>
+      </div>
+    </SettingGroup>
   );
 }
 
-/** What of a chat app comes in, what others are told, and which accounts are signed in. */
+/** Which accounts of a chat app are signed in, and what of it comes in. */
 export function SettingsChatRows({ ws, source }: ChatRowsProps) {
   return (
     <>
-      <SettingGroup>
+      <ChatAccountsGroup ws={ws} source={source} />
+      <SettingGroup heading="Comes into your inbox">
         <DirectMessagesRow ws={ws} source={source} />
         <SourcePartRows source={source} revision={ws.revision} />
       </SettingGroup>
-      {source === "whatsapp" ? (
-        <WhatsAppSendingRows />
-      ) : (
-        <SettingGroup heading="Notifications">
-          <SafetySwitchRow ws={ws} permission="allowChatReadMarks" />
-        </SettingGroup>
-      )}
-      <ChatAccountsGroup ws={ws} source={source} />
+      {source === "whatsapp" && <WhatsAppSendingRows />}
     </>
   );
 }

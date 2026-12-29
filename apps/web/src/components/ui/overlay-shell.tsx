@@ -6,8 +6,6 @@ import { useDimmedApp } from "../../lib/overlayScrim.ts";
 interface OverlayShellProps {
   readonly children: ReactNode;
   readonly onClose: () => void;
-  /** What Escape does instead of closing, like going back a page. */
-  readonly onEscape?: (() => void) | undefined;
   readonly title?: string;
   readonly align?: "center" | "top";
   readonly isInstant?: boolean;
@@ -20,7 +18,6 @@ interface OverlayShellProps {
 export function OverlayShell({
   children,
   onClose,
-  onEscape,
   title = "Dialog",
   align = "center",
   isInstant = false,
@@ -38,14 +35,8 @@ export function OverlayShell({
   return (
     <Dialog
       open
-      onOpenChange={(next, details) => {
-        if (next) return;
-        if (details.reason === "escape-key" && onEscape !== undefined) {
-          details.cancel();
-          onEscape();
-          return;
-        }
-        onClose();
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
     >
       {isInFront && (

@@ -8,8 +8,7 @@ import {
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useDefaultEmailApp } from "../lib/useDefaultEmailApp.ts";
 import { useRestoreButtonFocus } from "../lib/useRestoreButtonFocus.ts";
-import { NotificationSettings } from "./NotificationSettings.tsx";
-import { SettingsOfflineSection } from "./SettingsOfflineSection.tsx";
+import { MacAccessSettings } from "./MacAccessSettings.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { SettingsPageFrame } from "./ui/settings-page-frame.tsx";
@@ -61,16 +60,20 @@ function announceCheck(isChecking: boolean, result: DesktopUpdateCheckResult | u
   return describeCheck(result) ?? "";
 }
 
-function UpdatesRow({ version }: { readonly version: string }) {
+function UpdatesRow({ version }: { readonly version: string | undefined }) {
   const { isChecking, result } = useSyncExternalStore(
     subscribeUpdateState,
     () => updateState,
     () => updateState,
   );
   const { buttonRef, rememberFocus } = useRestoreButtonFocus(isChecking);
+  const currentVersion = version === undefined ? undefined : `Airdust ${version}`;
   const releaseUrl = result?.status === "update_available" ? result.releaseUrl : undefined;
   return (
-    <SettingRow name="Updates" detail={isChecking ? undefined : describeCheck(result)}>
+    <SettingRow
+      name="Updates"
+      detail={(isChecking ? undefined : describeCheck(result)) ?? currentVersion}
+    >
       <span role="status" aria-live="polite" className="sr-only">
         {announceCheck(isChecking, result)}
       </span>
@@ -87,7 +90,7 @@ function UpdatesRow({ version }: { readonly version: string }) {
           tone="soft"
           onClick={() => {
             rememberFocus();
-            runUpdateCheck(version);
+            runUpdateCheck(version ?? "");
           }}
         >
           {CHECK_LABELS[result?.status ?? "idle"]}
@@ -136,16 +139,14 @@ function DefaultEmailAppRow() {
   );
 }
 
-/** What Airdust does on this Mac, its version and its updates. */
-export function SettingsMacPage(props: {
+/** How Airdust runs, what macOS lets it see, and its version. */
+export function SettingsGeneralPage({
+  ws,
+}: {
   readonly ws: ReturnType<typeof useAirdustWorkspace>;
-  readonly isWatchingTrim: boolean;
-  readonly onWatchTrimChange: (watching: boolean) => void;
 }) {
-  const { ws, isWatchingTrim, onWatchTrimChange } = props;
-  const version = ws.snapshot?.daemonVersion;
   return (
-    <SettingsPageFrame title="This Mac">
+    <SettingsPageFrame title="General">
       <SettingGroup>
         <SettingRow name="Open at login">
           <ToggleSwitch
@@ -154,6 +155,7 @@ export function SettingsMacPage(props: {
             label="Open at login"
           />
         </SettingRow>
+        <DefaultEmailAppRow />
         <SettingRow name="Free up memory when the window is closed">
           <ToggleSwitch
             checked={ws.unloadOnClose}
@@ -161,20 +163,10 @@ export function SettingsMacPage(props: {
             label="Free up memory when the window is closed"
           />
         </SettingRow>
-        <DefaultEmailAppRow />
       </SettingGroup>
-      <NotificationSettings accounts={ws.accounts} opensAtLogin={ws.launchAtLogin} />
-      {ws.snapshot !== null && (
-        <SettingsOfflineSection
-          isStayingOffline={ws.snapshot.network?.isStayingOffline ?? false}
-          revision={ws.revision}
-          isWatchingTrim={isWatchingTrim}
-          onWatchTrimChange={onWatchTrimChange}
-          onStayOffline={ws.setStayOffline}
-        />
-      )}
-      <SettingGroup heading={version === undefined ? "Airdust" : `Airdust ${version}`}>
-        <UpdatesRow version={version ?? ""} />
+      {ws.snapshot !== null && <MacAccessSettings ws={ws} />}
+      <SettingGroup heading="Version">
+        <UpdatesRow version={ws.snapshot?.daemonVersion} />
       </SettingGroup>
     </SettingsPageFrame>
   );

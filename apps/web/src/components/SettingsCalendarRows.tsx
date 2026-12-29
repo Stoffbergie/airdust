@@ -80,7 +80,7 @@ export function SettingsCalendarRows({ ws }: { readonly ws: Workspace }) {
   const calendars = nameCalendars(ws.accounts).filter((account) => account.source === "calendar");
   return (
     <>
-      <SettingGroup>
+      <SettingGroup heading="Calendars">
         <MissingAccessRow ws={ws} needs="calendars" />
         {calendars.length === 0 && canReadCalendars && <SettingRow name="No calendars found" />}
         {calendars.map((calendar) => (
@@ -90,7 +90,7 @@ export function SettingsCalendarRows({ ws }: { readonly ws: Workspace }) {
           <SampleTeamsMeetingsRow ws={ws} checked={ws.sourceConfigs.calendar.cals.teams} />
         )}
       </SettingGroup>
-      <SettingGroup heading="Airdust can do">
+      <SettingGroup heading="Airdust can change">
         <SafetySwitchRow ws={ws} permission="allowCalendarChanges" />
       </SettingGroup>
     </>

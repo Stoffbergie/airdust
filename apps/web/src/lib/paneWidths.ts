@@ -56,7 +56,7 @@ export const PANE_SIZES: Readonly<Record<PaneId, PaneSize>> = {
     storageKey: "airdust.settings-nav-width",
     selector: ".airdust-settings",
     property: "--chosen-settings",
-    least: 160,
+    least: 196,
     most: 300,
   },
 };

@@ -11,6 +11,7 @@ import {
 import { useNotifications } from "../lib/useNotifications.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
+import { SettingsPageFrame } from "./ui/settings-page-frame.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
@@ -34,7 +35,7 @@ function OtherAppRow({ app }: { readonly app: OtherNotifyingApp }) {
  * Turns the notifications of Airdust on, which is when macOS asks. Then it leads to where macOS
  * turns off those of the other apps, which only the person can do.
  */
-export function NotificationSettings({
+export function SettingsNotificationsPage({
   accounts,
   opensAtLogin,
 }: {
@@ -42,14 +43,21 @@ export function NotificationSettings({
   readonly opensAtLogin: boolean;
 }) {
   const { view, isOn, isChanging, turn } = useNotifications();
-  if (view === null || (view.access === "unavailable" && !view.isOn)) return null;
+  if (view === null) return <SettingsPageFrame title="Notifications">{null}</SettingsPageFrame>;
+  if (view.access === "unavailable" && !view.isOn) {
+    return (
+      <SettingsPageFrame title="Notifications">
+        <SettingRow name="macOS does not offer notifications for Airdust here" />
+      </SettingsPageFrame>
+    );
+  }
   const isBlocked = view.access === "denied";
   const otherApps = view.access === "granted" && isOn ? listNotifyingApps(accounts, view) : [];
   return (
-    <>
-      <SettingGroup heading="Notifications">
+    <SettingsPageFrame title="Notifications">
+      <SettingGroup>
         <SettingRow
-          name="Airdust"
+          name="Notifications from Airdust"
           note={isBlocked ? "Blocked by macOS" : undefined}
           detail={
             isOn && !opensAtLogin ? "After a restart they start once you open Airdust" : undefined
@@ -73,12 +81,15 @@ export function NotificationSettings({
         </SettingRow>
       </SettingGroup>
       {otherApps.length > 0 && (
-        <SettingGroup heading="Notified twice? Switch off “Allow notifications” for the other apps">
+        <SettingGroup
+          heading="Notified twice?"
+          note="These apps can notify you as well. Only you can switch that off: the button opens System Settings, where you turn off “Allow notifications”."
+        >
           {otherApps.map((app) => (
             <OtherAppRow key={app.id} app={app} />
           ))}
         </SettingGroup>
       )}
-    </>
+    </SettingsPageFrame>
   );
 }

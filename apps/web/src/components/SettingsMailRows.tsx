@@ -105,9 +105,13 @@ function ShowAppleMailRow({ ws }: { readonly ws: Workspace }) {
   });
   if (state === undefined) return null;
   return (
-    <SettingGroup>
-      <SettingRow name="Show Apple Mail" note={state === "closed" ? "Closed" : undefined}>
-        <ToggleSwitch checked={checked} onChange={toggle} label="Show Apple Mail" />
+    <SettingGroup heading="The Apple Mail app">
+      <SettingRow
+        name="Show Apple Mail in the Dock"
+        note={state === "closed" ? "Closed" : undefined}
+        detail="When off, it fetches your mail out of sight"
+      >
+        <ToggleSwitch checked={checked} onChange={toggle} label="Show Apple Mail in the Dock" />
       </SettingRow>
     </SettingGroup>
   );
@@ -120,7 +124,7 @@ export function SettingsMailRows({ ws }: { readonly ws: Workspace }) {
   const isReading = accounts.length === 0 && ws.snapshot?.firstSyncPending === true;
   return (
     <>
-      <SettingGroup>
+      <SettingGroup heading="Accounts">
         <MissingAccessRow ws={ws} needs="files" />
         {accounts.map((account) => (
           <MailAccountRow key={account.id} ws={ws} account={account} />
@@ -129,10 +133,10 @@ export function SettingsMailRows({ ws }: { readonly ws: Workspace }) {
           <SettingRow name={isReading ? "Reading Apple Mail" : "No accounts in Apple Mail yet"} />
         )}
       </SettingGroup>
-      <ShowAppleMailRow ws={ws} />
-      <SettingGroup heading="Airdust can do">
+      <SettingGroup heading="Airdust can change">
         <SafetySwitchRow ws={ws} permission="allowMailChanges" />
       </SettingGroup>
+      <ShowAppleMailRow ws={ws} />
     </>
   );
 }

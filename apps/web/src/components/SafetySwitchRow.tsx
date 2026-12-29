@@ -8,8 +8,16 @@ const NAMES: Record<keyof SafetySwitches, string> = {
   allowMailChanges: "Archive, trash, flag, move and mark mail read or unread",
   allowCalendarChanges: "Add, edit, move and delete events",
   allowReminderChanges: "Tick off, move and delete reminders",
-  allowChatReadMarks: "Show others what I’ve read in chats",
+  allowChatReadMarks: "Show others what I’ve read",
   allowSend: "Send mail and chats",
+};
+
+const DETAILS: Record<keyof SafetySwitches, string> = {
+  allowMailChanges: "When off, Airdust only reads your mail",
+  allowCalendarChanges: "When off, Airdust only reads your calendars",
+  allowReminderChanges: "When off, Airdust only reads your reminders",
+  allowChatReadMarks: "In Teams, Slack and WhatsApp",
+  allowSend: "When off, Airdust sends nothing for you",
 };
 
 /** One thing Airdust may do outside itself. Turning it on asks for your password or Touch ID. */
@@ -20,7 +28,11 @@ export function SafetySwitchRow(props: {
   const { ws, permission } = props;
   const isSample = ws.daemonMode === "local-fixtures";
   return (
-    <SettingRow name={NAMES[permission]} note={isSample ? "Not with sample data" : undefined}>
+    <SettingRow
+      name={NAMES[permission]}
+      note={isSample ? "Not with sample data" : undefined}
+      detail={DETAILS[permission]}
+    >
       <ToggleSwitch
         checked={ws.snapshot?.[permission] === true}
         disabled={isSample}

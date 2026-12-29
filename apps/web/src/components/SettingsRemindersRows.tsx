@@ -23,12 +23,12 @@ export function SettingsRemindersRows({
   });
   return (
     <>
-      <SettingGroup>
+      <SettingGroup heading="Lists">
         <MissingAccessRow ws={ws} needs="files" />
         <SourcePartRows source="reminders" revision={ws.revision} canRead={canReadFiles} />
       </SettingGroup>
       {config !== undefined && (
-        <SettingGroup heading="Inbox">
+        <SettingGroup heading="Comes into your inbox">
           <SettingRow name="Show them in the inbox when due">
             <ToggleSwitch
               checked={inboxToggle.checked}
@@ -38,7 +38,7 @@ export function SettingsRemindersRows({
           </SettingRow>
         </SettingGroup>
       )}
-      <SettingGroup heading="Airdust can do">
+      <SettingGroup heading="Airdust can change">
         <SafetySwitchRow ws={ws} permission="allowReminderChanges" />
       </SettingGroup>
     </>
