@@ -9,7 +9,7 @@ export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
   whatsapp_in_use: "You were using WhatsApp at that moment.",
   whatsapp_locked: "The screen of your Mac was locked.",
   whatsapp_message_not_found: "The message could not be found in WhatsApp.",
-  whatsapp_no_access: "Allow files, replies and reactions for WhatsApp in Settings first.",
+  whatsapp_no_access: "Allow Accessibility access for WhatsApp in Settings first.",
   whatsapp_no_answer: "WhatsApp did not answer in time.",
   whatsapp_page_signed_out: "WhatsApp is not linked any more. Link it again in Settings.",
   whatsapp_page_other_number:

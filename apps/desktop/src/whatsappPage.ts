@@ -127,10 +127,19 @@ async function openHiddenPage(): Promise<Electron.BrowserWindow | string> {
   return "whatsapp_page_signed_out";
 }
 
+/** Forgets the phone that was linked, so that Settings offers to link another one. */
+async function forgetLinkedPhone(): Promise<void> {
+  unloadPage();
+  NodeFS.rmSync(linkedMark(), { force: true });
+  await openPageSession().clearStorageData();
+}
+
 async function doTask(task: PageTask): Promise<WindowAnswer> {
   const page = await openHiddenPage();
   if (typeof page === "string") return { reason: page, mayBeSent: false };
-  return doOnWhatsAppPage(page.webContents, task);
+  const answer = await doOnWhatsAppPage(page.webContents, task);
+  if (answer.reason === "whatsapp_page_other_number") await forgetLinkedPhone();
+  return answer;
 }
 
 /** Does something in WhatsApp without showing anything, and lets go of a page that got stuck. */
@@ -140,9 +149,11 @@ export async function runWhatsAppPageTask(task: PageTask): Promise<WindowAnswer>
     unloadPage();
     late.resolve({ reason: "whatsapp_no_answer", mayBeSent: true });
   }, TASK_WITHIN_MS);
-  const answer = await Promise.race([doTask(task), late.promise]);
-  clearTimeout(timer);
-  return answer;
+  try {
+    return await Promise.race([doTask(task), late.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Shows the page for the person to scan its code with their phone, and tells whether they did. */

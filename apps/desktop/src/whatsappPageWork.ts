@@ -15,6 +15,7 @@ import {
 } from "./whatsappPage.ts";
 
 const TRY_AGAIN_MS = 3000;
+const REPORT_WITHIN_MS = 10_000;
 const QUIT_WITHIN_MS = 1000;
 
 /** Tells the daemon how a job went, or waits until there is one when there is nothing to tell. */
@@ -29,6 +30,7 @@ async function callDaemon(
       "x-airdust-confirm-token": daemon.confirmToken,
     },
     body: JSON.stringify(report ?? {}),
+    signal: report === undefined ? null : AbortSignal.timeout(REPORT_WITHIN_MS),
   });
   if (!response.ok) throw new Error(`The daemon answered ${String(response.status)}`);
   const { job } = (await response.json()) as { readonly job?: PageJob };

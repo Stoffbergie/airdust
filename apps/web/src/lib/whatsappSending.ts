@@ -72,7 +72,7 @@ export async function lookAtWhatsAppSetup(): Promise<void> {
       isAdding: isAdding && isMissing,
       isAwaited: isAwaited && isMissing,
       hasFailed: hasFailed && isMissing,
-      windowProblem: view.mayUseWindow ? undefined : windowProblem,
+      windowProblem: view.hasWindowAccess ? undefined : windowProblem,
     });
   } catch {
     change({ isAdding: false });
@@ -154,7 +154,8 @@ export async function allowWhatsAppWindow(): Promise<boolean> {
     if (sending.view !== undefined) {
       latestLook += 1;
       shownLook = latestLook;
-      change({ view: { ...sending.view, mayUseWindow: isAllowed } });
+      const mayUseWindow = isAllowed || sending.view.mayUseWindow;
+      change({ view: { ...sending.view, mayUseWindow, hasWindowAccess: isAllowed } });
     }
     if (!isAllowed) change({ windowProblem: "refused" });
     return isAllowed;

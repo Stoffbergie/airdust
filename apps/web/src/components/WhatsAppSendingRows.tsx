@@ -10,7 +10,6 @@ import {
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 
-const WINDOW_ROW = "Files, replies and reactions";
 const WINDOW_NOTES = {
   refused: "Turn on Airdust under Accessibility",
   failed: "macOS could not be asked for access",
@@ -18,9 +17,14 @@ const WINDOW_NOTES = {
 
 function WindowRow() {
   const { view, windowProblem } = useWhatsAppSending();
-  if (view?.mayUseWindow === true) {
+  if (view === undefined) return null;
+  const name =
+    view.mayUseWindow && !view.hasWindowAccess
+      ? "Files to somebody new"
+      : "Files, replies and reactions";
+  if (view.hasWindowAccess) {
     return (
-      <SettingRow name={WINDOW_ROW}>
+      <SettingRow name={name}>
         <span className="px-2 text-[13.5px] text-ink-muted">Ready</span>
       </SettingRow>
     );
@@ -28,14 +32,14 @@ function WindowRow() {
   const note =
     windowProblem === undefined ? "Needs Accessibility access" : WINDOW_NOTES[windowProblem];
   return (
-    <SettingRow name={WINDOW_ROW} note={note}>
+    <SettingRow name={name} note={note}>
       {windowProblem === "refused" ? (
         <ActionButton onClick={() => void openDesktopSystemSettings("accessibility")}>
           Open Settings
         </ActionButton>
       ) : (
         <ActionButton
-          aria-label="Allow files, replies and reactions"
+          aria-label={`Allow ${name.toLowerCase()}`}
           onClick={() => void allowWhatsAppWindow()}
         >
           {windowProblem === undefined ? "Allow" : "Try again"}

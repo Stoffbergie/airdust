@@ -110,8 +110,9 @@ class PageTaskRun {
   /** Refuses when the phone of another account was linked, which may share a group with this one. */
   async requireOwnNumber(): Promise<void> {
     const linked = await this.page.read<string | null>(`localStorage.getItem("last-wid-md")`);
-    const isOwn = linked?.match(/\d+/)?.[0] === this.chat.ownPhone;
-    if (!isOwn) refusePage("whatsapp_page_other_number");
+    const number = linked?.match(/\d+/)?.[0];
+    if (number === undefined) refusePage("whatsapp_window_changed");
+    if (number !== this.chat.ownPhone) refusePage("whatsapp_page_other_number");
   }
 
   async open(): Promise<void> {
