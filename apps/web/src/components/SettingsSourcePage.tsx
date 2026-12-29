@@ -93,7 +93,7 @@ export function SettingsSourcePage(props: {
         <SourceRows ws={ws} source={source} />
       </div>
       {changePermission !== undefined && (
-        <div className="pt-[22px]">
+        <div className="pt-[26px]">
           <SettingGroup heading="Airdust can change">
             <SafetySwitchRow ws={ws} permission={changePermission} />
           </SettingGroup>

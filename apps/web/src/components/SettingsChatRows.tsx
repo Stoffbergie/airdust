@@ -156,7 +156,7 @@ function ChatAccountRow(props: {
   const note = [isNameShared ? detail : undefined, status].filter(Boolean).join(" · ");
   return (
     <SettingRow name={name} note={note}>
-      <div className="flex items-center gap-2">
+      <div className="flex max-w-full flex-wrap items-center gap-2">
         {account.enabled && !isSigningInThis && (
           <ActionButton
             tone="soft"

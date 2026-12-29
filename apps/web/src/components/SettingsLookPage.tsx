@@ -1,12 +1,13 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 
-import { APPEARANCES, INBOX_LINES } from "../lib/look.ts";
+import { APPEARANCES } from "../lib/look.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import type { AppIconTheme } from "../lib/workspaceTypes.ts";
+import { InboxLinesPicker } from "./InboxLinesPicker.tsx";
 import { ThemePicker } from "./ThemePicker.tsx";
 import { AppIconTile } from "./ui/app-icon-tile.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
-import { SettingRow } from "./ui/setting-row.tsx";
+import { SettingGroup, SettingRow, SettingSection } from "./ui/setting-row.tsx";
 import { SettingsPageFrame } from "./ui/settings-page-frame.tsx";
 
 const APP_ICONS: ReadonlyArray<{ readonly id: AppIconTheme; readonly name: string }> = [
@@ -26,7 +27,7 @@ function AppIconChoice(props: {
       onValueChange={(next) => {
         if (next !== null) props.onChange(next);
       }}
-      className="-mr-1.5 flex gap-1 py-2"
+      className="-mr-1.5 flex flex-wrap gap-1 py-2"
     >
       {APP_ICONS.map((icon) => (
         <Radio
@@ -47,28 +48,28 @@ function AppIconChoice(props: {
 export function SettingsLookPage({ ws }: { readonly ws: ReturnType<typeof useAirdustWorkspace> }) {
   return (
     <SettingsPageFrame title="Look">
-      <div className="border-b border-hairline pb-[18px]">
+      <SettingSection heading="Theme">
         <ThemePicker value={ws.look.theme} onChange={(theme) => ws.setLook({ theme })} />
-      </div>
-      <SettingRow name="Light or dark">
-        <SegmentedTabs
-          ariaLabel="Light or dark"
-          value={ws.look.appearance}
-          options={APPEARANCES}
-          onChange={(appearance) => ws.setLook({ appearance })}
-        />
-      </SettingRow>
-      <SettingRow name="Inbox list">
-        <SegmentedTabs
-          ariaLabel="Inbox list"
+      </SettingSection>
+      <SettingGroup>
+        <SettingRow name="Light or dark">
+          <SegmentedTabs
+            ariaLabel="Light or dark"
+            value={ws.look.appearance}
+            options={APPEARANCES}
+            onChange={(appearance) => ws.setLook({ appearance })}
+          />
+        </SettingRow>
+        <SettingRow name="App icon">
+          <AppIconChoice value={ws.appIcon} onChange={ws.setAppIcon} />
+        </SettingRow>
+      </SettingGroup>
+      <SettingSection heading="Inbox list">
+        <InboxLinesPicker
           value={ws.look.inboxLines}
-          options={INBOX_LINES}
           onChange={(inboxLines) => ws.setLook({ inboxLines })}
         />
-      </SettingRow>
-      <SettingRow name="App icon">
-        <AppIconChoice value={ws.appIcon} onChange={ws.setAppIcon} />
-      </SettingRow>
+      </SettingSection>
     </SettingsPageFrame>
   );
 }
