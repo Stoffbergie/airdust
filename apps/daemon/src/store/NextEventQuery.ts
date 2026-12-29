@@ -5,11 +5,13 @@ import type { WorkspaceSnapshot } from "@airdust/contracts";
 
 import { findNextEvent, toWallClock } from "./calendarDaySlices.ts";
 import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
+import { describeMeetingCalls, queryMeetingsNow } from "./meetingCalls.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
-import { DAY_MS } from "./queryRows.ts";
+import { DAY_MS, nextMinuteMs } from "./queryRows.ts";
+import type { SnapshotParts } from "./SnapshotParts.ts";
 
 /** Reads from last month into the next, so that copies of a moved event are seen together. */
-export function queryNextEvent(
+function queryNextEvent(
   db: DatabaseSync,
   { mode, nowMs }: { readonly mode: WorkspaceSnapshot["mode"]; readonly nowMs: number },
 ): WorkspaceSnapshot["nextUpcomingEvent"] {
@@ -24,4 +26,33 @@ export function queryNextEvent(
     nowMs,
   });
   return findNextEvent(events, nowMs, { useUtc, ownAddresses: queryOwnMailAddresses(db) });
+}
+
+/** Reads the next event, and the meetings that are on or about to start. */
+export function readEventsOfNow(
+  db: DatabaseSync,
+  options: Parameters<typeof queryNextEvent>[1] & {
+    readonly parts: SnapshotParts;
+    /** What tells one day from another. */
+    readonly day: string;
+  },
+): Pick<WorkspaceSnapshot, "meetingsNow" | "nextUpcomingEvent"> {
+  const { nowMs, parts, day } = options;
+  return {
+    meetingsNow: parts.read("meetingsNow", nowMs, {
+      inputs: [describeMeetingCalls()],
+      read: () => queryMeetingsNow(db, options),
+      changesAtMs: () => nextMinuteMs(nowMs),
+    }),
+    nextUpcomingEvent: parts.read("nextUpcomingEvent", nowMs, {
+      inputs: [day],
+      read: () => queryNextEvent(db, options),
+      changesAtMs: (next) => {
+        const marks = [nextMinuteMs(nowMs), next?.startAt, next?.endAt].filter(
+          (ms): ms is number => ms !== undefined && ms > nowMs,
+        );
+        return Math.min(...marks);
+      },
+    }),
+  };
 }

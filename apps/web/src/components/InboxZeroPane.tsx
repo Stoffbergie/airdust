@@ -84,14 +84,8 @@ function useLiveNow(event: NextEvent | undefined, fixedNowMs: number | undefined
   return fixedNowMs ?? liveNowMs;
 }
 
-function describeStartTime(
-  startAt: number,
-  nowMs: number,
-  useUtc: boolean,
-  hasStarted: boolean,
-): string {
+function describeStartTime(startAt: number, nowMs: number, useUtc: boolean): string {
   const clock = formatClock(startAt, useUtc);
-  if (hasStarted) return clock;
   const day = formatDayLabel(startAt, nowMs, useUtc);
   if (day === "Today") return clock;
   if (day === "Tomorrow") return `${clock} tomorrow`;
@@ -99,15 +93,13 @@ function describeStartTime(
   return `${clock} on ${day}`;
 }
 
-/** Says how soon a call starts, or how long it runs, while that is a matter of minutes. */
+/** Says how soon a call starts, while that is a matter of minutes. */
 function describeWait(startAt: number, nowMs: number): string | undefined {
   const minutes = Math.ceil((startAt - nowMs) / MINUTE_MS);
-  if (minutes > 60) return undefined;
-  if (minutes > 0) return `in ${String(minutes)} min`;
-  return minutes === 0 ? "now" : `${String(-minutes)} min ago`;
+  return minutes > 60 ? undefined : `in ${String(minutes)} min`;
 }
 
-/** The empty inbox with what comes next, and a way into its call. */
+/** The empty inbox with what comes next. Meetings that are on stand above the list instead. */
 function ClearPane(props: {
   readonly appIcon: AppIconTheme;
   readonly event: NextEvent | undefined;
@@ -127,7 +119,7 @@ function ClearPane(props: {
     onRefreshSnapshot?.();
   }, [fixedNowMs, event, phase, onRefreshSnapshot]);
 
-  if (event === undefined || phase === "over") {
+  if (event === undefined || phase === "over" || phase === "running") {
     return (
       <CalmPane appIcon={appIcon} title="Clear.">
         Nothing waiting right now
@@ -135,30 +127,23 @@ function ClearPane(props: {
     );
   }
   const { eventId, title, startAt, joinUrl } = event;
-  const hasStarted = phase === "running";
-  const timeText = describeStartTime(startAt, nowMs, useUtc, hasStarted);
+  const timeText = describeStartTime(startAt, nowMs, useUtc);
   return (
     <CalmPane
       appIcon={appIcon}
       title="Clear."
       action={
         joinUrl !== undefined && (
-          <JoinCallButton
-            call={{ eventId, title, joinUrl }}
-            note={describeWait(startAt, nowMs)}
-            isDue={hasStarted}
-          />
+          <JoinCallButton call={{ eventId, title, joinUrl }} note={describeWait(startAt, nowMs)} />
         )
       }
     >
       <span className="inline-flex max-w-full flex-wrap justify-center gap-x-[0.27em]">
-        {!hasStarted && <span>Next up is</span>}
+        <span>Next up is</span>
         <span className="max-w-full truncate" title={title}>
           {title}
         </span>
-        <span>
-          {hasStarted ? "started at" : "at"} {timeText}
-        </span>
+        <span>at {timeText}</span>
       </span>
     </CalmPane>
   );

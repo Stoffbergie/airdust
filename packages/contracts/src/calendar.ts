@@ -88,6 +88,18 @@ export const CalendarEventView = Schema.Struct({
 });
 export type CalendarEventView = typeof CalendarEventView.Type;
 
+/** A meeting with a call that is planned for now, starts within minutes, or goes on past its end. */
+export const MeetingNowView = Schema.Struct({
+  eventId: Schema.String,
+  title: Schema.String,
+  startAt: Schema.Number,
+  endAt: Schema.Number,
+  joinUrl: Schema.String,
+  /** When the call really started, or nothing in it while it did not. Left out when unknown. */
+  call: Schema.optional(Schema.Struct({ startedAt: Schema.optional(Schema.Number) })),
+});
+export type MeetingNowView = typeof MeetingNowView.Type;
+
 /** Somewhere an earlier event took place, offered when choosing a place. */
 export const CalendarPlaceView = Schema.Struct({
   name: Schema.String,

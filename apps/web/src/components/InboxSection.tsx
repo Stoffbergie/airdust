@@ -8,6 +8,7 @@ import {
 import { ChatsSection } from "./ChatsSection.tsx";
 import { InboxWorkspaceView } from "./InboxWorkspaceView.tsx";
 import { MailClosedNote } from "./MailClosedNote.tsx";
+import { MeetingsNow } from "./MeetingsNow.tsx";
 import { RemindersSection } from "./RemindersSection.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -62,11 +63,23 @@ function describeOpenedChat(ws: Workspace) {
   };
 }
 
+function renderMeetingsNow(ws: Workspace) {
+  if (ws.activeMailFolder !== null || ws.accountFilter !== null) return null;
+  return (
+    <MeetingsNow
+      meetings={ws.snapshot?.meetingsNow ?? []}
+      fixedNowMs={ws.snapshot?.mode === "local-fixtures" ? ws.nowMs : undefined}
+      onOpenEvent={(eventId) => ws.navigateTo("calendar", eventId)}
+    />
+  );
+}
+
 /** The Inbox: its list, and beside it the open item. */
 export function InboxSection({ ws }: { readonly ws: Workspace }) {
   const zeroFacts = buildZeroFacts(ws);
   return (
     <InboxWorkspaceView
+      meetingsNow={renderMeetingsNow(ws)}
       mailClosedNote={<MailClosedNote ws={ws} />}
       folderLabel={resolveMailFolderLabel(ws.activeMailFolder, ws.accounts, ws.mailFolders)}
       lines={ws.look.inboxLines}

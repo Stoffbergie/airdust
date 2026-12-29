@@ -46,6 +46,7 @@ export {
   CalendarRepeat,
   CalendarTone,
   NewCalendarRepeat,
+  MeetingNowView,
   RsvpHorizonView,
 } from "./calendar.ts";
 export { EventClashView } from "./clash.ts";
