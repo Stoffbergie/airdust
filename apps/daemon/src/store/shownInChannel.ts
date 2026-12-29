@@ -11,17 +11,18 @@ export const UNNAMED_FLAG = 256;
 export const DELETED_FLAG = 4096;
 
 /**
- * SQL that is true for a conversation `c` whose provider has no threads: a Teams chat that is not a
- * channel. A message there that starts by quoting another one is a reply to it.
+ * SQL that is true for a conversation `c` whose provider has no threads: a WhatsApp chat, or a
+ * Teams one that is not a channel. A message there that starts by quoting another one is a reply to
+ * it.
  */
-export const HAS_QUOTED_THREADS_SQL = `(c.source = 'teams' AND c.kind = 'dm')`;
+export const HAS_QUOTED_THREADS_SQL = `(c.source IN ('teams', 'whatsapp') AND c.kind = 'dm')`;
 
 /** Tells the same of a conversation as its provider lists it. */
 export function hasQuotedThreads(conversation: {
   readonly source: string;
   readonly kind: string;
 }): boolean {
-  return conversation.source === "teams" && conversation.kind === "dm";
+  return ["teams", "whatsapp"].includes(conversation.source) && conversation.kind === "dm";
 }
 
 /** SQL that is true for a reply `i` that was not also sent to its channel. */

@@ -64,7 +64,8 @@ export function ChatMessageBox(props: {
   const { channelId, parentId, boxRef } = props;
   const boxKey = chatDraftKey(channelId, parentId);
   useFocusAfterEdit(boxKey, boxRef);
-  const canEdit = props.allowSend && !isWhatsApp(props.accountId);
+  const isInWhatsApp = isWhatsApp(props.accountId);
+  const canEdit = props.allowSend && !isInWhatsApp;
   return (
     <LockedComposerBar
       isChat
@@ -74,6 +75,7 @@ export function ChatMessageBox(props: {
       accountId={props.accountId}
       label={props.label}
       placeholder={props.placeholder}
+      isAnswer={isInWhatsApp && parentId !== undefined}
       allowSend={props.allowSend}
       onEnableSend={props.onEnableSend}
       notice={

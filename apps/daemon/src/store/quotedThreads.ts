@@ -7,6 +7,7 @@ import { sqlAll, sqlGet } from "./queryRows.ts";
 import { DELETED_FLAG, HAS_QUOTED_THREADS_SQL, READ_FLAG } from "./shownInChannel.ts";
 
 const STORED_QUOTES_KEY = "quoted_threads_v1";
+const WHATSAPP_THREADS_KEY = "whatsapp_threads_v1";
 /**
  * How far direct message `c`, with inbox row `n`, was read in Teams, or else is taken as read. A
  * message `i` that was here before older ones were cleaned up goes by how far it was read here.
@@ -48,7 +49,8 @@ interface ThreadReply {
 
 /**
  * Chooses what a reply in a thread made of quotes goes out with, when nothing was picked. That is
- * the newest message of somebody else that is there now, as another can arrive before it is sent.
+ * the newest message of somebody else that is there now, as another can arrive before it is sent,
+ * or else the first message.
  */
 export function chooseQuote(
   db: DatabaseSync,
@@ -56,7 +58,7 @@ export function chooseQuote(
 ): string | undefined {
   if (parentId === undefined || answersId !== undefined) return undefined;
   if (!isThreadedByQuotes(db, channelId)) return undefined;
-  return sqlGet<{ readonly id: string }>(
+  const newest = sqlGet<{ readonly id: string }>(
     db,
     `SELECT id FROM items
      WHERE parent_item_id = ? AND container_id = ?
@@ -64,7 +66,8 @@ export function chooseQuote(
      ORDER BY created_at DESC LIMIT 1`,
     parentId,
     channelId,
-  )?.id;
+  );
+  return newest?.id ?? parentId;
 }
 
 interface MovedReply {
@@ -180,6 +183,13 @@ function hasMigrated(db: DatabaseSync, key: string): boolean {
   return sqlGet(db, sql, key) !== undefined;
 }
 
+function noteMigrated(db: DatabaseSync, key: string): void {
+  db.prepare(
+    `INSERT INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
+     VALUES ('_migration', ?, '1', 0)`,
+  ).run(key);
+}
+
 /** Notes once which chats an older version stored, so that their quotes can be read again. */
 export function noteOlderChats(db: DatabaseSync): void {
   if (hasMigrated(db, OLDER_QUOTES_KEY)) return;
@@ -189,6 +199,24 @@ export function noteOlderChats(db: DatabaseSync): void {
      SELECT c.account_id, ?1 || ':' || c.id, 'waiting', 0 FROM containers c
      WHERE ${HAS_QUOTED_THREADS_SQL}`,
   ).run(OLDER_QUOTES_KEY);
+}
+
+/** Makes threads once of the quotes in WhatsApp chats an older version stored. */
+export function threadStoredWhatsAppQuotes(db: DatabaseSync): void {
+  if (hasMigrated(db, WHATSAPP_THREADS_KEY)) return;
+  const chats = sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT id FROM containers c WHERE c.source = 'whatsapp' AND ${HAS_QUOTED_THREADS_SQL}`,
+  );
+  db.exec("BEGIN");
+  try {
+    for (const { id } of chats) threadQuotedReplies(db, id);
+    noteMigrated(db, WHATSAPP_THREADS_KEY);
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
 }
 
 /** Reads once which stored messages answer another one, and makes the threads of them. */
@@ -221,10 +249,7 @@ export function threadStoredQuotes(db: DatabaseSync): void {
       }
       threadQuotedReplies(db, chat.id);
     }
-    db.prepare(
-      `INSERT INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
-       VALUES ('_migration', ?, '1', 0)`,
-    ).run(STORED_QUOTES_KEY);
+    noteMigrated(db, STORED_QUOTES_KEY);
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
