@@ -66,7 +66,7 @@ export function persistChatAttachments(
       name,
       mimeType,
       sizeBytes,
-      JSON.stringify({ url: toOutgoingUrl(id) } satisfies ChatFilePlace),
+      id === "" ? null : JSON.stringify({ url: toOutgoingUrl(id) } satisfies ChatFilePlace),
       now,
     );
   }

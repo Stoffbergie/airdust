@@ -89,14 +89,14 @@ function isForChat(window, chat) {
   const names = [...chat.names.map(clean), readHeader(window)].filter((known) => known !== "");
   return chat.isSelf || (name !== "" && names.some((known) => known === name || known.startsWith(name + " ")));
 }
-function sendFile(window, chat, path) {
+function sendFile(window, chat, { path, pictureType }) {
   const composer = requireComposer(window);
   ax.act(composer, "AXPress");
   ax.set(composer, "AXFocused", true);
   ax.wait(0.3);
   const paste = findMenuItem("paste", "paste:") || refuse("whatsapp_no_paste");
   const kept = ax.keepClipboard();
-  const changeCount = ax.putFileOnClipboard(path);
+  const changeCount = ax.putFileOnClipboard(path, pictureType);
   let send;
   let isOurFile = false;
   try {
@@ -214,7 +214,7 @@ function markRead() {
 }
 
 const TASKS = {
-  file: (window, chat, task) => sendFile(window, chat, task.path),
+  file: sendFile,
   answer,
   react,
   read: markRead,
