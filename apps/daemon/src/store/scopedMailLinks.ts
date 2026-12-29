@@ -3,7 +3,7 @@ import { decodeEntities, htmlToParagraphs } from "../adapters/mail/htmlText.ts";
 const LINK_LIMIT = 20;
 const WEB_LINK =
   /<a\s(?:(?:[^>"]|"[^"]*")*\s)?href="(https?:[^"]*)"(?:[^>"]|"[^"]*")*>([\s\S]*?)<\/a>/gi;
-const ADDRESS_END = /[.,;:!?]+$/;
+const ADDRESS_END = /^(?:$|[\s<>()[\]"']|[.,;:!?](?:$|[\s<>()[\]"']))/;
 const MARK = /\uE000(\d+)\uE001/g;
 
 /** Where the linked words of a mail lead. */
@@ -14,9 +14,28 @@ export interface MailLinks {
 
 const withoutLineBreaks = (text: string) => text.replaceAll(/\s+/g, " ");
 
-function listAddresses(text: string): ReadonlySet<string> {
-  const words = text.split(/[\s<>()[\]"]+/).filter((word) => word.startsWith("http"));
-  return new Set(words.flatMap((word) => [word, word.replace(ADDRESS_END, "")]));
+/** Whether a text has an address as a whole, and not only as the start of a longer one. */
+function hasAddress(lowerCaseText: string, address: string): boolean {
+  const wanted = address.toLowerCase();
+  for (
+    let at = lowerCaseText.indexOf(wanted);
+    at >= 0;
+    at = lowerCaseText.indexOf(wanted, at + 1)
+  ) {
+    const end = at + wanted.length;
+    if (ADDRESS_END.test(lowerCaseText.slice(end, end + 2))) return true;
+  }
+  return false;
+}
+
+/** Gives the numbers of the marks that stand in the first part of a text, without the marks. */
+function listMarks(text: string, maxLength: number): ReadonlyArray<number> {
+  let marksLength = 0;
+  return [...text.matchAll(MARK)].flatMap((mark) => {
+    const position = mark.index - marksLength;
+    marksLength += mark[0].length;
+    return position <= maxLength ? [Number(mark[1])] : [];
+  });
 }
 
 /**
@@ -26,7 +45,15 @@ function listAddresses(text: string): ReadonlySet<string> {
  */
 export function listMailLinks(
   html: string,
-  { shownText, cut }: { readonly shownText: string; readonly cut: (text: string) => string },
+  {
+    shownText,
+    maxLength,
+    cut,
+  }: {
+    readonly shownText: string;
+    readonly maxLength: number;
+    readonly cut: (text: string) => string;
+  },
 ): MailLinks {
   const found: Array<{ readonly words: string; readonly address: string }> = [];
   const marked = html.replace(WEB_LINK, (_, address: string, inside: string) => {
@@ -38,11 +65,12 @@ export function listMailLinks(
   });
   const shown = cut(htmlToParagraphs(marked).join("\n\n"));
   const shownWords = withoutLineBreaks(shownText);
-  const addresses = listAddresses(shownText);
-  const written = [...shown.matchAll(MARK)]
-    .flatMap(([, index]) => found[Number(index)] ?? [])
+  const lowerCaseText = shownText.toLowerCase();
+  const written = listMarks(shown, maxLength)
+    .flatMap((index) => found[index] ?? [])
     .filter(
-      ({ words, address }) => words !== "" && shownWords.includes(words) && !addresses.has(address),
+      ({ words, address }) =>
+        words !== "" && shownWords.includes(words) && !hasAddress(lowerCaseText, address),
     )
     .map(({ words, address }) => `${words}: ${address}`);
   const links = [...new Set(written)];

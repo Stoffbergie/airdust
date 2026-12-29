@@ -1,6 +1,8 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
+import { toComparedTitle } from "@airdust/shared/calendarLayout";
+
 import type { CalendarRowSql } from "./CalendarQueries.ts";
 import { DAY_MS } from "./queryRows.ts";
 import {
@@ -76,6 +78,10 @@ function isCertain(row: CalendarRowSql): boolean {
 const describeAnswer = ({ rsvp_status: answer }: CalendarRowSql) =>
   answer === "accepted" ? "no answer known" : answer;
 
+/** The same for the copies of a meeting, of which one can be accepted and another still waiting. */
+const toCopyKey = (row: CalendarRowSql) =>
+  [toComparedTitle(row.title), row.start_at, row.end_at, row.is_all_day].join("\n");
+
 const isLong = (row: CalendarRowSql) => row.is_all_day === 1 || row.end_at - row.start_at >= DAY_MS;
 
 /**
@@ -87,10 +93,12 @@ function listScopedBusyTimes(
   accountIds: ReadonlyArray<string>,
   range: TimeRange,
 ): BusyDays | undefined {
-  if (!hasReadableCalendar(db, accountIds)) return undefined;
   const going = readEvents(db, accountIds, range).filter(
     (row) => row.is_cancelled !== 1 && row.rsvp_status !== "declined",
   );
+  if (going.length === 0 && !hasReadableCalendar(db, accountIds)) return undefined;
+  const acceptedKeys = new Set(going.filter(isCertain).map(toCopyKey));
+  const isAccepted = (row: CalendarRowSql) => acceptedKeys.has(toCopyKey(row));
   const rows = foldCalendars(going).map(({ row }) => row);
   const timed = rows.filter((row) => !isLong(row) && row.end_at > row.start_at);
   const toTime = (row: CalendarRowSql): TimeRange => ({
@@ -98,12 +106,12 @@ function listScopedBusyTimes(
     toMs: Math.min(row.end_at, range.toMs),
   });
   return {
-    busy: writeByDay(timed.filter(isCertain).map(toTime)),
-    maybe: writeByDay(timed.filter((row) => !isCertain(row)).map(toTime)),
+    busy: writeByDay(timed.filter(isAccepted).map(toTime)),
+    maybe: writeByDay(timed.filter((row) => !isAccepted(row)).map(toTime)),
     wholeDays: rows.filter(isLong).map((row) => ({
       title: row.title,
       ...describeTimes(row),
-      myResponse: isCertain(row) ? undefined : describeAnswer(row),
+      myResponse: isAccepted(row) ? undefined : describeAnswer(row),
     })),
   };
 }

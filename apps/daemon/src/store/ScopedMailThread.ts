@@ -43,6 +43,7 @@ function describeMail(entry: ThreadEntry, isWhole: boolean): Record<string, unkn
     ...described,
     ...listMailLinks(message.bodyHtml ?? "", {
       shownText: described.text,
+      maxLength: isWhole ? Infinity : MAX_TEXT_LENGTH,
       cut: (text) => (isWhole ? text : withoutHistory(withoutPadding(text), entry.subject)),
     }),
     notFullyDownloaded: isMissingPart || undefined,

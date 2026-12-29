@@ -189,12 +189,14 @@ function toEventKey(row: CalendarRowSql): string {
 export function hasReadableCalendar(db: DatabaseSync, accountIds: ReadonlyArray<string>): boolean {
   const { isOff, allowedTones } = readScopedCalendarFilter(db);
   if (isOff || allowedTones?.length === 0) return false;
-  const event = sqlGet(
+  const calendar = sqlGet(
     db,
-    `SELECT 1 FROM calendar_events WHERE account_id IN (SELECT value FROM json_each(?)) LIMIT 1`,
+    `SELECT 1 FROM accounts JOIN json_each(?) ON accounts.id = value
+     WHERE source = 'calendar' OR EXISTS (SELECT 1 FROM calendar_events WHERE account_id = accounts.id)
+     LIMIT 1`,
     JSON.stringify(accountIds),
   );
-  return event !== undefined;
+  return calendar !== undefined;
 }
 
 /** Reads the events overlapping a time range in the allowed calendars, earliest first. */
