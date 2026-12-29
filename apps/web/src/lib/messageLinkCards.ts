@@ -18,7 +18,8 @@ export interface MessageLinkCards {
   readonly otherPages: ReadonlyArray<string>;
 }
 
-const toAddressKey = (url: string) => removeTracking(url).replace(/\/$/, "");
+const toAddressKey = (url: string) =>
+  removeTracking(URL.parse(url)?.href ?? url).replace(/\/$/, "");
 const toPageKey = (url: string) => toAddressKey(dropHash(url));
 
 /** Whether a title says no more than the site, such as "- YouTube". */

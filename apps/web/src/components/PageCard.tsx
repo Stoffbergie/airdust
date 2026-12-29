@@ -4,7 +4,7 @@ import { usePictureFailure } from "../lib/usePictureFailure.ts";
 import { LinkCard } from "./LinkCard.tsx";
 
 const VIDEO_PAGE =
-  /^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?|shorts\/|live\/)|youtu\.be\/|(?:www\.)?vimeo\.com\/\d)/i;
+  /^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?|shorts\/|live\/)|youtu\.be\/|(?:www\.)?vimeo\.com\/\d+(?:[/?#]|$))/i;
 const PICTURE_SHAPE = "h-14 w-[92px] shrink-0 rounded-[8px] bg-ink/6";
 
 /** The card of a page: its picture, title and site. It is as high without a picture. */
