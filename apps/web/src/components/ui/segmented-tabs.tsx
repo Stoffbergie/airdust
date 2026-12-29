@@ -39,7 +39,7 @@ export function SegmentedTabs<T extends string>({
         }
       }}
       aria-label={ariaLabel}
-      className="relative inline-flex shrink-0 items-center gap-0.5 rounded-[12px] bg-soft p-[3px]"
+      className="relative inline-flex max-w-full shrink-0 flex-wrap items-center gap-0.5 rounded-[12px] bg-soft p-[3px]"
     >
       <SegmentedControlIndicator className="airdust-segmented-indicator" />
       {options.map((option) => (

@@ -11,13 +11,13 @@ export function SettingRow(props: {
   readonly children?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-[49px] items-center gap-3 border-b border-hairline px-4 py-2 text-[14.5px] leading-5 last:border-b-0">
+    <div className="flex min-h-[49px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline px-4 py-2 text-[14.5px] leading-5 last:border-b-0">
       {props.icon !== undefined && (
         <span className="flex w-5 shrink-0 items-center justify-center text-ink-muted">
           {props.icon}
         </span>
       )}
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-[1_1_96px]">
         <span className="flex items-center gap-3">
           <span className="min-w-0 font-medium text-ink">{props.name}</span>
           {props.note !== undefined && (

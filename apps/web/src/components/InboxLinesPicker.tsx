@@ -25,16 +25,26 @@ function DrawnList({ lines }: { readonly lines: InboxLines }) {
   return (
     <span
       aria-hidden="true"
-      className="grid h-[104px] content-center gap-[11px] overflow-hidden rounded-[9px] bg-[var(--sheet-canvas)] px-[18px]"
+      className="grid h-[104px] content-center gap-[11px] overflow-hidden rounded-[9px] bg-[var(--sheet-canvas)] px-[min(18px,8%)]"
     >
       {DRAWN_ROWS[lines].map((row) => (
-        <span key={row.name} className="flex items-center gap-[9px]">
+        <span key={row.name} className="flex min-w-0 items-center gap-[9px]">
           <span
             className={`shrink-0 rounded-full bg-ink/25 ${isTwo ? "h-5 w-5" : "h-2.5 w-2.5"}`}
           />
-          <span className={isTwo ? "grid gap-1.5" : "flex items-center gap-[9px]"}>
-            <span className="h-[5px] rounded-full bg-ink/55" style={{ width: row.name }} />
-            <span className="h-[5px] rounded-full bg-ink/20" style={{ width: row.words }} />
+          <span
+            className={
+              isTwo ? "grid min-w-0 grid-cols-1 gap-1.5" : "flex min-w-0 items-center gap-[9px]"
+            }
+          >
+            <span
+              className="h-[5px] max-w-full rounded-full bg-ink/55"
+              style={{ width: row.name }}
+            />
+            <span
+              className="h-[5px] max-w-full rounded-full bg-ink/20"
+              style={{ width: row.words }}
+            />
           </span>
         </span>
       ))}
