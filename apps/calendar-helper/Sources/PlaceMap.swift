@@ -75,6 +75,7 @@ private func drawMap(around center: CLLocationCoordinate2D, isDark: Bool) {
 }
 
 /// Finds a place by its words. With a position it has to be around there, or else that is shown.
+/// Without an answer there is no map, so that it is looked up again later.
 @MainActor
 private func findPlace(_ words: String?, near: CLLocationCoordinate2D?, isDark: Bool) {
     let search = MKLocalSearch.Request()
@@ -84,7 +85,9 @@ private func findPlace(_ words: String?, near: CLLocationCoordinate2D?, isDark: 
             center: near, latitudinalMeters: nearMeters, longitudinalMeters: nearMeters
         )
     }
-    MKLocalSearch(request: search).start { response, _ in
+    MKLocalSearch(request: search).start { response, error in
+        let isUnanswered = error != nil && (error as? MKError)?.code != .placemarkNotFound
+        if isUnanswered { return finishMap(nil) }
         let places = (response?.mapItems ?? []).map(\.placemark.coordinate)
         let found = places.first { place in
             guard let near else { return true }
