@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import type * as NodeHttp from "node:http";
 
 import { isOpenSite, isPublicPage } from "@airdust/shared/pageLinks";
@@ -28,6 +28,17 @@ interface PageFile {
 
 const MAX_PAGE_BYTES = 1024 * 1024;
 const MAX_PICTURE_BYTES = 2 * 1024 * 1024;
+const TRY_AGAIN_AFTER_MS = 30 * 60 * 1000;
+const MAX_UNANSWERED = 500;
+const NOTHING_TOLD: PageHead = { title: "" };
+
+/** What nobody answered for, and when to ask again. */
+const unansweredUntil = new Map<string, number>();
+
+function rememberUnanswered(name: string): void {
+  if (unansweredUntil.size >= MAX_UNANSWERED) unansweredUntil.clear();
+  unansweredUntil.set(name, Date.now() + TRY_AGAIN_AFTER_MS);
+}
 
 /** Finds a file kept on this Mac, or else downloads it and keeps it. */
 async function findFile(
@@ -38,13 +49,16 @@ async function findFile(
   const place = { source, owner: EVERYBODY, name };
   const kept = await openKeptFile(place);
   if (kept !== undefined) return { mimeType: kept.mimeType, bytes: await readKeptFile(kept) };
-  if (source.connectivity.isOffline()) return undefined;
+  const mustWait = (unansweredUntil.get(name) ?? 0) > Date.now();
+  if (mustWait || source.connectivity.isOffline()) return undefined;
   const clearCount = readKeptFileClearCount(place);
   const file = await download();
-  if (file !== undefined) await keepFile(place, { filename: "page", ...file }, clearCount);
+  if (file === undefined) rememberUnanswered(name);
+  else await keepFile(place, { filename: "page", ...file }, clearCount);
   return file;
 }
 
+/** A page that tells nothing is kept as such, so that its site is not asked again. */
 async function downloadHead(url: string): Promise<PageFile | undefined> {
   const page = await fetchPublicFile(url, {
     accept: "text/html",
@@ -52,9 +66,10 @@ async function downloadHead(url: string): Promise<PageFile | undefined> {
     mayVisit: isPublicPage,
     isEnough: (chunk, size) => size > MAX_PAGE_BYTES || chunk.includes("</head>"),
   });
-  if (page === undefined || !page.contentType.startsWith("text/html")) return undefined;
-  const head = readPageHead(page);
-  return head && { mimeType: "application/json", bytes: Buffer.from(JSON.stringify(head)) };
+  if (page === undefined) return undefined;
+  const isPage = page !== "nothing" && page.contentType.startsWith("text/html");
+  const head = (isPage && readPageHead(page)) || NOTHING_TOLD;
+  return { mimeType: "application/json", bytes: Buffer.from(JSON.stringify(head)) };
 }
 
 async function downloadPicture(url: string): Promise<PageFile | undefined> {
@@ -63,15 +78,18 @@ async function downloadPicture(url: string): Promise<PageFile | undefined> {
     maxBytes: MAX_PICTURE_BYTES,
     mayVisit: (address) => isOpenSite(new URL(address)),
   });
-  const mimeType = picture && sniffRasterImage(picture.bytes);
-  return picture && mimeType ? { mimeType, bytes: picture.bytes } : undefined;
+  if (picture === undefined || picture === "nothing") return undefined;
+  const mimeType = sniffRasterImage(picture.bytes);
+  return mimeType ? { mimeType, bytes: picture.bytes } : undefined;
 }
 
 /** Reads what a public page says about itself. Every other address is never visited. */
 export async function previewPage(source: PageSource, url: string): Promise<PageHead | undefined> {
   if (!isPublicPage(url)) return undefined;
   const file = await findFile(source, `page ${url}`, () => downloadHead(url));
-  return file && (JSON.parse(Buffer.from(file.bytes).toString("utf8")) as PageHead);
+  if (file === undefined) return undefined;
+  const head = JSON.parse(Buffer.from(file.bytes).toString("utf8")) as PageHead;
+  return head.title === "" ? undefined : head;
 }
 
 /** Serves the picture of a page that a message links to. */

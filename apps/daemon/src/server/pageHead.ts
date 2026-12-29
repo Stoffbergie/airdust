@@ -1,8 +1,8 @@
 import { decodeEntities } from "../adapters/mail/htmlText.ts";
 
-const META = /<meta\s[^>]{1,2000}>/gi;
+const META = /<meta\s[^<>]{1,2000}>/gi;
 const ATTRIBUTE = /\b(property|name|content)\s{0,9}=\s{0,9}(?:"([^"]*)"|'([^']*)')/gi;
-const TITLE = /<title[^>]{0,500}>([^<]{1,1000})/i;
+const TITLE = /<title[^<>]{0,500}>([^<]{1,1000})/i;
 const CHARSET = /charset=["']?([\w-]{1,40})/i;
 const START_LENGTH = 2048;
 const MAX_TITLE_LENGTH = 200;

@@ -1,3 +1,5 @@
+import { Globe } from "lucide-react";
+
 import { usePictureFailure } from "../lib/usePictureFailure.ts";
 import { LinkCard } from "./LinkCard.tsx";
 
@@ -9,14 +11,20 @@ export function PageCard(props: {
   readonly title: string;
   readonly note: string;
   readonly pictureUrl: string | undefined;
-  readonly isLoading?: boolean | undefined;
+  /** For a picture that is only known later, so that the words stay where they are. */
+  readonly keepsPicturePlace?: boolean | undefined;
 }) {
   const { url, title, note, pictureUrl } = props;
   const { hasFailed, onError } = usePictureFailure(pictureUrl);
+  const hasPicture = pictureUrl !== undefined && !hasFailed;
   return (
     <LinkCard url={url} className="mb-1 flex h-[72px] items-center gap-[13px] p-2 pr-3.5">
-      {props.isLoading === true && <span className={PICTURE_SHAPE} />}
-      {pictureUrl !== undefined && !hasFailed && (
+      {!hasPicture && props.keepsPicturePlace === true && (
+        <span className={`${PICTURE_SHAPE} flex items-center justify-center text-ink-muted`}>
+          <Globe size={20} strokeWidth={1.6} aria-hidden="true" />
+        </span>
+      )}
+      {hasPicture && (
         <img
           src={pictureUrl}
           alt=""

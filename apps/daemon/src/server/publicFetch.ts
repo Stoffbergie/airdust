@@ -8,6 +8,9 @@ const TIMEOUT_MS = 6000;
 const MAX_REDIRECTS = 4;
 const USER_AGENT = "Mozilla/5.0 (compatible; Airdust link preview)";
 
+const mayChangeSoon = (statusCode: number) =>
+  statusCode === 408 || statusCode === 429 || statusCode >= 500;
+
 interface FetchRules {
   readonly accept: string;
   readonly maxBytes: number;
@@ -23,7 +26,9 @@ export interface FetchedFile {
   readonly bytes: Buffer;
 }
 
-type Answer = FetchedFile | { readonly location: string } | undefined;
+/** A site that answered that it has nothing to show, unlike one that did not answer. */
+type FetchAnswer = FetchedFile | "nothing" | undefined;
+type Answer = FetchAnswer | { readonly location: string };
 
 function readAnswer(
   res: NodeHttp.IncomingMessage,
@@ -32,9 +37,12 @@ function readAnswer(
 ): Promise<Answer> {
   const { statusCode = 0, headers } = res;
   if (statusCode >= 300 && statusCode < 400 && headers.location !== undefined) {
-    return Promise.resolve({ location: new URL(headers.location, url).href });
+    const location = URL.parse(headers.location, url)?.href;
+    return Promise.resolve(location === undefined ? "nothing" : { location });
   }
-  if (statusCode !== 200) return Promise.resolve(undefined);
+  if (statusCode !== 200) {
+    return Promise.resolve(mayChangeSoon(statusCode) ? undefined : "nothing");
+  }
   const contentType = headers["content-type"] ?? "";
   return new Promise((resolve) => {
     const chunks: Array<Buffer> = [];
@@ -74,17 +82,14 @@ function ask(url: string, pinned: PinnedAddress, rules: FetchRules): Promise<Ans
 }
 
 /** Downloads a file from the open internet, without cookies and never from the own network. */
-export async function fetchPublicFile(
-  address: string,
-  rules: FetchRules,
-): Promise<FetchedFile | undefined> {
+export async function fetchPublicFile(address: string, rules: FetchRules): Promise<FetchAnswer> {
   let url = address;
   for (let step = 0; step <= MAX_REDIRECTS; step += 1) {
     if (!rules.mayVisit(url)) return undefined;
     const pinned = await resolvePublicAddress(new URL(url).hostname);
     if (pinned === null) return undefined;
     const answer = await ask(url, pinned, rules);
-    if (answer === undefined || !("location" in answer)) return answer;
+    if (typeof answer !== "object" || !("location" in answer)) return answer;
     url = answer.location;
   }
   return undefined;

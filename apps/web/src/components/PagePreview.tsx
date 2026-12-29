@@ -19,7 +19,7 @@ export function PagePreview({ url }: { readonly url: string }) {
         title={preview?.title ?? host}
         note={preview ? host : path}
         pictureUrl={preview?.hasPicture === true ? pictureUrl : undefined}
-        isLoading={preview === undefined}
+        keepsPicturePlace
       />
     </div>
   );

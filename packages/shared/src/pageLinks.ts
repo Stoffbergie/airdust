@@ -10,7 +10,9 @@ const ENDS_IN_LETTERS = /\.(?:[a-z]{2,}|xn--[a-z0-9-]+)$/i;
 const ONLY_FOR_READER =
   /(?:^|[^a-z])(?:log-?(?:in|on|out)|sign-?(?:in|up|on|out)|sso|oauth2?|auth|passwords?|reset|recover|verify|verification|confirm|confirmation|activate|activation|approve|accept|decline|rsvp|invites?|invitations?|join|magic|unsubscribe|opt-?out|preferences|pay|payments?|checkout|cart|orders?|invoices?|billing|accounts?|sessions?|tokens?|otp|delete|cancel)(?:[^a-z]|$)/i;
 const SECRET_NAME = /token|key|code|sig|pass|pwd|otp|secret|auth|ticket|session|hash|invite/i;
-const LONG_SECRET = /[a-z0-9]{24,}/i;
+const LONG_SECRET = /[a-z0-9]{24,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
+const SHARES_IN_PRIVATE =
+  /^(?:chat\.whatsapp\.com|t\.me\/(?:\+[^/]*|joinchat)|discord\.gg|photos\.(?:app\.goo\.gl|google\.com)|(?:docs|drive)\.google\.com|forms\.gle|(?:\w+\.)?(?:icloud|dropbox|box|wetransfer)\.com|1drv\.ms|onedrive\.live\.com|[\w-]+\.sharepoint\.com|we\.tl)(?:\/|$)/i;
 
 /** Whether an address is on the open internet, judged by its name alone. */
 export function isOpenSite({ protocol, hostname, port, username, password }: URL): boolean {
@@ -33,6 +35,7 @@ export function isPublicPage(address: string): boolean {
   if (!isOpenSite(url) || isMapsAddress(url) || isVideoCallUrl(address)) return false;
   const words = `${url.hostname}${url.pathname}${url.search}`;
   const hasSecret = [...url.searchParams.keys()].some((name) => SECRET_NAME.test(name));
+  if (SHARES_IN_PRIVATE.test(words.replace(/^www\./, ""))) return false;
   return !hasSecret && !ONLY_FOR_READER.test(words) && !LONG_SECRET.test(words);
 }
 
