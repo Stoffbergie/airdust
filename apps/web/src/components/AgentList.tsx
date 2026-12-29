@@ -1,7 +1,7 @@
 import { Listbox, ListboxGroup, ListboxGroupLabel, ListboxItem } from "@ui-sdk/react/listbox";
 import { Plug } from "lucide-react";
 
-import type { WaitingRequest } from "../lib/accessRequests.ts";
+import type { RequestGroup, WaitingRequest } from "../lib/accessRequests.ts";
 import type { AccountGroup } from "../lib/accountGroups.ts";
 import { describeAccess } from "../lib/agentAccess.ts";
 import { formatPastTime } from "../lib/pastTime.ts";
@@ -48,22 +48,29 @@ function RequestMark({ waiting: { request, agent } }: { readonly waiting: Waitin
   return <Plug size={19} strokeWidth={1.85} aria-hidden="true" />;
 }
 
-function RequestRow({ waiting }: { readonly waiting: WaitingRequest }) {
-  const { request, agent } = waiting;
+const NAMES = new Intl.ListFormat("en-GB");
+
+function describeGroup([first, ...others]: RequestGroup): string {
+  if (others.length > 0) return `${String(others.length + 1)} agents want to connect`;
+  return first.agent === undefined ? "Wants to connect" : "Wants more access";
+}
+
+function RequestRow({ group }: { readonly group: RequestGroup }) {
+  const [first] = group;
   return (
     <ListboxItem
-      value={request.id}
+      value={first.request.id}
       className="flex h-[62px] w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-[8px] bg-[color-mix(in_oklab,var(--flag)_9%,transparent)] px-2.5 text-left text-ink -outline-offset-2 hover:bg-[color-mix(in_oklab,var(--flag)_13%,transparent)] data-[selected]:bg-[color-mix(in_oklab,var(--flag)_18%,transparent)] data-[selected]:outline-none"
     >
       <span className="flex w-7 shrink-0 justify-center">
-        <RequestMark waiting={waiting} />
+        <RequestMark waiting={first} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13.5px] leading-[18px] font-semibold">
-          {request.name}
+          {NAMES.format(group.map(({ request }) => request.name))}
         </span>
         <span className="mt-0.5 block truncate text-[13px] leading-[18px]">
-          {agent === undefined ? "Wants to connect" : "Wants more access"}
+          {describeGroup(group)}
         </span>
       </span>
       <span className="shrink-0 text-[12.5px] font-semibold text-ink">Review</span>
@@ -71,15 +78,15 @@ function RequestRow({ waiting }: { readonly waiting: WaitingRequest }) {
   );
 }
 
-function RequestGroup({ requests }: { readonly requests: ReadonlyArray<WaitingRequest> }) {
+function RequestList({ requests }: { readonly requests: ReadonlyArray<RequestGroup> }) {
   return (
     <ListboxGroup className="mb-[18px] flex flex-col gap-1">
       <ListboxGroupLabel className="flex h-[26px] items-center gap-[7px] px-2.5 text-[12.5px] font-semibold text-ink select-none">
         <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-flag" aria-hidden="true" />
         Waiting for you
       </ListboxGroupLabel>
-      {requests.map((waiting) => (
-        <RequestRow key={waiting.request.id} waiting={waiting} />
+      {requests.map((group) => (
+        <RequestRow key={group[0].request.groupId} group={group} />
       ))}
     </ListboxGroup>
   );
@@ -88,7 +95,7 @@ function RequestGroup({ requests }: { readonly requests: ReadonlyArray<WaitingRe
 /** What agents ask for, and the connected ones with the accounts each can read. */
 export function AgentList(props: {
   readonly agents: ReadonlyArray<AgentConnection>;
-  readonly requests: ReadonlyArray<WaitingRequest>;
+  readonly requests: ReadonlyArray<RequestGroup>;
   readonly groups: ReadonlyArray<AccountGroup>;
   readonly openId: string | undefined;
   readonly shortcutsDisabled: boolean;
@@ -98,7 +105,7 @@ export function AgentList(props: {
   readonly onOpenSearch: () => void;
 }) {
   const { agents, requests, onOpen } = props;
-  const ids = [...requests.map(({ request }) => request.id), ...agents.map(({ id }) => id)];
+  const ids = [...requests.map(([first]) => first.request.id), ...agents.map(({ id }) => id)];
   const openIndex = ids.findIndex((id) => id === props.openId);
   const step = (distance: number) => {
     const next = ids[openIndex + distance];
@@ -123,7 +130,7 @@ export function AgentList(props: {
         className="relative isolate flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2 outline-none select-none"
       >
         <HoverGlide rows=".airdust-row" className="rounded-[8px] bg-surface-hover" />
-        {requests.length > 0 && <RequestGroup requests={requests} />}
+        {requests.length > 0 && <RequestList requests={requests} />}
         {agents.length > 0 && (
           <ListboxGroup className="flex flex-col gap-0.5">
             {requests.length > 0 && (

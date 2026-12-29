@@ -82,7 +82,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       agents={ws.agents}
       requests={ws.snapshot?.accessRequests ?? []}
       onSetIcon={ws.setAgentIcon}
-      onApproveRequest={ws.approveAccessRequest}
+      onApproveRequests={ws.approveAccessRequests}
       onDeclineRequest={ws.declineAccessRequest}
       keyProblem={ws.snapshot?.agentKeyProblem}
       onRetryKey={ws.retryAgentKey}

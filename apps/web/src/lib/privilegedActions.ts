@@ -1,8 +1,9 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc, fetchDaemonHealth } from "@airdust/client-runtime/daemonClient";
-import type { AgentConnectResult, AgentIcon, AgentRights } from "@airdust/contracts";
+import type { AgentConnectResult } from "@airdust/contracts";
 
+import type { RequestAnswer } from "./accessRequests.ts";
 import type { AgentRequest } from "./agentSetup.ts";
 import { confirmDesktopPrivilegedAction, isDesktopHost } from "./desktopHost.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -59,29 +60,32 @@ export async function runPrivilegedAction(
   return true;
 }
 
-/** Gives an agent what the person agreed to. Opens its connection, unless they went on meanwhile. */
+/** Gives agents what the person agreed to. Opens the first, unless they went on meanwhile. */
 export async function runApproveRequestAction(
   ctx: WorkspaceActionContext,
-  requestId: string,
-  { rights, icon }: { readonly rights: AgentRights; readonly icon: AgentIcon | undefined },
+  given: ReadonlyArray<RequestAnswer>,
 ): Promise<boolean> {
-  const answer = {
+  const [first] = given;
+  if (first === undefined) return false;
+  const answers = given.map(({ requestId, rights, icon }) => ({
     requestId,
     accountIds: rights.read,
     draftIds: rights.draft,
     sendIds: rights.write,
     sendPolicy: rights.sendPolicy,
     icon,
-  };
-  ctx.setSelectedAgentId(requestId);
-  const res = await callPossiblyConfirmedRpc("agents.approveRequests", { answers: [answer] }, true);
+  }));
+  ctx.setSelectedAgentId(first.requestId);
+  const res = await callPossiblyConfirmedRpc("agents.approveRequests", { answers }, true);
   if (!res.ok) {
     toast(res.error);
     return false;
   }
   const { agentIds } = res.result as { readonly agentIds: ReadonlyArray<string> };
   await ctx.refreshSnapshot();
-  ctx.setSelectedAgentId((openId) => (openId === requestId ? (agentIds[0] ?? openId) : openId));
+  ctx.setSelectedAgentId((openId) =>
+    openId === first.requestId ? (agentIds[0] ?? openId) : openId,
+  );
   return true;
 }
 

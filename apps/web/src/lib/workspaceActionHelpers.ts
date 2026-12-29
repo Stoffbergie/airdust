@@ -4,7 +4,6 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
   AgentChange,
   AgentIcon,
-  AgentRights,
   CalendarEventMutationInput,
   ConfiguredSourceId,
   RsvpHorizonView,
@@ -13,6 +12,7 @@ import type {
   SourceConfigPatch,
 } from "@airdust/contracts";
 
+import type { RequestAnswer } from "./accessRequests.ts";
 import type { AgentRequest } from "./agentSetup.ts";
 import {
   runApproveRequestAction,
@@ -250,11 +250,8 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
 
 function createAccessRequestActions(ctx: WorkspaceActionContext) {
   return {
-    approveAccessRequest: (
-      requestId: string,
-      rights: AgentRights,
-      icon: AgentIcon | undefined,
-    ): Promise<boolean> => runApproveRequestAction(ctx, requestId, { rights, icon }),
+    approveAccessRequests: (answers: ReadonlyArray<RequestAnswer>): Promise<boolean> =>
+      runApproveRequestAction(ctx, answers),
     declineAccessRequest: (requestId: string): Promise<boolean> =>
       runPrivilegedAction(ctx, {
         method: "agents.declineRequest",
