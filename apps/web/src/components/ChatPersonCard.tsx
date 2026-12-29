@@ -173,7 +173,9 @@ function PersonActions(props: {
 
 /** Leaves out the number of someone who is already called by it. */
 function describeRole(name: string, role: string | undefined): string | undefined {
-  return role === name.replaceAll(/[^\d+]/g, "") ? undefined : role;
+  const isNumber = /\d/.test(name) && !/\p{L}/u.test(name);
+  const isSameNumber = name.replaceAll(/\D/g, "") === role?.replaceAll(/\D/g, "");
+  return isNumber && isSameNumber ? undefined : role;
 }
 
 function resolvePersonIdentity(person: ChatPersonView | null, fallback: ChatPersonFallback) {

@@ -177,7 +177,8 @@ function listWrittenNames(db: WhatsAppDb, ids: ReadonlyArray<string>): ReadonlyA
 /**
  * Reads names from the address book of WhatsApp first, then from the Contacts of this Mac, then
  * from the chats themselves. What is only a number gives way to the name of a business. The names
- * WhatsApp does not have in its chats are left out unless they are given.
+ * WhatsApp does not have in its chats are left out unless they are given. Without those it gives
+ * what WhatsApp itself shows, so also a number somebody is saved under.
  */
 export function readWhatsAppPeople(
   db: WhatsAppDb,
@@ -193,11 +194,15 @@ export function readWhatsAppPeople(
   }
   const names = new Map([[session.selfId, session.name]]);
   const listIds = (id: string) => [id, hiddenIdByPhoneId.get(id) ?? id];
-  const findWhatsAppName = (id: string) => listIds(id).flatMap((one) => nameById.get(one) ?? [])[0];
+  const findWhatsAppName = (id: string) => {
+    const savedNames = listIds(id).flatMap((one) => nameById.get(one) ?? []);
+    return savedNames.find(isRealName) ?? savedNames[0];
+  };
   const findSavedName = (id: string) => findWhatsAppName(id) ?? added?.macContacts.get(id);
   const findName = (id: string): string => {
-    const macName = added?.macContacts.get(id);
-    const savedName = [findWhatsAppName(id), macName].find(isRealName);
+    const ownName = findWhatsAppName(id);
+    const savedName =
+      added === undefined ? ownName : [ownName, added.macContacts.get(id)].find(isRealName);
     if (savedName !== undefined) return savedName;
     const writtenNames = listWrittenNames(db, listIds(id));
     const writtenName = writtenNames.find(isRealName);

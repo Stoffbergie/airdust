@@ -142,15 +142,18 @@ export function listWhatsAppJobs(store: StoreDb): ChatSourceJobs {
   };
 }
 
-/** Lists people with an added name, by what their chats call them. */
-function listAddedPeople(
+/** Lists people with a saved or added name, by what their chats call them. */
+function readShownNames(
   session: WhatsAppSession,
+  savedNames: ReadonlyMap<string, string>,
   added: AddedNames,
-): ReadonlyArray<readonly [personId: string, name: string]> {
-  const personIds = new Set([...added.macContacts.keys(), ...added.businesses.keys()]);
+): ReadonlyMap<string, string> {
+  const personIds = new Set(
+    [savedNames, added.macContacts, added.businesses].flatMap((names) => [...names.keys()]),
+  );
   return readWhatsAppChats(session, (db) => {
     const people = readWhatsAppPeople(db, session, added);
-    return [...personIds].map((personId) => [personId, people.nameOf(personId)] as const);
+    return new Map([...personIds].map((personId) => [personId, people.nameOf(personId)]));
   });
 }
 
@@ -163,20 +166,20 @@ function saveAddressBook(store: StoreDb, { account, driver }: ChatAccountJob): b
   const added = readAddedNames(session);
   const isSame = savedAddressBook?.names === names && savedAddressBook.added === added;
   if (isSame && savedAddressBook?.accountId === account.id) return false;
-  const people = [...names].map(([personId, name]) => ({
+  const shownNames = readShownNames(session, names, added);
+  const people = [...names].map(([personId, savedName]) => ({
     personId,
-    name,
+    name: shownNames.get(personId) ?? savedName,
     role: describePhone(personId) ?? "",
     email: "",
     isSelf: driver.isSelf(personId),
     isBot: false,
   }));
   const reachable = people.filter(({ role }) => role !== "");
-  const renamed = listAddedPeople(session, added);
   const hasChanged = store.transaction(() => {
     const hasNew = saveChatPeople(store.db, account.id, reachable, Date.now());
     const personIds = reachable.map(({ personId }) => personId);
-    const hasRenamed = renameChatPeople(store.db, account.id, renamed);
+    const hasRenamed = renameChatPeople(store.db, account.id, [...shownNames]);
     return forgetOtherPeople(store.db, account.id, personIds) || hasNew || hasRenamed;
   });
   savedAddressBook = { accountId: account.id, names, added };
