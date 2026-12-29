@@ -119,10 +119,16 @@ function readThreadStart(
 function readFromFurtherAway(
   db: DatabaseSync,
   { chatId, threadId }: Conversation,
-  about: { readonly messageId: string; readonly shown: ReadonlyArray<ChatMessageRow> },
+  about: {
+    readonly messageId: string;
+    readonly threadStart: ReadonlyArray<ChatMessageRow>;
+    readonly shown: ReadonlyArray<ChatMessageRow>;
+  },
 ) {
-  const { messageId, shown } = about;
-  const ids = threadId === undefined ? listQuotedWith(db, messageId, shown) : [];
+  const { messageId, threadStart, shown } = about;
+  const shownIds = [...threadStart, ...shown].map(({ id }) => id);
+  const isInThread = threadId !== undefined;
+  const ids = listQuotedWith(db, messageId, { isInThread, shownIds });
   const places = ids.map(() => "?").join(", ");
   const quoted =
     ids.length === 0
@@ -132,7 +138,12 @@ function readFromFurtherAway(
   const earlierLinks =
     first === undefined
       ? []
-      : listEarlierLinks(db, { chatId, threadId, beforeMs: first.created_at });
+      : listEarlierLinks(db, {
+          chatId,
+          threadId,
+          beforeMs: first.created_at,
+          shownIds: [...shownIds, ...ids],
+        });
   return { quoted, earlierLinks: earlierLinks.length === 0 ? undefined : earlierLinks };
 }
 
@@ -188,9 +199,9 @@ export function readScopedChat(
   const found = readNewest(db, conversation, { limit, offset });
   const shown = found.slice(0, limit).reverse();
   const { quoted, earlierLinks } =
-    messageId === undefined || request.offset !== undefined
+    messageId === undefined || offset !== usualOffset
       ? NOTHING_FURTHER
-      : readFromFurtherAway(db, conversation, { messageId, shown });
+      : readFromFurtherAway(db, conversation, { messageId, threadStart, shown });
   const messages = [...threadStart, ...quoted, ...shown].toSorted(
     (a, b) => a.created_at - b.created_at,
   );

@@ -12,11 +12,6 @@ const SIDE_MESSAGE_LIMIT = 10;
 const EARLIER_MESSAGES_READ = 300;
 const EARLIER_LINK_LIMIT = 8;
 
-interface PlacedRow {
-  readonly id: string;
-  readonly created_at: number;
-}
-
 interface EarlierRow extends BodyRow {
   readonly sender_name: string;
   readonly created_at: number;
@@ -32,47 +27,60 @@ export interface EarlierLink {
 
 /**
  * Finds the messages that were answered with a quote, or that did so, around one message of a chat.
- * They can be far older than what stands next to it.
+ * They can be far older than what stands next to it. In a thread that is only the quoted message.
  */
 export function listQuotedWith(
   db: DatabaseSync,
   messageId: string,
-  shown: ReadonlyArray<PlacedRow>,
+  options: { readonly isInThread: boolean; readonly shownIds: ReadonlyArray<string> },
 ): ReadonlyArray<string> {
-  const shownIds = new Set(shown.map(({ id }) => id));
   return sqlAll<{ readonly id: string }>(
     db,
-    `WITH first AS (SELECT coalesce(parent_item_id, id) AS id FROM items WHERE id = ?)
-     SELECT i.id FROM items i, first
-     WHERE i.id = first.id OR i.parent_item_id = first.id
-     ORDER BY i.id = first.id DESC, i.created_at DESC LIMIT ?`,
+    `WITH asked AS (
+       SELECT container_id, answers_item_id, coalesce(parent_item_id, id) AS first_id
+       FROM items WHERE id = ?1
+     )
+     SELECT i.id FROM asked CROSS JOIN items i
+     WHERE (i.id = asked.answers_item_id
+         OR (?2 = 0 AND (i.id = asked.first_id OR i.parent_item_id = asked.first_id)))
+       AND +i.container_id = asked.container_id
+       AND i.id NOT IN (SELECT value FROM json_each(?3))
+     ORDER BY i.id IS asked.answers_item_id DESC, i.id = asked.first_id DESC, i.created_at DESC
+     LIMIT ?4`,
     messageId,
+    options.isInThread ? 1 : 0,
+    JSON.stringify(options.shownIds),
     SIDE_MESSAGE_LIMIT,
-  )
-    .map(({ id }) => id)
-    .filter((id) => !shownIds.has(id));
+  ).map(({ id }) => id);
 }
 
-/** Lists the newest links from before a moment in a chat or thread, each once. */
+/**
+ * Lists the newest links from before a moment in a chat, each once. For a thread those of other
+ * threads are left out.
+ */
 export function listEarlierLinks(
   db: DatabaseSync,
   place: {
     readonly chatId: string;
     readonly threadId: string | undefined;
     readonly beforeMs: number;
+    readonly shownIds: ReadonlyArray<string>;
   },
 ): ReadonlyArray<EarlierLink> {
   const rows = sqlAll<EarlierRow>(
     db,
     `SELECT i.sender_name, i.created_at, i.snippet, b.rich_codec, b.rich_ir_blob
      FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
-     WHERE i.container_id = ?1 AND (?2 IS NULL OR i.parent_item_id = ?2) AND i.created_at < ?3
+     WHERE i.container_id = ?1 AND i.created_at < ?3
+       AND (?2 IS NULL OR i.parent_item_id IS NULL OR i.parent_item_id = ?2)
+       AND i.id NOT IN (SELECT value FROM json_each(?5))
        AND (i.flags_mask & ${String(DELETED_FLAG)}) = 0
      ORDER BY i.created_at DESC LIMIT ?4`,
     place.chatId,
     place.threadId ?? null,
     place.beforeMs,
     EARLIER_MESSAGES_READ,
+    JSON.stringify(place.shownIds),
   );
   const links = new Map<string, EarlierLink>();
   for (const row of rows) {
