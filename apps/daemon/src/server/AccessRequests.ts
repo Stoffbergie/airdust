@@ -43,11 +43,13 @@ export interface AccessWish {
 
 type AccessRequestState = "waiting" | "approved" | "declined" | "expired";
 
-interface AccessRequest extends AccessWish {
+export interface AccessRequest extends AccessWish {
   readonly id: string;
   readonly asker: AccessAsker;
   readonly askedAtMs: number;
   readonly state: AccessRequestState;
+  /** Whether the owner agreed to only a part of it. */
+  readonly isReduced: boolean;
 }
 
 function isSameAsker(one: AskerId, other: AskerId): boolean {
@@ -98,14 +100,23 @@ export class AccessRequests {
     const refusal = findRefusal(asker, today);
     if (refusal !== undefined) return refusal;
     const id = NodeCrypto.randomUUID();
-    const request: AccessRequest = { ...wish, id, asker, askedAtMs: nowMs, state: "waiting" };
+    const request: AccessRequest = {
+      ...wish,
+      id,
+      asker,
+      askedAtMs: nowMs,
+      state: "waiting",
+      isReduced: false,
+    };
     this.requests = [...this.requests, request];
     return undefined;
   }
 
-  /** What became of the last request of an assistant. */
-  findState(asker: AskerId): AccessRequestState | undefined {
-    return this.readRecent().findLast((request) => isSameAsker(request.asker, asker))?.state;
+  /** The last request of an assistant, which can have asked before and after it was connected. */
+  findLast(...askers: ReadonlyArray<AskerId>): AccessRequest | undefined {
+    return this.readRecent().findLast((request) =>
+      askers.some((asker) => isSameAsker(request.asker, asker)),
+    );
   }
 
   listWaiting(): ReadonlyArray<AccessRequest> {
@@ -118,10 +129,10 @@ export class AccessRequests {
     return request;
   }
 
-  settle(requestId: string, state: "approved" | "declined"): void {
+  settle(requestId: string, state: "approved" | "declined", isReduced = false): void {
     const { id } = this.requireWaiting(requestId);
     this.requests = this.requests.map((request) =>
-      request.id === id ? { ...request, state } : request,
+      request.id === id ? { ...request, state, isReduced } : request,
     );
   }
 }
@@ -142,17 +153,27 @@ function findAccounts(
   return accounts.filter((account) => isMeant(account, wanted));
 }
 
+/** The accounts a request is about: those it names, or else the ones the connection has. */
+function findWantedIds(
+  request: AccessWish,
+  before: AgentRights | undefined,
+  accounts: ReadonlyArray<GrantableAccount>,
+): ReadonlyArray<string> {
+  if (request.accounts.length > 0) {
+    return request.accounts.flatMap((one) => findAccounts(accounts, one).map(({ id }) => id));
+  }
+  const readNow = accounts.filter(({ id }) => before?.read.includes(id) === true);
+  const offered = readNow.length > 0 ? readNow : accounts.filter(({ isPrivate }) => !isPrivate);
+  return offered.map(({ id }) => id);
+}
+
 function planWanted(
   store: StoreDb,
   request: AccessWish,
   before: AgentRights | undefined,
   accounts: ReadonlyArray<GrantableAccount> = queryGrantableAccounts(store.db),
 ): Pick<AccessRequestView, "wanted" | "unknownAccounts"> {
-  const readNow = accounts.filter(({ id }) => before?.read.includes(id) === true);
-  const offered = readNow.length > 0 ? readNow : accounts.filter(({ isPrivate }) => !isPrivate);
-  const usual = offered.map(({ id }) => id);
-  const named = request.accounts.flatMap((wanted) => findAccounts(accounts, wanted));
-  const ids = request.accounts.length === 0 ? usual : named.map(({ id }) => id);
+  const ids = findWantedIds(request, before, accounts);
   const rights = before ?? NO_RIGHTS;
   const wanted = {
     read: [...rights.read, ...ids],
@@ -190,6 +211,32 @@ export function hasAlready(store: StoreDb, agentId: string, wish: AccessWish): b
   const ownWords = new Set(own.flatMap(({ id, name }) => [id.toLowerCase(), name.toLowerCase()]));
   if (!wish.accounts.every((wanted) => ownWords.has(wanted.toLowerCase()))) return false;
   return !isWidened(rights, planWanted(store, wish, rights, own).wanted);
+}
+
+/** Whether an assistant gets less than it asked for when the owner agrees to these rights. */
+export function isLessThanAsked(
+  store: StoreDb,
+  request: AccessRequest,
+  granted: AgentRights,
+): boolean {
+  const { asker } = request;
+  const before = "agentId" in asker ? readConnection(store, asker.agentId)?.rights : undefined;
+  const { wanted } = planWanted(store, request, before);
+  const after = {
+    sendPolicy: wanted.sendPolicy,
+    read: [...granted.read, ...(before?.read ?? [])],
+    draft: [...granted.draft, ...(before?.draft ?? [])],
+    write: [...granted.write, ...(before?.write ?? [])],
+  };
+  const accounts = queryGrantableAccounts(store.db);
+  const levelIds = new Set(after[request.level]);
+  const reachesLevel =
+    request.accounts.length === 0
+      ? findWantedIds(request, before, accounts).some((id) => levelIds.has(id))
+      : request.accounts.every((one) =>
+          findAccounts(accounts, one).some(({ id }) => levelIds.has(id)),
+        );
+  return !reachesLevel || isWidened(after, wanted);
 }
 
 /**

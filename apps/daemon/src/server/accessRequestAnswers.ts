@@ -2,7 +2,7 @@ import type { AgentRights } from "@airdust/contracts";
 
 import { addAgent, grantAgentRights } from "../store/AgentSourceMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import type { AccessRequests } from "./AccessRequests.ts";
+import { type AccessRequests, isLessThanAsked } from "./AccessRequests.ts";
 
 /** Gives an assistant the rights the owner saw and agreed to, and returns its connection. */
 export function approveAccessRequest(
@@ -11,13 +11,15 @@ export function approveAccessRequest(
   rights: AgentRights,
 ): string {
   const { store, accessRequests } = host;
-  const { asker } = accessRequests.requireWaiting(requestId);
+  const request = accessRequests.requireWaiting(requestId);
+  const { asker } = request;
+  const isReduced = isLessThanAsked(store, request, rights);
   if ("agentId" in asker) {
     grantAgentRights(store, asker.agentId, rights);
-    accessRequests.settle(requestId, "approved");
+    accessRequests.settle(requestId, "approved", isReduced);
     return asker.agentId;
   }
   const agentId = addAgent(store, { clientLabel: asker.name, rights, tokenHash: asker.tokenHash });
-  accessRequests.settle(requestId, "approved");
+  accessRequests.settle(requestId, "approved", isReduced);
   return agentId;
 }
