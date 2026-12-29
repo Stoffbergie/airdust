@@ -277,6 +277,7 @@ export class DaemonRuntime {
   }
 
   lastReadAtMs(account: GrantableAccount): number | undefined {
+    if (this.mode === "local-fixtures") return Date.now();
     return this.liveSync?.health.lastReadAtMs(account);
   }
 

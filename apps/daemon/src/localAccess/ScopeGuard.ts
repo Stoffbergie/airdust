@@ -21,6 +21,7 @@ import {
   describeSearch,
 } from "./describeUse.ts";
 import { draftMessage } from "./newMessage.ts";
+import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
 import { readAttachment } from "./readAttachment.ts";
 
@@ -31,13 +32,25 @@ interface LocalAccessFailure {
 }
 
 /** Result returned by `ScopeGuard` when authorizing a local CLI/MCP request. */
-export type LocalAccessResult = { readonly ok: true; readonly data: unknown } | LocalAccessFailure;
+export type LocalAccessResult =
+  | {
+      readonly ok: true;
+      readonly data: unknown;
+      /** What can be missing from it. */
+      readonly note?: string | undefined;
+    }
+  | LocalAccessFailure;
 
 /** Resolver callback provided by daemon wiring so `localAccess` never imports `StoreDb`. */
 export type ScopeResolver = (token: string) => ScopedDb | undefined;
 
 type OperationOutcome =
-  | { readonly ok: true; readonly data: unknown; readonly use?: AgentUse | undefined }
+  | {
+      readonly ok: true;
+      readonly data: unknown;
+      readonly use?: AgentUse | undefined;
+      readonly note?: string | undefined;
+    }
   | LocalAccessFailure;
 
 /** Answers one kind of call from what the connection may see or do. */
@@ -98,7 +111,8 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
         message: "Nothing with that id is available. Ask for a new id with search or a list",
       };
     }
-    return { ok: true, data: item, use: describeRead(item) };
+    const note = item.kind === "chat" ? describeOutOfDate(scoped, [item.accountId]) : undefined;
+    return { ok: true, data: item, use: describeRead(item), note };
   },
   readAttachment,
   "chats.list": (scoped, params) => {
@@ -194,7 +208,7 @@ const describeConnection: Operation = (scoped) => {
     id: account.id,
     name: account.name,
     level: scoped.levelIn(account.id),
-    lastReadAt: scoped.lastReadAt(account),
+    lastReadAt: scoped.readState(account).lastReadAt,
   }));
   return { ok: true, data: { connectionId, level, access: ACCESS_NOTES[level], accounts } };
 };
@@ -227,9 +241,13 @@ async function runOperation(
   try {
     refuseUnknownArguments(params, KNOWN_ARGUMENTS[name] ?? []);
     const outcome = await run(scoped, params);
-    if (!outcome.ok) return outcome;
+    const note = describeOutOfDateChats(scoped, name, params);
+    if (!outcome.ok) {
+      const isSure = outcome.code !== "notFound" || note === undefined;
+      return isSure ? outcome : { ...outcome, message: `${outcome.message}. ${note}` };
+    }
     scoped.recordUse(outcome.use);
-    return { ok: true, data: outcome.data };
+    return { ok: true, data: outcome.data, note: outcome.note ?? note };
   } catch (error) {
     if (error instanceof ArgumentError) return invalid(error.message);
     throw error;

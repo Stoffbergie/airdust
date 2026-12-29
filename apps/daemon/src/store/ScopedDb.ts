@@ -2,6 +2,7 @@ import type { AgentLevel, AgentRights } from "@airdust/contracts";
 import { levelInAccount, levelOf, withoutLooseRights } from "@airdust/shared/agentRights";
 
 import type { SignedMail } from "../outbox/mailSignature.ts";
+import { type AccountReadState, describeReadState } from "./accountReadState.ts";
 import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
 import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
 import {
@@ -21,7 +22,6 @@ import {
 import { openScopedCalendar, type ScopedCalendar } from "./scopedCalendar.ts";
 import { type CatchUp, catchUpScoped, describeInboxItem } from "./scopedCatchUp.ts";
 import { listScopedChats, listScopedInbox } from "./scopedChats.ts";
-import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
 import { type Page, type PageOf, takePage } from "./scopedPages.ts";
 import { type PersonOutcome, type PersonRequest, readScopedPerson } from "./scopedPerson.ts";
 import { readScopedItem } from "./ScopedReads.ts";
@@ -42,13 +42,13 @@ export interface ScopedDb {
   /** What it may do in one of its accounts. */
   levelIn(accountId: string): AgentLevel;
   /** When an account was last read, or nothing when it was not since Airdust started. */
-  lastReadAt(account: GrantableAccount): string | undefined;
+  readState(account: GrantableAccount): AccountReadState;
   recordUse(use?: AgentUse): void;
   catchUp(request: Parameters<typeof catchUpScoped>[2]): Promise<CatchUp>;
   readPerson(request: PersonRequest): Promise<PersonOutcome>;
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
-  read(request: ReadRequest): ScopedItem | undefined;
+  read(request: Parameters<typeof readScopedItem>[2]): ReturnType<typeof readScopedItem>;
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
   listChats(page: Page): PageOf<Record<string, unknown>>;
   readonly calendar: ScopedCalendar;
@@ -90,10 +90,7 @@ export function createScopedDb(
     accounts,
     level: levelOf(rights),
     levelIn: (accountId) => levelInAccount(rights, accountId),
-    lastReadAt: (account) => {
-      const atMs = host.lastReadAtMs(account);
-      return atMs === undefined ? undefined : formatLocalIso(atMs);
-    },
+    readState: (account) => describeReadState(store.db, account.id, host.lastReadAtMs(account)),
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     catchUp: (request) => catchUpScoped(store, accountIds, request),
     readPerson: (request) =>

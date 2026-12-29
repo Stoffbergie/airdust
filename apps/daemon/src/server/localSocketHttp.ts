@@ -28,7 +28,8 @@ async function handleLocalCallRequest(
         : {};
     const note = await readFor(runtime, method);
     const outcome = await runtime.dispatchLocalAgentCall(token, method, params);
-    const answer = outcome.ok && note !== undefined ? { ...outcome, note } : outcome;
+    const notes = outcome.ok ? [note, outcome.note].filter((part) => part !== undefined) : [];
+    const answer = notes.length > 0 ? { ...outcome, note: notes.join(" ") } : outcome;
     sendJson(res, outcome.ok ? 200 : 403, answer);
   } catch (err) {
     sendJson(res, 400, {
