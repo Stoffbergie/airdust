@@ -122,16 +122,21 @@ function openItem(asked: Asked, reader: Reader): Opened | undefined {
   return { text: `${title}\n${text}`, accountId: item.accountId };
 }
 
+async function openAsked(asked: Asked, reader: Reader): Promise<Opened | undefined> {
+  return asked.id.includes("\n") ? openFile(asked, reader) : openItem(asked, reader);
+}
+
+/** Opens one thing for an answer that is about more, or gives nothing when it is out of reach. */
+export async function openOne(id: string, reader: Reader): Promise<string | undefined> {
+  return (await openAsked(readAsked(id, reader), reader))?.text;
+}
+
 /** Opens a few things in full, or as much of each as fits, each by the id a list gave. */
 export const openItems: Operation = async (scoped, params) => {
   const nowMs = Date.now();
   const reader = { scoped, now: formatLocalIso(nowMs) };
   const asked = readIds(params["ids"]).map((id) => readAsked(id, reader));
-  const opened = await Promise.all(
-    asked.map(async (one) =>
-      one.id.includes("\n") ? openFile(one, reader) : openItem(one, reader),
-    ),
-  );
+  const opened = await Promise.all(asked.map((one) => openAsked(one, reader)));
   if (opened.length === 1 && opened[0] === undefined) {
     return { ok: false, code: "notFound", message: NOT_FOUND };
   }

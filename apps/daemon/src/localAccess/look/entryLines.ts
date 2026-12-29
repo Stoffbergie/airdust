@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { ScopedDb } from "../../store/ScopedDb.ts";
-import { joinParts, oneLine, quote, writeTime } from "./plainLines.ts";
+import { joinParts, oneLine, quote, writeDay, writeTime } from "./plainLines.ts";
 
 /** The kinds whose short ids start with another letter than their own name. */
 const KIND_NAMES: Partial<Record<string, string>> = {
@@ -75,6 +75,7 @@ export function writeEntry(entry: Entry, { scoped, now }: Reader): string {
   const id = shortenEntryId(entry, { scoped, now });
   return withNotes(joinParts([`${id} ${source}`, text], ": "), [
     readEntryText(entry, "why"),
+    entry["completed"] === true ? "done" : "",
     dueAt === "" ? "" : `due ${writeTime(dueAt, now)}`,
     entry["flagged"] === true ? "flagged" : "",
     answeredBy === "" ? "" : `already answered by ${answeredBy}`,
@@ -86,22 +87,28 @@ export function isLater(time: string, other: string): boolean {
   return Date.parse(time) > Date.parse(other);
 }
 
-function writeHours(start: string, end: string, now: string): string {
-  const isToday = [start, end].every((time) => time.slice(0, 10) === now.slice(0, 10));
-  if (isToday) return `${start.slice(11, 16)}-${end.slice(11, 16)}`;
-  return `${writeTime(start, now)} to ${writeTime(end, now)}`;
+function writeHours(start: string, end: string, day: string): string {
+  const isOnDay = [start, end].every((time) => time.slice(0, 10) === day.slice(0, 10));
+  if (isOnDay) return `${start.slice(11, 16)}-${end.slice(11, 16)}`;
+  return `${writeTime(start, day)} to ${writeTime(end, day)}`;
 }
 
-/** Writes when a meeting is and what it is called, with what is out of the ordinary about it. */
-export function writeMeeting(event: Entry, { scoped, now }: Reader): string {
+/**
+ * Writes when a meeting is and what it is called, with what is out of the ordinary about it. Only
+ * says what day it is on when that is not the given one.
+ */
+export function writeMeeting(event: Entry, { scoped, now }: Reader, day = now): string {
   const [start, end] = [readEntryText(event, "start"), readEntryText(event, "end")];
   const isAllDay = event["allDay"] === true;
-  const time = isAllDay ? "all day" : writeHours(start, end, now);
+  const lastDay = readEntryText(event, "lastDay");
+  const days = lastDay > start ? `all day until ${writeDay(lastDay, now)}` : "all day";
+  const time = isAllDay ? days : writeHours(start, end, day);
+  const isOn = isLater(end, now) && !isLater(start, now);
   const isCancelled = event["cancelled"] === true;
   const answer = readEntryText(event, "myResponse");
   const id = scoped.shortenId("event", readEntryText(event, "id"));
   return withNotes(`${id} ${time} ${readEntryText(event, "title")}`, [
-    !isAllDay && !isCancelled && !isLater(start, now) ? "should be on now" : "",
+    !isAllDay && !isCancelled && isOn ? "should be on now" : "",
     isCancelled ? "cancelled" : "",
     answer === "" || answer === "accepted" ? "" : `your answer: ${answer}`,
     event["joinUrl"] === undefined ? readEntryText(event, "location") : "online",

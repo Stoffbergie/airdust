@@ -55,7 +55,7 @@ export function writeMail(mail: Entry, opened: OpenedConversation, reader: Reade
   const { shortId, messageId } = opened;
   const mails = readEntryList(mail, "messages").filter(hasId);
   const shown = findShownMessage(mails, messageId) ?? mails.at(-1);
-  if (shown === undefined) return "";
+  if (shown === undefined) return "No more mails here.";
   const others = mails.filter((one) => one !== shown).toReversed();
   const lines = others.map((one) => {
     const id = reader.scoped.shortenId("mail", one.id);

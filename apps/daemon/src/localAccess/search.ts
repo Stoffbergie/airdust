@@ -15,26 +15,34 @@ function readRange(params: Record<string, unknown>): SearchRequest["range"] {
   throw new ArgumentError("before has to be a later date than after");
 }
 
+function readSender(params: Record<string, unknown>): string | undefined {
+  const from = readText(params, "from");
+  if (from === "") return undefined;
+  if (/[\p{L}\p{N}]/u.test(from)) return from;
+  throw new ArgumentError("from has to be the name or address of a person");
+}
+
 function readSearch(scoped: ScopedDb, params: Record<string, unknown>): SearchRequest {
   const query = readText(params, "query");
-  const from = readText(params, "from") || undefined;
-  const accountIds = scoped.accounts.map(({ id }) => id);
+  const from = readSender(params);
   const kind = readChoice(params, "kind", SEARCH_KINDS);
-  const accountId = readChoice(params, "account", accountIds);
-  const isAnyTime = query === "" && from === undefined && (kind ?? accountId) !== undefined;
+  const accountId = readChoice(
+    params,
+    "account",
+    scoped.accounts.map(({ id }) => id),
+  );
+  const accountIds = accountId === undefined ? undefined : [accountId];
+  const isAnyTime = query === "" && from === undefined && (kind ?? accountIds) !== undefined;
   const range = readRange(params) ?? (isAnyTime ? ALWAYS : undefined);
   if (query === "" && from === undefined && range === undefined) {
     throw new ArgumentError("Give words to search for in query, or a person in from, or a date");
   }
-  if (from !== undefined && !/[\p{L}\p{N}]/u.test(from)) {
-    throw new ArgumentError("from has to be the name or address of a person");
-  }
-  return { query, from, range, kind, accountId, page: readPage(params) };
+  return { query, from, range, kind, accountIds, page: readPage(params) };
 }
 
 /** Searches for words, a person or a time in what the connection may read. */
 export const search: Operation = async (scoped, params) => {
   const request = readSearch(scoped, params);
-  const account = scoped.accounts.find(({ id }) => id === request.accountId)?.name;
+  const account = scoped.accounts.find(({ id }) => id === params["account"])?.name;
   return { ok: true, data: await scoped.search(request), use: describeSearch(request, account) };
 };

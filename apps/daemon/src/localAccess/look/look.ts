@@ -1,0 +1,39 @@
+// @effect-diagnostics globalDate:off
+import { formatLocalIso } from "../../store/ScopedItem.ts";
+import { ArgumentError, readText } from "../callArguments.ts";
+import { describeCatchUp } from "../describeUse.ts";
+import type { Operation } from "../ScopeGuard.ts";
+import { answerQuestion } from "./answerQuestion.ts";
+import { readNextPart, writeNeedsMeNow } from "./needsMeNow.ts";
+import { writeNow } from "./plainLines.ts";
+import { readQuestion } from "./question.ts";
+
+const MOST_QUESTIONS = 5;
+
+/** Answers questions about anything, each on its own line, or says what needs the person now. */
+export const look: Operation = async (scoped, params) => {
+  const lines = readText(params, "q").split("\n");
+  const questions = lines.map((line) => line.trim()).filter((line) => line !== "");
+  if (questions.length > MOST_QUESTIONS) {
+    throw new ArgumentError(`Ask ${String(MOST_QUESTIONS)} questions at most in one call`);
+  }
+  const isRest = (question: string) => readNextPart(question) !== undefined;
+  if (questions.length > 1 && questions.some(isRest)) {
+    throw new ArgumentError("Ask for the rest of a list on its own, not with other questions");
+  }
+  const [first = ""] = questions;
+  const next = readNextPart(first);
+  if (first === "" || next !== undefined) {
+    const { text, amount } = await writeNeedsMeNow(scoped, next);
+    return { ok: true, data: text, use: describeCatchUp(amount) };
+  }
+  const nowMs = Date.now();
+  const reader = { scoped, now: formatLocalIso(nowMs) };
+  const answers: Array<string> = [];
+  for (const text of questions) {
+    const question = readQuestion(text, nowMs);
+    const answer = await answerQuestion(text, { question, nowMs }, reader);
+    answers.push(questions.length === 1 ? answer : `> ${text}\n${answer}`);
+  }
+  return { ok: true, data: [writeNow(nowMs), ...answers].join("\n\n") };
+};

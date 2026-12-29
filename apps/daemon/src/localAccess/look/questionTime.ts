@@ -1,0 +1,88 @@
+// @effect-diagnostics globalDate:off
+import { DAY_MS } from "../../store/queryRows.ts";
+import { MAX_TIME_WORDS, readTimeWords, type TimeRange } from "../../store/searchTimeWords.ts";
+
+const UNIT_MS: Readonly<Record<string, number>> = {
+  m: 60_000,
+  h: 3_600_000,
+  d: DAY_MS,
+  w: 7 * DAY_MS,
+};
+const TIME_AGO = /^(\d{1,3})([mhdw])$/;
+const DAY = /^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/;
+const MOMENT = /^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:\d{2})?$/;
+/** How far behind the start of a range the end is looked for, so that it can be in the next year. */
+const AFTER_START_MS = 90 * DAY_MS;
+const WEEKDAYS = "sunday monday tuesday wednesday thursday friday saturday".split(" ");
+
+function startOfDate(year: number, month: number, day: number): number | undefined {
+  const date = new Date(year, month - 1, day);
+  return date.getMonth() === month - 1 ? date.getTime() : undefined;
+}
+
+/** Reads a day like `2026-12-20`, or like `12-20` for the one that is nearest. */
+function readDay(text: string, nowMs: number): TimeRange | undefined {
+  const [, givenYear, month, day] = DAY.exec(text) ?? [];
+  if (month === undefined || day === undefined) return undefined;
+  const thisYear = new Date(nowMs).getFullYear();
+  const years =
+    givenYear === undefined ? [-1, 0, 1].map((step) => thisYear + step) : [Number(givenYear)];
+  const [fromMs] = years
+    .flatMap((year) => startOfDate(year, Number(month), Number(day)) ?? [])
+    .toSorted((a, b) => Math.abs(a - nowMs) - Math.abs(b - nowMs));
+  if (fromMs === undefined) return undefined;
+  return { fromMs, toMs: new Date(fromMs).setHours(24, 0, 0, 0) };
+}
+
+function expandWeekdays(text: string): string {
+  return text
+    .split(" ")
+    .map((word) => WEEKDAYS.find((day) => word.length === 3 && day.startsWith(word)) ?? word)
+    .join(" ");
+}
+
+/** Reads how long ago, such as `2h`, or a moment such as `2026-12-20T14:00`. */
+function readMoment(text: string, nowMs: number): TimeRange | undefined {
+  const [, amount, unit = ""] = TIME_AGO.exec(text) ?? [];
+  if (amount !== undefined) {
+    return { fromMs: nowMs - Number(amount) * (UNIT_MS[unit] ?? 0), toMs: nowMs };
+  }
+  const isMoment = MOMENT.test(text) && readDay(text.slice(0, 10), nowMs) !== undefined;
+  const momentMs = isMoment ? Date.parse(text.toUpperCase()) : NaN;
+  if (Number.isNaN(momentMs)) return undefined;
+  return { fromMs: momentMs, toMs: momentMs + (UNIT_MS["m"] ?? 0) };
+}
+
+function readOneTime(text: string, nowMs: number): ReadonlyArray<TimeRange> {
+  const range = readMoment(text, nowMs) ?? readDay(text, nowMs);
+  if (range !== undefined) return [range];
+  return readTimeWords(expandWeekdays(text), { nowMs, useUtc: false }) ?? [];
+}
+
+/**
+ * Reads a time such as `today`, `last week`, `mon`, `2h`, `12-20` or `12-20..12-24`. Of a day that
+ * can be the last or the next one it gives both.
+ */
+export function readTimes(text: string, nowMs: number): ReadonlyArray<TimeRange> {
+  const [first = "", last, ...rest] = text.toLowerCase().trim().split("..");
+  if (last === undefined) return readOneTime(first, nowMs);
+  const [from] = readOneTime(first, nowMs);
+  if (from === undefined || rest.length > 0) return [];
+  const ends = [...readOneTime(last, nowMs), readDay(last, from.fromMs + AFTER_START_MS)];
+  const end = ends.find((one) => one !== undefined && one.toMs > from.fromMs);
+  return end === undefined ? [] : [{ fromMs: from.fromMs, toMs: end.toMs }];
+}
+
+/** Finds the time that some of the words of a question name, and the words without it. */
+export function takeTime(
+  words: ReadonlyArray<string>,
+  nowMs: number,
+): { readonly words: ReadonlyArray<string>; readonly times: ReadonlyArray<TimeRange> } {
+  for (let length = MAX_TIME_WORDS; length > 0; length -= 1) {
+    for (let start = 0; start + length <= words.length; start += 1) {
+      const times = readTimes(words.slice(start, start + length).join(" "), nowMs);
+      if (times.length > 0) return { words: words.toSpliced(start, length), times };
+    }
+  }
+  return { words, times: [] };
+}

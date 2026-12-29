@@ -1,7 +1,7 @@
 import { foldText, parseSearchTerms, type SearchTerm } from "./searchText.ts";
 
 const QUESTION_WORDS = new Set(
-  "a an and any are at by can could d did do does for from had has have how i in is it ll m me my of on or please re s t that the there this to ve was were what when where which who will with you".split(
+  "a about an and any are at by can could d did do does for from had has have how i in is it ll m me my of on or please re s said say t tell that the there this to told ve was were what when where which who will with you".split(
     " ",
   ),
 );

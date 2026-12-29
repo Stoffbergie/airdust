@@ -17,6 +17,8 @@ export interface SearchLimits {
   readonly from?: string | undefined;
   readonly range?: TimeRange | undefined;
   readonly kind?: SearchHitView["kind"] | undefined;
+  /** Whether to give everything but events. */
+  readonly leavesOutEvents?: boolean | undefined;
 }
 
 export function isLimited(limits: SearchLimits | undefined): boolean {
