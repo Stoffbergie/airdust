@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { CloseSearchView, SearchAnswerView, SearchPartKind } from "@airdust/contracts";
 
+import { readPeopleAndStrangers } from "./knownPeople.ts";
 import { normalizeEmail } from "./newChatSenders.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll } from "./queryRows.ts";
@@ -67,7 +68,8 @@ function openView(
   const startedAt = performance.now();
   const accounts = sqlAll<AnswerContext["accounts"][number]>(
     db,
-    `SELECT id, seq, source FROM accounts
+    `SELECT id, seq, source, coalesce(nullif(label, ''), display_name) AS workspaceName
+     FROM accounts
      WHERE enabled = 1 AND id NOT LIKE '%:detected' AND id = coalesce(?, id) ORDER BY seq`,
     accountId ?? null,
   );
@@ -81,7 +83,7 @@ function openView(
     accountIds,
     ownAddresses: queryOwnMailAddresses(db),
     shelf,
-    people: listPeopleInView(shelf, accountIds),
+    people: listPeopleInView(readPeopleAndStrangers(db, shelf), accountIds),
     repeatedChats: shelf.repeatedChats,
     findPicture: shelf.findPicture,
     isSuperseded,
@@ -290,7 +292,7 @@ export function answerSearch(
 ): SearchAnswerView {
   const { query } = request;
   const nothing: SearchAnswerView = { query, parts: [], words: [], groups: [], close: [] };
-  if (query.trim() === "") readSearchShelf(db);
+  if (query.trim() === "") readPeopleAndStrangers(db, readSearchShelf(db));
   if (query.trim() === "" || isSuperseded()) return nothing;
   const view = openView(db, request, isSuperseded);
   const reading = readQuery(view, query);
