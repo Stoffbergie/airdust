@@ -119,7 +119,14 @@ function ChatSpan(props: {
     const trigger = <MentionButton span={span} isSelfMention={isSelfMention} />;
     if (span.personId !== undefined) {
       const fallback = { name, isSelf: isSelfMention };
-      return <ChatPersonCard personId={span.personId} fallback={fallback} trigger={trigger} />;
+      return (
+        <ChatPersonCard
+          personId={span.personId}
+          fallback={fallback}
+          trigger={trigger}
+          opensChatOnClick
+        />
+      );
     }
     if (isSlackGroup(accountId, span.text)) {
       return <ChatGroupCard key={name} handle={name} trigger={trigger} />;

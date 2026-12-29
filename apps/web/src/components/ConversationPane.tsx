@@ -16,7 +16,7 @@ import { isConversationCovered, useCoverWatch } from "../lib/useIsCovered.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
 import { listWhatsAppActions } from "../lib/whatsappActions.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
-import type { FocusedChatMessage } from "../lib/workspaceTypes.ts";
+import type { FocusedChatMessage, NewChatPersonRef } from "../lib/workspaceTypes.ts";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
@@ -35,6 +35,8 @@ export interface ConversationActions {
   readonly onEnableSend: () => void;
   /** Goes to a message of another conversation. */
   readonly onOpenMessage: (channelId: string, message: FocusedChatMessage) => void;
+  /** Starts a chat with someone there is none with yet. Absent where that is not possible. */
+  readonly onStartChat?: ((person: NewChatPersonRef) => void) | undefined;
   readonly onOpenCalendarEvent?: ((eventId: string) => void) | undefined;
 }
 
@@ -228,6 +230,7 @@ export function ConversationPane(props: ConversationPaneProps) {
         selfPersonId,
         revision: props.revision,
         onOpenChat: props.onOpenChat,
+        onStartChat: props.onStartChat,
         onOpenCalendarEvent: props.onOpenCalendarEvent,
       }}
     >

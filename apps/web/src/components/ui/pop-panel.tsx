@@ -1,5 +1,12 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
-import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { DISMISS_MENUS_EVENT } from "./menu-entry.tsx";
 
@@ -21,6 +28,11 @@ export function PopPanel(props: {
   readonly openOnHover?: boolean | undefined;
   /** False when another panel takes over: the button would pull the focus away from that one. */
   readonly returnsFocus?: boolean | undefined;
+  /**
+   * Runs before a click opens the panel. `preventDefault` leaves the panel as it is, and closed
+   * until the pointer comes back.
+   */
+  readonly onTriggerClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined;
   readonly onTriggerPointerEnter?: (() => void) | undefined;
   readonly onTriggerFocus?: (() => void) | undefined;
   readonly side?: "top" | "bottom";
@@ -29,6 +41,7 @@ export function PopPanel(props: {
 }) {
   const { side = "bottom", align = "start", className = "w-[310px] p-1.5", anchor = null } = props;
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const isPressedRef = useRef(false);
   const openStateRef = useRef({ isOpen: props.isOpen, onOpenChange: props.onOpenChange });
   useEffect(() => {
     openStateRef.current = { isOpen: props.isOpen, onOpenChange: props.onOpenChange };
@@ -42,6 +55,7 @@ export function PopPanel(props: {
     return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
   }, []);
   const handleOpenChange = (next: boolean) => {
+    if (next && isPressedRef.current) return;
     if (props.isOpen === undefined) setUncontrolledOpen(next);
     props.onOpenChange?.(next);
   };
@@ -54,7 +68,14 @@ export function PopPanel(props: {
       {props.trigger !== undefined && (
         <PopoverTrigger
           render={props.trigger}
-          onPointerEnter={props.onTriggerPointerEnter}
+          onClick={(event) => {
+            props.onTriggerClick?.(event);
+            isPressedRef.current = event.defaultPrevented;
+          }}
+          onPointerEnter={() => {
+            isPressedRef.current = false;
+            props.onTriggerPointerEnter?.();
+          }}
           onFocus={props.onTriggerFocus}
         />
       )}

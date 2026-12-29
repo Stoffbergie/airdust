@@ -52,7 +52,7 @@ function readEnabledChatAccounts(db: DatabaseSync): ReadonlyArray<ChatAccountRow
   );
 }
 
-function isUnknownPersonName(name: string): boolean {
+export function isUnknownPersonName(name: string): boolean {
   return name.trim().toLowerCase() === "unknown person";
 }
 
