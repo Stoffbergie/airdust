@@ -20,10 +20,10 @@ import { mintAgentToken } from "../store/AgentSourceMutations.ts";
 import type { ScopedDb } from "../store/ScopedDb.ts";
 import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
 import {
-  type AccessAsker,
   type AccessRequest,
   type AccessRequests,
   type AccessWish,
+  type AskedAccess,
   type AskerId,
   hasAlready,
 } from "./AccessRequests.ts";
@@ -31,6 +31,7 @@ import {
 const MAX_NAME_LENGTH = 40;
 const MAX_REASON_LENGTH = 300;
 const MAX_ACCOUNTS = 10;
+const MAX_CONNECTIONS = 10;
 const MAX_ACCOUNT_LENGTH = 100;
 
 const WAITING = {
@@ -107,8 +108,8 @@ function readWish(params: CallArguments, level: AgentLevel): AccessWish {
   return { reason, level, accounts: readAccounts(params) };
 }
 
-function ask(requests: AccessRequests, asker: AccessAsker, wish: AccessWish): void {
-  const refusal = requests.add(asker, wish);
+function ask(requests: AccessRequests, ...asked: Parameters<AccessRequests["add"]>): void {
+  const refusal = requests.add(...asked);
   if (refusal !== undefined) throw new ArgumentError(refusal);
 }
 
@@ -120,20 +121,53 @@ function askForMore(host: AccessHost, scoped: ScopedDb, params: CallArguments): 
       "You have all of this that Airdust can give. Ask for a higher level, or other accounts",
     );
   }
-  ask(host.accessRequests, { agentId: scoped.connectionId }, wish);
+  ask(host.accessRequests, { ...wish, asker: { agentId: scoped.connectionId } });
   return WAITING;
+}
+
+const CONNECTION_ARGUMENTS = ["name", "level", "accounts", "icon", "iconColor"];
+
+/** What a new connection asks for, with the token that it gets when the owner agrees. */
+function readNewcomer(
+  params: CallArguments,
+  reason: unknown,
+): { readonly token: string; readonly asked: AskedAccess } {
+  const name = readOwnWords(params, "name", { maxLength: MAX_NAME_LENGTH, isNeeded: true });
+  const level = readChoice(params, "level", AGENT_LEVELS) ?? "read";
+  const wish = readWish({ ...params, reason }, level);
+  const wantsIcon = readText(params, "icon") !== "" || readText(params, "iconColor") !== "";
+  const icon = wantsIcon ? readIcon(params) : undefined;
+  const token = mintAgentToken();
+  return { token, asked: { ...wish, asker: { tokenHash: hashBearerToken(token), name, icon } } };
 }
 
 /** The token opens nothing until the owner approves, and is not told to anyone else or again. */
 function askToConnect(requests: AccessRequests, params: CallArguments): unknown {
-  refuseUnknownArguments(params, ["name", "level", "accounts", "reason", "icon", "iconColor"]);
-  const name = readOwnWords(params, "name", { maxLength: MAX_NAME_LENGTH, isNeeded: true });
-  const wish = readWish(params, readChoice(params, "level", AGENT_LEVELS) ?? "read");
-  const wantsIcon = readText(params, "icon") !== "" || readText(params, "iconColor") !== "";
-  const icon = wantsIcon ? readIcon(params) : undefined;
-  const token = mintAgentToken();
-  ask(requests, { tokenHash: hashBearerToken(token), name, icon }, wish);
+  refuseUnknownArguments(params, [...CONNECTION_ARGUMENTS, "reason"]);
+  const { token, asked } = readNewcomer(params, params["reason"]);
+  ask(requests, asked);
   return { ...WAITING, token };
+}
+
+function isRecord(value: unknown): value is CallArguments {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Asks for several connections in one go, such as one for each project. */
+function askToConnectSeveral(requests: AccessRequests, params: CallArguments): unknown {
+  refuseUnknownArguments(params, ["connections", "reason"]);
+  const wanted: unknown = params["connections"];
+  if (!Array.isArray(wanted) || !wanted.every(isRecord) || wanted.length > MAX_CONNECTIONS) {
+    throw new ArgumentError(`connections has to be a list of ${String(MAX_CONNECTIONS)} at most`);
+  }
+  const newcomers = wanted.map((one) => {
+    refuseUnknownArguments(one, CONNECTION_ARGUMENTS);
+    return readNewcomer(one, params["reason"]);
+  });
+  const [first, ...others] = newcomers.map(({ asked }) => asked);
+  if (first === undefined) throw new ArgumentError("Give at least one connection");
+  ask(requests, first, ...others);
+  return { ...WAITING, tokens: newcomers.map(({ token }) => token) };
 }
 
 function describeRequest(requests: AccessRequests, asker: AskerId) {
@@ -175,7 +209,10 @@ function answerRequest(host: AccessHost, call: AccessCall): LocalAccessResult {
   const { accessRequests: requests } = host;
   const { token, params, scoped } = call;
   if (scoped !== undefined) return { ok: true, data: askForMore(host, scoped, params) };
-  if (token === "") return { ok: true, data: askToConnect(requests, params) };
+  if (token === "") {
+    const askNow = params["connections"] === undefined ? askToConnect : askToConnectSeveral;
+    return { ok: true, data: askNow(requests, params) };
+  }
   const own = describeRequest(requests, { tokenHash: hashBearerToken(token) });
   if (own === undefined || own.state === "approved") {
     return { ok: false, code: "unauthorized", message: UNKNOWN_TOKEN_NOTE };

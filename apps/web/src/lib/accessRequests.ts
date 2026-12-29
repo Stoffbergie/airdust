@@ -1,4 +1,4 @@
-import type { AccessRequestView, AgentLevel, AgentRights } from "@airdust/contracts";
+import type { AccessRequestView, AgentIcon, AgentLevel, AgentRights } from "@airdust/contracts";
 import {
   AGENT_LEVELS,
   describeReceivers,
@@ -15,6 +15,16 @@ export interface WaitingRequest {
   readonly request: AccessRequestView;
   readonly agent: AgentConnection | undefined;
   readonly before: AgentRights;
+}
+
+/** What was asked in one go, to be answered in one go. */
+export type RequestGroup = readonly [WaitingRequest, ...ReadonlyArray<WaitingRequest>];
+
+/** What the person agrees to for one request. */
+export interface RequestAnswer {
+  readonly requestId: string;
+  readonly rights: AgentRights;
+  readonly icon: AgentIcon | undefined;
 }
 
 const MAX_NAMED_ACCOUNTS = 2;
@@ -37,15 +47,19 @@ function filterGroups(
   });
 }
 
-/** Puts each request beside the connection that made it. */
-export function listWaitingRequests(
+/** Puts each request beside the connection that made it, and those asked in one go together. */
+export function listRequestGroups(
   requests: ReadonlyArray<AccessRequestView>,
   agents: ReadonlyArray<AgentConnection>,
-): ReadonlyArray<WaitingRequest> {
-  return requests.map((request) => {
+): ReadonlyArray<RequestGroup> {
+  const waiting = requests.map((request): WaitingRequest => {
     const agent = agents.find(({ id }) => id === request.agentId);
     return { request, agent, before: agent?.rights ?? NO_RIGHTS };
   });
+  const byGroup = Map.groupBy(waiting, ({ request }) => request.groupId);
+  return [...byGroup.values()].flatMap(([first, ...others]) =>
+    first === undefined ? [] : [[first, ...others] as const],
+  );
 }
 
 function keepOnly(ids: ReadonlyArray<string>, allowed: ReadonlyArray<string>) {
@@ -96,7 +110,9 @@ export function listRequested(
 export function describeGrant(waiting: WaitingRequest, chosen: AgentRights): string {
   const { before } = waiting;
   if (!isWidened(before, chosen)) {
-    return before.read.length === 0 ? "Nothing yet." : "Nothing more than it has now.";
+    return before.read.length === 0
+      ? "Nothing, so it will not be connected."
+      : "Nothing more than it has now.";
   }
   const hadIds = new Set(before.write);
   const write = chosen.write.filter((id) => !hadIds.has(id));

@@ -152,6 +152,8 @@ export type AgentConnectionView = typeof AgentConnectionView.Type;
  */
 export const AccessRequestView = Schema.Struct({
   id: Schema.String,
+  /** Shared by what was asked in one go, to be answered in one go. */
+  groupId: Schema.String,
   /** The connection that asks for more. Left out when the assistant is not connected yet. */
   agentId: Schema.optional(Schema.String),
   name: Schema.String,

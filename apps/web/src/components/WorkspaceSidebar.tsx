@@ -20,7 +20,7 @@ function countPendingInvites({ inboxItems, rsvpById }: Workspace): number {
 
 function countAccessRequests({ snapshot }: Workspace): number {
   if (snapshot?.agentKeyProblem !== undefined) return 0;
-  return snapshot?.accessRequests?.length ?? 0;
+  return new Set(snapshot?.accessRequests?.map(({ groupId }) => groupId)).size;
 }
 
 function countMailByAccount(items: Workspace["inboxItems"]): Record<string, number> {
