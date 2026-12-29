@@ -16,15 +16,17 @@ interface MentionedGroup {
   readonly containerId: string;
   readonly messageId: string;
   readonly handle: string;
+  /** Has the names of all people in it looked up, and not only of those a card shows. */
+  readonly isForList: boolean;
 }
 
-/** Picks who is shown: people with a picture first, as those are the ones the reader knows. */
-function pickPeople(store: StoreDb, accountId: string, personKeys: ReadonlyArray<string>) {
+/** Lists who is known: people with a picture first, as those are the ones the reader knows. */
+function listPeople(store: StoreDb, accountId: string, personKeys: ReadonlyArray<string>) {
   const people = queryKnownPeople(store.db, accountId, personKeys);
   const named = people.filter(({ name }) => name.length > 0);
   const withPicture = named.filter(({ avatarUrl }) => avatarUrl !== undefined);
   const others = named.filter(({ avatarUrl }) => avatarUrl === undefined);
-  return [...withPicture, ...others].slice(0, PEOPLE_SHOWN);
+  return [...withPicture, ...others];
 }
 
 /** Looks up a few more people when too few are known to fill the card, and missing pictures. */
@@ -33,17 +35,19 @@ async function readShownPeople(
   conversation: ReachableChatConversation,
   {
     containerId,
+    isForList,
     personKeys,
-  }: Pick<MentionedGroup, "containerId"> & {
+  }: Pick<MentionedGroup, "containerId" | "isForList"> & {
     readonly personKeys: ReadonlyArray<string>;
   },
 ): Promise<void> {
   const { driver, listed } = conversation;
-  const known = pickPeople(store, driver.accountId, personKeys);
+  const known = listPeople(store, driver.accountId, personKeys);
   const knownKeys = new Set(known.map(({ id }) => id));
-  const personIds = personKeys
-    .filter((key) => !knownKeys.has(key))
-    .slice(0, PEOPLE_SHOWN - known.length);
+  const unknownKeys = personKeys.filter((key) => !knownKeys.has(key));
+  const personIds = isForList
+    ? unknownKeys
+    : unknownKeys.slice(0, Math.max(0, PEOPLE_SHOWN - known.length));
   if (personIds.length > 0) {
     await readPeople(store, conversation, {
       containerId,
@@ -53,9 +57,9 @@ async function readShownPeople(
     });
   }
   const teamId = listed.workspaceTeamId;
-  const withoutPicture = pickPeople(store, driver.accountId, personKeys).filter(
-    ({ avatarUrl }) => avatarUrl === undefined,
-  );
+  const withoutPicture = listPeople(store, driver.accountId, personKeys)
+    .slice(0, PEOPLE_SHOWN)
+    .filter(({ avatarUrl }) => avatarUrl === undefined);
   await Promise.all(
     withoutPicture.map(({ id }) => refreshPersonPicture(store, driver, { personId: id, teamId })),
   );
@@ -71,7 +75,7 @@ function describeGroup(
     name: group.name || `@${group.handle}`,
     ...(group.description.length > 0 && { description: group.description }),
     total: personKeys.length,
-    people: pickPeople(store, accountId, personKeys),
+    people: listPeople(store, accountId, personKeys),
   };
 }
 
@@ -80,7 +84,7 @@ export async function openChatGroup(
   store: StoreDb,
   mentioned: MentionedGroup,
 ): Promise<ChatGroupView | undefined> {
-  const { containerId, messageId, handle } = mentioned;
+  const { containerId, messageId, handle, isForList } = mentioned;
   const conversation = findUsableConversation(containerId, store);
   if (conversation === undefined) return undefined;
   const { driver, listed } = conversation;
@@ -89,8 +93,8 @@ export async function openChatGroup(
     const group = await driver.fetchMentionedGroup?.({ handle, messageId, workspaceTeamId });
     if (group === undefined) return undefined;
     const personKeys = group.personIds.map(toPersonKey);
-    await readShownPeople(store, conversation, { containerId, personKeys }).catch((err: unknown) =>
-      noteChatProblem(driver.accountId, err),
+    await readShownPeople(store, conversation, { containerId, isForList, personKeys }).catch(
+      (err: unknown) => noteChatProblem(driver.accountId, err),
     );
     return describeGroup(store, driver.accountId, group, personKeys);
   } catch (err) {

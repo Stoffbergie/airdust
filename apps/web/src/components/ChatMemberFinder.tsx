@@ -1,8 +1,9 @@
 import { MessageCircle } from "lucide-react";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import type { ChannelMemberView } from "@airdust/contracts";
 
+import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { findPeople } from "../lib/chatSearch.ts";
 import { useRowsInView } from "../lib/useRowsInView.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -19,7 +20,13 @@ function MemberRow(props: {
   readonly onFocused: () => void;
 }) {
   const { person, onOpenChat, onLookedAt } = props;
+  const { accountId, onStartChat } = useContext(ChatPersonContext);
   const { dmId } = person;
+  const canOpenChat = dmId !== undefined || (accountId !== undefined && onStartChat !== undefined);
+  const openChat = () => {
+    if (dmId !== undefined) onOpenChat(dmId);
+    else if (accountId !== undefined) onStartChat?.({ accountId, personId: person.id });
+  };
   const row = {
     onPointerEnter: () => onLookedAt(person.id),
     onPointerLeave: () => onLookedAt(undefined),
@@ -38,7 +45,7 @@ function MemberRow(props: {
       <span className="min-w-0 flex-1 truncate">{person.name}</span>
     </>
   );
-  if (person.isSelf || dmId === undefined) {
+  if (person.isSelf || !canOpenChat) {
     return (
       <div {...row}>
         {face}
@@ -51,7 +58,7 @@ function MemberRow(props: {
       type="button"
       {...row}
       aria-label={`Message ${person.name}`}
-      onClick={() => onOpenChat(dmId)}
+      onClick={openChat}
       onFocus={props.onFocused}
       className={`${row.className} cursor-pointer`}
     >

@@ -285,7 +285,7 @@ export const ChatGroupView = Schema.Struct({
   name: Schema.String,
   description: Schema.optional(Schema.String),
   total: Schema.Number,
-  /** The first few people in it. */
+  /** Those in it whose names are known. */
   people: Schema.Array(ChannelMemberView),
 });
 export type ChatGroupView = typeof ChatGroupView.Type;

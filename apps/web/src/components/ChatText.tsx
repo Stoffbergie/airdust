@@ -97,7 +97,8 @@ function ChatSpan(props: {
   readonly onOpenChannel: (channelId: string) => void;
 }) {
   const { span, onOpenChannel } = props;
-  const { channelId: activeChannelId, accountId, selfPersonId } = useContext(ChatPersonContext);
+  const context = useContext(ChatPersonContext);
+  const { channelId: activeChannelId, accountId, selfPersonId, onShowPeople } = context;
   const { channelId } = span;
   if (channelId !== undefined) {
     return (
@@ -130,6 +131,15 @@ function ChatSpan(props: {
     }
     if (isSlackGroup(accountId, span.text)) {
       return <ChatGroupCard key={name} handle={name} trigger={trigger} />;
+    }
+    if (onShowPeople !== undefined && context.ownNames?.includes(name) === true) {
+      return (
+        <MentionButton
+          span={span}
+          isSelfMention={isSelfMention}
+          onClick={() => onShowPeople("everyone here")}
+        />
+      );
     }
   }
   return (

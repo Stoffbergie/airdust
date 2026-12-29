@@ -10,6 +10,7 @@ import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
 
 const NAMES_SHOWN = 3;
+const FACES_SHOWN = 8;
 
 /** Such as `You, Annelie, Sipho and 11 more`. */
 function describePeople({ people, total }: ChatGroupView): string {
@@ -28,7 +29,7 @@ function GroupPeople({ group }: { readonly group: ChatGroupView }) {
   return (
     <div className="mt-3 flex flex-col gap-2">
       <div className="flex gap-1.5">
-        {group.people.map(({ id, name, initials, tint, avatarUrl }) => (
+        {group.people.slice(0, FACES_SHOWN).map(({ id, name, initials, tint, avatarUrl }) => (
           <span key={id} title={name} className="inline-flex">
             <AvatarBadge size="sm" initials={initials} tint={tint} avatarUrl={avatarUrl} />
           </span>
@@ -46,10 +47,10 @@ function describeTotal(group: ChatGroupView | null | undefined): string | undefi
   return group.total === 1 ? "1 person" : `${String(group.total)} people`;
 }
 
-/** Card showing what a mentioned group is for and who is in it. */
+/** Card showing what a mentioned group is for and who is in it. A click lists all of them. */
 export function ChatGroupCard(props: { readonly handle: string; readonly trigger: ReactElement }) {
   const { handle } = props;
-  const { channelId } = useContext(ChatPersonContext);
+  const { channelId, onShowPeople } = useContext(ChatPersonContext);
   const messageId = useContext(ChatMessageContext)?.id ?? "";
   const mentioned = { channelId, messageId, handle };
   const { isOpen, isReplaced, setIsOpen } = useSoleCard();
@@ -64,6 +65,12 @@ export function ChatGroupCard(props: { readonly handle: string; readonly trigger
       onOpenChange={setIsOpen}
       openOnHover
       returnsFocus={!isReplaced}
+      onTriggerClick={(event) => {
+        if (onShowPeople === undefined) return;
+        event.preventDefault();
+        setIsOpen(false);
+        onShowPeople(mentioned);
+      }}
       onTriggerPointerEnter={prefetch}
       onTriggerFocus={prefetch}
       side="bottom"
