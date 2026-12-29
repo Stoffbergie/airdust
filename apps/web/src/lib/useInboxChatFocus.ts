@@ -4,6 +4,7 @@ import type { InboxItem } from "./workspaceTypes.ts";
 
 interface InboxPicking {
   readonly items: ReadonlyArray<InboxItem>;
+  /** With the thread its row had when it was opened. */
   readonly selectedItem: InboxItem | null;
   /** The thread that is open beside the picked chat. */
   readonly openThreadId: string | null;
@@ -20,7 +21,10 @@ export function useInboxChatFocus(picking: InboxPicking): {
   /** How often the picked row was clicked since the keys last picked one. */
   readonly clickCount: number;
   readonly pickItem: InboxPicking["onSelectItem"];
-  /** Goes where the open row leads by now, a thread or the main chat, and writes there. */
+  /**
+   * Writes in what is open. When the row leads to another place than when it was opened, a thread
+   * or the main chat, it goes there first.
+   */
   readonly clickSelected: (id: string) => void;
 } {
   const { items, selectedItem, openThreadId } = picking;
@@ -40,8 +44,9 @@ export function useInboxChatFocus(picking: InboxPicking): {
   };
   const clickSelected = (id: string) => {
     const row = findRow(id);
-    const leadsElsewhere = row !== undefined && (row.threadParentId ?? null) !== openThreadId;
-    if (leadsElsewhere) pickItem(id, { markRead: true });
+    const hasMovedOn = row !== undefined && row.threadParentId !== selectedItem?.threadParentId;
+    const isShown = (row?.threadParentId ?? null) === openThreadId;
+    if (hasMovedOn && !isShown) pickItem(id, { markRead: true });
     else writeInChat(id, openThreadId);
   };
   return { chatBoxRef, clickCount: clicks?.count ?? 0, pickItem, clickSelected };
