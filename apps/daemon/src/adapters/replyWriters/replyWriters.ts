@@ -15,16 +15,26 @@ import {
 const SIGN_IN_TIMEOUT_MS = 10_000;
 const WRITE_TIMEOUT_MS = 20_000;
 
-let known: Environment | undefined;
+let environment: Environment | undefined;
+let hasShellAnswered = false;
 let reading: Promise<Environment | undefined> | undefined;
 
-/** Keeps the last answer of the shell. One that failed is asked for again the next time. */
-async function lookUpEnvironment(): Promise<Environment> {
+/** Keeps the last answer of the shell, or a guess for as long as it gave none. */
+async function askShell(): Promise<Environment> {
   reading ??= readTerminalEnvironment().finally(() => {
     reading = undefined;
   });
-  known = (await reading) ?? known;
-  return known ?? guessTerminalEnvironment();
+  const answer = await reading;
+  hasShellAnswered ||= answer !== undefined;
+  environment = answer ?? environment ?? guessTerminalEnvironment();
+  return environment;
+}
+
+/** Waits for the shell only once. While it gave no answer, it is asked again in the background. */
+async function getEnvironment(): Promise<Environment> {
+  const current = environment ?? (await askShell());
+  if (!hasShellAnswered) void askShell();
+  return current;
 }
 
 interface ProgramAnswer {
@@ -72,7 +82,7 @@ function writerFolder(dataDir: string): string {
 
 /** Finds the programs that can suggest a reply, and looks again each time. */
 export async function findReplyWriters(dataDir: string): Promise<ReplyWritersView["found"]> {
-  const env = await lookUpEnvironment();
+  const env = await askShell();
   const answers = await Promise.all(
     ReplyWriterId.literals.map(async (id) => ({
       id,
@@ -95,7 +105,7 @@ export async function writeReply(
 ): Promise<string | undefined> {
   const program = REPLY_WRITER_PROGRAMS[writer];
   const { hasWorked, output } = await runProgram(writer, program.writeArgs, {
-    env: known ?? (await lookUpEnvironment()),
+    env: await getEnvironment(),
     folder: writerFolder(options.dataDir),
     timeoutMs: WRITE_TIMEOUT_MS,
     input: options.chat,
