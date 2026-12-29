@@ -4,9 +4,9 @@ Airdust reads mail, chats and calendars, so we take a hole in it seriously.
 
 ## Report a problem
 
-Please [report it privately](https://github.com/Stoffbergie/airdust/security/advisories/new) and not in a public issue. Tell us which version you use, what somebody could do with it, and how to see it happen. Use made-up messages in your example.
+Please [report it privately](https://github.com/Stoffbergie/airdust/security/advisories/new) and not in a public issue. No GitHub account? Write to `dirk@stoffberg.dev`. Tell us which version you use, what somebody could do with it, and how to see it happen. Use made-up messages in your example.
 
-You get an answer there, and credit in the release notes if you want it.
+You get an answer, and credit in the release notes if you want it.
 
 ## Which versions get fixes
 

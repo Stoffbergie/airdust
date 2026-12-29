@@ -4,5 +4,5 @@ contact_links:
     url: https://airdust.stoff.dev/#questions
     about: Which apps it works with, why it needs access, and where your messages go.
   - name: A security problem
-    url: https://github.com/Stoffbergie/airdust/security/advisories/new
-    about: Please report it privately.
+    url: https://github.com/Stoffbergie/airdust/blob/main/SECURITY.md
+    about: How to report it privately.

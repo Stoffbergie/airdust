@@ -27,7 +27,7 @@ It uses the apps and sign-ins you already have. There is no Airdust account, and
 </p>
 
 > [!NOTE]
-> The words and pictures here follow the newest code. The current download, v0.2.2, is from 18 December and doesn't have WhatsApp, calls or this look yet. They come with the next release.
+> The words and pictures here follow the newest code. The current download, v0.2.2, is from 18 December and doesn't have WhatsApp, calls, the Feedback button or this look yet. They come with the next release.
 
 ## What it does
 
@@ -60,7 +60,7 @@ Airdust is independent. Apple, Microsoft, Slack and WhatsApp did not make it or 
 You need a Mac with Apple silicon (M1 or newer) on macOS 14 or later.
 
 1. [Download Airdust](https://github.com/Stoffbergie/airdust/releases/latest/download/Airdust-arm64.dmg), drag it to your Applications and open it.
-2. Turn on Full Disk Access when it asks. macOS keeps Mail and Notes locked, and this is the only switch that opens them.
+2. Turn on Full Disk Access when it asks. macOS keeps Mail, Notes and the WhatsApp messages locked, and this is the only switch that opens them.
 3. Pick the accounts you want to see, and allow your calendar.
 
 Sending is off until you turn it on.
@@ -83,14 +83,14 @@ You need Node 26, pnpm, and Rust for the command line tool. This runs Airdust in
 
 ```bash
 pnpm install
-export AIRDUST_MODE=fake AIRDUST_DATA_DIR=/tmp/airdust-dev AIRDUST_PORT=4328
+export AIRDUST_MODE=fake AIRDUST_DATA_DIR=~/.cache/airdust-readme AIRDUST_PORT=4328
 node apps/daemon/src/bin.ts
 ```
 
 Then, in a second terminal:
 
 ```bash
-export AIRDUST_DATA_DIR=/tmp/airdust-dev AIRDUST_PORT=4328
+export AIRDUST_DATA_DIR=~/.cache/airdust-readme AIRDUST_PORT=4328
 pnpm --filter @airdust/web dev
 ```
 
