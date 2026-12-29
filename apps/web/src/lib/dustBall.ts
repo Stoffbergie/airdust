@@ -4,6 +4,7 @@ const FULL_CIRCLE = Math.PI * 2;
 const SPECK_COUNT = 3600;
 const SPIN_PER_MS = 0.000_07;
 const MOVE_MS = 520;
+const ARRIVED_AT = 0.0005;
 const GATHER_PER_MS = 0.000_45;
 const JOINING = 0.22;
 /** How far a loose speck floats to either side, as a share of the width of the window. */
@@ -25,12 +26,18 @@ export interface DustPlace {
 }
 
 interface DustSpot {
-  readonly x: number;
-  readonly y: number;
-  readonly reach: number;
+  x: number;
+  y: number;
+  reach: number;
 }
 
-const ARRIVED: DustSpot = { x: 0, y: 0, reach: 0 };
+/** A move from one place to another. A new move can start before the last one is finished. */
+interface Glide {
+  readonly from: DustPlace;
+  readonly to: DustPlace;
+  /** The share of the way that is left, from 1 to 0. */
+  readonly left: number;
+}
 
 function clamp(value: number, least: number, most: number): number {
   return Math.min(most, Math.max(least, value));
@@ -46,11 +53,8 @@ export class DustBall {
   readonly #context: CanvasRenderingContext2D | null;
   readonly #specks: ReadonlyArray<DustSpeck> = spreadDust(SPECK_COUNT);
   #place: DustPlace;
-  /**
-   * How far the ball still is from its place, in the same units as the place, so that it keeps its
-   * proportions in a resized window. It shrinks to nothing while the ball glides.
-   */
-  #offset: DustSpot = ARRIVED;
+  /** The moves that are not finished yet. */
+  #glides: ReadonlyArray<Glide> = [];
   #gathered: number;
   #wantedGathered: number;
   #clock = 0;
@@ -80,15 +84,10 @@ export class DustBall {
   }
 
   moveTo(place: DustPlace, gathered: number): void {
-    const unit = this.#findUnit();
-    const before = this.#findSpot();
-    this.#place = place;
-    const after = this.#findSpot();
-    this.#offset = {
-      x: this.#offset.x + (before.x - after.x) / Math.max(1, this.#canvas.clientWidth),
-      y: this.#offset.y + (before.y - after.y) / unit,
-      reach: this.#offset.reach + (before.reach - after.reach) / unit,
-    };
+    if (place !== this.#place) {
+      this.#glides = [...this.#glides, { from: this.#place, to: place, left: 1 }];
+      this.#place = place;
+    }
     this.#wantedGathered = gathered;
     if (this.#isStill) this.#arrive();
   }
@@ -102,15 +101,21 @@ export class DustBall {
     this.#draw();
   }
 
-  #findUnit(): number {
-    const { clientWidth: width, clientHeight: height } = this.#canvas;
-    return clamp(Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT), 0.72, 1.25);
+  /** Where the ball is now. It is worked out from the places, so it also holds in a resized window. */
+  #findSpot(): DustSpot {
+    const spot = this.#measure(this.#place);
+    for (const { from, to, left } of this.#glides) {
+      const [start, end] = [this.#measure(from), this.#measure(to)];
+      spot.x += (start.x - end.x) * left;
+      spot.y += (start.y - end.y) * left;
+      spot.reach += (start.reach - end.reach) * left;
+    }
+    return spot;
   }
 
-  #findSpot(): DustSpot {
+  #measure({ x, y, from, radius }: DustPlace): DustSpot {
     const { clientWidth: width, clientHeight: height } = this.#canvas;
-    const { x, y, from, radius } = this.#place;
-    const unit = this.#findUnit();
+    const unit = clamp(Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT), 0.72, 1.25);
     const reach = radius * unit;
     if (from === "top") return { x: x * width, y: y * unit, reach };
     const nearest = WORDS_END * unit + reach;
@@ -118,7 +123,7 @@ export class DustBall {
   }
 
   #arrive(): void {
-    this.#offset = ARRIVED;
+    this.#glides = [];
     this.#gathered = this.#wantedGathered;
     this.#draw();
   }
@@ -127,9 +132,10 @@ export class DustBall {
     const step = this.#lastFrame === 0 ? 0 : Math.min(50, now - this.#lastFrame);
     this.#lastFrame = now;
     this.#clock += step;
-    const left = Math.exp(-step / MOVE_MS);
-    const { x, y, reach } = this.#offset;
-    this.#offset = { x: x * left, y: y * left, reach: reach * left };
+    const remaining = Math.exp(-step / MOVE_MS);
+    this.#glides = this.#glides
+      .map((glide) => ({ ...glide, left: glide.left * remaining }))
+      .filter(({ left }) => left > ARRIVED_AT);
     const most = step * GATHER_PER_MS;
     this.#gathered += clamp(this.#wantedGathered - this.#gathered, -most, most);
     this.#draw();
@@ -140,11 +146,7 @@ export class DustBall {
     const context = this.#context;
     if (context === null) return;
     const { clientWidth: width, clientHeight: height } = this.#canvas;
-    const spot = this.#findSpot();
-    const unit = this.#findUnit();
-    const middleX = spot.x + this.#offset.x * width;
-    const middleY = spot.y + this.#offset.y * unit;
-    const reach = spot.reach + this.#offset.reach * unit;
+    const { x: middleX, y: middleY, reach } = this.#findSpot();
     const angle = this.#clock * SPIN_PER_MS;
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
     context.clearRect(0, 0, width, height);

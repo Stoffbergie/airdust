@@ -40,7 +40,7 @@ function useSyncProgress(
 
   useEffect(() => {
     const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (shown < trueProgress) {
+    if (shown !== trueProgress) {
       const step = isReduced ? trueProgress : Math.min(trueProgress, shown + 30);
       const timer = window.setTimeout(() => advance(step), isReduced ? 120 : 280);
       return () => window.clearTimeout(timer);
