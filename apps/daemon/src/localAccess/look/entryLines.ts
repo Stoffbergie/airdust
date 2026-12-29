@@ -60,6 +60,11 @@ export function withNotes(line: string, notes: ReadonlyArray<string>): string {
   return note === "" ? line : `${line} (${note})`;
 }
 
+/** Says how many a search found in the same chat, when it is several. */
+export function writeFoundTimes({ foundTimes }: Entry): string {
+  return foundTimes === undefined ? "" : `${String(foundTimes)} found in this chat`;
+}
+
 /** Writes who wrote where and when, then what: `m4 Ann, ann@work.co, 09:12: Budget "Can you"`. */
 export function writeEntry(entry: Entry, { scoped, now }: Reader): string {
   const [from, title] = [readEntryText(entry, "from"), readEntryText(entry, "title")];
@@ -81,6 +86,7 @@ export function writeEntry(entry: Entry, { scoped, now }: Reader): string {
     until === "" ? "" : `put off until ${writeTime(until, now)}`,
     entry["flagged"] === true ? "flagged" : "",
     answeredBy === "" ? "" : `already answered by ${answeredBy}`,
+    writeFoundTimes(entry),
   ]);
 }
 

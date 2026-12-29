@@ -3,7 +3,7 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import type { ChatSenderRow } from "./chatAvatars.ts";
 import { sqlAll } from "./queryRows.ts";
-import { buildRangeCondition, limitItems } from "./searchConditions.ts";
+import { buildRangeCondition, IS_NOT_UNSENT_SQL, limitItems } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { buildVisibleItemCondition } from "./SearchEntityQueries.ts";
 import { buildFtsExpression, type SearchTerm } from "./searchText.ts";
@@ -63,7 +63,9 @@ function buildVisibleCondition(ctx: SearchContext): string {
     SELECT 1 FROM notes_index locked_note
     WHERE locked_note.id = substr(i.id, 6) AND i.id = 'item-' || locked_note.id
       AND locked_note.locked = 1)`;
-  return ctx.isConnectionSearch ? `${visibleItem} AND ${notLocked}` : visibleItem;
+  return ctx.isConnectionSearch
+    ? `${visibleItem} AND ${notLocked} AND ${IS_NOT_UNSENT_SQL}`
+    : visibleItem;
 }
 
 function buildNarrowedExpression(
