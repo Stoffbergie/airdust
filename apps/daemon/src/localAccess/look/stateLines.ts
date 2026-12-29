@@ -107,7 +107,7 @@ export async function writeInState(
   }
   if (state === "owed" && question.from !== undefined && !isMe(question.from)) {
     throw new ArgumentError(
-      "is:owed lists what the person asked. Leave out from: and give the other name as a word",
+      "is:owed lists what the person asked. Use to: for whom they asked, like to:ann",
     );
   }
   const { scoped } = reader;
