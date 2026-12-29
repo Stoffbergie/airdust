@@ -255,8 +255,8 @@ function keepWanted(
   );
 }
 
-/** What every link starts with. The words of a message that can be found have all links in it. */
-const LINK_START = "http";
+/** What links start with. The words of a message that can be found have all links in it. */
+const LINK_START = "https";
 
 function cannotFind(terms: ReadonlyArray<SearchTerm>, options: ScopedSearchOptions): boolean {
   if (terms.length === 0 && !isLimited(options.limits)) return true;

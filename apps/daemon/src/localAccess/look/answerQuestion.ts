@@ -35,13 +35,25 @@ function findAccounts(name: string, { scoped }: Reader): ReadonlyArray<string> {
   );
 }
 
-/** Finds the chats that are called this, or else those with all of these words in their name. */
-function findChats(name: string, { scoped }: Reader): ReadonlyArray<string> {
+/**
+ * Finds the chat with this id, those that are called this, or else those with all of these words in
+ * their name.
+ */
+function findChats(
+  name: string,
+  accountIds: ReadonlyArray<string> | undefined,
+  { scoped }: Reader,
+): ReadonlyArray<string> {
   const wanted = foldText(name.replace(/^#/, ""));
-  const chats = scoped.listChats({ offset: 0, limit: MOST_CHATS }).items.map((chat) => ({
-    id: readEntryText(chat, "id"),
-    name: foldText(readEntryText(chat, "name")),
-  }));
+  const chats = scoped
+    .listChats({ offset: 0, limit: MOST_CHATS })
+    .items.filter((chat) => accountIds?.includes(readEntryText(chat, "accountId")) ?? true)
+    .map((chat) => ({
+      id: readEntryText(chat, "id"),
+      name: foldText(readEntryText(chat, "name")),
+    }));
+  const wantedId = scoped.resolveId(name);
+  if (chats.some(({ id }) => id === wantedId)) return [wantedId];
   const exact = chats.filter((chat) => chat.name === wanted);
   const found =
     exact.length > 0
@@ -118,10 +130,11 @@ function pickTime(
 
 /** Finds the accounts, chats and people to search for, when only some were asked for. */
 function findPlaces({ account, chat, person }: Question, nowMs: number, reader: Reader) {
+  const accountIds = account === undefined ? undefined : findAccounts(account, reader);
   return {
     people: person === undefined ? undefined : reader.scoped.findPeople({ who: person, nowMs }),
-    accountIds: account === undefined ? undefined : findAccounts(account, reader),
-    chatIds: chat === undefined ? undefined : findChats(chat, reader),
+    accountIds,
+    chatIds: chat === undefined ? undefined : findChats(chat, accountIds, reader),
   };
 }
 
