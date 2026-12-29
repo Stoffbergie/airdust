@@ -3,7 +3,11 @@ import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 import { nameAddress, namesOtherSite, readHost, removeTracking } from "./webAddressNames.ts";
 import { splitWebLinks } from "./webLinks.ts";
 
-type Spans = ReadonlyArray<ChatTextSpan>;
+interface TidySpan extends ChatTextSpan {
+  /** Code between backticks that nobody made into code. It stays as it was sent. */
+  readonly isRawCode?: boolean;
+}
+type Spans = ReadonlyArray<TidySpan>;
 
 interface TidyRule {
   readonly pattern: RegExp;
@@ -13,8 +17,9 @@ interface TidyRule {
   readonly replace: (match: RegExpExecArray, spans: Spans) => Spans | undefined;
 }
 
-const MAY_BE_UNTIDY = /https?:\/\/|`\S|\*\S|^#{2,6} |\\[&.*#]/im;
-const CODE_BLOCK = /``/;
+const MAY_BE_UNTIDY = /https?:\/\/|\*\S|^#{2,6} |\\[&.*#]/im;
+const CODE_BLOCK = /```/;
+const RAW_CODE = /(?<![\\`])(?:`[^`\n]+`|``(?!`)[^\n]{1,500}?``)(?!`)/g;
 const ADDRESS = /^https?:\/\/\S+$/i;
 const ESCAPED_IN_ADDRESS = /\\(?=[&_*~()[\]#.-])/g;
 
@@ -29,9 +34,11 @@ function sliceSpans(spans: Spans, from: number, to: number): Spans {
 
 const joinText = (spans: Spans) => spans.map(({ text }) => text).join("");
 
+const isName = ({ mention, channelId }: TidySpan) => mention === true || channelId !== undefined;
+
 /** Names of people and channels, and code, are never read as marks. */
-function isFixed({ code, mention, channelId }: ChatTextSpan): boolean {
-  return code === true || mention === true || channelId !== undefined;
+function isFixed(span: TidySpan): boolean {
+  return isName(span) || span.code === true || span.isRawCode === true;
 }
 
 /** A name that mentions another site than the link opens gets the real one beside it. */
@@ -61,19 +68,15 @@ function hasFixedMarks(spans: Spans, size: number): boolean {
 
 const MARK_RULES: ReadonlyArray<TidyRule> = [
   {
-    pattern: /`(?=\S)[^`\n]+(?<=\S)`/g,
-    replace: ([whole], spans) =>
-      sliceSpans(spans, 1, whole.length - 1).map((span) => ({ ...span, code: true })),
-  },
-  {
     pattern: /\[([^\]\n]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/gi,
+    isBlocked: (spans) => spans.some(isName) || hasFixedMarks(spans, 1),
     replace: ([, label = "", target = ""], spans) =>
       spans[0]?.href === undefined
         ? toNamedLink(sliceSpans(spans, 1, 1 + label.length), target)
         : undefined,
   },
   {
-    pattern: /(?<![^\s([{"'“‘])\*{3}(?=\S)([^*\n]+)(?<=\S)\*{3}(?![^\s.,;:!?)\]}"'”’])/g,
+    pattern: /(?<![^\s([{"'“‘])\*{3}(?=\S)([^\n]{1,500}?)(?<=\S)\*{3}(?![^\s.,;:!?)\]}"'”’])/g,
     isBlocked: (spans) => hasFixedMarks(spans, 3),
     replace: ([whole], spans) =>
       sliceSpans(spans, 3, whole.length - 3).map((span) => ({
@@ -83,7 +86,7 @@ const MARK_RULES: ReadonlyArray<TidyRule> = [
       })),
   },
   {
-    pattern: /(?<![^\s([{"'“‘])\*\*(?=\S)([^\n]+?)(?<=\S)\*\*(?![^\s.,;:!?)\]}"'”’])/g,
+    pattern: /(?<![^\s([{"'“‘])\*\*(?=\S)([^\n]{1,500}?)(?<=\S)\*\*(?![^\s.,;:!?)\]}"'”’])/g,
     isBlocked: (spans) => hasFixedMarks(spans, 2),
     replace: ([whole], spans) =>
       sliceSpans(spans, 2, whole.length - 2).map((span) => ({ ...span, bold: true })),
@@ -157,13 +160,13 @@ function applyRule(spans: Spans, rule: TidyRule): Spans {
 }
 
 /** Shortens a link that shows its own address. One with a name of its own keeps that name. */
-function shortenLinks(span: ChatTextSpan): Spans {
-  if (isFixed(span)) return [span];
+function shortenLinks(span: TidySpan): Spans {
   if (span.href !== undefined) {
-    const isOwnAddress = span.text === span.href && ADDRESS.test(span.text);
+    const isOwnAddress = !isFixed(span) && span.text === span.href && ADDRESS.test(span.text);
     if (isOwnAddress) return toNamedLink([span], span.href) ?? [span];
     return [{ ...span, href: removeTracking(span.href) }];
   }
+  if (isFixed(span)) return [span];
   return splitWebLinks(span.text).flatMap(({ text, href }) => {
     const piece = { ...span, text };
     return href === undefined ? [piece] : (toNamedLink([piece], href) ?? [piece]);
@@ -174,17 +177,32 @@ function isSameSpan(a: ChatTextSpan, b: ChatTextSpan | undefined): boolean {
   return b !== undefined && JSON.stringify(a) === JSON.stringify(b);
 }
 
+function markRawCode(spans: Spans): Spans {
+  const text = joinText(spans);
+  let done = 0;
+  const parts = [...text.matchAll(RAW_CODE)].flatMap(({ 0: code, index }) => {
+    const before = sliceSpans(spans, done, index);
+    done = index + code.length;
+    return [
+      ...before,
+      ...sliceSpans(spans, index, done).map((span) => ({ ...span, isRawCode: true })),
+    ];
+  });
+  return done === 0 ? spans : [...parts, ...sliceSpans(spans, done, text.length)];
+}
+
 function tidyBlock(block: ChatBodyBlock): ChatBodyBlock {
   if (block.kind !== "text" && block.kind !== "quote") return block;
   const text = joinText(block.spans);
   const hasLink = block.spans.some(({ href }) => href !== undefined);
   if (CODE_BLOCK.test(text) || (!hasLink && !MAY_BE_UNTIDY.test(text))) return block;
-  const linked = MARK_RULES.reduce(applyRule, block.spans).flatMap(shortenLinks);
+  const sent = markRawCode(block.spans);
+  const linked = MARK_RULES.reduce(applyRule, sent).flatMap(shortenLinks);
   const spans = applyRule(linked, ESCAPE_RULE);
   const isSame =
-    spans.length === block.spans.length &&
-    spans.every((span, index) => isSameSpan(span, block.spans[index]));
-  return isSame ? block : { ...block, spans };
+    spans.length === sent.length && spans.every((span, index) => isSameSpan(span, sent[index]));
+  if (isSame) return block;
+  return { ...block, spans: spans.map(({ isRawCode: _isRawCode, ...span }) => span) };
 }
 
 /**

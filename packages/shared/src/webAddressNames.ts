@@ -5,7 +5,8 @@ const GOOGLE_MAPS_HOST = /^(?:maps\.|www\.)?google\.(?:com|(?:com?\.)?[a-z]{2})$
 const APPLE_MAPS_HOST = "maps.apple.com";
 const COORDINATES = /^-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?$/;
 const NOT_IN_HOST = /[^\p{L}\p{N}.-]+/u;
-const HOST_ENDING = /[\p{L}\p{N}-]\.\p{L}{2}|^localhost$/iu;
+const HOST_ENDING = /[\p{L}\p{N}-]\.\p{L}{2}/u;
+const OWN_COMPUTER = /\blocalhost:\d/i;
 const HIDES_A_SITE = /\p{Cf}|[。．｡](?=[\p{L}\p{N}])|\\\.|\b\d{1,3}(?:\.\d{1,3}){3}\b/u;
 const PLACE_IN_PATH = /^\/maps\/(?:place|search)\/([^/@]+)/;
 
@@ -42,7 +43,9 @@ function listNamedHosts(words: string): ReadonlyArray<string> {
 /** Whether words could be taken for another address than the one they open. */
 export function namesOtherSite(words: string, address: string): boolean {
   if (HIDES_A_SITE.test(words)) return true;
-  return listNamedHosts(words).some((host) => host !== readHost(address));
+  const site = readHost(address);
+  if (OWN_COMPUTER.test(words) && site !== "localhost") return true;
+  return listNamedHosts(words).some((host) => host !== site);
 }
 
 function decodeWords(text: string): string | undefined {
