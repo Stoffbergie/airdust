@@ -3,6 +3,7 @@ import { formatLocalIso } from "../../store/ScopedItem.ts";
 import { ArgumentError, readText } from "../callArguments.ts";
 import { describeCatchUp } from "../describeUse.ts";
 import type { Operation } from "../ScopeGuard.ts";
+import { writeAccounts } from "./accountLines.ts";
 import { answerQuestion } from "./answerQuestion.ts";
 import { readNextPart, writeNeedsMeNow } from "./needsMeNow.ts";
 import { writeNow } from "./plainLines.ts";
@@ -26,6 +27,9 @@ export const look: Operation = async (scoped, params) => {
   if (first === "" || next !== undefined) {
     const { text, amount } = await writeNeedsMeNow(scoped, next);
     return { ok: true, data: text, use: describeCatchUp(amount) };
+  }
+  if (/^accounts$/i.test(first) && questions.length === 1) {
+    return { ok: true, data: writeAccounts(scoped) };
   }
   const nowMs = Date.now();
   const reader = { scoped, now: formatLocalIso(nowMs) };

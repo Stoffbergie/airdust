@@ -23,9 +23,7 @@ const STATE_NOTES: Readonly<Record<OwnMessage["state"], string>> = {
 function readOwnId(params: Record<string, unknown>): string {
   const id = readText(params, "id");
   if (id !== "") return id;
-  throw new ArgumentError(
-    "Give the id of the message you wrote. draft_reply, draft_message and send_reply gave it",
-  );
+  throw new ArgumentError("Give the id of the message you wrote. You got it when you wrote that");
 }
 
 /** Says what became of a message that this connection wrote. */

@@ -44,9 +44,7 @@ export function readMessageText(params: CallArguments): string {
 export function readId(params: CallArguments, purpose: string): string {
   const id = readText(params, "id");
   if (id !== "") return id;
-  throw new ArgumentError(
-    `Give the id of ${purpose}. search, inbox_list, chats_list and calendar_list give ids`,
-  );
+  throw new ArgumentError(`Give the id of ${purpose}. look gives ids`);
 }
 
 function readCount(params: CallArguments, key: string, least: number): number | undefined {
