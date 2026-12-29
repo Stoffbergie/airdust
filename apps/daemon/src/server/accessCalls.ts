@@ -14,6 +14,7 @@ import type { ScopedDb } from "../store/ScopedDb.ts";
 import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
 import {
   type AccessAsker,
+  type AccessRequest,
   type AccessRequests,
   type AccessWish,
   type AskerId,
@@ -32,7 +33,7 @@ const WAITING = {
 
 const REQUEST_NOTES = {
   waiting: WAITING.note,
-  approved: "The person agreed, maybe to less than you asked for. whoami shows what you may do",
+  approved: "The person agreed. whoami shows what you may do",
   declined: "The person said no. Do not ask again unless they tell you to",
   expired: "Nobody answered within a day. Ask again only if it is still needed",
 };
@@ -115,8 +116,19 @@ function askToConnect(requests: AccessRequests, params: CallArguments): unknown 
 }
 
 function describeRequest(requests: AccessRequests, asker: AskerId) {
-  const state = requests.findState(asker);
+  const state = requests.findLast(asker)?.state;
   return state === undefined ? undefined : { state, note: REQUEST_NOTES[state] };
+}
+
+const REDUCED_NOTE =
+  "You got less than you asked for. whoami shows what you may do. Work with that, and do not ask for the rest again unless the person tells you to";
+
+/** Tells a connection what it asked for last, and whether it got all of that. */
+function describeOutcome(request: AccessRequest | undefined) {
+  if (request === undefined) return undefined;
+  const { state, level, accounts, isReduced } = request;
+  const note = isReduced ? REDUCED_NOTE : REQUEST_NOTES[state];
+  return { state, asked: { level, accounts }, isReduced, note };
 }
 
 const AGENTS_PAUSED: LocalAccessResult = {
@@ -155,7 +167,11 @@ function answerStatus(requests: AccessRequests, call: AccessCall): LocalAccessRe
   const { token, params, scoped } = call;
   refuseUnknownArguments(params, []);
   if (scoped !== undefined) {
-    const request = describeRequest(requests, { agentId: scoped.connectionId });
+    const last = requests.findLast(
+      { agentId: scoped.connectionId },
+      { tokenHash: hashBearerToken(token) },
+    );
+    const request = describeOutcome(last);
     return { ok: true, data: { state: "connected", level: scoped.level, request } };
   }
   const own = describeRequest(requests, { tokenHash: hashBearerToken(token) });
