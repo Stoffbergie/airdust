@@ -110,13 +110,13 @@ function limitToChats(chatIds: ReadonlyArray<string> | undefined): ItemLimit {
 
 /** Leaves out files that are not from these people. Whom a mail went to is not known here. */
 export function limitFiles(ctx: Pick<SearchContext, "narrowing">): ItemLimit {
-  const { people, mine, fileType } = ctx.narrowing ?? {};
+  const { people, mine, chatIds, fileType } = ctx.narrowing ?? {};
   const type: ItemLimit =
     fileType === undefined
       ? NO_LIMIT
       : { sql: "AND a.filename LIKE '%.' || ? || '%'", params: [fileType] };
   const items = limitItems(ctx);
-  if (people === undefined || mine !== undefined) return joinLimits([items, type]);
+  if ((mine ?? chatIds) !== undefined || people === undefined) return joinLimits([items, type]);
   const inMail = {
     sql: `AND ((i.source = 'mail' AND lower(i.sender_email) IN (SELECT value FROM json_each(?)))
       OR (TRUE ${items.sql}))`,

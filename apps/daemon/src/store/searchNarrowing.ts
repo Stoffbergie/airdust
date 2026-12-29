@@ -30,10 +30,8 @@ export interface SearchLimits {
 }
 
 export function isLimited(limits: SearchLimits | undefined): boolean {
-  return (
-    (limits?.from ?? limits?.range ?? limits?.people ?? limits?.chatIds ?? limits?.hasLink) !==
-    undefined
-  );
+  const limit = limits?.from ?? limits?.range ?? limits?.people ?? limits?.chatIds;
+  return limit !== undefined || limits?.hasLink === true;
 }
 
 /** Whether this stands for the person Airdust belongs to, instead of naming someone. */
