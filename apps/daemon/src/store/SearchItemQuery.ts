@@ -246,3 +246,21 @@ export function findItemRows(
   }
   return [...rows.values()];
 }
+
+/** Tells which rows have the words in the names of their writer and chat, and none in the text. */
+export function findRowsNamedOnly(
+  ctx: SearchContext,
+  account: { readonly seq: number },
+  rows: ReadonlyArray<FoundItemRow>,
+): ReadonlySet<number> {
+  const bodyTable = toPartitionTableName("body", account.seq);
+  const anyWord = ctx.terms.map((term) => buildFtsExpression([term])).join(" OR ");
+  const named = sqlAll<{ readonly rowid: number }>(
+    ctx.db,
+    `SELECT rowid FROM ${bodyTable}
+     WHERE ${bodyTable} MATCH ? AND rowid IN (SELECT value FROM json_each(?))`,
+    `{subject sender} : (${buildFtsExpression(ctx.terms)}) NOT body : (${anyWord})`,
+    JSON.stringify(rows.map(({ rowid }) => rowid)),
+  );
+  return new Set(named.map(({ rowid }) => rowid));
+}

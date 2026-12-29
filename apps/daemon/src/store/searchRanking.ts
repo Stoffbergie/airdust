@@ -43,6 +43,8 @@ export interface RankedResult {
   readonly score: number;
   /** Whether it has the typed text as it is, whatever those words were read as. */
   readonly isAsTyped?: boolean | undefined;
+  /** Whether a chat message was found by the names of its writer and chat, not by its text. */
+  readonly isFoundByName?: boolean | undefined;
   readonly result: SearchResultView;
 }
 
@@ -67,6 +69,7 @@ export function rankResult(
     readonly sender: string;
     readonly rankIndex: number;
     readonly bm25?: number | undefined;
+    readonly isFoundByName?: boolean | undefined;
   },
 ): RankedResult {
   const score = scoreSearchHit({
@@ -82,6 +85,7 @@ export function rankResult(
     score:
       score + (ctx.asTypedScore ?? 0) + (isNamedPerson(ctx, found.sender) ? ABOUT_THE_PERSON : 0),
     isAsTyped: ctx.asTypedScore !== undefined,
+    isFoundByName: found.isFoundByName,
     result,
   };
 }
@@ -116,10 +120,11 @@ function dropMessagesOfSurvivingChats(
   if (survivingWhole.length === 0) return pool;
   const lastMessageAt = new Map(survivingWhole.map(({ chatId, atMs }) => [chatId, atMs]));
   const droppedChats = new Set<string>();
-  return pool.filter(({ result: { kind, targetId, chatId, atMs, threadParentId } }) => {
+  return pool.filter(({ isFoundByName, result }) => {
+    const { kind, targetId, chatId, atMs, threadParentId } = result;
     if (kind !== "chat" || targetId === undefined || chatId === undefined) return true;
     if (!lastMessageAt.has(chatId)) return true;
-    if (isOnlyName) return false;
+    if (isOnlyName || isFoundByName === true) return false;
     if (threadParentId !== undefined) return true;
     if (lastMessageAt.get(chatId) !== atMs || droppedChats.has(chatId)) return true;
     droppedChats.add(chatId);
@@ -127,13 +132,18 @@ function dropMessagesOfSurvivingChats(
   });
 }
 
-function prioritizeWholeChats(ones: ReadonlyArray<RankedResult>): Array<RankedResult> {
-  const whole = ones.filter(
-    ({ result }) => result.kind === "chat" && result.targetId === undefined,
-  );
-  if (whole.length === 0) return [...ones];
-  const rest = ones.filter(({ result }) => result.kind !== "chat" || result.targetId !== undefined);
-  return [...whole, ...rest];
+function isWholeChat({ result }: RankedResult): boolean {
+  return result.kind === "chat" && result.targetId === undefined;
+}
+
+/** Puts chats with the typed name, and messages with the words, before what only a name found. */
+function prioritizeWholeChats(
+  ones: ReadonlyArray<RankedResult>,
+  isOnlyName: boolean,
+): ReadonlyArray<RankedResult> {
+  const goesFirst = (one: RankedResult) =>
+    isOnlyName ? isWholeChat(one) : one.isFoundByName !== true;
+  return [...ones.filter(goesFirst), ...ones.filter((one) => !goesFirst(one))];
 }
 
 function pickBest(
@@ -141,7 +151,7 @@ function pickBest(
   limit: number,
   isOnlyName: boolean,
 ): Array<RankedResult> {
-  let pool = isOnlyName ? prioritizeWholeChats(ones) : ones;
+  let pool = prioritizeWholeChats(ones, isOnlyName);
   for (;;) {
     const candidate = pickSlots(pool, limit);
     const survivingWhole = candidate
