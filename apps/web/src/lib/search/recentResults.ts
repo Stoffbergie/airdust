@@ -68,8 +68,8 @@ function listChats({ channels, directMessages }: RecentThings): Array<SearchResu
   return chats.flatMap(({ chat, last }) => {
     if (chat.isRepeated || last === undefined || last.atMs <= 0) return [];
     const { id, source, accountId, name: title } = chat;
-    const { preview: note, atMs } = last;
-    return [{ id, kind: "chat" as const, source, accountId, title, note, atMs, chatId: id }];
+    const { atMs } = last;
+    return [{ id, kind: "chat" as const, source, accountId, title, note: "", atMs, chatId: id }];
   });
 }
 

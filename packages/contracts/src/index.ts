@@ -171,6 +171,7 @@ export {
   SearchResultKind,
   SearchResultView,
 } from "./search.ts";
+export { SearchPreviewView } from "./searchPreview.ts";
 export {
   AppleMailState,
   DaemonPushEvent,

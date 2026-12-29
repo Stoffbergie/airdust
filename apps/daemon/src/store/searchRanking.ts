@@ -191,8 +191,8 @@ function findChatsOfPeople(
     .map(({ result }) => result);
 }
 
-/** Tells of a person with a chat what the chat would tell: its last message, and when that was. */
-function addLastMessage(
+/** Tells of a person with a chat what the chat would tell: when its last message was. */
+function addLastMoment(
   result: SearchResultView,
   chatsOfPeople: ReadonlyArray<SearchResultView>,
 ): SearchResultView {
@@ -213,7 +213,7 @@ export function groupByKind(
   const entries = Array.from(groups, ([kind, ones]) => ({
     kind,
     results: pickBest(ones, limitOf(kind, isOnlyGroup(kind)), isOnlyName, chatsOfPeople).map(
-      ({ result }) => addLastMessage(result, chatsOfPeople),
+      ({ result }) => addLastMoment(result, chatsOfPeople),
     ),
   })).filter(({ results }) => results.length > 0);
   return askedKind === undefined
@@ -252,7 +252,7 @@ function toPersonResult(ctx: AnswerContext, person: KnownPerson): SearchResultVi
     avatarUrl: ctx.findPicture(person.accountId, person.subjectId),
     email,
     chatId: person.chatId && findShownCopy(ctx, person.chatId),
-    personId: isWithoutChat ? person.personKey : undefined,
+    personId: person.source === "mail" ? undefined : person.personKey,
   };
 }
 

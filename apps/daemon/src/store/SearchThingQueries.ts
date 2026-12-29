@@ -1,12 +1,7 @@
 import type { ChatSourceId, SearchResultView, SourceKind } from "@airdust/contracts";
 
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
-import {
-  describeLastMessage,
-  LAST_MESSAGE_COLUMNS_SQL,
-  type LastMessageRow,
-  readFirstName,
-} from "./ChatListQuery.ts";
+import { readFirstName } from "./ChatListQuery.ts";
 import { describeEvent } from "./describeEvent.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
@@ -215,7 +210,8 @@ export function findFiles(ctx: AnswerContext): Array<RankedResult> {
   });
 }
 
-interface ChatRow extends LastMessageRow {
+interface ChatRow {
+  readonly last_ms: number | null;
   readonly id: string;
   readonly account_id: string;
   readonly source: ChatSourceId;
@@ -259,7 +255,7 @@ export function findChats(ctx: AnswerContext): Array<RankedResult> {
             NULLIF(CAST(json_extract(c.meta_json, '$.latestMs') AS INTEGER), 0) AS meta_latest_ms,
             c.kind = 'dm' AND NOT coalesce(e.value_norm = c.external_id
               AND c.external_id NOT LIKE '%@unq.gbl.spaces', 0) AS is_direct,
-            ${LAST_MESSAGE_COLUMNS_SQL}
+            m.created_at AS last_ms
      FROM containers c
      LEFT JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
      LEFT JOIN items m ON m.rowid = (
@@ -290,7 +286,7 @@ export function findChats(ctx: AnswerContext): Array<RankedResult> {
         source: row.source,
         accountId: row.account_id,
         title: row.name,
-        note: row.last_ms === null ? row.topic : describeLastMessage(row, row.is_direct === 0),
+        note: row.last_ms === null ? row.topic : "",
         atMs: activityMs,
         isInChannel: row.kind === "channel",
         chatId: row.id,
