@@ -43,13 +43,15 @@ It uses the apps and sign-ins you already have. There is no Airdust account, and
 
 ## Which apps
 
-| App                             | What you need on your Mac                        |
-| ------------------------------- | ------------------------------------------------ |
-| Mail                            | Your accounts in Apple Mail, Gmail included      |
-| Microsoft Teams                 | The Mac app, signed in                           |
-| Slack                           | The Mac app, signed in                           |
-| Calendar, Notes and Reminders   | Nothing extra, Airdust reads the ones from Apple |
-| WhatsApp, from the next release | The Mac app, signed in and left running          |
+| App                             | What you need on your Mac                         |
+| ------------------------------- | ------------------------------------------------- |
+| Mail                            | Your accounts in Apple Mail, Gmail included       |
+| Microsoft Teams                 | The Mac app, signed in                            |
+| Slack                           | The Mac app, signed in                            |
+| Calendar, Notes and Reminders   | Nothing extra, Airdust reads the ones from Apple  |
+| WhatsApp, from the next release | The Mac app, signed in, and one shortcut to reply |
+
+New WhatsApp messages come in while its app is running. Airdust helps you add the shortcut, which sends your text. Files, reactions and replies to one message also need Accessibility access.
 
 Airdust is independent. Apple, Microsoft, Slack and WhatsApp did not make it or check it. If your company limits which apps you may use, ask them first.
 
@@ -63,15 +65,17 @@ You need a Mac with Apple silicon (M1 or newer) on macOS 14 or later.
 
 Sending is off until you turn it on.
 
-To remove Airdust, drag it to the Trash. Its copy of your messages is in `~/Library/Application Support/Airdust`. Nothing changes in your other apps.
+To remove Airdust, drag it to the Trash and restart your Mac, which also stops the part that syncs in the background. Your messages stay in `~/Library/Application Support/Airdust` until you delete that folder. Nothing changes in your other apps.
 
 ## Where your messages go
 
-Airdust keeps its copy on your Mac. To stay up to date and to send, it talks straight to services like Teams and Slack. We never see a word, and you can read all of the code here to check.
+Airdust keeps its copy on your Mac. To stay up to date and to send, it talks straight to services like Teams and Slack. None of it passes through a server of ours, and you can read all of the code here to check.
+
+The one thing that does reach us is feedback you choose to send from the app: your words, your pictures, and what Airdust did in the last five minutes without names or messages. You can look at all of it before you send it.
 
 ## For assistants and scripts
 
-Airdust comes with a command line tool and an MCP server, so an assistant such as Claude or Codex can look things up in the accounts you pick. A new connection can only read, and Airdust asks you to confirm it first. What an assistant reads goes to the company behind it. How the limits work is in [Architecture](docs/ARCHITECTURE.md).
+Airdust comes with a command line tool and an MCP server, so an assistant such as Claude or Codex can look things up in the accounts you pick. You choose for each connection whether it can read, also write drafts for you to approve, or also send by itself. Reading is the default, and Airdust asks you to confirm before a connection works. What an assistant reads goes to the company behind it. How the limits work is in [Architecture](docs/ARCHITECTURE.md).
 
 ## Build it yourself
 
@@ -79,14 +83,14 @@ You need Node 26, pnpm, and Rust for the command line tool. This runs Airdust in
 
 ```bash
 pnpm install
-export AIRDUST_MODE=fake AIRDUST_DATA_DIR=/tmp/airdust-dev
+export AIRDUST_MODE=fake AIRDUST_DATA_DIR=/tmp/airdust-dev AIRDUST_PORT=4328
 node apps/daemon/src/bin.ts
 ```
 
 Then, in a second terminal:
 
 ```bash
-export AIRDUST_DATA_DIR=/tmp/airdust-dev
+export AIRDUST_DATA_DIR=/tmp/airdust-dev AIRDUST_PORT=4328
 pnpm --filter @airdust/web dev
 ```
 
