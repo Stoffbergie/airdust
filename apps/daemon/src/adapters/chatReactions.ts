@@ -26,6 +26,9 @@ interface UnansweredReaction {
 /** The reactions with a change that Teams or Slack has not answered yet, and what they have. */
 const unanswered = new Map<string, UnansweredReaction>();
 
+/** The reaction the person picked last on a message that takes only one, until it is settled. */
+const pickedLast = new Map<string, string>();
+
 interface ReactionChange {
   readonly isOn: boolean;
   readonly send: () => Promise<void>;
@@ -93,6 +96,12 @@ export async function toggleProviderReaction(
     }
     onShown();
   };
+  const settle = (isOnThere: boolean) => {
+    if (takesOne && pickedLast.get(itemId) !== emoji) return;
+    pickedLast.delete(itemId);
+    show(isOnThere);
+  };
+  if (takesOne) pickedLast.set(itemId, emoji);
   show(isOn);
   try {
     const send = async () => {
@@ -100,7 +109,7 @@ export async function toggleProviderReaction(
       await current.setReaction(toConversationRef(listed), externalId, { key, isOn });
     };
     await whileReactionWaits(itemId, () =>
-      sendInOrder(`${itemId}:${emoji}`, { isOn, send, onSettled: show }),
+      sendInOrder(`${itemId}:${emoji}`, { isOn, send, onSettled: settle }),
     );
   } catch (err) {
     throw toChatChangeError(store, err, WORDS);

@@ -51,6 +51,13 @@ function isStored(reaction: OwnReaction): boolean {
   }
 }
 
+/** The newest reaction to each message that is not done yet. WhatsApp takes one per message. */
+const newestReactions = new Map<string, OwnReaction>();
+
+function isReplaced(reaction: OwnReaction): boolean {
+  return newestReactions.get(reaction.place.reachesId) !== reaction;
+}
+
 /** Reacts in WhatsApp's window, after waiting a while when the person is using WhatsApp. */
 async function reactWhenFree(reaction: OwnReaction): Promise<string | undefined> {
   const { session, place, emoji, isOn, mayReact } = reaction;
@@ -58,6 +65,7 @@ async function reactWhenFree(reaction: OwnReaction): Promise<string | undefined>
   const describeWhenAllowed = () => (mayReact() ? describeWindowChat(session, place) : undefined);
   const deadline = Date.now() + FREE_WAIT_MS;
   for (;;) {
+    if (isReplaced(reaction)) return undefined;
     const { reason } = await runInWindow(describeWhenAllowed, task);
     const canWait = reason !== undefined && isFreeLater(reason) && Date.now() < deadline;
     if (!canWait) return reason;
@@ -65,16 +73,29 @@ async function reactWhenFree(reaction: OwnReaction): Promise<string | undefined>
   }
 }
 
-/** Reacts to a message in WhatsApp's window, and waits until WhatsApp has stored it. */
-export async function reactInWhatsApp(reaction: OwnReaction): Promise<void> {
+async function reactAndLook(reaction: OwnReaction): Promise<void> {
   if (!(await mayUseWindows())) throw refuse("whatsapp_no_access");
   if (!(await openWhatsAppHidden())) throw refuse("whatsapp_closed");
   const reason = await reactWhenFree(reaction);
   if (reason !== undefined) throw refuse(reason);
   const deadline = Date.now() + LOOK_FOR_MS;
-  while (!isStored(reaction)) {
+  while (!isReplaced(reaction) && !isStored(reaction)) {
     if (Date.now() >= deadline) throw refuse("whatsapp_not_taken");
     await NodeTimersPromises.setTimeout(LOOK_INTERVAL_MS);
+  }
+}
+
+/**
+ * Reacts to a message in WhatsApp's window, and waits until WhatsApp has stored it. Ends early when
+ * the person picks another reaction for the message meanwhile.
+ */
+export async function reactInWhatsApp(reaction: OwnReaction): Promise<void> {
+  const { reachesId } = reaction.place;
+  newestReactions.set(reachesId, reaction);
+  try {
+    await reactAndLook(reaction);
+  } finally {
+    if (!isReplaced(reaction)) newestReactions.delete(reachesId);
   }
 }
 

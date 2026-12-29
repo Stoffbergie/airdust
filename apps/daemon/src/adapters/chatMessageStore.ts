@@ -4,7 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import type { ChatSourceId } from "@airdust/contracts";
 
 import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../store/chatAuthorId.ts";
-import { hasOutdatedReactions } from "../store/chatReactions.ts";
+import { hasOutdatedReactions, isOwnReactionSettling } from "../store/chatReactions.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { readAnsweredExternalId } from "../store/quotedThreads.ts";
 import { DELETED_FLAG, MENTION_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
@@ -108,7 +108,8 @@ function applyProviderFields(
     .prepare(
       `UPDATE items
        SET sender_subject_id = ?, sender_name = ?, sender_initials = ?, sender_tint = ?,
-           created_at = ?, edited_at = ?, reply_count = ?, reactions_json = ?, answers_item_id = ?
+           created_at = ?, edited_at = ?, reply_count = ?,
+           reactions_json = iif(?, reactions_json, ?), answers_item_id = ?
        WHERE id = ?`,
     )
     .run(
@@ -119,6 +120,7 @@ function applyProviderFields(
       message.createdAtMs,
       message.editedAtMs ?? null,
       message.replyCount,
+      isOwnReactionSettling(ids.itemId) ? 1 : 0,
       JSON.stringify(message.reactions),
       ids.answeredId ?? null,
       ids.itemId,
