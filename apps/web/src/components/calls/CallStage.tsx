@@ -49,7 +49,10 @@ function describeStage(call: LiveCall, hasOthers: boolean): string | undefined {
   return call.request.isSoundOnly === true ? describeSoundOnly(call) : undefined;
 }
 
-/** The window this side shares. An entire screen is not shown, as Airdust would be in it again. */
+/**
+ * The window this side shares. It goes before the screen of someone else, who only stops once Teams
+ * told them. An entire screen is not shown, as Airdust would be in it again.
+ */
 function findOwnWindow({ screen, sharedThing }: LiveCall): MediaStream | undefined {
   return sharedThing === "window" ? screen.stream : undefined;
 }
@@ -105,8 +108,9 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
   const shown = others.filter((person) => picked.has(person));
   const self = findSelf(call);
   const people = [...(self === undefined ? [] : [self]), ...(isInCall(call) ? shown : [])];
-  const sharer = others.find(({ isSharing }) => isSharing);
-  const isShared = sharer !== undefined || findOwnWindow(call) !== undefined;
+  const ownWindow = findOwnWindow(call);
+  const sharer = ownWindow === undefined ? others.find(({ isSharing }) => isSharing) : undefined;
+  const isShared = sharer !== undefined || ownWindow !== undefined;
   const height = note === undefined ? room.height : room.height - NOTE_LINE_HEIGHT;
   const tile = pickTileSize(people, isShared, { ...room, height });
   useWatchedPictures([
@@ -117,7 +121,7 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
   ]);
   const findStream = (personId: string, kind: "camera" | "screen") =>
     call.pictures.find((shown) => shown.personId === personId && shown.kind === kind)?.stream;
-  const shared = sharer === undefined ? findOwnWindow(call) : findStream(sharer.id, "screen");
+  const shared = sharer === undefined ? ownWindow : findStream(sharer.id, "screen");
   return (
     <div
       ref={stageRef}

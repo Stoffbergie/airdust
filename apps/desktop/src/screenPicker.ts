@@ -31,7 +31,7 @@ function shareWholeScreen(win: Electron.BrowserWindow): void {
     const shownOn = String(Electron.screen.getDisplayMatching(win.getBounds()).id);
     void listScreens().then(
       (screens) => {
-        const video = screens.find((screen) => screen.display_id === shownOn) ?? screens[0];
+        const video = screens.find((screen) => screen.display_id === shownOn);
         callback(video === undefined ? null : { video });
       },
       () => callback(null),
