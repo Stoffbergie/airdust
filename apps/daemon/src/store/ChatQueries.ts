@@ -329,7 +329,7 @@ export function queryChatMessages(
     prevAt = at;
     prevDayLabel = dayLabel;
     const hydrated = hydrateChatMessageRow(db, row, options.clock, compact);
-    const writer = hydrated.isSelf ? "self" : row.sender_subject_id;
+    const writer = hydrated.isSelf ? "" : row.sender_subject_id;
     const message = isQuotedThread ? describeAnswer(hydrated, writer) : hydrated;
     return {
       ...message,
