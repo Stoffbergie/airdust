@@ -3,10 +3,12 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
+import type { ReactNode } from "react";
 
 interface SegmentedOption<T extends string> {
   readonly value: T;
   readonly label: string;
+  readonly icon?: ReactNode;
 }
 
 interface SegmentedTabsProps<T extends string> {
@@ -44,8 +46,9 @@ export function SegmentedTabs<T extends string>({
         <SegmentedControlItem
           key={option.value}
           value={option.value}
-          className={`relative z-[1] shrink-0 cursor-pointer rounded-[9px] font-medium whitespace-nowrap text-ink-secondary transition-colors hover:text-ink data-[checked]:font-semibold data-[checked]:text-ink ${sizeClass}`}
+          className={`relative z-[1] inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[9px] font-medium whitespace-nowrap text-ink-secondary transition-colors hover:text-ink data-[checked]:font-semibold data-[checked]:text-ink ${sizeClass}`}
         >
+          {option.icon}
           {option.label}
         </SegmentedControlItem>
       ))}
