@@ -1,22 +1,16 @@
-import { Inbox, Loader, Pencil } from "lucide-react";
-import { useRef, useState } from "react";
+import { Loader } from "lucide-react";
+import { useState } from "react";
 
 import type { AgentChange, AgentRights } from "@airdust/contracts";
-import { AGENT_LEVELS, levelOf, withoutLooseRights } from "@airdust/shared/agentRights";
+import { withoutLooseRights } from "@airdust/shared/agentRights";
 
-import { groupAccounts } from "../lib/accountGroups.ts";
+import { groupAccounts, joinSideCalendars } from "../lib/accountGroups.ts";
 import { previewChange } from "../lib/agentAccess.ts";
-import {
-  describeExceptions,
-  describePrivate,
-  filterGroups,
-  offerLevels,
-  startReading,
-} from "../lib/agentLevels.ts";
+import { startReading, summarizeReach } from "../lib/agentReach.ts";
 import { type AgentRequest, ASSISTANT_CLIENTS } from "../lib/agentSetup.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
-import { AgentAdvanced } from "./AgentAdvanced.tsx";
-import { AgentAdvancedToggle } from "./AgentAdvancedToggle.tsx";
+import { AgentReach } from "./AgentReach.tsx";
+import { SendingRules } from "./SendingRules.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { FieldRow } from "./ui/field-row.tsx";
 import { PaneDialog } from "./ui/pane-dialog.tsx";
@@ -28,67 +22,6 @@ const CLIENT_CHOICES = ASSISTANT_CLIENTS.map(({ icon, label }) => ({
   name: label,
   icon: icon === "other" ? undefined : <SourceBrandIcon kind={icon} size={18} />,
 }));
-
-/** What the new connection may do: a level, and behind Advanced the accounts of each. */
-function RightsFields(props: {
-  readonly accounts: ReadonlyArray<AccountSummary>;
-  readonly rights: AgentRights;
-  readonly onChange: (change: AgentChange) => void;
-}) {
-  const { rights, onChange } = props;
-  const [isOpen, setIsOpen] = useState(false);
-  const toggleRef = useRef<HTMLButtonElement>(null);
-  const groups = groupAccounts(props.accounts);
-  const { levels, sentence: levelSentence } = offerLevels(rights, props.accounts);
-  const readCount = filterGroups(groups, ({ id }) => rights.read.includes(id)).length;
-  const { sentence, names } = describePrivate(rights, groups);
-  return (
-    <>
-      <FieldRow icon={<Pencil size={17} strokeWidth={1.85} />}>
-        <SoftChoices
-          label="What it may do"
-          value={levelOf(rights)}
-          options={levels}
-          onChange={(id) => {
-            const level = AGENT_LEVELS.find((one) => one === id);
-            if (level !== undefined) onChange({ level });
-          }}
-        />
-        <p className="w-full pl-[13px] text-[13.5px] leading-5 text-ink-muted">{levelSentence}</p>
-      </FieldRow>
-      {!isOpen && (
-        <FieldRow icon={<Inbox size={17} strokeWidth={1.85} />}>
-          <p className="flex min-w-0 items-baseline gap-2.5 pl-[13px] text-[14px] text-ink">
-            <span className="shrink-0 font-semibold">
-              {readCount === 1 ? "1 account" : `${String(readCount)} accounts`}
-            </span>
-            <span title={names} className="truncate text-[13.5px] text-ink-muted">
-              {sentence}
-            </span>
-          </p>
-        </FieldRow>
-      )}
-      <AgentAdvancedToggle
-        buttonRef={toggleRef}
-        place="dialog"
-        isOpen={isOpen}
-        note={describeExceptions(rights, groups)}
-        onToggle={() => setIsOpen(!isOpen)}
-      />
-      {isOpen && (
-        <div className="-mt-3.5">
-          <AgentAdvanced
-            place="dialog"
-            toggleRef={toggleRef}
-            rights={rights}
-            groups={groups}
-            onChange={onChange}
-          />
-        </div>
-      )}
-    </>
-  );
-}
 
 /**
  * Asks which app to connect and what it may do. It starts with reading every account that is
@@ -109,6 +42,10 @@ export function ConnectAgentDialog(props: {
     ...chosenOrUsual,
     read: chosenOrUsual.read.filter((id) => accounts.some((account) => account.id === id)),
   });
+
+  const groups = joinSideCalendars(groupAccounts(accounts));
+  const { title, detail } = summarizeReach(rights, groups);
+  const change = (next: AgentChange) => setChosen(previewChange(rights, next, accounts));
 
   const connect = async () => {
     const client = ASSISTANT_CLIENTS.find(({ icon }) => icon === clientIcon);
@@ -155,11 +92,14 @@ export function ConnectAgentDialog(props: {
           onChange={setClientIcon}
         />
       </FieldRow>
-      <RightsFields
-        accounts={accounts}
-        rights={rights}
-        onChange={(change) => setChosen(previewChange(rights, change, accounts))}
-      />
+      <section aria-label="What it can reach">
+        <h3 className="text-[16px] leading-[23px] font-semibold tracking-[-0.01em] text-ink">
+          {title}
+        </h3>
+        <p className="mb-1 text-[13.5px] leading-5 text-ink-muted">{detail}</p>
+        <AgentReach rights={rights} groups={groups} isDisabled={false} onChange={change} />
+        {rights.write.length > 0 && <SendingRules rights={rights} onChange={change} />}
+      </section>
     </PaneDialog>
   );
 }

@@ -29,11 +29,6 @@ const APP_NAMES: Record<AccountSummary["source"], string> = {
 
 const APP_ORDER = Object.keys(APP_NAMES);
 
-/** What a person calls the part of an account that one app shows. */
-export function nameApp(account: AccountSummary): string {
-  return APP_NAMES[account.source];
-}
-
 /** A calendar account has the id of a calendar for its address, and its name in its label. */
 function readAddress(account: AccountSummary): string | undefined {
   const text = (account.source === "calendar" ? account.label : account.address).trim();

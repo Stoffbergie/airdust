@@ -1,9 +1,14 @@
 import type { AccessRequestView, AgentLevel, AgentRights } from "@airdust/contracts";
-import { NO_RIGHTS, withoutLooseRights } from "@airdust/shared/agentRights";
+import {
+  AGENT_LEVELS,
+  describeReceivers,
+  isWidened,
+  NO_RIGHTS,
+  withoutLooseRights,
+} from "@airdust/shared/agentRights";
 
 import type { AccountGroup } from "./accountGroups.ts";
-import { filterGroups, writeReceivers } from "./agentLevels.ts";
-import type { AgentConnection } from "./workspaceTypes.ts";
+import type { AccountSummary, AgentConnection } from "./workspaceTypes.ts";
 
 /** What waits for a yes or no, with the connection that asks for more when it is one. */
 export interface WaitingRequest {
@@ -12,24 +17,25 @@ export interface WaitingRequest {
   readonly before: AgentRights;
 }
 
-/** One right that a request adds, with the accounts it adds it for. */
-export interface RequestedRight {
-  readonly right: AgentLevel;
-  readonly title: string;
-  readonly detail: string | undefined;
-  readonly groups: ReadonlyArray<AccountGroup>;
+const MAX_NAMED_ACCOUNTS = 2;
+
+/** Says as a sentence who gets what an agent sends by itself. */
+function writeReceivers(rights: AgentRights): string {
+  const receivers = describeReceivers(rights);
+  if (rights.sendPolicy !== "any") return `Only ${receivers}.`;
+  return `${receivers.charAt(0).toUpperCase()}${receivers.slice(1)}.`;
 }
 
-const RIGHT_TITLES: Record<AgentLevel, string> = {
-  read: "Read",
-  draft: "Write drafts",
-  write: "Send answers by itself",
-};
-
-/** The most that can go wrong stands first. */
-const SHOWN_ORDER: ReadonlyArray<AgentLevel> = ["write", "read", "draft"];
-
-const MAX_NAMED_ACCOUNTS = 2;
+/** Keeps the accounts that fit, and leaves out a group in which none does. */
+function filterGroups(
+  groups: ReadonlyArray<AccountGroup>,
+  isWanted: (account: AccountSummary) => boolean,
+): ReadonlyArray<AccountGroup> {
+  return groups.flatMap((group) => {
+    const accounts = group.accounts.filter(isWanted);
+    return accounts.length === 0 ? [] : [{ ...group, accounts }];
+  });
+}
 
 /** Puts each request beside the connection that made it. */
 export function listWaitingRequests(
@@ -68,39 +74,38 @@ function keepAdded(
   );
 }
 
-function describeRight(
-  right: AgentLevel,
-  chosen: AgentRights,
-  before: AgentRights,
-): string | undefined {
-  if (right === "read") return undefined;
-  if (right === "draft") return "They wait in Airdust until you send them.";
-  const hadIds = new Set(before.write);
-  const write = chosen.write.filter((id) => !hadIds.has(id));
-  if (write.length === 0) return "Off for every account.";
-  return `${writeReceivers({ ...chosen, write })} You get a minute to stop each one.`;
+/** The ids of the accounts in which a request adds something. */
+function findAddedIds({ request, before }: WaitingRequest): ReadonlySet<string> {
+  const added = AGENT_LEVELS.flatMap((level) => {
+    const hadIds = new Set(before[level]);
+    return request.wanted[level].filter((id) => !hadIds.has(id));
+  });
+  return new Set(added);
 }
 
-/**
- * Lists what a request adds and can still be switched on or off. A right goes when the one it needs
- * is off, and drafts are left out where answers are sent.
- */
-export function listRequestedRights(
+/** The accounts in which a request adds something. */
+export function listRequested(
   waiting: WaitingRequest,
   groups: ReadonlyArray<AccountGroup>,
-  chosen: AgentRights,
-): ReadonlyArray<RequestedRight> {
-  const isOffered: Record<AgentLevel, (id: string) => boolean> = {
-    read: () => true,
-    draft: (id) => chosen.read.includes(id) && !chosen.write.includes(id),
-    write: (id) => chosen.draft.includes(id),
-  };
-  return SHOWN_ORDER.map((right) => ({
-    right,
-    title: RIGHT_TITLES[right],
-    detail: describeRight(right, chosen, waiting.before),
-    groups: filterGroups(keepAdded(waiting, groups, right), ({ id }) => isOffered[right](id)),
-  })).filter((requested) => requested.groups.length > 0);
+): ReadonlyArray<AccountGroup> {
+  const addedIds = findAddedIds(waiting);
+  return filterGroups(groups, ({ id }) => addedIds.has(id));
+}
+
+/** Says what the most that would be given means for the person. */
+export function describeGrant(waiting: WaitingRequest, chosen: AgentRights): string {
+  const { before } = waiting;
+  if (!isWidened(before, chosen)) {
+    return before.read.length === 0 ? "Nothing yet." : "Nothing more than it has now.";
+  }
+  const hadIds = new Set(before.write);
+  const write = chosen.write.filter((id) => !hadIds.has(id));
+  if (write.length > 0) {
+    return `It sends answers by itself. ${writeReceivers({ ...chosen, write })} You get a minute to stop each one.`;
+  }
+  const addedIds = findAddedIds(waiting);
+  const isDrafting = chosen.draft.some((id) => addedIds.has(id));
+  return isDrafting ? "Its drafts wait in Airdust until you send them." : "It only reads there.";
 }
 
 function nameReading(waiting: WaitingRequest, groups: ReadonlyArray<AccountGroup>): string {
