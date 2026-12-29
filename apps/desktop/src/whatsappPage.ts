@@ -14,7 +14,6 @@ const PAGE_URL = "https://web.whatsapp.com/";
 const LOAD_MS = 45_000;
 /** Shorter than the daemon waits, so that nothing is sent once that gave up. */
 const TASK_WITHIN_MS = 110_000;
-const LINK_WITHIN_MS = 10 * 60_000;
 /** The page takes about half a gigabyte, so it is only there around the moments it is used. */
 const UNLOAD_AFTER_MS = 5 * 60_000;
 const FIND_STATE = `(() => {
@@ -41,12 +40,12 @@ function openPageSession(): Electron.Session {
   return session;
 }
 
-function createPageWindow(isShown: boolean): Electron.BrowserWindow {
+/** Opens the page where nobody sees it. */
+export function openPageWindow(): Electron.BrowserWindow {
   const win = new Electron.BrowserWindow({
-    show: isShown,
+    show: false,
     width: 1280,
     height: 900,
-    title: "Link WhatsApp",
     webPreferences: {
       session: openPageSession(),
       contextIsolation: true,
@@ -63,12 +62,18 @@ function createPageWindow(isShown: boolean): Electron.BrowserWindow {
     if (!event.url.startsWith(PAGE_URL)) event.preventDefault();
   });
   webContents.on("will-prevent-unload", (event) => event.preventDefault());
+  webContents.loadURL(PAGE_URL).catch(() => undefined);
   return win;
 }
 
-async function readState(win: Electron.BrowserWindow): Promise<PageState> {
-  if (win.isDestroyed()) return "loading";
-  const state: unknown = await win.webContents.executeJavaScript(FIND_STATE).catch(() => "loading");
+/** Reads from the page, or finds nothing while it loads, for which Electron would wait. */
+export async function readPage(win: Electron.BrowserWindow, script: string): Promise<unknown> {
+  if (win.isDestroyed() || win.webContents.isLoadingMainFrame()) return undefined;
+  return win.webContents.executeJavaScript(script).catch(() => undefined);
+}
+
+export async function readPageState(win: Electron.BrowserWindow): Promise<PageState> {
+  const state = await readPage(win, FIND_STATE);
   return state === "linked" || state === "signedOut" ? state : "loading";
 }
 
@@ -112,12 +117,11 @@ export async function usePage(work: () => Promise<void>): Promise<void> {
 /** Has the page ready out of sight, or says why it is not. */
 async function openHiddenPage(): Promise<Electron.BrowserWindow | string> {
   if (hiddenPage === undefined || hiddenPage.isDestroyed()) {
-    hiddenPage = createPageWindow(false);
-    hiddenPage.webContents.loadURL(PAGE_URL).catch(() => undefined);
+    hiddenPage = openPageWindow();
   }
   const win = hiddenPage;
   const state = await lookUntil(async () => {
-    const seen = await readState(win);
+    const seen = await readPageState(win);
     return seen === "loading" ? undefined : seen;
   }, LOAD_MS);
   if (state === "linked") return win;
@@ -158,17 +162,10 @@ export async function runWhatsAppPageTask(task: PageTask): Promise<WindowAnswer>
   }
 }
 
-/** Shows the page for the person to scan its code with their phone, and tells whether they did. */
-export async function linkWhatsAppPage(): Promise<boolean> {
+/** Keeps the page the person just linked, so that the first thing they do there is quick. */
+export function keepLinkedPage(win: Electron.BrowserWindow): void {
   unloadPage();
-  const win = createPageWindow(true);
-  win.webContents.loadURL(PAGE_URL).catch(() => undefined);
-  const outcome = await lookUntil(async () => {
-    if (win.isDestroyed()) return "closed";
-    return (await readState(win)) === "linked" ? "linked" : undefined;
-  }, LINK_WITHIN_MS);
-  if (!win.isDestroyed()) win.destroy();
-  if (outcome !== "linked") return false;
+  hiddenPage = win;
+  unloadTimer = setTimeout(unloadPage, UNLOAD_AFTER_MS);
   NodeFS.writeFileSync(linkedMark(), "", { mode: 0o600 });
-  return true;
 }

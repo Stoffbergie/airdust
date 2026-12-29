@@ -86,6 +86,7 @@ function toSetupOffer(parts: WhatsAppMessageParts): WhatsAppSetupOffer {
   return {
     windowOffer: describeWindowOffer(parts),
     needsShortcut: !parts.isAnswer && !isFileOnly,
+    isFirst: parts.isFirst,
   };
 }
 
@@ -97,6 +98,7 @@ export function useWhatsAppSetupStop(box: {
   readonly written: WrittenText;
   readonly files?: { readonly attached: ReadonlyArray<unknown> } | undefined;
   readonly isAnswer?: boolean | undefined;
+  readonly isFirst?: boolean | undefined;
 }): {
   readonly stopsSend: () => boolean;
   readonly notice: ReactNode;
@@ -108,6 +110,7 @@ export function useWhatsAppSetupStop(box: {
     hasText: hasWords(box.written),
     hasFiles: box.files !== undefined && box.files.attached.length > 0,
     isAnswer: box.isAnswer === true,
+    isFirst: box.isFirst === true,
   };
   if (stoppedKey !== undefined && !parts.hasText && !parts.hasFiles) setStoppedKey(undefined);
   return {

@@ -54,6 +54,8 @@ export function ChatMessageBox(props: {
   readonly messages: ReadonlyArray<ChatEntry>;
   /** While true, an edited message may be missing only because it is not here yet. */
   readonly isLoading?: boolean;
+  /** Whether nothing was written in the chat yet. */
+  readonly isFirst?: boolean | undefined;
   readonly accountId: string | undefined;
   readonly label: string;
   readonly placeholder?: string | undefined;
@@ -78,6 +80,7 @@ export function ChatMessageBox(props: {
       label={props.label}
       placeholder={props.placeholder}
       isAnswer={isInWhatsApp && parentId !== undefined}
+      isFirst={props.isFirst}
       allowSend={props.allowSend}
       onEnableSend={props.onEnableSend}
       notice={

@@ -193,17 +193,26 @@ class PageTaskRun {
     this.page.contents.delete();
   }
 
-  async answer(id: string, text: string): Promise<void> {
+  async write(text: string, answersId: string | undefined): Promise<void> {
     await this.requireEmptyBox();
+    if (answersId !== undefined) await this.quote(answersId);
+    await this.typeAndSend(text, answersId !== undefined);
+  }
+
+  private async quote(id: string): Promise<void> {
     const message = await this.pointAtMessage(id);
     const options = `${message}?.querySelector("[data-testid=icon-down-context]")`;
     await this.page.press(options, "whatsapp_not_offered");
     await this.page.press(withIcon(MENU_ITEMS, "ic-reply"), "whatsapp_not_offered");
     await this.page.waitFor(QUOTE, "whatsapp_not_offered");
+  }
+
+  private async typeAndSend(text: string, isAnswer: boolean): Promise<void> {
     await this.page.write(BOX, text);
     const letters = (words: string) => words.replaceAll(/[^\p{L}\p{N}]+/gu, "");
     const written = await this.page.read<string>(`${BOX}.innerText`);
-    const isWritten = letters(written) === letters(text) && (await this.page.has(QUOTE));
+    const isWritten =
+      letters(written) === letters(text) && (await this.page.has(QUOTE)) === isAnswer;
     const isReady = isWritten && (await lookUntil(() => this.page.has(SEND))) === true;
     if (!isReady) {
       await this.clearBox();
@@ -269,7 +278,7 @@ async function run(steps: PageTaskRun, task: PageTask): Promise<void> {
   await steps.open();
   if (task.kind === "read") await steps.read();
   if (task.kind === "react") await steps.react(task.messageId, task.emoji, task.isOn);
-  if (task.kind === "answer") await steps.answer(task.messageId, task.text);
+  if (task.kind === "answer") await steps.write(task.text, task.messageId);
   if (task.kind === "file") await steps.sendFile(task.path);
 }
 

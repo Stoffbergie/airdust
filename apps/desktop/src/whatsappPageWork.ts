@@ -6,13 +6,8 @@ import * as Electron from "electron";
 import type { PageJob, PageReport } from "@airdust/shared/whatsappPage";
 
 import type { DaemonEndpoint } from "./daemonProcess.ts";
-import {
-  findPageUse,
-  isWhatsAppPageLinked,
-  linkWhatsAppPage,
-  runWhatsAppPageTask,
-  usePage,
-} from "./whatsappPage.ts";
+import { findPageUse, isWhatsAppPageLinked, runWhatsAppPageTask, usePage } from "./whatsappPage.ts";
+import { linkWhatsAppPage, stopLinkingWhatsAppPage } from "./whatsappPageLink.ts";
 
 const TRY_AGAIN_MS = 3000;
 const REPORT_WITHIN_MS = 10_000;
@@ -79,9 +74,14 @@ function finishBeforeQuitting(event: Electron.Event): void {
 export function registerWhatsAppPage(reachDaemon: () => Promise<DaemonEndpoint | null>): void {
   void work(reachDaemon);
   Electron.app.on("before-quit", finishBeforeQuitting);
+  Electron.ipcMain.handle("airdust:stop-linking-whatsapp", stopLinkingWhatsAppPage);
   Electron.ipcMain.handle("airdust:is-whatsapp-linked", () => isWhatsAppPageLinked());
-  Electron.ipcMain.handle("airdust:link-whatsapp", async () => {
-    const isLinked = await linkWhatsAppPage();
+  Electron.ipcMain.handle("airdust:link-whatsapp", async ({ sender }) => {
+    sender.once("destroyed", stopLinkingWhatsAppPage);
+    const isLinked = await linkWhatsAppPage((picture) => {
+      if (!sender.isDestroyed()) sender.send("airdust:whatsapp-code", picture);
+    });
+    if (!sender.isDestroyed()) sender.off("destroyed", stopLinkingWhatsAppPage);
     if (isLinked) void work(reachDaemon);
     return isLinked;
   });

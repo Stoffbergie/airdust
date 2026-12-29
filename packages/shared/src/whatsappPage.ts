@@ -3,7 +3,8 @@ export type WindowTask =
   | { readonly kind: "file"; readonly path: string }
   | {
       readonly kind: "answer";
-      readonly messageId: string;
+      /** The message it quotes. Only the page can also send a text by itself. */
+      readonly messageId?: string | undefined;
       readonly text: string;
       /** Whether an earlier try can have left the text in WhatsApp's box. */
       readonly mayBeLeft: boolean;

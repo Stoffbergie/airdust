@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { linkWhatsApp, openDesktopSystemSettings, readWhatsAppLink } from "../lib/desktopHost.ts";
+import { canLinkWhatsApp, openDesktopSystemSettings } from "../lib/desktopHost.ts";
+import { useWhatsAppLinking } from "../lib/useWhatsAppLinking.ts";
 import {
   addWhatsAppShortcut,
   allowWhatsAppWindow,
-  lookAtWhatsAppSetup,
   useWhatsAppSending,
 } from "../lib/whatsappSending.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
+import { WHATSAPP_LINK_STEPS, WhatsAppLinkCode } from "./WhatsAppLinkCode.tsx";
 
 const WINDOW_NOTES = {
   refused: "Turn on Airdust under Accessibility",
@@ -49,32 +50,48 @@ function WindowRow() {
   );
 }
 
-/** Links WhatsApp to this app, so that files, replies and reactions never open the WhatsApp app. */
-function LinkRow() {
-  const [isLinked, setIsLinked] = useState<boolean>();
-  useEffect(() => void readWhatsAppLink().then(setIsLinked), []);
-  if (isLinked === undefined) return null;
-  const link = async () => {
-    setIsLinked(await linkWhatsApp());
-    await lookAtWhatsAppSetup();
-  };
+function LinkCode() {
+  const { linking, tryAgain } = useWhatsAppLinking();
   return (
-    <SettingRow
-      name="Work without opening WhatsApp"
-      note={
-        isLinked
-          ? "Remove it under Linked devices on your phone"
-          : "Scan a code once with your phone"
-      }
-    >
-      {isLinked ? (
+    <div className="flex items-center gap-7 pt-1 pb-5">
+      <WhatsAppLinkCode linking={linking} iconSize={48} onTryAgain={tryAgain} />
+      <ol className="list-inside list-decimal space-y-1.5 text-[13.5px] leading-5 text-ink-secondary">
+        {WHATSAPP_LINK_STEPS.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** Links WhatsApp to this app, so that files, replies and reactions never open the WhatsApp app. */
+function LinkRow({ isLinked }: { readonly isLinked: boolean }) {
+  const [isOpen, setIsOpen] = useState(false);
+  if (isLinked && isOpen) setIsOpen(false);
+  if (!canLinkWhatsApp()) return null;
+  if (isLinked) {
+    return (
+      <SettingRow
+        name="Work without opening WhatsApp"
+        note="Remove it under Linked devices on your phone"
+      >
         <span className="px-2 text-[13.5px] text-ink-muted">Linked</span>
-      ) : (
-        <ActionButton aria-label="Link WhatsApp" onClick={() => void link()}>
-          Link
+      </SettingRow>
+    );
+  }
+  return (
+    <>
+      <SettingRow name="Work without opening WhatsApp" note="Scan a code once with your phone">
+        <ActionButton
+          aria-label={isOpen ? "Stop linking WhatsApp" : "Link WhatsApp"}
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen(!isOpen)}
+        >
+          {isOpen ? "Cancel" : "Link"}
         </ActionButton>
-      )}
-    </SettingRow>
+      </SettingRow>
+      {isOpen && <LinkCode />}
+    </>
   );
 }
 
@@ -85,7 +102,7 @@ export function WhatsAppSendingRows() {
   return (
     <SettingGroup heading="Sending">
       <SettingRow
-        name="Messages"
+        name={view.isLinked ? "Messages to somebody new" : "Messages"}
         note={
           hasFailed ? "macOS could not make the shortcut" : "If macOS asks, choose Always Allow"
         }
@@ -105,7 +122,7 @@ export function WhatsAppSendingRows() {
           </ActionButton>
         )}
       </SettingRow>
-      <LinkRow />
+      <LinkRow isLinked={view.isLinked} />
       <WindowRow />
     </SettingGroup>
   );

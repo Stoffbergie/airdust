@@ -63,6 +63,13 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
   isWhatsAppLinked: (): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:is-whatsapp-linked"),
   linkWhatsApp: (): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:link-whatsapp"),
+  stopLinkingWhatsApp: (): Promise<void> =>
+    Electron.ipcRenderer.invoke("airdust:stop-linking-whatsapp"),
+  onWhatsAppCode: (listener: (picture: string | undefined) => void): (() => void) => {
+    const show = (_event: unknown, picture: string | undefined) => listener(picture);
+    Electron.ipcRenderer.on("airdust:whatsapp-code", show);
+    return () => Electron.ipcRenderer.off("airdust:whatsapp-code", show);
+  },
   takeOpenedLink: (): Promise<string | undefined> =>
     Electron.ipcRenderer.invoke("airdust:take-opened-link"),
   onLinkOpened: (listener: () => void): (() => void) => {

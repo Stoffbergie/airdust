@@ -9,6 +9,7 @@ export type FirstRunStep =
   | "switch"
   | "calendar"
   | "found"
+  | "whatsapp"
   | "notify"
   | "look"
   | "sync"
@@ -20,6 +21,7 @@ const STEPS: ReadonlyArray<FirstRunStep> = [
   "switch",
   "calendar",
   "found",
+  "whatsapp",
   "notify",
   "look",
   "sync",
