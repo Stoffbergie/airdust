@@ -22,11 +22,12 @@ export async function finishOnboardingOverlay(
   return true;
 }
 
+/** Goes to Agents at once, so that it never takes the person away from where they went after. */
 async function leaveSetupForAgents(ws: Workspace): Promise<void> {
-  if (await ws.completeOnboarding()) saveFirstRunStep(null);
   ws.setOnboardingDismissed(true);
   ws.setSetupStep(null);
   ws.setSection("agents");
+  if (await ws.completeOnboarding()) saveFirstRunStep(null);
 }
 
 /** Connects an assistant that is set up by hand, and shows it. */
