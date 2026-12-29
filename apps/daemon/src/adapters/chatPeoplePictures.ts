@@ -54,6 +54,15 @@ interface ListedPerson {
   readonly teamId: string | null;
 }
 
+/** Who, or which group, the latest direct chats are with. */
+function listLatestChatsSql(condition: string): string {
+  return `SELECT e.value_norm AS person, json_extract(c.meta_json, '$.workspaceTeamId') AS teamId
+    FROM containers c
+    JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
+    WHERE c.account_id = ?1 AND c.kind = 'dm' AND c.is_included = 1 AND ${condition}
+    ORDER BY json_extract(c.meta_json, '$.latestMs') DESC LIMIT 200`;
+}
+
 /**
  * Lists yourself, the people in the latest one-to-one chats and then whoever wrote last. Only
  * WhatsApp has pictures of groups to read, so it has those after its one-to-one chats.
@@ -61,14 +70,9 @@ interface ListedPerson {
 function listPeople(store: StoreDb, { accountId, selfId }: ChatDriver): Map<string, ListedPerson> {
   const others = sqlAll<ListedPerson>(
     store.db,
-    `SELECT * FROM (
-       SELECT e.value_norm AS person, json_extract(c.meta_json, '$.workspaceTeamId') AS teamId
-       FROM containers c
-       JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
-       WHERE c.account_id = ?1 AND c.kind = 'dm' AND c.is_included = 1
-         AND (e.value_norm != c.external_id OR c.source = 'whatsapp')
-       ORDER BY e.value_norm = c.external_id, json_extract(c.meta_json, '$.latestMs') DESC
-       LIMIT 200)
+    `SELECT * FROM (${listLatestChatsSql("e.value_norm != c.external_id")})
+     UNION ALL SELECT * FROM (
+       ${listLatestChatsSql("e.value_norm = c.external_id AND c.source = 'whatsapp'")})
      UNION ALL SELECT * FROM (
        SELECT i.sender_subject_id, json_extract(c.meta_json, '$.workspaceTeamId')
        FROM items i JOIN containers c ON c.id = i.container_id

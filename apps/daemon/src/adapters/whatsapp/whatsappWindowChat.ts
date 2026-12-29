@@ -94,7 +94,8 @@ function readWordsIn(db: WhatsAppDb, sessions: ReadonlyArray<NamedSession>): Rea
        AND (m.ZTEXT <> '' OR m.ZMESSAGETYPE = ${String(TEMPLATE)})`,
     JSON.stringify(sessions.map(({ key }) => key)),
   );
-  return new Set(rows.map(({ text, metadata }) => toLetters(text || readTemplateText(metadata))));
+  const words = rows.map(({ text, metadata }) => text || readTemplateText(metadata));
+  return new Set(words.filter(Boolean).map(toLetters));
 }
 
 function toReader(
