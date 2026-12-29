@@ -13,8 +13,8 @@ interface TidyRule {
   readonly replace: (match: RegExpExecArray, spans: Spans) => Spans | undefined;
 }
 
-const MAY_BE_UNTIDY = /https?:\/\/|\*\S|^#{2,6} |\\[&.*#]/im;
-const RAW_CODE = /```|`[^`\n]+`/;
+const MAY_BE_UNTIDY = /https?:\/\/|`\S|\*\S|^#{2,6} |\\[&.*#]/im;
+const CODE_BLOCK = /``/;
 const ADDRESS = /^https?:\/\/\S+$/i;
 const ESCAPED_IN_ADDRESS = /\\(?=[&_*~()[\]#.-])/g;
 
@@ -52,10 +52,19 @@ function toNamedLink(words: Spans, target: string): Spans | undefined {
   return [{ ...first, text: name, href }];
 }
 
-const isFirstFixed = ([first]: Spans) => first !== undefined && isFixed(first);
-const isEitherEndFixed = (spans: Spans) => isFirstFixed(spans) || isFirstFixed(spans.slice(-1));
+/** Whether one of the marks around the words is itself part of a name or of code. */
+function hasFixedMarks(spans: Spans, size: number): boolean {
+  const { length } = joinText(spans);
+  const marks = [...sliceSpans(spans, 0, size), ...sliceSpans(spans, length - size, length)];
+  return marks.some(isFixed);
+}
 
 const MARK_RULES: ReadonlyArray<TidyRule> = [
+  {
+    pattern: /`(?=\S)[^`\n]+(?<=\S)`/g,
+    replace: ([whole], spans) =>
+      sliceSpans(spans, 1, whole.length - 1).map((span) => ({ ...span, code: true })),
+  },
   {
     pattern: /\[([^\]\n]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/gi,
     replace: ([, label = "", target = ""], spans) =>
@@ -65,7 +74,7 @@ const MARK_RULES: ReadonlyArray<TidyRule> = [
   },
   {
     pattern: /(?<![^\s([{"'“‘])\*{3}(?=\S)([^*\n]+)(?<=\S)\*{3}(?![^\s.,;:!?)\]}"'”’])/g,
-    isBlocked: isEitherEndFixed,
+    isBlocked: (spans) => hasFixedMarks(spans, 3),
     replace: ([whole], spans) =>
       sliceSpans(spans, 3, whole.length - 3).map((span) => ({
         ...span,
@@ -75,7 +84,7 @@ const MARK_RULES: ReadonlyArray<TidyRule> = [
   },
   {
     pattern: /(?<![^\s([{"'“‘])\*\*(?=\S)([^\n]+?)(?<=\S)\*\*(?![^\s.,;:!?)\]}"'”’])/g,
-    isBlocked: isEitherEndFixed,
+    isBlocked: (spans) => hasFixedMarks(spans, 2),
     replace: ([whole], spans) =>
       sliceSpans(spans, 2, whole.length - 2).map((span) => ({ ...span, bold: true })),
   },
@@ -89,7 +98,7 @@ const MARK_RULES: ReadonlyArray<TidyRule> = [
   },
   {
     pattern: /^#{2,6} (?=\S)[^\n]+$/gm,
-    isBlocked: isFirstFixed,
+    isBlocked: (spans) => sliceSpans(spans, 0, joinText(spans).indexOf(" ")).some(isFixed),
     replace: ([whole], spans) =>
       sliceSpans(spans, whole.indexOf(" ") + 1, whole.length).map((span) => ({
         ...span,
@@ -104,12 +113,35 @@ const ESCAPE_RULE: TidyRule = {
   replace: (_match, spans) => sliceSpans(spans, 1, 2),
 };
 
+/** Where addresses stand. Words beside a link are not part of the address it shows. */
+function listAddresses(
+  spans: Spans,
+): ReadonlyArray<{ readonly from: number; readonly to: number }> {
+  const runs: Array<{ readonly start: number; readonly href: string | undefined; text: string }> =
+    [];
+  let start = 0;
+  for (const { text, href } of spans) {
+    const last = runs.at(-1);
+    if (last !== undefined && last.href === href) last.text += text;
+    else runs.push({ start, href, text });
+    start += text.length;
+  }
+  return runs.flatMap((run) =>
+    splitWebLinks(run.text)
+      .filter(({ href }) => href !== undefined)
+      .map((link) => ({
+        from: run.start + link.start,
+        to: run.start + link.start + link.text.length,
+      })),
+  );
+}
+
 function applyRule(spans: Spans, rule: TidyRule): Spans {
   const { pattern, replace, isBlocked = (matched) => matched.some(isFixed) } = rule;
   const text = joinText(spans);
-  const addresses = splitWebLinks(text).filter(({ href }) => href !== undefined);
+  const addresses = listAddresses(spans);
   const isInAddress = (index: number) =>
-    addresses.some(({ start, text: address }) => start < index && index < start + address.length);
+    addresses.some(({ from, to }) => from < index && index < to);
   const tidied: Array<ChatTextSpan> = [];
   let done = 0;
   for (const match of text.matchAll(pattern)) {
@@ -146,7 +178,7 @@ function tidyBlock(block: ChatBodyBlock): ChatBodyBlock {
   if (block.kind !== "text" && block.kind !== "quote") return block;
   const text = joinText(block.spans);
   const hasLink = block.spans.some(({ href }) => href !== undefined);
-  if (RAW_CODE.test(text) || (!hasLink && !MAY_BE_UNTIDY.test(text))) return block;
+  if (CODE_BLOCK.test(text) || (!hasLink && !MAY_BE_UNTIDY.test(text))) return block;
   const linked = MARK_RULES.reduce(applyRule, block.spans).flatMap(shortenLinks);
   const spans = applyRule(linked, ESCAPE_RULE);
   const isSame =

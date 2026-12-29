@@ -5,8 +5,8 @@ const GOOGLE_MAPS_HOST = /^(?:maps\.|www\.)?google\.(?:com|(?:com?\.)?[a-z]{2})$
 const APPLE_MAPS_HOST = "maps.apple.com";
 const COORDINATES = /^-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?$/;
 const NOT_IN_HOST = /[^\p{L}\p{N}.-]+/u;
-const HOST_ENDING = /[\p{L}\p{N}-]\.\p{L}{2}/u;
-const HIDES_A_SITE = /\p{Cf}|[。．｡]|\\\.|\b\d{1,3}(?:\.\d{1,3}){3}\b/u;
+const HOST_ENDING = /[\p{L}\p{N}-]\.\p{L}{2}|^localhost$/iu;
+const HIDES_A_SITE = /\p{Cf}|[。．｡](?=[\p{L}\p{N}])|\\\.|\b\d{1,3}(?:\.\d{1,3}){3}\b/u;
 const PLACE_IN_PATH = /^\/maps\/(?:place|search)\/([^/@]+)/;
 
 /** Takes out what only tells a site where its visitor came from. Everything else stays. */

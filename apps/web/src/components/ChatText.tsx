@@ -133,8 +133,8 @@ function ChatSpan(props: {
 /** One link, of which only some words may be bold. */
 function ChatLink(props: { readonly href: string; readonly spans: ReadonlyArray<ChatTextSpan> }) {
   const label = props.spans.map(({ text }) => text).join("");
-  const isBare = showsItsAddress(label, props.href);
-  const shape = isBare ? "inline-block max-w-[min(100%,46ch)] truncate align-bottom" : "";
+  const isAddress = /^https?:\/\/\S+$/i.test(label) || showsItsAddress(label, props.href);
+  const shape = isAddress ? "inline-block max-w-[min(100%,46ch)] truncate align-bottom" : "";
   return (
     <ExternalLink href={props.href} className={shape}>
       {keyByOffset(props.spans, ({ text }) => text.length).map(({ key, part }) => (
