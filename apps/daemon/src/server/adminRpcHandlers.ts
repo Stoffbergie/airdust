@@ -10,7 +10,7 @@ import {
 } from "../store/AgentSourceMutations.ts";
 import { markOnboardingCompleted } from "../store/OnboardingState.ts";
 import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
-import { approveAccessRequest } from "./accessRequestAnswers.ts";
+import { approveAccessRequests } from "./accessRequestAnswers.ts";
 import { retryAgentKey, startAgentsOver } from "./agentKey.ts";
 import { describeAgentSetup } from "./agentSetup.ts";
 import { copyForAgent } from "./copyForAgent.ts";
@@ -50,13 +50,10 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     setAgentRevoked(ctx.store, { agentId: str(p, "agentId"), revoked: p["revoked"] === true });
     return mutate(ctx);
   },
-  "agents.approveRequest": (ctx, p) => {
-    const answer = { rights: readNewRights(p), icon: readChosenIcon(p) };
-    const agentId = approveAccessRequest(ctx, str(p, "requestId"), answer);
-    return mutate(ctx, { agentId });
-  },
+  "agents.approveRequests": (ctx, p) => mutate(ctx, { agentIds: approveAccessRequests(ctx, p) }),
   "agents.declineRequest": (ctx, p) => {
-    ctx.accessRequests.settle(str(p, "requestId"), "declined");
+    const { groupId } = ctx.accessRequests.requireWaiting(str(p, "requestId"));
+    ctx.accessRequests.declineGroup(groupId);
     return mutate(ctx);
   },
   "agents.remove": (ctx, p) => {

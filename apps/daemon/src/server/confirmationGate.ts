@@ -10,7 +10,7 @@ import type { AccessRequests } from "./AccessRequests.ts";
 import {
   type ConfirmationRequirement,
   evaluateAgentChange,
-  evaluateApproveRequest,
+  evaluateApproveRequests,
   evaluateConnect,
   evaluateSetRevoked,
 } from "./agentConfirmation.ts";
@@ -97,8 +97,8 @@ export function evaluateConfirmationRequirement(
   params: Record<string, unknown>,
 ): ConfirmationRequirement {
   switch (method) {
-    case "agents.approveRequest":
-      return evaluateApproveRequest(store, accessRequests, params);
+    case "agents.approveRequests":
+      return evaluateApproveRequests(store, accessRequests, params);
     case "agents.connect":
       return evaluateConnect(store, params);
     case "agents.change":

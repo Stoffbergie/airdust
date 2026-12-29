@@ -76,6 +76,16 @@ export function readNewRights(p: Record<string, unknown>): AgentRights {
   };
 }
 
+/** Reads what the owner agreed to for each of several requests, with one answer for each. */
+export function readAnswers(p: Record<string, unknown>): ReadonlyArray<Record<string, unknown>> {
+  const given = p["answers"];
+  if (!Array.isArray(given) || given.length === 0) throw new Error("Choose an account first");
+  const answers = given.map((answer) => answer as Record<string, unknown>);
+  const requestIds = new Set(answers.map((answer) => str(answer, "requestId")));
+  if (requestIds.size < answers.length) throw new Error("Answer each request once");
+  return answers;
+}
+
 /** Reads the icon that the owner chose, or nothing for none. */
 export function readChosenIcon(p: Record<string, unknown>): AgentIcon | undefined {
   if (p["icon"] === undefined || p["icon"] === null) return undefined;

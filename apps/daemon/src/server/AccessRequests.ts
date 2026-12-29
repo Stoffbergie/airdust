@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { AccessRequestView, AgentIcon, AgentLevel, AgentRights } from "@airdust/contracts";
+import { isSameIcon } from "@airdust/shared/agentIcon";
 import { isWidened, NO_RIGHTS } from "@airdust/shared/agentRights";
 
 import {
@@ -46,11 +47,17 @@ export interface AccessWish {
   readonly accounts: ReadonlyArray<string>;
 }
 
+/** What one assistant asks for. */
+export interface AskedAccess extends AccessWish {
+  readonly asker: AccessAsker;
+}
+
 type AccessRequestState = "waiting" | "approved" | "declined" | "expired";
 
-export interface AccessRequest extends AccessWish {
+export interface AccessRequest extends AskedAccess {
   readonly id: string;
-  readonly asker: AccessAsker;
+  /** Shared by what was asked in one go, and answered in one go. */
+  readonly groupId: string;
   readonly askedAtMs: number;
   readonly state: AccessRequestState;
   /** Whether the owner agreed to only a part of it. */
@@ -62,6 +69,10 @@ function isSameAsker(one: AskerId, other: AskerId): boolean {
   return "tokenHash" in other && one.tokenHash === other.tokenHash;
 }
 
+function countGroups(requests: ReadonlyArray<AccessRequest>): number {
+  return new Set(requests.map(({ groupId }) => groupId)).size;
+}
+
 /** Why nothing more can be asked now, or nothing when it can. */
 function findRefusal(asker: AccessAsker, recent: ReadonlyArray<AccessRequest>): string | undefined {
   const isConnected = "agentId" in asker;
@@ -69,12 +80,13 @@ function findRefusal(asker: AccessAsker, recent: ReadonlyArray<AccessRequest>): 
   const own = recent.filter((request) =>
     isConnected ? isSameAsker(request.asker, asker) : "tokenHash" in request.asker,
   );
-  if (own.filter(({ state }) => state === "waiting").length >= limit.waiting) {
+  if (countGroups(own.filter(({ state }) => state === "waiting")) >= limit.waiting) {
     return isConnected
       ? "Your last request still waits for the person, in Airdust under Agents"
       : "Too many requests wait for the person already, in Airdust under Agents";
   }
-  if (own.filter(({ state }) => state !== "approved").length < limit.refused) return undefined;
+  const agreed = own.filter(({ state }) => state === "approved");
+  if (countGroups(own) - countGroups(agreed) < limit.refused) return undefined;
   return "This was asked too often today without a yes. The person can change access by hand in Airdust, under Agents";
 }
 
@@ -98,22 +110,22 @@ export class AccessRequests {
     return this.requests;
   }
 
-  /** Keeps a request for the owner, or says why it cannot be made now. */
-  add(asker: AccessAsker, wish: AccessWish): string | undefined {
+  /** Keeps what is asked in one go for the owner, or says why that cannot be asked now. */
+  add(...asked: readonly [AskedAccess, ...ReadonlyArray<AskedAccess>]): string | undefined {
     const nowMs = Date.now();
     const today = this.readRecent().filter(({ askedAtMs }) => nowMs - askedAtMs < DAY_MS);
-    const refusal = findRefusal(asker, today);
+    const refusal = findRefusal(asked[0].asker, today);
     if (refusal !== undefined) return refusal;
-    const id = NodeCrypto.randomUUID();
-    const request: AccessRequest = {
-      ...wish,
-      id,
-      asker,
+    const groupId = NodeCrypto.randomUUID();
+    const added = asked.map((one): AccessRequest => ({
+      ...one,
+      id: NodeCrypto.randomUUID(),
+      groupId,
       askedAtMs: nowMs,
       state: "waiting",
       isReduced: false,
-    };
-    this.requests = [...this.requests, request];
+    }));
+    this.requests = [...this.requests, ...added];
     return undefined;
   }
 
@@ -132,6 +144,13 @@ export class AccessRequests {
     const request = this.listWaiting().find(({ id }) => id === requestId);
     if (request === undefined) throw new Error("This request does not wait any more");
     return request;
+  }
+
+  /** Declines what still waits of what was asked in one go. */
+  declineGroup(groupId: string): void {
+    for (const request of this.listWaiting()) {
+      if (request.groupId === groupId) this.settle(request.id, "declined");
+    }
   }
 
   settle(requestId: string, state: "approved" | "declined", isReduced = false): void {
@@ -244,6 +263,20 @@ export function isLessThanAsked(
   return !reachesLevel || isWidened(after, wanted);
 }
 
+/** The icon that a new assistant asks for, unless that one is taken or somebody asked for it first. */
+function readFreeIcon(
+  store: StoreDb,
+  { icon }: { readonly icon?: AgentIcon | undefined },
+  earlier: ReadonlyArray<AccessRequest>,
+): AgentIcon | undefined {
+  if (icon === undefined || isIconTaken(store, icon)) return undefined;
+  const isAskedFor = earlier.some(
+    ({ asker }) =>
+      !("agentId" in asker) && asker.icon !== undefined && isSameIcon(asker.icon, icon),
+  );
+  return isAskedFor ? undefined : icon;
+}
+
 /**
  * Shows the owner what waits for an answer, leaving out connections that are gone or revoked.
  * Nothing shows while agents are paused, because nothing can be approved then.
@@ -254,12 +287,12 @@ export function listAccessRequests(
 ): Array<AccessRequestView> | undefined {
   const waiting = requests.listWaiting();
   if (waiting.length === 0 || store.macKeyProblem !== undefined) return undefined;
-  return waiting.flatMap((request): Array<AccessRequestView> => {
-    const { id, asker, reason, askedAtMs: askedAt } = request;
-    const view = { id, reason, askedAt };
+  return waiting.flatMap((request, index): Array<AccessRequestView> => {
+    const { id, groupId, asker, reason, askedAtMs: askedAt } = request;
+    const view = { id, groupId, reason, askedAt };
     if (!("agentId" in asker)) {
-      const { name, icon: wished } = asker;
-      const icon = wished === undefined || isIconTaken(store, wished) ? undefined : wished;
+      const { name } = asker;
+      const icon = readFreeIcon(store, asker, waiting.slice(0, index));
       return [{ ...view, name, icon, ...planWanted(store, request, undefined) }];
     }
     const { agentId } = asker;

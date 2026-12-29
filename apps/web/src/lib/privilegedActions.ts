@@ -65,7 +65,7 @@ export async function runApproveRequestAction(
   requestId: string,
   { rights, icon }: { readonly rights: AgentRights; readonly icon: AgentIcon | undefined },
 ): Promise<boolean> {
-  const params = {
+  const answer = {
     requestId,
     accountIds: rights.read,
     draftIds: rights.draft,
@@ -74,14 +74,14 @@ export async function runApproveRequestAction(
     icon,
   };
   ctx.setSelectedAgentId(requestId);
-  const res = await callPossiblyConfirmedRpc("agents.approveRequest", params, true);
+  const res = await callPossiblyConfirmedRpc("agents.approveRequests", { answers: [answer] }, true);
   if (!res.ok) {
     toast(res.error);
     return false;
   }
-  const { agentId } = res.result as { readonly agentId: string };
+  const { agentIds } = res.result as { readonly agentIds: ReadonlyArray<string> };
   await ctx.refreshSnapshot();
-  ctx.setSelectedAgentId((openId) => (openId === requestId ? agentId : openId));
+  ctx.setSelectedAgentId((openId) => (openId === requestId ? (agentIds[0] ?? openId) : openId));
   return true;
 }
 
