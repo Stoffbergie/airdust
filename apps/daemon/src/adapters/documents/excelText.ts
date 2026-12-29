@@ -1,50 +1,88 @@
 // @effect-diagnostics globalDate:off
-import { decodeEntities } from "../mail/htmlText.ts";
 import { collectText, type CollectedText, readAttribute, walkXml } from "./xmlReader.ts";
 import { openZip, type ReadPart } from "./zipFile.ts";
 
 const DAY_MS = 86_400_000;
+const MINUTES_PER_DAY = 1440;
 /** Day zero of most files, and of those that older versions for the Mac made. */
 const DAY_ZERO_MS = Date.UTC(1899, 11, 30);
 const MAC_DAY_ZERO_MS = Date.UTC(1904, 0, 1);
-const DATE_FORMAT_IDS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
+/** Formats that Excel has by itself, some of which only write a date in Asian languages. */
+const DATE_FORMAT_IDS = [14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 47].concat(
+  [27, 28, 29, 30, 31, 32, 33, 34, 35, 36],
+  [50, 51, 52, 53, 54, 55, 56, 57, 58],
+);
+const ELAPSED_FORMAT_ID = 46;
 const MAX_COLUMNS = 16_384;
 const MAX_FORMAT_LENGTH = 255;
 const MAX_CELL_LENGTH = 32_767;
 /** Longer than any row somebody reads. Many cells can point to the same long text. */
 const MAX_ROW_LENGTH = 200_000;
 
-const tidyCell = (text: string) => text.slice(0, MAX_CELL_LENGTH).replace(/\s+/g, " ");
+/** Writes a cell on one line. Excel writes some letters as `_x000D_`. */
+const tidyCell = (text: string) =>
+  text
+    .slice(0, MAX_CELL_LENGTH)
+    .replace(/_x([\dA-F]{4})_/gi, (_, code: string) =>
+      String.fromCharCode(Number.parseInt(code, 16)),
+    )
+    .replace(/\s+/g, " ");
 
-/** Whether the letters of a number format write a date or a time, apart from words in it. */
-function writesDate(code: string): boolean {
-  const format = code.slice(0, MAX_FORMAT_LENGTH);
-  return /[dhmsy]/i.test(format.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ""));
+/** Collects the pieces of a cell, up to the length a cell can have. */
+class CellText {
+  private pieces: Array<string> = [];
+  private length = 0;
+
+  add(read: () => string): void {
+    if (this.length >= MAX_CELL_LENGTH) return;
+    const piece = read();
+    this.pieces.push(piece);
+    this.length += piece.length;
+  }
+
+  /** Gives the text and starts with the next cell. */
+  take(): string {
+    const text = tidyCell(this.pieces.join(""));
+    this.pieces = [];
+    this.length = 0;
+    return text;
+  }
 }
 
-/** Lists for each style of a cell whether its number stands for a moment. */
-async function readDateStyles(styles: string): Promise<ReadonlyArray<boolean>> {
-  const dateIds = new Set(DATE_FORMAT_IDS);
-  const dateStyles: Array<boolean> = [];
+/** What a number stands for: a moment, or how long something took. */
+type TimeKind = "date" | "elapsed";
+
+/** Goes by the letters of a number format, apart from words in it and what fills up the cell. */
+function findTimeKind(code: string): TimeKind | undefined {
+  const format = code.slice(0, MAX_FORMAT_LENGTH).replace(/"[^"]*"|[\\*_]./g, "");
+  if (/\[[hms]+\]/i.test(format)) return "elapsed";
+  return /[dhmsy]/i.test(format.replace(/\[[^\]]*\]/g, "")) ? "date" : undefined;
+}
+
+/** Lists for each style of a cell whether its number stands for a time. */
+async function readTimeStyles(styles: string): Promise<ReadonlyArray<TimeKind | undefined>> {
+  const kinds = new Map<number, TimeKind | undefined>(DATE_FORMAT_IDS.map((id) => [id, "date"]));
+  kinds.set(ELAPSED_FORMAT_ID, "elapsed");
+  const timeStyles: Array<TimeKind | undefined> = [];
   let isInCellFormats = false;
   await walkXml(styles, {
     onOpen: (name, tag) => {
       const id = Number(readAttribute(tag, "numFmtId"));
-      if (name === "numFmt" && writesDate(readAttribute(tag, "formatCode") ?? "")) dateIds.add(id);
+      if (name === "numFmt") kinds.set(id, findTimeKind(readAttribute(tag, "formatCode") ?? ""));
       if (name === "cellXfs") isInCellFormats = true;
-      if (name === "xf" && isInCellFormats) dateStyles.push(dateIds.has(id));
+      if (name === "xf" && isInCellFormats) timeStyles.push(kinds.get(id));
     },
     onClose: (name) => {
       if (name === "cellXfs") isInCellFormats = false;
     },
   });
-  return dateStyles;
+  return timeStyles;
 }
 
 /** Reads the texts the cells point to, without the reading aid that Japanese can have above it. */
 async function readSharedTexts(xml: string): Promise<ReadonlyArray<string>> {
   const texts: Array<string> = [];
-  let runs: Array<string> = [];
+  const cell = new CellText();
   let isInRun = false;
   let isInAid = false;
   await walkXml(xml, {
@@ -52,16 +90,13 @@ async function readSharedTexts(xml: string): Promise<ReadonlyArray<string>> {
       if (name === "t") isInRun = true;
       if (name === "rPh") isInAid = true;
     },
-    onText: (text) => {
-      const isKept = isInRun && !isInAid && runs.length < MAX_CELL_LENGTH;
-      if (isKept) runs.push(decodeEntities(text));
+    onText: (read) => {
+      if (isInRun && !isInAid) cell.add(read);
     },
     onClose: (name) => {
       if (name === "t") isInRun = false;
       if (name === "rPh") isInAid = false;
-      if (name !== "si") return;
-      texts.push(tidyCell(runs.join("")));
-      runs = [];
+      if (name === "si") texts.push(cell.take());
     },
   });
   return texts;
@@ -69,25 +104,25 @@ async function readSharedTexts(xml: string): Promise<ReadonlyArray<string>> {
 
 interface Workbook {
   readonly texts: ReadonlyArray<string>;
-  readonly dateStyles: ReadonlyArray<boolean>;
+  readonly timeStyles: ReadonlyArray<TimeKind | undefined>;
   readonly dayZeroMs: number;
 }
 
 function writeDate(value: string, dayZeroMs: number): string {
   const days = Number(value);
   const date = new Date(dayZeroMs + Math.round(days * DAY_MS));
-  if (value === "" || Number.isNaN(date.getTime())) return value;
+  if (Number.isNaN(date.getTime())) return value;
   const [day = "", time = ""] = date.toISOString().split("T");
   if (days < 1) return time.slice(0, 5);
   return time.startsWith("00:00") ? day : `${day} ${time.slice(0, 5)}`;
 }
 
-function writeCell(tag: string, value: string, workbook: Workbook): string {
-  const type = readAttribute(tag, "t") ?? "n";
-  if (type === "s") return workbook.texts[Number(value)] ?? "";
-  if (type === "b") return value === "1" ? "TRUE" : "FALSE";
-  const isDate = type === "n" && workbook.dateStyles[Number(readAttribute(tag, "s"))] === true;
-  return isDate ? writeDate(value, workbook.dayZeroMs) : value;
+/** Writes how long something took, as `36:15`. */
+function writeElapsed(value: string): string {
+  const minutes = Math.round(Number(value) * MINUTES_PER_DAY);
+  if (Number.isNaN(minutes)) return value;
+  const rest = String(Math.abs(minutes) % 60).padStart(2, "0");
+  return `${minutes < 0 ? "-" : ""}${String(Math.floor(Math.abs(minutes) / 60))}:${rest}`;
 }
 
 /** The place of a cell in its row, from its name: `C7` is 2. */
@@ -100,39 +135,71 @@ function readColumn(tag: string, fallback: number): number {
   return number - 1;
 }
 
+interface OpenCell {
+  readonly column: number;
+  readonly type: string;
+  readonly style: number;
+}
+
+function openCell(tag: string, nextColumn: number): OpenCell {
+  return {
+    column: readColumn(tag, nextColumn),
+    type: readAttribute(tag, "t") ?? "n",
+    style: Number(readAttribute(tag, "s") ?? 0),
+  };
+}
+
+function writeCell({ type, style }: OpenCell, value: string, workbook: Workbook): string {
+  if (value === "") return "";
+  if (type === "s") return workbook.texts[Number(value)] ?? "";
+  if (type === "b") return value === "1" ? "TRUE" : "FALSE";
+  if (type !== "n") return value;
+  const kind = workbook.timeStyles[style];
+  if (kind === "elapsed") return writeElapsed(value);
+  return kind === "date" ? writeDate(value, workbook.dayZeroMs) : value;
+}
+
 /** Writes the rows of a sheet that have something in them, with a tab between the cells. */
 async function writeSheet(xml: string, workbook: Workbook, text: CollectedText): Promise<void> {
   let cells: Array<string> = [];
   let rowLength = 0;
-  let cellTag = "";
-  let value: Array<string> = [];
+  let nextColumn = 0;
+  let open: OpenCell | undefined;
+  const value = new CellText();
   let isInValue = false;
+  let isInAid = false;
   const closeCell = () => {
-    const column = readColumn(cellTag, cells.length);
-    if (column >= cells.length && column < MAX_COLUMNS && rowLength < MAX_ROW_LENGTH) {
-      while (cells.length < column) cells.push("");
-      const cell = writeCell(cellTag, tidyCell(value.join("")), workbook);
-      cells.push(cell);
-      rowLength += cell.length;
-    }
-    value = [];
+    if (open === undefined) return;
+    const { column } = open;
+    const cell = writeCell(open, value.take(), workbook);
+    open = undefined;
+    nextColumn = column + 1;
+    const hasPlace = column >= cells.length && column < MAX_COLUMNS && rowLength < MAX_ROW_LENGTH;
+    if (cell === "" || !hasPlace) return;
+    rowLength += column - cells.length + cell.length;
+    while (cells.length < column) cells.push("");
+    cells.push(cell);
+    if (rowLength >= MAX_ROW_LENGTH) cells.push("(The rest of this row is left out)");
   };
   await walkXml(xml, {
     onOpen: (name, tag) => {
-      if (name === "c") cellTag = tag;
+      if (name === "c") open = openCell(tag, nextColumn);
       if (name === "v" || name === "t") isInValue = true;
+      if (name === "rPh") isInAid = true;
     },
-    onText: (part) => {
-      if (isInValue && value.length < MAX_CELL_LENGTH) value.push(decodeEntities(part));
+    onText: (read) => {
+      if (isInValue && !isInAid) value.add(read);
     },
     onClose: (name) => {
       if (name === "v" || name === "t") isInValue = false;
+      if (name === "rPh") isInAid = false;
       if (name === "c") closeCell();
       if (name !== "row") return;
       const row = cells.join("\t").trimEnd();
       if (row !== "") text.add(`${row}\n`);
       cells = [];
       rowLength = 0;
+      nextColumn = 0;
     },
   });
 }
@@ -166,13 +233,15 @@ export async function readExcelText(file: Buffer): Promise<string> {
   const { sheets, dayZeroMs } = await readContents(readPart);
   const workbook = {
     texts: await readSharedTexts((await readPart("xl/sharedStrings.xml")) ?? ""),
-    dateStyles: await readDateStyles((await readPart("xl/styles.xml")) ?? ""),
+    timeStyles: await readTimeStyles((await readPart("xl/styles.xml")) ?? ""),
     dayZeroMs,
   };
   const text = await collectText(async (collected) => {
     for (const { name, part } of sheets) {
       collected.add(`\nSheet: ${name}\n`);
-      await writeSheet((await readPart(part)) ?? "", workbook, collected);
+      const sheet = await readPart(part);
+      if (sheet === undefined) collected.add("(This sheet is missing in the file)\n");
+      else await writeSheet(sheet, workbook, collected);
     }
   });
   return text.trim();

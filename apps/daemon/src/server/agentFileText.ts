@@ -61,22 +61,24 @@ async function readDocument(read: () => Promise<string | undefined>): Promise<Fi
 /** Finds how to read the text of a file, or nothing for one that has none. */
 export function findTextReader(file: ReadableFile): TextReader | undefined {
   const type = readFileType(file);
+  const office = EXTENSION_READERS.find(
+    ([extension, officeType]) => extension.test(file.name) || type === officeType,
+  );
+  if (office !== undefined) {
+    const [, , read] = office;
+    return {
+      maxBytes: 25 * MEGABYTE,
+      readText: async (bytes) =>
+        isLockedOfficeFile(bytes) ? { problem: "hasPassword" } : readDocument(() => read(bytes)),
+    };
+  }
+  if (isPdfType(type) || /\.pdf$/i.test(file.name)) {
+    const readText = async (bytes: Buffer) => readDocument(() => readPdfText(bytes));
+    return { maxBytes: 25 * MEGABYTE, readText };
+  }
   if (isTextType(type)) {
     const readText = async (bytes: Buffer) => ({ text: toText(bytes, file.charset) });
     return { maxBytes: 5 * MEGABYTE, readText };
   }
-  if (isPdfType(type)) {
-    const readText = async (bytes: Buffer) => readDocument(() => readPdfText(bytes));
-    return { maxBytes: 25 * MEGABYTE, readText };
-  }
-  const office = EXTENSION_READERS.find(
-    ([extension, officeType]) => extension.test(file.name) || type === officeType,
-  );
-  if (office === undefined) return undefined;
-  const [, , read] = office;
-  return {
-    maxBytes: 25 * MEGABYTE,
-    readText: async (bytes) =>
-      isLockedOfficeFile(bytes) ? { problem: "hasPassword" } : readDocument(() => read(bytes)),
-  };
+  return undefined;
 }

@@ -16,7 +16,7 @@ const FILE_PROBLEMS = {
     "Only PDF, Word (docx), Excel (xlsx), text, CSV, Markdown and JSON files can be read here. The person can open this file in Airdust",
   tooLarge: "This file is too large to read here, so only the person can open it",
   hasPassword: "This file asks for a password, so only the person can open it",
-  onlyPictures: "This file has no text, only pictures, such as a scan. The person can open it",
+  onlyPictures: "No text was found in this file. It is empty or has only pictures, such as a scan",
   damaged: "This file is damaged, or is not what its name says, so it cannot be read",
 } as const;
 

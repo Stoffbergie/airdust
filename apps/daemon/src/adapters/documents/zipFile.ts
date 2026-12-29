@@ -20,6 +20,7 @@ class ZipTooLarge extends Error {
 
 interface ZipEntry {
   readonly method: number;
+  readonly checksum: number;
   readonly packedBytes: number;
   readonly headerAt: number;
 }
@@ -42,6 +43,7 @@ function listEntries(zip: Buffer): ReadonlyMap<string, ZipEntry> {
     const name = zip.toString("utf8", at + 46, at + 46 + nameLength);
     entries.set(name, {
       method: zip.readUInt16LE(at + 10),
+      checksum: zip.readUInt32LE(at + 16),
       packedBytes: zip.readUInt32LE(at + 20),
       headerAt: zip.readUInt32LE(at + 42),
     });
@@ -75,6 +77,7 @@ export function openZip(zip: Buffer): ReadPart {
     if (entry === undefined) return undefined;
     if (bytesLeft <= 0) throw new ZipTooLarge();
     const part = await unpack(zip, entry, bytesLeft);
+    if (NodeZlib.crc32(part) !== entry.checksum) throw new Error("This zip file is damaged");
     bytesLeft -= part.length;
     return part.toString("utf8");
   };
