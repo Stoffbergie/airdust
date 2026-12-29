@@ -10,6 +10,8 @@ const OPERATORS = [
   "from",
   "type",
   "account",
+  "in",
+  "has",
   "on",
   "after",
   "before",
@@ -19,11 +21,12 @@ const OPERATORS = [
   "skip",
 ] as const;
 const NOT_HERE = new Set(
-  "to cc bcc with in has subject label folder size filename since until date sender kind by priority status tag category importance".split(
+  "to cc bcc with subject label folder size filename since until date sender kind by priority status tag category importance".split(
     " ",
   ),
 );
 const ASKED_STATES = STATES.filter((state) => state !== "mentioned");
+const FILE_TYPE = /^(?:pdf|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|gif|zip|ic|md)$/;
 const LATEST = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
 
 type Operator = (typeof OPERATORS)[number];
@@ -37,6 +40,8 @@ export interface Question {
   readonly from: string | undefined;
   readonly kind: (typeof SEARCH_KINDS)[number] | undefined;
   readonly account: string | undefined;
+  /** The name of the chat it has to be in. */
+  readonly chat: string | undefined;
   /** What state it has to be in, such as unread. */
   readonly state: EntryState | undefined;
   /** For how many minutes the person has to be free. */
@@ -65,10 +70,37 @@ function readKind(text: string | undefined): Question["kind"] {
   throw new ArgumentError(`type: has to be one of ${SEARCH_KINDS.join(", ")}`);
 }
 
+/** Reads what something has to have, as a kind of thing and a word to find. */
+function readHas(asked: string | undefined): {
+  readonly kind?: Question["kind"];
+  readonly word?: string;
+} {
+  const has = asked?.toLowerCase().replace(/s$/, "");
+  if (has === undefined) return {};
+  if (has === "link") return { word: "http" };
+  if (has === "file") return { kind: "file" };
+  if (FILE_TYPE.test(has)) return { kind: "file", word: has };
+  throw new ArgumentError("has: has to be file, link, or a type of file such as pdf");
+}
+
+/** Reads the kind of thing to find. In a chat there are only messages and files. */
+function pickKind(given: ReadonlyMap<Operator, string>): Question["kind"] {
+  const type = readKind(given.get("type"));
+  const kind = readHas(given.get("has")).kind ?? type;
+  if (type !== undefined && kind !== type)
+    throw new ArgumentError("has: of a file needs type:file");
+  if (!given.has("in")) return kind;
+  if (kind === undefined || kind === "chat" || kind === "file") return kind ?? "chat";
+  throw new ArgumentError("in: only goes with type:chat or type:file");
+}
+
 function readState(given: ReadonlyMap<Operator, string>): EntryState | undefined {
   const [asked, who] = [given.get("is"), given.get("mentions")];
   if (who !== undefined && who.toLowerCase() !== "me") {
     throw new ArgumentError("mentions: only knows me. Search for other names by their words");
+  }
+  if ((asked ?? who) !== undefined && (given.has("in") || given.has("has"))) {
+    throw new ArgumentError("in: and has: do not go with is: or mentions:");
   }
   if (asked === undefined) return who === undefined ? undefined : "mentioned";
   if (who !== undefined) throw new ArgumentError("Give is: or mentions:, not both");
@@ -125,6 +157,8 @@ export function readQuestion(text: string, nowMs: number): Question {
     if (isOperator(operator)) addLimit(given, operator, value);
     else words.push(part);
   }
+  const { word } = readHas(given.get("has"));
+  if (word !== undefined) words.push(word);
   const skip = Number(given.get("skip") ?? 0);
   if (!Number.isSafeInteger(skip) || skip < 0) throw new ArgumentError("skip: has to be a number");
   const free = given.get("free");
@@ -135,8 +169,9 @@ export function readQuestion(text: string, nowMs: number): Question {
     words: found.words.join(" "),
     allWords: words.join(" "),
     from: given.get("from"),
-    kind: readKind(given.get("type")),
+    kind: pickKind(given),
     account: given.get("account"),
+    chat: given.get("in"),
     state: readState(given),
     freeFor: free === undefined ? undefined : readLength(free),
     times: found.times,
