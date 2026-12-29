@@ -172,13 +172,15 @@ interface AccountReadContext {
   readonly selfKeys: ReadonlySet<string>;
   readonly excludedKeys: ReadonlySet<string>;
   readonly findPicture: (accountId: string, personId: string) => string | undefined;
+  /** Whether chats that show under another account of the same organisation count here too. */
+  readonly hasRepeatedChats: boolean;
 }
 
 function mergeDirectMessagePeople(
   ctx: AccountReadContext,
   byKey: Map<string, AccountPerson>,
 ): void {
-  const { db, account, selfKeys, excludedKeys, findPicture } = ctx;
+  const { db, account, selfKeys, excludedKeys, findPicture, hasRepeatedChats } = ctx;
   const rows = sqlAll<DirectMessagePersonRow>(
     db,
     `SELECT c.id AS dm_id, lower(e.value_norm) AS person_key,
@@ -192,7 +194,7 @@ function mergeDirectMessagePeople(
      JOIN containers c ON c.id = e.dm_id AND c.is_included = 1
      WHERE e.account_id = ? AND e.is_self = 0 AND c.kind = 'dm'
        AND c.external_id NOT LIKE '48:%' AND lower(e.value_norm) NOT LIKE '48:%'
-       AND c.id NOT IN (${REPEATED_CHATS_SQL})
+       ${hasRepeatedChats ? "" : `AND c.id NOT IN (${REPEATED_CHATS_SQL})`}
        AND (e.value_norm != c.external_id OR c.external_id LIKE '%@unq.gbl.spaces')`,
     account.id,
   );
@@ -221,14 +223,13 @@ function mergeDirectMessagePeople(
 
 /** Lists everyone known in one account, except the person themself, and bots with their own chat. */
 function readAccountPeople(
-  db: DatabaseSync,
-  account: ChatAccountRow,
-  findPicture: AccountReadContext["findPicture"],
+  options: Omit<AccountReadContext, "selfKeys" | "excludedKeys">,
 ): ReadonlyArray<AccountPerson> {
+  const { db, account, findPicture } = options;
   const { selfKeys, excludedKeys } = readAccountKeySets(db, account);
   const byKey = new Map<string, AccountPerson>();
   addKnownAccountPeople(db, account, findPicture, byKey);
-  mergeDirectMessagePeople({ db, account, selfKeys, excludedKeys, findPicture }, byKey);
+  mergeDirectMessagePeople({ ...options, selfKeys, excludedKeys }, byKey);
   mergeSenderPeople(db, account, excludedKeys, byKey);
   return [...byKey.values()];
 }
@@ -241,21 +242,31 @@ export function queryPeopleToMention(db: DatabaseSync, channelId: string): Peopl
     channelId,
   );
   const account = readEnabledChatAccounts(db).find(({ id }) => id === chat?.account_id);
-  if (account === undefined) return { isRead: true, here: [], others: [] };
+  if (account === undefined) return { isRead: true, isComplete: true, here: [], others: [] };
   const { excludedKeys } = readAccountKeySets(db, account);
   const memberKeys = new Set(listChatMemberKeys(db, channelId));
   const here: Array<ChatPersonToMention> = [];
   const others: Array<ChatPersonToMention> = [];
-  const people = readAccountPeople(db, account, readPictureUrls(db)).toSorted(
-    (a, b) => b.lastMs - a.lastMs || a.name.localeCompare(b.name),
-  );
-  for (const { personId: id, dmId, name, initials, tint, avatarUrl } of people) {
+  const known = readAccountPeople({
+    db,
+    account,
+    findPicture: readPictureUrls(db),
+    hasRepeatedChats: true,
+  });
+  const people = known.toSorted((a, b) => b.lastMs - a.lastMs || a.name.localeCompare(b.name));
+  for (const { personId: id, dmId, name, email, initials, tint, avatarUrl } of people) {
     if (id === undefined || excludedKeys.has(id) || isBotPersonKey(id)) continue;
     const isHere = memberKeys.has(id) || dmId === channelId;
-    (isHere ? here : others).push({ id, name, initials, tint, avatarUrl });
+    (isHere ? here : others).push({ id, name, email, initials, tint, avatarUrl });
   }
   const meta = parseJsonSafe<ChatContainerMeta>(chat?.meta_json ?? "", {});
-  return { isRead: meta.membersReadAtMs !== undefined, here, others };
+  const isWithOnePerson = people.some(({ dmId }) => dmId === channelId);
+  return {
+    isRead: meta.membersReadAtMs !== undefined,
+    isComplete: meta.hasAllMembers === true || isWithOnePerson,
+    here,
+    others,
+  };
 }
 
 /**
@@ -266,7 +277,7 @@ export async function queryNewChatDirectory(db: DatabaseSync): Promise<NewChatDi
   const findPicture = readPictureUrls(db);
   const entries: Array<AccountPerson> = [];
   for (const account of readEnabledChatAccounts(db)) {
-    entries.push(...readAccountPeople(db, account, findPicture));
+    entries.push(...readAccountPeople({ db, account, findPicture, hasRepeatedChats: false }));
     await NodeTimersPromises.setImmediate();
   }
   return {

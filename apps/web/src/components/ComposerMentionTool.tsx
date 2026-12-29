@@ -1,6 +1,5 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { AtSign } from "lucide-react";
-import { Fragment } from "react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
 import { useDismissOnCover } from "../lib/dismissMenus.ts";
@@ -34,8 +33,8 @@ function MentionRow({
   const { listId, people, activeIndex, onPoint, onChoose } = mentions;
   const person = people[index];
   if (person === undefined) return null;
-  const email = person.id.includes("@") ? person.id : undefined;
-  const emailDetail = isDuplicate ? email : undefined;
+  const mailAddress = person.id.includes("@") ? person.id : undefined;
+  const emailDetail = isDuplicate ? (mailAddress ?? person.email) : undefined;
   return (
     <button
       ref={index === activeIndex ? scrollToActive : undefined}
@@ -55,7 +54,7 @@ function MentionRow({
         initials={person.initials}
         tint={person.tint}
         avatarUrl={person.avatarUrl}
-        senderEmail={email}
+        senderEmail={mailAddress}
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate leading-tight">{person.name}</span>
@@ -76,26 +75,31 @@ function MentionList({ mentions }: { readonly mentions: Mentions }) {
     return <p className="px-2.5 py-2 text-[13.5px] text-ink-muted">Nobody to mention</p>;
   }
   const nameCounts = countNames(people);
+  const rows = people.map((person, index) => (
+    <MentionRow
+      key={person.id}
+      mentions={mentions}
+      index={index}
+      isDuplicate={(nameCounts.get(person.name.trim().toLowerCase()) ?? 0) > 1}
+    />
+  ));
+  const others = rows.slice(hereCount ?? rows.length);
   return (
     <div id={listId} role="listbox" aria-label="People to mention" className="relative isolate">
       <HoverGlide follows="active" className="rounded-[9px] bg-soft" />
-      {people.map((person, index) => (
-        <Fragment key={person.id}>
-          {index === hereCount && (
-            <div
-              role="presentation"
-              className="px-[11px] pt-2 pb-1 text-[12px] font-semibold text-ink-muted"
-            >
-              Not in this chat
-            </div>
-          )}
-          <MentionRow
-            mentions={mentions}
-            index={index}
-            isDuplicate={(nameCounts.get(person.name.trim().toLowerCase()) ?? 0) > 1}
-          />
-        </Fragment>
-      ))}
+      {rows.slice(0, hereCount)}
+      {others.length > 0 && (
+        <div role="group" aria-labelledby={`${listId}-others`}>
+          <div
+            id={`${listId}-others`}
+            role="presentation"
+            className="px-[11px] pt-2 pb-1 text-[12px] font-semibold text-ink-muted"
+          >
+            Not in this chat
+          </div>
+          {others}
+        </div>
+      )}
     </div>
   );
 }

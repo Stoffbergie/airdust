@@ -13,7 +13,7 @@ import {
   removeAtSign,
 } from "./mentions.ts";
 
-const NOBODY: PeopleToMentionView = { isRead: true, here: [], others: [] };
+const NOBODY: PeopleToMentionView = { isRead: true, isComplete: true, here: [], others: [] };
 
 /**
  * Who can be named in a chat, once somebody is about to be: those in it who are known here, then
@@ -53,7 +53,7 @@ function usePeopleToMention(
     };
   }, [channelId, isWanted]);
   if (source === undefined) return NOBODY;
-  if ("people" in source) return { isRead: true, here: source.people, others: [] };
+  if ("people" in source) return { ...NOBODY, here: source.people };
   return found?.channelId === channelId ? found?.people : undefined;
 }
 
@@ -84,7 +84,7 @@ export interface Mentions {
   readonly listId: string;
   readonly isOpen: boolean;
   readonly people: ReadonlyArray<MentionPerson>;
-  /** How many of them, from the first, are in the chat or get the mail, when that is known. */
+  /** How many of them, from the first, are in the chat or get the mail, when all of those are known. */
   readonly hereCount: number | undefined;
   readonly activeIndex: number;
   /** Where the list opens, so that it does not cover what is typed. */
@@ -159,8 +159,8 @@ function handleMentionKey(
   return true;
 }
 
-function countHere({ isRead, here }: PeopleToMentionView): number | undefined {
-  return isRead || here.length > 0 ? here.length : undefined;
+function countHere({ isComplete, here }: PeopleToMentionView): number | undefined {
+  return isComplete ? here.length : undefined;
 }
 
 function computeMentionState(options: {

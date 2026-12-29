@@ -46,7 +46,7 @@ export function findPeopleToMention(
   typed: string,
 ): PeopleToMentionView {
   return {
-    isRead: people.isRead,
+    ...people,
     here: findMentions(people.here, typed),
     others: findMentions(people.others, typed).slice(0, MAX_OTHERS),
   };
