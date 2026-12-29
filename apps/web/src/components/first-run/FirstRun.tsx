@@ -2,6 +2,7 @@ import { Dialog, DialogContent } from "@ui-sdk/react/dialog";
 import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 
+import type { DustPlace } from "../../lib/dustBall.ts";
 import type { FirstRunStep } from "../../lib/firstRun.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { useFirstRunSteps } from "../../lib/useFirstRunSteps.ts";
@@ -9,10 +10,10 @@ import { useNotifications } from "../../lib/useNotifications.ts";
 import { FirstRunAllClear } from "./FirstRunAllClear.tsx";
 import { FirstRunBringing } from "./FirstRunBringing.tsx";
 import { FirstRunCalendar } from "./FirstRunCalendar.tsx";
+import { FirstRunDust } from "./FirstRunDust.tsx";
 import { FirstRunLook } from "./FirstRunLook.tsx";
 import { FirstRunMac } from "./FirstRunMac.tsx";
 import { FirstRunNotifications } from "./FirstRunNotifications.tsx";
-import { FirstRunSky } from "./FirstRunSky.tsx";
 import { FirstRunSources } from "./FirstRunSources.tsx";
 import { FirstRunSwitch } from "./FirstRunSwitch.tsx";
 import { FirstRunWelcome } from "./FirstRunWelcome.tsx";
@@ -20,21 +21,26 @@ import { FirstRunWelcome } from "./FirstRunWelcome.tsx";
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
 const STEP_COUNT = 6;
-const PLACES: Readonly<
-  Record<
-    FirstRunStep,
-    { readonly dot: number; readonly lift: number | undefined; readonly isMorning?: boolean }
-  >
-> = {
-  welcome: { dot: 0, lift: undefined },
-  mac: { dot: 1, lift: 0 },
-  switch: { dot: 1, lift: 0.06 },
-  calendar: { dot: 2, lift: 0.18 },
-  found: { dot: 3, lift: 0.34 },
-  notify: { dot: 4, lift: 0.42 },
-  look: { dot: 5, lift: 0.52 },
-  sync: { dot: 6, lift: 0.7 },
-  clear: { dot: 0, lift: 1, isMorning: true },
+const SYNC_STARTS_AT = 0.72;
+
+interface StepScene {
+  readonly dot: number;
+  readonly gathered: number;
+  readonly place: DustPlace;
+}
+
+const BESIDE: DustPlace = { x: 0.73, y: -8, from: "middle", radius: 410 };
+
+const SCENES: Readonly<Record<FirstRunStep, StepScene>> = {
+  welcome: { dot: 0, gathered: 0.4, place: { x: 0.5, y: 314, from: "top", radius: 164 } },
+  mac: { dot: 1, gathered: 0.48, place: BESIDE },
+  switch: { dot: 1, gathered: 0.52, place: BESIDE },
+  calendar: { dot: 2, gathered: 0.6, place: BESIDE },
+  found: { dot: 3, gathered: 0.66, place: { x: 0.5, y: 1350, from: "top", radius: 640 } },
+  notify: { dot: 4, gathered: 0.69, place: BESIDE },
+  look: { dot: 5, gathered: SYNC_STARTS_AT, place: { x: 0.84, y: 0, from: "middle", radius: 410 } },
+  sync: { dot: 6, gathered: SYNC_STARTS_AT, place: { x: 0.5, y: 1290, from: "top", radius: 660 } },
+  clear: { dot: 0, gathered: 1, place: { x: 0.5, y: 1050, from: "top", radius: 660 } },
 };
 
 interface FirstRunProps {
@@ -76,11 +82,14 @@ export function FirstRun({ ws, onDone }: FirstRunProps) {
   const [didLeaveForSettings, setDidLeaveForSettings] = useState(false);
   const [isRestarting, setIsRestarting] = useState(false);
   const [isCalendarBusy, setIsCalendarBusy] = useState(false);
-  const place = PLACES[step];
+  const [syncShare, setSyncShare] = useState(0);
+  const scene = SCENES[step];
+  const gathered =
+    step === "sync" ? SYNC_STARTS_AT + (1 - SYNC_STARTS_AT) * syncShare : scene.gathered;
   return (
     <Dialog open>
       <DialogContent className="first-run">
-        <FirstRunSky lift={place.lift} isMorning={place.isMorning} />
+        <FirstRunDust place={scene.place} gathered={gathered} startsLoose={step === "welcome"} />
         <div className="airdust-drag-region absolute inset-x-0 top-0 h-[52px]" />
         <div key={step} ref={focusMainButton}>
           {step === "welcome" && <FirstRunWelcome onStart={() => go("mac")} />}
@@ -122,7 +131,13 @@ export function FirstRun({ ws, onDone }: FirstRunProps) {
             />
           )}
           {step === "look" && <FirstRunLook ws={ws} onContinue={() => go("sync")} />}
-          {step === "sync" && <FirstRunBringing ws={ws} onDone={() => go("clear")} />}
+          {step === "sync" && (
+            <FirstRunBringing
+              ws={ws}
+              onProgress={(percent) => setSyncShare(percent / 100)}
+              onDone={() => go("clear")}
+            />
+          )}
           {step === "clear" && <FirstRunAllClear ws={ws} onDone={onDone} />}
         </div>
         {goBack !== undefined && (
@@ -136,7 +151,7 @@ export function FirstRun({ ws, onDone }: FirstRunProps) {
             Back
           </button>
         )}
-        {place.dot > 0 && <StepDots current={place.dot} />}
+        {scene.dot > 0 && <StepDots current={scene.dot} />}
       </DialogContent>
     </Dialog>
   );

@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from "react";
 
-interface SkyButtonProps {
+interface FirstRunButtonProps {
   readonly buttonRef?: Ref<HTMLButtonElement> | undefined;
   readonly isQuiet?: boolean;
   readonly isMain?: boolean;
@@ -9,15 +9,15 @@ interface SkyButtonProps {
   readonly children: ReactNode;
 }
 
-/** A button on the sky of the welcome. The main one of a step has the focus, so Enter goes on. */
-export function SkyButton({
+/** A button of the welcome. The main one of a step has the focus, so Enter goes on. */
+export function FirstRunButton({
   buttonRef,
   isQuiet,
   isMain,
   isDisabled,
   onClick,
   children,
-}: SkyButtonProps) {
+}: FirstRunButtonProps) {
   return (
     <button
       ref={buttonRef}

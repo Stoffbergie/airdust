@@ -21,6 +21,15 @@ Airdust carries forward the visual craft and keyboard-first discipline refined i
 - Body text keeps at least 4.5:1 contrast on its ground.
 - Typography: Hanken Grotesk (`@fontsource-variable/hanken-grotesk`) for UI and body, system monospace for code, `tabular-nums` for times and counts.
 
+## First run
+
+The setup of a new Mac is black in every theme, with one ball of dust behind it (`lib/dustBall.ts`).
+
+- **The dust is the progress.** It floats loose at the welcome and gathers on the ball with every step. While accounts sync it follows the real progress, and at "All clear" the ball is whole.
+- **One ball, never cut.** It glides from its place in one step to its place in the next, always beside or below the words and never behind them.
+- **White on black.** Buttons, dots and progress are white, cards are a dark fill. The only colours are those of the apps, of a macOS switch or question that is shown, and amber for something that needs attention.
+- **Less movement** keeps the ball still and puts it in place at once.
+
 ## The Four First-Party Layout Archetypes
 
 Airdust intentionally rejects third-party UI plugins. Every source adapter renders inside one of four hardcoded, sub-millisecond archetypes:

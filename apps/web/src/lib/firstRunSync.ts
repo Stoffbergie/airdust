@@ -232,6 +232,12 @@ function isPendingInitialRead(id: ConfiguredSourceId, args: FirstRunSyncInput): 
   return !isChatSource(id) && args.firstSyncPending;
 }
 
+/**
+ * How far a source counts while its account is signed out or signing in, so that no progress is
+ * lost.
+ */
+const UNREAD_RATIO = 0.35;
+
 function buildSourceRow(
   args: FirstRunSyncInput & {
     readonly id: ConfiguredSourceId;
@@ -243,9 +249,10 @@ function buildSourceRow(
 ): FirstRunSyncRow {
   const { id, source, matching, activeReconnects, isSigningIn } = args;
   const title = SOURCE_TITLES[id];
-  if (isSigningIn) return { id, title, countLabel: "Signing in…", status: "syncing", ratio: 0.35 };
+  if (isSigningIn)
+    return { id, title, countLabel: "Signing in…", status: "syncing", ratio: UNREAD_RATIO };
   if (activeReconnects.length > 0) {
-    return { id, title, countLabel: "Signed out", status: "needs_sign_in", ratio: 1 };
+    return { id, title, countLabel: "Signed out", status: "needs_sign_in", ratio: UNREAD_RATIO };
   }
   const healthyAccounts = matching.filter((account) => !accountNeedsSignIn(account));
   const readingSoFar = readMessagesSoFar(healthyAccounts);

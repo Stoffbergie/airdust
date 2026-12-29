@@ -1,6 +1,5 @@
 @import "@ui-sdk/core/layer.css";
 @import "@fontsource-variable/hanken-grotesk";
-@import "@fontsource-variable/bricolage-grotesque";
 @import "tailwindcss";
 @import "./notes.css";
 @import "./first-run.css";
@@ -327,7 +326,7 @@
 @theme inline {
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hanken Grotesk Variable", sans-serif;
-  --font-display: "Bricolage Grotesque Variable", -apple-system, sans-serif;
+  --font-display: "Hanken Grotesk Variable", -apple-system, sans-serif;
   --color-ink: var(--ink);
   --color-ink-secondary: var(--ink-secondary);
   --color-ink-muted: var(--ink-muted);

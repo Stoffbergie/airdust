@@ -2,25 +2,26 @@ import { DialogTitle } from "@ui-sdk/react/dialog";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
-import { SkyButton } from "./SkyButton.tsx";
+import { FirstRunButton } from "./FirstRunButton.tsx";
 
 const BUTTON_REVEAL_MS = 2_200;
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 const APPS = [
-  { kind: "mail", x: -470, y: -250, turn: -24, size: 1.5 },
-  { kind: "teams", x: 420, y: -300, turn: 18, size: 1.15 },
-  { kind: "calendar", x: -300, y: 170, turn: 14, size: 0.8 },
-  { kind: "notes", x: 330, y: 130, turn: -16, size: 1.7 },
-  { kind: "reminders", x: -560, y: 40, turn: 20, size: 0.65 },
-  { kind: "slack", x: 560, y: -60, turn: -10, size: 0.8 },
+  { kind: "teams", x: -300, y: -92, turn: -24, size: 1.5 },
+  { kind: "calendar", x: -352, y: 34, turn: 18, size: 0.7 },
+  { kind: "notes", x: -262, y: 136, turn: -16, size: 1.3 },
+  { kind: "mail", x: 0, y: -212, turn: 14, size: 0.8 },
+  { kind: "whatsapp", x: 300, y: -92, turn: 20, size: 1.4 },
+  { kind: "slack", x: 352, y: 34, turn: -14, size: 0.7 },
+  { kind: "reminders", x: 262, y: 136, turn: 16, size: 1.2 },
 ] as const;
 
 function late(delay: string): CSSProperties {
   return { "--delay": delay } as CSSProperties;
 }
 
-/** The first screen: the apps Airdust brings together drift in and settle in one row. */
+/** The first screen: the apps Airdust brings together drift in and settle around the dust. */
 export function FirstRunWelcome({ onStart }: { readonly onStart: () => void }) {
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(
     () => window.matchMedia(REDUCED_MOTION_QUERY).matches,
@@ -66,9 +67,9 @@ export function FirstRunWelcome({ onStart }: { readonly onStart: () => void }) {
         Your mail, chats and calendar, in one quiet place.
       </p>
       <div ref={actionsRef} className="first-run-actions first-run-enter" style={late("2.2s")}>
-        <SkyButton isMain isDisabled={!isReady} onClick={onStart}>
+        <FirstRunButton isMain isDisabled={!isReady} onClick={onStart}>
           Get started
-        </SkyButton>
+        </FirstRunButton>
       </div>
     </div>
   );
