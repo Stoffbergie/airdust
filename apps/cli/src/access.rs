@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::{Connection, post_call};
 
 const MISSING_TOKEN: &str = "Not connected to Airdust yet. Run connect with this same program to ask the person for access, or pass --profile, --token or AIRDUST_TOKEN if you are connected.";
-const CONNECT_USAGE: &str = "Usage: airdust connect --name <your name> --reason <why> [--level read|draft|write] [--account <which>]... [--icon <name or path>] [--icon-color <color>]";
+const CONNECT_USAGE: &str = "Usage: airdust connect --name <your name> --reason <why> [--level read|draft|write] [--account <which>]... [--icon <name or path>] [--icon-color <color>]\nFor several connections, such as one for each project, give --name again with what that one needs after it.";
 const ASK_USAGE: &str = "Usage: airdust --profile <profile> ask --reason <why> [--level read|draft|write] [--account <which>]...";
 
 /// Shorter than the two minutes that many assistants allow one command.
@@ -67,22 +67,48 @@ fn open_private_file(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
-/// Reads what is asked for from the options of a command, or nothing when they make no sense.
-fn read_wish(operands: &[String], can_name: bool) -> Option<Value> {
-    let mut wish = json!({ "accounts": [] });
+/// What is asked for in one go: one reason, and what each connection would get.
+struct Wish {
+    reason: String,
+    connections: Vec<Value>,
+}
+
+/// Reads what is asked for from the options of a command, or nothing when they make no sense. A
+/// second name starts another connection. What stands before the first name could then be meant for
+/// all of them or for one, so that is refused.
+fn read_wish(operands: &[String], can_name: bool) -> Option<Wish> {
+    let mut reason = None;
+    let mut connections = Vec::new();
+    let mut current = json!({ "accounts": [] });
+    let mut has_unnamed = false;
     for pair in operands.chunks(2) {
         let [option, value] = pair else { return None };
+        has_unnamed |=
+            current["name"].is_null() && !matches!(option.as_str(), "--name" | "--reason");
         match option.as_str() {
-            "--name" if can_name => wish["name"] = json!(value),
-            "--icon" if can_name => wish["icon"] = json!(value),
-            "--icon-color" if can_name => wish["iconColor"] = json!(value),
-            "--reason" => wish["reason"] = json!(value),
-            "--level" => wish["level"] = json!(value),
-            "--account" => wish["accounts"].as_array_mut()?.push(json!(value)),
+            "--name" if can_name => {
+                if current["name"].is_string() {
+                    connections.push(current);
+                    current = json!({ "accounts": [] });
+                }
+                current["name"] = json!(value);
+            }
+            "--icon" if can_name => current["icon"] = json!(value),
+            "--icon-color" if can_name => current["iconColor"] = json!(value),
+            "--reason" => reason = Some(value.clone()),
+            "--level" => current["level"] = json!(value),
+            "--account" => current["accounts"].as_array_mut()?.push(json!(value)),
             _ => return None,
         }
     }
-    wish["reason"].is_string().then_some(wish)
+    connections.push(current);
+    if has_unnamed && connections.len() > 1 {
+        return None;
+    }
+    reason.map(|reason| Wish {
+        reason,
+        connections,
+    })
 }
 
 fn quote_for_shell(value: &str) -> String {
@@ -107,32 +133,67 @@ fn describe_command(connection: &Connection, profile: &str) -> Vec<String> {
         .collect()
 }
 
-fn describe_next_steps(connection: &Connection, profile: &str) -> String {
+fn join_for_shell(command: &[String]) -> String {
+    let parts: Vec<_> = command.iter().map(|part| quote_for_shell(part)).collect();
+    parts.join(" ")
+}
+
+/// Says how an assistant adds Airdust as one profile.
+fn describe_setup(connection: &Connection, profile: &str) -> String {
     let command = describe_command(connection, profile);
-    let shell = command
-        .iter()
-        .map(|part| quote_for_shell(part))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let shell = join_for_shell(&command);
     let mut arguments = command[1..].to_vec();
     arguments.push("mcp".to_string());
     format!(
-        "Asked. Nothing is open to you yet.\n\n\
-         1. Tell the person to open Airdust, Agents, and answer your request there.\n\
-         2. Wait for the answer. Run this again while it says waiting:\n   {shell} access --wait\n\
-         3. Once it says connected, add Airdust to your own MCP servers under the name airdust:\n   \
-         command: {}\n   arguments: {}\n   \
+        "command: {}\n   arguments: {}\n   \
          In Claude Code, from the folder of your project: claude mcp add --scope local airdust -- {shell} mcp\n   \
          In Codex, in .codex/config.toml of your project, which Codex only reads once the person trusts that project:\n     \
          [mcp_servers.airdust]\n     command = {}\n     args = {}\n   \
-         Keep it to the project it is for, so only add it for all of them if the person wants that.\n   \
-         You may have to start again before you see its tools.\n\n\
-         Without MCP the same commands work in a shell, such as: {shell} whoami\n\
-         Your token is kept in a private file, so there is nothing to copy. Never look it up or show it.",
+         Without MCP the same commands work in a shell, such as: {shell} whoami",
         command[0],
         json!(arguments),
         json!(command[0]),
         json!(arguments)
+    )
+}
+
+fn describe_next_steps(connection: &Connection, profiles: &[String]) -> String {
+    let wait = join_for_shell(&describe_command(connection, &profiles[0]));
+    let setups: Vec<_> = profiles
+        .iter()
+        .map(|profile| {
+            let setup = describe_setup(connection, profile);
+            match profiles.len() {
+                1 => setup,
+                _ => format!("For {profile}, in its own project:\n   {setup}"),
+            }
+        })
+        .collect();
+    let once_answered = match profiles.len() {
+        1 => "Once it says connected".to_string(),
+        _ => {
+            let looks: Vec<_> = profiles
+                .iter()
+                .map(|profile| join_for_shell(&describe_command(connection, profile)))
+                .map(|shell| format!("{shell} access"))
+                .collect();
+            format!(
+                "Once it no longer says waiting, look at each, because the person can leave some out:\n   {}\n   \
+                 For each that says connected",
+                looks.join("\n   ")
+            )
+        }
+    };
+    format!(
+        "Asked. Nothing is open to you yet.\n\n\
+         1. Tell the person to open Airdust, Agents, and answer your request there.\n\
+         2. Wait for the answer. Run this again while it says waiting:\n   {wait} access --wait\n\
+         3. {once_answered}, add Airdust to your own MCP servers under the name airdust.\n   \
+         {}\n   \
+         Keep it to the project it is for, so only add it for all of them if the person wants that.\n   \
+         You may have to start again before you see its tools.\n\n\
+         Your token is kept in a private file, so there is nothing to copy. Never look it up or show it.",
+        setups.join("\n\n   ")
     )
 }
 
@@ -166,41 +227,112 @@ fn refuse_taken_profile(own: &Connection, profile: &str) -> Result<(), String> {
     }
 }
 
-/// Asks the owner for a new connection, and keeps its token without showing it.
-pub fn connect(connection: &Connection, operands: &[String]) -> Result<String, String> {
-    let wish = read_wish(operands, true).ok_or(CONNECT_USAGE)?;
-    let profile = name_profile(wish["name"].as_str().ok_or(CONNECT_USAGE)?);
-    if profile.is_empty() {
-        return Err("Give a --name with letters or digits".to_string());
+/// Names the profile of each connection that is asked for, which all have to differ.
+fn name_profiles(connections: &[Value]) -> Result<Vec<String>, String> {
+    let mut profiles = Vec::new();
+    for wanted in connections {
+        let profile = name_profile(wanted["name"].as_str().ok_or(CONNECT_USAGE)?);
+        if profile.is_empty() {
+            return Err("Give a --name with letters or digits".to_string());
+        }
+        if profiles.contains(&profile) {
+            return Err(format!(
+                "Two connections would have the profile {profile}. Give each another --name"
+            ));
+        }
+        profiles.push(profile);
     }
+    Ok(profiles)
+}
+
+/// The private file in which the token of a profile is written before it gets its place.
+struct NewProfile {
+    path: PathBuf,
+    new_path: PathBuf,
+    file: File,
+}
+
+fn describe_file_error(err: io::Error) -> String {
+    format!("Could not keep the access in a file: {err}")
+}
+
+fn prepare_profile(connection: &Connection, profile: &str) -> Result<NewProfile, String> {
     let own = Connection {
         socket_path: connection.socket_path.clone(),
         token: None,
-        profile: Some(profile.clone()),
+        profile: Some(profile.to_string()),
         lists_sending: Cell::new(None),
     };
-    refuse_taken_profile(&own, &profile)?;
-    let describe_error = |err: io::Error| format!("Could not keep the access in a file: {err}");
-    let path = profile_path(&own.socket_path, &profile);
+    refuse_taken_profile(&own, profile)?;
+    let path = profile_path(&own.socket_path, profile);
     let new_path = path.with_file_name(format!("{profile}.{}.new", process::id()));
-    let mut file = open_private_file(&new_path).map_err(describe_error)?;
-    let asked = post_call(&own, None, "access.request", &wish);
-    let data = read_data(&asked.inspect_err(|_| {
-        let _ = fs::remove_file(&new_path);
-    })?);
-    let token = data["token"]
-        .as_str()
-        .ok_or("Airdust gave no answer to this request")?;
-    file.write_all(token.as_bytes()).map_err(describe_error)?;
-    fs::rename(&new_path, &path).map_err(describe_error)?;
-    Ok(describe_next_steps(&own, &profile))
+    let file = open_private_file(&new_path).map_err(describe_file_error)?;
+    Ok(NewProfile {
+        path,
+        new_path,
+        file,
+    })
+}
+
+/// Asks for all connections in one go and returns the token of each.
+fn request_tokens(connection: &Connection, wish: &Wish) -> Result<Vec<String>, String> {
+    let request = match wish.connections.as_slice() {
+        [only] => {
+            let mut request = only.clone();
+            request["reason"] = json!(wish.reason);
+            request
+        }
+        several => json!({ "reason": wish.reason, "connections": several }),
+    };
+    let data = read_data(&post_call(connection, None, "access.request", &request)?);
+    let tokens = data["tokens"]
+        .as_array()
+        .cloned()
+        .unwrap_or(vec![data["token"].clone()]);
+    let known: Vec<_> = tokens
+        .iter()
+        .filter_map(|token| token.as_str().map(str::to_string))
+        .collect();
+    if known.len() == wish.connections.len() {
+        return Ok(known);
+    }
+    Err("Airdust gave no answer to this request".to_string())
+}
+
+/// Asks the owner for new connections, and keeps their tokens without showing them.
+pub fn connect(connection: &Connection, operands: &[String]) -> Result<String, String> {
+    let wish = read_wish(operands, true).ok_or(CONNECT_USAGE)?;
+    let profiles = name_profiles(&wish.connections)?;
+    let mut prepared = Vec::new();
+    let asked = profiles
+        .iter()
+        .try_for_each(|profile| {
+            prepared.push(prepare_profile(connection, profile)?);
+            Ok(())
+        })
+        .and_then(|()| request_tokens(connection, &wish));
+    let tokens = asked.inspect_err(|_| {
+        for NewProfile { new_path, .. } in &prepared {
+            let _ = fs::remove_file(new_path);
+        }
+    })?;
+    for (mut profile, token) in prepared.into_iter().zip(tokens) {
+        profile
+            .file
+            .write_all(token.as_bytes())
+            .and_then(|()| fs::rename(&profile.new_path, &profile.path))
+            .map_err(describe_file_error)?;
+    }
+    Ok(describe_next_steps(connection, &profiles))
 }
 
 /// Asks the owner to let a connection do more.
 pub fn ask_for_more(connection: &Connection, operands: &[String]) -> Result<String, String> {
     let wish = read_wish(operands, false).ok_or(ASK_USAGE)?;
+    let mut request = wish.connections[0].clone();
+    request["reason"] = json!(wish.reason);
     let token = find_token(connection)?;
-    let reply = post_call(connection, Some(&token), "access.request", &wish)?;
+    let reply = post_call(connection, Some(&token), "access.request", &request)?;
     Ok(read_data(&reply).to_string())
 }
 
