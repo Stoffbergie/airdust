@@ -211,7 +211,7 @@ fn tool_manifest() -> Value {
         ),
         describe_tool(
             "person",
-            "Show what is recent with one person: mail from them, direct chats, what they wrote in channels, and meetings with them from a month ago to a month ahead. covers says what was looked at. When the name can mean several people it gives choices; call it again with the who of the right one",
+            "Show what is recent with one person: mail from them, direct chats, what they wrote in channels and group chats, and meetings with them from a month ago to a month ahead. covers says what was looked at. When the name can mean several people it gives choices; call it again with the who of the right one",
             json!({
                 "who": { "type": "string", "description": "A name, an address, or the who of a choice" },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "How many to return of each, 10 unless given" }

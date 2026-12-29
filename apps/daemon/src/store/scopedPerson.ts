@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { IS_SHOWN_SHARED_CHAT_SQL } from "./groupChat.ts";
 import { type FoundPerson, findPeople, type PersonRecord } from "./peopleToFind.ts";
 import { DAY_MS, sqlAll, sqlGet } from "./queryRows.ts";
 import { leaveOutCopies, listRepeatedChatIds, queryIncludedChatIds } from "./scopedChats.ts";
@@ -15,9 +16,9 @@ const MAX_CHOICES = 20;
 const MESSAGES_OF_A_CHAT = 5;
 const RECENT_MS = 30 * DAY_MS;
 const COVERS =
-  "mail from their address, direct chats, what they wrote in channels in the last 30 days, and meetings from 30 days ago to 30 days ahead. Mail you sent them is in those conversations, or in search";
+  "mail from their address, direct chats, what they wrote in channels and group chats in the last 30 days, and meetings from 30 days ago to 30 days ahead. Mail you sent them is in those conversations, or in search";
 const COVERS_WITHOUT_ADDRESS =
-  "direct chats, and what they wrote in channels in the last 30 days. Their address is not known, so mail and most meetings are left out: use search for those";
+  "direct chats, and what they wrote in channels and group chats in the last 30 days. Their address is not known, so mail and most meetings are left out: use search for those";
 
 type Described = Record<string, unknown>;
 
@@ -54,6 +55,7 @@ function toRecentRange(nowMs: number): TimeRange {
   return { fromMs: nowMs - RECENT_MS, toMs: nowMs + RECENT_MS };
 }
 
+/** Finds when someone last wrote, going back a month for channels and group chats. */
 function readLastHeardMs(db: DatabaseSync, { records }: FoundPerson): number {
   const inChats = records.map(({ chatId = "" }) =>
     sqlGet<{ readonly at: number | null }>(
@@ -63,7 +65,7 @@ function readLastHeardMs(db: DatabaseSync, { records }: FoundPerson): number {
     ),
   );
   return Math.max(
-    ...records.map(({ lastMailMs }) => lastMailMs),
+    ...records.flatMap(({ lastMailMs, lastInSharedChatsMs }) => [lastMailMs, lastInSharedChatsMs]),
     ...inChats.map((row) => row?.at ?? 0),
   );
 }
@@ -122,8 +124,8 @@ function readChatsWith(
     .map((chat) => ({ ...chat, messages: chat.messages.toReversed().map(describeMessage) }));
 }
 
-/** Reads what someone wrote in channels that are switched on in the last month, newest first. */
-function readChannelMessages(
+/** Reads what someone wrote in channels and group chats in the last month, newest first. */
+function readSharedChatMessages(
   db: DatabaseSync,
   records: ReadonlyArray<PersonRecord>,
   { nowMs, limit }: PersonRequest,
@@ -134,8 +136,7 @@ function readChannelMessages(
       sqlAll<ChatMessageRow & { readonly chat_name: string }>(
         db,
         `SELECT i.id, i.container_id, i.sender_name, i.created_at, i.snippet, c.name AS chat_name
-         FROM items i JOIN containers c ON c.id = i.container_id AND c.kind = 'channel'
-           AND c.is_included = 1
+         FROM items i JOIN containers c ON c.id = i.container_id AND ${IS_SHOWN_SHARED_CHAT_SQL}
          WHERE i.account_id = ?1 AND i.created_at > ?2
            AND substr('/' || lower(i.sender_subject_id), -length(?3) - 1) = '/' || ?3
            AND (i.flags_mask & ${String(DELETED_FLAG)}) = 0
@@ -189,7 +190,7 @@ export async function readScopedPerson(
   const people = findPeople(db, accountIds, {
     who,
     guests: listMeetingGuests(db, accountIds, toRecentRange(nowMs)),
-    inChannelsSinceMs: nowMs - RECENT_MS,
+    inSharedChatsSinceMs: nowMs - RECENT_MS,
   });
   const [person, another] = people;
   if (another !== undefined) {
@@ -213,7 +214,7 @@ export async function readScopedPerson(
     covers: email === undefined ? COVERS_WITHOUT_ADDRESS : COVERS,
     mail,
     chats: readChatsWith(db, accountIds, records).slice(0, limit),
-    inChannels: readChannelMessages(db, records, request),
+    inChannels: readSharedChatMessages(db, records, request),
     nextMeetings: next.slice(0, limit),
     lastMeetings: last.slice(0, limit),
   };

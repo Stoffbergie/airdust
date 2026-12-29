@@ -21,9 +21,44 @@ import { type AccountFilter, formatLocalIso, type ScopedItem } from "./ScopedIte
 import { excerpt, type Page, takePage } from "./scopedPages.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
 
+const ANSWERS: Readonly<Record<RsvpStatus, string>> = {
+  accepted: "accepted",
+  maybe: "maybe",
+  declined: "declined",
+  pending: "no answer known",
+  proposed: "proposed another time",
+};
+
+/** Lists who is asked to come, which the organizer and a room are not. */
+function listAsked(row: CalendarRowSql): ReadonlyArray<CalendarAttendeeView> {
+  const attendees = parseJsonSafe<Array<CalendarAttendeeView>>(row.attendees_json, []);
+  const organizerEmail = row.organizer_email.toLowerCase();
+  return attendees.filter(
+    ({ role, email }) =>
+      role !== "Organizer" &&
+      role !== "Room" &&
+      (email === "" || email.toLowerCase() !== organizerEmail),
+  );
+}
+
+/** Lists the guests by what they answered, without the owner, as `myResponse` says that. */
+function describeGuests(
+  asked: ReadonlyArray<CalendarAttendeeView>,
+): Record<string, ReadonlyArray<string>> | undefined {
+  const guests = asked.filter(({ role }) => role !== "You");
+  if (guests.length === 0) return undefined;
+  const byAnswer = Map.groupBy(guests, ({ responseStatus }) => ANSWERS[responseStatus]);
+  return Object.fromEntries(
+    [...byAnswer].map(([answer, people]) => [
+      answer,
+      people.map(({ name, email }) => name || email),
+    ]),
+  );
+}
+
 function mapEvent(row: CalendarRowSql): ScopedItem {
   const isAllDay = row.is_all_day === 1;
-  const attendees = parseJsonSafe<Array<CalendarAttendeeView>>(row.attendees_json, []);
+  const asked = listAsked(row);
   return {
     kind: "event",
     id: row.id,
@@ -33,7 +68,7 @@ function mapEvent(row: CalendarRowSql): ScopedItem {
     start: isAllDay ? formatLocalIso(row.start_at).slice(0, 10) : formatLocalIso(row.start_at),
     end: isAllDay ? formatLocalIso(row.end_at).slice(0, 10) : formatLocalIso(row.end_at),
     allDay: isAllDay,
-    myResponse: row.rsvp_status,
+    myResponse: asked.length === 0 ? undefined : row.rsvp_status,
     cancelled: row.is_cancelled === 1 || undefined,
     location: row.location_name ?? undefined,
     link: row.join_url ?? undefined,
@@ -44,7 +79,7 @@ function mapEvent(row: CalendarRowSql): ScopedItem {
       isCancelled: row.is_cancelled === 1,
     }),
     organizer: row.organizer_name || undefined,
-    attendees: attendees.map((person) => person.name || person.email),
+    attendees: describeGuests(asked),
     notes: row.description || undefined,
   };
 }
