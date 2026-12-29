@@ -56,6 +56,7 @@ export function PictureTools(props: { readonly boxRef: RefObject<HTMLDivElement 
           aria-label="Remove picture"
           tabIndex={-1}
           onMouseDown={(event) => event.preventDefault()}
+          onMouseLeave={() => setHovered(undefined)}
           onClick={() => {
             if (boxRef.current?.contains(hovered) === true) {
               removePicture(boxRef.current, hovered);

@@ -165,6 +165,8 @@ function handlePaste(
 
 function handleDrop(event: DragEvent<HTMLDivElement>, placesPictures = false): void {
   event.preventDefault();
+  const hasFiles = event.dataTransfer.files.length > 0;
+  if (hasFiles && !placesPictures) return;
   const range = document.caretRangeFromPoint(event.clientX, event.clientY);
   if (range !== null)
     window
@@ -175,7 +177,7 @@ function handleDrop(event: DragEvent<HTMLDivElement>, placesPictures = false): v
         range.startContainer,
         range.startOffset,
       );
-  if (event.dataTransfer.files.length > 0) return;
+  if (hasFiles) return;
   insertTransfer(event.currentTarget, event.dataTransfer, placesPictures);
 }
 

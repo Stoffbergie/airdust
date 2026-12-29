@@ -39,11 +39,14 @@ export function withoutUnderline(written: WrittenText): WrittenText {
   }));
 }
 
+/** Leaves the pictures out, and the lines that held nothing else. */
 export function withoutPictures(written: WrittenText): WrittenText {
-  return written.map((line) => ({
-    ...line,
-    spans: line.spans.filter(({ fileId }) => fileId === undefined),
-  }));
+  return written
+    .filter((line) => hasWords([line]) || listPictureIds([line]).length === 0)
+    .map((line) => ({
+      ...line,
+      spans: line.spans.filter(({ fileId }) => fileId === undefined),
+    }));
 }
 
 export function toDraftText(written: WrittenText): DraftText {
@@ -99,6 +102,7 @@ export function toSentText(
   readonly body: string;
   readonly written: WrittenText | undefined;
 } {
-  const written = draft.text.length === 0 ? undefined : readDraftText(draft, oldFormat);
+  const isEmpty = draft.text.length === 0 && !hasContent(draft.written ?? []);
+  const written = isEmpty ? undefined : readDraftText(draft, oldFormat);
   return { body: draft.text.trim(), written };
 }

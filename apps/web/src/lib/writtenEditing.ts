@@ -213,6 +213,7 @@ export function insertPicturesAt(
   fileIds: ReadonlyArray<string>,
   place: Range | undefined,
 ): void {
+  if (fileIds.length === 0) return;
   const focused = findFocusedTextBox();
   const cursor = selectionIn(box)?.cloneRange();
   const hasMoved = place !== undefined && cursor !== undefined && !isSamePlace(place, cursor);
