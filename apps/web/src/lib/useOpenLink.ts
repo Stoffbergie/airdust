@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useEffectEvent } from "react";
 
-import { linkAtCursor } from "./linkEditing.ts";
+import { isSelectionInLink, linkAtCursor } from "./linkEditing.ts";
 
 /** A link of the text that is being looked at, with where it stands. */
 export interface OpenLink {
@@ -63,7 +63,8 @@ export function useLeavingLink(
   });
   const onMove = useEffectEvent(() => {
     const box = boxRef.current;
-    if (document.activeElement === box && linkAtCursor(box) !== link) onLeave();
+    if (box === null || link === undefined || document.activeElement !== box) return;
+    if (!isSelectionInLink(box, link)) onLeave();
   });
   useEffect(() => {
     if (link === undefined) return undefined;

@@ -22,8 +22,8 @@ function isRightBehind(before: Element, after: Element): boolean {
   const between = document.createRange();
   between.setStartAfter(before);
   between.setEndBefore(after);
-  const isOnOneLine = between.cloneContents().querySelector("br, div, li, blockquote") === null;
-  return isOnOneLine && between.toString() === "";
+  const isUnbroken = between.cloneContents().querySelector("br, div, li, blockquote, img") === null;
+  return isUnbroken && between.toString() === "";
 }
 
 /** The whole of a link. One with several formats stands in the text as a link for each of them. */
@@ -39,6 +39,18 @@ function rangeOfLink(box: HTMLElement, link: HTMLAnchorElement): Range {
   range.selectNodeContents(links[last] ?? link);
   range.setStart(links[first] ?? link, 0);
   return range;
+}
+
+/** Whether all of what is selected is in a link, also when that has several formats. */
+export function isSelectionInLink(box: HTMLElement, link: HTMLAnchorElement): boolean {
+  const selected = selectionIn(box);
+  if (selected === undefined || !box.contains(link)) return false;
+  const range = rangeOfLink(box, link);
+  const { startContainer, startOffset, endContainer, endOffset } = selected;
+  return (
+    range.isPointInRange(startContainer, startOffset) &&
+    range.isPointInRange(endContainer, endOffset)
+  );
 }
 
 export function readLinkText(box: HTMLElement | null, link: HTMLAnchorElement): string {

@@ -43,8 +43,9 @@ function resolveInitialFocus({ text, link, staysInText }: LinkPanel): string {
 
 function readLinkAtCursor(box: HTMLElement | null): OpenLink | undefined {
   const element = linkAtCursor(box);
+  if (element === undefined) return undefined;
   const cursor = window.getSelection()?.getRangeAt(0).getBoundingClientRect();
-  return element && toOpenLink(element, cursor?.bottom ?? 0);
+  return toOpenLink(element, cursor?.bottom ?? 0);
 }
 
 /** Adds a link where the cursor is or to the selected words, and changes one that is clicked. */

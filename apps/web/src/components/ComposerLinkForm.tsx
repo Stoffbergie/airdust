@@ -26,8 +26,7 @@ export function ComposerLinkForm(props: {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    const isSameText = text === initialText && text.trim() !== "";
-    const words = isSameText ? text : text.trim() || address.trim();
+    const words = text.trim() === "" ? address.trim() : text;
     if (href !== undefined) props.onSave(words, href);
   };
   return (
