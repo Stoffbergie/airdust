@@ -1,3 +1,4 @@
+import { Dialog, DialogContent } from "@ui-sdk/react/dialog";
 import { lazy, Suspense, useEffect, useRef } from "react";
 
 import { saveFirstRunStep } from "../lib/firstRun.ts";
@@ -19,6 +20,17 @@ const FirstRun = lazy(() =>
 );
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
+
+/** Covers the window and holds the keyboard until the welcome is there. */
+function FirstRunCover() {
+  return (
+    <Dialog open>
+      <DialogContent className="first-run" aria-label="Welcome">
+        <div className="airdust-drag-region absolute inset-x-0 top-0 h-[52px]" />
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /** The account whose mail is on screen, which a new email is written from. */
 function findOpenAccount(ws: Workspace): string | null {
@@ -86,7 +98,7 @@ function SetupOverlays({ ws }: { readonly ws: Workspace }) {
   }, [ws.setupStep]);
   if (ws.setupStep === "welcome") {
     return (
-      <Suspense fallback={<div className="airdust-drag-region fixed inset-0 z-50 bg-black" />}>
+      <Suspense fallback={<FirstRunCover />}>
         <FirstRun
           ws={ws}
           onDone={() => finishOnboardingOverlay(ws, "inbox", ws.setupStep, latestSetupStepRef)}
