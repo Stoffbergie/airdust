@@ -24,7 +24,7 @@ import {
   type ScopedSearchResult,
   type SearchRequest,
 } from "./scopedSearch.ts";
-import { type EntryState, listByState } from "./scopedStates.ts";
+import { listByState, type ListedState } from "./scopedStates.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import { resolveId, shortenId } from "./shortIds.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -47,10 +47,7 @@ export interface ScopedDb {
   readPerson(request: PersonRequest): Promise<PersonOutcome>;
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   /** Lists what is unread, flagged, done and so on. */
-  listByState(asked: {
-    readonly state: EntryState;
-    readonly nowMs: number;
-  }): Promise<ReadonlyArray<Record<string, unknown>>>;
+  listByState(asked: ListedState): Promise<ReadonlyArray<Record<string, unknown>>>;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
   read(request: Parameters<typeof readScopedItem>[2]): ReturnType<typeof readScopedItem>;
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;

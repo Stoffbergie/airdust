@@ -17,7 +17,7 @@ const OPERATORS = [
   "skip",
 ] as const;
 const NOT_HERE = new Set(
-  "free to cc bcc with in has subject label folder size filename since until date sender kind by".split(
+  "free to cc bcc with in has subject label folder size filename since until date sender kind by priority status tag category importance".split(
     " ",
   ),
 );

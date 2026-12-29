@@ -4,6 +4,7 @@ import type { InboxItemView } from "@airdust/contracts";
 
 import { readInboxRows } from "./InboxQueries.ts";
 import { sqlAll } from "./queryRows.ts";
+import { resolveDueTime } from "./reminderDue.ts";
 import { readRepeatedChats } from "./repeatedChats.ts";
 import { catchUpScoped, describeInboxItem, pickMessageId } from "./scopedCatchUp.ts";
 import { leaveOutCopies } from "./scopedChats.ts";
@@ -91,25 +92,32 @@ function listReminders(
   isDone: boolean,
 ): ReadonlyArray<Record<string, unknown>> {
   const accounts = filterAccounts(accountIds);
-  const order = isDone ? "r.completed_at DESC" : "r.due_at IS NULL, r.due_at, r.created_at DESC";
-  return sqlAll<{
+  const rows = sqlAll<{
     readonly id: string;
     readonly account_id: string;
     readonly title: string;
     readonly list_name: string;
     readonly notes: string;
     readonly at: number;
+    readonly due_at: number | null;
+    readonly is_all_day: number;
     readonly flagged: number;
   }>(
     db,
-    `SELECT i.id, r.account_id, r.title, r.list_name, r.notes, r.flagged,
+    `SELECT i.id, r.account_id, r.title, r.list_name, r.notes, r.due_at, r.is_all_day,
+            coalesce((SELECT flagged_override FROM local_triage_intent
+                      WHERE inbox_id = 'rem-' || r.id), r.flagged) AS flagged,
             IFNULL(r.completed_at, r.created_at) AS at
      FROM reminders_index r JOIN items i ON i.thread_id = r.id AND i.source = 'reminders'
      WHERE r.${accounts.sql} AND r.is_included = 1 AND r.completed = ?
-     ORDER BY ${order}`,
+     ORDER BY at DESC`,
     ...accounts.ids,
     isDone ? 1 : 0,
-  ).map((row) => ({
+  );
+  const dueMsOf = ({ due_at: dueAt, is_all_day: allDay }: (typeof rows)[number]) =>
+    dueAt === null ? Infinity : resolveDueTime({ dueAt, isAllDay: allDay === 1 });
+  const listed = isDone ? rows : rows.toSorted((a, b) => dueMsOf(a) - dueMsOf(b) || 0);
+  return listed.map((row) => ({
     id: row.id,
     kind: "reminder",
     accountId: row.account_id,
@@ -160,13 +168,21 @@ function listMentions(
   }));
 }
 
+/** Which state to list, as of when, and in which of the allowed accounts when not in all. */
+export interface ListedState {
+  readonly state: EntryState;
+  readonly nowMs: number;
+  readonly onlyIn?: ReadonlyArray<string> | undefined;
+}
+
 /** Lists what is in one state in the allowed accounts. */
 export async function listByState(
   store: StoreDb,
-  accountIds: ReadonlyArray<string>,
-  { state, nowMs }: { readonly state: EntryState; readonly nowMs: number },
+  allowedIds: ReadonlyArray<string>,
+  { state, nowMs, onlyIn }: ListedState,
 ): Promise<ReadonlyArray<Record<string, unknown>>> {
   const { db } = store;
+  const accountIds = allowedIds.filter((id) => onlyIn?.includes(id) ?? true);
   switch (state) {
     case "waiting": {
       const request = { sinceMs: nowMs, nowMs, limit: EVERYONE };

@@ -1,6 +1,8 @@
 // @effect-diagnostics globalDate:off
 import type { EntryState } from "../../store/scopedStates.ts";
+import { isMe } from "../../store/searchNarrowing.ts";
 import { foldText } from "../../store/searchText.ts";
+import { ArgumentError } from "../callArguments.ts";
 import { describeList } from "../describeUse.ts";
 import { type Entry, type Reader, readEntryText, writeEntry } from "./entryLines.ts";
 import { joinParts, quote } from "./plainLines.ts";
@@ -28,33 +30,47 @@ interface StateRequest {
   readonly nowMs: number;
 }
 
-/** Whether some fields of an entry have all of these words, also as a part of longer ones. */
-function hasWords(entry: Entry, keys: ReadonlyArray<string>, words: string): boolean {
-  const text = foldText(keys.map((key) => readEntryText(entry, key)).join(" "));
-  const wanted = foldText(words.replaceAll('"', "")).split(" ");
-  return wanted.every((word) => text.includes(word));
+/** Whether an entry has all of these words, also as a part of longer ones, and what is in quotes. */
+function hasWords(entry: Entry, words: string): boolean {
+  const text = foldText(
+    ["from", "title", "snippet"].map((key) => readEntryText(entry, key)).join(" "),
+  );
+  const wanted = words.match(/"[^"]*"|\S+/g) ?? [];
+  return wanted.every((part) => text.includes(foldText(part.replaceAll('"', ""))));
+}
+
+/** Whether an entry is from the person with this address, or with a name that starts like this. */
+function isFrom(entry: Entry, who: string): boolean {
+  if (who.includes("@"))
+    return readEntryText(entry, "fromEmail").toLowerCase() === who.toLowerCase();
+  const names = foldText(readEntryText(entry, "from")).split(" ");
+  return foldText(who)
+    .split(" ")
+    .every((word) => names.some((name) => name.startsWith(word)));
 }
 
 /** What a time is about: when a reminder is due, when something comes back, or when it came. */
 const TIME_KEYS: Partial<Record<EntryState, string>> = { open: "dueAt", snoozed: "until" };
+
+/** Times are written without their milliseconds. */
+const SECOND_MS = 1000;
 
 function isFromTime(entry: Entry, { times }: Question, state: EntryState): boolean {
   if (times.length === 0) return true;
   const at = readEntryText(entry, TIME_KEYS[state] ?? "at");
   if (at === "") return false;
   const atMs = new Date(at.length === 10 ? `${at}T00:00` : at).getTime();
-  return times.some(({ fromMs, toMs }) => atMs >= fromMs && atMs < toMs);
+  return times.some(({ fromMs, toMs }) => atMs + SECOND_MS > fromMs && atMs < toMs);
 }
 
-function createFilter({ question, state, accountIds }: StateRequest) {
-  const { words, from = "", kind } = question;
+function createFilter({ question, state }: StateRequest) {
+  const { words, from, kind } = question;
   return (entry: Entry): boolean => {
     const entryKind = readEntryText(entry, "kind");
     return (
       (kind === undefined || (ASKED_KINDS[entryKind] ?? entryKind) === kind) &&
-      (accountIds?.includes(readEntryText(entry, "accountId")) ?? true) &&
-      hasWords(entry, ["from", "fromEmail"], from) &&
-      hasWords(entry, ["from", "title", "snippet"], words) &&
+      (from === undefined || isFrom(entry, from)) &&
+      hasWords(entry, words) &&
       isFromTime(entry, question, state)
     );
   };
@@ -66,14 +82,21 @@ export async function writeInState(
   request: StateRequest,
   reader: Reader,
 ): Promise<string> {
-  const { question, state, nowMs } = request;
+  const { question, state, accountIds, nowMs } = request;
+  if (isMe(question.from ?? "")) {
+    throw new ArgumentError("from:me does not go with is:, which is about what others sent");
+  }
   const { scoped } = reader;
-  const all = await scoped.listByState({ state, nowMs });
+  const all = await scoped.listByState({ state, nowMs, onlyIn: accountIds });
   const found = all.filter(createFilter(request));
   const shown = found.slice(question.skip, question.skip + RESULTS);
   scoped.recordUse(describeList("inbox", shown.length));
   const name = NAMES[state] ?? state;
-  if (shown.length === 0) return `Nothing found for ${quote(text)}.`;
+  if (shown.length === 0) {
+    const note =
+      question.words === "" ? "" : " Only names, subjects and first lines were searched.";
+    return `Nothing found for ${quote(text)}.${note}`;
+  }
   return joinParts(
     [
       `${name}: ${String(found.length)}`,
