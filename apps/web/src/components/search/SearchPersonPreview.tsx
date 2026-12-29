@@ -23,7 +23,7 @@ export function SearchPersonPreview(props: {
   const canMessage = chatId !== undefined || (personId !== undefined && startChat !== undefined);
   const callUrl = person?.callUrl;
   return (
-    <header className="flex shrink-0 flex-col items-center px-7 pt-4 pb-5 text-center">
+    <header className="flex shrink-0 flex-col items-center px-7 pt-4 pb-5 text-center wrap-anywhere">
       <AvatarBadge
         initials={result.initials ?? ""}
         tint={result.tint}
@@ -32,8 +32,8 @@ export function SearchPersonPreview(props: {
         app={chatAppOf(result.source)}
         size="xl"
       />
-      <h2 className="mt-3.5 text-[17px] leading-6 font-[650] text-ink">{title}</h2>
-      {person?.role !== undefined && <p className="text-ink-muted">{person.role}</p>}
+      <h2 className="mt-3.5 line-clamp-3 text-[17px] leading-6 font-[650] text-ink">{title}</h2>
+      {person?.role !== undefined && <p className="line-clamp-2 text-ink-muted">{person.role}</p>}
       {status !== undefined && <p className={presenceTextTone(presence)}>{status}</p>}
       {email !== undefined && <p className="max-w-full truncate text-ink-muted">{email}</p>}
       <div className="mt-4 flex gap-1.5">

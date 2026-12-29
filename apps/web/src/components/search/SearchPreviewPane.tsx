@@ -27,12 +27,14 @@ function PreviewHeading({
     <header className="flex shrink-0 items-start gap-3 px-7 pb-3">
       <SearchResultPicture result={result} chat={chat} clock={clock} size="md" />
       <div className="min-w-0 flex-1">
-        <h2 className="line-clamp-3 text-[16px] leading-7 font-[650] text-ink">{title}</h2>
+        <h2 className="line-clamp-3 text-[16px] leading-7 font-[650] wrap-anywhere text-ink">
+          {title}
+        </h2>
         {text?.writer !== undefined && (
           <p className="truncate text-ink-muted">{`${text.writer.name}, ${formatResultTime(result, clock)}`}</p>
         )}
         {text?.facts.map((fact) => (
-          <p key={fact} className="text-ink-muted">
+          <p key={fact} className="wrap-anywhere text-ink-muted">
             {fact}
           </p>
         ))}
@@ -55,6 +57,7 @@ function PreviewContent(
 ) {
   const { shown, context } = props;
   const { result, preview } = shown;
+  const hasFixedHeading = result.kind === "person" || preview?.kind === "chat";
   const startsAtNewest = preview?.kind === "chat" && preview.foundId === undefined;
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -62,24 +65,28 @@ function PreviewContent(
     scrollRef.current?.querySelector("[data-found]")?.scrollIntoView({ block: "center" });
   }, []);
 
+  const heading =
+    result.kind === "person" ? (
+      <SearchPersonPreview
+        result={result}
+        person={preview?.kind === "chat" ? preview.person : undefined}
+        actions={props.actions}
+        onOpen={() => props.onOpen(result)}
+        onClose={props.onClose}
+      />
+    ) : (
+      <PreviewHeading shown={shown} context={context} />
+    );
+
   return (
     <div className="flex h-full flex-col pt-4 text-[14px] leading-[21px] [--avatar-ground:var(--color-pane)]">
-      {result.kind === "person" ? (
-        <SearchPersonPreview
-          result={result}
-          person={preview?.kind === "chat" ? preview.person : undefined}
-          actions={props.actions}
-          onOpen={() => props.onOpen(result)}
-          onClose={props.onClose}
-        />
-      ) : (
-        <PreviewHeading shown={shown} context={context} />
-      )}
+      {hasFixedHeading && heading}
       <div
         ref={scrollRef}
-        className={`min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto px-4 ${startsAtNewest ? "flex flex-col-reverse" : ""}`}
+        className={`min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto ${startsAtNewest ? "flex flex-col-reverse" : ""}`}
       >
-        <div className="mb-auto pb-4">
+        {!hasFixedHeading && heading}
+        <div className="mb-auto px-4 pb-4">
           {preview?.kind === "chat" && (
             <InboxChatPeek
               accountId={result.accountId}

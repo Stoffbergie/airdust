@@ -94,7 +94,7 @@ function readLastMessages(
   chatId: string,
   { count, clock }: { readonly count: number; readonly clock: ChatClock },
 ) {
-  return queryChatMessages(db, { channelId: chatId, limit: count, clock }).slice(-count);
+  return queryChatMessages(db, { channelId: chatId, limit: MESSAGE_COUNT, clock }).slice(-count);
 }
 
 /** Someone without a chat of their own is known in every chat of their account. */
