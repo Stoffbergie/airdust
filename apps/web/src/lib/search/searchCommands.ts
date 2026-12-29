@@ -36,7 +36,7 @@ export interface MatchedCommands {
 }
 
 const OTHER_WORDS: Readonly<Record<string, string>> = {
-  "new-message": "write compose email mail chat",
+  "new-message": "new write compose email mail chat",
   "open-calendar": "week",
   settings: "preferences theme dark accounts",
 };
@@ -122,7 +122,7 @@ function matchesDirectLabel(command: SearchCommand, typedWords: ReadonlyArray<st
     const [, secondTyped = ""] = typedWords;
     const isOtherName =
       typedWords.length === 2 &&
-      listOtherWords(command).some((word) => word.startsWith(secondTyped));
+      listOtherWords(command).some((word) => word !== "new" && word.startsWith(secondTyped));
     return (
       typedWords.length >= 2 &&
       "new".startsWith(firstTyped) &&
