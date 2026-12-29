@@ -5,7 +5,13 @@ import { ChatEditRefusal } from "../chatEditRefusal.ts";
 import { isWhatsAppOpen, openWhatsAppHidden } from "./whatsappApp.ts";
 import type { WhatsAppSession } from "./whatsappFolder.ts";
 import { WHATSAPP_REASONS } from "./whatsappReasons.ts";
-import { mayUseWindows, runInWindow } from "./whatsappWindow.ts";
+import {
+  FREE_INTERVAL_MS,
+  FREE_WAIT_MS,
+  isFreeLater,
+  mayUseWindows,
+  runInWindow,
+} from "./whatsappWindow.ts";
 import { describeWindowChat, type PlaceInWhatsApp, readPlace } from "./whatsappWindowChat.ts";
 
 const LOOK_INTERVAL_MS = 400;
@@ -21,41 +27,60 @@ interface OwnReaction {
   readonly isOn: boolean;
   /** Whether that is still allowed when its turn has come. */
   readonly mayReact: () => boolean;
+  /** Whether the person picked nothing else for the message meanwhile. */
+  readonly isWanted: () => boolean;
 }
 
 function refuse(reason: string): ChatEditRefusal {
   return new ChatEditRefusal({ message: WHATSAPP_REASONS[reason] ?? "" });
 }
 
-function hasReaction({ session, place, emoji }: OwnReaction): boolean {
+/** Whether WhatsApp has the reaction, or no own one at all when it was taken back. */
+function isThere({ session, place, emoji, isOn }: OwnReaction): boolean {
   const toPlain = (value: string) => value.replaceAll(EMOJI_LOOK, "");
   const message = readPlace(session, place).find(
     ({ externalId }) => externalId === place.reachesId,
   );
   const own = message?.reactions.filter(({ meReacted }) => meReacted) ?? [];
+  if (!isOn) return own.length === 0;
   return own.some((reaction) => toPlain(reaction.emoji) === toPlain(emoji));
 }
 
 /** Whether WhatsApp has stored it by now, as far as it can be read at this moment. */
 function isStored(reaction: OwnReaction): boolean {
   try {
-    return hasReaction(reaction) === reaction.isOn;
+    return isThere(reaction);
   } catch {
     return false;
   }
 }
 
-/** Reacts to a message in WhatsApp's window, and waits until WhatsApp has stored it. */
+/** Reacts in WhatsApp's window, after waiting a while when the person is using WhatsApp. */
+async function reactWhenFree(reaction: OwnReaction): Promise<string | undefined> {
+  const { session, place, emoji, isOn, mayReact, isWanted } = reaction;
+  const task = { kind: "react", messageId: place.reachesId, emoji, isOn } as const;
+  const describeWhenAllowed = () =>
+    mayReact() && isWanted() ? describeWindowChat(session, place) : undefined;
+  const deadline = Date.now() + FREE_WAIT_MS;
+  for (;;) {
+    const { reason } = await runInWindow(describeWhenAllowed, task);
+    const canWait = reason !== undefined && isFreeLater(reason) && Date.now() < deadline;
+    if (!canWait) return reason;
+    await NodeTimersPromises.setTimeout(FREE_INTERVAL_MS);
+  }
+}
+
+/**
+ * Reacts to a message in WhatsApp's window, and waits until WhatsApp has stored it. Ends early when
+ * the person wants something else by then.
+ */
 export async function reactInWhatsApp(reaction: OwnReaction): Promise<void> {
-  const { session, place, emoji, isOn, mayReact } = reaction;
   if (!(await mayUseWindows())) throw refuse("whatsapp_no_access");
   if (!(await openWhatsAppHidden())) throw refuse("whatsapp_closed");
-  const task = { kind: "react", messageId: place.reachesId, emoji, isOn } as const;
-  const describeWhenAllowed = () => (mayReact() ? describeWindowChat(session, place) : undefined);
-  const { reason } = await runInWindow(describeWhenAllowed, task);
+  const reason = await reactWhenFree(reaction);
   if (reason !== undefined) throw refuse(reason);
   const deadline = Date.now() + LOOK_FOR_MS;
-  while (!isStored(reaction)) {
+  while (reaction.isWanted() && !isStored(reaction)) {
     if (Date.now() >= deadline) throw refuse("whatsapp_not_taken");
     await NodeTimersPromises.setTimeout(LOOK_INTERVAL_MS);
   }

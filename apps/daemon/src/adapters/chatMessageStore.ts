@@ -4,7 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import type { ChatSourceId } from "@airdust/contracts";
 
 import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../store/chatAuthorId.ts";
-import { hasOutdatedReactions } from "../store/chatReactions.ts";
+import { hasOutdatedReactions, showWaitingReaction } from "../store/chatReactions.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { readAnsweredExternalId } from "../store/quotedThreads.ts";
 import { DELETED_FLAG, MENTION_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
@@ -129,6 +129,7 @@ function applyProviderFields(
        WHERE item_rowid = (SELECT rowid FROM items WHERE id = ?)`,
     )
     .run(ids.revision, ids.itemId);
+  if (message.isDeleted !== true) showWaitingReaction(ids.itemId);
 }
 
 function buildFlags(message: ParsedChatMessage, isSelf: boolean): number {

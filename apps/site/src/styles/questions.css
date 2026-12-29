@@ -1,0 +1,143 @@
+.faq details {
+  padding: 0;
+  scroll-margin-top: 110px;
+}
+
+.faq summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  font-size: clamp(20px, 2.2vw, 26px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  cursor: pointer;
+  list-style: none;
+  padding: 18px 0;
+}
+
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq summary svg {
+  flex: none;
+  transition: transform 0.2s ease-out;
+}
+
+.faq details[open] summary svg {
+  transform: rotate(45deg);
+}
+
+.faq details p {
+  padding: 0 48px 26px 0;
+  font-size: 19px;
+  line-height: 1.5;
+  max-width: 640px;
+  color: #c1c1bd;
+}
+
+.q h2 {
+  font-size: clamp(44px, 5vw, 72px);
+}
+
+.q {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: clamp(40px, 5vw, 80px);
+}
+
+.faq p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.q-side {
+  position: sticky;
+  top: 110px;
+  align-self: start;
+}
+
+.q-side .lead {
+  margin-top: 20px;
+}
+
+.q-side a {
+  color: #f4f4f2;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  position: relative;
+}
+
+.q-side a::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+
+.faq ol {
+  padding: 0 0 26px 22px;
+  margin: 0;
+  color: #c1c1bd;
+  max-width: 640px;
+  font-size: 19px;
+  line-height: 1.5;
+}
+
+.faq li {
+  padding-left: 6px;
+  margin-top: 8px;
+}
+
+.faq details p:empty {
+  display: none;
+}
+
+.faq details p:has(+ ol) {
+  padding-bottom: 4px;
+}
+
+#rest-button {
+  margin-top: 20px;
+  background: #242424;
+  color: #f4f4f2;
+}
+
+#rest-button:hover {
+  background: #3a3a3a;
+}
+
+#rest-button[hidden] {
+  display: none;
+}
+
+.start + .q {
+  padding-top: 120px;
+}
+
+@media (min-width: 1680px) {
+  .q h2 {
+    font-size: 86px;
+  }
+}
+
+@media (max-width: 900px) {
+  .q {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .q h2 {
+    font-size: clamp(40px, 6.6vw, 60px);
+  }
+
+  .q-side {
+    position: static;
+  }
+
+  .start + .q {
+    padding-top: 88px;
+  }
+}

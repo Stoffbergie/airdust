@@ -1,0 +1,285 @@
+.settle-grid {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: clamp(44px, 5vw, 72px) clamp(40px, 5vw, 80px);
+  align-items: center;
+}
+
+.settle-copy {
+  grid-column: 1/-1;
+}
+
+.pile {
+  width: 126%;
+  margin: -9% 0 -9% -15%;
+}
+
+.pile canvas {
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.list {
+  background: #161616;
+  border-radius: 30px;
+  padding: 14px;
+  min-height: 510px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.list h3 {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  padding: 20px 16px 20px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.list h3 span {
+  font-weight: 500;
+  color: #b4b4b0;
+}
+
+.list ul {
+  list-style: none;
+}
+
+.item {
+  user-select: none;
+  -webkit-user-select: none;
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 0.3s ease-out 0.12s,
+    opacity 0.16s;
+}
+
+.item > div {
+  overflow: hidden;
+}
+
+.item .in {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  padding: 14px 10px 14px 16px;
+}
+
+.item.gone {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.item p {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  color: #b4b4b0;
+  line-height: 1.35;
+}
+
+.item b {
+  display: block;
+  font-size: 19px;
+  color: #f4f4f2;
+  font-weight: 600;
+}
+
+.ok {
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #2b2b2b;
+  display: grid;
+  place-items: center;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.ok:hover {
+  background: #fff;
+  color: #000;
+}
+
+.clear {
+  margin: auto;
+  text-align: center;
+  padding: 30px;
+}
+
+.clear strong {
+  display: block;
+  font-size: 64px;
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+
+.clear p {
+  font-size: 19px;
+  margin: 14px 0 26px;
+  color: #b4b4b0;
+}
+
+.clear button {
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 40px;
+  background: #2b2b2b;
+  font-weight: 600;
+}
+
+#put-back {
+  position: absolute;
+  top: 20px;
+  right: 64px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 30px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #f4f4f2;
+}
+
+#put-back:hover {
+  background: #2b2b2b;
+}
+
+#put-back[hidden] {
+  display: none;
+}
+
+@media (min-width: 901px) {
+  .settle {
+    position: relative;
+    overflow: clip;
+    padding-bottom: 20px;
+  }
+
+  .settle-grid {
+    position: static;
+    grid-template-columns: minmax(0, 1fr) minmax(0, min(620px, 48%));
+    gap: 44px 0;
+    align-items: start;
+  }
+
+  .settle-copy {
+    grid-column: 2;
+  }
+
+  .list {
+    grid-column: 2;
+    z-index: 1;
+  }
+
+  .pile {
+    position: absolute;
+    margin: 0;
+    top: 50%;
+    transform: translateY(calc(-50% + 50px));
+    width: min(76vw, 1180px);
+    left: calc(50% - min(50vw, 900px) - min(21vw, 320px));
+  }
+
+  .settle-grid > .settle-copy {
+    z-index: 1;
+  }
+
+  .settle .lead {
+    max-width: 560px;
+  }
+}
+
+@media (min-width: 1680px) {
+  .list .in {
+    font-size: 19px;
+  }
+}
+
+@media (max-width: 900px) {
+  .settle-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+
+  .pile {
+    order: 3;
+    width: min(400px, 92vw);
+    margin: -30px auto -34px;
+  }
+
+  .list {
+    min-height: 478px;
+    border-radius: 26px;
+  }
+
+  .item .in {
+    padding-inline: 12px 8px;
+    gap: 14px;
+  }
+
+  .list h3 {
+    padding-inline: 12px;
+  }
+
+  .settle h2 {
+    font-size: clamp(44px, 6.6vw, 60px);
+  }
+}
+
+@media (min-width: 601px) and (max-width: 900px) {
+  .settle {
+    position: relative;
+    overflow: clip;
+  }
+
+  .settle-grid {
+    grid-template-columns: minmax(0, 1fr) 440px;
+    gap: 40px 0;
+  }
+
+  .list {
+    grid-column: 2;
+    z-index: 1;
+  }
+
+  .pile {
+    position: absolute;
+    margin: 0;
+    width: 900px;
+    left: -500px;
+    bottom: auto;
+    top: 40px;
+  }
+
+  .settle-copy {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 600px) {
+  .pile {
+    order: 0;
+    width: 128vw;
+    margin: -9vw -20vw -62vw;
+    justify-self: center;
+    max-width: none;
+  }
+
+  .settle-grid {
+    gap: 26px;
+  }
+
+  .settle {
+    overflow: clip;
+  }
+
+  .list {
+    position: relative;
+    z-index: 1;
+  }
+}

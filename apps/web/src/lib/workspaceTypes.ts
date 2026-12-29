@@ -104,6 +104,12 @@ export type ActiveModal =
   | "calendar-event"
   | "new-chat";
 
+/** Someone in a chat account, to start a new chat with. */
+export interface NewChatPersonRef {
+  readonly accountId: string;
+  readonly personId: string;
+}
+
 /** Chat message opened from elsewhere, to be scrolled to and marked in its conversation. */
 export interface FocusedChatMessage {
   readonly messageId: string;

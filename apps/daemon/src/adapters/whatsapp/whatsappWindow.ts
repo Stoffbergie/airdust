@@ -3,6 +3,7 @@ import { asRecord } from "../jsonValue.ts";
 import { runMacTool } from "./macTool.ts";
 import type { WindowChat } from "./whatsappWindowChat.ts";
 import { WINDOW_ELEMENTS_SOURCE } from "./whatsappWindowElements.ts";
+import { WINDOW_FRONT_SOURCE } from "./whatsappWindowFront.ts";
 import { WINDOW_STEPS_SOURCE } from "./whatsappWindowSteps.ts";
 import { WINDOW_TASKS_SOURCE } from "./whatsappWindowTasks.ts";
 
@@ -11,6 +12,7 @@ const PROGRAM = [
   WINDOW_ELEMENTS_SOURCE,
   "const ax = readElements();",
   WINDOW_STEPS_SOURCE,
+  WINDOW_FRONT_SOURCE,
   WINDOW_TASKS_SOURCE,
 ].join("\n");
 const ASK_TIMEOUT_MS = 20_000;
@@ -41,6 +43,16 @@ export interface WindowAnswer {
   readonly mayBeSent: boolean;
   /** Whether it still stands in WhatsApp's window, where the person can send it. */
   readonly isLeft?: boolean | undefined;
+}
+
+/** How often to look whether WhatsApp's window is free, and for how long. */
+export const FREE_INTERVAL_MS = 3000;
+export const FREE_WAIT_MS = 60_000;
+const NOT_FREE = new Set(["whatsapp_in_use", "whatsapp_locked"]);
+
+/** Whether WhatsApp's window cannot be used at this moment, while it may be a little later. */
+export function isFreeLater(reason: string): boolean {
+  return NOT_FREE.has(reason);
 }
 
 let lastTask: Promise<unknown> = Promise.resolve();

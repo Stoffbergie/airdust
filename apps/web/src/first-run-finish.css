@@ -1,24 +1,9 @@
-.first-run-photo.is-morning {
-  --photo-width: max(100vw + 80 * var(--u), 178vh + 80 * var(--u));
-  object-fit: cover;
-  object-position: 30% 0;
-  transform: none;
-}
-.first-run-shade.is-morning {
-  background: linear-gradient(
-    rgba(14, 24, 78, 0.78),
-    rgba(18, 32, 96, 0.72) 42%,
-    rgba(28, 48, 128, 0.28) 76%
-  );
-  transition: opacity 0.6s ease-out;
-}
-
 .first-run-look-col {
   position: absolute;
   left: calc(120 * var(--u));
   top: 0;
   bottom: 0;
-  width: calc(500 * var(--u));
+  width: calc(520 * var(--u));
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -55,7 +40,7 @@
 }
 .first-run-theme-option:focus-visible .first-run-swatch-ring,
 .first-run-mode-option:focus-visible {
-  outline: 2px solid var(--on-sky-glow);
+  outline: 2px solid var(--first-run-ink);
   outline-offset: 3px;
 }
 .first-run-theme-name {
@@ -65,12 +50,12 @@
   font-size: max(12px, 13 * var(--u));
   line-height: 17px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.86);
+  color: var(--first-run-muted);
   white-space: nowrap;
 }
 .first-run-theme-option[data-checked] .first-run-theme-name {
   font-weight: 600;
-  color: #ffffff;
+  color: var(--first-run-ink);
 }
 
 .first-run-swatch {
@@ -205,7 +190,7 @@
   margin-top: calc(24 * var(--u));
   padding: 3px;
   border-radius: 10px;
-  background: rgba(14, 22, 66, 0.72);
+  background: var(--first-run-card-strong);
 }
 .first-run-mode-option {
   display: block;
@@ -215,15 +200,14 @@
   font-size: 14px;
   line-height: 34px;
   font-weight: 500;
-  color: #ffffff;
+  color: var(--first-run-ink);
   cursor: pointer;
   transition: background-color 0.15s ease-out;
 }
 .first-run-mode-option[data-checked] {
-  background: #ffffff;
-  color: var(--sky-ink);
+  background: var(--first-run-ink);
+  color: var(--first-run-on-ink);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 
 .first-run-preview-shell {
@@ -264,9 +248,7 @@
   color: var(--ink);
   background: var(--sheet-canvas);
   font-family: var(--font-body);
-  box-shadow:
-    0 80px 160px -30px rgba(6, 12, 44, 0.75),
-    0 24px 60px -20px rgba(6, 12, 44, 0.5);
+  box-shadow: 0 60px 140px -10px #000000;
   transition: border-radius 0.72s cubic-bezier(0.3, 0, 0.1, 1);
 }
 .first-run-preview-shell.is-expanding .first-run-preview-window {
@@ -528,8 +510,7 @@
   top: calc(270 * var(--u));
   height: min(calc(396 * var(--u)), calc(100vh - 270 * var(--u) - 52 * var(--u) - 112px));
   border-radius: calc(24 * var(--u));
-  background: rgba(14, 22, 66, 0.62);
-  box-shadow: 0 calc(34 * var(--u)) calc(70 * var(--u)) calc(-28 * var(--u)) rgba(6, 12, 44, 0.8);
+  background: var(--first-run-card);
   overflow: hidden;
 }
 .first-run-feed {
@@ -549,7 +530,7 @@
   justify-content: center;
   height: 100%;
   font-size: max(14px, 16 * var(--u));
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--first-run-muted);
 }
 .first-run-feed-row {
   position: relative;
@@ -558,15 +539,6 @@
   gap: calc(16 * var(--u));
   height: calc(66 * var(--u));
   padding: 0 calc(24 * var(--u));
-}
-.first-run-feed-row::after {
-  content: "";
-  position: absolute;
-  left: calc(80 * var(--u));
-  right: calc(24 * var(--u));
-  bottom: 0;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.1);
 }
 .first-run-feed-pic {
   flex: none;
@@ -591,12 +563,12 @@
 .first-run-feed-text small {
   font-size: max(13px, 15 * var(--u));
   line-height: 1.35;
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--first-run-muted);
 }
 .first-run-feed-row time {
   flex: none;
   font-size: max(12px, 14 * var(--u));
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--first-run-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -630,15 +602,15 @@
 .first-run-src-meta small {
   font-size: max(13px, 15 * var(--u));
   line-height: 1.35;
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--first-run-muted);
   font-variant-numeric: tabular-nums;
 }
 .first-run-src-line.is-bad .first-run-src-meta small {
-  color: var(--on-sky-glow);
+  color: var(--first-run-attention);
 }
 .first-run-warn {
   flex: none;
-  color: var(--on-sky-glow);
+  color: var(--first-run-attention);
 }
 .first-run-ring {
   position: relative;
@@ -665,15 +637,15 @@
   stroke: rgba(255, 255, 255, 0.24);
 }
 .first-run-ring circle + circle {
-  stroke: var(--on-sky-glow);
+  stroke: var(--first-run-ink);
   stroke-linecap: round;
   stroke-dasharray: 72;
   stroke-dashoffset: var(--offset, 72);
   transition: stroke-dashoffset 0.35s ease-out;
 }
 .first-run-ring.is-ok {
-  background: #ffffff;
-  color: var(--sky-accent);
+  background: var(--first-run-ink);
+  color: var(--first-run-on-ink);
   animation: first-run-pop 0.35s var(--glide);
 }
 .first-run-ring.is-ok > svg:first-child {
@@ -692,13 +664,12 @@
   bottom: calc(52 * var(--u) + 28px);
   padding: calc(12 * var(--u)) calc(18 * var(--u)) calc(14 * var(--u));
   border-radius: calc(18 * var(--u));
-  background: rgba(14, 22, 66, 0.72);
-  box-shadow: 0 calc(18 * var(--u)) calc(40 * var(--u)) calc(-18 * var(--u)) rgba(6, 12, 44, 0.75);
+  background: var(--first-run-card);
 }
 .first-run-load-label {
   display: flex;
   justify-content: space-between;
-  color: #ffffff;
+  color: var(--first-run-ink);
   font-size: max(14px, 16 * var(--u));
   line-height: 1.5;
   font-weight: 500;
@@ -715,7 +686,7 @@
   display: block;
   height: 100%;
   border-radius: 5px;
-  background: #ffffff;
+  background: var(--first-run-ink);
   transform-origin: 0 50%;
   transition: transform 0.35s ease-out;
 }
@@ -752,12 +723,11 @@
   pointer-events: none;
 }
 .first-run-clear-title {
-  font-size: calc(112 * var(--u));
-  line-height: calc(112 * var(--u));
-  letter-spacing: -0.022em;
+  font-size: calc(118 * var(--u));
+  line-height: 0.95;
 }
 .first-run-clear-top .first-run-subtitle {
-  color: #ffffff;
+  color: var(--first-run-ink);
 }
 .first-run-clear-actions {
   justify-content: center;
@@ -765,7 +735,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .first-run-shade.is-morning,
   .first-run-preview-shell.is-clear,
   .first-run-preview-shell.is-clear.is-expanding,
   .first-run-preview-window,

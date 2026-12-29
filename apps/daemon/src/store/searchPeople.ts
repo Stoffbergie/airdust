@@ -1,18 +1,8 @@
-import type { DatabaseSync } from "node:sqlite";
-
 import type { AvatarTint, ChatSourceId } from "@airdust/contracts";
-import { isUnreadAddress } from "@airdust/shared/automaticMail";
 
-import { toPersonKey } from "./personPictures.ts";
-import { sqlAll } from "./queryRows.ts";
 import { foldText, type SearchTerm } from "./searchText.ts";
-import { isUnnamedChat } from "./unnamedChat.ts";
 
-const RECENT_MAILS_PER_ACCOUNT = 500;
-const ANNOUNCING_ADDRESS =
-  /^(notifications?|mailer-daemon|postmaster|bounces?|newsletters?|alerts?)\b/i;
-const HONORIFIC_TITLE = /^(dr|mr|mrs|ms|miss|prof|sir|rev)$/;
-const CHAT_ID = /^\d+:/;
+export const HONORIFIC_TITLE = /^(dr|mr|mrs|ms|miss|prof|sir|rev)$/;
 const MIN_FIRST_NAME_LENGTH = 2;
 
 /** Someone the person has mail or a chat with, as one account knows them. */
@@ -38,150 +28,14 @@ export interface KnownPerson {
   readonly tint: AvatarTint;
   /** When something last came from them, or `0` when that is not known. */
   readonly lastSeenMs: number;
-}
-
-function isAutomated(address: string): boolean {
-  return isUnreadAddress(address) || ANNOUNCING_ADDRESS.test(address);
-}
-
-interface PersonRow {
-  readonly account_id: string;
-  readonly source: "mail" | ChatSourceId;
-  readonly subject_id: string;
-  readonly value_norm: string;
-  readonly display_name: string;
-  readonly initials: string;
-  readonly tint: string;
-  readonly chat_id: string | null;
-  readonly chat_at: number | null;
-}
-
-/** Everyone in the mail accounts, and everyone with a chat of their own. A group is nobody. */
-const PEOPLE_SQL = `
-  SELECT e.account_id, e.source, e.subject_id, e.value_norm, e.display_name, e.initials, e.tint,
-         c.id AS chat_id,
-         (SELECT max(i.created_at) FROM items i WHERE i.container_id = c.id) AS chat_at
-  FROM identity_endpoints e
-  LEFT JOIN containers c ON c.id = e.dm_id AND c.is_included = 1
-  WHERE e.is_self = 0 AND (e.source = 'mail' OR (c.id IS NOT NULL
-    AND (e.value_norm != c.external_id OR c.external_id LIKE '%@unq.gbl.spaces')))`;
-
-interface ChatPersonRow {
-  readonly account_id: string;
-  readonly person_key: string;
-  readonly email: string;
-  readonly is_bot: number;
-}
-
-/** Reads what Teams and Slack tell about the people in chats. */
-function readChatPeople(db: DatabaseSync): ReadonlyMap<string, ChatPersonRow> {
-  const rows = sqlAll<ChatPersonRow>(
-    db,
-    `SELECT account_id, person_key, email, is_bot FROM chat_people`,
-  );
-  return new Map(rows.map((row) => [`${row.account_id} ${row.person_key}`, row]));
-}
-
-function readPersonKey(row: PersonRow): string {
-  return row.source === "mail" ? "" : toPersonKey(row.value_norm);
-}
-
-function readAddress(row: PersonRow, chatPerson: ChatPersonRow | undefined): string | undefined {
-  if (chatPerson !== undefined && chatPerson.email !== "") return chatPerson.email;
-  const isAddress = row.value_norm.includes("@") && !CHAT_ID.test(row.value_norm);
-  return isAddress ? row.value_norm : undefined;
-}
-
-function readLastMailMoments(db: DatabaseSync): ReadonlyMap<string, number> {
-  const moments = new Map<string, number>();
-  const mailAccounts = sqlAll<{ readonly id: string }>(
-    db,
-    `SELECT id FROM accounts WHERE source = 'mail' AND enabled = 1`,
-  );
-  for (const { id } of mailAccounts) {
-    const newest = sqlAll<{ readonly email: string; readonly created_at: number }>(
-      db,
-      `SELECT lower(sender_email) AS email, created_at FROM items
-       WHERE account_id = ? AND source = 'mail' AND sender_email <> ''
-       ORDER BY created_at DESC LIMIT ?`,
-      id,
-      RECENT_MAILS_PER_ACCOUNT,
-    );
-    for (const { email, created_at } of newest) {
-      const key = `${id} ${email}`;
-      if (!moments.has(key)) moments.set(key, created_at);
-    }
-  }
-  return moments;
+  /** When someone without a chat of their own last wrote in a shared one, or `0`. */
+  readonly lastInSharedChatsMs: number;
 }
 
 /** Strips a leading honorific title such as "Dr." when another name word follows. */
 export function stripHonorificWords(words: ReadonlyArray<string>): ReadonlyArray<string> {
   const [first = ""] = words;
   return words.length > 1 && HONORIFIC_TITLE.test(first) ? words.slice(1) : words;
-}
-
-function readFirstName(displayName: string): string {
-  const rawParts = displayName.trim().split(/\s+/);
-  const first = rawParts[0] ?? displayName;
-  const second = rawParts[1];
-  const picked = second !== undefined && HONORIFIC_TITLE.test(foldText(first)) ? second : first;
-  return picked.replace(/[^\p{L}\p{N}]+$/u, "");
-}
-
-function isPersonName(name: string): boolean {
-  return !name.includes("@") && !isUnnamedChat(name) && /\p{L}/u.test(name);
-}
-
-/** Orders mail people alike in every other way. Chat people stay in the order they are stored in. */
-function readMailSubject(person: KnownPerson): string {
-  return person.source === "mail" ? person.subjectId : "";
-}
-
-/** Lists the people of every account, the one heard from last first. */
-export function readKnownPeople(db: DatabaseSync): Array<KnownPerson> {
-  const lastMails = readLastMailMoments(db);
-  const chatPeople = readChatPeople(db);
-  return sqlAll<PersonRow>(db, PEOPLE_SQL)
-    .flatMap((row) => {
-      const personKey = readPersonKey(row);
-      const chatPerson = chatPeople.get(`${row.account_id} ${personKey}`);
-      const email = readAddress(row, chatPerson);
-      const isPerson = isPersonName(row.display_name) && !isAutomated(email ?? "");
-      if (!isPerson || chatPerson?.is_bot === 1) return [];
-      const lastMailMs =
-        row.source === "mail" && email !== undefined
-          ? (lastMails.get(`${row.account_id} ${email.toLowerCase()}`) ?? 0)
-          : 0;
-      const rawWords = foldText(row.display_name).split(" ");
-      const nameWords = stripHonorificWords(rawWords);
-      const allNameWords = nameWords.length < rawWords.length ? [nameWords, rawWords] : [rawWords];
-      return [
-        {
-          accountId: row.account_id,
-          source: row.source,
-          name: row.display_name,
-          firstName: readFirstName(row.display_name),
-          nameWords,
-          allNameWords,
-          commaNameWords: row.display_name.includes(",") ? allNameWords : [],
-          namesByAccount: new Map([[row.account_id, allNameWords]]),
-          email,
-          chatId: row.chat_id ?? undefined,
-          subjectId: row.subject_id,
-          personKey,
-          initials: row.initials,
-          tint: row.tint as AvatarTint,
-          lastSeenMs: Math.max(row.chat_at ?? 0, lastMailMs),
-        },
-      ];
-    })
-    .sort(
-      (a, b) =>
-        b.lastSeenMs - a.lastSeenMs ||
-        a.name.localeCompare(b.name) ||
-        readMailSubject(a).localeCompare(readMailSubject(b)),
-    );
 }
 
 function mergeNameWords(
@@ -211,7 +65,7 @@ function mergeNamesByAccount(
   return merged;
 }
 
-/** Tells what someone is best reached by: their own chat, a chat account, or mail. */
+/** Tells what someone is best reached by: their own chat, a new one, or mail. */
 export function rankReach({ chatId, source }: KnownPerson): number {
   if (chatId !== undefined) return 2;
   return source === "mail" ? 0 : 1;
@@ -227,17 +81,21 @@ export function joinSamePeople(people: ReadonlyArray<KnownPerson>): Array<KnownP
       joined.set(key, person);
       continue;
     }
-    const primary = known.chatId === undefined && person.chatId !== undefined ? person : known;
+    const primary = rankReach(person) > rankReach(known) ? person : known;
     joined.set(key, {
       ...primary,
       allNameWords: mergeNameWords(known.allNameWords, person.allNameWords),
       commaNameWords: mergeNameWords(known.commaNameWords, person.commaNameWords),
       namesByAccount: mergeNamesByAccount(known.namesByAccount, person.namesByAccount),
       lastSeenMs: Math.max(known.lastSeenMs, person.lastSeenMs),
+      lastInSharedChatsMs: Math.max(known.lastInSharedChatsMs, person.lastInSharedChatsMs),
     });
   }
   return [...joined.values()].sort(
-    (a, b) => b.lastSeenMs - a.lastSeenMs || a.name.localeCompare(b.name),
+    (a, b) =>
+      b.lastSeenMs - a.lastSeenMs ||
+      b.lastInSharedChatsMs - a.lastInSharedChatsMs ||
+      a.name.localeCompare(b.name),
   );
 }
 

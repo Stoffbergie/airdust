@@ -81,8 +81,11 @@ export function buildFirstGroups(
 
 function canOpenResult(result: SearchResultView, actions: SearchCommandActions): boolean {
   if (result.kind !== "person") return true;
+  const { chatId, personId, email } = result;
   return (
-    result.chatId !== undefined || (result.email !== undefined && actions.startEmail !== undefined)
+    chatId !== undefined ||
+    (personId !== undefined && actions.startChat !== undefined) ||
+    (email !== undefined && actions.startEmail !== undefined)
   );
 }
 

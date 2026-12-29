@@ -15,18 +15,17 @@ import { ToastHost } from "./ui/toast-host.tsx";
 import { WindowDividers } from "./WindowDividers.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
 
-type Workspace = ReturnType<typeof useAirdustWorkspace>;
-
-/** Shown once on a new Mac, so the window does not wait for it on every start. */
 const FirstRun = lazy(() =>
-  import("./first-run/FirstRun.tsx").then((code) => ({ default: code.FirstRun })),
+  import("./first-run/FirstRun.tsx").then((module) => ({ default: module.FirstRun })),
 );
+
+type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
 /** Covers the window and holds the keyboard until the welcome is there. */
 function FirstRunCover() {
   return (
     <Dialog open>
-      <DialogContent className="first-run" aria-label="Welcome" />
+      <DialogContent className="first-run airdust-drag-region" aria-label="Welcome" />
     </Dialog>
   );
 }
