@@ -96,10 +96,12 @@ function findPointedId(): string | undefined {
     "[data-agent-copy], [data-chat-message], [data-inbox-id]",
   );
   const opened = document.querySelectorAll<HTMLElement>("header [data-agent-copy]");
+  const pointedAt = [...pointed].at(-1);
+  if (pointedAt !== undefined && readCopyId(pointedAt) === undefined) return undefined;
   const reachable = [...opened].filter((button) => button.closest("[inert]") === null);
   return (
     readCopyId(document.querySelector<HTMLElement>("[data-agent-copy]:focus-visible")) ??
-    readCopyId([...pointed].at(-1)) ??
+    readCopyId(pointedAt) ??
     listSelectedIds().at(-1) ??
     readCopyId(focused) ??
     readCopyId(reachable.at(-1))
