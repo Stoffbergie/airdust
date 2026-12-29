@@ -76,12 +76,28 @@ export function useLeavingLink(
   }, [link]);
 }
 
+/** Keeps a held Escape from also closing what is under the panel it closed. */
+function ignoreHeldEscape(): void {
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !event.repeat) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const release = () => {
+    document.removeEventListener("keydown", onKeyDown, { capture: true });
+    document.removeEventListener("keyup", release, { capture: true });
+  };
+  document.addEventListener("keydown", onKeyDown, { capture: true });
+  document.addEventListener("keyup", release, { capture: true });
+}
+
 /** Lets Escape close only the open panel, and not also the message being changed around it. */
 export function useEscapeFirst(isOpen: boolean, onClose: () => void): void {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.isComposing) return;
     event.preventDefault();
     event.stopPropagation();
+    ignoreHeldEscape();
     onClose();
   });
   useEffect(() => {

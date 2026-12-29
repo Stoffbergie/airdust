@@ -1,9 +1,10 @@
+import type { WrittenSpan } from "@airdust/contracts";
+
 import {
   change,
   focusTextBox,
   insertWritten,
   linkSelection,
-  readActiveFormats,
   selectionIn,
   selectRange,
 } from "./writtenEditing.ts";
@@ -44,51 +45,55 @@ export function readLinkText(box: HTMLElement | null, link: HTMLAnchorElement): 
   return box?.contains(link) === true ? rangeOfLink(box, link).toString() : "";
 }
 
-/** Selects letters of a range, counted from its start. */
-function selectLetters(box: HTMLElement, range: Range, start: number, end: number): void {
+type Format = Pick<WrittenSpan, "bold" | "italic" | "underline">;
+
+function readFormat({ parentElement }: Node): Format {
+  return {
+    ...(parentElement?.closest("b, strong") && { bold: true }),
+    ...(parentElement?.closest("i, em") && { italic: true }),
+    ...(parentElement?.closest("u") && { underline: true }),
+  };
+}
+
+function readLetters(box: HTMLElement, range: Range) {
   const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-  const selected = range.cloneRange();
-  let passed = 0;
+  const letters: Array<{ readonly letter: string; readonly format: Format }> = [];
   while (walker.nextNode()) {
     const { currentNode: node } = walker;
     if (!range.intersectsNode(node)) continue;
-    const { length } = node.textContent ?? "";
-    if (start >= passed && start <= passed + length) selected.setStart(node, start - passed);
-    if (end > passed && end <= passed + length) selected.setEnd(node, end - passed);
-    passed += length;
+    const format = readFormat(node);
+    for (const letter of node.textContent ?? "") letters.push({ letter, format });
   }
-  if (end === start) selected.collapse(true);
-  selectRange(selected);
+  return letters;
 }
 
-function countSame(one: string, other: string, limit: number): number {
-  let count = 0;
-  while (count < limit && one[count] === other[count]) count += 1;
-  return count;
+function countSame(one: ReadonlyArray<string>, other: ReadonlyArray<string>): number {
+  const end = one.findIndex((letter, index) => letter !== other[index]);
+  return end === -1 ? one.length : end;
 }
 
-/** Writes only the letters that differ, so that the others keep their formatting. */
-function changeLinkText(box: HTMLElement, range: Range, text: string, href: string): void {
-  const before = range.toString();
-  const shortest = Math.min(before.length, text.length);
-  const start = countSame(before, text, shortest);
-  const reversed = [before, text].map((words) => [...words].toReversed().join(""));
-  const kept = countSame(reversed[0] ?? "", reversed[1] ?? "", shortest - start);
-  selectLetters(box, range, start, before.length - kept);
-  const written = text.slice(start, text.length - kept);
-  if (written === "") {
-    change("delete");
-    return;
+/** Writes a link with other words. Letters that stay keep their format, new ones take a near one. */
+function writeLinkText(box: HTMLElement, range: Range, text: string, href: string): void {
+  const before = readLetters(box, range);
+  const after = Array.from(text);
+  const old = before.map(({ letter }) => letter);
+  const start = countSame(old, after);
+  const kept = countSame(old.slice(start).toReversed(), after.slice(start).toReversed());
+  const replaced = before.length - kept > start ? before[start] : (before[start - 1] ?? before[0]);
+  const spans: Array<WrittenSpan> = [];
+  let lastFormat: Format | undefined;
+  for (const [index, letter] of after.entries()) {
+    const isBehind = index >= after.length - kept;
+    const same = isBehind ? before[index - after.length + before.length] : before[index];
+    const format = (index < start || isBehind ? same : replaced)?.format;
+    const last = spans.at(-1);
+    if (last !== undefined && format === lastFormat) {
+      spans[spans.length - 1] = { ...last, text: last.text + letter };
+    } else spans.push({ ...format, text: letter, href });
+    lastFormat = format;
   }
-  const formats = readActiveFormats(box);
-  const span = {
-    text: written,
-    href,
-    bold: formats.includes("bold"),
-    italic: formats.includes("italic"),
-    underline: formats.includes("underline"),
-  };
-  insertWritten(box, [{ kind: "text", spans: [span] }]);
+  selectRange(range);
+  insertWritten(box, [{ kind: "text", spans }]);
 }
 
 /** Gives a link other words or another address, and keeps its formatting. */
@@ -100,15 +105,10 @@ export function changeLink(
   if (!box.contains(link)) return;
   focusTextBox(box);
   const range = rangeOfLink(box, link);
-  const isOtherText = range.toString() !== next.text;
-  selectRange(range);
-  if (link.getAttribute("href") !== next.href) {
+  if (range.toString() === next.text) {
+    selectRange(range);
     linkSelection(next.href);
-  }
-  const linked = selectionIn(box);
-  if (isOtherText && linked !== undefined) {
-    changeLinkText(box, linked.cloneRange(), next.text, next.href);
-  }
+  } else writeLinkText(box, range, next.text, next.href);
   window.getSelection()?.collapseToEnd();
 }
 
