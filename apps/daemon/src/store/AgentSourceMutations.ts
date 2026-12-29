@@ -195,12 +195,21 @@ export function limitNewRights(
   });
 }
 
-/** Works out what a connection may do once the owner agrees to more, without giving it. */
+/**
+ * Works out what a connection may do once the owner agrees to more, without giving it. It keeps
+ * what it has now, also when that changed since the owner opened the request.
+ */
 export function planAgentGrant(store: StoreDb, agentId: string, wanted: AgentRights) {
   const row = loadConnectionRow(store, agentId);
   if (row.revoked === 1) throw new Error("This connection was revoked");
   const before = readSignedRights(row);
-  return { row, before, after: limitNewRights(store, wanted, before) };
+  const together = {
+    read: [...before.read, ...wanted.read],
+    draft: [...before.draft, ...wanted.draft],
+    write: [...before.write, ...wanted.write],
+    sendPolicy: before.sendPolicy,
+  };
+  return { row, before, after: limitNewRights(store, together, before) };
 }
 
 /** Gives a connection the rights the owner agreed to and signs it again. */

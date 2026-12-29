@@ -80,7 +80,10 @@ export class LocalAgentCalls {
     const { store } = this.host;
     if (isAccessCall(call.operation)) {
       const scoped = resolveScopedDb(this.host, call.token);
-      const answer = answerAccessCall(this.accessRequests, { ...call, scoped });
+      const answer = answerAccessCall(
+        { store, accessRequests: this.accessRequests },
+        { ...call, scoped },
+      );
       if (answer.ok && call.operation === "access.request") this.onUsed();
       return answer;
     }

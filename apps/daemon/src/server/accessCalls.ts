@@ -11,8 +11,14 @@ import {
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { mintAgentToken } from "../store/AgentSourceMutations.ts";
 import type { ScopedDb } from "../store/ScopedDb.ts";
-import { hashBearerToken } from "../store/StoreDb.ts";
-import type { AccessAsker, AccessRequests, AccessWish, AskerId } from "./AccessRequests.ts";
+import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
+import {
+  type AccessAsker,
+  type AccessRequests,
+  type AccessWish,
+  type AskerId,
+  hasAlready,
+} from "./AccessRequests.ts";
 
 const MAX_NAME_LENGTH = 40;
 const MAX_REASON_LENGTH = 300;
@@ -30,6 +36,12 @@ const REQUEST_NOTES = {
   declined: "The person said no. Do not ask again unless they tell you to",
   expired: "Nobody answered within a day. Ask again only if it is still needed",
 };
+
+/** What answering such a call needs of the daemon. */
+interface AccessHost {
+  readonly store: StoreDb;
+  readonly accessRequests: AccessRequests;
+}
 
 /** One call of an assistant that is about its own access. */
 interface AccessCall {
@@ -79,24 +91,15 @@ function ask(requests: AccessRequests, asker: AccessAsker, wish: AccessWish): vo
   if (refusal !== undefined) throw new ArgumentError(refusal);
 }
 
-/** Whether a connection may do all of this already, as far as it can tell by itself. */
-function hasAlready(scoped: ScopedDb, { level, accounts }: AccessWish): boolean {
-  const reaches = (had: AgentLevel) => AGENT_LEVELS.indexOf(had) >= AGENT_LEVELS.indexOf(level);
-  if (accounts.length === 0) return reaches(scoped.level);
-  return accounts.every((wanted) =>
-    scoped.accounts.some(
-      ({ id, name }) => [id, name].includes(wanted) && reaches(scoped.levelIn(id)),
-    ),
-  );
-}
-
-function askForMore(requests: AccessRequests, scoped: ScopedDb, params: CallArguments): unknown {
+function askForMore(host: AccessHost, scoped: ScopedDb, params: CallArguments): unknown {
   refuseUnknownArguments(params, ["level", "accounts", "reason"]);
   const wish = readWish(params, readChoice(params, "level", AGENT_LEVELS) ?? "read");
-  if (hasAlready(scoped, wish)) {
-    throw new ArgumentError("You have this already. Give a higher level, or other accounts");
+  if (hasAlready(host.store, scoped.connectionId, wish)) {
+    throw new ArgumentError(
+      "You have all of this that Airdust can give. Ask for a higher level, or other accounts",
+    );
   }
-  ask(requests, { agentId: scoped.connectionId }, wish);
+  ask(host.accessRequests, { agentId: scoped.connectionId }, wish);
   return WAITING;
 }
 
@@ -118,7 +121,8 @@ function describeRequest(requests: AccessRequests, asker: AskerId) {
 const UNKNOWN_TOKEN: LocalAccessResult = {
   ok: false,
   code: "unauthorized",
-  message: "Airdust does not know this token, or its access was revoked. Ask to connect again",
+  message:
+    "Airdust does not know this token, or its access was revoked. To ask again, connect without it",
 };
 
 /** Says what became of asking to connect when a token opens nothing yet, or nothing else is known. */
@@ -131,13 +135,15 @@ export function explainRefusedToken(
   return { ok: false, code: "unauthorized", message: `Not connected yet. ${own.note}` };
 }
 
-function answerRequest(requests: AccessRequests, call: AccessCall): LocalAccessResult {
+function answerRequest(host: AccessHost, call: AccessCall): LocalAccessResult {
+  const { accessRequests: requests } = host;
   const { token, params, scoped } = call;
-  if (scoped !== undefined) return { ok: true, data: askForMore(requests, scoped, params) };
+  if (scoped !== undefined) return { ok: true, data: askForMore(host, scoped, params) };
   if (token === "") return { ok: true, data: askToConnect(requests, params) };
   const own = describeRequest(requests, { tokenHash: hashBearerToken(token) });
   if (own === undefined || own.state === "approved") return UNKNOWN_TOKEN;
-  throw new ArgumentError(`You asked to connect already. ${own.note}`);
+  if (own.state === "waiting") throw new ArgumentError(`You asked already. ${own.note}`);
+  throw new ArgumentError(`This token cannot ask again, only a new one can. ${own.note}`);
 }
 
 function answerStatus(requests: AccessRequests, call: AccessCall): LocalAccessResult {
@@ -155,11 +161,11 @@ function answerStatus(requests: AccessRequests, call: AccessCall): LocalAccessRe
  * Lets an assistant ask the owner for access and see what became of it. Asking gives nothing, and
  * no answer tells which accounts there are.
  */
-export function answerAccessCall(requests: AccessRequests, call: AccessCall): LocalAccessResult {
+export function answerAccessCall(host: AccessHost, call: AccessCall): LocalAccessResult {
   try {
     return call.operation === "access.request"
-      ? answerRequest(requests, call)
-      : answerStatus(requests, call);
+      ? answerRequest(host, call)
+      : answerStatus(host.accessRequests, call);
   } catch (error) {
     if (!(error instanceof ArgumentError)) throw error;
     return { ok: false, code: "invalid", message: error.message };

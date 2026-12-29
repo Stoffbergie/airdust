@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { AccessRequestView, AgentLevel, AgentRights } from "@airdust/contracts";
-import { NO_RIGHTS } from "@airdust/shared/agentRights";
+import { isWidened, NO_RIGHTS } from "@airdust/shared/agentRights";
 
 import {
   type GrantableAccount,
@@ -175,6 +175,17 @@ function readConnection(store: StoreDb, agentId: string) {
   );
   if (row === undefined || !hasValidSignature(store, row)) return undefined;
   return { name: row.name, rights: readSignedRights(row) };
+}
+
+/**
+ * Whether a connection has everything it asks for already. An account it has no access to never
+ * counts, so that the answer tells nothing about which ones there are.
+ */
+export function hasAlready(store: StoreDb, agentId: string, wish: AccessWish): boolean {
+  const connection = readConnection(store, agentId);
+  if (connection === undefined) return false;
+  const { wanted, unknownAccounts } = planWanted(store, wish, connection.rights);
+  return unknownAccounts.length === 0 && !isWidened(connection.rights, wanted);
 }
 
 /** Shows the owner what waits for an answer, leaving out connections that are gone or revoked. */
