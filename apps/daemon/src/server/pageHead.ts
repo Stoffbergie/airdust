@@ -45,7 +45,7 @@ export function readPageHead(page: {
   readonly contentType: string;
   readonly bytes: Buffer;
 }): PageHead | undefined {
-  const html = decodePage(page.bytes, page.contentType);
+  const [html = ""] = decodePage(page.bytes, page.contentType).split(/<\/head>/i);
   const meta = listMeta(html);
   const ownTitle = decodeEntities(TITLE.exec(html)?.[1] ?? "");
   const title = (meta.get("og:title") ?? meta.get("twitter:title") ?? ownTitle)

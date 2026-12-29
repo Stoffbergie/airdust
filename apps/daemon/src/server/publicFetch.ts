@@ -9,7 +9,7 @@ const MAX_REDIRECTS = 4;
 const USER_AGENT = "Mozilla/5.0 (compatible; Airdust link preview)";
 
 const mayChangeSoon = (statusCode: number) =>
-  statusCode === 408 || statusCode === 429 || statusCode >= 500;
+  [408, 425, 429].includes(statusCode) || statusCode >= 500;
 
 interface FetchRules {
   readonly accept: string;

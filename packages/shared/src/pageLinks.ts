@@ -39,12 +39,15 @@ export function isPublicPage(address: string): boolean {
   return !hasSecret && !ONLY_FOR_READER.test(words) && !LONG_SECRET.test(words);
 }
 
+/** The page an address is on, whatever part of it the address points at. */
+export const dropHash = (address: string) => address.replace(/#.*$/s, "");
+
 /** The public pages the words of a message link to, each once. What it quotes is left out. */
 export function listPageLinks(blocks: ReadonlyArray<ChatBodyBlock>): ReadonlyArray<string> {
   const mayHaveLink = ({ kind, spans }: ChatBodyBlock) =>
-    kind !== "quote" && spans.some(({ text, href }) => (href ?? text).includes("https://"));
+    kind !== "quote" && spans.some(({ text, href }) => /https:\/\//i.test(href ?? text));
   const links = tidyMessage(blocks.filter(mayHaveLink)).flatMap(({ spans }) =>
     spans.flatMap(({ href }) => (href !== undefined && isPublicPage(href) ? [href] : [])),
   );
-  return [...new Set(links)];
+  return [...new Map(links.map((link) => [dropHash(link), link])).values()];
 }

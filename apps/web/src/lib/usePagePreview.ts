@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
 import { useNearView } from "./useNearView.ts";
+import { onBackOnline } from "./usePictureFailure.ts";
 
 interface PagePreviewView {
   readonly title: string;
@@ -35,11 +36,15 @@ export function usePagePreview(
   useEffect(() => {
     if (!wasNear) return;
     let isCurrent = true;
-    void readPreview(url).then((found) => {
-      if (isCurrent) setPreview(found);
-    });
+    const read = () =>
+      void readPreview(url).then((found) => {
+        if (isCurrent) setPreview(found);
+      });
+    read();
+    const stopListening = onBackOnline(read);
     return () => {
       isCurrent = false;
+      stopListening();
     };
   }, [url, wasNear]);
   return preview;

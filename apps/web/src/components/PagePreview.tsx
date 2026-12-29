@@ -10,7 +10,7 @@ export function PagePreview({ url }: { readonly url: string }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const preview = usePagePreview(url, cardRef);
   const host = readHost(url);
-  const path = nameAddress(url).slice(host.length + 1);
+  const path = nameAddress(url).split("/").slice(1).join("/");
   const pictureUrl = `/api/page-picture?url=${encodeURIComponent(url)}`;
   return (
     <div ref={cardRef}>

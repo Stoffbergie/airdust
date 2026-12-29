@@ -2,7 +2,7 @@ import { useContext, useMemo } from "react";
 
 import type { ChatLinkView } from "@airdust/contracts";
 import { listMapLinks, readMapLink, toPlaceKey } from "@airdust/shared/mapLinks";
-import { listPageLinks } from "@airdust/shared/pageLinks";
+import { dropHash, listPageLinks } from "@airdust/shared/pageLinks";
 import { removeTracking } from "@airdust/shared/webAddressNames";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
@@ -25,11 +25,14 @@ function keyedLinks(links: ReadonlyArray<ChatLinkView>) {
   });
 }
 
-/** The pages the chat app itself says nothing about. Teams and Slack tell of all they may show. */
+/**
+ * The pages of a sent message that the chat app itself says nothing about. Teams and Slack tell of
+ * all they may show.
+ */
 function listOtherPages(msg: ChatEntry, accountId: string | undefined): ReadonlyArray<string> {
-  if (!isWhatsApp(accountId)) return [];
-  const described = new Set(msg.links.map(({ url }) => removeTracking(url)));
-  return listPageLinks(msg.blocks).filter((url) => !described.has(url));
+  if (!isWhatsApp(accountId) || msg.delivery !== undefined) return [];
+  const described = new Set(msg.links.map(({ url }) => dropHash(removeTracking(url))));
+  return listPageLinks(msg.blocks).filter((url) => !described.has(dropHash(url)));
 }
 
 /** What the links of a message lead to: places on a map, and pages. */
