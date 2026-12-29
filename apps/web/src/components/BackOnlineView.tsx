@@ -235,7 +235,7 @@ export function BackOnlineView(props: BackOnlineViewProps) {
 
   return (
     <main className="col-span-2 flex min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--sheet-canvas)]">
-      <header className="flex h-[56px] shrink-0 items-center gap-3 border-b border-hairline px-8">
+      <header className="flex h-[54px] shrink-0 items-center gap-3 border-b border-hairline px-8">
         <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Back online</h2>
         {clockLabel !== undefined && (
           <span className="text-[14px] text-ink-muted tabular-nums">{clockLabel}</span>

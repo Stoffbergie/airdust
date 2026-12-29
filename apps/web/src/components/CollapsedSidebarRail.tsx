@@ -29,6 +29,25 @@ function listSections(
   ];
 }
 
+function ShortLine() {
+  return (
+    <div
+      className="airdust-fold-in my-1.5 h-px w-5 shrink-0 bg-[var(--sidebar-line,var(--hairline))]"
+      aria-hidden="true"
+    />
+  );
+}
+
+/** The room for the macOS window buttons, one bar with the header of the list beside it. */
+function WindowButtonsBar() {
+  return (
+    <div
+      className="airdust-fold-in airdust-folded-width h-[54px] shrink-0 border-b border-hairline bg-[var(--sheet-list)]"
+      aria-hidden="true"
+    />
+  );
+}
+
 function CollapsedAccountsList(props: {
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
   readonly activeSection: NavSection;
@@ -40,10 +59,7 @@ function CollapsedAccountsList(props: {
   if (props.mailAccounts.length === 0) return null;
   return (
     <>
-      <div
-        className="my-1.5 h-px w-5 shrink-0 bg-[var(--sidebar-line,var(--hairline))]"
-        aria-hidden="true"
-      />
+      <ShortLine />
       <div className="flex flex-col items-center gap-[3px]" aria-label="Accounts">
         {props.mailAccounts.map((acc) => {
           const isActive = props.activeSection === "inbox" && props.currentAccountId === acc.id;
@@ -54,6 +70,7 @@ function CollapsedAccountsList(props: {
             <IconTooltip key={acc.id} label={tooltip} side="right">
               <button
                 type="button"
+                data-fold={acc.id}
                 onClick={() => props.onSelectAccount(acc.id)}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -103,6 +120,7 @@ function CollapsedNavButtons(props: {
           <IconTooltip key={item.id} label={item.label} side="right">
             <button
               type="button"
+              data-fold={item.id}
               onClick={() => props.onSelectSection(item.id)}
               onContextMenu={
                 item.id === "inbox"
@@ -152,14 +170,17 @@ export function CollapsedSidebarRail(props: {
   readonly onOpenSettings: () => void;
 }) {
   const [menu, setMenu] = useState<SidebarMenuState | null>(null);
-  const padClass = isDesktopHost() ? "pt-[54px] pb-3" : "py-3";
+  const hasWindowButtons = isDesktopHost();
   const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
 
   return (
     <div
-      className={`airdust-sidebar airdust-drag-region flex h-full min-h-0 flex-col items-center justify-between overflow-hidden ${padClass}`}
+      className={`airdust-sidebar airdust-drag-region flex h-full min-h-0 flex-col items-start justify-between overflow-hidden pb-3 ${hasWindowButtons ? "" : "pt-3"}`}
     >
-      <div className="airdust-no-drag relative isolate flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto">
+      {hasWindowButtons && <WindowButtonsBar />}
+      <div
+        className={`airdust-no-drag airdust-folded-width relative isolate flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto ${hasWindowButtons ? "pt-3" : ""}`}
+      >
         <HoverGlide
           rows=".airdust-sidebar-item"
           className="rounded-[7px] bg-[var(--sidebar-hover)]"
@@ -167,6 +188,7 @@ export function CollapsedSidebarRail(props: {
         <IconTooltip label="Expand sidebar" side="right">
           <button
             type="button"
+            data-fold="toggle"
             onClick={props.onExpand}
             aria-label="Expand sidebar"
             className="airdust-sidebar-item inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]"
@@ -174,10 +196,7 @@ export function CollapsedSidebarRail(props: {
             <PanelLeft size={15} strokeWidth={1.9} />
           </button>
         </IconTooltip>
-        <div
-          className="my-1.5 h-px w-5 shrink-0 bg-[var(--sidebar-line,var(--hairline))]"
-          aria-hidden="true"
-        />
+        <ShortLine />
         <CollapsedNavButtons
           items={listSections(props.showRemindersSection === true)}
           activeSection={props.activeSection}
@@ -197,7 +216,7 @@ export function CollapsedSidebarRail(props: {
           onOpenAccountMenu={(account, x, y) => setMenu({ kind: "account", account, x, y })}
         />
       </div>
-      <div className="airdust-no-drag flex shrink-0 flex-col items-center gap-1 pt-2">
+      <div className="airdust-no-drag airdust-folded-width flex shrink-0 flex-col items-center gap-1 pt-2">
         {props.networkSign}
         <FeedbackButton />
         <SidebarSettingsButton

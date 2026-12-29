@@ -91,6 +91,7 @@ function SidebarPrimaryNav(props: {
           <button
             key={item.id}
             type="button"
+            data-fold={item.id}
             onClick={() => props.onSelectSection(item.id)}
             onContextMenu={
               item.id === "inbox"
@@ -108,10 +109,10 @@ function SidebarPrimaryNav(props: {
           >
             <span className="inline-flex items-center gap-2.5">
               <SectionNavIcon id={item.id} />
-              <span>{item.label}</span>
+              <span className="airdust-fold-in">{item.label}</span>
             </span>
             {item.count !== undefined && (
-              <span className="text-[12px] font-normal text-[var(--sidebar-muted)] tabular-nums">
+              <span className="airdust-fold-in text-[12px] font-normal text-[var(--sidebar-muted)] tabular-nums">
                 {item.count}
               </span>
             )}
@@ -137,7 +138,7 @@ export function SidebarRail(props: SidebarRailProps) {
         onOpenSettings={props.onOpenSettings}
         onToggleCollapse={props.onToggleCollapse}
       />
-      <div className="relative isolate min-h-0 flex-1 overflow-y-auto pr-0.5 outline-none">
+      <div className="airdust-open-width relative isolate min-h-0 flex-1 overflow-y-auto pr-0.5 outline-none">
         <HoverGlide
           rows=".airdust-sidebar-item"
           className="rounded-[7px] bg-[var(--sidebar-hover)]"
@@ -176,9 +177,9 @@ export function SidebarRail(props: SidebarRailProps) {
         />
       </div>
       {props.networkSign !== undefined && (
-        <div className="shrink-0 pt-2 empty:hidden">{props.networkSign}</div>
+        <div className="airdust-open-width shrink-0 pt-2 empty:hidden">{props.networkSign}</div>
       )}
-      <div className="shrink-0 pt-2">
+      <div className="airdust-open-width shrink-0 pt-2">
         <FeedbackButton isWide />
       </div>
       {menu !== null && (
