@@ -6,6 +6,7 @@ import type {
   OutboxDeliveryOutcome,
 } from "../../outbox/outboxPolicy.ts";
 import type { SendCheck } from "../../outbox/sendPermission.ts";
+import { listMessageParts, splitChatMessage } from "../../outbox/splitChatMessage.ts";
 import { readWritten } from "../../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
@@ -77,7 +78,6 @@ function validateSlackTarget(
       readonly ok: true;
       readonly externalId: string;
       readonly threadTs?: string | undefined;
-      readonly content: SlackContent;
       readonly workspaceTeamId?: string | undefined;
     }
   | { readonly ok: false; readonly reason: string } {
@@ -107,14 +107,12 @@ function validateSlackTarget(
   if (parentId.length > 0 && threadTs === undefined) {
     return { ok: false, reason: "error:parent_channel_mismatch" };
   }
-  const content = resolveContent(row);
-  if (content.text.length === 0 && row.files === undefined)
+  if (resolveContent(row).text.length === 0 && row.files === undefined)
     return { ok: false, reason: "error:empty_message_body" };
   return {
     ok: true,
     externalId: container.external_id,
     threadTs,
-    content,
     workspaceTeamId: readWorkspaceTeamId(container.meta_json),
   };
 }
@@ -218,8 +216,10 @@ export async function sendSlackOutboxRow(
   }
   const target = validateSlackTarget(store, row);
   if (!target.ok) return { status: "failed", reason: target.reason };
-  if (row.files !== undefined) {
-    const message = { ...target, row, files: row.files, findRefusal };
+  const kept = splitChatMessage(store, row, listMessageParts(row));
+  const content = resolveContent(kept);
+  if (kept.files !== undefined) {
+    const message = { ...target, content, row: kept, files: kept.files, findRefusal };
     return sendSlackFiles(store, session, message, deps);
   }
   try {
@@ -227,7 +227,7 @@ export async function sendSlackOutboxRow(
       session,
       {
         channelId: target.externalId,
-        content: target.content,
+        content,
         clientMessageId: buildChatClientMessageId("slack", row.id),
         threadTs: target.threadTs,
         workspaceTeamId: target.workspaceTeamId,

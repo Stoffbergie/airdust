@@ -57,7 +57,7 @@ export function persistChatAttachments(
   );
   for (const { id, name, mimeType, sizeBytes } of options.files) {
     insAtt.run(
-      `att-${NodeCrypto.randomUUID().slice(0, 8)}`,
+      `${itemId}:${id === "" ? NodeCrypto.randomUUID() : id}`,
       accountId,
       source,
       itemId,

@@ -1,30 +1,65 @@
 // @effect-diagnostics nodeBuiltinImport:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
+import { splitAtPictures, toPlainText } from "@airdust/shared/writtenText";
+
 import { showQueuedChatMessage } from "../store/queuedChatMessage.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ChatOutboxMessage } from "./outboxPolicy.ts";
 import type { FileToSend, OutgoingFile } from "./outgoingFiles.ts";
+import { type MessageText, readMessageText } from "./writtenContent.ts";
+
+/** What goes out as one message. Its words are empty for files alone. */
+export interface MessagePart {
+  readonly text: MessageText;
+  readonly files: ReadonlyArray<FileToSend>;
+}
 
 function toStored({ bytes: _, ...file }: FileToSend): OutgoingFile {
   return file;
 }
 
-/** Queues a file as a message of its own, right behind the one it was written with. */
-function stageFile(
+/** Splits a message where words follow a picture. The files without a place in it come last. */
+export function listMessageParts({
+  payload,
+  files = [],
+}: ChatOutboxMessage): ReadonlyArray<MessagePart> {
+  const { body, written } = readMessageText(payload);
+  if (written === undefined) return [{ text: { body }, files }];
+  const parts = splitAtPictures(written);
+  const placedIds = new Set(parts.flatMap(({ fileIds }) => fileIds));
+  const unplaced = files.filter(({ id }) => !placedIds.has(id));
+  return parts.map((part, index) => ({
+    text: { body: toPlainText(part.written), written: part.written },
+    files: [
+      ...part.fileIds.flatMap((fileId) => files.find(({ id }) => id === fileId) ?? []),
+      ...(index === parts.length - 1 ? unplaced : []),
+    ],
+  }));
+}
+
+/** Queues a part as a message of its own, right behind the one it was written with. */
+function stagePart(
   store: StoreDb,
   row: ChatOutboxMessage,
-  { file, place }: { readonly file: FileToSend; readonly place: number },
+  { text, files, place }: MessagePart & { readonly place: number },
 ): void {
   const itemId = `msg-local-${NodeCrypto.randomUUID().slice(0, 8)}`;
-  const { channelId } = row.payload;
+  const { channelId, parentId, answersId, quotesId } = row.payload;
+  const isAnswer = text.body.trim() !== "";
   const { id } = store.stageOutboxAction({
     opId: itemId,
     accountId: row.accountId,
     accountAddress: row.accountAddress,
     kind: row.kind,
-    summary: `Send ${file.name}`,
-    payload: { itemId, channelId, body: "", attachments: [toStored(file)] },
+    summary: `Send ${files[0]?.name ?? "more text"}`,
+    payload: {
+      itemId,
+      channelId,
+      ...text,
+      ...(isAnswer && { parentId, answersId, quotesId }),
+      attachments: files.map(toStored),
+    },
   });
   store.db
     .prepare(
@@ -35,31 +70,45 @@ function stageFile(
 }
 
 /**
- * Keeps the text of a claimed message, or its first file when it has none, and queues every other
- * file as a message of its own. The message remembers what it was written with, so that the same
- * draft is not sent twice when the app sends it again.
+ * Keeps the first part of a claimed message, and queues every other one as a message of its own.
+ * The message remembers what it was written with, so that the same draft is not sent twice when the
+ * app sends it again.
  */
-export function splitChatMessage(store: StoreDb, row: ChatOutboxMessage): ChatOutboxMessage {
-  const { files = [] } = row;
-  const { body } = row.payload;
-  const hasText = typeof body === "string" && body.trim() !== "";
-  const kept = hasText ? [] : files.slice(0, 1);
-  const others = files.slice(kept.length);
-  if (others.length === 0) return row;
-  const attachments = kept.map(toStored);
-  store.transaction(() => {
-    others.forEach((file, index) => stageFile(store, row, { file, place: index + 1 }));
-    store.db
-      .prepare(
-        `UPDATE outbox SET payload_json = json_set(
-           json_insert(payload_json, '$.firstText', json_object(
-             'body', json_extract(payload_json, '$.body'),
-             'written', json_extract(payload_json, '$.written'))),
-           '$.allFileIds', ?, '$.attachments', json(?))
-         WHERE id = ?`,
-      )
-      .run(files.map(({ id }) => id).join(","), JSON.stringify(attachments), row.id);
-    showQueuedChatMessage(store, row.id);
-  });
-  return { ...row, files: kept, payload: { ...row.payload, attachments } };
+export function splitChatMessage(
+  store: StoreDb,
+  row: ChatOutboxMessage,
+  [kept, ...others]: ReadonlyArray<MessagePart>,
+): ChatOutboxMessage {
+  if (kept === undefined) return row;
+  const { body, written } = kept.text;
+  const attachments = kept.files.map(toStored);
+  if (others.length > 0) {
+    store.transaction(() => {
+      others.forEach((part, index) => stagePart(store, row, { ...part, place: index + 1 }));
+      store.db
+        .prepare(
+          `UPDATE outbox SET payload_json = json_patch(
+             json_set(
+               json_insert(payload_json, '$.firstText', json_object(
+                 'body', json_extract(payload_json, '$.body'),
+                 'written', json_extract(payload_json, '$.written'))),
+               '$.allFileIds', ?),
+             json_object('body', ?, 'written', json(?), 'attachments', json(?)))
+           WHERE id = ?`,
+        )
+        .run(
+          (row.files ?? []).map(({ id }) => id).join(","),
+          body,
+          JSON.stringify(written ?? null),
+          JSON.stringify(attachments),
+          row.id,
+        );
+      showQueuedChatMessage(store, row.id);
+    });
+  }
+  return {
+    ...row,
+    files: kept.files.length === 0 ? undefined : kept.files,
+    payload: { ...row.payload, body, written, attachments },
+  };
 }

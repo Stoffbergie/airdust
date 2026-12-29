@@ -2,7 +2,11 @@ import { readPlainText } from "@airdust/shared/writtenText";
 
 import type { ChatOutboxMessage, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
 import type { SendCheck } from "../../outbox/sendPermission.ts";
-import { splitChatMessage } from "../../outbox/splitChatMessage.ts";
+import {
+  listMessageParts,
+  type MessagePart,
+  splitChatMessage,
+} from "../../outbox/splitChatMessage.ts";
 import { readMessageText } from "../../outbox/writtenContent.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import { DELETED_FLAG } from "../../store/shownInChannel.ts";
@@ -72,6 +76,16 @@ function readText(row: ChatOutboxMessage): string {
   return toWhatsAppText(written);
 }
 
+/** A message in WhatsApp holds words or one file. The words come first in an answer, for its quote. */
+function listWhatsAppParts(row: ChatOutboxMessage, isAnswer: boolean): ReadonlyArray<MessagePart> {
+  const parts = listMessageParts(row).flatMap(({ text, files }) => [
+    ...(text.body.trim() === "" ? [] : [{ text, files: [] }]),
+    ...files.map((file) => ({ text: { body: "" }, files: [file] })),
+  ]);
+  const words = isAnswer ? parts.find(({ files }) => files.length === 0) : undefined;
+  return words === undefined ? parts : [words, ...parts.filter((part) => part !== words)];
+}
+
 /** Opens WhatsApp when this Mac has what the message needs, or says what is missing. */
 async function prepare(
   { files = [] }: ChatOutboxMessage,
@@ -100,8 +114,7 @@ export async function sendWhatsAppOutboxRow(
   const { handedOver } = row.payload;
   const { answersId, isGone } = findAnswered(store, row);
   if (isGone) return refuse("whatsapp_message_not_found");
-  const text = readText(row);
-  const found = await prepare(row, { text, answersId });
+  const found = await prepare(row, { text: readText(row), answersId });
   if (typeof found === "string") return refuse(found);
   const sender = findSender(row, externalId);
   if (typeof sender === "string") return refuse(sender);
@@ -109,7 +122,8 @@ export async function sendWhatsAppOutboxRow(
   const refusal = wasHandedOver ? undefined : findRefusal();
   if (refusal !== undefined) return { status: "failed", reason: refusal };
   const { session } = sender;
-  const [file] = splitChatMessage(store, row).files ?? [];
+  const kept = splitChatMessage(store, row, listWhatsAppParts(row, answersId !== undefined));
+  const [file] = kept.files ?? [];
   const driver = createWhatsAppDriver(store, { session, startedOverAtMs: 0 });
   const message = {
     store,
@@ -117,7 +131,7 @@ export async function sendWhatsAppOutboxRow(
     externalId,
     session,
     driver,
-    text,
+    text: readText(kept),
     file,
     answersId,
     wasHandedOver,

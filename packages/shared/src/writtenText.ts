@@ -67,7 +67,7 @@ export function toPlainText(
 }
 
 function isBlankLine({ spans }: WrittenText[number]): boolean {
-  return spans.every((span) => span.text.trim().length === 0);
+  return spans.every(({ text, fileId }) => text.trim().length === 0 && fileId === undefined);
 }
 
 /** Leaves out empty lines before and after a message. */
@@ -75,6 +75,39 @@ export function trimWritten(written: WrittenText): WrittenText {
   const start = written.findIndex((line) => !isBlankLine(line));
   if (start === -1) return [];
   return written.slice(start, written.findLastIndex((line) => !isBlankLine(line)) + 1);
+}
+
+/** Some words of a message and the pictures right behind them. Either can be missing. */
+export interface WrittenPart {
+  readonly written: WrittenText;
+  readonly fileIds: ReadonlyArray<string>;
+}
+
+/** Lists the pictures that stand in a text, by the id of their file. */
+export function listPictureIds(written: WrittenText): ReadonlyArray<string> {
+  return written.flatMap(({ spans }) => spans.flatMap(({ fileId }) => fileId ?? []));
+}
+
+/** Splits a message where words follow a picture. One without pictures is a single part. */
+export function splitAtPictures(written: WrittenText): ReadonlyArray<WrittenPart> {
+  let last = { written: [] as Array<WrittenText[number]>, fileIds: [] as Array<string> };
+  const parts = [last];
+  for (const { kind, spans } of written) {
+    const groups = groupNeighbours(spans, ({ fileId }) => fileId !== undefined);
+    for (const group of groups.length === 0 ? [spans] : groups) {
+      const fileIds = group.flatMap(({ fileId }) => fileId ?? []);
+      const line = { kind, spans: group };
+      if (fileIds.length > 0) {
+        last.fileIds.push(...fileIds);
+      } else if (last.fileIds.length > 0 && !isBlankLine(line)) {
+        last = { written: [line], fileIds: [] };
+        parts.push(last);
+      } else {
+        last.written.push(line);
+      }
+    }
+  }
+  return parts.map((part) => ({ ...part, written: trimWritten(part.written) }));
 }
 
 /** Puts one message below another, with an empty line between them. */
@@ -155,8 +188,7 @@ function toChatSpan({ mentionId, emoji: _emoji, ...span }: WrittenSpan): ChatTex
   return { ...span, mention: true, personId: mentionId.toLowerCase() };
 }
 
-/** The message the way a conversation shows it, for as long as Teams or Slack does not have it. */
-export function toChatBlocks(written: WrittenText): ReadonlyArray<ChatBodyBlock> {
+function toTextBlocks(written: WrittenText): ReadonlyArray<ChatBodyBlock> {
   const blocks: Array<{ kind: "text" | "quote"; spans: Array<ChatTextSpan> }> = [];
   for (const { kind, spans } of linkAddresses(joinMentions(written))) {
     const blockKind = kind === "quote" ? "quote" : "text";
@@ -167,6 +199,19 @@ export function toChatBlocks(written: WrittenText): ReadonlyArray<ChatBodyBlock>
     else blocks.push({ kind: blockKind, spans: own });
   }
   return blocks;
+}
+
+/**
+ * The message the way a conversation shows it, for as long as Teams or Slack does not have it. The
+ * pictures behind the last words are left out, as every file without a place is shown there.
+ */
+export function toChatBlocks(written: WrittenText): ReadonlyArray<ChatBodyBlock> {
+  const parts = splitAtPictures(written);
+  return parts.flatMap(({ written: words, fileIds }, index) => {
+    const blocks = toTextBlocks(words);
+    if (fileIds.length === 0 || index === parts.length - 1) return blocks;
+    return [...blocks, { kind: "pictures" as const, spans: [], pictureIds: fileIds }];
+  });
 }
 
 /** Puts neighbours that are the same in one respect together, and keeps the order. */

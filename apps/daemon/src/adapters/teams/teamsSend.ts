@@ -108,7 +108,10 @@ async function postTeamsMessageDirect(
     readonly conversationId: string;
     readonly written: WrittenText;
     readonly quote: TeamsReplyQuote | undefined;
-    readonly pictures: { readonly ids: ReadonlyArray<string>; readonly html: string };
+    readonly pictures: Pick<
+      Awaited<ReturnType<typeof uploadTeamsPictures>>,
+      "ids" | "htmlByFileId"
+    >;
     readonly rootMessageId?: string | undefined;
     readonly clientMessageId: string;
   },
@@ -119,7 +122,7 @@ async function postTeamsMessageDirect(
       ? `${args.conversationId};messageid=${args.rootMessageId}`
       : args.conversationId;
   const url = `${session.chatService}/v1/users/ME/conversations/${encodeURIComponent(targetConv)}/messages`;
-  const { content, mentions } = toTeamsContent(args.written);
+  const { content, mentions } = toTeamsContent(args.written, args.pictures.htmlByFileId);
   const response = await pinnedTeamsFetch(
     url,
     {
@@ -130,7 +133,7 @@ async function postTeamsMessageDirect(
         "User-Agent": TEAMS_USER_AGENT,
       },
       body: JSON.stringify({
-        content: `${args.quote?.html ?? ""}${content}${args.pictures.html}`,
+        content: `${args.quote?.html ?? ""}${content}`,
         messagetype: "RichText/Html",
         contenttype: "RichText/Html",
         amsreferences: args.pictures.ids,
