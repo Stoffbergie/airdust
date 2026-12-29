@@ -5,12 +5,21 @@ import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { GrantableAccount } from "./AgentConnectionQueries.ts";
 import { DAY_MS } from "./queryRows.ts";
-import { listChatCopies } from "./repeatedChats.ts";
+import { listChatCopies, readRepeatedChats } from "./repeatedChats.ts";
 import { queryIncludedChatIds } from "./scopedChats.ts";
 import { excerptMatches } from "./scopedExcerpt.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
 import { type Page, takePage } from "./scopedPages.ts";
 import { describeReminderState } from "./scopedReminders.ts";
+import {
+  countKinds,
+  type FoundCounts,
+  groupByChat,
+  type HitGroup,
+  isForWords,
+  leaveOutTwinEvents,
+  listEach,
+} from "./scopedSearchGroups.ts";
 import { dropQuestionWords, listShorterSearches } from "./scopedSearchWords.ts";
 import { NAMES_SHOWN } from "./SearchEntityQueries.ts";
 import type { SearchLane } from "./SearchLane.ts";
@@ -41,6 +50,8 @@ export interface SearchRequest extends Omit<SearchLimits, "kind"> {
 /** Search results with ids that `read` accepts. */
 export interface ScopedSearchResult {
   readonly query: string;
+  /** How many there are on all pages, when there are several. */
+  readonly counts?: FoundCounts | undefined;
   readonly results: ReadonlyArray<Record<string, unknown>>;
   readonly channels: ReadonlyArray<Record<string, unknown>>;
   readonly attachments: ReadonlyArray<Record<string, unknown>>;
@@ -50,6 +61,8 @@ export interface ScopedSearchResult {
   readonly notAllWords?: string | undefined;
 }
 
+/** More than any search gives, as that many are counted. */
+const MAX_FOUND = 100_000;
 const MORE_NOT_SHOWN =
   "More may match than the pages of this search give. Narrow it by date, person or account to see the rest";
 const MORE_NAMES_NOT_SHOWN =
@@ -76,11 +89,16 @@ function describeSearchHit(
 async function describeHits(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  found: { readonly hits: ReadonlyArray<SearchHitView>; readonly query: string },
+  found: { readonly groups: ReadonlyArray<HitGroup>; readonly query: string },
 ): Promise<ScopedSearchResult["results"]> {
-  const excerpts = await excerptMatches(db, accountIds, found);
-  return found.hits.map((hit) => ({
+  const { groups, query } = found;
+  const excerpts = await excerptMatches(db, accountIds, {
+    hits: groups.map(({ hit }) => hit),
+    query,
+  });
+  return groups.map(({ hit, count }) => ({
     ...describeSearchHit(hit, excerpts.get(hit)),
+    ...(count > 1 ? { foundTimes: count } : {}),
     ...(hit.kind === "reminder" ? describeReminderState(db, hit.id) : {}),
   }));
 }
@@ -156,6 +174,17 @@ async function findWithMostWords(
   return best ?? { found };
 }
 
+/** Picks what to give of the names of channels and files, which only the first page has. */
+function pickNames(found: GlobalSearchResponse, { kind, page }: SearchRequest) {
+  const names = page.offset === 0 ? found : { channels: [], attachments: [] };
+  const filesShown = kind === "file" ? NAMES_SHOWN.onlyFiles : NAMES_SHOWN.files;
+  const channels = names.channels.slice(0, NAMES_SHOWN.channels);
+  const attachments = names.attachments.slice(0, filesShown);
+  const hasMoreNames =
+    names.channels.length > channels.length || names.attachments.length > attachments.length;
+  return { channels, attachments, hasMoreNames };
+}
+
 /** Searches the allowed accounts, and gives one page of what they have. */
 export async function searchAccounts(
   { store, searchLane }: SearchHost,
@@ -175,33 +204,31 @@ export async function searchAccounts(
     searchLane.searchForConnection({
       query: words,
       allowedAccounts,
-      limit: page.offset + page.limit + 1,
+      limit: MAX_FOUND,
       limits: { ...limits, kind: kind && KIND_OF_HIT[kind], chatIds },
       isConnectionSearch: true,
     }),
   );
   const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];
-  const { items, nextOffset } = takePage(hits, page);
-  const isFirstPage = page.offset === 0;
-  const names = isFirstPage ? found : { channels: [], attachments: [] };
-  const channels = names.channels.slice(0, NAMES_SHOWN.channels);
-  const attachments = names.attachments.slice(
-    0,
-    kind === "file" ? NAMES_SHOWN.onlyFiles : NAMES_SHOWN.files,
-  );
-  const hasMoreNames =
-    names.channels.length > channels.length || names.attachments.length > attachments.length;
+  const { channels, attachments, hasMoreNames } = pickNames(found, { query, kind, page });
   const foundChatIds = [
     ...channels.map((channel) => channel.id),
     ...[...hits, ...attachments].flatMap(({ channelId }) => channelId ?? []),
   ];
   const includedChats = queryIncludedChatIds(store.db, accountIds, foundChatIds);
+  const visible = leaveOutTwinEvents(hits.filter((hit) => isVisible(hit, includedChats)));
+  const groups = isForWords(query, limits)
+    ? groupByChat(visible, readRepeatedChats(store.db))
+    : listEach(visible);
+  const { items, nextOffset } = takePage(groups, page);
+  const isCut = found.mayHaveMore === true;
   return {
     query,
+    counts: nextOffset === undefined ? undefined : { kinds: countKinds(visible), isCut },
     notAllWords:
       leftOut === undefined ? undefined : `Nothing has all these words. "${leftOut}" is left out`,
     results: await describeHits(store.db, accountIds, {
-      hits: items.filter((hit) => isVisible(hit, includedChats)),
+      groups: items,
       query: found.query,
     }),
     channels: channels.filter(({ id }) => includedChats.has(id)).map(describeChannel),
@@ -212,7 +239,7 @@ export async function searchAccounts(
       )
       .map(describeFile),
     nextOffset,
-    moreNotShown: describeMore(found.mayHaveMore === true, hasMoreNames),
+    moreNotShown: describeMore(isCut, hasMoreNames),
   };
 }
 
