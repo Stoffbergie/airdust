@@ -7,14 +7,7 @@ import type { ScopedDb } from "../store/ScopedDb.ts";
 
 /** While nobody looks, chats are read every five minutes, so by then one look was missed. */
 const CURRENT_FOR_MS = 10 * 60_000;
-const CHAT_OPERATIONS = new Set([
-  "catchUp",
-  "person",
-  "inbox.list",
-  "search",
-  "chats.list",
-  "read",
-]);
+const CHAT_OPERATIONS = new Set(["catchUp", "person", "inbox.list", "search", "chats.list"]);
 const KINDS_WITHOUT_CHATS = new Set(["mail", "event", "note", "reminder"]);
 
 const REASONS: Partial<Record<AdapterFreshness, string>> = {
@@ -36,9 +29,21 @@ function describeChatAccount(scoped: ScopedDb, account: GrantableAccount): strin
   return `${account.name} (${when}${reason === undefined ? "" : `, ${reason}`})`;
 }
 
+/** Says which of these accounts are chat accounts that could not be read just now. */
+export function describeOutOfDate(
+  scoped: ScopedDb,
+  accountIds: ReadonlyArray<string>,
+): string | undefined {
+  const outOfDate = scoped.accounts
+    .filter(({ id, source }) => isChatSource(source) && accountIds.includes(id))
+    .flatMap((chat) => describeChatAccount(scoped, chat) ?? []);
+  if (outOfDate.length === 0) return undefined;
+  return `New messages can be missing from ${outOfDate.join(", ")}.`;
+}
+
 /**
- * Says which chat accounts could not be read just now, so that nothing found there is not taken for
- * nothing being there. Only names accounts that the connection may read and the answer is about.
+ * Says which chat accounts a list or search may lack messages of, so that nothing found there is
+ * not taken for nothing being there. Only names accounts that the connection may read.
  */
 export function describeOutOfDateChats(
   scoped: ScopedDb,
@@ -46,9 +51,9 @@ export function describeOutOfDateChats(
   { kind, account }: Record<string, unknown>,
 ): string | undefined {
   if (!CHAT_OPERATIONS.has(operation) || KINDS_WITHOUT_CHATS.has(String(kind))) return undefined;
-  const outOfDate = scoped.accounts
-    .filter(({ id, source }) => isChatSource(source) && (account ?? id) === id)
-    .flatMap((chat) => describeChatAccount(scoped, chat) ?? []);
-  if (outOfDate.length === 0) return undefined;
-  return `New messages can be missing from ${outOfDate.join(", ")}.`;
+  const accountIds = scoped.accounts.map(({ id }) => id);
+  return describeOutOfDate(
+    scoped,
+    accountIds.filter((id) => (account ?? id) === id),
+  );
 }

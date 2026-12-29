@@ -21,7 +21,7 @@ import {
   describeSearch,
 } from "./describeUse.ts";
 import { draftMessage } from "./newMessage.ts";
-import { describeOutOfDateChats } from "./outOfDate.ts";
+import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
 import { readAttachment } from "./readAttachment.ts";
 
@@ -45,7 +45,12 @@ export type LocalAccessResult =
 export type ScopeResolver = (token: string) => ScopedDb | undefined;
 
 type OperationOutcome =
-  | { readonly ok: true; readonly data: unknown; readonly use?: AgentUse | undefined }
+  | {
+      readonly ok: true;
+      readonly data: unknown;
+      readonly use?: AgentUse | undefined;
+      readonly note?: string | undefined;
+    }
   | LocalAccessFailure;
 
 /** Answers one kind of call from what the connection may see or do. */
@@ -106,7 +111,8 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
         message: "Nothing with that id is available. Ask for a new id with search or a list",
       };
     }
-    return { ok: true, data: item, use: describeRead(item) };
+    const note = item.kind === "draft" ? undefined : describeOutOfDate(scoped, [item.accountId]);
+    return { ok: true, data: item, use: describeRead(item), note };
   },
   readAttachment,
   "chats.list": (scoped, params) => {
@@ -234,15 +240,13 @@ async function runOperation(
   try {
     refuseUnknownArguments(params, KNOWN_ARGUMENTS[name] ?? []);
     const outcome = await run(scoped, params);
-    const isOpened = name === "read" && outcome.ok;
-    const about = isOpened ? { account: outcome.use?.accountId } : params;
-    const note = describeOutOfDateChats(scoped, name, about);
+    const note = describeOutOfDateChats(scoped, name, params);
     if (!outcome.ok) {
       const isSure = outcome.code !== "notFound" || note === undefined;
       return isSure ? outcome : { ...outcome, message: `${outcome.message}. ${note}` };
     }
     scoped.recordUse(outcome.use);
-    return { ok: true, data: outcome.data, note };
+    return { ok: true, data: outcome.data, note: outcome.note ?? note };
   } catch (error) {
     if (error instanceof ArgumentError) return invalid(error.message);
     throw error;
