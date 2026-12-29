@@ -42,9 +42,13 @@ function hasWords(entry: Entry, words: string): boolean {
 /** Whether an entry is from the person with this address, or with a name that starts like this. */
 function isFrom(entry: Entry, who: string): boolean {
   const address = readWholeAddress(who);
-  if (address !== undefined) return readEntryText(entry, "fromEmail").toLowerCase() === address;
+  const email = readEntryText(entry, "fromEmail");
+  if (address !== undefined) return email.toLowerCase() === address;
   const inviter = entry["kind"] === "calendar" ? readEntryText(entry, "title") : "";
-  const names = foldText(`${readEntryText(entry, "from")} ${inviter}`).split(" ");
+  const mailbox = email.split("@", 1);
+  const names = foldText([readEntryText(entry, "from"), inviter, ...mailbox].join(" ")).split(
+    /[ ._-]/,
+  );
   return foldText(who)
     .split(" ")
     .every((word) => names.some((name) => name.startsWith(word)));

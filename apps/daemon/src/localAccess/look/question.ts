@@ -110,7 +110,7 @@ export function readQuestion(text: string, nowMs: number): Question {
   const words: Array<string> = [];
   for (const [part, name = "", value = ""] of text.matchAll(PARTS)) {
     const operator = name.toLowerCase();
-    if (NOT_HERE.has(operator)) {
+    if (NOT_HERE.has(operator) && value !== "") {
       const known = OPERATORS.map((one) => `${one}:`).join(" ");
       throw new ArgumentError(`There is no ${operator}: here. These work: ${known}`);
     }
