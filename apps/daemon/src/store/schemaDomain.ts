@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS mail_writeback (
   PRIMARY KEY (inbox_id, aspect)
 );
 
+CREATE TABLE IF NOT EXISTS agent_short_ids (
+  number INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id TEXT NOT NULL UNIQUE
+);
+
 CREATE TABLE IF NOT EXISTS mail_moved_conversations (
   account_id TEXT NOT NULL,
   message_key TEXT NOT NULL,

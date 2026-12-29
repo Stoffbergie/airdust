@@ -1,11 +1,8 @@
 // @effect-diagnostics globalDate:off
 import type { AgentUse } from "../store/AgentActivity.ts";
 import type { ScopedDb } from "../store/ScopedDb.ts";
-import { SEARCH_KINDS, type SearchRequest } from "../store/scopedSearch.ts";
 import {
   ArgumentError,
-  readChoice,
-  readDate,
   readMessageText,
   readId,
   readPage,
@@ -14,17 +11,19 @@ import {
   refuseUnknownArguments,
 } from "./callArguments.ts";
 import {
+  describeCatchUp,
   describeDraft,
   describeList,
   describeRead,
   describeReply,
-  describeSearch,
 } from "./describeUse.ts";
+import { writeNeedsMeNow } from "./look/needsMeNow.ts";
 import { draftMessage } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
 import { showOwnMessage, withdrawOwnMessage } from "./ownMessages.ts";
 import { readAttachment } from "./readAttachment.ts";
+import { search } from "./search.ts";
 
 interface LocalAccessFailure {
   readonly ok: false;
@@ -64,45 +63,17 @@ function invalid(message: string): LocalAccessFailure {
   return { ok: false, code: "invalid", message };
 }
 
-const ALWAYS = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
-
-function readRange(params: Record<string, unknown>): SearchRequest["range"] {
-  const after = readDate(params, "after");
-  const before = readDate(params, "before");
-  if (after === undefined && before === undefined) return undefined;
-  const range = { fromMs: after ?? ALWAYS.fromMs, toMs: before ?? ALWAYS.toMs };
-  if (range.toMs > range.fromMs) return range;
-  throw new ArgumentError("before has to be a later date than after");
-}
-
-function readSearch(scoped: ScopedDb, params: Record<string, unknown>): SearchRequest {
-  const query = readText(params, "query");
-  const from = readText(params, "from") || undefined;
-  const accountIds = scoped.accounts.map(({ id }) => id);
-  const kind = readChoice(params, "kind", SEARCH_KINDS);
-  const accountId = readChoice(params, "account", accountIds);
-  const isAnyTime = query === "" && from === undefined && (kind ?? accountId) !== undefined;
-  const range = readRange(params) ?? (isAnyTime ? ALWAYS : undefined);
-  if (query === "" && from === undefined && range === undefined) {
-    throw new ArgumentError("Give words to search for in query, or a person in from, or a date");
-  }
-  if (from !== undefined && !/[\p{L}\p{N}]/u.test(from)) {
-    throw new ArgumentError("from has to be the name or address of a person");
-  }
-  return { query, from, range, kind, accountId, page: readPage(params) };
-}
-
 const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   ...OVERVIEW_OPERATIONS,
+  look: async (scoped, params) => {
+    const { text, amount } = await writeNeedsMeNow(scoped, readText(params, "more"));
+    return { ok: true, data: text, use: describeCatchUp(amount) };
+  },
   "inbox.list": (scoped, params) => {
     const { items, nextOffset } = scoped.listInbox(readPage(params));
     return { ok: true, data: { items, nextOffset }, use: describeList("inbox", items.length) };
   },
-  search: async (scoped, params) => {
-    const search = readSearch(scoped, params);
-    const account = scoped.accounts.find(({ id }) => id === search.accountId)?.name;
-    return { ok: true, data: await scoped.search(search), use: describeSearch(search, account) };
-  },
+  search,
   read: (scoped, params) => {
     const item = scoped.read(readRequest(params));
     if (item === undefined) {
@@ -231,6 +202,7 @@ const describeConnection: Operation = (scoped) => {
 };
 
 const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  look: ["more"],
   catchUp: ["since", "limit"],
   person: ["who", "limit"],
   "inbox.list": ["limit", "offset"],
@@ -253,6 +225,12 @@ function findOperation(name: string): Operation | undefined {
   return Object.hasOwn(SEND_OPERATIONS, name) ? SEND_OPERATIONS[name] : undefined;
 }
 
+/** Has the id of a call stand for what it is short for. */
+function withWholeId(scoped: ScopedDb, params: Record<string, unknown>): Record<string, unknown> {
+  const { id } = params;
+  return typeof id === "string" ? { ...params, id: scoped.resolveId(id.trim()) } : params;
+}
+
 async function runOperation(
   { name, run }: { readonly name: string; readonly run: Operation },
   scoped: ScopedDb,
@@ -260,7 +238,7 @@ async function runOperation(
 ): Promise<LocalAccessResult> {
   try {
     refuseUnknownArguments(params, KNOWN_ARGUMENTS[name] ?? []);
-    const outcome = await run(scoped, params);
+    const outcome = await run(scoped, withWholeId(scoped, params));
     const note = describeOutOfDateChats(scoped, name, params);
     if (!outcome.ok) {
       const isSure = outcome.code !== "notFound" || note === undefined;

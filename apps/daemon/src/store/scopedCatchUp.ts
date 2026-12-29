@@ -7,6 +7,7 @@ import type { InboxItemView } from "@airdust/contracts";
 import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
 import { startOfDay } from "./calendarDaySlices.ts";
 import { type PlacedInboxItem, readInboxRows } from "./InboxQueries.ts";
+import { sqlGet } from "./queryRows.ts";
 import { readRepeatedChats } from "./repeatedChats.ts";
 import { leaveOutCopies } from "./scopedChats.ts";
 import { describeMeeting, listScopedEvents } from "./ScopedEvents.ts";
@@ -44,6 +45,8 @@ export interface CatchUpRequest {
   readonly sinceMs: number;
   readonly nowMs: number;
   readonly limit: number;
+  /** Only counts what came in and was dealt with since. */
+  readonly leaveOutDone?: boolean;
 }
 
 /** What a person has to know to go on, with ids that `read` accepts. */
@@ -54,6 +57,7 @@ export interface CatchUp {
   readonly hasMoreWaiting: boolean;
   readonly otherNew: ReadonlyArray<Record<string, unknown>>;
   readonly hasMoreNew: boolean;
+  readonly doneCount?: number | undefined;
   readonly today: ReadonlyArray<Record<string, unknown>>;
   readonly hasMoreToday: boolean;
 }
@@ -93,26 +97,34 @@ async function findWaiting(
   return waiting;
 }
 
+/**
+ * Tells which message an entry about a chat stands for, as the entry moves on to newer ones. A
+ * deleted message can be gone, and then there is only the chat to open.
+ */
+function pickMessageId(db: DatabaseSync, { item, targetId }: PlacedInboxItem): string | undefined {
+  if (item.kind !== "channel") return undefined;
+  return sqlGet<{ readonly id: string }>(db, `SELECT id FROM items WHERE id = ?`, targetId)?.id;
+}
+
 /** Lists what came in since a moment, also what was dealt with or put off since. */
 function listCameIn(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   { sinceMs, nowMs }: CatchUpRequest,
-): ReadonlyArray<InboxItemView> {
+): ReadonlyArray<PlacedInboxItem> {
   const cameIn = readInboxRows(db, {
     accountIds,
     skipHiddenChats: true,
     includeSettled: true,
     arrivedAfterMs: sinceMs,
   })
-    .map(({ item }) => item)
     .filter(
-      ({ kind, triageState, arrivedAt }) =>
+      ({ item: { kind, triageState, arrivedAt } }) =>
         !NOT_COME_IN.has(kind) && triageState !== "deleted" && arrivedAt <= nowMs,
     )
-    .toSorted((a, b) => b.arrivedAt - a.arrivedAt);
-  const newest = leaveOutOlderCopies(cameIn, readRepeatedChats(db), (item) => item);
-  return leaveOutCopies(db, newest, ({ channelId }) => channelId);
+    .toSorted((a, b) => b.item.arrivedAt - a.item.arrivedAt);
+  const newest = leaveOutOlderCopies(cameIn, readRepeatedChats(db), ({ item }) => item);
+  return leaveOutCopies(db, newest, ({ item }) => item.channelId);
 }
 
 /** Sums up what came in since a moment, who waits for an answer and what is on today. */
@@ -121,7 +133,7 @@ export async function catchUpScoped(
   accountIds: ReadonlyArray<string>,
   request: CatchUpRequest,
 ): Promise<CatchUp> {
-  const { sinceMs, nowMs, limit } = request;
+  const { sinceMs, nowMs, limit, leaveOutDone = false } = request;
   const { db } = store;
   const repeatedChats = readRepeatedChats(db);
   const nameEntry = createEntryNaming(repeatedChats);
@@ -137,25 +149,31 @@ export async function catchUpScoped(
   const rows = leaveOutCopies(db, newest, ({ item }) => item.channelId);
   const waiting = await findWaiting(store, rows, request);
   const waitingNames = new Set(waiting.map(({ item }) => nameEntry(item)));
-  const otherNew = listCameIn(db, accountIds, request).filter(
-    (item) => !waitingNames.has(nameEntry(item)),
+  const cameIn = listCameIn(db, accountIds, request).filter(
+    ({ item }) => !waitingNames.has(nameEntry(item)),
   );
+  const otherNew = leaveOutDone
+    ? cameIn.filter(({ item }) => readDoneState(item) === undefined)
+    : cameIn;
   const range = { fromMs: startOfDay(nowMs, false), toMs: startOfDay(nowMs, false, 1) };
   const today = listScopedEvents(db, accountIds, { range, page: { offset: 0, limit } });
   return {
     since: formatLocalIso(sinceMs),
-    waitingForAnswer: waiting.slice(0, limit).map(({ item, why, answeredBy }) => ({
-      ...describeInboxItem(db, item),
+    waitingForAnswer: waiting.slice(0, limit).map(({ why, answeredBy, ...row }) => ({
+      ...describeInboxItem(db, row.item),
+      messageId: pickMessageId(db, row),
       why,
       alreadyAnsweredBy: answeredBy.length > 0 ? answeredBy : undefined,
-      isNew: item.arrivedAt > sinceMs || undefined,
+      isNew: row.item.arrivedAt > sinceMs || undefined,
     })),
     hasMoreWaiting: waiting.length > limit,
-    otherNew: otherNew.slice(0, limit).map((item) => ({
-      ...describeInboxItem(db, item),
-      state: readDoneState(item),
+    otherNew: otherNew.slice(0, limit).map((row) => ({
+      ...describeInboxItem(db, row.item),
+      messageId: pickMessageId(db, row),
+      state: readDoneState(row.item),
     })),
     hasMoreNew: otherNew.length > limit,
+    doneCount: leaveOutDone ? cameIn.length - otherNew.length : undefined,
     today: today.events.map(describeMeeting),
     hasMoreToday: today.hasMoreEvents,
   };

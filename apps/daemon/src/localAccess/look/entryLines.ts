@@ -1,0 +1,86 @@
+// @effect-diagnostics globalDate:off
+import type { ScopedDb } from "../../store/ScopedDb.ts";
+import { joinParts, oneLine, quote, writeTime } from "./plainLines.ts";
+
+/** The kinds whose short ids start with another letter than their own name. */
+const KIND_NAMES: Partial<Record<string, string>> = { channel: "chat", calendar: "event" };
+
+/** Something to write a line about, as `ScopedDb` describes it. */
+export type Entry = Readonly<Record<string, unknown>>;
+
+/** Who the lines are for, and when that is. */
+export interface Reader {
+  readonly scoped: ScopedDb;
+  /** The time now, in the form of all other times. */
+  readonly now: string;
+}
+
+/** Reads a text of an entry in one line, which is empty when it has none. */
+export function readEntryText(entry: Entry, key: string): string {
+  const value = entry[key];
+  return typeof value === "string" ? oneLine(value) : "";
+}
+
+/** Gives the id of what an entry is about. Of a chat that is one message, as the entry moves on. */
+export function readEntryId(entry: Entry): string {
+  return readEntryText(entry, "messageId") || readEntryText(entry, "id");
+}
+
+/** Gives the short id that opens what an entry is about. */
+export function shortenEntryId(entry: Entry, { scoped }: Reader): string {
+  const kind = readEntryText(entry, "kind");
+  return scoped.shortenId(KIND_NAMES[kind] ?? kind, readEntryId(entry));
+}
+
+function withNotes(line: string, notes: ReadonlyArray<string>): string {
+  const note = joinParts(notes);
+  return note === "" ? line : `${line} (${note})`;
+}
+
+/** Writes who wrote where and when, then what: `m4 Ann, ann@work.co, 09:12: Budget "Can you"`. */
+export function writeEntry(entry: Entry, { scoped, now }: Reader): string {
+  const [from, title] = [readEntryText(entry, "from"), readEntryText(entry, "title")];
+  const isChat = entry["kind"] === "channel";
+  const isInChannel = isChat && title !== "" && title !== from;
+  const account = scoped.accounts.find(({ id }) => id === entry["accountId"])?.name ?? "";
+  const at = readEntryText(entry, "at");
+  const time = writeTime(entry["kind"] === "calendar" ? at.slice(0, 10) : at, now);
+  const source = joinParts([isInChannel ? `${from} in ${title}` : from, oneLine(account), time]);
+  const text = joinParts([isChat ? "" : title, quote(readEntryText(entry, "snippet"))], " ");
+  const answeredBy = entry["alreadyAnsweredBy"];
+  const dueAt = readEntryText(entry, "dueAt");
+  const id = shortenEntryId(entry, { scoped, now });
+  return withNotes(joinParts([`${id} ${source}`, text], ": "), [
+    readEntryText(entry, "why"),
+    dueAt === "" ? "" : `due ${writeTime(dueAt, now)}`,
+    entry["flagged"] === true ? "flagged" : "",
+    Array.isArray(answeredBy) ? `already answered by ${oneLine(answeredBy.join(", "))}` : "",
+  ]);
+}
+
+/** Whether one time comes after another, also in the hour that a day has twice. */
+export function isLater(time: string, other: string): boolean {
+  return Date.parse(time) > Date.parse(other);
+}
+
+function writeHours(start: string, end: string, now: string): string {
+  const isToday = [start, end].every((time) => time.slice(0, 10) === now.slice(0, 10));
+  if (isToday) return `${start.slice(11, 16)}-${end.slice(11, 16)}`;
+  return `${writeTime(start, now)} to ${writeTime(end, now)}`;
+}
+
+/** Writes when a meeting is and what it is called, with what is out of the ordinary about it. */
+export function writeMeeting(event: Entry, { scoped, now }: Reader): string {
+  const [start, end] = [readEntryText(event, "start"), readEntryText(event, "end")];
+  const isAllDay = event["allDay"] === true;
+  const time = isAllDay ? "all day" : writeHours(start, end, now);
+  const isCancelled = event["cancelled"] === true;
+  const answer = readEntryText(event, "myResponse");
+  const id = scoped.shortenId("event", readEntryText(event, "id"));
+  return withNotes(`${id} ${time} ${readEntryText(event, "title")}`, [
+    !isAllDay && !isCancelled && !isLater(start, now) ? "should be on now" : "",
+    isCancelled ? "cancelled" : "",
+    answer === "" || answer === "accepted" ? "" : `your answer: ${answer}`,
+    event["joinUrl"] === undefined ? readEntryText(event, "location") : "online",
+  ]);
+}

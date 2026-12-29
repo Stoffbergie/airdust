@@ -15,7 +15,7 @@ import {
 import { openScopedCalendar, type ScopedCalendar } from "./scopedCalendar.ts";
 import { type CatchUp, catchUpScoped, describeInboxItem } from "./scopedCatchUp.ts";
 import { listScopedChats, listScopedInbox } from "./scopedChats.ts";
-import { type Page, type PageOf, takePage } from "./scopedPages.ts";
+import type { Page, PageOf } from "./scopedPages.ts";
 import { type PersonOutcome, type PersonRequest, readScopedPerson } from "./scopedPerson.ts";
 import { readScopedItem } from "./ScopedReads.ts";
 import {
@@ -25,6 +25,7 @@ import {
   type SearchRequest,
 } from "./scopedSearch.ts";
 import type { SearchLane } from "./SearchLane.ts";
+import { resolveId, shortenId } from "./shortIds.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** Fail-closed, account-scoped database facade exposed to `localAccess` handlers. */
@@ -37,6 +38,10 @@ export interface ScopedDb {
   /** When an account was last read, or nothing when it was not since Airdust started. */
   readState(account: GrantableAccount): AccountReadState;
   recordUse(use?: AgentUse): void;
+  /** Gives something a short id that lasts. It opens nothing by itself. */
+  shortenId(kind: string, id: string): string;
+  /** Gives what a short id stands for. Whether it may be read is asked when it is. */
+  resolveId(id: string): string;
   catchUp(request: Parameters<typeof catchUpScoped>[2]): Promise<CatchUp>;
   readPerson(request: PersonRequest): Promise<PersonOutcome>;
   listInbox(page: Page): PageOf<Record<string, unknown>>;
@@ -80,6 +85,8 @@ export function createScopedDb(
     levelIn: (accountId) => levelInAccount(rights, accountId),
     readState: (account) => describeReadState(store.db, account.id, host.lastReadAtMs(account)),
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
+    shortenId: (kind, id) => shortenId(store, kind, id),
+    resolveId: (id) => resolveId(store, id),
     catchUp: (request) => catchUpScoped(store, accountIds, request),
     readPerson: (request) =>
       readScopedPerson(store, accountIds, {
@@ -87,7 +94,7 @@ export function createScopedDb(
         searchMailFrom: async (from) => searchNewestMailFrom(host, accounts, from, request.limit),
       }),
     listInbox: (page) => {
-      const { items, nextOffset } = takePage(listScopedInbox(store.db, accountIds), page);
+      const { items, nextOffset } = listScopedInbox(store.db, accountIds, page);
       return { items: items.map((item) => describeInboxItem(store.db, item)), nextOffset };
     },
     search: async (search) => searchAccounts(host, accounts, search),
@@ -96,7 +103,7 @@ export function createScopedDb(
       const found = findScopedAttachment(store.db, accountIds, request);
       return found && { ...found, file: await host.readFile(found) };
     },
-    listChats: (page) => takePage(listScopedChats(store.db, accountIds, rights.draft), page),
+    listChats: (page) => listScopedChats(store.db, accountIds, { writableIds: rights.draft, page }),
     calendar: openScopedCalendar(store.db, accountIds),
     messages: openScopedMessages(store, { ...grant, rights, accountIds }),
   };
