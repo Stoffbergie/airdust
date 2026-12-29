@@ -18,6 +18,10 @@ export interface SearchLimits {
   readonly range?: TimeRange | undefined;
   /** The people it has to be from, to or with. */
   readonly people?: SearchedPeople | undefined;
+  /** Whether it has to have a link. */
+  readonly hasLink?: boolean | undefined;
+  /** How the name of a file has to end. */
+  readonly fileType?: string | undefined;
   /** The chats it has to be in. */
   readonly chatIds?: ReadonlyArray<string> | undefined;
   readonly kind?: SearchHitView["kind"] | undefined;
@@ -26,7 +30,10 @@ export interface SearchLimits {
 }
 
 export function isLimited(limits: SearchLimits | undefined): boolean {
-  return (limits?.from ?? limits?.range ?? limits?.people ?? limits?.chatIds) !== undefined;
+  return (
+    (limits?.from ?? limits?.range ?? limits?.people ?? limits?.chatIds ?? limits?.hasLink) !==
+    undefined
+  );
 }
 
 /** Whether this stands for the person Airdust belongs to, instead of naming someone. */
@@ -97,9 +104,9 @@ function readOwnAddresses(db: DatabaseSync): ReadonlySet<string> {
 export function narrowSearch(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  { from = "", range, people: withPeople, chatIds }: SearchLimits,
+  { from = "", range, people: withPeople, chatIds, fileType }: SearchLimits,
 ): SearchNarrowing {
-  const places = { people: withPeople, chatIds, ranges: range && [range] };
+  const places = { people: withPeople, chatIds, fileType, ranges: range && [range] };
   if (isMe(from)) {
     return { sender: [], mine: readOwnAddresses(db), ...places, isTitleOnly: false };
   }

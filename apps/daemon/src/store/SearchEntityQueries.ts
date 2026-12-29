@@ -12,7 +12,7 @@ import {
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
-import { buildRangeCondition, limitItems } from "./searchConditions.ts";
+import { buildRangeCondition, limitFiles } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { foldText, matchesEverySearchTerm, matchesEveryTerm } from "./searchText.ts";
 
@@ -110,7 +110,7 @@ function findAttachmentIds(
   accountIds: ReadonlyArray<string>,
   shown: number,
 ): Array<string> {
-  const limited = limitItems(ctx);
+  const limited = limitFiles(ctx);
   const files = sqlAll<FoundFile>(
     ctx.db,
     `SELECT a.id, a.account_id, a.filename, a.container_id, i.sender_name, i.sender_email

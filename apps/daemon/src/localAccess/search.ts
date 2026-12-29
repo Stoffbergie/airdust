@@ -44,5 +44,9 @@ function readSearch(scoped: ScopedDb, params: Record<string, unknown>): SearchRe
 export const search: Operation = async (scoped, params) => {
   const request = readSearch(scoped, params);
   const account = scoped.accounts.find(({ id }) => id === params["account"])?.name;
-  return { ok: true, data: await scoped.search(request), use: describeSearch(request, account) };
+  return {
+    ok: true,
+    data: await scoped.search(request),
+    use: describeSearch(request, { account }),
+  };
 };
