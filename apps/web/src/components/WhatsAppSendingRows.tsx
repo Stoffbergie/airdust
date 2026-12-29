@@ -67,6 +67,7 @@ function LinkCode() {
 /** Links WhatsApp to this app, so that files, replies and reactions never open the WhatsApp app. */
 function LinkRow({ isLinked }: { readonly isLinked: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
+  if (isLinked && isOpen) setIsOpen(false);
   if (!canLinkWhatsApp()) return null;
   if (isLinked) {
     return (

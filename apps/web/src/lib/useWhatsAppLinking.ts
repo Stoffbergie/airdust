@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { linkWhatsApp, readWhatsAppLink, stopLinkingWhatsApp } from "./desktopHost.ts";
-import { noteWhatsAppLinked } from "./whatsappSending.ts";
+import { lookAtWhatsAppSetup, noteWhatsAppLinked } from "./whatsappSending.ts";
 
 /** How far linking WhatsApp is, with the code to scan as a picture while there is one. */
 export type WhatsAppLinking =
@@ -28,11 +28,14 @@ export function useWhatsAppLinking(): {
     const link = async () => {
       const wasLinked = await readWhatsAppLink();
       if (!isCurrent) return;
-      const isLinked =
-        wasLinked === true ||
-        (await linkWhatsApp((picture) =>
-          change(picture === undefined ? { step: "scanned" } : { step: "code", picture }),
-        ));
+      if (wasLinked === true) {
+        change({ step: "linked" });
+        await lookAtWhatsAppSetup();
+        return;
+      }
+      const isLinked = await linkWhatsApp((picture) =>
+        change(picture === undefined ? { step: "scanned" } : { step: "code", picture }),
+      );
       if (!isLinked) {
         fail();
         return;

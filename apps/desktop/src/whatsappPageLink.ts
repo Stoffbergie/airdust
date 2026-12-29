@@ -49,6 +49,7 @@ function stopHolding(win: Electron.BrowserWindow): void {
 
 async function waitForPhone(win: Electron.BrowserWindow): Promise<boolean> {
   let shown: string | undefined;
+  let scanUntil: number | undefined;
   let deadline = Date.now() + FIRST_CODE_WITHIN_MS;
   while (!win.isDestroyed() && Date.now() < deadline) {
     if (win.webContents.isLoadingMainFrame()) shown = undefined;
@@ -59,7 +60,8 @@ async function waitForPhone(win: Electron.BrowserWindow): Promise<boolean> {
     }
     const { code, isAsking } = await findCode(win);
     if (code !== undefined && code !== shown) {
-      if (shown === undefined) deadline = Date.now() + SCAN_WITHIN_MS;
+      scanUntil ??= Date.now() + SCAN_WITHIN_MS;
+      deadline = scanUntil;
       unscannedPage = win;
       shown = code;
       showCode(code);
