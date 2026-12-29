@@ -52,7 +52,7 @@ export class DaemonRuntime {
   private lastChatNewsAtMs = Number.NEGATIVE_INFINITY;
   private windowOpenedAtMs = Number.NEGATIVE_INFINITY;
   private chatNewsTimer: ReturnType<typeof setTimeout> | undefined;
-  private readonly connectivity: Connectivity;
+  readonly connectivity: Connectivity;
   private readonly writeback: WritebackCoordinator;
   private readonly liveSync: LiveSyncEngine | undefined;
   private readonly calendarWriteback: CalendarWriteback | undefined;
