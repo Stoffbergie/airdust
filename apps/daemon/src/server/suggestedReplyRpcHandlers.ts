@@ -10,21 +10,28 @@ type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown
 
 const MAX_REPLY_LENGTH = 120;
 const MAX_KEPT_REPLIES = 200;
+const MAX_RUNNING = 3;
+const RETRY_FAILED_AFTER_MS = 5 * 60_000;
 /** A question, a link, a second line, or the word for having nothing to say. */
 const UNWANTED = /[?？\r\n]|:\/\/|www\.|\bNONE\b/;
 const NUMBER = /\d+(?:[.,:]\d+)*/g;
 
+interface KeptReply {
+  readonly askedAtMs: number;
+  readonly text: Promise<string | undefined>;
+  hasFailed: boolean;
+}
+
 /** What was written for a chat as it was. It is gone when Airdust quits. */
-const keptReplies = new Map<string, Promise<string | undefined>>();
+const keptReplies = new Map<string, KeptReply>();
 
 interface RunningReply {
   readonly key: string;
-  readonly channelId: string;
   readonly stop: AbortController;
 }
 
-/** One for the chat and one for the thread beside it, as both can be open. */
-const running = new Map<"chat" | "thread", RunningReply>();
+/** By chat or thread, the oldest first. One goes on when its chat is left, to be there later. */
+const running = new Map<string, RunningReply>();
 
 /**
  * Drops what is not a short reply, or has a number in it that nobody in the chat wrote. The
@@ -39,13 +46,20 @@ function checkReply(written: string | undefined, chat: string): string | undefin
   return (reply.match(NUMBER) ?? []).every((number) => known.has(number)) ? reply : undefined;
 }
 
-function keepReply(key: string, reply: Promise<string | undefined>): void {
+/** Finds what is still good. A failed one is, for a while, so a look at its chat starts no other. */
+function findKeptReply(key: string, nowMs: number): KeptReply | undefined {
+  const kept = keptReplies.get(key);
+  const isOver = kept?.hasFailed === true && nowMs - kept.askedAtMs > RETRY_FAILED_AFTER_MS;
+  return isOver ? undefined : kept;
+}
+
+function keepReply(key: string, reply: KeptReply): void {
   keptReplies.set(key, reply);
   const oldest = keptReplies.keys().next().value;
   if (keptReplies.size > MAX_KEPT_REPLIES && oldest !== undefined) keptReplies.delete(oldest);
 }
 
-function stopReply(place: "chat" | "thread"): void {
+function stopReply(place: string): void {
   const last = running.get(place);
   if (last === undefined) return;
   running.delete(place);
@@ -53,28 +67,31 @@ function stopReply(place: "chat" | "thread"): void {
   keptReplies.delete(last.key);
 }
 
-/** Has one reply written at a time. A newer question stops the one before it. */
+/** Has one reply written for a chat as it is. A newer message in it stops the one before. */
 function askForReply(
   writer: Exclude<ReplyWriterChoice, "off">,
-  place: "chat" | "thread",
-  options: { readonly dataDir: string; readonly channelId: string; readonly chat: string },
+  place: string,
+  options: { readonly dataDir: string; readonly chat: string; readonly nowMs: number },
 ): Promise<string | undefined> {
-  const { channelId, chat } = options;
+  const { chat, nowMs } = options;
   const key = `${writer} ${place} ${chat}`;
-  const kept = keptReplies.get(key);
-  if (kept !== undefined) return kept;
+  const kept = findKeptReply(key, nowMs);
+  if (kept !== undefined) return kept.text;
   stopReply(place);
-  const started: RunningReply = { key, channelId, stop: new AbortController() };
+  const oldest = running.keys().next().value;
+  if (running.size >= MAX_RUNNING && oldest !== undefined) stopReply(oldest);
+  const started: RunningReply = { key, stop: new AbortController() };
   running.set(place, started);
-  const reply = writeReply(writer, { ...options, signal: started.stop.signal })
+  const text = writeReply(writer, { ...options, signal: started.stop.signal })
     .catch(() => undefined)
     .then((written) => {
       if (running.get(place) === started) running.delete(place);
-      if (written === undefined && keptReplies.get(key) === reply) keptReplies.delete(key);
+      reply.hasFailed = written === undefined;
       return checkReply(written, chat);
     });
+  const reply: KeptReply = { askedAtMs: nowMs, text, hasFailed: false };
   keepReply(key, reply);
-  return reply;
+  return text;
 }
 
 async function suggestReply(
@@ -85,19 +102,13 @@ async function suggestReply(
   if (writer === "off" || ctx.connectivity.isOffline()) return null;
   const channelId = str(p, "channelId");
   const parentId = optStr(p, "parentId");
-  for (const [place, started] of running) {
-    if (started.channelId !== channelId) stopReply(place);
-  }
-  const chat = readAnswerableChat(ctx.store.db, {
-    channelId,
-    parentId,
-    clock: chatClock(ctx),
-  });
+  const clock = chatClock(ctx);
+  const chat = readAnswerableChat(ctx.store.db, { channelId, parentId, clock });
   if (chat === undefined) return null;
-  const text = await askForReply(writer, parentId === undefined ? "chat" : "thread", {
+  const text = await askForReply(writer, `${channelId} ${parentId ?? ""}`, {
     dataDir: ctx.dataDir,
-    channelId,
     chat: JSON.stringify(chat.messages),
+    nowMs: clock.nowMs,
   });
   return text === undefined ? null : { answersId: chat.lastMessageId, text };
 }
@@ -110,8 +121,7 @@ export const SUGGESTED_REPLY_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "replyWriters.choose": (ctx, p) => {
     const choice = ReplyWriterChoice.literals.find((known) => known === p["choice"]) ?? "off";
-    stopReply("chat");
-    stopReply("thread");
+    for (const place of running.keys()) stopReply(place);
     saveReplyWriterChoice(ctx.store.db, choice);
     return { ok: true };
   },
