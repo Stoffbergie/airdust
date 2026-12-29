@@ -2,6 +2,7 @@ import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Archive, Check, Clock, Flag, Forward, Inbox } from "lucide-react";
 
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
+import { AgentCopyButton } from "./AgentCopyButton.tsx";
 import { type MailFiling, MailMoreMenu } from "./MailMoreMenu.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
@@ -19,6 +20,8 @@ interface MailActionHeaderProps {
   /** The conversation once it is read, with the mail that is meant when only one is. */
   readonly detail: MailThreadDetail | undefined;
   readonly messageId: string | undefined;
+  /** What is copied for an assistant: the shown message, or the conversation. */
+  readonly copyId: string;
   readonly onSettle: () => void;
   readonly onRestoreToInbox?: (() => void) | undefined;
   readonly onToggleFlag: () => void;
@@ -100,11 +103,13 @@ export function MailActionHeader(props: MailActionHeaderProps) {
             <TriageButtons {...props} />
           </>
         )}
+        <AgentCopyButton id={props.copyId} className={TOOLBAR_BTN} />
         <MailMoreMenu
           buttonClass={TOOLBAR_BTN}
           filing={props.filing}
           detail={props.detail}
           messageId={props.messageId}
+          copyId={props.copyId}
         />
       </Toolbar>
     </header>

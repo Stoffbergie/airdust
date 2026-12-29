@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { isDesktopHost } from "../lib/desktopHost.ts";
 import type { ChosenFolder } from "../lib/moveFolders.ts";
 import type { MailThreadDetail } from "../lib/workspaceTypes.ts";
+import { listAgentCopyEntries } from "./AgentCopyButton.tsx";
 import { MailFolderPicker } from "./MailFolderPicker.tsx";
 import { MailPrintDialog } from "./MailPrintDialog.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
@@ -32,6 +33,7 @@ async function copyLink(link: string): Promise<void> {
 function listEntries(options: {
   readonly filing: MailFiling | undefined;
   readonly link: string | undefined;
+  readonly copyId: string;
   readonly onMove: () => void;
   readonly onPrint: (() => void) | undefined;
 }): ReadonlyArray<MenuEntry> {
@@ -59,6 +61,7 @@ function listEntries(options: {
       onSelect: () => void copyLink(link),
     });
   }
+  entries.push(...listAgentCopyEntries(options.copyId));
   if (filing !== undefined) {
     entries.push(
       { type: "separator", id: "before-delete" },
@@ -82,6 +85,7 @@ export function MailMoreMenu(props: {
   /** The conversation once it is read, with the mail that is meant when only one is. */
   readonly detail: MailThreadDetail | undefined;
   readonly messageId: string | undefined;
+  readonly copyId: string;
 }) {
   const { filing, detail, messageId } = props;
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
@@ -102,6 +106,7 @@ export function MailMoreMenu(props: {
   const entries = listEntries({
     filing,
     link: mail?.link,
+    copyId: props.copyId,
     onMove: () => {
       if (filing !== undefined) setOpened({ kind: "folders", inboxId: filing.inboxId });
     },

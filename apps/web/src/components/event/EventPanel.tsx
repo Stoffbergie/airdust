@@ -114,6 +114,8 @@ export function EventPanel(props: EventPanelProps) {
   return (
     <>
       <EventPanelHeader
+        eventId={event.id}
+        isCurrent={isCurrent}
         onEdit={isCurrent && can.edit && !steps.isBusy ? props.onEdit : undefined}
         onDelete={isCurrent && can.remove ? steps.askToDelete : undefined}
         isSaving={view.isSaving}

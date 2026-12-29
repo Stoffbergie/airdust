@@ -1,10 +1,14 @@
 import { Pencil, Trash2 } from "lucide-react";
 
+import { AgentCopyButton } from "../AgentCopyButton.tsx";
 import { CloseButton } from "../ui/close-button.tsx";
-import { IconButton } from "../ui/icon-button.tsx";
+import { ICON_BUTTON, IconButton } from "../ui/icon-button.tsx";
 
 /** The bar over the panel. Changing and deleting show where they are allowed. */
 export function EventPanelHeader(props: {
+  readonly eventId?: string | undefined;
+  /** Whether the event that was chosen last is the one shown. */
+  readonly isCurrent?: boolean | undefined;
   readonly onEdit?: (() => void) | undefined;
   readonly onDelete?: (() => void) | undefined;
   readonly isSaving?: boolean | undefined;
@@ -28,6 +32,12 @@ export function EventPanelHeader(props: {
             className={props.isDeleting === true ? "text-danger" : ""}
           />
         </IconButton>
+      )}
+      {props.eventId !== undefined && props.isCurrent === true && (
+        <AgentCopyButton
+          id={props.eventId}
+          className={`${ICON_BUTTON} text-[var(--toolbar-icon)]`}
+        />
       )}
       <CloseButton label="Close event details" onClick={props.onClose} />
     </header>

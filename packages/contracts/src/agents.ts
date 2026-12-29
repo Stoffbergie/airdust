@@ -174,3 +174,14 @@ export const AgentDraftDetailView = Schema.Struct({
   attachments: Schema.Array(AttachmentView),
 });
 export type AgentDraftDetailView = typeof AgentDraftDetailView.Type;
+
+/** How something is handed to an assistant: by its id, or with all that was said around it. */
+export type AgentCopyWay = "reference" | "context";
+
+/** What is copied for an assistant. */
+export interface AgentCopyView {
+  readonly text: string;
+  readonly way: AgentCopyWay;
+  /** How many messages are in it, none in a reference. */
+  readonly messageCount: number;
+}

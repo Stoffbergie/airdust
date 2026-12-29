@@ -3,8 +3,12 @@ import { ExternalLink, Flag, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
+import { AgentCopyButton } from "./AgentCopyButton.tsx";
 import { ReminderTick } from "./ReminderTick.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+
+const HEADER_BUTTON =
+  "airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-surface-selected disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent";
 
 function HeaderButton(props: {
   readonly label: string;
@@ -20,7 +24,7 @@ function HeaderButton(props: {
         disabled={props.isDisabled === true}
         {...(props.isPressed === undefined ? {} : { "aria-pressed": props.isPressed })}
         {...(props.onClick === undefined ? {} : { onClick: props.onClick })}
-        className="airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-surface-selected disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+        className={HEADER_BUTTON}
       >
         {props.children}
       </ToolbarButton>
@@ -54,6 +58,7 @@ export function ReminderHeader(props: {
       <div className="ml-auto flex shrink-0 items-center gap-3">
         {props.triage}
         <Toolbar aria-label="Reminder actions" className="inline-flex shrink-0 items-center gap-2">
+          <AgentCopyButton id={props.reminder.id} className={HEADER_BUTTON} />
           <HeaderButton
             label="Open in Reminders"
             isDisabled={props.onOpenInReminders === undefined}

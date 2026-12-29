@@ -21,6 +21,8 @@ export {
   AgentChange,
   AgentConnectionView,
   AgentConnectResult,
+  type AgentCopyView,
+  type AgentCopyWay,
   AgentDraftDetailView,
   AgentKeyProblem,
   AgentLevel,
