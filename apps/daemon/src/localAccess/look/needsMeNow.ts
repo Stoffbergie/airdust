@@ -46,7 +46,7 @@ export function readNextPart(question: string): NextPart | undefined {
 function findOffset(entries: ReadonlyArray<Entry>, next: NextPart, { scoped }: Reader): number {
   const lastId = scoped.resolveId(next.lastId);
   const index = entries.findIndex((entry) => readEntryId(entry) === lastId);
-  return index < 0 ? next.count - 1 : index + 1;
+  return index < 0 ? Math.max(0, next.count - 1) : index + 1;
 }
 
 function writeSection(

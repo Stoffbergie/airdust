@@ -1,10 +1,27 @@
 import { SEARCH_KINDS } from "../../store/scopedSearch.ts";
+import { type EntryState, STATES } from "../../store/scopedStates.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
 import { readTimes, takeTime } from "./questionTime.ts";
 
 const PARTS = /([a-z]+):("[^"]*"|\S*)|"[^"]*"|\S+/gi;
-const OPERATORS = ["from", "type", "account", "on", "after", "before", "skip"] as const;
+const OPERATORS = [
+  "from",
+  "type",
+  "account",
+  "on",
+  "after",
+  "before",
+  "is",
+  "mentions",
+  "skip",
+] as const;
+const NOT_HERE = new Set(
+  "free to cc bcc with in has subject label folder size filename since until date sender kind by priority status tag category importance".split(
+    " ",
+  ),
+);
+const ASKED_STATES = STATES.filter((state) => state !== "mentioned");
 const LATEST = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
 
 type Operator = (typeof OPERATORS)[number];
@@ -18,6 +35,8 @@ export interface Question {
   readonly from: string | undefined;
   readonly kind: (typeof SEARCH_KINDS)[number] | undefined;
   readonly account: string | undefined;
+  /** What state it has to be in, such as unread. */
+  readonly state: EntryState | undefined;
   /** The time asked for. A weekday can be the last or the next one. */
   readonly times: ReadonlyArray<TimeRange>;
   /** How many results were given before. */
@@ -42,8 +61,21 @@ function readKind(text: string | undefined): Question["kind"] {
   throw new ArgumentError(`type: has to be one of ${SEARCH_KINDS.join(", ")}`);
 }
 
+function readState(given: ReadonlyMap<Operator, string>): EntryState | undefined {
+  const [asked, who] = [given.get("is"), given.get("mentions")];
+  if (who !== undefined && who.toLowerCase() !== "me") {
+    throw new ArgumentError("mentions: only knows me. Search for other names by their words");
+  }
+  if (asked === undefined) return who === undefined ? undefined : "mentioned";
+  if (who !== undefined) throw new ArgumentError("Give is: or mentions:, not both");
+  const state = ASKED_STATES.find((one) => one === asked.toLowerCase());
+  if (state !== undefined) return state;
+  throw new ArgumentError(`is: has to be one of ${ASKED_STATES.join(", ")}`);
+}
+
 /** Adds a limit. One without a letter or number would find more than was asked for. */
 function addLimit(given: Map<Operator, string>, name: Operator, value: string): void {
+  if (given.has(name)) throw new ArgumentError(`${name}: can be given once in a question`);
   const text = value.replaceAll('"', "").trim();
   if (!/[\p{L}\p{N}]/u.test(text))
     throw new ArgumentError(`${name}: needs a word or number right behind it`);
@@ -78,6 +110,10 @@ export function readQuestion(text: string, nowMs: number): Question {
   const words: Array<string> = [];
   for (const [part, name = "", value = ""] of text.matchAll(PARTS)) {
     const operator = name.toLowerCase();
+    if (NOT_HERE.has(operator) && value !== "") {
+      const known = OPERATORS.map((one) => `${one}:`).join(" ");
+      throw new ArgumentError(`There is no ${operator}: here. These work: ${known}`);
+    }
     if (isOperator(operator)) addLimit(given, operator, value);
     else words.push(part);
   }
@@ -91,6 +127,7 @@ export function readQuestion(text: string, nowMs: number): Question {
     from: given.get("from"),
     kind: readKind(given.get("type")),
     account: given.get("account"),
+    state: readState(given),
     times: found.times,
     skip,
   };

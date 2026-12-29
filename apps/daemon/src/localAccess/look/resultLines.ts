@@ -45,6 +45,11 @@ function writeChatName(chat: Entry, { scoped }: Reader): string {
   return `${scoped.shortenId("chat", readEntryText(chat, "id"))} chat ${readEntryText(chat, "name")}`;
 }
 
+/** Writes how to get the next results of a question. */
+export function goOn(text: string, { skip }: Question): string {
+  return `[more: look ${JSON.stringify(skipTo(text, skip + RESULTS))}]`;
+}
+
 /** What was asked, also as it was written. */
 interface ResultsRequest {
   readonly text: string;
@@ -90,7 +95,6 @@ export async function writeResults(
     ...hits.slice(isHitOpen ? 1 : 0).map((hit) => writeHit(hit, reader)),
     ...files.slice(isFileOpen ? 1 : 0).map((file) => writeFile(file, reader)),
   ];
-  const more = `[more: look ${JSON.stringify(skipTo(text, question.skip + RESULTS))}]`;
   return joinParts(
     [
       found.notAllWords && `${found.notAllWords}.`,
@@ -98,7 +102,7 @@ export async function writeResults(
       opened !== undefined && lines.length > 0 ? "\nAlso found:" : "",
       ...lines,
       ...chats.map((chat) => writeChatName(chat, reader)),
-      found.nextOffset === undefined ? found.moreNotShown : more,
+      found.nextOffset === undefined ? found.moreNotShown : goOn(text, question),
     ],
     "\n",
   );

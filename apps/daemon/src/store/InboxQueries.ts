@@ -170,6 +170,9 @@ export const IS_IN_INBOX_SQL = `${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CH
   AND ${NOT_SWITCHED_OFF_SQL}`;
 
 interface InboxListOptions {
+  /** The only state to list, instead of what is open. */
+  readonly state?: InboxTriageState | undefined;
+  readonly isFlagged?: boolean;
   readonly includeSettled?: boolean;
   readonly arrivedAfterMs?: number | undefined;
   readonly accountIds?: ReadonlyArray<string>;
@@ -192,7 +195,9 @@ function buildListedRowsSql(
   ids: ReadonlyArray<string> | undefined,
 ): string {
   const whereParts: Array<string> = [NOT_SWITCHED_OFF_SQL];
-  if (options.includeSettled !== true) whereParts.push(`${readStateColumn(ids)} = 'open'`);
+  const { state = options.includeSettled === true ? undefined : "open" } = options;
+  if (state !== undefined) whereParts.push(`${readStateColumn(ids)} = '${state}'`);
+  if (options.isFlagged === true) whereParts.push("i.flagged = 1");
   if (options.arrivedAfterMs !== undefined) {
     whereParts.push(`i.arrived_at > ${String(options.arrivedAfterMs)}`);
   }
