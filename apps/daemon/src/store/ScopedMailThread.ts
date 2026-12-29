@@ -55,8 +55,13 @@ function describeMail(entry: ThreadEntry, isWhole: boolean): Record<string, unkn
 function pickOffset(
   entries: ReadonlyArray<ThreadEntry>,
   named: ThreadEntry | undefined,
-  { offset, limit }: { readonly offset: number | undefined; readonly limit: number },
+  { offset, limit, beside }: Pick<ReadRequest, "offset" | "beside"> & { readonly limit: number },
 ): number {
+  const last = beside && findShownMessage(entries, beside.messageId);
+  if (last !== undefined) {
+    const newerCount = entries.length - 1 - entries.indexOf(last);
+    return beside?.isAfter === true ? Math.max(0, newerCount - limit) : newerCount + 1;
+  }
   if (offset !== undefined || named === undefined) return offset ?? 0;
   const newerThanNamed = entries.length - 1 - entries.indexOf(named);
   return Math.max(0, newerThanNamed + 1 - limit);
@@ -66,7 +71,7 @@ function pickOffset(
 export function readMailThread(
   db: DatabaseSync,
   thread: MailThreadKey & { readonly storedId: string; readonly subject: string },
-  { offset: askedOffset, limit = MAIL_MESSAGE_LIMIT, isFull }: ReadRequest,
+  { offset: askedOffset, limit = MAIL_MESSAGE_LIMIT, isFull, beside }: ReadRequest,
 ): ScopedItem | undefined {
   const entries = listThreadEntries({ db, nowMs: Date.now() }, thread);
   const named = findShownMessage(entries, thread.storedId);
@@ -85,7 +90,7 @@ export function readMailThread(
     inInbox: inbox?.state === "open",
   } as const;
   if (isFull && named !== undefined) return { ...item, messages: [describeMail(named, true)] };
-  const offset = pickOffset(entries, named, { offset: askedOffset, limit });
+  const offset = pickOffset(entries, named, { offset: askedOffset, limit, beside });
   const end = Math.max(0, entries.length - offset);
   const start = Math.max(0, end - limit);
   return {

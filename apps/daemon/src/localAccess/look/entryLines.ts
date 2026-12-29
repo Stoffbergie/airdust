@@ -3,7 +3,11 @@ import type { ScopedDb } from "../../store/ScopedDb.ts";
 import { joinParts, oneLine, quote, writeTime } from "./plainLines.ts";
 
 /** The kinds whose short ids start with another letter than their own name. */
-const KIND_NAMES: Partial<Record<string, string>> = { channel: "chat", calendar: "event" };
+const KIND_NAMES: Partial<Record<string, string>> = {
+  channel: "chat",
+  calendar: "event",
+  agent: "draft",
+};
 
 /** Something to write a line about, as `ScopedDb` describes it. */
 export type Entry = Readonly<Record<string, unknown>>;
@@ -32,7 +36,26 @@ export function shortenEntryId(entry: Entry, { scoped }: Reader): string {
   return scoped.shortenId(KIND_NAMES[kind] ?? kind, readEntryId(entry));
 }
 
-function withNotes(line: string, notes: ReadonlyArray<string>): string {
+/** Reads a text of an entry as it was written, with its line breaks. */
+export function readEntryBody(entry: Entry, key: string): string {
+  const value = entry[key];
+  return typeof value === "string" ? value : "";
+}
+
+/** Reads the entries in an entry, such as the messages of a chat. */
+export function readEntryList(entry: Entry, key: string): ReadonlyArray<Entry> {
+  const value = entry[key];
+  return Array.isArray(value) ? value : [];
+}
+
+/** Reads a list of texts of an entry, each in one line. */
+export function readEntryTexts(entry: Entry, key: string): ReadonlyArray<string> {
+  const value = entry[key];
+  return Array.isArray(value) ? value.map((text) => oneLine(String(text))) : [];
+}
+
+/** Adds notes behind a line, when there are any. */
+export function withNotes(line: string, notes: ReadonlyArray<string>): string {
   const note = joinParts(notes);
   return note === "" ? line : `${line} (${note})`;
 }
@@ -47,14 +70,14 @@ export function writeEntry(entry: Entry, { scoped, now }: Reader): string {
   const time = writeTime(entry["kind"] === "calendar" ? at.slice(0, 10) : at, now);
   const source = joinParts([isInChannel ? `${from} in ${title}` : from, oneLine(account), time]);
   const text = joinParts([isChat ? "" : title, quote(readEntryText(entry, "snippet"))], " ");
-  const answeredBy = entry["alreadyAnsweredBy"];
+  const answeredBy = readEntryTexts(entry, "alreadyAnsweredBy").join(", ");
   const dueAt = readEntryText(entry, "dueAt");
   const id = shortenEntryId(entry, { scoped, now });
   return withNotes(joinParts([`${id} ${source}`, text], ": "), [
     readEntryText(entry, "why"),
     dueAt === "" ? "" : `due ${writeTime(dueAt, now)}`,
     entry["flagged"] === true ? "flagged" : "",
-    Array.isArray(answeredBy) ? `already answered by ${oneLine(answeredBy.join(", "))}` : "",
+    answeredBy === "" ? "" : `already answered by ${answeredBy}`,
   ]);
 }
 

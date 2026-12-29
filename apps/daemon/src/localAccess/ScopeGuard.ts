@@ -18,6 +18,7 @@ import {
   describeReply,
 } from "./describeUse.ts";
 import { writeNeedsMeNow } from "./look/needsMeNow.ts";
+import { openItems } from "./look/openItems.ts";
 import { draftMessage } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
@@ -69,6 +70,7 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
     const { text, amount } = await writeNeedsMeNow(scoped, readText(params, "more"));
     return { ok: true, data: text, use: describeCatchUp(amount) };
   },
+  open: openItems,
   "inbox.list": (scoped, params) => {
     const { items, nextOffset } = scoped.listInbox(readPage(params));
     return { ok: true, data: { items, nextOffset }, use: describeList("inbox", items.length) };
@@ -203,6 +205,7 @@ const describeConnection: Operation = (scoped) => {
 
 const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   look: ["more"],
+  open: ["ids"],
   catchUp: ["since", "limit"],
   person: ["who", "limit"],
   "inbox.list": ["limit", "offset"],

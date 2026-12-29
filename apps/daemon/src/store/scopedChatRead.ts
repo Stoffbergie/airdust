@@ -109,11 +109,11 @@ function findThreadId(
   return thread?.id;
 }
 
-/** Counts how many of the newest messages to skip, so that a few come after the given one. */
-function countToSkip(
+/** Counts the messages after the given one. */
+function countLater(
   db: DatabaseSync,
   { chatId, accountId, threadId }: Conversation,
-  { messageId, limit }: { readonly messageId: string; readonly limit: number },
+  messageId: string,
 ): number {
   const later = sqlGet<{ readonly amount: number }>(
     db,
@@ -124,7 +124,29 @@ function countToSkip(
     threadId ?? null,
     messageId,
   );
-  return Math.max(0, (later?.amount ?? 0) - Math.floor(limit / 4));
+  return later?.amount ?? 0;
+}
+
+/**
+ * Tells how many of the newest messages to skip, which are a few less than those after the given
+ * one.
+ */
+function pickOffset(
+  db: DatabaseSync,
+  conversation: Conversation,
+  about: {
+    readonly messageId: string | undefined;
+    readonly beside: ReadRequest["beside"];
+    readonly limit: number;
+  },
+): number {
+  const { messageId, beside, limit } = about;
+  if (beside !== undefined) {
+    const later = countLater(db, conversation, beside.messageId);
+    return beside.isAfter ? Math.max(0, later - limit) : later + 1;
+  }
+  if (messageId === undefined || messageId === conversation.threadId) return 0;
+  return Math.max(0, countLater(db, conversation, messageId) - Math.floor(limit / 4));
 }
 
 /** Reads the first message of a thread, which is on every page of it. */
@@ -217,13 +239,13 @@ export function readScopedChat(
   const threadStart = readThreadStart(db, threadId);
   const limit = Math.max(1, (request.limit ?? CHAT_MESSAGE_LIMIT) - threadStart.length);
   const conversation = { chatId, accountId: chat.account_id, threadId };
-  const startsAtMessage = messageId !== undefined && messageId !== threadId;
-  const usualOffset = startsAtMessage ? countToSkip(db, conversation, { messageId, limit }) : 0;
+  const { beside } = request;
+  const usualOffset = pickOffset(db, conversation, { messageId, beside, limit });
   const offset = request.offset ?? usualOffset;
   const found = readNewest(db, conversation, { limit, offset });
   const shown = found.slice(0, limit).reverse();
   const { quoted, earlierLinks } =
-    messageId === undefined || offset !== usualOffset
+    messageId === undefined || beside !== undefined || offset !== usualOffset
       ? NOTHING_FURTHER
       : readFromFurtherAway(db, conversation, { messageId, threadStart, shown });
   const messages = [...threadStart, ...quoted, ...shown].toSorted(
@@ -244,6 +266,7 @@ export function readScopedChat(
     messages: messages.map((message) => ({
       ...describe(message),
       asked: message.id === messageId || undefined,
+      fromFurtherAway: quoted.includes(message) || undefined,
     })),
     earlierLinks,
   };

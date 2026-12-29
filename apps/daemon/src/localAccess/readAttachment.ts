@@ -6,7 +6,8 @@ const PART_LENGTH = 20_000;
 const HALF_CHARACTER_AT_START = /^[\uDC00-\uDFFF]/;
 const HALF_CHARACTER_AT_END = /[\uD800-\uDBFF]$/;
 
-const FILE_PROBLEMS = {
+/** Says why the text of a file cannot be given, and who can open it. */
+export const FILE_PROBLEMS = {
   notHere:
     "This file is not on the Mac yet. When the person opens it once in Airdust, or in Apple Mail or WhatsApp, it can be read",
   notConnected:
