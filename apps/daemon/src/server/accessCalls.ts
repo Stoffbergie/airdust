@@ -118,6 +118,12 @@ function describeRequest(requests: AccessRequests, asker: AskerId) {
   return state === undefined ? undefined : { state, note: REQUEST_NOTES[state] };
 }
 
+const AGENTS_PAUSED: LocalAccessResult = {
+  ok: false,
+  code: "forbidden",
+  message: "All agents are paused. Tell the person to open Airdust, Agents, to see why",
+};
+
 const UNKNOWN_TOKEN: LocalAccessResult = {
   ok: false,
   code: "unauthorized",
@@ -162,6 +168,7 @@ function answerStatus(requests: AccessRequests, call: AccessCall): LocalAccessRe
  * no answer tells which accounts there are.
  */
 export function answerAccessCall(host: AccessHost, call: AccessCall): LocalAccessResult {
+  if (host.store.macKeyProblem !== undefined) return AGENTS_PAUSED;
   try {
     return call.operation === "access.request"
       ? answerRequest(host, call)

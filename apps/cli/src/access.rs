@@ -5,7 +5,8 @@ use std::env;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-use std::path::{Path, PathBuf};
+use std::path::{self, Path, PathBuf};
+use std::process;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -94,7 +95,9 @@ fn describe_command(connection: &Connection, profile: &str) -> Vec<String> {
     let program = env::current_exe().map_or("airdust".to_string(), |path| {
         path.to_string_lossy().into_owned()
     });
-    let socket = connection.socket_path.to_string_lossy().into_owned();
+    let socket_path =
+        path::absolute(&connection.socket_path).unwrap_or(connection.socket_path.clone());
+    let socket = socket_path.to_string_lossy().into_owned();
     [&program, "--socket", &socket, "--profile", profile]
         .into_iter()
         .map(str::to_string)
@@ -164,7 +167,7 @@ pub fn connect(connection: &Connection, operands: &[String]) -> Result<String, S
     refuse_taken_profile(&own, &profile)?;
     let describe_error = |err: io::Error| format!("Could not keep the access in a file: {err}");
     let path = profile_path(&own.socket_path, &profile);
-    let new_path = path.with_file_name(format!("{profile}.new"));
+    let new_path = path.with_file_name(format!("{profile}.{}.new", process::id()));
     let mut file = open_private_file(&new_path).map_err(describe_error)?;
     let asked = post_call(&own, None, "access.request", &wish);
     let data = read_data(&asked.inspect_err(|_| {
