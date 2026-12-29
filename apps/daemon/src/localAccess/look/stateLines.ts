@@ -92,6 +92,11 @@ export async function writeInState(
   if (state !== "owed" && isMe(question.from ?? "")) {
     throw new ArgumentError("from:me does not go with is:, which is about what others sent");
   }
+  if (state === "owed" && question.from !== undefined && !isMe(question.from)) {
+    throw new ArgumentError(
+      "is:owed lists what the person asked. Leave out from: and give the other name as a word",
+    );
+  }
   const { scoped } = reader;
   const all = await scoped.listByState({ state, nowMs, onlyIn: accountIds, kind: question.kind });
   const found = all.filter(createFilter(request));
