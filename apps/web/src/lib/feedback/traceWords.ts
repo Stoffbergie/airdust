@@ -26,6 +26,7 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "mail.stageNew": "You wrote a mail",
   "search.query": "You searched",
   "search.answer": "You asked a question in search",
+  "search.preview": "You looked at a result in search",
   "workspace.snapshot": "The window looked for changes",
   archive: "Asked Apple Mail to archive {item}",
   trash: "Asked Apple Mail to delete {item}",

@@ -7,6 +7,7 @@ import type { ChatChannel, DirectMessageThread } from "../../lib/workspaceTypes.
 import { AvatarBadge } from "../ui/avatar-badge.tsx";
 import { MatchedText } from "./MatchedText.tsx";
 import { SearchCommandGlyph } from "./SearchCommandGlyph.tsx";
+import { SearchPreviewKey } from "./SearchPreviewKey.tsx";
 import { SearchResultPicture } from "./SearchResultPicture.tsx";
 
 const TITLE_CLASS = "min-w-0 max-w-[78%] shrink truncate font-[550] text-ink";
@@ -27,17 +28,27 @@ export interface SearchRowContext {
   readonly words: ReadonlyArray<string>;
   readonly clock: SearchClock;
   readonly chats: ReadonlyMap<string, ChatChannel | DirectMessageThread>;
+  readonly isPreviewOpen: boolean;
+  readonly onTogglePreview: () => void;
 }
 
 type RowOf<Kind extends SearchRow["kind"]> = Extract<SearchRow, { readonly kind: Kind }>;
 
-function ResultLine({
-  row,
-  context,
-}: {
+interface ResultLineProps {
   readonly row: RowOf<"result">;
   readonly context: SearchRowContext;
-}) {
+  readonly isSelected: boolean;
+}
+
+function ResultEnd({ row, context, isSelected }: ResultLineProps) {
+  if (isSelected) {
+    return <SearchPreviewKey isOpen={context.isPreviewOpen} onToggle={context.onTogglePreview} />;
+  }
+  return <span className={END_CLASS}>{formatResultTime(row.result, context.clock)}</span>;
+}
+
+function ResultLine(props: ResultLineProps) {
+  const { row, context } = props;
   const { result } = row;
   const { text, words, clock, chats } = context;
   const exactWords = extractExactWords(text);
@@ -58,25 +69,20 @@ function ResultLine({
       </span>
       <span className={NOTE_CLASS}>
         <MatchedText
-          text={note}
+          text={context.isPreviewOpen ? "" : note}
           words={words}
           exactWords={exactWords}
           boldClass="font-semibold text-ink"
         />
       </span>
-      <span className={END_CLASS}>{formatResultTime(result, clock)}</span>
+      <ResultEnd {...props} />
     </>
   );
 }
 
 /** A message under its chat, which already says where it was written. */
-function MessageLine({
-  row,
-  context,
-}: {
-  readonly row: RowOf<"result">;
-  readonly context: SearchRowContext;
-}) {
+function MessageLine(props: ResultLineProps) {
+  const { row, context } = props;
   const { title, note, writer = "", initials = "", tint, avatarUrl, email } = row.result;
   const matches = { words: context.words, exactWords: extractExactWords(context.text) };
   return (
@@ -95,7 +101,7 @@ function MessageLine({
         </span>{" "}
         <MatchedText text={note} {...matches} boldClass="font-[650]" />
       </span>
-      <span className={END_CLASS}>{formatResultTime(row.result, context.clock)}</span>
+      <ResultEnd {...props} />
     </>
   );
 }
@@ -140,11 +146,12 @@ function CommandLine({ row }: { readonly row: RowOf<"command"> }) {
   );
 }
 
-function renderLine(row: SearchRow, context: SearchRowContext): ReactNode {
+function renderLine(row: SearchRow, context: SearchRowContext, isSelected: boolean): ReactNode {
   if (row.kind === "command") return <CommandLine row={row} />;
   if (row.kind === "close") return <CloseLine row={row} context={context} />;
-  if (row.underChat !== undefined) return <MessageLine row={row} context={context} />;
-  return <ResultLine row={row} context={context} />;
+  if (row.underChat !== undefined)
+    return <MessageLine row={row} context={context} isSelected={isSelected} />;
+  return <ResultLine row={row} context={context} isSelected={isSelected} />;
 }
 
 /** One line of the search window. The pointer selects it by moving, as the list can move under it. */
@@ -173,7 +180,7 @@ export function SearchRowLine(props: {
         isSelected ? "[--avatar-ground:color-mix(in_oklab,var(--ink)_6%,var(--sheet-canvas))]" : ""
       }`}
     >
-      {renderLine(row, props.context)}
+      {renderLine(row, props.context, isSelected)}
     </button>
   );
 }

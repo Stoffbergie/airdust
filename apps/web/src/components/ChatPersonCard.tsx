@@ -10,7 +10,7 @@ import { useCopied } from "../lib/useCopied.ts";
 import { useSoleCard } from "../lib/useSoleCard.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
-import { presenceLabel, presenceTextTone } from "./ui/presence-mark.tsx";
+import { describePresence, presenceTextTone } from "./ui/presence-mark.tsx";
 
 const TINTS: ReadonlyArray<AvatarTint> = ["a", "b", "c", "d", "e", "f", "g"];
 
@@ -188,15 +188,6 @@ function resolvePersonIdentity(person: ChatPersonView | null, fallback: ChatPers
     tint: fallback.tint ?? tintFromName(name),
     avatarUrl: person?.avatarUrl ?? fallback.avatarUrl,
   };
-}
-
-function describePresence(
-  presence: ChatPersonView["presence"],
-  awaySince: string | undefined,
-): string | undefined {
-  const label = presenceLabel(presence);
-  if (label === undefined || awaySince === undefined) return label;
-  return `${label} since ${awaySince}`;
 }
 
 function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFallback) {
