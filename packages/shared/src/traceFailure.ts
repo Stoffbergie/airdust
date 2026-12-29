@@ -9,6 +9,8 @@ const REASON_BY_WORDS: ReadonlyArray<readonly [RegExp, TraceReason]> = [
   [/refused|invalid|cannot|already|rejected/i, "refused"],
 ];
 
+const FILE_AND_LINE = /\/([\w-]{1,60}\.(?:ts|tsx|js|mjs))(?:\?[^:]{0,80})?:(\d{1,7}:\d{1,7})\)?$/;
+
 /** Reads why something failed from its message, which itself stays on this Mac. */
 function classifyReason(message: string): TraceReason {
   return REASON_BY_WORDS.find(([words]) => words.test(message))?.[1] ?? "other";
@@ -19,16 +21,8 @@ function readPlace(error: Error): string | undefined {
   const { stack = "", message } = error;
   const frames = stack.slice(stack.indexOf(message) + message.length).split("\n");
   for (const frame of frames) {
-    const path = /^\s+at .*?((?:file:|https?:|app:|airdust:|\/)[^()]+:\d+:\d+)\)?$/.exec(
-      frame,
-    )?.[1];
-    const place = path
-      ?.split("/")
-      .at(-1)
-      ?.replace(/\?[^:]*/, "");
-    if (place !== undefined && /^[\w-]{1,60}\.(ts|tsx|js|mjs):\d{1,7}:\d{1,7}$/.test(place)) {
-      return place;
-    }
+    const [, file, position] = FILE_AND_LINE.exec(frame) ?? [];
+    if (file !== undefined && position !== undefined) return `${file}:${position}`;
   }
   return undefined;
 }
