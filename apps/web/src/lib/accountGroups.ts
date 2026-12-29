@@ -40,6 +40,14 @@ function readAddress(account: AccountSummary): string | undefined {
   return EMAIL_RE.test(text) ? text.toLowerCase() : undefined;
 }
 
+const SIDE_CALENDARS = "Birthdays and holidays";
+const SIDE_CALENDAR_RE = /\b(birthdays?|holidays?)\b/i;
+
+/** Whether this is a calendar that macOS or a provider fills in, such as birthdays or holidays. */
+export function isSideCalendar({ source, displayName, readOnly }: AccountSummary): boolean {
+  return source === "calendar" && readOnly === true && SIDE_CALENDAR_RE.test(displayName);
+}
+
 function isICloud({ source, label, address }: AccountSummary): boolean {
   if (source === "calendar") return label === ICLOUD;
   return (source === "notes" || source === "reminders") && address.startsWith(ICLOUD);
@@ -87,4 +95,15 @@ export function groupAccounts(accounts: Accounts): ReadonlyArray<AccountGroup> {
   );
   const groups = [...byKey].map(([key, inGroup]) => toGroup(key, inGroup));
   return groups.toSorted((a, b) => rankGroup(a) - rankGroup(b));
+}
+
+/** Puts what holds nothing but birthdays and holidays together, after the others. */
+export function joinSideCalendars(
+  groups: ReadonlyArray<AccountGroup>,
+): ReadonlyArray<AccountGroup> {
+  const isSide = ({ accounts }: AccountGroup) => accounts.every(isSideCalendar);
+  const accounts = groups.filter(isSide).flatMap((group) => group.accounts);
+  if (accounts.length === 0) return groups;
+  const joined = { key: SIDE_CALENDARS, name: SIDE_CALENDARS, address: undefined, accounts };
+  return [...groups.filter((group) => !isSide(group)), joined];
 }
