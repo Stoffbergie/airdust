@@ -238,20 +238,27 @@ function readEntityExtras(
   };
 }
 
-/**
- * Keeps the kinds of result asked for, as Teams has chats and meetings, and the mail of a whole
- * address. The words of an address are also in a longer one.
- */
-function keepWanted(
+/** Keeps the kinds of result asked for, as Teams has chats and meetings. */
+function keepKinds(
+  hits: ReadonlyArray<SearchHitView>,
+  limits: SearchLimits | undefined,
+): ReadonlyArray<SearchHitView> {
+  return hits.filter(
+    ({ kind }) =>
+      (limits?.kind === undefined || kind === limits.kind) &&
+      (limits?.leavesOutEvents !== true || kind !== "calendar"),
+  );
+}
+
+/** Keeps the mail of a whole address. The words of an address are also in a longer one. */
+function keepSender(
   hits: ReadonlyArray<SearchHitView>,
   limits: SearchLimits | undefined,
 ): ReadonlyArray<SearchHitView> {
   const address = readWholeAddress(limits?.from);
+  if (address === undefined) return hits;
   return hits.filter(
-    ({ kind, senderEmail }) =>
-      (limits?.kind === undefined || kind === limits.kind) &&
-      (limits?.leavesOutEvents !== true || kind !== "calendar") &&
-      (address === undefined || kind !== "mail" || senderEmail?.toLowerCase() === address),
+    ({ kind, senderEmail }) => kind !== "mail" || senderEmail?.toLowerCase() === address,
   );
 }
 
@@ -299,8 +306,8 @@ export function runScopedSearch(
     isSuperseded,
   );
   places.push([...unstored.hits]);
-  const wanted = places.map((found) => keepWanted(found, options.limits));
-  const hits = wanted.flat().filter((hit) => !unstored.replaces(hit));
+  const ofKind = places.map((found) => keepKinds(found, options.limits));
+  const hits = keepSender(ofKind.flat(), options.limits).filter((hit) => !unstored.replaces(hit));
   const hasNoMatch = hits.length + channels.length + attachments.length === 0;
   const corrected =
     hasNoMatch && !ctx.isConnectionSearch
@@ -314,7 +321,7 @@ export function runScopedSearch(
     sourceCount: accountIds.length,
     bestMatch: bestHits[0],
     related: bestHits.slice(1),
-    mayHaveMore: mayHaveMore(ctx, wanted),
+    mayHaveMore: mayHaveMore(ctx, ofKind),
     channels,
     attachments,
   };

@@ -23,19 +23,21 @@ export function leaveOutTwinEvents(
   const firstAccounts = new Map<string, string>();
   return hits.filter(({ kind, atMs, title, accountId }) => {
     if (kind !== "calendar") return true;
-    const key = `${String(atMs)} ${title.trim().replace(/\s+/g, " ")}`;
+    const key = `${String(Math.floor((atMs ?? 0) / 1000))} ${title.trim().replace(/\s+/g, " ")}`;
     const firstAccount = firstAccounts.get(key) ?? accountId;
     firstAccounts.set(key, firstAccount);
     return firstAccount === accountId;
   });
 }
 
-/** Whether a search was for words only, and not for a person or a chat. */
+/** Whether a search was for words only, and not for a person, a chat or links. */
 export function isForWords(
   query: string,
-  { from, people, chatIds }: Pick<SearchLimits, "from" | "people" | "chatIds">,
+  limits: Pick<SearchLimits, "from" | "people" | "chatIds" | "hasLink">,
 ): boolean {
-  return parseSearchTerms(query).length > 0 && (from ?? people ?? chatIds) === undefined;
+  if (limits.hasLink === true) return false;
+  const place = limits.from ?? limits.people ?? limits.chatIds;
+  return parseSearchTerms(query).length > 0 && place === undefined;
 }
 
 export function listEach(hits: ReadonlyArray<SearchHitView>): ReadonlyArray<HitGroup> {
