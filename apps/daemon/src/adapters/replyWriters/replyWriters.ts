@@ -14,6 +14,8 @@ import {
 
 const SIGN_IN_TIMEOUT_MS = 10_000;
 const WRITE_TIMEOUT_MS = 20_000;
+const LIST_TIMEOUT_MS = 3_000;
+const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 
 let environment: Environment | undefined;
 let hasShellAnswered = false;
@@ -66,6 +68,7 @@ async function runProgram(
         env: options.env,
         cwd: options.folder,
         timeout: options.timeoutMs,
+        maxBuffer: MAX_OUTPUT_BYTES,
         signal: options.signal,
       },
       (error, output) =>
@@ -98,18 +101,41 @@ export async function findReplyWriters(dataDir: string): Promise<ReplyWritersVie
     .map(({ id, answer }) => ({ id, isSignedIn: answer.hasWorked }));
 }
 
+/** Names the newest model the account can use, or none, so the program takes its own default. */
+async function chooseModelArgs(
+  writer: ReplyWriterId,
+  options: {
+    readonly env: Environment;
+    readonly folder: string;
+    readonly signal: AbortSignal;
+  },
+): Promise<ReadonlyArray<string>> {
+  const { modelList } = REPLY_WRITER_PROGRAMS[writer];
+  if (modelList === undefined) return [];
+  const { hasWorked, output } = await runProgram(writer, modelList.args, {
+    ...options,
+    timeoutMs: LIST_TIMEOUT_MS,
+  });
+  const model = hasWorked ? modelList.findNewest(output) : undefined;
+  return model === undefined ? [] : ["--model", model];
+}
+
 /** Lets a program write the next message of a chat, or gives nothing when that did not work. */
 export async function writeReply(
   writer: ReplyWriterId,
   options: { readonly dataDir: string; readonly chat: string; readonly signal: AbortSignal },
 ): Promise<string | undefined> {
   const program = REPLY_WRITER_PROGRAMS[writer];
-  const { hasWorked, output } = await runProgram(writer, program.writeArgs, {
+  const setting = {
     env: await getEnvironment(),
     folder: writerFolder(options.dataDir),
+    signal: options.signal,
+  };
+  const modelArgs = await chooseModelArgs(writer, setting);
+  const { hasWorked, output } = await runProgram(writer, [...program.writeArgs, ...modelArgs], {
+    ...setting,
     timeoutMs: WRITE_TIMEOUT_MS,
     input: options.chat,
-    signal: options.signal,
   });
   return hasWorked ? program.readAnswer(output) : undefined;
 }
