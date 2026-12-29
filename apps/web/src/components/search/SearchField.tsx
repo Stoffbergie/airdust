@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { Fragment, type KeyboardEvent, type RefObject, useRef } from "react";
+import { Fragment, type KeyboardEvent, type RefObject, useId, useRef } from "react";
 
 import { isCaretAtEnd, type TypedStretch } from "../../lib/search/typedText.ts";
 
@@ -10,6 +10,8 @@ interface SearchFieldProps {
   readonly completion: string;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly listId: string;
+  /** What to press for the preview, for a screen reader. */
+  readonly previewHint: string;
   readonly selectedId: string | undefined;
   readonly onChangeText: (text: string) => void;
   readonly onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
@@ -44,6 +46,7 @@ function UnderstoodText(props: Pick<SearchFieldProps, "text" | "understood" | "c
 /** The search field. Tab or the right arrow takes the rest of a name it offers. */
 export function SearchField(props: SearchFieldProps) {
   const { text, completion, inputRef, onChangeText } = props;
+  const hintId = useId();
   const behindRef = useRef<HTMLDivElement>(null);
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -88,6 +91,7 @@ export function SearchField(props: SearchFieldProps) {
           aria-label={props.placeholder}
           aria-expanded="true"
           aria-autocomplete="both"
+          aria-describedby={hintId}
           aria-controls={props.listId}
           aria-activedescendant={props.selectedId}
           autoComplete="off"
@@ -98,6 +102,9 @@ export function SearchField(props: SearchFieldProps) {
           onScroll={keepBehindInPlace}
           className={`relative block w-full border-0 bg-transparent p-0 text-ink outline-none placeholder:font-normal placeholder:text-ink-muted focus-visible:outline-none ${TEXT_CLASS}`}
         />
+        <span id={hintId} className="sr-only">
+          {props.previewHint}
+        </span>
         <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
           {completion !== "" ? `Suggestion: ${text}${completion}. Press Tab to complete.` : ""}
         </span>

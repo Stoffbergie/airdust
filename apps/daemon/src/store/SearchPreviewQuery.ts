@@ -16,6 +16,7 @@ import { toPlainDescription } from "./eventDescription.ts";
 import { queryHoverPeek } from "./InboxPeekQuery.ts";
 import { queryMailThreadDetail } from "./MailDetailQuery.ts";
 import { queryThreadMessages } from "./MailThreadMessages.ts";
+import { resolveTeamsDmPersonKey } from "./newChatPeople.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { describeDue } from "./reminderDue.ts";
@@ -98,11 +99,23 @@ function findChatKnowing(db: DatabaseSync, { chatId, accountId }: SearchResultVi
   return sqlGet<{ readonly id: string }>(
     db,
     `SELECT id FROM containers
-     WHERE ${IS_SWITCHED_ON_SQL} AND is_included = 1 AND (id = ?1 OR (?1 IS NULL AND account_id = ?2))
+     WHERE ${IS_SWITCHED_ON_SQL} AND (id = ?1 OR (?1 IS NULL AND account_id = ?2))
      LIMIT 1`,
     chatId ?? null,
     accountId,
   )?.id;
+}
+
+/** An older chat of Teams names someone by the chat itself, so its members say who they are. */
+function findPersonId(db: DatabaseSync, { accountId, chatId, personId }: SearchResultView) {
+  if (chatId === undefined || personId?.startsWith("19:") !== true) return personId;
+  const own = sqlAll<{ readonly person_key: string }>(
+    db,
+    `SELECT person_key FROM chat_people WHERE account_id = ? AND is_self = 1`,
+    accountId,
+  );
+  const excludedKeys = new Set(own.map((row) => row.person_key));
+  return resolveTeamsDmPersonKey({ db, dmId: chatId, excludedKeys }) ?? personId;
 }
 
 function readPerson(
@@ -110,7 +123,8 @@ function readPerson(
   result: SearchResultView,
   clock: ChatClock,
 ): SearchPreviewView {
-  const { chatId, personId } = result;
+  const { chatId } = result;
+  const personId = findPersonId(db, result);
   const channelId = findChatKnowing(db, result);
   const isKnown = channelId !== undefined && personId !== undefined;
   return {
@@ -127,7 +141,10 @@ function readMailMessage(db: DatabaseSync, shownId: string, nowMs: number) {
      WHERE i.id = ? AND i.source = 'mail' AND a.enabled = 1`,
     findNamedItemId(db, shownId) ?? "",
   );
-  if (stored === undefined) return queryMailThreadDetail(db, shownId, nowMs)?.messages.at(-1);
+  if (stored === undefined) {
+    const conversation = queryMailThreadDetail(db, shownId, nowMs);
+    return conversation?.messages.find(({ id }) => id === conversation.messageToAnswerId);
+  }
   const thread = { threadId: stored.thread_id, accountId: stored.account_id };
   return queryThreadMessages({ db, nowMs }, thread, new Set([shownId]))[0];
 }
@@ -166,9 +183,14 @@ function readEvent(
   const mode = useUtc ? "local-fixtures" : "live";
   const event = queryCalendarEventById(db, { eventId, mode, nowMs });
   if (event === undefined) return undefined;
-  const { dayLabel, timeRange, locationName, description } = event;
+  const { dayLabel, timeRange, locationName, description, isCancelled } = event;
   const when = `${dayLabel}, ${timeRange}`;
-  return toTextPreview(toPlainDescription(description), [when, locationName, listGuests(event)]);
+  return toTextPreview(toPlainDescription(description), [
+    isCancelled ? "Cancelled" : undefined,
+    when,
+    locationName,
+    listGuests(event),
+  ]);
 }
 
 function readReminder(

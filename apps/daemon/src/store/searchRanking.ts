@@ -198,7 +198,7 @@ function addLastMoment(
 ): SearchResultView {
   if (result.kind !== "person" || result.chatId === undefined) return result;
   const chat = chatsOfPeople.find(({ chatId }) => chatId === result.chatId);
-  return chat === undefined ? result : { ...result, note: "", atMs: chat.atMs };
+  return chat === undefined ? result : { ...result, note: chat.note, atMs: chat.atMs };
 }
 
 /** Groups ranked results by kind, placing an explicitly requested kind first. */

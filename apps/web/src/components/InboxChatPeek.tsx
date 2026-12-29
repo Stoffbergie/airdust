@@ -163,6 +163,7 @@ function PeekMessage({
 
 const CARD_LAYOUT_CLASS =
   "flex max-h-[calc(100vh-120px)] flex-col justify-end overflow-hidden text-[13px] leading-[18px] [--peek-gap:8px]";
+const PANE_LAYOUT_CLASS = "pointer-events-none px-3 [--peek-gap:18px]";
 
 /** A few messages of a chat, to look at and nothing more. */
 export function InboxChatPeek(props: {
@@ -170,9 +171,10 @@ export function InboxChatPeek(props: {
   readonly messages: ReadonlyArray<ChatEntry>;
   /** The message a search found, which stands out. */
   readonly foundId?: string | undefined;
-  readonly layoutClass?: string;
+  /** Beside the search, where it is read and scrolls, instead of on a card. */
+  readonly isInPane?: boolean;
 }) {
-  const { accountId, messages, foundId, layoutClass = CARD_LAYOUT_CLASS } = props;
+  const { accountId, messages, foundId, isInPane = false } = props;
   return (
     <ChatPersonContext
       value={{
@@ -183,7 +185,7 @@ export function InboxChatPeek(props: {
         onOpenChat: openNothing,
       }}
     >
-      <div inert className={layoutClass}>
+      <div inert={!isInPane} className={isInPane ? PANE_LAYOUT_CLASS : CARD_LAYOUT_CLASS}>
         {messages.map((msg, index) => (
           <PeekMessage
             key={msg.id}

@@ -142,7 +142,7 @@ export function SearchWindow(props: {
       shown={preview.shown}
       context={rowContext}
       actions={actions}
-      onOpen={rows.runSelected}
+      onOpen={(result) => run({ kind: "result", key: result.id, result })}
       onClose={onClose}
     />
   ) : undefined;
@@ -157,6 +157,7 @@ export function SearchWindow(props: {
         completion={findCompletion(text, answer)}
         inputRef={inputRef}
         listId={listId}
+        previewHint={preview.hint}
         selectedId={toRowId(listId, rows.selected?.key)}
         onChangeText={changeText}
         onKeyDown={handleKeyDown}

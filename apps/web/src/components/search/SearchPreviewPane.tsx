@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 
+import type { SearchResultView } from "@airdust/contracts";
+
 import { boldMatches } from "../../lib/search/boldMatches.ts";
 import { extractExactWords } from "../../lib/search/matchedWords.ts";
 import { formatResultTime } from "../../lib/search/resultTime.ts";
@@ -44,7 +46,7 @@ interface SearchPreviewPaneProps {
   readonly shown: ShownPreview | undefined;
   readonly context: SearchRowContext;
   readonly actions: SearchCommandActions;
-  readonly onOpen: () => void;
+  readonly onOpen: (result: SearchResultView) => void;
   readonly onClose: () => void;
 }
 
@@ -69,7 +71,7 @@ function PreviewContent(
           result={result}
           person={preview?.kind === "chat" ? preview.person : undefined}
           actions={props.actions}
-          onOpen={props.onOpen}
+          onOpen={() => props.onOpen(result)}
           onClose={props.onClose}
         />
       ) : (
@@ -84,7 +86,7 @@ function PreviewContent(
               : message,
           )}
           foundId={preview.foundId}
-          layoutClass="px-3 [--peek-gap:18px]"
+          isInPane
         />
       )}
       {preview?.kind === "text" && (
@@ -92,7 +94,13 @@ function PreviewContent(
           <MailParagraphs messageId={result.id} paragraphs={preview.paragraphs} isPreview />
         </div>
       )}
-      {preview === null && <p className="px-3 text-ink-muted">There is nothing to show of this.</p>}
+      {preview === null && (
+        <p className="px-3 text-ink-muted">
+          {shown.hasFailed
+            ? "This cannot be shown right now."
+            : "There is nothing to show of this."}
+        </p>
+      )}
     </div>
   );
 }

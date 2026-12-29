@@ -217,6 +217,7 @@ interface ChatRow {
   readonly source: ChatSourceId;
   readonly kind: string;
   readonly name: string;
+  readonly topic: string;
   readonly is_direct: number;
   readonly meta_latest_ms: number | null;
 }
@@ -250,7 +251,7 @@ export function findChats(ctx: AnswerContext): Array<RankedResult> {
   if (ids.length === 0) return [];
   const rows = sqlAll<ChatRow>(
     ctx.db,
-    `SELECT c.id, c.account_id, c.source, c.kind, c.name,
+    `SELECT c.id, c.account_id, c.source, c.kind, c.name, c.topic,
             NULLIF(CAST(json_extract(c.meta_json, '$.latestMs') AS INTEGER), 0) AS meta_latest_ms,
             c.kind = 'dm' AND NOT coalesce(e.value_norm = c.external_id
               AND c.external_id NOT LIKE '%@unq.gbl.spaces', 0) AS is_direct,
@@ -285,7 +286,7 @@ export function findChats(ctx: AnswerContext): Array<RankedResult> {
         source: row.source,
         accountId: row.account_id,
         title: row.name,
-        note: "",
+        note: row.last_ms === null ? row.topic : "",
         atMs: activityMs,
         isInChannel: row.kind === "channel",
         chatId: row.id,

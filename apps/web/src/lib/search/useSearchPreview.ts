@@ -11,6 +11,7 @@ export interface ShownPreview {
   readonly key: string;
   readonly result: SearchResultView;
   readonly preview: SearchPreviewView | null;
+  readonly hasFailed: boolean;
 }
 
 function toResult(row: SearchRow | undefined): SearchResultView | undefined {
@@ -20,25 +21,33 @@ function toResult(row: SearchRow | undefined): SearchResultView | undefined {
 function isPreviewKey(event: KeyboardEvent<HTMLInputElement>, isOpen: boolean): boolean {
   if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return false;
   if (event.key === "Tab") return true;
-  if (event.key === "ArrowLeft") return isOpen;
-  return event.key === "ArrowRight" && isCaretAtEnd(event.currentTarget);
+  const isArrow = event.key === "ArrowRight" || (isOpen && event.key === "ArrowLeft");
+  return isArrow && isCaretAtEnd(event.currentTarget);
+}
+
+function describeKey(isOpen: boolean, hasResult: boolean): string {
+  if (isOpen) return "Preview open. Tab closes it.";
+  return hasResult ? "Tab opens a preview." : "";
 }
 
 function createPreviews() {
   const loads = new Map<string, Promise<ShownPreview>>();
+  let loadedRevision = 0;
   return (row: SearchRow | undefined, revision: number): Promise<ShownPreview> | undefined => {
     const result = toResult(row);
     if (row === undefined || result === undefined) return undefined;
-    const loadKey = `${String(revision)}:${row.key}`;
-    const known = loads.get(loadKey);
+    if (revision !== loadedRevision) loads.clear();
+    loadedRevision = revision;
+    const { key } = row;
+    const known = loads.get(key);
     if (known !== undefined) return known;
     const load = callDaemonRpc<SearchPreviewView | null>("search.preview", { result })
+      .then((preview) => ({ key, result, preview, hasFailed: false }))
       .catch(() => {
-        loads.delete(loadKey);
-        return null;
-      })
-      .then((preview) => ({ key: row.key, result, preview }));
-    loads.set(loadKey, load);
+        loads.delete(key);
+        return { key, result, preview: null, hasFailed: true };
+      });
+    loads.set(key, load);
     return load;
   };
 }
@@ -81,6 +90,7 @@ export function useSearchPreview(options: {
     isOpen,
     shown: hasResult ? shown : undefined,
     toggle,
+    hint: describeKey(isOpen, hasResult),
     /** Tells whether the key was for the preview. */
     takeKey: (event: KeyboardEvent<HTMLInputElement>): boolean => {
       if ((!isOpen && !hasResult) || !isPreviewKey(event, isOpen)) return false;
