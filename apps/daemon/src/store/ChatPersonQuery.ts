@@ -257,6 +257,7 @@ export function queryChatPerson(
     role: row.role || undefined,
     email: row.email || undefined,
     isSelf,
+    isBot: row.is_bot === 1 || undefined,
     ...(isSelf ? describeSelf(db, row, clock) : describeOther(db, row, personKey, clock)),
   };
 }

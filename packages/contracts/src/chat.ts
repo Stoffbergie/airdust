@@ -298,6 +298,8 @@ export const ChatPersonView = Schema.Struct({
   email: Schema.optional(Schema.String),
   avatarUrl: Schema.optional(Schema.String),
   isSelf: Schema.Boolean,
+  /** An app that writes in chats. No chat can be started with it. */
+  isBot: Schema.optional(Schema.Boolean),
   presence: ChatPresence,
   /** Since when they are not there, as `14:20`, `yesterday` or `23 Dec`, when that is known. */
   awaySince: Schema.optional(Schema.String),

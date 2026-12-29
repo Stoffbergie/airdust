@@ -208,12 +208,12 @@ function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFa
 
 /** How to get to the chat with someone. Absent when it is the one that is open. */
 function findWayToChat(
-  { id, dmId, isSelf }: ChatPersonView,
+  { id, dmId, isSelf, isBot }: ChatPersonView,
   { channelId, accountId, onOpenChat, onStartChat }: ChatPersonContextValue,
 ): (() => void) | undefined {
   if (isSelf || dmId === channelId) return undefined;
   if (dmId !== undefined) return () => onOpenChat(dmId);
-  if (accountId === undefined || onStartChat === undefined) return undefined;
+  if (isBot === true || accountId === undefined || onStartChat === undefined) return undefined;
   return () => onStartChat({ accountId, personId: id });
 }
 

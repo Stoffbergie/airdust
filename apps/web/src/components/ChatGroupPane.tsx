@@ -43,7 +43,10 @@ export function ChatGroupPane(props: {
           {whole === null && !group && (
             <p className="text-[14px] text-ink-muted">This group could not be read</p>
           )}
-          {group && (
+          {group?.total === 0 && (
+            <p className="text-[14px] text-ink-muted">Slack does not say who is in it</p>
+          )}
+          {group && group.total > 0 && (
             <FieldRow icon={<UsersRound {...ICON} />}>
               <ChatMemberFinder
                 people={group.people}
