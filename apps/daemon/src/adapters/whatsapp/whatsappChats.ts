@@ -137,6 +137,11 @@ export function findPeerId(chat: WhatsAppChat | undefined, externalId: string): 
   return chat?.listed.container.identity.value ?? externalId.replace(/^dm:/, "");
 }
 
+/** A new name counts as another session, so that all messages are read again and get it too. */
+function describeMacName(name: string | undefined): ReadonlyArray<string> {
+  return name === undefined ? [] : [`name-${encodeURIComponent(name)}`];
+}
+
 /** Lists the conversations that are open in WhatsApp, newest first. */
 export function listWhatsAppChats(
   db: WhatsAppDb,
@@ -169,11 +174,12 @@ export function listWhatsAppChats(
           value: peerId,
         },
       },
-      activityKey: sessions
-        .map(({ key, lastDate, counter }) =>
+      activityKey: [
+        ...sessions.map(({ key, lastDate, counter }) =>
           [key, lastDate, counter, changes.get(key) ?? "", READING_VERSION].join(":"),
-        )
-        .join(" "),
+        ),
+        ...describeMacName(people.findMacName(peerId)),
+      ].join(" "),
       latestMs: toEpochMs(newest.lastDate),
       readUpToMs: readUpToMs(db, sessions),
       isMuted: newest.isArchived === 1 || mutedUntilMs > Date.now(),

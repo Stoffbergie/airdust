@@ -24,6 +24,8 @@ export interface WhatsAppPeople {
   readonly nameOf: (id: string) => string;
   /** Whether someone is in one of the address books, or is the person themselves. */
   readonly isSaved: (id: string) => boolean;
+  /** What only the Contacts of this Mac call someone. */
+  readonly findMacName: (id: string) => string | undefined;
   /** Every id WhatsApp may have written down for a person. */
   readonly listIds: (id: string) => ReadonlyArray<string>;
 }
@@ -147,12 +149,15 @@ export function readWhatsAppPeople(
   }
   const names = new Map([[session.selfId, session.name]]);
   const listIds = (id: string) => [id, hiddenIdByPhoneId.get(id) ?? id];
-  const findSavedName = (id: string) =>
-    listIds(id).flatMap((one) => nameById.get(one) ?? [])[0] ?? macContactNames.get(id);
+  const findWhatsAppName = (id: string) => listIds(id).flatMap((one) => nameById.get(one) ?? [])[0];
+  const findMacName = (id: string) =>
+    findWhatsAppName(id) === undefined ? macContactNames.get(id) : undefined;
+  const findSavedName = (id: string) => findWhatsAppName(id) ?? findMacName(id);
   const findName = (id: string): string =>
     findSavedName(id) ?? findWrittenName(db, listIds(id)) ?? describePhone(id) ?? UNNAMED_PERSON;
   return {
     listIds,
+    findMacName,
     isSaved: (id) => id === session.selfId || findSavedName(id) !== undefined,
     idOf: (jid) => {
       const id = toWhatsAppId(jid);
