@@ -160,7 +160,7 @@ export function NewChatModal(props: {
       onClose={state.isSubmitting ? () => undefined : props.onClose}
       widthClass="w-[560px]"
       heightClass="h-[min(620px,calc(100vh-32px))]"
-      initialFocus={() => state.promptRef.current}
+      initialFocus={() => (props.startWith ? state.messageRef : state.promptRef).current}
     >
       <div className="flex min-h-0 flex-1 flex-col px-[26px] pt-[26px] pb-5">
         <fieldset disabled={state.isSubmitting} className="contents">

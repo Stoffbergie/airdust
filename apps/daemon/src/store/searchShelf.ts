@@ -71,7 +71,7 @@ export interface SearchShelf {
   readonly files: ReadonlyArray<ShelvedFile>;
   /** Everyone with mail or a chat of their own. */
   readonly people: ReadonlyArray<KnownPerson>;
-  /** Also everyone who is only in shared chats. A connection does not search by them. */
+  /** Also everyone chat accounts know but have no chat with. A connection does not search by them. */
   readonly peopleAndStrangers: ReadonlyArray<KnownPerson>;
   readonly chats: ReadonlyArray<ShelvedChat>;
   readonly repeatedChats: RepeatedChats;

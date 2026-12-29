@@ -53,7 +53,7 @@
   "searching two words: bytes": 960,
   "searching what is nowhere: SQLite steps": 629,
   "searching what is nowhere: bytes": 100,
-  "opening the search window: SQLite steps": 23948,
+  "opening the search window: SQLite steps": 17569,
   "opening the search window: bytes": 57,
   "storing one event: SQLite steps": 174,
   "storing one event: rows written": 2,

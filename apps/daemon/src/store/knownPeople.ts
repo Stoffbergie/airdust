@@ -4,16 +4,18 @@ import type { AvatarTint, ChatSourceId } from "@airdust/contracts";
 import { isUnreadAddress } from "@airdust/shared/automaticMail";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
-import { FROM_APP_FLAG } from "./chatAuthorId.ts";
+import { FROM_APP_FLAG, readAuthorId } from "./chatAuthorId.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { IS_SHOWN_SHARED_CHAT_SQL } from "./groupChat.ts";
-import { CAN_START_CHATS_SQL } from "./newChatPeople.ts";
+import { isSenderIndexMade } from "./laterIndexes.ts";
+import { CAN_START_CHATS_SQL, resolveTeamsDmPersonKey } from "./newChatPeople.ts";
 import { normalizeEmail } from "./newChatSenders.ts";
 import { toPersonKey } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 import { HONORIFIC_TITLE, type KnownPerson, stripHonorificWords } from "./searchPeople.ts";
 import type { SearchShelf } from "./searchShelf.ts";
 import { foldText } from "./searchText.ts";
+import { DELETED_FLAG } from "./shownInChannel.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
 
 const OWN_FLAG = 8;
@@ -138,6 +140,10 @@ interface WriterRow {
   readonly last_ms: number;
 }
 
+/** Picks what a person said under their name, and not what an app wrote or what was deleted. */
+const HAS_NAMED_WRITER_SQL = `(flags_mask & ${String(OWN_FLAG | FROM_APP_FLAG | DELETED_FLAG)}) = 0
+  AND sender_name != '' AND lower(sender_name) != 'unknown person'`;
+
 /**
  * Everyone who wrote in a channel or group chat, and when last. Goes from one writer in the index
  * to the next, as reading every message for this takes several times as long.
@@ -153,16 +159,30 @@ const WRITERS_SQL = `
            (SELECT min(sender_subject_id) FROM items
             WHERE container_id = chat_id AND sender_subject_id > person)
     FROM writers WHERE person IS NOT NULL
-  ), newest AS (
-    SELECT account_id, chat_id, person,
-           max((SELECT max(created_at) FROM items
-                WHERE container_id = chat_id AND sender_subject_id = person)) AS last_ms
-    FROM writers WHERE person IS NOT NULL GROUP BY account_id, person
   )
-  SELECT newest.account_id, person, sender_name AS name, last_ms
-  FROM newest JOIN items
-    ON container_id = chat_id AND sender_subject_id = person AND created_at = last_ms
-  WHERE (flags_mask & ${String(OWN_FLAG | FROM_APP_FLAG)}) = 0`;
+  SELECT writers.account_id, person, sender_name AS name, max(created_at) AS last_ms
+  FROM writers JOIN items ON items.rowid = (
+    SELECT rowid FROM items
+    WHERE container_id = chat_id AND sender_subject_id = person AND ${HAS_NAMED_WRITER_SQL}
+    ORDER BY created_at DESC LIMIT 1)
+  GROUP BY writers.account_id, person ORDER BY last_ms`;
+
+/** Reads when each person last wrote in a shared chat. The store gets the index for it later. */
+function readWriters(db: DatabaseSync): ReadonlyMap<string, WriterRow> {
+  if (!isSenderIndexMade(db)) return new Map();
+  return new Map(
+    sqlAll<WriterRow>(db, WRITERS_SQL).flatMap((row) => {
+      const { account_id, person } = row;
+      const personKey = readAuthorId({
+        account_id,
+        sender_subject_id: person,
+        is_self: 0,
+        flags_mask: 0,
+      });
+      return personKey === undefined ? [] : [[`${account_id} ${personKey}`, row] as const];
+    }),
+  );
+}
 
 /** Reads the chat accounts in which a new chat can be started. */
 function readOpenAccounts(db: DatabaseSync): ReadonlyMap<string, ChatSourceId> {
@@ -174,20 +194,24 @@ function readOpenAccounts(db: DatabaseSync): ReadonlyMap<string, ChatSourceId> {
   return new Map(rows.map(({ id, source }) => [id, source]));
 }
 
-/** Lists the people of chat accounts there is no chat with yet, but who are in a shared one. */
+/** Lists the people chat accounts know who have no chat of their own yet. */
 function readPeopleWithoutChat(
   db: DatabaseSync,
   chatPeople: ReadonlyMap<string, ChatPersonRow>,
   known: ReadonlyArray<KnownPerson>,
 ): Array<KnownPerson> {
   const openAccounts = readOpenAccounts(db);
-  const knownKeys = new Set(known.map((person) => `${person.accountId} ${person.personKey}`));
-  const writers = new Map(
-    sqlAll<WriterRow>(db, WRITERS_SQL).map((row) => [
-      `${row.account_id} ${toPersonKey(row.person)}`,
-      row,
-    ]),
+  const ownKeys = [...chatPeople.values()].filter(({ is_self }) => is_self === 1);
+  const excludedKeys = new Set(ownKeys.map(({ person_key }) => person_key));
+  const knownKeys = new Set(
+    known.map((person) => {
+      const { accountId, chatId: dmId, personKey } = person;
+      const isOldTeamsChat = dmId !== undefined && personKey.startsWith("19:");
+      const resolved = isOldTeamsChat && resolveTeamsDmPersonKey({ db, dmId, excludedKeys });
+      return `${accountId} ${resolved || personKey}`;
+    }),
   );
+  const writers = readWriters(db);
   const isNew = (key: string) => {
     const listed = chatPeople.get(key);
     return listed?.is_self !== 1 && listed?.is_bot !== 1 && !knownKeys.has(key);
