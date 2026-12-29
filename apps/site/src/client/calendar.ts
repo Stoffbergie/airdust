@@ -91,13 +91,14 @@ function moveInvite(time: number): void {
   verdict.textContent = isClash ? "Clashes with the dentist" : "You’re free then";
 }
 
-/** Keeps the moved meeting below the page header and above the pinned answer. */
+/** Keeps the moved meeting below the page header and above the answer, which may be pinned next. */
 function keepInviteInView(): void {
   if (!isColumn()) {
     return;
   }
+  const answer = one(".cal .ask");
   const isPinned = one(".cal").classList.contains("pinned");
-  const end = isPinned ? one(".cal .ask").getBoundingClientRect().top : innerHeight;
+  const end = isPinned ? answer.getBoundingClientRect().top : innerHeight - answer.offsetHeight;
   const block = invite.getBoundingClientRect();
   const hidden = block.bottom + 16 - end;
   const covered = Math.min(0, block.top - HEADER_HEIGHT);
@@ -193,11 +194,13 @@ export function startCalendar(): void {
   suggest.addEventListener("click", suggestTime);
   invite.addEventListener("keydown", (event) => {
     const step = KEY_STEPS.get(event.key);
-    if (step !== undefined) {
-      event.preventDefault();
-      moveInvite(keepInDay(start + step));
-      followInvite();
+    if (step === undefined) {
+      hasWandered = true;
+      return;
     }
+    event.preventDefault();
+    moveInvite(keepInDay(start + step));
+    followInvite();
   });
   for (const gesture of ["wheel", "touchmove"]) {
     addEventListener(
