@@ -1,4 +1,9 @@
-import type { ChatBodyBlock, ChatReactionView, ChatTextSpan } from "@airdust/contracts";
+import type {
+  ChatBodyBlock,
+  ChatLinkView,
+  ChatReactionView,
+  ChatTextSpan,
+} from "@airdust/contracts";
 import { groupNeighbours } from "@airdust/shared/writtenText";
 
 import { CELL_LINE_BREAK, listChatLinks } from "../adapters/chatBody.ts";
@@ -19,14 +24,20 @@ function writeBlock({ kind, spans }: ChatBodyBlock): string {
   return kind === "quote" ? text.replace(/^/gm, "> ") : text;
 }
 
+/** Writes the card of a link, without what the text says already. */
+function writeCard({ title, url }: ChatLinkView, isWritten: boolean): string {
+  if (isWritten) return title;
+  return title === "" ? url : `${title} (${url})`;
+}
+
 /** Writes a message as plain text that keeps where its links lead. */
 export function writeChatText(row: BodyRow & { readonly snippet: string }): string {
   const { blocks, links } = readMessageBody(row);
   const text = blocks.map(writeBlock).join("\n");
   const written = new Set([...listChatLinks(blocks), ...text.split(/\s+/)]);
   const cards = links
-    .filter(({ url }) => !written.has(url))
-    .map(({ title, url }) => (title === "" ? url : `${title} (${url})`));
+    .filter(({ title }) => title === "" || !text.includes(title))
+    .map((link) => writeCard(link, written.has(link.url)));
   return [text, ...cards].filter((part) => part !== "").join("\n");
 }
 
