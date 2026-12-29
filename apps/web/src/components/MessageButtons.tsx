@@ -27,7 +27,12 @@ function CallButton({ label, target }: { readonly label: string; readonly target
   const { copy, resultLabel } = useCopied(target);
   return (
     <IconTooltip label={`Copy ${target}`}>
-      <ActionButton tone="soft" size="sm" aria-description={target} onClick={() => void copy()}>
+      <ActionButton
+        tone="soft"
+        size="sm"
+        aria-description={`Copy ${target}`}
+        onClick={() => void copy()}
+      >
         <span aria-live="polite">{resultLabel ?? label}</span>
         <Copy size={13} strokeWidth={2} aria-hidden="true" />
       </ActionButton>
