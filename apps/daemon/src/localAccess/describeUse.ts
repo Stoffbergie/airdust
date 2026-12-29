@@ -26,6 +26,7 @@ const KIND_NAMES = {
   event: "events",
   note: "notes",
   reminder: "reminders",
+  file: "files",
 } as const;
 
 /** Describes a list request, such as `Inbox`, `Looked at 12 items`. */

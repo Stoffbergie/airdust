@@ -12,13 +12,12 @@ import {
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
+import { buildRangeCondition, limitToWriter } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";
-import { foldText, matchesEveryTerm } from "./searchText.ts";
+import { foldText, matchesEverySearchTerm, matchesEveryTerm } from "./searchText.ts";
 
-const MAX_ENTITY_HITS = 6;
-const MAX_CHANNEL_HITS = 20;
 /** How many names a connection is shown. A search gives one more when there are more. */
-export const NAMES_SHOWN = { files: MAX_ENTITY_HITS, channels: MAX_CHANNEL_HITS } as const;
+export const NAMES_SHOWN = { files: 6, onlyFiles: 30, channels: 20 } as const;
 
 function sqlPlaceholders(values: ReadonlyArray<string>): string {
   return values.map(() => "?").join(", ");
@@ -62,7 +61,7 @@ export function searchChannels(
   const found = [...new Set([...named, ...byTopic, ...byTeam])];
   return mergeFoundCopies(found, ctx.repeatedChats, (row) => row.id).slice(
     0,
-    limitNames(ctx, MAX_CHANNEL_HITS),
+    limitNames(ctx, NAMES_SHOWN.channels),
   );
 }
 
@@ -81,24 +80,49 @@ export function readSharedTeamNames(
   return new Set(names.filter((name, index) => names.indexOf(name) !== index));
 }
 
-function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>): Array<string> {
-  const files = sqlAll<{
-    readonly id: string;
-    readonly filename: string;
-    readonly container_id: string | null;
-  }>(
+interface FoundFile {
+  readonly id: string;
+  readonly account_id: string;
+  readonly filename: string;
+  readonly container_id: string | null;
+  readonly sender_name: string;
+  readonly sender_email: string;
+}
+
+/** Whether a file came from the person a search is limited to, if any. */
+function isSentByWanted({ narrowing }: SearchContext, file: FoundFile): boolean {
+  const isWithAddress = narrowing?.address !== undefined && file.sender_email !== "";
+  if (isWithAddress) return file.sender_email.toLowerCase() === narrowing.address;
+  const names = [
+    ...(narrowing?.sender ?? []),
+    ...(narrowing?.senderByAccount?.get(file.account_id) ?? []),
+  ];
+  const sender = foldText(`${file.sender_name}\n${file.sender_email}`);
+  return names.length === 0 || names.some((name) => matchesEverySearchTerm(sender, [name]));
+}
+
+function findAttachmentIds(
+  ctx: SearchContext,
+  accountIds: ReadonlyArray<string>,
+  shown: number,
+): Array<string> {
+  const fromWriter = limitToWriter(ctx);
+  const files = sqlAll<FoundFile>(
     ctx.db,
-    `SELECT a.id, a.filename, a.container_id FROM attachments a
+    `SELECT a.id, a.account_id, a.filename, a.container_id, i.sender_name, i.sender_email
+     FROM attachments a JOIN items i ON i.id = a.item_id
      WHERE a.account_id IN (${sqlPlaceholders(accountIds)}) AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
-       AND ${buildVisibleItemCondition("a")}
+       AND ${buildVisibleItemCondition("a")} ${fromWriter.sql}
+       AND ${buildRangeCondition("i.created_at", ctx.narrowing?.ranges)}
      ORDER BY a.created_at DESC`,
     ...accountIds,
+    ...fromWriter.params,
   ).filter((row) => {
     const filename = foldText(row.filename);
-    return ctx.foldedTerms.every((term) => filename.includes(term));
+    return isSentByWanted(ctx, row) && ctx.foldedTerms.every((term) => filename.includes(term));
   });
   return mergeFoundCopies(files, ctx.repeatedChats, (row) => row.container_id)
-    .slice(0, limitNames(ctx, MAX_ENTITY_HITS))
+    .slice(0, limitNames(ctx, shown))
     .map((row) => row.id);
 }
 
@@ -131,8 +155,9 @@ export function resolveSearchTargetId(
 export function searchAttachments(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
+  shown: number = NAMES_SHOWN.files,
 ): GlobalSearchResponse["attachments"] {
-  const ids = findAttachmentIds(ctx, accountIds);
+  const ids = findAttachmentIds(ctx, accountIds, shown);
   return sqlAll<
     StoredMailIdentity & {
       readonly id: string;
@@ -162,6 +187,7 @@ export function searchAttachments(
       accountId: row.account_id,
       name: row.filename,
       author: row.sender_name,
+      atMs: row.created_at,
       sizeLabel: formatBytesLabel(row.size_bytes),
       mimeType: row.mime_type,
       targetSection: isChat ? "chats" : "inbox",

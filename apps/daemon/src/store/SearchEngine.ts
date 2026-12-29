@@ -13,7 +13,9 @@ import { isChatSource } from "@airdust/shared/chatSources";
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import { type FindPictureUrl, readPictureUrls } from "./personPictures.ts";
 import { mergeFoundCopies, readRepeatedChats, type RepeatedChats } from "./repeatedChats.ts";
+import { type SearchNarrowing } from "./searchConditions.ts";
 import {
+  NAMES_SHOWN,
   readSharedTeamNames,
   nameFoundItem,
   resolveSearchTargetId,
@@ -21,12 +23,7 @@ import {
   searchChannels,
 } from "./SearchEntityQueries.ts";
 import { searchCalendarMatches } from "./SearchEventQuery.ts";
-import {
-  findItemRows,
-  type FoundItemRow,
-  mayHaveMore,
-  type SearchNarrowing,
-} from "./SearchItemQuery.ts";
+import { findItemRows, type FoundItemRow, mayHaveMore } from "./SearchItemQuery.ts";
 import { searchUnstoredMail, type UnstoredMail } from "./SearchMailQuery.ts";
 import { isLimited, narrowSearch, readWholeAddress, type SearchLimits } from "./searchNarrowing.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
@@ -228,13 +225,16 @@ function readEntityExtras(
   isSuperseded: () => boolean,
 ) {
   if (accountIds.length === 0) return { unstored: NO_MAIL, channels: [], attachments: [] };
-  const isPlain = !isLimited(limits) && limits?.kind !== "calendar";
+  const kind = limits?.kind;
+  const isPlain = !isLimited(limits) && kind !== "calendar" && kind !== "attachment";
+  const hasFiles = kind === "attachment" || isPlain || (kind === undefined && ctx.terms.length > 0);
+  const filesShown = kind === "attachment" ? NAMES_SHOWN.onlyFiles : NAMES_SHOWN.files;
   const unstored =
     includesUnstoredMail === true ? searchUnstoredMail(ctx, accountIds, isSuperseded) : NO_MAIL;
   return {
     unstored,
     channels: isPlain ? searchChannels(ctx, accountIds) : [],
-    attachments: isPlain ? searchAttachments(ctx, accountIds) : [],
+    attachments: hasFiles ? searchAttachments(ctx, accountIds, filesShown) : [],
   };
 }
 

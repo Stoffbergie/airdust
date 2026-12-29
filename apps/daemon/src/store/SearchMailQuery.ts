@@ -21,8 +21,9 @@ import { indexNewMailTexts, type ReadableMail } from "../adapters/mail/mailTextI
 import { dropMailWordIndex, withMailWordIndex } from "../adapters/mail/mailWordIndex.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
+import { buildRangeCondition } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";
-import { buildRangeCondition, limitFound } from "./SearchItemQuery.ts";
+import { limitFound } from "./SearchItemQuery.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -68,7 +69,8 @@ function toMailHit(
 
 /** Whether a conversation is found once, by its newest mail, as for a connection's date alone. */
 function isOneOfEach({ isConnectionSearch, terms, narrowing }: SearchContext): boolean {
-  return isConnectionSearch && terms.length === 0 && (narrowing?.sender ?? []).length === 0;
+  const hasWriter = narrowing?.mine !== undefined || (narrowing?.sender ?? []).length > 0;
+  return isConnectionSearch && terms.length === 0 && !hasWriter;
 }
 
 /** Finds out which messages belong to a conversation deleted in Airdust. */

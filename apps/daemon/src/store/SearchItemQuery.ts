@@ -3,27 +3,13 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import type { ChatSenderRow } from "./chatAvatars.ts";
 import { sqlAll } from "./queryRows.ts";
+import { buildRangeCondition, limitToWriter } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { buildVisibleItemCondition } from "./SearchEntityQueries.ts";
 import { buildFtsExpression, type SearchTerm } from "./searchText.ts";
-import type { TimeRange } from "./searchTimeWords.ts";
 
 const MAX_RANKED_MATCHES = 500;
 const MAX_FOR_CONNECTION = 200;
-
-/** What a search from the window limits its results to, besides its words. */
-export interface SearchNarrowing {
-  /** Typed sender phrase and known addresses safe to match across every account. */
-  readonly sender: ReadonlyArray<SearchTerm>;
-  /** Display-name aliases applied only when searching the account where they belong. */
-  readonly senderByAccount?: ReadonlyMap<string, ReadonlyArray<SearchTerm>> | undefined;
-  /** The whole address that was given for the sender. Its words are also in a longer one. */
-  readonly address?: string | undefined;
-  /** The times it can be from, or nothing for any time. */
-  readonly ranges: ReadonlyArray<TimeRange> | undefined;
-  /** Whether only a title can match. */
-  readonly isTitleOnly: boolean;
-}
 
 /** How much is found in one place. A connection is given more of it than a window shows. */
 export function limitFound(ctx: Pick<SearchContext, "isConnectionSearch">, usual: number): number {
@@ -80,18 +66,6 @@ function buildVisibleCondition(ctx: SearchContext): string {
   return ctx.isConnectionSearch ? `${visibleItem} AND ${notLocked}` : visibleItem;
 }
 
-/** SQL that is true for a moment in one of the times a search is limited to. */
-export function buildRangeCondition(
-  column: string,
-  ranges: ReadonlyArray<TimeRange> | undefined,
-): string {
-  if (ranges === undefined) return "TRUE";
-  const isInside = ranges.map(
-    ({ fromMs, toMs }) => `(${column} >= ${String(fromMs)} AND ${column} < ${String(toMs)})`,
-  );
-  return `(${isInside.join(" OR ")})`;
-}
-
 function buildNarrowedExpression(
   ctx: SearchContext,
   accountId: string,
@@ -116,38 +90,20 @@ function buildRowCondition(ctx: SearchContext): string {
   return `${isInRange} AND ${buildVisibleCondition(ctx)}`;
 }
 
-/** The address SQL can compare. It knows no other small letters than those of plain text. */
-export function readComparableAddress(
-  narrowing: Pick<SearchNarrowing, "address"> | undefined,
-): string | undefined {
-  const address = narrowing?.address;
-  return address !== undefined && /^[!-~]+$/.test(address) ? address : undefined;
-}
-
-/** Leaves out mail from another address than the one a search is limited to, if any. */
-function limitToAddress({ narrowing }: SearchContext): {
-  readonly sql: string;
-  readonly params: ReadonlyArray<string>;
-} {
-  const address = readComparableAddress(narrowing);
-  if (address === undefined) return { sql: "", params: [] };
-  return { sql: "AND (i.source != 'mail' OR lower(i.sender_email) = ?)", params: [address] };
-}
-
 function queryNewestRows(
   ctx: SearchContext,
   table: string,
   ftsExpr: string,
   limit: number,
 ): Array<FoundItemRow> {
-  const fromAddress = limitToAddress(ctx);
+  const fromWriter = limitToWriter(ctx);
   return sqlAll<FoundItemRow>(
     ctx.db,
     `SELECT ${ITEM_COLS} FROM ${table} CROSS JOIN items i ON i.rowid = ${table}.rowid
-     WHERE ${table} MATCH ? ${fromAddress.sql} AND ${buildRowCondition(ctx)}
+     WHERE ${table} MATCH ? ${fromWriter.sql} AND ${buildRowCondition(ctx)}
      ORDER BY ${table}.rowid DESC LIMIT ?`,
     ftsExpr,
-    ...fromAddress.params,
+    ...fromWriter.params,
     limit,
   );
 }
@@ -155,13 +111,13 @@ function queryNewestRows(
 /** Counts what matches, up to one more than can be ranked. */
 function countMatches(ctx: SearchContext, bodyTable: string, ftsExpr: string): number {
   const isInRange = buildRangeCondition("i.created_at", ctx.narrowing?.ranges);
-  const fromAddress = limitToAddress(ctx);
+  const fromWriter = limitToWriter(ctx);
   return sqlAll<{ readonly rowid: number }>(
     ctx.db,
     `SELECT ${bodyTable}.rowid FROM ${bodyTable} CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
-     WHERE ${bodyTable} MATCH ? ${fromAddress.sql} AND ${isInRange} LIMIT ?`,
+     WHERE ${bodyTable} MATCH ? ${fromWriter.sql} AND ${isInRange} LIMIT ?`,
     ftsExpr,
-    ...fromAddress.params,
+    ...fromWriter.params,
     MAX_RANKED_MATCHES + 1,
   ).length;
 }
@@ -171,15 +127,15 @@ function queryMostRelevantRows(
   bodyTable: string,
   ftsExpr: string,
 ): Array<FoundItemRow> {
-  const fromAddress = limitToAddress(ctx);
+  const fromWriter = limitToWriter(ctx);
   return sqlAll<FoundItemRow>(
     ctx.db,
     `SELECT ${ITEM_COLS}, bm25(${bodyTable}) AS score FROM ${bodyTable}
      CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
-     WHERE ${bodyTable} MATCH ? ${fromAddress.sql} AND ${buildRowCondition(ctx)}
+     WHERE ${bodyTable} MATCH ? ${fromWriter.sql} AND ${buildRowCondition(ctx)}
      ORDER BY score LIMIT 20`,
     ftsExpr,
-    ...fromAddress.params,
+    ...fromWriter.params,
   );
 }
 
@@ -189,13 +145,15 @@ function queryRowsWithoutWords(
   account: { readonly id: string; readonly source?: string | undefined },
   limit: number,
 ): Array<FoundItemRow> {
+  const fromWriter = limitToWriter(ctx);
   if (account.source !== "mail") {
     return sqlAll<FoundItemRow>(
       ctx.db,
       `SELECT ${ITEM_COLS} FROM items i
-       WHERE i.account_id = ? AND ${buildRowCondition(ctx)}
+       WHERE i.account_id = ? ${fromWriter.sql} AND ${buildRowCondition(ctx)}
        ORDER BY i.created_at DESC LIMIT ?`,
       account.id,
+      ...fromWriter.params,
       limit,
     );
   }
@@ -209,12 +167,13 @@ function queryRowsWithoutWords(
            ORDER BY i.created_at DESC, i.rowid DESC
          ) AS rn
          FROM items i
-         WHERE i.account_id = ? AND ${buildRowCondition(ctx)}
+         WHERE i.account_id = ? ${fromWriter.sql} AND ${buildRowCondition(ctx)}
        )
        WHERE rn = 1
      )
      ORDER BY i.created_at DESC LIMIT ?`,
     account.id,
+    ...fromWriter.params,
     limit,
   );
 }

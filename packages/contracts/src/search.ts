@@ -56,6 +56,7 @@ export const GlobalSearchResponse = Schema.Struct({
       accountId: Schema.String,
       name: Schema.String,
       author: Schema.String,
+      atMs: Schema.Number,
       sizeLabel: Schema.String,
       mimeType: Schema.String,
       targetSection: Schema.Literals(["inbox", "chats"]),
