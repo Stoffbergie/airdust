@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ChatDeliveryView, UnsentState } from "@airdust/contracts";
 
 import { WHATSAPP_REASONS } from "../adapters/whatsapp/whatsappReasons.ts";
+import { isBehindStuckPartSql } from "../outbox/outboxLanes.ts";
 import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
 import {
   ANSWERED_MEANWHILE,
@@ -166,11 +167,26 @@ export function describeChatDelivery(row: ChatOutboxRow): ChatDeliveryView | und
   }
 }
 
+/** Tells a message that is on its way from one that waits for a part before it that got stuck. */
+function describePartDelivery(
+  db: DatabaseSync,
+  delivery: ChatDeliveryView | undefined,
+): ChatDeliveryView | undefined {
+  if (delivery?.state !== "sending") return delivery;
+  const stuck = sqlGet(
+    db,
+    `SELECT 1 FROM outbox WHERE id = ? AND state = 'pending_undo'
+       AND ${isBehindStuckPartSql("outbox")}`,
+    delivery.outboxId,
+  );
+  return stuck === undefined ? delivery : { ...delivery, state: "waiting", canTakeBack: undefined };
+}
+
 /**
  * Names the agent that sends a message without having asked, while it can still be stopped. Its
  * text goes back to the draft then, and not to the box of the person.
  */
-export function describeAgentSend(
+function describeAgentSend(
   db: DatabaseSync,
   delivery: ChatDeliveryView | undefined,
 ): ChatDeliveryView | undefined {
@@ -190,4 +206,12 @@ export function describeAgentSend(
     canTakeBack: false,
     sentBy: { name: name ?? "an agent", sendsAt: sendsAt ?? undefined },
   };
+}
+
+/** Tells how far a message has come, with what only shows from the rest of the outbox. */
+export function describeShownDelivery(
+  db: DatabaseSync,
+  row: ChatOutboxRow,
+): ChatDeliveryView | undefined {
+  return describeAgentSend(db, describePartDelivery(db, describeChatDelivery(row)));
 }

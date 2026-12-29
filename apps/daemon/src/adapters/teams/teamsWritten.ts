@@ -1,7 +1,7 @@
 import type { WrittenText } from "@airdust/contracts";
-import { joinMentions } from "@airdust/shared/writtenText";
+import { joinMentions, splitAtPictures } from "@airdust/shared/writtenText";
 
-import { escapeHtml, renderWrittenHtml } from "../../outbox/writtenHtml.ts";
+import { escapeHtml, type HtmlFlavor, renderWrittenHtml } from "../../outbox/writtenHtml.ts";
 
 const MENTION_TYPE = "http://schema.skype.com/Mention";
 const PERSON_ID_RE = /^\d+:\S+$/;
@@ -14,13 +14,21 @@ interface TeamsMention {
   readonly displayName: string;
 }
 
-/** Writes a message as Teams HTML, with the list that makes its mentions notify people. */
-export function toTeamsContent(written: WrittenText): {
+const NO_PICTURES: ReadonlyMap<string, string> = new Map();
+
+/**
+ * Writes a message as Teams HTML, with the list that makes its mentions notify people. The pictures
+ * that have no place in the text come last.
+ */
+export function toTeamsContent(
+  written: WrittenText,
+  pictureHtml: ReadonlyMap<string, string> = NO_PICTURES,
+): {
   readonly content: string;
   readonly mentions: ReadonlyArray<TeamsMention>;
 } {
   const mentions: Array<TeamsMention> = [];
-  const content = renderWrittenHtml(joinMentions(written), {
+  const flavor: HtmlFlavor = {
     textTag: "p",
     quoteTag: "blockquote",
     renderTarget: ({ href, mentionId, text }, html) => {
@@ -33,6 +41,13 @@ export function toTeamsContent(written: WrittenText): {
       }
       return href === undefined ? html : `<a href="${escapeHtml(href)}">${html}</a>`;
     },
+  };
+  const parts = splitAtPictures(written);
+  const placed = new Set(parts.flatMap(({ fileIds }) => fileIds));
+  const content = parts.map((part) => {
+    const words = renderWrittenHtml(joinMentions(part.written), flavor);
+    return `${words}${part.fileIds.map((id) => pictureHtml.get(id) ?? "").join("")}`;
   });
-  return { content, mentions };
+  const unplaced = [...pictureHtml].flatMap(([id, html]) => (placed.has(id) ? [] : html));
+  return { content: [...content, ...unplaced].join(""), mentions };
 }

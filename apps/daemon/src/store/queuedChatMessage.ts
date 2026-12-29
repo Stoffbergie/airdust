@@ -52,12 +52,12 @@ export function persistChatAttachments(
 ): void {
   const { accountId, source, itemId, threadId, channelId, now } = options;
   const insAtt = store.db.prepare(
-    `INSERT INTO attachments(id, account_id, source, item_id, thread_id, container_id, filename, mime_type, size_bytes, storage_ref, created_at)
+    `INSERT OR IGNORE INTO attachments(id, account_id, source, item_id, thread_id, container_id, filename, mime_type, size_bytes, storage_ref, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const { id, name, mimeType, sizeBytes } of options.files) {
     insAtt.run(
-      `att-${NodeCrypto.randomUUID().slice(0, 8)}`,
+      `${itemId}:${id === "" ? NodeCrypto.randomUUID() : id}`,
       accountId,
       source,
       itemId,

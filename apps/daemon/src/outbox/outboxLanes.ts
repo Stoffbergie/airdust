@@ -17,15 +17,42 @@ export function inLaneSql(lane: OutboxLane | undefined): string {
   return `AND NOT ${IS_WHATSAPP_SQL} AND ${hasFiles}`;
 }
 
+/** Names the message that was written as one, for each of the parts it goes out in. */
+const wholeMessageSql = (row: string) => `coalesce(${row}.payload_json ->> '$.partOf', ${row}.id)`;
+
+/** When a message was written, or sent again. Its parts count as written with the first one. */
+const writtenAtSql = (row: string) =>
+  `coalesce((SELECT whole.created_at FROM outbox whole WHERE whole.id = ${row}.payload_json ->> '$.partOf'),
+    ${row}.created_at)`;
+
+/** Whether a part of the same message that comes before this one is in one of these states. */
+const followsPartSql = (row: string, states: string) => `(${row}.payload_json ->> '$.partOf'
+  IS NOT NULL AND EXISTS (
+    SELECT 1 FROM outbox part
+    WHERE ${wholeMessageSql("part")} = ${row}.payload_json ->> '$.partOf'
+      AND coalesce(part.payload_json ->> '$.place', 0) < ${row}.payload_json ->> '$.place'
+      AND part.state IN (${states})))`;
+
+const MOVING_STATES = `'pending_undo', 'dispatching'`;
+const STUCK_STATES = `'failed', 'uncertain', 'staged_no_send'`;
+
+/** Whether a message can only go out once the person did something about a part before it. */
+export const isBehindStuckPartSql = (row: string) => followsPartSql(row, STUCK_STATES);
+
 /**
  * Has a chat message wait for the ones written before it in the same conversation. Those that still
- * have to be looked at are left out: `waitWithConversation` decides whether it waits for them.
+ * have to be looked at are left out: `waitWithConversation` decides whether it waits for them. A
+ * part of a message waits until those before it went out or were discarded, and holds up no other
+ * message while one of them is stuck.
  */
 export const IN_ORDER_SQL = `AND NOT EXISTS (
   SELECT 1 FROM outbox earlier
-  WHERE earlier.state IN ('pending_undo', 'dispatching')
+  WHERE earlier.state IN (${MOVING_STATES})
     AND earlier.payload_json ->> '$.newestSeenAt' IS NULL
     AND earlier.account_id = outbox.account_id
     AND earlier.payload_json ->> '$.channelId' = outbox.payload_json ->> '$.channelId'
     AND earlier.payload_json ->> '$.parentId' IS outbox.payload_json ->> '$.parentId'
-    AND (earlier.created_at, earlier.rowid) < (outbox.created_at, outbox.rowid))`;
+    AND ${wholeMessageSql("earlier")} <> ${wholeMessageSql("outbox")}
+    AND (${writtenAtSql("earlier")}, earlier.rowid) < (${writtenAtSql("outbox")}, outbox.rowid)
+    AND NOT ${isBehindStuckPartSql("earlier")})
+  AND NOT ${followsPartSql("outbox", `${MOVING_STATES}, ${STUCK_STATES}`)}`;

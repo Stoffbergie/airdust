@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
-import { readPlainText } from "@airdust/shared/writtenText";
+import type { WrittenText } from "@airdust/contracts";
+import { listPictureIds, readPlainText } from "@airdust/shared/writtenText";
 
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
 import { requireWhatsAppLength } from "../adapters/whatsapp/whatsappWritten.ts";
@@ -11,10 +12,10 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { rememberWhatIsAnswered } from "./answeredMeanwhile.ts";
 import { sendHeldChat } from "./heldChat.ts";
 import { type SentCopyCheck, sendHeldMail } from "./heldMail.ts";
-import { parseOutgoingFiles } from "./outgoingFiles.ts";
+import { type OutgoingFile, parseOutgoingFiles } from "./outgoingFiles.ts";
 import { isMail } from "./waitingMail.ts";
 import { LOOKING_FOR_ANSWERS } from "./waitReasons.ts";
-import type { MessageText } from "./writtenContent.ts";
+import { type MessageText, readWritten } from "./writtenContent.ts";
 
 const CHAT_KINDS = new Set(["chat_message", "chat_thread_reply"]);
 
@@ -43,6 +44,27 @@ function requireChatLength(accountId: string, { body, written }: MessageText): v
 }
 
 /**
+ * Sorts the files of a message after its text changed. A picture taken out of the text does not go
+ * out, and stays with the message for when it is put back. What was uploaded with it is dropped.
+ */
+function sortFiles(payload: Record<string, unknown>, written: WrittenText) {
+  const attached = parseOutgoingFiles(payload["attachments"]);
+  const takenOut = parseOutgoingFiles(payload["takenOutFiles"]);
+  const placedBefore = listPictureIds(readWritten(payload["written"]) ?? []);
+  const pictureIds = new Set([...placedBefore, ...takenOut.map(({ id }) => id)]);
+  const placedIds = new Set(listPictureIds(written));
+  const isTakenOut = ({ id }: OutgoingFile) => pictureIds.has(id) && !placedIds.has(id);
+  const files = [...attached, ...takenOut];
+  const attachments = files.filter((file) => !isTakenOut(file));
+  const hasChanged = attachments.length !== attached.length || attached.some(isTakenOut);
+  return {
+    attachments,
+    takenOutFiles: files.filter(isTakenOut),
+    ...(hasChanged && { uploadedFileIds: null }),
+  };
+}
+
+/**
  * Changes the text of a message that has not gone out, in its place in the outbox. One that may
  * have gone out is refused, because two versions of it could arrive. So is one that came from a
  * draft, because stopping it brings back the draft as it was. The text it was sent with is kept, to
@@ -52,25 +74,30 @@ export function changeOutboxText(store: StoreDb, outboxId: string, { body, writt
   return store.transaction(() => {
     const { kind, account_id: accountId, payload } = readRow(store, outboxId);
     const isChat = CHAT_KINDS.has(kind);
+    const files = isChat && written !== undefined ? sortFiles(payload, written) : undefined;
+    const attachments = files?.attachments ?? parseOutgoingFiles(payload["attachments"]);
     const hasFiles =
-      parseOutgoingFiles(payload["attachments"]).length > 0 ||
+      attachments.length > 0 ||
       (Array.isArray(payload["attachmentNames"]) && payload["attachmentNames"].length > 0);
     if (isChat && body.trim().length === 0 && !hasFiles) throw new Error("Write something first");
     requireChatLength(accountId, { body, written });
+    const change = { body, written: written ?? null, ...files };
     const changed = store.db
       .prepare(
         `UPDATE outbox SET updated_at = ?,
            payload_json = json_patch(
              json_insert(payload_json, '$.firstText', json_object(
                'body', json_extract(payload_json, '$.body'),
-               'written', json_extract(payload_json, '$.written'))),
-             json_object('body', ?, 'written', json(?)))
+               'written', json_extract(payload_json, '$.written'),
+               'fileIds', (SELECT group_concat(value ->> '$.id')
+                 FROM json_each(payload_json, '$.attachments')))),
+             ?)
          WHERE id = ? AND state IN ('pending_undo', 'staged_no_send', 'failed')
            AND kind IN ('mail_new', 'mail_reply', 'chat_message', 'chat_thread_reply')
            AND json_extract(payload_json, '$.draftId') IS NULL
            AND json_extract(payload_json, '$.mayHaveBeenSent') IS NOT 1`,
       )
-      .run(Date.now(), body, JSON.stringify(written ?? null), outboxId);
+      .run(Date.now(), JSON.stringify(change), outboxId);
     if (changed.changes === 0) throw new Error("This message can no longer be changed");
     if (isChat) showQueuedChatMessage(store, outboxId);
     store.bumpRevision();

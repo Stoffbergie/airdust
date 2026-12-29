@@ -7,8 +7,7 @@ import { type ChatSenderRow, queryReplierAvatars, readSenderAvatarUrl } from "./
 import { createChannelLinker } from "./chatChannelLinks.ts";
 import {
   type ChatOutboxRow,
-  describeAgentSend,
-  describeChatDelivery,
+  describeShownDelivery,
   OUTBOX_REF_SQL,
   readUnsentState,
   WITH_UNSENT_SQL,
@@ -143,7 +142,7 @@ function hydrateChatMessageRow(
     replierAvatars: row.reply_count > 0 ? queryReplierAvatars(db, row.id) : [],
     reactions: parseChatReactions(row.reactions_json),
     attachments: queryMessageFiles(db, row.id),
-    delivery: describeAgentSend(db, describeChatDelivery(row)),
+    delivery: describeShownDelivery(db, row),
   };
 }
 

@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { isBehindStuckPartSql } from "./outboxLanes.ts";
 import { WAITS_FOR_NETWORK_SQL } from "./waitReasons.ts";
 
 const MAIL_GRACE_MS = 8_000;
@@ -53,7 +54,8 @@ export function hasMessageUnderway(store: StoreDb, nowMs: number): boolean {
   const underway = sqlGet(
     store.db,
     `SELECT 1 FROM outbox
-     WHERE (state IN ('pending_undo', 'dispatching') AND ${SENDS_AT_SQL} <= ?)
+     WHERE (state IN ('pending_undo', 'dispatching') AND ${SENDS_AT_SQL} <= ?
+         AND NOT ${isBehindStuckPartSql("outbox")})
        OR (state = 'uncertain' AND updated_at > ?) LIMIT 1`,
     nowMs,
     nowMs - CONFIRMATION_WAIT_MS,

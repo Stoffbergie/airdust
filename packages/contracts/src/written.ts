@@ -11,6 +11,8 @@ export const WrittenSpan = Schema.Struct({
   mentionId: Schema.optional(Schema.String),
   /** The name of a workspace's own emoji. The text says it the way Slack does, as `:name:`. */
   emoji: Schema.optional(Schema.String),
+  /** The picture that stands here, by the id of the attached file. Such a span has no text. */
+  fileId: Schema.optional(Schema.String),
 });
 export type WrittenSpan = typeof WrittenSpan.Type;
 

@@ -5,6 +5,7 @@ import { nameMailbox } from "@airdust/shared/automaticMail";
 import { isChatSource } from "@airdust/shared/chatSources";
 import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
+import { isBehindStuckPartSql } from "../outbox/outboxLanes.ts";
 import { parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { toReplySubject } from "../outbox/replyContext.ts";
 import { readUnsentReason } from "../outbox/waitReasons.ts";
@@ -43,14 +44,15 @@ interface OutboxItemRow {
   /** The connection that sends it by itself, and the conversation that is in. */
   readonly sending_agent: string | null;
   readonly answered_inbox_id: string | null;
+  readonly waits_for_part: number | null;
 }
 
 type ReadText = (key: string) => string;
 
 /** A reply that a connection sends by itself waits a minute first, and can be stopped until then. */
 function readState(row: OutboxItemRow): OutboxItemView["state"] {
-  const { state, provider_ref, sending_agent } = row;
-  const isWaiting = provider_ref !== null || sending_agent !== null;
+  const { state, provider_ref, sending_agent, waits_for_part } = row;
+  const isWaiting = provider_ref !== null || sending_agent !== null || waits_for_part === 1;
   if (state === "pending_undo") return isWaiting ? "waiting" : "sending";
   return STATES[state] ?? "held";
 }
@@ -199,7 +201,7 @@ export function queryOutboxItemsWhere(
     `SELECT o.id, o.account_id, o.account_address, o.kind, o.state,
        ${OUTBOX_REF_SQL} AS provider_ref,
        o.payload_json, o.created_at, c.source, c.name AS chat_name, ii.title AS inbox_subject,
-       d.agent_name AS sending_agent,
+       d.agent_name AS sending_agent, ${isBehindStuckPartSql("o")} AS waits_for_part,
        (SELECT m.id FROM inbox_items m WHERE d.kind = 'mail' AND m.kind = 'mail'
          AND m.account_id = o.account_id AND m.thread_id = o.payload_json ->> '$.threadId'
          AND m.state <> 'deleted' LIMIT 1) AS answered_inbox_id

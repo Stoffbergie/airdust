@@ -101,17 +101,18 @@ export async function uploadTeamsPictures(
   deps?: TeamsApiDeps,
 ): Promise<{
   readonly ids: ReadonlyArray<string>;
-  readonly html: string;
+  /** How a message shows each one, by the id of the file. */
+  readonly htmlByFileId: ReadonlyMap<string, string>;
   readonly session: TeamsAuthSession;
 }> {
   let current = session;
   const ids: Array<string> = [];
-  const pictures: Array<string> = [];
+  const htmlByFileId = new Map<string, string>();
   for (const file of files) {
     const uploaded = await uploadOnePicture(current, conversationId, file, deps);
     current = uploaded.session;
     ids.push(uploaded.id);
-    pictures.push(uploaded.html);
+    htmlByFileId.set(file.id, uploaded.html);
   }
-  return { ids, html: pictures.join(""), session: current };
+  return { ids, htmlByFileId, session: current };
 }
