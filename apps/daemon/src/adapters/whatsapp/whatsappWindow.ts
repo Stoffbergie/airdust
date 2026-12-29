@@ -18,12 +18,7 @@ const TASK_TIMEOUT_MS = 120_000;
 
 /** Something to do in a conversation, in WhatsApp's own window. */
 export type WindowTask =
-  | {
-      readonly kind: "file";
-      readonly path: string;
-      /** What macOS calls this kind of picture, for one that goes over as a picture. */
-      readonly pictureType?: string | undefined;
-    }
+  | { readonly kind: "file"; readonly path: string }
   | {
       readonly kind: "answer";
       readonly messageId: string;

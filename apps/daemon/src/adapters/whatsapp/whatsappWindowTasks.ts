@@ -89,19 +89,19 @@ function isForChat(window, chat) {
   const names = [...chat.names.map(clean), readHeader(window)].filter((known) => known !== "");
   return chat.isSelf || (name !== "" && names.some((known) => known === name || known.startsWith(name + " ")));
 }
-function sendFile(window, chat, { path, pictureType }) {
+function sendFile(window, chat, path) {
   const composer = requireComposer(window);
   ax.act(composer, "AXPress");
   ax.set(composer, "AXFocused", true);
   ax.wait(0.3);
-  const paste = findMenuItem("paste", "paste:") || refuse("whatsapp_no_paste");
   const kept = ax.keepClipboard();
-  const changeCount = ax.putFileOnClipboard(path, pictureType);
+  const changeCount = ax.putFileOnClipboard(path);
   let send;
   let isOurFile = false;
   try {
     if (!isRightChat(window, chat) || !ax.isClipboardOurs(changeCount)) refuse("whatsapp_in_use");
-    pressWhenFree(paste, "whatsapp_no_paste");
+    requireFree();
+    ax.paste();
     send = until(8, () => findById(EDITOR_SEND));
     /** WhatsApp takes the file from the clipboard a moment after its editor is open. */
     if (send) ax.wait(1.5);
@@ -214,7 +214,7 @@ function markRead() {
 }
 
 const TASKS = {
-  file: sendFile,
+  file: (window, chat, task) => sendFile(window, chat, task.path),
   answer,
   react,
   read: markRead,

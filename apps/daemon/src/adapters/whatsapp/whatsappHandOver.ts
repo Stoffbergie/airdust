@@ -36,12 +36,6 @@ const FREE_WAIT_MS = 60_000;
 /** Why WhatsApp's window cannot be used at this moment, while it may be a little later. */
 const NOT_FREE = new Set(["whatsapp_in_use", "whatsapp_locked"]);
 
-/** What macOS calls the pictures that go to WhatsApp as a picture. */
-const PICTURE_TYPES: ReadonlyMap<string, string> = new Map([
-  ["image/png", "public.png"],
-  ["image/jpeg", "public.jpeg"],
-]);
-
 /** For a message that turned up in the conversation by itself, which settled it already. */
 const SETTLED = { status: "uncertain", reason: "not_seen" } as const;
 /** Why a message is not handed over again when an earlier try turns out to have arrived. */
@@ -165,8 +159,7 @@ function toTask(
   path: string,
   mayBeLeft: boolean,
 ): WindowTask {
-  if (file !== undefined)
-    return { kind: "file", path, pictureType: PICTURE_TYPES.get(file.mimeType) };
+  if (file !== undefined) return { kind: "file", path };
   return { kind: "answer", messageId: answersId, text, mayBeLeft };
 }
 
