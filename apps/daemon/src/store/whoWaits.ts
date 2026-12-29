@@ -12,7 +12,7 @@ import { IS_GROUP_SQL } from "./groupChat.ts";
 import { listThreadEntries } from "./MailThreadMessages.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
-import { parseJsonSafe, sqlAll } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { DELETED_FLAG, MENTION_FLAG } from "./shownInChannel.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -140,6 +140,23 @@ export function readOpenInboxRows(
       },
     ]),
   );
+}
+
+/** What makes a chat message one for the person, unless a program wrote it. */
+export function readForMe(
+  db: DatabaseSync,
+  messageId: string,
+): { readonly reason: ForMe; readonly accountId: string } | undefined {
+  const row = sqlGet<{ readonly reason: ForMe | null; readonly accountId: string }>(
+    db,
+    `SELECT ${FOR_ME_SQL} AS reason, it.account_id AS accountId
+     FROM items it JOIN containers c ON c.id = it.container_id
+     WHERE it.id = ? AND (it.flags_mask & ${String(FROM_APP_FLAG)}) = 0 AND NOT EXISTS (
+       SELECT 1 FROM chat_people p WHERE p.account_id = it.account_id
+         AND p.person_key = lower(it.sender_subject_id) AND p.is_bot = 1)`,
+    messageId,
+  );
+  return row?.reason ? { reason: row.reason, accountId: row.accountId } : undefined;
 }
 
 /** Whether the last mail of a conversation is from somebody who reads an answer to it. */
