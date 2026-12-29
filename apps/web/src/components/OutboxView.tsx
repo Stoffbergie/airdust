@@ -175,6 +175,15 @@ function useOutboxKeyboardNav(options: {
   }, [allIds, itemCount, onClose, onSelect, scrollRef, selectedIndex, shortcutsDisabled]);
 }
 
+function OutboxHeader({ subtitle }: { readonly subtitle: string }) {
+  return (
+    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-3 border-b border-hairline px-5 lg:px-8">
+      <h2 className="shrink-0 text-[16px] font-semibold tracking-[-0.015em] text-ink">Outbox</h2>
+      <p className="min-w-0 truncate text-[14px] text-ink-muted">{subtitle}</p>
+    </header>
+  );
+}
+
 /** Full-page Outbox listing every waiting, held, failed, uncertain, and drafted message. */
 export function OutboxView(props: OutboxViewProps) {
   const {
@@ -206,14 +215,12 @@ export function OutboxView(props: OutboxViewProps) {
 
   return (
     <main className="col-span-2 flex min-h-0 min-w-0 overflow-hidden bg-[var(--sheet-canvas)]">
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col px-5 pt-6 pb-4 lg:px-8">
-        <header className="shrink-0 pb-5">
-          <h2 className="text-[26px] leading-8 font-[650] tracking-[-0.025em] text-ink">Outbox</h2>
-          <p className="mt-1 text-[13.5px] text-ink-muted">
-            {describeOutboxSubtitle(items, isOffline, drafts.length)}
-          </p>
-        </header>
-        <div ref={scrollRef} className="relative isolate min-h-0 flex-1 overflow-y-auto pr-1">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <OutboxHeader subtitle={describeOutboxSubtitle(items, isOffline, drafts.length)} />
+        <div
+          ref={scrollRef}
+          className="relative isolate mx-5 mt-3 mb-4 min-h-0 flex-1 overflow-y-auto pr-1 lg:mx-8"
+        >
           <HoverGlide rows="button" className="rounded-[10px] bg-surface-hover" />
           {items.length === 0 && drafts.length === 0 ? (
             <div className="flex h-full items-center justify-center text-[14px] text-ink-muted">

@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 
 import { listChatRows } from "../lib/chatRows.ts";
-import { glideSidebarIcons } from "../lib/sidebarFold.ts";
+import { glideSidebar } from "../lib/sidebarFold.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { findSourceProblem } from "../lib/workspaceProblem.ts";
 import type { MailFolderSelection } from "../lib/workspaceTypes.ts";
@@ -114,7 +114,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   const mailByAccount = countMailByAccount(ws.inboxItems);
   const unreadChats = useUnreadChats(ws);
   const networkSign = renderNetworkSign(ws);
-  useLayoutEffect(glideSidebarIcons, [ws.sidebarOpen]);
+  useLayoutEffect(glideSidebar, [ws.sidebarOpen]);
   if (!ws.sidebarOpen) {
     return (
       <CollapsedSidebarRail

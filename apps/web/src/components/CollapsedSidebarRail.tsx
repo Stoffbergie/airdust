@@ -42,7 +42,7 @@ function ShortLine() {
 function WindowButtonsBar() {
   return (
     <div
-      className="airdust-fold-in airdust-folded-width h-[54px] shrink-0 border-b border-hairline bg-[var(--sheet-list)]"
+      className="h-[54px] w-full shrink-0 border-b border-hairline bg-[var(--sheet-list)]"
       aria-hidden="true"
     />
   );
@@ -179,7 +179,7 @@ export function CollapsedSidebarRail(props: {
     >
       {hasWindowButtons && <WindowButtonsBar />}
       <div
-        className={`airdust-no-drag airdust-folded-width relative isolate flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto ${hasWindowButtons ? "pt-3" : ""}`}
+        className={`airdust-no-drag airdust-folded-width airdust-folded-rows relative isolate flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto ${hasWindowButtons ? "pt-3" : ""}`}
       >
         <HoverGlide
           rows=".airdust-sidebar-item"
