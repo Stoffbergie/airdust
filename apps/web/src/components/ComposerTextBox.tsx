@@ -19,6 +19,7 @@ import {
 } from "../lib/draftText.ts";
 import { isPastedText, isPicture } from "../lib/outgoingFiles.ts";
 import { useTypedEmoji } from "../lib/typedEmoji.ts";
+import { useEmojiMenu } from "../lib/useEmojiMenu.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import type { WaitingText } from "../lib/useWaitingText.ts";
 import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
@@ -31,6 +32,7 @@ import {
   startListAfterDash,
 } from "../lib/writtenEditing.ts";
 import { ComposerHint } from "./ComposerHint.tsx";
+import { EmojiMenuList } from "./EmojiMenuList.tsx";
 import { PictureTools } from "./PictureTools.tsx";
 
 const TEXT_STYLE =
@@ -209,7 +211,10 @@ export function ComposerTextBox(
   useTypedLooks(boxRef);
   useTypedEmoji(boxRef);
   useMentionClicks(boxRef);
-  const hasMentionOptions = mentions !== undefined && mentions.isOpen && mentions.people.length > 0;
+  const emojiMenu = useEmojiMenu(boxRef, props.accountId);
+  const hasPeople = mentions !== undefined && mentions.isOpen && mentions.people.length > 0;
+  const list = hasPeople ? mentions : emojiMenu;
+  const isListOpen = hasPeople || emojiMenu.isOpen;
   return (
     <div className="group relative grid">
       <ComposerHint
@@ -223,10 +228,10 @@ export function ComposerTextBox(
         data-account-id={props.accountId}
         role="textbox"
         aria-multiline="true"
-        aria-autocomplete={mentions !== undefined ? "list" : undefined}
-        aria-controls={hasMentionOptions ? mentions.listId : undefined}
+        aria-autocomplete="list"
+        aria-controls={isListOpen ? list.listId : undefined}
         aria-activedescendant={
-          hasMentionOptions ? `${mentions.listId}-${String(mentions.activeIndex)}` : undefined
+          isListOpen ? `${list.listId}-${String(list.activeIndex)}` : undefined
         }
         aria-label={props.label}
         aria-describedby={props.waiting?.describedBy}
@@ -253,6 +258,7 @@ export function ComposerTextBox(
         className={`min-w-0 [grid-area:1/1] ${TEXT_STYLE} ${isDisabled ? "opacity-50" : ""} ${props.className ?? ""}`}
       />
       <PictureTools boxRef={boxRef} />
+      <EmojiMenuList menu={emojiMenu} />
     </div>
   );
 }

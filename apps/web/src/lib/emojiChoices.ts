@@ -60,21 +60,23 @@ function readStandardEmoji(list: string): ReadonlyArray<EmojiGroup> {
 let standardEmoji: ReadonlyArray<EmojiGroup> = [];
 
 /** The standard emoji, which are only loaded once someone looks for one. */
-export function useStandardEmoji(): ReadonlyArray<EmojiGroup> {
+export function useStandardEmoji(isWanted = true): ReadonlyArray<EmojiGroup> {
   const [groups, setGroups] = useState(standardEmoji);
   useEffect(() => {
-    if (standardEmoji.length > 0) return undefined;
+    if (!isWanted) return undefined;
     let isCurrent = true;
     const load = async () => {
-      const { default: list } = await import("./emoji.txt?raw");
-      standardEmoji = readStandardEmoji(list);
+      if (standardEmoji.length === 0) {
+        const { default: list } = await import("./emoji.txt?raw");
+        standardEmoji = readStandardEmoji(list);
+      }
       if (isCurrent) setGroups(standardEmoji);
     };
     void load();
     return () => {
       isCurrent = false;
     };
-  }, []);
+  }, [isWanted]);
   return groups;
 }
 
