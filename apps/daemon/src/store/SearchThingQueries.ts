@@ -83,7 +83,10 @@ function pickEvents(ctx: AnswerContext): Array<ShelvedEvent> {
     : [];
   const bySeries = new Map<string, ShelvedEvent>();
   for (const event of ctx.shelf.events) {
-    if (!ctx.accountIds.has(event.accountId) || !overlapsTime(ctx, event.start_at, event.end_at)) {
+    if (
+      !ctx.eventAccountIds.has(event.accountId) ||
+      !overlapsTime(ctx, event.start_at, event.end_at)
+    ) {
       continue;
     }
     const fields = isTitleOnly ? [event.title] : event.fields;

@@ -9,6 +9,7 @@ export function ChatsSection({ ws }: { readonly ws: ReturnType<typeof useAirdust
       channels={ws.channels}
       directMessages={ws.directMessages}
       openCount={ws.chatOpenCount}
+      isForWriting={ws.isChatForWriting}
       conversation={ws.conversation}
       conversationActions={describeConversationActions(ws)}
       inboxItem={ws.findChatRow(ws.conversation.channelId)}

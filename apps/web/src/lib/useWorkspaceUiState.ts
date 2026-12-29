@@ -1,24 +1,17 @@
-import {
-  type Dispatch,
-  type SetStateAction,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type Dispatch, type SetStateAction, useCallback, useRef, useState } from "react";
 
 import type { AgentConnectResult } from "@airdust/contracts";
 
 import { useCalendarViewMode, useCalendarVisibility } from "./calendarVisibility.ts";
-import { closeCallLobby, useCallLobby } from "./callLobby.ts";
+import { useCallLobby } from "./callLobby.ts";
 import { startSidebarFold } from "./sidebarFold.ts";
 import { readStoredText, storeText } from "./storedPreference.ts";
 import { forgetKeptScroll } from "./useKeptScroll.ts";
 import { SHOW_ALL, useLibraryPlaces } from "./useLibraryPlaces.ts";
 import { useNewEventDraft, useOpenOverMail } from "./useOpenOverMail.ts";
+import { useOpenPlace } from "./useOpenPlace.ts";
 import { readJustDoneId, writeJustDoneId } from "./useReadyReply.ts";
 import type {
-  FocusedChatMessage,
   MailFolderSelection,
   NavSection,
   SetupOrigin,
@@ -26,91 +19,6 @@ import type {
 } from "./workspaceTypes.ts";
 
 const SIDEBAR_KEY = "airdust.sidebar";
-const LAST_CHAT_KEY = "airdust.lastChat";
-
-function useOpenChatThread(countOpening: () => void) {
-  const [activeThreadParentId, setRaw] = useState<string | null>(null);
-  const parentRef = useRef<string | null>(null);
-  const setActiveThreadParentId = useCallback(
-    (parentId: string | null) => {
-      if (parentId !== parentRef.current) countOpening();
-      parentRef.current = parentId;
-      setRaw(parentId);
-    },
-    [countOpening],
-  );
-  const clearActiveThread = useCallback(() => {
-    parentRef.current = null;
-    setRaw(null);
-  }, []);
-  return {
-    activeThreadParentId,
-    setActiveThreadParentId,
-    clearActiveThread,
-  };
-}
-
-/**
- * The open section and chat, with the thread open in it and the message opened from a search
- * result. Leaving the chat closes both. The chat stays open, also after a restart. While there is
- * none, the inbox shows its own item.
- */
-function useOpenPlace(countOpening: () => void) {
-  const [section, setSectionRaw] = useState<NavSection>("inbox");
-  const sectionRef = useRef<NavSection>("inbox");
-  const [focusedChatMessage, setFocusedChatMessage] = useState<FocusedChatMessage | null>(null);
-  const { clearActiveThread, ...activeThread } = useOpenChatThread(countOpening);
-  const [pickedRowId, setPickedRowId] = useState<string | null>(null);
-  const setSection = useCallback(
-    (next: NavSection) => {
-      closeCallLobby();
-      if (sectionRef.current !== next) countOpening();
-      sectionRef.current = next;
-      if (next !== "chats") {
-        setFocusedChatMessage(null);
-        clearActiveThread();
-      }
-      setSectionRaw(next);
-    },
-    [countOpening, clearActiveThread],
-  );
-  const [activeChannelId, setActiveChannelIdRaw] = useState(
-    () => readStoredText(LAST_CHAT_KEY) ?? "",
-  );
-  const [chatOpenCount, setChatOpenCount] = useState(0);
-  useEffect(() => {
-    storeText(LAST_CHAT_KEY, activeChannelId);
-  }, [activeChannelId]);
-  const setActiveChannelId = useCallback(
-    (id: string) => {
-      if (id !== activeChannelId) {
-        countOpening();
-        setFocusedChatMessage(null);
-      }
-      setChatOpenCount((count) => count + 1);
-      setActiveChannelIdRaw(id);
-    },
-    [activeChannelId, countOpening],
-  );
-  const clearActiveChannel = useCallback(() => {
-    setActiveChannelIdRaw("");
-    setFocusedChatMessage(null);
-    clearActiveThread();
-  }, [clearActiveThread]);
-  return {
-    section: section === "chats" && activeChannelId === "" ? "inbox" : section,
-    setSection,
-    activeChannelId,
-    setActiveChannelId,
-    clearActiveChannel,
-    chatOpenCount,
-    focusedChatMessage,
-    setFocusedChatMessage,
-    ...activeThread,
-    pickedRowId,
-    setPickedRowId,
-  };
-}
 
 /** Counts what the user opens or asks to open, so work that finishes later can tell they moved on. */
 function useOpenings() {
@@ -132,6 +40,7 @@ function useShownMail(countOpening: () => void) {
   const [activeMailFolder, setActiveMailFolderRaw] = useState<MailFolderSelection | null>(null);
   const [selectedInboxId, setSelectedInboxId] = useState<string | null>(null);
   const [inspectedHistoryId, setInspectedHistoryId] = useState<string | null>(null);
+  const [pickedRowId, setPickedRowId] = useState<string | null>(null);
   const setAccountFilter = useCallback(
     (next: string | null, options?: { readonly clearSelection?: boolean }) => {
       countOpening();
@@ -167,6 +76,8 @@ function useShownMail(countOpening: () => void) {
     setSelectedInboxId,
     inspectedHistoryId,
     setInspectedHistoryId,
+    pickedRowId,
+    setPickedRowId,
   };
 }
 

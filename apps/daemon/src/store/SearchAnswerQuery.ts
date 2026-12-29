@@ -84,6 +84,7 @@ function openView(
     nowMs: clock.nowMs,
     accounts,
     accountIds,
+    eventAccountIds: new Set([...accountIds].filter((id) => (accountId ?? id) === id)),
     ownAddresses: queryOwnMailAddresses(db),
     shelf,
     people: listPeopleInView(readPeopleAndStrangers(db, shelf), accountIds),

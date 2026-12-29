@@ -75,7 +75,7 @@ function useAccountRows() {
 function useMailActions(ws: Workspace) {
   const { setSection, setAccountFilter, setActiveMailFolder } = ws;
   const selectAccount = (accountId: string) => {
-    const isShown = ws.section === "inbox" && ws.accountFilter === accountId;
+    const isShown = isInboxListShown(ws.section) && ws.accountFilter === accountId;
     setSection("inbox");
     setAccountFilter(isShown ? null : accountId);
   };

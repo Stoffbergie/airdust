@@ -43,9 +43,14 @@ interface OpenedChat {
   readonly findItem: (id: string) => InboxItemView | null | undefined;
 }
 
+function hasNewsSince(held: HeldChat, row: InboxItemView | null | undefined): boolean {
+  return row !== undefined && row !== null && readMessageArrival(row) > held.messageArrivedAt;
+}
+
 /**
  * Keeps a chat that was opened from the search or a link unread once it was marked so, until
- * somebody else writes in it or it is opened again.
+ * somebody else writes in it or it is opened again. The inbox can be on screen in between, as when
+ * the chat is settled and that fails.
  */
 function useHeldUnread(
   { conversation, openCount, findItem }: OpenedChat,
@@ -53,15 +58,11 @@ function useHeldUnread(
 ) {
   const { channelId } = conversation;
   const [held, setHeld] = useState<HeldChat | null>(null);
-  const heldRow = held === null ? undefined : findItem(held.rowId);
-  const hasNews =
-    held !== null &&
-    heldRow !== undefined &&
-    heldRow !== null &&
-    readMessageArrival(heldRow) > held.messageArrivedAt;
-  const isHeldUnread =
-    held !== null && held.channelId === channelId && held.openCount === openCount && !hasNews;
-  if (held !== null && !isHeldUnread) setHeld(null);
+  const hasNews = held !== null && hasNewsSince(held, findItem(held.rowId));
+  const isSameOpening =
+    held !== null && held.channelId === channelId && held.openCount === openCount;
+  const isHeldUnread = isSameOpening && !hasNews;
+  if (held !== null && (hasNews || (openCount !== null && !isSameOpening))) setHeld(null);
 
   const setUnread = async (id: string, unread: boolean): Promise<boolean> => {
     const row = findItem(id);

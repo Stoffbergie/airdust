@@ -62,16 +62,21 @@ const UNREAD_MENTIONS_SQL = `(SELECT count(*) FROM items i
     LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
     WHERE i.container_id = c.id AND ${IS_MENTION_SQL} AND ${IS_UNREAD_SQL})`;
 
+/** SQL that is true for an unread message `i` of someone else that came into the inbox. */
+const IS_UNREAD_ARRIVAL_SQL = `(i.flags_mask & 8) = 0 AND ${COMES_TO_INBOX_SQL} AND ${IS_UNREAD_SQL}
+  AND (${IS_THREAD_REPLY_SQL} OR i.created_at > IFNULL(c.meta_json ->> '$.inboxReadMs', 0))`;
+
 /**
  * What is unread for the user in channel `c`: the mentions, and while its inbox row is unread every
  * unread message that came into the inbox, at least one.
  */
-const UNREAD_FOR_USER_SQL = `MAX(${UNREAD_MENTIONS_SQL}, IFNULL((
+const UNREAD_FOR_USER_SQL = `IFNULL((
   SELECT MAX(1, (SELECT count(*) FROM items i
     WHERE i.container_id = c.id AND i.created_at > ${SETTLED_UP_TO_SQL}
-      AND (i.flags_mask & 8) = 0 AND ${IS_UNREAD_SQL} AND ${COMES_TO_INBOX_SQL}))
+      AND ((${IS_MENTION_SQL} AND ${IS_UNREAD_SQL}) OR (${IS_UNREAD_ARRIVAL_SQL}))))
   FROM inbox_items n
-  WHERE n.id = 'chat-inbox:' || c.id AND n.unread = 1 AND n.state IN ('open', 'snoozed')), 0))`;
+  WHERE n.id = 'chat-inbox:' || c.id AND n.unread = 1 AND n.state IN ('open', 'snoozed')),
+  ${UNREAD_MENTIONS_SQL})`;
 
 /**
  * Moment up to which direct message `c`, with inbox row `n`, was read, there or in the inbox. A row

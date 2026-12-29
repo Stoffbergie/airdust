@@ -12,6 +12,8 @@ interface ChatStreamViewProps {
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   /** Goes up whenever a chat is opened, also the one that is open already. */
   readonly openCount: number;
+  /** False for a chat that came back by itself, which leaves the cursor where it is. */
+  readonly isForWriting: boolean;
   readonly conversation: OpenConversation;
   readonly conversationActions: ConversationActions;
   /** Absent for a conversation that is not in the Inbox. */
@@ -37,12 +39,12 @@ function UnreadThreadNotice({ conversation, directMessages }: ChatStreamViewProp
 /** Puts the cursor in the message box of a chat that was opened, unless a message or thread was. */
 function useOpenedChatFocus(
   messageBoxRef: RefObject<HTMLDivElement | null>,
-  { openCount, conversation }: ChatStreamViewProps,
+  { openCount, conversation, isForWriting }: ChatStreamViewProps,
 ): void {
   const { focusedMessage, threadParentId } = conversation;
-  const isForWriting = focusedMessage === null && threadParentId === null;
+  const isWholeChat = focusedMessage === null && threadParentId === null;
   const focusWhenOpened = useEffectEvent(() => {
-    if (isForWriting) messageBoxRef.current?.focus();
+    if (isForWriting && isWholeChat) messageBoxRef.current?.focus();
   });
   useEffect(() => {
     if (openCount === 0) return undefined;
@@ -53,19 +55,22 @@ function useOpenedChatFocus(
 
 /** A conversation that was opened from the search or a link. */
 export function ChatStreamView(props: ChatStreamViewProps) {
-  const { conversation, inboxItem, triage } = props;
+  const { conversation, inboxItem, triage, isForWriting } = props;
   const messageBoxRef = useRef<HTMLDivElement>(null);
   useOpenedChatFocus(messageBoxRef, props);
 
   return (
     <ConversationPane
       {...props.conversationActions}
-      conversation={conversation}
+      conversation={{
+        ...conversation,
+        isThreadPicked: conversation.isThreadPicked && isForWriting,
+      }}
       heading={findChatHeading(props, conversation.channelId)}
       triage={inboxItem !== undefined && <ChatTriageButtons item={inboxItem} triage={triage} />}
       notice={<UnreadThreadNotice {...props} />}
       messageBoxRef={messageBoxRef}
-      clickCount={props.openCount}
+      clickCount={isForWriting ? props.openCount : 0}
       onOpenChat={props.onSelectChannel}
     />
   );
