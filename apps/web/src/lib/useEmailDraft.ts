@@ -1,13 +1,12 @@
 import { useState } from "react";
 
-import { EMPTY_EMAIL_DRAFT, INITIAL_EMAIL_DRAFT } from "./composeHelpers.ts";
+import { EMPTY_EMAIL_DRAFT } from "./composeHelpers.ts";
 import { wasEmailRemoved } from "./draftActivity.ts";
 import { readRaw, writeRaw } from "./draftStorage.ts";
 import { useMailSignature } from "./mailSignature.ts";
 import { attachFiles, type PickedFile } from "./outgoingFiles.ts";
 import {
   addFilesToEmail,
-  latestSavedEmail,
   newDraftId,
   pruneEmptyEmail,
   readSavedEmail,
@@ -67,7 +66,6 @@ export function rememberSender(accountId: string): void {
 
 /** Where a new email starts from. */
 export interface EmailStart {
-  readonly daemonMode: "live" | "local-fixtures";
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
   /** The account whose mail is on screen. */
   readonly accountId: string | null;
@@ -77,34 +75,33 @@ export interface EmailStart {
  * Starts an email from the account on screen or used last. With several and neither, nobody is
  * guessed.
  */
-export function createEmailDraft({ daemonMode, mailAccounts, accountId }: EmailStart): SavedEmail {
+function createEmailDraft({ mailAccounts, accountId }: EmailStart): SavedEmail {
   const sender = chooseFirstSender(mailAccounts, accountId);
   return {
-    ...(daemonMode === "local-fixtures" ? INITIAL_EMAIL_DRAFT : EMPTY_EMAIL_DRAFT),
+    ...EMPTY_EMAIL_DRAFT,
     id: newDraftId("email"),
     fromAccountId: sender?.id,
   };
 }
 
-/** The new email on screen: the one asked for as it was last saved, the last one, or a fresh one. */
+/** The new email on screen: the one asked for as it was last saved, or a fresh one. */
 export function useEmailDraft(start: EmailStart, opened: SavedEmail | undefined) {
   const [written, setWritten] = useState(() => {
     if (opened !== undefined) {
       const saved = readSavedEmail(opened.id);
       if (saved !== undefined) return saved;
       if (!wasEmailRemoved(opened.id)) return opened;
-      const fresh = createEmailDraft({ ...start, daemonMode: "live" });
+      const fresh = createEmailDraft(start);
       return {
         ...fresh,
         ...(opened.fromAccountId !== undefined && { fromAccountId: opened.fromAccountId }),
         ...(opened.withSignature !== undefined && { withSignature: opened.withSignature }),
       };
     }
-    return latestSavedEmail() ?? createEmailDraft(start);
+    return createEmailDraft(start);
   });
   const { id } = written;
   const saved = useSavedEmail(id);
-  const [isReopened] = useState(saved !== undefined);
   const attachments = saved?.attachments ?? written.attachments;
   const draft = { ...written, attachments };
   const sender = start.mailAccounts.find((account) =>
@@ -112,20 +109,20 @@ export function useEmailDraft(start: EmailStart, opened: SavedEmail | undefined)
       ? account.address === draft.fromAddress
       : account.id === draft.fromAccountId,
   );
+  const update = (patch: Partial<SavedEmail>) => {
+    const next = { ...draft, ...patch };
+    setWritten(next);
+    saveEmail(next);
+  };
   return {
     draft,
     sender,
     signature: useMailSignature(sender?.id),
-    /** Whether it was started before, so that another one can be started instead. */
-    isReopened,
-    update: (patch: Partial<SavedEmail>) => {
-      const next = { ...draft, ...patch };
-      setWritten(next);
-      saveEmail(next);
-    },
-    attach: (files: ReadonlyArray<PickedFile>) =>
+    update,
+    /** Adds files, and keeps the email they are for with what is given about it. */
+    attach: (files: ReadonlyArray<PickedFile>, patch: Partial<SavedEmail>) =>
       void attachFiles(draft, files, {
-        keepDraft: () => saveEmail(draft),
+        keepDraft: () => update(patch),
         addFiles: (added) => addFilesToEmail(id, added),
         onDone: () => pruneEmptyEmail(id),
       }),

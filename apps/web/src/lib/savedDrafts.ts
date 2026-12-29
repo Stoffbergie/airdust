@@ -13,6 +13,7 @@ import {
 } from "./draftActivity.ts";
 import { listSavedKeys, parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
 import { type DraftText, isSameDraftText } from "./draftText.ts";
+import type { DraftChat } from "./newMessage/draftRecipients.ts";
 import { parseReminderDraftKey } from "./reminderDraftKey.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
@@ -71,6 +72,8 @@ export interface SavedEmail extends EmailDraft {
   readonly fromAccountId?: string | undefined;
   /** What a draft saved by an earlier version has instead. */
   readonly fromAddress?: string | undefined;
+  /** Given for a message that goes out in a chat, which nobody is mailed. */
+  readonly chat?: DraftChat | undefined;
 }
 
 /** A new email as the daemon hands it over: cancelled, or prepared for forwarding. */

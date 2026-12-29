@@ -22,22 +22,21 @@ import {
 } from "./savedDrafts.ts";
 
 const TYPING_PAUSE_MS = 200;
-const NO_HINTS: NewMessageHints = { people: [] };
 
 /** Everyone a new email goes to so far, by address. */
 export function listChosen({ target, cc, bcc }: SavedEmail): ReadonlyArray<string> {
   return listPeople(target, cc, bcc).map(({ address }) => address.toLowerCase());
 }
 
-/** Looks up what a new email may belong to and whom to send it to, in the account it goes out from. */
+/** Looks up what a new email may belong to in the account it goes out from. */
 export function useNewMessageHints(
   accountId: string | undefined,
   email: SavedEmail,
   revision: number,
 ): NewMessageHints {
   const [found, setFound] = useState<{
-    readonly accountId: string;
     readonly inputKey: string;
+    /** Kept so that a change in the store looks again. */
     readonly revision: number;
     readonly hints: NewMessageHints;
   }>();
@@ -50,18 +49,12 @@ export function useNewMessageHints(
     const load = async () => {
       const params = { accountId, subject, chosen: chosen.split(",").filter(Boolean) };
       const hints = await callDaemonRpc<NewMessageHints>("mail.getNewMessageHints", params);
-      if (isCurrent) setFound({ accountId, inputKey, revision, hints });
+      if (isCurrent) setFound({ inputKey, revision, hints });
     };
     const timer = setTimeout(
       () =>
         void load().catch(() => {
-          if (isCurrent) {
-            setFound((prev) =>
-              prev?.accountId === accountId
-                ? { accountId, inputKey: "", revision, hints: { people: prev.hints.people } }
-                : undefined,
-            );
-          }
+          if (isCurrent) setFound(undefined);
         }),
       TYPING_PAUSE_MS,
     );
@@ -70,12 +63,10 @@ export function useNewMessageHints(
       clearTimeout(timer);
     };
   }, [accountId, subject, chosen, inputKey, revision]);
-  const people =
-    found !== undefined && found.accountId === accountId ? found.hints.people : NO_HINTS.people;
   const canMove =
     email.original === undefined && email.mayHaveBeenSent !== true && subject.trim().length > 0;
   const going = canMove && found?.inputKey === inputKey ? found.hints.going : undefined;
-  return { people, ...(going !== undefined && { going }) };
+  return { going };
 }
 
 function buildMovedReply(email: SavedEmail, replySubject: string) {

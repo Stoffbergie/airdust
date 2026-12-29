@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useState } from "react";
 
-import { readActiveFormats, TEXT_FORMATS, type TextFormat } from "./writtenEditing.ts";
+import { readActiveFormats, selectionIn, TEXT_FORMATS, type TextFormat } from "./writtenEditing.ts";
 
 /** Turning a format on for what is typed next changes neither the text nor what is selected. */
 const CHANGES = ["selectionchange", "beforeinput", "input", "click"];
@@ -25,4 +25,22 @@ export function useActiveFormats(
   const active = names.split(" ");
   const entries = TEXT_FORMATS.map((format) => [format, active.includes(format)]);
   return Object.fromEntries(entries) as Record<TextFormat, boolean>;
+}
+
+/**
+ * Follows whether some text of a box is selected. It stays as it was while the keyboard is
+ * elsewhere, such as in the panel that adds a link to that text.
+ */
+export function useHasSelectedText(boxRef: RefObject<HTMLElement | null>): boolean {
+  const [hasSelected, setHasSelected] = useState(false);
+  useEffect(() => {
+    const onChange = () => {
+      const box = boxRef.current;
+      if (box === null || document.activeElement !== box) return;
+      setHasSelected(selectionIn(box)?.collapsed === false);
+    };
+    document.addEventListener("selectionchange", onChange);
+    return () => document.removeEventListener("selectionchange", onChange);
+  }, [boxRef]);
+  return hasSelected;
 }

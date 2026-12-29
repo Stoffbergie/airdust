@@ -16,8 +16,9 @@ export interface SearchCommand {
 
 /** What the commands need of the app. A command for something that cannot be done is left out. */
 export interface SearchCommandActions {
-  readonly startEmail: ((to?: string) => void) | undefined;
-  readonly startChat: ((person?: NewChatPersonRef) => void) | undefined;
+  readonly startMessage: (() => void) | undefined;
+  readonly startEmail: ((to: string) => void) | undefined;
+  readonly startChat: ((person: NewChatPersonRef) => void) | undefined;
   readonly startEvent: (() => void) | undefined;
   readonly openChat: (chatId: string) => void;
   readonly openSection: (section: NavSection) => void;
@@ -35,7 +36,7 @@ export interface MatchedCommands {
 }
 
 const OTHER_WORDS: Readonly<Record<string, string>> = {
-  "new-email": "write compose",
+  "new-message": "new write compose email mail chat",
   "open-calendar": "week",
   settings: "preferences theme dark accounts",
 };
@@ -44,18 +45,15 @@ const SECTIONS: ReadonlyArray<NavSection> = ["calendar", "inbox", "notes", "remi
 
 /** The commands that start something new. */
 export function listNewCommands(actions: SearchCommandActions): Array<SearchCommand> {
-  const { startEmail, startChat, startEvent } = actions;
+  const { startMessage, startEvent } = actions;
   const commands: Array<SearchCommand> = [];
-  if (startEmail !== undefined) {
+  if (startMessage !== undefined) {
     commands.push({
-      id: "new-email",
-      label: "New email",
+      id: "new-message",
+      label: "New message",
       icon: "compose",
-      run: () => startEmail(),
+      run: startMessage,
     });
-  }
-  if (startChat !== undefined) {
-    commands.push({ id: "new-chat", label: "New chat", icon: "chats", run: () => startChat() });
   }
   if (startEvent !== undefined) {
     commands.push({ id: "new-event", label: "New event", icon: "calendar", run: startEvent });
@@ -113,6 +111,10 @@ function matchesDistinctWords(
   return true;
 }
 
+function listOtherWords(command: SearchCommand): ReadonlyArray<string> {
+  return (OTHER_WORDS[command.id] ?? "").toLowerCase().split(" ").filter(Boolean);
+}
+
 function matchesDirectLabel(command: SearchCommand, typedWords: ReadonlyArray<string>): boolean {
   const [firstTyped = ""] = typedWords;
   const labelWords = command.label.toLowerCase().split(" ");
@@ -120,7 +122,7 @@ function matchesDirectLabel(command: SearchCommand, typedWords: ReadonlyArray<st
     return (
       typedWords.length >= 2 &&
       "new".startsWith(firstTyped) &&
-      matchesDistinctWords(typedWords, labelWords)
+      matchesDistinctWords(typedWords, [...labelWords, ...listOtherWords(command)])
     );
   }
   if (command.id.startsWith("open-") && typedWords.length === 1 && "open".startsWith(firstTyped)) {
@@ -138,7 +140,7 @@ function namesInFull(command: SearchCommand, typedWords: ReadonlyArray<string>):
 }
 
 function matchesKeyword(command: SearchCommand, typedWords: ReadonlyArray<string>): boolean {
-  const aliases = (OTHER_WORDS[command.id] ?? "").toLowerCase().split(" ").filter(Boolean);
+  const aliases = listOtherWords(command);
   return aliases.length > 0 && matchesDistinctWords(typedWords, aliases);
 }
 

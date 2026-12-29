@@ -118,7 +118,7 @@ function DraftsListSection(props: {
             props.selectedDraftId === draft.id ? "bg-surface-selected" : ""
           }`}
         >
-          <SourceBrandIcon kind="mail" size={20} />
+          <SourceBrandIcon kind={draft.source} size={20} />
           <span className="max-w-[160px] min-w-0 shrink truncate text-[14px] font-semibold text-ink">
             {draft.title}
           </span>

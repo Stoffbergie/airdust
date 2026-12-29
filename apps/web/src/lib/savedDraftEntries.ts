@@ -2,7 +2,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { InboxItemView } from "@airdust/contracts";
+import type { ChatSourceId, InboxItemView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import {
@@ -42,6 +42,8 @@ import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
 /** One unfinished local draft (new email or reply) saved in this window. */
 export interface LocalDraftEntry {
   readonly id: string;
+  /** The app it goes out with. */
+  readonly source: ChatSourceId | "mail";
   readonly title: string;
   readonly recipients: string;
   readonly preview: string;
@@ -187,6 +189,21 @@ function titleForReply(item: InboxItemView | undefined, reminderTitle: string | 
   return reminderTitle ?? "Reply";
 }
 
+function describeEmail(
+  email: SavedEmail,
+): Pick<LocalDraftEntry, "source" | "title" | "recipients"> {
+  const { chat } = email;
+  if (chat !== undefined) {
+    const title = chat.people.map(({ name }) => name).join(", ");
+    return { source: chat.account.source, title, recipients: "" };
+  }
+  return {
+    source: "mail",
+    title: email.subject || "(no subject)",
+    recipients: labelRecipients({ ...email, to: email.target }),
+  };
+}
+
 /** Lists unfinished local drafts and keeps saved replies linked when Apple Mail moves a thread. */
 export function useLocalDrafts(ws: Workspace): ReadonlyArray<LocalDraftEntry> {
   const { emails, replies } = useSavedDrafts();
@@ -208,8 +225,7 @@ export function useLocalDrafts(ws: Workspace): ReadonlyArray<LocalDraftEntry> {
   return [
     ...shownEmails.map((email) => ({
       id: `draft:${email.id}`,
-      title: email.subject || "(no subject)",
-      recipients: labelRecipients({ ...email, to: email.target }),
+      ...describeEmail(email),
       preview: email.body.trim() || email.attachments.map((file) => file.name).join(", "),
       fileNames: email.attachments.map((file) => file.name),
       canOpen: true,
@@ -223,6 +239,7 @@ export function useLocalDrafts(ws: Workspace): ReadonlyArray<LocalDraftEntry> {
           : ws.reminders.find(({ id }) => id === reply.reminderId);
       return {
         id: `reply:${reply.draftKey}`,
+        source: "mail" as const,
         title: titleForReply(item, reminder?.title),
         recipients: reply.recipients ?? labelRecipients({ to: item?.sender ?? "" }),
         preview: reply.text.trim() || reply.attachments.map((file) => file.name).join(", "),

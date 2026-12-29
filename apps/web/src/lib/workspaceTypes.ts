@@ -102,15 +102,9 @@ export type JumpTo = (
 
 export type SourceSetupId = "welcome" | "permissions" | "choose" | ConfiguredSourceId | "agent";
 
-export type ActiveModal =
-  | null
-  | "command-palette"
-  | "settings"
-  | "snooze"
-  | "calendar-event"
-  | "new-chat";
+export type ActiveModal = null | "command-palette" | "settings" | "snooze" | "calendar-event";
 
-/** Someone in a chat account, to start a new chat with. */
+/** Someone in a chat account, to start a message to. */
 export interface NewChatPersonRef {
   readonly accountId: string;
   readonly personId: string;

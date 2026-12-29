@@ -260,10 +260,6 @@ export const SnoozePresetView = Schema.Struct({
   eventRef: Schema.optional(Schema.String),
 });
 export type SnoozePresetView = typeof SnoozePresetView.Type;
-/** Somebody to write to. */
-export const MailContact = Schema.Struct({ name: Schema.String, email: Schema.String });
-export type MailContact = typeof MailContact.Type;
-
 /** What helps to finish a new mail. */
 export const NewMessageHints = Schema.Struct({
   /** A conversation that is about the same already. */
@@ -275,7 +271,5 @@ export const NewMessageHints = Schema.Struct({
       replySubject: Schema.String,
     }),
   ),
-  /** Whose mail arrived lately in the account it goes out from, the likeliest first. */
-  people: Schema.Array(MailContact),
 });
 export type NewMessageHints = typeof NewMessageHints.Type;

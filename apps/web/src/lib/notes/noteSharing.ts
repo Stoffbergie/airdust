@@ -5,9 +5,9 @@ import type { AccountSummary, WrittenText } from "@airdust/contracts";
 import { blocksToText } from "@airdust/shared/noteText";
 import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
 
+import { listReplacedAccountIds } from "../chatAccounts.ts";
 import { EMPTY_EMAIL_DRAFT } from "../composeHelpers.ts";
 import { readDiscardedAttachments, trackAttachmentWork } from "../draftActivity.ts";
-import { listReplacedAccountIds } from "../newChatDirectory.ts";
 import { attachFiles } from "../outgoingFiles.ts";
 import {
   addFilesToEmail,

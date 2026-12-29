@@ -84,7 +84,7 @@ function useSendEmail(
       onClose();
     });
   };
-  return { written, isSending, isAttaching, canSend, send };
+  return { written, hasContent, isSending, isAttaching, canSend, send };
 }
 
 function isGoingMatchUnchanged(

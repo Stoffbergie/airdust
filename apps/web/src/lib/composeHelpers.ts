@@ -30,12 +30,3 @@ export const EMPTY_EMAIL_DRAFT: EmailDraft = {
   body: "",
   attachments: [],
 };
-
-export const INITIAL_EMAIL_DRAFT: EmailDraft = {
-  target: "Annelie Kruger <annelie@tidewell.co>",
-  cc: "",
-  bcc: "",
-  subject: "Q4 runway numbers before Thursday's board call",
-  body: "The runway notes are in the shared folder with the final deck. Slide 6 matches finance now, so we are ready for Thursday.",
-  attachments: [],
-};

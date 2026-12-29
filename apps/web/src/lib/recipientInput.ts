@@ -76,45 +76,6 @@ function dropStartOfName(before: string, typed: string, name: string): string {
     : before;
 }
 
-function readAngleParts(typed: string): { readonly label: string; readonly addr: string } | null {
-  const angle = findAddressAngle(typed);
-  if (angle === -1) return null;
-  const close = typed.indexOf(">", angle + 1);
-  if (close !== -1 && typed.slice(close + 1).trim().length > 0) return null;
-  const label = typed
-    .slice(0, angle)
-    .trim()
-    .replace(/^"|"$/g, "")
-    .replace(/\\([\\"])/g, "$1")
-    .toLowerCase();
-  const addr = (close === -1 ? typed.slice(angle + 1) : typed.slice(angle + 1, close))
-    .trim()
-    .toLowerCase();
-  return { label, addr };
-}
-
-function matchesAngleRecipient(
-  before: string,
-  typed: string,
-  person: Pick<ContactSuggestionView, "name" | "email">,
-): boolean {
-  const parts = readAngleParts(typed);
-  if (parts === null) return false;
-  const { label, addr } = parts;
-  const personEmail = person.email.toLowerCase();
-  if (addr.length > 0 && !personEmail.startsWith(addr)) return false;
-  if (personEmail === addr) return true;
-  if (COMPLETE_ADDRESS_RE.test(addr)) return false;
-  const atIndex = addr.indexOf("@");
-  if (atIndex >= 0 && !addr.slice(atIndex + 1).includes(".")) return true;
-  return (
-    label.length === 0 ||
-    dropStartOfName(before, typed, person.name) !== before ||
-    person.name.toLowerCase().startsWith(label) ||
-    personEmail.startsWith(label)
-  );
-}
-
 /** Replaces what is typed at the end of a list with the chosen contact, keeping the others. */
 export function completeRecipient(
   value: string,
@@ -123,43 +84,6 @@ export function completeRecipient(
   const { before, typed } = findTyped(value);
   const recipient = formatMailAddresses([{ name, address: email }]);
   return `${dropStartOfName(before, typed, name)}${recipient}, `;
-}
-
-function keepTrailingIncomplete(before: string): {
-  readonly prefix: string;
-  readonly incomplete: string;
-} {
-  const start = findLastRecipientStart(before);
-  if (start === -1) return { prefix: before, incomplete: "" };
-  const tail = before.slice(start);
-  if (readTypedRecipients(tail)[0]?.person !== undefined) {
-    return { prefix: before, incomplete: "" };
-  }
-  return { prefix: before.slice(0, start), incomplete: tail };
-}
-
-/** Adds somebody to a list, keeping any unrelated unfinished recipient text intact. */
-export function addRecipient(
-  value: string,
-  person: Pick<ContactSuggestionView, "name" | "email">,
-): string {
-  const { before, typed } = findTyped(value);
-  if (typed.trim().length === 0) return completeRecipient(value, person);
-  if (readTypedRecipients(typed)[0]?.person !== undefined) {
-    return completeRecipient(`${value}, `, person);
-  }
-  const query = stripOpeningQuote(typed).toLowerCase();
-  const matchesPerson =
-    findAddressAngle(typed) !== -1
-      ? matchesAngleRecipient(before, typed, person)
-      : query.length > 0 &&
-        (person.name.toLowerCase().startsWith(query) ||
-          person.email.toLowerCase().startsWith(query) ||
-          dropStartOfName(before, typed, person.name) !== before);
-  if (matchesPerson) return completeRecipient(value, person);
-  const recipient = formatMailAddresses([{ name: person.name, address: person.email }]);
-  const { prefix, incomplete } = keepTrailingIncomplete(before);
-  return `${prefix}${recipient}, ${incomplete}${typed}`;
 }
 
 /** What a recipient field shows: those that are complete, and what is being typed after them. */

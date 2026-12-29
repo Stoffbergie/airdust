@@ -3,8 +3,8 @@ import { toast } from "@ui-sdk/react/toast";
 import type { SearchResultView } from "@airdust/contracts";
 
 import { isWritableCalendar } from "../calendarEventDraft.ts";
+import { canStartChats } from "../chatAccounts.ts";
 import { EMPTY_EMAIL_DRAFT } from "../composeHelpers.ts";
-import { canStartChats } from "../newChatDirectory.ts";
 import { newDraftId } from "../savedDrafts.ts";
 import type { useAirdustWorkspace } from "../useAirdustWorkspace.ts";
 import { chooseFirstSender } from "../useEmailDraft.ts";
@@ -37,19 +37,21 @@ export function createSearchActions(
 ): SearchCommandActions {
   const hasMail = ws.accounts.some(({ source, enabled }) => source === "mail" && enabled);
   const hasCalendar = ws.accounts.some(isWritableCalendar);
+  const hasChats = canStartChats(ws);
   const mailState = ws.snapshot?.appleMail;
+  const unlessInEvent = (start: () => void) => {
+    const isInEvent = ws.newEventDraftId !== null || ws.activeModal === "calendar-event";
+    if (isInEvent) toast("Finish or close your new event first");
+    else start();
+  };
   return {
+    startMessage: hasMail || hasChats ? () => unlessInEvent(() => ws.openCompose()) : undefined,
     startEmail: hasMail
-      ? (to) => {
-          if (ws.newEventDraftId !== null || ws.activeModal === "calendar-event") {
-            toast("Finish or close your new event first");
-            return;
-          }
-          if (to === undefined) ws.openCompose();
-          else startEmailTo(ws, to, shownAccountId);
-        }
+      ? (to) => unlessInEvent(() => startEmailTo(ws, to, shownAccountId))
       : undefined,
-    startChat: canStartChats(ws) ? (person) => ws.openNewChat(person) : undefined,
+    startChat: hasChats
+      ? (person) => unlessInEvent(() => ws.openCompose(undefined, { person }))
+      : undefined,
     startEvent: hasCalendar
       ? () => {
           ws.setSection("calendar");

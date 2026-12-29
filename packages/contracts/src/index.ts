@@ -100,7 +100,6 @@ export {
   InboxTriageState,
   NewMessageHints,
   RefusedMailMove,
-  MailContact,
   MailFolderKind,
   MailFolderSummary,
   MailMoveFolder,

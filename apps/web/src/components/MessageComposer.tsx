@@ -52,6 +52,10 @@ export interface MessageComposerProps {
   readonly aboveText?: ReactNode;
   /** Shown under the text, such as a signature. */
   readonly below?: ReactNode;
+  /** Shows the formatting only while some text is selected. */
+  readonly isBrief?: boolean | undefined;
+  /** Shown in front of the send button, such as the account a mail goes out from. */
+  readonly aside?: ReactNode;
   /** Replaces the send button when another set of actions belongs in its place. */
   readonly actions?: ReactNode;
 }
@@ -177,6 +181,8 @@ export function MessageComposer(props: MessageComposerProps) {
         onAttachFiles={files?.onAttach}
         onEnableSend={props.onEnableSend}
         onSend={handleSend}
+        isBrief={props.isBrief}
+        aside={props.aside}
         actions={props.actions}
       />
     </div>

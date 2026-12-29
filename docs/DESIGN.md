@@ -76,6 +76,17 @@ New mail only comes in while Apple Mail runs, so Airdust keeps it running out of
 - **Nothing here makes macOS ask for a permission.** The windows of a quiet Mail are only closed when Airdust may control Mail already.
 - The start without a Dock icon uses an option macOS does not document. Without it Mail starts hidden, with its Dock icon.
 
+## New message
+
+One window starts every message, over the app and where Search opens. It asks one thing at a time.
+
+- **Who is it for?** The people written with last stand under the question, each with the day and the mark of the app that was in. Typing finds people, group chats, channels, numbers and any new address. Enter takes the first. Somebody who only sends mail, like a newsletter, is not among the first ones.
+- **Then the message.** Who it is for and the app it goes out with stand on top. The app is the one last used with them, and pressing it lists only the other ways to reach them. What was written stays when it changes.
+- **Only what the app has.** A chat has a text box. A mail also has a subject, Cc and Bcc on request, and the account it is from beside the tools. The formatting shows while text is selected.
+- **More people** are only offered when one message can reach all of them.
+- **Closing keeps what was written.** It is in Unsent, and the next new message offers it under the people. Who it was for alone is not kept.
+- **Problems are said in the window,** and the text stays in its box.
+
 ## Conversations
 
 A conversation fills its pane. The names of the writers, their words, quotes, files and reactions start on one edge. Faces and lines start to the left of it, on the edge of the pane.
