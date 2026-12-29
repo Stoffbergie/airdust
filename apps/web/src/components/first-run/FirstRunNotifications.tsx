@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import type { AccountSummary } from "@airdust/contracts";
 
@@ -13,6 +13,7 @@ import { SkyButton } from "./SkyButton.tsx";
 
 interface FirstRunNotificationsProps {
   readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly opensAtLogin: boolean;
   readonly notifications: ReturnType<typeof useNotifications>;
   readonly onContinue: () => void;
 }
@@ -28,9 +29,22 @@ function State({ children }: { readonly children: ReactNode }) {
 
 /** Turns on the notifications of Airdust, and then helps to turn off those of the other apps. */
 export function FirstRunNotifications(props: FirstRunNotificationsProps) {
-  const { accounts, onContinue } = props;
+  const { accounts, opensAtLogin, onContinue } = props;
   const { view, isOn, isChanging, turn } = props.notifications;
   const isBlocked = view?.access === "denied";
+  const isWaiting = view === null || isChanging;
+  let main = { label: "Turn on notifications", onClick: () => turn(true) };
+  if (isOn) main = { label: "Continue", onClick: onContinue };
+  if (isBlocked) {
+    main = {
+      label: "Open System Settings",
+      onClick: () => void openDesktopSystemSettings("notifications"),
+    };
+  }
+  const mainRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isWaiting) mainRef.current?.focus();
+  }, [isWaiting]);
   const otherApps = listNotifyingApps(accounts, view);
   return (
     <div className="first-run-split">
@@ -38,21 +52,9 @@ export function FirstRunNotifications(props: FirstRunNotificationsProps) {
         title="Hear it once."
         subtitle="Let Airdust notify you, then turn the other apps off so nothing rings twice."
       >
-        {isOn && (
-          <SkyButton isMain onClick={onContinue}>
-            Continue
-          </SkyButton>
-        )}
-        {isBlocked && (
-          <SkyButton isMain onClick={() => void openDesktopSystemSettings("notifications")}>
-            Open System Settings
-          </SkyButton>
-        )}
-        {!isOn && !isBlocked && (
-          <SkyButton isMain isDisabled={view === null || isChanging} onClick={() => turn(true)}>
-            Turn on notifications
-          </SkyButton>
-        )}
+        <SkyButton buttonRef={mainRef} isMain isDisabled={isWaiting} onClick={main.onClick}>
+          {main.label}
+        </SkyButton>
         {!isOn && (
           <SkyButton isQuiet onClick={onContinue}>
             Not now
@@ -63,7 +65,12 @@ export function FirstRunNotifications(props: FirstRunNotificationsProps) {
         <ul>
           <li>
             <AirdustMark side={34} />
-            Airdust
+            <span>
+              Airdust
+              {isOn && !opensAtLogin && (
+                <small>After a restart they start once you open Airdust</small>
+              )}
+            </span>
             {isOn && <State>On</State>}
           </li>
           {otherApps.map(({ id, name, note, isQuiet }) => (

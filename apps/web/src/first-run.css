@@ -471,6 +471,9 @@
   cursor: pointer;
   background: var(--hint-blank);
 }
+.notify-sheet button:focus-visible {
+  outline-color: var(--hint-choice);
+}
 .notify-sheet button:disabled {
   cursor: default;
   opacity: 0.45;

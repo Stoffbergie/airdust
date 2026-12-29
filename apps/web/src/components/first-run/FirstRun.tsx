@@ -116,6 +116,7 @@ export function FirstRun({ ws, onDone }: FirstRunProps) {
           {step === "notify" && (
             <FirstRunNotifications
               accounts={ws.accounts}
+              opensAtLogin={ws.launchAtLogin}
               notifications={notifications}
               onContinue={() => go("look")}
             />

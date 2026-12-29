@@ -46,7 +46,7 @@ export function NotificationSettings({
   const { view, isOn, isChanging, turn } = useNotifications();
   if (view === null || (view.access === "unavailable" && !view.isOn)) return null;
   const isBlocked = view.access === "denied";
-  const otherApps = isOn ? listNotifyingApps(accounts, view) : [];
+  const otherApps = view.access === "granted" && isOn ? listNotifyingApps(accounts, view) : [];
   return (
     <>
       <SettingGroup heading="Notifications">
