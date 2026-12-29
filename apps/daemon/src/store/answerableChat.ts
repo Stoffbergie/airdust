@@ -26,18 +26,19 @@ export function readAnswerableChat(
     readonly clock: ChatClock;
   },
 ): AnswerableChat | undefined {
-  const messages = queryChatMessages(db, { ...chat, includeParent: true, limit: READ_MESSAGES });
-  const last = messages.at(-1);
+  const newest = queryChatMessages(db, { ...chat, includeParent: true, limit: READ_MESSAGES });
+  const last = newest.at(-1);
   if (last === undefined || last.isSelf || last.isDeleted === true) return undefined;
   if (last.body.trim() === "" || isClosingMessage(last.body)) return undefined;
+  const messages = newest
+    .filter(({ isDeleted, delivery, body }) => !isDeleted && !delivery && body.trim() !== "")
+    .slice(-READ_MESSAGES);
   if (!messages.some(({ isSelf }) => isSelf) || !isPersonalMessage(db, last.id)) return undefined;
   return {
     lastMessageId: last.id,
-    messages: messages
-      .filter(({ isDeleted, body }) => isDeleted !== true && body.trim() !== "")
-      .map(({ isSelf, author, body }) => ({
-        from: isSelf ? "me" : author,
-        text: body.slice(0, MAX_MESSAGE_LENGTH),
-      })),
+    messages: messages.map(({ isSelf, author, body }) => ({
+      from: isSelf ? "me" : author,
+      text: body.slice(0, MAX_MESSAGE_LENGTH),
+    })),
   };
 }

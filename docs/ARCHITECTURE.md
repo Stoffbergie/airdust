@@ -47,7 +47,7 @@ Airdust combines zero-sign-in, zero-consent local macOS piggybacking, sub-millis
 - **Suggested replies come from Claude Code or Codex on the Mac itself** (`adapters/replyWriters/`). Airdust has no model, key or server for it. Off until somebody chooses one in Settings.
   - **Finding them:** an app does not get the `PATH` of a terminal, so the daemon asks the login shell for its environment, only when Settings opens or for the first reply. It offers those that say they are signed in.
   - **What goes out:** the last 30 messages of one chat, straight from that program to its own company under the person's account. Only for the open chat, and only when its last message is for them and they wrote there before. Agents cannot ask for it.
-  - **Running one:** with no shell, web, plug-ins or saved session, unable to change a file, in an empty folder, one at a time, and none of the keys of Airdust in its environment. A question, a link or a number that is not in the chat is dropped. Nothing is ever sent by it.
+  - **Running one:** with no shell, web, plug-ins or saved session, unable to change a file, in an empty folder, one at a time for the chat and one for its thread, and with only what finds the program, its sign-in and the network in its environment. A question, a link or a number that is not in the chat is dropped. Nothing is ever sent by it.
 - **Short socket path.** `~/Library/Application Support/Airdust/d.sock` stays well below Darwin's 104-byte `sun_path` limit even on long usernames.
 - **No-send safety mode.** During development and read-only verification (`AIRDUST_ALLOW_SEND=0`), all outbound actions stage cleanly in the durable `outbox` without transmitting over any network or invoking AppleScript `send`.
 

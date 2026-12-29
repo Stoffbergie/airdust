@@ -8,6 +8,16 @@ const MAX_OUTPUT_BYTES = 4_000_000;
 const MARK = "__airdust_environment__";
 const PRINT_ENVIRONMENT = `echo ${MARK}; /usr/bin/env -0; echo ${MARK}`;
 const KEPT_NAMES = ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG"];
+/** What finds a program, its sign-in and the network. A key or another server is left out. */
+const TERMINAL_NAMES = new Set([
+  "PATH",
+  "__MISE_DIFF",
+  "CLAUDE_CONFIG_DIR",
+  "CODEX_HOME",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "NODE_EXTRA_CA_CERTS",
+]);
 
 type Environment = Readonly<Record<string, string>>;
 
@@ -30,7 +40,8 @@ function parseEnvironment(output: string): Environment | undefined {
   if (printed === undefined) return undefined;
   const pairs = printed.split("\0").flatMap((line) => {
     const nameEnd = line.indexOf("=");
-    return nameEnd > 0 ? [[line.slice(0, nameEnd), line.slice(nameEnd + 1)]] : [];
+    const name = line.slice(0, nameEnd);
+    return TERMINAL_NAMES.has(name) ? [[name, line.slice(nameEnd + 1)]] : [];
   });
   return Object.fromEntries(pairs);
 }
@@ -49,8 +60,8 @@ function withUsualFolders(environment: Environment): Environment {
 }
 
 /**
- * Reads the environment of a new terminal, as an app does not get the `PATH` that programs were
- * installed on. It asks the shell of the person, the way T3 Code does.
+ * Reads what programs need from the environment of a new terminal, as an app does not get the
+ * `PATH` that programs were installed on. It asks the shell of the person, the way T3 Code does.
  */
 export function readTerminalEnvironment(): Promise<Environment> {
   const shell = process.env["SHELL"] ?? NodeOS.userInfo().shell ?? "/bin/zsh";
@@ -66,7 +77,10 @@ export function readTerminalEnvironment(): Promise<Environment> {
         killSignal: "SIGKILL",
         maxBuffer: MAX_OUTPUT_BYTES,
       },
-      (_error, output) => resolve(parseEnvironment(output) ?? withUsualFolders(start)),
+      (_error, output) => {
+        const found = parseEnvironment(output);
+        resolve(found === undefined ? withUsualFolders(start) : { ...start, ...found });
+      },
     );
     child.stdin?.end();
   });

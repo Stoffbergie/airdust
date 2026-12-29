@@ -32,6 +32,7 @@ async function runProgram(
 ): Promise<ProgramAnswer> {
   terminalEnvironment ??= readTerminalEnvironment();
   const env = await terminalEnvironment;
+  if (options.signal?.aborted === true) return { isInstalled: true, hasWorked: false, output: "" };
   NodeFS.mkdirSync(options.folder, { recursive: true });
   return new Promise((resolve) => {
     const child = NodeChildProcess.execFile(
