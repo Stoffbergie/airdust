@@ -18,8 +18,9 @@ const MAX_NAME_LENGTH = 48;
 const MAX_READ_BEFORE = 200;
 const PLAN =
   /\b(?:meet(?:ing)?|dinner|lunch|breakfast|brunch|coffee|drinks|party|appointment|interview|viewing|call|visit|training|class|lesson|flight|inspection|pick-?up|delivery|demo|review|workshop)\b[^,:()]*$/i;
-const ENDS_LOOSELY =
-  /(?:\s|\b(?:at|on|for|is|are|will|would|be|by|from|around|happening|starts?|starting))+$/i;
+const LOOSE_ENDS = new Set(
+  "at on for is are will would be by from around happening start starts starting".split(" "),
+);
 const NAMES_NOBODY = /^meet(?: with)?(?: (?:you|me|us|up|them|there|again))*$/i;
 
 /** The words of a message that say when something is, counted from the day it was sent. */
@@ -143,8 +144,9 @@ export function findMessageTimes(text: string, sentKey: string): ReadonlyArray<M
 
 /** Names a plan after what stands before its time, such as `Meet Ms. Linh`. */
 export function nameMessagePlan(before: string): string | undefined {
-  const words =
-    PLAN.exec(before.slice(-MAX_READ_BEFORE))?.[0].replace(ENDS_LOOSELY, "").trim() ?? "";
+  const plan = PLAN.exec(before.slice(-MAX_READ_BEFORE))?.[0].trim().split(/\s+/) ?? [];
+  const end = plan.findLastIndex((word) => !LOOSE_ENDS.has(word.toLowerCase()));
+  const words = plan.slice(0, end + 1).join(" ");
   if (words === "" || words.length > MAX_NAME_LENGTH || NAMES_NOBODY.test(words)) return undefined;
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
