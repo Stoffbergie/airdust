@@ -1,7 +1,6 @@
-import { Plug } from "lucide-react";
 import { useState } from "react";
 
-import type { AgentRights } from "@airdust/contracts";
+import type { AgentIcon, AgentRights } from "@airdust/contracts";
 import { isWidened } from "@airdust/shared/agentRights";
 
 import {
@@ -12,12 +11,13 @@ import {
   type WaitingRequest,
 } from "../lib/accessRequests.ts";
 import { groupAccounts, joinSideCalendars } from "../lib/accountGroups.ts";
-import { findClientLogo, previewChange } from "../lib/agentAccess.ts";
+import { previewChange } from "../lib/agentAccess.ts";
 import { formatPastTime } from "../lib/pastTime.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { ReachRow } from "./ReachRow.tsx";
+import { RequestIcon } from "./RequestIcon.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
-import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
+import { AgentMark } from "./ui/agent-mark.tsx";
 
 type Answer = "approve" | "decline";
 
@@ -59,12 +59,17 @@ function AnswerButtons(props: {
 export function AccessRequestPane(props: {
   readonly waiting: WaitingRequest;
   readonly accounts: ReadonlyArray<AccountSummary>;
-  readonly onApprove: (requestId: string, rights: AgentRights) => Promise<unknown>;
+  readonly onApprove: (
+    requestId: string,
+    rights: AgentRights,
+    icon: AgentIcon | undefined,
+  ) => Promise<unknown>;
   readonly onDecline: (requestId: string) => Promise<unknown>;
 }) {
   const { waiting, accounts } = props;
   const { request, agent, before } = waiting;
   const [chosen, setChosen] = useState(request.wanted);
+  const [icon, setIcon] = useState(request.icon);
   const [isBusy, setIsBusy] = useState(false);
   const rights = keepShown(chosen, request);
   const groups = groupAccounts(accounts);
@@ -72,7 +77,9 @@ export function AccessRequestPane(props: {
   const answerWith = (answer: Answer) => {
     setIsBusy(true);
     const given =
-      answer === "approve" ? props.onApprove(request.id, rights) : props.onDecline(request.id);
+      answer === "approve"
+        ? props.onApprove(request.id, rights, icon)
+        : props.onDecline(request.id);
     void given.finally(() => setIsBusy(false));
   };
   return (
@@ -88,9 +95,15 @@ export function AccessRequestPane(props: {
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-[min(64px,8vh)]">
         <div className="mx-auto max-w-[660px]">
           {agent === undefined ? (
-            <Plug size={36} strokeWidth={1.7} className="-ml-1.5 text-ink" aria-hidden="true" />
+            <RequestIcon
+              name={request.name}
+              icon={icon}
+              asked={request.icon}
+              isDisabled={isBusy}
+              onChange={setIcon}
+            />
           ) : (
-            <SourceBrandIcon kind={findClientLogo(agent.client)} size={40} />
+            <AgentMark agent={agent} size={52} />
           )}
           <h3 className="mt-[18px] text-[26px] leading-[33px] font-[650] tracking-[-0.022em] text-balance break-words text-ink">
             {askQuestion(waiting, groups)}

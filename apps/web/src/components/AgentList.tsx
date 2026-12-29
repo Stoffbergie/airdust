@@ -3,13 +3,14 @@ import { Plug } from "lucide-react";
 
 import type { WaitingRequest } from "../lib/accessRequests.ts";
 import type { AccountGroup } from "../lib/accountGroups.ts";
-import { describeAccess, findClientLogo } from "../lib/agentAccess.ts";
+import { describeAccess } from "../lib/agentAccess.ts";
 import { formatPastTime } from "../lib/pastTime.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { AgentConnection } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
+import { AgentMark } from "./ui/agent-mark.tsx";
+import { AgentTile } from "./ui/agent-tile.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
-import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 function AgentRow({ agent, access }: { readonly agent: AgentConnection; readonly access: string }) {
   return (
@@ -18,7 +19,7 @@ function AgentRow({ agent, access }: { readonly agent: AgentConnection; readonly
       className="airdust-row flex h-[52px] w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 text-left -outline-offset-2 data-[selected]:bg-surface-selected data-[selected]:outline-none"
     >
       <span className="flex w-7 shrink-0 justify-center">
-        <SourceBrandIcon kind={findClientLogo(agent.client)} size={22} />
+        <AgentMark agent={agent} size={28} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
@@ -41,6 +42,12 @@ function AgentRow({ agent, access }: { readonly agent: AgentConnection; readonly
   );
 }
 
+function RequestMark({ waiting: { request, agent } }: { readonly waiting: WaitingRequest }) {
+  if (agent !== undefined) return <AgentMark agent={agent} size={28} />;
+  if (request.icon !== undefined) return <AgentTile icon={request.icon} size={28} />;
+  return <Plug size={19} strokeWidth={1.85} aria-hidden="true" />;
+}
+
 function RequestRow({ waiting }: { readonly waiting: WaitingRequest }) {
   const { request, agent } = waiting;
   return (
@@ -49,11 +56,7 @@ function RequestRow({ waiting }: { readonly waiting: WaitingRequest }) {
       className="flex h-[62px] w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-[8px] bg-[color-mix(in_oklab,var(--flag)_9%,transparent)] px-2.5 text-left text-ink -outline-offset-2 hover:bg-[color-mix(in_oklab,var(--flag)_13%,transparent)] data-[selected]:bg-[color-mix(in_oklab,var(--flag)_18%,transparent)] data-[selected]:outline-none"
     >
       <span className="flex w-7 shrink-0 justify-center">
-        {agent === undefined ? (
-          <Plug size={19} strokeWidth={1.85} aria-hidden="true" />
-        ) : (
-          <SourceBrandIcon kind={findClientLogo(agent.client)} size={22} />
-        )}
+        <RequestMark waiting={waiting} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13.5px] leading-[18px] font-semibold">
