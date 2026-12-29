@@ -5,6 +5,10 @@ const MAX_CHANGED_PER_MINUTE = 24;
 /** A little less than the time between two passes, so that each pass is a full one. */
 const FULL_PASS_EVERY_MS = 14_000;
 
+/** How long a pass goes on with what has no news. News waits meanwhile, so not long. */
+const RECHECK_MS = 4000;
+const UNLIMITED_RECHECK_MS = 10_000;
+
 const downloadedAtMs = new Map<string, ReadonlyArray<number>>();
 const fullPassAtMs = new Map<string, number>();
 /** What an account said when all its news was read. */
@@ -27,13 +31,17 @@ function countAllowedDownloads(accountId: string): number {
   return Math.max(1, Math.min(MAX_CHANGED_PER_PASS, left));
 }
 
+let requiredFullPasses = 0;
+
 /** Has the next pass read everything, also what was read before. */
 export function requireFullPass(): void {
+  requiredFullPasses += 1;
   fullPassAtMs.clear();
 }
 
 interface PassPlan {
   readonly maxChanged: number;
+  readonly recheckMs: number;
   /** Whether it also reads what has no news and names in messages, which quick ones leave out. */
   readonly isFullPass: boolean;
   /** Whether a quick pass can stop here, as all there is was read before. */
@@ -42,7 +50,7 @@ interface PassPlan {
   readonly onDownload: () => void;
   /**
    * Remembers how the pass went, so that the next full one waits its time and a quick one can stop
-   * early. One that broke off does not count.
+   * early. One that broke off, or began before a full one was required, does not count.
    */
   readonly finish: <Result extends { readonly isComplete?: boolean | undefined }>(
     result: Result,
@@ -58,6 +66,7 @@ export function planPass(
   if (!isLimited) {
     return {
       maxChanged: Infinity,
+      recheckMs: UNLIMITED_RECHECK_MS,
       isFullPass: true,
       hasNoNews: false,
       onDownload: () => undefined,
@@ -65,15 +74,18 @@ export function planPass(
     };
   }
   const startedAtMs = readSteadyMs();
+  const requiredBefore = requiredFullPasses;
   const isFullPass = startedAtMs - (fullPassAtMs.get(accountId) ?? -Infinity) >= FULL_PASS_EVERY_MS;
   return {
     maxChanged: countAllowedDownloads(accountId),
+    recheckMs: RECHECK_MS,
     isFullPass,
     hasNoNews: !isFullPass && newsKey !== undefined && readNewsKeys.get(accountId) === newsKey,
     onDownload: () => {
       downloadedAtMs.set(accountId, [...listLastMinute(accountId), readSteadyMs()]);
     },
     finish: (result) => {
+      if (requiredFullPasses !== requiredBefore) return result;
       readNewsKeys.set(accountId, result.isComplete === true ? newsKey : undefined);
       if (isFullPass) fullPassAtMs.set(accountId, startedAtMs);
       return result;

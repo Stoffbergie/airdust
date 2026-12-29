@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 import type { ChatSourceId } from "@airdust/contracts";
 
+import { lookForSlackNews } from "../adapters/slack/syncSlack.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -26,6 +27,7 @@ interface SourceReaders extends Omit<LocalReaders, "readWhatsApp"> {
   /** Whether someone looks or wants to be told. */
   readonly isWatched: () => boolean;
   readonly isWindowOpen: () => boolean;
+  readonly onChatChanged: () => void;
 }
 
 /** What has to be on time by itself, as passes are rare while nobody looks. */
@@ -40,13 +42,19 @@ export class BetweenPasses {
   }
 
   start(readers: SourceReaders): void {
-    const { refreshChat, isWatched, isWindowOpen } = readers;
+    const { refreshChat, isWatched, isWindowOpen, onChatChanged } = readers;
     this.stopKeepingTeams = keepTeamsSignedIn({ ...this.options, refreshChat });
     const readWhatsApp = () => refreshChat(["whatsapp"]);
     this.localNews = new LocalNews(listLocalSources({ ...readers, readWhatsApp }), isWatched);
     this.slackTimer = setInterval(() => {
-      if (isWindowOpen()) void refreshChat(["slack"]);
+      if (isWindowOpen()) void this.lookForSlackNews(onChatChanged);
     }, SLACK_NEWS_EVERY_MS).unref();
+  }
+
+  private async lookForSlackNews(onChatChanged: () => void): Promise<void> {
+    await lookForSlackNews(this.options.store, onChatChanged).catch((err: unknown) =>
+      reportSyncError("slack", err),
+    );
   }
 
   stop(): void {

@@ -315,7 +315,7 @@ export async function syncChatAccount(
     });
     await downloadConversations(store, driver, picked.rechecked, {
       ...pass,
-      stopAtMs: Date.now() + READ_MS,
+      stopAtMs: Date.now() + plan.recheckMs,
     });
     const metas = readAccountChatMetas(store, accountId);
     await downloadOlderUnread(store, driver, {

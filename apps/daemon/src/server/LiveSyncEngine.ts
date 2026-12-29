@@ -102,6 +102,7 @@ export class LiveSyncEngine {
       readOthers: () => this.requestProviderSync({ reingestMail: false }),
       isWatched: () => !this.stopped && this.isWatched(),
       isWindowOpen: () => !this.stopped && this.options.isWindowOpen(),
+      onChatChanged: this.notifyUnlessStopped,
     });
     return true;
   }

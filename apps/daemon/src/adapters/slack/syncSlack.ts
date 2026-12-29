@@ -1,6 +1,12 @@
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { type ChatAccountJob, type ChatSourceJobs, syncChatSource } from "../chatSourceSync.ts";
+import { areChatRequestsPaused } from "../chatReach.ts";
+import {
+  type ChatAccountJob,
+  type ChatSourceJobs,
+  lookForChatNews,
+  syncChatSource,
+} from "../chatSourceSync.ts";
 import type { SlackApiDeps, SlackWorkspaceSession } from "./slackApi.ts";
 import { createSlackDriver } from "./slackDriver.ts";
 import {
@@ -85,4 +91,10 @@ export async function syncLiveSlackAsync(
   if (!isSlackSessionUnlocked()) return;
   refreshSlackSessions();
   await syncChatSource(store, listSlackJobs(store, deps), onChanged);
+}
+
+/** Asks each workspace what is new, so that one that takes long does not hold up the others. */
+export async function lookForSlackNews(store: StoreDb, onChanged: () => void): Promise<void> {
+  if (!isSlackSessionUnlocked() || areChatRequestsPaused("slack")) return;
+  await lookForChatNews(store, listSlackJobs(store), onChanged);
 }
