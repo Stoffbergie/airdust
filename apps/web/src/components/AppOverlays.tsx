@@ -4,6 +4,7 @@ import { saveFirstRunStep } from "../lib/firstRun.ts";
 import { useKeepSavedFiles } from "../lib/savedDraftEntries.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { CallOverlays } from "./calls/CallOverlays.tsx";
+import { FeedbackHost } from "./feedback/FeedbackHost.tsx";
 import { FirstRun } from "./first-run/FirstRun.tsx";
 import { NewMessageWindow } from "./NewMessageWindow.tsx";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
@@ -127,6 +128,10 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
     <>
       <WindowDividers ws={ws} />
       <CallOverlays ws={ws} />
+      <FeedbackHost
+        isOffline={ws.snapshot?.network?.state === "offline"}
+        version={ws.snapshot?.daemonVersion ?? ""}
+      />
       <OverlayScrim />
       <OpenNewMessage ws={ws} />
       <WorkspaceModals

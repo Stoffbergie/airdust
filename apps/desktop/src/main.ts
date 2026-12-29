@@ -139,6 +139,9 @@ function registerSystemIpc(getDaemon: () => DaemonEndpoint | null): void {
     return true;
   });
 
+  Electron.ipcMain.handle("airdust:take-window-picture", async (event) =>
+    (await event.sender.capturePage()).toJPEG(95),
+  );
   Electron.ipcMain.handle("airdust:check-updates", () =>
     checkLatestRelease(Electron.app.getVersion()),
   );

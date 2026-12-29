@@ -171,6 +171,7 @@ export function App() {
   const ws = useAirdustWorkspace();
   return (
     <div
+      data-section={ws.section}
       data-sidebar-collapsed={!ws.sidebarOpen}
       data-desktop-host={isDesktopHost()}
       data-wide-list={ws.section === "inbox" && ws.look.inboxLines === "one"}

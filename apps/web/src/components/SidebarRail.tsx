@@ -7,6 +7,7 @@ import type {
   MailFolderSummary,
   NavSection,
 } from "../lib/workspaceTypes.ts";
+import { FeedbackButton } from "./feedback/FeedbackButton.tsx";
 import { SidebarContextMenu, type SidebarMenuState } from "./SidebarAccountMenu.tsx";
 import { SidebarAccountsList } from "./SidebarAccountsList.tsx";
 import { SidebarHeaderBar } from "./SidebarHeaderBar.tsx";
@@ -177,6 +178,9 @@ export function SidebarRail(props: SidebarRailProps) {
       {props.networkSign !== undefined && (
         <div className="shrink-0 pt-2 empty:hidden">{props.networkSign}</div>
       )}
+      <div className="shrink-0 pt-2">
+        <FeedbackButton isWide />
+      </div>
       {menu !== null && (
         <SidebarContextMenu
           menu={menu}

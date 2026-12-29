@@ -103,6 +103,7 @@ interface DesktopBridgeApi extends DesktopFilesApi {
   readonly openInCallApp?: ((link: string) => Promise<void>) | undefined;
   readonly takeOpenedLink?: (() => Promise<string | undefined>) | undefined;
   readonly onLinkOpened?: ((listener: () => void) => () => void) | undefined;
+  readonly takeWindowPicture?: (() => Promise<Uint8Array<ArrayBuffer>>) | undefined;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
   readonly listPrinters: () => Promise<ReadonlyArray<DesktopPrinter>>;
   readonly print: (job: DesktopPrintJob) => Promise<{ ok: boolean; error?: string | undefined }>;
@@ -222,6 +223,11 @@ export async function checkDesktopForUpdates(
     return { status: "error", currentVersion: fallbackVersion };
   }
   return api.checkForUpdates();
+}
+
+/** Takes a JPEG of what the window shows. Null outside the desktop app. */
+export async function takeDesktopWindowPicture(): Promise<Uint8Array<ArrayBuffer> | null> {
+  return (await desktopBridge()?.takeWindowPicture?.()) ?? null;
 }
 
 /** Saves the page as it prints in Downloads, or lets a browser print it. Tells whether it is saved. */

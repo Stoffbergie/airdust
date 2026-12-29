@@ -9,18 +9,25 @@ import type {
   MailFolderSummary,
   NavSection,
 } from "../lib/workspaceTypes.ts";
+import { FeedbackButton } from "./feedback/FeedbackButton.tsx";
 import { SidebarContextMenu, type SidebarMenuState } from "./SidebarAccountMenu.tsx";
 import { SidebarSettingsButton } from "./SidebarSettingsButton.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { AccountGlyph, SectionNavIcon } from "./ui/source-icons.tsx";
 
-const COLLAPSED_NAV: ReadonlyArray<{ readonly id: NavSection; readonly label: string }> = [
-  { id: "inbox", label: "Inbox" },
-  { id: "chats", label: "Chats" },
-  { id: "calendar", label: "Calendar" },
-  { id: "agents", label: "Agents" },
-];
+function listSections(
+  hasReminders: boolean,
+): ReadonlyArray<{ readonly id: NavSection; readonly label: string }> {
+  return [
+    { id: "inbox", label: "Inbox" },
+    { id: "chats", label: "Chats" },
+    { id: "calendar", label: "Calendar" },
+    { id: "notes", label: "Notes" },
+    ...(hasReminders ? [{ id: "reminders" as const, label: "Reminders" }] : []),
+    { id: "agents", label: "Agents" },
+  ];
+}
 
 function CollapsedAccountsList(props: {
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
@@ -147,12 +154,6 @@ export function CollapsedSidebarRail(props: {
   const [menu, setMenu] = useState<SidebarMenuState | null>(null);
   const padClass = isDesktopHost() ? "pt-[54px] pb-3" : "py-3";
   const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
-  const items: ReadonlyArray<{ readonly id: NavSection; readonly label: string }> = [
-    ...COLLAPSED_NAV.slice(0, 3),
-    { id: "notes", label: "Notes" },
-    ...(props.showRemindersSection ? [{ id: "reminders" as const, label: "Reminders" }] : []),
-    { id: "agents", label: "Agents" },
-  ];
 
   return (
     <div
@@ -178,7 +179,7 @@ export function CollapsedSidebarRail(props: {
           aria-hidden="true"
         />
         <CollapsedNavButtons
-          items={items}
+          items={listSections(props.showRemindersSection === true)}
           activeSection={props.activeSection}
           hasInboxSubSelection={
             props.activeAccountFilter !== null || props.activeMailFolder !== null
@@ -198,6 +199,7 @@ export function CollapsedSidebarRail(props: {
       </div>
       <div className="airdust-no-drag flex shrink-0 flex-col items-center gap-1 pt-2">
         {props.networkSign}
+        <FeedbackButton />
         <SidebarSettingsButton
           problem={props.problem}
           sizeClass="h-8 w-8"
