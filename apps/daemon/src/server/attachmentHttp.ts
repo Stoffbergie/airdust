@@ -4,7 +4,8 @@ import type * as NodeHttp from "node:http";
 import { readFileType } from "@airdust/shared/fileTypes";
 
 import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
-import { readOutgoingFile, readOutgoingId } from "../outbox/outgoingFiles.ts";
+import { sniffRasterImage } from "../adapters/rasterImage.ts";
+import { FILE_ID_RE, readOutgoingFile, readOutgoingId } from "../outbox/outgoingFiles.ts";
 import { isChatItem } from "../store/chatFiles.ts";
 import type { KeptFilesSource } from "../store/keptFiles.ts";
 import { readSentPart } from "./byteRange.ts";
@@ -12,6 +13,9 @@ import { serveChatFile } from "./chatFileHttp.ts";
 import { type ChatFileSize, findChatFile } from "./chatFileSource.ts";
 import { buildFileHeaders, canShowInline } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
+
+/** Stands for the message a file is on, while that was not sent yet. */
+const UNSENT_ITEM_ID = "unsent";
 
 function parseAttachmentRoute(
   pathname: string,
@@ -73,6 +77,13 @@ function sendFile(file: FileThatWasRead | undefined, exchange: FileExchange): vo
   sendBytes(bytes, buildFileHeaders({ filename, mimeType, isInline, bytes }), exchange);
 }
 
+/** Reads a picture of a message that was not sent yet. */
+function readUnsentPicture(dataDir: string, id: string): FileThatWasRead | undefined {
+  const bytes = FILE_ID_RE.test(id) ? readOutgoingFile(dataDir, id) : undefined;
+  const mimeType = bytes && sniffRasterImage(bytes);
+  return bytes && mimeType ? { filename: "picture", mimeType, bytes } : undefined;
+}
+
 /** Sends one attachment of a mail or a chat message with non-executable headers. */
 export function serveAttachmentHttpRequest(
   source: KeptFilesSource,
@@ -86,6 +97,10 @@ export function serveAttachmentHttpRequest(
     const parsed = parseAttachmentRoute(parsedUrl.pathname);
     if ("error" in parsed) {
       sendJson(res, 400, { ok: false, error: parsed.error });
+      return;
+    }
+    if (parsed.itemId === UNSENT_ITEM_ID) {
+      sendFile(readUnsentPicture(source.dataDir, parsed.partId), exchange);
       return;
     }
     if (isChatItem(store.db, parsed.itemId)) {

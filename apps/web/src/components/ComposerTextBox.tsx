@@ -24,9 +24,10 @@ import {
   startListAfterDash,
 } from "../lib/writtenEditing.ts";
 import { ComposerHint } from "./ComposerHint.tsx";
+import { PictureTools } from "./PictureTools.tsx";
 
 const TEXT_STYLE =
-  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5 [&_img]:mx-px [&_img]:inline-block [&_img]:h-[22px] [&_img]:align-[-.3em] [&_[data-mention]]:rounded-[5px] [&_[data-mention]]:bg-ink/8 [&_[data-mention]]:px-[5px] [&_[data-mention]]:font-semibold";
+  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5 [&_img]:mx-px [&_img]:inline-block [&_img]:h-[22px] [&_img]:align-[-.3em] [&_img[data-file-id]]:mx-0 [&_img[data-file-id]]:my-1 [&_img[data-file-id]]:mr-2 [&_img[data-file-id]]:h-[132px] [&_img[data-file-id]]:max-w-full [&_img[data-file-id]]:cursor-pointer [&_img[data-file-id]]:rounded-[10px] [&_img[data-file-id]]:object-cover [&_img[data-file-id]]:align-bottom [&_[data-mention]]:rounded-[5px] [&_[data-mention]]:bg-ink/8 [&_[data-mention]]:px-[5px] [&_[data-mention]]:font-semibold";
 
 /** Shows a text that was changed elsewhere. What was typed here is in the box already. */
 function useShownText(
@@ -115,7 +116,7 @@ function copySelectionWithEmoji(event: ClipboardEvent<HTMLDivElement>, isCut: bo
   const range = selection.getRangeAt(0);
   if (!event.currentTarget.contains(range.commonAncestorContainer)) return false;
   const fragment = range.cloneContents();
-  if (fragment.querySelector("img[data-emoji]") === null) return false;
+  if (fragment.querySelector("img[data-emoji], img[data-file-id]") === null) return false;
   const trailingBreak = hasTrailingEmptyBlock(fragment);
   const box = wrapWithAncestors(fragment, range.commonAncestorContainer, event.currentTarget);
   const plain = toPlainText(readWrittenDom(box));
@@ -143,7 +144,6 @@ function handlePaste(event: ClipboardEvent<HTMLDivElement>, takesFiles: boolean)
 
 function handleDrop(event: DragEvent<HTMLDivElement>): void {
   event.preventDefault();
-  if (event.dataTransfer.files.length > 0) return;
   const range = document.caretRangeFromPoint(event.clientX, event.clientY);
   if (range !== null)
     window
@@ -154,6 +154,7 @@ function handleDrop(event: DragEvent<HTMLDivElement>): void {
         range.startContainer,
         range.startOffset,
       );
+  if (event.dataTransfer.files.length > 0) return;
   insertTransfer(event.currentTarget, event.dataTransfer);
 }
 
@@ -184,7 +185,7 @@ export function ComposerTextBox(props: {
   useMentionClicks(boxRef);
   const hasMentionOptions = mentions !== undefined && mentions.isOpen && mentions.people.length > 0;
   return (
-    <div className="group grid">
+    <div className="group relative grid">
       <ComposerHint
         written={written}
         placeholder={props.placeholder}
@@ -225,6 +226,7 @@ export function ComposerTextBox(props: {
         onDragStart={(event) => event.preventDefault()}
         className={`min-w-0 [grid-area:1/1] ${TEXT_STYLE} ${isDisabled ? "opacity-50" : ""} ${props.className ?? ""}`}
       />
+      <PictureTools boxRef={boxRef} />
     </div>
   );
 }

@@ -14,7 +14,7 @@ const KEEP_UNUSED_MS = 60 * 24 * 60 * 60 * 1000;
 const RECENT_FILES = 4;
 const RECENT_MESSAGES = 50;
 const OUTGOING_SCHEME = "outgoing-file:";
-const FILE_ID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+export const FILE_ID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const MIME_TYPE_RE = /^[\w.+-]+\/[\w.+-]+$/;
 
 /** A file saved for sending, as stored with an unfinished or queued mail. */

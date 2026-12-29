@@ -1,6 +1,6 @@
 import type { WrittenText } from "@airdust/contracts";
 
-import { writtenToHtml } from "./writtenDom.ts";
+import { isFilledSpan, writtenToHtml } from "./writtenDom.ts";
 
 export type TextFormat = "bold" | "italic" | "underline" | "list";
 
@@ -133,7 +133,7 @@ function insertFilled(box: HTMLElement, written: WrittenText): void {
 export function insertWritten(box: HTMLElement | null, written: WrittenText): void {
   if (box === null || written.length === 0) return;
   focusTextBox(box);
-  const isFilled = ({ spans }: WrittenText[number]) => spans.some(({ text }) => text.length > 0);
+  const isFilled = ({ spans }: WrittenText[number]) => spans.some(isFilledSpan);
   const start = written.findIndex(isFilled);
   if (start === -1) {
     insertLines(written.length - 1);
@@ -143,6 +143,66 @@ export function insertWritten(box: HTMLElement | null, written: WrittenText): vo
   insertLines(start);
   insertFilled(box, written.slice(start, end));
   insertLines(written.length - end);
+}
+
+const LINES = "div, li";
+
+/** The line the cursor is in. The first line of a box has no element until there is a second. */
+function findLine(box: HTMLElement, { startContainer: node }: Range): Element {
+  const element = node instanceof Element ? node : node.parentElement;
+  return element?.closest(LINES) ?? box;
+}
+
+function hasNothingBefore(line: Element, cursor: Range): boolean {
+  const before = document.createRange();
+  before.setStart(line, 0);
+  before.setEnd(cursor.startContainer, cursor.startOffset);
+  return before.toString() === "" && before.cloneContents().querySelector("img") === null;
+}
+
+/** The line above an empty one, when there is nothing but pictures in it. */
+function findPicturesAbove(box: HTMLElement, line: Element): Element | undefined {
+  const above = line === box ? null : line.previousElementSibling;
+  const isEmpty = line.textContent === "" && line.querySelector("img") === null;
+  if (above === null || !isEmpty || above.textContent !== "") return undefined;
+  return above.querySelector("img[data-file-id]") === null ? undefined : above;
+}
+
+/**
+ * Puts pictures on a line of their own where the cursor is, or beside the ones right above it. The
+ * cursor is under them after that.
+ */
+export function insertPictures(box: HTMLElement, fileIds: ReadonlyArray<string>): void {
+  if (fileIds.length === 0) return;
+  focusTextBox(box);
+  const cursor = selectionIn(box);
+  if (cursor === undefined) return;
+  const pictures: WrittenText = [
+    { kind: "text", spans: fileIds.map((fileId) => ({ text: "", fileId })) },
+  ];
+  const html = writtenToHtml(pictures, undefined);
+  const line = findLine(box, cursor);
+  const above = findPicturesAbove(box, line);
+  if (above !== undefined) {
+    window.getSelection()?.selectAllChildren(above);
+    window.getSelection()?.collapseToEnd();
+    change("insertHTML", html);
+    window.getSelection()?.collapse(above.nextElementSibling, 0);
+    return;
+  }
+  if (!cursor.collapsed) deleteSelection();
+  if (!hasNothingBefore(line, selectionIn(box) ?? cursor)) insertLine();
+  change("insertHTML", html);
+  insertLine();
+}
+
+/** Takes a picture out of a text, in a way that Undo brings back. */
+export function removePicture(box: HTMLElement, picture: Element): void {
+  box.focus();
+  const range = document.createRange();
+  range.selectNode(picture);
+  selectRange(range);
+  deleteSelection();
 }
 
 /** Makes the selected words a link, and leaves their formatting and lines as they are. */
