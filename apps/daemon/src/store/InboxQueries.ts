@@ -210,6 +210,8 @@ function buildListedRowsSql(
 export interface PlacedInboxItem {
   readonly id: string;
   readonly accountId: string;
+  /** What it is about now, which for a chat is its newest message that counts. */
+  readonly targetId: string;
   readonly cameAt: number;
   readonly item: InboxItemView;
 }
@@ -231,6 +233,7 @@ export function readInboxRows(
   return rows.map((row) => ({
     id: row.id,
     accountId: row.account_id,
+    targetId: row.target_id,
     cameAt: row.came_at,
     item: mapInboxRow(row, options.liveNowMs, findPicture),
   }));
