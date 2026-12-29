@@ -118,6 +118,11 @@ function findThreadId(
   return isInThread === undefined ? undefined : thread.id;
 }
 
+/** Whether a message is still there. Next to a deleted one there is no telling what comes. */
+function hasMessage(db: DatabaseSync, messageId: string): boolean {
+  return sqlGet(db, `SELECT 1 FROM items WHERE id = ?`, messageId) !== undefined;
+}
+
 /** Counts the messages after the given one. */
 function countLater(
   db: DatabaseSync,
@@ -248,7 +253,8 @@ export function readScopedChat(
     ...accounts.ids,
   );
   if (chat === undefined) return undefined;
-  const { beside } = request;
+  const beside =
+    request.beside && hasMessage(db, request.beside.messageId) ? request.beside : undefined;
   const threadId = findThreadId(db, chat, { messageId, beside });
   const threadStart = readThreadStart(db, threadId);
   const pageLimit = Math.max(1, (request.limit ?? CHAT_MESSAGE_LIMIT) - threadStart.length);
