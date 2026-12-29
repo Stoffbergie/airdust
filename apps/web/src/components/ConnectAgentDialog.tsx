@@ -96,8 +96,7 @@ function RightsFields(props: {
  */
 export function ConnectAgentDialog(props: {
   readonly accounts: ReadonlyArray<AccountSummary>;
-  /** Goes to the step before this one, during the first setup. */
-  readonly onBack?: (() => void) | undefined;
+  readonly onBack: () => void;
   readonly onClose: () => void;
   readonly onConnect: (request: AgentRequest) => Promise<unknown>;
 }) {
@@ -130,17 +129,15 @@ export function ConnectAgentDialog(props: {
 
   return (
     <PaneDialog
-      label="Connect an agent"
+      label="Set up by hand"
       isBusy={isBusy}
       onSubmit={() => void connect()}
-      onClose={props.onBack !== undefined ? () => undefined : props.onClose}
+      onClose={props.onBack}
       footer={
         <>
-          {props.onBack !== undefined && (
-            <ActionButton tone="ghost" size="lg" className="mr-auto" onClick={props.onBack}>
-              Back
-            </ActionButton>
-          )}
+          <ActionButton tone="ghost" size="lg" className="mr-auto" onClick={props.onBack}>
+            Back
+          </ActionButton>
           <ActionButton tone="ghost" size="lg" onClick={props.onClose}>
             Cancel
           </ActionButton>

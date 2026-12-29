@@ -13,7 +13,7 @@ import type {
   SourceStatusSummary,
   SystemPermissionsState,
 } from "../lib/workspaceTypes.ts";
-import { ConnectAgentDialog } from "./ConnectAgentDialog.tsx";
+import { ConnectAgentStep } from "./ConnectAgentStep.tsx";
 import { OnboardingChoosePanel } from "./OnboardingChoosePanel.tsx";
 import { OnboardingPermissionsPanel } from "./OnboardingPermissionsPanel.tsx";
 import { SourceCalendarPanel } from "./SourceCalendarPanel.tsx";
@@ -267,15 +267,15 @@ export function OnboardingOverlay(props: OnboardingOverlayProps) {
       return null;
     case "agent":
       return (
-        <ConnectAgentDialog
+        <ConnectAgentStep
           accounts={props.accounts}
+          onConnect={props.onConnectAgent}
           onBack={
             props.origin === "onboarding"
               ? () => handleBack(openedFromChoose ? "choose" : "teams")
               : undefined
           }
           onClose={props.origin === "agents" ? props.onCloseToAgents : props.onFinishOnboarding}
-          onConnect={props.onConnectAgent}
         />
       );
   }

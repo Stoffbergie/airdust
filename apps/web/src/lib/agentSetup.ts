@@ -36,6 +36,24 @@ function quoteForShell(value: string): string {
   return /^[\w./=:-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
+/** How an assistant reaches this Airdust. */
+export type AgentCommand = Pick<AgentConnectResult, "command" | "socketPath">;
+
+/** Where the command looks when it is not told otherwise. */
+const USUAL_SOCKET = "/Library/Application Support/Airdust/d.sock";
+
+/** Writes what to paste into any assistant so that it asks for access by itself. */
+export function writeConnectMessage({ command, socketPath }: AgentCommand) {
+  const place = socketPath.endsWith(USUAL_SOCKET) ? "" : ` --socket ${quoteForShell(socketPath)}`;
+  return {
+    before:
+      "Connect yourself to Airdust, the app on this Mac with my mail, chats and calendar. Run this with your own name and why you need it:",
+    command: `${quoteForShell(command)}${place} connect --name "…" --level read --reason "…"`,
+    after:
+      "The level is read, draft (you write answers, I send them) or write (you send answers yourself). Ask for the least you need, then do what the command tells you.",
+  };
+}
+
 /** Names the server so that a second connection of the same assistant gets an entry of its own. */
 function nameServer({ name, client }: Pick<AgentConnectionView, "name" | "client">): string {
   return `airdust${name.slice(client.length).replaceAll(" ", "-")}`;

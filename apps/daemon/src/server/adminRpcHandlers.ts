@@ -66,6 +66,7 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
       way: way === "reference" || way === "context" ? way : undefined,
     });
   },
+  "agents.describeSetup": (ctx) => describeAgentSetup(NodePath.dirname(ctx.store.dbPath)),
   "agents.connect": (ctx, p) => {
     const minted = connectNewAgent(ctx.store, {
       clientLabel: str(p, "clientLabel", "Claude Desktop"),
