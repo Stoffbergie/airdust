@@ -28,7 +28,7 @@ const HEADING_LOOK: Readonly<Record<number, string>> = {
   2: `mt-3 first:mt-0 ${HEADING_SIZE[2] ?? ""}`,
   3: "mt-2.5 first:mt-0",
 };
-const BARE_LINK = /^https?:\/\/\S+$/i;
+const BARE_LINK = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)*(?::\d+)?[/?#]\S+$/i;
 
 function keyByOffset<T>(
   parts: ReadonlyArray<T>,
