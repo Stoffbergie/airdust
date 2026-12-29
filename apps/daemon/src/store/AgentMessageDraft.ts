@@ -29,6 +29,8 @@ export type DraftMessageOutcome =
       readonly accountId: string;
       readonly to: string;
       readonly subject: string;
+      /** The chat it is written in. Nothing for a mail. */
+      readonly channelId?: string | undefined;
     }
   | {
       readonly ok: false;
@@ -81,7 +83,7 @@ function createChatMessageDraft(
   const subject = `Message in ${name}`;
   const waiting = listWaitingMessages(store, connectionId, { accountId, chatId: channelId });
   const same = waiting.find((message) => message.text === text);
-  if (same !== undefined) return { ok: true, id: same.id, accountId, to: name, subject };
+  if (same !== undefined) return { ok: true, id: same.id, accountId, to: name, subject, channelId };
   if (waiting.length > 0) return { ok: false, problem: "alreadyWaiting" };
   const id = insertAgentDraft(store, {
     connectionId,
@@ -93,7 +95,7 @@ function createChatMessageDraft(
     toJson: "[]",
     chat: { id: channelId, name, source },
   });
-  return { ok: true, id, accountId, to: name, subject };
+  return { ok: true, id, accountId, to: name, subject, channelId };
 }
 
 /** Reads only the addresses. A name that a connection makes up could hide whose address it is. */

@@ -5,9 +5,13 @@ import { isAccessCall } from "./accessCalls.ts";
 import type { DaemonRuntime } from "./DaemonRuntime.ts";
 import { readJsonBody, sendJson } from "./httpHelpers.ts";
 
+/** What a connection does with a message it wrote. Its minute to take one back does not wait. */
+const OWN_MESSAGE_CALLS: ReadonlySet<string> = new Set(["messages.status", "messages.withdraw"]);
+
 /** Asking for access needs nothing read, and must not tell what is read. */
 async function readFor(runtime: DaemonRuntime, method: string) {
-  return isAccessCall(method) ? undefined : runtime.catchUpForReader();
+  if (isAccessCall(method) || OWN_MESSAGE_CALLS.has(method)) return undefined;
+  return runtime.catchUpForReader();
 }
 
 async function handleLocalCallRequest(

@@ -5,14 +5,7 @@ import type { SignedMail } from "../outbox/mailSignature.ts";
 import { type AccountReadState, describeReadState } from "./accountReadState.ts";
 import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
 import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
-import {
-  createAgentMessageDraft,
-  type DraftMessageOutcome,
-  type MessageRequest,
-} from "./AgentMessageDraft.ts";
-import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
-import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
-import { sendAgentReply, type SendReplyOutcome } from "./AgentReplySend.ts";
+import { openScopedMessages, type ScopedMessages } from "./ownMessages.ts";
 import {
   type AttachmentRequest,
   findScopedAttachment,
@@ -52,14 +45,8 @@ export interface ScopedDb {
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
   listChats(page: Page): PageOf<Record<string, unknown>>;
   readonly calendar: ScopedCalendar;
-  /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
-  draftReply(itemId: string, text: string): DraftReplyOutcome;
-  /** Leaves a message of its own waiting for the person, at every level that may write drafts. */
-  draftMessage(
-    message: Omit<MessageRequest, "connectionId" | "accountIds" | "allowedIds">,
-  ): DraftMessageOutcome;
-  /** Sends a reply without asking, in an account the connection may send from. */
-  sendReply(itemId: string, text: string): SendReplyOutcome;
+  /** What it writes, and what became of it. */
+  readonly messages: ScopedMessages;
 }
 
 interface ScopedDbHost {
@@ -77,6 +64,7 @@ export function createScopedDb(
     readonly connectionId: string;
     readonly rights: AgentRights;
     readonly sign: (accountId: string) => SignedMail;
+    readonly readSignature: (accountId: string) => string | undefined;
   },
 ): ScopedDb {
   const { store } = host;
@@ -110,21 +98,6 @@ export function createScopedDb(
     },
     listChats: (page) => takePage(listScopedChats(store.db, accountIds, rights.draft), page),
     calendar: openScopedCalendar(store.db, accountIds),
-    draftReply: (itemId, text) =>
-      createAgentReplyDraft(store, {
-        connectionId: grant.connectionId,
-        accountIds,
-        allowedIds: rights.draft,
-        itemId,
-        text,
-      }),
-    draftMessage: (message) =>
-      createAgentMessageDraft(store, {
-        ...message,
-        connectionId: grant.connectionId,
-        accountIds,
-        allowedIds: rights.draft,
-      }),
-    sendReply: (itemId, text) => sendAgentReply(store, { ...grant, accountIds, itemId, text }),
+    messages: openScopedMessages(store, { ...grant, rights, accountIds }),
   };
 }

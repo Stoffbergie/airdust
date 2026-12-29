@@ -7,8 +7,20 @@ import { WrittenText } from "./written.ts";
 /** Clickable audit log row linking back to the touched item or channel. */
 export const AgentActivityView = Schema.Struct({
   id: Schema.String,
-  /** Whether it sent or wrote something, or only looked: at one item, a file, a list or a search. */
-  kind: Schema.Literals(["sent", "sending", "draft", "read", "file", "list", "search"]),
+  /**
+   * Whether it sent, wrote or took back something, or only looked: at one item, a file, a list or a
+   * search.
+   */
+  kind: Schema.Literals([
+    "sent",
+    "sending",
+    "draft",
+    "withdrawn",
+    "read",
+    "file",
+    "list",
+    "search",
+  ]),
   /** What it was done with. Not known for what was done before Airdust kept it apart. */
   title: Schema.optional(Schema.String),
   description: Schema.String,

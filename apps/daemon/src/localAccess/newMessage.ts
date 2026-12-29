@@ -25,7 +25,7 @@ export const draftMessage: Operation = (scoped, params) => {
   const to = readText(params, "to");
   if (to === "") throw new ArgumentError(PROBLEMS.notFound);
   const accountIds = scoped.accounts.map(({ id }) => id);
-  const outcome = scoped.draftMessage({
+  const outcome = scoped.messages.draftMessage({
     to,
     text,
     subject: readExactText(params, "subject").replace(/\s+/g, " ").trim(),
@@ -39,6 +39,7 @@ export const draftMessage: Operation = (scoped, params) => {
   }
   const { id, accountId, subject } = outcome;
   const state = "waiting for the person to approve it";
-  const data = { id, accountId, to: outcome.to, subject, state };
+  const finished = scoped.messages.finishText(outcome, text);
+  const data = { id, accountId, to: outcome.to, subject, text: finished, state };
   return { ok: true, data, use: describeDraft(outcome) };
 };

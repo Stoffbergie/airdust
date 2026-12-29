@@ -15,8 +15,14 @@ const UNDERWAY = new Set(["pending_undo", "dispatching", "uncertain"]);
 /** What a connection did when it left a draft. Its line stays, also when the draft is then read. */
 export const WROTE_A_DRAFT = "Wrote a draft";
 
+/** What a connection did when it withdrew what it wrote. */
+export const TOOK_BACK_A_MESSAGE = "Took back a message";
+
 /** What a connection did when it read a file that came with a message. */
 export const READ_A_FILE = "Read this file";
+
+/** What is always about another message, also when that has the same title. */
+const ALWAYS_ITS_OWN_LINE = new Set([WROTE_A_DRAFT, TOOK_BACK_A_MESSAGE]);
 
 /** How the line of an empty list starts. It is not kept, so that it takes the place of nothing. */
 const EMPTY_LIST = "Looked at 0 ";
@@ -55,7 +61,7 @@ interface LatestActivityRow {
 function isRepeat(latest: LatestActivityRow, use: AgentUse): boolean {
   const hasTarget = use.inboxId !== undefined || use.channelId !== undefined;
   return (
-    latest.description !== WROTE_A_DRAFT &&
+    !ALWAYS_ITS_OWN_LINE.has(latest.description) &&
     (hasTarget || latest.description === use.description) &&
     (latest.description === READ_A_FILE) === (use.description === READ_A_FILE) &&
     latest.title === use.title &&
@@ -145,6 +151,7 @@ function readLookKind(description: string): "read" | "file" | "list" | "search" 
  */
 function readKind(row: OutcomeRow): AgentActivityView["kind"] {
   if (row.outbox_state === null) {
+    if (row.description === TOOK_BACK_A_MESSAGE) return "withdrawn";
     if (row.description === WROTE_A_DRAFT) return "draft";
     if (row.id.startsWith(OUTBOX_ID_PREFIX)) return "sent";
     return readLookKind(row.description);

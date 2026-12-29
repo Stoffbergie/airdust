@@ -1,6 +1,6 @@
 // @effect-diagnostics globalTimers:off globalDate:off
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
-import { signMail } from "../outbox/mailSignature.ts";
+import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
 import { AGENT_GRACE_MS } from "../outbox/sendGrace.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import {
@@ -54,6 +54,8 @@ function resolveScopedDb(host: AgentHost, rawToken: string): ScopedDb | undefine
     connectionId: row.id,
     rights: readSignedRights(row),
     sign: (accountId) => signMail(host, accountId, true),
+    readSignature: (accountId) =>
+      host.mode === "live" ? readMailSignature(accountId)?.text : undefined,
   });
 }
 
