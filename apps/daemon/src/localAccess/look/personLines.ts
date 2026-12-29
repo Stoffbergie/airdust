@@ -50,7 +50,7 @@ export function writePerson(person: OnePerson, reader: Reader): string {
         : "",
       ...messages.slice(0, MESSAGES).map(({ line }) => line),
       messages.length === 0 ? "Nothing from the last 30 days." : "",
-      isCut ? `[more: look "from:${email ?? `"${name}"`}"]` : "",
+      isCut ? `[more: look ${JSON.stringify(`from:${email ?? quote(name)}`)}]` : "",
       meetings.length === 0 ? "" : "Meetings, the next ones and the last:",
       ...meetings.map((meeting) => writeEventLine(meeting, reader)),
     ],

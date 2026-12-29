@@ -87,9 +87,13 @@ async function findPerson(who: string, reader: Reader, nowMs: number): Promise<s
   return `${writePerson(likely, reader)}\nOthers with this name: ${names.slice(0, FEW).join(", ")}`;
 }
 
-/** Gives the day that is meant: for what is planned the next one, and else the last one. */
-function pickTime({ times, kind }: Question, isPlan: boolean): TimeRange | undefined {
-  return isPlan || kind === "event" ? times.at(-1) : times[0];
+/** Gives the day that is meant: for what is planned today or the next one, and else the last one. */
+function pickTime(
+  { times, kind }: Question,
+  { isPlan, nowMs }: { readonly isPlan: boolean; readonly nowMs: number },
+): TimeRange | undefined {
+  if (!isPlan && kind !== "event") return times[0];
+  return times.find(({ toMs }) => toMs > nowMs) ?? times.at(-1);
 }
 
 /** What to search for, and whether the meetings of those days are listed elsewhere. */
@@ -97,6 +101,7 @@ interface SearchedQuestion {
   readonly text: string;
   readonly question: Question;
   readonly isBesideMeetings: boolean;
+  readonly nowMs: number;
 }
 
 /** Searches for what was asked, and without the time in it when nothing is from then. */
@@ -105,18 +110,21 @@ async function search(asked: SearchedQuestion, reader: Reader): Promise<string> 
   const { scoped } = reader;
   const { from, kind, account, skip } = question;
   const accountIds = account === undefined ? undefined : findAccounts(account, reader);
-  const find = async (query: string, range: TimeRange | undefined) => {
-    const page = { offset: skip, limit: RESULTS };
-    const request = { query, from, kind, accountIds, range, page };
+  const always = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
+  const find = async (query: string, time: TimeRange | undefined, offset = skip) => {
+    const range = time ?? (query === "" ? always : undefined);
+    const page = { offset, limit: RESULTS };
+    const leavesOutEvents = asked.isBesideMeetings;
+    const request = { query, from, kind, accountIds, range, leavesOutEvents, page };
     scoped.recordUse(describeSearch(request, account));
     return scoped.search(request);
   };
-  const range = pickTime(question, false);
-  const always = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
+  const range = pickTime(question, { isPlan: false, nowMs: asked.nowMs });
   const { words, allWords } = question;
-  const found = await find(words, range ?? (words === "" ? always : undefined));
-  const answer = await writeResults(found, asked, reader);
-  if (answer !== "" || words === "" || range === undefined) return answer;
+  const answer = await writeResults(await find(words, range), asked, reader);
+  const isOnlyTime = words === "" && from === undefined;
+  if (answer !== "" || isOnlyTime || range === undefined) return answer;
+  if (skip > 0 && (await find(words, range, 0)).results.length > 0) return "";
   const withAllWords = await find(allWords, undefined);
   const isWhole = withAllWords.notAllWords === undefined && withAllWords.results.length > 0;
   const anyTime = isWhole ? withAllWords : await find(words, undefined);
@@ -136,18 +144,16 @@ function describeSpan({ fromMs, toMs }: TimeRange, { now }: Reader): string {
 
 /** Tells what is on in some days, and what was written on them. */
 async function describeDays(text: string, question: Question, nowMs: number, reader: Reader) {
-  if (question.skip > 0) return search({ text, question, isBesideMeetings: true }, reader);
-  const range = pickTime(question, true) ?? { fromMs: nowMs, toMs: nowMs };
+  const asked = { text, isBesideMeetings: true, nowMs };
+  if (question.skip > 0) return search({ ...asked, question }, reader);
+  const range = pickTime(question, { isPlan: true, nowMs }) ?? { fromMs: nowMs, toMs: nowMs };
   const { events, hasMoreEvents } = reader.scoped.calendar.listEvents(range, {
     offset: 0,
     limit: EVENTS,
   });
   reader.scoped.recordUse(describeList("calendar", events.length));
   const past = { ...question, times: [{ ...range, toMs: Math.min(range.toMs, nowMs) }] };
-  const cameIn =
-    range.fromMs < nowMs
-      ? await search({ text, question: past, isBesideMeetings: true }, reader)
-      : "";
+  const cameIn = range.fromMs < nowMs ? await search({ ...asked, question: past }, reader) : "";
   const noMeetings = canReadCalendar(reader)
     ? `No meetings ${describeSpan(range, reader)}.`
     : NO_CALENDAR;
@@ -161,14 +167,15 @@ async function describeDays(text: string, question: Question, nowMs: number, rea
   );
 }
 
-/** Finds a chat or a person when the question is nothing more than their name. */
+/** Finds a chat or a person when the question is nothing more than their name, also with a day. */
 async function findByName(
-  { words, times, skip }: Question,
+  { words, allWords, times, skip }: Question,
   nowMs: number,
   reader: Reader,
 ): Promise<string | undefined> {
-  if (words === "" || words.includes('"') || times.length > 0 || skip > 0) return undefined;
-  return (await openChatCalled(words, reader)) ?? findPerson(words, reader, nowMs);
+  const hasTimeLimit = times.length > 0 && words === allWords;
+  if (words === "" || words.includes('"') || hasTimeLimit || skip > 0) return undefined;
+  return (await openChatCalled(allWords, reader)) ?? findPerson(allWords, reader, nowMs);
 }
 
 /** Answers one question: a day, a chat or person by name, or else what a search for it finds. */
@@ -183,7 +190,7 @@ export async function answerQuestion(
     const named = await findByName(question, nowMs, reader);
     if (named !== undefined) return named;
   }
-  const found = await search({ text, question, isBesideMeetings: false }, reader);
+  const found = await search({ text, question, isBesideMeetings: false, nowMs }, reader);
   const noCalendar = kind === "event" && !canReadCalendar(reader) ? ` ${NO_CALENDAR}` : "";
   return found || `${NOTHING} for ${quote(text)}.${noCalendar}`;
 }

@@ -45,20 +45,16 @@ function writeChatName(chat: Entry, { scoped }: Reader): string {
   return `${scoped.shortenId("chat", readEntryText(chat, "id"))} chat ${readEntryText(chat, "name")}`;
 }
 
-/** What was asked, and whether the meetings of those days are listed elsewhere. */
+/** What was asked, also as it was written. */
 interface ResultsRequest {
   readonly text: string;
   readonly question: Question;
-  readonly isBesideMeetings: boolean;
 }
 
 /** Leaves out kinds that were not asked for. A search also gives names of files and channels. */
-function pickKinds(found: ScopedSearchResult, { question, isBesideMeetings }: ResultsRequest) {
-  const { kind } = question;
+function pickKinds(found: ScopedSearchResult, { kind }: Question) {
   return {
-    hits: withoutTwins(found.results).filter(
-      (hit) => !isBesideMeetings || hit["kind"] !== "calendar",
-    ),
+    hits: withoutTwins(found.results),
     files: kind === undefined || kind === "file" ? found.attachments : [],
     chats: kind === undefined || kind === "chat" ? found.channels : [],
   };
@@ -85,7 +81,7 @@ export async function writeResults(
   reader: Reader,
 ): Promise<string> {
   const { text, question } = request;
-  const { hits, files, chats } = pickKinds(found, request);
+  const { hits, files, chats } = pickKinds(found, question);
   const bestId = pickBest(hits, files, question);
   const opened = bestId === undefined ? undefined : await openOne(bestId, reader);
   const isHitOpen = opened !== undefined && hits.length > 0;

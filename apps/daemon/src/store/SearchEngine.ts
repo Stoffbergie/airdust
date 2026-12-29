@@ -239,8 +239,8 @@ function readEntityExtras(
 }
 
 /**
- * Keeps one kind of result, as Teams has chats and meetings, and the mail of a whole address. The
- * words of an address are also in a longer one.
+ * Keeps the kinds of result asked for, as Teams has chats and meetings, and the mail of a whole
+ * address. The words of an address are also in a longer one.
  */
 function keepWanted(
   hits: ReadonlyArray<SearchHitView>,
@@ -250,6 +250,7 @@ function keepWanted(
   return hits.filter(
     ({ kind, senderEmail }) =>
       (limits?.kind === undefined || kind === limits.kind) &&
+      (limits?.leavesOutEvents !== true || kind !== "calendar") &&
       (address === undefined || kind !== "mail" || senderEmail?.toLowerCase() === address),
   );
 }

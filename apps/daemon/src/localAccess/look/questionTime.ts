@@ -11,6 +11,8 @@ const UNIT_MS: Readonly<Record<string, number>> = {
 const TIME_AGO = /^(\d{1,3})([mhdw])$/;
 const DAY = /^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/;
 const MOMENT = /^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:\d{2})?$/;
+/** How far behind the start of a range the end is looked for, so that it can be in the next year. */
+const AFTER_START_MS = 90 * DAY_MS;
 const WEEKDAYS = "sunday monday tuesday wednesday thursday friday saturday".split(" ");
 
 function startOfDate(year: number, month: number, day: number): number | undefined {
@@ -45,7 +47,8 @@ function readMoment(text: string, nowMs: number): TimeRange | undefined {
   if (amount !== undefined) {
     return { fromMs: nowMs - Number(amount) * (UNIT_MS[unit] ?? 0), toMs: nowMs };
   }
-  const momentMs = MOMENT.test(text) ? Date.parse(text.toUpperCase()) : NaN;
+  const isMoment = MOMENT.test(text) && readDay(text.slice(0, 10), nowMs) !== undefined;
+  const momentMs = isMoment ? Date.parse(text.toUpperCase()) : NaN;
   if (Number.isNaN(momentMs)) return undefined;
   return { fromMs: momentMs, toMs: momentMs + (UNIT_MS["m"] ?? 0) };
 }
@@ -61,12 +64,13 @@ function readOneTime(text: string, nowMs: number): ReadonlyArray<TimeRange> {
  * can be the last or the next one it gives both.
  */
 export function readTimes(text: string, nowMs: number): ReadonlyArray<TimeRange> {
-  const [first = "", last] = text.toLowerCase().trim().split("..");
+  const [first = "", last, ...rest] = text.toLowerCase().trim().split("..");
   if (last === undefined) return readOneTime(first, nowMs);
   const [from] = readOneTime(first, nowMs);
-  const to = readOneTime(last, nowMs).find(({ toMs }) => from !== undefined && toMs > from.fromMs);
-  if (from === undefined || to === undefined) return [];
-  return [{ fromMs: from.fromMs, toMs: to.toMs }];
+  if (from === undefined || rest.length > 0) return [];
+  const ends = [...readOneTime(last, nowMs), readDay(last, from.fromMs + AFTER_START_MS)];
+  const end = ends.find((one) => one !== undefined && one.toMs > from.fromMs);
+  return end === undefined ? [] : [{ fromMs: from.fromMs, toMs: end.toMs }];
 }
 
 /** Finds the time that some of the words of a question name, and the words without it. */

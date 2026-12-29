@@ -42,10 +42,11 @@ function readKind(text: string | undefined): Question["kind"] {
   throw new ArgumentError(`type: has to be one of ${SEARCH_KINDS.join(", ")}`);
 }
 
-/** Adds a limit. One without a value would find more than was asked for. */
+/** Adds a limit. One without a letter or number would find more than was asked for. */
 function addLimit(given: Map<Operator, string>, name: Operator, value: string): void {
   const text = value.replaceAll('"', "").trim();
-  if (text === "") throw new ArgumentError(`${name}: needs something behind it, without a space`);
+  if (!/[\p{L}\p{N}]/u.test(text))
+    throw new ArgumentError(`${name}: needs a word or number right behind it`);
   given.set(name, text);
 }
 
