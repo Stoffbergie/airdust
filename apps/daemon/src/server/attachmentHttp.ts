@@ -4,6 +4,7 @@ import type * as NodeHttp from "node:http";
 import { readFileType } from "@airdust/shared/fileTypes";
 
 import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
+import { readOutgoingFile, readOutgoingId } from "../outbox/outgoingFiles.ts";
 import { isChatItem } from "../store/chatFiles.ts";
 import type { KeptFilesSource } from "../store/keptFiles.ts";
 import { readSentPart } from "./byteRange.ts";
@@ -45,6 +46,33 @@ function readSize({ searchParams }: URL): ChatFileSize {
   return size === "preview" || size === "pdf" ? size : "whole";
 }
 
+interface FileExchange {
+  readonly parsedUrl: URL;
+  readonly req: NodeHttp.IncomingMessage;
+  readonly res: NodeHttp.ServerResponse;
+}
+
+interface FileThatWasRead {
+  readonly filename: string;
+  readonly mimeType: string;
+  readonly bytes: Buffer;
+}
+
+/** Sends a file, unless it is not there or the window asks to show what it cannot. */
+function sendFile(file: FileThatWasRead | undefined, exchange: FileExchange): void {
+  if (file === undefined) {
+    sendJson(exchange.res, 404, { ok: false, error: "Attachment not available" });
+    return;
+  }
+  const { filename, mimeType, bytes } = file;
+  const isInline = exchange.parsedUrl.searchParams.get("inline") === "1";
+  if (isInline && !canShowInline(mimeType, bytes)) {
+    sendJson(exchange.res, 415, { ok: false, error: "This file cannot be shown here" });
+    return;
+  }
+  sendBytes(bytes, buildFileHeaders({ filename, mimeType, isInline, bytes }), exchange);
+}
+
 /** Sends one attachment of a mail or a chat message with non-executable headers. */
 export function serveAttachmentHttpRequest(
   source: KeptFilesSource,
@@ -53,6 +81,7 @@ export function serveAttachmentHttpRequest(
   req: NodeHttp.IncomingMessage,
 ): void {
   const { store } = source;
+  const exchange = { parsedUrl, req, res };
   try {
     const parsed = parseAttachmentRoute(parsedUrl.pathname);
     if ("error" in parsed) {
@@ -60,28 +89,24 @@ export function serveAttachmentHttpRequest(
       return;
     }
     if (isChatItem(store.db, parsed.itemId)) {
-      void serveChatFile(findChatFile(store, parsed, readSize(parsedUrl)), {
-        source,
-        ...parsed,
-        parsedUrl,
-        req,
-        res,
-      });
+      const file = findChatFile(store, parsed, readSize(parsedUrl));
+      const outgoingId = readOutgoingId(file?.url);
+      if (file === undefined || outgoingId === undefined) {
+        void serveChatFile(file, { source, ...parsed, ...exchange });
+        return;
+      }
+      const bytes = readOutgoingFile(source.dataDir, outgoingId);
+      sendFile(bytes && { filename: file.name, mimeType: file.mimeType, bytes }, exchange);
       return;
     }
     const attachment = readMailAttachmentBytes(store, parsed.itemId, parsed.partId);
     if (attachment === undefined) {
-      sendJson(res, 404, { ok: false, error: "Attachment not available" });
+      sendFile(undefined, exchange);
       return;
     }
     const { filename, sentName, bytes } = attachment;
     const mimeType = readFileType({ name: sentName, mimeType: attachment.mimeType });
-    const isInline = parsedUrl.searchParams.get("inline") === "1";
-    if (isInline && !canShowInline(mimeType, bytes)) {
-      sendJson(res, 415, { ok: false, error: "This file cannot be shown here" });
-      return;
-    }
-    sendBytes(bytes, buildFileHeaders({ filename, mimeType, isInline, bytes }), { req, res });
+    sendFile({ filename, mimeType, bytes }, exchange);
   } catch {
     if (!res.headersSent) {
       sendJson(res, 500, { ok: false, error: "Attachment read failed" });

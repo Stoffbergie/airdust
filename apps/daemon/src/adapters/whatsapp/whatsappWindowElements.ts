@@ -6,6 +6,7 @@ export const WINDOW_ELEMENTS_SOURCE = String.raw`
 function readElements() {
   ObjC.import("AppKit");
   ObjC.import("ApplicationServices");
+  ObjC.import("CoreGraphics");
   ObjC.bindFunction("AXUIElementCreateApplication", ["id", ["int"]]);
   ObjC.bindFunction("AXUIElementCopyAttributeValue", ["int", ["id", "id", "id*"]]);
   ObjC.bindFunction("AXUIElementSetAttributeValue", ["int", ["id", "id", "id"]]);
@@ -15,6 +16,8 @@ function readElements() {
   ObjC.bindFunction("CGEventSourceSecondsSinceLastEventType", ["double", ["int", "unsigned int"]]);
   const BUNDLE_ID = "net.whatsapp.WhatsApp";
   const ANY_INPUT = 4294967295;
+  const V_KEY = 9;
+  const COMMAND = 0x100000;
   const workspace = $.NSWorkspace.sharedWorkspace;
   const pasteboard = $.NSPasteboard.generalPasteboard;
 
@@ -33,6 +36,11 @@ function readElements() {
       list.push(values.objectAtIndex(index));
     }
     return list;
+  }
+  function sendKey(key, isDown, modifiers) {
+    const event = $.CGEventCreateKeyboardEvent($(), key, isDown);
+    $.CGEventSetFlags(event, modifiers);
+    $.CGEventPostToPid(findApp().processIdentifier, event);
   }
   function open(...what) {
     const inBackground = ["-g", ...what];
@@ -86,6 +94,14 @@ function readElements() {
       pasteboard.clearContents;
       pasteboard.writeObjects($([$.NSURL.fileURLWithPath(path)]));
       return Number(pasteboard.changeCount);
+    },
+    /**
+     * Presses Command V in WhatsApp only, also while it is not in front. Its Paste menu item stays
+     * off then. The key has to come up without Command, or WhatsApp goes on pasting.
+     */
+    paste: () => {
+      sendKey(V_KEY, true, COMMAND);
+      sendKey(V_KEY, false, 0);
     },
     isClipboardOurs: (changeCount) => Number(pasteboard.changeCount) === changeCount,
     restoreClipboard: (kept, changeCount) => {
