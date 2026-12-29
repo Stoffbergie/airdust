@@ -6,7 +6,7 @@ const APPLE_MAPS_HOST = "maps.apple.com";
 const COORDINATES = /^-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?$/;
 const NOT_IN_HOST = /[^\p{L}\p{N}.-]+/u;
 const HOST_ENDING = /[\p{L}\p{N}-]\.\p{L}{2}/u;
-const OWN_COMPUTER = /\blocalhost:\d/i;
+const OWN_COMPUTER = /\blocalhost:\d|^localhost(?:\/|$)/i;
 const HIDES_A_SITE = /\p{Cf}|[。．｡](?=[\p{L}\p{N}])|\\\.|\b\d{1,3}(?:\.\d{1,3}){3}\b/u;
 const PLACE_IN_PATH = /^\/maps\/(?:place|search)\/([^/@]+)/;
 
@@ -33,6 +33,7 @@ export function readHost(address: string): string {
 
 /** The sites that some words mention, with or without the rest of an address. */
 function listNamedHosts(words: string): ReadonlyArray<string> {
+  if (OWN_COMPUTER.test(words.trim())) return ["localhost"];
   return words
     .split(NOT_IN_HOST)
     .map((word) => word.split(".").filter(Boolean).join("."))
@@ -43,9 +44,7 @@ function listNamedHosts(words: string): ReadonlyArray<string> {
 /** Whether words could be taken for another address than the one they open. */
 export function namesOtherSite(words: string, address: string): boolean {
   if (HIDES_A_SITE.test(words)) return true;
-  const site = readHost(address);
-  if (OWN_COMPUTER.test(words) && site !== "localhost") return true;
-  return listNamedHosts(words).some((host) => host !== site);
+  return listNamedHosts(words).some((host) => host !== readHost(address));
 }
 
 function decodeWords(text: string): string | undefined {

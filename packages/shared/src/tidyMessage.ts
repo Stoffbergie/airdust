@@ -76,7 +76,8 @@ const MARK_RULES: ReadonlyArray<TidyRule> = [
         : undefined,
   },
   {
-    pattern: /(?<![^\s([{"'“‘])\*{3}(?=\S)([^\n]{1,500}?)(?<=\S)\*{3}(?![^\s.,;:!?)\]}"'”’])/g,
+    pattern:
+      /(?<![^\s([{"'“‘])\*{3}(?=\S)((?:(?!\*{3})[^\n]){1,2000}?)(?<=\S)\*{3}(?![^\s.,;:!?)\]}"'”’])/g,
     isBlocked: (spans) => hasFixedMarks(spans, 3),
     replace: ([whole], spans) =>
       sliceSpans(spans, 3, whole.length - 3).map((span) => ({
@@ -86,7 +87,7 @@ const MARK_RULES: ReadonlyArray<TidyRule> = [
       })),
   },
   {
-    pattern: /(?<![^\s([{"'“‘])\*\*(?=\S)([^\n]{1,500}?)(?<=\S)\*\*(?![^\s.,;:!?)\]}"'”’])/g,
+    pattern: /(?<![^\s([{"'“‘])\*\*(?=\S)([^\n]{1,2000}?)(?<=\S)\*\*(?![^\s.,;:!?)\]}"'”’])/g,
     isBlocked: (spans) => hasFixedMarks(spans, 2),
     replace: ([whole], spans) =>
       sliceSpans(spans, 2, whole.length - 2).map((span) => ({ ...span, bold: true })),
@@ -178,7 +179,9 @@ function isSameSpan(a: ChatTextSpan, b: ChatTextSpan | undefined): boolean {
 }
 
 function markRawCode(spans: Spans): Spans {
-  const text = joinText(spans);
+  const text = spans
+    .map((span) => (isFixed(span) ? " ".repeat(span.text.length) : span.text))
+    .join("");
   let done = 0;
   const parts = [...text.matchAll(RAW_CODE)].flatMap(({ 0: code, index }) => {
     const before = sliceSpans(spans, done, index);
