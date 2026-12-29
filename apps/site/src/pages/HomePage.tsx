@@ -1,39 +1,40 @@
-import { AgentAskBand } from "../components/AgentAskBand.tsx";
-import { AgentScopeBand } from "../components/AgentScopeBand.tsx";
-import { ComposerBand } from "../components/ComposerBand.tsx";
-import { DuskFooterBand } from "../components/DuskFooterBand.tsx";
-import { FaqSection } from "../components/FaqSection.tsx";
+import { CalendarBand } from "../components/CalendarBand.tsx";
+import { CallBand } from "../components/CallBand.tsx";
+import { ChatBand } from "../components/ChatBand.tsx";
+import { EndingBand } from "../components/EndingBand.tsx";
 import { HeroBand } from "../components/HeroBand.tsx";
-import { HorizonBand } from "../components/HorizonBand.tsx";
-import { IconSprite } from "../components/IconSprite.tsx";
-import { InboxListBand } from "../components/InboxListBand.tsx";
+import { OrbitBand } from "../components/OrbitBand.tsx";
+import { QuestionsBand } from "../components/QuestionsBand.tsx";
+import { SearchBand } from "../components/SearchBand.tsx";
+import { SettleBand } from "../components/SettleBand.tsx";
+import { SetupBand } from "../components/SetupBand.tsx";
+import { SiteFooter } from "../components/SiteFooter.tsx";
 import { SiteLayout } from "../components/SiteLayout.tsx";
+import { WindowBand } from "../components/WindowBand.tsx";
 
 export function HomePage() {
   return (
     <SiteLayout
-      title="Airdust · Clear the air."
-      description="Mail, Teams, and Calendar in one calm Mac app. Plug in Claude or Codex for instant local answers across all three."
+      title="Airdust: one inbox for mail, Teams, Slack and WhatsApp on your Mac"
+      description="One inbox for your mail, Teams, Slack, WhatsApp and calendar, built around the apps already on your Mac."
       canonicalUrl="https://airdust.stoff.dev/"
-      preloadHero
+      script="/src/client/main.ts"
     >
-      <IconSprite />
+      <HeroBand />
       <main>
-        <HeroBand />
-        <InboxListBand />
-        <div className="continuous-sky">
-          <AgentAskBand />
-          <AgentScopeBand />
-          <HorizonBand />
-        </div>
-        <section id="privacy" className="band-trust">
-          <div className="wrap">
-            <ComposerBand />
-            <FaqSection />
-          </div>
-        </section>
+        <WindowBand />
+        <OrbitBand />
+        <ChatBand />
+        <SettleBand />
+        <SearchBand />
+        <CalendarBand />
+        <CallBand />
+        <SetupBand />
+        <QuestionsBand />
+        <EndingBand />
       </main>
-      <DuskFooterBand />
+      <SiteFooter />
+      <canvas id="flight" aria-hidden="true" />
     </SiteLayout>
   );
 }

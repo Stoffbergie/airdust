@@ -1,0 +1,141 @@
+import { blowAway } from "./dustFlight.ts";
+import { all, announce, DOUBLE_CLICK_MS, focusQuietly, one } from "./page.ts";
+import { markSettled } from "./settledHits.ts";
+import {
+  closeMail,
+  firstShown,
+  isLight,
+  mailAt,
+  mailsOfChosenKind,
+  nameOf,
+  openMail,
+  preview,
+  readAt,
+  showMails,
+  showsOnePart,
+} from "./windowMails.ts";
+
+const UNDO_STAYS_MS = 7000;
+
+interface SettledStep {
+  readonly at: number;
+  readonly words: string;
+}
+
+const undoWords = document.createElement("span");
+const undoButton = document.createElement("button");
+const undoRow = document.createElement("div");
+let steps: Array<SettledStep> = [];
+let undoWait = 0;
+
+/** Takes the undo row away and forgets what could be undone. */
+export function endUndo(): void {
+  undoRow.remove();
+  steps = [];
+}
+
+function showUndo({ at, words }: SettledStep): void {
+  undoWords.textContent = words;
+  mailAt(at).before(undoRow);
+  window.clearTimeout(undoWait);
+  undoWait = window.setTimeout(() => {
+    if (!undoRow.contains(document.activeElement)) {
+      endUndo();
+    }
+  }, UNDO_STAYS_MS);
+}
+
+function putBack(mail: HTMLElement): void {
+  mail.classList.remove("settled");
+  markSettled(nameOf(mail), false);
+  if (mail.dataset.kind === "reminders") {
+    const at = Number(mail.dataset.open);
+    preview(at, "The good one");
+    for (const choice of all("[data-choice]", readAt(at))) {
+      choice.setAttribute("aria-pressed", "false");
+    }
+  }
+}
+
+function undoLast(): void {
+  const step = steps.pop();
+  if (step === undefined) {
+    return;
+  }
+  const mail = mailAt(step.at);
+  putBack(mail);
+  showMails();
+  if (!showsOnePart()) {
+    openMail(mail);
+  }
+  announce("Back in the inbox");
+  const before = steps.at(-1);
+  if (before === undefined) {
+    endUndo();
+    focusQuietly(mail);
+    return;
+  }
+  showUndo(before);
+  focusQuietly(undoButton);
+}
+
+/** Settles a message: it turns to dust, leaves the list, and can be brought back. */
+export function settleMail(at: number, words = "Settled"): void {
+  const mail = mailAt(at);
+  const isOnePart = showsOnePart();
+  blowAway(isOnePart ? one("header", readAt(at)) : mail, isLight() ? "#141414" : "#fff");
+  mail.classList.add("settled");
+  markSettled(nameOf(mail), true);
+  const step = { at, words };
+  steps.push(step);
+  showUndo(step);
+  showMails();
+  announce(words);
+  const next = firstShown(at);
+  if (next === undefined) {
+    focusQuietly(one("#refill"));
+    return;
+  }
+  if (isOnePart) {
+    closeMail();
+  } else {
+    openMail(next);
+  }
+  focusQuietly(next);
+}
+
+function refill(): void {
+  endUndo();
+  for (const mail of mailsOfChosenKind()) {
+    putBack(mail);
+  }
+  showMails();
+  const first = firstShown();
+  if (first === undefined) {
+    return;
+  }
+  if (!showsOnePart()) {
+    openMail(first);
+  }
+  focusQuietly(first);
+}
+
+export function startWindowSettle(): void {
+  undoRow.className = "undo";
+  undoButton.type = "button";
+  undoButton.textContent = "Undo";
+  undoButton.addEventListener("click", undoLast);
+  undoRow.append(undoWords, undoButton);
+  one("#refill").addEventListener("click", refill);
+
+  let settledAt = Number.NEGATIVE_INFINITY;
+  for (const button of all("[data-settle]")) {
+    button.addEventListener("click", (event) => {
+      if (event.detail > 1 && performance.now() - settledAt < DOUBLE_CLICK_MS) {
+        return;
+      }
+      settledAt = performance.now();
+      settleMail(Number(button.dataset.settle));
+    });
+  }
+}

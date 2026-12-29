@@ -2,7 +2,7 @@
 
 A fast, local-first macOS communication and calendar app, daemon, CLI, and MCP server — built to unify Mail, Teams, Calendar, and future desktop sources behind one local store and one account-scoped access boundary.
 
-Live placeholder site: [airdust.stoff.dev](https://airdust.stoff.dev)
+Website: [airdust.stoff.dev](https://airdust.stoff.dev)
 
 ## Documentation
 

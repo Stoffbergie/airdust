@@ -15,9 +15,13 @@ const ASSET_URL_PATTERN =
 const ASSET_MIME_TYPES: Readonly<Record<string, string>> = {
   ".avif": "image/avif",
   ".jpg": "image/jpeg",
+  ".svg": "image/svg+xml",
   ".webp": "image/webp",
   ".woff2": "font/woff2",
 };
+
+const CLIENT_SCRIPT = "/src/client/main.ts";
+const CLIENT_CHUNK = "client";
 
 type SitePageFileName = "index.html" | "404.html";
 type SitePageStyles = Readonly<Record<SitePageFileName, string>>;
@@ -30,6 +34,7 @@ interface SsgModule {
 interface BundleAsset {
   readonly type: string;
   readonly fileName: string;
+  readonly name?: string | undefined;
   readonly names?: ReadonlyArray<string>;
   source?: string | Uint8Array;
 }
@@ -42,13 +47,6 @@ interface HashedStaticAsset {
 
 function toUtf8(source: string | Uint8Array): string {
   return typeof source === "string" ? source : Buffer.from(source).toString("utf8");
-}
-
-function minifyHtml(html: string): string {
-  return html
-    .replaceAll(/>\s+</g, "><")
-    .replaceAll(/\s{2,}/g, " ")
-    .trim();
 }
 
 function collectHashedAssets(): ReadonlyArray<HashedStaticAsset> {
@@ -148,8 +146,8 @@ async function serveSsgDevRequest(
     return;
   }
   const styles: SitePageStyles = {
-    "index.html": NodeFS.readFileSync(NodePath.resolve(SITE_ROOT, "src/styles/site.css"), "utf8"),
-    "404.html": NodeFS.readFileSync(NodePath.resolve(SITE_ROOT, "src/styles/notFound.css"), "utf8"),
+    "index.html": '@import "/src/styles/site.css";',
+    "404.html": '@import "/src/styles/notFound.css";',
   };
   const mod = (await server.ssrLoadModule("/src/entry-ssg.tsx")) as SsgModule;
   const pages = mod.renderSitePages(styles);
@@ -172,7 +170,7 @@ function collectCompiledStyles(bundle: Record<string, BundleAsset>): SitePageSty
         siteCss += css;
       }
       delete bundle[key];
-    } else if (item.type === "chunk") {
+    } else if (item.type === "chunk" && item.name !== CLIENT_CHUNK) {
       delete bundle[key];
     }
   }
@@ -180,6 +178,16 @@ function collectCompiledStyles(bundle: Record<string, BundleAsset>): SitePageSty
     throw new Error("Missing compiled CSS output for site.css or notFound.css");
   }
   return { "index.html": siteCss, "404.html": notFoundCss };
+}
+
+function findClientScript(bundle: Record<string, BundleAsset>): string {
+  const script = Object.values(bundle).find(
+    (item) => item.type === "chunk" && item.name === CLIENT_CHUNK,
+  );
+  if (script === undefined) {
+    throw new Error("Missing the built page script");
+  }
+  return script.fileName;
 }
 
 function airdustSiteSsg(): Plugin {
@@ -192,8 +200,9 @@ function airdustSiteSsg(): Plugin {
     },
     async generateBundle(_options, rawBundle) {
       const styles = collectCompiledStyles(rawBundle);
+      const clientScript = findClientScript(rawBundle);
       const hashedAssets = collectHashedAssets();
-      const emittedFiles = new Set<string>();
+      const emittedFiles = new Set([clientScript]);
       const urlMap = new Map<string, string>();
       for (const asset of hashedAssets) {
         emittedFiles.add(asset.emittedFileName);
@@ -207,7 +216,7 @@ function airdustSiteSsg(): Plugin {
 
       const pages = await renderAllPages(styles);
       for (const [fileName, html] of Object.entries(pages)) {
-        const rewritten = minifyHtml(rewriteAssetUrls(html, urlMap));
+        const rewritten = rewriteAssetUrls(html, urlMap).replace(CLIENT_SCRIPT, `/${clientScript}`);
         assertRenderedAssetsExist(fileName, rewritten, emittedFiles);
         this.emitFile({
           type: "asset",
@@ -238,6 +247,7 @@ export default defineConfig({
       input: {
         styles: NodePath.resolve(SITE_ROOT, "src/styles/site.css"),
         notFound: NodePath.resolve(SITE_ROOT, "src/styles/notFound.css"),
+        [CLIENT_CHUNK]: NodePath.join(SITE_ROOT, CLIENT_SCRIPT),
       },
     },
   },

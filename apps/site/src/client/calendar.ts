@@ -1,0 +1,170 @@
+import { blowAway } from "./dustFlight.ts";
+import { all, isStill, one, whenSeen } from "./page.ts";
+
+const DAY_STARTS_AT = 9;
+const MEETING_LENGTH = 0.75;
+const DENTIST = { start: 11, end: 11.75 };
+const EARLIEST = 9.75;
+const LATEST = 12.25;
+const INES_ANSWERS_AFTER_MS = 1500;
+const INVITE_SETTLES_AFTER_MS = 420;
+const HEADER_HEIGHT = 80;
+const WIDEST_COLUMN_LAYOUT = 900;
+
+const KEY_STEPS: ReadonlyMap<string, number> = new Map([
+  ["ArrowRight", 0.25],
+  ["ArrowDown", 0.25],
+  ["ArrowLeft", -0.25],
+  ["ArrowUp", -0.25],
+  ["PageDown", 1],
+  ["PageUp", -1],
+  ["End", 9],
+  ["Home", -9],
+]);
+
+const invite = one("#invite");
+const overlap = one("#overlap");
+const suggest = one("#suggest");
+const verdict = one("#verdict span");
+const times = all("[data-start]");
+let start = 10.5;
+let answerWait = 0;
+
+function clock(time: number): string {
+  const hours = String(Math.floor(time)).padStart(2, "0");
+  const minutes = String(Math.round((time % 1) * 60)).padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
+
+function clashesAt(time: number): boolean {
+  return time < DENTIST.end && time + MEETING_LENGTH > DENTIST.start;
+}
+
+function keepInDay(time: number): number {
+  return Math.min(LATEST, Math.max(EARLIEST, time));
+}
+
+/** Hours stand under each other on a small screen and side by side on a wide one. */
+function isColumn(): boolean {
+  return innerWidth <= WIDEST_COLUMN_LAYOUT;
+}
+
+function showOverlap(time: number, isClash: boolean): void {
+  const from = Math.max(time, DENTIST.start);
+  const long = Math.max(0, Math.min(time + MEETING_LENGTH, DENTIST.end) - from);
+  overlap.style.setProperty("--from", String(from - DAY_STARTS_AT));
+  overlap.style.setProperty("--long", String(long));
+  overlap.classList.toggle("off", !isClash);
+}
+
+function moveInvite(time: number): void {
+  const isClash = clashesAt(time);
+  const slot = `${clock(time)} to ${clock(time + MEETING_LENGTH)}`;
+  if (clashesAt(start) && !isClash) {
+    blowAway(overlap);
+  }
+  start = time;
+  window.clearTimeout(answerWait);
+  showOverlap(time, isClash);
+  suggest.setAttribute("aria-disabled", String(isClash));
+  suggest.textContent = isClash ? "Suggest it" : `Suggest ${clock(time)}`;
+  for (const button of times) {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.start) === time));
+  }
+  invite.style.setProperty("--at", String(time - DAY_STARTS_AT));
+  invite.classList.toggle("clash", isClash);
+  invite.setAttribute("aria-valuenow", String(time));
+  invite.setAttribute(
+    "aria-valuetext",
+    `${slot}, ${isClash ? "clashes with the dentist" : "you’re free"}`,
+  );
+  one("#slot").textContent = slot;
+  one("#day").classList.toggle("clashes", isClash);
+  one("#verdict").classList.toggle("free", !isClash);
+  verdict.textContent = isClash ? "Clashes with the dentist" : "You’re free then";
+}
+
+/** Keeps the moved meeting between the page header and the pinned answer. */
+function keepInviteInView(): void {
+  if (!isColumn() || !one(".cal").classList.contains("pinned")) {
+    return;
+  }
+  const block = invite.getBoundingClientRect();
+  const hidden = block.bottom + 16 - one(".cal .ask").getBoundingClientRect().top;
+  const covered = Math.min(0, block.top - HEADER_HEIGHT);
+  const top = hidden > 0 ? hidden : covered;
+  if (top !== 0) {
+    scrollBy({ top, behavior: isStill() ? "auto" : "smooth" });
+  }
+}
+
+function suggestTime(): void {
+  if (suggest.getAttribute("aria-disabled") === "true") {
+    return;
+  }
+  suggest.setAttribute("aria-disabled", "true");
+  suggest.textContent = "Suggested";
+  verdict.textContent = "Sent to Ines";
+  answerWait = window.setTimeout(() => {
+    verdict.textContent = `Ines says ${clock(start)} is perfect`;
+  }, INES_ANSWERS_AFTER_MS);
+}
+
+function dragInvite(): void {
+  let grip: { readonly at: number; readonly start: number; readonly hour: number } | null = null;
+  const along = (event: PointerEvent) => (isColumn() ? event.clientY : event.clientX);
+
+  invite.addEventListener("pointerdown", (event) => {
+    const isOnGrip = event.target instanceof Element && event.target.closest(".grip") !== null;
+    if (isColumn() && event.pointerType === "touch" && !isOnGrip) {
+      return;
+    }
+    const { width, height } = one(".hour.main").getBoundingClientRect();
+    grip = { at: along(event), start, hour: isColumn() ? height : width };
+    invite.setPointerCapture(event.pointerId);
+    invite.classList.add("held");
+  });
+  invite.addEventListener("pointermove", (event) => {
+    if (grip === null) {
+      return;
+    }
+    const moved = (along(event) - grip.at) / grip.hour;
+    const time = keepInDay(Math.round((grip.start + moved) * 4) / 4);
+    if (time !== start) {
+      moveInvite(time);
+    }
+  });
+  const letGo = () => {
+    grip = null;
+    invite.classList.remove("held");
+  };
+  invite.addEventListener("pointerup", letGo);
+  invite.addEventListener("pointercancel", letGo);
+}
+
+export function startCalendar(): void {
+  for (const button of times) {
+    button.addEventListener("click", () => {
+      moveInvite(Number(button.dataset.start));
+      window.setTimeout(keepInviteInView, INVITE_SETTLES_AFTER_MS);
+    });
+  }
+  suggest.addEventListener("click", suggestTime);
+  invite.addEventListener("keydown", (event) => {
+    const step = KEY_STEPS.get(event.key);
+    if (step !== undefined) {
+      event.preventDefault();
+      moveInvite(keepInDay(start + step));
+    }
+  });
+  dragInvite();
+  whenSeen(invite, 1, () => {
+    invite.classList.add("nudge");
+  });
+  new IntersectionObserver(
+    ([entry]) => {
+      one(".cal").classList.toggle("pinned", entry?.isIntersecting === true);
+    },
+    { rootMargin: "0px 0px -45% 0px" },
+  ).observe(one("#day"));
+}

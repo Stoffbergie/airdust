@@ -10,15 +10,13 @@
 @font-face {
   font-family: "Hanken Grotesk";
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 100 900;
   font-display: swap;
   src: url("/fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
 }
 
 :root {
-  color-scheme: light;
-  --color-ink: #1a1a18;
-  --color-ink-secondary: #4e4c46;
+  color-scheme: dark;
 }
 
 * {
@@ -26,12 +24,12 @@
   box-sizing: border-box;
 }
 
-html,
 body {
-  min-height: 100vh;
-  background: #f7f5f0;
-  font-family: "Hanken Grotesk", "Hanken Fallback", -apple-system, BlinkMacSystemFont, sans-serif;
-  color: var(--color-ink);
+  min-height: 100svh;
+  display: flex;
+  background: #000;
+  color: #f4f4f2;
+  font-family: "Hanken Grotesk", "Hanken Fallback", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -40,29 +38,54 @@ a {
   text-decoration: none;
 }
 
+a:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
 .shell {
-  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: min(1312px, 100% - clamp(40px, 9vw, 128px));
   margin: 0 auto;
-  padding: 64px 24px;
+  padding: 26px 0 clamp(48px, 8vh, 96px);
 }
 
-.shell .wordmark {
-  font-weight: 700;
-  color: var(--color-ink);
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 21px;
+  font-weight: 600;
 }
 
-.shell h1 {
-  margin-top: 32px;
-  font-size: 32px;
-  line-height: 1.15;
+h1 {
+  margin-top: auto;
+  font-size: clamp(64px, 11vw, 168px);
+  font-weight: 600;
+  line-height: 0.88;
+  letter-spacing: -0.06em;
 }
 
-.shell .lead {
-  margin-top: 12px;
-  color: var(--color-ink-secondary);
+p {
+  margin-top: 28px;
+  font-size: clamp(19px, 1.7vw, 23px);
+  line-height: 1.45;
+  color: #b4b4b0;
 }
 
-.shell .lead a {
-  color: var(--color-ink);
-  text-decoration: underline;
+.back-home {
+  display: inline-flex;
+  align-items: center;
+  min-height: 56px;
+  margin-top: 28px;
+  padding: 0 28px;
+  border-radius: 56px;
+  background: #fff;
+  color: #000;
+  font-size: 18px;
+  font-weight: 600;
 }
