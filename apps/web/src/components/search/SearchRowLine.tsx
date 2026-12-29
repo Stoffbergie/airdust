@@ -13,7 +13,7 @@ const TITLE_CLASS = "min-w-0 max-w-[78%] shrink truncate font-[550] text-ink";
 const NOTE_CLASS = "min-w-0 flex-1 truncate text-[13px] text-ink-muted";
 const LINE_CLASS = "h-11 w-full gap-3 px-3";
 const UNDER_CHAT_CLASS =
-  "relative ml-11 h-9 w-[calc(100%-44px)] gap-[9px] pr-3 pl-1.5 before:absolute before:-left-5 before:w-5 before:rounded-bl-[13px] before:border-b-[1.5px] before:border-l-[1.5px] before:border-hairline-strong";
+  "relative ml-11 h-9 w-[calc(100%-44px)] gap-[9px] pr-3 pl-1.5 before:pointer-events-none before:absolute before:-left-5 before:w-5 before:rounded-bl-[13px] before:border-b-[1.5px] before:border-l-[1.5px] before:border-hairline-strong";
 /** The curved line starts at the chat, or where the line to the message above it curves away. */
 const CURVE_CLASSES = {
   first: "before:-top-1.5 before:h-[25px]",
@@ -77,8 +77,8 @@ function MessageLine({
   readonly row: RowOf<"result">;
   readonly context: SearchRowContext;
 }) {
-  const { note, initials = "", tint, avatarUrl, email } = row.result;
-  const [writer = "", ...words] = note.split(": ");
+  const { title, note, writer = "", initials = "", tint, avatarUrl, email } = row.result;
+  const matches = { words: context.words, exactWords: extractExactWords(context.text) };
   return (
     <>
       <AvatarBadge
@@ -89,13 +89,11 @@ function MessageLine({
         size="reply"
       />
       <span className="min-w-0 flex-1 truncate text-ink">
-        <span className="mr-1 text-ink-muted">{writer}</span>{" "}
-        <MatchedText
-          text={words.join(": ")}
-          words={context.words}
-          exactWords={extractExactWords(context.text)}
-          boldClass="font-[650]"
-        />
+        <span className="mr-1 text-ink-muted">
+          <MatchedText text={writer} {...matches} boldClass="font-semibold text-ink" />
+          <span className="sr-only"> in {title}</span>
+        </span>{" "}
+        <MatchedText text={note} {...matches} boldClass="font-[650]" />
       </span>
       <span className={END_CLASS}>{formatResultTime(row.result, context.clock)}</span>
     </>

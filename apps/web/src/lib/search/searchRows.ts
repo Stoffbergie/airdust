@@ -22,8 +22,8 @@ export interface SearchResultRow {
   readonly result: SearchResultView;
   /** Set for a message listed under its chat, by whether it is the first there. */
   readonly underChat?: "first" | "later";
-  /** Whether it is a chat that was not found itself. Enter runs what was found instead. */
-  readonly isOnlyHeading?: boolean;
+  /** Whether it is a chat above a message that was found before it. Enter runs that message. */
+  readonly isPassedOver?: boolean;
 }
 
 /** A line of the search window. Its key stays the same wherever the line moves. */
@@ -77,7 +77,7 @@ function groupClose(close: ReadonlyArray<CloseSearchView>): SearchRowGroup {
 
 /** Finds the line Enter runs when none was chosen. */
 export function findFirstRow(rows: ReadonlyArray<SearchRow>): SearchRow | undefined {
-  return rows.find((row) => row.kind !== "result" || row.isOnlyHeading !== true);
+  return rows.find((row) => row.kind !== "result" || row.isPassedOver !== true);
 }
 
 function withoutEmpty(groups: ReadonlyArray<SearchRowGroup>): Array<SearchRowGroup> {
