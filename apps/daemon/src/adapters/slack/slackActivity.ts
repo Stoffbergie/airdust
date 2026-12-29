@@ -14,6 +14,8 @@ import { slackTsToMs } from "./slackMessage.ts";
 /** Newest message and read position of one Slack conversation. */
 export interface SlackConversationActivity {
   readonly latestTs: string;
+  /** Unread replies in threads they follow here, which `latestTs` does not say. */
+  readonly unreadReplies: number;
   readonly latestMs: number;
   readonly readUpToMs: number;
   readonly readMarkMs: number;
@@ -21,7 +23,10 @@ export interface SlackConversationActivity {
   readonly isMuted?: boolean | undefined;
 }
 
-function readActivity(raw: unknown): SlackConversationActivity {
+function readActivity(
+  raw: unknown,
+  repliesByChannel: Record<string, unknown>,
+): SlackConversationActivity {
   const row = asRecord(raw);
   const latestTs = asString(row["latest"]) || "0";
   const latestMs = slackTsToMs(latestTs) || 0;
@@ -31,6 +36,7 @@ function readActivity(raw: unknown): SlackConversationActivity {
   const isMuted = typeof rawMuted === "boolean" ? rawMuted : undefined;
   return {
     latestTs,
+    unreadReplies: Number(repliesByChannel[asString(row["id"])] ?? 0),
     latestMs,
     readUpToMs: isRead ? Math.max(lastReadMs, latestMs) : lastReadMs,
     readMarkMs: lastReadMs,
@@ -53,7 +59,10 @@ export async function fetchSlackActivity(
     const rows = [data["channels"], data["mpims"], data["ims"]].flatMap((group) =>
       Array.isArray(group) ? (group as Array<unknown>) : [],
     );
-    return new Map(rows.map((raw) => [asString(asRecord(raw)["id"]), readActivity(raw)]));
+    const repliesByChannel = asRecord(asRecord(data["threads"])["unread_count_by_channel"]);
+    return new Map(
+      rows.map((raw) => [asString(asRecord(raw)["id"]), readActivity(raw, repliesByChannel)]),
+    );
   } catch (err) {
     const problem = classifyChatProblem(err);
     if (!isSlackApiError(err) || problem === "signed_out" || problem === "rate_limited") throw err;

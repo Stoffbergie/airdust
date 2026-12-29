@@ -35,7 +35,7 @@ import {
   type SlackWorkspaceSession,
   toSlackTs,
 } from "./slackApi.ts";
-import { planChannelRead } from "./slackDeepReads.ts";
+import { noteUnreadReplies, planChannelRead } from "./slackDeepReads.ts";
 import { describeUnnamedSlackDm, nameSlackDirectMessages } from "./slackDirectMessageNames.ts";
 import { fetchSlackOwnEmoji } from "./slackEmoji.ts";
 import { fetchSlackFile } from "./slackFiles.ts";
@@ -79,6 +79,11 @@ function resolveSlackMuted(
   return undefined;
 }
 
+/** Changes with every message, also with one in a thread they follow. */
+function toActivityKey({ latestTs, unreadReplies }: SlackConversationActivity): string {
+  return unreadReplies > 0 ? `${latestTs}+${String(unreadReplies)}` : latestTs;
+}
+
 function listConversation(
   session: SlackWorkspaceSession,
   conv: ParsedSlackConversation,
@@ -94,8 +99,11 @@ function listConversation(
 ): ListedChatConversation {
   const identityValue = conv.dmUserId ?? conv.externalId;
   const known = activity?.get(conv.externalId);
+  const containerId = buildChatContainerId(session.accountId, conv.externalId);
+  if (known !== undefined) noteUnreadReplies(containerId, known.unreadReplies);
   const mutedSet = mutedByTeam.get(conv.workspaceTeamId ?? session.teamId);
   const mayBeLeftOut = activity === undefined || isEnterpriseOrgSession(session);
+  const quietKey = mayBeLeftOut ? undefined : "0";
   return {
     container: {
       accountId: session.accountId,
@@ -109,7 +117,7 @@ function listConversation(
       identity: { subjectId: identityValue, kind: "slack_user", value: identityValue },
     },
     workspaceTeamId: conv.workspaceTeamId,
-    activityKey: known?.latestTs ?? (mayBeLeftOut ? undefined : "0"),
+    activityKey: known === undefined ? quietKey : toActivityKey(known),
     latestMs: known?.latestMs ?? 0,
     readUpToMs: known?.readUpToMs,
     readMarkMs: known?.readMarkMs,

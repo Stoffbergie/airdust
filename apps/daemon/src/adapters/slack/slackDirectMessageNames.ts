@@ -8,8 +8,8 @@ import {
   resolveSlackUserName,
 } from "./slackHttp.ts";
 
-/** Slack allows about a hundred lookups a minute, and a pass runs four times a minute. */
-const MAX_NAMED_PER_PASS = 20;
+/** Slack allows about a hundred lookups a minute, and a pass runs up to twelve times a minute. */
+const MAX_NAMED_PER_PASS = 7;
 
 /** Names found so far. Holds nothing for a direct message whose people Slack would not name. */
 export type SlackDirectMessageNames = Map<string, string | undefined>;

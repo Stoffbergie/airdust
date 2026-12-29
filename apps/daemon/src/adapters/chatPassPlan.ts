@@ -24,6 +24,7 @@ export function containerIdOf(listed: ListedChatConversation): string {
 
 /** Remembers when a conversation was read, so that others get their turn before it. */
 export function noteConversationChecked(containerId: string): void {
+  refusedActivity.delete(containerId);
   checkedAtMs.set(containerId, Date.now());
 }
 
@@ -82,12 +83,17 @@ function takeRecheckTurn(accountId: string): boolean {
 export function pickConversationsToDownload(
   metas: ChatMetas,
   conversations: ReadonlyArray<ListedChatConversation>,
-  { accountId, maxChanged }: { readonly accountId: string; readonly maxChanged: number },
+  {
+    accountId,
+    maxChanged,
+    isFullPass,
+  }: { readonly accountId: string; readonly maxChanged: number; readonly isFullPass: boolean },
 ) {
   const changed = conversations
     .filter((listed) => hasNewActivity(metas, listed))
     .sort((a, b) => Number(isOnScreen(b)) - Number(isOnScreen(a)) || b.latestMs - a.latestMs)
     .slice(0, maxChanged);
+  if (!isFullPass) return { changed, rechecked: [] };
   const knowsActivity = conversations.some((listed) => listed.activityKey !== undefined);
   const isTurnOfQuietOnes = takeRecheckTurn(accountId);
   const canWait = (listed: ListedChatConversation) =>

@@ -101,6 +101,7 @@ export class LiveSyncEngine {
       readCalendar: () => this.calendar.refresh(),
       readOthers: () => this.requestProviderSync({ reingestMail: false }),
       isWatched: () => !this.stopped && this.isWatched(),
+      isWindowOpen: () => !this.stopped && this.options.isWindowOpen(),
     });
     return true;
   }
