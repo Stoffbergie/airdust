@@ -3,6 +3,8 @@ import { splitWebLinks } from "@airdust/shared/webLinks";
 
 import { splitMatchedWords } from "./matchedWords.ts";
 
+const EMOJI_NAME = /:[\w+-]+:/;
+
 function isListNumber(text: string, start: number, end: number): boolean {
   const isAtLineStart = /(?:^|\n)\s*-?$/.test(text.slice(0, start));
   return (
@@ -15,7 +17,8 @@ function boldInSpan(
   words: ReadonlyArray<string>,
   exactWords: ReadonlySet<string>,
 ): ReadonlyArray<ChatTextSpan> {
-  const isName = span.mention === true || span.channelId !== undefined;
+  const isName =
+    span.mention === true || span.channelId !== undefined || EMOJI_NAME.test(span.text);
   if (isName || splitWebLinks(span.text).some(({ href }) => href !== undefined)) return [span];
   const pieces = splitMatchedWords(span.text, words, { exactWords });
   const hasMatchedNumber = pieces.some(
@@ -28,7 +31,7 @@ function boldInSpan(
   );
 }
 
-/** Makes the words that were looked for bold in a message. Names and links stay whole. */
+/** Makes the words that were looked for bold in a message. Names, links and emoji stay whole. */
 export function boldMatches(
   message: ChatMessageView,
   words: ReadonlyArray<string>,

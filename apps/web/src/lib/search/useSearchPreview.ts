@@ -44,7 +44,7 @@ function createPreviews() {
     const load = callDaemonRpc<SearchPreviewView | null>("search.preview", { result })
       .then((preview) => ({ key, result, preview, hasFailed: false }))
       .catch(() => {
-        loads.delete(key);
+        if (loads.get(key) === load) loads.delete(key);
         return { key, result, preview: null, hasFailed: true };
       });
     loads.set(key, load);
