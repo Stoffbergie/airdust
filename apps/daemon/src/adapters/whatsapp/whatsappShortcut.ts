@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { runMacTool, withOwnFolder } from "./macTool.ts";
+import { runMacTool, withOwnFolder } from "../macTool.ts";
 import { buildSendShortcut } from "./whatsappShortcutFile.ts";
 
 const SHORTCUTS = "/usr/bin/shortcuts";

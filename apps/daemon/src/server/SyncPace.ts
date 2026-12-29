@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodeTimersPromises from "node:timers/promises";
 
+import { PresenceWatch } from "./PresenceWatch.ts";
+
 /** How long a reader waits for what changed on this Mac while nobody was looking. */
 const READER_WAIT_MS = 5000;
 const QUIET_PASS_EVERY_MS = 5 * 60_000;
@@ -22,6 +24,8 @@ async function letChatsGoFirst(chatRefresh: Promise<void>, signal: AbortSignal):
 interface SyncPaceOptions {
   /** Something needs each pass, such as an open window or a message that still has to go out. */
   readonly isWatched: () => boolean;
+  /** Someone is at this Mac again after a while. */
+  readonly onBack: () => void;
 }
 
 /** A pass that reads what was left out, and when it began. */
@@ -33,6 +37,7 @@ interface CatchUp {
 /** Reads the sources often while someone looks, and only now and then while nobody does. */
 export class SyncPace {
   private readonly options: SyncPaceOptions;
+  private readonly presence: PresenceWatch;
   private lastPassAtMs: number | undefined;
   private hasLeftOutPass = false;
   private catchUp: CatchUp | undefined;
@@ -43,6 +48,20 @@ export class SyncPace {
 
   constructor(options: SyncPaceOptions) {
     this.options = options;
+    this.presence = new PresenceWatch(options.onBack);
+  }
+
+  /** Whether nobody is at this Mac, so that nothing has to be shown or told right away. */
+  get isAway(): boolean {
+    return this.presence.isAway;
+  }
+
+  start(): void {
+    this.presence.start();
+  }
+
+  stop(): void {
+    this.presence.stop();
   }
 
   /** A pass started. Readers wait for what it reads on this Mac when that is not up to date yet. */

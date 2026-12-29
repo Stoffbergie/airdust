@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeTimersPromises from "node:timers/promises";
 
-import { runMacTool } from "./macTool.ts";
+import { runMacTool } from "../macTool.ts";
 
 const TOOL_TIMEOUT_MS = 20_000;
 const START_TIMEOUT_MS = 20_000;

@@ -13,7 +13,7 @@ import { CANNOT_LOOK, LOOK_IN_WHATSAPP } from "../../store/chatDelivery.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ChatDriver } from "../chatDriver.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
-import { withOwnFolder } from "./macTool.ts";
+import { withOwnFolder } from "../macTool.ts";
 import type { WhatsAppSession } from "./whatsappFolder.ts";
 import { findListedChatId } from "./whatsappListing.ts";
 import {
