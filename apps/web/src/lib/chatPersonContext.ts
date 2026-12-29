@@ -3,6 +3,7 @@ import { createContext, type RefObject, useEffect } from "react";
 import type { ChannelDetailsView, ChannelMemberView } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
+import type { MentionedGroup } from "./useChatGroup.ts";
 import type { ChatEntry, NewChatPersonRef } from "./workspaceTypes.ts";
 
 export interface ChatPersonContextValue {
@@ -13,6 +14,10 @@ export interface ChatPersonContextValue {
   readonly onOpenChat: (chatId: string) => void;
   /** Absent where no chat can be started. */
   readonly onStartChat?: ((person: NewChatPersonRef) => void) | undefined;
+  /** What a mention of everyone here says, such as the name of the channel or its team. */
+  readonly ownNames?: ReadonlyArray<string> | undefined;
+  /** Shows who is in a group beside the conversation, or in the conversation itself. */
+  readonly onShowPeople?: ((group: MentionedGroup | "everyone here") => void) | undefined;
   readonly onOpenCalendarEvent?: ((eventId: string) => void) | undefined;
 }
 

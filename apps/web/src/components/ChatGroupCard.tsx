@@ -42,14 +42,14 @@ function GroupPeople({ group }: { readonly group: ChatGroupView }) {
 function describeTotal(group: ChatGroupView | null | undefined): string | undefined {
   if (group === undefined) return undefined;
   if (group === null) return "This group could not be read";
-  if (group.total === 0) return "Slack does not say who is in it";
+  if (group.total === 0) return "No members to show";
   return group.total === 1 ? "1 person" : `${String(group.total)} people`;
 }
 
-/** Card showing what a mentioned group is for and who is in it. */
+/** Card showing what a mentioned group is for and who is in it. A click lists all of them. */
 export function ChatGroupCard(props: { readonly handle: string; readonly trigger: ReactElement }) {
   const { handle } = props;
-  const { channelId } = useContext(ChatPersonContext);
+  const { channelId, onShowPeople } = useContext(ChatPersonContext);
   const messageId = useContext(ChatMessageContext)?.id ?? "";
   const mentioned = { channelId, messageId, handle };
   const { isOpen, isReplaced, setIsOpen } = useSoleCard();
@@ -64,6 +64,12 @@ export function ChatGroupCard(props: { readonly handle: string; readonly trigger
       onOpenChange={setIsOpen}
       openOnHover
       returnsFocus={!isReplaced}
+      onTriggerClick={(event) => {
+        if (onShowPeople === undefined) return;
+        event.preventDefault();
+        setIsOpen(false);
+        onShowPeople(mentioned);
+      }}
       onTriggerPointerEnter={prefetch}
       onTriggerFocus={prefetch}
       side="bottom"
