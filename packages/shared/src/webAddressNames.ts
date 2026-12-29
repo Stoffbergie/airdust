@@ -67,7 +67,9 @@ export function readMapPlace(address: string): string | undefined {
   const url = URL.canParse(address) ? new URL(address) : undefined;
   if (url === undefined || !isMapsAddress(url)) return undefined;
   const inPath = PLACE_IN_PATH.exec(url.pathname)?.[1];
-  const asked = ["q", "query", "address"].map((key) => url.searchParams.get(key)).find(Boolean);
+  const asked = ["q", "query", "name", "address"]
+    .map((key) => url.searchParams.get(key))
+    .find(Boolean);
   const words = inPath === undefined ? asked?.trim() : decodeWords(inPath);
   if (words === undefined || words === "" || COORDINATES.test(words)) return undefined;
   return listNamedHosts(words).length > 0 ? undefined : words;
