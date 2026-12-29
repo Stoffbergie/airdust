@@ -230,7 +230,7 @@ export function ChatMessageRow(props: {
             toolbarPadding={isDelivered ? BESIDE_TOOLBAR : ""}
           />
         )}
-        <ChatMessageBody msg={shown} actions={actions} />
+        <ChatMessageBody msg={shown} isAsSent={wording?.isAsSent} actions={actions} />
         <ChatDeliveryNote msg={msg} />
         {changeableIn !== undefined && isAskingToDelete && (
           <DeleteMessageQuestion

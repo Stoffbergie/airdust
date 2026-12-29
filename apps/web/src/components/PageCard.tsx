@@ -1,8 +1,10 @@
-import { Globe } from "lucide-react";
+import { Globe, Play } from "lucide-react";
 
 import { usePictureFailure } from "../lib/usePictureFailure.ts";
 import { LinkCard } from "./LinkCard.tsx";
 
+const VIDEO_PAGE =
+  /^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch|shorts|live)|youtu\.be\/|vimeo\.com\/\d)/i;
 const PICTURE_SHAPE = "h-14 w-[92px] shrink-0 rounded-[8px] bg-ink/6";
 
 /** The card of a page: its picture, title and site. It is as high without a picture. */
@@ -25,14 +27,21 @@ export function PageCard(props: {
         </span>
       )}
       {hasPicture && (
-        <img
-          src={pictureUrl}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onError={onError}
-          className={`${PICTURE_SHAPE} object-cover`}
-        />
+        <span className={`${PICTURE_SHAPE} relative overflow-hidden`}>
+          <img
+            src={pictureUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={onError}
+            className="size-full object-cover"
+          />
+          {VIDEO_PAGE.test(url) && (
+            <span className="absolute inset-0 m-auto flex size-7 items-center justify-center rounded-full bg-black/60 text-white">
+              <Play size={14} aria-hidden="true" className="translate-x-px fill-current" />
+            </span>
+          )}
+        </span>
       )}
       <span className="min-w-0 first:pl-1.5">
         <span className="block truncate font-semibold text-ink">{title}</span>

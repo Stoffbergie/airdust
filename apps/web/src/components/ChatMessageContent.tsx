@@ -1,4 +1,4 @@
-import { useContext, useRef } from "react";
+import { useContext, useMemo, useRef } from "react";
 
 import type { ChatBodyBlock, QuotedMessageView } from "@airdust/contracts";
 
@@ -11,6 +11,7 @@ import {
 import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
 import { isOnlyEmoji } from "../lib/emojiOnly.ts";
 import { findPlacedFiles } from "../lib/messageFiles.ts";
+import { isOnlyCardLink, listLinkCards } from "../lib/messageLinkCards.ts";
 import { useOwnEmojiCatalog } from "../lib/ownEmoji.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatQuote } from "./ChatQuote.tsx";
@@ -82,6 +83,8 @@ function ChatBlock(props: {
 /** Text, quotes, code, links and files of one Teams or Slack message. */
 export function ChatMessageContent(props: {
   readonly msg: ChatEntry;
+  /** Whether it has to show every word that was sent, also those that a card repeats. */
+  readonly isAsSent?: boolean | undefined;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenQuoted?: OpenQuoted;
 }) {
@@ -93,13 +96,16 @@ export function ChatMessageContent(props: {
   const size = isOnlyEmoji(msg.blocks, ownEmoji.names) ? "text-[30px] leading-[1.3]" : "";
   const placed = new Set(findPlacedFiles(msg, msg.blocks));
   const filesBelow = msg.attachments.filter((file) => !placed.has(file));
+  const cards = useMemo(() => listLinkCards(msg, accountId), [msg, accountId]);
+  const isCardEnough = props.isAsSent !== true && isOnlyCardLink(msg, cards);
+  const blocks = isCardEnough ? msg.blocks.filter(({ kind }) => kind === "quote") : msg.blocks;
   const lastBlock = msg.blocks.at(-1);
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
     <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>
       <ChatMessageContext value={msg}>
         <ChatMessageNotesContext value={notesRef}>
-          {msg.blocks.map((block, index) =>
+          {blocks.map((block, index) =>
             block.kind === "pictures" ? (
               <MessageFiles
                 key={`${msg.id}-${String(index)}`}
@@ -111,7 +117,7 @@ export function ChatMessageContent(props: {
                 key={`${msg.id}-${String(index)}`}
                 block={block}
                 isEdited={block === editedText}
-                markerLength={readMarkerLengthBefore(msg.blocks, index)}
+                markerLength={readMarkerLengthBefore(blocks, index)}
                 sentKey={toDateKey(msg.createdAt, false)}
                 isAnswered={index === 0 && msg.answersReply === true}
                 onOpenChannel={props.onOpenChannel}
@@ -122,7 +128,7 @@ export function ChatMessageContent(props: {
         </ChatMessageNotesContext>
       </ChatMessageContext>
       <div ref={notesRef} className="empty:hidden" />
-      <MessageLinks msg={msg} />
+      <MessageLinks msg={msg} cards={cards} />
       {filesBelow.length > 0 && <MessageFiles itemId={msg.id} files={filesBelow} />}
       {isEdited && editedText === undefined && <EditedLabel />}
     </div>
