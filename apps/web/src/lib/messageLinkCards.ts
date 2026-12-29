@@ -19,7 +19,7 @@ export interface MessageLinkCards {
 }
 
 const toAddressKey = (url: string) =>
-  removeTracking(URL.parse(url)?.href ?? url).replace(/\/$/, "");
+  removeTracking(URL.canParse(url) ? new URL(url).href : url).replace(/\/$/, "");
 const toPageKey = (url: string) => toAddressKey(dropHash(url));
 
 /** Whether a title says no more than the site, such as "- YouTube". */
