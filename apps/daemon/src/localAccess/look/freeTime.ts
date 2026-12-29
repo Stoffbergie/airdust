@@ -11,8 +11,11 @@ import { joinParts, oneLine, writeDay } from "./plainLines.ts";
 
 const LENGTH = /^(\d{1,3})(m|h)$/;
 const [DAY_START, DAY_END] = [8 * 60, 18 * 60];
+const MINUTE_MS = 60_000;
 const MOST_DAYS = 14;
 const USUAL_DAYS = 7;
+/** Two days, of which one can have an hour more when the clocks change. */
+const LONGEST_WEEKEND_MS = 49 * 3_600_000;
 
 /** Part of a day, in minutes since midnight. */
 interface Slot {
@@ -62,7 +65,8 @@ function listFree(day: Slot, taken: ReadonlyArray<Slot>): ReadonlyArray<Slot> {
 function listDays(range: TimeRange | undefined, nowMs: number): ReadonlyArray<string> {
   const startMs = Math.max(nowMs, range?.fromMs ?? 0);
   const endMs = range?.toMs ?? nowMs + USUAL_DAYS * DAY_MS;
-  const isLong = endMs - startMs > 2 * DAY_MS;
+  if (endMs <= startMs) return [];
+  const isLong = endMs - startMs > LONGEST_WEEKEND_MS;
   const start = new Date(startMs);
   const noons = Array.from({ length: MOST_DAYS }, (_, step) =>
     new Date(start.getFullYear(), start.getMonth(), start.getDate() + step, 12).getTime(),
@@ -80,11 +84,21 @@ interface FreeRequest {
   readonly nowMs: number;
 }
 
-function writeFreeDay(day: string, busy: BusyDays, { minutes }: FreeRequest, { now }: Reader) {
-  const isToday = now.startsWith(day);
-  const from = isToday ? Math.max(DAY_START, toMinutes(now.slice(11, 16))) : DAY_START;
-  const maybe = readSlots(busy.maybe[day]).filter((slot) => slot.to > from && slot.from < DAY_END);
-  const free = listFree({ from, to: DAY_END }, readSlots(busy.busy[day]))
+/** Gives the part of a day to look at: what is asked for, from now on and in the usual hours. */
+function pickHours(day: string, { range, nowMs }: FreeRequest): Slot {
+  const midnightMs = new Date(`${day}T00:00`).getTime();
+  const toMinute = (atMs: number) => Math.ceil((atMs - midnightMs) / MINUTE_MS);
+  return {
+    from: Math.max(DAY_START, toMinute(Math.max(nowMs, range?.fromMs ?? 0))),
+    to: Math.min(DAY_END, toMinute(range?.toMs ?? Infinity)),
+  };
+}
+
+function writeFreeDay(day: string, busy: BusyDays, request: FreeRequest, { now }: Reader) {
+  const { minutes } = request;
+  const { from, to } = pickHours(day, request);
+  const maybe = readSlots(busy.maybe[day]).filter((slot) => slot.to > from && slot.from < to);
+  const free = listFree({ from, to }, readSlots(busy.busy[day]))
     .filter((slot) => slot.to - slot.from >= minutes)
     .map(writeSlot);
   const wholeDays = busy.wholeDays.filter(
@@ -100,9 +114,16 @@ function writeFreeDay(day: string, busy: BusyDays, { minutes }: FreeRequest, { n
   )}`;
 }
 
+/** Takes a moment as the start of a time that is long enough. */
+function widenMoment(range: TimeRange, minutes: number): TimeRange {
+  return { ...range, toMs: Math.max(range.toMs, range.fromMs + minutes * MINUTE_MS) };
+}
+
 /** Says when the person has time, by day. */
-export function writeFreeTimes(request: FreeRequest, reader: Reader): string {
-  const { minutes, range, nowMs } = request;
+export function writeFreeTimes(asked: FreeRequest, reader: Reader): string {
+  const { minutes, nowMs } = asked;
+  const range = asked.range && widenMoment(asked.range, minutes);
+  const request = { ...asked, range };
   const days = listDays(range, nowMs);
   const [first, last] = [days[0], days.at(-1)];
   if (first === undefined || last === undefined) return "That time is over.";
@@ -114,8 +135,12 @@ export function writeFreeTimes(request: FreeRequest, reader: Reader): string {
   if (busy === undefined) return NO_CALENDAR;
   reader.scoped.recordUse(LOOKED_AT_BUSY_TIMES);
   const hours = writeSlot({ from: DAY_START, to: DAY_END });
+  const isCut = (range?.toMs ?? 0) - Math.max(nowMs, range?.fromMs ?? 0) > MOST_DAYS * DAY_MS;
   return [
     `Free for ${String(minutes)} minutes or more, looking at ${hours}`,
     ...days.map((day) => writeFreeDay(day, busy, request, reader)),
+    ...(isCut
+      ? [`Only the first ${String(MOST_DAYS)} days were looked at, without weekends.`]
+      : []),
   ].join("\n");
 }

@@ -105,7 +105,8 @@ function readLimits(
   }
   if (!hasEnds) return [];
   const [start = LATEST] = after === undefined ? [] : readTime("after", after, clock);
-  const [end] = before === undefined ? [] : readTime("before", before, clock);
+  const ends = before === undefined ? [] : readTime("before", before, clock);
+  const end = ends.find(({ fromMs }) => fromMs > start.fromMs) ?? ends[0];
   const range = { fromMs: start.fromMs, toMs: end?.fromMs ?? LATEST.toMs };
   if (range.toMs > range.fromMs) return [range];
   throw new ArgumentError("before: has to be a later time than after:");

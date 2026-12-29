@@ -5,7 +5,8 @@ import * as NodeTimersPromises from "node:timers/promises";
 import type { ChatSourceId } from "@airdust/contracts";
 
 import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
-import { isOwnDirectMessage } from "./chatWithSelf.ts";
+import { isOwnAuthorKey } from "./chatWithSelf.ts";
+import { IS_GROUP_SQL } from "./groupChat.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { DAY_MS, sqlAll } from "./queryRows.ts";
 import { leaveOutCopies } from "./scopedChats.ts";
@@ -13,16 +14,20 @@ import { filterAccounts, formatLocalIso } from "./ScopedItem.ts";
 import { readScopedItem } from "./ScopedReads.ts";
 import type { OwnMailRequest, SearchRequest } from "./scopedSearch.ts";
 import { DELETED_FLAG } from "./shownInChannel.ts";
+import { IS_SENT_SQL } from "./whoWaits.ts";
 
 /** How long ago the person can have asked. */
 const OWED_FOR_MS = 30 * DAY_MS;
 const OWN_FLAG = 8;
+const IS_DIRECT_SQL = `(c.kind = 'dm' AND NOT ${IS_GROUP_SQL})`;
 const IS_LATER_FROM_OTHERS = `other.created_at > own.created_at
   AND (other.flags_mask & ${String(OWN_FLAG | DELETED_FLAG)}) = 0`;
 /** How many conversations are read before anything else gets a turn. */
 const STEP = 20;
+/** How far back a question can be before mails that ask nothing. */
+const OWN_IN_A_ROW = 5;
 const LINK = /https?:\/\/\S+/g;
-const QUESTION = /(?:[^.!?\n]|\.(?=\S))*\?[?!]*(?![\p{L}\p{N}?!])/gu;
+const QUESTION = /(?:[^.!?\n]|\.(?=\S))*[?？؟][?？؟!]*(?![\p{L}\p{N}?？؟!])/gu;
 
 type Described = Record<string, unknown>;
 
@@ -50,7 +55,7 @@ interface OwnQuestionRow {
 
 /**
  * Lists what the person asked in chats and nobody wrote or reacted after: in a direct message
- * anything counts as an answer, and in a channel only what is in the same thread.
+ * anything counts as an answer, and in a channel or group only what is in the thread or quotes it.
  */
 function listChatQuestions(
   db: DatabaseSync,
@@ -65,14 +70,16 @@ function listChatQuestions(
              WHERE e.dm_id = c.id AND e.account_id = c.account_id AND c.kind = 'dm') AS peer
      FROM items own JOIN containers c ON c.id = own.container_id
      WHERE own.${filterAccounts(accountIds).sql} AND own.created_at > ? AND c.is_included = 1
-       AND c.kind IN ('dm', 'channel') AND instr(own.snippet, '?') > 0
+       AND c.kind IN ('dm', 'channel') AND own.snippet GLOB '*[?？؟]*'
+       AND ${IS_SENT_SQL}
        AND (own.flags_mask & ${String(OWN_FLAG | DELETED_FLAG)}) = ${String(OWN_FLAG)}
        AND NOT EXISTS (SELECT 1 FROM json_each(own.reactions_json) reaction
-         WHERE IFNULL(reaction.value ->> '$.meReacted', 0) = 0)
-       AND NOT (c.kind = 'dm' AND EXISTS (SELECT 1 FROM items other
+         WHERE reaction.value ->> '$.count' > IFNULL(reaction.value ->> '$.meReacted', 0))
+       AND NOT (${IS_DIRECT_SQL} AND EXISTS (SELECT 1 FROM items other
          WHERE other.container_id = own.container_id AND ${IS_LATER_FROM_OTHERS}))
        AND NOT EXISTS (SELECT 1 FROM items other
          WHERE other.parent_item_id = coalesce(own.parent_item_id, own.id)
+           AND other.answers_item_id IS NULL
            AND ${IS_LATER_FROM_OTHERS})
        AND NOT EXISTS (SELECT 1 FROM items other
          WHERE other.container_id = own.container_id AND other.answers_item_id = own.id
@@ -88,7 +95,9 @@ function listChatQuestions(
     asked.add(place);
     return true;
   };
-  const questions = rows.filter((row) => !isOwnDirectMessage(row)).filter(isLastQuestion);
+  const questions = rows
+    .filter((row) => !isOwnAuthorKey(row, row.peer ?? ""))
+    .filter(isLastQuestion);
   return leaveOutCopies(db, questions, ({ chat_id: chatId }) => chatId).map((row) => ({
     id: row.id,
     kind: "channel",
@@ -99,26 +108,29 @@ function listChatQuestions(
   }));
 }
 
-/** Reads what a mail conversation still asks, when its last mail is one of the person's own. */
+/** Reads what a mail conversation still asks in the mails of the person since the last answer. */
 function readMailQuestion(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   { id }: Described,
 ): ReadonlyArray<Described> {
-  const request = { id: String(id), offset: 0, limit: 1, isFull: false };
+  const request = { id: String(id), offset: 0, limit: OWN_IN_A_ROW, isFull: false };
   const item = readScopedItem(db, accountIds, request);
   if (item?.kind !== "mail") return [];
-  const [last] = item["messages"] as ReadonlyArray<Described>;
-  const sender = /<([^>]*)>$/.exec(String(last?.["from"]))?.[1] ?? "";
-  const to = last?.["to"] as ReadonlyArray<string> | undefined;
-  const question = findQuestion(String(last?.["text"]));
-  const isOwn = queryOwnMailAddresses(db).has(sender.toLowerCase());
-  if (last === undefined || !isOwn || question === undefined) return [];
+  const ownAddresses = queryOwnMailAddresses(db);
+  const isOwn = (mail: Described) => {
+    const sender = /<([^>]*)>$/.exec(String(mail["from"]))?.[1] ?? "";
+    return ownAddresses.has(sender.toLowerCase());
+  };
+  const mails = item["messages"] as ReadonlyArray<Described>;
+  const sinceAnswer = mails.slice(mails.findLastIndex((mail) => !isOwn(mail)) + 1);
+  const asked = sinceAnswer.findLast((mail) => findQuestion(String(mail["text"])) !== undefined);
+  if (asked === undefined) return [];
   const { accountId, title } = item;
+  const to = asked["to"] as ReadonlyArray<string> | undefined;
   const from = `to ${(to ?? []).join(", ")}`;
-  return [
-    { id: last["id"], kind: "mail", accountId, from, title, snippet: question, at: last["at"] },
-  ];
+  const snippet = findQuestion(String(asked["text"]));
+  return [{ id: asked["id"], kind: "mail", accountId, from, title, snippet, at: asked["at"] }];
 }
 
 /** As of when to look, for which kind when not all, and how to find the person's own mail. */
