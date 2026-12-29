@@ -139,9 +139,9 @@ function readAfterRunning(
   onStored: () => void,
 ): Promise<void> {
   const { id } = job.account;
-  const read = (runningReads.get(id) ?? Promise.resolve()).then(() =>
-    syncJob(store, job, onStored),
-  );
+  const read = (runningReads.get(id) ?? Promise.resolve()).then(async () => {
+    if (isChatAccountOn(store, id)) await syncJob(store, job, onStored);
+  });
   const finished = read
     .catch(() => undefined)
     .then(() => {
