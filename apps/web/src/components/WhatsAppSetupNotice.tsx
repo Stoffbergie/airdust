@@ -61,9 +61,10 @@ function WindowProblem({ isRefused }: { readonly isRefused: boolean }) {
 }
 
 function WhatsAppSetupNotice(props: CheckedMessage & { readonly isStopped: boolean }) {
-  const { windowProblem } = useWhatsAppSending();
+  const { view, windowProblem } = useWhatsAppSending();
   const stop = props.isStopped ? findStop(props) : undefined;
-  const isAboutWindow = stop === undefined || stop === "window";
+  const isWindowNeeded = view?.mayUseWindow !== true;
+  const isAboutWindow = isWindowNeeded && (stop === undefined || stop === "window");
   if (isAboutWindow && windowProblem !== undefined) {
     return <WindowProblem isRefused={windowProblem === "refused"} />;
   }

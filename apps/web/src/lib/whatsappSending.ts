@@ -167,6 +167,7 @@ export async function allowWhatsAppWindow(): Promise<boolean> {
 
 /** Does something with the window of WhatsApp, once that is allowed. */
 export async function withWhatsAppWindow(run: () => void): Promise<void> {
+  if (sending.view === undefined) await lookAtWhatsAppSetup();
   if (sending.view?.mayUseWindow === true || (await allowWhatsAppWindow())) run();
 }
 

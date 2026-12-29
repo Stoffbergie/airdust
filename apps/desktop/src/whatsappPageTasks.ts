@@ -111,7 +111,7 @@ class PageTaskRun {
   async requireOwnNumber(): Promise<void> {
     const linked = await this.page.read<string | null>(`localStorage.getItem("last-wid-md")`);
     const number = linked?.match(/\d+/)?.[0];
-    if (number === undefined) refusePage("whatsapp_window_changed");
+    if (number === undefined || this.chat.ownPhone === "") refusePage("whatsapp_unreadable");
     if (number !== this.chat.ownPhone) refusePage("whatsapp_page_other_number");
   }
 

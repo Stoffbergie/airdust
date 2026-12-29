@@ -130,15 +130,17 @@ async function openHiddenPage(): Promise<Electron.BrowserWindow | string> {
 /** Forgets the phone that was linked, so that Settings offers to link another one. */
 async function forgetLinkedPhone(): Promise<void> {
   unloadPage();
-  NodeFS.rmSync(linkedMark(), { force: true });
   await openPageSession().clearStorageData();
+  NodeFS.rmSync(linkedMark(), { force: true });
 }
 
 async function doTask(task: PageTask): Promise<WindowAnswer> {
   const page = await openHiddenPage();
   if (typeof page === "string") return { reason: page, mayBeSent: false };
   const answer = await doOnWhatsAppPage(page.webContents, task);
-  if (answer.reason === "whatsapp_page_other_number") await forgetLinkedPhone();
+  if (answer.reason === "whatsapp_page_other_number") {
+    await forgetLinkedPhone().catch(() => undefined);
+  }
   return answer;
 }
 
