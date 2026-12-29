@@ -118,7 +118,7 @@ const DRAFT_PROBLEMS = {
   notAllowedHere: {
     ok: false,
     code: "forbidden",
-    message: "This connection may only read this account, not write drafts in it",
+    message: "You may only read this account. Ask for more with request_access (airdust ask)",
   },
   alreadyWaiting: invalid(
     "Your draft for this conversation is still waiting for the person to look at it",
@@ -148,7 +148,8 @@ const SEND_PROBLEMS = {
   notAllowedHere: {
     ok: false,
     code: "forbidden",
-    message: "This connection may not send from this account. Leave a draft with draft_reply",
+    message:
+      "You may not send from this account. Leave a draft, or ask with request_access (airdust ask)",
   },
   unknownRecipient: {
     ok: false,
@@ -247,7 +248,8 @@ export async function executeScopedLocalCall(options: {
     return {
       ok: false,
       code: "unauthorized",
-      message: "This token is not valid, or its access was revoked in Airdust",
+      message:
+        "This token is not valid, or its access was revoked. Run connect with the same airdust program to ask again",
     };
   }
   if (options.operation === "whoami") {
@@ -261,15 +263,14 @@ export async function executeScopedLocalCall(options: {
     return {
       ok: false,
       code: "forbidden",
-      message: "No accounts are switched on for this connection. Turn some on in Airdust, Agents.",
+      message: "No accounts are switched on for you. Ask with request_access (airdust ask)",
     };
   }
   if (Object.hasOwn(DRAFT_OPERATIONS, options.operation) && scoped.level === "read") {
     return {
       ok: false,
       code: "forbidden",
-      message:
-        "This connection may only read. The person can let it write drafts in Airdust, Agents.",
+      message: "You may only read. Ask to write drafts with request_access (airdust ask)",
     };
   }
   if (Object.hasOwn(SEND_OPERATIONS, options.operation) && scoped.level !== "write") {
@@ -277,7 +278,7 @@ export async function executeScopedLocalCall(options: {
       ok: false,
       code: "forbidden",
       message:
-        "This connection may not send by itself. The person can allow that in Airdust, Agents.",
+        "You may not send by yourself. Leave a draft, or ask with request_access (airdust ask)",
     };
   }
   return runOperation({ name: options.operation, run: operation }, scoped, options.params);

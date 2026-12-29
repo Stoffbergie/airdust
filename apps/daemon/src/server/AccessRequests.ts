@@ -148,9 +148,9 @@ function planWanted(
   before: AgentRights | undefined,
   accounts: ReadonlyArray<GrantableAccount> = queryGrantableAccounts(store.db),
 ): Pick<AccessRequestView, "wanted" | "unknownAccounts"> {
-  const usual = accounts
-    .filter(({ id, isPrivate }) => (before === undefined ? !isPrivate : before.read.includes(id)))
-    .map(({ id }) => id);
+  const readNow = accounts.filter(({ id }) => before?.read.includes(id) === true);
+  const offered = readNow.length > 0 ? readNow : accounts.filter(({ isPrivate }) => !isPrivate);
+  const usual = offered.map(({ id }) => id);
   const named = request.accounts.flatMap((wanted) => findAccounts(accounts, wanted));
   const ids = request.accounts.length === 0 ? usual : named.map(({ id }) => id);
   const rights = before ?? NO_RIGHTS;
@@ -186,6 +186,7 @@ export function hasAlready(store: StoreDb, agentId: string, wish: AccessWish): b
   if (connection === undefined) return false;
   const { rights } = connection;
   const own = queryGrantableAccounts(store.db).filter(({ id }) => rights.read.includes(id));
+  if (own.length === 0) return false;
   const ownWords = new Set(own.flatMap(({ id, name }) => [id.toLowerCase(), name.toLowerCase()]));
   if (!wish.accounts.every((wanted) => ownWords.has(wanted.toLowerCase()))) return false;
   return !isWidened(rights, planWanted(store, wish, rights, own).wanted);
