@@ -6,8 +6,10 @@ const EXTRA_WORDS =
 const CLOSING_WORDS = `(?:${CLOSING_PHRASES}|${THANKS})(?: (?:${EXTRA_WORDS}))*`;
 /** Few enough that a long text cannot keep this busy. */
 const MAX_BEFORE = 4;
+/** Written with a capital, as another word can ask for something. */
+const NAME = String.raw`(?-i:\p{Lu}\p{L}*)`;
 const CLOSING_PART = new RegExp(
-  `^(?:${CLOSING_WORDS} ){0,${String(MAX_BEFORE)}}(?:${CLOSING_WORDS}|(?:${THANKS}) \\p{L}+)$`,
+  `^(?:${CLOSING_WORDS} ){0,${String(MAX_BEFORE)}}(?:${CLOSING_WORDS}|(?:${THANKS}) ${NAME})$`,
   "iu",
 );
 const PART_ENDS = /[^\p{L}\p{N}\s'’?,]+/u;

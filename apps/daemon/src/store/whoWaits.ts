@@ -73,7 +73,7 @@ const UNANSWERED_SQL = `(SELECT json_group_array(snippet) FROM (
   ORDER BY said.created_at DESC LIMIT ${String(MAX_UNANSWERED)}))`;
 /** Who answered goes by the message that is quoted, or else by the thread. */
 const ANSWERED_BY_SQL = `(SELECT json_group_array(DISTINCT other.sender_name) FROM items other
-  WHERE (other.answers_item_id = it.id OR (other.answers_item_id IS NULL
+  WHERE other.container_id = it.container_id AND (other.answers_item_id = it.id OR (other.answers_item_id IS NULL
       AND other.parent_item_id IN (it.id, it.parent_item_id)))
     AND other.created_at > it.created_at
     AND (other.flags_mask & ${String(DELETED_FLAG | 8)}) = 0 AND other.sender_subject_id <> it.sender_subject_id)`;
