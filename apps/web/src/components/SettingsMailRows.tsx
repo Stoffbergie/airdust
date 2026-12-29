@@ -85,7 +85,7 @@ function MailAccountRow({
         account={account}
         onRename={(label) => ws.updateAccount({ accountId, label })}
       />
-      <span className="min-w-0 flex-1 truncate text-[13.5px] text-ink-muted">
+      <span className="min-w-0 flex-[1_1_80px] truncate text-[13.5px] text-ink-muted">
         {account.address}
       </span>
       <ToggleSwitch checked={checked} onChange={toggle} label={`Show ${account.address}`} />
