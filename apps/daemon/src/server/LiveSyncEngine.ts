@@ -66,10 +66,10 @@ export class LiveSyncEngine {
   private stopped = false;
 
   constructor(options: LiveSyncEngineOptions) {
-    this.options = options;
-    this.pace = new SyncPace({ isWatched: () => this.isWatched() });
+    this.options = { ...options, isWindowOpen: () => options.isWindowOpen() && !this.pace.isAway };
+    this.pace = new SyncPace({ isWatched: () => this.isWatched(), onBack: () => this.catchUp() });
     this.betweenPasses = new BetweenPasses(options);
-    this.notifiers = new Notifiers(options, () => this.calendar.knowsInvites);
+    this.notifiers = new Notifiers(this.options, () => this.calendar.knowsInvites);
     this.heldChats = options.intervalMs > 0 ? listUnreadSignIns() : new Set();
     this.persistedFirstSync = hasFinishedFirstSync(options.store);
     this.hadInitialSyncAtLaunch = this.persistedFirstSync;
@@ -96,6 +96,7 @@ export class LiveSyncEngine {
     expectFirstChatListing();
     this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
     this.syncTimer = setInterval(() => this.syncWhenDue(), this.options.intervalMs).unref();
+    this.pace.start();
     this.betweenPasses.start({
       refreshChat: (sources) => this.refreshChat(sources),
       readCalendar: () => this.calendar.refresh(),
@@ -115,6 +116,7 @@ export class LiveSyncEngine {
     clearTimeout(this.firstSyncTimer);
     clearInterval(this.syncTimer);
     this.betweenPasses.stop();
+    this.pace.stop();
     lockAllChatSessions();
   }
 
@@ -200,19 +202,18 @@ export class LiveSyncEngine {
   }
 
   private syncWhenDue(): void {
-    if (this.pace.isPassDue()) {
-      void this.tick();
-      return;
+    if (this.pace.isPassDue()) void this.tick();
+    else {
+      this.pace.noteLeftOutPass();
+      this.betweenPasses.look();
     }
-    this.pace.noteLeftOutPass();
-    this.betweenPasses.look();
   }
 
-  /** Whether every pass counts: someone looks or wants to be told, or something is under way. */
+  /** Whether every pass counts: someone looks or can be told, or something is under way. */
   private isWatched(): boolean {
     return (
       this.options.isWindowOpen() ||
-      this.notifiers.inbox.isOn ||
+      (this.notifiers.inbox.isOn && !this.pace.isAway) ||
       (!this.providerFirstSyncDone && this.fullDiskAccess !== "denied") ||
       this.options.connectivity.view().state === "syncing" ||
       hasMessageUnderway(this.options.store, Date.now())

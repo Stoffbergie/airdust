@@ -9,10 +9,10 @@ import {
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { listConnectedChatAccountIds } from "../chatAccountHealth.ts";
 import { areChatRequestsPaused } from "../chatReach.ts";
+import { isMacInUse } from "../macPresence.ts";
 import { doesNetworkAnswer } from "../networkLink.ts";
 import {
   findTeamsRun,
-  isSomeoneAtMac,
   keepTeamsHidden,
   openTeamsHidden,
   quitHiddenTeams,
@@ -121,7 +121,7 @@ function isSignInPageUp(): Promise<boolean> {
 }
 
 async function canTeamsRenew(): Promise<boolean> {
-  if (areChatRequestsPaused() || !(await isSomeoneAtMac())) return false;
+  if (areChatRequestsPaused() || !(await isMacInUse())) return false;
   return isSignInPageUp();
 }
 

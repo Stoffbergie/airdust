@@ -2,7 +2,7 @@ import type { WindowAnswer, WindowTask } from "@airdust/shared/whatsappPage";
 
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import { asRecord } from "../jsonValue.ts";
-import { runMacTool } from "./macTool.ts";
+import { runMacTool } from "../macTool.ts";
 import { isPageLinked, runOnPage } from "./whatsappPage.ts";
 import type { WindowChat } from "./whatsappWindowChat.ts";
 import { WINDOW_ELEMENTS_SOURCE } from "./whatsappWindowElements.ts";

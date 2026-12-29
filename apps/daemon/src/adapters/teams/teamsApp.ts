@@ -123,9 +123,3 @@ export async function keepTeamsHidden(): Promise<void> {
 export async function quitHiddenTeams(): Promise<void> {
   await askMac("/usr/bin/osascript", ["-l", "JavaScript", "-e", QUIT_WHEN_HIDDEN_SCRIPT]);
 }
-
-/** Whether somebody uses this Mac, which it also is not while it wakes up by itself at night. */
-export async function isSomeoneAtMac(): Promise<boolean> {
-  const assertions = await askMac("/usr/bin/pmset", ["-g", "assertions"]);
-  return /^\s*UserIsActive\s+1/m.test(assertions);
-}
