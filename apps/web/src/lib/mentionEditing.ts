@@ -17,15 +17,23 @@ function removeNameEdges({ previousSibling: before, nextSibling: after }: HTMLEl
   }
 }
 
-/** Finds the line below a node that ends its own line. */
+const BLOCKS = "div, li, ul, blockquote";
+
+/** Finds what is below a node that ends its own line: a line, or a list or quote with several. */
 function findLineBelow(box: HTMLElement, last: Node): Element | undefined {
   let node = last;
   while (node.nextSibling === null && node.parentNode !== null && node.parentNode !== box) {
     node = node.parentNode;
   }
   const next = node.nextSibling;
-  if (!(next instanceof Element) || !next.matches("div, li, ul, blockquote")) return undefined;
+  if (!(next instanceof Element) || !next.matches(BLOCKS)) return undefined;
   return next;
+}
+
+function findFirstLine(block: Element): Element {
+  const { firstChild } = block;
+  const isBlock = firstChild instanceof Element && firstChild.matches(BLOCKS);
+  return isBlock ? findFirstLine(firstChild) : block;
 }
 
 /**
@@ -87,7 +95,7 @@ export function joinLineToName(box: HTMLElement, key: "Backspace" | "Delete"): b
     const lineEnd = name.nextSibling instanceof HTMLBRElement ? name.nextSibling : name;
     const below = findLineBelow(box, lineEnd);
     if (below === undefined) continue;
-    const line = below.querySelector("li") ?? below;
+    const line = findFirstLine(below);
     const joined = document.createRange();
     joined.setStartAfter(name);
     const isBehindName = joined.compareBoundaryPoints(Range.START_TO_START, cursor) === 0;
