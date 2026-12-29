@@ -137,11 +137,11 @@ function DraftPaneHeader(props: {
   const chatWorkspace = draft?.kind === "chat" ? draft.accountAddress || item.account : undefined;
   const agentClient = draft?.agentClient ?? item.agentClient ?? "Claude Desktop";
   return (
-    <header className="airdust-drag-region flex min-h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline py-2 pr-[18px] pl-6">
+    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6">
       <SourceBrandIcon kind="claude" size={14} />
       <h2
         title={title}
-        className="line-clamp-4 min-w-0 text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink"
+        className="min-w-0 truncate text-[18px] leading-6 font-[650] tracking-[-0.02em] text-ink"
       >
         {title}
       </h2>
