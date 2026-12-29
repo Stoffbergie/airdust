@@ -7,7 +7,7 @@ import { makeThreadAndInboxIds, personMeta } from "../adapters/mail/mailSyncHelp
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import { readFirstName } from "./ChatListQuery.ts";
 import { resolveSearchTargetId } from "./SearchEntityQueries.ts";
-import { findItemRows, type FoundItemRow } from "./SearchItemQuery.ts";
+import { findItemRows, findRowsNamedOnly, type FoundItemRow } from "./SearchItemQuery.ts";
 import { findUnstoredMail } from "./SearchMailQuery.ts";
 import {
   type AnswerContext,
@@ -15,7 +15,6 @@ import {
   type RankedResult,
   rankResult,
 } from "./searchRanking.ts";
-import { foldText, matchesEverySearchTerm } from "./searchText.ts";
 
 const MAX_NOTE_LENGTH = 200;
 const KIND_OF_SOURCE: Record<string, SearchResultView["kind"]> = {
@@ -55,15 +54,27 @@ function readPlace(ctx: AnswerContext, row: FoundItemRow, kind: SearchResultView
   };
 }
 
-/** A search that names a time or a kind asks for the messages themselves. */
-function isFoundByName({ reading, terms }: AnswerContext, row: FoundItemRow): boolean {
-  if (terms.length === 0 || reading.when !== undefined || reading.kind !== undefined) return false;
-  const isIn = (text: string) => matchesEverySearchTerm(foldText(text), terms);
-  return isIn(`${row.sender_name} ${row.chat_name ?? ""}`) && !isIn(row.snippet);
+/** Tells which messages only a name found. A search for a time or a kind asks for them all. */
+function pickFoundByName(
+  ctx: AnswerContext,
+  account: AnswerContext["accounts"][number],
+  rows: ReadonlyArray<FoundItemRow>,
+): ReadonlySet<number> {
+  const { reading, terms, asTypedScore } = ctx;
+  const asksForAll =
+    reading.when !== undefined || reading.kind !== undefined || asTypedScore !== undefined;
+  const isChat = KIND_OF_SOURCE[account.source] === "chat";
+  if (!isChat || asksForAll || terms.length === 0 || rows.length === 0) return new Set();
+  return findRowsNamedOnly(ctx, account, rows);
 }
 
 /** Mail shows once for each conversation, at the message that matches best. */
-function toItemResult(ctx: AnswerContext, row: FoundItemRow, rankIndex: number): RankedResult {
+function toItemResult(
+  ctx: AnswerContext,
+  row: FoundItemRow,
+  rankIndex: number,
+  isFoundByName: boolean,
+): RankedResult {
   const kind = KIND_OF_SOURCE[row.source] ?? "mail";
   const title = kind === "chat" ? row.chat_name : row.subject;
   const result: SearchResultView = {
@@ -85,7 +96,7 @@ function toItemResult(ctx: AnswerContext, row: FoundItemRow, rankIndex: number):
     sender: row.sender_name,
     rankIndex,
     bm25: row.score,
-    isFoundByName: kind === "chat" && isFoundByName(ctx, row),
+    isFoundByName,
   });
 }
 
@@ -136,11 +147,12 @@ export function findMessages(ctx: AnswerContext): Array<RankedResult> {
     if (found === undefined || (kind !== undefined && kind !== found)) return false;
     return !(ctx.reading.isFromWho && (found === "note" || found === "reminder"));
   });
-  const stored = accounts.flatMap((account) =>
-    ctx.isSuperseded()
-      ? []
-      : findItemRows(ctx, account, ctx.terms).map((row, index) => toItemResult(ctx, row, index)),
-  );
+  const stored = accounts.flatMap((account) => {
+    if (ctx.isSuperseded()) return [];
+    const rows = findItemRows(ctx, account, ctx.terms);
+    const foundByName = pickFoundByName(ctx, account, rows);
+    return rows.map((row, index) => toItemResult(ctx, row, index, foundByName.has(row.rowid)));
+  });
   const mailIds = accounts.filter(({ source }) => source === "mail").map(({ id }) => id);
   if (mailIds.length === 0 || ctx.isSuperseded()) return stored;
   return [...stored, ...findUnstoredResults(ctx, mailIds)];

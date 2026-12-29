@@ -136,12 +136,11 @@ function isWholeChat({ result }: RankedResult): boolean {
   return result.kind === "chat" && result.targetId === undefined;
 }
 
-/** Puts chats with the typed name before the messages that only a name found. */
+/** Puts chats with the typed name, and messages with the words, before what only a name found. */
 function prioritizeWholeChats(
   ones: ReadonlyArray<RankedResult>,
   isOnlyName: boolean,
 ): ReadonlyArray<RankedResult> {
-  if (!ones.some(isWholeChat)) return ones;
   const goesFirst = (one: RankedResult) =>
     isOnlyName ? isWholeChat(one) : one.isFoundByName !== true;
   return [...ones.filter(goesFirst), ...ones.filter((one) => !goesFirst(one))];
