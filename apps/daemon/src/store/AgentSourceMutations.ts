@@ -112,9 +112,13 @@ export function planAgentChange(
 } {
   const row = loadConnectionRow(store, agentId);
   const before = readSignedRights(row);
-  if ("right" in change) {
-    if (change.accountIds.length === 0) throw new Error("Choose an account first");
-    if (change.enabled) requireGrantableAccounts(store.db, change.accountIds);
+  if ("accountIds" in change && change.accountIds?.length === 0) {
+    throw new Error("Choose an account first");
+  }
+  if ("right" in change && change.enabled) requireGrantableAccounts(store.db, change.accountIds);
+  if ("level" in change) {
+    const added = (change.accountIds ?? []).filter((id) => !before.read.includes(id));
+    if (added.length > 0) requireGrantableAccounts(store.db, added);
   }
   const after = changeAgentRights(before, change, readAnswerableAccounts(store));
   if ("level" in change && after[change.level].length === 0 && change.level !== "read") {

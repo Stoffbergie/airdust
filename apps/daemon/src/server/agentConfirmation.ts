@@ -90,7 +90,8 @@ function describeWidening(
   const added = (right: "read" | "draft" | "write") =>
     after[right].filter((id) => !before[right].includes(id));
   const draftOnly = added("draft").filter((id) => !after.write.includes(id));
-  const isSendingMore = added("write").length > 0 || after.sendPolicy !== before.sendPolicy;
+  const isSentWider = after.sendPolicy === "any" && before.sendPolicy !== "any";
+  const isSendingMore = added("write").length > 0 || isSentWider;
   const abilities = [
     ...(isSendingMore ? [describeSending(store, after)] : []),
     ...(draftOnly.length > 0 ? [describeDrafting(store, draftOnly)] : []),
