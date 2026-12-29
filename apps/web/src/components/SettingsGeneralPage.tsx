@@ -67,14 +67,10 @@ function UpdatesRow({ version }: { readonly version: string | undefined }) {
     () => updateState,
   );
   const { buttonRef, rememberFocus } = useRestoreButtonFocus(isChecking);
-  const currentVersion = version === undefined ? undefined : `Airdust ${version}`;
+  const currentVersion = version === undefined ? "Airdust" : `Airdust ${version}`;
   const releaseUrl = result?.status === "update_available" ? result.releaseUrl : undefined;
   return (
-    <SettingRow
-      name="Updates"
-      note={currentVersion}
-      detail={isChecking ? undefined : describeCheck(result)}
-    >
+    <SettingRow name={currentVersion} detail={isChecking ? undefined : describeCheck(result)}>
       <span role="status" aria-live="polite" className="sr-only">
         {announceCheck(isChecking, result)}
       </span>

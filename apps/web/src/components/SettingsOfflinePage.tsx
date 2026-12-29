@@ -239,7 +239,7 @@ export function SettingsOfflinePage(props: SettingsOfflinePageProps) {
       <SettingGroup>
         <SettingRow
           name="Work offline"
-          detail="Your apps stop syncing and sending until you turn this off"
+          detail="Chats stop syncing and nothing is sent until you turn this off"
         >
           <ToggleSwitch
             checked={isStayingOffline}
