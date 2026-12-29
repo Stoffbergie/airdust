@@ -59,17 +59,18 @@ async function findFile(
   if (mustWait || source.connectivity.isOffline()) return undefined;
   const clearCount = readKeptFileClearCount(place);
   const file = await download();
+  if (file === undefined && source.connectivity.isOffline()) return undefined;
   if (file === undefined) remember(unansweredUntil, name, Date.now() + TRY_AGAIN_AFTER_MS);
   else await keepFile(place, { filename: "page", ...file }, clearCount);
   return file;
 }
 
 /** A page that tells nothing is kept as such, so that its site is not asked again. */
-async function downloadHead(url: string): Promise<PageFile | undefined> {
+async function downloadHead(source: PageSource, url: string): Promise<PageFile | undefined> {
   const page = await fetchPublicFile(url, {
     accept: "text/html",
     maxBytes: MAX_PAGE_BYTES,
-    mayVisit: isPublicPage,
+    mayVisit: (address) => !source.connectivity.isOffline() && isPublicPage(address),
     isEnough: (chunk, size) => size > MAX_PAGE_BYTES || chunk.includes("</head>"),
   });
   if (page === undefined) return undefined;
@@ -78,11 +79,11 @@ async function downloadHead(url: string): Promise<PageFile | undefined> {
   return { mimeType: "application/json", bytes: Buffer.from(JSON.stringify(head)) };
 }
 
-async function downloadPicture(url: string): Promise<PageFile | undefined> {
+async function downloadPicture(source: PageSource, url: string): Promise<PageFile | undefined> {
   const picture = await fetchPublicFile(url, {
     accept: "image/webp,image/jpeg,image/png",
     maxBytes: MAX_PICTURE_BYTES,
-    mayVisit: (address) => isOpenSite(new URL(address)),
+    mayVisit: (address) => !source.connectivity.isOffline() && isOpenSite(new URL(address)),
   });
   if (picture === undefined || picture === "nothing") return undefined;
   const mimeType = sniffRasterImage(picture.bytes);
@@ -98,7 +99,7 @@ export async function previewPage(
   const url = dropHash(address);
   let head = readHeads.get(url);
   if (head === undefined) {
-    const file = await findFile(source, `page ${url}`, () => downloadHead(url));
+    const file = await findFile(source, `page ${url}`, () => downloadHead(source, url));
     if (file === undefined) return undefined;
     head = JSON.parse(Buffer.from(file.bytes).toString("utf8")) as PageHead;
     remember(readHeads, url, head);
@@ -109,7 +110,7 @@ export async function previewPage(
 async function findPicture(source: PageSource, url: string): Promise<PageFile | undefined> {
   const pictureUrl = (await previewPage(source, url))?.pictureUrl;
   if (pictureUrl === undefined) return undefined;
-  return findFile(source, `picture ${pictureUrl}`, () => downloadPicture(pictureUrl));
+  return findFile(source, `picture ${pictureUrl}`, () => downloadPicture(source, pictureUrl));
 }
 
 /** Serves the picture of a page that a message links to. */

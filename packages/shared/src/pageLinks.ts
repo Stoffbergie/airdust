@@ -2,7 +2,7 @@ import type { ChatBodyBlock } from "@airdust/contracts";
 
 import { isVideoCallUrl } from "./calendarLinks.ts";
 import { tidyMessage } from "./tidyMessage.ts";
-import { isMapsAddress } from "./webAddressNames.ts";
+import { decodeWords, isMapsAddress } from "./webAddressNames.ts";
 
 const OWN_NETWORK =
   /(?:^|\.)(?:local|localhost|internal|intranet|lan|home|corp|private|arpa|test|invalid)$/i;
@@ -33,9 +33,10 @@ export function isPublicPage(address: string): boolean {
   if (!URL.canParse(address)) return false;
   const url = new URL(address);
   if (!isOpenSite(url) || isMapsAddress(url) || isVideoCallUrl(address)) return false;
-  const words = `${url.hostname}${url.pathname}${url.search}`;
+  const written = `${url.hostname}${url.pathname}${url.search}`;
+  const words = decodeWords(written) ?? written;
   const hasSecret = [...url.searchParams.keys()].some((name) => SECRET_NAME.test(name));
-  if (SHARES_IN_PRIVATE.test(words.replace(/^www\./, ""))) return false;
+  if (SHARES_IN_PRIVATE.test(written.replace(/^www\./, ""))) return false;
   return !hasSecret && !ONLY_FOR_READER.test(words) && !LONG_SECRET.test(words);
 }
 
