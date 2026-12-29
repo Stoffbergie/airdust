@@ -3,8 +3,11 @@ import { splitWebLinks } from "@airdust/shared/webLinks";
 
 import { splitMatchedWords } from "./matchedWords.ts";
 
-function isListMarker(text: string, start: number, end: number): boolean {
-  return /(?:^|\n)\s*$/.test(text.slice(0, start)) && /^[.)]\s/.test(text.slice(end));
+function isListNumber(text: string, start: number, end: number): boolean {
+  const isAtLineStart = /(?:^|\n)\s*-?$/.test(text.slice(0, start));
+  return (
+    isAtLineStart && /^\d+[.)]\s/.test(text.slice(start)) && /^\d*[.)]\s/.test(text.slice(end))
+  );
 }
 
 function boldInSpan(
@@ -15,11 +18,11 @@ function boldInSpan(
   const isName = span.mention === true || span.channelId !== undefined;
   if (isName || splitWebLinks(span.text).some(({ href }) => href !== undefined)) return [span];
   const pieces = splitMatchedWords(span.text, words, { exactWords });
-  const hasMatchedMarker = pieces.some(
+  const hasMatchedNumber = pieces.some(
     ({ start, text, isMatched }) =>
-      isMatched && isListMarker(span.text, start, start + text.length),
+      isMatched && isListNumber(span.text, start, start + text.length),
   );
-  if (hasMatchedMarker) return [span];
+  if (hasMatchedNumber) return [span];
   return pieces.map(({ text, isMatched }) =>
     isMatched ? { ...span, text, bold: true } : { ...span, text },
   );

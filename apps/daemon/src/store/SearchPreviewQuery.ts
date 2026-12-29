@@ -127,10 +127,11 @@ function readPerson(
   const personId = findPersonId(db, result);
   const channelId = findChatKnowing(db, result);
   const isKnown = channelId !== undefined && personId !== undefined;
+  const person = isKnown ? queryChatPerson(db, { channelId, personId }, clock) : undefined;
   return {
     kind: "chat",
     messages: chatId === undefined ? [] : readLastMessages(db, chatId, clock),
-    person: isKnown ? queryChatPerson(db, { channelId, personId }, clock) : undefined,
+    person: person?.isSelf === true ? undefined : person,
   };
 }
 

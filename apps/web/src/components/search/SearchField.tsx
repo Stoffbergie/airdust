@@ -103,7 +103,7 @@ export function SearchField(props: SearchFieldProps) {
           className={`relative block w-full border-0 bg-transparent p-0 text-ink outline-none placeholder:font-normal placeholder:text-ink-muted focus-visible:outline-none ${TEXT_CLASS}`}
         />
         <span id={hintId} className="sr-only">
-          {props.previewHint}
+          {completion === "" && props.previewHint}
         </span>
         <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
           {completion !== "" ? `Suggestion: ${text}${completion}. Press Tab to complete.` : ""}
