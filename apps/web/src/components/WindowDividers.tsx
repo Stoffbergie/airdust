@@ -12,12 +12,22 @@ export function WindowDividers({ ws }: { readonly ws: ReturnType<typeof useAirdu
     <>
       {ws.sidebarOpen && (
         <div className="pointer-events-none absolute inset-0 col-[1/2] row-[1/2]">
-          <PaneDivider pane="sidebar" label="Resize sidebar" edge="right" />
+          <PaneDivider
+            pane="sidebar"
+            label="Resize sidebar"
+            edge="right"
+            className="airdust-window-divider"
+          />
         </div>
       )}
       {hasList && (
         <div className="pointer-events-none absolute inset-0 col-[2/3] row-[1/2]">
-          <PaneDivider pane="list" label="Resize list" edge="right" />
+          <PaneDivider
+            pane="list"
+            label="Resize list"
+            edge="right"
+            className="airdust-window-divider"
+          />
         </div>
       )}
     </>

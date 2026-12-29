@@ -4,7 +4,7 @@ import type { SourceProblem } from "../lib/workspaceProblem.ts";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 const BUTTON_CLASS =
-  "airdust-press airdust-sidebar-item inline-flex cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]";
+  "airdust-press airdust-sidebar-item airdust-fold-in inline-flex cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]";
 
 function SettingsGearButton(props: {
   readonly sizeClass: string;

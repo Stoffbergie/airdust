@@ -18,6 +18,7 @@ export function FeedbackButton({ isWide = false }: { readonly isWide?: boolean }
   const button = {
     type: "button",
     "data-feedback": true,
+    "data-fold": "feedback",
     "aria-label": label,
     "aria-expanded": page !== null,
     onClick: () => (page === null ? openFeedback() : closeFeedback()),
@@ -30,7 +31,7 @@ export function FeedbackButton({ isWide = false }: { readonly isWide?: boolean }
       >
         <span className="inline-flex items-center gap-2.5">
           <Megaphone size={15.5} strokeWidth={1.75} aria-hidden="true" />
-          Feedback
+          <span className="airdust-fold-in">Feedback</span>
         </span>
         {dot}
       </button>

@@ -13,7 +13,7 @@ export function SidebarHeaderBar(props: {
 }) {
   const nativeTrafficLights = isDesktopHost();
   return (
-    <div className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-between px-1.5">
+    <div className="airdust-drag-region airdust-open-width relative z-10 flex h-[54px] shrink-0 items-center justify-between px-1.5">
       {nativeTrafficLights ? (
         <span className="inline-block w-[56px]" aria-hidden="true" />
       ) : (
@@ -32,6 +32,7 @@ export function SidebarHeaderBar(props: {
         <IconTooltip label="Collapse sidebar">
           <button
             type="button"
+            data-fold="toggle"
             onClick={props.onToggleCollapse}
             aria-label="Collapse sidebar"
             className="airdust-press airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]"

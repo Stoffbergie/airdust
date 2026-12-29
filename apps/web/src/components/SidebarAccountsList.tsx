@@ -24,7 +24,7 @@ interface AccountRowProps {
 function AccountCount({ count }: { readonly count: number }) {
   if (count === 0) return null;
   return (
-    <span className="ml-auto shrink-0 text-[11.5px] font-normal text-[var(--sidebar-muted)] tabular-nums">
+    <span className="airdust-fold-in ml-auto shrink-0 text-[11.5px] font-normal text-[var(--sidebar-muted)] tabular-nums">
       {count}
     </span>
   );
@@ -94,6 +94,7 @@ function SidebarAccountRow(
     <button
       ref={buttonRef}
       type="button"
+      data-fold={props.account.id}
       aria-expanded={props.isOpen}
       aria-controls={props.foldersId}
       onClick={props.onToggle}
@@ -109,12 +110,12 @@ function SidebarAccountRow(
       } ${props.isMenuOpen ? "bg-[var(--sidebar-hover)]" : ""}`}
     >
       <AccountGlyph icon={props.account.icon} provider={props.account.mailProvider} />
-      <span className="truncate">{props.name}</span>
+      <span className="airdust-fold-in truncate">{props.name}</span>
       <ChevronRight
         size={12}
         strokeWidth={2.4}
         aria-hidden="true"
-        className={`-ml-[3px] shrink-0 text-[var(--sidebar-muted)] transition-transform duration-200 ease-[cubic-bezier(.2,.8,.2,1)] ${props.isOpen ? "rotate-90" : ""}`}
+        className={`airdust-fold-in -ml-[3px] shrink-0 text-[var(--sidebar-muted)] transition-transform duration-200 ease-[cubic-bezier(.2,.8,.2,1)] ${props.isOpen ? "rotate-90" : ""}`}
       />
       <AccountCount count={props.count} />
     </button>
@@ -141,7 +142,7 @@ export function SidebarAccountsList(props: {
   if (props.mailAccounts.length === 0) return null;
   return (
     <>
-      <div className="mt-6 px-2.5 pb-1.5 text-[11.5px] font-medium text-[var(--sidebar-muted)]">
+      <div className="airdust-fold-in mt-6 px-2.5 pb-1.5 text-[11.5px] font-medium text-[var(--sidebar-muted)]">
         Accounts
       </div>
       <div className="flex flex-col gap-0.5">
