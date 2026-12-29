@@ -3,12 +3,13 @@ import type { NoteLinkTarget } from "@airdust/contracts";
 /** The link that opens the inbox itself. */
 export const INBOX_LINK = "airdust://inbox";
 
-/** Where a mail, chat, event or reminder is opened. */
+/** Where a mail, chat, event, reminder or request of an assistant is opened. */
 export interface ItemPlace extends Omit<NoteLinkTarget, "name" | "hint" | "source"> {
-  readonly source: NoteLinkTarget["source"] | "reminders";
+  readonly source: NoteLinkTarget["source"] | "reminders" | "agents";
 }
 
-const ITEM_LINK_PATTERN = /^airdust:\/\/(mail|teams|slack|whatsapp|calendar|reminders)\/\?(.*)$/;
+const ITEM_LINK_PATTERN =
+  /^airdust:\/\/(mail|teams|slack|whatsapp|calendar|reminders|agents)\/\?(.*)$/;
 const ITEM_SOURCES: Readonly<Record<string, ItemPlace["source"]>> = {
   mail: "mail",
   teams: "teams",
@@ -16,9 +17,10 @@ const ITEM_SOURCES: Readonly<Record<string, ItemPlace["source"]>> = {
   whatsapp: "whatsapp",
   calendar: "calendar",
   reminders: "reminders",
+  agents: "agents",
 };
 
-/** Writes the link that opens a mail, chat, event or reminder in Airdust. */
+/** Writes the link that opens a mail, chat, event, reminder or request in Airdust. */
 export function writeItemLink(place: ItemPlace): string {
   const { source, targetId, channelId, threadParentId } = place;
   const ids = Object.entries({ targetId, channelId, threadParentId }).flatMap(([name, id]) =>

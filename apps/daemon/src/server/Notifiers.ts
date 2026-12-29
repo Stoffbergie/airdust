@@ -1,4 +1,6 @@
 import type { StoreDb } from "../store/StoreDb.ts";
+import { AccessNotifier } from "./AccessNotifier.ts";
+import type { AccessRequests } from "./AccessRequests.ts";
 import { CallNotifier } from "./CallNotifier.ts";
 import { InboxNotifier } from "./InboxNotifier.ts";
 import { MeetingNotifier } from "./MeetingNotifier.ts";
@@ -10,6 +12,7 @@ export class Notifiers {
   readonly inbox: InboxNotifier;
   readonly replies: ReplyNotifier;
   readonly calls: CallNotifier;
+  private readonly access: AccessNotifier;
   private readonly meetings: MeetingNotifier;
   private readonly unreadBadge: UnreadBadge;
 
@@ -21,6 +24,7 @@ export class Notifiers {
     this.inbox = new InboxNotifier(options, knowsInvites);
     this.replies = new ReplyNotifier({ store, isOn: () => this.inbox.isOn });
     this.calls = new CallNotifier({ store, onSinceMs: () => this.inbox.onSinceMs });
+    this.access = new AccessNotifier({ store, isOn: () => this.inbox.isOn });
     this.meetings = new MeetingNotifier({ store, isOn: () => this.inbox.isOn });
     this.unreadBadge = new UnreadBadge(store);
   }
@@ -38,11 +42,12 @@ export class Notifiers {
   }
 
   /** Brings what macOS shows up to date. */
-  noteChange(): void {
+  noteChange(accessRequests: AccessRequests): void {
     this.inbox.noteChange();
     this.meetings.noteChange();
     this.replies.noteChange();
     this.calls.noteChange();
+    this.access.noteChange(accessRequests);
     this.unreadBadge.noteChange();
   }
 }

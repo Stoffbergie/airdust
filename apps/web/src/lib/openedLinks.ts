@@ -20,6 +20,7 @@ export const ITEM_SECTIONS = {
   whatsapp: "chats",
   calendar: "calendar",
   reminders: "reminders",
+  agents: "agents",
 } as const;
 
 function hasChat(
