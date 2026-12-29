@@ -12,7 +12,7 @@ import { IS_GROUP_SQL } from "./groupChat.ts";
 import { listThreadEntries } from "./MailThreadMessages.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
-import { parseJsonSafe, sqlAll } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { DELETED_FLAG, MENTION_FLAG } from "./shownInChannel.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -140,6 +140,21 @@ export function readOpenInboxRows(
       },
     ]),
   );
+}
+
+/** Whether a person wrote this chat message to the person using Airdust, and not to a whole group. */
+export function isPersonalMessage(db: DatabaseSync, messageId: string): boolean {
+  const row = sqlGet<{ readonly for_me: ForMe | null; readonly is_from_bot: number }>(
+    db,
+    `SELECT ${FOR_ME_SQL} AS for_me,
+            (it.flags_mask & ${String(FROM_APP_FLAG)}) != 0 OR EXISTS (
+              SELECT 1 FROM chat_people p WHERE p.account_id = it.account_id
+                AND p.person_key = lower(it.sender_subject_id) AND p.is_bot = 1) AS is_from_bot
+     FROM items it JOIN containers c ON c.id = it.container_id
+     WHERE it.id = ?`,
+    messageId,
+  );
+  return row !== undefined && row.for_me !== null && row.is_from_bot === 0;
 }
 
 /** Whether the last mail of a conversation is from somebody who reads an answer to it. */
