@@ -42,6 +42,8 @@ const KIND_NAMES: Readonly<Record<ScopedItem["kind"], string>> = {
 
 /** What is said about something that has no messages, in this order. */
 const DETAILS = [
+  ["state", "Status"],
+  ["answers", "Answers"],
   ["start", "Starts"],
   ["end", "Ends"],
   ["dueAt", "Due"],

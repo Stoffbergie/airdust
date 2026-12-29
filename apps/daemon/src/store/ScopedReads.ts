@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
-import type { MailPerson } from "@airdust/contracts";
+import type { AgentDraftDetailView, MailPerson } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
@@ -117,14 +117,23 @@ function readDraft(db: DatabaseSync, inboxId: string) {
     readonly cc_json: string;
     readonly body_paragraphs_json: string;
     readonly closing_text: string;
+    readonly parent_context_json: string | null;
+    readonly state: string;
   }>(
     db,
-    `SELECT to_json, cc_json, body_paragraphs_json, closing_text FROM drafts WHERE inbox_id = ?`,
+    `SELECT to_json, cc_json, body_paragraphs_json, closing_text, parent_context_json, state
+     FROM drafts WHERE inbox_id = ?`,
     inboxId,
   );
   if (draft === undefined) return {};
   const paragraphs = parseJsonSafe<ReadonlyArray<string>>(draft.body_paragraphs_json, []);
+  const answered = parseJsonSafe<AgentDraftDetailView["parentContext"]>(
+    draft.parent_context_json,
+    undefined,
+  );
   return {
+    state: draft.state === "approved" ? "approved" : "waits for my approval",
+    answers: answered && `${answered.author}: ${answered.excerpt}`,
     to: parseJsonSafe<ReadonlyArray<MailPerson>>(draft.to_json, []).map(writeMailPerson),
     cc: parseJsonSafe<ReadonlyArray<MailPerson>>(draft.cc_json, []).map(writeMailPerson),
     text: [...paragraphs, draft.closing_text].filter(Boolean).join("\n\n"),

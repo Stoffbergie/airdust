@@ -18,6 +18,7 @@ interface CopyNote {
 
 let shownNote: CopyNote | undefined;
 let noteTimer: ReturnType<typeof setTimeout> | undefined;
+let lastCopy = 0;
 const listeners = new Set<() => void>();
 
 function showNote(note: CopyNote | undefined): void {
@@ -56,13 +57,17 @@ function listSelectedIds(): ReadonlyArray<string> {
 export async function copyForAgent(id: string, way?: AgentCopyWay): Promise<void> {
   const selectedIds = listSelectedIds();
   const ids = selectedIds.includes(id) ? selectedIds : [id];
+  lastCopy += 1;
+  const thisCopy = lastCopy;
   try {
     if (!(await flushOpenNote(id))) throw new Error("The note is not saved yet");
     const params = { ids, way };
     const copied = await callDaemonRpc<AgentCopyView>("agents.copyText", params);
+    if (thisCopy !== lastCopy) return;
     await navigator.clipboard.writeText(copied.text);
     showNote({ id, label: describeCopy(copied), hasFailed: false });
   } catch {
+    if (thisCopy !== lastCopy) return;
     showNote({ id, label: "Could not copy", hasFailed: true });
   }
 }
