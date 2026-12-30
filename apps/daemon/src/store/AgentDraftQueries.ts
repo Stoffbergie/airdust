@@ -19,7 +19,7 @@ import {
 import { readDraftReaction } from "../outbox/agentReaction.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { isFirstChatRead } from "./firstChatReads.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 const isMailProvider = Schema.is(MailProvider);
 
@@ -238,6 +238,16 @@ interface DraftQueryRow {
   readonly attachments_json: string;
 }
 
+/** Lists the files of a draft the way those of a message are listed. */
+function readDraftFiles(json: string): Array<AttachmentView> {
+  return parseJsonSafe<Array<AttachmentView>>(json, []).map((file) => ({
+    ...file,
+    sizeLabel: formatBytesLabel(file.sizeBytes),
+    isInline: false,
+    isDownloaded: true,
+  }));
+}
+
 /** Reads pending agent drafts along with resolved cross-source citations (`04`, `04b`, `04c`). */
 export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
   const rows = sqlAll<DraftQueryRow>(
@@ -291,6 +301,6 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     withSignature: r.with_signature === null ? undefined : r.with_signature === 1,
     claims: parseJsonSafe<Array<DraftClaimView>>(r.claims_json, []),
     citations: queryDraftCitations(db, r.id),
-    attachments: parseJsonSafe<Array<AttachmentView>>(r.attachments_json, []),
+    attachments: readDraftFiles(r.attachments_json),
   }));
 }

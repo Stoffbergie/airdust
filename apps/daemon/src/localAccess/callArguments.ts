@@ -49,6 +49,13 @@ export function readMessageText(params: CallArguments): AgentText {
   return { text: toPlainText(written, { withAddresses: true }), written };
 }
 
+/** Reads which files go with a message, by the ids they got when they were handed over. */
+export function readFileIds(params: CallArguments): ReadonlyArray<string> {
+  const ids = params["files"] ?? [];
+  if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) return ids;
+  throw new ArgumentError("files has to be a list of ids that airdust attach gave");
+}
+
 /** Reads the id a call cannot do without. */
 export function readId(params: CallArguments, purpose: string): string {
   const id = readText(params, "id");

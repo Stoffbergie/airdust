@@ -5,7 +5,6 @@ import type { AgentUse } from "../store/AgentActivity.ts";
 import type { ScopedDb } from "../store/ScopedDb.ts";
 import {
   ArgumentError,
-  readMessageText,
   readId,
   readPage,
   readRequest,
@@ -22,6 +21,7 @@ import { draftReaction, sendReaction } from "./reaction.ts";
 import { readAttachment } from "./readAttachment.ts";
 import { search } from "./search.ts";
 import { describeSendingIn } from "./sendingNotes.ts";
+import { nameFiles, readWrittenMessage } from "./writtenMessage.ts";
 
 interface LocalAccessFailure {
   readonly ok: false;
@@ -135,12 +135,20 @@ const SEND_PROBLEMS = {
 
 const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
   "replies.send": (scoped, params) => {
-    const message = readMessageText(params);
+    const message = readWrittenMessage(scoped, params);
     const outcome = scoped.messages.sendReply(readId(params, "the message to answer"), message);
     if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
     const finished = scoped.messages.finishText(outcome);
-    const data = { id, accountId, to, subject, text: finished, state: GOES_OUT_SOON };
+    const data = {
+      id,
+      accountId,
+      to,
+      subject,
+      text: finished,
+      files: nameFiles(message),
+      state: GOES_OUT_SOON,
+    };
     return { ok: true, data, use: describeReply(outcome) };
   },
   "messages.send": sendMessage,
@@ -149,7 +157,7 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
   "drafts.reply": (scoped, params) => {
-    const message = readMessageText(params);
+    const message = readWrittenMessage(scoped, params);
     const outcome = scoped.messages.draftReply(readId(params, "the message to answer"), message);
     if (!outcome.ok) return DRAFT_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
@@ -160,6 +168,7 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
       to,
       subject,
       text: scoped.messages.finishText(outcome),
+      files: nameFiles(message),
       state,
     };
     return { ok: true, data, use: describeDraft(outcome) };
@@ -198,11 +207,11 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   readAttachment: ["id", "name", "offset"],
   "chats.list": ["limit", "offset"],
   "calendar.list": ["from", "to", "busy", "limit", "offset"],
-  "drafts.reply": ["id", "text"],
-  "drafts.message": ["to", "subject", "text", "account"],
+  "drafts.reply": ["id", "text", "files"],
+  "drafts.message": ["to", "subject", "text", "account", "files"],
   "drafts.reaction": ["id", "emoji", "remove"],
-  "replies.send": ["id", "text"],
-  "messages.send": ["to", "subject", "text", "account"],
+  "replies.send": ["id", "text", "files"],
+  "messages.send": ["to", "subject", "text", "account", "files"],
   "reactions.send": ["id", "emoji", "remove"],
   "messages.status": ["id"],
   "messages.withdraw": ["id"],

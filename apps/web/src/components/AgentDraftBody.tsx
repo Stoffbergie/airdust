@@ -9,11 +9,11 @@ import type { FailureNotice } from "../lib/notices.ts";
 import type { AgentDraftDetailView, NavSection } from "../lib/workspaceTypes.ts";
 import { DraftCitationBadge } from "./DraftCitationBadge.tsx";
 import { DraftComposerActions } from "./DraftComposerActions.tsx";
+import { DraftFiles } from "./DraftFiles.tsx";
 import { DraftRecipientsStrip } from "./DraftRecipientsStrip.tsx";
 import { MailSignature } from "./MailSignature.tsx";
 import { MessageComposer } from "./MessageComposer.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
-import { AttachmentChip } from "./ui/attachment-chip.tsx";
 
 function DraftBodyWithCitations(props: {
   readonly paragraphs: ReadonlyArray<string>;
@@ -171,13 +171,7 @@ function DraftComposerBelow(props: {
           />
         </fieldset>
       )}
-      {draft.attachments.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {draft.attachments.map((file) => (
-            <AttachmentChip key={file.id} name={file.name} size={file.sizeLabel} />
-          ))}
-        </div>
-      )}
+      <DraftFiles files={draft.attachments} />
     </>
   );
 }

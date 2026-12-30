@@ -1,4 +1,5 @@
 mod access;
+mod attach;
 mod tools;
 
 use std::cell::RefCell;
@@ -88,25 +89,24 @@ fn send_unix_http(
     method: &str,
     path: &str,
     token: Option<&str>,
-    body: Option<&str>,
+    body: &[u8],
 ) -> Result<String, String> {
     let mut stream = UnixStream::connect(socket_path)
         .map_err(|err| describe_connect_error(socket_path, &err))?;
     stream
         .set_read_timeout(Some(Duration::from_secs(30)))
         .map_err(|err| format!("Socket setup failed: {err}"))?;
-    let payload = body.unwrap_or("");
     let mut request = format!(
         "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
-        payload.len()
+        body.len()
     );
     if let Some(tok) = token {
         request.push_str(&format!("Authorization: Bearer {tok}\r\n"));
     }
     request.push_str("\r\n");
-    request.push_str(payload);
     stream
         .write_all(request.as_bytes())
+        .and_then(|()| stream.write_all(body))
         .map_err(|err| format!("Socket write failed: {err}"))?;
     let mut response = String::new();
     stream
@@ -151,7 +151,7 @@ fn post_call(
         "POST",
         "/local/call",
         token,
-        Some(&body),
+        body.as_bytes(),
     )
 }
 
@@ -311,6 +311,7 @@ fn usage() -> String {
          reply <id> <text> Send a reply to a mail or chat, if this token may, after one minute\n  \
          send <to> <text> [subject] [account]\n                    \
          Send a new mail or chat message to anyone, if this token may, after one minute\n  \
+         attach <file>     Hand over a file, and get the id to send it with\n  \
          react <id> <emoji> [--remove]\n                    \
          React to one Slack or Teams message, or take that back, once you approve it\n  \
          send-react <id> <emoji> [--remove]\n                    \
@@ -505,10 +506,15 @@ fn main() {
             println!("{}", usage());
             return;
         }
-        "mcp" => {
-            run_mcp_stdio(&connection);
-            return;
-        }
+        "mcp" => match attach::asked_over_ssh() {
+            Some(name) => attach::hand_over(&connection, &name, io::stdin().lock()),
+            None => {
+                run_mcp_stdio(&connection);
+                return;
+            }
+        },
+        "attach" if operands.len() != 1 => exit_with("Usage: airdust attach <file>", 2),
+        "attach" => attach::hand_over_file(&connection, &operands[0]),
         "search" if operands.concat().trim().is_empty() => {
             exit_with("Usage: airdust search <words>", 2)
         }
@@ -541,7 +547,7 @@ fn main() {
         "connect" => access::connect(&connection, &operands),
         "ask" => access::ask_for_more(&connection, &operands),
         "access" => access::show_access(&connection, &operands),
-        "health" => send_unix_http(&connection.socket_path, "GET", "/local/health", None, None),
+        "health" => send_unix_http(&connection.socket_path, "GET", "/local/health", None, &[]),
         _ => {
             let Some((method, mut params)) = command_request(command, &operands) else {
                 exit_with(&format!("Unknown command: {command}\n\n{}", usage()), 2);

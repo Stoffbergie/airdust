@@ -5,11 +5,13 @@ import { readPlainText } from "@airdust/shared/writtenText";
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
 import { readDraftReaction, stageReaction } from "../outbox/agentReaction.ts";
 import { rememberWhatIsAnswered } from "../outbox/answeredMeanwhile.ts";
+import { parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
 import { nameMentions } from "./agentMentions.ts";
 import { type DraftReplyOutcome, findObstacle, type ReplyRequest } from "./agentReplyRequest.ts";
 import { stageChatMessage } from "./ChatCalendarMutations.ts";
+import { validateChatFiles } from "./chatSendChecks.ts";
 import { formatChatActivityTime } from "./chatTimeLabels.ts";
 import type { ChatToAnswer } from "./chatToAnswer.ts";
 import { type ApprovableDraftRow, buildChatDraftWritten } from "./draftReplyPayload.ts";
@@ -55,6 +57,7 @@ export function createAgentChatDraft(
   if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
   const { text, written } = nameMentions(store, channelId, request);
   if (isTooLong(chat.source, { text, written })) return { ok: false, problem: "tooLong" };
+  validateChatFiles(chat.source, request.files ?? []);
   const link = { threadId: parentId ?? channelId, answeredItemId: answered.id, parentId };
   const obstacle = findObstacle(store, request, { accountId, channelId, ...link });
   if (obstacle !== undefined) return { ok: false, problem: obstacle };
@@ -66,6 +69,7 @@ export function createAgentChatDraft(
     subject,
     text,
     written,
+    files: request.files,
     receiver: name,
     toJson: "[]",
     answeredJson: describeAnswered(chat),
@@ -106,6 +110,7 @@ export function stageChatDraft(
     answeredItemId,
     body: [...paragraphs, row.closing_text].filter((part) => part.length > 0).join("\n\n"),
     written: buildChatDraftWritten(row.body_paragraphs_json, closing),
+    attachments: parseOutgoingFiles(parseJsonSafe(row.attachments_json, [])),
     draftId: row.id,
     inboxId: row.inbox_id,
     ...(options.isSentByAgent === true ? { sentByAgent: 1 as const } : {}),

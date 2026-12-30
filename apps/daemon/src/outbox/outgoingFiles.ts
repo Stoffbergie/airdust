@@ -56,6 +56,16 @@ export function readOutgoingFile(dataDir: string, id: string): Buffer | undefine
   return NodeFS.existsSync(path) ? NodeFS.readFileSync(path) : undefined;
 }
 
+/** Whether a file that was saved for sending is still here. */
+export function isStillKept(dataDir: string, id: string): boolean {
+  return NodeFS.existsSync(NodePath.join(outgoingDir(dataDir), id));
+}
+
+/** Tells files apart by their name and contents, whatever their ids are. */
+export function describeContents(files: ReadonlyArray<OutgoingFile>): string {
+  return files.map(({ name, sha256 }) => `${name}\0${sha256 ?? ""}`).join("\n");
+}
+
 function recentFileKey(path: string, file: OutgoingFile): string {
   const digest =
     typeof file.sha256 === "string" && file.sha256.length > 0
@@ -155,8 +165,20 @@ export function removeUnusedFiles(store: StoreDb, dataDir: string): void {
     const lastUsedAt = Math.max(mail?.used_at ?? 0, mtimeMs);
     const isSentAndDone = mail?.sent === 1 && !toOffer.has(id);
     const isUnused = isSentAndDone || lastUsedAt < cutoff;
-    if (mail?.waiting !== 1 && isUnused) NodeFS.rmSync(path);
+    if (mail?.waiting !== 1 && isUnused && !isOnWaitingDraft(store, id)) NodeFS.rmSync(path);
   }
+}
+
+/** Whether a draft of a connection that waits for the person holds a file. */
+function isOnWaitingDraft(store: StoreDb, id: string): boolean {
+  const draft = sqlGet(
+    store.db,
+    `SELECT 1 FROM drafts d JOIN inbox_items i ON i.id = d.inbox_id
+     WHERE d.state = 'pending_review' AND i.state <> 'deleted'
+       AND instr(d.attachments_json, ?) > 0`,
+    id,
+  );
+  return draft !== undefined;
 }
 
 /** Counts files of unfinished mail as used, since only the app knows about those drafts. */
@@ -204,6 +226,12 @@ export function parseOutgoingFiles(raw: unknown): Array<OutgoingFile> {
       typeof file.mimeType === "string" &&
       typeof file.sizeBytes === "number",
   );
+}
+
+/** Whether some of the files stored with a draft were never saved for sending. */
+export function hasUnsavedFiles(filesJson: string): boolean {
+  const files = parseJsonSafe<Array<unknown>>(filesJson, []);
+  return parseOutgoingFiles(files).length < files.length;
 }
 
 /** Names the files of a queued mail, to show what it is when it has no text. */

@@ -45,6 +45,11 @@ fn describe_act(can_send: bool) -> Value {
             "do": { "type": "string", "enum": kinds },
             "on": text("Id to answer or react to, or of your message. For new and send_new: a chat or mail addresses"),
             "text": text("**bold**, _italic_, <u>underline</u>, [words](https://...) and lines that start with - or 1. (lists) or > (quote) go out formatted. <@Ann Lee> mentions somebody in the Teams or Slack chat"),
+            "files": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Files to send along, each by its id only: `airdust attach <file>` prints {\"id\", \"name\", \"bytes\"}, and the value of `id` goes here. When you reach Airdust over ssh, run `ssh <that host> attach photo.png < photo.png`. Teams takes only pictures (png, jpg, gif)"
+            },
             "subject": plain,
             "account": plain,
             "emoji": text("For react: 👍, or a name like :tada:"),
@@ -137,12 +142,20 @@ fn find_ask(arguments: &Value) -> Call {
 
 fn find_act(arguments: &Value) -> Result<Call, String> {
     let (method, target, used): (_, _, &[&str]) = match arguments["do"].as_str() {
-        Some("reply") => ("drafts.reply", "id", &["text"]),
-        Some("send") => ("replies.send", "id", &["text"]),
+        Some("reply") => ("drafts.reply", "id", &["text", "files"]),
+        Some("send") => ("replies.send", "id", &["text", "files"]),
         Some("status") => ("messages.status", "id", &[]),
         Some("withdraw") => ("messages.withdraw", "id", &[]),
-        Some("new") => ("drafts.message", "to", &["text", "subject", "account"]),
-        Some("send_new") => ("messages.send", "to", &["text", "subject", "account"]),
+        Some("new") => (
+            "drafts.message",
+            "to",
+            &["text", "files", "subject", "account"],
+        ),
+        Some("send_new") => (
+            "messages.send",
+            "to",
+            &["text", "files", "subject", "account"],
+        ),
         Some("react") => ("drafts.reaction", "id", &["emoji", "remove"]),
         Some("send_react") => ("reactions.send", "id", &["emoji", "remove"]),
         _ => {
@@ -155,7 +168,7 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
     let has_new_only = ["account", "subject"]
         .iter()
         .any(|name| !arguments[name].is_null());
-    if used == ["text"] && has_new_only {
+    if used == ["text", "files"] && has_new_only {
         return Err(
             "account and subject are only for new and send_new. An answer keeps those of the message"
                 .to_string(),

@@ -157,7 +157,8 @@ export function addTeamsVoiceCards(
   return [...inText, ...besideText];
 }
 
-function guessMimeType(name: string): string {
+/** Says what kind of file this is, going by its name. */
+export function guessMimeType(name: string): string {
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return "application/octet-stream";
   const extension = name.slice(dot + 1).toLowerCase();

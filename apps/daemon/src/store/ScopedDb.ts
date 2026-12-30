@@ -5,7 +5,7 @@ import type { SignedMail } from "../outbox/mailSignature.ts";
 import { type AccountReadState, describeReadState } from "./accountReadState.ts";
 import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
 import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
-import { openScopedMessages, type ScopedMessages } from "./ownMessages.ts";
+import { type FindFiles, openScopedMessages, type ScopedMessages } from "./ownMessages.ts";
 import {
   type AttachmentRequest,
   findScopedAttachment,
@@ -91,6 +91,7 @@ export function createScopedDb(
     readonly connectionId: string;
     readonly rights: AgentRights;
     readonly sign: (accountId: string) => SignedMail;
+    readonly findFiles: FindFiles;
     readonly readSignature: (accountId: string) => string | undefined;
   },
 ): ScopedDb {

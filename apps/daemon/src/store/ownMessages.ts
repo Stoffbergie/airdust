@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import { readSendsAt } from "../outbox/sendGrace.ts";
 import type { AgentText } from "./agentDraftRow.ts";
 import {
@@ -60,14 +61,18 @@ interface FinishedMessage {
   readonly channelId?: string | undefined;
 }
 
+/** Finds files that a connection handed over, and refuses when it did not. */
+export type FindFiles = (ids: ReadonlyArray<string>) => ReadonlyArray<OutgoingFile>;
+
 /** A message that answers nothing, as a connection gives it. */
-type NewMessage = Pick<MessageRequest, "to" | "subject" | "text" | "written" | "accountId">;
+type NewMessage = Pick<MessageRequest, keyof AgentText | "to" | "subject" | "accountId">;
 
 /** A reaction to one message, as a connection gives it. */
 type NewReaction = Pick<ReactionRequest, "itemId" | "emoji" | "isOn">;
 
 /** What a connection can do with messages of its own. */
 export interface ScopedMessages {
+  readonly findFiles: FindFiles;
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
   draftReply(itemId: string, message: AgentText): DraftReplyOutcome;
   /** Leaves a message of its own waiting for the person, at every level that may write drafts. */
@@ -170,7 +175,8 @@ function withdrawOwnMessage(
   });
 }
 
-type MessageGrant = Omit<Parameters<typeof sendAgentReply>[1], "itemId" | "text" | "written"> & {
+type MessageGrant = Omit<Parameters<typeof sendAgentReply>[1], "itemId" | keyof AgentText> & {
+  readonly findFiles: FindFiles;
   readonly readSignature: (accountId: string) => string | undefined;
 };
 
@@ -179,6 +185,7 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
   const { connectionId, accountIds, rights } = grant;
   const drafting = { connectionId, accountIds, allowedIds: rights.draft };
   return {
+    findFiles: grant.findFiles,
     draftReply: (itemId, message) =>
       createAgentReplyDraft(store, { ...message, ...drafting, itemId }),
     draftMessage: (message) => createAgentMessageDraft(store, { ...message, ...drafting }),
