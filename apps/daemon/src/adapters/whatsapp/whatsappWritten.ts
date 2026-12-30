@@ -1,6 +1,6 @@
 import type { WrittenSpan, WrittenText } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
-import { groupNeighbours, markWords } from "@airdust/shared/writtenText";
+import { groupNeighbours, markLine, markWords } from "@airdust/shared/writtenText";
 
 const LINE_MARKS = { text: "", item: "- ", quote: "> " } as const;
 const MAX_LENGTH = 65_536;
@@ -69,7 +69,7 @@ function toMarkedLine(line: Spans): string {
 /** Writes a message with the signs WhatsApp itself uses for bold, italic, lists and quotes. */
 export function toWhatsAppText(written: WrittenText): string {
   return written
-    .map(({ kind, spans }) => `${LINE_MARKS[kind]}${toMarkedLine(spans)}`)
+    .map((line) => `${markLine(line, LINE_MARKS)}${toMarkedLine(line.spans)}`)
     .join("\n")
     .trim();
 }

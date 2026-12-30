@@ -23,7 +23,7 @@ import { useTypedEmoji } from "../lib/typedEmoji.ts";
 import { useEmojiMenu } from "../lib/useEmojiMenu.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import type { WaitingText } from "../lib/useWaitingText.ts";
-import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
+import { readTransfer, readNumber, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
 import {
   deleteSelection,
   insertWritten,
@@ -35,7 +35,7 @@ import { EmojiMenuList } from "./EmojiMenuList.tsx";
 import { PictureTools } from "./PictureTools.tsx";
 
 const TEXT_STYLE =
-  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5 [&_img]:mx-px [&_img]:inline-block [&_img]:h-[22px] [&_img]:align-[-.3em] [&_img[data-file-id]]:mx-0 [&_img[data-file-id]]:my-1 [&_img[data-file-id]]:mr-2 [&_img[data-file-id]]:h-[132px] [&_img[data-file-id]]:max-w-full [&_img[data-file-id]]:cursor-pointer [&_img[data-file-id]]:rounded-[10px] [&_img[data-file-id]]:object-cover [&_img[data-file-id]]:align-bottom [&_[data-mention]]:rounded-[5px] [&_[data-mention]]:bg-ink/8 [&_[data-mention]]:px-[5px] [&_[data-mention]]:font-semibold";
+  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-6 [&_img]:mx-px [&_img]:inline-block [&_img]:h-[22px] [&_img]:align-[-.3em] [&_img[data-file-id]]:mx-0 [&_img[data-file-id]]:my-1 [&_img[data-file-id]]:mr-2 [&_img[data-file-id]]:h-[132px] [&_img[data-file-id]]:max-w-full [&_img[data-file-id]]:cursor-pointer [&_img[data-file-id]]:rounded-[10px] [&_img[data-file-id]]:object-cover [&_img[data-file-id]]:align-bottom [&_[data-mention]]:rounded-[5px] [&_[data-mention]]:bg-ink/8 [&_[data-mention]]:px-[5px] [&_[data-mention]]:font-semibold";
 
 /** Shows a text that was changed elsewhere. What was typed here is in the box already. */
 function useShownText(
@@ -126,6 +126,15 @@ function wrapWithAncestors(
   return box;
 }
 
+/** Has a copied list count from the first entry that was selected. */
+function keepFirstNumber(box: HTMLElement, { startContainer }: Range): void {
+  const start =
+    startContainer instanceof HTMLElement ? startContainer : startContainer.parentElement;
+  const entry = start?.closest<HTMLElement>("ol > li") ?? null;
+  const list = box.querySelector("ol");
+  if (entry !== null && list !== null) list.start = readNumber(entry);
+}
+
 function copySelectionWithEmoji(event: ClipboardEvent<HTMLDivElement>, isCut: boolean): boolean {
   const selection = window.getSelection();
   if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return false;
@@ -135,6 +144,7 @@ function copySelectionWithEmoji(event: ClipboardEvent<HTMLDivElement>, isCut: bo
   if (fragment.querySelector("img[data-emoji], img[data-file-id]") === null) return false;
   const trailingBreak = hasTrailingEmptyBlock(fragment);
   const box = wrapWithAncestors(fragment, range.commonAncestorContainer, event.currentTarget);
+  keepFirstNumber(box, range);
   const plain = toPlainText(readWrittenDom(box));
   event.preventDefault();
   event.clipboardData.setData(

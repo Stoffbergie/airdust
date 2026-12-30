@@ -67,8 +67,9 @@ export async function readOwnChatMessage(store: StoreDb, itemId: string): Promis
 
 /** Lists what a text says. The name of a person in it can come in late, and changes nothing. */
 function describeWritten(written: WrittenText): string {
-  const lines = written.map(({ kind, spans }) => ({
+  const lines = written.map(({ kind, number, spans }) => ({
     kind,
+    number,
     spans: spans.map((span) => (span.mentionId === undefined ? span : { ...span, text: "" })),
   }));
   return JSON.stringify(lines);

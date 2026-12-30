@@ -19,7 +19,7 @@ export function ComposerHint(props: {
       {isEmpty && waiting?.isShown !== true && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none truncate text-[15px] leading-6 text-ink-muted [grid-area:1/1] group-has-[ul,blockquote]:hidden ${className}`}
+          className={`pointer-events-none truncate text-[15px] leading-6 text-ink-muted [grid-area:1/1] group-has-[ul,ol,blockquote]:hidden ${className}`}
         >
           {props.placeholder}
         </span>

@@ -20,7 +20,7 @@ interface OutlineContext {
 }
 
 const LINE_TAGS = new Set(["p", "div"]);
-const PLACE_TAGS = new Set(["ul", "li", "blockquote"]);
+const PLACE_TAGS = new Set(["ul", "ol", "li", "blockquote"]);
 const PLAIN_TAGS = new Set([...LINE_TAGS, ...PLACE_TAGS, "br", "span", "a"]);
 const LOOK_BY_TAG: ReadonlyMap<string, string> = new Map([
   ["b", "bold"],
@@ -84,6 +84,24 @@ function leaveLine(outline: ChatOutline, tagName: string, spot: Spot, outer: Spo
   outline.startLine(outer.place, outer.part);
 }
 
+/** Says how a list or an entry of it counts, unless that is 1, 2 and so on, or a plain bullet. */
+function describeCounting(element: Element): string {
+  const value = readAttribute(element, "value");
+  const { tagName, parentNode } = element;
+  if (tagName !== "ol" && tagName !== "li") return value;
+  const isNumbered = tagName === "ol" || parentNode?.nodeName === "ol";
+  const type = readAttribute(element, "type");
+  const ownType = type.toLowerCase() === (isNumbered ? "1" : "disc") ? "" : type;
+  const start = readAttribute(element, "start").replace(/^1$/, "");
+  const isReversed = element.attrs.some(({ name }) => name === "reversed");
+  return `${value}${start}${ownType}${isReversed ? "reversed" : ""}`;
+}
+
+/** Says where a list or quote puts its lines. */
+function describePlace(element: Element): string {
+  return `${element.tagName}${describeCounting(element)}${readAttribute(element, "itemtype")}`;
+}
+
 function addElement(context: OutlineContext, element: Element, outer: Spot): void {
   const { outline, people } = context;
   const { tagName } = element;
@@ -91,7 +109,7 @@ function addElement(context: OutlineContext, element: Element, outer: Spot): voi
   const isPlace = PLACE_TAGS.has(tagName);
   const isMedia = isTeamsMedia(element);
   const spot: Spot = {
-    place: isPlace ? `${outer.place} ${tagName}${readAttribute(element, "itemtype")}` : outer.place,
+    place: isPlace ? `${outer.place} ${describePlace(element)}` : outer.place,
     part: isPlace ? outline.startPart() : outer.part,
     look: [...outer.look, ...(isMedia ? [] : listLooks(element, people))],
   };

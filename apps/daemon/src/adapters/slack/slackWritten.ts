@@ -5,6 +5,7 @@ import {
   isPlainWritten,
   joinMentions,
   linkAddresses,
+  markLine,
   markWords,
   splitAtPictures,
   toPlainText,
@@ -78,13 +79,15 @@ function fillEmpty(elements: ReadonlyArray<RichTextElement>): ReadonlyArray<Rich
   return elements.length > 0 ? elements : [{ type: "text", text: " " }];
 }
 
-function toRichTextPart({ kind, lines }: WrittenRun): RichTextElement {
-  if (kind === "item") {
+function toRichTextPart({ kind, lines, start = 1 }: WrittenRun): RichTextElement {
+  if (kind === "item" || kind === "number") {
     const elements = lines.map((spans) => ({
       type: SECTION_TYPES.text,
       elements: fillEmpty(spans.flatMap(toElements)),
     }));
-    return { type: "rich_text_list", style: "bullet", elements };
+    if (kind === "item") return { type: "rich_text_list", style: "bullet", elements };
+    const offset = start > 1 ? { offset: start - 1 } : {};
+    return { type: "rich_text_list", style: "ordered", ...offset, elements };
   }
   const elements = lines.flatMap((spans, index) => [
     ...(index === 0 ? [] : [{ type: "text", text: "\n" }]),
@@ -113,7 +116,7 @@ function toMarkup(span: WrittenSpan): string {
 export function toSlackContent(written: WrittenText): SlackContent {
   const linked = linkAddresses(joinMentions(written));
   const text = linked
-    .map(({ kind, spans }) => `${LIST_MARKS[kind]}${spans.map(toMarkup).join("")}`)
+    .map((line) => `${markLine(line, LIST_MARKS)}${line.spans.map(toMarkup).join("")}`)
     .join("\n");
   if (isPlainWritten(written) && toPlainText(written).length > MAX_BLOCK_TEXT) return { text };
   return {
