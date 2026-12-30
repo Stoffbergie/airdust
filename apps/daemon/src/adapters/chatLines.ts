@@ -36,6 +36,7 @@ interface SettledPass extends LineRead {
 
 const lines = new Map<string, ChatLine>();
 const settledPasses = new Map<string, SettledPass>();
+let forgottenCount = 0;
 /** By conversation, the last time it was read while a line was open. */
 const readOnLine = new Map<string, LineRead>();
 
@@ -69,6 +70,7 @@ export function distrustChatLines(): void {
 
 /** Has every account asked again, also those whose line told nothing. */
 export function forgetSettledPasses(): void {
+  forgottenCount += 1;
   settledPasses.clear();
 }
 
@@ -141,11 +143,16 @@ export function skipLineChatRead(accountId: string, containerId: string): void {
   beginLineChatRead(accountId, containerId)();
 }
 
-/** Begins a pass. What is returned is called when that read everything and found nothing new. */
+/**
+ * Begins a pass. What is returned is called when that read everything and found nothing new. It
+ * does not count when every account has to be asked again since.
+ */
 export function beginLinePass(accountId: string): () => void {
   const read = beginLineRead(accountId);
+  const countBefore = forgottenCount;
   return () => {
-    if (read !== undefined) settledPasses.set(accountId, { ...read, atMs: Date.now() });
+    if (read === undefined || countBefore !== forgottenCount) return;
+    settledPasses.set(accountId, { ...read, atMs: Date.now() });
   };
 }
 

@@ -238,12 +238,13 @@ function describeFailures({ failed, tried }: ChatPassProgress): ChatProblemKind 
 function describePass(
   store: StoreDb,
   metas: ChatMetas,
-  { conversations, isCut = false }: ChatListing,
+  listing: ChatListing,
   progress: ChatPassProgress,
 ): ChatAccountSyncResult {
+  const { conversations, isCut = false } = listing;
   const isComplete =
     !isCut &&
-    knowsNews(store, conversations) &&
+    knowsNews(store, listing) &&
     progress.failed === 0 &&
     !hasNewsLeft(store, metas, conversations);
   return { changed: progress.changed, problem: describeFailures(progress), isComplete };

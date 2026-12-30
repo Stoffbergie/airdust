@@ -24,7 +24,7 @@ export async function fetchSlackPresence(
   line?.followPeople(userIds.map((user) => user.toUpperCase()));
   for (const user of userIds) {
     if (!isWanted()) return;
-    const told = line?.readPresence(user.toUpperCase());
+    const told = line?.isOpen() === true ? line.readPresence(user.toUpperCase()) : undefined;
     if (told !== undefined) {
       onSeen(user, { presence: readPresence(told) });
       continue;

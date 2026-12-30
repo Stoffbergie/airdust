@@ -77,7 +77,7 @@ function listConversation(
     readUpToMs: read?.readUpToMs,
     readMarkMs: read?.readMarkMs,
     mayHaveUnreadMention: read?.mayHaveUnreadMention,
-    isMuted: resolveSlackMuted(known, mutedSet, conv.externalId),
+    isMuted: resolveSlackMuted(read, mutedSet, conv.externalId),
   };
 }
 
@@ -121,6 +121,7 @@ export async function listSlackConversations(
     })),
     isComplete: !isCut && directory.warnings.length === 0,
     isCut,
+    mayLackNews: isOtherLayerActivity(session, activity),
     protectedExternalIds: readProtectedSlackExternalIds(
       session,
       conversations,
