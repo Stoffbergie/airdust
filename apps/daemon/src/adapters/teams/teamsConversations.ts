@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { parseJsonSafe } from "../../store/queryRows.ts";
 import { nameChatWithSelf, UNNAMED_CHAT } from "../../store/unnamedChat.ts";
 import { chatBodyToText } from "../chatBody.ts";
 import { asRecord, asString } from "../jsonValue.ts";
@@ -20,6 +21,7 @@ export interface ParsedTeamsConversation {
   readonly readUpToMs?: number | undefined;
   readonly lookedAtMs?: number | undefined;
   readonly isMuted?: boolean | undefined;
+  readonly notifiesAll?: boolean | undefined;
   readonly memberCount: number;
   readonly lastMessageMs: number;
 }
@@ -178,11 +180,22 @@ function isTeamsConversationMuted(props: Record<string, unknown>): boolean {
   return muted === true || (typeof muted === "string" && muted.toLowerCase() === "true");
 }
 
+/** Whether the person chose "All new messages" for a channel. Teams keeps that as JSON in a text. */
+function notifiesOfAllPosts(props: Record<string, unknown>): boolean {
+  const settings = parseJsonSafe<unknown>(asString(props["channelNotificationSettings"]), {});
+  return asRecord(settings)["allNewPosts"] === "On";
+}
+
 function readConversationProperties(properties: unknown) {
   const props = asRecord(properties);
   const horizon = asString(props["consumptionhorizon"]);
   const [readUpToMs, lookedAtMs] = horizon.split(";").map((ms) => Number(ms) || undefined);
-  return { readUpToMs, lookedAtMs, isMuted: isTeamsConversationMuted(props) };
+  return {
+    readUpToMs,
+    lookedAtMs,
+    isMuted: isTeamsConversationMuted(props),
+    notifiesAll: notifiesOfAllPosts(props),
+  };
 }
 
 /** The text of the last message of each conversation of a person, with the version it was read from. */

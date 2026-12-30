@@ -29,12 +29,13 @@ export function hasChosenReach({ quietFor, isReachChosen }: ChatNotifyChoice): b
 type DefaultNotifyReach = "everything" | "mentions";
 
 /** What comes into the inbox from conversation `c` unless told otherwise. */
-const DEFAULT_REACH_SQL = `IIF(c.kind = 'dm' AND IFNULL(c.meta_json ->> '$.providerMuted', 0) = 0
-  AND NOT ${IS_GROUP_SQL}, 'everything', 'mentions')`;
+const DEFAULT_REACH_SQL = `IIF(IFNULL(c.meta_json ->> '$.providerMuted', 0) = 0
+  AND (IFNULL(c.meta_json ->> '$.providerNotifiesAll', 0) = 1
+    OR (c.kind = 'dm' AND NOT ${IS_GROUP_SQL})), 'everything', 'mentions')`;
 
 /**
- * Reads what a conversation brings into the inbox by itself: everything from a direct message that
- * is not muted, and only mentions from a group or channel.
+ * Reads what a conversation brings into the inbox by itself: everything from a direct message, or
+ * from a channel set to all new messages in Teams, unless muted, and else only mentions.
  */
 export function readDefaultNotifyReach(db: DatabaseSync, containerId: string): DefaultNotifyReach {
   const row = sqlGet<{ readonly reach: DefaultNotifyReach }>(

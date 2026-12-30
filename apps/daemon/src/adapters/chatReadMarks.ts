@@ -128,6 +128,18 @@ export function markAllRepliesRead(store: StoreDb, containerId: string): boolean
   return markRead(store, containerId, `i.parent_item_id IS NOT NULL`);
 }
 
+/**
+ * Marks the stored replies read that mention nobody here, once Teams is set to notify of every
+ * message in their channel. Until then they were not for the person, so none of them is news.
+ */
+export function markUnnotifiedRepliesRead(store: StoreDb, containerId: string): void {
+  markRead(
+    store,
+    containerId,
+    `i.parent_item_id IS NOT NULL AND (i.flags_mask & ${String(MENTION_FLAG)}) = 0`,
+  );
+}
+
 /** Marks every stored reply in a thread read, and returns whether one was not read yet. */
 export function markThreadRepliesRead(
   store: StoreDb,

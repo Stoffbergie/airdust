@@ -110,6 +110,7 @@ function listConversation(
     readUpToMs: conv.readUpToMs,
     lookedAtMs: conv.lookedAtMs,
     isMuted: conv.isMuted,
+    notifiesAll: conv.notifiesAll,
   };
 }
 
