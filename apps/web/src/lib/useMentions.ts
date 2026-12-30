@@ -13,7 +13,13 @@ import {
   removeAtSign,
 } from "./mentions.ts";
 
-const NOBODY: PeopleToMentionView = { isRead: true, isComplete: true, here: [], others: [] };
+const NOBODY: PeopleToMentionView = {
+  isRead: true,
+  isComplete: true,
+  here: [],
+  groups: [],
+  others: [],
+};
 
 /**
  * Who can be named in a chat, once somebody is about to be: those in it who are known here, then

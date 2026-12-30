@@ -15,5 +15,7 @@ export interface PeopleToMentionView {
   /** False when only some of those in the chat are known, so that others can be in it too. */
   readonly isComplete: boolean;
   readonly here: ReadonlyArray<ChatPersonToMention>;
+  /** Groups that can be named together, such as `@design-team` in a Slack channel. */
+  readonly groups: ReadonlyArray<ChatPersonToMention>;
   readonly others: ReadonlyArray<ChatPersonToMention>;
 }

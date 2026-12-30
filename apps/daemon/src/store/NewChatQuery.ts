@@ -251,7 +251,8 @@ export function queryPeopleToMention(db: DatabaseSync, channelId: string): Peopl
     readonly meta_json: string;
   }>(db, `SELECT account_id, kind, meta_json FROM containers WHERE id = ?`, channelId);
   const account = readEnabledChatAccounts(db).find(({ id }) => id === chat?.account_id);
-  if (account === undefined) return { isRead: true, isComplete: true, here: [], others: [] };
+  if (account === undefined)
+    return { isRead: true, isComplete: true, here: [], groups: [], others: [] };
   const { excludedKeys } = readAccountKeySets(db, account);
   const memberKeys = new Set(listChatMemberKeys(db, channelId));
   const here: Array<ChatPersonToMention> = [];
@@ -278,7 +279,8 @@ export function queryPeopleToMention(db: DatabaseSync, channelId: string): Peopl
   return {
     isRead: meta.membersReadAtMs !== undefined,
     isComplete: meta.hasAllMembers === true || isWithOnePerson,
-    here: [...here, ...groups],
+    here,
+    groups,
     others,
   };
 }
