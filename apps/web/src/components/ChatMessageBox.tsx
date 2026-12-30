@@ -1,14 +1,17 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
+import { useChatDraft } from "../lib/chatDrafts.ts";
 import { toDraftText } from "../lib/draftText.ts";
 import { endEdit, startLastEdit, useEditCount, useStrandedEdit } from "../lib/messageEdits.ts";
+import { isStarted, useSavedReply } from "../lib/savedDrafts.ts";
 import { focusUnlessTyping } from "../lib/textBoxFocus.ts";
 import { useSuggestedReply } from "../lib/useSuggestedReply.ts";
 import { isWhatsApp } from "../lib/whatsappSending.ts";
 import { sendTextTo, type StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { AnsweredLine } from "./AnsweredLine.tsx";
+import { ChatAgentDraft } from "./ChatAgentDraft.tsx";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 
 /** Goes back to the message box when an edit above it is over. */
@@ -45,8 +48,7 @@ function StrandedEdit(props: {
   );
 }
 
-/** Where a message for a conversation or a thread is written. */
-export function ChatMessageBox(props: {
+interface ChatMessageBoxProps {
   readonly channelId: string;
   /** The first message of the thread it is for. */
   readonly parentId?: string | undefined;
@@ -63,7 +65,9 @@ export function ChatMessageBox(props: {
   readonly allowSend: boolean;
   readonly onEnableSend: () => void;
   readonly onSend: (input: StageChatMessageInput) => Promise<boolean>;
-}) {
+}
+
+function OwnMessageBox(props: ChatMessageBoxProps) {
   const { channelId, parentId, boxRef } = props;
   const boxKey = chatDraftKey(channelId, parentId);
   useFocusAfterEdit(boxKey, boxRef);
@@ -93,5 +97,36 @@ export function ChatMessageBox(props: {
       suggestion={suggestion}
       onSend={sendTextTo({ channelId, parentId }, props.onSend)}
     />
+  );
+}
+
+/**
+ * Where a message for a conversation or a thread is written. What an agent drafted for it stands
+ * there instead, and above it while the person writes something of their own.
+ */
+export function ChatMessageBox(props: ChatMessageBoxProps) {
+  const { channelId, parentId } = props;
+  const waiting = useChatDraft(channelId, parentId);
+  const reply = useSavedReply(chatDraftKey(channelId, parentId));
+  const [hasFocus, setHasFocus] = useState(false);
+  const isWriting = hasFocus || isStarted(reply) || reply.answered !== undefined;
+  const showsOwnBox = waiting === undefined || isWriting;
+  return (
+    <>
+      {waiting !== undefined && (
+        <ChatAgentDraft
+          key={waiting.draft.inboxId}
+          waiting={waiting}
+          boxRef={showsOwnBox ? undefined : props.boxRef}
+          allowSend={props.allowSend}
+          onEnableSend={props.onEnableSend}
+        />
+      )}
+      {showsOwnBox && (
+        <div onFocus={() => setHasFocus(true)} onBlur={() => setHasFocus(false)}>
+          <OwnMessageBox {...props} />
+        </div>
+      )}
+    </>
   );
 }

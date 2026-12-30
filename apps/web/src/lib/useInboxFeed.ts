@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { InboxItemView } from "@airdust/contracts";
 
+import { placeDraftRow } from "./chatDrafts.ts";
 import { useDraftFailureEnd } from "./draftFailures.ts";
 import { isPutAway, orderForDisplay } from "./inboxItems.ts";
 import { noteLoadedItems } from "./inboxMarks.ts";
@@ -187,7 +188,11 @@ export function useInboxFeed(
     items: visibleInboxItems,
     revision,
   });
-  const { openItem, ...openThread } = useOpenInboxThread(selectedInboxItem);
+  const placedItem = useMemo(
+    () => placeDraftRow(selectedInboxItem, slices.drafts),
+    [selectedInboxItem, slices.drafts],
+  );
+  const { openItem, ...openThread } = useOpenInboxThread(placedItem);
   /** The row of a chat: the one in the list on screen, or one that a filter leaves out. */
   const findChatRow = (channelId: string) => {
     const staying = slices.inboxItems.filter((item) => !leavingIds.has(item.id));

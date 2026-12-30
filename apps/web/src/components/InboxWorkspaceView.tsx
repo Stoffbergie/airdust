@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
+import { opensChat } from "../lib/chatDrafts.ts";
 import type { ApproveDraftInput, DraftApproval, DraftPatch } from "../lib/draftActions.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
@@ -184,7 +185,7 @@ function ActiveInboxDetailPane(
   if (selectedItem.kind === "mail") {
     return <InboxMailPane {...props} item={selectedItem} />;
   }
-  if (selectedItem.kind === "channel") {
+  if (opensChat(selectedItem)) {
     return (
       <InboxChatPane
         item={selectedItem}
@@ -230,7 +231,6 @@ function ActiveInboxDetailPane(
     const draft = props.drafts.find((waiting) => waiting.inboxId === selectedItem.id);
     return (
       <AgentDraftPane
-        revision={props.revision}
         key={`${selectedItem.id}:${draft === undefined ? "approved" : "waiting"}`}
         item={selectedItem}
         draft={draft}

@@ -291,6 +291,8 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     subject: r.subject,
     channelId: r.channel_id ?? undefined,
     channelName: r.channel_name ?? undefined,
+    threadParentId: parseJsonSafe<{ readonly parentId?: string }>(r.reply_json ?? "{}", {})
+      .parentId,
     toRecipients: parseJsonSafe<AgentDraftDetailView["toRecipients"]>(r.to_json, []),
     ccRecipients: parseJsonSafe<AgentDraftDetailView["ccRecipients"]>(r.cc_json, []),
     parentContext: parseJsonSafe<AgentDraftDetailView["parentContext"]>(

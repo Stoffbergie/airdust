@@ -231,6 +231,8 @@ export const AgentDraftDetailView = Schema.Struct({
   subject: Schema.String,
   channelId: Schema.optional(Schema.String),
   channelName: Schema.optional(Schema.String),
+  /** The first message of the thread it goes in. Nothing for one in the chat itself. */
+  threadParentId: Schema.optional(Schema.String),
   toRecipients: Schema.Array(
     Schema.Struct({
       name: Schema.String,

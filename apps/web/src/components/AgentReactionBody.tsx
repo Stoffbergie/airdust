@@ -1,15 +1,13 @@
-import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import type { ReactNode } from "react";
+
 import type { FailureNotice } from "../lib/notices.ts";
 import type { AgentDraftDetailView } from "../lib/workspaceTypes.ts";
 import { ReactionEmoji } from "./ReactionEmoji.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
-const openNothing = () => undefined;
-
-/** Asks whether an agent may react to the message above it, or take a reaction back. */
+/** Asks whether an agent may react to a message, or take a reaction back. */
 export function AgentReactionBody(props: {
-  readonly revision: number;
-  readonly draft: AgentDraftDetailView;
+  readonly byline: ReactNode;
   readonly reaction: NonNullable<AgentDraftDetailView["reaction"]>;
   readonly allowSend: boolean;
   readonly isApproving: boolean;
@@ -19,20 +17,14 @@ export function AgentReactionBody(props: {
   readonly onDiscard: () => void;
   readonly onApprove: () => void;
 }) {
-  const { draft, reaction, allowSend, problem } = props;
+  const { reaction, allowSend, problem } = props;
   const failure = problem === undefined ? props.failure : undefined;
   const isFault = failure?.report !== undefined;
   return (
-    <ChatPersonContext
-      value={{
-        channelId: draft.channelId ?? "",
-        accountId: draft.accountId,
-        revision: props.revision,
-        onOpenChat: openNothing,
-      }}
-    >
-      <div className="shrink-0 px-6 pt-2 pb-5">
-        <div className="flex items-center gap-1.5 rounded-[16px] bg-[var(--composer-bg)] py-3 pr-3 pl-4">
+    <div className="shrink-0 px-6 pt-2 pb-5">
+      <div className="rounded-[16px] bg-[var(--composer-bg)]">
+        {props.byline}
+        <div className="flex items-center gap-1.5 py-3 pr-3 pl-4">
           <p className="flex min-w-0 flex-1 items-center gap-2 text-[15px] text-ink">
             {reaction.isOn ? "React with" : "Take back"}
             <ReactionEmoji emoji={reaction.emoji} />
@@ -69,6 +61,6 @@ export function AgentReactionBody(props: {
           )}
         </div>
       </div>
-    </ChatPersonContext>
+    </div>
   );
 }

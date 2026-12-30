@@ -4,6 +4,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView, QuotedMessageView } from "@airdust/contracts";
 
 import { chatDraftKey } from "./chatDelivery.ts";
+import { opensChat } from "./chatDrafts.ts";
 import { subscribe } from "./draftStorage.ts";
 import { moveEdits } from "./messageEdits.ts";
 import { useQuotedMessage } from "./quotedMessage.ts";
@@ -95,7 +96,7 @@ function describeVisit(place: OpenChatPlace, feed: InboxFeed): ChatVisit {
       openedMessage: place.focusedChatMessage,
     };
   }
-  const isChatRow = place.section === "inbox" && item?.kind === "channel";
+  const isChatRow = place.section === "inbox" && item !== null && opensChat(item);
   return {
     id: isChatRow ? `inbox ${item.id}` : "",
     channelId: isChatRow ? (item.channelId ?? item.sender) : "",

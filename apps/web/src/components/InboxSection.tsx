@@ -1,3 +1,4 @@
+import { WaitingDraftsContext } from "../lib/chatDrafts.ts";
 import { describeConversationActions } from "../lib/conversationActions.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import {
@@ -63,6 +64,16 @@ function describeOpenedChat(ws: Workspace) {
   };
 }
 
+function describeDrafts(ws: Workspace) {
+  return {
+    drafts: ws.drafts,
+    onUpdateDraft: ws.updateDraft,
+    onDiscardDraft: ws.discardDraft,
+    onApproveDraft: ws.approveDraft,
+    onNavigateCitation: ws.navigateTo,
+  };
+}
+
 function renderMeetingsNow(ws: Workspace) {
   if (ws.activeMailFolder !== null || ws.accountFilter !== null) return null;
   return (
@@ -78,91 +89,95 @@ function renderMeetingsNow(ws: Workspace) {
 export function InboxSection({ ws }: { readonly ws: Workspace }) {
   const zeroFacts = buildZeroFacts(ws);
   return (
-    <InboxWorkspaceView
-      meetingsNow={renderMeetingsNow(ws)}
-      mailClosedNote={<MailClosedNote ws={ws} />}
-      folderLabel={resolveMailFolderLabel(ws.activeMailFolder, ws.accounts, ws.mailFolders)}
-      lines={ws.look.inboxLines}
-      calendars={{
-        accounts: ws.accounts,
-        hiddenAccountIds: ws.calendarVisibility.hiddenAccountIds,
-      }}
-      items={ws.visibleInboxItems}
-      listKey={ws.inboxListKey}
-      selectedItem={ws.selectedInboxItem}
-      openedMention={ws.openedMention}
-      renderReminder={(opened) => <RemindersSection ws={ws} only={opened} />}
-      selectedKnowledgeItem={ws.selectedKnowledgeItem}
-      mailFolder={ws.mailFolder}
-      mailDetail={ws.mailDetail}
-      openedMessageId={ws.inspectedHistoryId}
-      pickCount={ws.pickCount}
-      onRetryMailDetail={ws.retryMailDetail}
-      contacts={ws.contacts}
-      accounts={ws.accounts}
-      rsvpHorizon={ws.rsvpHorizon}
-      fixedNowMs={ws.snapshot?.mode === "local-fixtures" ? ws.nowMs : undefined}
-      drafts={ws.drafts}
-      channels={ws.channels}
-      directMessages={ws.directMessages}
-      conversation={ws.conversation}
-      conversationActions={describeConversationActions(ws)}
-      revision={ws.revision}
-      isLive={ws.snapshot !== null && ws.snapshot.mode !== "local-fixtures"}
-      zeroFacts={zeroFacts}
-      allowSend={ws.snapshot?.allowSend ?? false}
-      allowCalendarChanges={ws.snapshot?.allowCalendarChanges ?? false}
-      isOffline={ws.snapshot?.network?.state === "offline"}
-      hasMoreMailAccounts={ws.accounts.filter((a) => a.source === "mail" && a.enabled).length > 1}
-      shortcutsDisabled={ws.isComposing || ws.activeModal !== null || ws.setupStep !== null}
-      accountFilter={resolveAccountFilterLabel(ws.accountFilter, ws.accounts)}
-      rsvpById={ws.rsvpById}
-      onClearFilter={() => {
-        ws.setAccountFilter(null);
-        ws.setActiveMailFolder(null);
-      }}
-      onSelectItem={ws.selectInboxItem}
-      onSettle={ws.settleItem}
-      onRestoreToInbox={ws.restoreToInbox}
-      onArchive={ws.archiveItem}
-      onDelete={ws.deleteItem}
-      onDiscardDraft={ws.discardDraft}
-      onApproveDraft={ws.approveDraft}
-      onUpdateDraft={ws.updateDraft}
-      onToggleFlag={ws.toggleFlag}
-      onSetUnread={ws.setUnread}
-      onMoveToFolder={ws.moveToFolder}
-      onChangeRsvp={ws.setInviteRsvp}
-      askActions={buildAskActions(ws)}
-      onSendMailReply={ws.stageMailReply}
-      onOpenSearch={() => ws.setActiveModal("command-palette")}
-      onOpenCompose={() => ws.openCompose()}
-      onOpenSnooze={() => openInboxSnooze(ws, ws.selectedInboxItem?.id ?? null)}
-      onOpenSnoozeFor={(id) => openInboxSnooze(ws, id)}
-      onCancelOutbox={(outboxId, inboxId) =>
-        void ws.cancelOutboxItem({ outboxId, inboxId, isInView: true })
-      }
-      onForwardMail={(inboxId, itemId) =>
-        void ws.forwardMail({ inboxId, itemId, openedItemId: ws.inspectedHistoryId ?? undefined })
-      }
-      onSendMailNow={(outboxId, inboxId) => void ws.sendMailNow(outboxId, inboxId)}
-      onSendHeldMail={(outboxId, inboxId) =>
-        void ws.sendHeldMail({ outboxId, inboxId, isInView: true })
-      }
-      onEditHeldMail={(outboxId, inboxId) => void ws.editHeldMail(outboxId, inboxId)}
-      onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
-      onOpenChannel={(channelId, threadParentId) => openInboxChannel(ws, channelId, threadParentId)}
-      onOpenCalendar={(eventId) => ws.navigateTo("calendar", eventId)}
-      onAnswerInCalendar={ws.openEventInCalendar}
-      onNavigateCitation={ws.navigateTo}
-      onOpenNote={(noteId) => {
-        ws.setSection("inbox");
-        ws.setSelectedInboxId(noteId);
-        ws.setInspectedHistoryId(noteId);
-      }}
-      onMailNote={ws.mailNote}
-      noteReminders={readNoteReminders(ws)}
-      {...describeOpenedChat(ws)}
-    />
+    <WaitingDraftsContext value={describeDrafts(ws)}>
+      <InboxWorkspaceView
+        meetingsNow={renderMeetingsNow(ws)}
+        mailClosedNote={<MailClosedNote ws={ws} />}
+        folderLabel={resolveMailFolderLabel(ws.activeMailFolder, ws.accounts, ws.mailFolders)}
+        lines={ws.look.inboxLines}
+        calendars={{
+          accounts: ws.accounts,
+          hiddenAccountIds: ws.calendarVisibility.hiddenAccountIds,
+        }}
+        items={ws.visibleInboxItems}
+        listKey={ws.inboxListKey}
+        selectedItem={ws.selectedInboxItem}
+        openedMention={ws.openedMention}
+        renderReminder={(opened) => <RemindersSection ws={ws} only={opened} />}
+        selectedKnowledgeItem={ws.selectedKnowledgeItem}
+        mailFolder={ws.mailFolder}
+        mailDetail={ws.mailDetail}
+        openedMessageId={ws.inspectedHistoryId}
+        pickCount={ws.pickCount}
+        onRetryMailDetail={ws.retryMailDetail}
+        contacts={ws.contacts}
+        accounts={ws.accounts}
+        rsvpHorizon={ws.rsvpHorizon}
+        fixedNowMs={ws.snapshot?.mode === "local-fixtures" ? ws.nowMs : undefined}
+        drafts={ws.drafts}
+        channels={ws.channels}
+        directMessages={ws.directMessages}
+        conversation={ws.conversation}
+        conversationActions={describeConversationActions(ws)}
+        revision={ws.revision}
+        isLive={ws.snapshot !== null && ws.snapshot.mode !== "local-fixtures"}
+        zeroFacts={zeroFacts}
+        allowSend={ws.snapshot?.allowSend ?? false}
+        allowCalendarChanges={ws.snapshot?.allowCalendarChanges ?? false}
+        isOffline={ws.snapshot?.network?.state === "offline"}
+        hasMoreMailAccounts={ws.accounts.filter((a) => a.source === "mail" && a.enabled).length > 1}
+        shortcutsDisabled={ws.isComposing || ws.activeModal !== null || ws.setupStep !== null}
+        accountFilter={resolveAccountFilterLabel(ws.accountFilter, ws.accounts)}
+        rsvpById={ws.rsvpById}
+        onClearFilter={() => {
+          ws.setAccountFilter(null);
+          ws.setActiveMailFolder(null);
+        }}
+        onSelectItem={ws.selectInboxItem}
+        onSettle={ws.settleItem}
+        onRestoreToInbox={ws.restoreToInbox}
+        onArchive={ws.archiveItem}
+        onDelete={ws.deleteItem}
+        onDiscardDraft={ws.discardDraft}
+        onApproveDraft={ws.approveDraft}
+        onUpdateDraft={ws.updateDraft}
+        onToggleFlag={ws.toggleFlag}
+        onSetUnread={ws.setUnread}
+        onMoveToFolder={ws.moveToFolder}
+        onChangeRsvp={ws.setInviteRsvp}
+        askActions={buildAskActions(ws)}
+        onSendMailReply={ws.stageMailReply}
+        onOpenSearch={() => ws.setActiveModal("command-palette")}
+        onOpenCompose={() => ws.openCompose()}
+        onOpenSnooze={() => openInboxSnooze(ws, ws.selectedInboxItem?.id ?? null)}
+        onOpenSnoozeFor={(id) => openInboxSnooze(ws, id)}
+        onCancelOutbox={(outboxId, inboxId) =>
+          void ws.cancelOutboxItem({ outboxId, inboxId, isInView: true })
+        }
+        onForwardMail={(inboxId, itemId) =>
+          void ws.forwardMail({ inboxId, itemId, openedItemId: ws.inspectedHistoryId ?? undefined })
+        }
+        onSendMailNow={(outboxId, inboxId) => void ws.sendMailNow(outboxId, inboxId)}
+        onSendHeldMail={(outboxId, inboxId) =>
+          void ws.sendHeldMail({ outboxId, inboxId, isInView: true })
+        }
+        onEditHeldMail={(outboxId, inboxId) => void ws.editHeldMail(outboxId, inboxId)}
+        onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
+        onOpenChannel={(channelId, threadParentId) =>
+          openInboxChannel(ws, channelId, threadParentId)
+        }
+        onOpenCalendar={(eventId) => ws.navigateTo("calendar", eventId)}
+        onAnswerInCalendar={ws.openEventInCalendar}
+        onNavigateCitation={ws.navigateTo}
+        onOpenNote={(noteId) => {
+          ws.setSection("inbox");
+          ws.setSelectedInboxId(noteId);
+          ws.setInspectedHistoryId(noteId);
+        }}
+        onMailNote={ws.mailNote}
+        noteReminders={readNoteReminders(ws)}
+        {...describeOpenedChat(ws)}
+      />
+    </WaitingDraftsContext>
   );
 }

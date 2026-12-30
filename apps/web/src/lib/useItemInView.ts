@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView, ItemInView } from "@airdust/contracts";
 
+import { opensChat } from "./chatDrafts.ts";
 import type { NavSection } from "./workspaceTypes.ts";
 
 function report(item: ItemInView): void {
@@ -24,9 +25,10 @@ export function useItemInView(
   },
 ): void {
   const { section, selectedInboxItem: inboxItem, isTimelineHidden } = shown;
-  const showsChat = section === "chats" || (section === "inbox" && inboxItem?.kind === "channel");
+  const showsChat = section === "chats" || (section === "inbox" && opensChat(inboxItem));
   const isChat = showsChat && !shown.isPaused;
-  const showsItem = section === "inbox" && !showsChat && !shown.isPaused;
+  const isRow = !showsChat || inboxItem?.kind === "agent";
+  const showsItem = section === "inbox" && isRow && !shown.isPaused;
   const inboxId = showsItem ? inboxItem?.id : undefined;
   const channelId = isChat ? shown.channelId : undefined;
   const threadParentId = (isChat ? shown.threadParentId : null) ?? undefined;
