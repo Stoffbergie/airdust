@@ -52,12 +52,14 @@ function readSize(file: PickedFile): number {
   return file instanceof File ? file.size : file.sizeBytes;
 }
 
-/** A file that was moved or changed since it was picked cannot be read any more. */
+/** A file that was moved, changed or locked since it was picked cannot be read any more. */
 async function requireReadable(file: File): Promise<void> {
   await file
     .slice(0, 1)
     .arrayBuffer()
-    .catch(() => refuse("A file was moved or changed. Attach it again"));
+    .catch(() =>
+      refuse("A file cannot be read. Check that it is still there, then attach it again"),
+    );
 }
 
 async function saveFile(file: PickedFile): Promise<AttachedFileItem> {
