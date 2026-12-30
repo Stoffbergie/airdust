@@ -114,6 +114,12 @@ async function fetchRawUsersConversations(
   return { rows, isCut: true };
 }
 
+/** Whether Slack will not list a workspace at all. A list that broke off halfway is cut short. */
+function isTeamRefused(err: unknown): boolean {
+  const isBrokenOff = isSlackApiError(err) && err.code === "invalid_cursor";
+  return !isBrokenOff && classifyChatProblem(err) === "refused";
+}
+
 async function fetchRowsForTeams(args: {
   readonly session: SlackWorkspaceSession;
   readonly teamIds: ReadonlyArray<string>;
@@ -130,6 +136,7 @@ async function fetchRowsForTeams(args: {
     } catch (err) {
       if (isSlackApiError(err) && err.code === "ratelimited") throw err;
       args.state.lastError = err;
+      args.state.isCut ||= !isTeamRefused(err);
       const detail = err instanceof Error ? err.message : "Slack workspace sync failed.";
       args.state.teamWarnings.push(`${teamId}: ${detail}`);
     }
@@ -206,7 +213,7 @@ async function fetchEnterpriseConversations(
   });
   mergeAndParseRawRows({ session, entries: initialRows, collection });
   if (collection.results.length === 0) {
-    state.isCut = true;
+    state.isCut ||= state.teamWarnings.length === 0;
     await fetchBootAndDiscoveredTeams({
       session,
       teamIds,

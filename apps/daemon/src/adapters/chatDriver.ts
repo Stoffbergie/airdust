@@ -45,6 +45,10 @@ export interface ChatListing {
   readonly isComplete: boolean;
   /** Whether the list was cut short or failed in part, so that a conversation with news can miss. */
   readonly isCut?: boolean | undefined;
+  /** Whether the provider will not list a part of the account, however often it is asked. */
+  readonly isPartRefused?: boolean | undefined;
+  /** Whether what is new can be missing for some, though it is known for others. */
+  readonly mayLackNews?: boolean | undefined;
   /** External IDs of recently opened chats to keep visible until the provider lists them. */
   readonly protectedExternalIds?: ReadonlyArray<string> | undefined;
   /**

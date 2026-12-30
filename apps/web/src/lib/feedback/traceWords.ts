@@ -28,7 +28,7 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "search.answer": "You asked a question in search",
   "search.preview": "You looked at a result in search",
   "workspace.snapshot": "The window looked for changes",
-  "window.noteUse": "You started or stopped using the window",
+  "window.noteUse": "The window told whether you use it",
   archive: "Asked Apple Mail to archive {item}",
   trash: "Asked Apple Mail to delete {item}",
   folder: "Asked Apple Mail to move {item}",

@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import { classifyChatProblem } from "../chatProblem.ts";
 import { postBootOrCounts } from "./slackClientFallback.ts";
 import {
@@ -45,14 +46,53 @@ function readActivity(
   };
 }
 
+/** How long what one layer of a company's Slack answered can stand in for another. */
+const OTHER_LAYER_COUNTS_MS = 2 * 60_000;
+
+export type SlackActivityMap = ReadonlyMap<string, SlackConversationActivity>;
+
+/** The last answer for each person in a company with more than one layer. */
+const activityByPerson = new Map<
+  string,
+  { readonly accountId: string; readonly activity: SlackActivityMap; readonly atMs: number }
+>();
+const answeredFor = new WeakMap<SlackActivityMap, string>();
+
+function toPersonKey({ enterpriseId, userId }: SlackWorkspaceSession): string | undefined {
+  return enterpriseId === undefined ? undefined : `${enterpriseId}:${userId}`;
+}
+
+function rememberActivity(session: SlackWorkspaceSession, activity: SlackActivityMap): void {
+  const key = toPersonKey(session);
+  const { accountId } = session;
+  answeredFor.set(activity, accountId);
+  if (key !== undefined) activityByPerson.set(key, { accountId, activity, atMs: Date.now() });
+}
+
+/** Whether this is what another layer said, which can leave conversations out and be a bit old. */
+export function isOtherLayerActivity(
+  { accountId }: SlackWorkspaceSession,
+  activity: SlackActivityMap | undefined,
+): boolean {
+  return activity !== undefined && answeredFor.get(activity) !== accountId;
+}
+
+/** What another layer said about the same conversations, as this one does not allow the request. */
+function readOtherLayerActivity(session: SlackWorkspaceSession): SlackActivityMap | undefined {
+  const known = activityByPerson.get(toPersonKey(session) ?? "");
+  if (known === undefined || known.accountId === session.accountId) return undefined;
+  if (Date.now() - known.atMs > OTHER_LAYER_COUNTS_MS) return undefined;
+  return known.activity;
+}
+
 /**
- * Asks Slack in one request what is new and unread in every conversation. Returns nothing when this
- * workspace does not allow the request.
+ * Asks Slack in one request what is new and unread in every conversation. When this workspace does
+ * not allow the request, returns what the rest of the company's Slack said, or nothing.
  */
 export async function fetchSlackActivity(
   session: SlackWorkspaceSession,
   deps?: SlackApiDeps,
-): Promise<ReadonlyMap<string, SlackConversationActivity> | undefined> {
+): Promise<SlackActivityMap | undefined> {
   const fallbackTeamId = session.enterpriseTeamIds?.find(isSlackWorkspaceId);
   try {
     const data = await postBootOrCounts("client.counts", session, fallbackTeamId, deps);
@@ -60,13 +100,15 @@ export async function fetchSlackActivity(
       Array.isArray(group) ? (group as Array<unknown>) : [],
     );
     const repliesByChannel = asRecord(asRecord(data["threads"])["unread_count_by_channel"]);
-    return new Map(
+    const activity = new Map(
       rows.map((raw) => [asString(asRecord(raw)["id"]), readActivity(raw, repliesByChannel)]),
     );
+    rememberActivity(session, activity);
+    return activity;
   } catch (err) {
     const problem = classifyChatProblem(err);
     if (!isSlackApiError(err) || problem === "signed_out" || problem === "rate_limited") throw err;
-    return undefined;
+    return readOtherLayerActivity(session);
   }
 }
 

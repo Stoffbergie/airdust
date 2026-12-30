@@ -1,6 +1,8 @@
 // @effect-diagnostics globalTimers:off
 import { setBackgroundPace } from "../adapters/macApp.ts";
 
+/** When macOS did not change the pace, it is asked again. */
+const TRY_AGAIN_MS = 5000;
 /** Long enough for a window that opens Airdust to be there before the daemon slows down. */
 const FIRST_WINDOW_WITHIN_MS = 60_000;
 
@@ -13,14 +15,14 @@ class OwnPace {
   private isUsed = false;
   private isBackground = false;
   private change: Promise<void> = Promise.resolve();
-  private firstTimer: ReturnType<typeof setTimeout> | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
 
   start(): void {
-    this.firstTimer = setTimeout(() => this.follow(), FIRST_WINDOW_WITHIN_MS).unref();
+    this.followIn(FIRST_WINDOW_WITHIN_MS);
   }
 
   stop(): void {
-    clearTimeout(this.firstTimer);
+    clearTimeout(this.timer);
   }
 
   /** A window that was just opened or came back is about to be used. */
@@ -36,6 +38,11 @@ class OwnPace {
     this.follow();
   }
 
+  private followIn(waitMs: number): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.follow(), waitMs).unref();
+  }
+
   private follow(): void {
     this.change = this.change.then(async () => this.setPace(!(this.hasWindow && this.isUsed)));
   }
@@ -44,6 +51,7 @@ class OwnPace {
     if (process.platform !== "darwin" || isBackground === this.isBackground) return;
     const hasChanged = await setBackgroundPace(process.pid, isBackground);
     if (hasChanged) this.isBackground = isBackground;
+    else this.followIn(TRY_AGAIN_MS);
   }
 }
 
