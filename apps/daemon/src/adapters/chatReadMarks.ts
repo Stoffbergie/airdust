@@ -51,7 +51,8 @@ export function markPassedMessageRead(
     .prepare(
       `UPDATE items SET flags_mask = flags_mask | ${String(READ_FLAG)}
        WHERE id = ? AND (flags_mask & ${String(READ_FLAG)}) = 0
-         AND container_id = (SELECT channel_id FROM inbox_items WHERE id = ?)`,
+         AND container_id = (
+           SELECT channel_id FROM inbox_items WHERE id = ? AND target_id != items.id)`,
     )
     .run(itemId, inboxId);
   return Number(result.changes) > 0;
