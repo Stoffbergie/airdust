@@ -8,7 +8,7 @@ import type { QueuedMail } from "./heldMailActions.ts";
 import { moveInboxItem, undoInboxMove } from "./inboxMoves.ts";
 import { describeFailure, type FailureNotice, showFailure, undoTime } from "./notices.ts";
 import { keepReplyUndo } from "./replyUndo.ts";
-import { readShownList, type ShownList, showRowNotice } from "./rowNotices.ts";
+import { readRowName, readShownList, type ShownList, showRowNotice } from "./rowNotices.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
 export interface DraftPatch {
@@ -103,6 +103,7 @@ async function finishStandaloneApproval(
   if (item !== undefined && item !== null) {
     showRowNotice({
       item,
+      name: readRowName(item),
       text: describeRowApproval(res),
       sendsAt: res.sendsAt,
       list,
@@ -120,6 +121,7 @@ async function discardDraft(ctx: WorkspaceActionContext, inboxId: string): Promi
   if (!isDiscarded || item === undefined || item === null) return;
   showRowNotice({
     item,
+    name: readRowName(item),
     text: "Draft discarded",
     list,
     undo: () => undoInboxMove(ctx, { id: inboxId }),

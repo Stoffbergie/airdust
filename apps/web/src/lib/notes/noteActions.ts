@@ -5,7 +5,9 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NoteDocument } from "@airdust/contracts";
 
 import { showFailure } from "../notices.ts";
+import { readShownList, showRowNotice } from "../rowNotices.ts";
 import type { WorkspaceActionContext } from "../workspaceActions.ts";
+import type { NoteSummaryView } from "../workspaceTypes.ts";
 import type { NoteText } from "./noteMerge.ts";
 import { runWhileHeld } from "./noteSaver.ts";
 import { mailNote } from "./noteSharing.ts";
@@ -94,14 +96,16 @@ async function restoreNote(
   noteId: string,
   onOpenNote: (noteId: string) => void,
   onRestored?: () => void,
-): Promise<void> {
+): Promise<boolean> {
   try {
     await callDaemonRpc("notes.restore", { id: noteId });
     forgetDeleted(noteId);
     onRestored?.();
     onOpenNote(noteId);
+    return true;
   } catch (error) {
     showFailure(error, "The note could not be brought back.");
+    return false;
   }
 }
 
@@ -110,24 +114,30 @@ async function restoreNote(
  * missing then, or bring the note back by itself, so it is saved first.
  */
 export async function deleteNote(
-  noteId: string,
+  note: NoteSummaryView,
   save: () => Promise<boolean>,
   onOpenNote: (noteId: string) => void,
   onRestored?: () => void,
 ): Promise<boolean> {
+  const noteId = note.id;
   if (!(await save())) {
     toast("Not deleted, because the latest text is not saved yet.");
     return false;
   }
   return runWhileHeld(noteId, async () => {
+    const list = readShownList(noteId);
     try {
       const { deletedAt } = await callDaemonRpc<{ readonly deletedAt: number }>("notes.delete", {
         id: noteId,
       });
       if (unansweredId === noteId) unansweredId = undefined;
       rememberDeleted(noteId, deletedAt);
-      toast("Note deleted", {
-        action: { label: "Undo", onAction: () => void restoreNote(noteId, onOpenNote, onRestored) },
+      showRowNotice({
+        item: note,
+        name: note.title || "New note",
+        text: "Note deleted",
+        list,
+        undo: () => restoreNote(noteId, onOpenNote, onRestored),
       });
       return true;
     } catch (error) {

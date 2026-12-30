@@ -9,18 +9,14 @@ function keepPress(event: KeyboardEvent): void {
 }
 
 /** Takes back what a notice in the place of a row says. */
-export function RowNoticeUndo(props: {
-  readonly notice: RowNotice;
-  readonly name: string;
-  readonly className?: string;
-}) {
-  const { notice, name, className = "" } = props;
+export function RowNoticeUndo(props: { readonly notice: RowNotice; readonly className?: string }) {
+  const { notice, className = "" } = props;
   return (
     <ActionButton
       tone="soft"
       size="sm"
       data-notice-action
-      aria-label={`Undo for ${name}`}
+      aria-label={`Undo for ${notice.name}`}
       className={className}
       onKeyDown={keepPress}
       onClick={() => void undoRowNotice(notice)}

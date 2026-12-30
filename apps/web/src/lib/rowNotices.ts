@@ -10,17 +10,27 @@ const UNDO_MS = 8_000;
 const SEEN_PART = 0.9;
 /** How long the row of a notice gets to come into view before a line takes its place. */
 const ROW_APPEARS_WITHIN_MS = 150;
+/** How long the list gets to show a row again whose notice was undone. */
+const ROW_RETURNS_WITHIN_MS = 1_000;
+
+/** What a notice needs to know of a row, whatever the list shows. */
+export interface ListedRow {
+  readonly id: string;
+  /** The heading it stands under, in a list that has them. */
+  readonly group?: string | undefined;
+}
 
 /** The list on screen, as it was when somebody did something to one of its rows. */
 export interface ShownList {
   readonly name: string;
   /** Its rows from top to bottom, for the place of the one that left. */
-  readonly rows: ReadonlyArray<InboxItem>;
+  readonly rows: ReadonlyArray<ListedRow>;
 }
 
 interface NewRowNotice {
   /** The row as it was when it left the list. */
-  readonly item: InboxItem;
+  readonly item: ListedRow;
+  readonly name: string;
   /** What happened to it, unless it goes out at `sendsAt`. */
   readonly text: string;
   readonly sendsAt?: number | undefined;
@@ -40,7 +50,7 @@ export interface RowNotice extends NewRowNotice {
 
 let notices: ReadonlyArray<RowNotice> = [];
 let shownListName: string | undefined;
-let shownItems: ReadonlyArray<InboxItem> = [];
+let shownItems: ReadonlyArray<ListedRow> = [];
 /** The notices that need no line, as their row is on screen. */
 const inView = new Set<RowNotice>();
 const undoing = new Set<RowNotice>();
@@ -53,6 +63,7 @@ function lineId(notice: RowNotice): string {
 function endNotice(notice: RowNotice): void {
   if (!notices.includes(notice)) return;
   notices = notices.filter((entry) => entry !== notice);
+  undoing.delete(notice);
   toast.dismiss(lineId(notice));
   for (const listener of listeners) listener();
 }
@@ -61,10 +72,13 @@ function endNotice(notice: RowNotice): void {
 export async function undoRowNotice(notice: RowNotice): Promise<void> {
   if (undoing.has(notice)) return;
   undoing.add(notice);
-  const isUndone = await notice.undo();
+  if (await notice.undo()) {
+    toast.dismiss(lineId(notice));
+    setTimeout(() => endNotice(notice), ROW_RETURNS_WITHIN_MS);
+    return;
+  }
   undoing.delete(notice);
-  if (isUndone) endNotice(notice);
-  else placeNotice(notice);
+  placeNotice(notice);
 }
 
 /** Shows a notice as a line along the bottom of the window for as long as its row is not in view. */
@@ -74,7 +88,7 @@ function placeNotice(notice: RowNotice): void {
     toast.dismiss(lineId(notice));
     return;
   }
-  toast(`${readRowName(notice.item)}: ${notice.text}`, {
+  toast(`${notice.name}: ${notice.text}`, {
     id: lineId(notice),
     duration: Math.max(1, notice.endsAt - Date.now()),
     action: { label: "Undo", onAction: () => undoRowNotice(notice) },
@@ -133,8 +147,8 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function findPlace(rows: ReadonlyArray<InboxItem>, { item, list }: RowNotice): number {
-  const isInGroup = (row: InboxItem) => row.group === item.group;
+function findPlace(rows: ReadonlyArray<ListedRow>, { item, list }: RowNotice): number {
+  const isInGroup = (row: ListedRow) => row.group === item.group;
   const left = list?.rows ?? [];
   const rowsBelow = left.slice(left.findIndex(({ id }) => id === item.id) + 1);
   const lastInGroup = rows.findLastIndex(isInGroup);
@@ -148,17 +162,18 @@ function findPlace(rows: ReadonlyArray<InboxItem>, { item, list }: RowNotice): n
   return next < 0 ? rows.length : next;
 }
 
-function addLeftRows(
-  items: ReadonlyArray<InboxItem>,
+/** A list only gets back rows that left it, so they are of the kind it shows. */
+function addLeftRows<Row extends ListedRow>(
+  items: ReadonlyArray<Row>,
   left: ReadonlyArray<RowNotice>,
-): ReadonlyArray<InboxItem> {
+): ReadonlyArray<Row> {
   return left.reduce((rows, notice) => {
-    return rows.toSpliced(findPlace(rows, notice), 0, notice.item);
+    return rows.toSpliced(findPlace(rows, notice), 0, notice.item as Row);
   }, items);
 }
 
 /** The rows of a list with the ones that just left it still in their place, and what they say. */
-export function useRowNotices(listName: string, items: ReadonlyArray<InboxItem>) {
+export function useRowNotices<Row extends ListedRow>(listName: string, items: ReadonlyArray<Row>) {
   const all = useSyncExternalStore(subscribe, () => notices);
   useEffect(() => {
     shownListName = listName;

@@ -54,7 +54,7 @@ export function NoteWriter(props: NoteWriterProps) {
     if (isDeleting) return;
     setIsDeleting(true);
     try {
-      if (await deleteNote(note.id, save, onOpenNote, onRestored)) onDeleted();
+      if (await deleteNote({ ...note, title }, save, onOpenNote, onRestored)) onDeleted();
     } finally {
       setIsDeleting(false);
     }

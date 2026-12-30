@@ -21,8 +21,12 @@ export function isSameItem(a: InboxItem, b: InboxItem): boolean {
 const LEADING_GROUPS = ["Today", "Yesterday"];
 
 /** Orders items the way the list shows them, group by group, so "next" always means the row below. */
-export function orderForDisplay(items: ReadonlyArray<InboxItem>): ReadonlyArray<InboxItem> {
-  const groups = new Map<string, Array<InboxItem>>(LEADING_GROUPS.map((group) => [group, []]));
+export function orderForDisplay<Row extends { readonly group?: string | undefined }>(
+  items: ReadonlyArray<Row>,
+): ReadonlyArray<Row> {
+  const groups = new Map<string | undefined, Array<Row>>(
+    LEADING_GROUPS.map((group) => [group, []]),
+  );
   for (const item of items) {
     const group = groups.get(item.group);
     if (group === undefined) groups.set(item.group, [item]);
