@@ -1,25 +1,19 @@
 import { DM_READ_UP_TO_SQL, SETTLED_UP_TO_SQL } from "../store/ChatListQuery.ts";
 import { findChatThreadRoot } from "../store/chatThreadRoot.ts";
 import { sqlGet } from "../store/queryRows.ts";
-import { isThreadedByQuotes } from "../store/quotedThreads.ts";
 import { HAS_QUOTED_THREADS_SQL, hasQuotedThreads, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatContainerMeta,
   isChatInboxKeptUnread,
-  isCompleteSince,
   isCompleteSinceReadMark,
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
 import type { ChatPosition } from "./chatDriver.ts";
-import { isChatEditRefusal } from "./chatEditRefusal.ts";
-import type { ReachableChatConversation } from "./chatOpenedConversations.ts";
-import { classifyChatProblem } from "./chatProblem.ts";
 import {
   findUsableConversation,
   loadOlderChatMessages,
-  readNewestMessage,
   type ReadThread,
   toConversationRef,
 } from "./chatReading.ts";
@@ -107,18 +101,6 @@ async function downloadBack(
   }
 }
 
-/** Downloads what a chat with threads made of quotes was read past, so that its replies show. */
-export async function downloadSkippedMessages(
-  store: StoreDb,
-  containerId: string,
-  onStored: () => void,
-): Promise<void> {
-  if (!isThreadedByQuotes(store.db, containerId)) return;
-  const isComplete = (meta: ChatContainerMeta) =>
-    isCompleteSince(meta, meta.skippedFromMs ?? Infinity);
-  await downloadBack(store, containerId, { isComplete, onStored });
-}
-
 interface ReadMarkOptions {
   /** The newest message there was when it was read. */
   readonly newest: ChatPosition;
@@ -126,27 +108,30 @@ interface ReadMarkOptions {
   readonly onStored: () => void;
 }
 
-/** Finds a conversation right before a read mark, unless one of the switches is off by then. */
-function findTellable(store: StoreDb, containerId: string): ReachableChatConversation | undefined {
-  return store.safety.allowChatReadMarks ? findUsableConversation(containerId, store) : undefined;
+/** `owed` means that the provider still has to hear it, and `done` that nothing is left. */
+export type ReadMarkOutcome = "done" | "owed";
+
+/** Messages are still missing. A later try gets further back, unless the provider is never asked. */
+function findOutcomeWithGap(source: keyof typeof MAX_PAGES_BACK): ReadMarkOutcome {
+  return MAX_PAGES_BACK[source] === 0 ? "done" : "owed";
 }
 
 async function sendReadMark(
   store: StoreDb,
   containerId: string,
   { newest: newestWhenRead, onStored }: ReadMarkOptions,
-): Promise<void> {
+): Promise<ReadMarkOutcome> {
   await downloadBack(store, containerId, { isComplete: isCompleteSinceReadMark, onStored });
-  const conversation = findTellable(store, containerId);
-  if (conversation === undefined) return;
+  const conversation = findUsableConversation(containerId, store);
+  if (conversation === undefined) return "owed";
   const isThreadedHere = hasQuotedThreads(conversation.listed.container);
   const newest = isThreadedHere ? readNewestSeen(store, containerId) : newestWhenRead;
-  if (newest === undefined) return;
+  if (newest === undefined) return "done";
   const meta = readChatContainerMeta(store, containerId);
-  if (!isCompleteSinceReadMark(meta)) return;
+  if (!isCompleteSinceReadMark(meta)) return findOutcomeWithGap(conversation.driver.source);
   const { providerReadMs, sentReadMs } = meta;
-  if (!isThreadedHere && isChatInboxKeptUnread(meta)) return;
-  if (providerReadMs !== undefined && providerReadMs >= newest.ms) return;
+  if (!isThreadedHere && isChatInboxKeptUnread(meta)) return "done";
+  if (providerReadMs !== undefined && providerReadMs >= newest.ms) return "done";
   const keptUnreadAtMs = isChatInboxKeptUnread(meta) ? newest.ms : meta.keptUnreadAtMs;
   updateChatContainerMeta(store, containerId, { sentReadMs: newest.ms, keptUnreadAtMs });
   try {
@@ -157,10 +142,11 @@ async function sendReadMark(
     throw err;
   }
   updateChatContainerMeta(store, containerId, { providerReadMs: newest.ms });
+  return "done";
 }
 
 /** The newest read mark of each conversation that Teams or Slack has not answered yet. */
-const newestReadMarks = new Map<string, Promise<void>>();
+const newestReadMarks = new Map<string, Promise<ReadMarkOutcome>>();
 
 /**
  * Marks a conversation read in Teams or Slack too, unless it already is. A row that was marked
@@ -171,30 +157,15 @@ export async function markProviderChatRead(
   store: StoreDb,
   containerId: string,
   options: ReadMarkOptions,
-): Promise<void> {
+): Promise<ReadMarkOutcome> {
   const earlier = newestReadMarks.get(containerId) ?? Promise.resolve();
   const mark = earlier.catch(() => undefined).then(() => sendReadMark(store, containerId, options));
   newestReadMarks.set(containerId, mark);
   try {
-    await mark;
-  } catch (err) {
-    if (!isChatEditRefusal(err)) throw err;
+    return await mark;
   } finally {
     if (newestReadMarks.get(containerId) === mark) newestReadMarks.delete(containerId);
   }
-}
-
-/** Moves the read mark of a conversation on, after one of the threads made of its quotes was read. */
-export async function markQuotedThreadRead(
-  store: StoreDb,
-  containerId: string,
-  onStored: () => void,
-): Promise<void> {
-  const listed = findUsableConversation(containerId, store)?.listed;
-  if (listed === undefined || !hasQuotedThreads(listed.container)) return;
-  const newest = readNewestMessage(store, containerId);
-  if (newest === undefined) return;
-  await markProviderChatRead(store, containerId, { newest, onStored });
 }
 
 function isThreadKeptUnread(store: StoreDb, channelId: string, parentId: string): boolean {
@@ -207,23 +178,18 @@ function isThreadKeptUnread(store: StoreDb, channelId: string, parentId: string)
   return row !== undefined && isChatInboxKeptUnread(readChatContainerMeta(store, channelId));
 }
 
-/** Marks threads read at the provider too, as far as they were read here, when it keeps track. */
-export async function markProviderThreadsRead(
+/** Marks a thread read at the provider too, as far as it was read here, when it keeps track. */
+export async function markProviderThreadRead(
   store: StoreDb,
   channelId: string,
-  threads: ReadonlyArray<ReadThread>,
-): Promise<void> {
-  for (const { parentId, newest } of threads) {
-    const conversation = findTellable(store, channelId);
-    if (conversation?.driver.markThreadRead === undefined) return;
-    const { accountId, markThreadRead } = conversation.driver;
-    if (isThreadKeptUnread(store, channelId, parentId)) continue;
-    const root = findChatThreadRoot(store, { channelId, accountId, parentId });
-    if (root === undefined) continue;
-    try {
-      await markThreadRead(toConversationRef(conversation.listed), root, newest);
-    } catch (err) {
-      if (classifyChatProblem(err) !== "refused") throw err;
-    }
-  }
+  { parentId, newest }: ReadThread,
+): Promise<ReadMarkOutcome> {
+  const conversation = findUsableConversation(channelId, store);
+  if (conversation === undefined) return "owed";
+  const { accountId, markThreadRead } = conversation.driver;
+  if (markThreadRead === undefined || isThreadKeptUnread(store, channelId, parentId)) return "done";
+  const root = findChatThreadRoot(store, { channelId, accountId, parentId });
+  if (root === undefined) return "done";
+  await markThreadRead(toConversationRef(conversation.listed), root, newest);
+  return "done";
 }

@@ -2,7 +2,14 @@ import type { ChatNotifyChoice } from "../store/chatNotify.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import { READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import type { ChatMessagePage } from "./chatDriver.ts";
+import type { ChatMessagePage, ChatPosition } from "./chatDriver.ts";
+
+/** A read mark that did not reach the provider yet. */
+export interface OwedRead {
+  readonly newest: ChatPosition;
+  /** Not sent before, so that putting a row away can be undone. */
+  readonly dueAtMs: number;
+}
 
 /** What the sync remembers about one Teams or Slack conversation, kept in `containers.meta_json`. */
 export interface ChatContainerMeta {
@@ -20,6 +27,11 @@ export interface ChatContainerMeta {
   readonly readMarkMs?: number | undefined;
   /** How far Airdust last asked Teams or Slack to mark it read. */
   readonly sentReadMs?: number | undefined;
+  /**
+   * What was read or put away here and Teams, Slack or WhatsApp still has to hear, by the id of the
+   * thread, or of the conversation for what is not in one.
+   */
+  readonly owedReads?: Readonly<Record<string, OwedRead | undefined>> | undefined;
   /** How far the person has read in Airdust. */
   readonly localReadMs?: number | undefined;
   /** When the person last had it open in Airdust. */

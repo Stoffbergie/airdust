@@ -3,12 +3,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 import type { ChatPosition } from "../adapters/chatDriver.ts";
 import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
-import {
-  downloadSkippedMessages,
-  markProviderChatRead,
-  markProviderThreadsRead,
-  markQuotedThreadRead,
-} from "../adapters/chatProviderReading.ts";
+import { markOpenedThreadRead, tellProviderRead } from "../adapters/chatOwedReads.ts";
 import { markChatRead, readNewestMessage, type ReadThread } from "../adapters/chatReading.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -21,7 +16,7 @@ const LONGEST_FINISH_MS = 5000;
 const runningReads = new Set<Promise<void>>();
 
 /** Goes on after the answer, because it can take many downloads and would keep other clicks waiting. */
-function runInBackground(work: Promise<void>): void {
+export function runInBackground(work: Promise<void>): void {
   const running = work
     .catch((err: unknown) => reportSyncError("chat-reading", err))
     .finally(() => runningReads.delete(running));
@@ -42,13 +37,14 @@ async function finishReading(
     threads,
   }: { readonly newest: ChatPosition; readonly threads: ReadonlyArray<ReadThread> },
 ): Promise<void> {
-  if (!ctx.store.safety.allowChatReadMarks) {
-    return downloadSkippedMessages(ctx.store, channelId, ctx.onMutate);
-  }
-  try {
-    await markProviderThreadsRead(ctx.store, channelId, threads);
-  } finally {
-    await markProviderChatRead(ctx.store, channelId, { newest, onStored: ctx.onMutate });
+  const reads = [
+    ...threads.map((thread) => ({ threadId: thread.parentId, newest: thread.newest })),
+    { threadId: channelId, newest },
+  ];
+  for (const read of reads) {
+    await tellProviderRead(ctx.store, { containerId: channelId, ...read }, ctx.onMutate).catch(
+      (err: unknown) => reportSyncError("chat-reading", err),
+    );
   }
 }
 
@@ -71,10 +67,11 @@ export const CHAT_READ_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "chat.markThreadRead": (ctx, p) => {
     const channelId = str(p, "channelId");
-    if (markChatThreadRead(ctx.store, channelId, str(p, "parentId"))) ctx.onMutate();
-    if (ctx.store.safety.allowChatReadMarks) {
-      runInBackground(markQuotedThreadRead(ctx.store, channelId, ctx.onMutate));
-    }
+    const parentId = str(p, "parentId");
+    const hadUnread = markChatThreadRead(ctx.store, channelId, parentId);
+    if (hadUnread) ctx.onMutate();
+    const thread = { containerId: channelId, parentId, hadUnread };
+    runInBackground(markOpenedThreadRead(ctx.store, thread, ctx.onMutate));
     return { ok: true };
   },
 };

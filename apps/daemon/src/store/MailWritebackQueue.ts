@@ -253,17 +253,23 @@ export function resumeInterruptedMailWriteback(store: StoreDb): void {
 }
 
 /**
- * Drops every change that has not reached Apple Mail yet. A thread on its way to a folder comes
- * back to the inbox and the user is told, because Apple Mail still has it there.
+ * Drops every change that has not reached Apple Mail yet, except what was read or marked unread. A
+ * thread on its way to a folder comes back to the inbox and the user is told, because Apple Mail
+ * still has it there. Says whether there was one.
  */
-export function discardWaitingMailWriteback(store: StoreDb): void {
-  store.transaction(() => {
+export function discardWaitingMailWriteback(store: StoreDb): boolean {
+  return store.transaction(() => {
     const folderMoves = sqlAll<{ readonly rowid: number }>(
       store.db,
       `SELECT rowid FROM mail_writeback WHERE state = 'waiting' AND action = 'folder'`,
     );
     for (const { rowid } of folderMoves) refuseMailMove(store, rowid);
-    store.db.prepare(`DELETE FROM mail_writeback WHERE state = 'waiting'`).run();
+    store.db
+      .prepare(
+        `DELETE FROM mail_writeback WHERE state = 'waiting' AND aspect NOT IN ('read', 'readOthers')`,
+      )
+      .run();
+    return folderMoves.length > 0;
   });
 }
 

@@ -73,7 +73,8 @@ export function readNewestMessage(
   return row === undefined ? undefined : { externalId: row.external_id, ms: row.created_at };
 }
 
-function readNewestReply(store: StoreDb, parentId: string): ChatPosition | undefined {
+/** Finds the newest reply of a thread that its provider knows. */
+export function readNewestReply(store: StoreDb, parentId: string): ChatPosition | undefined {
   const row = sqlGet<{ readonly external_id: string; readonly created_at: number }>(
     store.db,
     `SELECT external_id, created_at FROM items

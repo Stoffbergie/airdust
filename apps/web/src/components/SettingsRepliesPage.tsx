@@ -14,7 +14,6 @@ export function SettingsRepliesPage({
     <SettingsPageFrame title="Replies">
       <SettingGroup heading="What others get from you">
         <SafetySwitchRow ws={ws} permission="allowSend" />
-        <SafetySwitchRow ws={ws} permission="allowChatReadMarks" />
       </SettingGroup>
       <SuggestedRepliesSetting />
     </SettingsPageFrame>

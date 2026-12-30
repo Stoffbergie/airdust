@@ -55,7 +55,6 @@ const SAFETY_PROMPTS: Readonly<Record<keyof SafetySwitches, string>> = {
   allowSend: "enable outbound sending for Mail and Chat",
   allowCalendarChanges: "turn on changes to Apple Calendar",
   allowMailChanges: "turn on changes to Apple Mail",
-  allowChatReadMarks: "turn on marking chats read in Teams, Slack and WhatsApp",
   allowReminderChanges: "turn on changes to Apple Reminders",
 };
 

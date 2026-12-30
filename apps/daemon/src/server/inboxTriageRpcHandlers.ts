@@ -1,6 +1,11 @@
 import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
 
 import { noteChatInboxMark } from "../adapters/chatContainerMeta.ts";
+import {
+  forgetOwedReadOfRow,
+  markRowReadAtProvider,
+  oweReadOfPutAwayRow,
+} from "../adapters/chatOwedReads.ts";
 import { refreshInboxRowOfReminder } from "../adapters/reminders/reminderInboxSync.ts";
 import { withdrawApprovedDraft } from "../store/draftApprovals.ts";
 import {
@@ -16,6 +21,7 @@ import {
 } from "../store/MailWritebackQueue.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { querySnoozePresets } from "../store/SnoozePresetsQuery.ts";
+import { runInBackground } from "./chatReadRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { requireTargetFolder } from "./mailFolderMove.ts";
 import { applyInboxUndo, optStr, str } from "./rpcHelpers.ts";
@@ -69,6 +75,7 @@ function moveInboxItem(ctx: DaemonRpcContext, place: InboxPlace & SeenItem): Inb
     if (previous === undefined) throw new Error("That item is no longer in Airdust");
     const outcome = recordMailMove(ctx, place.id, place.state);
     if (outcome === "local") dropWaitingMailMove(ctx.store, place.id);
+    if (place.state !== "snoozed") oweReadOfPutAwayRow(ctx.store, place.id);
     return outcome;
   });
   ctx.onMutate();
@@ -104,10 +111,12 @@ export function markInboxItem(
     if (hasMovedOn(ctx, item)) return false;
     if (!setInboxItemUnread(ctx.store, id, unread)) return false;
     noteChatInboxMark(ctx.store, id, unread);
+    if (unread) forgetOwedReadOfRow(ctx.store, id);
     ctx.mailTriage?.record(id, { action: unread ? "markUnread" : "markRead" });
     return true;
   });
   if (changed) ctx.onMutate();
+  if (changed && !unread) runInBackground(markRowReadAtProvider(ctx.store, id, ctx.onMutate));
   return { ok: true };
 }
 
@@ -168,6 +177,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
         throw new Error("Already moved in Apple Mail. Move it back there to see it here");
       }
       applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState);
+      forgetOwedReadOfRow(ctx.store, id);
     });
     ctx.notifier?.ignore(id);
     ctx.onMutate();

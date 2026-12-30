@@ -191,11 +191,8 @@ function createTeamsDriver(
         deps,
         beforeAttempt,
       }),
-    markRead: async (conversation, upTo) => {
-      const session = await openSession();
-      if (!store.safety.allowChatReadMarks) throw new Error("Marking chats read was turned off.");
-      await markTeamsConversationRead(session, conversation.externalId, upTo, deps);
-    },
+    markRead: async (conversation, upTo) =>
+      markTeamsConversationRead(await openSession(), conversation.externalId, upTo, deps),
     ...createTeamsMessageChanger(store, openSession, deps),
   };
 }

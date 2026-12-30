@@ -108,7 +108,7 @@ export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): 
     markRead: ({ externalId }, { ms: upToMs }) =>
       markReadInWhatsApp(session, findPlace(externalId), {
         upToMs,
-        mayTell: () => store.safety.allowChatReadMarks && isChatActive(externalId),
+        mayTell: () => isChatActive(externalId),
       }),
     reactionKeyOf: (emoji) => emoji,
     takesOneReaction: true,
