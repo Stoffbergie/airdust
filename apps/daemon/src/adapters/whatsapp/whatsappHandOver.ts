@@ -12,6 +12,7 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ChatDriver } from "../chatDriver.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { withOwnFolder } from "../macTool.ts";
+import { whileUsingWhatsApp } from "./whatsappApp.ts";
 import type { WhatsAppSession } from "./whatsappFolder.ts";
 import { findListedChatId } from "./whatsappListing.ts";
 import {
@@ -243,7 +244,9 @@ async function sendByShortcut(
   { shortcutId, to }: ShortcutWay,
   mayStart: () => boolean,
 ): Promise<WindowAnswer> {
-  const hasWorked = await runSendShortcut(shortcutId, { to, text }, mayStart);
+  const hasWorked = await whileUsingWhatsApp(() =>
+    runSendShortcut(shortcutId, { to, text }, mayStart),
+  );
   return { mayBeSent: true, ...(!hasWorked && { reason: "shortcut_failed" }) };
 }
 

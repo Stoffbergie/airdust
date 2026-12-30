@@ -29,6 +29,8 @@ const REST_INTERVAL_MS = 1000;
 
 let lookAgainAtMs = 0;
 let lastNeededAtMs = 0;
+/** Sends and window tasks that are underway. */
+let runningUses = 0;
 let latestWish = 0;
 /** The WhatsApp whose pace was set last. */
 let paced: { readonly pid: number; readonly isQuiet: boolean } | undefined;
@@ -83,6 +85,7 @@ function followWhatsApp(): void {
 
 /** Leaves WhatsApp to the person, on all cores, once Airdust no longer reads it. */
 export function stopFollowingWhatsApp(): void {
+  latestWish += 1;
   clearTimeout(hideTimer);
   clearTimeout(reopenTimer);
   if (stopWatching === undefined) return;
@@ -143,11 +146,16 @@ async function restartQuietly(): Promise<void> {
   if ((await readWhatsAppState()) === "shown") throw new Error("macOS left WhatsApp in the Dock");
 }
 
+/** Whether WhatsApp had that long to pass on what it was handed, and nothing uses it now. */
+function hasRested(restMs: number): boolean {
+  return runningUses === 0 && Date.now() >= lastNeededAtMs + restMs;
+}
+
 /** Hides WhatsApp once it has passed on what it was handed, unless it is to be shown meanwhile. */
 export async function hideWhatsApp(): Promise<void> {
   latestWish += 1;
   const wish = latestWish;
-  while (Date.now() < lastNeededAtMs + REST_MS) {
+  while (!hasRested(REST_MS)) {
     await NodeTimersPromises.setTimeout(REST_INTERVAL_MS);
   }
   await changeWhatsApp(async () => {
@@ -166,25 +174,37 @@ export async function showWhatsApp(): Promise<void> {
   });
 }
 
-function hideAgainLater(): void {
+function hideAgainLater(shownPid: number): void {
   clearTimeout(hideTimer);
-  hideTimer = setTimeout(() => void hideAgain(), LONG_REST_MS);
+  if (stopWatching === undefined) return;
+  hideTimer = setTimeout(() => void hideAgain(shownPid), LONG_REST_MS);
   hideTimer.unref();
 }
 
 /** Leaves a WhatsApp alone that somebody has opened by now. */
-async function hideAgain(): Promise<void> {
-  if (Date.now() < lastNeededAtMs + LONG_REST_MS) {
-    hideAgainLater();
+async function hideAgain(shownPid: number): Promise<void> {
+  if (!hasRested(LONG_REST_MS) || areChatRequestsPaused()) {
+    hideAgainLater(shownPid);
     return;
   }
   try {
     await changeWhatsApp(async () => {
       const { pid, isHidden } = await readWhatsApp();
-      if (pid !== undefined && isHidden) await restartQuietly();
+      if (pid === shownPid && isHidden) await restartQuietly();
     });
   } catch (error) {
     process.stderr.write(`[airdustd] WhatsApp stayed in the Dock: ${String(error)}\n`);
+  }
+}
+
+/** Runs something that hands WhatsApp a message or uses its window, which must not quit meanwhile. */
+export async function whileUsingWhatsApp<T>(run: () => Promise<T>): Promise<T> {
+  runningUses += 1;
+  try {
+    return await run();
+  } finally {
+    runningUses -= 1;
+    lastNeededAtMs = Date.now();
   }
 }
 
@@ -193,12 +213,11 @@ async function hideAgain(): Promise<void> {
  * WhatsApp that had none before is started again without one a while later.
  */
 export async function withQuietWhatsApp<T>(run: () => Promise<T>): Promise<T> {
-  lastNeededAtMs = Date.now();
-  const { isQuiet } = await readWhatsApp();
+  const before = await readWhatsApp();
   try {
-    return await run();
+    return await whileUsingWhatsApp(run);
   } finally {
-    lastNeededAtMs = Date.now();
-    if (isQuiet && (await readWhatsAppState()) === "shown") hideAgainLater();
+    const { pid, isQuiet } = await readWhatsApp();
+    if (before.isQuiet && !isQuiet && pid !== undefined) hideAgainLater(pid);
   }
 }
