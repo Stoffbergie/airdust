@@ -144,7 +144,7 @@ function RefusedEnd(props: EndProps & { readonly refusal: EventRefusal }) {
           {text}
         </span>
       }
-      back={report && { label: "Report", onClick: report }}
+      back={report && { label: "Report", onClick: report, isNotice: true }}
       action={{ label: "OK", onClick: close }}
     />
   );

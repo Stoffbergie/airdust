@@ -132,7 +132,7 @@ export function App() {
             </EventFormProvider>
           )}
         </div>
-        <WorkspaceNotice message={describeConnectionProblem(ws)} />
+        <WorkspaceNotice notice={describeConnectionProblem(ws)} />
         <AppOverlays ws={ws} />
       </div>
     </MeetingsNowContext>

@@ -1,4 +1,5 @@
 import { chatDraftKey } from "../lib/chatDelivery.ts";
+import { describeFailure, UNFORESEEN } from "../lib/notices.ts";
 import { editHeldText, sendHeldText } from "../lib/sendReply.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 
@@ -12,6 +13,7 @@ export function ChatUntakenNote({ msg }: { readonly msg: ChatEntry }) {
   const { reason, sendId = "" } = msg.delivery ?? {};
   const draftKey = chatDraftKey(msg.channelId, msg.parentId);
   const isRefused = reason !== undefined;
+  const { report } = describeFailure(undefined, "Could not send the message");
   return (
     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] leading-5 text-ink-muted">
       {isRefused ? (
@@ -28,6 +30,11 @@ export function ChatUntakenNote({ msg }: { readonly msg: ChatEntry }) {
       <button type="button" className={NOTE_ACTION} onClick={() => editHeldText(draftKey, sendId)}>
         Edit
       </button>
+      {reason === UNFORESEEN && (
+        <button type="button" data-notice-action className={NOTE_ACTION} onClick={report}>
+          Report
+        </button>
+      )}
     </div>
   );
 }

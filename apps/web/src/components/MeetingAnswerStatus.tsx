@@ -142,7 +142,7 @@ export function MeetingAnswerStatus(props: {
         </button>
       )}
       {report !== undefined && (
-        <button type="button" onClick={report} className={STATUS_BUTTON_CLASS}>
+        <button type="button" data-notice-action onClick={report} className={STATUS_BUTTON_CLASS}>
           Report
         </button>
       )}

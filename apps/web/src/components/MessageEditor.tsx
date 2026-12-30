@@ -15,6 +15,7 @@ import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { moveCursorToEnd } from "../lib/writtenEditing.ts";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
 import { ComposerTool } from "./ComposerTool.tsx";
+import { FailureText } from "./FailureText.tsx";
 import { MessageComposer } from "./MessageComposer.tsx";
 
 /** Puts the keyboard in the box when it opens, and when another message is asked for instead. */
@@ -95,7 +96,7 @@ export function MessageEditor(props: {
       />
       {problem !== undefined && (
         <p role="alert" className="text-[12.5px] leading-5 text-danger">
-          {problem}
+          <FailureText notice={problem} />
         </p>
       )}
       {(msg.links.length > 0 || msg.attachments.length > 0) && (

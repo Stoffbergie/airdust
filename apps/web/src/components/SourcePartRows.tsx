@@ -116,7 +116,12 @@ export function SourcePartRows(props: {
   }, [parts, source]);
   if (parts === undefined && loadError !== undefined) {
     return (
-      <SettingRow name="Could not load this list" note={loadError}>
+      <SettingRow name="Could not load this list" note={loadError.text}>
+        {loadError.report !== undefined && (
+          <ActionButton tone="ghost" data-notice-action onClick={loadError.report}>
+            Report
+          </ActionButton>
+        )}
         <ActionButton
           ref={retryButtonRef}
           tone="soft"

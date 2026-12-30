@@ -1,6 +1,7 @@
 import { DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
 
 import { WAITING_FOR_MAIL } from "./heldMailActions.ts";
+import type { FailureNotice } from "./notices.ts";
 import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -10,17 +11,20 @@ export function describeConnectionProblem({
   snapshot,
   connectionLost,
   loadError,
-}: Workspace): string | null {
-  if (snapshot === null && loadError !== null && loadError !== DAEMON_UNREACHABLE_MESSAGE) {
-    return `Airdust could not load your workspace. ${loadError}`;
+}: Workspace): FailureNotice | null {
+  if (snapshot === null && loadError !== null && loadError.text !== DAEMON_UNREACHABLE_MESSAGE) {
+    return { ...loadError, text: `Airdust could not load your workspace. ${loadError.text}` };
   }
   if (snapshot === null && (connectionLost || loadError !== null)) {
-    return "Waiting for Airdust’s background service to start.";
+    return { text: "Waiting for Airdust’s background service to start." };
   }
   if (connectionLost) {
-    return "Airdust’s background service stopped responding. What you see may be out of date.";
+    return {
+      text: "Airdust’s background service stopped responding. What you see may be out of date.",
+    };
   }
-  return loadError !== null ? `Airdust could not refresh. ${loadError}` : null;
+  if (loadError === null) return null;
+  return { ...loadError, text: `Airdust could not refresh. ${loadError.text}` };
 }
 
 /** One thing a source needs, and what opens to put it right. */

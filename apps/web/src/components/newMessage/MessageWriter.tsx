@@ -10,6 +10,7 @@ import { fileDropHandlers } from "../../lib/outgoingFiles.ts";
 import { listMentionable } from "../../lib/replyPeople.ts";
 import { useFocusAfterSending } from "../../lib/useNewMessage.ts";
 import type { ContactSuggestionView } from "../../lib/workspaceTypes.ts";
+import { FailureText } from "../FailureText.tsx";
 import { MailSignature } from "../MailSignature.tsx";
 import { MessageComposer } from "../MessageComposer.tsx";
 import { MailLines } from "./MailLines.tsx";
@@ -35,13 +36,15 @@ interface MessageWriterProps {
 function MessageNotice({ message }: { readonly message: Message }) {
   const { draft, error, hasWrongFile } = message;
   const notes = [
-    draft.mayHaveBeenSent === true ? MAY_HAVE_BEEN_SENT : undefined,
-    hasWrongFile ? "Teams only takes pictures from here. Take out the other files." : undefined,
+    draft.mayHaveBeenSent === true ? { text: MAY_HAVE_BEEN_SENT } : undefined,
+    hasWrongFile
+      ? { text: "Teams only takes pictures from here. Take out the other files." }
+      : undefined,
     error,
   ].filter((note) => note !== undefined);
   return notes.map((note) => (
-    <p key={note} role="status" className="px-4 pt-2.5 text-[13px] text-danger">
-      {note}
+    <p key={note.text} role="status" className="px-4 pt-2.5 text-[13px] text-danger">
+      <FailureText notice={note} />
     </p>
   ));
 }

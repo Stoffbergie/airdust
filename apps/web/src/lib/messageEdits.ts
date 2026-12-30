@@ -4,7 +4,7 @@ import { callDaemonRpc, callDaemonRpcAtRevision } from "@airdust/client-runtime/
 import type { MessageToEdit, WrittenText } from "@airdust/contracts";
 
 import { hasWords, isSameDraftText, toDraftText } from "./draftText.ts";
-import { showFailure } from "./notices.ts";
+import { describeFailure, type FailureNotice, showFailure, showFailureNotice } from "./notices.ts";
 import { leaveEmptyBox } from "./textBoxFocus.ts";
 import type { ChatEntry } from "./workspaceTypes.ts";
 
@@ -21,7 +21,7 @@ export interface MessageEdit {
   /** From when it is saved until the conversation shows the new text. Nothing changes meanwhile. */
   readonly isSaving: boolean;
   /** Why it was not saved. */
-  readonly problem?: string | undefined;
+  readonly problem?: FailureNotice | undefined;
 }
 
 type EditKey = Pick<MessageEdit, "boxKey" | "itemId">;
@@ -157,9 +157,9 @@ export async function saveEdit(edit: MessageEdit): Promise<void> {
     if (revision <= shownRevision || !shownBoxes.has(toKey(edit))) endEdit(edit);
     else savedAt.set(toKey(edit), { revision, atMs: performance.now() });
   } catch (err) {
-    const problem = err instanceof Error ? err.message : NOT_CHANGED;
+    const problem = describeFailure(err, NOT_CHANGED);
     setEdit({ ...edit, isSaving: false, problem });
-    if (!isVisible(edit)) showFailure(err, NOT_CHANGED);
+    if (!isVisible(edit)) showFailureNotice(problem);
   }
 }
 

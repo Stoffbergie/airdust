@@ -11,7 +11,7 @@ import {
 } from "./chatDelivery.ts";
 import { toSentText } from "./draftText.ts";
 import { WAITING_FOR_NETWORK } from "./heldMailActions.ts";
-import { describeFailure, showFailure, showFailureNotice } from "./notices.ts";
+import { describeFailure, showFailure, showFailureNotice, UNFORESEEN } from "./notices.ts";
 import type { SendReply } from "./sendReply.ts";
 import { isChatStored } from "./storedTexts.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -200,7 +200,7 @@ function tellNotSent(
 ): void {
   if (err instanceof Error && DETACHED_SEND_ERRORS.has(err.message)) onRefused?.();
   if (onFailed === undefined) showFailure(err, NOT_SENT);
-  else onFailed(err instanceof Error ? err.message : NOT_SENT);
+  else onFailed(describeFailure(err, UNFORESEEN).text);
 }
 
 /** Chat message staging, reaction toggle, and explicit session unlock actions. */

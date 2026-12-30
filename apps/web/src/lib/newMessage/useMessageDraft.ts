@@ -103,7 +103,8 @@ export function useMessageDraft(
     hasWrongFile,
     isFirst: place !== undefined && beginsChat(place),
     error:
-      chat.error ?? (isUnknown ? "Could not load people. Close this and try again." : undefined),
+      chat.error ??
+      (isUnknown ? { text: "Could not load people. Close this and try again." } : undefined),
     canSend: isChatReady || isMailReady,
     /** Keeps who it is for with every change, also when nobody was picked by hand. */
     update: (patch: Partial<SavedEmail>) => mail.update({ ...patch, ...sentTo }),

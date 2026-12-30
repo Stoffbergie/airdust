@@ -17,6 +17,7 @@ import { keepUnchanged } from "./keepUnchanged.ts";
 import { setOfflineState } from "./networkContext.ts";
 import { useReturnedNotes } from "./notes/returnedNotes.ts";
 import { useAbandonedNotes } from "./notes/useAbandonedNotes.ts";
+import { describeFailure, type FailureNotice, UNFORESEEN } from "./notices.ts";
 import { pruneMailOutboxKeys, syncCompletedReminders } from "./reminderDraftKey.ts";
 import { useDockBadge } from "./useDockBadge.ts";
 import { useNetworkWatch } from "./useNetworkWatch.ts";
@@ -161,7 +162,7 @@ function createSnapshotLoader(options: {
 
 function useSnapshotLoader() {
   const [loaded, setLoaded] = useState<LoadedSnapshot>({ snapshot: null, loadCount: 0 });
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<FailureNotice | null>(null);
   const [loader] = useState(() =>
     createSnapshotLoader({
       onLoaded: (snapshot) => {
@@ -170,7 +171,9 @@ function useSnapshotLoader() {
         setLoadError(null);
       },
       onFailed: (err) => {
-        setLoadError(err instanceof Error ? err.message : "Unable to load your workspace");
+        setLoadError(
+          describeFailure(err, UNFORESEEN, "Airdust could not load or refresh the workspace."),
+        );
       },
     }),
   );
