@@ -4,6 +4,7 @@ import { type RefObject, useRef, useState } from "react";
 import type { OutboxItemView } from "@airdust/contracts";
 import { showAddress } from "@airdust/shared/automaticMail";
 
+import { initialsOf } from "../lib/initials.ts";
 import { discardOutboxWithUndo } from "../lib/networkActions.ts";
 import {
   canRunPrimaryOutboxAction,
@@ -31,15 +32,6 @@ interface OutboxDetailPaneProps {
   readonly onOpenConversation: (item: OutboxItemView) => void;
   readonly onEditMail: (item: OutboxItemView) => Promise<boolean>;
   readonly onCancelOutbox: (item: OutboxItemView) => void;
-}
-
-function initialsOf(name: string): string {
-  const words = name
-    .trim()
-    .split(/[\s@._-]+/)
-    .filter((word) => word.length > 0);
-  if (words.length >= 2) return `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`.toUpperCase();
-  return name.slice(0, 2).toUpperCase() || "?";
 }
 
 function RecipientsRow({ item }: { readonly item: OutboxItemView }) {

@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { HeldReplyView, OutboxItemView } from "@airdust/contracts";
 
+import { initialsOf } from "../lib/initials.ts";
 import { discardOutboxWithUndo, formatSyncedTime } from "../lib/networkActions.ts";
 import { sendFromOutbox } from "../lib/outboxLabels.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -11,15 +12,6 @@ function firstName(sender: string): string {
   const clean = sender.trim();
   const [first] = clean.split(/[\s@]+/);
   return first && first.length > 0 ? first : "Someone";
-}
-
-function initialsOf(name: string): string {
-  const words = name
-    .trim()
-    .split(/[\s@._-]+/)
-    .filter((word) => word.length > 0);
-  if (words.length >= 2) return `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`.toUpperCase();
-  return name.slice(0, 2).toUpperCase() || "?";
 }
 
 function formatSize(bytes: number): string {

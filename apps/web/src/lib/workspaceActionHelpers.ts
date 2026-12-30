@@ -14,6 +14,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 import type { RequestAnswer } from "./accessRequests.ts";
 import type { AgentRequest } from "./agentSetup.ts";
 import { tell } from "./headerNotices.ts";
+import { changeMark, readMarkedItem } from "./inboxMarks.ts";
 import { showFailure } from "./notices.ts";
 import { askForCalendarAccess, recheckPermissions } from "./permissionActions.ts";
 import {
@@ -290,4 +291,17 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
       }),
     ...createSystemAndAccountActions(ctx),
   };
+}
+
+/** Puts a flag on a conversation or takes it off, and shows that at once. */
+export async function toggleFlag(ctx: WorkspaceActionContext, id: string): Promise<void> {
+  const item = ctx.findItem(id);
+  const store = () =>
+    runRpcAndTell(ctx, {
+      method: "inbox.flag",
+      failure: "The flag could not be changed",
+      params: { id },
+    });
+  if (item === null || item === undefined) await store();
+  else await changeMark(item, { name: "flagged", isOn: !readMarkedItem(item).flagged }, store);
 }

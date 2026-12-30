@@ -11,7 +11,6 @@ import type {
   WrittenText,
 } from "@airdust/contracts";
 
-import type { ForwardedOriginal } from "./composeHelpers.ts";
 import { createDraftActions } from "./draftActions.ts";
 import { createForwardMailAction } from "./forwardMailAction.ts";
 import { tell } from "./headerNotices.ts";
@@ -19,18 +18,22 @@ import {
   type CancelledSend,
   createHeldMailActions,
   describeCancel,
-  describeHeldMail,
   openRestoredMail,
   putBackMail,
   type QueuedMail,
   WAITING_FOR_NETWORK,
 } from "./heldMailActions.ts";
-import { changeMark, readMarkedItem } from "./inboxMarks.ts";
 import { type InboxMove, moveInboxItem, restoreInboxItem } from "./inboxMoves.ts";
 import type { ChosenFolder } from "./moveFolders.ts";
 import { createNetworkActions } from "./networkActions.ts";
+import {
+  describeNotQueued,
+  type StagedMail,
+  stageNewMail,
+  type StageNewMailInput,
+} from "./newMailAction.ts";
 import { createNoteActions } from "./notes/noteActions.ts";
-import { showFailure, undoTime } from "./notices.ts";
+import { showFailure } from "./notices.ts";
 import { createReminderActions } from "./reminderActions.ts";
 import { rememberMailDraftKey, resolveMailDraftKey } from "./reminderDraftKey.ts";
 import { endReplyUndo, keepReplyUndo, offerReplyUndo } from "./replyUndo.ts";
@@ -40,27 +43,10 @@ import {
   createAgentAndSourceActions,
   createCalendarActions,
   runRpcAndTell,
+  toggleFlag,
 } from "./workspaceActionHelpers.ts";
 import { createChatActions } from "./workspaceChatActions.ts";
 import type { AttachedFileItem, NavSection } from "./workspaceTypes.ts";
-
-const NOT_SENT_LABEL = "Kept in Unsent, sending is off";
-
-interface StagedMail {
-  readonly outboxId: string;
-  readonly state: string;
-  readonly sendsAt?: number;
-}
-
-function describeNotQueued(state: string): string {
-  if (state === "staged_no_send") return NOT_SENT_LABEL;
-  return describeHeldMail(state) ?? "This is already being sent or has been sent";
-}
-
-function describeStagedMail({ state, sendsAt }: StagedMail): string {
-  if (state !== "pending_undo") return describeNotQueued(state);
-  return sendsAt === undefined ? WAITING_FOR_NETWORK : "Email queued to send";
-}
 
 /** Context needed to create daemon-backed workspace action dispatchers. */
 export interface WorkspaceActionContext {
@@ -117,21 +103,6 @@ export interface StageMailReplyInput {
   readonly replyMode?: ReplyMode | undefined;
   readonly withSignature?: boolean | undefined;
   readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
-}
-
-/** Input payload for staging a brand-new composed email locally (no-send). */
-export interface StageNewMailInput {
-  readonly sendId: string;
-  readonly accountId: string;
-  readonly to: string;
-  readonly cc: string;
-  readonly bcc: string;
-  readonly subject: string;
-  readonly body: string;
-  readonly written?: WrittenText | undefined;
-  readonly attachments: ReadonlyArray<AttachedFileItem>;
-  readonly original?: ForwardedOriginal | undefined;
-  readonly withSignature?: boolean | undefined;
 }
 
 async function reloadMailDetail(ctx: WorkspaceActionContext, inboxId: string): Promise<void> {
@@ -214,41 +185,6 @@ async function runStageMailReply(
   }
 }
 
-async function runStageNewMail(
-  ctx: WorkspaceActionContext,
-  input: StageNewMailInput,
-): Promise<boolean> {
-  try {
-    const res = await callDaemonRpc<StagedMail>("mail.stageNew", { ...input });
-    void ctx.refreshSnapshot();
-    tell(describeStagedMail(res), {
-      ...undoTime(res.sendsAt),
-      action: {
-        label: "Cancel",
-        onAction: () => {
-          void cancelStagedReply(ctx, { outboxId: res.outboxId, isInView: false });
-        },
-      },
-    });
-    return true;
-  } catch (err) {
-    showFailure(err, "The mail was not sent");
-    return false;
-  }
-}
-
-async function toggleFlag(ctx: WorkspaceActionContext, id: string): Promise<void> {
-  const item = ctx.findItem(id);
-  const store = () =>
-    runRpcAndTell(ctx, {
-      method: "inbox.flag",
-      failure: "The flag could not be changed",
-      params: { id },
-    });
-  if (item === null || item === undefined) await store();
-  else await changeMark(item, { name: "flagged", isOn: !readMarkedItem(item).flagged }, store);
-}
-
 function createInboxAndMailActions(ctx: WorkspaceActionContext) {
   const runMove = (id: string, move: InboxMove) => void moveInboxItem(ctx, id, move);
   return {
@@ -274,7 +210,11 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
     /** Sends a reply. `draftKey` names the box it was written in, when that is not the thread's. */
     stageMailReply: (input: StageMailReplyInput, draftKey?: string): Promise<boolean> =>
       runStageMailReply(ctx, input, draftKey),
-    stageNewMail: (input: StageNewMailInput): Promise<boolean> => runStageNewMail(ctx, input),
+    stageNewMail: (input: StageNewMailInput): Promise<boolean> =>
+      stageNewMail(input, {
+        refresh: ctx.refreshSnapshot,
+        takeBack: (outboxId) => cancelStagedReply(ctx, { outboxId, isInView: false }),
+      }),
     cancelOutboxItem: (mail: QueuedMail): Promise<boolean> => cancelStagedReply(ctx, mail),
   };
 }
