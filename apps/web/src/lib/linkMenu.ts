@@ -1,11 +1,11 @@
-import { isDesktopHost, type PointedLink, watchDraftLinks } from "./desktopHost.ts";
+import { type PointedLink, watchDraftLinks } from "./desktopHost.ts";
 
 const LINK_MENU_EVENT = "airdust:link-menu";
 /** Windows that are drawn over every menu, so one would open unseen behind them. */
 const OVER_MENUS = "[popover]";
 const HAS_MENU = /^(?:https?|mailto|tel):/i;
 
-/** The desktop app looks at the spelling first there, and then asks for the menu of the link. */
+/** The menu of the browser or the desktop app comes first there, because it corrects the spelling. */
 function isInCheckedText(link: Element): boolean {
   return link instanceof HTMLElement && link.isContentEditable && link.spellcheck;
 }
@@ -31,7 +31,7 @@ export function watchLinkMenus(onOpen: (link: PointedLink) => void): () => void 
     (event) => {
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (link === null || event.defaultPrevented || link.closest(OVER_MENUS) !== null) return;
-      if (isDesktopHost() && isInCheckedText(link)) return;
+      if (isInCheckedText(link)) return;
       const href = link.getAttribute("href") ?? "";
       if (openLinkMenu({ href, x: event.clientX, y: event.clientY })) event.preventDefault();
     },
