@@ -6,6 +6,7 @@ import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexG
 import { makeThreadAndInboxIds, personMeta } from "../adapters/mail/mailSyncHelpers.ts";
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import { readFirstName } from "./ChatListQuery.ts";
+import { readOwnPictureUrl } from "./personPictures.ts";
 import { resolveSearchTargetId } from "./SearchEntityQueries.ts";
 import { findItemRows, findRowsNamedOnly, type FoundItemRow } from "./SearchItemQuery.ts";
 import { findUnstoredMail } from "./SearchMailQuery.ts";
@@ -37,6 +38,12 @@ function describeItem(ctx: AnswerContext, row: FoundItemRow): string {
   return row.snippet;
 }
 
+/** Whose face a mail shows: a picture, or else the icon of its domain unless the person wrote it. */
+function readMailFace(ctx: AnswerContext, email: string, avatarUrl?: string) {
+  if (!ctx.ownAddresses.has(email.toLowerCase())) return { email: email || undefined, avatarUrl };
+  return { email: undefined, avatarUrl: avatarUrl ?? readOwnPictureUrl(ctx.db, email) };
+}
+
 /** What only some kinds of results have: a chat to open, or somewhere else to find the target. */
 function readPlace(ctx: AnswerContext, row: FoundItemRow, kind: SearchResultView["kind"]) {
   if (kind === "note" || kind === "reminder") return { targetId: row.thread_id };
@@ -44,7 +51,7 @@ function readPlace(ctx: AnswerContext, row: FoundItemRow, kind: SearchResultView
     targetId: resolveSearchTargetId({ ...row, item_id: row.id }),
     avatarUrl: findSenderAvatarUrl(ctx.findPicture, row),
   };
-  if (kind !== "chat") return place;
+  if (kind !== "chat") return { ...place, ...readMailFace(ctx, row.sender_email, place.avatarUrl) };
   return {
     ...place,
     writer: row.is_self === 1 ? "You" : readFirstName(row.sender_name),
@@ -119,7 +126,7 @@ function toUnstoredResult(
     atMs: env.dateReceivedMs,
     initials,
     tint: tint as AvatarTint,
-    email: env.senderEmail || undefined,
+    ...readMailFace(ctx, env.senderEmail),
     targetId: id,
   };
   const key = makeThreadAndInboxIds(inGeneration(env, generation), false).threadId;
