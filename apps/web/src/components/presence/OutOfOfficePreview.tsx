@@ -52,7 +52,9 @@ export function OutOfOfficePreview(props: {
       ))}
       <h3 className="pt-3 text-[13px] text-ink-muted">When they write to you</h3>
       <p className={`${CARD_CLASS} break-words whitespace-pre-wrap`}>{props.message}</p>
-      <p className="text-[12.5px] text-ink-muted">Each person gets it once.</p>
+      <p className="text-[12.5px] text-ink-muted">
+        Each person gets it once. Your Outlook settings say who outside the company does.
+      </p>
     </div>
   );
 }

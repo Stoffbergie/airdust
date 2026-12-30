@@ -72,6 +72,7 @@ export function DatePicker(props: {
         <MonthGrid
           shownDateKey={shown}
           selectedDateKey={reached ?? dateKey}
+          chosenDateKey={dateKey}
           todayDateKey={props.today}
           earliestDateKey={earliest}
           eventCounts={NO_EVENTS}
