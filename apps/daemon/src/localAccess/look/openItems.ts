@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import { isSameShownMessage } from "@airdust/shared/mailMessageId";
+
 import { formatLocalIso, type ScopedItem } from "../../store/ScopedItem.ts";
 import { readHandoverIds } from "../../store/shortIds.ts";
 import { ArgumentError } from "../callArguments.ts";
@@ -6,7 +8,13 @@ import { describeRead, describeReadFile } from "../describeUse.ts";
 import { describeOutOfDate } from "../outOfDate.ts";
 import { FILE_PROBLEMS } from "../readAttachment.ts";
 import type { Operation } from "../ScopeGuard.ts";
-import { type Reader, readEntryBody, readEntryList, readEntryText } from "./entryLines.ts";
+import {
+  type Entry,
+  type Reader,
+  readEntryBody,
+  readEntryList,
+  readEntryText,
+} from "./entryLines.ts";
 import { type OpenedConversation, writeChat } from "./openChat.ts";
 import { writeDetails } from "./openDetails.ts";
 import { readWholeMail, writeMail } from "./openMail.ts";
@@ -32,6 +40,7 @@ interface Asked {
 interface Opened {
   readonly text: string;
   readonly accountId?: string;
+  readonly messages?: ReadonlyArray<Entry>;
 }
 
 function readIds(value: unknown): ReadonlyArray<string> {
@@ -122,34 +131,60 @@ function openItem(asked: Asked, reader: Reader): Opened | undefined {
     oneLine(account),
     isElsewhere ? "not in the inbox" : "",
   ]);
-  return { text: `${title}\n${text}`, accountId: item.accountId };
+  const messages = readEntryList(given, "messages");
+  return { text: `${title}\n${text}`, accountId: item.accountId, messages };
 }
 
-/** Names a message that was copied, as only the last of several is marked in the chat. */
-function writeCopiedMessage(id: string, reader: Reader): string {
-  const { scoped, now } = reader;
+function findCopiedMessage(messages: ReadonlyArray<Entry>, id: string): Entry | undefined {
+  return messages.find((message) => isSameShownMessage(readEntryBody(message, "id"), id));
+}
+
+/** Reads a copied message that is not in the part of the conversation that is given. */
+function readCopiedMessage(id: string, { scoped }: Reader): Entry | undefined {
   const item = scoped.read({ id, offset: undefined, limit: 1, isFull: false });
-  const message = readEntryList(item ?? {}, "messages").find((one) => one["id"] === id);
-  if (message === undefined) return "";
-  const shortId = scoped.shortenId("message", id);
-  const time = writeTime(readEntryText(message, "at"), now);
-  const from = readEntryText(message, "from");
-  return `  ${shortId} ${time} ${from}: ${quote(readEntryBody(message, "text"))}`;
+  return findCopiedMessage(readEntryList(item ?? {}, "messages"), id);
 }
 
-/** Opens what a person copied for an assistant, and says what they want done with it. */
-function openHandover(ids: ReadonlyArray<string>, reader: Reader): Opened | undefined {
-  const id = ids.at(-1) ?? "";
-  const opened = openItem({ shortId: id, id }, reader);
-  if (opened === undefined) return undefined;
-  const copied = ids.map((one) => writeCopiedMessage(one, reader)).filter((line) => line !== "");
-  const chosen = copied.length === 0 ? "" : `What they copied:\n${copied.join("\n")}`;
-  return { ...opened, text: joinParts([HANDOVER, chosen, opened.text], "\n\n") };
+/** Names the messages that were copied together, as only one of them is marked in the chat. */
+function writeCopiedMessages(
+  ids: ReadonlyArray<string>,
+  shown: ReadonlyArray<Entry>,
+  reader: Reader,
+): string {
+  if (ids.length === 1) return "";
+  const lines = ids.map((id) => {
+    const message = findCopiedMessage(shown, id) ?? readCopiedMessage(id, reader);
+    if (message === undefined) return "  One that is no longer there";
+    const shortId = reader.scoped.shortenId("message", readEntryBody(message, "id"));
+    const time = writeTime(readEntryText(message, "at"), reader.now);
+    const from = readEntryText(message, "from");
+    return `  ${shortId} ${time} ${from}: ${quote(readEntryBody(message, "text"))}`;
+  });
+  return `What they copied:\n${lines.join("\n")}`;
+}
+
+/**
+ * Opens what a person copied for an assistant, at the last of it that is still there, and says what
+ * they want done with it.
+ */
+function openHandover(
+  ids: ReadonlyArray<string>,
+  asked: Asked,
+  reader: Reader,
+): Opened | undefined {
+  for (const id of ids.toReversed()) {
+    const opened = openItem({ ...asked, shortId: id, id }, reader);
+    if (opened === undefined) continue;
+    if (asked.offset !== undefined || asked.beside !== undefined) return opened;
+    const copied = writeCopiedMessages(ids, opened.messages ?? [], reader);
+    return { ...opened, text: joinParts([HANDOVER, copied, opened.text], "\n\n") };
+  }
+  return undefined;
 }
 
 async function openAsked(asked: Asked, reader: Reader): Promise<Opened | undefined> {
   const handoverIds = readHandoverIds(asked.id);
-  if (handoverIds !== undefined) return openHandover(handoverIds, reader);
+  if (handoverIds !== undefined) return openHandover(handoverIds, asked, reader);
   return asked.id.includes("\n") ? openFile(asked, reader) : openItem(asked, reader);
 }
 
