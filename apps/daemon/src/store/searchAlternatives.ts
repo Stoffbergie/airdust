@@ -1,5 +1,6 @@
 const PARTS = /-?"[^"]*"|\S+/g;
-const UNWANTED = /^-(?=["\p{L}])/u;
+const UNWANTED = /^-(?:\p{L}|\d{4}|"[^"]*[\p{L}\d])/u;
+const END_OF_SENTENCE = /[?!.,;:]+$/;
 const REFERENCE = /^(\p{L}{2,})(-?)(\d{2,})$/u;
 const GROUPED_NUMBER = /^R?\d{1,3}(?:[,.]\d{3})+$/i;
 const LONG_NUMBER = /^R?\d{4,9}$/i;
@@ -52,7 +53,8 @@ function spellAmount(word: string): ReadonlyArray<string> {
 }
 
 /** Lists how else a reference or amount can be written, with what the index takes as two words. */
-function spellOtherwise(word: string): ReadonlyArray<string> {
+function spellOtherwise(part: string): ReadonlyArray<string> {
+  const word = part.replace(END_OF_SENTENCE, "");
   const [, letters, dash, digits] = REFERENCE.exec(word) ?? [];
   if (letters !== undefined)
     return [dash === "" ? `"${letters} ${digits}"` : `${letters}${digits}`];

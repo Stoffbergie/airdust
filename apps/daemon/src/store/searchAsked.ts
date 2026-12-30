@@ -98,7 +98,9 @@ function unite(all: readonly [GlobalSearchResponse, ...Array<GlobalSearchRespons
     related,
     mayHaveMore: all.some(({ mayHaveMore }) => mayHaveMore === true),
     channels: uniteById(all.map(({ channels }) => channels)),
-    attachments: uniteById(all.map(({ attachments }) => attachments)),
+    attachments: uniteById(all.map(({ attachments }) => attachments)).toSorted(
+      (a, b) => b.atMs - a.atMs,
+    ),
   };
 }
 
@@ -139,11 +141,12 @@ export async function findAsked(query: string, search: FindByWords): Promise<Fou
   const [firstOne, ...rest] = alternatives;
   const first = await findWithMostWords(firstOne, find);
   const others = await Promise.all(rest.map(async (one) => findWithMostWords(one, find)));
-  const isWhole = ({ found, leftOut }: FoundByWords) => hasFound(found) && leftOut === undefined;
-  const [best = first, ...alsoWhole] = [first, ...others].filter(isWhole);
-  const found = unite([best.found, ...alsoWhole.map((one) => one.found)]);
+  const all = [first, ...others].filter((one) => hasFound(one.found));
+  const whole = all.filter(({ leftOut }) => leftOut === undefined);
+  const [best = first, ...alsoFound] = whole.length > 0 ? whole : all;
+  const found = unite([best.found, ...alsoFound.map((one) => one.found)]);
   if (unwanted.length === 0) return { ...best, found };
-  const searched = [best, ...alsoWhole].map((one) => one.words);
+  const searched = [best, ...alsoFound].map((one) => one.words);
   const withUnwanted = await Promise.all(
     searched.flatMap((words) => unwanted.map(async (word) => find(`${words} ${word}`))),
   );

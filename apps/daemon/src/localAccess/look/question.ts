@@ -1,7 +1,7 @@
 import { SEARCH_KINDS } from "../../store/scopedSearch.ts";
 import { findTopic, isQuestion } from "../../store/scopedSearchWords.ts";
 import { type EntryState, STATES } from "../../store/scopedStates.ts";
-import { usesAlternatives } from "../../store/searchAlternatives.ts";
+import { readAlternatives, usesAlternatives } from "../../store/searchAlternatives.ts";
 import { isMe } from "../../store/searchNarrowing.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
@@ -75,7 +75,8 @@ export function asksForNews(text: string): boolean {
   const isLimited = [...text.matchAll(PARTS)].some(
     ([, name = "", value = ""]) => name !== "" && (value !== "" || isOperator(name.toLowerCase())),
   );
-  return isQuestion(text) && !isLimited && findTopic(text) === "";
+  const isWhole = !isLimited && !usesAlternatives(text);
+  return isWhole && isQuestion(text) && findTopic(text) === "";
 }
 
 function readTime(operator: Operator, text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
@@ -187,6 +188,7 @@ function readWords(
   allWords: string,
   isLimited: boolean,
 ): Pick<Question, "words" | "allWords"> {
+  if (usesAlternatives(allWords)) return { words, allWords };
   const isAsked = isQuestion(allWords) || ASKS_WHAT.test(words);
   const isAboutAll = words === "" || (isAsked && findTopic(words) === "");
   return isLimited && isAboutAll ? { words: "", allWords: "" } : { words, allWords };
@@ -194,9 +196,17 @@ function readWords(
 
 /** Whether the words use `OR` or `-word`, which goes with nothing but words. */
 function readAlternativesUse(words: ReadonlyArray<string>, given: ReadonlyMap<Operator, string>) {
-  const hasAlternatives = usesAlternatives(words.join(" "));
-  if (words.some((word) => WITHOUT_LIMIT.test(word)) || (hasAlternatives && given.has("is"))) {
+  const text = words.join(" ");
+  const hasAlternatives = usesAlternatives(text);
+  const hasState = given.has("is") || given.has("mentions");
+  if (words.some((word) => WITHOUT_LIMIT.test(word)) || (hasAlternatives && hasState)) {
     throw new ArgumentError("OR and - only go with words, not with is: or another limit");
+  }
+  if (words[0] === "OR" || words.at(-1) === "OR") {
+    throw new ArgumentError("OR has to stand between two words");
+  }
+  if (hasAlternatives && given.size === 0 && readAlternatives(text).alternatives[0] === "") {
+    throw new ArgumentError("- only leaves things out, so say what to find as well");
   }
   return hasAlternatives;
 }
