@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { onBackOnline } from "./usePictureFailure.ts";
 
 const RETRY_AFTER_MS = [1000, 5000, 20_000];
-/** What the daemon answers for a file that is not there, or that no window can show. */
-const REFUSED = new Set([403, 404, 415]);
+const LATER_RETRY_MS = 60_000;
+/** What the daemon answers for a file that is empty or not there, or that no window can show. */
+const REFUSED = new Set([403, 404, 415, 416]);
 
 /** Whether a file cannot be shown for good. One that can be read gets a second try first. */
 async function isUnshowable(src: string, isSecondTry: boolean): Promise<boolean> {
@@ -40,8 +41,7 @@ export function useFileRetries(src: string, onGiveUp: (() => void) | undefined) 
   const onError = async () => {
     hasFailed.current = true;
     if (await isUnshowable(src, tries > 0)) return onGiveUp?.();
-    const waitMs = RETRY_AFTER_MS[tries];
-    if (waitMs !== undefined) timer.current = window.setTimeout(tryAgain, waitMs);
+    timer.current = window.setTimeout(tryAgain, RETRY_AFTER_MS[tries] ?? LATER_RETRY_MS);
   };
   return { tries, onError: () => void onError() };
 }
