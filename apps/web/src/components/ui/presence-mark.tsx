@@ -39,23 +39,26 @@ export function presenceLabel(presence: string): string | undefined {
   return PRESENCE.get(presence)?.label;
 }
 
-/** The same with since when someone is not there, when that is known. */
-export function describePresence(
-  presence: string,
-  awaySince: string | undefined,
-): string | undefined {
-  const label = presenceLabel(presence);
-  const lacksSince = awaySince === undefined || presence === "backSoon";
-  if (label === undefined || lacksSince) return label;
+/** What is known about whether someone is there. */
+interface ShownPresence {
+  readonly presence: string;
+  readonly awaySince?: string | undefined;
+  readonly until?: string | undefined;
+}
+
+/** What to call a presence, with since or until when if that is known: `Away since 14:20`. */
+export function describePresence(shown: ShownPresence): string | undefined {
+  const { presence, awaySince, until } = shown;
+  const label = PRESENCE.get(presence)?.label;
+  if (label === undefined) return undefined;
+  if (until !== undefined) return `${label} until ${until}`;
+  if (awaySince === undefined || presence === "backSoon") return label;
   return `${label} since ${awaySince}`;
 }
 
 /** What someone is doing. Nothing for who is simply there, which the dot on their face says. */
-export function describeActivity(
-  presence: string,
-  awaySince: string | undefined,
-): string | undefined {
-  return presence === "online" ? undefined : describePresence(presence, awaySince);
+export function describeActivity(shown: ShownPresence): string | undefined {
+  return shown.presence === "online" ? undefined : describePresence(shown);
 }
 
 /** Text and icon color class matching a known presence dot. */

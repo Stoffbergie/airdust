@@ -6,7 +6,12 @@ import {
   saveChatMembers,
   saveChatPeople,
 } from "../store/chatPeople.ts";
-import { readPresenceObservation, rememberPersonPresence } from "../store/peoplePresence.ts";
+import {
+  describePersonPresence,
+  readPresenceObservation,
+  rememberPersonPresence,
+  rememberPersonStatus,
+} from "../store/peoplePresence.ts";
 import { toPersonKey } from "../store/personPictures.ts";
 import { DAY_MS, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -85,9 +90,9 @@ async function readPresence(
     .slice(0, MAX_PRESENCE_READS[source]);
   let hasAnswer = false;
   const isWanted = () => isChatContainerActive(store, accountId, containerId);
-  const onSeen: PresenceQuestion["onSeen"] = (person, presence, lastActiveMs) => {
+  const onSeen: PresenceQuestion["onSeen"] = (person, seen) => {
     if (!isWanted()) return;
-    rememberPersonPresence(accountId, person, presence, lastActiveMs);
+    rememberPersonPresence(accountId, person, seen);
     hasAnswer = true;
   };
   const asked = await askPeoplePresence(driver, wanted, { isWanted, onSeen });
@@ -202,6 +207,21 @@ export function refreshChatMembers(
   return shareRunning(containerId, () => readConversationPeople(store, containerId, onChanged));
 }
 
+/** Asks what someone wrote about themselves, where that does not come with whether they are there. */
+async function readStatus(
+  { driver, listed }: ReachableChatConversation,
+  personId: string,
+): Promise<boolean> {
+  const { accountId } = driver;
+  const status = await driver
+    .fetchStatus?.(personId, listed.workspaceTeamId)
+    .catch(() => undefined);
+  if (status === undefined) return false;
+  const before = describePersonPresence(accountId, personId);
+  rememberPersonStatus(accountId, personId, status);
+  return describePersonPresence(accountId, personId) !== before;
+}
+
 async function readPerson(
   store: StoreDb,
   containerId: string,
@@ -219,6 +239,7 @@ async function readPerson(
     if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
     const question = { personIds, shownIn: "card" } as const;
     if (await readPresence(store, driver, containerId, question)) onChanged();
+    if (!isSlackAppId(personId) && (await readStatus(conversation, personId))) onChanged();
   } catch (err) {
     noteChatProblem(driver.accountId, err);
   }

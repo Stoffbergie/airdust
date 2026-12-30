@@ -2,14 +2,30 @@
 import type { DirectMessageView } from "@airdust/contracts";
 
 import { isBotPersonKey } from "./chatAuthorId.ts";
-import { type ChatClock, formatChatSince } from "./chatTimeLabels.ts";
+import { type ChatClock, formatChatSince, formatChatUntil } from "./chatTimeLabels.ts";
 import { toPersonKey } from "./personPictures.ts";
 
 /** Whether the person on the other side of a one-to-one chat is there. */
 export type PersonPresence = Exclude<DirectMessageView["presence"], "unknown">;
 
-interface SeenPresence {
+/** What someone wrote about themselves, empty when they wrote nothing. */
+export interface PersonStatus {
+  readonly text: string;
+  readonly untilMs?: number | undefined;
+}
+
+/** What the provider says about whether someone is there. */
+export interface SeenPerson {
   readonly presence: PersonPresence;
+  /** When they were last active, if it says. */
+  readonly lastActiveMs?: number | undefined;
+  /** Until when that state lasts, if it says. */
+  readonly untilMs?: number | undefined;
+  /** Left out when it was not asked for. */
+  readonly status?: PersonStatus | undefined;
+}
+
+interface SeenPresence extends Omit<SeenPerson, "lastActiveMs"> {
   readonly atMs: number;
   readonly awaySinceMs?: number | undefined;
 }
@@ -40,19 +56,35 @@ function findSeenLeavingMs(before: SeenPresence | undefined): number | undefined
 /**
  * Remembers how someone was seen just now, in whichever chat that was, and since when they are
  * away: when the provider says they were last active, unless that is yet to come, or else when they
- * were seen leaving.
+ * were seen leaving. What they wrote stays as it was when nobody asked for it.
  */
 export function rememberPersonPresence(
   accountId: string,
   personId: string,
-  presence: PersonPresence,
-  lastActiveMs?: number,
+  { presence, lastActiveMs, untilMs, status }: SeenPerson,
 ): void {
   const key = toSeenKey(accountId, personId);
+  const before = seenByPerson.get(key);
   const isKnown = lastActiveMs !== undefined && lastActiveMs <= Date.now();
-  const leftMs = isKnown ? lastActiveMs : findSeenLeavingMs(seenByPerson.get(key));
+  const leftMs = isKnown ? lastActiveMs : findSeenLeavingMs(before);
   const awaySinceMs = isAway(presence) ? leftMs : undefined;
-  seenByPerson.set(key, { presence, atMs: Date.now(), awaySinceMs });
+  seenByPerson.set(key, {
+    presence,
+    atMs: Date.now(),
+    awaySinceMs,
+    untilMs,
+    status: status ?? before?.status,
+  });
+}
+
+/** Remembers what someone who was seen a moment ago wrote about themselves. */
+export function rememberPersonStatus(
+  accountId: string,
+  personId: string,
+  status: PersonStatus,
+): void {
+  const seen = readPresenceObservation(accountId, personId);
+  if (seen !== undefined) seenByPerson.set(toSeenKey(accountId, personId), { ...seen, status });
 }
 
 /** Forgets a state that is too old, and returns whether there was one. */
@@ -76,19 +108,47 @@ export function readPresenceObservation(
   return seen === undefined || isTooOld(seen) ? undefined : seen;
 }
 
+function isYetToCome(atMs: number | undefined, nowMs: number): atMs is number {
+  return atMs !== undefined && atMs > nowMs;
+}
+
+function readStatusText({ status }: SeenPresence, nowMs: number): string | undefined {
+  if (status === undefined || status.text.length === 0) return undefined;
+  const { text, untilMs } = status;
+  return untilMs === undefined || isYetToCome(untilMs, nowMs) ? text : undefined;
+}
+
+/** What to show about someone who was seen a moment ago. */
+interface ShownPresence {
+  readonly presence: PersonPresence;
+  readonly awaySince: string | undefined;
+  readonly until: string | undefined;
+  readonly statusText: string | undefined;
+}
+
 /** Reads what to show about how someone was seen a moment ago, or nothing. */
 export function readShownPresence(
   accountId: string,
   personId: string,
   clock: ChatClock,
-): { readonly presence: PersonPresence; readonly awaySince: string | undefined } | undefined {
+): ShownPresence | undefined {
   const seen = readPresenceObservation(accountId, personId);
   if (seen === undefined) return undefined;
-  const { presence, awaySinceMs } = seen;
+  const { presence, awaySinceMs, untilMs } = seen;
   return {
     presence,
     awaySince: awaySinceMs === undefined ? undefined : formatChatSince(awaySinceMs, clock),
+    until: isYetToCome(untilMs, clock.nowMs) ? formatChatUntil(untilMs, clock) : undefined,
+    statusText: readStatusText(seen, clock.nowMs),
   };
+}
+
+/** What was to show when someone was last seen, as text, to tell whether that changed since. */
+export function describePersonPresence(accountId: string, personId: string): string {
+  const seen = readPresenceObservation(accountId, personId);
+  if (seen === undefined) return "";
+  const untilMs = isYetToCome(seen.untilMs, seen.atMs) ? seen.untilMs : 0;
+  return JSON.stringify([seen.presence, untilMs, readStatusText(seen, seen.atMs)]);
 }
 
 /** Reads how someone was seen a moment ago, or nothing. */

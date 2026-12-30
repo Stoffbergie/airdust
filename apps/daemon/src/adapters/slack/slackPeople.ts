@@ -19,6 +19,7 @@ import {
 import { createSlackGroupReader } from "./slackMentionedGroup.ts";
 import { fetchSlackPicture } from "./slackPicture.ts";
 import { fetchSlackPresence } from "./slackPresence.ts";
+import { fetchSlackStatus } from "./slackStatus.ts";
 
 const PAGE_SIZE = "1000";
 const MAX_MEMBER_PAGES = 5;
@@ -150,7 +151,12 @@ export function createSlackPeopleReader(
   deps?: SlackApiDeps,
 ): Pick<
   ChatDriver,
-  "fetchMemberIds" | "fetchMentionedGroup" | "fetchPeople" | "fetchPicture" | "fetchPresence"
+  | "fetchMemberIds"
+  | "fetchMentionedGroup"
+  | "fetchPeople"
+  | "fetchPicture"
+  | "fetchPresence"
+  | "fetchStatus"
 > {
   return {
     ...createSlackGroupReader(store, session, deps),
@@ -159,5 +165,7 @@ export function createSlackPeopleReader(
     fetchPicture: (userId, workspaceTeamId) =>
       fetchSlackPicture(session, userId, deps, workspaceTeamId),
     fetchPresence: (userIds, question) => fetchSlackPresence(session, userIds, question, deps),
+    fetchStatus: (userId, workspaceTeamId) =>
+      fetchSlackStatus(session, { userId: userId.toUpperCase(), workspaceTeamId }, deps),
   };
 }

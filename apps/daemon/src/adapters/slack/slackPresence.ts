@@ -18,7 +18,7 @@ export async function fetchSlackPresence(
     try {
       const params = { user: user.toUpperCase() };
       const answer = await slackPostForm("users.getPresence", session, params, deps);
-      onSeen(user, asString(answer["presence"]) === "active" ? "online" : "idle");
+      onSeen(user, { presence: asString(answer["presence"]) === "active" ? "online" : "idle" });
     } catch (err) {
       if (!isUnknownToSlack(err)) throw err;
     }

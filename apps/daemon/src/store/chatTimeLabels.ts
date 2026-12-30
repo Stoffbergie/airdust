@@ -34,6 +34,13 @@ export function formatChatSince(atMs: number, clock: ChatClock): string {
   return label === "Yesterday" ? label.toLowerCase() : label;
 }
 
+/** A coming moment after the word until: `10:15`, `tomorrow`, `Mon 4 Jan`. */
+export function formatChatUntil(atMs: number, clock: ChatClock): string {
+  const dayLabel = formatDayLabel(atMs, clock.nowMs, clock.useUtc);
+  if (dayLabel === "Today") return formatChatMessageTime(atMs, clock);
+  return dayLabel === "Tomorrow" ? dayLabel.toLowerCase() : dayLabel;
+}
+
 /** A moment inside a sentence: `at 09:21`, `tomorrow at 10:30`, `Thu 8 Jan at 18:04`. */
 export function formatChatMoment(atMs: number, clock: ChatClock): string {
   const time = `at ${formatChatMessageTime(atMs, clock)}`;

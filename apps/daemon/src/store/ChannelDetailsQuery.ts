@@ -69,6 +69,7 @@ function queryRecentWriters(
       presence:
         shown?.presence ?? ((writer.presence ?? "unknown") as ChannelMemberView["presence"]),
       awaySince: shown?.awaySince,
+      until: shown?.until,
       dmId: writer.dm_id ?? undefined,
     });
     if (writers.length === RECENT_WRITERS_LIMIT) break;

@@ -28,6 +28,13 @@ function HeadingPicture(props: { readonly heading: ChatHeading }) {
   );
 }
 
+/** Fills in how the other person is when only they are known, and the chat list does not say. */
+function addPartnerPresence(heading: ChatHeading, partner: ChatPersonView | null): ChatHeading {
+  const { face } = heading;
+  if (partner === null || face?.presence !== "unknown") return heading;
+  return { ...heading, face: { ...face, presence: partner.presence } };
+}
+
 function PartnerState(props: {
   readonly heading: ChatHeading;
   readonly partner: ChatPersonView | null;
@@ -35,16 +42,26 @@ function PartnerState(props: {
   const { heading, partner } = props;
   const { face } = heading;
   if (face === undefined || face.isGroup) return null;
-  const awaySince = partner?.presence === face.presence ? partner.awaySince : undefined;
-  const words = describeActivity(face.presence, awaySince);
-  if (words === undefined) return null;
+  const words = describeActivity(partner?.presence === face.presence ? partner : face);
   return (
-    <span
-      title={words}
-      className="min-w-0 shrink-[20] truncate text-[13.5px] leading-5 text-ink-secondary"
-    >
-      {words}
-    </span>
+    <>
+      {words !== undefined && (
+        <span
+          title={words}
+          className="max-w-max min-w-0 flex-[1000_1_0] truncate text-[13.5px] leading-5 text-ink-secondary"
+        >
+          {words}
+        </span>
+      )}
+      {partner?.statusText !== undefined && (
+        <span
+          title={partner.statusText}
+          className="max-w-max min-w-0 flex-1 truncate text-[13.5px] leading-5 text-ink-muted"
+        >
+          {partner.statusText}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -61,7 +78,7 @@ export function ChatHeaderBar(props: {
   /** Buttons on the right. */
   readonly children: ReactNode;
 }) {
-  const { heading } = props;
+  const heading = props.heading && addPartnerPresence(props.heading, props.partner);
   return (
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6 @max-[440px]:pr-3 @max-[440px]:pl-4">
       {heading !== undefined && (

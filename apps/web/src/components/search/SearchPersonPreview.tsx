@@ -19,7 +19,7 @@ export function SearchPersonPreview(props: {
   const { title, email = person?.email, chatId, personId } = result;
   const { startEmail, startChat } = actions;
   const presence = person?.presence ?? "unknown";
-  const status = describePresence(presence, person?.awaySince);
+  const status = describePresence({ ...person, presence });
   const canMessage = chatId !== undefined || (personId !== undefined && startChat !== undefined);
   const callUrl = person?.callUrl;
   return (
@@ -35,6 +35,9 @@ export function SearchPersonPreview(props: {
       <h2 className="mt-3.5 line-clamp-3 text-[17px] leading-6 font-[650] text-ink">{title}</h2>
       {person?.role !== undefined && <p className="line-clamp-2 text-ink-muted">{person.role}</p>}
       {status !== undefined && <p className={presenceTextTone(presence)}>{status}</p>}
+      {person?.statusText !== undefined && (
+        <p className="line-clamp-2 text-ink-secondary">{person.statusText}</p>
+      )}
       {email !== undefined && <p className="max-w-full truncate text-ink-muted">{email}</p>}
       <div className="mt-4 flex gap-1.5">
         {canMessage && (

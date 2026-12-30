@@ -269,6 +269,8 @@ export const ChannelMemberView = Schema.Struct({
   presence: ChatPresence,
   /** Since when they are not there, as `14:20`, `yesterday` or `23 Dec`, when that is known. */
   awaySince: Schema.optional(Schema.String),
+  /** Until when what they are doing lasts, as `10:15`, `tomorrow` or `Mon 4 Jan`, when known. */
+  until: Schema.optional(Schema.String),
   dmId: Schema.optional(Schema.String),
 });
 export type ChannelMemberView = typeof ChannelMemberView.Type;
@@ -305,6 +307,10 @@ export const ChatPersonView = Schema.Struct({
   presence: ChatPresence,
   /** Since when they are not there, as `14:20`, `yesterday` or `23 Dec`, when that is known. */
   awaySince: Schema.optional(Schema.String),
+  /** Until when what they are doing lasts, as `10:15`, `tomorrow` or `Mon 4 Jan`, when known. */
+  until: Schema.optional(Schema.String),
+  /** What they wrote about themselves, such as `🎧 On the release`. */
+  statusText: Schema.optional(Schema.String),
   /** Until when the user is free or busy today. Only their own calendars are known. */
   ownDay: Schema.optional(Schema.String),
   /** The first event of the next two weeks that both are in, such as `Planning` with `at 10:30`. */
