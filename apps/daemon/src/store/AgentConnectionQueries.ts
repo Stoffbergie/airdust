@@ -33,12 +33,11 @@ export interface SignedConnectionRow {
 
 /** Reads what a connection may do. Only to be trusted when its signature is valid. */
 export function readSignedRights(
-  row: Pick<SignedConnectionRow, "account_ids_json" | "groups_json" | "send_policy">,
+  row: Pick<SignedConnectionRow, "account_ids_json" | "groups_json">,
 ): AgentRights {
   return parseAgentRights({
     accountIds: parseJsonSafe<Array<string>>(row.account_ids_json, []),
     groups: parseJsonSafe<Array<string>>(row.groups_json, []),
-    sendPolicy: row.send_policy,
   });
 }
 

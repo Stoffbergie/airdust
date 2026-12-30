@@ -72,7 +72,6 @@ export function readNewRights(p: Record<string, unknown>): AgentRights {
     read: readStringList(p, "accountIds"),
     draft: readStringList(p, "draftIds"),
     write: readStringList(p, "sendIds"),
-    sendPolicy: p["sendPolicy"] === "any" ? "any" : "known-only",
   };
 }
 

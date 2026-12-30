@@ -203,7 +203,6 @@ function planWanted(
     read: [...rights.read, ...ids],
     draft: request.level === "read" ? rights.draft : [...rights.draft, ...ids],
     write: request.level === "write" ? [...rights.write, ...ids] : rights.write,
-    sendPolicy: rights.sendPolicy,
   };
   return {
     wanted: limitNewRights(store, wanted, rights),
@@ -247,7 +246,6 @@ export function isLessThanAsked(
   const before = "agentId" in asker ? readConnection(store, asker.agentId)?.rights : undefined;
   const { wanted } = planWanted(store, request, before);
   const after = {
-    sendPolicy: wanted.sendPolicy,
     read: [...granted.read, ...(before?.read ?? [])],
     draft: [...granted.draft, ...(before?.draft ?? [])],
     write: [...granted.write, ...(before?.write ?? [])],

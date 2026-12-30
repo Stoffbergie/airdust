@@ -3,7 +3,6 @@ import type { ChatSourceId, WrittenText } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
-import { mayAnswerInChat } from "../outbox/agentSendPolicy.ts";
 import { rememberWhatIsAnswered } from "../outbox/answeredMeanwhile.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
@@ -52,9 +51,6 @@ export function createAgentChatDraft(
   const link = { threadId: parentId ?? channelId, answeredItemId: answered.id, parentId };
   const obstacle = findObstacle(store, request, { accountId, channelId, ...link });
   if (obstacle !== undefined) return { ok: false, problem: obstacle };
-  if (request.sendPolicy !== undefined && !mayAnswerInChat(store, request.sendPolicy, channelId)) {
-    return { ok: false, problem: "unknownRecipient" };
-  }
   const subject = `Reply in ${name}`;
   const id = insertAgentDraft(store, {
     connectionId: request.connectionId,

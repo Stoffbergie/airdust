@@ -1,5 +1,3 @@
-import type { AgentSendPolicy } from "@airdust/contracts";
-
 import { isFiledOutOfSight } from "../adapters/mail/mailFolderEnvelope.ts";
 import { type AnsweredMessage, isAnswered } from "../outbox/alreadyAnswered.ts";
 import { canReadHeaders } from "../outbox/replyContext.ts";
@@ -12,8 +10,8 @@ export interface ReplyRequest {
   /** The accounts the connection reads, and those of them it may do this in. */
   readonly accountIds: ReadonlyArray<string>;
   readonly allowedIds: ReadonlyArray<string>;
-  /** Who may be answered, for a reply that goes out without being looked at. */
-  readonly sendPolicy?: AgentSendPolicy | undefined;
+  /** Whether it goes out without being looked at. */
+  readonly isSentUnseen?: boolean | undefined;
   readonly itemId: string;
   readonly text: string;
 }
@@ -26,7 +24,6 @@ type DraftProblem =
   | "alreadyAnswered"
   | "noRecipient"
   | "incomplete"
-  | "unknownRecipient"
   | "tooLong";
 
 /** A reply that now waits for the person, or why there is none. */
@@ -66,7 +63,7 @@ function isAlreadyWaiting(
  */
 export function findObstacle(
   store: StoreDb,
-  { connectionId, sendPolicy }: ReplyRequest,
+  { connectionId, isSentUnseen }: ReplyRequest,
   message: AnsweredMessage & {
     readonly threadId: string;
     /** Whether Apple Mail has not loaded the text of a mail. */
@@ -75,7 +72,7 @@ export function findObstacle(
 ): DraftProblem | undefined {
   if (isFiledOutOfSight(message.answeredItemId)) return "unknownMessage";
   if (isAlreadyWaiting(store, connectionId, message)) return "alreadyWaiting";
-  if (sendPolicy === undefined) return undefined;
+  if (isSentUnseen !== true) return undefined;
   if (isAnswered(store, message)) return "alreadyAnswered";
   if (message.channelId !== undefined) return undefined;
   const isComplete = !message.isPartial && canReadHeaders(store, message.answeredItemId);

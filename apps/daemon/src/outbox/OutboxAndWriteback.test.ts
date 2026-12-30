@@ -127,7 +127,7 @@ describe("Single outbox dispatcher invariants", () => {
     }
   });
 
-  it("enforces disabled-account and agent send_policy checks inside BEGIN IMMEDIATE and never retries uncertain rows", async () => {
+  it("enforces the checks of an agent inside BEGIN IMMEDIATE and never retries uncertain rows", async () => {
     const dir = makeTempDir("airdust-policy-outbox-");
     const store = new StoreDb({
       dbPath: NodePath.join(dir, "store.sqlite"),
@@ -154,21 +154,8 @@ describe("Single outbox dispatcher invariants", () => {
 
       const agent = connectNewAgent(store, {
         clientLabel: "Claude",
-        rights: { read: ["mail:work@tidewell.co"], draft: [], write: [], sendPolicy: "known-only" },
+        rights: { read: ["mail:work@tidewell.co"], draft: [], write: [] },
       });
-
-      const unknownInboxId = createLocalAgentDraft(store, {
-        target: "Stranger <stranger@evil.example>",
-        subject: "Unknown recipient",
-        body: "Hello",
-        accountId: "mail:work@tidewell.co",
-        accountAddress: "work@tidewell.co",
-      });
-      store.db
-        .prepare(`UPDATE drafts SET agent_id = ? WHERE inbox_id = ?`)
-        .run(agent.agentId, unknownInboxId);
-      const unknownApproved = stageApproveAgentDraft(store, unknownInboxId);
-      expect(unknownApproved).toBeDefined();
 
       const knownInboxId = createLocalAgentDraft(store, {
         target: "Known <known@tidewell.co>",
@@ -197,14 +184,6 @@ describe("Single outbox dispatcher invariants", () => {
       expect(run1.claimed).toBe(1);
       expect(run1.uncertain).toBe(1);
       expect(calls).toBe(1);
-
-      const unknownRow = sqlGet<{ readonly state: string; readonly provider_ref: string }>(
-        store.db,
-        `SELECT state, provider_ref FROM outbox WHERE id = ?`,
-        unknownApproved?.outboxId ?? "",
-      );
-      expect(unknownRow?.state).toBe("failed");
-      expect(unknownRow?.provider_ref).toBe("error:send_policy_unknown_recipient");
 
       const run2 = await dispatchPendingOutbox(store, {
         mode: "live",

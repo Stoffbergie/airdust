@@ -165,7 +165,7 @@ export function summarizeReach(rights: AgentRights, groups: ReadonlyArray<Accoun
   if (write > 0) {
     return {
       title: read === 1 ? `${reads} and sends from it` : `${reads} and sends from ${String(write)}`,
-      detail: "You get a minute to stop each message it sends.",
+      detail: "It can answer anyone. You get a minute to stop each message.",
     };
   }
   if (draft === 0) return { title: reads, detail: "It writes and sends nothing." };
@@ -187,5 +187,5 @@ export function startReading(accounts: ReadonlyArray<AccountSummary>): AgentRigh
       !isPlaceholderAccount(account.id) &&
       !isSideCalendar(account),
   );
-  return { read: usual.map(({ id }) => id), draft: [], write: [], sendPolicy: "known-only" };
+  return { read: usual.map(({ id }) => id), draft: [], write: [] };
 }

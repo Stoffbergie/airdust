@@ -109,9 +109,6 @@ const DRAFT_PROBLEMS = {
     "Apple Mail has not loaded all of this mail, so who to answer is not certain. Leave a draft",
   ),
   tooLong: invalid("This is too long for one message in Slack"),
-  unknownRecipient: invalid(
-    "This mail asks for answers at an address the person has had no mail with, so only they can answer it",
-  ),
 } as const;
 
 /** What `whoami` says a connection may do. */
@@ -128,12 +125,6 @@ const SEND_PROBLEMS = {
     code: "forbidden",
     message:
       "You may not send from this account. Leave a draft, or ask with request_access (airdust ask)",
-  },
-  unknownRecipient: {
-    ok: false,
-    code: "forbidden",
-    message:
-      "You may only send to people the person has written to before, so nothing was sent. Leave a draft",
   },
   sendingOff: {
     ok: false,

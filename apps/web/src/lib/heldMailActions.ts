@@ -71,8 +71,7 @@ const SEND_FAILURES: Record<string, string> = {
     "The connection that wrote this may no longer use this account.",
   "error:agent_mac_invalid":
     "The connection that wrote this was changed outside Airdust, so it is no longer trusted.",
-  "error:send_policy_unknown_recipient":
-    "A connection can only write to people you had mail with before.",
+  "error:send_policy_unknown_recipient": "An earlier rule stopped this. You can send it now.",
   "error:attachments_unsupported": "Its attachments were not saved. Edit it and attach them again.",
 };
 

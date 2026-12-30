@@ -1,7 +1,6 @@
 import type { AccessRequestView, AgentIcon, AgentLevel, AgentRights } from "@airdust/contracts";
 import {
   AGENT_LEVELS,
-  describeReceivers,
   isWidened,
   NO_RIGHTS,
   withoutLooseRights,
@@ -28,13 +27,7 @@ export interface RequestAnswer {
 }
 
 const MAX_NAMED_ACCOUNTS = 2;
-
-/** Says as a sentence who gets what an agent sends by itself. */
-function writeReceivers(rights: AgentRights): string {
-  const receivers = describeReceivers(rights);
-  if (rights.sendPolicy !== "any") return `Only ${receivers}.`;
-  return `${receivers.charAt(0).toUpperCase()}${receivers.slice(1)}.`;
-}
+const SENDS_BY_ITSELF = "It sends answers by itself, to anyone. You get a minute to stop each one.";
 
 /** Keeps the accounts that fit, and leaves out a group in which none does. */
 function filterGroups(
@@ -73,7 +66,6 @@ export function keepShown(chosen: AgentRights, { wanted }: AccessRequestView): A
     read: keepOnly(chosen.read, wanted.read),
     draft: keepOnly(chosen.draft, wanted.draft),
     write: keepOnly(chosen.write, wanted.write),
-    sendPolicy: wanted.sendPolicy,
   });
 }
 
@@ -117,7 +109,7 @@ export function describeGrant(waiting: WaitingRequest, chosen: AgentRights): str
   const hadIds = new Set(before.write);
   const write = chosen.write.filter((id) => !hadIds.has(id));
   if (write.length > 0) {
-    return `It sends answers by itself. ${writeReceivers({ ...chosen, write })} You get a minute to stop each one.`;
+    return SENDS_BY_ITSELF;
   }
   const addedIds = findAddedIds(waiting);
   const isDrafting = chosen.draft.some((id) => addedIds.has(id));

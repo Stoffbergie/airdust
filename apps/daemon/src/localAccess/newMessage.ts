@@ -14,8 +14,6 @@ const PROBLEMS = {
   notFound: "to has to be a mail address, or the id of a chat",
   whichAccount: "Say in account which mail account to write from. look accounts gives their names",
   alreadyWaiting: "Your message for this chat is still waiting for the person to look at it",
-  unknownRecipient:
-    "The person has had no mail with this address, so only they can write to it. Check the address",
   noSubject: "Give the subject of the mail",
   subjectInChat: "A chat message has no subject. Leave subject out",
   tooLong: "This is too long for one message in Slack",

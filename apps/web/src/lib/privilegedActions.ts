@@ -72,7 +72,6 @@ export async function runApproveRequestAction(
     accountIds: rights.read,
     draftIds: rights.draft,
     sendIds: rights.write,
-    sendPolicy: rights.sendPolicy,
     icon,
   }));
   ctx.setSelectedAgentId(first.requestId);
