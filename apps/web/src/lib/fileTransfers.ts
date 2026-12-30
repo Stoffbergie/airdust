@@ -16,7 +16,12 @@ import {
 export type FileTransfer =
   | ({ readonly state: "running"; readonly action: "open" | "save" } & FileProgress)
   | { readonly state: "saved"; readonly isConfirmed: boolean }
-  | { readonly state: "failed"; readonly action: "open" | "save" };
+  | {
+      readonly state: "failed";
+      readonly action: "open" | "save";
+      /** What to do about it, when Airdust foresaw it. */
+      readonly reason: string | undefined;
+    };
 
 /** A file that comes at once never shows as being on its way. */
 const NOTICED_AFTER_MS = 400;
@@ -87,8 +92,11 @@ function nextTransferState(
   result: DesktopAttachmentResult,
   isConfirmed: boolean,
 ): FileTransfer | undefined {
-  if (!result.ok && result.isCancelled !== true) return { state: "failed", action };
-  return result.ok && action === "save" ? { state: "saved", isConfirmed } : undefined;
+  if (!result.ok) {
+    if (result.isCancelled === true) return undefined;
+    return { state: "failed", action, reason: result.isKnown === true ? result.error : undefined };
+  }
+  return action === "save" ? { state: "saved", isConfirmed } : undefined;
 }
 
 async function track(
@@ -103,6 +111,7 @@ async function track(
     if (runningAction === action) return { ok: false, isCancelled: true };
     return {
       ok: false,
+      isKnown: true,
       error:
         runningAction === "save"
           ? "Wait for the download to finish before opening"
@@ -172,6 +181,12 @@ export function cancelFile(file: FileRef): void {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/** Whether a file says itself why it did not come. */
+export function hasFailureReason(file: FileRef): boolean {
+  const transfer = transfers.get(toKey(file));
+  return transfer?.state === "failed" && transfer.reason !== undefined;
 }
 
 /** Follows a file on its way. */

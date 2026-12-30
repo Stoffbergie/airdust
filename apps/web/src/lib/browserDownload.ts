@@ -1,6 +1,20 @@
 // @effect-diagnostics globalFetch:off globalDate:off globalTimers:off
+import { fetchFromDaemon } from "@airdust/client-runtime/daemonClient";
+import { KnownFailure, toFailureAnswer } from "@airdust/shared/knownFailure";
+
 import type { DesktopAttachmentResult, FileProgress, FileRef } from "./desktopHost.ts";
 
+const NOT_HERE = "This file is not here yet";
+const NOT_HANDED_OVER =
+  "The file did not come in. Try again in a moment, or open it in the app it came from";
+/** What to say when a file was refused, is not there, or its provider did not hand it over. */
+const FORESEEN_ANSWERS = new Map([
+  [403, NOT_HERE],
+  [404, NOT_HERE],
+  [502, NOT_HANDED_OVER],
+  [503, NOT_HANDED_OVER],
+]);
+const NOT_DOWNLOADED = "Could not download attachment";
 const PROGRESS_EVERY_MS = 200;
 const RELEASE_AFTER_MS = 10_000;
 
@@ -61,16 +75,25 @@ export async function downloadInBrowser(
 ): Promise<DesktopAttachmentResult> {
   const url = `/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}`;
   try {
-    const response = await fetch(url, { signal: options.signal });
+    const response = await fetchFromDaemon(url, { signal: options.signal });
     if (!response.ok) {
       const isRefused = response.status === 403;
-      return { ok: false, isRefused, error: "Attachment not downloaded yet" };
+      const foreseen = FORESEEN_ANSWERS.get(response.status);
+      return {
+        ok: false,
+        isRefused,
+        isKnown: foreseen !== undefined,
+        error: foreseen ?? NOT_DOWNLOADED,
+      };
     }
     const filename = readFilename(response);
-    handToBrowser(await readBytes(response, options.onProgress), filename);
+    const bytes = await readBytes(response, options.onProgress).catch(() => {
+      throw new KnownFailure("The download stopped halfway. Try again");
+    });
+    handToBrowser(bytes, filename);
     return { ok: true, filename };
-  } catch {
+  } catch (err) {
     if (options.signal.aborted) return { ok: false, isCancelled: true };
-    return { ok: false, error: "Could not download attachment" };
+    return toFailureAnswer(err, NOT_DOWNLOADED);
   }
 }

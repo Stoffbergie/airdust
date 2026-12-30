@@ -3,12 +3,12 @@ import { ArrowDownToLine, ArrowUpRight, Check, X } from "lucide-react";
 import type { AttachmentView } from "@airdust/contracts";
 
 import { isDesktopHost, openExternalLink } from "../../lib/desktopHost.ts";
+import { handleFileResult } from "../../lib/fileFailures.ts";
 import { formatFileProgress } from "../../lib/fileSize.ts";
 import {
   cancelFile,
   type FileTransfer,
   openFile,
-  openLinkInstead,
   saveFile,
   useFileTransfer,
 } from "../../lib/fileTransfers.ts";
@@ -22,6 +22,7 @@ const SIDE_BUTTON =
 const SHOWN_ON_HOVER =
   "-translate-y-[3px] opacity-0 transition-[opacity,translate] duration-[140ms] group-hover/file:translate-y-0 group-hover/file:opacity-100 group-focus-within/file:translate-y-0 group-focus-within/file:opacity-100 [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100";
 
+type FailedTransfer = Extract<FileTransfer, { readonly state: "failed" }>;
 type RunningTransfer = Extract<FileTransfer, { readonly state: "running" }>;
 
 function parseHostname(webUrl: string): string | undefined {
@@ -164,6 +165,37 @@ function FileRowMeta(props: {
   );
 }
 
+/** What the button after the reason already says. */
+const ENDS_WITH_RETRY = /\. Try again$/;
+
+/** Why a file did not come, on its own row for as long as it is not tried again. */
+function FileRowFailure(props: {
+  readonly transfer: FailedTransfer;
+  readonly onRetry: () => void;
+}) {
+  const { reason } = props.transfer;
+  return (
+    <span
+      role="alert"
+      data-reason={reason === undefined ? undefined : true}
+      className={`text-[13px] ${
+        reason === undefined
+          ? "mr-1 shrink-0 text-danger"
+          : "order-last w-0 min-w-full pb-1.5 pl-[37px] text-ink-secondary"
+      }`}
+    >
+      {reason?.replace(ENDS_WITH_RETRY, "") ?? "Couldn’t download"}.{" "}
+      <button
+        type="button"
+        onClick={props.onRetry}
+        className="cursor-pointer font-semibold text-ink hover:underline"
+      >
+        Try again
+      </button>
+    </span>
+  );
+}
+
 /**
  * A file with its size. Pressing it shows it with `onView` and opens it in its app without, the
  * arrow saves it to Downloads.
@@ -184,18 +216,21 @@ export function FileRow(props: {
   const isExternalFile = !file.isDownloaded && webUrl !== undefined;
   const canOpen = file.isDownloaded || webUrl !== undefined || props.retryUndownloaded === true;
 
+  const shown = { itemId, file, showsReason: true };
   const save = () => {
-    void saveFile(ref).then((res) => openLinkInstead(file, res));
+    void saveFile(ref).then((res) => handleFileResult(shown, res, "Could not download this file"));
   };
   const open = () => {
     if (props.onView !== undefined) return props.onView();
     if (!file.isDownloaded && webUrl !== undefined) return openExternalLink(webUrl);
-    void openFile(ref, "open").then((res) => openLinkInstead(file, res));
+    void openFile(ref, "open").then((res) =>
+      handleFileResult(shown, res, "Could not open this file"),
+    );
   };
 
   return (
     <div
-      className={`group/file relative flex w-max max-w-full items-center pr-2 text-[14px] leading-5 ${
+      className={`group/file relative flex w-max max-w-full items-center pr-2 text-[14px] leading-5 has-[[data-reason]]:min-w-[min(380px,100%)] has-[[data-reason]]:flex-wrap ${
         isExternalFile
           ? "mt-0.5 rounded-[10px] bg-ink/4 hover:bg-ink/5"
           : "-ml-2 rounded-[9px] hover:bg-ink/5"
@@ -205,7 +240,7 @@ export function FileRow(props: {
         type="button"
         disabled={!canOpen || running !== undefined}
         onClick={open}
-        className={`flex min-w-0 items-center gap-[9px] rounded-[9px] py-1.5 pr-1.5 text-left enabled:cursor-pointer ${
+        className={`flex min-w-0 items-center gap-[9px] rounded-[9px] py-1.5 pr-1.5 text-left group-has-[[data-reason]]/file:max-w-[calc(100%-40px)] enabled:cursor-pointer ${
           isExternalFile ? "pl-2.5" : "pl-2"
         }`}
       >
@@ -224,16 +259,7 @@ export function FileRow(props: {
         )}
       </button>
       {transfer?.state === "failed" && (
-        <span className="mr-1 shrink-0 text-[13px] text-danger">
-          Couldn’t download.{" "}
-          <button
-            type="button"
-            onClick={transfer.action === "save" ? save : open}
-            className="cursor-pointer font-semibold text-ink hover:underline"
-          >
-            Try again
-          </button>
-        </span>
+        <FileRowFailure transfer={transfer} onRetry={transfer.action === "save" ? save : open} />
       )}
       <FileRowSideAction
         file={file}

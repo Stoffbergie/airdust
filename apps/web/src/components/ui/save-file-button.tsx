@@ -1,9 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
 import { Check, Download } from "lucide-react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
-import { cancelFile, openLinkInstead, saveFile, useFileTransfer } from "../../lib/fileTransfers.ts";
+import { handleFileResult } from "../../lib/fileFailures.ts";
+import { cancelFile, saveFile, useFileTransfer } from "../../lib/fileTransfers.ts";
 import { IconButton } from "./icon-button.tsx";
 
 const RING_LENGTH = 44;
@@ -69,21 +69,20 @@ export function SaveFileButton(props: { readonly itemId: string; readonly file: 
       </IconButton>
     );
   }
-  const hasFailed = transfer?.state === "failed" && transfer.action === "save";
+  const failed = transfer?.state === "failed" && transfer.action === "save" ? transfer : undefined;
+  const failedLabel = failed && `Try again. ${failed.reason ?? "Couldn’t download"}`;
   const handleSave = () => {
     void saveFile(ref).then((res) => {
-      if (openLinkInstead(file, res)) return;
-      if (!res.ok && res.isCancelled !== true && res.error !== undefined) {
-        toast.error(res.error);
-      }
+      handleFileResult({ itemId, file }, res, "Could not download this file");
     });
   };
   return (
-    <IconButton
-      label={hasFailed ? "Couldn’t download. Try again" : "Download"}
-      onClick={handleSave}
-    >
-      <Download size={16} strokeWidth={1.75} className={hasFailed ? "text-danger" : ""} />
+    <IconButton label={failedLabel ?? "Download"} onClick={handleSave}>
+      <Download
+        size={16}
+        strokeWidth={1.75}
+        className={failed === undefined ? "" : "text-danger"}
+      />
     </IconButton>
   );
 }

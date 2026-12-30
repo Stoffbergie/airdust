@@ -185,14 +185,19 @@ async function downloadForPrint(
   file: AttachmentRef,
 ): Promise<string> {
   if (daemon === null) throw new KnownFailure("The attachments cannot be read right now");
+  const signal = AbortSignal.timeout(DOWNLOAD_WITHIN_MS);
   const downloaded = await downloadAttachment(daemon, file, {
-    signal: AbortSignal.timeout(DOWNLOAD_WITHIN_MS),
+    signal,
     onProgress: () => undefined,
-  }).catch(() => {
+  }).catch((error: unknown) => {
+    if (signal.aborted) throw new KnownFailure("An attachment takes too long to come. Try again");
+    if (error instanceof KnownFailure) throw error;
     throw new Error("An attachment could not be read");
   });
   if (downloaded === undefined || downloaded === "refused") {
-    throw new KnownFailure("An attachment is not downloaded yet");
+    throw new KnownFailure(
+      "An attachment is not on this Mac. Open it in the app it came from, then try again",
+    );
   }
   return downloaded.filePath;
 }
