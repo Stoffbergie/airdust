@@ -8,6 +8,8 @@ export interface DesktopConfirmationOutcome {
   readonly ok: boolean;
   readonly result?: unknown;
   readonly error?: string | undefined;
+  /** The failure was foreseen, and `error` says what to do. */
+  readonly isKnown?: boolean | undefined;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -57,14 +59,14 @@ async function executeConfirmedAction(
       typeof prepared.body["error"] === "string"
         ? prepared.body["error"]
         : "Could not prepare the confirmation";
-    return { ok: false, error: detail };
+    return { ok: false, error: detail, isKnown: prepared.body["isKnown"] === true };
   }
 
   if (process.platform === "darwin") {
     try {
       await Electron.systemPreferences.promptTouchID(reason);
     } catch {
-      return { ok: false, error: "Not confirmed on this Mac, so nothing was changed." };
+      return { ok: false, error: "Not confirmed on this Mac, so nothing was changed.", isKnown: true };
     }
   }
 
@@ -78,7 +80,7 @@ async function executeConfirmedAction(
       typeof completed.body["error"] === "string"
         ? completed.body["error"]
         : "Privileged action failed";
-    return { ok: false, error: detail };
+    return { ok: false, error: detail, isKnown: completed.body["isKnown"] === true };
   }
   return { ok: true, result: completed.body["result"] };
 }
@@ -95,7 +97,7 @@ export function registerConfirmationIpcHandlers(getDaemon: () => DaemonEndpoint 
     "airdust:confirm-privileged-action",
     async (_event, rawInput: unknown): Promise<DesktopConfirmationOutcome> => {
       if (inFlight) {
-        return { ok: false, error: "A confirmation prompt is already in progress" };
+        return { ok: false, error: "A confirmation prompt is already in progress", isKnown: true };
       }
       if (!isPlainRecord(rawInput)) {
         return { ok: false, error: "Invalid confirmation request" };
@@ -107,7 +109,7 @@ export function registerConfirmationIpcHandlers(getDaemon: () => DaemonEndpoint 
       }
       const daemon = getDaemon();
       if (daemon === null) {
-        return { ok: false, error: "Airdust daemon is not ready" };
+        return { ok: false, error: "Airdust is still starting. Try again in a moment", isKnown: true };
       }
       inFlight = true;
       try {

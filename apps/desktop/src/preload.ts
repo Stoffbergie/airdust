@@ -46,6 +46,7 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     readonly ok: boolean;
     readonly result?: unknown;
     readonly error?: string | undefined;
+    readonly isKnown?: boolean | undefined;
   }> => Electron.ipcRenderer.invoke("airdust:confirm-privileged-action", input),
   savePageAsPdf: (name: string): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:save-page-as-pdf", name),

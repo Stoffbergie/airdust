@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
+import { toFailureAnswer } from "@airdust/shared/knownFailure";
+
 import type { ConfirmationGate } from "./confirmationGate.ts";
 import type { DaemonRuntime } from "./DaemonRuntime.ts";
 import {
@@ -98,17 +100,14 @@ export async function handleConfirmHttpRequest(
         params,
       })
     ) {
-      sendJson(res, 403, { ok: false, error: "Invalid or expired confirmation" });
+      sendJson(res, 403, { ok: false, error: "Invalid or expired confirmation", isKnown: true });
       return true;
     }
     const result = await ctx.runtime.dispatchUiRpc(method, params);
     sendJson(res, 200, { ok: true, result, revision: ctx.runtime.revisionForWindow() });
     return true;
   } catch (err) {
-    sendJson(res, 400, {
-      ok: false,
-      error: err instanceof Error ? err.message : "Confirmation failed",
-    });
+    sendJson(res, 400, toFailureAnswer(err, "Confirmation failed"));
     return true;
   }
 }

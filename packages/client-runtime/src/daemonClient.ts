@@ -1,4 +1,6 @@
 // @effect-diagnostics globalFetch:off globalTimers:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 /** Error message of every request the background service did not answer. */
 export const DAEMON_UNREACHABLE_MESSAGE = "Airdust’s background service is not responding";
 const EVENTS_RETRY_DELAY_MS = 1000;
@@ -14,6 +16,8 @@ export interface DaemonRpcEnvelope<TResult> {
   /** The answer is still the one the request named with `heldTag`. */
   readonly isHeld?: boolean;
   readonly error?: string;
+  /** The failure was foreseen, and `error` says what to do. */
+  readonly isKnown?: boolean;
 }
 
 /** Health response returned by `airdustd` `/api/health`. */
@@ -115,10 +119,11 @@ export async function callDaemonRpcAtRevision(
   const payload = await fetch(`${baseUrl}/rpc`, request)
     .then((response) => response.json() as Promise<DaemonRpcEnvelope<unknown>>)
     .catch(() => {
-      throw new Error(DAEMON_UNREACHABLE_MESSAGE);
+      throw new KnownFailure(DAEMON_UNREACHABLE_MESSAGE);
     });
   if (!payload.ok) {
-    throw new Error(payload.error ?? `Daemon RPC ${method} failed`);
+    const message = payload.error ?? `Daemon RPC ${method} failed`;
+    throw payload.isKnown === true ? new KnownFailure(message) : new Error(message);
   }
   reportRevision(payload.revision);
   return { result: readAnswer(question, held, payload), revision: payload.revision ?? 0 };

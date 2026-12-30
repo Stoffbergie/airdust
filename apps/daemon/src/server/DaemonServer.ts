@@ -3,6 +3,8 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
+import { toFailureAnswer } from "@airdust/shared/knownFailure";
+
 import { callHost } from "./CallHost.ts";
 import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmationGate.ts";
 import { extractParams, handleConfirmHttpRequest } from "./confirmationHttp.ts";
@@ -140,6 +142,7 @@ export class DaemonServer {
             ok: false,
             error: "Touch ID or password confirmation required",
             code: "CONFIRMATION_REQUIRED",
+            isKnown: true,
           });
           return;
         }
@@ -148,7 +151,7 @@ export class DaemonServer {
       const revision = this.runtime.revisionForWindow();
       sendWindowAnswer(res, { result, revision, heldTag: body["heldTag"] });
     } catch (err) {
-      sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : "RPC failed" });
+      sendJson(res, 400, toFailureAnswer(err, "RPC failed"));
     }
   }
 
