@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off
+// @effect-diagnostics globalDate:off globalTimers:off
 import { useEffect, useState } from "react";
 
 import {
@@ -27,20 +27,57 @@ const DISCONNECT_NOTICE_DELAY_MS = 2000;
 const LOAD_RETRY_DELAY_MS = 2000;
 const CLOCK_RELOAD_MS = 60_000;
 const NO_REVISION = -1;
-
-interface LoadedSnapshot {
-  readonly snapshot: WorkspaceSnapshot | null;
-  readonly loadCount: number;
-}
+/** What is on screen is read again at each of these marks of the clock, when most events end. */
+const READ_ALL_EVERY_MS = 5 * 60_000;
 
 /** A snapshot with the tags the daemon knows its parts by. */
 interface HeldSnapshot {
   readonly snapshot: WorkspaceSnapshot;
   readonly tags: WorkspaceSnapshotUpdate["tags"];
+  /** Up to which change of the daemon it goes. */
+  readonly revision: number;
+}
+
+interface LoadedSnapshot {
+  readonly snapshot: WorkspaceSnapshot | null;
+  readonly revision: number;
+  /** Goes up when everything else on screen has to be read again too. */
+  readonly loadCount: number;
+  /** The mark of the clock when that last went up. */
+  readonly countedAtMark: number;
+}
+
+const NOTHING_LOADED: LoadedSnapshot = {
+  snapshot: null,
+  revision: NO_REVISION,
+  loadCount: 0,
+  countedAtMark: 0,
+};
+
+/** What differs in each snapshot, or says only what the daemon is doing. */
+const NOT_ABOUT_CONTENT = new Set(["nowMs", "network"]);
+
+/** Whether only the time went on, and nothing ended, began or ran out meanwhile. */
+function isSameContent(before: WorkspaceSnapshot | null, now: WorkspaceSnapshot): boolean {
+  if (before === null) return false;
+  const names = Object.keys({ ...before, ...now }) as Array<keyof WorkspaceSnapshot>;
+  return names.every((name) => NOT_ABOUT_CONTENT.has(name) || before[name] === now[name]);
+}
+
+/** Takes a snapshot, which says nothing about the rest when only the time in it is new. */
+function takeSnapshot(
+  before: LoadedSnapshot,
+  { snapshot, revision }: HeldSnapshot,
+  nowMs: number,
+): LoadedSnapshot {
+  const mark = Math.floor(nowMs / READ_ALL_EVERY_MS);
+  const isNothingNew = before.revision === revision && before.countedAtMark === mark;
+  if (isNothingNew && isSameContent(before.snapshot, snapshot)) return { ...before, snapshot };
+  return { snapshot, revision, loadCount: before.loadCount + 1, countedAtMark: mark };
 }
 
 interface RevisionLoaderOptions {
-  readonly load: () => Promise<{ readonly held: HeldSnapshot; readonly revision: number }>;
+  readonly load: () => Promise<HeldSnapshot>;
   readonly onLoaded: (held: HeldSnapshot) => void;
   readonly onFailed: (error: unknown) => void;
 }
@@ -70,12 +107,12 @@ function createRevisionLoader({ load, onLoaded, onFailed }: RevisionLoaderOption
   const loadOnce = async (startedIn: number): Promise<boolean> => {
     const wantedAtStart = wantedRevision;
     try {
-      const { held, revision } = await load();
+      const held = await load();
       if (generation !== startedIn) return false;
       isRetry = false;
-      heldRevision = revision;
-      const daemonRestarted = revision < wantedAtStart;
-      if (daemonRestarted) wantedRevision = revision;
+      heldRevision = held.revision;
+      const daemonRestarted = heldRevision < wantedAtStart;
+      if (daemonRestarted) wantedRevision = heldRevision;
       onLoaded(held);
       if (!isBehind()) waitingForCurrent.release();
       return true;
@@ -142,11 +179,11 @@ async function loadSnapshot(before: HeldSnapshot | null) {
       return [name, runs === undefined ? part : joinRowRuns(part, runs)];
     });
   const complete = { ...Object.fromEntries(heldParts), ...changed } as WorkspaceSnapshot;
-  return { held: { tags, snapshot: keepUnchanged(before?.snapshot, complete) }, revision };
+  return { tags, snapshot: keepUnchanged(before?.snapshot, complete), revision };
 }
 
 function createSnapshotLoader(options: {
-  readonly onLoaded: (snapshot: WorkspaceSnapshot) => void;
+  readonly onLoaded: (held: HeldSnapshot) => void;
   readonly onFailed: (error: unknown) => void;
 }) {
   let latest: HeldSnapshot | null = null;
@@ -154,23 +191,24 @@ function createSnapshotLoader(options: {
     load: () => loadSnapshot(latest),
     onLoaded: (held) => {
       latest = held;
-      options.onLoaded(held.snapshot);
+      options.onLoaded(held);
     },
     onFailed: options.onFailed,
   });
 }
 
 function useSnapshotLoader() {
-  const [loaded, setLoaded] = useState<LoadedSnapshot>({ snapshot: null, loadCount: 0 });
+  const [loaded, setLoaded] = useState(NOTHING_LOADED);
   const [loadError, setLoadError] = useState<FailureNotice | null>(null);
   const [loader] = useState(() =>
     createSnapshotLoader({
-      onLoaded: (snapshot) => {
-        setOfflineState(snapshot.network?.state === "offline");
-        setLoaded((prev) => ({ snapshot, loadCount: prev.loadCount + 1 }));
+      onLoaded: (held) => {
+        setOfflineState(held.snapshot.network?.state === "offline");
+        setLoaded((before) => takeSnapshot(before, held, Date.now()));
         setLoadError(null);
       },
       onFailed: (err) => {
+        setLoaded((before) => ({ ...before, revision: NO_REVISION }));
         setLoadError(
           describeFailure(err, UNFORESEEN, "Airdust could not load or refresh the workspace."),
         );
