@@ -122,7 +122,7 @@ async function syncJob(
     if (freshness !== "stale") recordChatAccountAnswered(store, account.id);
     onStored();
   };
-  const { changed, problem, isComplete } = await syncChatAccount(store, driver, {
+  const { changed, problem, isWhole } = await syncChatAccount(store, driver, {
     isStillOn,
     onStored: isAnswerAwaited ? showProgress : undefined,
     onNewestStored: onStored,
@@ -135,7 +135,7 @@ async function syncJob(
   if (problem === "signed_out") onSignedOut?.();
   if (changed || healthChanged) onStored();
   if (problem === undefined) {
-    if (isComplete === true) noteChatRead(account.id);
+    if (isWhole === true) noteChatRead(account.id);
     await finishHealthyChatSync(store, { account, driver }, isStillOn, onStored);
   }
 }

@@ -53,6 +53,8 @@ export interface ChatAccountSyncResult {
   readonly problem?: ChatProblemKind | undefined;
   /** Whether nothing new was left for the next pass. */
   readonly isComplete?: boolean | undefined;
+  /** Whether that is all of the account, and the provider did not refuse to list a part. */
+  readonly isWhole?: boolean | undefined;
 }
 
 type ChatMetas = ReturnType<typeof readAccountChatMetas>;
@@ -243,16 +245,20 @@ function describeFailures({ failed, tried }: ChatPassProgress): ChatProblemKind 
 function describePass(
   store: StoreDb,
   metas: ChatMetas,
-  { conversations, isCut = false, mayLackNews = false }: ChatListing,
+  listing: ChatListing,
   progress: ChatPassProgress,
 ): ChatAccountSyncResult {
+  const { conversations, isCut = false, isPartRefused = false, mayLackNews = false } = listing;
   const isKnown = ({ activityKey }: ListedChatConversation) => activityKey !== undefined;
+  const isNewsKnown = (listed: ListedChatConversation) =>
+    isKnown(listed) || !isChatContainerIncluded(store, containerIdOf(listed));
   const canTell =
     conversations.length === 0 ||
-    (mayLackNews ? conversations.every(isKnown) : conversations.some(isKnown));
+    (mayLackNews ? conversations.every(isNewsKnown) : conversations.some(isKnown));
   const isComplete =
     !isCut && canTell && progress.failed === 0 && !hasNewsLeft(store, metas, conversations);
-  return { changed: progress.changed, problem: describeFailures(progress), isComplete };
+  const problem = describeFailures(progress);
+  return { changed: progress.changed, problem, isComplete, isWhole: isComplete && !isPartRefused };
 }
 
 /** Completes the unread messages of one channel. */
@@ -303,7 +309,9 @@ export async function syncChatAccount(
     const { accountId } = driver;
     const isLimited = hasRequestLimit(driver);
     const plan = planPass(accountId, isLimited, listing.newsKey);
-    if (plan.hasNoNews && !isAwaited) return { changed: false, isComplete: true };
+    if (plan.hasNoNews && !isAwaited) {
+      return { changed: false, isComplete: true, isWhole: listing.isPartRefused !== true };
+    }
     const { isFullPass, onDownload } = plan;
     const pass = { ...options, progress, isFullPass };
     progress.changed = isAwaited;
