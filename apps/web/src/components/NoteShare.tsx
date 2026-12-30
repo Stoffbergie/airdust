@@ -1,4 +1,3 @@
-import { toast } from "@ui-sdk/react/toast";
 import { Copy, File, Link, Share } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -6,6 +5,7 @@ import { writeNoteAddress } from "../lib/notes/noteAddress.ts";
 import type { NoteText } from "../lib/notes/noteMerge.ts";
 import { saveNoteAsPdf } from "../lib/notes/notePrint.ts";
 import { type NoteSharing, pickRecentChats, toSharedText } from "../lib/notes/noteSharing.ts";
+import { showFailure } from "../lib/notices.ts";
 import { NoteShareChats } from "./NoteShareChats.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
@@ -95,8 +95,8 @@ export function NoteShare({ noteId, revision, sharing, readNote }: NoteShareProp
     try {
       await navigator.clipboard.writeText(text);
       return seq === latestCopySeq;
-    } catch {
-      toast("Could not copy to the clipboard.");
+    } catch (error) {
+      showFailure(error, "Could not copy to the clipboard");
       return false;
     }
   };

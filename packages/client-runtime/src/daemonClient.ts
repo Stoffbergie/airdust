@@ -135,6 +135,13 @@ export async function callDaemonRpc<TResult>(
   return (await callDaemonRpcAtRevision(method, params, baseUrl)).result as TResult;
 }
 
+/** Requests a file route of the daemon. That it cannot be reached is a failure Airdust foresaw. */
+export async function fetchFromDaemon(path: string, request?: RequestInit): Promise<Response> {
+  return fetch(path, request).catch(() => {
+    throw new KnownFailure(DAEMON_UNREACHABLE_MESSAGE);
+  });
+}
+
 /** Checks daemon health over `/api/health`. */
 export async function fetchDaemonHealth(baseUrl = "/api"): Promise<DaemonHealth> {
   const response = await fetch(`${baseUrl}/health`);

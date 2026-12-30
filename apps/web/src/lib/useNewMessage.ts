@@ -18,6 +18,7 @@ import {
 import { hasWords, readDraftText, toSentText } from "./draftText.ts";
 import { chooseSignature, isSignatureKnown } from "./mailSignature.ts";
 import { listChosen, moveToConversation } from "./newMessageHints.ts";
+import { showFailure } from "./notices.ts";
 import {
   isEmptyEmail,
   readSavedEmail,
@@ -177,9 +178,9 @@ async function openGoingConversation(
       toast("Your new message is kept in Unsent");
     }
     state.onOpenMailRef.current(liveGoing.inboxId);
-  } catch {
+  } catch (error) {
     if (isMountedRef.current && !wasEmailRemoved(started.id)) {
-      toast("Could not check that conversation. Try again.");
+      showFailure(error, "Could not check that conversation");
     }
   } finally {
     isMovingRef.current = false;

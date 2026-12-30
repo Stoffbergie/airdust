@@ -8,6 +8,7 @@ import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
 import { listReplacedAccountIds } from "../chatAccounts.ts";
 import { EMPTY_EMAIL_DRAFT } from "../composeHelpers.ts";
 import { readDiscardedAttachments, trackAttachmentWork } from "../draftActivity.ts";
+import { describeFailure, showFailureNotice } from "../notices.ts";
 import { attachFiles } from "../outgoingFiles.ts";
 import {
   addFilesToEmail,
@@ -97,18 +98,24 @@ async function attachNoteFiles(
         return original === undefined
           ? ({ status: "missing", name: file.name } as const)
           : ({ status: "ok", file: original } as const);
-      } catch {
-        return { status: "failed", name: file.name } as const;
+      } catch (error) {
+        return { status: "failed", name: file.name, error } as const;
       }
     }),
   );
   const missing = fetched.filter((item) => item.status === "missing").map(({ name }) => name);
-  const failed = fetched.filter((item) => item.status === "failed").map(({ name }) => name);
+  const failed = fetched.filter((item) => item.status === "failed");
   if (missing.length > 0) {
     toast(`Not attached, as it is not on this Mac: ${missing.join(", ")}`);
   }
-  if (failed.length > 0) {
-    toast(`Could not attach: ${failed.join(", ")}`);
+  if (failed[0] !== undefined) {
+    showFailureNotice(
+      describeFailure(
+        failed[0].error,
+        `Could not attach: ${failed.map(({ name }) => name).join(", ")}`,
+        "Airdust could not attach a file of a note.",
+      ),
+    );
   }
   const files = fetched.flatMap((item) => (item.status === "ok" ? [item.file] : []));
   if (files.length === 0) return;
