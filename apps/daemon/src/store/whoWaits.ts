@@ -1,19 +1,21 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import type { MailThreadMessage } from "@airdust/contracts";
 import { isUnreadAddress } from "@airdust/shared/automaticMail";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { readConversation } from "../outbox/alreadyAnswered.ts";
 import { isFormForMe } from "../outbox/mailParties.ts";
-import { asksForAnswer, isToSubscribers, queryReplyTargets } from "../outbox/replyContext.ts";
+import { asksForAnswer, queryReplyTargets, readListKind } from "../outbox/replyContext.ts";
 import { FROM_APP_FLAG } from "./chatAuthorId.ts";
 import { isClosingMessage } from "./closingMessage.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
-import { endsSubscription } from "./mailHistory.ts";
+import { repeatsOtherMail } from "./mailHistory.ts";
 import { listThreadEntries } from "./MailThreadMessages.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { hasUnsubscribeLink } from "./scopedMailLinks.ts";
 import { DELETED_FLAG, MENTION_FLAG } from "./shownInChannel.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -160,6 +162,14 @@ export function readForMe(
   return row?.reason ? { reason: row.reason, accountId: row.accountId } : undefined;
 }
 
+/** Whether a mail that names no list is still one that people get until they unsubscribe. */
+function isSubscription(
+  { bodyHtml = "", bodyParagraphs }: MailThreadMessage,
+  subject: string,
+): boolean {
+  return hasUnsubscribeLink(bodyHtml) && !repeatsOtherMail(bodyParagraphs.join("\n"), subject);
+}
+
 /** Whether the last mail of a conversation is from somebody who reads an answer to it. */
 function doesMailWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean {
   if (isUnreadAddress(row.senderEmail) && !asksForAnswer(store, row.messageId)) return false;
@@ -167,9 +177,10 @@ function doesMailWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean
   const last = mails.at(-1);
   if (last === undefined) return false;
   const isAnswer = mails.some(({ author }) => author !== "someone-else");
-  if (!isAnswer && isToSubscribers(store, last.id)) return false;
+  const list = readListKind(store, last.id);
+  if (!isAnswer && list === "news") return false;
   const message = last.read(true);
-  if (!isAnswer && endsSubscription(message.bodyParagraphs.join("\n"), last.subject)) return false;
+  if (!isAnswer && list === undefined && isSubscription(message, last.subject)) return false;
   const ownAddresses = queryOwnMailAddresses(store.db);
   if (last.author !== "someone-else" && !isFormForMe(last, ownAddresses)) return false;
   if (queryReplyTargets(store, message)?.isSendOnly !== false) return false;

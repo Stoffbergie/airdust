@@ -5,7 +5,6 @@ const ORIGINAL_MARK =
 const FORWARD_MARK =
   /^[-\s]*(?:forwarded message|begin forwarded message:?|doorgestuurd bericht)[-\s]*$/i;
 const FORWARD_SUBJECT = /^\s*(?:fwd?|wg|tr|rv)\s*:/i;
-const UNSUBSCRIBE_LINK = /(?:^|[|•·∙]\s*)unsubscribe\b(?! (?:me|us|my|our)\b)/imu;
 const REPLY_SUBJECT = /^\s*(?:re|aw|antw|sv|vs|res|ref|r)\s*:/i;
 const HEADER_FROM = /^\*?(?:from|van|von|de)\s*:\*?\s*\S/i;
 const HEADER_DATE = /^\*?(?:sent|date|gestuur|verzonden|datum|gesendet|envoyé|enviado)\s*:/i;
@@ -14,10 +13,6 @@ const HEADER_LINES = 6;
 const HEADER_LINE = /^\*?[\p{L}][\p{L} -]{0,20}:/u;
 const INTRO_LINES = 3;
 const MIN_QUOTED_LINES = 3;
-
-function isForwardMark(line: string): boolean {
-  return FORWARD_MARK.test(line);
-}
 
 function isQuoted(line: string): boolean {
   return line.startsWith(">");
@@ -86,16 +81,13 @@ export function withoutHistory(text: string, subject: string): string {
   const start = lines.findIndex((_, index) => startsHistory(mail, index));
   const own = start < 0 ? written : written.slice(0, start);
   const isEmpty = own.every((line) => line.trim() === "");
-  if (isEmpty || own.some(isForwardMark)) return text;
+  if (isEmpty || own.some((line) => FORWARD_MARK.test(line))) return text;
   return own.join("\n").trimEnd();
 }
 
-/**
- * Whether a mail has a link that ends a subscription, and does not only pass on one that has. In
- * the first line it is somebody who asks for that.
- */
-export function endsSubscription(text: string, subject: string): boolean {
-  const isForward = FORWARD_SUBJECT.test(subject) || text.split("\n").some(isForwardMark);
-  const [, ...rest] = withoutHistory(text, subject).trimStart().split("\n");
-  return !isForward && UNSUBSCRIBE_LINK.test(rest.join("\n"));
+/** Whether a mail answers another one or passes one on, so that it can repeat what others wrote. */
+export function repeatsOtherMail(text: string, subject: string): boolean {
+  const hasMark = text.split("\n").some((line) => FORWARD_MARK.test(line.trim()));
+  const hasPrefix = FORWARD_SUBJECT.test(subject) || REPLY_SUBJECT.test(subject);
+  return hasMark || hasPrefix || withoutHistory(text, subject) !== text;
 }
