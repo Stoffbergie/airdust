@@ -12,6 +12,7 @@ import { isChatEditRefusal } from "./chatEditRefusal.ts";
 import { findReachableChatConversation } from "./chatOpenedConversations.ts";
 import { classifyChatProblem } from "./chatProblem.ts";
 import { markProviderChatRead, markProviderThreadRead } from "./chatProviderReading.ts";
+import { isChatAccountPaused } from "./chatReach.ts";
 import { readNewestMessage, readNewestReply } from "./chatReading.ts";
 
 /** Time to bring a row back before the other devices hear that it was put away. */
@@ -84,17 +85,17 @@ export async function tellProviderRead(
 /** Whether a read mark goes out in a moment, or did not get through and has to be sent again. */
 export function isReadMarkDueSoon(store: StoreDb): boolean {
   if (!mayBeDueSoon) return false;
-  const due = sqlGet(
+  const due = sqlAll<{ readonly id: string }>(
     store.db,
-    `SELECT 1 FROM containers c JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
+    `SELECT DISTINCT a.id FROM containers c JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
          AND a.freshness IN ('live', 'stale'),
        json_each(c.meta_json, '$.owedReads') owed
      WHERE c.is_included = 1
-       AND (owed.value ->> '$.dueAtMs' > ? OR owed.value ->> '$.dueAtMs' = 0) LIMIT 1`,
+       AND (owed.value ->> '$.dueAtMs' > ? OR owed.value ->> '$.dueAtMs' = 0)`,
     Date.now() - SENT_SOON_MS,
   );
-  mayBeDueSoon = due !== undefined;
-  return mayBeDueSoon;
+  mayBeDueSoon = due.length > 0;
+  return due.some(({ id }) => !isChatAccountPaused(id));
 }
 
 /**

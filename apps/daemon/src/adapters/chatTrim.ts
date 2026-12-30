@@ -76,10 +76,11 @@ export class ChatTrimmer {
     store: StoreDb,
     isOffline: () => boolean,
   ): { readonly current: TrimWalk; readonly conversation: ReachableChatConversation } | undefined {
+    if (isOffline()) return undefined;
     const nowMs = Date.now();
     const { keepChats } = readKeptFlags(store);
     const sinceMs = keepChats ? keepSinceMs(readKeepRange(store), nowMs) : nowMs;
-    if (sinceMs === undefined || isOffline()) {
+    if (sinceMs === undefined) {
       this.walk = undefined;
       return undefined;
     }

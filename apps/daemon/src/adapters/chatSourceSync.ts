@@ -13,6 +13,7 @@ import type { ChatDriver } from "./chatDriver.ts";
 import { beginLinePass, isChatAccountQuiet } from "./chatLines.ts";
 import { readNamedChats } from "./chatNamedReads.ts";
 import { isReadMarkDueSoon, sendOwedReads } from "./chatOwedReads.ts";
+import { hasThreadsLeft } from "./chatPassPlan.ts";
 import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
 import {
@@ -151,12 +152,17 @@ async function syncJob(
   return foundNothingNew(result);
 }
 
-/** Reads an account, unless its open line said that nothing happened there. */
+/**
+ * Reads an account, unless its open line said that nothing happened there. When that is so, a
+ * regular pass still reads on in threads that are left.
+ */
 async function readJob(store: StoreDb, job: ChatAccountJob, onStored: () => void): Promise<void> {
   const { id } = job.account;
   const isStillOn = () => isChatAccountOn(store, id) && !isChatAccountPaused(id);
   const isLive = readAccountRow(store, id)?.freshness === "live" && isStillOn();
-  if (isLive && (await readNamedChats(store, job.driver, { isStillOn, onStored }))) {
+  const isReadingOn = isChatAccountQuiet(id) && hasThreadsLeft(store, id);
+  const canSkipList = isLive && !isReadingOn;
+  if (canSkipList && (await readNamedChats(store, job.driver, { isStillOn, onStored }))) {
     if (readChatReadAtMs(id) !== undefined) noteChatRead(id);
     await finishHealthyChatSync(store, job, isStillOn, onStored);
     return;

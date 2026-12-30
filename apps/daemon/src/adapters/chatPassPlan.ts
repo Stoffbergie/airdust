@@ -41,6 +41,13 @@ export function noteThreadsLeft(containerId: string, hasMoreThreads: boolean): v
   withMoreThreads.add(containerId);
 }
 
+/** Whether threads are left to read in a conversation of an account. */
+export function hasThreadsLeft(store: StoreDb, accountId: string): boolean {
+  return [...withMoreThreads].some(
+    (id) => id.startsWith(`${accountId}:`) && isChatContainerIncluded(store, id),
+  );
+}
+
 /** Leaves a conversation the provider refused alone until something new happens in it. */
 export function noteRefusedConversation(listed: ListedChatConversation): void {
   if (listed.activityKey !== undefined)
@@ -148,7 +155,10 @@ export function pickConversationsToDownload(
     .filter((listed) => !changed.includes(listed) && (isTurnOfQuietOnes || !canWait(listed)))
     .filter(
       (listed) =>
-        listed.activityKey === undefined || listed.latestMs > recentSinceMs || isOnScreen(listed),
+        listed.activityKey === undefined ||
+        listed.latestMs > recentSinceMs ||
+        isOnScreen(listed) ||
+        withMoreThreads.has(containerIdOf(listed)),
     )
     .sort((a, b) => recheckOrder(containerIdOf(a)) - recheckOrder(containerIdOf(b)))
     .slice(0, knowsActivity ? MAX_RECHECKED_PER_PASS : MAX_RECHECKED_WITHOUT_ACTIVITY);

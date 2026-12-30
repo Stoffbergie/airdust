@@ -41,16 +41,19 @@ export function awaitChatConversation(containerId: string): void {
   awaited.set(containerId, Date.now());
 }
 
+function isWaitFresh(sinceMs = 0): boolean {
+  return Date.now() - sinceMs < LISTED_WITHIN_MS;
+}
+
 /** Whether an opened thread still waits for this conversation to be listed again. */
 export function isChatConversationAwaited(containerId: string): boolean {
-  return awaited.has(containerId);
+  return isWaitFresh(awaited.get(containerId));
 }
 
 /** Finds a conversation of an account that a thread opened lately waits for. */
 export function findAwaitedChatOf(accountId: string): string | undefined {
-  const sinceMs = Date.now() - LISTED_WITHIN_MS;
   const found = [...awaited].find(
-    ([containerId, atMs]) => containerId.startsWith(`${accountId}:`) && atMs > sinceMs,
+    ([containerId, atMs]) => containerId.startsWith(`${accountId}:`) && isWaitFresh(atMs),
   );
   return found?.[0];
 }
@@ -61,13 +64,14 @@ export function findAwaitedChatOf(accountId: string): string | undefined {
  */
 export function endWaitForChatConversations(
   accountId: string,
-  { conversations, isCut = false }: Pick<ChatListing, "conversations" | "isCut">,
+  { conversations, isCut = false, isPartRefused = false }: ChatListing,
 ): boolean {
   const ended = conversations.filter(({ container }) =>
     awaited.delete(buildChatContainerId(container.accountId, container.externalId)),
   );
   for (const containerId of awaited.keys()) {
-    if (!isCut && containerId.startsWith(`${accountId}:`)) awaited.delete(containerId);
+    if (!isCut && !isPartRefused && containerId.startsWith(`${accountId}:`))
+      awaited.delete(containerId);
   }
   return ended.length > 0;
 }
