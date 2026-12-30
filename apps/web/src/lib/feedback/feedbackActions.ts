@@ -110,6 +110,10 @@ export async function writeFeedback(text = ""): Promise<void> {
     window.setTimeout(() => resolve(undefined), PICTURE_PATIENCE_MS);
   });
   const dataUrl = await Promise.race([takePictureWithoutPanel(wasShown), patience]);
+  if (hasWork()) {
+    changeFeedback({ isOpening: false, page: "write", problem: null });
+    return;
+  }
   const pictures = dataUrl === undefined ? [] : [createPicture({ origin: "window", dataUrl })];
   startedDraft = { ...EMPTY_DRAFT, text: textToStart, pictures };
   changeFeedback({ isOpening: false, page: "write", problem: null, draft: startedDraft });
