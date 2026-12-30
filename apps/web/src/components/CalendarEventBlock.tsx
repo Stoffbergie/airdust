@@ -8,6 +8,7 @@ import { openCallLobby } from "../lib/callLobby.ts";
 import { useEventRefusal, useSavingStep } from "../lib/event/eventChanges.ts";
 import { type EventKind, findEventKind } from "../lib/event/eventKind.ts";
 import type { BlockGrip } from "../lib/event/useOpenEventDrag.ts";
+import { EVENT_BLOCK_TEXT } from "../lib/eventBlockText.ts";
 import { measureMeeting, type MeetingCue } from "../lib/meetingCues.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { MeetingCueFill } from "./MeetingCueFill.tsx";
@@ -52,7 +53,7 @@ function computeEventBlockState(
   const isPending = isTentative(ev);
   const isProposed = ev.rsvpStatus === "proposed";
   const { topPx, heightPx, isShort } = measureMeeting(ev, options);
-  const verticalPadding = options.compact ? "py-[5px]" : "py-[7px]";
+  const text = EVENT_BLOCK_TEXT[options.compact ? "compact" : "regular"];
   const { timeText, startOnly } = resolveEventTimeParts(ev, isProposed);
   return {
     attended,
@@ -64,7 +65,8 @@ function computeEventBlockState(
     timeText,
     startOnly,
     stateClass: resolveEventStateClass(attended, ev.past),
-    paddingClass: `${options.compact ? "px-[7px]" : "px-[11px]"} ${isShort ? "" : verticalPadding}`,
+    paddingClass: `${options.compact ? "px-[7px]" : "px-[11px]"} ${isShort ? "" : text.padding}`,
+    text,
     layoutClass: isShort
       ? "flex items-center justify-between gap-1.5"
       : "flex flex-col justify-start gap-0.5",
@@ -147,19 +149,13 @@ function EventHeadline({
             {st.startOnly}
           </span>
         )}
-        <span
-          className={`truncate font-semibold tracking-[-0.01em] ${
-            compact ? "text-[11.5px] leading-[14px]" : "text-[13px] leading-[17px]"
-          }`}
-        >
+        <span className={`truncate font-semibold tracking-[-0.01em] ${st.text.title}`}>
           {refusedTitle !== undefined && `${refusedTitle} · `}
           {ev.title}
         </span>
       </span>
       {cue !== undefined && isTimeBeside && (
-        <span className="shrink-0 text-[10.5px] font-semibold">
-          <MeetingCueTime cue={cue} isTight={compact} />
-        </span>
+        <MeetingCueTime cue={cue} compact={compact} isBesideName />
       )}
       <EventStatusTrailing
         ev={ev}
@@ -251,11 +247,7 @@ export function CalendarEventBlock({
           cue={cue}
         />
         {!st.isShort && (
-          <span
-            className={`truncate opacity-85 ${
-              compact ? "text-[10.5px] leading-3.5 tabular-nums" : "text-[11.5px] leading-4"
-            }`}
-          >
+          <span className={`truncate opacity-85 ${st.text.detail}`}>
             {compact ? st.startOnly : ev.detail}
           </span>
         )}

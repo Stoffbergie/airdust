@@ -1,5 +1,6 @@
 import { isAllDayLike, isAttended } from "@airdust/shared/calendarLayout";
 
+import { EVENT_BLOCK_TEXT } from "./eventBlockText.ts";
 import { countMinutes } from "./meetingTimes.ts";
 import type { CalendarEventItem } from "./workspaceTypes.ts";
 
@@ -64,13 +65,17 @@ function sharesWidth(a: CalendarEventItem, b: CalendarEventItem): boolean {
 /** Finds the meetings to count to: the next to start, or the one that is on if it ends before. */
 function findCountedMeetings(events: ReadonlyArray<CalendarEventItem>, nowMs: number) {
   const attended = events.filter((ev) => isAttended(ev) && !isAllDayLike(ev));
-  const nextStart = Math.min(...attended.map((ev) => ev.startAt).filter((start) => start > nowMs));
+  const minuteOf = (ms: number) => Math.floor(ms / 60_000);
+  const now = minuteOf(nowMs);
+  const nextStart = Math.min(
+    ...attended.map((ev) => minuteOf(ev.startAt)).filter((start) => start > now),
+  );
   const [running] = attended
-    .filter((ev) => ev.startAt <= nowMs && ev.endAt > nowMs)
+    .filter((ev) => minuteOf(ev.startAt) <= now && minuteOf(ev.endAt) > now)
     .toSorted((a, b) => b.startAt - a.startAt || a.endAt - b.endAt);
-  if (running !== undefined && running.endAt <= nextStart) return { running, next: [] };
+  if (running !== undefined && minuteOf(running.endAt) <= nextStart) return { running, next: [] };
   const next = attended
-    .filter((ev) => ev.startAt === nextStart)
+    .filter((ev) => minuteOf(ev.startAt) === nextStart)
     .toSorted((a, b) => a.conflictColumn - b.conflictColumn);
   return { running: undefined, next };
 }
@@ -84,7 +89,7 @@ export function findMeetingCues(
   now: GridNow,
   scale: GridScale,
 ): ReadonlyMap<string, MeetingCue> {
-  const labelPx = scale.compact ? 16 : 18;
+  const { cuePx: labelPx, endPx } = EVENT_BLOCK_TEXT[scale.compact ? "compact" : "regular"];
   const boxes = events.map((ev): MeetingBox => {
     const { topPx, heightPx } = measureMeeting(ev, scale);
     return { ev, topPx, bottomPx: topPx + heightPx };
@@ -122,7 +127,7 @@ export function findMeetingCues(
   const cueRunning = (ev: CalendarEventItem): MeetingCue => {
     const { topPx, heightPx, isShort } = measureMeeting(ev, scale);
     const restFromPx = now.topPx - topPx;
-    const belowPx = Math.max(restFromPx + LABEL_GAP_PX, scale.compact ? 36 : 43);
+    const belowPx = Math.max(restFromPx + LABEL_GAP_PX, endPx);
     const findPlace = (): CuePlace => {
       if (!isShort && belowPx + labelPx <= heightPx) return { at: "below", px: belowPx };
       return isFreeAbove(ev, topPx) ? { at: "above", px: LABEL_GAP_PX } : { at: "beside" };

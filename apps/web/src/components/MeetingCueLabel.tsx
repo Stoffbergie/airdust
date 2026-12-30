@@ -1,3 +1,4 @@
+import { EVENT_BLOCK_TEXT } from "../lib/eventBlockText.ts";
 import type { MeetingCue } from "../lib/meetingCues.ts";
 import { MeetingCueTime } from "./MeetingCueTime.tsx";
 
@@ -13,13 +14,11 @@ export function MeetingCueLabel(props: { readonly cue: MeetingCue; readonly comp
     <div
       data-meeting-cue
       style={style}
-      className={`pointer-events-none absolute inset-x-0 overflow-hidden font-semibold text-ink ${
-        props.compact
-          ? "h-4 px-[7px] text-[11px] leading-4"
-          : "h-[18px] px-[11px] text-[12.5px] leading-[18px]"
+      className={`pointer-events-none absolute inset-x-0 overflow-hidden text-ink ${
+        EVENT_BLOCK_TEXT[props.compact ? "compact" : "regular"].cue
       }`}
     >
-      <MeetingCueTime cue={props.cue} />
+      <MeetingCueTime cue={props.cue} compact={props.compact} />
     </div>
   );
 }
