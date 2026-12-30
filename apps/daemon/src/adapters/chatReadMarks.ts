@@ -1,5 +1,9 @@
 import { IS_UNREAD_SQL } from "../store/ChatListQuery.ts";
-import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
+import {
+  COMES_TO_INBOX_SQL,
+  readChosenReach,
+  readDefaultNotifyReach,
+} from "../store/chatNotify.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import { IS_SKIPPED_SQL } from "../store/quotedThreads.ts";
 import {
@@ -12,6 +16,8 @@ import {
 } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
+import type { ParsedChatMessage } from "./chatMessage.ts";
+import { buildChatMessageId, type ChatMessageTarget } from "./chatMessageStore.ts";
 
 const IS_UNREAD_FOR_PERSON_SQL = `(i.flags_mask & ${String(READ_FLAG | 8)}) = 0
   AND (c.kind = 'dm' OR (i.flags_mask & ${String(MENTION_FLAG | UNNAMED_FLAG)}) != 0 OR ${COMES_TO_INBOX_SQL}
@@ -135,6 +141,30 @@ export function markThreadRepliesRead(
   parentId: string,
 ): boolean {
   return markRead(store, containerId, `i.parent_item_id = ?`, parentId);
+}
+
+/** Lists the replies for the person that are not stored yet, or were not for them until now. */
+export function listArrivingReplies(
+  store: StoreDb,
+  target: ChatMessageTarget,
+  messages: ReadonlyArray<ParsedChatMessage>,
+): ReadonlyArray<string> {
+  const { notify } = readChatContainerMeta(store, target.containerId);
+  const defaultReach = readDefaultNotifyReach(store.db, target.containerId);
+  const bringsEverything = readChosenReach(notify, defaultReach) === "everything";
+  const ids = messages
+    .filter((message) => message.parentExternalId !== undefined)
+    .filter((message) => message.isMention || bringsEverything)
+    .map((message) => buildChatMessageId(target, message.externalId));
+  if (ids.length === 0) return ids;
+  const known = sqlAll<{ readonly id: string }>(
+    store.db,
+    `SELECT id FROM items
+     WHERE (? OR (flags_mask & 16) != 0) AND id IN (SELECT value FROM json_each(?))`,
+    bringsEverything ? 1 : 0,
+    JSON.stringify(ids),
+  ).map((row) => row.id);
+  return ids.filter((id) => !known.includes(id));
 }
 
 /**

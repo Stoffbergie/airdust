@@ -1,6 +1,4 @@
 import { settleArrivedChatMessages } from "../outbox/chatOutboxReconcile.ts";
-import { readChosenReach, readDefaultNotifyReach } from "../store/chatNotify.ts";
-import { sqlAll } from "../store/queryRows.ts";
 import { threadQuotedReplies } from "../store/quotedThreads.ts";
 import { hasQuotedThreads } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -40,6 +38,7 @@ import {
 } from "./chatMessageStore.ts";
 import { readQuotedParents } from "./chatQuotedParents.ts";
 import {
+  listArrivingReplies,
   listReadMessages,
   markArrivedRepliesRead,
   markOldRepliesRead,
@@ -194,29 +193,6 @@ function storeMessages(store: StoreDb, target: ChatMessageTarget, page: ChatMess
   const settled = settleArrivedChatMessages(store, { ...target, messages: page.messages });
   const moved = threadQuotedReplies(store.db, target.containerId, false);
   return [removed, stored, settled, moved].some(Boolean);
-}
-
-function listArrivingReplies(
-  store: StoreDb,
-  target: ChatMessageTarget,
-  messages: ReadonlyArray<ParsedChatMessage>,
-): ReadonlyArray<string> {
-  const { notify } = readChatContainerMeta(store, target.containerId);
-  const defaultReach = readDefaultNotifyReach(store.db, target.containerId);
-  const bringsEverything = readChosenReach(notify, defaultReach) === "everything";
-  const ids = messages
-    .filter((message) => message.parentExternalId !== undefined)
-    .filter((message) => message.isMention || bringsEverything)
-    .map((message) => buildChatMessageId(target, message.externalId));
-  if (ids.length === 0) return ids;
-  const known = sqlAll<{ readonly id: string }>(
-    store.db,
-    `SELECT id FROM items
-     WHERE (? OR (flags_mask & 16) != 0) AND id IN (SELECT value FROM json_each(?))`,
-    bringsEverything ? 1 : 0,
-    JSON.stringify(ids),
-  ).map((row) => row.id);
-  return ids.filter((id) => !known.includes(id));
 }
 
 /** Stores the replies of one thread, and returns whether anything changed. */
