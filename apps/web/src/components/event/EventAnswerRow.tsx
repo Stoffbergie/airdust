@@ -1,7 +1,6 @@
 import { CircleCheck } from "lucide-react";
 
 import type { MeetingAnswer } from "@airdust/contracts";
-import { isAnswerUnknown } from "@airdust/shared/ownAnswer";
 
 import type { CalendarEventItem, RsvpStatus } from "../../lib/workspaceTypes.ts";
 import { FieldRow } from "../ui/field-row.tsx";
@@ -29,12 +28,12 @@ export function EventAnswerRow(props: {
   /** What was chosen but did not arrive yet. */
   readonly chosen?: MeetingAnswer | undefined;
   readonly isForSeries: boolean;
+  readonly isUnknown: boolean;
   readonly disabled?: boolean | undefined;
   readonly onAnswer?: ((answer: MeetingAnswer) => void) | undefined;
   readonly onAnswerInCalendar?: (() => void) | undefined;
 }) {
-  const { event, disabled = false, onAnswer, onAnswerInCalendar } = props;
-  const isUnknown = isAnswerUnknown(event);
+  const { event, isUnknown, disabled = false, onAnswer, onAnswerInCalendar } = props;
   const chosen = props.chosen ?? (isUnknown ? undefined : event.rsvpStatus);
   const givenAnswer = isUnknown ? UNKNOWN_ANSWER : GIVEN_ANSWERS[event.rsvpStatus];
   return (

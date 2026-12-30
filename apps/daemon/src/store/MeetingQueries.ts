@@ -195,6 +195,14 @@ const isInviteInCalendar = (event: CalendarEventView, organizer: string): boolea
   organizer !== "" &&
   event.attendees.some(({ role }) => role === "You");
 
+/** Whether the answer is not known. A yes that Teams took is, also when Apple never hears of it. */
+function hasUnknownAnswer(event: CalendarEventView, send: MeetingOutboxRow | undefined): boolean {
+  if (!isAnswerUnknown(event)) return false;
+  if (send?.kind !== MEETING_KINDS.answer || send.state !== "confirmed") return true;
+  const payload = parseJsonSafe<unknown>(send.payload_json, undefined);
+  return !isAnswer(payload) || payload.answer !== "accepted";
+}
+
 /**
  * What can be done with an event through Teams or its own calendar, and what became of the last
  * thing that was sent.
@@ -213,7 +221,7 @@ export function queryMeeting(db: DatabaseSync, event: CalendarEventView): Meetin
     teamsAccountId: account?.id,
     canAnswer,
     isAnswerForSeries: canAnswer && isAnswerForSeries(event),
-    isAnswerUnknown: isAnswerUnknown(event),
+    isAnswerUnknown: hasUnknownAnswer(event, lastSend),
     canChange: canSend && isOrganizer,
     lastSend: lastSend && describeSend(lastSend),
   };

@@ -7,7 +7,6 @@ import type {
   NewMeetingInput,
 } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
-import { isAnswerUnknown } from "@airdust/shared/ownAnswer";
 
 import { copyHiddenAttachedItems } from "./CalendarAttachedItems.ts";
 import {
@@ -48,7 +47,9 @@ function findSameAnswer(
   if (last === undefined || !isAnswer(payload) || payload.answer !== answer) return undefined;
   const stillCounts =
     last.state === "dispatching" ||
-    (last.state === "confirmed" && event.rsvpStatus === answer && !isAnswerUnknown(event));
+    (last.state === "confirmed" &&
+      event.rsvpStatus === answer &&
+      !queryMeeting(store.db, event).isAnswerUnknown);
   return stillCounts ? { outboxId: last.id, state: last.state } : undefined;
 }
 

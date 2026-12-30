@@ -55,6 +55,10 @@ function pickLiveAnswer(
   control.answer(choice);
 }
 
+function AnswerNote({ text }: { readonly text: string }) {
+  return <span className="text-[12px] leading-4 text-ink-muted">{text}</span>;
+}
+
 /** Answer controls for a meeting invite: in place when Airdust can send it, else in Calendar. */
 export function MeetingAnswers(props: {
   readonly horizon: RsvpHorizonView;
@@ -85,10 +89,10 @@ export function MeetingAnswers(props: {
     isLive &&
     (control.isBusy || lastAnswer?.state === "sending" || lastAnswer?.state === "uncertain");
   const isPendingSend = lastAnswer?.state === "waiting" || lastAnswer?.state === "sending";
-  const isUnknown = isLive && control.meeting?.isAnswerUnknown === true;
-  const knownStatus = isUnknown ? undefined : rsvpStatus;
+  const meeting = isLive ? control.meeting : undefined;
+  const knownStatus = meeting?.isAnswerUnknown === true ? undefined : rsvpStatus;
   const activeStatus = isPendingSend ? (lastAnswer.answer ?? knownStatus) : knownStatus;
-  const isForSeries = isLive && control.meeting?.isAnswerForSeries === true;
+  const isForSeries = meeting?.isAnswerForSeries === true;
 
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
@@ -120,9 +124,8 @@ export function MeetingAnswers(props: {
           );
         })}
       </div>
-      {isForSeries && (
-        <span className="text-[12px] leading-4 text-ink-muted">Answers whole series</span>
-      )}
+      {isForSeries && <AnswerNote text="Answers whole series" />}
+      {activeStatus === undefined && <AnswerNote text="Your answer is not known" />}
     </div>
   );
 }

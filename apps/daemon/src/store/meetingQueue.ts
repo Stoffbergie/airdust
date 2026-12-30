@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { CalendarEventView, MeetingChangeInput } from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 import { KnownFailure } from "@airdust/shared/knownFailure";
+import { isAnswerUnknown } from "@airdust/shared/ownAnswer";
 
 import {
   MAIL_MEETING_KINDS,
@@ -39,7 +40,7 @@ export function describeTarget(event: CalendarEventView, db?: DatabaseSync): Mee
     joinUrl: findVideoCallUrl(event) ?? event.joinUrl,
     isAlone: event.attendees.every(({ role }) => role === "You"),
     changedAt: event.changedAt ?? null,
-    rsvpStatus: event.rsvpStatus,
+    rsvpStatus: isAnswerUnknown(event) ? "pending" : event.rsvpStatus,
   };
 }
 
