@@ -29,7 +29,10 @@ const DAY_STEPS: Readonly<Record<string, number>> = {
 interface MonthGridProps {
   /** Any date in the month to show. */
   readonly shownDateKey: string;
+  /** The day the arrow keys start from. */
   readonly selectedDateKey: string;
+  /** The day to mark, when that is not the one the arrow keys are on. */
+  readonly chosenDateKey?: string;
   readonly todayDateKey: string;
   /** The first day that can be chosen, when that is not today. */
   readonly earliestDateKey?: string;
@@ -124,7 +127,7 @@ export function MonthGrid(props: MonthGridProps) {
       ))}
       {cells.map((cell) => {
         const eventCount = eventCounts.get(cell.dateKey) ?? 0;
-        const isSelected = cell.dateKey === selectedDateKey;
+        const isSelected = cell.dateKey === (props.chosenDateKey ?? selectedDateKey);
         const isOver = cell.dateKey < earliestDateKey;
         const isToday = cell.dateKey === todayDateKey;
         return (
