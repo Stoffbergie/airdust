@@ -1,5 +1,9 @@
 const QUOTE_INTRO =
   /^(?:on|op|am|le|el|em|il)\s.{4,300}?\s(?:wrote|geskryf|schreef|schrieb|a écrit|escribió|escreveu|ha scritto)(?!\p{L}).{0,80}:$/iu;
+const YEAR = /(?<!\d)20\d\d(?!\d)/;
+const TIME = /(?<!\d)\d{1,2}[:.h]\d\d(?!\d)/;
+const ADDRESS = /[^\s<>]@[^\s<>]/;
+const INTRO_END = /:$/;
 const ORIGINAL_MARK =
   /^[-_]{2,}\s*(?:original message|oorspronklike boodskap|oorspronkelijk bericht|ursprüngliche nachricht|message d'origine|mensaje original)\s*[-_]{2,}$/i;
 const FORWARD_MARK =
@@ -32,6 +36,20 @@ function startsWithIntro(lines: ReadonlyArray<string>): boolean {
   return lines.some((_, index) => QUOTE_INTRO.test(lines.slice(0, index + 1).join(" ")));
 }
 
+/**
+ * Whether a quote starts right below, with who wrote it and when in between. In any language, that
+ * is a line with a day or a time that ends in a colon.
+ */
+function introducesQuote(lines: ReadonlyArray<string>): boolean {
+  const [first = ""] = lines;
+  const quoteAt = lines.findIndex(isQuoted);
+  if (quoteAt < 1 || !(YEAR.test(first) || TIME.test(first))) return false;
+  const intro = lines.slice(0, quoteAt).join(" ").trim();
+  const saysWho = ADDRESS.test(intro) || (YEAR.test(intro) && TIME.test(intro));
+  const startsLater = introducesQuote(lines.slice(1));
+  return INTRO_END.test(intro) && saysWho && !startsLater;
+}
+
 interface MailText {
   readonly lines: ReadonlyArray<string>;
   readonly isReply: boolean;
@@ -60,6 +78,7 @@ function startsHistory(mail: MailText, index: number): boolean {
   }
   if (index <= lastAnsweredLine) return false;
   if (startsWithIntro(lines.slice(index, index + INTRO_LINES))) return true;
+  if (introducesQuote(lines.slice(index, index + INTRO_LINES + 1))) return true;
   return (
     isReply && isQuoted(line) && lines.slice(index).filter(isQuoted).length >= MIN_QUOTED_LINES
   );
@@ -81,12 +100,15 @@ export function findHistoryStart(
   return isEmpty || own.some((line) => FORWARD_MARK.test(line)) ? undefined : start;
 }
 
+/** Whether a subject says that the mail passes another one on. */
+export const isForwardSubject = (subject: string): boolean => FORWARD_SUBJECT.test(subject);
+
 /**
  * Leaves out the earlier mails a mail repeats below its own text. What a mail forwards stays, and
  * so do quoted lines with answers in between and a few quoted lines without an introduction.
  */
 export function withoutHistory(text: string, subject: string): string {
-  if (FORWARD_SUBJECT.test(subject)) return text;
+  if (isForwardSubject(subject)) return text;
   const lines = text.split("\n");
   const start = findHistoryStart(lines, REPLY_SUBJECT.test(subject));
   return lines.slice(0, start).join("\n").trimEnd();
@@ -97,7 +119,7 @@ const withoutSpaces = (text: string) => text.replaceAll(/\s+/g, "");
 /** Whether a mail answers another one or passes one on, so that it can repeat what others wrote. */
 export function repeatsOtherMail(text: string, subject: string): boolean {
   const hasMark = text.split("\n").some((line) => FORWARD_MARK.test(line.trim()));
-  const hasPrefix = FORWARD_SUBJECT.test(subject) || REPLY_SUBJECT.test(subject);
+  const hasPrefix = isForwardSubject(subject) || REPLY_SUBJECT.test(subject);
   const hasQuote = withoutSpaces(withoutHistory(text, subject)) !== withoutSpaces(text);
   return hasMark || hasPrefix || hasQuote;
 }

@@ -81,7 +81,10 @@ export function MailMessage(props: {
       {hasFailed ? (
         <MailLoadFailure onRetry={retry} />
       ) : (
-        <MessageText message={message} foldsHistory={props.isFollowUp} />
+        <MessageText
+          message={message}
+          foldsHistory={props.isFollowUp && message.isForward !== true}
+        />
       )}
       <MailAttachmentsSection itemId={message.id} attachments={message.attachments} />
     </MailEntry>

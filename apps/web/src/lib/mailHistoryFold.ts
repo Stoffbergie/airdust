@@ -4,6 +4,7 @@ import type { HostLook } from "./mailTheme.ts";
 
 const IN_HISTORY = "airdust-history";
 const IS_FOLDED = "airdust-history-folded";
+const BUTTON_ID = "airdust-history-button";
 const HOLDS_NO_BUTTON = "table, tbody, thead, tr, ul, ol";
 const DOTS = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
   <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
@@ -96,17 +97,17 @@ function addButton(doc: Document, first: Node, look: HostLook): HTMLButtonElemen
   const style = doc.createElement("style");
   style.textContent = `
     body.${IS_FOLDED} .${IN_HISTORY} { display: none !important; }
-    #${IS_FOLDED} {
+    #${BUTTON_ID} {
       display: flex; align-items: center; justify-content: center; width: 34px; height: 22px;
       margin: 14px 0; padding: 0; border: 0; border-radius: 11px; cursor: pointer;
       color: ${look.secondary}; background: color-mix(in srgb, ${look.ink} 8%, transparent);
     }
-    #${IS_FOLDED}:hover { color: ${look.ink}; background: color-mix(in srgb, ${look.ink} 14%, transparent); }
-    #${IS_FOLDED}:focus-visible { outline: 2px solid ${look.muted}; outline-offset: 2px; }
+    #${BUTTON_ID}:hover { color: ${look.ink}; background: color-mix(in srgb, ${look.ink} 14%, transparent); }
+    #${BUTTON_ID}:focus-visible { outline: 2px solid ${look.muted}; outline-offset: 2px; }
   `;
   doc.head.append(style);
   const button = doc.createElement("button");
-  button.id = IS_FOLDED;
+  button.id = BUTTON_ID;
   button.type = "button";
   button.innerHTML = DOTS;
   const holder = first.parentElement;

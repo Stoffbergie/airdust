@@ -9,6 +9,7 @@ import { foldHistory, type HistoryFold } from "./mailHistoryFold.ts";
 import { readMailLayout } from "./mailMedia.ts";
 import { showMailPicture } from "./mailPictures.ts";
 import { type HostLook, setMailInTheme } from "./mailTheme.ts";
+import { stayInPlace } from "./useConversationScroll.ts";
 
 const SMALLEST = 0.7;
 const SETTLE_MS = 150;
@@ -108,6 +109,7 @@ export function showMailInFrame(
   const { history } = callbacks;
   if (history !== undefined) {
     const onChange = (isFolded: boolean) => {
+      stayInPlace(iframe);
       history.onChange(isFolded);
       fitWidth(doc);
       measure();

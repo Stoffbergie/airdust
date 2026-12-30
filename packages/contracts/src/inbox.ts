@@ -223,6 +223,8 @@ export const MailThreadMessage = Schema.Struct({
   bodyHtml: Schema.optional(Schema.String),
   isPartial: Schema.Boolean,
   isDeferred: Schema.optional(Schema.Boolean),
+  /** Whether it passes another mail on, which is then part of what it says. */
+  isForward: Schema.optional(Schema.Boolean),
   attachments: Schema.Array(AttachmentView),
   /** Opens the mail in Apple Mail from anywhere on the Mac. */
   link: Schema.optional(Schema.String),

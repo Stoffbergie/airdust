@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AttachmentView, AvatarTint, MailThreadMessage } from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
+import { isForwardSubject } from "@airdust/shared/mailHistory";
 
 import {
   findLeftOut,
@@ -157,6 +158,7 @@ export function mapLiveMessage(
     author: correspondence.author,
     isPartial: body.isPartial,
     isDeferred: body.isDeferred,
+    isForward: isForwardSubject(env.subject),
     attachments: [...(body.parsedAttachments ?? [])],
   };
 }
@@ -184,6 +186,7 @@ function mapStoredMessage(
     author: correspondence.author,
     isPartial: body.isPartial,
     isDeferred: body.isDeferred,
+    isForward: isForwardSubject(row.subject),
     attachments,
   };
 }

@@ -3,6 +3,7 @@ import { type ComponentProps, useState } from "react";
 
 import { findHistoryStart } from "@airdust/shared/mailHistory";
 
+import { stayInPlace } from "../lib/useConversationScroll.ts";
 import { MailParagraphs } from "./MailParagraphs.tsx";
 
 const PARAGRAPH_BREAK = "\n\n";
@@ -25,7 +26,10 @@ export function MailOwnParagraphs(props: ComponentProps<typeof MailParagraphs>) 
         title={label}
         aria-label={label}
         aria-expanded={!isFolded}
-        onClick={() => setIsFolded(!isFolded)}
+        onClick={({ currentTarget }) => {
+          stayInPlace(currentTarget);
+          setIsFolded(!isFolded);
+        }}
         className="flex h-[22px] w-[34px] cursor-pointer items-center justify-center rounded-full bg-ink/8 text-ink-secondary hover:bg-ink/14 hover:text-ink"
       >
         <Ellipsis size={16} strokeWidth={2.5} />
