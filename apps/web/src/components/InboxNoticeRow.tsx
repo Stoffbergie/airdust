@@ -34,9 +34,7 @@ export function InboxNoticeRow(props: {
         <span className="max-w-[136px] min-w-10 shrink-[9999] truncate text-ink-secondary">
           {name}
         </span>
-        <span role="status" className="mr-auto min-w-0 truncate text-ink-muted tabular-nums">
-          {text}
-        </span>
+        <span className="mr-auto min-w-0 truncate text-ink-muted tabular-nums">{text}</span>
         {undo}
       </div>
     );
@@ -48,10 +46,7 @@ export function InboxNoticeRow(props: {
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13.5px] leading-[18px] text-ink-secondary">{name}</div>
-        <div
-          role="status"
-          className="mt-0.5 truncate text-[12.5px] leading-[17px] text-ink-muted tabular-nums"
-        >
+        <div className="mt-0.5 truncate text-[12.5px] leading-[17px] text-ink-muted tabular-nums">
           {text}
         </div>
       </div>

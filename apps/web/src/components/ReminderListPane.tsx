@@ -1,13 +1,16 @@
-import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { describeReminder, type ShownClock } from "../lib/reminderLabels.ts";
 import { focusRow, readRowFocus, type RowFocus, showRow } from "../lib/reminderRowFocus.ts";
+import { useRowNotices } from "../lib/rowNotices.ts";
 import { showPicked, useKeptScroll } from "../lib/useKeptScroll.ts";
 import { useRowsInView } from "../lib/useRowsInView.ts";
 import { useSteadyCallback } from "../lib/useSteadyCallback.ts";
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
+import { PlainNoticeRow } from "./PlainNoticeRow.tsx";
 import { REMINDER_ROW_HEIGHT, ReminderRow } from "./ReminderRow.tsx";
+import { RowNoticeNews } from "./RowNoticeNews.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { ROW_GAP, WindowedRows } from "./ui/windowed-rows.tsx";
 
@@ -60,7 +63,11 @@ function measureDoneTop(toDoCount: number): number {
   return LIST_PADDING + (toDoCount === 0 ? NOTHING_HEIGHT : toDoHeight) + DONE_BUTTON_SPACE;
 }
 
-function useReminderScroll({ toDo, done, isDoneShown }: ReminderListPaneProps) {
+function useReminderScroll({
+  toDo,
+  done,
+  isDoneShown,
+}: Pick<ReminderListPaneProps, "toDo" | "done" | "isDoneShown">) {
   const listRef = useRef<HTMLDivElement>(null);
   const keepScroll = useKeptScroll("reminders", (reminderId) => {
     const rowStep = REMINDER_ROW_HEIGHT + ROW_GAP;
@@ -95,10 +102,38 @@ function useRowFocus(listRef: RefObject<HTMLDivElement | null>) {
   return { focused, setFocused };
 }
 
+interface GroupedReminder extends ReminderSummaryView {
+  readonly group: "to do" | "done";
+}
+
+/** The reminders of both groups, with the ones just deleted still in their place. */
+function useReminderNotices({ toDo, done, isDoneShown, pickedList }: ReminderListPaneProps) {
+  const listed = useMemo(
+    () => [
+      ...toDo.map((reminder): GroupedReminder => ({ ...reminder, group: "to do" })),
+      ...(isDoneShown ? done : []).map((reminder): GroupedReminder => ({
+        ...reminder,
+        group: "done",
+      })),
+    ],
+    [toDo, done, isDoneShown],
+  );
+  const { rows, noticeById } = useRowNotices(`reminders ${pickedList}`, listed);
+  return useMemo(
+    () => ({
+      toDo: rows.filter(({ group }) => group === "to do"),
+      done: isDoneShown ? rows.filter(({ group }) => group === "done") : done,
+      noticeById,
+    }),
+    [rows, noticeById, done, isDoneShown],
+  );
+}
+
 /** The reminders to do, with the ones that are done under a button. */
 export function ReminderListPane(props: ReminderListPaneProps) {
-  const { toDo, done, isDoneShown } = props;
-  const { listRef, attachList, inView } = useReminderScroll(props);
+  const { isDoneShown } = props;
+  const { toDo, done, noticeById } = useReminderNotices(props);
+  const { listRef, attachList, inView } = useReminderScroll({ toDo, done, isDoneShown });
   const { focused, setFocused } = useRowFocus(listRef);
   const openRow = useSteadyCallback(props.onOpen);
   const tickRow = useSteadyCallback(props.onTick);
@@ -115,6 +150,8 @@ export function ReminderListPane(props: ReminderListPaneProps) {
       >
         {(index) => {
           const reminder = reminders[index]!;
+          const notice = noticeById.get(reminder.id);
+          if (notice !== undefined) return <PlainNoticeRow key={reminder.id} notice={notice} />;
           return (
             <ReminderRow
               key={reminder.id}
@@ -136,6 +173,7 @@ export function ReminderListPane(props: ReminderListPaneProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
+      <RowNoticeNews noticeById={noticeById} />
       {props.lists.length > 2 && <ListChoice {...props} />}
       <div
         ref={attachList}

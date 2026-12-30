@@ -7,6 +7,7 @@ import type { ReminderChangeResult } from "@airdust/contracts";
 
 import { showFailure } from "./notices.ts";
 import { formatReminderTime, type ShownClock } from "./reminderLabels.ts";
+import { readShownList, showRowNotice } from "./rowNotices.ts";
 import { useAskedValues } from "./useAskedValues.ts";
 import type { ReminderSummaryView } from "./workspaceTypes.ts";
 
@@ -111,7 +112,7 @@ async function restoreReminder(
   reminderId: string,
   options: ReminderChangeOptions,
   onRestored: ((id: string) => void) | undefined,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const { ok } = await callDaemonRpc<{ readonly ok: boolean }>("reminders.restore", {
       id: reminderId,
@@ -119,15 +120,19 @@ async function restoreReminder(
     await options.tools.onRefresh();
     if (ok) onRestored?.(reminderId);
     else toast("Apple Reminders already deleted this one");
+    return true;
   } catch (err) {
     showFailure(err, "This reminder could not be brought back");
+    return false;
   }
 }
 
 async function removeReminder(
-  { id, title }: ReminderSummaryView,
+  reminder: ReminderSummaryView,
   options: ReminderChangeOptions,
 ): Promise<"done" | "needs_access"> {
+  const { id, title } = reminder;
+  const list = readShownList(id);
   const finishRemove = options.prepareRemove?.(id);
   try {
     const { state } = await callDaemonRpc<{ readonly state: string }>("reminders.remove", {
@@ -136,11 +141,12 @@ async function removeReminder(
     });
     if (state === "needs_access") return "needs_access";
     finishRemove?.();
-    toast("Reminder deleted", {
-      action: {
-        label: "Undo",
-        onAction: () => void restoreReminder(id, options, options.prepareRestore?.()),
-      },
+    showRowNotice({
+      item: list?.rows.find((row) => row.id === id) ?? reminder,
+      name: title,
+      text: "Reminder deleted",
+      list,
+      undo: () => restoreReminder(id, options, options.prepareRestore?.()),
     });
     await options.tools.onRefresh();
   } catch (err) {

@@ -8,7 +8,7 @@ import { useRowsInView } from "../lib/useRowsInView.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { NoteListRow } from "./NoteListRow.tsx";
-import { NoteNoticeRow } from "./NoteNoticeRow.tsx";
+import { PlainNoticeRow } from "./PlainNoticeRow.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { ROW_GAP, WindowedRows } from "./ui/windowed-rows.tsx";
 
@@ -86,7 +86,7 @@ export function NoteList(props: NoteListProps) {
         {(index) => {
           const note = rows[index]!;
           const notice = noticeById.get(note.id);
-          if (notice !== undefined) return <NoteNoticeRow key={note.id} notice={notice} />;
+          if (notice !== undefined) return <PlainNoticeRow key={note.id} notice={notice} />;
           return <NoteListRow key={note.id} note={note} index={indexById.get(note.id) ?? index} />;
         }}
       </WindowedRows>
