@@ -10,6 +10,7 @@ import { PopMenu } from "./ui/pop-menu.tsx";
 
 const REACHES = [
   { reach: "everything", label: "Every message", words: "Every message reaches your inbox" },
+  { reach: "posts", label: "New posts", words: "New posts and mentions reach your inbox" },
   { reach: "mentions", label: "Only mentions", words: "Only mentions reach your inbox" },
 ] as const;
 
@@ -28,13 +29,13 @@ function describeReach({ reach, quietFor }: ChatNotifyView): string {
 }
 
 function listChoices(
-  notify: ChatNotifyView,
+  { notify, isChannel }: { readonly notify: ChatNotifyView; readonly isChannel: boolean },
   onChoose: (next: ChatNotifyView) => void,
 ): ReadonlyArray<MenuEntry> {
   const isMuted = notify.reach === "nothing";
   return [
     { type: "label", id: "reach", label: "What reaches your inbox" },
-    ...REACHES.map(({ reach, label }) => ({
+    ...REACHES.filter(({ reach }) => isChannel || reach !== "posts").map(({ reach, label }) => ({
       type: "item" as const,
       id: reach,
       label,
@@ -57,6 +58,7 @@ export function ChatNotifyChoice(props: {
   readonly channelId: string;
   readonly notify: ChatNotifyView;
   readonly isOneToOne: boolean;
+  readonly isChannel: boolean;
   /** While the pointer or focus is on it, the messages can show what a choice means. */
   readonly onLookedAt: (isLookedAt: boolean) => void;
 }) {
@@ -109,7 +111,7 @@ export function ChatNotifyChoice(props: {
             {props.isOneToOne && !isMuted ? "Mute" : "Change"}
           </button>
         }
-        items={listChoices(notify, choose)}
+        items={listChoices(props, choose)}
         side="top"
         reselect
       />

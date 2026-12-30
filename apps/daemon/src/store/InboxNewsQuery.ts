@@ -2,9 +2,11 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { InboxItemKind, SourceKind } from "@airdust/contracts";
 
+import { IS_SILENT_POST_SQL } from "./chatNotify.ts";
 import { CAME_AT_SQL, IS_IN_INBOX_SQL } from "./InboxQueries.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll } from "./queryRows.ts";
+import { findUnreadMention } from "./unreadMention.ts";
 
 interface NewsRowSql {
   readonly id: string;
@@ -24,6 +26,7 @@ interface NewsRowSql {
   readonly is_self: number;
   readonly woke_at: number | null;
   readonly came_at: number;
+  readonly is_silent_post: number;
 }
 
 /** An open inbox item, with what a notification says about it. */
@@ -50,6 +53,14 @@ export interface InboxNews {
   readonly hasWoken: boolean;
 }
 
+/** A post makes no sound, but a mention before it that was not read yet still does. */
+function readHeardRow(db: DatabaseSync, row: NewsRowSql): NewsRowSql | undefined {
+  const hasWoken = row.woke_at === row.came_at;
+  if (row.is_silent_post !== 1 || hasWoken || row.channel_id === null) return row;
+  const mention = findUnreadMention(db, row.channel_id);
+  return mention && { ...row, ...mention, unread: 1, is_self: 0 };
+}
+
 /** Reads the open inbox items that came in or came back after `fromMs`, and those named in `ids`. */
 export function queryInboxNews(
   db: DatabaseSync,
@@ -63,7 +74,8 @@ export function queryInboxNews(
               i.sender, i.title, i.time_label, i.snippet, i.arrived_at, t.woke_at, it.sender_email,
               i.unread AND (i.kind != 'mail' OR IFNULL(it.flags_mask & 1, 1)) AS unread,
               c.kind AS container_kind,
-              COALESCE(it.flags_mask & 8, 0) != 0 AS is_self
+              COALESCE(it.flags_mask & 8, 0) != 0 AS is_self,
+              IFNULL(${IS_SILENT_POST_SQL}, 0) AS is_silent_post
        FROM inbox_items i JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
        LEFT JOIN local_triage_intent t ON t.inbox_id = i.id
        LEFT JOIN items it ON it.id = i.target_id AND it.account_id = i.account_id
@@ -76,7 +88,8 @@ export function queryInboxNews(
     JSON.stringify(ids),
     fromMs,
   );
-  return rows.map((row) => ({
+  const heardRows = rows.flatMap((row) => readHeardRow(db, row) ?? []);
+  return heardRows.map((row) => ({
     id: row.id,
     accountId: row.account_id,
     source: row.source,

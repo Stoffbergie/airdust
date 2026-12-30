@@ -10,7 +10,7 @@ import type {
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
-import { INBOX_ROW_REACH_SQL } from "./chatNotify.ts";
+import { IS_MORE_THAN_MENTIONS_WANTED_SQL } from "./chatNotify.ts";
 import { SHOWN_SELECT, STORED_SELECT } from "./inboxSelect.ts";
 import { readPersonPresenceForRow } from "./peoplePresence.ts";
 import {
@@ -154,9 +154,9 @@ const NOT_A_HIDDEN_CHAT_SQL = `((i.channel_id IS NULL AND i.kind != 'channel') O
   SELECT 1 FROM containers c
   WHERE c.id = i.channel_id AND c.account_id = i.account_id AND c.is_included = 1))`;
 
-const IS_EVERYTHING_CHANNEL_SQL = `EXISTS (
+const IS_WANTED_CHANNEL_SQL = `EXISTS (
   SELECT 1 FROM containers c WHERE c.id = i.channel_id AND c.kind = 'channel'
-    AND ${INBOX_ROW_REACH_SQL} = 'everything'
+    AND ${IS_MORE_THAN_MENTIONS_WANTED_SQL}
 )`;
 
 const NOT_SWITCHED_OFF_SQL = `(IFNULL(i.channel_id, '') NOT IN (${SWITCHED_OFF_CHATS_SQL})
@@ -164,7 +164,7 @@ const NOT_SWITCHED_OFF_SQL = `(IFNULL(i.channel_id, '') NOT IN (${SWITCHED_OFF_C
     SELECT 1 FROM containers c
     WHERE c.id = i.channel_id AND c.account_id = i.account_id AND c.is_included = 0
   )
-  AND (i.kind != 'channel' OR i.source NOT IN (${QUIET_CHAT_SOURCES_SQL}) OR ${IS_EVERYTHING_CHANNEL_SQL}))`;
+  AND (i.kind != 'channel' OR i.source NOT IN (${QUIET_CHAT_SOURCES_SQL}) OR ${IS_WANTED_CHANNEL_SQL}))`;
 
 /** A draft is there once, so it stays when the chat it answers is left out. */
 const NOT_A_REPEATED_CHAT_SQL = `(i.kind = 'agent'

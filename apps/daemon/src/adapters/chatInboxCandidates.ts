@@ -22,6 +22,7 @@ export interface ChatInboxCandidate {
   readonly createdAtMs: number;
   readonly bodyText: string;
   readonly isMention: boolean;
+  readonly isPost: boolean;
   readonly isSelf: boolean;
   readonly isUnread: boolean;
 }

@@ -2,8 +2,10 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { ChatNotifyView } from "@airdust/contracts";
 
+import { FROM_APP_FLAG } from "./chatAuthorId.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
 import { sqlGet } from "./queryRows.ts";
+import { IS_THREAD_REPLY_SQL } from "./shownInChannel.ts";
 
 interface NotifyRule {
   readonly reach: ChatNotifyView["reach"];
@@ -81,7 +83,12 @@ export function readChosenReach(
 
 /** Tells whether a message comes into the inbox. */
 export function comesToInbox(
-  message: { readonly isMention: boolean; readonly createdAtMs: number },
+  message: {
+    readonly isMention: boolean;
+    /** Whether a person wrote it, and not only in a thread. */
+    readonly isPost: boolean;
+    readonly createdAtMs: number;
+  },
   choice: ChatNotifyChoice | undefined,
   defaultRule: DefaultNotifyRule,
 ): boolean {
@@ -93,7 +100,7 @@ export function comesToInbox(
   const defaultReach = message.createdAtMs > defaultRule.fromMs ? defaultRule.reach : "mentions";
   const reach = readChosenReach(rule, defaultReach);
   if (message.createdAtMs <= fromMs || reach === "nothing") return false;
-  return reach === "everything" || message.isMention;
+  return reach === "everything" || message.isMention || (reach === "posts" && message.isPost);
 }
 
 type ChoicePath = "$.notify" | "$.notify.before";
@@ -109,10 +116,14 @@ function buildReachSql(choice: ChoicePath, writtenAt: string): string {
     IFNULL(c.meta_json ->> '${choice}.reach', ${defaultReach}))`;
 }
 
+/** SQL that is true for a message `i` that a person wrote, and not only in a thread. */
+export const IS_POST_SQL = `(NOT ${IS_THREAD_REPLY_SQL} AND (i.flags_mask & ${String(FROM_APP_FLAG)}) = 0)`;
+
 function buildComesInSql(choice: ChoicePath): string {
   return `(i.created_at > IFNULL(c.meta_json ->> '${choice}.fromMs', 0)
     AND CASE ${buildReachSql(choice, "i.created_at")}
-          WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0 ELSE 0 END)`;
+          WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0
+          WHEN 'posts' THEN (i.flags_mask & 16) != 0 OR ${IS_POST_SQL} ELSE 0 END)`;
 }
 
 /**
@@ -124,9 +135,26 @@ export const COMES_TO_INBOX_SQL = `IIF(
   ${buildComesInSql("$.notify.before")}, ${buildComesInSql("$.notify")})`;
 
 /** SQL for what conversation `c` brought in when the message of its inbox row `i` arrived. */
-export const INBOX_ROW_REACH_SQL = `IIF(
+const INBOX_ROW_REACH_SQL = `IIF(
   i.arrived_at <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
   ${buildReachSql("$.notify.before", "i.arrived_at")}, ${buildReachSql("$.notify", "i.arrived_at")})`;
+
+function buildPostsChosenSql(choice: ChoicePath): string {
+  return `(c.meta_json ->> '${choice}.reach' IS 'posts'
+    AND IFNULL(c.meta_json ->> '${choice}.isReachChosen', 1))`;
+}
+
+/** SQL that is true when all of conversation `c`, or its posts by choice, came in with row `i`. */
+export const IS_MORE_THAN_MENTIONS_WANTED_SQL = `(${INBOX_ROW_REACH_SQL} = 'everything'
+  OR IIF(i.arrived_at <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
+    ${buildPostsChosenSql("$.notify.before")}, ${buildPostsChosenSql("$.notify")}))`;
+
+/**
+ * SQL that is true for inbox row `i` of conversation `c` that only shows a post, where the person
+ * did not choose every message. Nobody needs them for that, so it comes in without a sound.
+ */
+export const IS_SILENT_POST_SQL = `(${INBOX_ROW_REACH_SQL} = 'posts' AND EXISTS (
+  SELECT 1 FROM items post WHERE post.id = i.target_id AND (post.flags_mask & 16) = 0))`;
 
 /** Says what the person sees of a conversation in the inbox at this moment. */
 export function describeNotify(

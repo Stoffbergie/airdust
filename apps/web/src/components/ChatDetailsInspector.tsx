@@ -19,6 +19,7 @@ interface ChatDetailsInspectorProps {
   readonly details: ChannelDetailsView;
   /** With one other person or a few. */
   readonly isOneToOne: boolean;
+  readonly isChannel: boolean;
   /** Who a chat with one other person is with. */
   readonly overview?: ReactNode;
   readonly revision: number;
@@ -180,6 +181,7 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
             channelId={details.channelId}
             notify={details.notify}
             isOneToOne={props.isOneToOne}
+            isChannel={props.isChannel}
             onLookedAt={(isLookedAt) => {
               notifyLookedAtRef.current = isLookedAt;
               syncLookedAt();

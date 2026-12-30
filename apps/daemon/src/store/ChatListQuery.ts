@@ -31,7 +31,7 @@ export const UNSAVED_PERSON_KIND = "whatsapp_unsaved";
 
 const NEVER_READ_MS = Number.MAX_SAFE_INTEGER;
 
-const IS_MENTION_SQL = `(i.flags_mask & 24) = 16`;
+export const IS_MENTION_SQL = `(i.flags_mask & 24) = 16`;
 
 const NEWEST_MENTION_SQL = `SELECT i.rowid AS row, i.created_at FROM items i
   WHERE i.container_id = c.id AND ${IS_MENTION_SQL} ORDER BY i.created_at DESC LIMIT 1`;
