@@ -1,7 +1,13 @@
+// @effect-diagnostics globalDate:off
 import { KnownFailure } from "@airdust/shared/knownFailure";
+import { isAnswerUnknown } from "@airdust/shared/ownAnswer";
 
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
-import { findCurrentEventId, findStoredEvent } from "../store/CalendarQueries.ts";
+import {
+  findCurrentEventId,
+  findStoredEvent,
+  queryCalendarEvent,
+} from "../store/CalendarQueries.ts";
 import { isAnswer } from "../store/meetingPayload.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { describeCalendarError, refuse } from "./calendarOutcome.ts";
@@ -22,7 +28,9 @@ export async function answerInCalendar(
   const beforeSaving = () => {
     refusal = store.allowSend ? findRefusal(store, row) : "error:sending_off";
     if (!store.safety.allowCalendarChanges) refusal = "error:calendar_changes_off";
-    if (findStoredEvent(store.db, eventId) === undefined) refusal = "error:gone";
+    const event = findStoredEvent(store.db, eventId);
+    if (event === undefined || event.is_cancelled === 1) refusal = "error:gone";
+    else if (event.end_at < Date.now()) refusal = "error:over";
     if (refusal !== undefined) throw new KnownFailure("This may not be answered any more");
   };
   try {
@@ -42,7 +50,8 @@ export function settleUncertainAnswer(
 ): void {
   if (!isAnswer(payload)) throw new KnownFailure("This answer can no longer be read");
   const eventId = findCurrentEventId(store.db, held.accountId, payload.target.eventId);
-  const isThere = findStoredEvent(store.db, eventId)?.rsvp_status === payload.answer;
+  const event = queryCalendarEvent(store.db, { id: eventId, nowMs: Date.now(), useUtc: true });
+  const isThere = event?.rsvpStatus === payload.answer && !isAnswerUnknown(event);
   store.db
     .prepare(`UPDATE outbox SET state = ?, provider_ref = ? WHERE id = ? AND state = 'uncertain'`)
     .run(isThere ? "confirmed" : "failed", isThere ? "calendar" : "error:calendar", held.id);

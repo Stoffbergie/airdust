@@ -84,6 +84,8 @@ export const MeetingView = Schema.Struct({
   canChange: Schema.Boolean,
   /** Whether an answer without another time counts for every date of the series. */
   isAnswerForSeries: Schema.Boolean,
+  /** Whether the calendar does not say what was answered. */
+  isAnswerUnknown: Schema.Boolean,
   lastSend: Schema.optional(MeetingSendView),
 });
 export type MeetingView = typeof MeetingView.Type;

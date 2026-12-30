@@ -10,6 +10,7 @@ import {
   type MeetingSendView,
   type MeetingView,
 } from "@airdust/contracts";
+import { isAnswerUnknown } from "@airdust/shared/ownAnswer";
 
 import { CAN_SEND_SERIES } from "../adapters/teams/teamsSeries.ts";
 import { WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
@@ -247,6 +248,7 @@ export function queryMeeting(db: DatabaseSync, event: CalendarEventView): Meetin
     teamsAccountId: account?.id,
     canAnswer,
     isAnswerForSeries: canAnswer && isAnswerForSeries(db, { ...event, eventId: event.id }),
+    isAnswerUnknown: isAnswerUnknown(event),
     canChange: canSend && isOrganizer,
     lastSend: lastSend && describeSend(lastSend),
   };

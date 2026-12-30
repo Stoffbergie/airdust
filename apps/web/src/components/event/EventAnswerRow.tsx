@@ -1,6 +1,7 @@
 import { CircleCheck } from "lucide-react";
 
 import type { MeetingAnswer } from "@airdust/contracts";
+import { isAnswerUnknown } from "@airdust/shared/ownAnswer";
 
 import type { CalendarEventItem, RsvpStatus } from "../../lib/workspaceTypes.ts";
 import { FieldRow } from "../ui/field-row.tsx";
@@ -21,12 +22,6 @@ const GIVEN_ANSWERS: Record<RsvpStatus, string> = {
 };
 
 const UNKNOWN_ANSWER = "Your answer is not known";
-
-/** An answer given in another app is not always passed on by Apple Calendar. */
-function isAnswerUnknown(event: CalendarEventItem): boolean {
-  const me = event.attendees.find(({ role }) => role === "You");
-  return event.rsvpStatus === "accepted" && me?.responseStatus !== "accepted";
-}
 
 /** The answer of the reader. Without `onAnswer` it can only be given in Calendar. */
 export function EventAnswerRow(props: {

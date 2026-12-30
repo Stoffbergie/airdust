@@ -19,13 +19,15 @@ type AnswerMode = "choices" | "calendar" | "none";
 function resolveAnswerMode(
   horizon: RsvpHorizonView,
   isLive: boolean,
-  control: MeetingAnswerControl,
+  { meeting }: MeetingAnswerControl,
+  mayAnswerInCalendar: boolean,
 ): AnswerMode {
   if (!isLive) {
     if (horizon.rsvpCapability === "calendar_handoff") return "calendar";
     return horizon.rsvpCapability === "teams_native" ? "choices" : "none";
   }
-  if (control.meeting?.canAnswer === true) return "choices";
+  const goesOut = meeting?.teamsAccountId !== undefined || mayAnswerInCalendar;
+  if (meeting?.canAnswer === true && goesOut) return "choices";
   return horizon.rsvpCapability === "calendar_handoff" ? "calendar" : "none";
 }
 
@@ -59,11 +61,13 @@ export function MeetingAnswers(props: {
   readonly isLive: boolean;
   readonly rsvpStatus: RsvpStatus;
   readonly control: MeetingAnswerControl;
+  /** Whether sending and calendar changes are on, which an answer without Teams needs. */
+  readonly mayAnswerInCalendar: boolean;
   readonly onChangeRsvp: (status: RsvpStatus) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
 }) {
   const { horizon, isLive, rsvpStatus, control } = props;
-  const mode = resolveAnswerMode(horizon, isLive, control);
+  const mode = resolveAnswerMode(horizon, isLive, control, props.mayAnswerInCalendar);
   if (mode === "none") return null;
   if (mode === "calendar") {
     return (
@@ -81,7 +85,9 @@ export function MeetingAnswers(props: {
     isLive &&
     (control.isBusy || lastAnswer?.state === "sending" || lastAnswer?.state === "uncertain");
   const isPendingSend = lastAnswer?.state === "waiting" || lastAnswer?.state === "sending";
-  const activeStatus = isLive && isPendingSend ? (lastAnswer.answer ?? rsvpStatus) : rsvpStatus;
+  const isUnknown = isLive && control.meeting?.isAnswerUnknown === true;
+  const knownStatus = isUnknown ? undefined : rsvpStatus;
+  const activeStatus = isPendingSend ? (lastAnswer.answer ?? knownStatus) : knownStatus;
   const isForSeries = isLive && control.meeting?.isAnswerForSeries === true;
 
   return (
