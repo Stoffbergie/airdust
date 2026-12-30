@@ -27,7 +27,8 @@ export interface RequestAnswer {
 }
 
 const MAX_NAMED_ACCOUNTS = 2;
-const SENDS_BY_ITSELF = "It sends answers by itself, to anyone. You get a minute to stop each one.";
+const SENDS_BY_ITSELF =
+  "It sends messages by itself, to anyone. You get a minute to stop each one.";
 
 /** Keeps the accounts that fit, and leaves out a group in which none does. */
 function filterGroups(
@@ -127,7 +128,7 @@ function nameReading(waiting: WaitingRequest, groups: ReadonlyArray<AccountGroup
 export function askQuestion(waiting: WaitingRequest, groups: ReadonlyArray<AccountGroup>): string {
   const adds = (right: AgentLevel) => keepAdded(waiting, groups, right).length > 0;
   const abilities = [
-    ...(adds("write") ? ["send answers by itself"] : []),
+    ...(adds("write") ? ["send messages by itself"] : []),
     ...(adds("read") ? [nameReading(waiting, groups)] : []),
     ...(adds("draft") && !adds("write") ? ["write drafts"] : []),
   ];

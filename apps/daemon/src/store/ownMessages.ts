@@ -7,7 +7,12 @@ import {
 } from "./AgentMessageDraft.ts";
 import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
 import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
-import { sendAgentReply, type SendReplyOutcome } from "./AgentReplySend.ts";
+import {
+  sendAgentMessage,
+  sendAgentReply,
+  type SendMessageOutcome,
+  type SendReplyOutcome,
+} from "./AgentReplySend.ts";
 import { withdrawApprovedDraft } from "./draftApprovals.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
 import { sqlGet } from "./queryRows.ts";
@@ -46,16 +51,19 @@ interface MessagePlace {
   readonly channelId?: string | undefined;
 }
 
+/** A message that answers nothing, as a connection gives it. */
+type NewMessage = Pick<MessageRequest, "to" | "subject" | "text" | "accountId">;
+
 /** What a connection can do with messages of its own. */
 export interface ScopedMessages {
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
   draftReply(itemId: string, text: string): DraftReplyOutcome;
   /** Leaves a message of its own waiting for the person, at every level that may write drafts. */
-  draftMessage(
-    message: Omit<MessageRequest, "connectionId" | "accountIds" | "allowedIds">,
-  ): DraftMessageOutcome;
+  draftMessage(message: NewMessage): DraftMessageOutcome;
   /** Sends a reply without asking, in an account the connection may send from. */
   sendReply(itemId: string, text: string): SendReplyOutcome;
+  /** Sends a message of its own without asking, to anyone, in such an account. */
+  sendMessage(message: NewMessage): SendMessageOutcome;
   /** The words that go out. A mail gets the signature that Apple Mail has for the account. */
   finishText(place: MessagePlace, text: string): string;
   /** A message this connection wrote, and what became of it. */
@@ -158,6 +166,7 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
     draftReply: (itemId, text) => createAgentReplyDraft(store, { ...drafting, itemId, text }),
     draftMessage: (message) => createAgentMessageDraft(store, { ...message, ...drafting }),
     sendReply: (itemId, text) => sendAgentReply(store, { ...grant, itemId, text }),
+    sendMessage: (message) => sendAgentMessage(store, { ...grant, ...message }),
     finishText: ({ accountId, channelId }, text) => {
       if (channelId !== undefined) return text;
       const signature = grant.readSignature(accountId) ?? "";

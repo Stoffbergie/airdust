@@ -12,7 +12,7 @@ import {
 import { describeDraft, describeList, describeRead, describeReply } from "./describeUse.ts";
 import { look } from "./look/look.ts";
 import { openItems } from "./look/openItems.ts";
-import { draftMessage } from "./newMessage.ts";
+import { draftMessage, GOES_OUT_SOON, sendMessage, SENDING_OFF } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
 import { showOwnMessage, withdrawOwnMessage } from "./ownMessages.ts";
@@ -115,7 +115,7 @@ const DRAFT_PROBLEMS = {
 const ACCESS_NOTES = {
   read: "read only",
   draft: "read, and write drafts the person approves",
-  write: "read, write drafts, and send replies without asking",
+  write: "read, write drafts, and send replies and new messages without asking",
 } as const;
 
 const SEND_PROBLEMS = {
@@ -126,12 +126,7 @@ const SEND_PROBLEMS = {
     message:
       "You may not send from this account. Leave a draft, or ask with request_access (airdust ask)",
   },
-  sendingOff: {
-    ok: false,
-    code: "forbidden",
-    message:
-      "Sending is turned off in Airdust, so nothing was sent. Leave a draft, or ask the person to turn sending on in Settings",
-  },
+  sendingOff: SENDING_OFF,
 } as const;
 
 const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
@@ -140,11 +135,11 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
     const outcome = scoped.messages.sendReply(readId(params, "the message to answer"), text);
     if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
-    const state = "goes out in one minute, unless the person or you stop it";
     const finished = scoped.messages.finishText(outcome, text);
-    const data = { id, accountId, to, subject, text: finished, state };
+    const data = { id, accountId, to, subject, text: finished, state: GOES_OUT_SOON };
     return { ok: true, data, use: describeReply(outcome) };
   },
+  "messages.send": sendMessage,
 };
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
@@ -198,6 +193,7 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "drafts.reply": ["id", "text"],
   "drafts.message": ["to", "subject", "text", "account"],
   "replies.send": ["id", "text"],
+  "messages.send": ["to", "subject", "text", "account"],
   "messages.status": ["id"],
   "messages.withdraw": ["id"],
 };

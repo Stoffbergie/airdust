@@ -2,7 +2,7 @@ import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
 import {
   type AgentUse,
-  describeSentReply,
+  describeSending,
   READ_A_FILE,
   WROTE_A_DRAFT,
 } from "../store/AgentActivity.ts";
@@ -141,8 +141,8 @@ export function describeDraft(draft: {
   };
 }
 
-/** Describes a reply that goes out by itself and points to its conversation. */
-export function describeReply(reply: {
+/** What goes out by itself, and where it is shown. */
+interface SentByItself {
   readonly id: string;
   readonly accountId: string;
   readonly subject: string;
@@ -150,11 +150,13 @@ export function describeReply(reply: {
   readonly outboxId: string;
   readonly mailInboxId?: string | undefined;
   readonly channelId?: string | undefined;
-}): AgentUse {
+}
+
+function describeSent(reply: SentByItself, what: "reply" | "message"): AgentUse {
   if (reply.channelId !== undefined) {
     return {
       title: shorten(reply.to),
-      description: describeSentReply(),
+      description: describeSending(what),
       section: "chats",
       accountId: reply.accountId,
       channelId: reply.channelId,
@@ -165,12 +167,22 @@ export function describeReply(reply: {
   const more = others.length > 0 ? ` and ${String(others.length)} more` : "";
   return {
     title: shorten(reply.subject),
-    description: describeSentReply(`${first?.name || first?.address || reply.to}${more}`),
-    section: "inbox",
+    description: describeSending(what, `${first?.name || first?.address || reply.to}${more}`),
+    section: reply.mailInboxId === undefined ? "agents" : "inbox",
     accountId: reply.accountId,
-    inboxId: reply.mailInboxId ?? reply.id,
+    inboxId: reply.mailInboxId,
     outboxId: reply.outboxId,
   };
+}
+
+/** Describes a reply that goes out by itself and points to its conversation. */
+export function describeReply(reply: SentByItself): AgentUse {
+  return describeSent(reply, "reply");
+}
+
+/** Describes a new message that goes out by itself and points to it. */
+export function describeSentMessage(message: SentByItself): AgentUse {
+  return describeSent(message, "message");
 }
 
 function describeAmount(item: ScopedItem): string {

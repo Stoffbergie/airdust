@@ -1,10 +1,12 @@
+// @effect-diagnostics globalDate:off
 import { type MailAddress, requireMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { isTooLong } from "./AgentChatDraft.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
 import { describeRecipients } from "./AgentReplyDraft.ts";
 import { type AllowedChat, findChatOf } from "./chatToAnswer.ts";
-import { sqlAll } from "./queryRows.ts";
+import { isChatWithSelf } from "./chatWithSelf.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** A message of its own that a connection wants to write, so not an answer. */
@@ -18,6 +20,8 @@ export interface MessageRequest {
   readonly subject: string;
   readonly text: string;
   readonly accountId?: string | undefined;
+  /** Whether it goes out without being looked at. */
+  readonly isSentUnseen?: boolean | undefined;
 }
 
 /** A message that now waits for the person, or why there is none. */
@@ -38,10 +42,14 @@ export type DraftMessageOutcome =
         | "notAllowedHere"
         | "whichAccount"
         | "alreadyWaiting"
+        | "answerGoingOut"
+        | "alreadySent"
         | "noSubject"
         | "subjectInChat"
         | "tooLong";
     };
+
+const DAY_MS = 24 * 60 * 60_000;
 
 interface WaitingMessage {
   readonly id: string;
@@ -68,6 +76,69 @@ function listWaitingMessages(
   );
 }
 
+/** Names who a mail goes to, the same for another order or another spelling of an address. */
+function nameReceivers(toJson: string): string {
+  const receivers = parseJsonSafe<ReadonlyArray<{ readonly email: string }>>(toJson, []);
+  return receivers
+    .map(({ email }) => email.toLowerCase())
+    .sort()
+    .join(" ");
+}
+
+/**
+ * Whether a connection queued just this by itself in the last day. One that lost the answer tries
+ * again, and the second one would go out too. It looks at what was queued and not at the draft, so
+ * what the person stopped, threw away or rewrote counts as well.
+ */
+function hasQueuedSame(
+  store: StoreDb,
+  { connectionId, text }: MessageRequest,
+  message: {
+    readonly accountId: string;
+    readonly chatId?: string | undefined;
+    readonly subject: string;
+    readonly toJson: string;
+  },
+): boolean {
+  const { accountId, chatId, subject, toJson } = message;
+  if (chatId !== undefined && isChatWithSelf(store, chatId)) return false;
+  const queued = sqlAll<{ readonly toJson: string }>(
+    store.db,
+    `SELECT coalesce(o.payload_json ->> '$.toJson', '[]') AS toJson
+     FROM outbox o JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
+     WHERE d.agent_id = ? AND d.account_id = ? AND d.channel_id IS ? AND d.reply_json IS NULL
+       AND (d.channel_id IS NOT NULL OR d.subject = ?)
+       AND coalesce(o.payload_json ->> '$.firstText.body', o.payload_json ->> '$.closingText',
+                    o.payload_json ->> '$.body') = ?
+       AND o.created_at > ?`,
+    connectionId,
+    accountId,
+    chatId ?? null,
+    subject,
+    text,
+    Date.now() - DAY_MS,
+  );
+  return queued.some((message) => nameReceivers(message.toJson) === nameReceivers(toJson));
+}
+
+/**
+ * Whether an answer of a connection in this chat still waits its minute. A message after it would
+ * count as another answer, and the first would not go out.
+ */
+function isAnswerGoingOut(store: StoreDb, connectionId: string, chatId: string): boolean {
+  if (isChatWithSelf(store, chatId)) return false;
+  const answer = sqlGet(
+    store.db,
+    `SELECT 1 FROM outbox o JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
+     WHERE d.agent_id = ? AND d.channel_id = ? AND d.reply_json IS NOT NULL
+       AND o.state = 'pending_undo' AND o.payload_json ->> '$.sentByAgent' = 1
+       AND o.payload_json ->> '$.parentId' IS NULL`,
+    connectionId,
+    chatId,
+  );
+  return answer !== undefined;
+}
+
 function createChatMessageDraft(
   store: StoreDb,
   request: MessageRequest,
@@ -81,8 +152,17 @@ function createChatMessageDraft(
   const subject = `Message in ${name}`;
   const waiting = listWaitingMessages(store, connectionId, { accountId, chatId: channelId });
   const same = waiting.find((message) => message.text === text);
-  if (same !== undefined) return { ok: true, id: same.id, accountId, to: name, subject, channelId };
+  if (same !== undefined && request.isSentUnseen !== true) {
+    return { ok: true, id: same.id, accountId, to: name, subject, channelId };
+  }
   if (waiting.length > 0) return { ok: false, problem: "alreadyWaiting" };
+  if (request.isSentUnseen === true) {
+    const message = { accountId, chatId: channelId, subject, toJson: "[]" };
+    if (hasQueuedSame(store, request, message)) return { ok: false, problem: "alreadySent" };
+    if (isAnswerGoingOut(store, connectionId, channelId)) {
+      return { ok: false, problem: "answerGoingOut" };
+    }
+  }
   const id = insertAgentDraft(store, {
     connectionId,
     accountId,
@@ -139,8 +219,16 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
   const to = receivers.map(({ address }) => address).join(", ");
   const toJson = describeRecipients(receivers, "b");
   const same = listWaitingMessages(store, connectionId, { accountId: account.id }).find(
-    (message) => message.subject === subject && message.text === text && message.toJson === toJson,
+    (message) =>
+      message.subject === subject &&
+      message.text === text &&
+      nameReceivers(message.toJson) === nameReceivers(toJson),
   );
+  if (request.isSentUnseen === true) {
+    if (same !== undefined) return { ok: false, problem: "alreadyWaiting" };
+    const message = { accountId: account.id, subject, toJson };
+    if (hasQueuedSame(store, request, message)) return { ok: false, problem: "alreadySent" };
+  }
   const id =
     same?.id ??
     insertAgentDraft(store, {
@@ -155,10 +243,7 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
   return { ok: true, id, accountId: account.id, to, subject };
 }
 
-/**
- * Leaves a new message waiting for the person, on behalf of a connection. It never goes out by
- * itself, also not for a connection that may send answers.
- */
+/** Leaves a new message waiting for the person, on behalf of a connection. */
 export function createAgentMessageDraft(
   store: StoreDb,
   request: MessageRequest,

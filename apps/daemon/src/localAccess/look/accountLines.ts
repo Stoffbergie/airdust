@@ -4,7 +4,7 @@ import { joinParts, oneLine } from "./plainLines.ts";
 const LEVELS = {
   read: "read only",
   draft: "read, and write what the person approves",
-  write: "read, write what the person approves, and send replies",
+  write: "read, write what the person approves, and send",
 } as const;
 
 /** Says what may be read and written in which accounts, and when each was last read. */

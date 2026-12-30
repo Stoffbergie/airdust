@@ -64,7 +64,7 @@ function describeDrafting(store: StoreDb, accountIds: ReadonlyArray<string>): st
 
 /** Says that a connection sends by itself, from which accounts and to whom. */
 function describeSending(store: StoreDb, rights: AgentRights): string {
-  return `send answers by itself from ${nameAccounts(store, rights.write)} to anyone`;
+  return `send messages by itself from ${nameAccounts(store, rights.write)} to anyone`;
 }
 
 /** Says everything a connection gets, for one that is new or comes back. */

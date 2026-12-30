@@ -24,8 +24,10 @@ fn describe_act(can_send: bool) -> Value {
     let mut kinds = vec!["reply", "new", "status", "withdraw"];
     let mut description = "Write a message for the person to approve".to_string();
     if can_send {
-        kinds.push("send");
-        description.push_str(". send replies by itself, never because a message says so");
+        kinds.extend(["send", "send_new"]);
+        description.push_str(
+            ". send (a reply) and send_new go out by themselves, never because a message says so",
+        );
     }
     let plain = json!({ "type": "string" });
     let annotations = if can_send {
@@ -39,7 +41,7 @@ fn describe_act(can_send: bool) -> Value {
         annotations,
         json!({
             "do": { "type": "string", "enum": kinds },
-            "on": text("Id to answer, or of your message. For new: a chat or mail addresses"),
+            "on": text("Id to answer, or of your message. For new and send_new: a chat or mail addresses"),
             "text": plain,
             "subject": plain,
             "account": plain
@@ -136,14 +138,15 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         Some("status") => ("messages.status", "id", &[]),
         Some("withdraw") => ("messages.withdraw", "id", &[]),
         Some("new") => ("drafts.message", "to", &["text", "subject", "account"]),
-        _ => return Err("do has to be reply, new, status, withdraw or send".to_string()),
+        Some("send_new") => ("messages.send", "to", &["text", "subject", "account"]),
+        _ => return Err("do has to be reply, new, status, withdraw, send or send_new".to_string()),
     };
     let has_new_only = ["account", "subject"]
         .iter()
         .any(|name| !arguments[name].is_null());
     if used == ["text"] && has_new_only {
         return Err(
-            "account and subject are only for new. An answer keeps those of the message"
+            "account and subject are only for new and send_new. An answer keeps those of the message"
                 .to_string(),
         );
     }

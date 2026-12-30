@@ -59,6 +59,9 @@ function resolveScopedDb(host: AgentHost, rawToken: string): ScopedDb | undefine
   });
 }
 
+/** What puts something in the outbox. */
+const SENDING_CALLS: ReadonlySet<string> = new Set(["replies.send", "messages.send"]);
+
 /** Answers token-holding assistants and tells the app, at most once a second, that they were active. */
 export class LocalAgentCalls {
   readonly accessRequests = new AccessRequests();
@@ -104,7 +107,7 @@ export class LocalAgentCalls {
     if (!outcome.ok && outcome.code === "unauthorized") {
       return explainRefusedToken(this.accessRequests, call.token) ?? outcome;
     }
-    if (outcome.ok && call.operation === "replies.send") this.outbox.scheduleOutboxSweep();
+    if (outcome.ok && SENDING_CALLS.has(call.operation)) this.outbox.scheduleOutboxSweep();
     if (store.revision !== revisionBefore) {
       this.scheduleNotice();
     }
