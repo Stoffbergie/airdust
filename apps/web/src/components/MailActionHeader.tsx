@@ -4,6 +4,7 @@ import { Archive, Check, Clock, Flag, Forward, Inbox } from "lucide-react";
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { AgentCopyButton } from "./AgentCopyButton.tsx";
 import { type MailFiling, MailMoreMenu } from "./MailMoreMenu.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 const TOOLBAR_BTN =
@@ -83,6 +84,7 @@ export function MailActionHeader(props: MailActionHeaderProps) {
       >
         {props.subject}
       </h2>
+      <HeaderWords page={props.item.id} />
       <Toolbar
         aria-label="Message actions"
         className="ml-auto inline-flex shrink-0 items-center gap-1"

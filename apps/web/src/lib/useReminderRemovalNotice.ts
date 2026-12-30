@@ -1,8 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { FailedReminderRemoval } from "@airdust/contracts";
+
+import { tell } from "./headerNotices.ts";
 
 /** Says once why a deleted reminder came back, also when that happened while away. */
 export function useReminderRemovalNotice(revision: number): void {
@@ -11,7 +12,7 @@ export function useReminderRemovalNotice(revision: number): void {
     void callDaemonRpc<ReadonlyArray<FailedReminderRemoval>>("reminders.takeFailedRemovals")
       .then((removals) => {
         for (const { title, reason } of removals) {
-          toast(`“${title}” was not deleted. ${reason}`);
+          tell(`“${title}” was not deleted. ${reason}`, { outlivesWindow: true });
         }
       })
       .catch(() => undefined);

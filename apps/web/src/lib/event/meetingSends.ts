@@ -1,10 +1,9 @@
 // @effect-diagnostics cryptoRandomUUID:off
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { MeetingAnswer, MeetingAnswerInput } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import { tell } from "../headerNotices.ts";
 import { WAITING_FOR_NETWORK } from "../heldMailActions.ts";
 import { showFailure, undoTime } from "../notices.ts";
 
@@ -33,7 +32,7 @@ export async function takeBackSend(outboxId: string): Promise<boolean> {
       "meetings.takeBack",
       { outboxId },
     );
-    toast(isTakenBack ? "Nothing was sent" : "This was already sent");
+    tell(isTakenBack ? "Nothing was sent" : "This was already sent");
     return isTakenBack;
   } catch (err) {
     showFailure(err, "Could not take it back");
@@ -44,11 +43,11 @@ export async function takeBackSend(outboxId: string): Promise<boolean> {
 /** Says that something goes to others, with an undo for as long as it did not leave. */
 export function announceSend({ outboxId, state, sendsAt }: QueuedSend, label: string): void {
   if (state === "staged_no_send") {
-    toast("Kept here. Sending is off, so nobody hears about it");
+    tell("Kept here. Sending is off, so nobody hears about it");
     return;
   }
   if (state === "confirmed" || state === "dispatching") {
-    toast("Already sent");
+    tell("Already sent");
     return;
   }
   if (state === "failed") {
@@ -60,7 +59,7 @@ export function announceSend({ outboxId, state, sendsAt }: QueuedSend, label: st
   if (state !== "pending_undo") {
     throw new KnownFailure("A newer change already took the place of this one");
   }
-  toast(sendsAt === undefined ? WAITING_FOR_NETWORK : label, {
+  tell(sendsAt === undefined ? WAITING_FOR_NETWORK : label, {
     ...undoTime(sendsAt),
     action: { label: "Undo", onAction: () => void takeBackSend(outboxId) },
   });
@@ -110,7 +109,7 @@ export function cancelMeeting(eventId: string): Promise<boolean> {
 export function sendAgain(outboxId: string): Promise<boolean> {
   return attempt(async () => {
     const queued = await callDaemonRpc<QueuedSend>("meetings.sendAgain", { outboxId });
-    if (queued.state === "confirmed") toast("It did go out");
+    if (queued.state === "confirmed") tell("It did go out");
     else announceSend(queued, "Sending again…");
   }, "It could not be sent");
 }

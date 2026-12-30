@@ -1,5 +1,4 @@
 // @effect-diagnostics globalFetch:off
-import { toast } from "@ui-sdk/react/toast";
 import type { ClipboardEvent, DragEvent, SyntheticEvent } from "react";
 
 import {
@@ -10,6 +9,7 @@ import {
 import { readFailure, refuse } from "@airdust/shared/knownFailure";
 
 import { isDraftSending, readUploads, setUploads } from "./draftActivity.ts";
+import { tell } from "./headerNotices.ts";
 import { showFailure, showFailureNotice } from "./notices.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
@@ -44,7 +44,7 @@ export function keepAccepted(
   accepted: AcceptedFiles,
 ): ReadonlyArray<PickedFile> {
   if (accepted === "any" || files.every(isPicture)) return files;
-  toast("Teams takes PNG, JPEG and GIF pictures from here. Send other files in Teams itself");
+  tell("Teams takes PNG, JPEG and GIF pictures from here. Send other files in Teams itself");
   return files.filter(isPicture);
 }
 
@@ -153,7 +153,7 @@ export async function attachFiles(
     ...draft.attachments.map((file) => file.sizeBytes),
   ];
   if (sizes.reduce((sum, size) => sum + size, 0) > MAX_TOTAL_BYTES) {
-    toast("Attachments can be 20 MB together at most");
+    tell("Attachments can be 20 MB together at most");
     return;
   }
   setUploads(draft.id, waiting);

@@ -1,7 +1,6 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
+import { tell } from "./headerNotices.ts";
 import { showFailure } from "./notices.ts";
 import { type PreparedEmail, saveEmail, toEmailDraft } from "./savedDrafts.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -28,7 +27,7 @@ export function createForwardMailAction(
         saveEmail(draft);
         ctx.openComposeUnlessBusy(draft);
         if (missingFiles.length > 0) {
-          toast(`Not attached, Mail has not downloaded it: ${missingFiles.join(", ")}`);
+          tell(`Not attached, Mail has not downloaded it: ${missingFiles.join(", ")}`);
         }
       } catch (err) {
         showFailure(err, "Could not forward this email");

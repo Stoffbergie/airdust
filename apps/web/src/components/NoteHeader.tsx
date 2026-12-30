@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { flagNote } from "../lib/notes/noteActions.ts";
 import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { AgentCopyButton } from "./AgentCopyButton.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { ICON_BUTTON, IconButton } from "./ui/icon-button.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
@@ -28,7 +29,8 @@ export function NoteHeader({ note, title, actions, deletion }: NoteHeaderProps) 
           <SourceBrandIcon kind="notes" size={18} />
         )}
       </IconTooltip>
-      <div className="flex min-w-0 flex-1 items-center gap-2">{title}</div>
+      <div className="flex min-w-[120px] flex-1 items-center gap-2">{title}</div>
+      <HeaderWords page={note.id} />
       <div className="flex shrink-0 items-center gap-0.5">
         {actions}
         {!note.locked && (

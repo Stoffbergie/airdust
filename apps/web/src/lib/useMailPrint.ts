@@ -1,9 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { MailThreadDetail } from "@airdust/contracts";
 
 import { type DesktopPrinter, printOnDesktop } from "./desktopHost.ts";
+import { tell } from "./headerNotices.ts";
 import { showFailure } from "./notices.ts";
 import { listPrintableFiles, type PrintableFile } from "./printableFiles.ts";
 import { type PrintedPages, usePrintedPages } from "./usePrintedPages.ts";
@@ -70,7 +70,7 @@ async function submitPrintJob(args: {
     attachments: args.attachments,
     printerId: args.printer.id,
   });
-  toast(`Printing on ${args.printer.name}`);
+  tell(`Printing on ${args.printer.name}`);
 }
 
 function usePrintSubmission(onDoneRef: { readonly current: () => void }) {

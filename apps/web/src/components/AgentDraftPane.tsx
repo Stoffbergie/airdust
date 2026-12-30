@@ -8,6 +8,7 @@ import type { AgentDraftDetailView, InboxItem, NavSection } from "../lib/workspa
 import { AgentDraftBody } from "./AgentDraftBody.tsx";
 import { DraftConversationEntry } from "./DraftConversationEntry.tsx";
 import { DraftEvent } from "./DraftEvent.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -42,6 +43,7 @@ function DraftPaneHeader(props: {
         {title}
       </h2>
       <span className="shrink-0 text-[13px] text-ink-muted">Drafted by {agentClient}</span>
+      <HeaderWords page={item.id} />
       {draft !== undefined && (
         <span className="ml-auto shrink-0">
           <IconTooltip label="Discard draft">

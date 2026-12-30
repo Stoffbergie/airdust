@@ -1,10 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { AnsweredMessage, WrittenText } from "@airdust/contracts";
 
 import { isAttaching, noteMovedDraft } from "./draftActivity.ts";
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
+import { endTold, tell } from "./headerNotices.ts";
 import { type CancelledSend, describeCancel, WAITS_AS_DRAFT } from "./heldMailActions.ts";
 import { showFailure } from "./notices.ts";
 import {
@@ -217,7 +216,7 @@ async function applyCancelledChat(
 ): Promise<void> {
   const outcome = describeNotRestored(res);
   if (outcome !== undefined) {
-    toast(outcome);
+    tell(outcome);
     return;
   }
   const isShared = res.isShared === true || isSharedChatSend(outboxId);
@@ -225,7 +224,7 @@ async function applyCancelledChat(
   forgetSharedChatSend(outboxId);
   const { attachments } = res;
   if (isShared || target.draftKey === undefined || target.targetKey === undefined) {
-    toast(target.isUncertain ? "Removed from Unsent" : "Not sent");
+    tell(target.isUncertain ? "Removed from Unsent" : "Not sent");
   } else if (res.body !== undefined || (attachments !== undefined && attachments.length > 0)) {
     await restoreTakenBackChat(
       target.targetKey,
@@ -250,7 +249,7 @@ export async function takeBackChatMessage(
   const useRemembered = options?.useRememberedBox === true;
   const targetKey =
     draftKey !== undefined && useRemembered ? resolveChatDraftKey(outboxId, draftKey) : draftKey;
-  toast.dismiss(sendNoticeId(outboxId));
+  endTold(sendNoticeId(outboxId));
   try {
     const res = await callDaemonRpc<CancelChatReply>("chat.cancelMessage", {
       outboxId,
@@ -273,7 +272,7 @@ export async function takeBackChatMessage(
 export async function stopAgentMessage(outboxId: string): Promise<void> {
   try {
     const res = await callDaemonRpc<CancelledSend>("outbox.cancel", { outboxId });
-    toast(describeCancel(res, true) ?? WAITS_AS_DRAFT);
+    tell(describeCancel(res, true) ?? WAITS_AS_DRAFT);
   } catch (err) {
     showFailure(err, "Could not stop the message");
   }
@@ -293,7 +292,7 @@ export function announceChatSend(
     readonly keepSeparate?: boolean;
   },
 ): void {
-  toast(label, {
+  tell(label, {
     id: sendNoticeId(outboxId),
     action: {
       label: "Undo",

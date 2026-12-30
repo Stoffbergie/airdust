@@ -1,10 +1,9 @@
 // @effect-diagnostics globalDate:off
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NoteBlock } from "@airdust/contracts";
 import { formatClock, timeOnDay } from "@airdust/shared/inboxTime";
 
+import { tell } from "../headerNotices.ts";
 import { nameDay } from "../meetingAsk.ts";
 import { showFailure } from "../notices.ts";
 import { offerReminderAccess } from "../reminderAccess.ts";
@@ -124,7 +123,7 @@ async function showReminder(
         ? state
         : appendReminderBadge(state, line, text, reminderId),
   );
-  if (!updated) toast(`Reminder set for ${text}`);
+  if (!updated) tell(`Reminder set for ${text}`);
 }
 
 async function addReminder(
@@ -134,7 +133,7 @@ async function addReminder(
 ): Promise<void> {
   const { title, notes, dueAt, line } = asked;
   if (reminders.isSampleMode === true && !reminders.isChangeAllowed) {
-    toast(SAMPLE_MODE_MESSAGE);
+    tell(SAMPLE_MODE_MESSAGE);
     return;
   }
   const askAccess = () =>
@@ -154,7 +153,7 @@ async function addReminder(
   addingLines.add(lineKey);
   try {
     if (!(await writing.save())) {
-      toast("Save this note before setting a reminder.");
+      tell("Save this note before setting a reminder.");
       return;
     }
     const { id } = await callDaemonRpc<{ readonly id?: string }>("reminders.create", {
@@ -184,7 +183,7 @@ async function restoreReminder(
       id: reminder.id,
     });
     if (!ok) {
-      toast("Apple Reminders already deleted this one");
+      tell("Apple Reminders already deleted this one");
       return;
     }
     deletedReminderIds.delete(reminder.id);
@@ -232,7 +231,7 @@ async function removeReminder(
     return;
   }
   if (reminders.isSampleMode === true && !reminders.isChangeAllowed) {
-    toast(SAMPLE_MODE_MESSAGE);
+    tell(SAMPLE_MODE_MESSAGE);
     return;
   }
   const { title } = reminder;
@@ -256,7 +255,7 @@ async function removeReminder(
     knownReminders.delete(reminderId);
     recordDeletedReminder(reminderId);
     const dropped = dropBadgeFromNote(writing.id, reminderId);
-    toast("Reminder deleted", {
+    tell("Reminder deleted", {
       action: {
         label: "Undo",
         onAction: () =>

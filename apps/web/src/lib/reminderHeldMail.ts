@@ -1,9 +1,8 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView } from "@airdust/contracts";
 
 import { isAttaching } from "./draftActivity.ts";
+import { tell } from "./headerNotices.ts";
 import { checkReminderDraft, readReminderDraftStatus } from "./reminderDraftKey.ts";
 import { restoreCancelledMail } from "./restoreDraft.ts";
 import type { LocalDraftEntry } from "./savedDraftEntries.ts";
@@ -46,11 +45,11 @@ export async function openUnsentReminderReply(
       : await callDaemonRpc<InboxItemView | null>("inbox.getItem", { id: mail.inboxId });
   if (hasOpenedOther()) return;
   if (target === null) {
-    toast("The original mail is no longer available");
+    tell("The original mail is no longer available");
     return;
   }
   if (!moveReminderReplyToMail(mail.draftKey, target.id)) {
-    toast("Wait for the file to finish attaching before moving this reply");
+    tell("Wait for the file to finish attaching before moving this reply");
     return;
   }
   ctx.openMail(target.id);

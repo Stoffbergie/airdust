@@ -1,9 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { MailAccessNews, RefusedMailMove } from "@airdust/contracts";
 
+import { tell } from "./headerNotices.ts";
 import { tellMailAccess } from "./inboxMoves.ts";
 
 function describeRefusedMove({ action, sender, folderName }: RefusedMailMove): string {
@@ -29,7 +29,7 @@ export function useRefusedMoveNotice(revision: number): void {
     void callDaemonRpc<ReadonlyArray<RefusedMailMove>>("inbox.takeRefusedMoves")
       .then((moves) => {
         const text = describeRefusedMoves(moves);
-        if (text !== undefined) toast(text);
+        if (text !== undefined) tell(text, { outlivesWindow: true });
       })
       .catch(() => undefined);
     void callDaemonRpc<MailAccessNews | null>("inbox.takeMailAccess")

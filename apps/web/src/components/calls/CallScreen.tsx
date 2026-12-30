@@ -1,8 +1,6 @@
 import { Minimize2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import { findCallApp } from "@airdust/shared/calendarLinks";
-
 import { closeCallLobby } from "../../lib/callLobby.ts";
 import type { LiveCall } from "../../lib/calls/callState.ts";
 import { leaveCall, startCall } from "../../lib/calls/liveCall.ts";
@@ -10,9 +8,9 @@ import { useEscapeFrom } from "../../lib/calls/useEscapeFrom.ts";
 import { openInCallApp } from "../../lib/desktopHost.ts";
 import { CloseButton } from "../ui/close-button.tsx";
 import { IconButton } from "../ui/icon-button.tsx";
-import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { CallButtons } from "./CallButtons.tsx";
 import { CallDeviceMenu } from "./CallDeviceMenu.tsx";
+import { CallHeader } from "./CallHeader.tsx";
 import { CallProblems } from "./CallProblems.tsx";
 import { CallStage } from "./CallStage.tsx";
 import { CallTime } from "./CallTime.tsx";
@@ -74,28 +72,29 @@ export function CallScreen({ call }: { readonly call: LiveCall }) {
       aria-label={lobby.title}
       className="airdust-sheet-canvas absolute inset-0 z-[45] col-[2/-1] row-start-1 m-0 flex h-auto max-h-none w-auto max-w-none min-w-0 flex-col border-0 p-0 text-ink outline-none"
     >
-      <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-4 pl-6">
-        <SourceBrandIcon kind={findCallApp(lobby.joinUrl) ?? "calendar"} size={18} />
-        <h2 className="min-w-0 truncate text-[15px] font-[650] text-ink" title={lobby.title}>
-          {lobby.title}
-        </h2>
-        {status === "joined" && joinedAtMs !== undefined && <CallTime sinceMs={joinedAtMs} />}
-        {status === "reconnecting" && (
-          <span className="text-[13px] text-ink-muted">Reconnecting…</span>
+      <CallHeader
+        title={lobby.title}
+        joinUrl={lobby.joinUrl}
+        state={
+          <>
+            {status === "joined" && joinedAtMs !== undefined && <CallTime sinceMs={joinedAtMs} />}
+            {status === "reconnecting" && (
+              <span className="text-[13px] text-ink-muted">Reconnecting…</span>
+            )}
+          </>
+        }
+      >
+        {hasFailed ? (
+          <CloseButton label="Close" onClick={goAway} />
+        ) : (
+          <>
+            <CallDeviceMenu call={call} />
+            <IconButton label="Make small" shortcut="Esc" onClick={closeCallLobby}>
+              <Minimize2 size={16} strokeWidth={1.8} aria-hidden="true" />
+            </IconButton>
+          </>
         )}
-        <span className="ml-auto inline-flex shrink-0 gap-1">
-          {hasFailed ? (
-            <CloseButton label="Close" onClick={goAway} />
-          ) : (
-            <>
-              <CallDeviceMenu call={call} />
-              <IconButton label="Make small" shortcut="Esc" onClick={closeCallLobby}>
-                <Minimize2 size={16} strokeWidth={1.8} aria-hidden="true" />
-              </IconButton>
-            </>
-          )}
-        </span>
-      </header>
+      </CallHeader>
       {hasFailed ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-8 py-6">
           <FailedCall call={call} />

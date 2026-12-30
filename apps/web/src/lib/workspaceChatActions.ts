@@ -1,5 +1,3 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc, DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
 
@@ -10,6 +8,7 @@ import {
   rememberChatDraftKey,
 } from "./chatDelivery.ts";
 import { toSentText } from "./draftText.ts";
+import { endTold, tell } from "./headerNotices.ts";
 import { WAITING_FOR_NETWORK } from "./heldMailActions.ts";
 import { describeFailure, showFailure, showFailureNotice, UNFORESEEN } from "./notices.ts";
 import type { SendReply } from "./sendReply.ts";
@@ -111,19 +110,19 @@ async function runChatSessionUnlock(
       );
       return false;
     }
-    toast.dismiss(noticeId);
+    endTold(noticeId);
     if (
       options?.accountId !== undefined &&
       res.signedInAccountIds !== undefined &&
       !res.signedInAccountIds.includes(options.accountId)
     ) {
-      toast(elsewhere);
+      tell(elsewhere);
       return false;
     }
     if (res.signedInAccountIds !== undefined) {
       options?.onSignedIn?.(res.signedInAccountIds);
     }
-    toast(
+    tell(
       res.isReading
         ? `Getting ${label} conversations…`
         : `${label} is connected, but its signed-in accounts are switched off`,
@@ -181,9 +180,7 @@ function announceStagedChat(
     });
     return;
   }
-  toast(
-    STAGED_STATE_MESSAGES[state ?? ""] ?? "This message is already being sent or has been sent",
-  );
+  tell(STAGED_STATE_MESSAGES[state ?? ""] ?? "This message is already being sent or has been sent");
 }
 
 async function isStoredWithoutAnswer(

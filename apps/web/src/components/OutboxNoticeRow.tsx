@@ -1,6 +1,6 @@
 import type { OutboxItemView } from "@airdust/contracts";
 
-import { type RowNotice, useNoticeInView } from "../lib/rowNotices.ts";
+import type { RowNotice } from "../lib/rowNotices.ts";
 import { RowNoticeUndo } from "./RowNoticeUndo.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -10,9 +10,8 @@ export function OutboxNoticeRow(props: {
   readonly notice: RowNotice;
 }) {
   const { source, notice } = props;
-  const rowRef = useNoticeInView(notice);
   return (
-    <div ref={rowRef} className="flex h-[48px] w-full items-center gap-2.5 px-3">
+    <div className="flex h-[48px] w-full items-center gap-2.5 px-3">
       <span className="opacity-50">
         <SourceBrandIcon kind={source} size={20} />
       </span>

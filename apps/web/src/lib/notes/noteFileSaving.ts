@@ -1,11 +1,10 @@
 // @effect-diagnostics globalFetch:off
-import { toast } from "@ui-sdk/react/toast";
-
 import { fetchFromDaemon } from "@airdust/client-runtime/daemonClient";
 import type { NoteFile } from "@airdust/contracts";
 import { type FailureAnswer, readFailure } from "@airdust/shared/knownFailure";
 
 import { saveAsDownload } from "../desktopHost.ts";
+import { tell } from "../headerNotices.ts";
 import { showFailure } from "../notices.ts";
 import { flushOpenNote } from "./noteSaver.ts";
 
@@ -57,7 +56,7 @@ export async function fetchNoteFile(noteId: string, file: NoteFile): Promise<Fil
 async function saveNoteFile(noteId: string, file: NoteFile): Promise<void> {
   try {
     const original = await fetchNoteFile(noteId, file);
-    if (original === undefined) toast("This file is not on this Mac.");
+    if (original === undefined) tell("This file is not on this Mac.");
     else saveAsDownload(original, original.name);
   } catch (error) {
     showFailure(error, "The file could not be saved");

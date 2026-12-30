@@ -9,6 +9,7 @@ import type { MeetingPhase } from "../lib/meetingTimes.ts";
 import type { InboxItem, RsvpHorizonView } from "../lib/workspaceTypes.ts";
 import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
 import { ContextMenu } from "./ui/context-menu.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { JoinCallButton } from "./ui/join-call-button.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
@@ -92,6 +93,7 @@ export function MeetingHeader({
       <span className="min-w-0 truncate text-[15px] font-[650] text-ink" title={title}>
         {title}
       </span>
+      <HeaderWords page={item.id} />
       <div className="ml-auto flex shrink-0 items-center gap-2">
         {call !== undefined && phase !== "over" && (
           <>

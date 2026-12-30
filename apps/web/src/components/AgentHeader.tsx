@@ -6,6 +6,7 @@ import type { AgentConnection } from "../lib/workspaceTypes.ts";
 import { AgentIconPicker } from "./AgentIconPicker.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { AgentMark } from "./ui/agent-mark.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 
 interface AgentHeaderProps {
   readonly agent: AgentConnection;
@@ -143,6 +144,7 @@ export function AgentHeader(props: AgentHeaderProps) {
       <span className="ml-0.5 min-w-0 flex-1 truncate text-[13.5px] text-ink-muted">
         {describeLastUse(agent)}
       </span>
+      <HeaderWords page={agent.id} />
       <AccessButtons {...props} />
     </header>
   );

@@ -1,9 +1,9 @@
 // @effect-diagnostics globalTimers:off
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect } from "react";
 
 import type { AgentDraftDetailView } from "@airdust/contracts";
 
+import { endTold } from "./headerNotices.ts";
 import { type FailureNotice, showFailureNotice } from "./notices.ts";
 import { readRowName } from "./rowNotices.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
@@ -20,9 +20,11 @@ function lineId(inboxId: string): string {
   return `draft-failure-${inboxId}`;
 }
 
-/** Says along the bottom of the window why a draft that is not open was not approved. */
+/** Says in the header of the page on screen why a draft that is not open was not approved. */
 export function showDraftFailure(item: DraftRow, notice: FailureNotice): void {
-  showFailureNotice({ ...notice, text: `${readRowName(item)}: ${notice.text}` }, lineId(item.id));
+  showFailureNotice({ ...notice, text: `${readRowName(item)}: ${notice.text}` }, lineId(item.id), {
+    outlivesWindow: true,
+  });
 }
 
 /** Moves the failure of a draft that was just left there, unless the draft itself is gone. */
@@ -33,7 +35,7 @@ export function moveDraftFailure(item: DraftRow, notice: FailureNotice): void {
 }
 
 export function hideDraftFailure(inboxId: string): void {
-  toast.dismiss(lineId(inboxId));
+  endTold(lineId(inboxId));
 }
 
 /** Takes away what failed with a draft once that draft was sent or deleted. */

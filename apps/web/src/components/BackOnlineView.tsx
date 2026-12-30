@@ -8,6 +8,7 @@ import { formatSyncedTime } from "../lib/networkActions.ts";
 import { describeOutboxReason } from "../lib/outboxLabels.ts";
 import { useBackOnlineSummary, useDismissBackOnline } from "../lib/useBackOnlineSummary.ts";
 import { BackOnlineHeldSection } from "./BackOnlineHeldSection.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const MOVED_DATE_FMT = new Intl.DateTimeFormat(undefined, {
@@ -241,6 +242,7 @@ export function BackOnlineView(props: BackOnlineViewProps) {
           <span className="text-[14px] text-ink-muted tabular-nums">{clockLabel}</span>
         )}
         <span className="flex-1" />
+        <HeaderWords page="back-online" />
         <button
           type="button"
           disabled={dismissing}

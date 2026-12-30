@@ -1,9 +1,8 @@
 // @effect-diagnostics globalTimers:off
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NoteDocument, NoteSaveResult } from "@airdust/contracts";
 
+import { tell } from "../headerNotices.ts";
 import { forgetUnsavedNote, keepUnsavedNote, type UnsavedNote } from "./noteJournal.ts";
 import { isSameText, type MergedText, mergeNoteTexts, type NoteText } from "./noteMerge.ts";
 import { createNoteId, withoutLastLines } from "./noteState.ts";
@@ -136,7 +135,7 @@ export class NoteSaver {
       unfinished.set(id, saver);
       saver.keep();
     }
-    toast("A recovered note is too long to save.", {
+    tell("A recovered note is too long to save.", {
       description: note.text.title || "New note",
     });
   }

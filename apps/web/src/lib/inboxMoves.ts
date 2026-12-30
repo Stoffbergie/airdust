@@ -1,8 +1,7 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxTriageResult, MailAccessNews } from "@airdust/contracts";
 
+import { endTold } from "./headerNotices.ts";
 import { showFailure, showFailureNotice } from "./notices.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
@@ -22,14 +21,14 @@ const MAIL_ACCESS_NOTICE = "mail-access";
 /** Says that macOS keeps Airdust from moving mail and where to allow it, until it is allowed. */
 export function tellMailAccess(news: MailAccessNews): void {
   if (news === "allowed") {
-    toast.dismiss(MAIL_ACCESS_NOTICE);
+    endTold(MAIL_ACCESS_NOTICE);
     return;
   }
   const notice = {
     text: "Airdust may not change Apple Mail. Allow it in System Settings, under Automation",
     settings: "automation",
   } as const;
-  showFailureNotice(notice, MAIL_ACCESS_NOTICE);
+  showFailureNotice(notice, MAIL_ACCESS_NOTICE, { outlivesWindow: true });
 }
 
 /**

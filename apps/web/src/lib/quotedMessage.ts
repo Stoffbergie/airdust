@@ -1,9 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useCallback, useEffect, useRef } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { QuotedMessageView } from "@airdust/contracts";
 
+import { tell } from "./headerNotices.ts";
 import { showFailure } from "./notices.ts";
 import type { ChatVisit } from "./useChatLoader.ts";
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
@@ -43,7 +43,7 @@ async function openQuotedMessage(
       showMessage({ messageId: place.messageId, threadParentId: reached.threadParentId });
       return;
     }
-    toast(
+    tell(
       reached.state === "gone"
         ? "This message is no longer available."
         : "This message is much further back. Click again to look further.",

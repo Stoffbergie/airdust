@@ -1,6 +1,6 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect } from "react";
 
+import { tell } from "../headerNotices.ts";
 import type { NoteSummaryView } from "../workspaceTypes.ts";
 
 /** When notes were deleted in this window. */
@@ -19,7 +19,7 @@ function tellReturned(notes: ReadonlyArray<NoteSummaryView>): void {
     const deletedAt = deletedAtById.get(note.id);
     if (deletedAt === undefined || note.updatedAt <= deletedAt) continue;
     deletedAtById.delete(note.id);
-    toast(`"${note.title || "New note"}" is back`, {
+    tell(`"${note.title || "New note"}" is back`, {
       description: "It was still being written in another window.",
     });
   }

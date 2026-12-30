@@ -2,6 +2,7 @@ import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/reac
 import type { ReactNode } from "react";
 
 import { useDimmedApp } from "../lib/overlayScrim.ts";
+import { HeaderWords } from "./ui/header-words.tsx";
 
 interface SourceSetupShellProps {
   readonly stepIndex?: number | undefined;
@@ -62,6 +63,7 @@ export function SourceSetupShell({
             ))}
           </div>
         )}
+        <HeaderWords level="window" page="setup" />
         {children}
       </DialogContent>
     </Dialog>

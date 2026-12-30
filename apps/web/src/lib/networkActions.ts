@@ -1,9 +1,8 @@
 // @effect-diagnostics globalDate:off
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NetworkView } from "@airdust/contracts";
 
+import { tell } from "./headerNotices.ts";
 import { WAITS_AS_DRAFT } from "./heldMailActions.ts";
 import { showFailure } from "./notices.ts";
 import { nameOutboxItem } from "./outboxLabels.ts";
@@ -41,7 +40,7 @@ export async function discardOutboxWithUndo(
     }>("outbox.discard", { outboxId });
     endReplyUndo(outboxId);
     if (reopenedDraftInboxId !== undefined) {
-      toast(WAITS_AS_DRAFT);
+      tell(WAITS_AS_DRAFT);
       return true;
     }
     showRowNotice({

@@ -1,10 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import type { AnsweredMessage } from "@airdust/contracts";
 import { isSameMailPeople } from "@airdust/shared/mailAddresses";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import { type DraftText, joinDraftTexts } from "./draftText.ts";
+import { tell } from "./headerNotices.ts";
 import {
   type CancelledMail,
   EMPTY_REPLY,
@@ -227,7 +226,7 @@ export function restoreCancelledMail(
   else if (isSameReply(current, cancelled)) mergeSameReply(key, current, cancelled);
   else {
     saveReply(key, { ...cancelled, setAside: current });
-    toast("Your other reply comes back after this one");
+    tell("Your other reply comes back after this one");
   }
   return undefined;
 }

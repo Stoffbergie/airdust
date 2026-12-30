@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type RefObject, useRef } from "react";
 
 import { useReturnedFocus } from "../lib/useReturnedFocus.ts";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { PaneDivider } from "./ui/pane-divider.tsx";
 
 /**
@@ -33,6 +34,7 @@ export function ChatSidePane(props: {
     >
       <header className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-hairline pr-[18px] pl-6">
         <h3 className="min-w-0 truncate text-[15px] font-[650] text-ink">{props.title}</h3>
+        <HeaderWords level="beside" page={props.title} />
         <button
           ref={closeButtonRef}
           type="button"

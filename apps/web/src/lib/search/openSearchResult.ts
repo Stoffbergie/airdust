@@ -1,10 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import type { SearchResultView } from "@airdust/contracts";
 
 import { isWritableCalendar } from "../calendarEventDraft.ts";
 import { canStartChats } from "../chatAccounts.ts";
 import { EMPTY_EMAIL_DRAFT } from "../composeHelpers.ts";
+import { tell } from "../headerNotices.ts";
 import { newDraftId } from "../savedDrafts.ts";
 import type { useAirdustWorkspace } from "../useAirdustWorkspace.ts";
 import { chooseFirstSender } from "../useEmailDraft.ts";
@@ -41,7 +40,7 @@ export function createSearchActions(
   const mailState = ws.snapshot?.appleMail;
   const unlessInEvent = (start: () => void) => {
     const isInEvent = ws.newEventDraftId !== null || ws.activeModal === "calendar-event";
-    if (isInEvent) toast("Finish or close your new event first");
+    if (isInEvent) tell("Finish or close your new event first");
     else start();
   };
   return {

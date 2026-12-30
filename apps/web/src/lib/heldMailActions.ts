@@ -1,8 +1,7 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { UnsentMailView } from "@airdust/contracts";
 
+import { tell } from "./headerNotices.ts";
 import { showFailure, undoTime } from "./notices.ts";
 import {
   forgetMailDraftKey,
@@ -123,7 +122,7 @@ async function editOnce(id: string, edit: () => Promise<boolean>): Promise<boole
 
 function restoreMail(mail: CancelledMail, draftKey?: string): SavedEmail | undefined {
   const missingFiles = mail.kind === "new" ? (mail.missingFiles ?? []) : [];
-  if (missingFiles.length > 0) toast(`Not saved, attach again: ${missingFiles.join(", ")}`);
+  if (missingFiles.length > 0) tell(`Not saved, attach again: ${missingFiles.join(", ")}`);
   return restoreCancelledMail(mail, draftKey);
 }
 
@@ -179,7 +178,7 @@ async function takeOutToEdit(
   }>("outbox.edit", { outboxId });
   endReplyUndo(outboxId);
   if (mail === undefined) {
-    if (mayHaveBeenSent) toast(MAY_HAVE_BEEN_SENT);
+    if (mayHaveBeenSent) tell(MAY_HAVE_BEEN_SENT);
     return reopenedDraftInboxId === undefined
       ? undefined
       : { kind: "draft", inboxId: reopenedDraftInboxId };
@@ -209,7 +208,7 @@ export function openRestoredMail(
 ): boolean {
   if (placed?.kind === "email") {
     if (hasMovedOn?.()) {
-      toast("Draft kept in Unsent");
+      tell("Draft kept in Unsent");
       return true;
     }
     ctx.openCompose(placed.email, { keepActiveEvent: true });
@@ -227,7 +226,7 @@ export function openRestoredMail(
   );
 }
 
-async function openReminderReplyWithToast(
+async function openReminderReplyAndTell(
   ctx: WorkspaceActionContext,
   draft: LocalDraftEntry,
 ): Promise<void> {
@@ -258,10 +257,10 @@ export function createHeldMailActions(
         }>("outbox.send", { outboxId });
         const text = res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Queued to send";
         const undo = () => void cancelQueued({ ...mail, isInView: false });
-        if (res.state === "confirmed") toast("This was already sent");
+        if (res.state === "confirmed") tell("This was already sent");
         else if (mail.isInView) keepReplyUndo(outboxId, { text, sendsAt: res.sendsAt, undo });
         else {
-          toast(text, { ...undoTime(res.sendsAt), action: { label: "Cancel", onAction: undo } });
+          tell(text, { ...undoTime(res.sendsAt), action: { label: "Cancel", onAction: undo } });
         }
       } catch (err) {
         showFailure(err, "Could not send this message");
@@ -278,7 +277,7 @@ export function createHeldMailActions(
       await refresh(inboxId);
     },
     openReminderReplyDraft: (draft: LocalDraftEntry): Promise<void> =>
-      openReminderReplyWithToast(ctx, draft),
+      openReminderReplyAndTell(ctx, draft),
     editHeldMail: (outboxId: string, inboxId?: string): Promise<boolean> =>
       editOnce(outboxId, async () => {
         const hasMovedOn = ctx.watchOpenings();

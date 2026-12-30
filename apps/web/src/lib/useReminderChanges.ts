@@ -1,10 +1,10 @@
 // @effect-diagnostics globalDate:off
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ReminderChangeResult } from "@airdust/contracts";
 
+import { tell } from "./headerNotices.ts";
 import { showFailure } from "./notices.ts";
 import { formatReminderTime, type ShownClock } from "./reminderLabels.ts";
 import { readShownList, showRowNotice } from "./rowNotices.ts";
@@ -65,16 +65,16 @@ function isAsAsked(change: ReminderChange, readBack: ReadBack): boolean {
 /** Says what Apple Reminders holds when that is something else than what was asked. */
 function tellSurprise(before: ReminderSummaryView, readBack: ReadBack, clock: ShownClock) {
   if (readBack === undefined) {
-    toast("Apple Reminders does not show this change yet");
+    tell("Apple Reminders does not show this change yet");
     return;
   }
   if (readBack.isCompleted) {
-    toast("Apple Reminders still shows this one as done");
+    tell("Apple Reminders still shows this one as done");
     return;
   }
   const { dueAt, isAllDay } = readBack;
   const isRepeated = dueAt !== undefined && before.dueAt !== undefined && dueAt > before.dueAt;
-  toast(
+  tell(
     isRepeated
       ? `Done. It comes back ${formatReminderTime({ dueAt, isAllDay }, clock)}`
       : "Apple Reminders did not tick this one off",
@@ -102,7 +102,7 @@ function offerAccess(
       showFailure(err, "Apple Reminders is still closed to Airdust");
     }
   };
-  toast(question, {
+  tell(question, {
     id,
     action: { label: "Allow", onAction: () => void allow() },
   });
@@ -119,7 +119,7 @@ async function restoreReminder(
     });
     await options.tools.onRefresh();
     if (ok) onRestored?.(reminderId);
-    else toast("Apple Reminders already deleted this one");
+    else tell("Apple Reminders already deleted this one");
     return true;
   } catch (err) {
     showFailure(err, "This reminder could not be brought back");

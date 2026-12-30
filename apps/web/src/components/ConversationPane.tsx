@@ -109,7 +109,12 @@ function ConversationHeader(props: {
   const partner = useDmPartner(conversation, heading, props.view.revision);
   const isMuted = conversation.details?.notify.reach === "nothing";
   return (
-    <ChatHeaderBar heading={heading} partner={partner} isMuted={isMuted}>
+    <ChatHeaderBar
+      heading={heading}
+      page={conversation.channelId}
+      partner={partner}
+      isMuted={isMuted}
+    >
       {heading !== undefined && (
         <>
           <span className="inline-flex @max-[440px]:hidden">

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { AccountSummary } from "@airdust/contracts";
-import { findCallApp, findVideoCallUrl } from "@airdust/shared/calendarLinks";
+import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { closeCallLobby, type LobbyCall } from "../lib/callLobby.ts";
 import { joinCall, findCallAccounts, needsTeamsApp } from "../lib/joinCall.ts";
@@ -12,9 +12,9 @@ import { CallAccountPicker } from "./CallAccountPicker.tsx";
 import { CallDeviceNote } from "./CallDeviceNote.tsx";
 import { CallDevicePickers } from "./CallDevicePickers.tsx";
 import { CallPreview } from "./CallPreview.tsx";
+import { CallHeader } from "./calls/CallHeader.tsx";
 import { LobbyMeeting } from "./LobbyMeeting.tsx";
 import { CloseButton } from "./ui/close-button.tsx";
-import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 function resolveJoinUrl(loaded: LobbyEventState, initialUrl: string): string | undefined {
   if (loaded.status === "loading" || loaded.status === "none") return initialUrl;
@@ -83,15 +83,9 @@ export function CallLobby(props: {
       aria-label={`Before you join ${liveTitle}`}
       className="airdust-sheet-canvas airdust-backdrop-enter absolute inset-0 z-[45] col-[2/-1] row-start-1 m-0 flex h-auto max-h-none w-auto max-w-none min-w-0 flex-col border-0 p-0 text-ink"
     >
-      <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-4 pl-6">
-        <SourceBrandIcon kind={findCallApp(link) ?? "calendar"} size={18} />
-        <h2 className="min-w-0 truncate text-[15px] font-[650] text-ink" title={liveTitle}>
-          {liveTitle}
-        </h2>
-        <span className="ml-auto inline-flex shrink-0">
-          <CloseButton label="Close" onClick={closeCallLobby} />
-        </span>
-      </header>
+      <CallHeader title={liveTitle} joinUrl={link}>
+        <CloseButton label="Close" onClick={closeCallLobby} />
+      </CallHeader>
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-[22px] overflow-y-auto px-8 pt-5 pb-9">
         <CallPreview
           camera={camera}

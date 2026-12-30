@@ -9,8 +9,14 @@ import {
 } from "react";
 
 import { moveToRow, readRowFocus } from "../lib/reminderRowFocus.ts";
-import { findNeighbourId, readListNames, splitReminders } from "../lib/reminderRows.ts";
+import {
+  findNeighbourId,
+  readListNames,
+  readRemindersKey,
+  splitReminders,
+} from "../lib/reminderRows.ts";
 import type { ReminderTools } from "../lib/reminderTools.ts";
+import { useHasLeftRows } from "../lib/rowNotices.ts";
 import { SHOW_ALL, type RemindersPlace } from "../lib/useLibraryPlaces.ts";
 import {
   claimJustDoneToken,
@@ -39,7 +45,9 @@ interface RemindersViewProps {
 
 function useReminderRows(props: RemindersViewProps, justDoneId: string | null) {
   const { place, reminders } = props;
-  const lists = [SHOW_ALL, ...readListNames(reminders)];
+  const hasLeftRows = useHasLeftRows(readRemindersKey(place.list));
+  const names = [SHOW_ALL, ...readListNames(reminders)];
+  const lists = hasLeftRows && !names.includes(place.list) ? [...names, place.list] : names;
   const pickedList = lists.includes(place.list) ? place.list : SHOW_ALL;
   const { toDo, done } = useMemo(() => {
     const isPicked = ({ listName }: ReminderSummaryView) =>

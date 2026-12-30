@@ -1,5 +1,4 @@
 // @effect-diagnostics cryptoRandomUUID:off
-import { toast } from "@ui-sdk/react/toast";
 import {
   type RefObject,
   type SyntheticEvent,
@@ -12,6 +11,7 @@ import {
 
 import { parseSaved, readRaw, writeRaw } from "../lib/draftStorage.ts";
 import { hasWords } from "../lib/draftText.ts";
+import { tell } from "../lib/headerNotices.ts";
 import type { NoteText } from "../lib/notes/noteMerge.ts";
 import {
   listShareableChats,
@@ -197,14 +197,14 @@ export function NoteShareChats({ noteId, revision, sharing, readNote }: NoteShar
   const send = async (target: Chat, words: string) => {
     if (!isChatAvailable(sharing, target.id)) {
       setPicked((current) => (current?.id === target.id ? undefined : current));
-      toast("This chat is no longer available.");
+      tell("This chat is no longer available.");
       return;
     }
     const note = await readNote();
     if (note === undefined) return;
     const payload = writeChatMessage(note, words);
     if (!hasWords(payload.written ?? [])) {
-      toast("There is nothing in this note to send.");
+      tell("There is nothing in this note to send.");
       return;
     }
     const sendKey = `${noteId}:${target.id}`;

@@ -40,7 +40,7 @@ function useMountedRef() {
 
 /**
  * Why a draft was not approved, said in the draft, or with its name once that is off screen. A
- * failure that can be reported stays along the bottom of the window when the draft is left.
+ * failure that can be reported is said in the next header when the draft is left.
  */
 function useDraftFailure(mountedRef: RefObject<boolean>, item: DraftRow) {
   const [failure, setFailure] = useState<FailureNotice>();
