@@ -4,6 +4,7 @@ const YEAR = /(?<!\d)20\d\d(?!\d)/;
 const TIME = /(?<!\d)\d{1,2}[:.h]\d\d(?!\d)/;
 const ADDRESS = /[^\s<>]@[^\s<>]/;
 const INTRO_END = /:$/;
+const SENTENCE_END = /[.!?]$/;
 const ORIGINAL_MARK =
   /^[-_]{2,}\s*(?:original message|oorspronklike boodskap|oorspronkelijk bericht|ursprüngliche nachricht|message d'origine|mensaje original)\s*[-_]{2,}$/i;
 const FORWARD_MARK =
@@ -19,7 +20,7 @@ const INTRO_LINES = 3;
 const MIN_QUOTED_LINES = 3;
 
 function isQuoted(line: string): boolean {
-  return line.startsWith(">");
+  return line.startsWith(">") && !line.startsWith(">=");
 }
 
 function isHeaderBlock(lines: ReadonlyArray<string>): boolean {
@@ -55,7 +56,8 @@ function introducesQuote(lines: ReadonlyArray<string>): boolean {
     const later = lines.slice(index + 1);
     return startsWithIntro(later) || introducesQuote(later);
   });
-  return INTRO_END.test(intro) && saysWho && !startsLater;
+  const hasSentence = lines.slice(0, quoteAt - 1).some((line) => SENTENCE_END.test(line));
+  return INTRO_END.test(intro) && saysWho && !startsLater && !hasSentence;
 }
 
 interface MailText {
@@ -87,9 +89,8 @@ function startsHistory(mail: MailText, index: number): boolean {
   if (index <= lastAnsweredLine) return false;
   if (startsWithIntro(lines.slice(index, index + INTRO_LINES))) return true;
   if (introducesQuote(lines.slice(index, index + INTRO_LINES + 1))) return true;
-  const isAnswered = lastAnsweredLine >= 0;
-  const quotedCount = lines.slice(index).filter(isQuoted).length;
-  return isReply && !isAnswered && isQuoted(line) && quotedCount >= MIN_QUOTED_LINES;
+  if (!isReply || lastAnsweredLine >= 0 || !isQuoted(line)) return false;
+  return lines.slice(index).filter(isQuoted).length >= MIN_QUOTED_LINES;
 }
 
 /**
