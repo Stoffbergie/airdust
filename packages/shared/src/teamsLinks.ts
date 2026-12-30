@@ -22,6 +22,9 @@ export function readTeamsPlace(link: string): TeamsPlace | undefined {
   const { pathname, hash } = new URL(unwrapLink(link));
   const [, kind, chatId, messageId] = PLACE_RE.exec(pathname + hash) ?? [];
   if (kind === undefined || chatId === undefined) return undefined;
-  const isMessage = kind.toLowerCase() === "message";
-  return { chatId: decodePart(chatId), messageId: isMessage ? messageId : undefined };
+  const namesMessage = kind.toLowerCase() === "message" && messageId !== undefined;
+  return {
+    chatId: decodePart(chatId),
+    messageId: namesMessage ? decodePart(messageId) : undefined,
+  };
 }
