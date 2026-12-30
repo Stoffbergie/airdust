@@ -18,6 +18,7 @@ import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { FEEDBACK_RPC_HANDLERS } from "./feedbackRpcHandlers.ts";
 import { NOTIFICATION_RPC_HANDLERS } from "./notificationRpcHandlers.ts";
 import { OUTBOX_RPC_HANDLERS } from "./outboxRpcHandlers.ts";
+import { ownPace } from "./OwnPace.ts";
 import {
   decodeAgentChange,
   readChosenIcon,
@@ -38,6 +39,10 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
 export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   ...SOURCE_RPC_HANDLERS,
   ...FEEDBACK_RPC_HANDLERS,
+  "window.noteUse": (_ctx, p) => {
+    ownPace.noteUse(p["isUsed"] === true);
+    return { ok: true };
+  },
   "agents.change": (ctx, p) => {
     changeAgent(ctx.store, str(p, "agentId"), decodeAgentChange(p["change"]));
     return mutate(ctx);

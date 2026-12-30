@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 import type * as NodeHttp from "node:http";
 
+import { ownPace } from "./OwnPace.ts";
+
 const PING_INTERVAL_MS = 5000;
 
 function revisionFrame(revision: number): string {
@@ -14,6 +16,7 @@ export class WindowEventStream {
 
   start(): void {
     this.pingTimer = setInterval(() => this.send("event: ping\ndata: {}\n\n"), PING_INTERVAL_MS);
+    ownPace.start();
   }
 
   add(req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse, revision: number): void {
@@ -24,7 +27,11 @@ export class WindowEventStream {
     });
     res.write(revisionFrame(revision));
     this.clients.add(res);
-    req.on("close", () => this.clients.delete(res));
+    ownPace.noteWindows(true);
+    req.on("close", () => {
+      this.clients.delete(res);
+      if (!this.hasWindow()) ownPace.noteWindows(false);
+    });
   }
 
   hasWindow(): boolean {
@@ -36,6 +43,7 @@ export class WindowEventStream {
   }
 
   stop(): void {
+    ownPace.stop();
     clearInterval(this.pingTimer);
     for (const client of this.clients) {
       client.end();
