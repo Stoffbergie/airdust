@@ -46,7 +46,9 @@ const FENCE = /^(?<quote>>?) {0,3}(?<fence>`{3,})(?<language>[^`]*)$/;
  * Tells of each line that is code what kind of line the code stands in. Code goes from one line of
  * three or more backticks to the next that is at least as long, or to the end of its quote.
  */
-function findCodeKinds(lines: ReadonlyArray<string>): ReadonlyArray<"text" | "quote" | undefined> {
+export function findCodeKinds(
+  lines: ReadonlyArray<string>,
+): ReadonlyArray<"text" | "quote" | undefined> {
   let open = { quote: "", fence: "" };
   return lines.map((line) => {
     if (open.quote !== "" && !line.startsWith(">")) open = { quote: "", fence: "" };

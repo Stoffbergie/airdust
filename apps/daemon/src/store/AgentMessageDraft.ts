@@ -1,8 +1,11 @@
-// @effect-diagnostics globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import * as NodeUtil from "node:util";
+
 import { type MailAddress, requireMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { isTooLong } from "./AgentChatDraft.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
+import { nameMentions, refuseMentions } from "./agentMentions.ts";
 import { describeRecipients } from "./AgentReplyDraft.ts";
 import { type AllowedChat, findChatOf } from "./chatToAnswer.ts";
 import { isChatWithSelf } from "./chatWithSelf.ts";
@@ -56,6 +59,7 @@ interface WaitingMessage {
   readonly id: string;
   readonly subject: string;
   readonly text: string;
+  readonly writtenJson: string | null;
   readonly toJson: string;
 }
 
@@ -67,7 +71,8 @@ function listWaitingMessages(
 ): ReadonlyArray<WaitingMessage> {
   return sqlAll<WaitingMessage>(
     db,
-    `SELECT d.inbox_id AS id, d.subject, d.closing_text AS text, d.to_json AS toJson
+    `SELECT d.inbox_id AS id, d.subject, d.closing_text AS text,
+            d.closing_written_json AS writtenJson, d.to_json AS toJson
      FROM drafts d JOIN inbox_items i ON i.id = d.inbox_id
      WHERE d.agent_id = ? AND d.account_id = ? AND d.channel_id IS ? AND d.reply_json IS NULL
        AND d.state = 'pending_review' AND i.state IN ('open', 'snoozed')`,
@@ -75,6 +80,13 @@ function listWaitingMessages(
     accountId,
     chatId ?? null,
   );
+}
+
+/** Whether a message that waits says the same as a new one, to the same people. */
+function saysTheSame(waiting: WaitingMessage, { text, written }: AgentText): boolean {
+  const waitingWritten = parseJsonSafe<unknown>(waiting.writtenJson, null);
+  const newWritten = parseJsonSafe<unknown>(JSON.stringify(written ?? null), null);
+  return waiting.text === text && NodeUtil.isDeepStrictEqual(waitingWritten, newWritten);
 }
 
 /** Names who a mail goes to, the same for another order or another spelling of an address. */
@@ -142,17 +154,18 @@ function isAnswerGoingOut(store: StoreDb, connectionId: string, chatId: string):
 
 function createChatMessageDraft(
   store: StoreDb,
-  request: MessageRequest,
+  given: MessageRequest,
   chat: AllowedChat,
 ): DraftMessageOutcome {
   const { id: channelId, accountId, accountAddress, name, source } = chat;
-  if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
-  if (request.subject !== "") return { ok: false, problem: "subjectInChat" };
+  if (!given.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
+  if (given.subject !== "") return { ok: false, problem: "subjectInChat" };
+  const request = { ...given, ...nameMentions(store, channelId, given) };
   const { connectionId, text } = request;
   if (isTooLong(source, request)) return { ok: false, problem: "tooLong" };
   const subject = `Message in ${name}`;
   const waiting = listWaitingMessages(store, connectionId, { accountId, chatId: channelId });
-  const same = waiting.find((message) => message.text === text);
+  const same = waiting.find((message) => saysTheSame(message, request));
   if (same !== undefined && request.isSentUnseen !== true) {
     return { ok: true, id: same.id, accountId, to: name, subject, channelId, text };
   }
@@ -218,6 +231,7 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
   const account = findSendingAccount(store, request);
   if (typeof account === "string") return { ok: false, problem: account };
   if (subject === "") return { ok: false, problem: "noSubject" };
+  refuseMentions(request);
   const to = receivers.map(({ address }) => address).join(", ");
   const toJson = describeRecipients(receivers, "b");
   const same = listWaitingMessages(store, connectionId, { accountId: account.id }).find(
@@ -226,8 +240,10 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
       message.text === text &&
       nameReceivers(message.toJson) === nameReceivers(toJson),
   );
+  if (same !== undefined && (request.isSentUnseen === true || !saysTheSame(same, request))) {
+    return { ok: false, problem: "alreadyWaiting" };
+  }
   if (request.isSentUnseen === true) {
-    if (same !== undefined) return { ok: false, problem: "alreadyWaiting" };
     const message = { accountId: account.id, subject, toJson };
     if (hasQueuedSame(store, request, message)) return { ok: false, problem: "alreadySent" };
   }

@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import type { AgentUse } from "../store/AgentActivity.ts";
 import type { ScopedDb } from "../store/ScopedDb.ts";
 import {
@@ -240,7 +242,9 @@ async function runOperation(
     scoped.recordUse(outcome.use);
     return { ok: true, data: outcome.data, note: outcome.note ?? note };
   } catch (error) {
-    if (error instanceof ArgumentError) return invalid(error.message);
+    if (error instanceof ArgumentError || error instanceof KnownFailure) {
+      return invalid(error.message);
+    }
     throw error;
   }
 }

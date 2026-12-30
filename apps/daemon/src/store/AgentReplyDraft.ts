@@ -7,6 +7,7 @@ import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailId
 import { queryReplyTargets, queryReplyThreading, toReplySubject } from "../outbox/replyContext.ts";
 import { createAgentChatDraft } from "./AgentChatDraft.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
+import { refuseMentions } from "./agentMentions.ts";
 import { type DraftReplyOutcome, findObstacle, type ReplyRequest } from "./agentReplyRequest.ts";
 import { findChatToAnswer } from "./chatToAnswer.ts";
 import { findFolderMail } from "./FolderMailQuery.ts";
@@ -200,6 +201,7 @@ function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutco
     return { ok: false, problem: isMessageId ? "unknownMessage" : "notFound" };
   }
   if (!request.allowedIds.includes(mail.accountId)) return { ok: false, problem: "notAllowedHere" };
+  refuseMentions(request);
   const { accountId, threadId } = mail;
   const obstacle = findObstacle(store, request, {
     accountId,
