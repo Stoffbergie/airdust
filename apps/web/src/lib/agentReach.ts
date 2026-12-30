@@ -1,6 +1,11 @@
 import type { AgentChange, AgentLevel, AgentRights } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
-import { canWriteIn, levelInAccount } from "@airdust/shared/agentRights";
+import {
+  canWriteIn,
+  findSendingKind,
+  levelInAccount,
+  type SendingKind,
+} from "@airdust/shared/agentRights";
 
 import { type AccountGroup, isSideCalendar } from "./accountGroups.ts";
 import type { AccountSummary } from "./workspaceTypes.ts";
@@ -61,12 +66,14 @@ export interface ReachLimits {
 
 /**
  * What can be chosen for these accounts. Only mail, chats and calendars that take changes can be
- * written in, and nothing more can be given where Airdust itself is switched off.
+ * written in, and nothing more can be given where Airdust itself is switched off. What an agent has
+ * already is shown also when an account takes no changes any more.
  */
 export function offerReach(rights: AgentRights, accounts: Accounts, limits?: ReachLimits) {
   const answering = accounts.filter(canWriteIn);
-  const offered = answering.length > 0 ? REACH_CHOICES : REACH_CHOICES.slice(0, 2);
   const now = findReach(rights, accounts);
+  const isWriting = answering.length > 0 || rank(now) > rank("read");
+  const offered = isWriting ? REACH_CHOICES : REACH_CHOICES.slice(0, 2);
   const lowest = limits === undefined ? rank("off") : rank(findReach(limits.before, accounts));
   const highest = limits === undefined ? rank("write") : rank(findReach(limits.wanted, accounts));
   return offered.slice(lowest, highest + 1).map(({ id, name }) => {
@@ -145,6 +152,12 @@ function countAccounts(amount: number): string {
   return amount === 1 ? "1 account" : `${String(amount)} accounts`;
 }
 
+const SENDING_NOTES: Record<SendingKind, string> = {
+  messages: "It can write to anyone. You get a minute to stop each message.",
+  events: "It can add events and invite anyone. You get a minute to stop each one.",
+  both: "It can write to and invite anyone. You get a minute to stop each one.",
+};
+
 /** Sums up what an agent can do now, and what that means for the person. */
 export function summarizeReach(rights: AgentRights, groups: ReadonlyArray<AccountGroup>) {
   const count = (right: AgentLevel) => {
@@ -163,9 +176,11 @@ export function summarizeReach(rights: AgentRights, groups: ReadonlyArray<Accoun
   }
   const reads = `Reads ${countAccounts(read)}`;
   if (write > 0) {
+    const writable = groups.flatMap(({ accounts }) => accounts.filter(({ enabled }) => enabled));
+    const sendingIds = rights.write.filter((writeId) => writable.some(({ id }) => id === writeId));
     return {
       title: read === 1 ? `${reads} and sends from it` : `${reads} and sends from ${String(write)}`,
-      detail: "It can write to and invite anyone. You get a minute to stop each one.",
+      detail: SENDING_NOTES[findSendingKind(sendingIds)],
     };
   }
   if (draft === 0) return { title: reads, detail: "It writes and sends nothing." };

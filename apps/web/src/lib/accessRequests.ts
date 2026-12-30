@@ -1,8 +1,10 @@
 import type { AccessRequestView, AgentIcon, AgentLevel, AgentRights } from "@airdust/contracts";
 import {
   AGENT_LEVELS,
+  findSendingKind,
   isWidened,
   NO_RIGHTS,
+  type SendingKind,
   withoutLooseRights,
 } from "@airdust/shared/agentRights";
 
@@ -27,8 +29,18 @@ export interface RequestAnswer {
 }
 
 const MAX_NAMED_ACCOUNTS = 2;
-const SENDS_BY_ITSELF =
-  "It sends messages and invites by itself, to anyone. You get a minute to stop each one.";
+
+const SENDS_BY_ITSELF: Record<SendingKind, string> = {
+  messages: "It sends messages by itself, to anyone. You get a minute to stop each one.",
+  events: "It adds events and invites anyone by itself. You get a minute to stop each one.",
+  both: "It sends messages and invites by itself, to anyone. You get a minute to stop each one.",
+};
+
+const SENDING_ABILITIES: Record<SendingKind, string> = {
+  messages: "send messages by itself",
+  events: "add events and invite people by itself",
+  both: "send messages and invites by itself",
+};
 
 /** Keeps the accounts that fit, and leaves out a group in which none does. */
 function filterGroups(
@@ -110,7 +122,7 @@ export function describeGrant(waiting: WaitingRequest, chosen: AgentRights): str
   const hadIds = new Set(before.write);
   const write = chosen.write.filter((id) => !hadIds.has(id));
   if (write.length > 0) {
-    return SENDS_BY_ITSELF;
+    return SENDS_BY_ITSELF[findSendingKind(write)];
   }
   const addedIds = findAddedIds(waiting);
   const isDrafting = chosen.draft.some((id) => addedIds.has(id));
@@ -127,10 +139,13 @@ function nameReading(waiting: WaitingRequest, groups: ReadonlyArray<AccountGroup
 /** Puts everything a request adds in one question. */
 export function askQuestion(waiting: WaitingRequest, groups: ReadonlyArray<AccountGroup>): string {
   const adds = (right: AgentLevel) => keepAdded(waiting, groups, right).length > 0;
+  const sendingIds = keepAdded(waiting, groups, "write").flatMap(({ accounts }) =>
+    accounts.map(({ id }) => id),
+  );
   const abilities = [
-    ...(adds("write") ? ["send messages by itself"] : []),
+    ...(sendingIds.length > 0 ? [SENDING_ABILITIES[findSendingKind(sendingIds)]] : []),
     ...(adds("read") ? [nameReading(waiting, groups)] : []),
-    ...(adds("draft") && !adds("write") ? ["write drafts"] : []),
+    ...(adds("draft") && sendingIds.length === 0 ? ["write drafts"] : []),
   ];
   const { name } = waiting.request;
   if (abilities.length === 0) return `${name} asks for access`;

@@ -1,5 +1,5 @@
 import type { AgentRights } from "@airdust/contracts";
-import { isWidened } from "@airdust/shared/agentRights";
+import { isCalendarId, isWidened } from "@airdust/shared/agentRights";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import {
@@ -67,9 +67,8 @@ function describeDrafting(store: StoreDb, accountIds: ReadonlyArray<string>): st
 
 /** Says that a connection sends by itself, from which accounts and to whom. */
 function describeSending(store: StoreDb, { write }: AgentRights): string {
-  const known = new Map(queryKnownAccounts(store.db).map(({ id, source }) => [id, source]));
-  const calendars = write.filter((id) => known.get(id) === "calendar");
-  const others = write.filter((id) => known.get(id) !== "calendar");
+  const calendars = write.filter(isCalendarId);
+  const others = write.filter((id) => !isCalendarId(id));
   const abilities = [
     ...(others.length > 0
       ? [`send messages by itself from ${nameAccounts(store, others)} to anyone`]

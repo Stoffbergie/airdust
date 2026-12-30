@@ -13,6 +13,7 @@ const READING = "read";
 const DRAFTING = "write-drafts";
 const SENDING = "send-replies";
 const MAIL_ACCOUNT = "mail:";
+const CALENDAR_ACCOUNT = "calendar:";
 
 /** What a connection may do when its signed record does not say otherwise. */
 export const NO_RIGHTS: AgentRights = { read: [], draft: [], write: [] };
@@ -28,6 +29,19 @@ export function canWriteIn(account: {
   const { source, readOnly } = account;
   if (source === "calendar") return readOnly !== true;
   return source === "mail" || (isChatSource(source) && source !== "whatsapp");
+}
+
+/** Whether an account is a calendar, also when it is not set up any more. */
+export function isCalendarId(accountId: string): boolean {
+  return accountId.startsWith(CALENDAR_ACCOUNT);
+}
+
+/** What a connection can send by itself from accounts: messages, events with invites, or both. */
+export type SendingKind = "messages" | "events" | "both";
+
+export function findSendingKind(accountIds: ReadonlyArray<string>): SendingKind {
+  if (!accountIds.some(isCalendarId)) return "messages";
+  return accountIds.every(isCalendarId) ? "events" : "both";
 }
 
 /** Takes away every right that a lower level does not give. */

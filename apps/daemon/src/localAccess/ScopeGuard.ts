@@ -19,6 +19,7 @@ import { showOwnMessage, withdrawOwnMessage } from "./ownMessages.ts";
 import { draftReaction, sendReaction } from "./reaction.ts";
 import { readAttachment } from "./readAttachment.ts";
 import { search } from "./search.ts";
+import { describeSendingIn } from "./sendingNotes.ts";
 
 interface LocalAccessFailure {
   readonly ok: false;
@@ -112,11 +113,11 @@ const DRAFT_PROBLEMS = {
   tooLong: invalid("This is too long for one message in Slack"),
 } as const;
 
-/** What `whoami` says a connection may do. */
+/** What `whoami` says a connection may do besides sending. */
 const ACCESS_NOTES = {
   read: "read only",
   draft: "read, and write drafts the person approves",
-  write: "read, write drafts, and send replies and new messages without asking",
+  write: "read, write drafts",
 } as const;
 
 const SEND_PROBLEMS = {
@@ -179,7 +180,9 @@ const describeConnection: Operation = (scoped) => {
     level: scoped.levelIn(account.id),
     lastReadAt: scoped.readState(account).lastReadAt,
   }));
-  return { ok: true, data: { connectionId, level, access: ACCESS_NOTES[level], accounts } };
+  const sending = level === "write" ? `, and ${describeSendingIn(scoped)}` : "";
+  const access = `${ACCESS_NOTES[level]}${sending}`;
+  return { ok: true, data: { connectionId, level, access, accounts } };
 };
 
 const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
