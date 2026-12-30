@@ -17,6 +17,7 @@ import {
 } from "@airdust/contracts";
 
 import { readWritten } from "../outbox/writtenContent.ts";
+import { describeDraftEvent } from "./draftEvent.ts";
 import { isFirstChatRead } from "./firstChatReads.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -234,6 +235,7 @@ interface DraftQueryRow {
   readonly with_signature: number | null;
   readonly claims_json: string;
   readonly attachments_json: string;
+  readonly event_json: string | null;
 }
 
 /** Reads pending agent drafts along with resolved cross-source citations (`04`, `04b`, `04c`). */
@@ -263,7 +265,8 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     id: r.id,
     inboxId: r.inbox_id,
     draftRef: r.draft_ref,
-    kind: r.kind as "mail" | "chat",
+    kind: r.kind as AgentDraftDetailView["kind"],
+    event: describeDraftEvent(db, { calendarId: r.account_id, eventJson: r.event_json }),
     accountId: r.account_id,
     accountAddress: r.account_address,
     agentId: r.agent_id,

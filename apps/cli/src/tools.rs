@@ -21,8 +21,8 @@ fn describe(name: &str, description: &str, annotations: Value, properties: Value
 
 /// Describes how to write for the person, with sending by itself only when that is allowed.
 fn describe_act(can_send: bool) -> Value {
-    let mut kinds = vec!["reply", "new", "status", "withdraw"];
-    let mut description = "Write a message for the person to approve".to_string();
+    let mut kinds = vec!["reply", "new", "event", "status", "withdraw"];
+    let mut description = "Write a message, or an event for a calendar, for the person to approve. Nobody is invited before that".to_string();
     if can_send {
         kinds.extend(["send", "send_new"]);
         description.push_str(
@@ -41,10 +41,14 @@ fn describe_act(can_send: bool) -> Value {
         annotations,
         json!({
             "do": { "type": "string", "enum": kinds },
-            "on": text("Id to answer, or of your message. For new and send_new: a chat or mail addresses"),
+            "on": text("Id to answer, or of your message. For new and send_new: a chat or mail addresses. For event: mail addresses to invite, if any"),
             "text": plain,
             "subject": plain,
-            "account": plain
+            "account": plain,
+            "start": text("Only for event, as are end, place and teams. Like 2026-12-08T14:00 in the person's time zone or 2026-12-08T14:00+02:00. Only days for a whole-day event"),
+            "end": plain,
+            "place": plain,
+            "teams": { "type": "boolean", "description": "Add a Teams call" }
         }),
     )
 }
@@ -75,7 +79,7 @@ pub fn list_tools(level: &str) -> Vec<Value> {
         json!({ "destructiveHint": false }),
         json!({
             "reason": { "type": "string" },
-            "level": { "type": "string", "enum": ["read", "draft", "write"] },
+            "level": { "type": "string", "enum": ["read", "draft", "write"], "description": "In a calendar, draft lets you write events the person approves" },
             "accounts": { "type": "array", "items": { "type": "string" } },
             "icon": text("Suggest one: rocket, or an SVG path")
         }),
@@ -108,6 +112,7 @@ pub fn find_call(tool: &str, arguments: &Value) -> Result<Call, String> {
         "calendar_list" => "calendar.list",
         "draft_reply" => "drafts.reply",
         "draft_message" => "drafts.message",
+        "draft_event" => "drafts.event",
         "send_reply" => "replies.send",
         "message_status" => "messages.status",
         "withdraw_message" => "messages.withdraw",
@@ -137,21 +142,31 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         Some("send") => ("replies.send", "id", &["text"]),
         Some("status") => ("messages.status", "id", &[]),
         Some("withdraw") => ("messages.withdraw", "id", &[]),
+        Some("event") => (
+            "drafts.event",
+            "to",
+            &[
+                "text", "subject", "account", "start", "end", "place", "teams",
+            ],
+        ),
         Some("new") => ("drafts.message", "to", &["text", "subject", "account"]),
         Some("send_new") => ("messages.send", "to", &["text", "subject", "account"]),
-        _ => return Err("do has to be reply, new, status, withdraw, send or send_new".to_string()),
+        _ => return Err("do has to be reply, new, event, status, withdraw, send or send_new".to_string()),
     };
-    let has_new_only = ["account", "subject"]
-        .iter()
-        .any(|name| !arguments[name].is_null());
-    if used == ["text"] && has_new_only {
-        return Err(
-            "account and subject are only for new and send_new. An answer keeps those of the message"
-                .to_string(),
-        );
+    let unused: Vec<_> = ["account", "subject", "start", "end", "place", "teams"]
+        .into_iter()
+        .filter(|name| !arguments[name].is_null() && !used.contains(name))
+        .collect();
+    if !used.is_empty() && !unused.is_empty() {
+        return Err(format!(
+            "{} cannot be used with this. An answer keeps the account and subject of the message, and only an event has times, a place and a call",
+            unused.join(", ")
+        ));
     }
     let mut params = Map::new();
-    params.insert(target.to_string(), arguments["on"].clone());
+    if !arguments["on"].is_null() || method != "drafts.event" {
+        params.insert(target.to_string(), arguments["on"].clone());
+    }
     for name in used {
         if !arguments[name].is_null() {
             params.insert(name.to_string(), arguments[name].clone());

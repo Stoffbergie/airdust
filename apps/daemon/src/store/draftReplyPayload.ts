@@ -49,6 +49,7 @@ export interface ApprovableDraftRow {
   readonly claims_json: string;
   readonly attachments_json: string;
   readonly reply_json: string | null;
+  readonly event_json: string | null;
   readonly state: string;
   readonly inbox_state: string | null;
   readonly inbox_thread_id: string | null;

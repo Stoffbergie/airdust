@@ -79,7 +79,7 @@ export function DraftRecipientsStrip(props: {
     <fieldset disabled={isLocked} className="contents">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-[var(--composer-divider)] px-4 py-2.5 text-[13px]">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          <span className="text-ink-muted">To</span>
+          <span className="text-ink-muted">{draft.kind === "event" ? "Invite" : "To"}</span>
           {draft.toRecipients.map((recip) => (
             <span
               key={recip.email}
@@ -119,7 +119,7 @@ export function DraftRecipientsStrip(props: {
           )}
         </div>
         <span className="ml-auto max-w-[45%] shrink-0 truncate text-[12.5px] text-ink-muted">
-          from {draft.accountAddress}
+          {draft.accountAddress !== "" && `from ${draft.accountAddress}`}
         </span>
       </div>
     </fieldset>

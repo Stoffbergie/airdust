@@ -11,6 +11,7 @@ import { chooseSignature, useMailSignature } from "../lib/mailSignature.ts";
 import type { AgentDraftDetailView, InboxItem, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentDraftBody } from "./AgentDraftBody.tsx";
 import { DraftConversationEntry } from "./DraftConversationEntry.tsx";
+import { DraftEvent } from "./DraftEvent.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -28,6 +29,8 @@ interface AgentDraftPaneProps {
   readonly item: InboxItem;
   readonly draft: AgentDraftDetailView | undefined;
   readonly allowSend: boolean;
+  /** The time that sample data is shown at. */
+  readonly fixedNowMs: number | undefined;
   readonly onEnableSend: () => void;
   readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onDiscard: (id: string) => void;
@@ -123,7 +126,7 @@ function findApprovalProblem(
   if (draft.isAgentRevoked) return "The connection that wrote this was revoked";
   if (hasUnverifiedClaim) return "Remove unverified claim to enable approval";
   const hasRecipient = draft.toRecipients.some(({ email }) => email.trim().length > 0);
-  return draft.kind === "chat" || hasRecipient ? undefined : "Add a recipient to approve";
+  return draft.kind !== "mail" || hasRecipient ? undefined : "Add a recipient to approve";
 }
 
 function DraftPaneHeader(props: {
@@ -174,6 +177,7 @@ export function AgentDraftPane({
   item,
   draft,
   allowSend,
+  fixedNowMs,
   onEnableSend,
   onUpdateDraft,
   onDiscard,
@@ -206,11 +210,16 @@ export function AgentDraftPane({
             This draft is no longer waiting for approval.
           </p>
         ) : (
-          <DraftConversationEntry
-            inboxId={item.id}
-            draft={draft}
-            onNavigateCitation={onNavigateCitation}
-          />
+          <>
+            {draft.event !== undefined && (
+              <DraftEvent event={draft.event} fixedNowMs={fixedNowMs} />
+            )}
+            <DraftConversationEntry
+              inboxId={item.id}
+              draft={draft}
+              onNavigateCitation={onNavigateCitation}
+            />
+          </>
         )}
       </div>
 

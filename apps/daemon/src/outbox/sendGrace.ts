@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { NEW_EVENT_KINDS_SQL } from "../store/meetingPayload.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isBehindStuckPartSql } from "./outboxLanes.ts";
@@ -14,7 +15,7 @@ export const AGENT_GRACE_MS = 60_000;
 const IS_MAIL_SQL = `(kind IN ('mail_new', 'mail_reply') OR kind LIKE 'mail_meeting_%'
   OR kind = 'agent_draft_approve' AND payload_json ->> '$.kind' = 'mail')`;
 
-const IS_SENT_BY_AGENT_SQL = `(kind IN ('agent_draft_approve', 'chat_message', 'chat_thread_reply')
+const IS_SENT_BY_AGENT_SQL = `(kind IN ('agent_draft_approve', 'chat_message', 'chat_thread_reply', ${NEW_EVENT_KINDS_SQL})
   AND payload_json ->> '$.sentByAgent' = 1)`;
 
 /** SQL for when a queued message goes out, which leaves time to undo it. A mail gets longer. */

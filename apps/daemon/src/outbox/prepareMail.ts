@@ -1,6 +1,7 @@
 import { isMailMeeting } from "../store/meetingPayload.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { type MeetingCalendar, prepareMeetingMail } from "./mailMeeting.ts";
+import { prepareMeetingMail } from "./mailMeeting.ts";
+import type { MeetingCalendar } from "./makeCalendarEvent.ts";
 import {
   buildMailRequestFromOutbox,
   type ClaimedOutboxRow,

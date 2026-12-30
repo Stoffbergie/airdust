@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { setInboxItemState } from "./InboxMutations.ts";
+import { NEW_EVENT_KINDS_SQL } from "./meetingPayload.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -7,19 +8,25 @@ interface DraftApproval {
   readonly id: string;
   readonly state: string;
   readonly held_as: string | null;
+  /** What was made in the calendar for it already. */
+  readonly made: string | null;
 }
 
 function readDraftApprovals(store: StoreDb, inboxId: string): Array<DraftApproval> {
   return sqlAll(
     store.db,
-    `SELECT id, state, json_extract(payload_json, '$.heldAs') AS held_as FROM outbox
-     WHERE kind IN ('agent_draft_approve', 'chat_message', 'chat_thread_reply')
+    `SELECT id, state, json_extract(payload_json, '$.heldAs') AS held_as,
+       json_extract(payload_json, '$.made') AS made FROM outbox
+     WHERE kind IN ('agent_draft_approve', 'chat_message', 'chat_thread_reply',
+         ${NEW_EVENT_KINDS_SQL})
        AND json_extract(payload_json, '$.inboxId') = ?`,
     inboxId,
   );
 }
 
+/** An event that is in the calendar already counts as sent, so that it is never made twice. */
 function isUnsent(approval: DraftApproval): boolean {
+  if (approval.made !== null) return false;
   if (approval.state === "failed") return true;
   return approval.state === "cancelled" && approval.held_as !== "uncertain";
 }

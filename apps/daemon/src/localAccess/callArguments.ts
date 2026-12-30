@@ -36,6 +36,11 @@ export function readText(params: CallArguments, key: string): string {
 export function readMessageText(params: CallArguments): string {
   const text = readExactText(params, "text").replace(/\r\n?/g, "\n");
   if (text.trim() === "") throw new ArgumentError("Give the text of the message");
+  return requireShort(text);
+}
+
+/** Refuses a text that is longer than a person would read. */
+export function requireShort(text: string): string {
   if (text.length <= MAX_MESSAGE_LENGTH) return text;
   throw new ArgumentError("This message is too long. Keep it under 50,000 characters");
 }

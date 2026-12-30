@@ -18,6 +18,7 @@ import {
   findMailConversationInboxId,
   patchDraftRecipients,
 } from "./draftReplyPayload.ts";
+import { stageEventDraft } from "./EventDraftApproval.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -145,7 +146,7 @@ function queryApprovableDraft(store: StoreDb, inboxId: string): ApprovableDraftR
     store.db,
     `SELECT id, inbox_id, kind, account_id, account_address, subject, draft_ref, channel_id,
             to_json, cc_json, body_paragraphs_json, closing_text, closing_written_json, claims_json,
-            attachments_json, reply_json, state,
+            attachments_json, reply_json, event_json, state,
             (SELECT i.state FROM inbox_items i WHERE i.id = d.inbox_id) AS inbox_state,
             (SELECT i.thread_id FROM inbox_items i WHERE i.id = d.inbox_id) AS inbox_thread_id,
             ${IS_WRITER_REVOKED} AS is_agent_revoked
@@ -206,6 +207,11 @@ export function stageApproveAgentDraft(
       const queued = stageChatDraft(store, row, options);
       setInboxItemState(store, { id: inboxId, state: "settled" });
       return { outboxId: queued.id, state: queued.state };
+    }
+    if (row.kind === "event") {
+      const { outboxId, state } = stageEventDraft(store, row, options);
+      setInboxItemState(store, { id: inboxId, state: "settled" });
+      return { outboxId, state };
     }
     const hasAttachments = parseJsonSafe<Array<unknown>>(row.attachments_json, []).length > 0;
     const { payload, threadId, reply } = buildApprovedOutboxPayload(store, row, inboxId, options);

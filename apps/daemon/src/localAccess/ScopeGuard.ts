@@ -12,6 +12,7 @@ import {
 import { describeDraft, describeList, describeRead, describeReply } from "./describeUse.ts";
 import { look } from "./look/look.ts";
 import { openItems } from "./look/openItems.ts";
+import { draftEvent } from "./newEvent.ts";
 import { draftMessage, GOES_OUT_SOON, sendMessage, SENDING_OFF } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
@@ -160,6 +161,7 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
     return { ok: true, data, use: describeDraft(outcome) };
   },
   "drafts.message": draftMessage,
+  "drafts.event": draftEvent,
 };
 
 /** What a connection can always do with what it wrote itself, also when it may write no more. */
@@ -192,6 +194,7 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "calendar.list": ["from", "to", "busy", "limit", "offset"],
   "drafts.reply": ["id", "text"],
   "drafts.message": ["to", "subject", "text", "account"],
+  "drafts.event": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
   "replies.send": ["id", "text"],
   "messages.send": ["to", "subject", "text", "account"],
   "messages.status": ["id"],

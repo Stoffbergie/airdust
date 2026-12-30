@@ -3,15 +3,14 @@ import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
 import { sendSlackOutboxRow } from "../adapters/slack/slackSend.ts";
 import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
 import { sendTeamsMeeting } from "../adapters/teams/teamsSendMeeting.ts";
-import { isTeamsSignInComing } from "../adapters/teams/teamsSignInRenewal.ts";
 import { sendWhatsAppOutboxRow } from "../adapters/whatsapp/whatsappSend.ts";
 import { recordStep } from "../feedback/traceRecorder.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { HeldChats } from "./chatOutboxReconcile.ts";
 import { checkEarlierSend, type SentCopyCheck } from "./heldMail.ts";
-import type { MeetingCalendar } from "./mailMeeting.ts";
 import { removeCancelledEvents } from "./mailMeetingResult.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
+import { addToCalendar, isCalendarEvent, type MeetingCalendar } from "./makeCalendarEvent.ts";
 import type { OutboxLane } from "./outboxLanes.ts";
 import {
   type ClaimedOutboxRow,
@@ -19,9 +18,9 @@ import {
   readChatMessage,
 } from "./outboxPolicy.ts";
 import { claimNextEligibleRow, persistDeliveryOutcome } from "./outboxQueueState.ts";
+import { returnWhenPassing } from "./passingFailure.ts";
 import { prepareMail } from "./prepareMail.ts";
 import { watchPermission } from "./sendPermission.ts";
-import { NEVER_CONNECTED, returnToQueue } from "./waitingForNetwork.ts";
 import { isMail, type MailAnswer } from "./waitingMail.ts";
 
 export type { ClaimedOutboxRow };
@@ -93,6 +92,7 @@ async function deliverSingleClaimedRow(
     return sender(next.request);
   }
   if (row.kind.startsWith("teams_meeting_")) return sendTeamsMeeting(store, row);
+  if (isCalendarEvent(row)) return addToCalendar(store, row, options.calendar);
   const isChat = CHAT_KINDS.has(row.kind);
   return isChat
     ? deliverChatRow(store, row, options)
@@ -110,12 +110,6 @@ async function deliverOrDoubt(
     const reason = err instanceof Error ? err.message : "dispatch_exception";
     return { status: "uncertain", reason };
   }
-}
-
-/** Whether a message did not go out only because of the connection, or a sign-in being renewed. */
-function canPassByItself({ accountId }: ClaimedOutboxRow, reason: string): boolean {
-  if (reason === "error:signed_out") return isTeamsSignInComing(accountId);
-  return reason === NEVER_CONNECTED;
 }
 
 /**
@@ -162,8 +156,7 @@ export async function dispatchPendingOutbox(
       startedAt,
       error: outcome.status === "confirmed" ? undefined : outcome.reason,
     });
-    if (outcome.status === "failed" && canPassByItself(row, outcome.reason)) {
-      returnToQueue(store, row, sendingStops);
+    if (returnWhenPassing(store, row, { outcome, sendingStops })) {
       unreachedAccountIds.add(row.accountId);
       continue;
     }

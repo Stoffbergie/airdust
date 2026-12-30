@@ -183,7 +183,7 @@ function findDraftBlocker(
 ): string | undefined {
   if (draft.is_agent_revoked === 1) return "The connection that wrote this was revoked";
   const hasRecipient = people.some(({ email }) => (email ?? "").trim().length > 0);
-  return draft.kind === "chat" || hasRecipient ? undefined : "Add a recipient first";
+  return draft.kind !== "mail" || hasRecipient ? undefined : "Add a recipient first";
 }
 
 function readDraftPeek(db: DatabaseSync, inboxId: string): HoverPeekView | undefined {

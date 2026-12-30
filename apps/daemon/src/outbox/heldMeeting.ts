@@ -1,9 +1,10 @@
 // @effect-diagnostics globalDate:off
 import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { settleUncertainMeetings } from "../adapters/teams/teamsMeetingCheck.ts";
-import { IS_MEETING_SQL, isMailMeeting } from "../store/meetingPayload.ts";
+import { returnToDraft } from "../store/draftApprovals.ts";
+import { CALENDAR_EVENT_KIND, IS_MEETING_SQL, isMailMeeting } from "../store/meetingPayload.ts";
 import { requireMeetingSwitches } from "../store/meetingQueue.ts";
-import { sqlGet } from "../store/queryRows.ts";
+import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { settleMeetingMail } from "./mailMeetingResult.ts";
 
@@ -28,14 +29,26 @@ function readHeld(store: StoreDb, outboxId: string): HeldMeeting | undefined {
   );
 }
 
+/** Has the draft of an event wait again, unless its event may be in the calendar already. */
+function returnEventDraft(store: StoreDb, outboxId: string): void {
+  const row = sqlGet<{ readonly payload_json: string }>(
+    store.db,
+    `SELECT payload_json FROM outbox WHERE id = ?`,
+    outboxId,
+  );
+  returnToDraft(store, parseJsonSafe<Record<string, unknown>>(row?.payload_json ?? "", {}));
+}
+
 /** Takes something back that did not go out, or that nobody knows about any more. */
 export function takeBackMeetingSend(store: StoreDb, outboxId: string): { isTakenBack: boolean } {
+  const wasUncertain = readHeld(store, outboxId)?.state === "uncertain";
   const result = store.db
     .prepare(
       `UPDATE outbox SET state = 'cancelled', updated_at = ? WHERE ${MEETING_FILTER}
          AND state IN ('pending_undo', 'staged_no_send', 'failed', 'uncertain')`,
     )
     .run(Date.now(), outboxId);
+  if (result.changes > 0 && !wasUncertain) returnEventDraft(store, outboxId);
   if (result.changes > 0) store.bumpRevision();
   return { isTakenBack: result.changes > 0 };
 }
@@ -62,7 +75,8 @@ function settleUncertainMail(store: StoreDb, outboxId: string, held: HeldMeeting
 }
 
 async function settleUncertain(store: StoreDb, outboxId: string, held: HeldMeeting): Promise<void> {
-  if (isMailMeeting(held.kind)) settleUncertainMail(store, outboxId, held);
+  const isInCalendarFirst = isMailMeeting(held.kind) || held.kind === CALENDAR_EVENT_KIND;
+  if (isInCalendarFirst) settleUncertainMail(store, outboxId, held);
   else await settleUncertainMeetings(store);
 }
 

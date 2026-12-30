@@ -15,6 +15,7 @@ import { CAN_SEND_SERIES } from "../adapters/teams/teamsSeries.ts";
 import { WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
 import {
   AnswerPayload,
+  CALENDAR_EVENT_KIND,
   IS_MEETING_SQL,
   isChangedOccurrence,
   isMailMeeting,
@@ -53,6 +54,7 @@ const SENT_KINDS: Record<string, MeetingSendView["kind"]> = {
   [MEETING_KINDS.answer]: "answer",
   [MEETING_KINDS.create]: "create",
   [MAIL_MEETING_KINDS.create]: "create",
+  [CALENDAR_EVENT_KIND]: "create",
   [MEETING_KINDS.cancel]: "cancel",
   [MAIL_MEETING_KINDS.cancel]: "cancel",
 };
@@ -88,7 +90,10 @@ function listTeamsAccounts(db: DatabaseSync): Array<TeamsAccount> {
   );
 }
 
-function readProblem(row: MeetingOutboxRow): MeetingProblem | undefined {
+/** Says what keeps something about an event from going out, or nothing when nothing does. */
+export function readMeetingProblem(
+  row: Pick<MeetingOutboxRow, "kind" | "state" | "provider_ref">,
+): MeetingProblem | undefined {
   if (row.state === "staged_no_send") return "sending_off";
   if (row.state === "pending_undo" && row.provider_ref === WAITING_FOR_NETWORK) return "offline";
   if (row.state !== "failed") return undefined;
@@ -104,7 +109,7 @@ function describeSend(row: MeetingOutboxRow): MeetingSendView {
     outboxId: row.id,
     kind: SENT_KINDS[row.kind] ?? "change",
     state: SEND_STATES[row.state] ?? "uncertain",
-    problem: readProblem(row),
+    problem: readMeetingProblem(row),
     answer: answer?.answer,
     proposedStartAt: answer?.proposed?.startAt,
     proposedEndAt: answer?.proposed?.endAt,

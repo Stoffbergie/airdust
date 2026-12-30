@@ -7,6 +7,23 @@ const LEVELS = {
   write: "read, write what the person approves, and send",
 } as const;
 
+const CALENDAR_NOTES = {
+  readOnly: "takes no events, as Apple Calendar allows no changes to it",
+  teams: "can take events, with invites and calls through Teams",
+  mail: "can take events, with invites by mail",
+  alone: "can take events, but without inviting people",
+} as const;
+
+const CHANGES_OFF =
+  "Calendar changes are turned off in Airdust, so no event can be added before the person turns them on in Settings";
+
+/** Says whether events can be added to a calendar, whatever this connection may do there now. */
+function describeCalendar(scoped: ScopedDb, account: ScopedDb["accounts"][number]): string {
+  if (account.source !== "calendar") return "";
+  if (account.readOnly) return CALENDAR_NOTES.readOnly;
+  return CALENDAR_NOTES[scoped.calendar.findInviteKind(account.id) ?? "alone"];
+}
+
 /** Says what may be read and written in which accounts, and when each was last read. */
 export function writeAccounts(scoped: ScopedDb): string {
   const names = scoped.accounts.map(({ name }) => oneLine(name));
@@ -18,11 +35,15 @@ export function writeAccounts(scoped: ScopedDb): string {
     const note = joinParts([
       isRepeated ? account.id : "",
       level === scoped.level ? "" : LEVELS[level],
+      describeCalendar(scoped, account),
       lastReadAt === undefined ? "" : `read ${lastReadAt.slice(0, 16).replace("T", " ")}`,
     ]);
     return note === "" ? name : `${name} (${note})`;
   });
-  return [`You may ${LEVELS[scoped.level]}, in ${String(lines.length)} accounts`, ...lines].join(
-    "\n",
-  );
+  const hasCalendar = scoped.accounts.some(({ source }) => source === "calendar");
+  return [
+    `You may ${LEVELS[scoped.level]}, in ${String(lines.length)} accounts`,
+    ...lines,
+    ...(hasCalendar && !scoped.calendar.canChange ? [CHANGES_OFF] : []),
+  ].join("\n");
 }

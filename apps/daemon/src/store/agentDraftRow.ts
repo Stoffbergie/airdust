@@ -13,6 +13,8 @@ interface AgentDraft {
   readonly accountAddress: string;
   readonly subject: string;
   readonly text: string;
+  /** What the inbox shows of it, when that is not how its text starts. */
+  readonly preview?: string | undefined;
   /** Who it is for, the way the list names a draft. */
   readonly receiver: string;
   readonly toJson: string;
@@ -20,10 +22,17 @@ interface AgentDraft {
   readonly answeredJson?: string | undefined;
   /** What it needs to go out as a reply to that message. */
   readonly replyJson?: string | undefined;
+  /** The event it adds to a calendar. */
+  readonly eventJson?: string | undefined;
   /** The conversation it is written in. Left out for a mail. */
   readonly chat?:
     | { readonly id: string; readonly name: string; readonly source: ChatSourceId }
     | undefined;
+}
+
+function readKind({ chat, eventJson }: AgentDraft): "mail" | "chat" | "event" {
+  if (eventJson !== undefined) return "event";
+  return chat === undefined ? "mail" : "chat";
 }
 
 /** Has a message of a connection wait in the inbox for the person, and returns its id there. */
@@ -46,14 +55,14 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
         `INSERT INTO drafts(
            id, inbox_id, draft_ref, kind, account_id, account_address, agent_id, agent_name,
            agent_client, created_time, subject, channel_id, channel_name, to_json,
-           parent_context_json, closing_text, reply_json, state, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?)`,
+           parent_context_json, closing_text, reply_json, event_json, state, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?)`,
       )
       .run(
         draftId,
         inboxId,
         draftRef,
-        chat === undefined ? "mail" : "chat",
+        readKind(draft),
         accountId,
         accountAddress,
         draft.connectionId,
@@ -66,6 +75,7 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
         draft.answeredJson ?? null,
         text,
         draft.replyJson ?? null,
+        draft.eventJson ?? null,
         now,
       );
     insertDraftInboxRow(store, {
@@ -75,10 +85,11 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
       draftId,
       draftRef,
       chat,
+      isEvent: draft.eventJson !== undefined,
       agentClient: connection.client,
       recipientName: draft.receiver,
       subject,
-      body: text,
+      body: draft.preview ?? text,
       now,
     });
   });

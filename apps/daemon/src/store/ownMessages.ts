@@ -1,5 +1,12 @@
 // @effect-diagnostics globalDate:off
+import type { MeetingProblem } from "@airdust/contracts";
+
 import { readSendsAt } from "../outbox/sendGrace.ts";
+import {
+  createAgentEventDraft,
+  type DraftEventOutcome,
+  type EventRequest,
+} from "./AgentEventDraft.ts";
 import {
   createAgentMessageDraft,
   type DraftMessageOutcome,
@@ -15,6 +22,7 @@ import {
 } from "./AgentReplySend.ts";
 import { withdrawApprovedDraft } from "./draftApprovals.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
+import { readMeetingProblem } from "./MeetingQueries.ts";
 import { sqlGet } from "./queryRows.ts";
 import { filterAccounts } from "./ScopedItem.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -38,6 +46,10 @@ export interface OwnMessage {
   /** Until when it can be stopped, while it is going out. */
   readonly goesOutAtMs?: number | undefined;
   readonly sentAtMs?: number | undefined;
+  /** Why the invite of an event does not go out. */
+  readonly problem?: MeetingProblem | undefined;
+  /** Whether the event is in the calendar already, whatever became of its invite. */
+  readonly isInCalendar: boolean;
 }
 
 interface WithdrawOutcome {
@@ -54,12 +66,17 @@ interface MessagePlace {
 /** A message that answers nothing, as a connection gives it. */
 type NewMessage = Pick<MessageRequest, "to" | "subject" | "text" | "accountId">;
 
+/** A new event, as a connection gives it. */
+type NewEvent = Omit<EventRequest, "connectionId" | "allowedIds">;
+
 /** What a connection can do with messages of its own. */
 export interface ScopedMessages {
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
   draftReply(itemId: string, text: string): DraftReplyOutcome;
   /** Leaves a message of its own waiting for the person, at every level that may write drafts. */
   draftMessage(message: NewMessage): DraftMessageOutcome;
+  /** Leaves a new event waiting for the person, in a calendar the connection may write drafts in. */
+  draftEvent(event: NewEvent): DraftEventOutcome;
   /** Sends a reply without asking, in an account the connection may send from. */
   sendReply(itemId: string, text: string): SendReplyOutcome;
   /** Sends a message of its own without asking, to anyone, in such an account. */
@@ -80,6 +97,10 @@ interface OwnMessageRow {
   readonly outboxState: string | null;
   readonly updatedAt: number | null;
   readonly sentByAgent: number | null;
+  readonly kind: string;
+  readonly outboxKind: string | null;
+  readonly outboxReason: string | null;
+  readonly isMade: number;
 }
 
 const OUTBOX_STATES: Readonly<Record<string, OwnMessageState>> = {
@@ -100,6 +121,16 @@ function readState({ outboxState, draftState, place }: OwnMessageRow): OwnMessag
   return isWaiting ? "waiting" : "discarded";
 }
 
+function readProblem({
+  kind,
+  outboxKind,
+  outboxState,
+  outboxReason,
+}: OwnMessageRow): MeetingProblem | undefined {
+  if (kind !== "event" || outboxKind === null || outboxState === null) return undefined;
+  return readMeetingProblem({ kind: outboxKind, state: outboxState, provider_ref: outboxReason });
+}
+
 /** Finds a message that this connection wrote, in the accounts it still reads. */
 function readOwnMessage(
   store: StoreDb,
@@ -110,7 +141,9 @@ function readOwnMessage(
     store.db,
     `SELECT d.inbox_id AS id, d.subject, d.state AS draftState, n.state AS place,
             o.id AS outboxId, o.state AS outboxState, o.updated_at AS updatedAt,
-            o.payload_json ->> '$.sentByAgent' AS sentByAgent
+            o.payload_json ->> '$.sentByAgent' AS sentByAgent, d.kind,
+            o.kind AS outboxKind, o.provider_ref AS outboxReason,
+            o.payload_json ->> '$.made' IS NOT NULL AS isMade
      FROM drafts d LEFT JOIN inbox_items n ON n.id = d.inbox_id
      LEFT JOIN outbox o ON o.payload_json ->> '$.inboxId' = d.inbox_id 
        AND (o.state != 'cancelled' OR o.payload_json ->> '$.heldAs' = 'uncertain')
@@ -127,6 +160,8 @@ function readOwnMessage(
     subject: row.subject,
     state,
     isSentByAgent: row.sentByAgent === 1,
+    isInCalendar: row.isMade === 1,
+    problem: readProblem(row),
     goesOutAtMs:
       state === "goingOut" && row.outboxId !== null ? readSendsAt(store, row.outboxId) : undefined,
     sentAtMs: state === "sent" ? (row.updatedAt ?? undefined) : undefined,
@@ -165,6 +200,8 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
   return {
     draftReply: (itemId, text) => createAgentReplyDraft(store, { ...drafting, itemId, text }),
     draftMessage: (message) => createAgentMessageDraft(store, { ...message, ...drafting }),
+    draftEvent: (event) =>
+      createAgentEventDraft(store, { ...event, connectionId, allowedIds: rights.draft }),
     sendReply: (itemId, text) => sendAgentReply(store, { ...grant, itemId, text }),
     sendMessage: (message) => sendAgentMessage(store, { ...grant, ...message }),
     finishText: ({ accountId, channelId }, text) => {

@@ -12,7 +12,7 @@ import { MAIL_MEETING_KINDS, MeetingMail } from "../store/meetingPayload.ts";
 import { rememberInRow } from "../store/meetingQueue.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import type { MeetingCalendar } from "./mailMeeting.ts";
+import type { MeetingCalendar } from "./makeCalendarEvent.ts";
 
 const isMail = Schema.is(MeetingMail);
 

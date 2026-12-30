@@ -89,6 +89,7 @@ function DraftClaimsBar(props: {
 function DraftComposerActions(props: {
   readonly isRevoked: boolean;
   readonly canApprove: boolean;
+  readonly approveLabel: string;
   readonly onDiscard: () => void;
   readonly onApprove: () => void;
 }) {
@@ -108,7 +109,7 @@ function DraftComposerActions(props: {
           onClick={props.onApprove}
           className="airdust-press inline-flex h-[34px] cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-[13.5px] font-medium text-accent-fg enabled:hover:bg-accent-deep disabled:cursor-default disabled:opacity-45"
         >
-          Approve and send
+          {props.approveLabel}
         </button>
       )}
     </div>
@@ -189,7 +190,7 @@ function DraftComposerBelow(props: {
   const { draft } = props;
   return (
     <>
-      {draft.kind !== "chat" && !draft.isAgentRevoked && (
+      {draft.kind === "mail" && !draft.isAgentRevoked && (
         <fieldset disabled={props.isApproving} className="max-h-[140px] min-w-0 overflow-y-auto">
           <MailSignature
             signature={props.signature}
@@ -207,6 +208,12 @@ function DraftComposerBelow(props: {
       )}
     </>
   );
+}
+
+/** Says what approving a draft does. */
+function nameApproval({ kind, toRecipients }: AgentDraftDetailView): string {
+  if (kind !== "event") return "Approve and send";
+  return toRecipients.length > 0 ? "Approve and invite" : "Approve and add";
 }
 
 interface AgentDraftBodyProps {
@@ -233,8 +240,8 @@ interface AgentDraftBodyProps {
 export function AgentDraftBody(props: AgentDraftBodyProps) {
   const { draft, isLocked, signature, withSignature } = props;
   const boxRef = useRef<HTMLDivElement>(null);
-  const isChatDraft = draft.kind === "chat";
-  const signatureReady = isChatDraft || isSignatureKnown(signature, withSignature);
+  const isEvent = draft.kind === "event";
+  const signatureReady = draft.kind !== "mail" || isSignatureKnown(signature, withSignature);
   const canApprove =
     !isLocked && !props.isApproving && props.problem === undefined && signatureReady;
   const notice = props.isApproving ? "Saving your changes before it is approved" : props.problem;
@@ -245,8 +252,8 @@ export function AgentDraftBody(props: AgentDraftBodyProps) {
         boxRef={boxRef}
         messageKey={props.inboxId}
         accountId={draft.accountId}
-        label="Edit draft reply"
-        placeholder="Write a reply"
+        label={isEvent ? "Edit the notes of the event" : "Edit draft reply"}
+        placeholder={isEvent ? "Add notes" : "Write a reply"}
         written={props.written}
         isDisabled={isLocked}
         onChange={props.onChangeWritten}
@@ -286,6 +293,7 @@ export function AgentDraftBody(props: AgentDraftBodyProps) {
           <DraftComposerActions
             isRevoked={draft.isAgentRevoked}
             canApprove={canApprove}
+            approveLabel={nameApproval(draft)}
             onDiscard={props.onDiscard}
             onApprove={props.onApprove}
           />

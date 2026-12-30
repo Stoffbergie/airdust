@@ -124,7 +124,7 @@ export function createScopedDb(
         accountIds.filter((id) => onlyIn.includes(id)),
         { writableIds: rights.draft, page },
       ),
-    calendar: openScopedCalendar(store.db, accountIds),
+    calendar: openScopedCalendar(store, accountIds),
     messages: openScopedMessages(store, { ...grant, rights, accountIds }),
   };
 }
