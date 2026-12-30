@@ -5,7 +5,7 @@ import { isUnreadAddress } from "@airdust/shared/automaticMail";
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { readConversation } from "../outbox/alreadyAnswered.ts";
 import { isFormForMe } from "../outbox/mailParties.ts";
-import { asksForAnswer, queryReplyTargets } from "../outbox/replyContext.ts";
+import { asksForAnswer, isToSubscribers, queryReplyTargets } from "../outbox/replyContext.ts";
 import { FROM_APP_FLAG } from "./chatAuthorId.ts";
 import { isClosingMessage } from "./closingMessage.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
@@ -162,8 +162,11 @@ export function readForMe(
 /** Whether the last mail of a conversation is from somebody who reads an answer to it. */
 function doesMailWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean {
   if (isUnreadAddress(row.senderEmail) && !asksForAnswer(store, row.messageId)) return false;
-  const last = listThreadEntries({ db: store.db, nowMs }, row).at(-1);
+  const mails = listThreadEntries({ db: store.db, nowMs }, row);
+  const last = mails.at(-1);
   if (last === undefined) return false;
+  const isAnswer = mails.some(({ author }) => author !== "someone-else");
+  if (!isAnswer && isToSubscribers(store, last.id)) return false;
   const ownAddresses = queryOwnMailAddresses(store.db);
   if (last.author !== "someone-else" && !isFormForMe(last, ownAddresses)) return false;
   if (queryReplyTargets(store, last.read(true))?.isSendOnly !== false) return false;
@@ -177,8 +180,8 @@ function doesMailWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean
 /**
  * Says why somebody waits for the person to answer what is in the inbox: an invitation, a chat
  * message for them that they wrote nothing after, or a mail that is the last of its conversation.
- * What a program sent, as the reply box tells it, waits for nobody, and neither does a last word
- * such as a thank you.
+ * What a program sent, as the reply box tells it, or everyone who subscribed got, waits for nobody,
+ * and neither does a last word such as a thank you.
  */
 export function findWaitReason(
   store: StoreDb,

@@ -1,3 +1,4 @@
+import { findTopic, readWhoWrote } from "../../store/scopedSearchWords.ts";
 // @effect-diagnostics globalDate:off
 import type { EntryState } from "../../store/scopedStates.ts";
 import { isMe, readWholeAddress } from "../../store/searchNarrowing.ts";
@@ -90,7 +91,8 @@ function createReceiverFilter({ question, nowMs }: StateRequest, { scoped }: Rea
 
 function createFilter(request: StateRequest, reader: Reader) {
   const { question, state } = request;
-  const { words, from, kind } = question;
+  const { from, kind } = question;
+  const words = findTopic(question.words);
   const isTo = createReceiverFilter(request, reader);
   return (entry: Entry): boolean => {
     const entryKind = readEntryText(entry, "kind");
@@ -102,6 +104,20 @@ function createFilter(request: StateRequest, reader: Reader) {
       isFromTime(entry, question, state)
     );
   };
+}
+
+/** Gives what someone wrote when that is asked, as in `did ann reply`. */
+function filterByWriter(
+  entries: ReadonlyArray<Entry>,
+  request: StateRequest,
+  reader: Reader,
+): ReadonlyArray<Entry> {
+  const { question, state } = request;
+  const hasPeople = (question.from ?? question.person) !== undefined;
+  const wrote = hasPeople || state === "owed" ? undefined : readWhoWrote(question.words);
+  if (wrote === undefined) return [];
+  const writtenBy = { ...question, from: wrote.from, words: wrote.topic };
+  return entries.filter(createFilter({ ...request, question: writtenBy }, reader));
 }
 
 /** Lists what is unread, flagged, done and so on, and says how many there are. */
@@ -121,7 +137,8 @@ export async function writeInState(
   }
   const { scoped } = reader;
   const all = await scoped.listByState({ state, nowMs, onlyIn: accountIds, kind: question.kind });
-  const found = all.filter(createFilter(request, reader));
+  const written = filterByWriter(all, request, reader);
+  const found = written.length > 0 ? written : all.filter(createFilter(request, reader));
   const shown = found.slice(question.skip, question.skip + RESULTS);
   scoped.recordUse(describeList("inbox", shown.length));
   const name = NAMES[state] ?? state;

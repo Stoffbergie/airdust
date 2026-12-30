@@ -181,7 +181,9 @@ function readMailQuestion(
     id: mail["id"],
     kind: "mail",
     accountId,
-    from: `to ${listReceivers(mail).join(", ")}`,
+    from: `to ${listReceivers(mail)
+      .filter((person) => !isOwnPerson(person))
+      .join(", ")}`,
     title,
     snippet: readAsked(mail),
     at: mail["at"],

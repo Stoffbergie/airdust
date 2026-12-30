@@ -1,4 +1,5 @@
 import { SEARCH_KINDS } from "../../store/scopedSearch.ts";
+import { findTopic, isQuestion } from "../../store/scopedSearchWords.ts";
 import { type EntryState, STATES } from "../../store/scopedStates.ts";
 import { isMe } from "../../store/searchNarrowing.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
@@ -63,6 +64,14 @@ export interface Question {
 
 function isOperator(name: string): name is Operator {
   return OPERATORS.some((operator) => operator === name);
+}
+
+/** Whether a question names nothing to look for and limits nothing, such as `what needs me now`. */
+export function asksForNews(text: string): boolean {
+  const isLimited = [...text.matchAll(PARTS)].some(
+    ([, name = "", value = ""]) => name !== "" && (value !== "" || isOperator(name.toLowerCase())),
+  );
+  return isQuestion(text) && !isLimited && findTopic(text) === "";
 }
 
 function readTime(operator: Operator, text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
@@ -165,6 +174,20 @@ function readLimits(
   throw new ArgumentError("before: has to be a later time than after:");
 }
 
+/** Starts a question behind a time, as in `today what changed`. Other words can start a title. */
+const ASKS_WHAT = /^(?:what|who|anything)\b/i;
+
+/** Gives what to search for: nothing for a question about all from a time or within a limit. */
+function readWords(
+  words: string,
+  allWords: string,
+  isLimited: boolean,
+): Pick<Question, "words" | "allWords"> {
+  const isAsked = isQuestion(allWords) || ASKS_WHAT.test(words);
+  const isAboutAll = words === "" || (isAsked && findTopic(words) === "");
+  return isLimited && isAboutAll ? { words: "", allWords: "" } : { words, allWords };
+}
+
 /** Takes a question apart into words and limits, such as `invoice from:ann type:mail after:mon`. */
 export function readQuestion(text: string, nowMs: number): Question {
   const given = new Map<Operator, string>();
@@ -186,9 +209,8 @@ export function readQuestion(text: string, nowMs: number): Question {
   const limits = readLimits(given, clock);
   const found = limits.length > 0 ? { words, times: limits } : takeTime(words, clock);
   return {
-    words: found.words.join(" "),
-    allWords: words.join(" "),
     ...readPeople(given),
+    ...readWords(found.words.join(" "), words.join(" "), found.times.length + given.size > 0),
     kind: pickKind(given),
     account: given.get("account"),
     chat: given.get("in"),

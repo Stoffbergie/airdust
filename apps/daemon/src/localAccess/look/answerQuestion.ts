@@ -1,5 +1,6 @@
 import { formatLocalIso } from "../../store/ScopedItem.ts";
 import type { ScopedSearchResult } from "../../store/scopedSearch.ts";
+import { findTopic, readWhoWrote } from "../../store/scopedSearchWords.ts";
 import { isMe } from "../../store/searchNarrowing.ts";
 import { foldText } from "../../store/searchText.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
@@ -195,6 +196,18 @@ async function search(asked: SearchedQuestion, reader: Reader): Promise<string> 
   return older && `Nothing from the time you gave, so this is from any time.\n${older}`;
 }
 
+/** Searches for what someone wrote when that is asked, or else for all that was asked. */
+async function searchWhoWrote(asked: SearchedQuestion, reader: Reader): Promise<string> {
+  const { words, times, from, person } = asked.question;
+  const canBeAsked = times.length > 0 && (from ?? person) === undefined;
+  const wrote = canBeAsked ? readWhoWrote(words) : undefined;
+  if (wrote === undefined) return search(asked, reader);
+  const { from: writer, topic } = wrote;
+  const question = { ...asked.question, from: writer, words: topic, allWords: topic };
+  const written = await search({ ...asked, question, isBesideMeetings: true }, reader);
+  return written === "" ? search(asked, reader) : written;
+}
+
 /** Says which days a time is about, such as `from Mon 28 Dec on`. */
 function describeSpan({ fromMs, toMs }: TimeRange, { now }: Reader): string {
   const [first, last] = [fromMs, Math.min(toMs, LAST_MS) - 1].map((atMs) =>
@@ -230,7 +243,7 @@ async function describeDays(text: string, question: Question, nowMs: number, rea
   );
 }
 
-/** Finds a chat or a person when the question is nothing more than their name, also with a day. */
+/** Finds a chat or a person when the question is about nothing more than their name. */
 async function findByName(
   { words, allWords, times, skip }: Question,
   nowMs: number,
@@ -238,7 +251,10 @@ async function findByName(
 ): Promise<string | undefined> {
   const hasTimeLimit = times.length > 0 && words === allWords;
   if (words === "" || words.includes('"') || hasTimeLimit || skip > 0) return undefined;
-  return (await openChatCalled(allWords, reader)) ?? findPerson(allWords, reader, nowMs);
+  const name = findTopic(allWords);
+  if (name === "") return undefined;
+  const chat = (await openChatCalled(allWords, reader)) ?? (await openChatCalled(name, reader));
+  return chat ?? findPerson(name, reader, nowMs);
 }
 
 /** Says when the person is free, in all calendars that may be read. */
@@ -281,7 +297,7 @@ export async function answerQuestion(
   }
   const direct = await answerPlainly(text, { question, nowMs }, reader);
   if (direct !== undefined) return direct;
-  const found = await search({ text, question, isBesideMeetings: false, nowMs }, reader);
+  const found = await searchWhoWrote({ text, question, isBesideMeetings: false, nowMs }, reader);
   const noCalendar = kind === "event" && !canReadCalendar(reader) ? ` ${NO_CALENDAR}` : "";
   const hasSentFiles = kind === "file" && question.person !== undefined;
   const noSentFiles = hasSentFiles ? " Files in mail the person sent are not looked at." : "";
