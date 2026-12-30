@@ -41,12 +41,9 @@ export function approveAccessRequests(
     const isReduced = isLessThanAsked(store, request, rights);
     return { request, rights, icon: readChosenIcon(answer), isReduced };
   });
-  const agentIds = store.transaction(() =>
-    answers.map(({ request, ...given }) => grantRequest(store, request, given)),
-  );
-  for (const { request, isReduced } of answers) {
-    accessRequests.settle(request.id, "approved", isReduced);
-  }
-  for (const { request } of answers) accessRequests.declineGroup(request.groupId);
-  return agentIds;
+  return store.transaction(() => {
+    const agentIds = answers.map(({ request, ...given }) => grantRequest(store, request, given));
+    accessRequests.approve(answers);
+    return agentIds;
+  });
 }

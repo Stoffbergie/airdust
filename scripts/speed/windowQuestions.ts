@@ -23,7 +23,7 @@ export class WindowQuestions {
       store,
       dataDir,
       searchLane: Object.assign(Object.create(SearchLane.prototype) as SearchLane, { store }),
-      accessRequests: new AccessRequests(),
+      accessRequests: new AccessRequests(store),
       snapshotParts: new SnapshotParts(store.tableChanges),
       daemonVersion: "0",
       mode: "live",
