@@ -29,9 +29,9 @@ function previousRule(
 ): ChatNotifyChoice["before"] {
   if (known === undefined) return undefined;
   if ((newestMs ?? 0) <= (known.chosenMs ?? 0)) {
-    return known.before ?? { reach: defaultReach, fromMs: 0 };
+    return known.before ?? { reach: defaultReach, fromMs: 0, isReachChosen: false };
   }
-  return { reach: known.reach, fromMs: known.fromMs };
+  return { reach: known.reach, fromMs: known.fromMs, isReachChosen: hasChosenReach(known) };
 }
 
 function isSameActiveMute(

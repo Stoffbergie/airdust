@@ -2,7 +2,7 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
-import { readDefaultNotifyReach } from "../store/chatNotify.ts";
+import { readDefaultNotifyRule } from "../store/chatNotify.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { IS_THREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -289,7 +289,7 @@ export function projectChatConversationToInbox(
     connectedAtMs: readConnectedAtMs(store, args.source),
     bringUnread: querySourceConfigs(store.db)[args.source].startMode === "unread",
     notify: meta.notify,
-    defaultReach: readDefaultNotifyReach(store.db, args.containerId),
+    defaultRule: readDefaultNotifyRule(store.db, args.containerId),
   });
   if (
     latest === undefined ||

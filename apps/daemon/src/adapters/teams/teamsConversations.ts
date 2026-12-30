@@ -180,8 +180,9 @@ function isTeamsConversationMuted(props: Record<string, unknown>): boolean {
   return muted === true || (typeof muted === "string" && muted.toLowerCase() === "true");
 }
 
-/** Whether the person chose "All new messages" for a channel. Teams keeps that as JSON in a text. */
+/** Whether a channel is set to "All new messages", which Teams keeps as JSON in a text. */
 function notifiesOfAllPosts(props: Record<string, unknown>): boolean {
+  if (isTeamsConversationMuted(props)) return false;
   const settings = parseJsonSafe<unknown>(asString(props["channelNotificationSettings"]), {});
   return asRecord(settings)["allNewPosts"] === "On";
 }

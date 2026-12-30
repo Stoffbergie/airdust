@@ -9,13 +9,13 @@ interface NotifyRule {
   readonly reach: ChatNotifyView["reach"];
   /** Only newer messages count. Lies ahead while the conversation is quiet for a time. */
   readonly fromMs: number;
+  /** False when the reach is only what came in by default, which can change since. */
+  readonly isReachChosen?: boolean | undefined;
 }
 
 /** What the person chose to see of a conversation in the inbox. */
 export interface ChatNotifyChoice extends NotifyRule {
   readonly quietFor?: "hour" | "tomorrow" | undefined;
-  /** For a quiet time: whether they had chosen the reach that comes after it. */
-  readonly isReachChosen?: boolean | undefined;
   /** Moment of the newest message stored when it was chosen, and what counted up to there. */
   readonly chosenMs?: number | undefined;
   readonly before?: NotifyRule | undefined;
@@ -28,49 +28,68 @@ export function hasChosenReach({ quietFor, isReachChosen }: ChatNotifyChoice): b
 
 type DefaultNotifyReach = "everything" | "mentions";
 
-/** What comes into the inbox from conversation `c` unless told otherwise. */
-const DEFAULT_REACH_SQL = `IIF(IFNULL(c.meta_json ->> '$.providerMuted', 0) = 0
-  AND (IFNULL(c.meta_json ->> '$.providerNotifiesAll', 0) = 1
-    OR (c.kind = 'dm' AND NOT ${IS_GROUP_SQL})), 'everything', 'mentions')`;
-
-/**
- * Reads what a conversation brings into the inbox by itself: everything from a direct message, or
- * from a channel set to all new messages in Teams, unless muted, and else only mentions.
- */
-export function readDefaultNotifyReach(db: DatabaseSync, containerId: string): DefaultNotifyReach {
-  const row = sqlGet<{ readonly reach: DefaultNotifyReach }>(
-    db,
-    `SELECT ${DEFAULT_REACH_SQL} AS reach FROM containers c WHERE c.id = ?`,
-    containerId,
-  );
-  return row?.reach ?? "mentions";
+/** What a conversation brings in unless told otherwise. */
+export interface DefaultNotifyRule {
+  readonly reach: DefaultNotifyReach;
+  /** Older messages only come in when they mention the person. */
+  readonly fromMs: number;
 }
 
 /**
- * Tells how much a choice brings in. A quiet time with nothing chosen before it kept what came in
- * by default then, which was everything from a group too, so that goes by the default of now.
+ * SQL for the moment after which everything comes in from conversation `c` unless told otherwise.
+ * NULL when only mentions do.
+ */
+const EVERYTHING_FROM_SQL = `IIF(c.kind = 'dm' AND IFNULL(c.meta_json ->> '$.providerMuted', 0) = 0
+  AND NOT ${IS_GROUP_SQL}, 0, c.meta_json ->> '$.providerNotifiesAllFromMs')`;
+
+/** What a message `i` from conversation `c` has to be to come into the inbox unless told otherwise. */
+const DEFAULT_REACH_SQL = `IIF(i.created_at > ${EVERYTHING_FROM_SQL}, 'everything', 'mentions')`;
+
+/**
+ * Reads what a conversation brings into the inbox by itself: everything from a direct message that
+ * is not muted or a channel set to all new messages in Teams, and otherwise only mentions.
+ */
+export function readDefaultNotifyRule(db: DatabaseSync, containerId: string): DefaultNotifyRule {
+  const row = sqlGet<{ readonly from_ms: number | null }>(
+    db,
+    `SELECT ${EVERYTHING_FROM_SQL} AS from_ms FROM containers c WHERE c.id = ?`,
+    containerId,
+  );
+  const fromMs = row?.from_ms ?? undefined;
+  return fromMs === undefined ? { reach: "mentions", fromMs: 0 } : { reach: "everything", fromMs };
+}
+
+/** Reads what a conversation brings in by itself from now on. */
+export function readDefaultNotifyReach(db: DatabaseSync, containerId: string): DefaultNotifyReach {
+  return readDefaultNotifyRule(db, containerId).reach;
+}
+
+/**
+ * Tells how much a choice brings in. A quiet time with nothing chosen before it goes by the default
+ * of now. Older versions did not say so, and kept everything then, also from a group.
  */
 export function readChosenReach(
-  choice: Pick<ChatNotifyChoice, "reach" | "quietFor" | "before"> | undefined,
+  choice: Pick<ChatNotifyChoice, "reach" | "quietFor" | "isReachChosen" | "before"> | undefined,
   defaultReach: DefaultNotifyReach,
 ): NotifyRule["reach"] {
   if (choice === undefined) return defaultReach;
-  const { reach, quietFor, before } = choice;
+  const { reach, quietFor, isReachChosen, before } = choice;
   const isOldDefault = reach === "everything" && quietFor !== undefined && before === undefined;
-  return isOldDefault ? defaultReach : reach;
+  return isOldDefault || isReachChosen === false ? defaultReach : reach;
 }
 
 /** Tells whether a message comes into the inbox. */
 export function comesToInbox(
   message: { readonly isMention: boolean; readonly createdAtMs: number },
   choice: ChatNotifyChoice | undefined,
-  defaultReach: DefaultNotifyReach,
+  defaultRule: DefaultNotifyRule,
 ): boolean {
   const rule =
     choice?.chosenMs !== undefined && message.createdAtMs <= choice.chosenMs
       ? choice.before
       : choice;
   const { fromMs = 0 } = rule ?? {};
+  const defaultReach = message.createdAtMs > defaultRule.fromMs ? defaultRule.reach : "mentions";
   const reach = readChosenReach(rule, defaultReach);
   if (message.createdAtMs <= fromMs || reach === "nothing") return false;
   return reach === "everything" || message.isMention;
@@ -80,8 +99,9 @@ function buildReachSql(choice: "$.notify" | "$.notify.before"): string {
   const isOldDefault = `c.meta_json ->> '${choice}.reach' = 'everything'
     AND c.meta_json ->> '${choice}.quietFor' IS NOT NULL
     AND c.meta_json ->> '${choice}.before' IS NULL`;
+  const isDefault = `(${isOldDefault} OR c.meta_json ->> '${choice}.isReachChosen' IS 0)`;
   return `(i.created_at > IFNULL(c.meta_json ->> '${choice}.fromMs', 0)
-    AND CASE IIF(${isOldDefault}, ${DEFAULT_REACH_SQL},
+    AND CASE IIF(${isDefault}, ${DEFAULT_REACH_SQL},
                  IFNULL(c.meta_json ->> '${choice}.reach', ${DEFAULT_REACH_SQL}))
           WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0 ELSE 0 END)`;
 }
