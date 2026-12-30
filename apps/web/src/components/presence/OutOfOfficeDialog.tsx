@@ -173,8 +173,14 @@ export function OutOfOfficeDialog(props: {
       side={
         <OutOfOfficePreview
           accounts={chosen}
-          status={(view.status?.untilMs ?? Infinity) > startOf(firstDay) ? view.status : undefined}
-          isStatusOverFirst={(view.status?.untilMs ?? Infinity) < startOf(backDay)}
+          status={
+            (view.status?.untilMs ?? Infinity) > momentOf(firstDay, outOfOffice?.fromMs)
+              ? view.status
+              : undefined
+          }
+          isStatusOverFirst={
+            (view.status?.untilMs ?? Infinity) < momentOf(backDay, outOfOffice?.backMs)
+          }
           backDay={backDay}
           message={message}
           onClose={onClose}

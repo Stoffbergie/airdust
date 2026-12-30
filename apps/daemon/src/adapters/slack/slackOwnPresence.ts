@@ -1,5 +1,6 @@
 import type { OwnIdentity, StatusLine } from "../../store/ownPresenceState.ts";
 import type { PersonPresence } from "../../store/peoplePresence.ts";
+import { noteChatProblem } from "../chatReach.ts";
 import type { OwnPresenceApp } from "../ownPresenceApps.ts";
 import { slackEmojiToShortcode } from "./slackEmoji.ts";
 import {
@@ -51,11 +52,12 @@ async function tellOnline(accountId: string): Promise<void> {
   }
   line.tellActive();
   if (awayTakenBack.has(accountId)) return;
-  const isTakenBack = await takeBackAway(session).then(
-    () => true,
-    () => false,
-  );
-  if (isTakenBack) awayTakenBack.add(accountId);
+  try {
+    await takeBackAway(session);
+    awayTakenBack.add(accountId);
+  } catch (err) {
+    noteChatProblem(accountId, err);
+  }
 }
 
 async function readProfile(session: SlackWorkspaceSession): Promise<Record<string, unknown>> {
