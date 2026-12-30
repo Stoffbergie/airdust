@@ -35,7 +35,7 @@ export interface MeetingCue {
   readonly restFromPx: number | undefined;
   readonly kind: "next" | "running";
   readonly minutes: number;
-  /** Left out for the second of two meetings that start together. */
+  /** Left out for all but one of the meetings that start together. */
   readonly place: CuePlace | undefined;
 }
 
@@ -52,6 +52,11 @@ export function measureMeeting(ev: CalendarEventItem, { hourHeight, compact }: G
   return { topPx, heightPx, isShort: ev.durationMinutes <= 30 || heightPx < 34 };
 }
 
+function findBox(ev: CalendarEventItem, scale: GridScale): MeetingBox {
+  const { topPx, heightPx } = measureMeeting(ev, scale);
+  return { ev, topPx, bottomPx: topPx + heightPx };
+}
+
 function sharesWidth(a: CalendarEventItem, b: CalendarEventItem): boolean {
   const [fromA, fromB] = [
     a.conflictColumn / a.conflictColumns,
@@ -62,9 +67,14 @@ function sharesWidth(a: CalendarEventItem, b: CalendarEventItem): boolean {
   );
 }
 
-/** Finds the meetings to count to: the next to start, or the one that is on if it ends before. */
+/**
+ * Finds the meetings to count to: the next to start, or the one that is on if it ends before. One
+ * for which another time is proposed shows that time, so it is not counted to.
+ */
 function findCountedMeetings(events: ReadonlyArray<CalendarEventItem>, nowMs: number) {
-  const attended = events.filter((ev) => isAttended(ev) && !isAllDayLike(ev));
+  const attended = events.filter(
+    (ev) => isAttended(ev) && ev.rsvpStatus !== "proposed" && !isAllDayLike(ev),
+  );
   const minuteOf = (ms: number) => Math.floor(ms / 60_000);
   const now = minuteOf(nowMs);
   const nextStart = Math.min(
@@ -80,9 +90,19 @@ function findCountedMeetings(events: ReadonlyArray<CalendarEventItem>, nowMs: nu
   return { running: undefined, next };
 }
 
+/** Keeps the time on one of the meetings that start together, if possible one with room above it. */
+function labelOne(cues: ReadonlyMap<string, MeetingCue>): ReadonlyMap<string, MeetingCue> {
+  const ids = [...cues.keys()];
+  const labelledId = ids.find((id) => cues.get(id)?.place?.at === "above") ?? ids[0];
+  return new Map(
+    [...cues].map(([id, cue]) => [id, id === labelledId ? cue : { ...cue, place: undefined }]),
+  );
+}
+
 /**
  * Works out how the meetings of today show how long it is until the next one starts, or until the
- * one that is on ends.
+ * one that is on ends. A meeting that is on but drawn below the red line gets nothing: that is so
+ * just after midnight, and in the hour that comes twice when the clocks go back.
  */
 export function findMeetingCues(
   events: ReadonlyArray<CalendarEventItem>,
@@ -90,10 +110,7 @@ export function findMeetingCues(
   scale: GridScale,
 ): ReadonlyMap<string, MeetingCue> {
   const { cuePx: labelPx, endPx } = EVENT_BLOCK_TEXT[scale.compact ? "compact" : "regular"];
-  const boxes = events.map((ev): MeetingBox => {
-    const { topPx, heightPx } = measureMeeting(ev, scale);
-    return { ev, topPx, bottomPx: topPx + heightPx };
-  });
+  const boxes = events.map((ev) => findBox(ev, scale));
 
   const isFreeAbove = (ev: CalendarEventItem, linePx: number): boolean =>
     linePx >= labelPx &&
@@ -105,7 +122,7 @@ export function findMeetingCues(
         box.bottomPx > linePx - labelPx - LABEL_GAP_PX,
     );
 
-  const cueNext = (ev: CalendarEventItem, index: number): MeetingCue => {
+  const cueNext = (ev: CalendarEventItem): MeetingCue => {
     const { topPx } = measureMeeting(ev, scale);
     const earlier = boxes.filter((box) => box.topPx < topPx && sharesWidth(box.ev, ev));
     const roomPx = topPx - Math.max(now.topPx, ...earlier.map((box) => box.bottomPx));
@@ -120,13 +137,14 @@ export function findMeetingCues(
       minutes: countMinutes(now.ms, ev.startAt),
       reachPx: reaches ? Math.min(roomPx - 1, LONGEST_REACH_HOURS * scale.hourHeight) : 0,
       restFromPx: undefined,
-      place: index === 0 ? findPlace() : undefined,
+      place: findPlace(),
     };
   };
 
-  const cueRunning = (ev: CalendarEventItem): MeetingCue => {
+  const cueRunning = (ev: CalendarEventItem): MeetingCue | undefined => {
     const { topPx, heightPx, isShort } = measureMeeting(ev, scale);
-    const restFromPx = now.topPx - topPx;
+    const restFromPx = Math.max(0, now.topPx - topPx);
+    if (topPx - now.topPx > scale.hourHeight / 60) return undefined;
     const belowPx = Math.max(restFromPx + LABEL_GAP_PX, endPx);
     const findPlace = (): CuePlace => {
       if (!isShort && belowPx + labelPx <= heightPx) return { at: "below", px: belowPx };
@@ -142,6 +160,9 @@ export function findMeetingCues(
   };
 
   const { running, next } = findCountedMeetings(events, now.ms);
-  if (running !== undefined) return new Map([[running.id, cueRunning(running)]]);
-  return new Map(next.map((ev, index) => [ev.id, cueNext(ev, index)]));
+  if (running !== undefined) {
+    const cue = cueRunning(running);
+    return new Map(cue === undefined ? [] : [[running.id, cue]]);
+  }
+  return labelOne(new Map(next.map((ev) => [ev.id, cueNext(ev)])));
 }

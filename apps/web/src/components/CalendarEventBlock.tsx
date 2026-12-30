@@ -137,6 +137,7 @@ function EventHeadline({
   readonly compact: boolean;
   readonly cue: MeetingCue | undefined;
 }) {
+  const timeOpacity = cue?.kind === "running" ? "" : "opacity-85";
   const isTimeBeside = cue?.place?.at === "beside";
   return (
     <div
@@ -145,7 +146,7 @@ function EventHeadline({
       <span className="inline-flex min-w-0 items-center gap-1.5">
         {!hasCall && !(compact && isTimeBeside) && <EventKindIcon kind={kind} compact={compact} />}
         {!compact && (
-          <span className="shrink-0 text-[11.5px] font-medium tabular-nums opacity-85">
+          <span className={`shrink-0 text-[11.5px] font-medium tabular-nums ${timeOpacity}`}>
             {st.startOnly}
           </span>
         )}
@@ -247,7 +248,9 @@ export function CalendarEventBlock({
           cue={cue}
         />
         {!st.isShort && (
-          <span className={`truncate opacity-85 ${st.text.detail}`}>
+          <span
+            className={`truncate ${cue?.kind === "running" ? "" : "opacity-85"} ${st.text.detail}`}
+          >
             {compact ? st.startOnly : ev.detail}
           </span>
         )}

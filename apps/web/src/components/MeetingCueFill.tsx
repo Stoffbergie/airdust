@@ -24,7 +24,7 @@ export function MeetingCueFill(props: {
           data-meeting-rest
           style={{
             top: `${String(restFromPx)}px`,
-            backgroundColor: `color-mix(in srgb, ${props.color} 18%, transparent)`,
+            backgroundColor: `oklch(from ${props.color} min(l, 0.75) c h / 18%)`,
           }}
           className="absolute inset-x-0 bottom-0"
         />
