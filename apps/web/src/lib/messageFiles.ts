@@ -16,6 +16,11 @@ export function isOnlyInWindow(itemId: string): boolean {
   return UNSENT_MESSAGE.test(itemId);
 }
 
+/** The file as it can be opened and saved: not at all while its message is only in the window. */
+export function withFileActions(itemId: string, file: AttachmentView): AttachmentView {
+  return isOnlyInWindow(itemId) ? { ...file, isDownloaded: false } : file;
+}
+
 /** Where the window reads a file that was not sent yet. */
 export function toUnsentFileUrl(fileId: string): string {
   return `/api/attachments/unsent/${encodeURIComponent(fileId)}?inline=1`;

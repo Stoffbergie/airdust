@@ -1,27 +1,40 @@
 import { useState } from "react";
 
+import { useFileRetries } from "../lib/fileRetries.ts";
 import { formatFileSize } from "../lib/fileSize.ts";
 import { toUnsentFileUrl } from "../lib/messageFiles.ts";
-import { isPicture } from "../lib/outgoingFiles.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { AttachmentChip } from "./ui/attachment-chip.tsx";
 import { FileKindIcon } from "./ui/file-kind-icon.tsx";
 import { VideoStill } from "./VideoStill.tsx";
+
+function SmallPhoto(props: { readonly src: string; readonly onGiveUp: () => void }) {
+  const { tries, onError } = useFileRetries(props.src, props.onGiveUp);
+  return (
+    <img
+      key={tries}
+      src={props.src}
+      alt=""
+      onError={onError}
+      className="h-full w-full object-cover"
+    />
+  );
+}
 
 /** A small picture of a file, or a sign of its kind when it has none or cannot be shown. */
 function SmallPicture({ file }: { readonly file: AttachedFileItem }) {
   const [isBroken, setIsBroken] = useState(false);
   const src = toUnsentFileUrl(file.id);
   const isVideo = file.mimeType.startsWith("video/");
-  if (isBroken || (!isVideo && !isPicture(file)))
+  if (isBroken || (!isVideo && !file.mimeType.startsWith("image/")))
     return <FileKindIcon name={file.name} size={16} />;
-  const onError = () => setIsBroken(true);
+  const onGiveUp = () => setIsBroken(true);
   return (
     <span className="-ml-1 h-6 w-6 overflow-hidden rounded-[6px] bg-ink/8">
       {isVideo ? (
-        <VideoStill src={src} onError={onError} />
+        <VideoStill src={src} onGiveUp={onGiveUp} />
       ) : (
-        <img src={src} alt="" onError={onError} className="h-full w-full object-cover" />
+        <SmallPhoto src={src} onGiveUp={onGiveUp} />
       )}
     </span>
   );

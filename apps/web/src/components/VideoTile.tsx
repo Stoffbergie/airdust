@@ -9,7 +9,7 @@ import { openFile, openLinkInstead, useFileTransfer } from "../lib/fileTransfers
 import { isOnlyInWindow, toFileUrl } from "../lib/messageFiles.ts";
 import { useWasNearView } from "../lib/nearView.ts";
 import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "../lib/playingMedia.ts";
-import { isUnshowable, knownFacts, type VideoFacts } from "../lib/videoFacts.ts";
+import { knownFacts, readVideoFacts, type VideoFacts } from "../lib/videoFacts.ts";
 import { IconButton } from "./ui/icon-button.tsx";
 import { SaveFileButton } from "./ui/save-file-button.tsx";
 import { VideoStill } from "./VideoStill.tsx";
@@ -84,9 +84,6 @@ export function VideoTile(props: {
     knownFacts.set(whole, read);
     setFacts(read);
   };
-  const giveUpStill = async () => {
-    if (await isUnshowable(whole)) props.onNotShown(video.id);
-  };
 
   useEffect(() => {
     if (!isStarted) return;
@@ -105,6 +102,7 @@ export function VideoTile(props: {
           aria-label={video.name}
           controls
           autoPlay
+          onLoadedMetadata={({ currentTarget }) => keepFacts(readVideoFacts(currentTarget))}
           onPlay={(event) => {
             const token = playTokenRef.current;
             playTokenRef.current = undefined;
@@ -130,11 +128,16 @@ export function VideoTile(props: {
               alt=""
               loading="lazy"
               decoding="async"
-              className="h-full w-full object-cover"
+              className="h-full w-full object-contain"
             />
           )}
           {poster === undefined && wasNearView && (
-            <VideoStill src={whole} onFacts={keepFacts} onError={() => void giveUpStill()} />
+            <VideoStill
+              src={whole}
+              isWhole
+              onFacts={keepFacts}
+              onGiveUp={() => props.onNotShown(video.id)}
+            />
           )}
           <span className="absolute inset-0 m-auto flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--media-scrim)] text-[var(--media-ink)] backdrop-blur-[12px]">
             <Play size={20} strokeWidth={0} fill="currentColor" className="ml-0.5" />
