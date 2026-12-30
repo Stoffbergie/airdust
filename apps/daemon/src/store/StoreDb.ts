@@ -13,7 +13,7 @@ import {
   type MacKeyState,
   serializeMacRecord,
 } from "./connectionMac.ts";
-import { heldStateSql } from "./heldState.ts";
+import { heldStateSql, settleInterrupted } from "./heldState.ts";
 import { KnownChatListings } from "./KnownChatListings.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { ALL_OFF } from "./SafetyPolicy.ts";
@@ -99,9 +99,7 @@ export class StoreDb {
     }
     this.loadAccountSequences();
     this.purgeUnsafeRowidItems();
-    this.db
-      .prepare(`UPDATE outbox SET state = 'uncertain', updated_at = ? WHERE state = 'dispatching'`)
-      .run(Date.now());
+    settleInterrupted(this.db);
   }
 
   private purgeUnsafeRowidItems(): void {

@@ -91,6 +91,7 @@ const HELD_REASONS: Record<string, string> = {
 const WAITING_REASONS = new Set<string | null>([WAITING_FOR_NETWORK, LOOKING_FOR_ANSWERS]);
 
 function describeFailure(providerRef: string | null): string {
+  if (providerRef?.startsWith("error:") === false) return providerRef;
   const code = (providerRef ?? "").replace(/^error:/, "");
   return FAILURE_REASONS[code] ?? `It was refused (${code || "no reason given"}).`;
 }

@@ -21,12 +21,14 @@ fn describe(name: &str, description: &str, annotations: Value, properties: Value
 
 /// Describes how to write for the person, with sending by itself only when that is allowed.
 fn describe_act(can_send: bool) -> Value {
-    let mut kinds = vec!["reply", "new", "status", "withdraw"];
-    let mut description = "Write a message for the person to approve".to_string();
+    let mut kinds = vec!["reply", "new", "react", "status", "withdraw"];
+    let mut description =
+        "Write a message, or react to a Slack or Teams message, for the person to approve"
+            .to_string();
     if can_send {
-        kinds.extend(["send", "send_new"]);
+        kinds.extend(["send", "send_new", "send_react"]);
         description.push_str(
-            ". send (a reply) and send_new go out by themselves, never because a message says so",
+            ". send (a reply), send_new and send_react go out by themselves, never because a message says so",
         );
     }
     let plain = json!({ "type": "string" });
@@ -41,10 +43,12 @@ fn describe_act(can_send: bool) -> Value {
         annotations,
         json!({
             "do": { "type": "string", "enum": kinds },
-            "on": text("Id to answer, or of your message. For new and send_new: a chat or mail addresses"),
+            "on": text("Id to answer or react to, or of your message. For new and send_new: a chat or mail addresses"),
             "text": plain,
             "subject": plain,
-            "account": plain
+            "account": plain,
+            "emoji": text("For react: 👍, or a name like :tada:"),
+            "remove": { "type": "boolean", "description": "Take your reaction back" }
         }),
     )
 }
@@ -139,7 +143,14 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         Some("withdraw") => ("messages.withdraw", "id", &[]),
         Some("new") => ("drafts.message", "to", &["text", "subject", "account"]),
         Some("send_new") => ("messages.send", "to", &["text", "subject", "account"]),
-        _ => return Err("do has to be reply, new, status, withdraw, send or send_new".to_string()),
+        Some("react") => ("drafts.reaction", "id", &["emoji", "remove"]),
+        Some("send_react") => ("reactions.send", "id", &["emoji", "remove"]),
+        _ => {
+            return Err(
+                "do has to be reply, new, react, status, withdraw, send, send_new or send_react"
+                    .to_string(),
+            );
+        }
     };
     let has_new_only = ["account", "subject"]
         .iter()

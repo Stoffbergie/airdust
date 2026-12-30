@@ -9,6 +9,7 @@ import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import { hideQueuedChatMessage, showQueuedChatMessage } from "../store/queuedChatMessage.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { readQueuedReaction, sendHeldReaction } from "./agentReaction.ts";
 import { rememberWhatIsAnswered } from "./answeredMeanwhile.ts";
 import { sendHeldChat } from "./heldChat.ts";
 import { type SentCopyCheck, sendHeldMail } from "./heldMail.ts";
@@ -165,6 +166,7 @@ export async function sendOutboxItem(
 ): Promise<{ readonly state: string }> {
   const { kind, state, provider_ref: reason, payload } = readRow(store, outboxId);
   if (state === "pending_undo" && reason !== LOOKING_FOR_ANSWERS) return { state };
+  if (readQueuedReaction(payload) !== undefined) return sendHeldReaction(store, outboxId);
   if (state === "uncertain" && kind === "agent_draft_approve" && !isMail(kind, payload)) {
     throw new Error("Airdust cannot tell whether this was sent. Look in the conversation first");
   }

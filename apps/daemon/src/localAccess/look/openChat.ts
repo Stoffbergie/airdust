@@ -63,7 +63,16 @@ function pickAround(
 
 function writeMessage(
   message: Entry,
-  { answered, isFocus }: { readonly answered: Entry | undefined; readonly isFocus: boolean },
+  {
+    answered,
+    isFocus,
+    givenId,
+  }: {
+    readonly answered: Entry | undefined;
+    readonly isFocus: boolean;
+    /** The id it is given with, or nothing. */
+    readonly givenId: string;
+  },
   reader: Reader,
 ): string {
   const { scoped } = reader;
@@ -75,6 +84,7 @@ function writeMessage(
       : `answers ${readEntryText(answered, "from")} ${writeTime(readEntryText(answered, "at"), readEntryText(message, "at"))}`;
   const from = `${readEntryText(message, "at").slice(11, 16)} ${readEntryText(message, "from")}`;
   const line = withNotes(from, [
+    givenId,
     replyTo === "" ? "" : answers,
     message["asked"] === true ? "asked for" : "",
     message["edited"] === true ? "edited" : "",
@@ -141,9 +151,11 @@ export function writeChat(chat: Entry, opened: OpenedConversation, reader: Reade
   const { shortId } = opened;
   const { all, starts, farAway, messages } = readMessages(chat);
   const focus = pickFocus(messages, opened);
+  const mayAct = reader.scoped.levelIn(readEntryText(chat, "accountId")) !== "read";
   const write = (message: Entry, isFocus: boolean) => {
     const answered = all.find((one) => readId(one) === readEntryBody(message, "replyTo"));
-    return writeMessage(message, { answered, isFocus }, reader);
+    const givenId = mayAct ? reader.scoped.shortenId("message", readId(message)) : "";
+    return writeMessage(message, { answered, isFocus, givenId }, reader);
   };
   const lines = messages.map((message, index) => write(message, index === focus));
   const { start, end } = pickAround(lines, focus);

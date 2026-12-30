@@ -5,6 +5,7 @@ import { nameMailbox } from "@airdust/shared/automaticMail";
 import { isChatSource } from "@airdust/shared/chatSources";
 import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
+import { readQueuedReaction } from "../outbox/agentReaction.ts";
 import { isBehindStuckPartSql } from "../outbox/outboxLanes.ts";
 import { parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { toReplySubject } from "../outbox/replyContext.ts";
@@ -45,6 +46,9 @@ interface OutboxItemRow {
   readonly sending_agent: string | null;
   readonly answered_inbox_id: string | null;
   readonly waits_for_part: number | null;
+  /** The message a reaction is for, and the thread that is in. */
+  readonly reacted_text: string | null;
+  readonly reacted_root: string | null;
 }
 
 type ReadText = (key: string) => string;
@@ -79,7 +83,8 @@ function readPeople(row: OutboxItemRow, text: ReadText): Array<OutboxPersonView>
 function readBody(row: OutboxItemRow, text: ReadText): string {
   if (row.kind !== "agent_draft_approve") return text("body");
   const paragraphs = parseJsonSafe<Array<string>>(text("bodyParagraphsJson") || "[]", []);
-  return [...paragraphs, text("closingText")].filter((part) => part.length > 0).join("\n\n");
+  const body = [...paragraphs, text("closingText")].filter((part) => part.length > 0).join("\n\n");
+  return row.reacted_text === null ? body : `${body} · “${row.reacted_text}”`;
 }
 
 function readDraftFileNames(text: ReadText): Array<string> {
@@ -157,8 +162,8 @@ function mapChat(row: OutboxItemRow, payload: Record<string, unknown>, text: Rea
     people: [],
     fileNames,
     inboxId: text("inboxId") || undefined,
-    channelId: text("channelId") || undefined,
-    parentId: text("parentId") || undefined,
+    channelId: readQueuedReaction(payload)?.channelId ?? (text("channelId") || undefined),
+    parentId: row.reacted_root ?? (text("parentId") || undefined),
   } as const;
 }
 
@@ -204,11 +209,15 @@ export function queryOutboxItemsWhere(
        d.agent_name AS sending_agent, ${isBehindStuckPartSql("o")} AS waits_for_part,
        (SELECT m.id FROM inbox_items m WHERE d.kind = 'mail' AND m.kind = 'mail'
          AND m.account_id = o.account_id AND m.thread_id = o.payload_json ->> '$.threadId'
-         AND m.state <> 'deleted' LIMIT 1) AS answered_inbox_id
+         AND m.state <> 'deleted' LIMIT 1) AS answered_inbox_id,
+       reacted.snippet AS reacted_text,
+       iif(c.kind = 'channel', reacted.parent_item_id, NULL) AS reacted_root
      FROM outbox o
      LEFT JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
        AND o.payload_json ->> '$.sentByAgent' = 1
-     LEFT JOIN containers c ON c.id = json_extract(o.payload_json, '$.channelId')
+     LEFT JOIN containers c ON c.id = coalesce(
+       o.payload_json ->> '$.channelId', o.payload_json ->> '$.reaction.channelId')
+     LEFT JOIN items reacted ON reacted.id = o.payload_json ->> '$.reaction.itemId'
      LEFT JOIN inbox_items ii ON ii.id = json_extract(o.payload_json, '$.inboxId')
      WHERE (${condition})
        AND o.kind IN ('mail_new', 'mail_reply', 'chat_message', 'chat_thread_reply', 'agent_draft_approve')

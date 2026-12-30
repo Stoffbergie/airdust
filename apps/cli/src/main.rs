@@ -311,6 +311,10 @@ fn usage() -> String {
          reply <id> <text> Send a reply to a mail or chat, if this token may, after one minute\n  \
          send <to> <text> [subject] [account]\n                    \
          Send a new mail or chat message to anyone, if this token may, after one minute\n  \
+         react <id> <emoji> [--remove]\n                    \
+         React to one Slack or Teams message, or take that back, once you approve it\n  \
+         send-react <id> <emoji> [--remove]\n                    \
+         The same without asking, if this token may, after one minute\n  \
          status <id>       Show what became of a message you wrote\n  \
          withdraw <id>     Take back a draft, or what you sent before its minute is over\n  \
          mcp               Serve these as MCP tools over stdio\n  \
@@ -433,6 +437,14 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
         "inbox" => ("inbox.list", json!({})),
         "status" => ("messages.status", json!({ "id": operand(0) })),
         "withdraw" => ("messages.withdraw", json!({ "id": operand(0) })),
+        "react" | "send-react" => (
+            if command == "react" {
+                "drafts.reaction"
+            } else {
+                "reactions.send"
+            },
+            json!({ "id": operand(0), "emoji": operand(1), "remove": operands.len() == 3 }),
+        ),
         "icon" => (
             "access.suggestIcon",
             json!({ "icon": operand(0), "iconColor": operands.get(1) }),
@@ -503,6 +515,16 @@ fn main() {
         "read" if operands.is_empty() => exit_with("Usage: airdust read <id>", 2),
         "status" | "withdraw" if operands.len() != 1 => {
             exit_with(&format!("Usage: airdust {command} <id>"), 2)
+        }
+        "react" | "send-react"
+            if !(operands.len() == 2
+                || operands.len() == 3
+                    && operands.last().is_some_and(|last| last == "--remove")) =>
+        {
+            exit_with(
+                &format!("Usage: airdust {command} <id> <emoji> [--remove]"),
+                2,
+            )
         }
         "icon" if !(1..=2).contains(&operands.len()) => {
             exit_with("Usage: airdust icon <name or drawing> [color]", 2)
