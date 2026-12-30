@@ -212,11 +212,7 @@ export type SourceConfigPatch<K extends keyof SourceConfigMap> = {
 export const WhatsAppSendingView = Schema.Struct({
   /** Texts can go out with the shortcut the person added. */
   hasShortcut: Schema.Boolean,
-  /** The page of WhatsApp Web is linked, which does everything but write to somebody new. */
-  isLinked: Schema.Boolean,
-  /** Files, answers and reactions can go out, on the linked page or in WhatsApp's window. */
+  /** Files, answers and reactions can go out through WhatsApp's window. */
   mayUseWindow: Schema.Boolean,
-  /** Airdust may use WhatsApp's window, which files to somebody new need even with the page. */
-  hasWindowAccess: Schema.Boolean,
 });
 export type WhatsAppSendingView = typeof WhatsAppSendingView.Type;

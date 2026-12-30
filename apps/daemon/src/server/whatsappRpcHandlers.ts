@@ -1,6 +1,5 @@
 import type { WhatsAppSendingView } from "@airdust/contracts";
 
-import { isPageLinked } from "../adapters/whatsapp/whatsappPage.ts";
 import { findSendShortcut, offerSendShortcut } from "../adapters/whatsapp/whatsappShortcut.ts";
 import { hasWindowAccess } from "../adapters/whatsapp/whatsappWindow.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -9,16 +8,10 @@ type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown
 
 async function readSending(ctx: DaemonRpcContext): Promise<WhatsAppSendingView> {
   if (ctx.mode !== "live") {
-    return { hasShortcut: true, isLinked: false, mayUseWindow: true, hasWindowAccess: true };
+    return { hasShortcut: true, mayUseWindow: true };
   }
-  const [shortcutId, hasAccess] = await Promise.all([findSendShortcut(), hasWindowAccess()]);
-  const isLinked = isPageLinked();
-  return {
-    hasShortcut: shortcutId !== undefined,
-    isLinked,
-    mayUseWindow: hasAccess || isLinked,
-    hasWindowAccess: hasAccess,
-  };
+  const [shortcutId, mayUseWindow] = await Promise.all([findSendShortcut(), hasWindowAccess()]);
+  return { hasShortcut: shortcutId !== undefined, mayUseWindow };
 }
 
 /** What sending with WhatsApp needs on this Mac, registered on `DaemonRpcHandlers`. */

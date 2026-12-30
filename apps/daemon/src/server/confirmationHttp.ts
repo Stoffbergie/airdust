@@ -11,7 +11,6 @@ import {
   timingSafeTokenMatch,
   sendFailure,
 } from "./httpHelpers.ts";
-import { handleWhatsAppPageRequest } from "./whatsappPageHttp.ts";
 
 /** Context required to authenticate and execute `/api/confirm/*` requests from the desktop host. */
 export interface ConfirmHttpContext {
@@ -57,9 +56,8 @@ export function extractParams(body: Record<string, unknown>): Record<string, unk
 }
 
 /**
- * Handles what only the desktop host may ask, with the host-only token: `POST
- * /api/confirm/prepare`, `POST /api/confirm/complete`, and `POST /api/whatsapp-page` for its page
- * of WhatsApp Web.
+ * Handles what only the desktop host may ask, with the host-only token: `POST /api/confirm/prepare`
+ * and `POST /api/confirm/complete`.
  */
 export async function handleConfirmHttpRequest(
   ctx: ConfirmHttpContext,
@@ -67,10 +65,6 @@ export async function handleConfirmHttpRequest(
   res: NodeHttp.ServerResponse,
   pathname: string,
 ): Promise<boolean> {
-  if (pathname === "/api/whatsapp-page") {
-    if (verifyConfirmBoundary(ctx, req, res)) await handleWhatsAppPageRequest(req, res);
-    return true;
-  }
   if (pathname !== "/api/confirm/prepare" && pathname !== "/api/confirm/complete") {
     return false;
   }

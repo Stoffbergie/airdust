@@ -1,9 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
-import type { SourceConfigMap } from "@airdust/contracts";
-import { isPlaceholderAccount } from "@airdust/shared/accountKey";
-
-import { canLinkWhatsApp } from "./desktopHost.ts";
 import {
   canAskForCalendar,
   canReadMac,
@@ -11,28 +7,20 @@ import {
   readFirstRunStep,
   saveFirstRunStep,
 } from "./firstRun.ts";
-import type { AccountSummary, SystemPermissionsState } from "./workspaceTypes.ts";
+import type { SystemPermissionsState } from "./workspaceTypes.ts";
 
 /** What is left to be asked on this Mac. */
 interface Askable {
   readonly canRead: boolean;
   readonly canAskCalendar: boolean;
-  readonly canLinkWhatsApp: boolean;
   readonly canNotify: boolean;
 }
 
 /** The steps after Airdust may read this Mac. What does not have to be asked is passed over. */
-const LATER_STEPS: ReadonlyArray<FirstRunStep> = [
-  "calendar",
-  "found",
-  "whatsapp",
-  "notify",
-  "look",
-];
+const LATER_STEPS: ReadonlyArray<FirstRunStep> = ["calendar", "found", "notify", "look"];
 
 function hasToShow(step: FirstRunStep, askable: Askable): boolean {
   if (step === "calendar") return askable.canAskCalendar;
-  if (step === "whatsapp") return askable.canLinkWhatsApp;
   if (step === "notify") return askable.canNotify;
   return true;
 }
@@ -52,20 +40,9 @@ function resolveBackStep(step: FirstRunStep, askable: Askable): FirstRunStep | u
   return earlier.findLast((candidate) => hasToShow(candidate, askable)) ?? start;
 }
 
-/**
- * It may be there without having been added yet, which linking it does too. That one always counts
- * as on, so for it only the switch of WhatsApp tells whether the person wants it.
- */
-function isWhatsAppInUse({ id, source, enabled }: AccountSummary, isOff: boolean): boolean {
-  if (source !== "whatsapp" || !enabled) return false;
-  return !isOff || !isPlaceholderAccount(id);
-}
-
 /** Walks through the welcome and passes over what macOS already allows, or no longer asks about. */
 export function useFirstRunSteps(
   source: {
-    readonly accounts: ReadonlyArray<AccountSummary>;
-    readonly sourceConfigs: SourceConfigMap | null;
     readonly permissions: SystemPermissionsState;
     readonly recheckPermissions: () => Promise<void>;
   },
@@ -74,10 +51,7 @@ export function useFirstRunSteps(
   const [chosenStep, setChosenStep] = useState(readFirstRunStep);
   const canRead = canReadMac(source.permissions);
   const canAskCalendar = canAskForCalendar(source.permissions);
-  const isWhatsAppOff = source.sourceConfigs?.whatsapp.isOff === true;
-  const canLink =
-    canLinkWhatsApp() && source.accounts.some((account) => isWhatsAppInUse(account, isWhatsAppOff));
-  const askable = { canRead, canAskCalendar, canLinkWhatsApp: canLink, canNotify };
+  const askable = { canRead, canAskCalendar, canNotify };
 
   const checkOnce = useEffectEvent(() => void source.recheckPermissions());
   useEffect(() => checkOnce(), []);

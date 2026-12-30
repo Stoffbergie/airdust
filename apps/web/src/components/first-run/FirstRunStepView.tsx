@@ -12,7 +12,6 @@ import { FirstRunNotifications } from "./FirstRunNotifications.tsx";
 import { FirstRunSources } from "./FirstRunSources.tsx";
 import { FirstRunSwitch } from "./FirstRunSwitch.tsx";
 import { FirstRunWelcome } from "./FirstRunWelcome.tsx";
-import { FirstRunWhatsApp } from "./FirstRunWhatsApp.tsx";
 
 interface FirstRunStepViewProps {
   readonly ws: ReturnType<typeof useAirdustWorkspace>;
@@ -67,8 +66,7 @@ export function FirstRunStepView(props: FirstRunStepViewProps) {
           onContinue={() => go("found")}
         />
       )}
-      {step === "found" && <FirstRunSources ws={ws} onContinue={() => go("whatsapp")} />}
-      {step === "whatsapp" && <FirstRunWhatsApp ws={ws} onContinue={() => go("notify")} />}
+      {step === "found" && <FirstRunSources ws={ws} onContinue={() => go("notify")} />}
       {step === "notify" && (
         <FirstRunNotifications
           accounts={ws.accounts}
