@@ -8,6 +8,7 @@ import {
 import { formatLocalGmtOffset, getNowMarker } from "../lib/calendarDates.ts";
 import { findOpeningHour, GRID_HOURS, HOURS_PER_DAY } from "../lib/calendarGridLayout.ts";
 import { useOpenEventDrag } from "../lib/event/useOpenEventDrag.ts";
+import { findMeetingCues } from "../lib/meetingCues.ts";
 import { useCalendarScroll } from "../lib/useCalendarScroll.ts";
 import { useClock } from "../lib/useClock.ts";
 import type { AccountSummary, CalendarEventItem } from "../lib/workspaceTypes.ts";
@@ -85,11 +86,19 @@ export function CalendarDayGrid({
   onOpenEventModal,
 }: CalendarDayGridProps) {
   const clock = useClock(useUtc ? nowMs : undefined);
-  const now = getNowMarker(Math.max(clock.nowMs, nowMs), useUtc);
+  const shownNowMs = Math.max(clock.nowMs, nowMs);
+  const now = getNowMarker(shownNowMs, useUtc);
   const allDayEvents = dayEvents.filter(isAllDayLike);
   const timedEvents = dayEvents.filter((ev) => !isAllDayLike(ev));
   const nowTopPx = now.hour * CALENDAR_HOUR_HEIGHT;
   const showNowLine = selectedDateKey === todayDateKey;
+  const cues = showNowLine
+    ? findMeetingCues(
+        timedEvents,
+        { ms: shownNowMs, topPx: nowTopPx },
+        { hourHeight: CALENDAR_HOUR_HEIGHT, compact: false },
+      )
+    : undefined;
   const scrollRef = useCalendarScroll({
     periodKey: selectedDateKey,
     firstEventPx: findOpeningHour(timedEvents, useUtc) * CALENDAR_HOUR_HEIGHT,
@@ -156,6 +165,7 @@ export function CalendarDayGrid({
                 ev={ev}
                 calendarColor={resolveEventCalendarColor(ev, accountsById, hiddenAccountIds)}
                 ownAddresses={ownAddresses}
+                cue={cues?.get(ev.id)}
                 grip={grip?.eventId === ev.id ? grip : undefined}
                 onClick={() => onOpenEventModal(ev.id)}
               />
