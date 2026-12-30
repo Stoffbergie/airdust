@@ -4,10 +4,19 @@ import { findSendShortcut, hasSendShortcut } from "./whatsappShortcut.ts";
 import { mayUseWindows } from "./whatsappWindow.ts";
 import { describeWindowChat, type PlaceInWhatsApp, type WindowChat } from "./whatsappWindowChat.ts";
 
-/** By the shortcut the person added, or in WhatsApp's own window. */
-export type SendWay =
-  | { readonly shortcutId: string; readonly to: string }
-  | { readonly describeChat: () => WindowChat };
+/** The shortcut the person added, and who it sends a text to. */
+export interface ShortcutWay {
+  readonly shortcutId: string;
+  readonly to: string;
+}
+
+/** On the linked page or in WhatsApp's own window, with the shortcut for when that cannot be done. */
+export interface WindowWay {
+  readonly describeChat: () => WindowChat;
+  readonly otherwise?: ShortcutWay | undefined;
+}
+
+export type SendWay = ShortcutWay | WindowWay;
 
 /** What a message is made of, as far as that decides how it can be sent. */
 interface MessageParts {
@@ -17,8 +26,9 @@ interface MessageParts {
 }
 
 /**
- * Finds what is needed to send a message, or says what is missing. A text goes out by the shortcut
- * the person added, or on the linked page. Files and answers go through WhatsApp's own window.
+ * Finds what is needed to send a message, or says what is missing. A text goes out on the linked
+ * page, or by the shortcut the person added. Files and answers go there too, or through WhatsApp's
+ * own window.
  */
 export async function findShortcut(
   parts: MessageParts,
@@ -40,12 +50,17 @@ export function canQuoteInWhatsApp(): boolean {
   return isPageLinked() || !hasSendShortcut();
 }
 
-/** Picks how one part of a message goes out: a text by the shortcut, anything else in the window. */
+/**
+ * Picks how one part of a message goes out. A text goes by the shortcut when there is no linked
+ * page, or when the chat has no messages yet, by which the page would know it.
+ */
 export function pickWay(
   { session, to }: { readonly session: WhatsAppSession; readonly to: string },
   place: PlaceInWhatsApp,
   shortcutId: string | undefined,
 ): SendWay {
-  if (shortcutId !== undefined) return { shortcutId, to };
-  return { describeChat: () => describeWindowChat(session, place) };
+  const shortcut = shortcutId === undefined ? undefined : { shortcutId, to };
+  const isForPage = isPageLinked() && place.known !== undefined;
+  if (shortcut !== undefined && !isForPage) return shortcut;
+  return { describeChat: () => describeWindowChat(session, place), otherwise: shortcut };
 }
