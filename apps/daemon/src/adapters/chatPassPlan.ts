@@ -48,11 +48,23 @@ export function noteRefusedConversation(listed: ListedChatConversation): void {
 type ChatMetas = ReturnType<typeof readAccountChatMetas>;
 
 /** Whether something happened in a conversation that was not downloaded yet. */
-export function hasNewActivity(metas: ChatMetas, listed: ListedChatConversation): boolean {
+function hasNewActivity(metas: ChatMetas, listed: ListedChatConversation): boolean {
   if (listed.activityKey === undefined) return false;
   const containerId = containerIdOf(listed);
   if (refusedActivity.get(containerId) === listed.activityKey) return false;
   return metas.get(containerId)?.activityKey !== listed.activityKey;
+}
+
+/** Whether something happened in a conversation that was not read, as it failed or time was up. */
+export function hasNewsLeft(
+  store: StoreDb,
+  metas: ChatMetas,
+  conversations: ReadonlyArray<ListedChatConversation>,
+): boolean {
+  return conversations.some(
+    (listed) =>
+      hasNewActivity(metas, listed) && isChatContainerIncluded(store, containerIdOf(listed)),
+  );
 }
 
 /** Whether anything new in these conversations would show in their list. */

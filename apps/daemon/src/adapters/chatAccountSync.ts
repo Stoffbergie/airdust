@@ -21,7 +21,7 @@ import { fetchNewMessages, MAX_CATCH_UP_PAGES } from "./chatNewMessages.ts";
 import { endWaitForChatConversations, rememberChatListing } from "./chatOpenedConversations.ts";
 import {
   containerIdOf,
-  hasNewActivity,
+  hasNewsLeft,
   knowsNews,
   noteConversationChecked,
   noteRefusedConversation,
@@ -98,18 +98,6 @@ export async function syncChatConversation(
     noteThreadsLeft(containerId, false);
     return NOTHING_READ;
   }
-}
-
-/** Whether something happened in a conversation that was not read, as it failed or time was up. */
-function hasNewsLeft(
-  store: StoreDb,
-  metas: ChatMetas,
-  conversations: ReadonlyArray<ListedChatConversation>,
-): boolean {
-  return conversations.some(
-    (listed) =>
-      hasNewActivity(metas, listed) && isChatContainerIncluded(store, containerIdOf(listed)),
-  );
 }
 
 /**
