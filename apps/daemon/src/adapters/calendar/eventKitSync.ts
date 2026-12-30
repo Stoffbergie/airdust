@@ -186,6 +186,12 @@ function describeState(ev: EventKitExportedEvent) {
   ];
 }
 
+/** Reads who made an event. Google gives a name and address of its own when it does not know. */
+function readOrganizer({ organizerName, organizerEmail }: EventKitExportedEvent) {
+  const isUnknown = organizerEmail.toLowerCase() === "unknownorganizer@calendar.google.com";
+  return isUnknown ? ["", ""] : [organizerName, organizerEmail];
+}
+
 function upsertEvent(
   store: StoreDb,
   insert: ReturnType<StoreDb["db"]["prepare"]>,
@@ -216,8 +222,7 @@ function upsertEvent(
     fields.durationMinutes,
     ev.isAllDay ? 1 : 0,
     fields.endMs - fields.startMs > DAY_MS ? 1 : 0,
-    ev.organizerName,
-    ev.organizerEmail,
+    ...readOrganizer(ev),
     ev.rsvpStatus,
     ev.rsvpStatus === "pending" && ev.isCancelled !== true ? toInviteId(ev) : null,
     fields.location,
