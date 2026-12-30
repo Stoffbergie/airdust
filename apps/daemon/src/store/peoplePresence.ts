@@ -186,8 +186,17 @@ export function readPersonPresence(
 /** Everyone's state as text, which differs as soon as one of them does. */
 export function describeAllPresence(): string {
   return [...seenByPerson]
-    .map(([key, seen]) => `${key} ${isTooOld(seen) ? "" : seen.presence}`)
+    .filter(([, seen]) => !isTooOld(seen))
+    .map(([key, seen]) => `${key}\t${seen.presence}`)
     .join("\n");
+}
+
+/** Lists by account and person whose state differs between two texts of everyone's. */
+export function listPresenceChanges(before: string, now: string): ReadonlyArray<string> {
+  const known = new Set(before.split("\n"));
+  const current = new Set(now.split("\n"));
+  const changed = [...known, ...current].filter((line) => !known.has(line) || !current.has(line));
+  return [...new Set(changed.map((line) => line.split("\t")[0] ?? ""))].filter(Boolean);
 }
 
 /** Extra columns selected on inbox rows so bot DMs never show a presence dot. */

@@ -18,7 +18,6 @@ import { listIncomingCalls } from "./incomingCalls.ts";
 import { readEventsOfNow } from "./NextEventQuery.ts";
 import { readUnsentItems } from "./OutboxItemsQuery.ts";
 import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
-import { describeAllPresence } from "./peoplePresence.ts";
 import { nextMinuteMs, sqlAll, sqlGet } from "./queryRows.ts";
 import {
   queryContacts,
@@ -96,7 +95,7 @@ function readChatLists(db: DatabaseSync, options: SnapshotOptions) {
   return {
     channels: parts.readList("channels", nowMs, { inputs: [day], list: channels }),
     directMessages: parts.readList("directMessages", nowMs, {
-      inputs: [day, describeAllPresence()],
+      inputs: [day],
       list: directMessages,
     }),
   };
@@ -123,7 +122,7 @@ function readInbox(
     snoozedCount: parts.readList("snoozedCount", nowMs, countOf(["snoozed"])),
     settledCount: parts.readList("settledCount", nowMs, countOf(["settled", "archived"])),
     inboxItems: parts.readList("inboxItems", nowMs, {
-      inputs: [describeDay(options), describeAllPresence(), ...accountIds],
+      inputs: [describeDay(options), ...accountIds],
       list: trackInboxItems(db, { accountIds, liveNowMs }),
       changesAtMs: (rows) => (hasItemFromLater(rows, nowMs) ? nextMinuteMs(nowMs) : Infinity),
     }),
