@@ -6,7 +6,11 @@ import { foldCopies } from "@airdust/shared/eventCopies";
 import { toDateKey } from "../lib/calendarDates.ts";
 import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
-import { filterVisibleEvents, type useCalendarVisibility } from "../lib/calendarVisibility.ts";
+import {
+  filterVisibleEvents,
+  type useCalendarList,
+  type useCalendarVisibility,
+} from "../lib/calendarVisibility.ts";
 import { useChangedEvents } from "../lib/event/eventChanges.ts";
 import { rememberCalendar, startNewEvent } from "../lib/event/newEvent.ts";
 import { useEventsAsPicked, useOpenEvent } from "../lib/event/openEvent.ts";
@@ -32,6 +36,7 @@ interface CalendarAgendaViewProps {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly viewMode: CalendarViewMode;
   readonly visibility: ReturnType<typeof useCalendarVisibility>;
+  readonly list: ReturnType<typeof useCalendarList>;
   readonly onSelectDate: (dateKey: string) => void;
   readonly onChangeViewMode: (mode: CalendarViewMode) => void;
   readonly onOpenEventModal: (eventId: string) => void;
@@ -112,21 +117,27 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
 
   return (
     <>
-      <CalendarSidebarPane
-        todayDateKey={todayDateKey}
-        selectedDateKey={selectedDateKey}
-        events={shownEvents}
-        accounts={accounts}
-        onSelectDate={onSelectDate}
-        visibleCals={visibleCals}
-        hiddenAccountIds={hiddenAccountIds}
-        onToggleCal={toggleCal}
-        onToggleAccountCal={toggleAccountCal}
-        onSetAccountsVisible={setAccountsVisible}
-      />
+      {props.list.isOpen && (
+        <CalendarSidebarPane
+          list={props.list}
+          todayDateKey={todayDateKey}
+          selectedDateKey={selectedDateKey}
+          events={shownEvents}
+          accounts={accounts}
+          onSelectDate={onSelectDate}
+          visibleCals={visibleCals}
+          hiddenAccountIds={hiddenAccountIds}
+          onToggleCal={toggleCal}
+          onToggleAccountCal={toggleAccountCal}
+          onSetAccountsVisible={setAccountsVisible}
+        />
+      )}
 
-      <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
+      <main
+        className={`airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden ${props.list.isOpen ? "" : "col-span-2"}`}
+      >
         <CalendarHeaderBar
+          list={props.list}
           viewMode={viewMode}
           selectedDateKey={selectedDateKey}
           todayDateKey={todayDateKey}

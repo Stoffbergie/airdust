@@ -30,6 +30,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         accounts={ws.accounts}
         viewMode={ws.calendarViewMode}
         visibility={ws.calendarVisibility}
+        list={ws.calendarList}
         onSelectDate={ws.setSelectedDateKey}
         onChangeViewMode={ws.setCalendarViewMode}
         canWrite={

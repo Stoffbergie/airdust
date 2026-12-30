@@ -86,20 +86,21 @@ export function CalendarDayGrid({
   const now = getNowMarker(nowMs, useUtc);
   const allDayEvents = dayEvents.filter(isAllDayLike);
   const timedEvents = dayEvents.filter((ev) => !isAllDayLike(ev));
-  const scrollRef = useCalendarScroll(
-    selectedDateKey,
-    findOpeningHour(timedEvents, useUtc) * CALENDAR_HOUR_HEIGHT,
-    datesWithEvents.has(selectedDateKey),
-  );
+  const nowTopPx = now.hour * CALENDAR_HOUR_HEIGHT;
+  const showNowLine = selectedDateKey === todayDateKey;
+  const scrollRef = useCalendarScroll({
+    periodKey: selectedDateKey,
+    firstEventPx: findOpeningHour(timedEvents, useUtc) * CALENDAR_HOUR_HEIGHT,
+    nowPx: showNowLine ? nowTopPx : undefined,
+    hasEvents: datesWithEvents.has(selectedDateKey),
+  });
   const { columnsRef, grip } = useOpenEventDrag({
     dateKeys: [selectedDateKey],
     hourHeight: CALENDAR_HOUR_HEIGHT,
     useUtc,
   });
   const totalHeight = HOURS_PER_DAY * CALENDAR_HOUR_HEIGHT + 4;
-  const nowTopPx = now.hour * CALENDAR_HOUR_HEIGHT;
   const ownAddresses = [...accountsById.values()].map(({ address }) => address);
-  const showNowLine = selectedDateKey === todayDateKey;
 
   return (
     <div data-calendar-space className="flex flex-1 flex-col overflow-hidden">

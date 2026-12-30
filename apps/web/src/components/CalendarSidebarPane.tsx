@@ -7,12 +7,15 @@ import {
   parseDateKey,
 } from "../lib/calendarDates.ts";
 import { nameCalendars } from "../lib/calendarNames.ts";
+import type { useCalendarList } from "../lib/calendarVisibility.ts";
 import type { AccountSummary, CalendarEventItem } from "../lib/workspaceTypes.ts";
+import { CalendarListButton } from "./CalendarListButton.tsx";
 import { CalendarSidebarGroups } from "./CalendarSidebarGroups.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 
 interface CalendarSidebarPaneProps {
+  readonly list: ReturnType<typeof useCalendarList>;
   readonly todayDateKey: string;
   readonly selectedDateKey: string;
   readonly events: ReadonlyArray<CalendarEventItem>;
@@ -128,6 +131,7 @@ function CalendarListContent(props: {
 
 /** Calendar mini-month picker and collapsible account-grouped calendar toggles. */
 export function CalendarSidebarPane({
+  list,
   todayDateKey,
   selectedDateKey,
   events,
@@ -156,11 +160,13 @@ export function CalendarSidebarPane({
   return (
     <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
       <header className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-between border-b border-hairline pr-3 pl-[18px]">
-        <div className="flex items-baseline gap-2">
+        <div className="flex min-w-0 items-baseline gap-2">
           <h1 className="text-[18px] font-[650] tracking-[-0.02em] text-ink">{month.monthName}</h1>
-          <span className="text-[13px] text-ink-muted tabular-nums">{String(month.year)}</span>
+          <span className="truncate text-[13px] text-ink-muted tabular-nums">
+            {String(month.year)}
+          </span>
         </div>
-        <div className="inline-flex items-center gap-0.5">
+        <div className="inline-flex shrink-0 items-center gap-0.5">
           <button
             type="button"
             onClick={() => onSelectDate(addMonths(selectedDateKey, -1))}
@@ -177,6 +183,7 @@ export function CalendarSidebarPane({
           >
             <ChevronRight size={14} strokeWidth={2.1} />
           </button>
+          <CalendarListButton list={list} />
         </div>
       </header>
 
