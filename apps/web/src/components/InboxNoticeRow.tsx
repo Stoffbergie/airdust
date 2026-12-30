@@ -1,8 +1,8 @@
 import type { InboxLines } from "../lib/look.ts";
-import { type RowNotice, readRowName, undoRowNotice, useNoticeInView } from "../lib/rowNotices.ts";
+import { type RowNotice, readRowName, useNoticeInView } from "../lib/rowNotices.ts";
 import { useSecondsLeft } from "../lib/useSecondsLeft.ts";
 import { InboxRowPicture } from "./InboxRowPicture.tsx";
-import { ActionButton } from "./ui/action-button.tsx";
+import { RowNoticeUndo } from "./RowNoticeUndo.tsx";
 
 function describeCountdown(secondsLeft: number): string {
   if (secondsLeft === 0) return "Sending…";
@@ -17,16 +17,7 @@ export function InboxNoticeRow(props: { readonly notice: RowNotice; readonly lin
   const text = secondsLeft === undefined ? notice.text : describeCountdown(secondsLeft);
   const name = readRowName(notice.item);
   const undo = (
-    <ActionButton
-      tone="soft"
-      size="sm"
-      data-notice-action
-      aria-label={`Undo for ${name}`}
-      className={lines === "one" ? "h-[24px]" : ""}
-      onClick={() => void undoRowNotice(notice)}
-    >
-      Undo
-    </ActionButton>
+    <RowNoticeUndo notice={notice} name={name} className={lines === "one" ? "h-[24px]" : ""} />
   );
   if (lines === "one") {
     return (

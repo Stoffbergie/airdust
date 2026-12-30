@@ -43,8 +43,12 @@ export type DraftApproval =
   | { readonly state: "approved" | "changed" }
   | { readonly state: "failed"; readonly failure: FailureNotice };
 
-const NOT_SENT = "This was not sent and we don’t know why. Your draft is safe.";
-const NOT_SENT_REPORT = "I approved a draft and it was not sent.";
+const NOT_SENT = "This may not have been sent and we don’t know why. Trying again is safe.";
+const NOT_SENT_REPORT = "I approved a draft and could not see whether it was sent.";
+
+interface ApprovedDraft extends Pick<ApproveDraftInput, "inboxId" | "list"> {
+  readonly shouldOpen: boolean;
+}
 
 interface DraftApprovalHelpers {
   readonly reloadMail: (inboxId: string) => Promise<void>;
@@ -122,6 +126,55 @@ async function discardDraft(ctx: WorkspaceActionContext, inboxId: string): Promi
   });
 }
 
+async function showApproval(
+  ctx: WorkspaceActionContext,
+  res: ApproveDraftResult,
+  { inboxId, list, shouldOpen }: ApprovedDraft,
+  helpers: DraftApprovalHelpers,
+): Promise<void> {
+  const { mailInboxId, outboxId } = res;
+  if (mailInboxId === undefined || outboxId === undefined) {
+    await finishStandaloneApproval(ctx, res, { inboxId, list });
+    return;
+  }
+  await showApprovedInConversation(ctx, { ...res, outboxId, mailInboxId }, helpers, shouldOpen);
+}
+
+async function approveDraft(
+  ctx: WorkspaceActionContext,
+  input: ApproveDraftInput,
+  helpers: DraftApprovalHelpers,
+): Promise<DraftApproval> {
+  const { inboxId, shownText, withSignature, closingWritten, shouldOpen = true, list } = input;
+  const hasMovedOn = ctx.watchOpenings();
+  const refresh = () => ctx.refreshSnapshot().catch(() => undefined);
+  let res: ApproveDraftResult | null;
+  try {
+    res = await callDaemonRpc<ApproveDraftResult | null>("drafts.stageApprove", {
+      inboxId,
+      shownText,
+      withSignature,
+      closingWritten,
+    });
+  } catch (err) {
+    void refresh();
+    return { state: "failed", failure: describeFailure(err, NOT_SENT, NOT_SENT_REPORT) };
+  }
+  if (res === null) {
+    await refresh();
+    return { state: "failed", failure: { text: "This draft no longer waits for approval" } };
+  }
+  if (res.state === "changed") {
+    await refresh();
+    return { state: "changed" };
+  }
+  const approved = { inboxId, list, shouldOpen: shouldOpen && !hasMovedOn() };
+  await showApproval(ctx, res, approved, helpers).catch((err: unknown) =>
+    showFailure(err, "The draft was approved, but this window could not show it"),
+  );
+  return { state: "approved" };
+}
+
 /** Creates update, approval and discard actions for pending agent drafts. */
 export function createDraftActions(ctx: WorkspaceActionContext, helpers: DraftApprovalHelpers) {
   return {
@@ -141,38 +194,6 @@ export function createDraftActions(ctx: WorkspaceActionContext, helpers: DraftAp
       }
     },
     /** Approves a draft as it is shown. */
-    approveDraft: async (input: ApproveDraftInput): Promise<DraftApproval> => {
-      const { inboxId, shownText, withSignature, closingWritten, shouldOpen = true, list } = input;
-      const hasMovedOn = ctx.watchOpenings();
-      try {
-        const res = await callDaemonRpc<ApproveDraftResult | null>("drafts.stageApprove", {
-          inboxId,
-          shownText,
-          withSignature,
-          closingWritten,
-        });
-        if (res === null) {
-          await ctx.refreshSnapshot();
-          return { state: "failed", failure: { text: "This draft no longer waits for approval" } };
-        }
-        if (res.state === "changed") {
-          await ctx.refreshSnapshot();
-          return { state: "changed" };
-        }
-        if (res.mailInboxId !== undefined && res.outboxId !== undefined) {
-          await showApprovedInConversation(
-            ctx,
-            { ...res, outboxId: res.outboxId, mailInboxId: res.mailInboxId },
-            helpers,
-            shouldOpen && !hasMovedOn(),
-          );
-        } else {
-          await finishStandaloneApproval(ctx, res, { inboxId, list });
-        }
-        return { state: "approved" };
-      } catch (err) {
-        return { state: "failed", failure: describeFailure(err, NOT_SENT, NOT_SENT_REPORT) };
-      }
-    },
+    approveDraft: (input: ApproveDraftInput) => approveDraft(ctx, input, helpers),
   };
 }

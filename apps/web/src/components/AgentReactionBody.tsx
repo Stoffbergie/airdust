@@ -19,7 +19,8 @@ export function AgentReactionBody(props: {
   readonly onDiscard: () => void;
   readonly onApprove: () => void;
 }) {
-  const { draft, reaction, allowSend, failure, problem } = props;
+  const { draft, reaction, allowSend, problem } = props;
+  const failure = problem === undefined ? props.failure : undefined;
   const isFault = failure?.report !== undefined;
   return (
     <ChatPersonContext
@@ -35,7 +36,7 @@ export function AgentReactionBody(props: {
           <p className="flex min-w-0 flex-1 items-center gap-2 text-[15px] text-ink">
             {reaction.isOn ? "React with" : "Take back"}
             <ReactionEmoji emoji={reaction.emoji} />
-            {failure === undefined && problem !== undefined && (
+            {problem !== undefined && (
               <span className="truncate text-[12.5px] text-ink-muted">{problem}</span>
             )}
             {failure !== undefined && (
