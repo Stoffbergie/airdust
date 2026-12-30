@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off
+// @effect-diagnostics globalDate:off globalTimers:off
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
@@ -17,6 +17,7 @@ interface CachedPersonEntry {
 
 const MAX_CACHE_ENTRIES = 200;
 const REFRESH_TTL_MS = 60_000;
+const CHECK_EVERY_MS = 30_000;
 
 const personCache = new Map<string, CachedPersonEntry>();
 const pendingReads = new Map<string, Promise<void>>();
@@ -138,7 +139,7 @@ export async function readChatPerson(
 
 /**
  * Reads what is stored about someone in a conversation, serving prefetched data immediately and
- * refreshing profile and presence once the card opens.
+ * refreshing profile and presence once the card opens, and again while it stays open and in sight.
  */
 export function useChatPerson(options: {
   readonly channelId: string;
@@ -159,6 +160,14 @@ export function useChatPerson(options: {
     if (!isOpen || revision < 0 || channelId.length === 0 || personId.length === 0) return;
     fetchStoredPerson(channelId, personId, revision);
     refreshLivePerson(channelId, personId, revision);
+  }, [isOpen, channelId, personId, revision]);
+
+  useEffect(() => {
+    if (!isOpen || revision < 0 || channelId.length === 0 || personId.length === 0) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) refreshLivePerson(channelId, personId, revision);
+    }, CHECK_EVERY_MS);
+    return () => clearInterval(timer);
   }, [isOpen, channelId, personId, revision]);
 
   return person;

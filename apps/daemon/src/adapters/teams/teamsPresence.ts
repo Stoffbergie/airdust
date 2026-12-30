@@ -1,6 +1,7 @@
-import type { PersonPresence } from "../../store/peoplePresence.ts";
+import type { PersonPresence, PersonStatus, SeenPerson } from "../../store/peoplePresence.ts";
 import type { PresenceQuestion } from "../chatDriver.ts";
 import { asRecord, asString } from "../jsonValue.ts";
+import { htmlToParagraphs } from "../mail/htmlText.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { readTeamsTime } from "./teamsCalendar.ts";
 
@@ -34,6 +35,44 @@ function toPersonPresence(availability: string, activity: string): PersonPresenc
   }
 }
 
+const PINNED_MARK = /<\/?pinnednote>/gi;
+
+/** Teams gives an end far away to a status that stays. */
+const STAYS_AFTER_MS = Date.UTC(2090, 0);
+
+function readEnd(note: Record<string, unknown>): number | undefined {
+  const untilMs = readTeamsTime(note["expiry"]);
+  return untilMs < STAYS_AFTER_MS ? untilMs : undefined;
+}
+
+function readStatus(value: unknown): PersonStatus {
+  const note = asRecord(value);
+  const text = asString(note["message"]).replaceAll(PINNED_MARK, "").trim();
+  return { text, untilMs: readEnd(note) };
+}
+
+/** Out of office goes before whatever else someone is doing, and its reply before no status. */
+function readSeenPerson(value: unknown): SeenPerson | undefined {
+  const raw = asRecord(value);
+  const presence = toPersonPresence(asString(raw["availability"]), asString(raw["activity"]));
+  const status = readStatus(raw["note"]);
+  const { isOutOfOffice, outOfOfficeNote } = asRecord(raw["calendarData"]);
+  if (isOutOfOffice === true || presence === "outOfOffice") {
+    const reply = asRecord(outOfOfficeNote);
+    const untilMs = readEnd(reply);
+    const replyText = htmlToParagraphs(asString(reply["message"])).join(" ");
+    const hasStatus = status.text.length > 0;
+    return {
+      presence: "outOfOffice",
+      untilMs,
+      status: hasStatus ? status : { text: replyText, untilMs },
+    };
+  }
+  if (presence === undefined) return undefined;
+  const lastActiveMs = readTeamsTime(raw["lastActiveTime"]);
+  return { presence, status, lastActiveMs: lastActiveMs > 0 ? lastActiveMs : undefined };
+}
+
 /** Asks Teams whether these people are there. Someone it says nothing about is left out. */
 export async function fetchTeamsPresence(
   session: TeamsAuthSession,
@@ -56,14 +95,7 @@ export async function fetchTeamsPresence(
   );
   const data: unknown = await response.json();
   for (const person of Array.isArray(data) ? data.map(asRecord) : []) {
-    const { availability, activity, lastActiveTime } = asRecord(person["presence"]);
-    const presence = toPersonPresence(asString(availability), asString(activity));
-    const lastActiveMs = readTeamsTime(lastActiveTime);
-    if (presence === undefined) continue;
-    onSeen(
-      asString(person["mri"]).toLowerCase(),
-      presence,
-      lastActiveMs > 0 ? lastActiveMs : undefined,
-    );
+    const seen = readSeenPerson(person["presence"]);
+    if (seen !== undefined) onSeen(asString(person["mri"]).toLowerCase(), seen);
   }
 }

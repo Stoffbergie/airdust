@@ -58,6 +58,7 @@ function toMemberView(
     isSelf,
     presence: isSelf ? ("unknown" as const) : presence,
     awaySince: seen?.awaySince,
+    until: seen?.until,
     dmId: isSelf ? undefined : dmId,
   };
 }

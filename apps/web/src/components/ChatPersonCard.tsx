@@ -1,4 +1,4 @@
-import { Calendar, Clock } from "lucide-react";
+import { Calendar, Clock, MessageCircle } from "lucide-react";
 import { type MouseEvent, type ReactElement, useContext } from "react";
 
 import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
@@ -94,19 +94,21 @@ function PersonHeader(props: {
 
 function PersonFacts(props: {
   readonly presence: ChatPersonView["presence"];
+  readonly activity: string | undefined;
+  /** What they wrote about themselves. */
   readonly statusText: string | undefined;
   readonly nextEvent: ChatPersonView["nextEvent"];
   readonly onOpenEvent?: (() => void) | undefined;
 }) {
-  const { presence, statusText, nextEvent, onOpenEvent } = props;
-  if (statusText === undefined && nextEvent === undefined) return null;
+  const { presence, activity, statusText, nextEvent, onOpenEvent } = props;
+  if ([activity, statusText, nextEvent].every((fact) => fact === undefined)) return null;
   const eventLine = nextEvent && `${nextEvent.title} together ${nextEvent.when}`;
   const statusTone = presenceTextTone(presence);
   const statusClass = statusTone === undefined ? "text-ink-secondary" : `font-medium ${statusTone}`;
   const clockClass = statusTone ?? "text-ink-muted";
   return (
     <div className="mt-3 flex flex-col gap-[5px]">
-      {statusText !== undefined && (
+      {activity !== undefined && (
         <div className={`flex items-center gap-[9px] text-[13px] leading-[18px] ${statusClass}`}>
           <Clock
             size={15}
@@ -114,7 +116,18 @@ function PersonFacts(props: {
             aria-hidden="true"
             className={`shrink-0 ${clockClass}`}
           />
-          <span className="min-w-0 truncate">{statusText}</span>
+          <span className="min-w-0 truncate">{activity}</span>
+        </div>
+      )}
+      {statusText !== undefined && (
+        <div className="flex gap-[9px] text-[13px] leading-[18px] text-ink-secondary">
+          <MessageCircle
+            size={15}
+            strokeWidth={1.8}
+            aria-hidden="true"
+            className="mt-px shrink-0 text-ink-muted"
+          />
+          <span className="line-clamp-3 min-w-0 wrap-anywhere">{statusText}</span>
         </div>
       )}
       {eventLine !== undefined &&
@@ -198,7 +211,8 @@ function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFa
     ...resolvePersonIdentity(person, fallback),
     isSelf,
     presence,
-    statusText: isSelf ? person?.ownDay : describePresence(presence, person?.awaySince),
+    activity: isSelf ? person?.ownDay : describePresence({ ...person, presence }),
+    statusText: isSelf ? undefined : person?.statusText,
     nextEvent: person?.nextEvent,
     dmId: isSelf ? undefined : person?.dmId,
     callUrl: isSelf ? undefined : person?.callUrl,
@@ -298,6 +312,7 @@ export function ChatPersonCard(props: {
       />
       <PersonFacts
         presence={card.presence}
+        activity={card.activity}
         statusText={card.statusText}
         nextEvent={card.nextEvent}
         onOpenEvent={openEvent}

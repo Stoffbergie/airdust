@@ -1,9 +1,9 @@
 // @effect-diagnostics globalDate:off
 import { isBotPersonKey } from "../store/chatAuthorId.ts";
 import {
+  describePersonPresence,
   forgetOldPresence,
   forgetPersonPresence,
-  readPersonPresence,
   rememberPersonPresence,
 } from "../store/peoplePresence.ts";
 import { sqlAll } from "../store/queryRows.ts";
@@ -158,14 +158,14 @@ export async function refreshPeoplePresence(
   if (people.length === 0) return false;
   nextReadMs.set(accountId, Date.now() + PACE[source].everyMs);
   const hasRunOut = people.map((person) => forgetOldPresence(accountId, person)).includes(true);
-  const before = people.map((person) => readPersonPresence(accountId, person));
+  const before = people.map((person) => describePersonPresence(accountId, person));
   const isStillWanted = () =>
     isWanted() && isChatAccountOn(store, accountId) && !isChatAccountPaused(accountId);
-  const onSeen: PresenceQuestion["onSeen"] = (person, presence, lastActiveMs) =>
-    rememberPersonPresence(accountId, person, presence, lastActiveMs);
+  const onSeen: PresenceQuestion["onSeen"] = (person, seen) =>
+    rememberPersonPresence(accountId, person, seen);
   await askPeoplePresence(driver, people, { isWanted: isStillWanted, onSeen });
   const isChanged = people.some(
-    (person, index) => readPersonPresence(accountId, person) !== before[index],
+    (person, index) => describePersonPresence(accountId, person) !== before[index],
   );
   return isChanged || hasRunOut;
 }

@@ -221,6 +221,8 @@ function describeOther(
       ? "unknown"
       : (seen?.presence ?? ((row.presence ?? "unknown") as ChatPersonView["presence"])),
     awaySince: seen?.awaySince,
+    until: seen?.until,
+    statusText: seen?.statusText,
     nextEvent: findNextEventTogether(db, email, clock),
     dmId: findShownCopy(db, dmId),
     canStartChat: isInNewChat(row, personKey),

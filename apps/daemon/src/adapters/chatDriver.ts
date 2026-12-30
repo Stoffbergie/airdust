@@ -1,7 +1,7 @@
 import type { ChatSourceId, MessageToEdit, WrittenText } from "@airdust/contracts";
 
 import type { OwnEmoji } from "../store/ownEmoji.ts";
-import type { PersonPresence } from "../store/peoplePresence.ts";
+import type { PersonStatus, SeenPerson } from "../store/peoplePresence.ts";
 import type { PersonPicture } from "../store/personPictures.ts";
 import type { SyncedChatContainer } from "./chatContainerStore.ts";
 import type { ParsedChatMessage } from "./chatMessage.ts";
@@ -113,8 +113,7 @@ export interface ChatReactionChange {
 /** What goes with the question whether people are there. */
 export interface PresenceQuestion {
   readonly isWanted: () => boolean;
-  /** `lastActiveMs` is when they were last active, if the provider says. */
-  readonly onSeen: (person: string, presence: PersonPresence, lastActiveMs?: number) => void;
+  readonly onSeen: (person: string, seen: SeenPerson) => void;
 }
 
 /** What the provider says about someone. A role or address it does not give is empty. */
@@ -206,6 +205,10 @@ export interface ChatDriver {
     people: ReadonlyArray<string>,
     question: PresenceQuestion,
   ) => Promise<void>;
+  /** Reads what someone wrote about themselves, unless it comes with whether they are there. */
+  readonly fetchStatus?:
+    | ((personId: string, workspaceTeamId?: string) => Promise<PersonStatus>)
+    | undefined;
   readonly fetchMemberIds: (conversation: ChatConversationRef) => Promise<ChatMemberIds>;
   /**
    * Reads who these people are, and passes on each answer, also when a later one fails. Leaves out

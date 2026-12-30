@@ -30,7 +30,7 @@ function MemberRow(props: {
     if (dmId !== undefined) onOpenChat(dmId);
     else if (accountId !== undefined) onStartChat?.({ accountId, personId: person.id });
   };
-  const activity = describeActivity(person.presence, person.awaySince);
+  const activity = describeActivity(person);
   const row = {
     onPointerEnter: () => onLookedAt(person.id),
     onPointerLeave: () => onLookedAt(undefined),

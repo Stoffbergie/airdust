@@ -143,6 +143,7 @@ export class OwnPresence {
     if (account.source === "slack" && this.showsMeeting(account)) return "busy";
     if (!this.isThere(accountId)) return "offline";
     const seen = this.seen.get(accountId);
+    if (seen === "outOfOffice" && !this.choices.isUntold(account, state)) return "outOfOffice";
     return seen === "busy" || seen === "meeting" ? "busy" : "online";
   }
 

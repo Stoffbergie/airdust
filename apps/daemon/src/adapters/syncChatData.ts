@@ -85,7 +85,7 @@ function seedTeamsMemberEndpoints(store: StoreDb, nowMs: number): void {
     const rest = [m.name, m.init, m.tint, m.av, m.self, m.pres, nowMs] as const;
     insMember.run(TEAMS_ACCOUNT_ID, m.sub, "mri", m.sub, ...rest, m.dm);
     insMember.run(TEAMS_ACCOUNT_ID, m.email, "email", m.email, ...rest, null);
-    if (m.self === 0) rememberPersonPresence(TEAMS_ACCOUNT_ID, m.sub, m.pres);
+    if (m.self === 0) rememberPersonPresence(TEAMS_ACCOUNT_ID, m.sub, { presence: m.pres });
     if (m.dm !== null) insDm.run(m.dm, m.dm, m.name, m.preview);
   }
 }
@@ -145,7 +145,7 @@ function seedSlackDemoPeople(store: StoreDb, nowMs: number): void {
       member.pres,
       nowMs,
     );
-    if (member.self === 0) rememberPersonPresence(SLACK_ACCOUNT_ID, sub, member.pres);
+    if (member.self === 0) rememberPersonPresence(SLACK_ACCOUNT_ID, sub, { presence: member.pres });
     people.push({
       personId: sub,
       name: member.name,
