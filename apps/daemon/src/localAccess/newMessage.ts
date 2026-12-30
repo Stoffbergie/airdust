@@ -55,7 +55,7 @@ const NOT_SENT_THERE = {
   message: "You may not send from there. Leave a draft. look accounts says where you may",
 } as const;
 
-const PHONE_NUMBER_RE = /^(?:\+|00)([1-9]\d{7,14})$/;
+const PHONE_NUMBER_RE = /^(?:\+|00)([1-9]\d{6,14})$/;
 
 /** Reads the digits of a full phone number, however it is written. */
 function readPhoneDigits(to: string): string | undefined {
@@ -116,7 +116,9 @@ export const draftMessage: Operation = async (scoped, params) => {
 
 /** Sends a new mail or chat message without asking, after the time to stop it. */
 export const sendMessage: Operation = async (scoped, params) => {
-  const message = await findReceiver(scoped, readMessage(scoped, params), ["write"]);
+  const written = readMessage(scoped, params);
+  if (!scoped.canSend) return SENDING_OFF;
+  const message = await findReceiver(scoped, written, ["write"]);
   if (message === undefined) return NOT_SENT_THERE;
   const outcome = scoped.messages.sendMessage(message);
   if (!outcome.ok) {

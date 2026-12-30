@@ -37,6 +37,8 @@ export interface ScopedDb {
   readonly connectionId: string;
   readonly accounts: ReadonlyArray<GrantableAccount>;
   readonly level: AgentLevel;
+  /** Whether the person has sending turned on. */
+  readonly canSend: boolean;
   /** What it may do in one of its accounts. */
   levelIn(accountId: string): AgentLevel;
   /** When an account was last read, or nothing when it was not since Airdust started. */
@@ -108,6 +110,7 @@ export function createScopedDb(
     connectionId: grant.connectionId,
     accounts,
     level: levelOf(rights),
+    canSend: store.allowSend,
     levelIn: (accountId) => levelInAccount(rights, accountId),
     readState: (account) => describeReadState(store.db, account.id, host.lastReadAtMs(account)),
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
