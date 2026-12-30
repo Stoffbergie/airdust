@@ -131,7 +131,7 @@ function InboxFeedGroup(props: {
           const item = items[place]!;
           const notice = props.noticeById.get(item.id);
           if (notice !== undefined) {
-            return <InboxNoticeRow key={item.id} notice={notice} lines={props.lines} />;
+            return <InboxNoticeRow key={item.id} item={item} notice={notice} lines={props.lines} />;
           }
           return (
             <Row

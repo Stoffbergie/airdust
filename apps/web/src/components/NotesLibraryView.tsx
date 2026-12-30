@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
+import { useRowNotices } from "../lib/rowNotices.ts";
 import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { NoteDetailPane } from "./NoteDetailPane.tsx";
@@ -22,6 +23,7 @@ interface NotesLibraryViewProps {
 /** The notes next to the one that is open. */
 export function NotesLibraryView(props: NotesLibraryViewProps) {
   const { notes, openNoteId } = props;
+  const { rows, noticeById } = useRowNotices("notes", notes);
   const [shownId, setShownId] = useState<string>();
   const findIndex = (noteId: string | null | undefined) =>
     notes.findIndex((note) => note.id === noteId);
@@ -47,11 +49,13 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
           composeLabel="New note"
           onOpenCompose={props.onNewNote}
         />
-        {notes.length === 0 ? (
+        {rows.length === 0 ? (
           <p className="px-5 py-[13px] text-[13.5px] text-ink-muted">No notes yet</p>
         ) : (
           <NoteList
             notes={notes}
+            rows={rows}
+            noticeById={noticeById}
             openNoteId={openNote?.id}
             shortcutsDisabled={props.shortcutsDisabled}
             onOpenNote={props.onOpenNote}
