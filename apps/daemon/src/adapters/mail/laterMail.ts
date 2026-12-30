@@ -18,7 +18,7 @@ interface LaterMail {
 }
 
 function readBareSubject(subject: string): string {
-  return decodeMimeHeaderWord(subject).trim().replace(SUBJECT_PREFIXES, "");
+  return decodeMimeHeaderWord(subject).trim().replace(SUBJECT_PREFIXES, "").toLowerCase();
 }
 
 /**
