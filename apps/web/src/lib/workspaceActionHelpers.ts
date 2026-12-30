@@ -90,15 +90,16 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
   return {
     setInviteRsvp: (inviteId: string, status: RsvpStatus) => {
       void (async () => {
-        await runRpcWithToast(ctx, {
+        const isSaved = await runRpcWithToast(ctx, {
           method: "calendar.setRsvp",
           failure: "Your answer was not sent",
           params: { inviteId, status },
           toastText: `RSVP "${status}" staged locally (no-send)`,
         });
-        await reloadHorizon(ctx, inviteId).catch(() => {
-          void 0;
-        });
+        if (!isSaved) return;
+        await reloadHorizon(ctx, inviteId).catch((err: unknown) =>
+          showFailure(err, "Your answer is saved, but the invitation still shows the old one"),
+        );
       })();
     },
     askOrganizer: (question: MeetingQuestion): Promise<boolean> =>

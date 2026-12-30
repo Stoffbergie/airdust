@@ -46,6 +46,9 @@ function startSession(): number {
 /** The report as Airdust began it, which nobody wrote or changed yet. */
 let startedDraft: FeedbackDraft = EMPTY_DRAFT;
 
+/** What a report starts with that opens once its picture is taken. */
+let textToStart = "";
+
 /** Whether someone wrote or added something, beside what Airdust put there. */
 function hasWork(): boolean {
   const { draft, picturesToCome } = readFeedback();
@@ -75,12 +78,24 @@ function showNews(id: string): void {
   void markReportSeen(id).catch(() => undefined);
 }
 
+async function takePictureWithoutPanel(wasShown: boolean): Promise<string | undefined> {
+  if (wasShown) {
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    });
+  }
+  return takeWindowPicture();
+}
+
 /**
  * Opens the panel to write, after a picture was taken of the window without it. Starts with `text`,
  * unless someone is writing already.
  */
 export async function writeFeedback(text = ""): Promise<void> {
-  if (readFeedback().isOpening) return;
+  if (readFeedback().isOpening) {
+    if (text !== "") textToStart = text;
+    return;
+  }
   startSession();
   holdSteps();
   changeFeedback({ isOverDialog: isDialogOpen() });
@@ -88,18 +103,15 @@ export async function writeFeedback(text = ""): Promise<void> {
     changeFeedback({ page: "write", problem: null });
     return;
   }
-  if (readFeedback().page !== null) {
-    startedDraft = { ...EMPTY_DRAFT, text, pictures: readFeedback().draft.pictures };
-    changeFeedback({ page: "write", problem: null, trace: null, draft: startedDraft });
-    return;
-  }
-  changeFeedback({ isOpening: true });
+  textToStart = text;
+  const wasShown = readFeedback().page !== null;
+  changeFeedback({ isOpening: true, page: null, trace: null });
   const patience = new Promise<undefined>((resolve) => {
     window.setTimeout(() => resolve(undefined), PICTURE_PATIENCE_MS);
   });
-  const dataUrl = await Promise.race([takeWindowPicture(), patience]);
+  const dataUrl = await Promise.race([takePictureWithoutPanel(wasShown), patience]);
   const pictures = dataUrl === undefined ? [] : [createPicture({ origin: "window", dataUrl })];
-  startedDraft = { ...EMPTY_DRAFT, text, pictures };
+  startedDraft = { ...EMPTY_DRAFT, text: textToStart, pictures };
   changeFeedback({ isOpening: false, page: "write", problem: null, draft: startedDraft });
   void refreshReports(true);
 }
