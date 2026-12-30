@@ -28,7 +28,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 /** Time to move something back to the inbox before Apple Mail moves it. */
 const MOVE_DELAY_MS = 10_000;
 const RETRY_DELAY_MS = 15_000;
-/** Time before a Mail that did not come up is started again. */
+/** Time before a Mail that did not come up is started again, or asked again for a read mark. */
 const START_AGAIN_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 5;
 
@@ -181,7 +181,7 @@ export class MailTriageWriteback {
     const runAt = Date.now() + RETRY_DELAY_MS;
     if (result.status !== "refused") {
       if (result.status !== "closed") this.pausedUntil = runAt;
-      retryMailWriteback(this.store, entry, { runAt, attempts: entry.attempts });
+      this.retryWhenReachable(entry, runAt);
       return result.status === "closed";
     }
     const attempts = isAwaitingThread(this.store, entry) ? entry.attempts : entry.attempts + 1;
@@ -192,6 +192,14 @@ export class MailTriageWriteback {
     }
     retryMailWriteback(this.store, entry, { runAt, attempts });
     return true;
+  }
+
+  /** Puts a change back to wait. Only a move is worth asking for often while Mail is out of reach. */
+  private retryWhenReachable(entry: QueuedMailWriteback, soonAt: number): void {
+    const isOutOfReach = this.isMailClosed || this.automationDenied;
+    const canWait = entry.aspect !== "move" && isOutOfReach;
+    const runAt = canWait ? Date.now() + START_AGAIN_MS : soonAt;
+    retryMailWriteback(this.store, entry, { runAt, attempts: entry.attempts });
   }
 
   /** Ends a change that was running when changes to Apple Mail were switched off. */
