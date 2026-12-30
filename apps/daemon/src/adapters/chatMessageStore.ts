@@ -3,18 +3,16 @@ import * as NodeCrypto from "node:crypto";
 
 import type { ChatSourceId } from "@airdust/contracts";
 
-import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../store/chatAuthorId.ts";
 import { hasOutdatedReactions, showWaitingReaction } from "../store/chatReactions.ts";
 import { addOwnEmoji } from "../store/ownEmoji.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { readAnsweredExternalId } from "../store/quotedThreads.ts";
-import { DELETED_FLAG, MENTION_FLAG, SELF_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
+import { SELF_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { dropMessageFiles, readChatSearchText } from "../store/voiceWords.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
+import { buildMessageFlags } from "./chatMessageFlags.ts";
 import { readKeptMention, readStoredMessage, settleReplyRead } from "./chatStoredMessage.ts";
-
-const ALSO_IN_CHANNEL_FLAG = 128;
 
 const NOT_DOWNLOADED_REV = "1";
 const CAME_WITH_CHANNEL = "channel:";
@@ -131,17 +129,6 @@ function applyProviderFields(
   if (message.isDeleted !== true) showWaitingReaction(ids.itemId);
 }
 
-function buildFlags(message: ParsedChatMessage, isSelf: boolean): number {
-  const mention = message.isMention ? MENTION_FLAG : 0;
-  const alsoInChannel = message.isAlsoInChannel === true ? ALSO_IN_CHANNEL_FLAG : 0;
-  const unnamed = message.unnamedSource === undefined ? 0 : UNNAMED_FLAG;
-  const fromApp = message.app === undefined ? 0 : FROM_APP_FLAG;
-  const fromWorkflow = message.app === "workflow" ? FROM_WORKFLOW_FLAG : 0;
-  const self = isSelf ? SELF_FLAG : 0;
-  const deleted = message.isDeleted === true ? DELETED_FLAG : 0;
-  return mention | alsoInChannel | unnamed | fromApp | fromWorkflow | self | deleted;
-}
-
 function storeChatMessage(
   store: StoreDb,
   target: ChatMessageTarget,
@@ -181,7 +168,7 @@ function storeChatMessage(
     subject: target.containerName,
     snippet: message.bodyText,
     bodyText: readChatSearchText(store.db, itemId, message),
-    flagsMask: buildFlags(message, isSelf) | readKeptMention(message, stored),
+    flagsMask: buildMessageFlags(message, isSelf) | readKeptMention(message, stored),
     bodyState: 1,
     richIr: {
       text: message.bodyText,

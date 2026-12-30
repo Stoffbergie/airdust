@@ -15,20 +15,20 @@ import {
 import { queryMessageFiles } from "./chatFiles.ts";
 import { readLastReply } from "./chatLastReply.ts";
 import { readMessageBody } from "./chatMessageBody.ts";
+import { isStoredWithPosts } from "./chatNotify.ts";
 import { createAnswerDescriber, createQuoteLinker } from "./chatQuotes.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import { type ChatClock, formatChatDayLabel, formatChatMessageTime } from "./chatTimeLabels.ts";
 import { keepWrittenOrder } from "./chatWrittenOrder.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { isThreadedByQuotes } from "./quotedThreads.ts";
-import { DELETED_FLAG, FLAGGED_CHAT_FLAG } from "./shownInChannel.ts";
+import { ALSO_IN_CHANNEL_FLAG, DELETED_FLAG, FLAGGED_CHAT_FLAG } from "./shownInChannel.ts";
 
 export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
 
 const DEFAULT_TIMELINE_LENGTH = 60;
 const LONGEST_REACH_BACK = 500;
 const NO_LIMIT = -1;
-const ALSO_IN_CHANNEL_FLAG = 128;
 
 interface RawChatItemRow extends ChatSenderRow, ChatOutboxRow {
   readonly id: string;
@@ -99,7 +99,7 @@ function hydrateChatMessageRow(
     ...readMessageBody(row),
     edited: row.edited_at !== null ? true : undefined,
     isDeleted: (row.flags_mask & DELETED_FLAG) !== 0 ? true : undefined,
-    isAlsoInChannel: (row.flags_mask & ALSO_IN_CHANNEL_FLAG) !== 0 || undefined,
+    comesWithPosts: isStoredWithPosts(row) || undefined,
     highlighted: (row.flags_mask & 16) !== 0,
     replyCount: row.reply_count,
     unsentReply: readUnsentState(row.unsent_reply_waits),

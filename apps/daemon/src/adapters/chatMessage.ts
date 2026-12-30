@@ -64,6 +64,8 @@ export interface ParsedChatMessage {
   readonly bodyText: string;
   readonly blocks: ReadonlyArray<ChatBodyBlock>;
   readonly isMention: boolean;
+  /** True for a reply of somebody else in a thread the person started or had written in by then. */
+  readonly isInOwnThread?: boolean | undefined;
   /** True when it names everyone in the conversation, as `@channel` does. */
   readonly isForEveryone?: boolean | undefined;
   readonly replyCount: number;
@@ -91,8 +93,12 @@ export function isOnlyInThread(message: ParsedChatMessage): boolean {
   return message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
 }
 
-/** Whether a person wrote a message, and not only in a thread. */
-export function isPost(message: ParsedChatMessage): boolean {
+/**
+ * Whether a message comes in with the posts of a channel: what a person wrote there and not only in
+ * a thread, and any reply in a thread of the person.
+ */
+export function comesWithPosts(message: ParsedChatMessage): boolean {
+  if (message.isInOwnThread === true) return true;
   return message.app === undefined && !isOnlyInThread(message);
 }
 

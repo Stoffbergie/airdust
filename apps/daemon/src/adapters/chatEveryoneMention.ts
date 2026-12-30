@@ -4,6 +4,7 @@ import { readChatContainerMeta } from "./chatContainerMeta.ts";
 import { dropDeletedMessages } from "./chatDeletedMessages.ts";
 import type { ParsedChatMessage } from "./chatMessage.ts";
 import type { ChatMessageTarget } from "./chatMessageStore.ts";
+import { markOwnThreadReplies } from "./chatOwnThreads.ts";
 
 /**
  * Whether a message to everyone counts as a mention here. In a chat muted in Teams or Slack only
@@ -16,13 +17,16 @@ export function isEveryoneMentionHeard(store: StoreDb, containerId: string): boo
   return hasChosenReach(notify);
 }
 
-/** Reads what was downloaded. A message to everyone mentions the person too, where that counts. */
+/**
+ * Reads what was downloaded, with the replies marked that came into a thread of the person. A
+ * message to everyone mentions them too, where that counts.
+ */
 export function readArrivedMessages(
   store: StoreDb,
   target: ChatMessageTarget,
   downloaded: ReadonlyArray<ParsedChatMessage>,
 ): ReadonlyArray<ParsedChatMessage> {
-  const messages = dropDeletedMessages(target, downloaded);
+  const messages = markOwnThreadReplies(store, target, dropDeletedMessages(target, downloaded));
   if (!isEveryoneMentionHeard(store, target.containerId)) return messages;
   return messages.map((message) =>
     message.isForEveryone === true ? { ...message, isMention: true } : message,

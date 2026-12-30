@@ -30,7 +30,7 @@ import { storeListedMeta } from "./chatListedMeta.ts";
 import {
   chatMessagePreview,
   isOnlyInThread,
-  isPost,
+  comesWithPosts,
   type ParsedChatMessage,
 } from "./chatMessage.ts";
 import {
@@ -176,7 +176,7 @@ function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
       createdAtMs: message.createdAtMs,
       bodyText: chatMessagePreview(message),
       isMention: message.isMention,
-      isPost: isPost(message),
+      comesWithPosts: comesWithPosts(message),
       isSelf: target.isSelf(message.senderSubjectId),
       isUnread:
         message.createdAtMs > (isOnlyInThread(message) ? readThreadsUpToMs : args.readUpToMs),

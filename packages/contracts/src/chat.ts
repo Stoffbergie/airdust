@@ -209,8 +209,8 @@ export const ChatMessageView = Schema.Struct({
   id: Schema.String,
   channelId: Schema.String,
   parentId: Schema.optional(Schema.String),
-  /** Set for a reply that was sent to its channel as well. */
-  isAlsoInChannel: Schema.optional(Schema.Boolean),
+  /** Set for what the choice of new posts brings into the inbox. */
+  comesWithPosts: Schema.optional(Schema.Boolean),
   author: Schema.String,
   /**
    * Tells people of one account apart, also when they share a name. Absent for an app and when the
@@ -360,7 +360,10 @@ export type IncomingCallView = typeof IncomingCallView.Type;
 
 /** What of a conversation comes into the inbox. */
 export const ChatNotifyView = Schema.Struct({
-  /** Posts are what people start in a channel, so without replies in threads and what apps write. */
+  /**
+   * Posts are what people start in a channel, so without what apps write and replies in threads,
+   * and every reply in a thread of the person.
+   */
   reach: Schema.Literals(["everything", "posts", "mentions", "nothing"]),
   /** How long nothing comes in. */
   quietFor: Schema.optional(Schema.Literals(["hour", "tomorrow", "always"])),

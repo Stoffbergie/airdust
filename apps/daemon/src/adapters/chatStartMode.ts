@@ -1,6 +1,6 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
-import { IS_POST_SQL } from "../store/chatNotify.ts";
+import { COMES_WITH_POSTS_SQL } from "../store/chatNotify.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
@@ -25,7 +25,7 @@ interface StoredMessage {
   readonly created_at: number;
   readonly snippet: string;
   readonly is_mention: number;
-  readonly is_post: number;
+  readonly comes_with_posts: number;
 }
 
 function listUnreadMessages(
@@ -38,7 +38,7 @@ function listUnreadMessages(
     store.db,
     `SELECT i.id, i.parent_item_id, i.sender_name, i.sender_initials, i.sender_tint, i.created_at,
             COALESCE(NULLIF(i.snippet, ''), ${buildChatFileNamesSql("i.id")}, '') AS snippet,
-            (i.flags_mask & 16) != 0 AS is_mention, ${IS_POST_SQL} AS is_post
+            (i.flags_mask & 16) != 0 AS is_mention, ${COMES_WITH_POSTS_SQL} AS comes_with_posts
      FROM items i WHERE i.container_id = ? AND i.created_at > ? AND (i.flags_mask & 8) = 0`,
     conversation.id,
     readUpToMs,
@@ -51,7 +51,7 @@ function listUnreadMessages(
     createdAtMs: message.created_at,
     bodyText: message.snippet,
     isMention: message.is_mention === 1,
-    isPost: message.is_post === 1,
+    comesWithPosts: message.comes_with_posts === 1,
     isSelf: false,
     isUnread: true,
   }));

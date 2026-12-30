@@ -5,7 +5,12 @@ import type { ChatNotifyView } from "@airdust/contracts";
 import { FROM_APP_FLAG } from "./chatAuthorId.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
 import { sqlGet } from "./queryRows.ts";
-import { IS_THREAD_REPLY_SQL } from "./shownInChannel.ts";
+import {
+  ALSO_IN_CHANNEL_FLAG,
+  IS_THREAD_REPLY_SQL,
+  MENTION_FLAG,
+  OWN_THREAD_FLAG,
+} from "./shownInChannel.ts";
 
 interface NotifyRule {
   readonly reach: ChatNotifyView["reach"];
@@ -100,8 +105,8 @@ export function readChosenReach(
 export function comesToInbox(
   message: {
     readonly isMention: boolean;
-    /** Whether a person wrote it, and not only in a thread. */
-    readonly isPost: boolean;
+    /** Whether it is a post, or a reply in a thread of the person. */
+    readonly comesWithPosts: boolean;
     readonly createdAtMs: number;
   },
   choice: ChatNotifyChoice | undefined,
@@ -114,7 +119,9 @@ export function comesToInbox(
   const { fromMs = 0 } = rule ?? {};
   const reach = readChosenReach(rule, readDefaultReachAt(defaultRule, message.createdAtMs));
   if (message.createdAtMs <= fromMs || reach === "nothing") return false;
-  return reach === "everything" || message.isMention || (reach === "posts" && message.isPost);
+  return (
+    reach === "everything" || message.isMention || (reach === "posts" && message.comesWithPosts)
+  );
 }
 
 type ChoicePath = "$.notify" | "$.notify.before";
@@ -130,14 +137,26 @@ function buildReachSql(choice: ChoicePath, writtenAt: string): string {
   return `IFNULL(IIF(${isDefault}, NULL, c.meta_json ->> '${choice}.reach'), ${defaultReach})`;
 }
 
-/** SQL that is true for a message `i` that a person wrote, and not only in a thread. */
-export const IS_POST_SQL = `(NOT ${IS_THREAD_REPLY_SQL} AND (i.flags_mask & ${String(FROM_APP_FLAG)}) = 0)`;
+/** SQL that is true for a message `i` that `comesWithPosts` is true for. */
+export const COMES_WITH_POSTS_SQL = `((i.flags_mask & ${String(OWN_THREAD_FLAG)}) != 0
+  OR (NOT ${IS_THREAD_REPLY_SQL} AND (i.flags_mask & ${String(FROM_APP_FLAG)}) = 0))`;
+
+/** Tells the same of a stored message. */
+export function isStoredWithPosts(message: {
+  readonly parent_item_id: string | null;
+  readonly flags_mask: number;
+}): boolean {
+  const { parent_item_id: parentId, flags_mask: flags } = message;
+  if ((flags & OWN_THREAD_FLAG) !== 0) return true;
+  const isInChannel = parentId === null || (flags & ALSO_IN_CHANNEL_FLAG) !== 0;
+  return isInChannel && (flags & FROM_APP_FLAG) === 0;
+}
 
 function buildComesInSql(choice: ChoicePath): string {
   return `(i.created_at > IFNULL(c.meta_json ->> '${choice}.fromMs', 0)
     AND CASE ${buildReachSql(choice, "i.created_at")}
           WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0
-          WHEN 'posts' THEN (i.flags_mask & 16) != 0 OR ${IS_POST_SQL} ELSE 0 END)`;
+          WHEN 'posts' THEN (i.flags_mask & 16) != 0 OR ${COMES_WITH_POSTS_SQL} ELSE 0 END)`;
 }
 
 /**
@@ -168,7 +187,7 @@ export const IS_MORE_THAN_MENTIONS_WANTED_SQL = `(${INBOX_ROW_REACH_SQL} = 'ever
  * did not choose every message. Nobody needs them for that, so it comes in without a sound.
  */
 export const IS_SILENT_POST_SQL = `(${INBOX_ROW_REACH_SQL} = 'posts' AND EXISTS (
-  SELECT 1 FROM items post WHERE post.id = i.target_id AND (post.flags_mask & 16) = 0))`;
+  SELECT 1 FROM items post WHERE post.id = i.target_id AND (post.flags_mask & ${String(MENTION_FLAG | OWN_THREAD_FLAG)}) = 0))`;
 
 /** Says what the person sees of a conversation in the inbox at this moment. */
 export function describeNotify(

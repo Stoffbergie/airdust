@@ -12,7 +12,7 @@ import {
 } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
-import { isPost, type ParsedChatMessage } from "./chatMessage.ts";
+import { comesWithPosts, type ParsedChatMessage } from "./chatMessage.ts";
 import { buildChatMessageId, type ChatMessageTarget } from "./chatMessageStore.ts";
 
 const IS_UNREAD_FOR_PERSON_SQL = `(i.flags_mask & ${String(READ_FLAG | 8)}) = 0
@@ -149,7 +149,7 @@ export function listArrivingReplies(
   const defaultRule = readDefaultNotifyRule(store.db, target.containerId);
   const ids = messages
     .filter((message) => message.parentExternalId !== undefined)
-    .map((message) => ({ ...message, isPost: isPost(message) }))
+    .map((message) => ({ ...message, comesWithPosts: comesWithPosts(message) }))
     .filter((message) => message.isMention || comesToInbox(message, notify, defaultRule))
     .map((message) => buildChatMessageId(target, message.externalId));
   if (ids.length === 0) return ids;

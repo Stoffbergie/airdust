@@ -1,6 +1,6 @@
 import type { AvatarTint, ChatSourceId } from "@airdust/contracts";
 
-import { IS_POST_SQL } from "../store/chatNotify.ts";
+import { COMES_WITH_POSTS_SQL } from "../store/chatNotify.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { IS_THREAD_REPLY_SQL, MENTION_FLAG, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -27,7 +27,8 @@ interface MentionRow {
 
 /**
  * Brings a stored message into the inbox once it turns out to mention the person, or to be a post
- * of somebody and not of an app, unless they have read it. Other messages are left alone.
+ * of somebody and not of an app or a reply in a thread of theirs, unless they have read it. Other
+ * messages are left alone.
  */
 export function projectLateMention(store: StoreDb, itemId: string): void {
   const row = sqlGet<MentionRow>(
@@ -40,7 +41,7 @@ export function projectLateMention(store: StoreDb, itemId: string): void {
        (i.flags_mask & ${String(MENTION_FLAG)}) != 0 AS isMention
      FROM items i JOIN containers c ON c.id = i.container_id
      WHERE i.id = ?
-       AND ((i.flags_mask & ${String(MENTION_FLAG)}) != 0 OR (c.kind = 'channel' AND ${IS_POST_SQL}))
+       AND ((i.flags_mask & ${String(MENTION_FLAG)}) != 0 OR (c.kind = 'channel' AND ${COMES_WITH_POSTS_SQL}))
        AND (i.flags_mask & ${String(READ_FLAG | 8)}) = 0`,
     itemId,
   );
@@ -58,7 +59,13 @@ export function projectLateMention(store: StoreDb, itemId: string): void {
     containerKind,
     containerName,
     candidates: [
-      { ...row, isMention: row.isMention === 1, isPost: true, isSelf: false, isUnread: true },
+      {
+        ...row,
+        isMention: row.isMention === 1,
+        comesWithPosts: true,
+        isSelf: false,
+        isUnread: true,
+      },
     ],
   });
 }

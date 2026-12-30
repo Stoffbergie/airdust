@@ -10,7 +10,11 @@ import { PopMenu } from "./ui/pop-menu.tsx";
 
 const REACHES = [
   { reach: "everything", label: "Every message", words: "Every message reaches your inbox" },
-  { reach: "posts", label: "New posts", words: "New posts and mentions reach your inbox" },
+  {
+    reach: "posts",
+    label: "New posts",
+    words: "New posts, mentions and answers to you reach your inbox",
+  },
   { reach: "mentions", label: "Only mentions", words: "Only mentions reach your inbox" },
 ] as const;
 
