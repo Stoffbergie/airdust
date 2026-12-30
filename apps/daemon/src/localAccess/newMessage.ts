@@ -43,11 +43,11 @@ export const SENDING_OFF = {
 } as const;
 
 function readMessage(scoped: ScopedDb, params: Record<string, unknown>) {
-  const text = readMessageText(params);
+  const message = readMessageText(params);
   const to = readText(params, "to");
   if (to === "") throw new ArgumentError(PROBLEMS.notFound);
   const subject = readExactText(params, "subject").replace(/\s+/g, " ").trim();
-  return { to, text, subject, accountId: readAccount(scoped, params) };
+  return { ...message, to, subject, accountId: readAccount(scoped, params) };
 }
 
 /** Leaves a new mail or chat message waiting for the person, who sends it or not. */

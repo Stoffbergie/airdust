@@ -2,11 +2,11 @@ import type { WrittenSpan, WrittenText } from "@airdust/contracts";
 
 type Style = Omit<WrittenSpan, "text">;
 
-const URL = String.raw`(?:https?:\/\/|mailto:)[^)\s]+`;
+const URL = String.raw`(?:https?:\/\/|mailto:)(?:\([^()\s]*\)|[^)\s])+`;
 /** The label and address of a link, inside which a mark does not end what is around it. */
 const ANY_LINK = String.raw`\[[^\]\n]+\]\(${URL}\)`;
 const LINK = String.raw`\[(?<label>[^\]\n]+)\]\((?<href>${URL})\)`;
-const BOLD = String.raw`\*\*(?<bold>(?:${ANY_LINK}|(?!${ANY_LINK})[^*\n])+)\*\*`;
+const BOLD = String.raw`\*\*(?=\S)(?<bold>(?:${ANY_LINK}|(?!${ANY_LINK})[^*\n])+)(?<=\S)\*\*`;
 const UNDERLINE = String.raw`<u>(?<underline>(?:(?!<\/u>)[^\n])+)<\/u>`;
 const ITALIC = String.raw`(?<![^\s(])_(?<italic>(?:${ANY_LINK}|(?!${ANY_LINK})[^_\n])+)_(?=$|[\s).,!?;:])`;
 const INLINE = new RegExp([LINK, BOLD, UNDERLINE, ITALIC].join("|"), "g");
@@ -33,11 +33,11 @@ function readSpans(text: string, style: Style): ReadonlyArray<WrittenSpan> {
 
 /**
  * Reads the marks mail was written with up to 0.2.2, and that agents write it with: `**bold**`,
- * `_italic_`, `<u>underline</u>`, `- list`, `> quote` and `[label](https://...)`.
+ * `_italic_`, `<u>underline</u>`, `- list` or `• list`, `> quote` and `[label](https://...)`.
  */
 export function readMarkdown(text: string): WrittenText {
   return text.split(/\r\n?|\n/).map((line) => {
-    if (line.startsWith("- ")) return { kind: "item", spans: readSpans(line.slice(2), {}) };
+    if (/^[-•] /.test(line)) return { kind: "item", spans: readSpans(line.slice(2), {}) };
     if (line.startsWith("> ")) return { kind: "quote", spans: readSpans(line.slice(2), {}) };
     return { kind: "text", spans: readSpans(line, {}) };
   });

@@ -1,4 +1,8 @@
 // @effect-diagnostics globalDate:off extendsNativeError:off
+import { readMarkdown } from "@airdust/shared/writtenMarkdown";
+import { isPlainWritten, toPlainText } from "@airdust/shared/writtenText";
+
+import type { AgentText } from "../store/agentDraftRow.ts";
 import type { ReadRequest } from "../store/ScopedItem.ts";
 import type { Page } from "../store/scopedPages.ts";
 
@@ -32,12 +36,16 @@ export function readText(params: CallArguments, key: string): string {
   return readExactText(params, key).trim();
 }
 
-/** Reads what a reply or message says. */
-export function readMessageText(params: CallArguments): string {
+/** Reads what a reply or message says, and how the marks in it have it look. */
+export function readMessageText(params: CallArguments): AgentText {
   const text = readExactText(params, "text").replace(/\r\n?/g, "\n");
   if (text.trim() === "") throw new ArgumentError("Give the text of the message");
-  if (text.length <= MAX_MESSAGE_LENGTH) return text;
-  throw new ArgumentError("This message is too long. Keep it under 50,000 characters");
+  if (text.length > MAX_MESSAGE_LENGTH) {
+    throw new ArgumentError("This message is too long. Keep it under 50,000 characters");
+  }
+  const written = readMarkdown(text);
+  if (isPlainWritten(written)) return { text };
+  return { text: toPlainText(written, { withAddresses: true }), written };
 }
 
 /** Reads the id a call cannot do without. */

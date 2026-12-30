@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { readSendsAt } from "../outbox/sendGrace.ts";
+import type { AgentText } from "./agentDraftRow.ts";
 import {
   createAgentMessageDraft,
   type DraftMessageOutcome,
@@ -59,7 +60,7 @@ interface MessagePlace {
 }
 
 /** A message that answers nothing, as a connection gives it. */
-type NewMessage = Pick<MessageRequest, "to" | "subject" | "text" | "accountId">;
+type NewMessage = Pick<MessageRequest, "to" | "subject" | "text" | "written" | "accountId">;
 
 /** A reaction to one message, as a connection gives it. */
 type NewReaction = Pick<ReactionRequest, "itemId" | "emoji" | "isOn">;
@@ -67,11 +68,11 @@ type NewReaction = Pick<ReactionRequest, "itemId" | "emoji" | "isOn">;
 /** What a connection can do with messages of its own. */
 export interface ScopedMessages {
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
-  draftReply(itemId: string, text: string): DraftReplyOutcome;
+  draftReply(itemId: string, message: AgentText): DraftReplyOutcome;
   /** Leaves a message of its own waiting for the person, at every level that may write drafts. */
   draftMessage(message: NewMessage): DraftMessageOutcome;
   /** Sends a reply without asking, in an account the connection may send from. */
-  sendReply(itemId: string, text: string): SendReplyOutcome;
+  sendReply(itemId: string, message: AgentText): SendReplyOutcome;
   /** Sends a message of its own without asking, to anyone, in such an account. */
   sendMessage(message: NewMessage): SendMessageOutcome;
   /** Leaves a reaction, or taking one back, waiting for the person. */
@@ -168,7 +169,7 @@ function withdrawOwnMessage(
   });
 }
 
-type MessageGrant = Omit<Parameters<typeof sendAgentReply>[1], "itemId" | "text"> & {
+type MessageGrant = Omit<Parameters<typeof sendAgentReply>[1], "itemId" | "text" | "written"> & {
   readonly readSignature: (accountId: string) => string | undefined;
 };
 
@@ -177,9 +178,10 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
   const { connectionId, accountIds, rights } = grant;
   const drafting = { connectionId, accountIds, allowedIds: rights.draft };
   return {
-    draftReply: (itemId, text) => createAgentReplyDraft(store, { ...drafting, itemId, text }),
+    draftReply: (itemId, message) =>
+      createAgentReplyDraft(store, { ...message, ...drafting, itemId }),
     draftMessage: (message) => createAgentMessageDraft(store, { ...message, ...drafting }),
-    sendReply: (itemId, text) => sendAgentReply(store, { ...grant, itemId, text }),
+    sendReply: (itemId, message) => sendAgentReply(store, { ...grant, ...message, itemId }),
     sendMessage: (message) => sendAgentMessage(store, { ...grant, ...message }),
     draftReaction: (reaction) => createAgentReactionDraft(store, { ...reaction, ...drafting }),
     sendReaction: (reaction) => sendAgentReaction(store, { ...grant, ...reaction }),
