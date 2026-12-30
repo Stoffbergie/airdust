@@ -22,6 +22,7 @@ import { endWaitForChatConversations, rememberChatListing } from "./chatOpenedCo
 import {
   containerIdOf,
   hasNewActivity,
+  knowsNews,
   noteConversationChecked,
   noteRefusedConversation,
   noteThreadsLeft,
@@ -248,15 +249,12 @@ function describePass(
   listing: ChatListing,
   progress: ChatPassProgress,
 ): ChatAccountSyncResult {
-  const { conversations, isCut = false, isPartRefused = false, mayLackNews = false } = listing;
-  const isKnown = ({ activityKey }: ListedChatConversation) => activityKey !== undefined;
-  const isNewsKnown = (listed: ListedChatConversation) =>
-    isKnown(listed) || !isChatContainerIncluded(store, containerIdOf(listed));
-  const canTell =
-    conversations.length === 0 ||
-    (mayLackNews ? conversations.every(isNewsKnown) : conversations.some(isKnown));
+  const { conversations, isCut = false, isPartRefused = false } = listing;
   const isComplete =
-    !isCut && canTell && progress.failed === 0 && !hasNewsLeft(store, metas, conversations);
+    !isCut &&
+    knowsNews(store, listing) &&
+    progress.failed === 0 &&
+    !hasNewsLeft(store, metas, conversations);
   const problem = describeFailures(progress);
   return { changed: progress.changed, problem, isComplete, isWhole: isComplete && !isPartRefused };
 }

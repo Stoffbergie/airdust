@@ -9,13 +9,20 @@ import { type MailIndexContents, readMailIndex } from "./mail/mailIndexContents.
 import {
   findGoneRows,
   forgetMovedConversations,
+  type IndexGeneration,
   inGeneration,
   readAwaitedMessages,
   rememberMovedConversations,
   resolveIndexGeneration,
 } from "./mail/mailIndexGeneration.ts";
 import { ingestMailMessage, type OpenedMailFile, openMailFile } from "./mail/mailIngest.ts";
-import { type LastMailSync, lookForMailNews, type MailNow, rememberMail } from "./mail/mailNews.ts";
+import {
+  findKnownMail,
+  type LastMailSync,
+  lookForMailNews,
+  type MailNow,
+  rememberMail,
+} from "./mail/mailNews.ts";
 import { findEnvelopeIndex, readIndexFileStamp } from "./mail/mailPaths.ts";
 import { removeStraySearchEntries } from "./mail/mailSearchRepair.ts";
 import { readMailAccounts, readOwnAddress, storeMailAccounts } from "./mail/mailSyncHelpers.ts";
@@ -100,18 +107,50 @@ function* applyPlan(
   return changedItems.reduce((count, items) => count + items.length, changedRows + rereadCount);
 }
 
+/** Whether messages or folders changed since the last sync, also outside the inbox. */
+function isChangedElsewhere(
+  last: LastMailSync | undefined,
+  now: Pick<LastMailSync, "newestRowId" | "folders">,
+): boolean {
+  return last?.newestRowId !== now.newestRowId || last.folders !== now.folders;
+}
+
 /** Whether mail can stay as the last sync left it. */
 function* hasNoMailNews(store: StoreDb, now: Omit<MailNow, "store">): Generator<void, boolean> {
   const last = lastMailSyncs.get(store);
   const known = last && (yield* lookForMailNews(last, { ...now, store }));
   if (known === undefined) return false;
   lastMailSyncs.set(store, known);
+  if (isChangedElsewhere(last, known)) store.bumpRevision();
   return true;
 }
 
-/** Whether messages or folders changed since the last sync, also outside the inbox. */
-function isChangedElsewhere(last: LastMailSync | undefined, index: MailIndexContents): boolean {
-  return last?.newestRowId !== index.newestRowId || last.folders !== index.folders;
+/**
+ * Whether it can be enough to read what is new: when the numbers of the last sync still count, and
+ * no message is looked for by what it is.
+ */
+function canReadNews(
+  generation: IndexGeneration,
+  awaited: ReadonlyArray<unknown>,
+  isOutdated: boolean,
+): boolean {
+  return !isOutdated && generation.isKnown && !generation.isRebuilt && awaited.length === 0;
+}
+
+/** Drops what Apple Mail has no more, and notes that all messages are read the way they are now. */
+function finishSync(
+  store: StoreDb,
+  sync: {
+    readonly index: MailIndexContents;
+    readonly envelopes: ReadonlyArray<MailEnvelopeRecord>;
+    readonly generation: IndexGeneration;
+    readonly isFixture: boolean;
+  },
+): void {
+  const { index, envelopes, generation, isFixture } = sync;
+  if (!isFixture) pruneRemovedMailAccounts(store, new Set(index.accounts.keys()));
+  if (!generation.isRebuilt) forgetMovedConversations(store, envelopes);
+  writeMailCursor(store, "reader_version", READER_VERSION);
 }
 
 /** Tells how often the user's decisions, such as flags and archived mail, have changed by now. */
@@ -139,13 +178,16 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   const decisionsBefore = readDecisionChanges(store);
   const storedRows = yield* readStoredMailRows(store);
   const generation = resolveIndexGeneration(store, found, isFixture);
+  const isOutdated = readMailCursor(store, "reader_version") !== READER_VERSION;
   const awaited = generation.isRebuilt ? storedRows : readAwaitedMessages(store);
-  const index = yield* readMailIndex(source, storedRows, awaited);
+  const known = canReadNews(generation, awaited, isOutdated)
+    ? findKnownMail(last, storedRows, options)
+    : undefined;
+  const index = yield* readMailIndex(source, { storedRows, awaited, known });
   yield;
   const envelopes = yield* readInParts(index.envelopes, (part) =>
     part.map((env) => inGeneration(env, generation.number)),
   );
-  const isOutdated = readMailCursor(store, "reader_version") !== READER_VERSION;
   const plan = yield* planMailSync(storedRows, envelopes, {
     isFixture,
     isOutdated,
@@ -165,9 +207,7 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   yield;
   const changed = yield* applyPlan(store, plan, index, { ...options, envelopes, storedRows });
   store.transaction(() => {
-    if (!isFixture) pruneRemovedMailAccounts(store, new Set(index.accounts.keys()));
-    if (!generation.isRebuilt) forgetMovedConversations(store, envelopes);
-    writeMailCursor(store, "reader_version", READER_VERSION);
+    finishSync(store, { index, envelopes, generation, isFixture });
   });
   const hasNewRows = changed + plan.reread.length > 0;
   const rowsNow = hasNewRows ? yield* readStoredMailRows(store) : storedRows;
@@ -179,6 +219,7 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
       fileStamp: isSecondLookDue ? "" : fileStamp,
       atMs: nowMs,
       decisions: decisionsBefore,
+      last,
     }),
   );
   const isShownAnew = isChangedElsewhere(last, index) || readMailAccounts(store) !== accountsBefore;

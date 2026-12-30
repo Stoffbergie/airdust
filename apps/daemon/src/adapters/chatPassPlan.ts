@@ -1,8 +1,9 @@
 // @effect-diagnostics globalDate:off
 import { readCallState } from "../store/incomingCalls.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
 import type { readAccountChatMetas } from "./chatContainerMeta.ts";
-import { buildChatContainerId } from "./chatContainerStore.ts";
-import type { ListedChatConversation } from "./chatDriver.ts";
+import { buildChatContainerId, isChatContainerIncluded } from "./chatContainerStore.ts";
+import type { ChatListing, ListedChatConversation } from "./chatDriver.ts";
 import { wasChatConversationJustOpened } from "./chatOpenedConversations.ts";
 
 /** Quiet recent conversations looked at again in one pass, for edits, reactions and replies. */
@@ -52,6 +53,19 @@ export function hasNewActivity(metas: ChatMetas, listed: ListedChatConversation)
   const containerId = containerIdOf(listed);
   if (refusedActivity.get(containerId) === listed.activityKey) return false;
   return metas.get(containerId)?.activityKey !== listed.activityKey;
+}
+
+/** Whether anything new in these conversations would show in their list. */
+export function knowsNews(
+  store: StoreDb,
+  { conversations, mayLackNews = false }: Pick<ChatListing, "conversations" | "mayLackNews">,
+): boolean {
+  const isKnown = ({ activityKey }: ListedChatConversation) => activityKey !== undefined;
+  if (conversations.length === 0) return true;
+  if (!mayLackNews) return conversations.some(isKnown);
+  return conversations.every(
+    (listed) => isKnown(listed) || !isChatContainerIncluded(store, containerIdOf(listed)),
+  );
 }
 
 /**

@@ -171,7 +171,7 @@ export function isShownMail(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMa
 }
 
 /** Finds the other inbox messages of the same conversations, however old they are. */
-function readRestOfConversations(
+export function readRestOfConversations(
   db: DatabaseSync,
   rowIds: ReadonlyArray<number>,
   inInbox: string,
