@@ -19,6 +19,7 @@ import {
 } from "../lib/calendarGridLayout.ts";
 import { type BlockGrip, useOpenEventDrag } from "../lib/event/useOpenEventDrag.ts";
 import { useCalendarScroll } from "../lib/useCalendarScroll.ts";
+import { useClock } from "../lib/useClock.ts";
 import type { AccountSummary, CalendarEventItem, CalendarViewMode } from "../lib/workspaceTypes.ts";
 import { CALENDAR_WEEK_HOUR_HEIGHT, CalendarEventBlock } from "./CalendarEventBlock.tsx";
 
@@ -220,7 +221,8 @@ function PeriodDayColumn(props: {
 
 /** Work Week (Mon–Fri) and Week (Mon–Sun) timeline grid with left time axis and positioned blocks. */
 export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
-  const now = getNowMarker(props.nowMs, props.useUtc);
+  const clock = useClock(props.useUtc ? props.nowMs : undefined);
+  const now = getNowMarker(Math.max(clock.nowMs, props.nowMs), props.useUtc);
   const cols = buildPeriodCols({
     selectedDateKey: props.selectedDateKey,
     todayDateKey: props.todayDateKey,
@@ -233,19 +235,20 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
     new Set(cols.map((col) => col.dateKey)),
     props.useUtc,
   );
-  const scrollRef = useCalendarScroll(
-    firstDateKey,
-    openingHour * CALENDAR_WEEK_HOUR_HEIGHT,
-    cols.some((col) => props.datesWithEvents.has(col.dateKey)),
-  );
+  const showNowLine = cols.some((col) => col.today);
+  const nowTopPx = now.hour * CALENDAR_WEEK_HOUR_HEIGHT;
+  const scrollRef = useCalendarScroll({
+    periodKey: firstDateKey,
+    firstEventPx: openingHour * CALENDAR_WEEK_HOUR_HEIGHT,
+    nowPx: showNowLine ? nowTopPx : undefined,
+    hasEvents: cols.some((col) => props.datesWithEvents.has(col.dateKey)),
+  });
   const { columnsRef, grip } = useOpenEventDrag({
     dateKeys: cols.map((col) => col.dateKey),
     hourHeight: CALENDAR_WEEK_HOUR_HEIGHT,
     useUtc: props.useUtc,
   });
   const totalHeight = HOURS_PER_DAY * CALENDAR_WEEK_HOUR_HEIGHT + 4;
-  const showNowLine = cols.some((col) => col.today);
-  const nowTopPx = now.hour * CALENDAR_WEEK_HOUR_HEIGHT;
 
   return (
     <div data-calendar-space className="flex flex-1 flex-col overflow-hidden">

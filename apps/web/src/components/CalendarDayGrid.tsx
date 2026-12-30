@@ -9,6 +9,7 @@ import { formatLocalGmtOffset, getNowMarker } from "../lib/calendarDates.ts";
 import { findOpeningHour, GRID_HOURS, HOURS_PER_DAY } from "../lib/calendarGridLayout.ts";
 import { useOpenEventDrag } from "../lib/event/useOpenEventDrag.ts";
 import { useCalendarScroll } from "../lib/useCalendarScroll.ts";
+import { useClock } from "../lib/useClock.ts";
 import type { AccountSummary, CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { CALENDAR_HOUR_HEIGHT, CalendarEventBlock } from "./CalendarEventBlock.tsx";
 
@@ -83,23 +84,25 @@ export function CalendarDayGrid({
   hiddenAccountIds,
   onOpenEventModal,
 }: CalendarDayGridProps) {
-  const now = getNowMarker(nowMs, useUtc);
+  const clock = useClock(useUtc ? nowMs : undefined);
+  const now = getNowMarker(Math.max(clock.nowMs, nowMs), useUtc);
   const allDayEvents = dayEvents.filter(isAllDayLike);
   const timedEvents = dayEvents.filter((ev) => !isAllDayLike(ev));
-  const scrollRef = useCalendarScroll(
-    selectedDateKey,
-    findOpeningHour(timedEvents, useUtc) * CALENDAR_HOUR_HEIGHT,
-    datesWithEvents.has(selectedDateKey),
-  );
+  const nowTopPx = now.hour * CALENDAR_HOUR_HEIGHT;
+  const showNowLine = selectedDateKey === todayDateKey;
+  const scrollRef = useCalendarScroll({
+    periodKey: selectedDateKey,
+    firstEventPx: findOpeningHour(timedEvents, useUtc) * CALENDAR_HOUR_HEIGHT,
+    nowPx: showNowLine ? nowTopPx : undefined,
+    hasEvents: datesWithEvents.has(selectedDateKey),
+  });
   const { columnsRef, grip } = useOpenEventDrag({
     dateKeys: [selectedDateKey],
     hourHeight: CALENDAR_HOUR_HEIGHT,
     useUtc,
   });
   const totalHeight = HOURS_PER_DAY * CALENDAR_HOUR_HEIGHT + 4;
-  const nowTopPx = now.hour * CALENDAR_HOUR_HEIGHT;
   const ownAddresses = [...accountsById.values()].map(({ address }) => address);
-  const showNowLine = selectedDateKey === todayDateKey;
 
   return (
     <div data-calendar-space className="flex flex-1 flex-col overflow-hidden">

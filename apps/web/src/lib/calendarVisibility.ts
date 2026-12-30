@@ -6,6 +6,7 @@ import { readStoredText, storeText } from "./storedPreference.ts";
 import type { AccountSummary, CalendarEventItem, CalendarViewMode } from "./workspaceTypes.ts";
 
 const HIDDEN_CALENDARS_KEY = "airdust.calendar.hidden";
+const LIST_KEY = "airdust.calendar.list";
 const VIEW_MODE_KEY = "airdust.calendar.view";
 const VIEW_MODES: ReadonlyArray<CalendarViewMode> = ["day", "work-week", "week"];
 
@@ -80,6 +81,16 @@ export function useCalendarViewMode() {
     setViewMode(mode);
   };
   return { viewMode, changeViewMode };
+}
+
+/** Whether the month and the calendars stand beside the grid, remembered between visits. */
+export function useCalendarList() {
+  const [isOpen, setOpen] = useState(() => readStoredText(LIST_KEY) !== "hidden");
+  const toggle = () => {
+    storeText(LIST_KEY, isOpen ? "hidden" : "open");
+    setOpen(!isOpen);
+  };
+  return { isOpen, toggle };
 }
 
 /** Which calendars are switched on, remembered between visits. */

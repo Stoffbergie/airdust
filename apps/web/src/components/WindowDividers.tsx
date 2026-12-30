@@ -7,7 +7,8 @@ export function WindowDividers({ ws }: { readonly ws: ReturnType<typeof useAirdu
     ws.snapshot !== null &&
     ws.lobbyCall === null &&
     ws.section !== "outbox" &&
-    ws.section !== "back-online";
+    ws.section !== "back-online" &&
+    (ws.section !== "calendar" || ws.calendarList.isOpen);
   return (
     <>
       {ws.sidebarOpen && (

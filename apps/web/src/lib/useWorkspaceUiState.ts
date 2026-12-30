@@ -2,7 +2,11 @@ import { type Dispatch, type SetStateAction, useCallback, useRef, useState } fro
 
 import type { AgentConnectResult } from "@airdust/contracts";
 
-import { useCalendarViewMode, useCalendarVisibility } from "./calendarVisibility.ts";
+import {
+  useCalendarList,
+  useCalendarViewMode,
+  useCalendarVisibility,
+} from "./calendarVisibility.ts";
 import { useCallLobby } from "./callLobby.ts";
 import { startSidebarFold } from "./sidebarFold.ts";
 import { readStoredText, storeText } from "./storedPreference.ts";
@@ -224,5 +228,6 @@ export function useWorkspaceUiState() {
     ...reminder,
     lobbyCall: useCallLobby(),
     calendarVisibility: useCalendarVisibility(),
+    calendarList: useCalendarList(),
   };
 }

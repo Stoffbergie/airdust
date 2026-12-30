@@ -157,5 +157,6 @@ export function followHover(mark: HTMLElement, { rows, follows }: HoverRows): ()
   return () => {
     stopWatching();
     listening.abort();
+    mark.removeAttribute("data-shown");
   };
 }
