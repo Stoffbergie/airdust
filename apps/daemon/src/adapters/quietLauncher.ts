@@ -1,6 +1,7 @@
-import { MAIL_BUNDLE_ID, readProgram } from "./mailProcess.ts";
+import { readAppProcess, readProgram } from "./macApp.ts";
 
 const LAUNCHER_TIMEOUT_MS = 25_000;
+const OPEN_TIMEOUT_MS = 20_000;
 
 const LAUNCHER_SOURCE = String.raw`
 ObjC.import("AppKit");
@@ -85,11 +86,27 @@ function run(argv) {
 `;
 
 /**
- * Starts Mail in the background without a Dock icon, or asks it to quit the way the Dock does. The
- * Dock icon is left out with an option macOS does not document, so it is looked up on every start.
- * Without it Mail starts hidden, with its Dock icon. Neither sends Mail a script.
+ * Starts an app in the background without a Dock icon, or asks it to quit the way the Dock does.
+ * The Dock icon is left out with an option macOS does not document, so it is looked up on every
+ * start. Without it the app starts hidden, with its Dock icon. Neither sends the app a script.
  */
-export async function askQuietLauncher(task: "start" | "quit"): Promise<string | undefined> {
-  const args = ["-l", "JavaScript", "-e", LAUNCHER_SOURCE, task, MAIL_BUNDLE_ID];
+export async function askQuietLauncher(
+  task: "start" | "quit",
+  bundleId: string,
+): Promise<string | undefined> {
+  const args = ["-l", "JavaScript", "-e", LAUNCHER_SOURCE, task, bundleId];
   return (await readProgram("/usr/bin/osascript", args, LAUNCHER_TIMEOUT_MS))?.trim();
+}
+
+/**
+ * Starts an app without a Dock icon, or hidden with one when that fails, and says whether macOS
+ * accepted that. One that came up all the same is not opened again, as that would show its icon.
+ */
+export async function startInBackground(appName: string, bundleId: string): Promise<boolean> {
+  const answer = await askQuietLauncher("start", bundleId);
+  if (answer !== undefined && !answer.startsWith("failed")) return true;
+  process.stderr.write(`[airdustd] ${appName} did not start quietly: ${answer ?? "no answer"}\n`);
+  if ((await readAppProcess(bundleId)).pid !== undefined) return true;
+  const args = ["-g", "-j", "-b", bundleId];
+  return (await readProgram("/usr/bin/open", args, OPEN_TIMEOUT_MS)) !== undefined;
 }

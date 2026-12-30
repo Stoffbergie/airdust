@@ -1,4 +1,4 @@
-import { readProgram } from "./mailProcess.ts";
+import { readProgram } from "../macApp.ts";
 
 const MEASURE_TIMEOUT_MS = 5000;
 const MEGABYTES = { KB: 1 / 1024, MB: 1, GB: 1024 };

@@ -3,8 +3,6 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
 
-import type { WindowAnswer, WindowTask } from "@airdust/shared/whatsappPage";
-
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type { OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
 import type { FileToSend } from "../../outbox/outgoingFiles.ts";
@@ -24,18 +22,16 @@ import {
   rememberHandedOver,
 } from "./whatsappSent.ts";
 import { runSendShortcut } from "./whatsappShortcut.ts";
-import type { SendWay, ShortcutWay, WindowWay } from "./whatsappWays.ts";
+import type { SendWay, ShortcutWay } from "./whatsappWays.ts";
 import { FREE_INTERVAL_MS, FREE_WAIT_MS, isFreeLater, runInWindow } from "./whatsappWindow.ts";
 import type { WindowChat } from "./whatsappWindowChat.ts";
+import type { WindowAnswer, WindowTask } from "./whatsappWindowTask.ts";
 
 const LOOK_INTERVAL_MS = 400;
 const LOOK_AGAIN_MS = 5000;
 const LOOK_AFTER_SEND_MS = 20_000;
 const LOOK_AFTER_FILE_MS = 60_000;
 const LOOK_AFTER_TROUBLE_MS = 10_000;
-
-/** Photos and videos that WhatsApp shows in a chat. It takes any other as a document. */
-const MEDIA_RE = /^(?:image\/(?:png|jpeg|gif|webp)|video\/(?:mp4|quicktime|3gpp))$/;
 
 const MEDIA_TYPES = new Map([
   ["png", "image/png"],
@@ -178,7 +174,7 @@ function toTask(
   path: string,
   mayBeLeft: boolean,
 ): WindowTask {
-  if (file !== undefined) return { kind: "file", path, isMedia: MEDIA_RE.test(file.mimeType) };
+  if (file !== undefined) return { kind: "file", path };
   return { kind: "answer", messageId: answersId, text, mayBeLeft };
 }
 
@@ -214,7 +210,7 @@ async function runWhenFree(
   message: OutgoingMessage,
   path: string,
   { describeChat, ...steps }: HandOverSteps & { describeChat: () => WindowChat },
-): Promise<WindowAnswer & { readonly isStopped?: boolean }> {
+): Promise<WindowAnswer> {
   const deadline = Date.now() + FREE_WAIT_MS;
   let isLeft = false;
   let waitsFor: string | undefined;
@@ -227,7 +223,7 @@ async function runWhenFree(
       return stop.reason === undefined ? describeChat() : undefined;
     }, task);
     if (stop.reason !== undefined) {
-      return { reason: stop.reason, mayBeSent: false, isLeft, isStopped: true };
+      return { reason: stop.reason, mayBeSent: false, isLeft };
     }
     const { reason, mayBeSent } = answer;
     isLeft ||= answer.isLeft === true;
@@ -251,32 +247,14 @@ async function sendByShortcut(
   return { mayBeSent: true, ...(!hasWorked && { reason: "shortcut_failed" }) };
 }
 
-/** Nobody can write in the chat, so no other way helps. */
-const READ_ONLY = "error:whatsapp_read_only";
-
-/** Sends a text by the shortcut after all, when WhatsApp certainly did not get it the other way. */
-async function sendInWindow(
-  message: OutgoingMessage,
-  { describeChat, otherwise }: WindowWay,
-  steps: HandOverSteps,
-): Promise<WindowAnswer> {
-  const { isStopped, ...answer } = await withNamedFile(message.file, (path) =>
-    runWhenFree(message, path, { describeChat, ...steps }),
-  );
-  const isFinal = isStopped === true || answer.reason === READ_ONLY;
-  const hasFailed = answer.reason !== undefined && !answer.mayBeSent && !isFinal;
-  if (!hasFailed || otherwise === undefined) return answer;
-  const stop = findStop(message, await lookInChat(message), steps);
-  if (stop !== undefined) return { reason: stop, mayBeSent: false };
-  return sendByShortcut(message, otherwise, () => isBeingSent(message.store, message.outboxId));
-}
-
 async function passOn(
   message: OutgoingMessage,
   way: SendWay,
   { chat, ...steps }: HandOverSteps & { readonly chat: SeenChat },
 ): Promise<WindowAnswer> {
-  if ("describeChat" in way) return sendInWindow(message, way, steps);
+  if ("describeChat" in way) {
+    return withNamedFile(message.file, (path) => runWhenFree(message, path, { ...way, ...steps }));
+  }
   return sendByShortcut(message, way, () => steps.start(chat));
 }
 
