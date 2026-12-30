@@ -32,6 +32,11 @@ function hasChatChannel(ws: Workspace, channelId: string): boolean {
   );
 }
 
+/** Whether a mail has a conversation to open. A new one of an agent only has the draft it was. */
+function isInMail({ inboxId }: OutboxItemView): boolean {
+  return inboxId !== undefined && !inboxId.startsWith("draft-");
+}
+
 /** Wires the Outbox page to live workspace state, drafts, and composer actions. */
 export function OutboxSectionPane({
   ws,
@@ -78,8 +83,7 @@ export function OutboxSectionPane({
       canEnableSend={ws.daemonMode === "live"}
       shortcutsDisabled={ws.isComposing || ws.activeModal !== null || ws.setupStep !== null}
       canOpenConversation={(item) =>
-        (item.channelId !== undefined && hasChatChannel(ws, item.channelId)) ||
-        item.inboxId !== undefined
+        (item.channelId !== undefined && hasChatChannel(ws, item.channelId)) || isInMail(item)
       }
       onTryNow={ws.checkNetwork}
       onStayOffline={ws.setStayOffline}

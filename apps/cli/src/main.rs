@@ -309,8 +309,10 @@ fn usage() -> String {
          message <to> <text> [subject] [account]\n                    \
          Write a new mail or chat message that waits for your approval\n  \
          reply <id> <text> Send a reply to a mail or chat, if this token may, after one minute\n  \
+         send <to> <text> [subject] [account]\n                    \
+         Send a new mail or chat message to anyone, if this token may, after one minute\n  \
          status <id>       Show what became of a message you wrote\n  \
-         withdraw <id>     Take back a draft, or a reply before its minute is over\n  \
+         withdraw <id>     Take back a draft, or what you sent before its minute is over\n  \
          mcp               Serve these as MCP tools over stdio\n  \
          health            Check that Airdust is running\n\n\
          inbox, search, read, chats and calendar give one page. --limit <number> says how much, and\n\
@@ -319,7 +321,7 @@ fn usage() -> String {
          read leaves out repeated and very long text of mails. --full gives all of it.\n\
          --profile is the connection that connect made. Without it the token is read from --token\n\
          or AIRDUST_TOKEN.\n\
-         With draft, message and reply, these options go before the command.",
+         With draft, message, reply and send, these options go before the command.",
         format_banner()
     )
 }
@@ -332,13 +334,14 @@ fn exit_with(message: &str, code: i32) -> ! {
 const DRAFT_COMMAND: &str = "draft";
 const REPLY_COMMAND: &str = "reply";
 const MESSAGE_COMMAND: &str = "message";
+const SEND_COMMAND: &str = "send";
 /// Nothing after it is an option.
 const TEXT_MARK: &str = "--";
 const CONNECTION_OPTIONS: [&str; 3] = ["--socket", "--token", "--profile"];
 
 /// Everything after these commands is what to write, so options go before them.
 fn takes_text(command: &str) -> bool {
-    [DRAFT_COMMAND, REPLY_COMMAND, MESSAGE_COMMAND].contains(&command)
+    [DRAFT_COMMAND, REPLY_COMMAND, MESSAGE_COMMAND, SEND_COMMAND].contains(&command)
 }
 
 fn asks_for_version(args: &[String]) -> bool {
@@ -453,8 +456,12 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
             },
             json!({ "id": operand(0), "text": operands.get(1..).unwrap_or_default().join(" ") }),
         ),
-        MESSAGE_COMMAND => (
-            "drafts.message",
+        MESSAGE_COMMAND | SEND_COMMAND => (
+            if command == MESSAGE_COMMAND {
+                "drafts.message"
+            } else {
+                "messages.send"
+            },
             json!({
                 "to": operand(0),
                 "text": operand(1),
@@ -501,8 +508,8 @@ fn main() {
             exit_with("Usage: airdust icon <name or drawing> [color]", 2)
         }
         "file" if operands.len() < 2 => exit_with("Usage: airdust file <id> <name>", 2),
-        MESSAGE_COMMAND if !(2..=4).contains(&operands.len()) => exit_with(
-            "Usage: airdust [--token <token>] message <to> <text> [subject] [account]",
+        MESSAGE_COMMAND | SEND_COMMAND if !(2..=4).contains(&operands.len()) => exit_with(
+            &format!("Usage: airdust [--token <token>] {command} <to> <text> [subject] [account]"),
             2,
         ),
         _ if takes_text(command) && operands.len() < 2 => exit_with(

@@ -15,6 +15,8 @@ interface DraftPolicyRow {
   readonly agent_id: string;
   readonly account_id: string;
   readonly channel_id: string | null;
+  /** What it answers. Nothing for a message of its own. */
+  readonly reply_json: string | null;
 }
 
 /** Whether the message this answers got another answer, or cannot be told any more. */
@@ -31,8 +33,8 @@ function isOvertaken(store: StoreDb, { id, accountId, payload }: OutgoingMessage
 }
 
 /**
- * Says why a reply that nobody approved may not go out, or nothing when it may. It is asked each
- * time such a reply is about to go out, and depends on nothing that was found out before.
+ * Says why a message that nobody approved may not go out, or nothing when it may. It is asked each
+ * time such a message is about to go out, and depends on nothing that was found out before.
  */
 function refuseUnapproved(
   store: StoreDb,
@@ -43,6 +45,7 @@ function refuseUnapproved(
   if (!readSignedRights(conn).write.includes(draft.account_id)) return "error:agent_may_not_send";
   const { channelId = null } = message.payload;
   if (channelId !== draft.channel_id) return "error:agent_other_chat";
+  if (draft.reply_json === null) return undefined;
   return isOvertaken(store, message) ? "error:agent_already_answered" : undefined;
 }
 
@@ -56,7 +59,7 @@ export function verifyAgentDraftPolicy(
   if (draftId.length === 0) return { ok: false, reason: "error:missing_draft_id" };
   const draft = sqlGet<DraftPolicyRow>(
     store.db,
-    `SELECT agent_id, account_id, channel_id FROM drafts WHERE id = ?`,
+    `SELECT agent_id, account_id, channel_id, reply_json FROM drafts WHERE id = ?`,
     draftId,
   );
   if (draft === undefined) return { ok: false, reason: "error:draft_not_found" };

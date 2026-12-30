@@ -27,9 +27,9 @@ const ALWAYS_ITS_OWN_LINE = new Set([WROTE_A_DRAFT, TOOK_BACK_A_MESSAGE]);
 /** How the line of an empty list starts. It is not kept, so that it takes the place of nothing. */
 const EMPTY_LIST = "Looked at 0 ";
 
-/** What a connection did when it queued a reply by itself, until it is known what became of it. */
-export function describeSentReply(receivers?: string): string {
-  return receivers === undefined ? "Sent a reply" : `Sent a reply to ${receivers}`;
+/** What a connection did when it queued something by itself, until it is known what became of it. */
+export function describeSending(what: "reply" | "message", receivers?: string): string {
+  return receivers === undefined ? `Sent a ${what}` : `Sent a ${what} to ${receivers}`;
 }
 
 /** What a connection did, and with what: the item it opened, the list it saw or its search. */
