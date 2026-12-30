@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AgentActivityView } from "@airdust/contracts";
 
+import { CALENDAR_EVENT_KIND } from "./meetingPayload.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -152,6 +153,8 @@ interface OutcomeRow {
   readonly sent_by_agent: number | null;
   /** Whether it is an event that is in the calendar already. */
   readonly is_made: number | null;
+  /** Whether it is an event that nobody is invited to. */
+  readonly is_guestless: number | null;
   /** Whether it was given up, or tried again, while its invites may have gone out. */
   readonly is_doubtful: number | null;
 }
@@ -161,6 +164,10 @@ function readLookKind(description: string): "read" | "file" | "list" | "search" 
   if (description.startsWith("Searched")) return "search";
   return description.startsWith("Read") ? "read" : "list";
 }
+
+/** Whether it is an event that is in the calendar, with no invites that still have to go out. */
+const isAddedWithoutGuests = (row: OutcomeRow): boolean =>
+  row.is_made === 1 && row.is_guestless === 1;
 
 /**
  * Tells what a line is about, with what became of a reply that a connection queued by itself. One
@@ -175,7 +182,7 @@ function readKind(row: OutcomeRow): AgentActivityView["kind"] {
     return readLookKind(row.description);
   }
   if (row.sent_by_agent !== 1 && row.is_made !== 1) return "draft";
-  if (row.outbox_state === "confirmed") return "sent";
+  if (row.outbox_state === "confirmed" || isAddedWithoutGuests(row)) return "sent";
   if (UNDERWAY.has(row.outbox_state)) return "sending";
   return row.is_made === 1 ? "sent" : "draft";
 }
@@ -192,6 +199,7 @@ function describeAdded({ outbox_state: state, is_doubtful: isDoubtful }: Outcome
 function describeOutcome(row: OutcomeRow): string {
   const kind = readKind(row);
   if (kind === "draft") return WROTE_A_DRAFT;
+  if (isAddedWithoutGuests(row)) return row.description;
   if (row.is_made === 1 && row.outbox_state !== "confirmed") return describeAdded(row);
   return kind === "sending" ? describeUnderway(row.description) : row.description;
 }
@@ -232,6 +240,7 @@ export function queryAgentActivity(
     readonly outbox_state: string | null;
     readonly sent_by_agent: number | null;
     readonly is_made: number | null;
+    readonly is_guestless: number | null;
     readonly is_doubtful: number | null;
     readonly draft_inbox_id: string | null;
   }>(
@@ -240,6 +249,7 @@ export function queryAgentActivity(
             l.target_channel_id, o.state AS outbox_state,
             o.payload_json ->> '$.sentByAgent' AS sent_by_agent,
             o.payload_json ->> '$.made' IS NOT NULL AS is_made,
+            o.kind = '${CALENDAR_EVENT_KIND}' AS is_guestless,
             (o.payload_json ->> '$.heldAs' IS 'uncertain'
               OR o.payload_json ->> '$.mayHaveBeenSent' IS 1) AS is_doubtful,
             o.payload_json ->> '$.inboxId' AS draft_inbox_id

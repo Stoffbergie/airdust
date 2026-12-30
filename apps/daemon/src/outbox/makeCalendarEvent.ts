@@ -109,6 +109,7 @@ export async function makeEvent(
   let refusal: string | undefined;
   const beforeSaving = () => {
     refusal = store.allowSend ? findRefusal(store, row) : "error:sending_off";
+    if (!store.safety.allowCalendarChanges) refusal = "error:calendar_changes_off";
     if (meeting.endAt < Date.now()) refusal = "error:over";
     if (refusal !== undefined) throw new KnownFailure("This may not be added any more");
     const lookalikeIds = findLookalikes(store, meeting).map(({ eventId }) => eventId);

@@ -123,8 +123,8 @@ function findSameWaiting(
 
 /**
  * Finds an event with this title and start that a connection queued in the last day, that still has
- * to go out, or that was given up while it may exist. One that lost the answer tries again, and
- * people would be invited twice. What the person stopped counts as well.
+ * to go out, or that was given up while it exists or may exist. One that lost the answer tries
+ * again, and people would be invited twice. What the person stopped counts as well.
  */
 function findSameQueued(
   store: StoreDb,
@@ -136,7 +136,8 @@ function findSameQueued(
      WHERE d.agent_id = ? AND d.account_id = ? AND d.kind = 'event' AND d.subject = ?
        AND d.event_json ->> '$.startAt' = ?
        AND (o.created_at > ? OR o.state NOT IN ('confirmed', 'cancelled')
-         OR o.payload_json ->> '$.heldAs' = 'uncertain')
+         OR o.payload_json ->> '$.heldAs' = 'uncertain'
+         OR (o.state = 'cancelled' AND o.payload_json ->> '$.made' IS NOT NULL))
      ORDER BY o.created_at DESC LIMIT 1`,
     connectionId,
     calendarId,
