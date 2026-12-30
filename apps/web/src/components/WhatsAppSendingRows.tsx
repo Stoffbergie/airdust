@@ -64,7 +64,7 @@ function LinkCode() {
   );
 }
 
-/** Links WhatsApp to this app, so that files, replies and reactions never open the WhatsApp app. */
+/** Links WhatsApp to this app, so that files, replies and reactions never show the WhatsApp app. */
 function LinkRow({ isLinked }: { readonly isLinked: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
   if (isLinked && isOpen) setIsOpen(false);
@@ -72,7 +72,7 @@ function LinkRow({ isLinked }: { readonly isLinked: boolean }) {
   if (isLinked) {
     return (
       <SettingRow
-        name="Work without opening WhatsApp"
+        name="Send without showing WhatsApp"
         note="Remove it under Linked devices on your phone"
       >
         <span className="px-2 text-[13.5px] text-ink-muted">Linked</span>
@@ -81,7 +81,7 @@ function LinkRow({ isLinked }: { readonly isLinked: boolean }) {
   }
   return (
     <>
-      <SettingRow name="Work without opening WhatsApp" note="Scan a code once with your phone">
+      <SettingRow name="Send without showing WhatsApp" note="Scan a code once with your phone">
         <ActionButton
           aria-label={isOpen ? "Stop linking WhatsApp" : "Link WhatsApp"}
           aria-expanded={isOpen}
