@@ -16,7 +16,6 @@ import type { WhatsAppSetupOffer } from "./WhatsAppSetupLink.tsx";
 const NOTICE = "px-4 pt-2.5 text-[12.5px] text-ink-secondary";
 const STOP_NOTES = {
   words: "Not sent. Write something to go with your reply.",
-  shortcut: "Not sent. Set up sending with WhatsApp first.",
   window: "Not sent. Allow it for WhatsApp first.",
   look: "Not sent. Airdust is still checking WhatsApp. Try again in a moment.",
 };
@@ -82,11 +81,7 @@ function describeWindowOffer({ hasFiles, isAnswer }: WhatsAppMessageParts): stri
 }
 
 function toSetupOffer(parts: WhatsAppMessageParts): WhatsAppSetupOffer {
-  const isFileOnly = parts.hasFiles && !parts.hasText;
-  return {
-    windowOffer: describeWindowOffer(parts),
-    needsShortcut: !parts.isAnswer && !isFileOnly,
-  };
+  return { windowOffer: describeWindowOffer(parts) };
 }
 
 /** Keeps a message in its box, and says why above it, until sending it with WhatsApp is set up. */
@@ -97,7 +92,6 @@ export function useWhatsAppSetupStop(box: {
   readonly written: WrittenText;
   readonly files?: { readonly attached: ReadonlyArray<unknown> } | undefined;
   readonly isAnswer?: boolean | undefined;
-  readonly mayQuote?: boolean | undefined;
 }): {
   readonly stopsSend: () => boolean;
   readonly notice: ReactNode;
@@ -109,7 +103,6 @@ export function useWhatsAppSetupStop(box: {
     hasText: hasWords(box.written),
     hasFiles: box.files !== undefined && box.files.attached.length > 0,
     isAnswer: box.isAnswer === true,
-    mayQuote: box.mayQuote,
   };
   if (stoppedKey !== undefined && !parts.hasText && !parts.hasFiles) setStoppedKey(undefined);
   return {

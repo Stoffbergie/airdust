@@ -98,7 +98,9 @@ function listFound(chat) {
 /** Tells whether it opened. WhatsApp may not hear the first press right after it woke up. */
 function pressUntilOpen(window, chat, listChats) {
   return until(OPEN_SECONDS, () => {
-    const [row] = listChats();
+    const rows = listChats();
+    if (rows.length > 1) refuse("whatsapp_same_name");
+    const [row] = rows;
     if (row) ax.act(row, "AXScrollToVisible");
     ax.wait(0.2);
     if (row) ax.act(row, "AXPress");

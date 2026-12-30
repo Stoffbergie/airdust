@@ -40,15 +40,15 @@ It uses the apps and sign-ins you already have. There is no Airdust account, and
 
 ## Which apps
 
-| App                           | What you need on your Mac                         |
-| ----------------------------- | ------------------------------------------------- |
-| Mail                          | Your accounts in Apple Mail, Gmail included       |
-| Microsoft Teams               | The Mac app, signed in                            |
-| Slack                         | The Mac app, signed in                            |
-| Calendar, Notes and Reminders | Nothing extra, Airdust reads the ones from Apple  |
-| WhatsApp                      | The Mac app, signed in, and one shortcut to reply |
+| App                           | What you need on your Mac                        |
+| ----------------------------- | ------------------------------------------------ |
+| Mail                          | Your accounts in Apple Mail, Gmail included      |
+| Microsoft Teams               | The Mac app, signed in                           |
+| Slack                         | The Mac app, signed in                           |
+| Calendar, Notes and Reminders | Nothing extra, Airdust reads the ones from Apple |
+| WhatsApp                      | The Mac app, signed in, and Accessibility access |
 
-New WhatsApp messages come in while its app is running, so Airdust starts it again in the background when it is closed. You add one shortcut to send texts. Files, reactions, replies to one message and marking a chat as read need Accessibility access.
+New WhatsApp messages come in while its app is running, so Airdust starts it again in the background when it is closed. Sending, reactions and marking a chat as read happen in that app out of sight, for which macOS asks to give Airdust Accessibility access.
 
 Airdust is independent. Apple, Microsoft, Slack and WhatsApp did not make it or check it. If your company limits which apps you may use, ask them first.
 
