@@ -4,7 +4,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 import type { ChatSourceId } from "@airdust/contracts";
 
 import { buildChatContainerId } from "./chatContainerStore.ts";
-import type { ChatDriver, ListedChatConversation } from "./chatDriver.ts";
+import type { ChatDriver, ChatListing, ListedChatConversation } from "./chatDriver.ts";
 import { areChatRequestsPaused } from "./chatReach.ts";
 
 const JUST_OPENED_MS = 10 * 60_000;
@@ -55,13 +55,20 @@ export function findAwaitedChatOf(accountId: string): string | undefined {
   return found?.[0];
 }
 
-/** Whether a thread was waiting for one of these conversations. Each is told only once. */
+/**
+ * Whether a thread was waiting for one of these conversations. Each is told only once. What a whole
+ * list does not have is not waited for any longer.
+ */
 export function endWaitForChatConversations(
-  conversations: ReadonlyArray<ListedChatConversation>,
+  accountId: string,
+  { conversations, isCut = false }: Pick<ChatListing, "conversations" | "isCut">,
 ): boolean {
   const ended = conversations.filter(({ container }) =>
     awaited.delete(buildChatContainerId(container.accountId, container.externalId)),
   );
+  for (const containerId of awaited.keys()) {
+    if (!isCut && containerId.startsWith(`${accountId}:`)) awaited.delete(containerId);
+  }
   return ended.length > 0;
 }
 

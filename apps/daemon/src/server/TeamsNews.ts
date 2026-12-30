@@ -157,8 +157,8 @@ export class TeamsNews {
   /** The list can tell a moment later than the line, so one that was read meanwhile is too old. */
   private readListSoon(accountId: string): void {
     this.withListNews.add(accountId);
-    this.listTimer ??= setTimeout(() => {
-      this.listTimer = undefined;
+    clearTimeout(this.listTimer);
+    this.listTimer = setTimeout(() => {
       for (const id of this.withListNews) noteChatLineNews(id);
       this.withListNews.clear();
       void this.options.refreshChat(["teams"]);
