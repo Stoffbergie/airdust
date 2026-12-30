@@ -48,12 +48,21 @@ export interface RowNotice extends NewRowNotice {
   readonly endsAt: number;
 }
 
+/** Where a row was in the list that it left. */
+interface LeftPlace {
+  readonly item: ListedRow;
+  readonly rowsAbove: ReadonlyArray<ListedRow>;
+  readonly rowsBelow: ReadonlyArray<ListedRow>;
+}
+
 let notices: ReadonlyArray<RowNotice> = [];
 let shownListName: string | undefined;
 let shownItems: ReadonlyArray<ListedRow> = [];
+/** The rows that are really in that list, so not the ones that only stay for their notice. */
+let listedIds: ReadonlySet<string> = new Set();
 /** The notices that need no line, as their row is on screen. */
 const inView = new Set<RowNotice>();
-const undoing = new Set<RowNotice>();
+const undoing = new WeakSet<RowNotice>();
 const listeners = new Set<() => void>();
 
 function lineId(notice: RowNotice): string {
@@ -63,7 +72,6 @@ function lineId(notice: RowNotice): string {
 function endNotice(notice: RowNotice): void {
   if (!notices.includes(notice)) return;
   notices = notices.filter((entry) => entry !== notice);
-  undoing.delete(notice);
   toast.dismiss(lineId(notice));
   for (const listener of listeners) listener();
 }
@@ -72,7 +80,9 @@ function endNotice(notice: RowNotice): void {
 export async function undoRowNotice(notice: RowNotice): Promise<void> {
   if (undoing.has(notice)) return;
   undoing.add(notice);
-  if (await notice.undo()) {
+  const isUndone = await notice.undo();
+  if (!notices.includes(notice)) return;
+  if (isUndone) {
     toast.dismiss(lineId(notice));
     setTimeout(() => endNotice(notice), ROW_RETURNS_WITHIN_MS);
     return;
@@ -81,10 +91,23 @@ export async function undoRowNotice(notice: RowNotice): Promise<void> {
   placeNotice(notice);
 }
 
-/** Shows a notice as a line along the bottom of the window for as long as its row is not in view. */
+/** Places notices once their rows had the time to come into view. */
+function placeSoon(moved: ReadonlyArray<RowNotice>): void {
+  if (moved.length === 0) return;
+  setTimeout(() => moved.forEach(placeNotice), ROW_APPEARS_WITHIN_MS);
+}
+
+function isStillListed({ item, list }: RowNotice): boolean {
+  return list !== undefined && list.name === shownListName && listedIds.has(item.id);
+}
+
+/**
+ * Shows a notice as a line along the bottom of the window for as long as its row is not in view. It
+ * waits with that while the list on screen still has the row itself.
+ */
 function placeNotice(notice: RowNotice): void {
   if (!notices.includes(notice) || undoing.has(notice)) return;
-  if (inView.has(notice)) {
+  if (inView.has(notice) || isStillListed(notice)) {
     toast.dismiss(lineId(notice));
     return;
   }
@@ -125,7 +148,7 @@ export function useNoticeInView(notice: RowNotice) {
     return () => {
       observer.disconnect();
       inView.delete(notice);
-      setTimeout(() => placeNotice(notice), ROW_APPEARS_WITHIN_MS);
+      placeSoon([notice]);
     };
   }, [notice]);
   return rowRef;
@@ -147,16 +170,39 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function findPlace(rows: ReadonlyArray<ListedRow>, { item, list }: RowNotice): number {
-  const isInGroup = (row: ListedRow) => row.group === item.group;
-  const left = list?.rows ?? [];
-  const rowsBelow = left.slice(left.findIndex(({ id }) => id === item.id) + 1);
-  const lastInGroup = rows.findLastIndex(isInGroup);
-  if (lastInGroup >= 0) {
-    const idsBelow = new Set(rowsBelow.map(({ id }) => id));
-    const next = rows.findIndex((row) => isInGroup(row) && idsBelow.has(row.id));
-    return next < 0 ? lastInGroup + 1 : next;
+/**
+ * The place among the rows of its group that has the most rows on the side where they were. A row
+ * that moved meanwhile, such as a note somebody writes in, does not take the notice along.
+ */
+function findPlaceInGroup(
+  rows: ReadonlyArray<ListedRow>,
+  first: number,
+  { item, rowsAbove, rowsBelow }: LeftPlace,
+): number {
+  const idsAbove = new Set(rowsAbove.map(({ id }) => id));
+  const idsBelow = new Set(rowsBelow.map(({ id }) => id));
+  let place = first;
+  let misplaced = 0;
+  let fewestMisplaced = 0;
+  for (const [index, row] of rows.entries()) {
+    if (row.group !== item.group) continue;
+    if (idsAbove.has(row.id)) misplaced -= 1;
+    if (idsBelow.has(row.id)) misplaced += 1;
+    if (misplaced > fewestMisplaced) continue;
+    fewestMisplaced = misplaced;
+    place = index + 1;
   }
+  return place;
+}
+
+function findPlace(rows: ReadonlyArray<ListedRow>, { item, list }: RowNotice): number {
+  const left = list?.rows ?? [];
+  const leftIndex = left.findIndex(({ id }) => id === item.id);
+  const rowsAbove = left.slice(0, Math.max(0, leftIndex));
+  const rowsBelow = left.slice(leftIndex + 1);
+  const firstInGroup = rows.findIndex(({ group }) => group === item.group);
+  if (firstInGroup >= 0)
+    return findPlaceInGroup(rows, firstInGroup, { item, rowsAbove, rowsBelow });
   const groupsBelow = new Set(rowsBelow.map(({ group }) => group));
   const next = rows.findIndex((row) => groupsBelow.has(row.group));
   return next < 0 ? rows.length : next;
@@ -179,6 +225,7 @@ export function useRowNotices<Row extends ListedRow>(listName: string, items: Re
     shownListName = listName;
     return () => {
       shownListName = undefined;
+      placeSoon(notices.filter(({ list }) => list?.name === listName));
     };
   }, [listName]);
   const shown = useMemo(() => {
@@ -187,12 +234,15 @@ export function useRowNotices<Row extends ListedRow>(listName: string, items: Re
       (notice) => notice.list?.name === listName && !listed.has(notice.item.id),
     );
     return {
+      listed,
       rows: orderForDisplay(addLeftRows(items, left)),
       noticeById: new Map(left.map((notice) => [notice.item.id, notice])),
     };
   }, [all, items, listName]);
   useEffect(() => {
     shownItems = shown.rows;
+    listedIds = shown.listed;
+    placeSoon([...shown.noticeById.values()]);
   }, [shown]);
   return shown;
 }

@@ -120,12 +120,12 @@ export async function deleteNote(
   onRestored?: () => void,
 ): Promise<boolean> {
   const noteId = note.id;
+  const list = readShownList(noteId);
   if (!(await save())) {
     toast("Not deleted, because the latest text is not saved yet.");
     return false;
   }
   return runWhileHeld(noteId, async () => {
-    const list = readShownList(noteId);
     try {
       const { deletedAt } = await callDaemonRpc<{ readonly deletedAt: number }>("notes.delete", {
         id: noteId,
@@ -134,7 +134,7 @@ export async function deleteNote(
       rememberDeleted(noteId, deletedAt);
       showRowNotice({
         item: note,
-        name: note.title || "New note",
+        name: note.title.trim() || "New note",
         text: "Note deleted",
         list,
         undo: () => restoreNote(noteId, onOpenNote, onRestored),
