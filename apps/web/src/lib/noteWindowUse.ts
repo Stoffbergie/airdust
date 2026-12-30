@@ -4,6 +4,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 const UNUSED_AFTER_MS = 60_000;
 const CHECK_EVERY_MS = 15_000;
 const TELL_AGAIN_MS = 5 * 60_000;
+const TRY_AGAIN_MS = 5000;
 /** A pointer over the window or a key comes before what it asks for, so the daemon is ready then. */
 const TOUCHES = ["pointermove", "pointerdown", "wheel", "keydown", "focus"] as const;
 
@@ -30,7 +31,7 @@ export function noteWindowUse(): () => void {
     if (isUsed) return;
     isUsed = true;
     void tellDaemon(true).then((isTold) => {
-      if (!isTold) isUsed = false;
+      if (!isTold) setTimeout(() => (isUsed = false), TRY_AGAIN_MS);
     });
   };
   const check = () => {

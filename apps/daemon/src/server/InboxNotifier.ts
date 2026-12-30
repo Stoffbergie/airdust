@@ -6,7 +6,6 @@ import { INBOX_LINK, type ItemPlace, writeItemLink } from "@airdust/shared/itemL
 import { changeMacNotes } from "../adapters/macNotes.ts";
 import type { MacNote } from "../adapters/macNotifier.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
-import { isPageLinked } from "../adapters/whatsapp/whatsappPage.ts";
 import { hasSendShortcut } from "../adapters/whatsapp/whatsappShortcut.ts";
 import { findDraftInBox } from "../store/draftPlace.ts";
 import { type InboxNews, queryInboxNews, queryInviteIds } from "../store/InboxNewsQuery.ts";
@@ -94,7 +93,7 @@ function describeInvite(item: InboxNews): MacNote {
  */
 function canAnswer(item: InboxNews, isSendingOn: boolean): boolean {
   if (item.kind !== "channel" || !isSendingOn) return false;
-  return item.source !== "whatsapp" || hasSendShortcut() || isPageLinked();
+  return item.source !== "whatsapp" || hasSendShortcut();
 }
 
 function describeActions(

@@ -62,8 +62,6 @@ interface LockedComposerBarProps {
   readonly answeredItemId?: string | undefined;
   /** Whether the text answers a message although none was picked, as in a thread in WhatsApp. */
   readonly isAnswer?: boolean | undefined;
-  /** Whether nothing was written in the chat yet. */
-  readonly isFirst?: boolean | undefined;
   readonly canFollowNewest?: boolean | undefined;
   readonly sendBlocked?: boolean | undefined;
   readonly notice?: ReactNode;
@@ -251,7 +249,6 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
         onEditLast={hasContent ? undefined : props.onEditLast}
         files={files}
         suggestion={props.suggestion}
-        isFirst={props.isFirst}
         isAnswer={props.isAnswer === true || saved.answered !== undefined}
         top={
           <>

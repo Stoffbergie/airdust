@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off
-import { setBackgroundPace } from "../adapters/processPace.ts";
+import { setBackgroundPace } from "../adapters/macApp.ts";
 
 /** Long enough for a window that opens Airdust to be there before the daemon slows down. */
 const FIRST_WINDOW_WITHIN_MS = 60_000;

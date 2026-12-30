@@ -1,25 +1,23 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off
 import * as NodeTimersPromises from "node:timers/promises";
 
-import type { AppleMailState } from "@airdust/contracts";
+import type { MacAppState } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import { watchApp } from "../adapters/appWatch.ts";
+import { type AppProcess, readProgram, setBackgroundPace, waitUntil } from "../adapters/macApp.ts";
 import { HUGE_MAIL_MB, LARGE_MAIL_MB, measureMail } from "../adapters/mail/mailMemory.ts";
 import {
-  type AppProcess,
   isMaildustRunning,
   isMailRunning,
   MAIL_BUNDLE_ID,
   readMailProcess,
-  readProgram,
   readRunningMs,
 } from "../adapters/mail/mailProcess.ts";
 import type { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import { closeQuietViewers } from "../adapters/mail/mailViewers.ts";
-import { watchMail } from "../adapters/mail/mailWatch.ts";
-import { startMailIfClosed, startMailInBackground, waitUntil } from "../adapters/mail/openMail.ts";
-import { askQuietLauncher } from "../adapters/mail/quietLauncher.ts";
-import { setBackgroundPace } from "../adapters/processPace.ts";
+import { startMailIfClosed, startMailInBackground } from "../adapters/mail/openMail.ts";
+import { askQuietLauncher } from "../adapters/quietLauncher.ts";
 import { isMailGoingOut } from "../outbox/waitingMail.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -78,8 +76,8 @@ export class QuietMail {
 
   /** Begins to follow Mail, and starts it in the background when it is still closed a bit later. */
   start(): void {
-    this.stopWatching = watchMail(
-      () => this.mail?.pid,
+    this.stopWatching = watchApp(
+      { bundleId: MAIL_BUNDLE_ID, name: "Mail", getPid: () => this.mail?.pid },
       () => void this.look(),
     );
     this.isUsed = this.isMailUsed();
@@ -99,7 +97,7 @@ export class QuietMail {
   }
 
   /** How Mail runs, or nothing while that is unknown or no mail is read from it. */
-  view(): AppleMailState | undefined {
+  view(): MacAppState | undefined {
     if (this.mail === undefined || !this.isMailUsed()) return undefined;
     if (this.mail.pid === undefined) return "closed";
     return this.mail.isQuiet ? "hidden" : "shown";
@@ -224,7 +222,7 @@ export class QuietMail {
   /** Asks Mail to quit the way the Dock does. One that has a question of its own stays open. */
   private async quitMail(): Promise<void> {
     const { pid, isQuiet } = await readMailProcess();
-    const answer = await askQuietLauncher("quit");
+    const answer = await askQuietLauncher("quit", MAIL_BUNDLE_ID);
     if (answer?.startsWith("failed")) throw new Error("Apple Mail could not be asked to quit");
     if (await waitUntil(async () => !(await isMailRunning()), QUIT_WAIT_MS)) return;
     const until = Date.now() + (isQuiet ? HANGING_QUIT_MS : ANSWER_WAIT_MS);

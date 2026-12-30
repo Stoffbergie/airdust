@@ -4,7 +4,6 @@
 @import "./notes.css";
 @import "./first-run.css";
 @import "./first-run-finish.css";
-@import "./whatsapp-code.css";
 
 :root {
   --slack-tile: light-dark(#ffffff, #1b1b1e);
