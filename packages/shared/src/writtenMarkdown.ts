@@ -38,7 +38,7 @@ function readSpans(text: string, style: Style): ReadonlyArray<WrittenSpan> {
   return spans;
 }
 
-const FENCE = /^(?<quote>>?) ?(?<fence>`{3,})(?<language>[^`]*)$/;
+const FENCE = /^(?<quote>>?) {0,3}(?<fence>`{3,})(?<language>[^`]*)$/;
 
 /**
  * Tells of each line that is code what kind of line the code stands in. Code goes from one line of
