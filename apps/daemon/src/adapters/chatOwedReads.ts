@@ -86,7 +86,8 @@ export function isReadMarkDueSoon(store: StoreDb): boolean {
   if (!mayBeDueSoon) return false;
   const due = sqlGet(
     store.db,
-    `SELECT 1 FROM containers c JOIN accounts a ON a.id = c.account_id AND a.enabled = 1,
+    `SELECT 1 FROM containers c JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
+         AND a.freshness IN ('live', 'stale'),
        json_each(c.meta_json, '$.owedReads') owed
      WHERE c.is_included = 1
        AND (owed.value ->> '$.dueAtMs' > ? OR owed.value ->> '$.dueAtMs' = 0) LIMIT 1`,

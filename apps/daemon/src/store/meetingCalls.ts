@@ -1,11 +1,8 @@
 // @effect-diagnostics globalDate:off
-import type { DatabaseSync } from "node:sqlite";
-
 import type { CalendarEventView, MeetingNowView } from "@airdust/contracts";
 import { isAttended } from "@airdust/shared/calendarLayout";
 import { findTeamsMeetingLink, findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
-import { type CalendarViewContext, queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
 
 const MINUTE_MS = 60_000;
@@ -123,13 +120,13 @@ export function describeScopedCall(
 
 /** Lists the meetings that can be on or are about to start, also the ones that seem to be over. */
 function listPlannedMeetings(
-  db: DatabaseSync,
-  context: CalendarViewContext,
+  events: ReadonlyArray<CalendarEventView>,
+  nowMs: number,
 ): ReadonlyArray<PlannedMeeting> {
-  const { nowMs } = context;
-  const range = { rangeStartMs: nowMs - LONGEST_OVER_MS, rangeEndMs: nowMs + SOON_MS };
-  const events = queryVisibleCalendarEvents(db, { ...context, ...range });
-  const oncePerEvent = new Map(events.toReversed().map((event) => [event.id, event]));
+  const current = events.filter(
+    ({ startAt, endAt }) => startAt < nowMs + SOON_MS && endAt > nowMs - LONGEST_OVER_MS,
+  );
+  const oncePerEvent = new Map(current.toReversed().map((event) => [event.id, event]));
   return [...oncePerEvent.values()]
     .filter((event) => !event.isAllDay && isAttended(event))
     .flatMap((event) => {
@@ -145,13 +142,12 @@ function listPlannedMeetings(
  * goes on or it is not clear whether it does. One that is over can be taken up again.
  */
 export function listMeetingsToWatch(
-  db: DatabaseSync,
-  context: CalendarViewContext,
+  events: ReadonlyArray<CalendarEventView>,
+  nowMs: number,
 ): ReadonlyArray<string> {
-  const links = listPlannedMeetings(db, context)
+  const links = listPlannedMeetings(events, nowMs)
     .filter(
-      ({ event, call }) =>
-        isOn(call) || isUnclear(call, context.nowMs) || context.nowMs < event.endAt + MINUTE_MS,
+      ({ event, call }) => isOn(call) || isUnclear(call, nowMs) || nowMs < event.endAt + MINUTE_MS,
     )
     .flatMap(({ chatLink }) => chatLink ?? []);
   return [...new Set(links)];
@@ -167,12 +163,12 @@ function describeCall(event: CalendarEventView, call: MeetingCall): MeetingNowVi
  * Lists the meetings that are on, about to start or go on past their end, the ones held first.
  * Gives the same for the whole minute, unless something about a call changes.
  */
-export function queryMeetingsNow(
-  db: DatabaseSync,
-  context: CalendarViewContext,
+export function listMeetingsNow(
+  events: ReadonlyArray<CalendarEventView>,
+  atMs: number,
 ): ReadonlyArray<MeetingNowView> {
-  const nowMs = Math.floor(context.nowMs / MINUTE_MS) * MINUTE_MS;
-  return listPlannedMeetings(db, { ...context, nowMs })
+  const nowMs = Math.floor(atMs / MINUTE_MS) * MINUTE_MS;
+  return listPlannedMeetings(events, nowMs)
     .filter(({ event, call }) => nowMs < event.endAt || isOn(call))
     .toSorted(
       (a, b) => Number(isOn(b.call)) - Number(isOn(a.call)) || a.event.startAt - b.event.startAt,

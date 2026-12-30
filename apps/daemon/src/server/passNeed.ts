@@ -34,7 +34,7 @@ function isUnderWay(situation: PassSituation): boolean {
     connectivity.view().state === "syncing" ||
     hasMessageUnderway(store, Date.now()) ||
     isReadMarkDueSoon(store) ||
-    hasUnreachableChatAccount(store)
+    (!connectivity.isOffline() && hasUnreachableChatAccount(store))
   );
 }
 
