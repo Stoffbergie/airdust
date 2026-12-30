@@ -65,6 +65,7 @@ function buildDaemonSeaBinary(): string {
     executable: strippedNode,
     disableExperimentalSEAWarning: true,
     useCodeCache: true,
+    execArgv: ["--v8-pool-size=1"],
     assets: { "searchLaneWorker.mjs": NodePath.join(daemonDir, "dist/searchLaneWorker.mjs") },
   });
   try {

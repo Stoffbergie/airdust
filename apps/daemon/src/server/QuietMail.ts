@@ -19,6 +19,7 @@ import { closeQuietViewers } from "../adapters/mail/mailViewers.ts";
 import { watchMail } from "../adapters/mail/mailWatch.ts";
 import { startMailIfClosed, startMailInBackground, waitUntil } from "../adapters/mail/openMail.ts";
 import { askQuietLauncher } from "../adapters/mail/quietLauncher.ts";
+import { setBackgroundPace } from "../adapters/processPace.ts";
 import { isMailGoingOut } from "../outbox/waitingMail.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -49,12 +50,6 @@ interface QuietMailOptions {
   readonly store: StoreDb;
   readonly runner: MailScriptingWorker;
   readonly onChanged: () => void;
-}
-
-/** Lets Mail work on the efficiency cores while nobody looks at it, or on all of them again. */
-async function setBackgroundPace(pid: number, isBackground: boolean): Promise<void> {
-  const args = [isBackground ? "-b" : "-B", "-p", String(pid)];
-  await readProgram("/usr/sbin/taskpolicy", args, PROGRAM_TIMEOUT_MS);
 }
 
 /**

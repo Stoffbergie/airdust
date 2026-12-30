@@ -17,6 +17,7 @@ import { keepUnchanged } from "./keepUnchanged.ts";
 import { setOfflineState } from "./networkContext.ts";
 import { useReturnedNotes } from "./notes/returnedNotes.ts";
 import { useAbandonedNotes } from "./notes/useAbandonedNotes.ts";
+import { noteWindowUse } from "./noteWindowUse.ts";
 import { describeFailure, type FailureNotice, UNFORESEEN } from "./notices.ts";
 import { pruneMailOutboxKeys, syncCompletedReminders } from "./reminderDraftKey.ts";
 import { useDockBadge } from "./useDockBadge.ts";
@@ -227,6 +228,7 @@ function useConnectionLost(connected: boolean): boolean {
 export function useDaemonSnapshot() {
   const { snapshot, loadCount, loadError, loader } = useSnapshotLoader();
   useNetworkWatch();
+  useEffect(() => whileWindowIsUsed(noteWindowUse), []);
   const [connected, setConnected] = useState(true);
   const connectionLost = useConnectionLost(connected);
 
