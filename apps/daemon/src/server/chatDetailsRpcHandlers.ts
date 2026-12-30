@@ -30,7 +30,8 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
   "calendar.listMessageEvents": (ctx, p) => queryMessageEvents(ctx.store.db, str(p, "channelId")),
   "chat.getDetails": (ctx, p) =>
     queryChannelDetails(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
-  "chat.getMembers": (ctx, p) => queryChatMembers(ctx.store.db, str(p, "channelId")) ?? null,
+  "chat.getMembers": (ctx, p) =>
+    queryChatMembers(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
   "chat.openMembers": async (ctx, p) => {
     await refreshChatMembers(ctx.store, str(p, "channelId"), ctx.onMutate);
     return { ok: true };
@@ -58,6 +59,7 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
       messageId: str(p, "messageId"),
       handle: str(p, "handle"),
       isForList: p["isForList"] === true,
+      clock: chatClock(ctx),
     };
     return (await openChatGroup(ctx.store, mentioned)) ?? null;
   },

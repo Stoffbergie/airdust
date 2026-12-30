@@ -1,13 +1,13 @@
 import { Info, Search } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { type ChatHeading, listOwnNames } from "../lib/chatHeading.ts";
 import { ChatPersonContext, resolveSelfPersonId, useOwnLook } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import type { MentionedGroup } from "../lib/useChatGroup.ts";
-import { prefetchChatPerson } from "../lib/useChatPerson.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
+import { useDmPartner } from "../lib/useDmPartner.ts";
 import { isConversationCovered, useCoverWatch } from "../lib/useIsCovered.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
 import { listWhatsAppActions } from "../lib/whatsappActions.ts";
@@ -106,9 +106,10 @@ function ConversationHeader(props: {
   readonly onToggleDetails: () => void;
 }) {
   const { heading, triage, conversation, onOpenSearch } = props.view;
+  const partner = useDmPartner(conversation, heading, props.view.revision);
   const isMuted = conversation.details?.notify.reach === "nothing";
   return (
-    <ChatHeaderBar heading={heading} isMuted={isMuted}>
+    <ChatHeaderBar heading={heading} partner={partner} isMuted={isMuted}>
       {heading !== undefined && (
         <>
           <span className="inline-flex @max-[440px]:hidden">
@@ -134,23 +135,6 @@ function ConversationHeader(props: {
   );
 }
 
-function usePrefetchDmPartner(
-  channelId: string,
-  heading: ConversationPaneProps["heading"],
-  conversation: ConversationPaneProps["conversation"],
-  revision: number,
-): void {
-  const dmPartnerId =
-    heading?.isDirectMessage === true
-      ? (conversation.messages.find((msg) => !msg.isSelf && msg.authorId !== undefined)?.authorId ??
-        conversation.details?.recentWriters.find((person) => !person.isSelf)?.id)
-      : undefined;
-  useEffect(() => {
-    if (channelId.length === 0 || dmPartnerId === undefined) return;
-    prefetchChatPerson(channelId, dmPartnerId, revision);
-  }, [channelId, dmPartnerId, revision]);
-}
-
 /** A Teams, Slack or WhatsApp conversation with its thread or details beside it. */
 export function ConversationPane(props: ConversationPaneProps) {
   const { conversation, heading } = props;
@@ -161,7 +145,6 @@ export function ConversationPane(props: ConversationPaneProps) {
   useOpenedConversation(channelId);
   const selfPersonId = resolveSelfPersonId(heading?.accountId);
   const self = useOwnLook(heading?.accountId ?? "", details);
-  usePrefetchDmPartner(channelId, heading, conversation, props.revision);
   const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
   const actions: ChatMessageActions = {
     onOpenThread: selectThread,

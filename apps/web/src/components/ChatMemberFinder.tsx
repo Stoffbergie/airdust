@@ -9,9 +9,10 @@ import { useRowsInView } from "../lib/useRowsInView.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { FieldInput } from "./ui/field-row.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
+import { describeActivity } from "./ui/presence-mark.tsx";
 import { WindowedRows } from "./ui/windowed-rows.tsx";
 
-const MEMBER_ROW_HEIGHT = 42;
+const MEMBER_ROW_HEIGHT = 46;
 
 function MemberRow(props: {
   readonly person: ChannelMemberView;
@@ -29,11 +30,12 @@ function MemberRow(props: {
     if (dmId !== undefined) onOpenChat(dmId);
     else if (accountId !== undefined) onStartChat?.({ accountId, personId: person.id });
   };
+  const activity = describeActivity(person.presence, person.awaySince);
   const row = {
     onPointerEnter: () => onLookedAt(person.id),
     onPointerLeave: () => onLookedAt(undefined),
     className:
-      "group/member flex h-[42px] w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 text-left text-[14px] font-medium text-ink",
+      "group/member flex h-[46px] w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 text-left text-[14px] font-medium text-ink",
   };
   const face = (
     <>
@@ -44,7 +46,14 @@ function MemberRow(props: {
         presence={person.presence}
         size="md"
       />
-      <span className="min-w-0 flex-1 truncate">{person.name}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate leading-[18px]">{person.name}</span>
+        {activity !== undefined && (
+          <span className="truncate text-[12.5px] leading-4 font-normal text-ink-muted">
+            {activity}
+          </span>
+        )}
+      </span>
     </>
   );
   if (person.isSelf || (dmId === undefined && !canStartChat)) {

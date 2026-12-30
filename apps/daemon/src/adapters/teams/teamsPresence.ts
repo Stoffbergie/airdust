@@ -4,7 +4,13 @@ import { asRecord, asString } from "../jsonValue.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { readTeamsTime } from "./teamsCalendar.ts";
 
-const MEETING_ACTIVITIES = new Set(["InACall", "InAConferenceCall", "InAMeeting", "Presenting"]);
+/** What someone who is busy is doing, where Teams says more than that. */
+const BUSY_WITH: ReadonlyMap<string, PersonPresence> = new Map([
+  ["InACall", "call"],
+  ["InAConferenceCall", "meeting"],
+  ["InAMeeting", "meeting"],
+  ["Presenting", "presenting"],
+]);
 
 function toPersonPresence(availability: string, activity: string): PersonPresence | undefined {
   switch (availability) {
@@ -12,11 +18,13 @@ function toPersonPresence(availability: string, activity: string): PersonPresenc
       return "online";
     case "Busy":
     case "BusyIdle":
+      return BUSY_WITH.get(activity) ?? "busy";
     case "DoNotDisturb":
-      return MEETING_ACTIVITIES.has(activity) ? "meeting" : "busy";
+      return activity === "Presenting" ? "presenting" : "doNotDisturb";
+    case "BeRightBack":
+      return "backSoon";
     case "Away":
     case "AvailableIdle":
-    case "BeRightBack":
       return "idle";
     case "Offline":
       return "offline";

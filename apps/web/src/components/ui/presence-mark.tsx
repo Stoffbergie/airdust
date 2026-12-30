@@ -2,13 +2,26 @@ interface PresenceLook {
   readonly tone: string;
   readonly textTone: string;
   readonly label: string;
+  /** Has a bar across it, so that it differs from the others in the same color. */
+  readonly hasBar?: boolean;
 }
+
+const BUSY = { tone: "bg-danger", textTone: "text-danger" };
+const AWAY = { tone: "bg-overlap", textTone: "text-overlap" };
 
 const PRESENCE: ReadonlyMap<string, PresenceLook> = new Map([
   ["online", { tone: "bg-[var(--ok)]", textTone: "text-[var(--ok-fg)]", label: "Active" }],
-  ["busy", { tone: "bg-danger", textTone: "text-danger", label: "Busy" }],
-  ["meeting", { tone: "bg-danger", textTone: "text-danger", label: "In a meeting" }],
-  ["idle", { tone: "bg-overlap", textTone: "text-overlap", label: "Away" }],
+  ["busy", { ...BUSY, label: "Busy" }],
+  ["meeting", { ...BUSY, label: "In a meeting" }],
+  ["call", { ...BUSY, label: "In a call" }],
+  ["presenting", { ...BUSY, label: "Presenting" }],
+  ["doNotDisturb", { ...BUSY, label: "Do not disturb", hasBar: true }],
+  ["backSoon", { ...AWAY, label: "Be right back" }],
+  ["idle", { ...AWAY, label: "Away" }],
+  [
+    "outOfOffice",
+    { tone: "bg-out-of-office", textTone: "text-out-of-office", label: "Out of office" },
+  ],
   [
     "offline",
     {
@@ -36,6 +49,14 @@ export function describePresence(
   return `${label} since ${awaySince}`;
 }
 
+/** What someone is doing. Nothing for who is simply there, which the dot on their face says. */
+export function describeActivity(
+  presence: string,
+  awaySince: string | undefined,
+): string | undefined {
+  return presence === "online" ? undefined : describePresence(presence, awaySince);
+}
+
 /** Text and icon color class matching a known presence dot. */
 export function presenceTextTone(presence: string): string | undefined {
   return PRESENCE.get(presence)?.textTone;
@@ -56,6 +77,10 @@ export function PresenceMark(props: {
       aria-label={look.label}
       title={look.label}
       className={`absolute h-2 w-2 rounded-full ring-2 ring-[var(--avatar-ground,var(--sheet-canvas))] ${CORNER[corner]} ${look.tone}`}
-    />
+    >
+      {look.hasBar === true && (
+        <span className="absolute inset-x-[1.5px] top-[3px] h-0.5 rounded-full bg-[var(--avatar-ground,var(--sheet-canvas))]" />
+      )}
+    </span>
   );
 }

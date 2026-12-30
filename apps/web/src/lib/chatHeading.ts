@@ -19,6 +19,8 @@ export interface ChatHeading {
   readonly isDirectMessage: boolean;
   /** The person or group. Absent for a channel, and for a conversation not in the chat list. */
   readonly face?: ChatFace | undefined;
+  /** The other person of a one-to-one chat in the chat list. */
+  readonly personId?: string | undefined;
   /** True when the person is not in the address book of the app. */
   readonly isUnsavedPerson?: boolean | undefined;
 }
@@ -33,7 +35,14 @@ export function findChatHeading(
 ): ChatHeading | undefined {
   const directMessage = chats.directMessages.find((dm) => dm.id === channelId);
   const chat = directMessage ?? chats.channels.find((channel) => channel.id === channelId);
-  return chat && { ...chat, isDirectMessage: directMessage !== undefined, face: directMessage };
+  return (
+    chat && {
+      ...chat,
+      isDirectMessage: directMessage !== undefined,
+      face: directMessage,
+      personId: directMessage?.isGroup === false ? directMessage.email : undefined,
+    }
+  );
 }
 
 /** For a conversation that is not in the chat list. Only the name of a channel starts with a `#`. */

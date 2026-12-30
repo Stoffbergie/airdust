@@ -11,7 +11,12 @@ export const ChatPresence = Schema.Literals([
   "online",
   "busy",
   "meeting",
+  "call",
+  "presenting",
+  "doNotDisturb",
+  "backSoon",
   "idle",
+  "outOfOffice",
   "offline",
   "unknown",
 ]);
