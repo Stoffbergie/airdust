@@ -30,6 +30,7 @@ let knownStore: { readonly stamp: string; readonly id: string } | undefined;
 /** Forgets which database WhatsApp has, once nobody uses WhatsApp in Airdust anymore. */
 export function forgetWhatsAppStore(): void {
   knownStore = undefined;
+  knownSettings = undefined;
 }
 
 /** Reads the path of something WhatsApp keeps on this Mac. */
