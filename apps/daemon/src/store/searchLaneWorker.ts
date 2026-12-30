@@ -80,11 +80,11 @@ async function keepMailSearchReady(): Promise<void> {
   if (isSameMail && hasNoNewMail(newest)) return;
   isPreparingMail = true;
   preparedFor = readableMail;
-  preparedNewest = newest;
   preparedAtMs = performance.now();
   const before = process.threadCpuUsage();
-  prepareMailSearch(db);
-  await indexMailTexts(db);
+  const hasWords = prepareMailSearch(db);
+  const hasTexts = await indexMailTexts(db);
+  preparedNewest = hasWords && hasTexts ? newest : undefined;
   const { user, system } = process.threadCpuUsage(before);
   const restMs = ((user + system) / 1000) * MAIL_REST_PER_WORK;
   restsUntilMs = performance.now() + Math.min(LONGEST_MAIL_REST_MS, restMs);

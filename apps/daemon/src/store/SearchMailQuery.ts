@@ -4,6 +4,7 @@ import type { AvatarTint, SearchHitView } from "@airdust/contracts";
 import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import {
+  BACKGROUND_LOCK_WAIT_MS,
   type MailEnvelopeRecord,
   readNewestRowId,
   withEnvelopeIndex,
@@ -156,21 +157,31 @@ export function describeReadableMail(db: DatabaseSync): string | undefined {
 
 /**
  * Indexes the words of the mail in Apple Mail ahead of the next search, and removes that index
- * while mail is switched off. While Mail's index cannot be read, everything stays as it is.
+ * while mail is switched off. While Mail's index cannot be read, everything stays as it is. Returns
+ * whether that worked.
  */
-export function prepareMailSearch(db: DatabaseSync): void {
+export function prepareMailSearch(db: DatabaseSync): boolean {
   try {
     const found = findReadableMail(db);
     if (found === undefined) dropMailWordIndex();
     else withMailWordIndex(found.indexPath, () => undefined);
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-/** Changes when a message is new in Apple Mail. Nothing while that is unknown. */
+/** Changes when a message or the start of its text is new in Apple Mail. Nothing if unknown. */
 export function describeNewestMail(db: DatabaseSync): string | undefined {
   try {
     const found = findReadableMail(db);
-    return found && String(withEnvelopeIndex(found.indexPath, readNewestRowId));
+    if (found === undefined) return undefined;
+    const readNewest = (index: DatabaseSync) =>
+      JSON.stringify([
+        readNewestRowId(index),
+        sqlGet(index, `SELECT max(ROWID) AS summary FROM summaries`),
+      ]);
+    return withEnvelopeIndex(found.indexPath, readNewest, BACKGROUND_LOCK_WAIT_MS);
   } catch {
     return undefined;
   }
@@ -180,14 +191,17 @@ let isIndexingTexts = false;
 
 /**
  * Indexes the text inside new mail of the accounts that are on, and the first time inside all of
- * it. What fails, such as when Mail's index cannot be read, is done the next time.
+ * it. What fails, such as when Mail's index cannot be read, is done the next time. Returns whether
+ * it worked.
  */
-export async function indexMailTexts(db: DatabaseSync): Promise<void> {
-  if (isIndexingTexts) return;
+export async function indexMailTexts(db: DatabaseSync): Promise<boolean> {
+  if (isIndexingTexts) return false;
   isIndexingTexts = true;
   try {
     await indexNewMailTexts(() => findReadableMail(db));
+    return true;
   } catch {
+    return false;
   } finally {
     isIndexingTexts = false;
   }
