@@ -12,6 +12,7 @@ function readElements() {
   ObjC.bindFunction("AXUIElementSetAttributeValue", ["int", ["id", "id", "id"]]);
   ObjC.bindFunction("AXUIElementPerformAction", ["int", ["id", "id"]]);
   ObjC.bindFunction("AXUIElementCopyActionNames", ["int", ["id", "id*"]]);
+  ObjC.bindFunction("AXValueCreate", ["id", ["int", "void *"]]);
   ObjC.bindFunction("AXIsProcessTrustedWithOptions", ["bool", ["id"]]);
   ObjC.bindFunction("CGSessionCopyCurrentDictionary", ["id", []]);
   ObjC.bindFunction("CGEventSourceSecondsSinceLastEventType", ["double", ["int", "unsigned int"]]);
@@ -19,6 +20,11 @@ function readElements() {
   const ANY_INPUT = 4294967295;
   const V_KEY = 9;
   const COMMAND = 0x100000;
+  /** 100000 to the right and down, for which macOS takes the last corner of the screen. */
+  const FAR_AWAY = "AAAAAABq+EAAAAAAAGr4QA==";
+  /** 120 to the right and 80 down. */
+  const NEAR = "AAAAAAAAXkAAAAAAAABUQA==";
+  const POINT = 1;
   const workspace = $.NSWorkspace.sharedWorkspace;
   const pasteboard = $.NSPasteboard.generalPasteboard;
 
@@ -42,6 +48,13 @@ function readElements() {
     const names = Ref();
     const error = $.AXUIElementCopyActionNames(element, names);
     return error === 0 ? toList(names[0]).map((name) => name.js) : [];
+  }
+  function toPlace(numbers) {
+    const data = $.NSData.alloc.initWithBase64EncodedStringOptions(numbers, 0);
+    return $.AXValueCreate(POINT, data.bytes);
+  }
+  function move(window, place) {
+    $.AXUIElementSetAttributeValue(window, $("AXPosition"), place);
   }
   function sendKey(key, isDown, modifiers) {
     const event = $.CGEventCreateKeyboardEvent($(), key, isDown);
@@ -69,11 +82,14 @@ function readElements() {
       const app = findApp();
       return app && $.AXUIElementCreateApplication(app.processIdentifier);
     },
-    /** One without a Dock icon is out of sight too, and gets a window in sight with a link. */
+    /** One without a Dock icon is out of sight too, and comes in sight with a link. */
     isHidden: () =>
       Boolean(findApp().isHidden) ||
       Number(findApp().activationPolicy) !== Number($.NSApplicationActivationPolicyRegular),
-    hide: () => findApp().hide,
+    readPlace: (window) => read(window, "AXPosition"),
+    nearPlace: () => toPlace(NEAR),
+    move,
+    moveAway: (window) => move(window, toPlace(FAR_AWAY)),
     readFront: () => workspace.frontmostApplication,
     isWhatsAppInFront: () => Boolean(findApp() && findApp().isActive),
     bringBack: (app) => app.activateWithOptions(0),
@@ -100,6 +116,11 @@ function readElements() {
       toList(pasteboard.pasteboardItems).map((item) =>
         toList(item.types).map((type) => ({ type, data: item.dataForType(type) })),
       ),
+    putTextOnClipboard: (text) => {
+      pasteboard.clearContents;
+      pasteboard.setStringForType($(text), $.NSPasteboardTypeString);
+      return Number(pasteboard.changeCount);
+    },
     putFileOnClipboard: (path) => {
       pasteboard.clearContents;
       pasteboard.writeObjects($([$.NSURL.fileURLWithPath(path)]));

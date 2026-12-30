@@ -1,5 +1,9 @@
 /** The part of the window program that finds and opens conversations in the list of WhatsApp. */
 export const WINDOW_LIST_SOURCE = String.raw`
+const SEARCH_BOX = "TokenizedSearchBar_TextView";
+const CLOSE_SEARCH = "TokenizedSearchBar_DeleteButton";
+const FOUND_CHAT = "ChatListSearchView_ChatResult";
+
 function pageBack(window, pages) {
   const list = find(window, LIST);
   for (let page = 0; list && page < pages; page += 1) {
@@ -7,14 +11,17 @@ function pageBack(window, pages) {
     ax.wait(0.15);
   }
 }
-/** Lists the rows of a conversation, which can have more behind the name. That is no other name. */
-function listRows(window, { names, isSelf = false, longerNames = [] }) {
+/** Finds which rows are of a conversation. There can be more behind the name, but no other name. */
+function filterRows(rows, { names, isSelf = false, longerNames = [] }) {
   const [name] = names.map(clean);
   const ends = isSelf ? [",", " ("] : [","];
   const isOther = (label) => longerNames.map(clean).some((other) => label.startsWith(other));
   const isNamed = (label) =>
     label === name || (ends.some((end) => label.startsWith(name + end)) && !isOther(label));
-  return ax.list(find(window, LIST), "AXChildren").filter((row) => isNamed(labelOf(row)));
+  return rows.filter((row) => isNamed(labelOf(row)));
+}
+function listRows(window, chat) {
+  return filterRows(ax.list(find(window, LIST), "AXChildren"), chat);
 }
 function pressRow(row) {
   ax.act(row, "AXScrollToVisible");
@@ -55,5 +62,41 @@ function openFromList(window, chat) {
   const { row, pages } = findInList(window, chat);
   pressRow(row);
   return pages + 1;
+}
+
+function closeSearch() {
+  const close = findById(CLOSE_SEARCH);
+  if (close) ax.act(close, "AXPress");
+}
+/** Writes in the box for a search, which only takes what is pasted. */
+function searchFor(window, words) {
+  const box = find(window, SEARCH_BOX) || refuse("whatsapp_chat_not_found");
+  ax.act(box, "AXPress");
+  ax.set(box, "AXFocused", true);
+  until(2, () => ax.isOn(box, "AXFocused"));
+  const kept = ax.keepClipboard();
+  const changeCount = ax.putTextOnClipboard(words);
+  try {
+    ax.paste();
+    if (!until(2, () => valueOf(box) === words)) refuse("whatsapp_chat_not_found");
+  } finally {
+    ax.restoreClipboard(kept, changeCount);
+  }
+}
+/** Opens a conversation from the list, or by searching for its number or name. */
+function openOutOfSight(window, chat) {
+  const inSight = chat.hasNamesake ? [] : listRows(window, chat);
+  if (inSight.length === 1) return pressRow(inSight[0]);
+  try {
+    searchFor(window, chat.phone || clean(chat.names[0]));
+    const listFound = () => filterRows(findAnywhere((_, id) => id === FOUND_CHAT), chat);
+    const found = until(4, () => listFound().length > 0 && listFound());
+    if (!found) refuse("whatsapp_chat_not_found");
+    if (found.length > 1) refuse("whatsapp_same_name");
+    press(found[0], "whatsapp_chat_not_found");
+    ax.wait(0.5);
+  } finally {
+    closeSearch();
+  }
 }
 `;
