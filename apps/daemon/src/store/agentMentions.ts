@@ -46,7 +46,7 @@ function requirePerson(
   const found = findPeople(people, given);
   const [person] = found;
   if (person === undefined) {
-    refuse(`Nobody called ${given} is in this chat, so nothing was written. Check the name`);
+    refuse(`Nobody called ${given} was found in this chat, so nothing was written. Check the name`);
   }
   if (found.length === 1) return person;
   return refuse(
