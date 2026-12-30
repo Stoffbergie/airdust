@@ -201,6 +201,7 @@ function describeAdded({ outbox_state: state, is_doubtful: isDoubtful }: Outcome
 
 function describeOutcome(row: OutcomeRow): string {
   const kind = readKind(row);
+  if (row.description === CHANGED_A_DRAFT) return CHANGED_A_DRAFT;
   if (kind === "draft") return WROTE_A_DRAFT;
   if (isAddedWithoutGuests(row)) return row.description;
   if (row.is_made === 1 && row.outbox_state !== "confirmed") return describeAdded(row);

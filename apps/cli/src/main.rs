@@ -306,7 +306,8 @@ fn usage() -> String {
          calendar [from] [to]\n                    \
          List events, for the next seven days unless dates are given\n  \
          draft <id> <text> Write a reply to a mail or chat that waits for your approval\n  \
-         edit <id> <text>  Put another text in a draft of yours that still waits\n  \
+         edit [--after <version>] <id> <text>\n                    \
+         Put another text in a draft of yours that still waits\n  \
          message <to> <text> [subject] [account]\n                    \
          Write a new mail or chat message that waits for your approval\n  \
          reply <id> <text> Send a reply to a mail or chat, if this token may, after one minute\n  \
@@ -339,6 +340,8 @@ fn exit_with(message: &str, code: i32) -> ! {
 
 const DRAFT_COMMAND: &str = "draft";
 const EDIT_COMMAND: &str = "edit";
+/// Comes before the draft, with the version of the text that the new one was written after.
+const AFTER_OPTION: &str = "--after";
 const REPLY_COMMAND: &str = "reply";
 const MESSAGE_COMMAND: &str = "message";
 const SEND_COMMAND: &str = "send";
@@ -469,6 +472,14 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
         "calendar" => (
             "calendar.list",
             json!({ "from": operand(0), "to": operand(1) }),
+        ),
+        EDIT_COMMAND if operand(0) == AFTER_OPTION => (
+            "drafts.edit",
+            json!({
+                "version": operand(1),
+                "id": operand(2),
+                "text": operands.get(3..).unwrap_or_default().join(" ")
+            }),
         ),
         DRAFT_COMMAND | EDIT_COMMAND | REPLY_COMMAND => (
             match command {

@@ -133,10 +133,12 @@ function hasQueuedSame(
   const queued = sqlAll<{ readonly toJson: string; readonly filesJson: string }>(
     store.db,
     `SELECT coalesce(o.payload_json ->> '$.toJson', '[]') AS toJson,
-            d.attachments_json AS filesJson
+            coalesce(o.payload_json ->> '$.attachmentsJson',
+              iif(o.payload_json ->> '$.allFileIds' IS NULL, o.payload_json ->> '$.attachments', NULL),
+              d.attachments_json) AS filesJson
      FROM outbox o JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
      WHERE d.agent_id = ? AND d.account_id = ? AND d.channel_id IS ? AND d.reply_json IS NULL
-       AND (d.channel_id IS NOT NULL OR d.subject = ?)
+       AND (d.channel_id IS NOT NULL OR coalesce(o.payload_json ->> '$.subject', d.subject) = ?)
        AND coalesce(o.payload_json ->> '$.firstText.body', o.payload_json ->> '$.closingText',
                     o.payload_json ->> '$.body') = ?
        AND o.created_at > ?`,

@@ -140,13 +140,12 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
     const outcome = scoped.messages.sendReply(readId(params, "the message to answer"), message);
     if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
-    const finished = scoped.messages.finishText(outcome);
     const data = {
       id,
       accountId,
       to,
       subject,
-      text: finished,
+      ...scoped.messages.describeText(outcome),
       files: nameFiles(message),
       state: GOES_OUT_SOON,
     };
@@ -169,7 +168,7 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
       accountId,
       to,
       subject,
-      text: scoped.messages.finishText(outcome),
+      ...scoped.messages.describeText(outcome),
       files: nameFiles(message),
       state,
     };
@@ -210,7 +209,7 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "drafts.reaction": ["id", "emoji", "remove"],
   "drafts.event": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
   "drafts.eventChange": ["id", "subject", "text", "start", "end", "place"],
-  "drafts.edit": ["id", "text", "files", "subject", "start", "end", "place"],
+  "drafts.edit": ["id", "text", "files", "subject", "start", "end", "place", "version"],
   "events.send": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
   "replies.send": ["id", "text", "files"],
   "messages.send": ["to", "subject", "text", "account", "files"],

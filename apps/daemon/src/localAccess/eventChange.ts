@@ -112,7 +112,7 @@ function readChange(params: CallArguments, before: EventNow): Omit<EventChange, 
   return {
     title,
     notes: has(params, "text")
-      ? requireShort(removeJoinText(readExactText(params, "text").replace(/\r\n?/g, "\n")).trim())
+      ? requireShort(readExactText(params, "text").replace(/\r\n?/g, "\n").trim())
       : before.notes,
     event: {
       startAt,
@@ -124,8 +124,13 @@ function readChange(params: CallArguments, before: EventNow): Omit<EventChange, 
 }
 
 /** Reads what changes in the event of a draft. Notes that are not given keep their formatting. */
-export function readEventEdit(params: CallArguments, now: EventNow): DraftEdit {
-  const { title, notes, event } = readChange(params, now);
+export function readEventEdit(
+  params: CallArguments,
+  now: EventNow,
+  { isChange }: { readonly isChange: boolean },
+): DraftEdit {
+  const { title, notes: given, event } = readChange(params, now);
+  const notes = isChange ? removeJoinText(given).trim() : given;
   const isMoved = !isSameTime(event, now);
   if (isMoved && event.endAt <= Date.now()) {
     throw new ArgumentError("This time has passed already");
@@ -139,7 +144,9 @@ function readAsked(scoped: ScopedDb, params: CallArguments) {
   if (typeof before === "string") return UNCHANGEABLE[before];
   if (scoped.levelIn(before.calendarId) === "read") return NOT_HERE;
   const calendar = scoped.accounts.find(({ id }) => id === before.calendarId);
-  return { ok: true, calendar, change: { before, ...readChange(params, before) } } as const;
+  const change = readChange(params, before);
+  const notes = removeJoinText(change.notes).trim();
+  return { ok: true, calendar, change: { before, ...change, notes } } as const;
 }
 
 /** Leaves a change to an event waiting for the person. Only what is given changes. */

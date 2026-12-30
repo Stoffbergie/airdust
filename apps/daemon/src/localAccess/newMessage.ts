@@ -58,10 +58,10 @@ export const draftMessage: Operation = (scoped, params) => {
   }
   const { id, accountId, to, subject } = outcome;
   const state = "waiting for the person to approve it";
-  const text = scoped.messages.finishText(outcome);
+  const words = scoped.messages.describeText(outcome);
   return {
     ok: true,
-    data: { id, accountId, to, subject, text, files: nameFiles(message), state },
+    data: { id, accountId, to, subject, ...words, files: nameFiles(message), state },
     use: describeDraft(outcome),
   };
 };
@@ -78,13 +78,13 @@ export const sendMessage: Operation = (scoped, params) => {
     return { ok: false, code: "forbidden", message: reason };
   }
   const { id, accountId, to, subject } = outcome;
-  const text = scoped.messages.finishText(outcome);
+  const words = scoped.messages.describeText(outcome);
   const data = {
     id,
     accountId,
     to,
     subject,
-    text,
+    ...words,
     files: nameFiles(message),
     state: GOES_OUT_SOON,
   };

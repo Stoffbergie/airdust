@@ -57,7 +57,7 @@ fn describe_act(can_send: bool) -> Value {
             "files": {
                 "type": "array",
                 "items": { "type": "string" },
-                "description": "Files to send along, each by its id only: `airdust attach <file>` prints {\"id\", \"name\", \"bytes\"}, and the value of `id` goes here. When you reach Airdust over ssh, run `ssh <that host> attach photo.png < photo.png`. Teams takes only pictures (png, jpg, gif)"
+                "description": "Files to send along, each by its id only (for edit: all of them again, the old list goes): `airdust attach <file>` prints {\"id\", \"name\", \"bytes\"}, and the value of `id` goes here. When you reach Airdust over ssh, run `ssh <that host> attach photo.png < photo.png`. Teams takes only pictures (png, jpg, gif)"
             },
             "subject": plain,
             "account": plain,
@@ -66,6 +66,7 @@ fn describe_act(can_send: bool) -> Value {
             "start": text("Only for events, as are end and place. Like 2026-12-08T14:00 in the person's time zone or 2026-12-08T14:00+02:00. Only days for a whole-day event"),
             "end": plain,
             "place": plain,
+            "version": text("Only for edit, when the person changed the text: what the refusal gave"),
             "teams": { "type": "boolean", "description": "Add a Teams call. Only for event and send_event" }
         }),
     )
@@ -176,7 +177,9 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         Some("edit") => (
             "drafts.edit",
             "id",
-            &["text", "files", "subject", "start", "end", "place"],
+            &[
+                "text", "files", "subject", "start", "end", "place", "version",
+            ],
         ),
         Some("send_event") => ("events.send", "to", &EVENT_FIELDS),
         Some("new") => (
@@ -199,7 +202,7 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         }
     };
     let unused: Vec<_> = [
-        "account", "subject", "files", "start", "end", "place", "teams",
+        "account", "subject", "files", "start", "end", "place", "teams", "version",
     ]
     .into_iter()
     .filter(|name| !arguments[name].is_null() && !used.contains(name))

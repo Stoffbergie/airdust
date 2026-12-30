@@ -6,7 +6,12 @@ import type {
 } from "@airdust/contracts";
 import { refuse } from "@airdust/shared/knownFailure";
 import { findCodeKinds } from "@airdust/shared/writtenMarkdown";
-import { isStyledSpan, readPlainText, toPlainText } from "@airdust/shared/writtenText";
+import {
+  isStyledSpan,
+  joinMentions,
+  readPlainText,
+  toPlainText,
+} from "@airdust/shared/writtenText";
 
 import type { AgentText } from "./agentDraftRow.ts";
 import { queryPeopleToMention } from "./NewChatQuery.ts";
@@ -81,6 +86,16 @@ function requirePerson({ people, outsiders }: Mentionable, given: string): ChatP
       ? `${given} is not in this chat as far as Airdust knows, so nothing was written. Somebody who just joined is known once the person opens the list of people in this chat`
       : `Nobody called ${given} was found in this chat, so nothing was written. Check the name`,
   );
+}
+
+/** Writes who a message names the way a connection does. */
+export function writeMentions(written: WrittenText): WrittenText {
+  return joinMentions(written).map((line) => ({
+    ...line,
+    spans: line.spans.map(({ mentionId, ...span }) =>
+      mentionId === undefined ? span : { ...span, text: `<${span.text}>` },
+    ),
+  }));
 }
 
 /** Finds where words name somebody. */
