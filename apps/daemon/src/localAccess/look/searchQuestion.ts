@@ -12,6 +12,7 @@ import { RESULTS, writeResults } from "./resultLines.ts";
 /** Enough to look a chat up among all of them. */
 export const MOST_CHATS = 100_000;
 const NAMES_LENGTH = 500;
+const NO_MORE = "That was all, no more found.";
 
 /** Finds the accounts a short name stands for. */
 export function findAccounts(name: string, { scoped }: Reader): ReadonlyArray<string> {
@@ -106,6 +107,16 @@ function isOnlyTime({ words, hasLink, from, person, chat }: Question): boolean {
   return words === "" && !hasLink && (from ?? person ?? chat) === undefined;
 }
 
+/** Whether results count, which for an exact search are only those with every word. */
+function isFitting({ notAllWords }: ScopedSearchResult, isExact: boolean): boolean {
+  return !isExact || notAllWords === undefined;
+}
+
+function hasAnyFitting(found: ScopedSearchResult, isExact: boolean): boolean {
+  const isAny = found.results.length > 0 || found.attachments.length > 0;
+  return isAny && isFitting(found, isExact);
+}
+
 /** Searches for what was asked, and without the time in it when nothing is from then. */
 export async function search(asked: SearchedQuestion, reader: Reader): Promise<string> {
   const { question } = asked;
@@ -124,12 +135,12 @@ export async function search(asked: SearchedQuestion, reader: Reader): Promise<s
   };
   const range = pickTime(question, { isPlan: false, nowMs: asked.nowMs });
   const { words } = question;
+  const isExact = asked.isExact === true;
   const found = await find(words, range);
-  if (asked.isExact === true && found.notAllWords !== undefined) return "";
-  const answer = await writeResults(found, asked, reader);
-  if (asked.isExact === true) return answer;
-  if (answer !== "" || isOnlyTime(question) || range === undefined) return answer;
-  if (skip > 0 && (await find(words, range, 0)).results.length > 0) return "";
+  const answer = isFitting(found, isExact) ? await writeResults(found, asked, reader) : "";
+  if (answer !== "") return answer;
+  if (skip > 0 && hasAnyFitting(await find(words, range, 0), isExact)) return NO_MORE;
+  if (isExact || isOnlyTime(question) || range === undefined) return "";
   const anyTime = await findAnyTime(question, async (query) => find(query, undefined));
   const older = await writeResults(anyTime, asked, reader);
   return older && `Nothing from the time you gave, so this is from any time.\n${older}`;
@@ -147,7 +158,7 @@ async function searchFiles(asked: SearchedQuestion, reader: Reader): Promise<str
     if (files !== "") return files;
     if (question.chat !== undefined) continue;
     const mails = await search({ ...asked, question: inMail, isExact }, reader);
-    if (mails !== "") return `Mail with files:\n${mails}`;
+    if (mails !== "") return mails === NO_MORE ? mails : `Mail with files:\n${mails}`;
   }
   return "";
 }

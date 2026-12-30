@@ -133,7 +133,10 @@ function limitToLinks(hasLink: boolean | undefined): ItemLimit {
 }
 
 /** Leaves out what has no file, or none of the type asked for. A picture in the text is none. */
-function limitToFiles({ hasFile, fileType }: SearchNarrowing): ItemLimit {
+export function limitToFiles({
+  hasFile,
+  fileType,
+}: Pick<SearchNarrowing, "hasFile" | "fileType">): ItemLimit {
   if (hasFile !== true) return NO_LIMIT;
   return {
     sql: `AND EXISTS (SELECT 1 FROM attachments a WHERE a.item_id = i.id

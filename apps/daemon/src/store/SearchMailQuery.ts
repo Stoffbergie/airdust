@@ -21,7 +21,7 @@ import { indexNewMailTexts, type ReadableMail } from "../adapters/mail/mailTextI
 import { dropMailWordIndex, withMailWordIndex } from "../adapters/mail/mailWordIndex.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
-import { buildRangeCondition } from "./searchConditions.ts";
+import { buildRangeCondition, limitToFiles } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { limitFound } from "./SearchItemQuery.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
@@ -103,18 +103,27 @@ function readThreadNaming(db: DatabaseSync): (env: MailEnvelopeRecord) => string
   return (env) => makeThreadAndInboxIds(inGeneration(env, generation), false).threadId;
 }
 
-/** Finds out which messages Airdust has stored a newer one of the conversation of, from that time. */
+/**
+ * Finds out which messages Airdust has stored a newer one of the conversation of that was asked
+ * for.
+ */
 function readNewerStoredCheck({
   db,
   narrowing,
 }: SearchContext): (env: MailEnvelopeRecord) => boolean {
+  const withFile = limitToFiles(narrowing ?? {});
   const newerInConversation = db.prepare(
     `SELECT 1 FROM items i WHERE i.thread_id = ? AND i.account_id = ? AND i.created_at >= ?
-       AND ${buildRangeCondition("i.created_at", narrowing?.ranges)} LIMIT 1`,
+       AND ${buildRangeCondition("i.created_at", narrowing?.ranges)} ${withFile.sql} LIMIT 1`,
   );
   const threadIdOf = readThreadNaming(db);
   return (env) =>
-    newerInConversation.get(threadIdOf(env), env.accountId, env.dateReceivedMs) !== undefined;
+    newerInConversation.get(
+      threadIdOf(env),
+      env.accountId,
+      env.dateReceivedMs,
+      ...withFile.params,
+    ) !== undefined;
 }
 
 function isMailEnabled(db: DatabaseSync): boolean {
@@ -184,8 +193,7 @@ export function findUnstoredMail(
     const isStored = ctx.narrowing?.people === undefined ? readStoredCheck(ctx.db) : () => false;
     const isDeleted = readDeletedCheck(ctx);
     const isOnePerConversation = isOneOfEach(ctx);
-    const canBeOlder = !isOnePerConversation || ctx.narrowing?.hasFile === true;
-    const hasNewerStored = canBeOlder ? () => false : readNewerStoredCheck(ctx);
+    const hasNewerStored = isOnePerConversation ? readNewerStoredCheck(ctx) : () => false;
     return searchAppleMail({
       terms: ctx.terms,
       accountIds,
