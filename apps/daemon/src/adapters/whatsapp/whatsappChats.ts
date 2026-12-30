@@ -11,7 +11,7 @@ import type { WhatsAppPeople } from "./whatsappPeople.ts";
 
 const SECOND_MS = 1000;
 /** Another number makes Airdust read every chat once more, after it learned to read more of them. */
-const READING_VERSION = 4;
+const READING_VERSION = 5;
 /** Set on a chat the person locked, which WhatsApp only shows after a fingerprint or code. */
 const LOCKED_FLAG = 0x20000;
 const IS_KEPT_SQL = `(COALESCE(s.ZHIDDEN, 0) <> 0
