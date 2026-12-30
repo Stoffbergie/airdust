@@ -195,7 +195,7 @@ export function usePreferencesState(
         if (saved) return;
         setLaunchState(!next);
         showFailureNotice({
-          text: "macOS did not change this. Turn Airdust on or off in System Settings, under Login Items",
+          text: "macOS did not change this. Add or remove Airdust in System Settings, under Open at Login",
           settings: "login-items",
         });
       });
