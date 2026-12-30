@@ -34,7 +34,7 @@ export function ChatAgentDraft(props: {
   const { waiting, allowSend, onEnableSend } = props;
   const { draft, onUpdateDraft, onApproveDraft, onDiscardDraft, onNavigateCitation } = waiting;
   const { inboxId, closingText, channelName, subject } = draft;
-  useReadAfterDwell(inboxId);
+  useReadAfterDwell(waiting.isChatRead ? inboxId : null, { isOnce: true });
   const approval = useDraftApproval({
     item: { id: inboxId, sender: channelName ?? subject, snippet: closingText },
     draft,

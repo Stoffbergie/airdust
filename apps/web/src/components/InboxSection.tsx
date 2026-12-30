@@ -68,6 +68,7 @@ function describeDrafts(ws: Workspace) {
   return {
     drafts: ws.drafts,
     openedId: ws.section === "inbox" ? ws.selectedInboxItem?.id : undefined,
+    isChatRead: ws.conversation.isOpened,
     onUpdateDraft: ws.updateDraft,
     onDiscardDraft: ws.discardDraft,
     onApproveDraft: ws.approveDraft,

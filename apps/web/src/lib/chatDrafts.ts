@@ -8,6 +8,8 @@ export interface WaitingDrafts {
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
   /** The draft whose row is open in the inbox, which goes before others in the same chat. */
   readonly openedId: string | undefined;
+  /** Whether the open chat counts as read, and so does a draft in it. A row marks itself. */
+  readonly isChatRead: boolean;
   readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onDiscardDraft: (inboxId: string) => void;
   readonly onApproveDraft: (input: ApproveDraftInput) => Promise<DraftApproval>;

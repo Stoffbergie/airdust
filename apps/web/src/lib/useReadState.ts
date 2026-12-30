@@ -79,8 +79,14 @@ function useHeldUnread(
   return { conversation: { ...conversation, isOpened }, setUnread };
 }
 
-/** Marks something read once it has been on screen in a focused window for a moment. */
-export function useReadAfterDwell(inboxId: string | null): void {
+/**
+ * Marks something read once it has been on screen in a focused window for a moment. With `isOnce`
+ * that is not done again while it stays open, so that an unread mark from the person stays.
+ */
+export function useReadAfterDwell(
+  inboxId: string | null,
+  { isOnce = false }: { readonly isOnce?: boolean } = {},
+): void {
   useEffect(() => {
     if (inboxId === null) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -88,6 +94,7 @@ export function useReadAfterDwell(inboxId: string | null): void {
     const start = () => {
       pause();
       timer = setTimeout(() => {
+        if (isOnce) window.removeEventListener("focus", start);
         void callDaemonRpc("inbox.markRead", { id: inboxId }).catch(() => undefined);
       }, DWELL_MS);
     };
@@ -99,7 +106,7 @@ export function useReadAfterDwell(inboxId: string | null): void {
       window.removeEventListener("focus", start);
       window.removeEventListener("blur", pause);
     };
-  }, [inboxId]);
+  }, [inboxId, isOnce]);
 }
 
 /**
