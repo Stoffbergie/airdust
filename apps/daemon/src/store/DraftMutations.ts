@@ -48,6 +48,8 @@ interface UpdateDraftOptions {
   readonly toggleClaimId?: string | undefined;
   readonly removeToEmail?: string | undefined;
   readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
+  /** How often its connection had changed the draft that the text was written over. */
+  readonly shownEdits?: number | undefined;
 }
 
 function toggleDraftClaims(claimsJson: string, toggleClaimId?: string): string {
@@ -68,13 +70,17 @@ function toggleDraftClaims(claimsJson: string, toggleClaimId?: string): string {
 export function updateAgentDraft(store: StoreDb, options: UpdateDraftOptions): void {
   const row = sqlGet<EditableDraftRow>(
     store.db,
-    `SELECT id, agent_id, account_id, kind, closing_text, closing_written_json, with_signature,
-            claims_json, to_json
+    `SELECT id, agent_id, account_id, kind, closing_text, closing_written_json, agent_edits,
+            with_signature, claims_json, to_json
      FROM drafts WHERE inbox_id = ? AND state = 'pending_review'`,
     options.inboxId,
   );
   if (row === undefined) {
     throw new KnownFailure("This draft was already approved or discarded");
+  }
+  const { closingText, shownEdits = row.agent_edits } = options;
+  if (closingText !== undefined && shownEdits !== row.agent_edits) {
+    throw new KnownFailure("This draft was just changed. Look at it and write yours again");
   }
   const nextToJson = patchDraftRecipients(row, options.removeToEmail, options.addToRecipient);
   const nextWrittenJson = serializeClosingWritten(

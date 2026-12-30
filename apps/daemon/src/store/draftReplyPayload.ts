@@ -28,6 +28,7 @@ export interface EditableDraftRow {
   readonly kind: string;
   readonly closing_text: string;
   readonly closing_written_json: string | null;
+  readonly agent_edits: number;
   readonly with_signature: number | null;
   readonly claims_json: string;
   readonly to_json: string;

@@ -71,8 +71,8 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
            id, inbox_id, draft_ref, kind, account_id, account_address, agent_id, agent_name,
            agent_client, created_time, subject, channel_id, channel_name, to_json,
            parent_context_json, closing_text, closing_written_json, attachments_json,
-           reply_json, event_json, state, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?)`,
+           reply_json, event_json, is_text_changed_here, state, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pending_review', ?)`,
       )
       .run(
         draftId,

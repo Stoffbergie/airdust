@@ -15,6 +15,8 @@ export interface DraftPatch {
   readonly inboxId: string;
   readonly closingText?: string | undefined;
   readonly closingWritten?: WrittenText | null | undefined;
+  /** How often its agent had changed the draft that the text was typed over. */
+  readonly shownEdits?: number | undefined;
   readonly withSignature?: boolean | undefined;
   readonly toggleClaimId?: string | undefined;
   readonly removeToEmail?: string | undefined;

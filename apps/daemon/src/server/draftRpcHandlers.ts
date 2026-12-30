@@ -23,6 +23,7 @@ export const DRAFT_RPC_HANDLERS: Record<string, RpcHandler> = {
     updateAgentDraft(ctx.store, {
       inboxId: str(p, "inboxId"),
       closingText: optStr(p, "closingText"),
+      shownEdits: typeof p["shownEdits"] === "number" ? p["shownEdits"] : undefined,
       closingWritten:
         "closingWritten" in p ? (readWritten(p["closingWritten"]) ?? null) : undefined,
       withSignature: typeof p["withSignature"] === "boolean" ? p["withSignature"] : undefined,
