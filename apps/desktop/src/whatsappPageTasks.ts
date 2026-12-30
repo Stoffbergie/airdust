@@ -53,6 +53,12 @@ function quickReaction(emoji: string): string {
     button.querySelector("img")?.alt.replaceAll("\\ufe0f", "") === ${toPlainEmoji(emoji)})`;
 }
 
+/** A reaction under a message. Picking one that is gone already would add it again. */
+function shownReaction(message: string, emoji: string): string {
+  return `[...${message}.querySelectorAll("[data-testid=reaction-bubble] img")].find((image) =>
+    image.alt.replaceAll("\\ufe0f", "") === ${toPlainEmoji(emoji)})`;
+}
+
 function emojiInPicker(emoji: string): string {
   return `[...document.querySelectorAll("[role=gridcell] [data-emoji]")].find(({ dataset }) =>
     dataset.emoji.replaceAll("\\ufe0f", "") === ${toPlainEmoji(emoji)})`;
@@ -172,7 +178,7 @@ class PageTaskRun {
     const own = `${FLOATING}.find((button) => button.ariaPressed === "true")`;
     if (!isOn) {
       if (await this.page.has(own)) await this.page.press(own, "whatsapp_not_offered");
-      else await this.pickReaction(emoji);
+      else if (await this.page.has(shownReaction(message, emoji))) await this.pickReaction(emoji);
       return;
     }
     const quick = quickReaction(emoji);
