@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import type { ApprovableDraftRow } from "../store/draftReplyPayload.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -105,7 +107,7 @@ export function claimReaction(store: StoreDb, itemId: string, emoji: string): vo
 
 /** Queues a reaction again that did not go out. One that did after all stays as it is there. */
 export function sendHeldReaction(store: StoreDb, outboxId: string): { readonly state: string } {
-  if (!store.allowSend) throw new Error("Turn on sending first");
+  if (!store.allowSend) throw new KnownFailure("Turn on sending first");
   const now = Date.now();
   const queued = store.db
     .prepare(
@@ -114,7 +116,8 @@ export function sendHeldReaction(store: StoreDb, outboxId: string): { readonly s
        WHERE id = ? AND state IN ('staged_no_send', 'failed', 'uncertain')`,
     )
     .run(now, now, outboxId);
-  if (queued.changes === 0) throw new Error("This reaction is already being sent or has been sent");
+  if (queued.changes === 0)
+    throw new KnownFailure("This reaction is already being sent or has been sent");
   store.bumpRevision();
   return { state: "pending_undo" };
 }

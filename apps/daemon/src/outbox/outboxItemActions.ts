@@ -1,10 +1,8 @@
 // @effect-diagnostics globalDate:off
 import type { WrittenText } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
-import { listPictureIds, readPlainText } from "@airdust/shared/writtenText";
+import { listPictureIds } from "@airdust/shared/writtenText";
 
-import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
-import { requireWhatsAppLength } from "../adapters/whatsapp/whatsappWritten.ts";
 import { returnToDraft } from "../store/draftApprovals.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
@@ -12,6 +10,7 @@ import { hideQueuedChatMessage, showQueuedChatMessage } from "../store/queuedCha
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readQueuedReaction, sendHeldReaction } from "./agentReaction.ts";
 import { rememberWhatIsAnswered } from "./answeredMeanwhile.ts";
+import { requireChatLength } from "./chatLength.ts";
 import { sendHeldChat } from "./heldChat.ts";
 import { type SentCopyCheck, sendHeldMail } from "./heldMail.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "./outgoingFiles.ts";
@@ -37,12 +36,6 @@ function readRow(store: StoreDb, outboxId: string): QueuedRow {
   );
   if (row === undefined) throw new KnownFailure("This message is no longer in Airdust");
   return { ...row, payload: parseJsonSafe<Record<string, unknown>>(row.payload_json, {}) };
-}
-
-/** Refuses a text that is too long for the app it goes to. */
-function requireChatLength(accountId: string, { body, written }: MessageText): void {
-  if (accountId.startsWith("slack:") && written !== undefined) requireSlackLength(written);
-  if (accountId.startsWith("whatsapp:")) requireWhatsAppLength(written ?? readPlainText(body));
 }
 
 /**
