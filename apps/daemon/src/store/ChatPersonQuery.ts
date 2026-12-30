@@ -8,12 +8,12 @@ import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
 import { type CalendarRowSql, listEventRows } from "./CalendarQueries.ts";
 import { isBotPersonKey } from "./chatAuthorId.ts";
 import { readDirectMessageIds } from "./ChatMembersQuery.ts";
-import { type ChatClock, formatChatMoment, formatChatSince } from "./chatTimeLabels.ts";
+import { type ChatClock, formatChatMoment } from "./chatTimeLabels.ts";
 import { isOwnAuthorKey } from "./chatWithSelf.ts";
 import { NEW_MEETING_PREFIX } from "./meetingPayload.ts";
 import { CAN_START_CHATS_SQL } from "./newChatPeople.ts";
 import { isUnknownPersonName } from "./NewChatQuery.ts";
-import { readPresenceObservation } from "./peoplePresence.ts";
+import { readShownPresence } from "./peoplePresence.ts";
 import { readPersonPictureUrl, SELF_PERSON, toPersonKey } from "./personPictures.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { readRepeatedChats, REPEATED_CHATS_SQL } from "./repeatedChats.ts";
@@ -210,14 +210,13 @@ function describeOther(
     dmId ?? "",
   );
   const isBot = isBotPerson(row, personKey);
-  const seen = isBot ? undefined : readPresenceObservation(accountId, personKey);
-  const awaySinceMs = seen?.awaySinceMs;
+  const seen = isBot ? undefined : readShownPresence(accountId, personKey, clock);
   return {
     avatarUrl: readPersonPictureUrl(db, accountId, personKey) ?? row.avatar_url ?? undefined,
     presence: isBot
       ? "unknown"
       : (seen?.presence ?? ((row.presence ?? "unknown") as ChatPersonView["presence"])),
-    awaySince: awaySinceMs === undefined ? undefined : formatChatSince(awaySinceMs, clock),
+    awaySince: seen?.awaySince,
     nextEvent: findNextEventTogether(db, email, clock),
     dmId: findShownCopy(db, dmId),
     canStartChat: isInNewChat(row, personKey),
