@@ -11,7 +11,7 @@ import type { WhatsAppPeople } from "./whatsappPeople.ts";
 
 const SECOND_MS = 1000;
 /** Another number makes Airdust read every chat once more, after it learned to read more of them. */
-const READING_VERSION = 5;
+const READING_VERSION = 6;
 /** Set on a chat the person locked, which WhatsApp only shows after a fingerprint or code. */
 const LOCKED_FLAG = 0x20000;
 const IS_KEPT_SQL = `(COALESCE(s.ZHIDDEN, 0) <> 0
@@ -131,6 +131,17 @@ export function hasNewSession(before: string, now: string): boolean {
 export function hasNewAddedName(before: string, now: string): boolean {
   const known = new Set(before.split(" "));
   return now.split(" ").some((part) => part.startsWith(NAME_MARK) && !known.has(part));
+}
+
+/** Whether a chat was read before Airdust learned to read more of its messages. */
+export function hasNewReading(before: string, now: string): boolean {
+  const listVersions = (activityKey: string) =>
+    activityKey
+      .split(" ")
+      .filter((part) => !part.startsWith(NAME_MARK))
+      .map((part) => part.split(":").at(-1));
+  const known = new Set(listVersions(before));
+  return listVersions(now).some((version) => !known.has(version));
 }
 
 /** A conversation, and where WhatsApp keeps its messages. */

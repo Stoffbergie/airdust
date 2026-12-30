@@ -61,6 +61,8 @@ const SOUND_ENDINGS = new Map([
   ["mpeg", "mp3"],
 ]);
 const NAME_ENDING_RE = /\.[a-z]\w{1,4}$/i;
+/** The one ending that has no other way to write it, so that a name with another lost it. */
+const PDF_ENDING = ".pdf";
 const SMALL_PICTURE_TYPE = "image/jpeg";
 const CONTACT = 4;
 const PLACE = 5;
@@ -131,7 +133,9 @@ function nameFile({ name }: FileKind, mimeType: string): string {
 function nameDocument({ text, title, path }: WhatsAppMediaRow, { name }: FileKind): string {
   const given = text || title || name;
   const ending = NodePath.extname(path);
-  const isWhole = NAME_ENDING_RE.test(given) || given.toLowerCase().endsWith(ending.toLowerCase());
+  const isWhole =
+    given.toLowerCase().endsWith(ending.toLowerCase()) ||
+    (ending.toLowerCase() !== PDF_ENDING && NAME_ENDING_RE.test(given));
   return isWhole ? given : `${given}${ending}`;
 }
 

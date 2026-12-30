@@ -267,7 +267,9 @@ class PageTaskRun {
     await this.chooseFile(path, MEDIA_ITEM);
     const isReady = await lookUntil(() => this.page.has(SEND_FILE), MEDIA_LOOK_MS);
     if (isReady === true) return true;
-    await this.page.closeUntil(() => this.page.has(`!document.querySelector("[role=dialog]")`));
+    const isPreviewOpen = `document.querySelector("[role=dialog]") || ${SEND_FILE}`;
+    await this.page.closeUntil(() => this.page.has(`!(${isPreviewOpen})`));
+    if (await this.page.has(isPreviewOpen)) refusePage("whatsapp_file_refused");
     return false;
   }
 

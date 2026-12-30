@@ -37,6 +37,20 @@ const LOOK_AFTER_TROUBLE_MS = 10_000;
 /** Photos and videos that WhatsApp shows in a chat. It takes any other as a document. */
 const MEDIA_RE = /^(?:image\/(?:png|jpeg|gif|webp)|video\/(?:mp4|quicktime|3gpp))$/;
 
+const MEDIA_NAME_RE = /\.(?:png|jpe?g|gif|webp|mp4|mov|3gp)$/i;
+
+/** Goes by the name of a file only when nobody knew its type. */
+function isMedia({
+  name,
+  mimeType,
+}: {
+  readonly name: string;
+  readonly mimeType: string;
+}): boolean {
+  const isUnknown = mimeType === "" || mimeType === "application/octet-stream";
+  return isUnknown ? MEDIA_NAME_RE.test(name) : MEDIA_RE.test(mimeType);
+}
+
 /** For a message that turned up in the conversation by itself, which settled it already. */
 const SETTLED = { status: "uncertain", reason: "not_seen" } as const;
 /** Why a message is not handed over again when an earlier try turns out to have arrived. */
@@ -160,7 +174,7 @@ function toTask(
   path: string,
   mayBeLeft: boolean,
 ): WindowTask {
-  if (file !== undefined) return { kind: "file", path, isMedia: MEDIA_RE.test(file.mimeType) };
+  if (file !== undefined) return { kind: "file", path, isMedia: isMedia(file) };
   return { kind: "answer", messageId: answersId, text, mayBeLeft };
 }
 
