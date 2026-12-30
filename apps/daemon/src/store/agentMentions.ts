@@ -7,7 +7,7 @@ import type {
 } from "@airdust/contracts";
 import { refuse } from "@airdust/shared/knownFailure";
 import { findCodeKinds } from "@airdust/shared/writtenMarkdown";
-import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
+import { isStyledSpan, readPlainText, toPlainText } from "@airdust/shared/writtenText";
 
 import type { AgentText } from "./agentDraftRow.ts";
 import { queryPeopleToMention } from "./NewChatQuery.ts";
@@ -130,6 +130,7 @@ function hasSplitMentions(lines: WrittenText): boolean {
 /** Tells of each line whether it is code, in which nobody is named. */
 function findCode(lines: WrittenText): ReadonlyArray<boolean> {
   const written = lines.map((line) => {
+    if (line.spans.some(isStyledSpan)) return "";
     if (line.kind === "quote") return `> ${joinWords(line)}`;
     return line.kind === "text" ? joinWords(line) : "";
   });

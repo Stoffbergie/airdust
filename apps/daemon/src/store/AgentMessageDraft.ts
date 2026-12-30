@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeUtil from "node:util";
 
 import { type MailAddress, requireMailAddresses } from "@airdust/shared/mailAddresses";
