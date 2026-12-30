@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { toPartitionTableName } from "@airdust/shared/accountKey";
 
+import { IS_VOICE_MESSAGE_SQL } from "../adapters/chatFileNames.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { noteOlderChats, threadStoredQuotes, threadStoredWhatsAppQuotes } from "./quotedThreads.ts";
 import { CALENDAR_SCHEMA_SQL } from "./schemaCalendar.ts";
@@ -39,6 +40,14 @@ UPDATE accounts SET label = (
 WHERE source = 'teams' AND label = 'Teams' AND address LIKE '%@%.%';
 `;
 
+/** Up to 0.3.0 the inbox called a voice message by its file name. */
+const VOICE_MESSAGE_LABEL_MIGRATION_SQL = `
+UPDATE inbox_items SET snippet = 'Voice message'
+WHERE snippet GLOB 'Voice message.*' AND EXISTS (
+  SELECT 1 FROM attachments
+  WHERE item_id = inbox_items.target_id AND filename = inbox_items.snippet AND ${IS_VOICE_MESSAGE_SQL});
+`;
+
 const LEGACY_START_MODE_MIGRATION_SQL = `
 INSERT INTO source_settings(id, config_json, updated_at)
 SELECT 'default',
@@ -57,7 +66,7 @@ SELECT 'default',
 WHERE NOT EXISTS (SELECT 1 FROM source_settings WHERE id = 'default');
 `;
 
-const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${CALENDAR_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}\n${APPROVED_DRAFT_MIGRATION_SQL}\n${TEAMS_LABEL_MIGRATION_SQL}\n${LEGACY_START_MODE_MIGRATION_SQL}`;
+const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${CALENDAR_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}\n${APPROVED_DRAFT_MIGRATION_SQL}\n${TEAMS_LABEL_MIGRATION_SQL}\n${VOICE_MESSAGE_LABEL_MIGRATION_SQL}\n${LEGACY_START_MODE_MIGRATION_SQL}`;
 
 const ADDED_COLUMNS = [
   { table: "activity_log", column: "target_account_id", type: "TEXT" },
