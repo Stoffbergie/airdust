@@ -3,6 +3,7 @@ import { type MailAddress, requireMailAddresses } from "@airdust/shared/mailAddr
 
 import { isTooLong } from "./AgentChatDraft.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
+import { nameMentions, refuseMentions } from "./agentMentions.ts";
 import { describeRecipients } from "./AgentReplyDraft.ts";
 import { type AllowedChat, findChatOf } from "./chatToAnswer.ts";
 import { isChatWithSelf } from "./chatWithSelf.ts";
@@ -146,8 +147,9 @@ function createChatMessageDraft(
   chat: AllowedChat,
 ): DraftMessageOutcome {
   const { id: channelId, accountId, accountAddress, name, source } = chat;
-  if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
-  if (request.subject !== "") return { ok: false, problem: "subjectInChat" };
+  if (!given.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
+  if (given.subject !== "") return { ok: false, problem: "subjectInChat" };
+  const request = { ...given, ...nameMentions(store, channelId, given) };
   const { connectionId, text } = request;
   if (isTooLong(source, request)) return { ok: false, problem: "tooLong" };
   const subject = `Message in ${name}`;
@@ -218,6 +220,7 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
   const account = findSendingAccount(store, request);
   if (typeof account === "string") return { ok: false, problem: account };
   if (subject === "") return { ok: false, problem: "noSubject" };
+  refuseMentions(request);
   const to = receivers.map(({ address }) => address).join(", ");
   const toJson = describeRecipients(receivers, "b");
   const same = listWaitingMessages(store, connectionId, { accountId: account.id }).find(

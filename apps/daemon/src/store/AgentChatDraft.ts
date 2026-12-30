@@ -7,6 +7,7 @@ import { readDraftReaction, stageReaction } from "../outbox/agentReaction.ts";
 import { rememberWhatIsAnswered } from "../outbox/answeredMeanwhile.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
+import { nameMentions } from "./agentMentions.ts";
 import { type DraftReplyOutcome, findObstacle, type ReplyRequest } from "./agentReplyRequest.ts";
 import { stageChatMessage } from "./ChatCalendarMutations.ts";
 import { formatChatActivityTime } from "./chatTimeLabels.ts";
@@ -52,8 +53,8 @@ export function createAgentChatDraft(
 ): DraftReplyOutcome {
   const { accountId, channelId, parentId, answered, name } = chat;
   if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
-  const { text, written } = request;
-  if (isTooLong(chat.source, request)) return { ok: false, problem: "tooLong" };
+  const { text, written } = nameMentions(store, channelId, request);
+  if (isTooLong(chat.source, { text, written })) return { ok: false, problem: "tooLong" };
   const link = { threadId: parentId ?? channelId, answeredItemId: answered.id, parentId };
   const obstacle = findObstacle(store, request, { accountId, channelId, ...link });
   if (obstacle !== undefined) return { ok: false, problem: obstacle };
