@@ -6,7 +6,7 @@ import { writeItemLink } from "@airdust/shared/itemLink";
 
 import { changeMacNotes } from "../adapters/macNotes.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
-import { queryVisibleCalendarEvents } from "../store/CalendarViewQuery.ts";
+import { readCalendarBetween } from "../store/calendarOfNow.ts";
 import { loadKept, saveKept } from "../store/NotificationState.ts";
 import { queryOwnMailAddresses } from "../store/ownMail.ts";
 import { sqlGet } from "../store/queryRows.ts";
@@ -86,12 +86,9 @@ export class MeetingNotifier {
   }
 
   private listMeetings(nowMs: number): ReadonlyArray<CalendarEventView> {
-    const events = queryVisibleCalendarEvents(this.store.db, {
-      mode: "live",
-      nowMs,
-      rangeStartMs: nowMs,
-      rangeEndMs: nowMs + AHEAD_MS,
-    });
+    const range = { startMs: nowMs, endMs: nowMs + AHEAD_MS };
+    const events = readCalendarBetween(this.store, { mode: "live", nowMs }, range);
+    if (events.length === 0) return [];
     const ownAddresses = queryOwnMailAddresses(this.store.db);
     return events.filter(
       (event) =>

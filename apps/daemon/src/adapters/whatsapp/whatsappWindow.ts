@@ -68,15 +68,14 @@ async function describeNow(describeChat: DescribeChat): Promise<WindowChat | str
  * the conversation when its turn has come, and does nothing when there is none by then.
  */
 export function runInWindow(describeChat: DescribeChat, task: WindowTask): Promise<WindowAnswer> {
-  const answer = lastTask.then(async (): Promise<WindowAnswer> => {
+  const run = async (): Promise<WindowAnswer> => {
     const chat = await describeNow(describeChat);
     if (typeof chat === "string") return { reason: chat, mayBeSent: false };
-    const { reason, mayBeSent, isLeft } = await withQuietWhatsApp(() =>
-      runProgram({ ...task, chat }, TASK_TIMEOUT_MS),
-    );
+    const { reason, mayBeSent, isLeft } = await runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
     if (typeof mayBeSent !== "boolean") return { reason: "whatsapp_no_answer", mayBeSent: true };
     return { mayBeSent, isLeft: isLeft === true, ...(typeof reason === "string" && { reason }) };
-  });
+  };
+  const answer = lastTask.then(() => withQuietWhatsApp(run));
   lastTask = answer;
   return answer;
 }

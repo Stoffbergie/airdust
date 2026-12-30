@@ -300,7 +300,7 @@ export function SettingsChatRows({ ws, source }: ChatRowsProps) {
         <DirectMessagesRow ws={ws} source={source} />
         <SourcePartRows source={source} revision={ws.revision} />
       </SettingGroup>
-      {source === "whatsapp" && <WhatsAppSendingRows revision={ws.revision} />}
+      {source === "whatsapp" && <WhatsAppSendingRows />}
     </>
   );
 }

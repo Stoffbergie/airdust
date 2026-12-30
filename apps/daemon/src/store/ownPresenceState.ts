@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 
 import { OutOfOffice, OwnStatus } from "@airdust/contracts";
 
-import { sqlGet } from "./queryRows.ts";
+import { DAY_MS, sqlGet } from "./queryRows.ts";
 
 const ROW_ID = "system:own-presence";
 const STATE_ID = "state";
@@ -73,13 +73,17 @@ export function findMeetingEndMs(
   const row = sqlGet<{ readonly endAt: number | null }>(
     db,
     `SELECT MAX(e.end_at) AS endAt
-     FROM calendar_events e
+     FROM (SELECT * FROM calendar_events
+           WHERE is_long = 0 AND start_at > ?3 AND start_at <= ?2 AND end_at > ?2
+           UNION ALL
+           SELECT * FROM calendar_events
+           WHERE is_long = 1 AND start_at <= ?2 AND end_at > ?2) e
      JOIN accounts a ON a.id = e.account_id AND a.source = 'calendar' AND a.enabled = 1
-     WHERE lower(a.display_name) = lower(?) AND e.is_all_day = 0 AND e.is_cancelled = 0 AND e.is_free = 0
-       AND e.start_at <= ? AND e.end_at > ? AND e.rsvp_status != 'declined'`,
+     WHERE lower(a.display_name) = lower(?1) AND e.is_all_day = 0 AND e.is_cancelled = 0
+       AND e.is_free = 0 AND e.rsvp_status != 'declined'`,
     address,
     nowMs,
-    nowMs,
+    nowMs - DAY_MS,
   );
   return row?.endAt ?? undefined;
 }
