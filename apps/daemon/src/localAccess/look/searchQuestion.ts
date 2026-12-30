@@ -107,14 +107,11 @@ function isOnlyTime({ words, hasLink, from, person, chat }: Question): boolean {
   return words === "" && !hasLink && (from ?? person ?? chat) === undefined;
 }
 
-/** Whether results count, which for an exact search are only those with every word. */
-function isFitting({ notAllWords }: ScopedSearchResult, isExact: boolean): boolean {
-  return !isExact || notAllWords === undefined;
-}
-
+/** Whether anything was found that counts, which for an exact search has to have every word. */
 function hasAnyFitting(found: ScopedSearchResult, isExact: boolean): boolean {
-  const isAny = found.results.length > 0 || found.attachments.length > 0;
-  return isAny && isFitting(found, isExact);
+  const { results, attachments, channels, notAllWords } = found;
+  const isAny = [results, attachments, channels].some((list) => list.length > 0);
+  return isAny && (!isExact || notAllWords === undefined);
 }
 
 /** Searches for what was asked, and without the time in it when nothing is from then. */
@@ -137,7 +134,7 @@ export async function search(asked: SearchedQuestion, reader: Reader): Promise<s
   const { words } = question;
   const isExact = asked.isExact === true;
   const found = await find(words, range);
-  const answer = isFitting(found, isExact) ? await writeResults(found, asked, reader) : "";
+  const answer = hasAnyFitting(found, isExact) ? await writeResults(found, asked, reader) : "";
   if (answer !== "") return answer;
   if (skip > 0 && hasAnyFitting(await find(words, range, 0), isExact)) return NO_MORE;
   if (isExact || isOnlyTime(question) || range === undefined) return "";
