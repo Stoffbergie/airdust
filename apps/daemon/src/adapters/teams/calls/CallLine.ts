@@ -99,6 +99,7 @@ export class CallLine {
     const trouter = await askSignedIn(openSession, (session) =>
       TrouterSocket.open(session, readAuthToken(), {
         endpointId: this.self.endpointId,
+        isSomeoneThere: true,
         onRequest: ({ url, body }) => onEvent(readCallEvent(url), body),
         onLost: () => void this.reconnect(),
       }),

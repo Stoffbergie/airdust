@@ -21,6 +21,8 @@ export interface TrouterAddress {
 }
 
 interface TrouterListener {
+  /** Whether Teams is told that the owner is there, which a call needs. */
+  readonly isSomeoneThere: boolean;
   readonly onRequest: (request: TrouterRequest) => void;
   /** The connection closed without being asked to. */
   readonly onLost: () => void;
@@ -89,8 +91,8 @@ async function openSocket(session: TeamsAuthSession, { server, query }: Allocati
 }
 
 /**
- * The connection over which Teams reports on a call. It is open for one call and no longer, and
- * nothing in Airdust waits on it between calls.
+ * The connection over which Teams reports on a call or on new messages. For a call it is open as
+ * long as that call and no longer.
  */
 export class TrouterSocket {
   readonly address: TrouterAddress;
@@ -117,7 +119,8 @@ export class TrouterSocket {
     socket.addEventListener("close", () => trouter.stop(listener), { once: true });
     socket.addEventListener("message", ({ data }) => {
       const frame = String(data);
-      if (frame.startsWith("1::")) trouter.signIn(session, authToken, allocation);
+      if (frame.startsWith("1::") && listener.isSomeoneThere)
+        trouter.signIn(session, authToken, allocation);
       if (frame.startsWith("2:")) socket.send("2::");
       if (!frame.startsWith("3:")) return;
       const request = readTrouterRequest(frame);
