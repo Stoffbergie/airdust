@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
-import { groupFiles, toUnsentPictureUrl } from "../lib/messageFiles.ts";
+import { groupFiles, toUnsentFileUrl } from "../lib/messageFiles.ts";
 import { MailImageLightbox } from "./MailImageLightbox.tsx";
 import { AttachmentChip } from "./ui/attachment-chip.tsx";
 
@@ -25,7 +25,7 @@ export function DraftFiles({ files }: { readonly files: ReadonlyArray<Attachment
               className="block cursor-pointer overflow-hidden rounded-[10px] bg-ink/6"
             >
               <img
-                src={toUnsentPictureUrl(picture.id)}
+                src={toUnsentFileUrl(picture.id)}
                 alt=""
                 onError={() => setNotShownIds((ids) => new Set(ids).add(picture.id))}
                 className="h-[88px] max-w-[200px] min-w-[44px] object-contain"
@@ -43,7 +43,7 @@ export function DraftFiles({ files }: { readonly files: ReadonlyArray<Attachment
         <MailImageLightbox
           itemId="unsent"
           att={opened}
-          src={toUnsentPictureUrl(opened.id)}
+          src={toUnsentFileUrl(opened.id)}
           onClose={() => setOpened(undefined)}
         />
       )}
