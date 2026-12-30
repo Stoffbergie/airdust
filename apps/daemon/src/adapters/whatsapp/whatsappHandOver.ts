@@ -23,9 +23,8 @@ import {
   rememberHandedOver,
 } from "./whatsappSent.ts";
 import { runSendShortcut } from "./whatsappShortcut.ts";
-import type { SendWay, ShortcutWay } from "./whatsappWays.ts";
+import type { SendWay, ShortcutWay, WindowWay } from "./whatsappWays.ts";
 import { FREE_INTERVAL_MS, FREE_WAIT_MS, isFreeLater, runInWindow } from "./whatsappWindow.ts";
-import type { WindowChat } from "./whatsappWindowChat.ts";
 import type { WindowAnswer, WindowTask } from "./whatsappWindowTask.ts";
 
 const LOOK_INTERVAL_MS = 400;
@@ -176,6 +175,7 @@ function toTask(
   mayBeLeft: boolean,
 ): WindowTask {
   if (file !== undefined) return { kind: "file", path };
+  if (answersId === undefined) return { kind: "text", text, mayBeLeft };
   return { kind: "answer", messageId: answersId, text, mayBeLeft };
 }
 
@@ -202,6 +202,25 @@ function isPreviewLeft({ file }: OutgoingMessage, isLeft: boolean): boolean {
   return isLeft && file !== undefined;
 }
 
+/** Sends a text by the shortcut, unless it may not go out by now. */
+async function sendByShortcut(
+  message: OutgoingMessage,
+  { shortcutId, to }: ShortcutWay,
+  steps: HandOverSteps,
+): Promise<WindowAnswer> {
+  const { text } = message;
+  const stop: { reason?: string | undefined } = {};
+  const chat = await lookInChat(message);
+  const hasWorked = await whileUsingWhatsApp(() =>
+    runSendShortcut(shortcutId, { to, text }, () => {
+      stop.reason = findStop(message, chat, steps);
+      return stop.reason === undefined;
+    }),
+  );
+  if (stop.reason !== undefined) return { reason: stop.reason, mayBeSent: false };
+  return { mayBeSent: true, ...(!hasWorked && { reason: "shortcut_failed" }) };
+}
+
 /**
  * Waits a while when the person is using WhatsApp, so that nothing changes under their hands. Looks
  * each time its turn has come whether the message may still go out, and notes only then that
@@ -210,9 +229,9 @@ function isPreviewLeft({ file }: OutgoingMessage, isLeft: boolean): boolean {
 async function runWhenFree(
   message: OutgoingMessage,
   path: string,
-  { describeChat, ...steps }: HandOverSteps & { describeChat: () => WindowChat },
+  { describeChat, waitMs, ...steps }: HandOverSteps & WindowWay & { readonly waitMs: number },
 ): Promise<WindowAnswer> {
-  const deadline = Date.now() + FREE_WAIT_MS;
+  const deadline = Date.now() + waitMs;
   let isLeft = false;
   let waitsFor: string | undefined;
   for (;;) {
@@ -239,26 +258,34 @@ async function runWhenFree(
   }
 }
 
-async function sendByShortcut(
-  { text }: OutgoingMessage,
-  { shortcutId, to }: ShortcutWay,
-  mayStart: () => boolean,
+/**
+ * Sends in WhatsApp's window, or by the shortcut at once when that did nothing and there is one. A
+ * message that WhatsApp got before may still stand in its box, which only the window can empty.
+ */
+async function sendInWindow(
+  message: OutgoingMessage,
+  { shortcut: backup, ...way }: WindowWay,
+  steps: HandOverSteps,
 ): Promise<WindowAnswer> {
-  const hasWorked = await whileUsingWhatsApp(() =>
-    runSendShortcut(shortcutId, { to, text }, mayStart),
+  const shortcut = message.wasHandedOver ? undefined : backup;
+  const waitMs = shortcut === undefined ? FREE_WAIT_MS : 0;
+  const answer = await withNamedFile(message.file, (path) =>
+    runWhenFree(message, path, { ...way, ...steps, waitMs }),
   );
-  return { mayBeSent: true, ...(!hasWorked && { reason: "shortcut_failed" }) };
+  const { reason, mayBeSent, isLeft } = answer;
+  const hasDoneNothing = reason !== undefined && !mayBeSent && isLeft !== true;
+  if (shortcut === undefined || !hasDoneNothing) return answer;
+  forgetHandedOver(message.store, message.outboxId);
+  return sendByShortcut(message, shortcut, steps);
 }
 
 async function passOn(
   message: OutgoingMessage,
   way: SendWay,
-  { chat, ...steps }: HandOverSteps & { readonly chat: SeenChat },
+  steps: HandOverSteps,
 ): Promise<WindowAnswer> {
-  if ("describeChat" in way) {
-    return withNamedFile(message.file, (path) => runWhenFree(message, path, { ...way, ...steps }));
-  }
-  return sendByShortcut(message, way, () => steps.start(chat));
+  if ("describeChat" in way) return sendInWindow(message, way, steps);
+  return sendByShortcut(message, way, steps);
 }
 
 /**
@@ -313,11 +340,8 @@ export async function handOver(
     isStarted = rememberHandedOver(store, outboxId, { ...message, inChat, isInSight });
     return isStarted;
   };
-  const answer = await passOn(message, way, {
-    chat,
-    findRefusal: findAnyRefusal,
-    start,
-  }).catch(() => TROUBLE);
+  const steps = { findRefusal: findAnyRefusal, start };
+  const answer = await passOn(message, way, steps).catch(() => TROUBLE);
   if (isStarted === undefined && answer.mayBeSent) {
     return { status: "failed", reason: "error:whatsapp_not_prepared" };
   }

@@ -5,9 +5,15 @@ export type WindowTask =
       readonly path: string;
     }
   | {
+      readonly kind: "text";
+      readonly text: string;
+      /** Whether an earlier try can have left the text in WhatsApp's box. */
+      readonly mayBeLeft: boolean;
+    }
+  | {
       readonly kind: "answer";
       /** The message it quotes. */
-      readonly messageId?: string | undefined;
+      readonly messageId: string;
       readonly text: string;
       /** Whether an earlier try can have left the text in WhatsApp's box. */
       readonly mayBeLeft: boolean;

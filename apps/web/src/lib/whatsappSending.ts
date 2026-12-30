@@ -91,8 +91,11 @@ export interface WhatsAppMessageParts {
   readonly hasText: boolean;
   readonly hasFiles: boolean;
   readonly isAnswer: boolean;
-  /** It quotes what it answers when this Mac can, and goes out as a plain text otherwise. */
-  readonly mayQuote?: boolean | undefined;
+}
+
+/** Whether texts can go out, for which either way will do. */
+export function canSendTexts({ mayUseWindow, hasShortcut }: WhatsAppSendingView): boolean {
+  return mayUseWindow || hasShortcut;
 }
 
 /**
@@ -101,15 +104,14 @@ export interface WhatsAppMessageParts {
  */
 export function findMissingWhatsAppSetup(
   accountId: string | undefined,
-  { hasText, hasFiles, isAnswer, mayQuote }: WhatsAppMessageParts,
-): "shortcut" | "window" | "look" | undefined {
+  { hasText, hasFiles, isAnswer }: WhatsAppMessageParts,
+): "window" | "look" | undefined {
   const { view } = sending;
   if (!isWhatsApp(accountId)) return undefined;
   const needsWindow = hasFiles || isAnswer;
   if (view === undefined) return needsWindow ? "look" : undefined;
-  if (needsWindow && !view.mayUseWindow) return "window";
-  const isQuoted = isAnswer || (mayQuote === true && view.mayUseWindow);
-  return hasText && !isQuoted && !view.hasShortcut ? "shortcut" : undefined;
+  const isReady = needsWindow ? view.mayUseWindow : !hasText || canSendTexts(view);
+  return isReady ? undefined : "window";
 }
 
 /** Finds out whether a text can go out from an account whose chats were not opened yet. */
@@ -122,7 +124,7 @@ export async function checkWhatsAppSetup(accountId: string | undefined): Promise
 /** Looks when a box opens only while something is missing, as each look starts two programs. */
 async function lookForMissing(): Promise<void> {
   const { view } = sending;
-  if (view === undefined || !view.hasShortcut || !view.mayUseWindow) await lookAtWhatsAppSetup();
+  if (view?.mayUseWindow !== true) await lookAtWhatsAppSetup();
 }
 
 /**
@@ -149,10 +151,7 @@ export async function addWhatsAppShortcut(): Promise<void> {
   }
 }
 
-/**
- * Asks macOS to let Airdust use the window of WhatsApp, for what no shortcut can do: files, replies
- * with a quote, reactions and marking read.
- */
+/** Asks macOS to let Airdust use the window of WhatsApp, which it does everything in. */
 export async function allowWhatsAppWindow(): Promise<boolean> {
   change({ windowProblem: undefined });
   try {

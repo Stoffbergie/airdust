@@ -18,7 +18,7 @@ import { findEarlier, handOver } from "./whatsappHandOver.ts";
 import { findListedChatId, findWhatsAppChat } from "./whatsappListing.ts";
 import { findSender } from "./whatsappRecipient.ts";
 import { wentOutOfSight } from "./whatsappSent.ts";
-import { findShortcut, pickWay } from "./whatsappWays.ts";
+import { findSendMeans, pickWay, type SendMeans } from "./whatsappWays.ts";
 import type { PlaceInWhatsApp } from "./whatsappWindowChat.ts";
 import { toWhatsAppText } from "./whatsappWritten.ts";
 
@@ -90,8 +90,8 @@ function listWhatsAppParts(row: ChatOutboxMessage, isAnswer: boolean): ReadonlyA
 async function prepare(
   { files = [] }: ChatOutboxMessage,
   { text, answersId }: { readonly text: string; readonly answersId: string | undefined },
-): Promise<{ readonly shortcutId?: string | undefined } | string> {
-  const found = await findShortcut({
+): Promise<SendMeans | string> {
+  const found = await findSendMeans({
     hasText: text.length > 0,
     hasFiles: files.length > 0,
     isAnswer: answersId !== undefined,
@@ -140,6 +140,6 @@ export async function sendWhatsAppOutboxRow(
   const earlier = wasHandedOver ? await findEarlier(message) : undefined;
   if (earlier !== undefined) return earlier;
   const place = { ...findPlace(store, session, externalId), reachesId: answersId };
-  const way = pickWay(sender, place, file === undefined ? found.shortcutId : undefined);
+  const way = pickWay(sender, place, file === undefined ? found : { mayUseWindow: true });
   return handOver(message, way, findRefusal);
 }

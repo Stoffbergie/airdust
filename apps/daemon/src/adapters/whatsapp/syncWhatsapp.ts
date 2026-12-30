@@ -29,7 +29,7 @@ import {
   readWhatsAppAddressBook,
   readWhatsAppPeople,
 } from "./whatsappPeople.ts";
-import { findSendShortcut } from "./whatsappShortcut.ts";
+import { lookAtSendMeans } from "./whatsappWays.ts";
 
 interface WhatsAppUnlockResult {
   readonly ok: boolean;
@@ -95,7 +95,7 @@ export async function unlockWhatsApp(): Promise<WhatsAppUnlockResult> {
   }
   const { session, missingProblem: problem } = findSession();
   if (session !== undefined) {
-    void findSendShortcut();
+    void lookAtSendMeans();
     return { ok: true };
   }
   const error =

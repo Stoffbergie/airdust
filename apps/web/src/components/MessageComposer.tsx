@@ -44,8 +44,6 @@ export interface MessageComposerProps {
   readonly suggestion?: SuggestedReply | undefined;
   /** Whether it goes out with a quote of the message it answers. */
   readonly isAnswer?: boolean | undefined;
-  /** Whether it quotes that message where the app can, and is a plain text otherwise. */
-  readonly mayQuote?: boolean | undefined;
   /** Shown above the text, such as who gets it. */
   readonly top?: ReactNode;
   /** Shown inside the scrolling text area above the editable text. */

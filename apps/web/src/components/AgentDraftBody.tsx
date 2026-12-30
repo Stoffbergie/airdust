@@ -230,7 +230,6 @@ export function AgentDraftBody(props: AgentDraftBodyProps) {
         label={isEvent ? "Edit the notes of the event" : "Edit draft reply"}
         placeholder={isEvent ? "Add notes" : "Write a reply"}
         written={props.written}
-        mayQuote={draft.parentContext !== undefined}
         isDisabled={isLocked}
         onChange={props.onChangeWritten}
         sendKey="modifier-enter"

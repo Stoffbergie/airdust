@@ -37,12 +37,13 @@ function takeBack(window, chat, text) {
   const own = findOwnBox(window, chat, text);
   if (own) isLeft = !emptyBox(own);
 }
-/** Clears the box when it still has exactly this answer, from a try the person interrupted. */
-function clearLeftAnswer(window, chat, text) {
+/** Clears the box when it still has exactly this text, from a try the person interrupted. */
+function clearLeftText(window, chat, text) {
   const own = until(3, () => find(window, COMPOSER)) && findOwnBox(window, chat, text);
   if (!own) return;
   requireFree();
-  if (!emptyBox(own)) return;
+  isLeft = !emptyBox(own);
+  if (isLeft) return;
   const quote = findQuote(window);
   if (quote) ax.act(quote, "AXPress");
   until(2, () => !findQuote(window) && !find(window, SEND));
@@ -66,14 +67,14 @@ function findOwnBox(window, chat, text) {
   const isOwn = Boolean(composer) && clean(valueOf(composer)) === clean(text);
   return isOwn && isRightChat(window, chat) ? composer : undefined;
 }
-/** Writes an answer and sends it, when the box, the quote and the conversation are still ours. */
-function writeAndSend(window, chat, text) {
+/** Writes a text and sends it, when the box, any quote and the conversation are still ours. */
+function writeAndSend(window, chat, { text, isAnswer }) {
   const composer = requireEmptyBox(window);
   ax.act(composer, "AXPress");
   ax.set(composer, "AXFocused", true);
   ax.set(composer, "AXValue", text + PADDING);
   const findSend = () =>
-    findQuote(window) && findOwnBox(window, chat, text) && find(window, SEND);
+    (!isAnswer || findQuote(window)) && findOwnBox(window, chat, text) && find(window, SEND);
   try {
     const isWritten = until(4, findSend);
     if (isWritten && /https?:\/\//.test(text)) ax.wait(2.5);
@@ -170,16 +171,23 @@ function pressInMenu(bubble, id) {
   if (!isPressed) refuse("whatsapp_not_offered");
 }
 function answer(window, chat, { messageId, text, mayBeLeft }) {
-  if (mayBeLeft) clearLeftAnswer(window, chat, text);
+  if (mayBeLeft) clearLeftText(window, chat, text);
   requireComposer(window);
   pressInMenu(findBubble(window, chat, messageId), "reply");
   if (!until(3, () => findQuote(window))) refuse("whatsapp_not_offered");
   try {
-    writeAndSend(window, chat, text);
+    writeAndSend(window, chat, { text, isAnswer: true });
   } finally {
     const quote = !mayBeSent && !isLeft && isRightChat(window, chat) && findQuote(window);
     if (quote) ax.act(quote, "AXPress");
   }
+}
+
+function sendText(window, chat, { text, mayBeLeft }) {
+  if (mayBeLeft) clearLeftText(window, chat, text);
+  requireComposer(window);
+  requireFree();
+  writeAndSend(window, chat, { text, isAnswer: false });
 }
 
 function isSameEmoji(one, other) {
@@ -247,6 +255,7 @@ function markRead({ chat }) {
 
 const TASKS = {
   file: (window, chat, task) => sendFile(window, chat, task.path),
+  text: sendText,
   answer,
   react,
 };

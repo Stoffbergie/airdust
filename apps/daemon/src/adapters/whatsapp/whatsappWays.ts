@@ -12,6 +12,8 @@ export interface ShortcutWay {
 /** In WhatsApp's own window. */
 export interface WindowWay {
   readonly describeChat: () => WindowChat;
+  /** Sends a text when the window cannot be used, such as while the Mac is locked. */
+  readonly shortcut?: ShortcutWay | undefined;
 }
 
 export type SendWay = ShortcutWay | WindowWay;
@@ -23,20 +25,25 @@ interface MessageParts {
   readonly isAnswer: boolean;
 }
 
+/** What this Mac has to send with. */
+export interface SendMeans {
+  readonly mayUseWindow: boolean;
+  readonly shortcutId?: string | undefined;
+}
+
 /**
- * Finds what is needed to send a message, or says what is missing. A text goes out by the shortcut
- * the person added. Files and answers go through WhatsApp's own window.
+ * Finds what there is to send a message with, or says what is missing. Everything goes through
+ * WhatsApp's own window. A text can go out by the shortcut too, for those who added it.
  */
-export async function findShortcut(
-  parts: MessageParts,
-): Promise<{ readonly shortcutId?: string | undefined } | string> {
+export async function findSendMeans(parts: MessageParts): Promise<SendMeans | string> {
   const { hasText, hasFiles, isAnswer } = parts;
   if (!hasText && !hasFiles) return "empty_message_body";
-  if ((hasFiles || isAnswer) && !(await hasWindowAccess())) return "whatsapp_no_access";
-  if (!hasText || isAnswer) return {};
+  const mayUseWindow = await hasWindowAccess();
+  if ((hasFiles || isAnswer) && !mayUseWindow) return "whatsapp_no_access";
+  if (!hasText || isAnswer) return { mayUseWindow };
   const shortcutId = await findSendShortcut();
-  if (shortcutId === undefined) return "whatsapp_no_shortcut";
-  return { shortcutId };
+  if (!mayUseWindow && shortcutId === undefined) return "whatsapp_no_access";
+  return { mayUseWindow, shortcutId };
 }
 
 /**
@@ -47,12 +54,23 @@ export function canQuoteInWhatsApp(): boolean {
   return hadWindowAccess() || !hasSendShortcut();
 }
 
-/** Picks how one part of a message goes out: a text by the shortcut, the rest in the window. */
+/** Looks what this Mac can send with, which `canSendTexts` tells from then on. */
+export async function lookAtSendMeans(): Promise<void> {
+  await Promise.all([hasWindowAccess(), findSendShortcut()]);
+}
+
+/** Whether a text can go out from this Mac, as far as that was looked at. */
+export function canSendTexts(): boolean {
+  return hadWindowAccess() || hasSendShortcut();
+}
+
+/** Picks how one part of a message goes out, where only a text can go by the shortcut. */
 export function pickWay(
   { session, to }: { readonly session: WhatsAppSession; readonly to: string },
   place: PlaceInWhatsApp,
-  shortcutId: string | undefined,
+  { mayUseWindow, shortcutId }: SendMeans,
 ): SendWay {
-  if (shortcutId !== undefined) return { shortcutId, to };
-  return { describeChat: () => describeWindowChat(session, place) };
+  const shortcut = shortcutId === undefined ? undefined : { shortcutId, to };
+  if (shortcut !== undefined && !mayUseWindow) return shortcut;
+  return { describeChat: () => describeWindowChat(session, place), shortcut };
 }
