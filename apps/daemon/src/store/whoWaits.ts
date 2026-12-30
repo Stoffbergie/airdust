@@ -9,6 +9,7 @@ import { asksForAnswer, isToSubscribers, queryReplyTargets } from "../outbox/rep
 import { FROM_APP_FLAG } from "./chatAuthorId.ts";
 import { isClosingMessage } from "./closingMessage.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
+import { endsSubscription } from "./mailHistory.ts";
 import { listThreadEntries } from "./MailThreadMessages.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
@@ -167,9 +168,11 @@ function doesMailWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean
   if (last === undefined) return false;
   const isAnswer = mails.some(({ author }) => author !== "someone-else");
   if (!isAnswer && isToSubscribers(store, last.id)) return false;
+  const message = last.read(true);
+  if (!isAnswer && endsSubscription(message.bodyParagraphs.join("\n"), last.subject)) return false;
   const ownAddresses = queryOwnMailAddresses(store.db);
   if (last.author !== "someone-else" && !isFormForMe(last, ownAddresses)) return false;
-  if (queryReplyTargets(store, last.read(true))?.isSendOnly !== false) return false;
+  if (queryReplyTargets(store, message)?.isSendOnly !== false) return false;
   const everywhere = readConversation(store, { ...row, answeredItemId: last.id });
   return !everywhere.some(
     ({ dateReceivedMs, senderEmail }) =>
