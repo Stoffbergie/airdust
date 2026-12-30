@@ -22,7 +22,9 @@ const CHECK_EVERY_MS = 5000;
 const SLEPT_MS = 15_000;
 const LONGEST_PAUSE_MS = 5 * 60_000;
 /** Teams can tell about a message a moment before it hands it out. */
-const LOOK_AGAIN_MS = [300, 2000];
+const LOOK_AGAIN_MS = 300;
+/** By then Teams hands out everything, also what a quicker look only got in part. */
+const LAST_LOOK_MS = 2000;
 
 interface TeamsNewsOptions {
   readonly store: StoreDb;
@@ -49,6 +51,7 @@ export class TeamsNews {
   private readonly lines = new Map<string, AccountLine>();
   private readonly reading = new Set<string>();
   private readonly toldWhileReading = new Set<string>();
+  private readonly lastLooks = new Map<string, ReturnType<typeof setTimeout>>();
   private timer: ReturnType<typeof setInterval> | undefined;
   private checkedAtMs = Date.now();
 
@@ -116,7 +119,10 @@ export class TeamsNews {
     try {
       const { close } = await listenToTeams(accountId, {
         onNews: (conversationId) => {
-          if (isWanted()) void this.read(accountId, conversationId);
+          const containerId = buildChatContainerId(accountId, conversationId);
+          this.readNowAndSoon(containerId, async () => {
+            if (isWanted()) await this.read(accountId, containerId);
+          });
         },
         onLost: noteLost,
       });
@@ -128,9 +134,18 @@ export class TeamsNews {
     }
   }
 
+  private readNowAndSoon(containerId: string, read: () => Promise<void>): void {
+    void read();
+    clearTimeout(this.lastLooks.get(containerId));
+    const lastLook = setTimeout(() => {
+      this.lastLooks.delete(containerId);
+      void read();
+    }, LAST_LOOK_MS);
+    this.lastLooks.set(containerId, lastLook.unref());
+  }
+
   /** Downloads a conversation, and once more when it had news again meanwhile. */
-  private async read(accountId: string, conversationId: string): Promise<void> {
-    const containerId = buildChatContainerId(accountId, conversationId);
+  private async read(accountId: string, containerId: string): Promise<void> {
     if (this.reading.has(containerId)) {
       this.toldWhileReading.add(containerId);
       return;
@@ -155,7 +170,7 @@ export class TeamsNews {
       await refreshChat(["teams"]);
       return;
     }
-    for (const pauseMs of [0, ...LOOK_AGAIN_MS]) {
+    for (const pauseMs of [0, LOOK_AGAIN_MS]) {
       await NodeTimersPromises.setTimeout(pauseMs, undefined, { ref: false });
       const { changed } = await readChatAgain(store, containerId, undefined);
       if (!changed) continue;
