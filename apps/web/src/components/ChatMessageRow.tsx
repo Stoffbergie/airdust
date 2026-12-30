@@ -24,7 +24,8 @@ const BESIDE_TOOLBAR =
 /** Shown on a message that comes into the inbox, while that is being chosen. */
 function InboxMark({ msg }: { readonly msg: ChatEntry }) {
   const { reach } = useContext(ChatSpotlightContext);
-  const isPost = msg.app === undefined && msg.parentId === undefined;
+  const isInChannel = msg.parentId === undefined || msg.isAlsoInChannel === true;
+  const isPost = msg.app === undefined && isInChannel;
   const comesIn =
     reach === "everything" ||
     (reach === "posts" && isPost) ||

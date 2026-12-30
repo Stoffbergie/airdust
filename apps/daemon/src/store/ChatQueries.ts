@@ -99,6 +99,7 @@ function hydrateChatMessageRow(
     ...readMessageBody(row),
     edited: row.edited_at !== null ? true : undefined,
     isDeleted: (row.flags_mask & DELETED_FLAG) !== 0 ? true : undefined,
+    isAlsoInChannel: (row.flags_mask & ALSO_IN_CHANNEL_FLAG) !== 0 || undefined,
     highlighted: (row.flags_mask & 16) !== 0,
     replyCount: row.reply_count,
     unsentReply: readUnsentState(row.unsent_reply_waits),

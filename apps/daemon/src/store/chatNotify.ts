@@ -139,10 +139,15 @@ const INBOX_ROW_REACH_SQL = `IIF(
   i.arrived_at <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
   ${buildReachSql("$.notify.before", "i.arrived_at")}, ${buildReachSql("$.notify", "i.arrived_at")})`;
 
+function buildPostsChosenSql(choice: ChoicePath): string {
+  return `(c.meta_json ->> '${choice}.reach' IS 'posts'
+    AND IFNULL(c.meta_json ->> '${choice}.isReachChosen', 1))`;
+}
+
 /** SQL that is true when all of conversation `c`, or its posts by choice, came in with row `i`. */
 export const IS_MORE_THAN_MENTIONS_WANTED_SQL = `(${INBOX_ROW_REACH_SQL} = 'everything'
-  OR (${INBOX_ROW_REACH_SQL} = 'posts' AND c.meta_json ->> '$.notify.reach' = 'posts'
-    AND IFNULL(c.meta_json ->> '$.notify.isReachChosen', 1)))`;
+  OR IIF(i.arrived_at <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
+    ${buildPostsChosenSql("$.notify.before")}, ${buildPostsChosenSql("$.notify")}))`;
 
 /**
  * SQL that is true for inbox row `i` of conversation `c` that only shows a post, where the person
