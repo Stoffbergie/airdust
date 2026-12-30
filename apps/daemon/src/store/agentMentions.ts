@@ -1,6 +1,5 @@
 import type {
   ChatPersonToMention,
-  ChatSourceId,
   WrittenLine,
   WrittenSpan,
   WrittenText,
@@ -153,15 +152,14 @@ export function refuseMentions({ text, written }: AgentText): void {
  */
 export function nameMentions(
   store: StoreDb,
-  chat: { readonly channelId: string; readonly source: ChatSourceId },
+  channelId: string,
   { text, written }: AgentText,
 ): AgentText {
   const lines = written ?? readPlainText(text);
   const isCode = findCode(lines);
   const prose = lines.filter((_, index) => isCode[index] !== true);
   if (!hasMentions(prose)) return { text, written };
-  if (chat.source === "whatsapp") refuseMentions({ text, written });
-  const { here, others, isComplete } = queryPeopleToMention(store.db, chat.channelId);
+  const { here, others, isComplete } = queryPeopleToMention(store.db, channelId);
   const mentionable = isComplete
     ? { people: here, outsiders: others }
     : { people: [...here, ...others], outsiders: [] };

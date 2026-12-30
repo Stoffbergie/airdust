@@ -154,7 +154,7 @@ function isAnswerGoingOut(store: StoreDb, connectionId: string, chatId: string):
 
 function createChatMessageDraft(
   store: StoreDb,
-  request: MessageRequest,
+  given: MessageRequest,
   chat: AllowedChat,
 ): DraftMessageOutcome {
   const { id: channelId, accountId, accountAddress, name, source } = chat;
