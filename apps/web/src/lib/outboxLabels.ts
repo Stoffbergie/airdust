@@ -263,15 +263,20 @@ export async function saveOutboxEdit(
 }
 
 /** Sends or retries an item from the Outbox page, showing a Cancel toast during undo grace. */
-export async function sendFromOutbox(outboxId: string, onCancel?: () => void): Promise<boolean> {
+export async function sendFromOutbox(
+  { id: outboxId, kind, people }: Pick<OutboxItemView, "id" | "kind" | "people">,
+  onCancel?: () => void,
+): Promise<boolean> {
   try {
     const res = await callDaemonRpc<{
       readonly state: string;
       readonly sendsAt?: number;
     }>("outbox.send", { outboxId });
     endReplyUndo(outboxId);
-    if (res.state === "confirmed") toast("This was already sent");
-    else if (res.state === "pending_undo" && onCancel !== undefined) {
+    if (res.state === "confirmed") {
+      const isOnlyAdded = kind === "event" && people.length === 0;
+      toast(isOnlyAdded ? "This is in your calendar" : "This was already sent");
+    } else if (res.state === "pending_undo" && onCancel !== undefined) {
       const text = res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Queued to send";
       toast(text, {
         ...undoTime(res.sendsAt),

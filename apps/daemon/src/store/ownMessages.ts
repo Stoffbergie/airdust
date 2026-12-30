@@ -18,9 +18,11 @@ import {
 import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
 import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import {
+  sendAgentEvent,
   sendAgentMessage,
   sendAgentReaction,
   sendAgentReply,
+  type SendEventOutcome,
   type SendMessageOutcome,
   type SendReactionOutcome,
   type SendReplyOutcome,
@@ -95,6 +97,8 @@ export interface ScopedMessages {
   draftReaction(reaction: NewReaction): DraftReactionOutcome;
   /** Reacts, or takes a reaction back, without asking. */
   sendReaction(reaction: NewReaction): SendReactionOutcome;
+  /** Adds an event and invites its people without asking, in a calendar the connection may. */
+  sendEvent(event: NewEvent): SendEventOutcome;
   /** The words that go out. A mail gets the signature that Apple Mail has for the account. */
   finishText(message: FinishedMessage): string;
   /** A message this connection wrote, and what became of it. */
@@ -233,6 +237,7 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
     sendMessage: (message) => sendAgentMessage(store, { ...grant, ...message }),
     draftReaction: (reaction) => createAgentReactionDraft(store, { ...reaction, ...drafting }),
     sendReaction: (reaction) => sendAgentReaction(store, { ...grant, ...reaction }),
+    sendEvent: (event) => sendAgentEvent(store, { ...grant, event }),
     finishText: ({ accountId, channelId, text }) => {
       if (channelId !== undefined) return text;
       const signature = grant.readSignature(accountId) ?? "";

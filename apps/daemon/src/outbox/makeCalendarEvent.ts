@@ -36,6 +36,8 @@ const CLEAR_CALENDAR_REFUSALS = new Set([
   "calendar_access_not_asked",
   "calendar_not_writable",
   "event_not_found",
+  "helper_missing",
+  "helper_spawn_failed",
 ]);
 
 const describeError = (error: unknown): string =>
@@ -109,6 +111,7 @@ export async function makeEvent(
   let refusal: string | undefined;
   const beforeSaving = () => {
     refusal = store.allowSend ? findRefusal(store, row) : "error:sending_off";
+    if (!store.safety.allowCalendarChanges) refusal = "error:calendar_changes_off";
     if (meeting.endAt < Date.now()) refusal = "error:over";
     if (refusal !== undefined) throw new KnownFailure("This may not be added any more");
     const lookalikeIds = findLookalikes(store, meeting).map(({ eventId }) => eventId);

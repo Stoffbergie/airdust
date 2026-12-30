@@ -34,6 +34,14 @@ const EVENT_PROBLEMS: Readonly<Partial<Record<string, string>>> = {
     "Its account or calendar was switched off in Airdust, or your access was taken away, so nobody was invited",
 };
 
+function describeProblem({ state, problem }: OwnMessage): string | undefined {
+  if (problem === undefined) return undefined;
+  if (problem === "offline" && state === "held") {
+    return "There was no connection in time. The person can still send it in Airdust";
+  }
+  return EVENT_PROBLEMS[problem] ?? "It was refused";
+}
+
 function readOwnId(params: Record<string, unknown>): string {
   const id = readText(params, "id");
   if (id !== "") return id;
@@ -44,7 +52,7 @@ function readOwnId(params: Record<string, unknown>): string {
 export const showOwnMessage: Operation = (scoped, params) => {
   const message = scoped.messages.read(readOwnId(params));
   if (message === undefined) return NOT_YOURS;
-  const { id, subject, state, goesOutAtMs, sentAtMs, problem } = message;
+  const { id, subject, state, goesOutAtMs, sentAtMs } = message;
   const isAhead = goesOutAtMs !== undefined && goesOutAtMs > Date.now();
   const goesOutAt = isAhead ? formatLocalIso(goesOutAtMs) : undefined;
   const sentAt = sentAtMs === undefined ? undefined : formatLocalIso(sentAtMs);
@@ -57,7 +65,7 @@ export const showOwnMessage: Operation = (scoped, params) => {
       goesOutAt,
       sentAt,
       note: STATE_NOTES[state],
-      reason: problem && (EVENT_PROBLEMS[problem] ?? "It was refused"),
+      reason: describeProblem(message),
       inCalendar: message.isInCalendar || undefined,
     },
   };

@@ -203,7 +203,11 @@ function check(
   payload: unknown,
   deps?: TeamsApiDeps,
 ): Promise<Arrival | undefined> {
-  if (isCreate(payload)) return checkNewMeeting(session, payload, deps);
+  if (isCreate(payload)) {
+    const { made } = payload;
+    if (made !== undefined) return Promise.resolve({ hasArrived: true, made });
+    return checkNewMeeting(session, payload, deps);
+  }
   if (isChange(payload)) return checkChange(session, payload, deps);
   if (isAnswer(payload)) return checkAnswer(session, payload, deps);
   if (isCancel(payload)) return checkCancel(session, payload, deps);
