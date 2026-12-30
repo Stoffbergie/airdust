@@ -22,7 +22,7 @@ import {
   useHeldRows,
 } from "../lib/inboxRows.ts";
 import type { InboxLines } from "../lib/look.ts";
-import type { RowNotice } from "../lib/rowNotices.ts";
+import { type RowNotice, useListScroll } from "../lib/rowNotices.ts";
 import { type RowsInView, useRowsInView } from "../lib/useRowsInView.ts";
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { InboxFeedLine } from "./InboxFeedLine.tsx";
@@ -188,6 +188,7 @@ export function InboxFeedList(props: {
   const listRef = useRef<HTMLDivElement>(null);
   const scrollTopRef = useRef(0);
   const inView = useRowsInView(listRef);
+  useListScroll(listRef);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const groups = useMemo(() => groupItems(items, sizes), [items, sizes]);
   const layout = useMemo(() => ({ lines, groups, sizes }), [lines, groups, sizes]);

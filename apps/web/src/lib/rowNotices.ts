@@ -1,11 +1,13 @@
 // @effect-diagnostics globalDate:off globalTimers:off
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { endTold, tell } from "./headerNotices.ts";
 import { orderForDisplay } from "./inboxItems.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
 
 const UNDO_MS = 8_000;
+/** How far a list may be scrolled while its first row still shows. */
+const FIRST_ROW_IN_SIGHT = 24;
 /** How long the row itself may stay in the list before the header says what happened to it. */
 const ROW_LEAVES_WITHIN_MS = 1_000;
 /** How long the list gets to show a row again whose notice was undone. */
@@ -60,6 +62,7 @@ interface LeftPlace {
 
 let notices: ReadonlyArray<RowNotice> = [];
 let shownListName: string | undefined;
+let readListScroll = (): number => 0;
 let shownItems: ReadonlyArray<ListedRow> = [];
 /** The rows that are really in that list, so not the ones that only stay for their notice. */
 let listedIds: ReadonlySet<string> = new Set();
@@ -131,7 +134,8 @@ function settleIfBack(notice: RowNotice): void {
 /** Has the header say a notice that has no place in the list it is about. */
 function placeNotice(notice: RowNotice): void {
   if (!notices.includes(notice) || undoing.has(notice)) return;
-  const hasPlaceInList = notice.list !== undefined && !isListed(notice);
+  const canWaitForList = notice.sendsAt === undefined || notice.list?.name === shownListName;
+  const hasPlaceInList = notice.list !== undefined && !isListed(notice) && canWaitForList;
   if (hasPlaceInList || hasOwnRow(notice)) {
     endTold(wordsId(notice));
     return;
@@ -144,6 +148,12 @@ function placeNotice(notice: RowNotice): void {
   });
 }
 
+/** Changes the list on screen. The header says what still goes out from another one. */
+function showListNamed(name: string | undefined): void {
+  shownListName = name;
+  for (const notice of notices.filter(({ sendsAt }) => sendsAt !== undefined)) placeNotice(notice);
+}
+
 /** Who or what a row is about, without the word that it was a draft. */
 export function readRowName(item: Pick<InboxItem, "sender">): string {
   return item.sender.replace(/^Draft · /, "");
@@ -153,6 +163,22 @@ export function readRowName(item: Pick<InboxItem, "sender">): string {
 export function readShownList(itemId: string): ShownList | undefined {
   if (shownListName === undefined || !shownItems.some(({ id }) => id === itemId)) return undefined;
   return { name: shownListName, rows: shownItems };
+}
+
+/** Lets the list on screen say how far down it is scrolled. */
+export function useListScroll(listRef: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    readListScroll = () => listRef.current?.scrollTop ?? 0;
+    return () => {
+      readListScroll = () => 0;
+    };
+  }, [listRef]);
+}
+
+/** Reads the list with this name when its first row is in sight, for a new row to stand there. */
+export function readListFromTop(name: string): ShownList | undefined {
+  const isTopInSight = shownListName === name && readListScroll() < FIRST_ROW_IN_SIGHT;
+  return isTopInSight ? { name, rows: shownItems } : undefined;
 }
 
 /** Says in the place of a row what just happened to it, with a way to undo that. */
@@ -229,10 +255,8 @@ export function useHasLeftRows(listName: string): boolean {
 export function useRowNotices<Row extends ListedRow>(listName: string, items: ReadonlyArray<Row>) {
   const all = useSyncExternalStore(subscribe, () => notices);
   useEffect(() => {
-    shownListName = listName;
-    return () => {
-      shownListName = undefined;
-    };
+    showListNamed(listName);
+    return () => showListNamed(undefined);
   }, [listName]);
   const shown = useMemo(() => {
     const listed = new Set(items.map(({ id }) => id));

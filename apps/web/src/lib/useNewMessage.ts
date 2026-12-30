@@ -17,6 +17,7 @@ import {
 import { hasWords, readDraftText, toSentText } from "./draftText.ts";
 import { tell } from "./headerNotices.ts";
 import { chooseSignature, isSignatureKnown } from "./mailSignature.ts";
+import type { StageNewMailInput } from "./newMailAction.ts";
 import { listChosen, moveToConversation } from "./newMessageHints.ts";
 import { showFailure } from "./notices.ts";
 import {
@@ -28,7 +29,6 @@ import {
 } from "./savedDrafts.ts";
 import { focusUnlessTyping } from "./textBoxFocus.ts";
 import { type EmailStart, useEmailDraft } from "./useEmailDraft.ts";
-import type { StageNewMailInput } from "./workspaceActions.ts";
 
 interface NewMessageInput {
   readonly start: EmailStart;
