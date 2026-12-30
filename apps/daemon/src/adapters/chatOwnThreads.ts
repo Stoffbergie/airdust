@@ -15,7 +15,7 @@ function readStoredFirstWords(
     store.db,
     `SELECT thread.value AS itemId, (SELECT MIN(created_at) FROM items
        WHERE (id = thread.value OR parent_item_id = thread.value)
-         AND (flags_mask & ${String(SELF_FLAG)}) != 0) AS ms
+         AND (flags_mask & ${String(SELF_FLAG)}) != 0 AND id NOT LIKE 'msg-local-%') AS ms
      FROM json_each(?) thread`,
     JSON.stringify(itemIds),
   );
