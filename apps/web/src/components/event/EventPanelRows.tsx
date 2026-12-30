@@ -57,7 +57,7 @@ export function EventPanelRows(props: RowsProps) {
           event={event}
           chosen={chosen}
           isForSeries={isAnswerForSeries}
-          isUnknown={view.meeting?.isAnswerUnknown ?? isAnswerUnknown(event)}
+          isUnknown={isAnswerUnknown(event) && view.meeting?.isAnswerUnknown !== false}
           disabled={isBusy}
           onAnswer={props.onAnswer}
           onAnswerInCalendar={props.onAnswerInCalendar}

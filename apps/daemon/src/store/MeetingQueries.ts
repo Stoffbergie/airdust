@@ -200,7 +200,9 @@ function hasUnknownAnswer(event: CalendarEventView, send: MeetingOutboxRow | und
   if (!isAnswerUnknown(event)) return false;
   if (send?.kind !== MEETING_KINDS.answer || send.state !== "confirmed") return true;
   const payload = parseJsonSafe<unknown>(send.payload_json, undefined);
-  return !isAnswer(payload) || payload.answer !== "accepted";
+  if (!isAnswer(payload) || payload.answer !== "accepted") return true;
+  const { target, isForSeries = false } = payload;
+  return !isForSeries && (target.eventId !== event.id || target.startAt !== event.startAt);
 }
 
 /**
