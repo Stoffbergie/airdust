@@ -19,9 +19,9 @@ const NAMED_ZONES: ReadonlyArray<readonly [pattern: RegExp, timeZone: string]> =
 ];
 /** Makes another clock of a zone, as in `UTC+3` or `CET -1`. */
 const OFFSET_BEHIND = /^ ?[+−-] ?\d/;
-/** Words for a clock that cannot be known, such as `IST`, `GMT+3` or `my time`. */
+/** Words for a clock that cannot be known, such as `IST`, `GMT+3`, `Europe/Berlin` or `my time`. */
 const UNKNOWN_ZONE =
-  /^(?:(?:UTC|GMT|utc|gmt|ist|msk|jst|kst|cst|cdt|mdt|aest|aedt|awst|nzst|nzdt|sgt|hkt|eet|eest|IST|MSK|JST|KST|CST|CDT|MST|MDT|CT|MT|AEST|AEDT|AWST|NZST|NZDT|SGT|HKT|EAT|WAT|EET|EEST)\b|(?:my|our|their|his|her|local) [Tt]ime\b)/;
+  /^(?:(?:UTC|GMT|utc|gmt|ist|msk|jst|kst|cst|cdt|mdt|aest|aedt|awst|nzst|nzdt|sgt|hkt|eet|eest|IST|MSK|JST|KST|CST|CDT|MST|MDT|CT|MT|AEST|AEDT|AWST|NZST|NZDT|SGT|HKT|EAT|WAT|EET|EEST)\b|(?:Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\/[A-Z]\w+|(?:my|our|their|his|her|local) [Tt]ime\b)/;
 /**
  * Words that only stand for a clock right behind a time, such as `PKT`, `Pacific` or `Montreal
  * time`.

@@ -33,7 +33,9 @@ const PART_OF_THIS_DAY = /\bthis (?:morning|afternoon|evening)\b/i;
 
 /** Whether a text names a day or a clock, which a time in the answer to it is then on. */
 export function namesDayOrClock(spans: ReadonlyArray<ChatTextSpan>): boolean {
-  const text = spans.map((span) => (isPlain(span) ? span.text : " ")).join("");
+  const text = spans
+    .map((span) => (isPlain({ ...span, code: undefined }) ? span.text : " "))
+    .join("");
   return (
     PART_OF_THIS_DAY.test(text) ||
     namesZone(text) ||
