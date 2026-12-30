@@ -124,6 +124,7 @@ function describeSend(row: MeetingOutboxRow): MeetingSendView {
     proposedEndAt: answer?.proposed?.endAt,
     isForSeries: answer?.isForSeries,
     isByMail: isMailMeeting(row.kind) || undefined,
+    isOnlyInCalendar: row.kind === CALENDAR_EVENT_KIND || undefined,
   };
 }
 

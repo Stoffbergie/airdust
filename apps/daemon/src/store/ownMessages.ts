@@ -182,7 +182,11 @@ function withdrawOwnMessage(
     const message = readOwnMessage(store, request);
     if (message === undefined) return undefined;
     const isMinuteOver = (message.goesOutAtMs ?? Number.POSITIVE_INFINITY) <= Date.now();
-    const isStoppable = message.state === "goingOut" && message.isSentByAgent && !isMinuteOver;
+    const isStoppable =
+      message.state === "goingOut" &&
+      message.isSentByAgent &&
+      !message.isInCalendar &&
+      !isMinuteOver;
     if (message.state !== "waiting" && !isStoppable) return { message, isWithdrawn: false };
     if (isStoppable) withdrawApprovedDraft(store, message.id);
     setInboxItemState(store, { id: message.id, state: "deleted" });

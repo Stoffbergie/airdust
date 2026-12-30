@@ -28,7 +28,7 @@ const PROBLEMS = {
     "This calendar can invite people from more than one account, and only the person can choose. Leave a draft with event",
   alreadyWaiting: "Your draft of this event is still waiting for the person to look at it",
   alreadySent:
-    "You added this event today already, or the person stopped it. Nothing was added again",
+    "You sent an event with this title and start in the last day, also if it was stopped or taken back. Nothing was added again. Leave a draft with event if it is still needed",
 } as const;
 
 const CHANGES_OFF = {

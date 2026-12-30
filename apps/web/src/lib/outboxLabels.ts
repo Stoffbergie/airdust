@@ -100,7 +100,7 @@ function describeEventStatus(item: OutboxItemView, detailed: boolean): string {
   }
   const isStopped = item.state === "failed" || item.reason === "sending_off";
   if (!isStopped) return STATE_LABELS[item.state] ?? "Queued to send";
-  if (item.reason === "mail") {
+  if (item.isInCalendar === true) {
     return detailed ? "In your calendar, but the invites were not sent" : "Invites not sent";
   }
   return detailed ? explainNewEventProblem(item.reason) : "Not added";

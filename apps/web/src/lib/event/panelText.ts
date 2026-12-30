@@ -81,6 +81,28 @@ function describeFailure(send: MeetingSendView): SendTrouble {
 /** Says why something did not reach the others. Nothing is said about what is on its way or arrived. */
 export function describeTrouble(send: MeetingSendView | undefined): SendTrouble | undefined {
   if (send === undefined) return undefined;
+  return send.isOnlyInCalendar === true ? describeCalendarTrouble(send) : describeSendTrouble(send);
+}
+
+/** The same for an event that nobody is invited to. */
+function describeCalendarTrouble({ state, problem }: MeetingSendView): SendTrouble | undefined {
+  if (state === "uncertain") {
+    return {
+      text: "The event may not have been added",
+      retryLabel: "Check again",
+      offersCalendar: true,
+    };
+  }
+  if (state !== "held" && state !== "failed") return undefined;
+  const isOver = problem === "over";
+  return {
+    text: explainNewEventProblem(problem),
+    retryLabel: isOver ? undefined : "Try again",
+    offersCalendar: isOver,
+  };
+}
+
+function describeSendTrouble(send: MeetingSendView): SendTrouble | undefined {
   const { state, problem } = send;
   const thing = SENT_THINGS[send.kind];
   if (state === "waiting" && problem === "offline") {

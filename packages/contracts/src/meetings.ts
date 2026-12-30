@@ -64,6 +64,8 @@ export const MeetingSendView = Schema.Struct({
   isForSeries: Schema.optional(Schema.Boolean),
   /** Whether people hear about it by mail instead of through Teams. */
   isByMail: Schema.optional(Schema.Boolean),
+  /** Whether it only goes into the calendar, because nobody is invited. */
+  isOnlyInCalendar: Schema.optional(Schema.Boolean),
 });
 export type MeetingSendView = typeof MeetingSendView.Type;
 

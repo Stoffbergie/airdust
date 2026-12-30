@@ -181,6 +181,7 @@ function mapEvent(row: OutboxItemRow, payload: Record<string, unknown>, text: Re
     kind: "event",
     source: "calendar",
     reason: readNewEventProblem(row, payload.made !== undefined),
+    isInCalendar: payload.made !== undefined,
     title: meeting.title,
     text: [describeOwnWhen(meeting), meeting.locationName, meeting.description]
       .filter(Boolean)
