@@ -78,6 +78,13 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     Electron.ipcRenderer.on("airdust:link-opened", tell);
     return () => Electron.ipcRenderer.off("airdust:link-opened", tell);
   },
+  onDraftLinkPointed: (
+    listener: (link: { readonly href: string; readonly x: number; readonly y: number }) => void,
+  ): (() => void) => {
+    const tell = (_event: unknown, link: Parameters<typeof listener>[0]) => listener(link);
+    Electron.ipcRenderer.on("airdust:draft-link-pointed", tell);
+    return () => Electron.ipcRenderer.off("airdust:draft-link-pointed", tell);
+  },
   checkForUpdates: (): Promise<{
     readonly status: "up_to_date" | "update_available" | "error";
     readonly currentVersion: string;

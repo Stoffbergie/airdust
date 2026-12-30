@@ -71,6 +71,19 @@ interface ScopedDbHost {
   readonly readFile: ReadFile;
 }
 
+/**
+ * Keeps the rights that count in these accounts. In a calendar that became read only that is only
+ * reading, whatever was given before.
+ */
+function limitRights(rights: AgentRights, accounts: ReadonlyArray<GrantableAccount>): AgentRights {
+  const writableIds = accounts.filter(({ readOnly }) => !readOnly).map(({ id }) => id);
+  return withoutLooseRights({
+    ...rights,
+    read: accounts.map(({ id }) => id),
+    draft: writableIds.filter((id) => rights.draft.includes(id)),
+  });
+}
+
 /** Creates a fail-closed `ScopedDb` bound to currently enabled accounts inside an authorized grant. */
 export function createScopedDb(
   host: ScopedDbHost,
@@ -86,7 +99,7 @@ export function createScopedDb(
     grant.rights.read.includes(id),
   );
   const accountIds = accounts.map((account) => account.id);
-  const rights = withoutLooseRights({ ...grant.rights, read: accountIds });
+  const rights = limitRights(grant.rights, accounts);
   return {
     connectionId: grant.connectionId,
     accounts,
