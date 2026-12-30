@@ -232,7 +232,13 @@ function StagedReplyEntry(props: StagedReplyProps) {
   return (
     <MailEntry
       id={reply.id}
-      face={{ initials: initialsOf(reply.author), tint: "e", senderEmail: reply.account }}
+      face={{
+        initials: initialsOf(reply.author),
+        tint: "e",
+        avatarUrl: reply.avatarUrl,
+        senderEmail: reply.account,
+        isOwn: true,
+      }}
       name="You"
       writer={reply.sentBy !== undefined && <WrittenBy name={reply.sentBy} />}
       when={describeProgress(reply, departure, actions.isOffline)}

@@ -62,6 +62,19 @@ export function readPersonPictureUrl(
   return pictureId && toPictureUrl(pictureId);
 }
 
+/** Finds a picture of the person themselves, first from the account with this address. */
+export function readOwnPictureUrl(db: DatabaseSync, address: string): string | undefined {
+  const row = sqlGet<{ readonly picture_id: string }>(
+    db,
+    `SELECT picture_id FROM person_pictures JOIN accounts ON accounts.id = account_id
+     WHERE person_key = ? AND picture_id IS NOT NULL AND enabled = 1
+     ORDER BY lower(address) = lower(?) DESC, source = 'teams' DESC, account_id LIMIT 1`,
+    SELF_PERSON,
+    address,
+  );
+  return row && toPictureUrl(row.picture_id);
+}
+
 /** Finds pictures for a list, reading them all at once unless only a few of its rows are read. */
 export function findPicturesFor(
   db: DatabaseSync,
