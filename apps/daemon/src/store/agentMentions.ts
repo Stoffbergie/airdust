@@ -162,6 +162,26 @@ export function refuseMentions({ text, written }: AgentText): void {
 }
 
 /**
+ * Has a whole name typed as `@Ann Lee` or `@design-team` count as naming them, which is what it
+ * looks like. A name that several people have stays the words it is.
+ */
+function markTypedNames(
+  line: WrittenLine,
+  people: ReadonlyArray<ChatPersonToMention>,
+): WrittenLine {
+  const names = people.map(({ name }) => name).toSorted((a, b) => b.length - a.length);
+  const single = names.filter((name) => names.indexOf(name) === names.lastIndexOf(name));
+  const isTyped = (name: string) => line.spans.some(({ text }) => text.includes(`@${name}`));
+  const typed = single.filter(isTyped).map((name) => RegExp.escape(name));
+  if (typed.length === 0) return line;
+  const typedRe = new RegExp(`(?<![^\\s(])@(${typed.join("|")})(?![\\p{L}\\p{N}_-])`, "gu");
+  const spans = line.spans.map((span) =>
+    span.href === undefined ? { ...span, text: span.text.replace(typedRe, "<@$1>") } : span,
+  );
+  return { ...line, spans };
+}
+
+/**
  * Has a chat message name the people a connection wrote as `<@Name>`. It is refused when that is
  * nobody or several people, so that no other person is told. Somebody who is not known to be in the
  * chat counts only while not everyone in it is known. WhatsApp only takes the words themselves.
@@ -172,14 +192,18 @@ export function nameMentions(
   { text, written }: AgentText,
 ): AgentText {
   if (channelId.startsWith("whatsapp:")) refuseMentions({ text, written });
-  const lines = written ?? readPlainText(text);
-  const isCode = findCode(lines);
-  const prose = lines.filter((_, index) => isCode[index] !== true);
-  if (!hasMentions(prose)) return { text, written };
+  const typed = written ?? readPlainText(text);
+  if (!text.includes("@")) return { text, written };
   const { here, others, isComplete } = queryPeopleToMention(store.db, channelId);
   const mentionable = isComplete
     ? { people: here, outsiders: others }
     : { people: [...here, ...others], outsiders: [] };
+  const isCode = findCode(typed);
+  const lines = typed.map((line, index) =>
+    isCode[index] === true ? line : markTypedNames(line, mentionable.people),
+  );
+  const prose = lines.filter((_, index) => isCode[index] !== true);
+  if (!hasMentions(prose)) return { text, written };
   if (hasSplitMentions(prose)) {
     refuse("Put bold and other marks around <@Name>, not inside it. Nothing was written");
   }

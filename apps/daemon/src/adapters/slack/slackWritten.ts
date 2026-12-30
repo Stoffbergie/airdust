@@ -17,6 +17,7 @@ const MAX_BLOCK_TEXT = 12_000;
 /** Slack cuts off a message with more text than this. */
 const MAX_TEXT = 40_000;
 const USER_ID_RE = /^[UW][A-Z0-9]+$/;
+const GROUP_ID_RE = /^S[A-Z0-9]+$/;
 const TYPED_EMOJI_RE = /(?<![^\s]):(?<name>[a-z0-9_+'-]*[a-z+][a-z0-9_+'-]*|-1|100):(?![^\s])/g;
 const LIST_MARKS = { text: "", item: "• ", quote: "> " } as const;
 const SECTION_TYPES = { text: "rich_text_section", quote: "rich_text_quote" } as const;
@@ -59,16 +60,18 @@ function toTextElements(span: WrittenSpan): ReadonlyArray<RichTextElement> {
   return elements;
 }
 
-/** Ids of people are kept in lower case here, whichever app they are from. */
-function readUserId({ mentionId = "" }: WrittenSpan): string | undefined {
+/** Reads whom a span names. Ids are kept in lower case here, whichever app they are from. */
+function readNamed({ mentionId = "" }: WrittenSpan) {
   const id = mentionId.toUpperCase();
-  return USER_ID_RE.test(id) ? id : undefined;
+  if (USER_ID_RE.test(id)) return { element: { type: "user", user_id: id }, markup: `<@${id}>` };
+  if (!GROUP_ID_RE.test(id)) return undefined;
+  return { element: { type: "usergroup", usergroup_id: id }, markup: `<!subteam^${id}>` };
 }
 
 function toElements(span: WrittenSpan): ReadonlyArray<RichTextElement> {
   const { text, href, emoji } = span;
-  const userId = readUserId(span);
-  if (userId !== undefined) return [{ type: "user", user_id: userId, ...styleOf(span) }];
+  const named = readNamed(span);
+  if (named !== undefined) return [{ ...named.element, ...styleOf(span) }];
   if (emoji !== undefined) return [{ type: "emoji", name: emoji }];
   if (href !== undefined) return [{ type: "link", url: href, text, ...styleOf(span) }];
   return toTextElements(span);
@@ -98,8 +101,8 @@ function toRichTextPart({ kind, lines, start = 1 }: WrittenRun): RichTextElement
 
 function toMarkup(span: WrittenSpan): string {
   const { href } = span;
-  const userId = readUserId(span);
-  if (userId !== undefined) return `<@${userId}>`;
+  const named = readNamed(span);
+  if (named !== undefined) return named.markup;
   let text = escapeSlackText(span.text);
   if (href !== undefined) {
     const isBare = href === span.text;

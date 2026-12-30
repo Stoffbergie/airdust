@@ -25,6 +25,7 @@ import {
   noteChatRead,
   readChatReadAtMs,
 } from "./chatReach.ts";
+import { ensureMentionGroups } from "./mentionGroups.ts";
 import { ensureOwnEmoji } from "./ownEmoji.ts";
 import { isTeamsRenewalExpected, isTeamsSignInComing } from "./teams/teamsSignInRenewal.ts";
 
@@ -105,6 +106,7 @@ async function finishHealthyChatSync(
     noteChatProblem(account.id, err),
   );
   if (isStillOn() && (await ensureOwnEmoji(store, driver))) onStored();
+  if (isStillOn()) await ensureMentionGroups(store, driver);
   if (isStillOn() && (await driver.improveOlderMessages?.()) === true) onStored();
 }
 
