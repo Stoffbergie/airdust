@@ -1,7 +1,7 @@
 import { describeOwnWhen } from "../outbox/mailMeetingText.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
 import { findWaiting } from "./AgentEventDraft.ts";
-import type { ChangeableEvent } from "./changeableEvent.ts";
+import { type ChangeableEvent, isSameTime } from "./changeableEvent.ts";
 import type { DraftEvent } from "./draftEvent.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -27,9 +27,7 @@ function isNew({ before, title, notes, event }: EventChange): boolean {
   return (
     title !== before.title ||
     notes !== before.notes ||
-    event.startAt !== before.startAt ||
-    event.endAt !== before.endAt ||
-    event.isAllDay !== before.isAllDay ||
+    !isSameTime(event, before) ||
     event.locationName !== before.locationName
   );
 }

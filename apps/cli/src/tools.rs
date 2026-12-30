@@ -54,10 +54,10 @@ fn describe_act(can_send: bool) -> Value {
             "account": plain,
             "emoji": text("For react: 👍, or a name like :tada:"),
             "remove": { "type": "boolean", "description": "Take the reaction back, also one the person put there" },
-            "start": text("Only for events, as are end, place and teams. Like 2026-12-08T14:00 in the person's time zone or 2026-12-08T14:00+02:00. Only days for a whole-day event"),
+            "start": text("Only for events, as are end and place. Like 2026-12-08T14:00 in the person's time zone or 2026-12-08T14:00+02:00. Only days for a whole-day event"),
             "end": plain,
             "place": plain,
-            "teams": { "type": "boolean", "description": "Add a Teams call" }
+            "teams": { "type": "boolean", "description": "Add a Teams call. Only for event and send_event" }
         }),
     )
 }

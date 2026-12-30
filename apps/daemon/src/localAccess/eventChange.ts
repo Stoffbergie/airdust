@@ -1,20 +1,28 @@
 // @effect-diagnostics globalDate:off
+import { removeJoinText } from "@airdust/shared/calendarLinks";
+
 import type { EventChange } from "../store/AgentEventChange.ts";
-import type { ChangeableEvent, UnchangeableReason } from "../store/changeableEvent.ts";
+import {
+  type ChangeableEvent,
+  isSameTime,
+  type UnchangeableReason,
+} from "../store/changeableEvent.ts";
 import type { ScopedDb } from "../store/ScopedDb.ts";
-import { formatLocalIso } from "../store/ScopedItem.ts";
 import {
   ArgumentError,
   type CallArguments,
+  readDate,
   readExactText,
   readId,
   readText,
   requireShort,
 } from "./callArguments.ts";
 import { describeDraft } from "./describeUse.ts";
-import { describeEvent, draftEvent, readTimes, sendEvent } from "./newEvent.ts";
+import { describeEvent, draftEvent, sendEvent } from "./newEvent.ts";
 import type { Operation } from "./ScopeGuard.ts";
 
+const SECOND_MS = 1000;
+const DAY_MS = 86_400_000;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const forbid = (message: string) => ({ ok: false, code: "forbidden", message }) as const;
@@ -25,8 +33,10 @@ const UNCHANGEABLE = {
     code: "notFound",
     message: "No event with that id is available. Ask for a new id with look",
   },
-  notInCalendarYet: forbid("This event is still on its way to the calendar. Try again in a minute"),
-  notTheirs: forbid("The person cannot change this event, because somebody else made it"),
+  notInCalendarYet: forbid("This event is not in the calendar yet, so it cannot be changed"),
+  locked: forbid(
+    "This event cannot be changed. It was cancelled, somebody else made it, or its calendar is read only",
+  ),
   hasPeople: forbid(
     "Other people are in this event, and a change would reach them. Ask the person to change it",
   ),
@@ -41,42 +51,65 @@ const has = (params: CallArguments, key: string) => (params[key] ?? undefined) !
 const readLine = (params: CallArguments, key: string) =>
   readExactText(params, key).replace(/\s+/g, " ").trim();
 
-/** Writes a time the way it is given in a call, with only the day for whole days. */
-function writeTime(timestampMs: number, isDay: boolean): string {
-  const iso = formatLocalIso(timestampMs);
-  return isDay ? iso.slice(0, 10) : iso;
+/** Gives the start of the last day of an event of whole days. */
+const readLastDay = ({ startAt, endAt }: Pick<ChangeableEvent, "startAt" | "endAt">) =>
+  new Date(Math.max(startAt, endAt - 1)).setHours(0, 0, 0, 0);
+
+/** Finds the last day of an event that is on as many days as before from its new first day. */
+function moveLastDay(startAt: number, before: ChangeableEvent): number {
+  const first = new Date(before.startAt).setHours(0, 0, 0, 0);
+  const daysAfterFirst = Math.round((readLastDay(before) - first) / DAY_MS);
+  const last = new Date(startAt);
+  return last.setDate(last.getDate() + daysAfterFirst);
+}
+
+/** Reads whether the event is for whole days from now on, or nothing when no time is given. */
+function readIsAllDay(params: CallArguments, before: ChangeableEvent): boolean | undefined {
+  const given = [readText(params, "start"), readText(params, "end")].filter((text) => text !== "");
+  if (given.length === 0) return undefined;
+  const isAllDay = given.every((text) => DAY_RE.test(text));
+  if (!isAllDay && given.some((text) => DAY_RE.test(text))) {
+    throw new ArgumentError("Give start and end both with a time, or both without for whole days");
+  }
+  if (isAllDay !== before.isAllDay && given.length === 1) {
+    throw new ArgumentError(
+      "Give both start and end to turn an event into whole days, or whole days into times",
+    );
+  }
+  return isAllDay;
 }
 
 /** Reads the new times. When only the start is given, the event lasts as long as before. */
 function readNewTimes(params: CallArguments, before: ChangeableEvent) {
-  const { startAt, endAt, isAllDay } = before;
-  if (!has(params, "start") && !has(params, "end")) return { startAt, endAt, isAllDay };
-  const start = readText(params, "start") || writeTime(startAt, isAllDay);
-  const end = readText(params, "end");
-  if (end !== "" || DAY_RE.test(start) !== isAllDay) return readTimes({ start, end });
-  const first = readTimes({
-    start,
-    end: isAllDay ? "" : writeTime(Date.parse(start) + endAt - startAt, false),
-  });
-  if (!isAllDay) return first;
-  const dayCount = Math.round((endAt - startAt) / 86_400_000);
-  const last = new Date(first.startAt);
-  last.setDate(last.getDate() + Math.max(dayCount, 1) - 1);
-  return readTimes({ start, end: writeTime(last.getTime(), true) });
+  const startAt = readDate(params, "start") ?? before.startAt;
+  const end = readDate(params, "end");
+  const isAllDay = readIsAllDay(params, before);
+  if (isAllDay === undefined) return before;
+  const lastDay = end ?? moveLastDay(startAt, before);
+  const endAt = isAllDay
+    ? new Date(lastDay).setHours(24, 0, 0, 0) - SECOND_MS
+    : (end ?? startAt + before.endAt - before.startAt);
+  if (endAt <= startAt) throw new ArgumentError("end has to be after start");
+  const times = { startAt, endAt, isAllDay };
+  return isSameTime(times, before) ? before : times;
 }
 
 /** Completes what the connection gave with what the event has now. */
 function readChange(params: CallArguments, before: ChangeableEvent): EventChange {
-  const title = has(params, "subject") ? readLine(params, "subject") : before.title;
-  if (title === "") throw new ArgumentError("An event cannot be without a title");
+  const isRenamed = has(params, "subject");
+  const title = isRenamed ? readLine(params, "subject") : before.title;
+  const { startAt, endAt, isAllDay } = readNewTimes(params, before);
+  if (isRenamed && title === "") throw new ArgumentError("An event cannot be without a title");
   return {
     before,
     title,
     notes: has(params, "text")
-      ? requireShort(readExactText(params, "text").replace(/\r\n?/g, "\n").trim())
+      ? requireShort(removeJoinText(readExactText(params, "text").replace(/\r\n?/g, "\n")).trim())
       : before.notes,
     event: {
-      ...readNewTimes(params, before),
+      startAt,
+      endAt,
+      isAllDay,
       locationName: has(params, "place") ? readLine(params, "place") : before.locationName,
     },
   };

@@ -79,7 +79,7 @@ function readCalendar(scoped: ScopedDb, params: Record<string, unknown>): Calend
 }
 
 /** Reads when an event is. Two days without a time make it last from the first through the last. */
-export function readTimes(params: Record<string, unknown>) {
+function readTimes(params: Record<string, unknown>) {
   const [start, end] = [readText(params, "start"), readText(params, "end")];
   const isAllDay = DAY_RE.test(start);
   const startAt = readDate(params, "start");
@@ -123,7 +123,7 @@ export function describeEvent(
   return {
     calendar: calendar.name,
     start: write(startAt),
-    end: write(endAt),
+    end: write(isAllDay ? Math.max(startAt, endAt - 1) : endAt),
     place: locationName || undefined,
     teams: withCall || undefined,
   };

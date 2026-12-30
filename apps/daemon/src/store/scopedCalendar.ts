@@ -14,6 +14,7 @@ import { DAY_MS } from "./queryRows.ts";
 import {
   describeLastDay,
   describeTimes,
+  findReadableEvent,
   foldCalendars,
   hasReadableCalendar,
   listAsked,
@@ -147,7 +148,10 @@ export function openScopedCalendar(
     listEvents: (range, page) => listScopedEvents(db, accountIds, { range, page }),
     listBusyTimes: (range) => listScopedBusyTimes(db, accountIds, range),
     canChange: safety.allowCalendarChanges,
-    findChangeable: (id) => findChangeableEvent(db, accountIds, id),
+    findChangeable: (id) =>
+      findReadableEvent(db, accountIds, id) === undefined
+        ? "notFound"
+        : findChangeableEvent(db, accountIds, id),
     findInviteKind: (calendarId) =>
       accountIds.includes(calendarId) ? findInviteRoute(db, calendarId)?.kind : undefined,
   };
