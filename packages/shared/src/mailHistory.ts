@@ -46,7 +46,9 @@ function introducesQuote(lines: ReadonlyArray<string>): boolean {
   if (quoteAt < 1 || !(YEAR.test(first) || TIME.test(first))) return false;
   const intro = lines.slice(0, quoteAt).join(" ").trim();
   const saysWho = ADDRESS.test(intro) || (YEAR.test(intro) && TIME.test(intro));
-  const startsLater = introducesQuote(lines.slice(1));
+  const startsLater = lines
+    .slice(1, quoteAt)
+    .some((_, index) => introducesQuote(lines.slice(index + 1)));
   return INTRO_END.test(intro) && saysWho && !startsLater;
 }
 
