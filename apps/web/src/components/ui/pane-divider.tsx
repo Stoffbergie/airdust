@@ -72,6 +72,7 @@ export function PaneDivider(props: {
     <div
       ref={dividerRef}
       role="separator"
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the arrow keys move it
       tabIndex={0}
       aria-orientation="vertical"
       aria-label={props.label}
