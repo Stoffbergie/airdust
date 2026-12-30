@@ -62,7 +62,7 @@ function readDay(text: string, clock: TimeClock): TimeRange | undefined {
   const possible = days.filter(
     ({ fromMs, toMs }) => (!isOnlyComing || toMs > nowMs) && (!isOnlyPast || fromMs <= nowMs),
   );
-  const onWeekday = days.find(
+  const onWeekday = possible.find(
     ({ fromMs }) =>
       new Date(fromMs).getDay() === date.weekday &&
       Math.abs(new Date(fromMs).getFullYear() - thisYear) <= 2,
