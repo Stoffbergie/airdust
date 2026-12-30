@@ -137,7 +137,7 @@ function findCode(lines: WrittenText): ReadonlyArray<boolean> {
   return findCodeKinds(written).map((kind) => kind !== undefined);
 }
 
-/** Refuses a mail that names people the way a chat message does. */
+/** Refuses words that name people the way a chat message does, where that tells nobody. */
 export function refuseMentions({ text, written }: AgentText): void {
   const lines = written ?? readPlainText(text);
   const isCode = findCode(lines);
@@ -149,13 +149,14 @@ export function refuseMentions({ text, written }: AgentText): void {
 /**
  * Has a chat message name the people a connection wrote as `<@Name>`. It is refused when that is
  * nobody or several people, so that no other person is told. Somebody who is not known to be in the
- * chat counts only while not everyone in it is known.
+ * chat counts only while not everyone in it is known. WhatsApp only takes the words themselves.
  */
 export function nameMentions(
   store: StoreDb,
   channelId: string,
   { text, written }: AgentText,
 ): AgentText {
+  if (channelId.startsWith("whatsapp:")) refuseMentions({ text, written });
   const lines = written ?? readPlainText(text);
   const isCode = findCode(lines);
   const prose = lines.filter((_, index) => isCode[index] !== true);

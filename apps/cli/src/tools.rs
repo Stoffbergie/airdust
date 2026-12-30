@@ -23,7 +23,7 @@ fn describe(name: &str, description: &str, annotations: Value, properties: Value
 fn describe_act(can_send: bool) -> Value {
     let mut kinds = vec!["reply", "new", "react", "event", "status", "withdraw"];
     let mut description =
-        "Write a message, react to a Slack or Teams message, or write an event for a calendar, for the person to approve. Nobody is invited before that"
+        "Write a message, react to a chat message, or write an event for a calendar, for the person to approve. Nobody is invited before that"
             .to_string();
     if can_send {
         kinds.extend(["send", "send_new", "send_react", "send_event"]);
@@ -53,7 +53,7 @@ fn describe_act(can_send: bool) -> Value {
             "subject": plain,
             "account": plain,
             "emoji": text("For react: 👍, or a name like :tada:"),
-            "remove": { "type": "boolean", "description": "Take your reaction back" },
+            "remove": { "type": "boolean", "description": "Take the reaction back, also one the person put there" },
             "start": text("Only for event and send_event, as are end, place and teams. Like 2026-12-08T14:00 in the person's time zone or 2026-12-08T14:00+02:00. Only days for a whole-day event"),
             "end": plain,
             "place": plain,

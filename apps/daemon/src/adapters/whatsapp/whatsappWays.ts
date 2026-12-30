@@ -1,6 +1,6 @@
 import type { WhatsAppSession } from "./whatsappFolder.ts";
 import { isPageLinked } from "./whatsappPage.ts";
-import { findSendShortcut } from "./whatsappShortcut.ts";
+import { findSendShortcut, hasSendShortcut } from "./whatsappShortcut.ts";
 import { mayUseWindows } from "./whatsappWindow.ts";
 import { describeWindowChat, type PlaceInWhatsApp, type WindowChat } from "./whatsappWindowChat.ts";
 
@@ -30,6 +30,14 @@ export async function findShortcut(
   const shortcutId = await findSendShortcut();
   if (shortcutId === undefined && !isPageLinked()) return "whatsapp_no_shortcut";
   return { shortcutId };
+}
+
+/**
+ * Whether the reply of an agent quotes the message it answers. The shortcut only sends plain texts,
+ * so a Mac that may have just that sends the reply without it.
+ */
+export function canQuoteInWhatsApp(): boolean {
+  return isPageLinked() || !hasSendShortcut();
 }
 
 /** Picks how one part of a message goes out: a text by the shortcut, anything else in the window. */

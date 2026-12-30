@@ -2,6 +2,7 @@
 import * as NodeTimersPromises from "node:timers/promises";
 
 import { ChatEditRefusal } from "../chatEditRefusal.ts";
+import { toPlainEmoji } from "../emojiLook.ts";
 import { isWhatsAppOpen, openWhatsAppHidden } from "./whatsappApp.ts";
 import type { WhatsAppSession } from "./whatsappFolder.ts";
 import { WHATSAPP_REASONS } from "./whatsappReasons.ts";
@@ -16,8 +17,6 @@ import { describeWindowChat, type PlaceInWhatsApp, readPlace } from "./whatsappW
 
 const LOOK_INTERVAL_MS = 400;
 const LOOK_FOR_MS = 8000;
-/** The sign that asks for the coloured look of an emoji. */
-const EMOJI_LOOK = "\u{fe0f}";
 
 /** A message whose reaction changes, and the person's own reaction to it from then on. */
 interface OwnReaction {
@@ -29,21 +28,27 @@ interface OwnReaction {
   readonly mayReact: () => boolean;
   /** Whether the person picked nothing else for the message meanwhile. */
   readonly isWanted: () => boolean;
+  /** Whether taking it back leaves another one the person has by now. */
+  readonly keepsOthers: boolean;
 }
 
 function refuse(reason: string): ChatEditRefusal {
   return new ChatEditRefusal({ message: WHATSAPP_REASONS[reason] ?? "" });
 }
 
-/** Whether WhatsApp has the reaction, or no own one at all when it was taken back. */
-function isThere({ session, place, emoji, isOn }: OwnReaction): boolean {
-  const toPlain = (value: string) => value.replaceAll(EMOJI_LOOK, "");
+/**
+ * Whether WhatsApp has the reaction. When it was taken back, whether it has no own one at all, or
+ * none like it when others are kept.
+ */
+function isThere({ session, place, emoji, isOn, keepsOthers }: OwnReaction): boolean {
   const message = readPlace(session, place).find(
     ({ externalId }) => externalId === place.reachesId,
   );
-  const own = message?.reactions.filter(({ meReacted }) => meReacted) ?? [];
-  if (!isOn) return own.length === 0;
-  return own.some((reaction) => toPlain(reaction.emoji) === toPlain(emoji));
+  if (message === undefined) return false;
+  const own = message.reactions.filter(({ meReacted }) => meReacted);
+  const isSame = own.some((reaction) => toPlainEmoji(reaction.emoji) === toPlainEmoji(emoji));
+  if (isOn) return isSame;
+  return keepsOthers ? !isSame : own.length === 0;
 }
 
 /** Whether WhatsApp has stored it by now, as far as it can be read at this moment. */
@@ -57,13 +62,18 @@ function isStored(reaction: OwnReaction): boolean {
 
 /** Reacts in WhatsApp's window, after waiting a while when the person is using WhatsApp. */
 async function reactWhenFree(reaction: OwnReaction): Promise<string | undefined> {
-  const { session, place, emoji, isOn, mayReact, isWanted } = reaction;
+  const { session, place, emoji, isOn, mayReact, isWanted, keepsOthers } = reaction;
   const task = { kind: "react", messageId: place.reachesId, emoji, isOn } as const;
-  const describeWhenAllowed = () =>
-    mayReact() && isWanted() ? describeWindowChat(session, place) : undefined;
+  let isGone = false;
+  const describeWhenAllowed = () => {
+    if (!mayReact() || !isWanted()) return undefined;
+    isGone = !isOn && keepsOthers && isThere(reaction);
+    return isGone ? undefined : describeWindowChat(session, place);
+  };
   const deadline = Date.now() + FREE_WAIT_MS;
   for (;;) {
     const { reason } = await runInWindow(describeWhenAllowed, task);
+    if (isGone) return undefined;
     const canWait = reason !== undefined && isFreeLater(reason) && Date.now() < deadline;
     if (!canWait) return reason;
     await NodeTimersPromises.setTimeout(FREE_INTERVAL_MS);

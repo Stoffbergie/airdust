@@ -313,7 +313,7 @@ fn usage() -> String {
          Send a new mail or chat message to anyone, if this token may, after one minute\n  \
          attach <file>     Hand over a file, and get the id to send it with\n  \
          react <id> <emoji> [--remove]\n                    \
-         React to one Slack or Teams message, or take that back, once you approve it\n  \
+         React to one chat message, or take a reaction back, once you approve it\n  \
          send-react <id> <emoji> [--remove]\n                    \
          The same without asking, if this token may, after one minute\n  \
          status <id>       Show what became of a message you wrote\n  \

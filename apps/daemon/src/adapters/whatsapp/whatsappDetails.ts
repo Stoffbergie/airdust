@@ -1,6 +1,7 @@
 import type { ChatButtonView, ChatReactionView, ChatTextSpan } from "@airdust/contracts";
 
 import { listReactors } from "../chatMessage.ts";
+import { toShownEmoji } from "../emojiLook.ts";
 import {
   decodeProtobufText,
   type ProtobufField,
@@ -149,7 +150,7 @@ export function readWhatsAppReactions(
     }
     if (field === 2) emojiByPerson.set(selfId, readText(details, 2));
   }
-  const peopleByEmoji = Map.groupBy(emojiByPerson, ([, emoji]) => emoji);
+  const peopleByEmoji = Map.groupBy(emojiByPerson, ([, emoji]) => toShownEmoji(emoji) ?? emoji);
   peopleByEmoji.delete("");
   return [...peopleByEmoji].map(([emoji, entries]) => ({
     emoji,
