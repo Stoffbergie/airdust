@@ -88,6 +88,7 @@ export function InboxSection({ ws }: { readonly ws: Workspace }) {
         hiddenAccountIds: ws.calendarVisibility.hiddenAccountIds,
       }}
       items={ws.visibleInboxItems}
+      listKey={ws.inboxListKey}
       selectedItem={ws.selectedInboxItem}
       openedMention={ws.openedMention}
       renderReminder={(opened) => <RemindersSection ws={ws} only={opened} />}

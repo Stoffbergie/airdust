@@ -10,6 +10,7 @@ import {
   toDateKey,
 } from "../../lib/calendarDates.ts";
 import { toInstant } from "../../lib/dayTime.ts";
+import { useIsOffline } from "../../lib/networkContext.ts";
 import { clearOutOfOffice, setOutOfOffice } from "../../lib/ownPresence.ts";
 import type { Clock } from "../../lib/useClock.ts";
 import { ActionButton } from "../ui/action-button.tsx";
@@ -103,12 +104,16 @@ function AwayFooter(props: {
   readonly onClose: () => void;
 }) {
   const { firstDay, today, isOn } = props;
+  const isOffline = useIsOffline();
   const startDay = formatDayInSentence(firstDay, today);
   const startsOn = startDay === "tomorrow" ? startDay : `on ${startDay}`;
   const start = firstDay > today ? `Starts by itself ${startsOn}` : "Starts now";
+  const onlineNote = isOn ? "" : start;
   return (
     <>
-      <span className="mr-auto text-[13px] text-ink-muted">{isOn ? "" : start}</span>
+      <span className="mr-auto text-[13px] text-ink-muted">
+        {isOffline ? "You’re offline. Changes go out once you’re back." : onlineNote}
+      </span>
       {isOn ? (
         <ActionButton tone="ghost" onClick={props.onTurnOff}>
           Turn off

@@ -259,7 +259,9 @@ export class OwnPresenceChoices {
     send: () => Promise<boolean>,
   ): Promise<void> {
     const text = JSON.stringify(wanted);
-    const before = readTold(this.read()[told.kind][told.accountId]);
+    const before = readTold(this.read()[told.kind][told.accountId]).filter(
+      (choice) => JSON.stringify(choice) !== text,
+    );
     if (wanted !== undefined) this.noteTold(told, UNSURE + JSON.stringify([...before, wanted]));
     const isShown = await send();
     this.noteTold(told, isShown ? text : undefined);

@@ -1,6 +1,7 @@
 import {
   type AgentReaction,
   ALREADY_SO,
+  cancelQueuedReactions,
   claimReaction,
   isReactionOfDraft,
   readQueuedReaction,
@@ -77,21 +78,16 @@ async function sendInOrder(changeKey: string, change: ReactionChange): Promise<v
   }
 }
 
-interface OwnReaction {
-  readonly emoji: string;
-  readonly key?: string | undefined;
-}
-
 /** A message that takes one reaction, while the person's last pick for it is not settled. */
 interface OnlyReaction {
   lastPick: object | undefined;
   /** What the person's reaction was before, or is since a pick went through. */
-  there: OwnReaction | undefined;
+  there: ReactionName | undefined;
 }
 
 const onlyReactions = new Map<string, OnlyReaction>();
 
-function showOnlyReaction(store: StoreDb, itemId: string, wanted: OwnReaction | undefined): void {
+function showOnlyReaction(store: StoreDb, itemId: string, wanted: ReactionName | undefined): void {
   const others = readChatReactions(store, itemId).filter(
     ({ meReacted, emoji }) => meReacted && emoji !== wanted?.emoji,
   );
@@ -101,7 +97,7 @@ function showOnlyReaction(store: StoreDb, itemId: string, wanted: OwnReaction | 
 
 interface ReactionPick {
   readonly itemId: string;
-  readonly wanted: OwnReaction | undefined;
+  readonly wanted: ReactionName | undefined;
   readonly send: (isWanted: () => boolean) => Promise<void>;
   readonly onShown: () => void;
 }
@@ -114,7 +110,7 @@ async function pickOnlyReaction(store: StoreDb, pick: ReactionPick): Promise<voi
   only.lastPick = pick;
   onlyReactions.set(itemId, only);
   const isWanted = () => only.lastPick === pick;
-  const show = (reaction: OwnReaction | undefined) => {
+  const show = (reaction: ReactionName | undefined) => {
     showOnlyReaction(store, itemId, reaction);
     onShown();
   };
@@ -195,15 +191,20 @@ async function setProviderReaction(
   }
 }
 
-/** Does the opposite of the person's reaction that is there, which is theirs from then on. */
+/**
+ * Does the opposite of the person's reaction that is there, which is theirs from then on. What a
+ * connection has queued is dropped again after it, as one that was being sent can be queued again.
+ */
 export async function toggleOwnReaction(
   store: StoreDb,
   target: { readonly itemId: string; readonly emoji: string },
   onShown: () => void,
 ): Promise<void> {
+  cancelQueuedReactions(store, target.itemId, target.emoji);
   try {
     await setProviderReaction(store, target, onShown);
     claimReaction(store, target.itemId, target.emoji);
+    cancelQueuedReactions(store, target.itemId, target.emoji);
   } finally {
     forgetEmojiCount(store.db, target.itemId);
   }

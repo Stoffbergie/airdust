@@ -1,6 +1,11 @@
 /** Something to do in a conversation, in WhatsApp's own window or on its web page. */
 export type WindowTask =
-  | { readonly kind: "file"; readonly path: string }
+  | {
+      readonly kind: "file";
+      readonly path: string;
+      /** Whether it is a photo or video to show in the chat, and not a document. */
+      readonly isMedia: boolean;
+    }
   | {
       readonly kind: "answer";
       /** The message it quotes. Only the page can also send a text by itself. */

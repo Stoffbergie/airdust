@@ -19,7 +19,7 @@ export interface InboxMove {
 
 /**
  * Puts an inbox item back in the inbox and opens it unless the user has opened something else by
- * then. Nothing happens when the item has moved again since.
+ * then. Nothing happens when the item has moved again since. Returns whether it went through.
  */
 export async function undoInboxMove(
   ctx: WorkspaceActionContext,
@@ -27,7 +27,7 @@ export async function undoInboxMove(
     readonly id: string;
     readonly outboxId?: string | undefined;
   },
-): Promise<void> {
+): Promise<boolean> {
   const hasOpenedOther = ctx.watchOpenings();
   try {
     await callDaemonRpc("inbox.undo", {
@@ -35,11 +35,13 @@ export async function undoInboxMove(
       outboxId: options.outboxId,
     });
     await ctx.refreshSnapshot();
-    if (hasOpenedOther()) return;
+    if (hasOpenedOther()) return true;
     ctx.setInspectedHistoryId(options.id);
     ctx.setSelectedInboxId(options.id);
+    return true;
   } catch (err) {
     showFailure(err, "Undo failed");
+    return false;
   }
 }
 

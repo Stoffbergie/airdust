@@ -6,8 +6,9 @@ import type { WrittenText } from "@airdust/contracts";
 
 import type { QueuedMail } from "./heldMailActions.ts";
 import { moveInboxItem, undoInboxMove } from "./inboxMoves.ts";
-import { showFailure, undoTime } from "./notices.ts";
+import { describeFailure, type FailureNotice, showFailure, undoTime } from "./notices.ts";
 import { keepReplyUndo } from "./replyUndo.ts";
+import { readShownList, type ShownList, showRowNotice } from "./rowNotices.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
 export interface DraftPatch {
@@ -26,6 +27,8 @@ export interface ApproveDraftInput {
   readonly withSignature?: boolean | undefined;
   readonly closingWritten?: WrittenText | undefined;
   readonly shouldOpen?: boolean | undefined;
+  /** The list on screen when Approve was pressed. */
+  readonly list: ShownList | undefined;
 }
 
 interface ApproveDraftResult {
@@ -33,6 +36,18 @@ interface ApproveDraftResult {
   readonly state: string;
   readonly sendsAt?: number;
   readonly mailInboxId?: string;
+}
+
+/** How approving a draft went. After `changed` it says something else than what was approved. */
+export type DraftApproval =
+  | { readonly state: "approved" | "changed" }
+  | { readonly state: "failed"; readonly failure: FailureNotice };
+
+const NOT_SENT = "This may not have been sent and we don’t know why. Trying again is safe.";
+const NOT_SENT_REPORT = "I approved a draft and could not see whether it was sent.";
+
+interface ApprovedDraft extends Pick<ApproveDraftInput, "inboxId" | "list"> {
+  readonly shouldOpen: boolean;
 }
 
 interface DraftApprovalHelpers {
@@ -73,31 +88,91 @@ async function showApprovedInConversation(
   if (shouldOpen) await helpers.reloadMail(res.mailInboxId);
 }
 
+function describeRowApproval({ state, sendsAt }: ApproveDraftResult): string {
+  if (state !== "pending_undo") return "Approved, not sent";
+  return sendsAt === undefined ? "Goes out when you’re online" : "Sending in a few seconds";
+}
+
 async function finishStandaloneApproval(
   ctx: WorkspaceActionContext,
-  inboxId: string,
   res: ApproveDraftResult,
+  { inboxId, list }: { readonly inboxId: string; readonly list: ShownList | undefined },
 ): Promise<void> {
+  const item = ctx.findItem(inboxId);
   const leaving = ctx.leaveList(inboxId);
-  toast(describeApproval(res.state, res.sendsAt), {
-    ...undoTime(res.sendsAt),
-    action: {
-      label: "Undo",
-      onAction: () => {
-        void undoInboxMove(ctx, { id: inboxId, outboxId: res.outboxId });
-      },
-    },
-  });
+  if (item !== undefined && item !== null) {
+    showRowNotice({
+      item,
+      text: describeRowApproval(res),
+      sendsAt: res.sendsAt,
+      list,
+      undo: () => undoInboxMove(ctx, { id: inboxId, outboxId: res.outboxId }),
+    });
+  }
   await ctx.refreshSnapshot();
   leaving.finish();
 }
 
 async function discardDraft(ctx: WorkspaceActionContext, inboxId: string): Promise<void> {
+  const item = ctx.findItem(inboxId);
+  const list = readShownList(inboxId);
   const isDiscarded = await moveInboxItem(ctx, inboxId, { method: "inbox.delete" });
-  if (!isDiscarded) return;
-  toast("Draft discarded", {
-    action: { label: "Undo", onAction: () => void undoInboxMove(ctx, { id: inboxId }) },
+  if (!isDiscarded || item === undefined || item === null) return;
+  showRowNotice({
+    item,
+    text: "Draft discarded",
+    list,
+    undo: () => undoInboxMove(ctx, { id: inboxId }),
   });
+}
+
+async function showApproval(
+  ctx: WorkspaceActionContext,
+  res: ApproveDraftResult,
+  { inboxId, list, shouldOpen }: ApprovedDraft,
+  helpers: DraftApprovalHelpers,
+): Promise<void> {
+  const { mailInboxId, outboxId } = res;
+  if (mailInboxId === undefined || outboxId === undefined) {
+    await finishStandaloneApproval(ctx, res, { inboxId, list });
+    return;
+  }
+  await showApprovedInConversation(ctx, { ...res, outboxId, mailInboxId }, helpers, shouldOpen);
+}
+
+async function approveDraft(
+  ctx: WorkspaceActionContext,
+  input: ApproveDraftInput,
+  helpers: DraftApprovalHelpers,
+): Promise<DraftApproval> {
+  const { inboxId, shownText, withSignature, closingWritten, shouldOpen = true, list } = input;
+  const hasMovedOn = ctx.watchOpenings();
+  const refresh = () => ctx.refreshSnapshot().catch(() => undefined);
+  let res: ApproveDraftResult | null;
+  try {
+    res = await callDaemonRpc<ApproveDraftResult | null>("drafts.stageApprove", {
+      inboxId,
+      shownText,
+      withSignature,
+      closingWritten,
+    });
+  } catch (err) {
+    void refresh();
+    return { state: "failed", failure: describeFailure(err, NOT_SENT, NOT_SENT_REPORT) };
+  }
+  if (res === null) {
+    await refresh();
+    return { state: "failed", failure: { text: "This draft no longer waits for approval" } };
+  }
+  if (res.state === "changed") {
+    await refresh();
+    return { state: "changed" };
+  }
+  const approved = { inboxId, list, shouldOpen: shouldOpen && !hasMovedOn() };
+  await showApproval(ctx, res, approved, helpers).catch((err: unknown) =>
+    showFailure(err, "The draft was approved, but this window could not show it"),
+  );
+  return { state: "approved" };
 }
 
 /** Creates update, approval and discard actions for pending agent drafts. */
@@ -118,41 +193,7 @@ export function createDraftActions(ctx: WorkspaceActionContext, helpers: DraftAp
         return isRefused && patch.addToRecipient !== undefined;
       }
     },
-    /** Approves a draft as it is shown. Returns whether it says something else by now. */
-    approveDraft: async (input: ApproveDraftInput): Promise<boolean> => {
-      const { inboxId, shownText, withSignature, closingWritten, shouldOpen = true } = input;
-      const hasMovedOn = ctx.watchOpenings();
-      try {
-        const res = await callDaemonRpc<ApproveDraftResult | null>("drafts.stageApprove", {
-          inboxId,
-          shownText,
-          withSignature,
-          closingWritten,
-        });
-        if (res === null) {
-          toast("That draft is no longer waiting for approval");
-          await ctx.refreshSnapshot();
-          return false;
-        }
-        if (res.state === "changed") {
-          toast("This draft was changed in another window. Read it again before you approve it");
-          await ctx.refreshSnapshot();
-          return true;
-        }
-        if (res.mailInboxId !== undefined && res.outboxId !== undefined) {
-          await showApprovedInConversation(
-            ctx,
-            { ...res, outboxId: res.outboxId, mailInboxId: res.mailInboxId },
-            helpers,
-            shouldOpen && !hasMovedOn(),
-          );
-          return false;
-        }
-        await finishStandaloneApproval(ctx, inboxId, res);
-      } catch (err) {
-        showFailure(err, "The draft was not approved");
-      }
-      return false;
-    },
+    /** Approves a draft as it is shown. */
+    approveDraft: (input: ApproveDraftInput) => approveDraft(ctx, input, helpers),
   };
 }

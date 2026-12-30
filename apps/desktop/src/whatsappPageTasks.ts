@@ -10,6 +10,9 @@ const ROW_LOOK_MS = 4000;
 const OLDER_PAGES = 12;
 const OLDER_LOOK_MS = 2500;
 const PREVIEW_LOOK_MS = 20_000;
+const MEDIA_LOOK_MS = 10_000;
+const MEDIA_ITEM = "ic-filter-filled";
+const DOCUMENT_ITEM = "ic-description-filled";
 
 const SEARCH = `document.querySelector("[data-testid=chat-list-search-container] input")`;
 const BOX = `document.querySelector("#main footer [contenteditable=true]")`;
@@ -30,6 +33,11 @@ function withIcon(elements: string, icon: string): string {
 }
 
 const SEND = withIcon(FOOTER_BUTTONS, "ic-send-filled");
+const SEND_FILE = withIcon(
+  `[...document.querySelectorAll("button, [role=button]")]
+    .filter((button) => !button.closest("#main footer"))`,
+  "ic-send-filled",
+);
 
 function messageAt(id: string): string {
   return `document.querySelector('#main [data-id="' + CSS.escape(${JSON.stringify(id)}) + '"]')`;
@@ -231,7 +239,8 @@ class PageTaskRun {
   }
 
   /** Gives the page a file for the picker it asks for, so that no picker ever shows. */
-  private async chooseFile(path: string): Promise<void> {
+  private async chooseFile(path: string, menuItem: string): Promise<void> {
+    await this.page.press(withIcon(FOOTER_BUTTONS, "ic-add"), "whatsapp_file_refused");
     const { debugger: protocol } = this.page.contents;
     protocol.attach("1.3");
     try {
@@ -242,7 +251,7 @@ class PageTaskRun {
         if (method === "Page.fileChooserOpened") resolve(asked.backendNodeId);
       });
       const timer = setTimeout(() => resolve(undefined), ROW_LOOK_MS);
-      await this.page.press(withIcon(MENU_ITEMS, "ic-description-filled"), "whatsapp_file_refused");
+      await this.page.press(withIcon(MENU_ITEMS, menuItem), "whatsapp_file_refused");
       const backendNodeId = await promise;
       clearTimeout(timer);
       if (backendNodeId === undefined) refusePage("whatsapp_file_refused");
@@ -253,23 +262,34 @@ class PageTaskRun {
     }
   }
 
-  async sendFile(path: string): Promise<void> {
-    await this.requireEmptyBox();
-    await this.page.press(withIcon(FOOTER_BUTTONS, "ic-add"), "whatsapp_file_refused");
-    await this.chooseFile(path);
+  /** Prepares a photo or video, unless WhatsApp cannot show this one and says so. */
+  private async prepareMedia(path: string): Promise<boolean> {
+    await this.chooseFile(path, MEDIA_ITEM);
+    const isReady = await lookUntil(() => this.page.has(SEND_FILE), MEDIA_LOOK_MS);
+    if (isReady === true) return true;
+    const isPreviewOpen = `document.querySelector("[role=dialog]") || ${SEND_FILE}`;
+    await this.page.closeUntil(() => this.page.has(`!(${isPreviewOpen})`));
+    if (await this.page.has(isPreviewOpen)) refusePage("whatsapp_file_refused");
+    return false;
+  }
+
+  private async prepareDocument(path: string): Promise<void> {
+    await this.chooseFile(path, DOCUMENT_ITEM);
     const name = JSON.stringify(NodePath.basename(path));
     await this.page.waitFor(
       `document.body.innerText.includes(${name})`,
       "whatsapp_file_refused",
       PREVIEW_LOOK_MS,
     );
-    const buttons = `[...document.querySelectorAll("button, [role=button]")]
-      .filter((button) => !button.closest("#main footer"))`;
-    const send = withIcon(buttons, "ic-send-filled");
-    await this.page.pointAt(send, "whatsapp_file_refused", PREVIEW_LOOK_MS);
+  }
+
+  async sendFile(path: string, isMedia: boolean): Promise<void> {
+    await this.requireEmptyBox();
+    if (!isMedia || !(await this.prepareMedia(path))) await this.prepareDocument(path);
+    await this.page.pointAt(SEND_FILE, "whatsapp_file_refused", PREVIEW_LOOK_MS);
     this.mayBeSent = true;
-    await this.page.press(send, "whatsapp_file_refused");
-    await this.page.waitFor(`!(${send})`, "whatsapp_file_refused", PREVIEW_LOOK_MS);
+    await this.page.press(SEND_FILE, "whatsapp_file_refused");
+    await this.page.waitFor(`!(${SEND_FILE})`, "whatsapp_file_refused", PREVIEW_LOOK_MS);
   }
 }
 
@@ -279,7 +299,7 @@ async function run(steps: PageTaskRun, task: PageTask): Promise<void> {
   if (task.kind === "read") await steps.read();
   if (task.kind === "react") await steps.react(task.messageId, task.emoji, task.isOn);
   if (task.kind === "answer") await steps.write(task.text, task.messageId);
-  if (task.kind === "file") await steps.sendFile(task.path);
+  if (task.kind === "file") await steps.sendFile(task.path, task.isMedia);
 }
 
 /** Leaves no chat open, so that nothing that arrives there counts as read. */

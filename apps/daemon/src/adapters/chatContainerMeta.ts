@@ -213,7 +213,7 @@ export function extendCompleteRange(
 ): ChatContainerMeta {
   if (page.completeFromMs === Infinity) return meta;
   const timeline = page.messages.filter((message) => message.parentExternalId === undefined);
-  const newestMs = Math.max(0, ...timeline.map((message) => message.createdAtMs));
+  const newestMs = timeline.reduce((newest, { createdAtMs }) => Math.max(newest, createdAtMs), 0);
   const startsOver = page.startsOver === true;
   const reachesStored = !startsOver && page.completeFromMs <= (meta.completeToMs ?? -Infinity);
   const storedFromMs = reachesStored ? meta.completeFromMs : undefined;
