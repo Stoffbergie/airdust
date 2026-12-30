@@ -118,6 +118,6 @@ export function toChatChangeError(store: StoreDb, err: unknown, words: ChatChang
   const isTooOld = isSlackApiError(err) && err.code === "edit_window_closed";
   const reason = isTooOld ? TOO_OLD : REASONS[problem];
   const message = mayBeDone ? words.mayNotBeDone : describeNotDone(words, reason);
-  const known = isExplained(cause) ? message : undefined;
+  const known = mayBeDone || isExplained(cause) ? message : undefined;
   return toFailure(known, message, { cause: err });
 }

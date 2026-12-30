@@ -18,7 +18,7 @@ export function describeConnectionProblem({
   if (snapshot === null && (connectionLost || loadError !== null)) {
     return { text: "Waiting for Airdust’s background service to start." };
   }
-  if (connectionLost) {
+  if (connectionLost && loadError?.report === undefined) {
     return {
       text: "Airdust’s background service stopped responding. What you see may be out of date.",
     };

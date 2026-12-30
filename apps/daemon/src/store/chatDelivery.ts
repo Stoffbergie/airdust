@@ -42,12 +42,14 @@ const FAILURE_REASONS: Record<string, string> = {
   account_disabled: "This account is turned off in Settings.",
   channel_disabled: "This channel is turned off in Settings.",
   attachments_unsupported: "Files cannot be sent from here yet.",
+  denied: "The sign-in could not be read.",
   blocked_file_type: "Files of this kind are not allowed here.",
   file_missing: "One of its files is no longer available.",
   file_type_not_allowed: "Files of this kind are not allowed here.",
   file_upload_size_restricted: "One of its files is too large.",
   file_uploads_disabled: "Files are not allowed here.",
   file_uploads_except_images_disabled: "Only pictures are allowed here.",
+  http_403: "You are not allowed to post here.",
   http_413: "The message is too long.",
   is_archived: "This channel is archived.",
   msg_too_long: "The message is too long.",
@@ -55,6 +57,7 @@ const FAILURE_REASONS: Record<string, string> = {
   offline: "There is no connection.",
   only_pictures: "Teams keeps files in SharePoint, so only pictures can be sent from here.",
   rate_limited: "Too many messages were sent at once.",
+  refused: "This account may not post here.",
   restricted_action: "You are not allowed to post here.",
   sending_off: "Sending was turned off.",
   sign_in_failed: "Airdust could not sign in to Teams.",
@@ -90,10 +93,15 @@ const HELD_REASONS: Record<string, string> = {
 
 const WAITING_REASONS = new Set<string | null>([WAITING_FOR_NETWORK, LOOKING_FOR_ANSWERS]);
 
-function describeFailure(providerRef: string | null): string {
-  if (providerRef?.startsWith("error:") === false) return providerRef;
+function describeFailure(
+  providerRef: string | null,
+): Pick<ChatDeliveryView, "reason" | "refusalCode"> {
+  if (providerRef?.startsWith("error:") === false) return { reason: providerRef };
   const code = (providerRef ?? "").replace(/^error:/, "");
-  return FAILURE_REASONS[code] ?? `It was refused (${code || "no reason given"}).`;
+  const reason = FAILURE_REASONS[code];
+  if (reason !== undefined) return { reason };
+  const refusalCode = /^\w+$/.test(code) ? code : "no code";
+  return { reason: "Airdust did not expect this", refusalCode };
 }
 
 function describeDoubt(providerRef: string | null): string | undefined {
@@ -153,7 +161,7 @@ export function describeChatDelivery(row: ChatOutboxRow): ChatDeliveryView | und
     case "staged_no_send":
       return { outboxId, state: "held", reason: HELD_REASONS[row.outbox_ref ?? ""], ...extra };
     case "failed":
-      return { outboxId, state: "failed", reason: describeFailure(row.outbox_ref), ...extra };
+      return { outboxId, state: "failed", ...describeFailure(row.outbox_ref), ...extra };
     case "uncertain":
       return {
         outboxId,

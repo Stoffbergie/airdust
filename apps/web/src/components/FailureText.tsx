@@ -11,7 +11,7 @@ export function FailureText({ notice }: { readonly notice: FailureNotice }) {
           type="button"
           data-notice-action
           onClick={report}
-          className="ml-2.5 cursor-pointer font-semibold text-ink hover:underline"
+          className="ml-2.5 cursor-pointer font-semibold text-(--first-run-ink,var(--ink)) hover:underline"
         >
           Report
         </button>

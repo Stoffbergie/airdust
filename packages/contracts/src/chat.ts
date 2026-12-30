@@ -182,6 +182,8 @@ export const ChatDeliveryView = Schema.Struct({
   /** `waiting` is for a connection, after which it goes out on its own. */
   state: Schema.Literals(["sending", "waiting", "held", "failed", "uncertain"]),
   reason: Schema.optional(Schema.String),
+  /** What Teams or Slack answered, when Airdust does not know what that means. */
+  refusalCode: Schema.optional(Schema.String),
   /** True when Slack already holds uploaded file ids that Send again must reconcile first. */
   hasUploadedFiles: Schema.optional(Schema.Boolean),
   /** True when the message came from sharing a note rather than a chat composer. */
