@@ -66,6 +66,7 @@ const HELD_METHODS = new Set([
   "chat.getStream",
   "chat.getThread",
   "chat.getDetails",
+  "chat.getLinks",
   "chat.getPerson",
   "calendar.listDays",
 ]);

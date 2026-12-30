@@ -1,52 +1,77 @@
-import { useEffect, useRef } from "react";
+import { Bell, BellOff } from "lucide-react";
+import { useRef } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChatNotifyView } from "@airdust/contracts";
 
 import { showFailure } from "../lib/notices.ts";
-import { SoftChoice } from "./ui/soft-choice.tsx";
+import type { MenuEntry } from "./ui/menu-entry.tsx";
+import { PopMenu } from "./ui/pop-menu.tsx";
 
 const REACHES = [
-  { reach: "everything", label: "Everything" },
-  { reach: "mentions", label: "Mentions" },
-  { reach: "nothing", label: "Nothing" },
+  { reach: "everything", label: "Every message", words: "Every message reaches your inbox" },
+  { reach: "mentions", label: "Only mentions", words: "Only mentions reach your inbox" },
 ] as const;
 
 const QUIET_TIMES = [
-  { quietFor: "hour", label: "For an hour" },
-  { quietFor: "tomorrow", label: "Until tomorrow" },
-  { quietFor: "always", label: "Always" },
+  { quietFor: "hour", label: "For an hour", words: "Muted for an hour" },
+  { quietFor: "tomorrow", label: "Until tomorrow", words: "Muted until tomorrow" },
+  { quietFor: "always", label: "Always", words: "Muted" },
 ] as const;
 
-/** Which messages of a conversation come into the inbox, and for how long none do. */
+function describeReach({ reach, quietFor }: ChatNotifyView): string {
+  return (
+    REACHES.find((choice) => choice.reach === reach)?.words ??
+    QUIET_TIMES.find((choice) => choice.quietFor === quietFor)?.words ??
+    "Muted"
+  );
+}
+
+function listChoices(
+  notify: ChatNotifyView,
+  onChoose: (next: ChatNotifyView) => void,
+): ReadonlyArray<MenuEntry> {
+  const isMuted = notify.reach === "nothing";
+  return [
+    { type: "label", id: "reach", label: "What reaches your inbox" },
+    ...REACHES.map(({ reach, label }) => ({
+      type: "item" as const,
+      id: reach,
+      label,
+      isChosen: notify.reach === reach,
+      onSelect: () => onChoose({ reach }),
+    })),
+    { type: "label", id: "mute", label: "Mute" },
+    ...QUIET_TIMES.map(({ quietFor, label }) => ({
+      type: "item" as const,
+      id: quietFor,
+      label,
+      isChosen: isMuted && (notify.quietFor ?? "always") === quietFor,
+      onSelect: () => onChoose({ reach: "nothing", quietFor }),
+    })),
+  ];
+}
+
+/** Says which messages of a conversation come into the inbox, with a menu to change that. */
 export function ChatNotifyChoice(props: {
   readonly channelId: string;
   readonly notify: ChatNotifyView;
+  readonly isOneToOne: boolean;
   /** While the pointer or focus is on it, the messages can show what a choice means. */
   readonly onLookedAt: (isLookedAt: boolean) => void;
 }) {
   const { channelId, notify, onLookedAt } = props;
-  const groupRef = useRef<HTMLDivElement>(null);
   const isHoveredRef = useRef(false);
   const isFocusedRef = useRef(false);
   const syncLookedAt = () => onLookedAt(isHoveredRef.current || isFocusedRef.current);
-  useEffect(() => {
-    if (
-      notify.reach !== "nothing" &&
-      isFocusedRef.current &&
-      !groupRef.current?.contains(document.activeElement)
-    ) {
-      isFocusedRef.current = false;
-      onLookedAt(isHoveredRef.current);
-    }
-  }, [notify.reach, onLookedAt]);
   const choose = (next: ChatNotifyView) =>
     void callDaemonRpc("chat.setNotify", { channelId, notify: next }).catch((err: unknown) =>
       showFailure(err, "Could not change this"),
     );
+  const isMuted = notify.reach === "nothing";
+  const BellIcon = isMuted ? BellOff : Bell;
   return (
     <div
-      ref={groupRef}
       role="group"
       aria-label="What comes into the inbox"
       onPointerEnter={() => {
@@ -61,43 +86,33 @@ export function ChatNotifyChoice(props: {
         isFocusedRef.current = true;
         syncLookedAt();
       }}
-      onBlur={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget)) return;
+      onBlur={() => {
         isFocusedRef.current = false;
         syncLookedAt();
       }}
-      className="flex flex-wrap items-center gap-1.5"
+      className="flex items-center gap-3 border-hairline not-first:border-t not-first:pt-5"
     >
-      {REACHES.map(({ reach, label }) => (
-        <SoftChoice
-          key={reach}
-          isOn={notify.reach === reach}
-          onClick={() =>
-            choose(reach === "nothing" ? { reach, quietFor: notify.quietFor ?? "hour" } : { reach })
-          }
-        >
-          {label}
-        </SoftChoice>
-      ))}
-      {notify.reach === "nothing" && (
-        <div
-          role="group"
-          aria-label="For how long"
-          className="flex basis-full flex-wrap gap-1.5 pl-1"
-        >
-          {QUIET_TIMES.map(({ quietFor, label }) => (
-            <button
-              key={quietFor}
-              type="button"
-              aria-pressed={notify.quietFor === quietFor}
-              onClick={() => choose({ reach: "nothing", quietFor })}
-              className="h-8 cursor-pointer rounded-[10px] bg-ink/4 px-[11px] text-[13px] font-semibold text-ink hover:bg-soft aria-pressed:bg-soft-strong"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
+      <span
+        aria-hidden="true"
+        className="inline-flex w-[18px] shrink-0 justify-center text-ink-muted"
+      >
+        <BellIcon size={18} strokeWidth={1.6} />
+      </span>
+      <p className="min-w-0 flex-1 text-[14px] leading-5 text-ink">{describeReach(notify)}</p>
+      <PopMenu
+        label="What reaches your inbox"
+        trigger={
+          <button
+            type="button"
+            className="airdust-press h-[34px] shrink-0 cursor-pointer rounded-[10px] bg-soft px-3.5 text-[13.5px] font-semibold text-ink hover:bg-soft-strong"
+          >
+            {props.isOneToOne && !isMuted ? "Mute" : "Change"}
+          </button>
+        }
+        items={listChoices(notify, choose)}
+        side="top"
+        reselect
+      />
     </div>
   );
 }

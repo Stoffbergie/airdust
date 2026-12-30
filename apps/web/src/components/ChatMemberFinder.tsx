@@ -13,6 +13,8 @@ import { describeActivity } from "./ui/presence-mark.tsx";
 import { WindowedRows } from "./ui/windowed-rows.tsx";
 
 const MEMBER_ROW_HEIGHT = 46;
+/** How many people stand in a short list. */
+export const SHORT_LIST_LENGTH = 5;
 
 function MemberRow(props: {
   readonly person: ChannelMemberView;
@@ -110,19 +112,22 @@ export function ChatMemberFinder(props: {
   readonly isEveryone: boolean;
   /** Can be more than the people listed. */
   readonly total: number;
+  /** Shows the first few, without a field to find the others with. */
+  readonly isShort?: boolean;
   readonly paneRef: RefObject<HTMLElement | null>;
   readonly onOpenChat: (chatId: string) => void;
   readonly onLookedAt: (personId: string | undefined) => void;
 }) {
-  const { people, isEveryone, total, onLookedAt } = props;
+  const { people, isEveryone, total, isShort = false, onLookedAt } = props;
   const [query, setQuery] = useState("");
   const [focusedId, setFocusedId] = useState("");
   const lookedAtRef = useRef<string | undefined>(undefined);
   const inView = useRowsInView(props.paneRef);
   const { top, attachList } = useListTop();
   const placeholder = describePlaceholder(isEveryone, total);
-  const found = findPeople(people, query);
+  const found = isShort ? people.slice(0, SHORT_LIST_LENGTH) : findPeople(people, query);
   const isSomeoneUnnamed = isEveryone && total > people.length;
+  const saysUnnamed = isSomeoneUnnamed && (found.length === 0 || found.length === people.length);
   const handleLookedAt = (personId: string | undefined) => {
     lookedAtRef.current = personId;
     onLookedAt(personId);
@@ -143,13 +148,15 @@ export function ChatMemberFinder(props: {
         setQuery("");
       }}
     >
-      <FieldInput
-        aria-label={placeholder}
-        placeholder={placeholder}
-        autoComplete="off"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
+      {!isShort && (
+        <FieldInput
+          aria-label={placeholder}
+          placeholder={placeholder}
+          autoComplete="off"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
       <div ref={attachList} className="relative isolate -mx-2.5 basis-full">
         <HoverGlide rows="button" className="rounded-[10px] bg-soft" />
         <WindowedRows
@@ -173,9 +180,9 @@ export function ChatMemberFinder(props: {
             );
           }}
         </WindowedRows>
-        {found.length === 0 && (
+        {(found.length === 0 || saysUnnamed) && (
           <p className="p-2.5 text-[14px] text-ink-muted">
-            {isSomeoneUnnamed ? "Not every name is known yet." : "Nobody by that name"}
+            {saysUnnamed ? "Not every name is known yet." : "Nobody by that name"}
           </p>
         )}
       </div>

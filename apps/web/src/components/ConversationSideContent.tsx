@@ -62,6 +62,7 @@ export function ConversationSideContent(props: {
         key={channelId}
         details={pane.details}
         isOneToOne={isOneToOne}
+        messages={conversation.messages}
         overview={
           isOneToOne && heading !== undefined ? (
             <DmPartnerOverview

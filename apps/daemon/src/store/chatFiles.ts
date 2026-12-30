@@ -4,9 +4,11 @@ import type { AttachmentView } from "@airdust/contracts";
 
 import type { ChatTimeStretch } from "../adapters/chatDriver.ts";
 import type { ChatFilePlace } from "../adapters/chatMessage.ts";
+import { formatChatSent } from "./chatSent.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
+import type { ChatClock } from "./chatTimeLabels.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
-import { IS_THREAD_REPLY_SQL } from "./shownInChannel.ts";
+import { IS_THREAD_REPLY_SQL, SELF_FLAG } from "./shownInChannel.ts";
 
 interface ChatFileRow {
   readonly id: string;
@@ -90,10 +92,23 @@ export function queryMessageFiles(db: DatabaseSync, itemId: string): ReadonlyArr
 }
 
 /** Lists the latest photos of a conversation, or its latest other files. */
-export function queryRecentFiles(db: DatabaseSync, channelId: string, kind: keyof typeof KIND_SQL) {
-  return sqlAll<ChatFileRow & { readonly parent_item_id: string | null }>(
+export function queryRecentFiles(
+  db: DatabaseSync,
+  { channelId, kind }: { readonly channelId: string; readonly kind: keyof typeof KIND_SQL },
+  clock: ChatClock,
+) {
+  return sqlAll<
+    ChatFileRow & {
+      readonly parent_item_id: string | null;
+      readonly sender_name: string;
+      readonly is_self: number;
+      readonly created_at: number;
+    }
+  >(
     db,
-    `SELECT ${COLUMNS}, i.parent_item_id FROM attachments a JOIN items i ON i.id = a.item_id
+    `SELECT ${COLUMNS}, i.parent_item_id, i.sender_name, i.created_at,
+       (i.flags_mask & ${String(SELF_FLAG)}) != 0 AS is_self
+     FROM attachments a JOIN items i ON i.id = a.item_id
      WHERE a.container_id = ? AND ${KIND_SQL[kind]}
      ORDER BY a.created_at DESC LIMIT ${String(RECENT_FILES_LIMIT)}`,
     channelId,
@@ -101,6 +116,10 @@ export function queryRecentFiles(db: DatabaseSync, channelId: string, kind: keyo
     ...toAttachment(row),
     messageId: row.item_id,
     parentId: row.parent_item_id ?? undefined,
+    sent: formatChatSent(
+      { name: row.sender_name, isSelf: row.is_self === 1, atMs: row.created_at },
+      clock,
+    ),
   }));
 }
 
