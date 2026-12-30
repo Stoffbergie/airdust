@@ -83,7 +83,7 @@ export async function syncChatConversation(
   try {
     const page = await fetchNewMessages(store, driver, listed, checkStillOn);
     if (page === undefined) return NOTHING_READ;
-    await noteGroupSize(store, { driver, listed }, page);
+    await noteGroupSize(store, { driver, listed, isStillOn }, page);
     if (!checkStillOn()) return NOTHING_READ;
     const changed = storeNewestChatPage(store, driver, { listed, page });
     const { completeFromMs, sizeWantedFromMs } = readChatContainerMeta(store, containerId);

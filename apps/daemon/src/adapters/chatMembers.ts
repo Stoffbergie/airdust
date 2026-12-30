@@ -6,7 +6,6 @@ import { SELF_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatContainerMeta,
-  chatReadUpToMs,
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
@@ -42,33 +41,33 @@ function readNewestStoredMs(store: StoreDb, containerId: string): number {
  * The moment from which everything comes in from a group of a few people. What was stored before
  * its size was first asked for is not news.
  */
-function readSmallGroupFromMs(store: StoreDb, containerId: string): number {
-  const meta = readChatContainerMeta(store, containerId);
-  const { smallGroupFromMs, sizeWantedFromMs, completeToMs } = meta;
+function readSmallGroupFromMs(
+  store: StoreDb,
+  containerId: string,
+  { smallGroupFromMs, sizeWantedFromMs, completeToMs }: ChatContainerMeta,
+): number {
   const knownFromMs = smallGroupFromMs ?? sizeWantedFromMs;
   if (knownFromMs !== undefined) return knownFromMs;
-  const coveredToMs = completeToMs ?? chatReadUpToMs(meta) ?? 0;
-  return Math.max(readNewestStoredMs(store, containerId), coveredToMs);
+  return Math.max(readNewestStoredMs(store, containerId), completeToMs ?? 0);
 }
 
 /** What to remember of the size of a group. Nothing new when a list cut short does not tell. */
 function describeSize(
   store: StoreDb,
-  containerId: string,
+  { containerId, meta }: { readonly containerId: string; readonly meta: ChatContainerMeta },
   { others, isComplete }: { readonly others: number; readonly isComplete: boolean },
 ): ChatContainerMeta {
   const isLarge = others > MOST_OTHERS_IN_SMALL_GROUP;
   if (!isLarge && !isComplete) return {};
   const known = { isGroupSizeKnown: true, sizeWantedFromMs: undefined };
   if (!isLarge && others > 0) {
-    return { ...known, smallGroupFromMs: readSmallGroupFromMs(store, containerId) };
+    return { ...known, smallGroupFromMs: readSmallGroupFromMs(store, containerId, meta) };
   }
-  const { smallGroupFromMs, smallGroupToMs } = readChatContainerMeta(store, containerId);
-  const hasGrown = smallGroupFromMs !== undefined;
+  const hasGrown = meta.smallGroupFromMs !== undefined;
   return {
     ...known,
     smallGroupFromMs: undefined,
-    smallGroupToMs: hasGrown ? readNewestStoredMs(store, containerId) : smallGroupToMs,
+    smallGroupToMs: hasGrown ? readNewestStoredMs(store, containerId) : meta.smallGroupToMs,
   };
 }
 
@@ -90,25 +89,34 @@ export async function readChatMembers(
   const hasMoved = store.transaction(() => {
     if (!isChatContainerActive(store, accountId, containerId)) return false;
     const isGroup = kind === "dm" && isGroupChat(store.db, containerId);
+    const { isComplete } = members;
+    const meta = readChatContainerMeta(store, containerId);
+    const size = isGroup ? describeSize(store, { containerId, meta }, { others, isComplete }) : {};
+    const { smallGroupFromMs } = { ...meta, ...size };
     updateChatContainerMeta(store, containerId, {
       membersReadAtMs: Date.now(),
-      hasAllMembers: members.isComplete,
-      ...(isGroup && describeSize(store, containerId, { others, isComplete: members.isComplete })),
+      hasAllMembers: isComplete,
+      ...size,
     });
     const isFirstRead = membersReadAtMs === 0;
-    return saveChatMembers(store.db, containerId, members) || isFirstRead;
+    const isSizeNews = smallGroupFromMs !== meta.smallGroupFromMs;
+    const isMoved = saveChatMembers(store.db, containerId, members);
+    return isMoved || isFirstRead || isSizeNews;
   });
   if (hasMoved) store.bumpRevision();
   return hasMoved;
 }
 
-/** Remembers from when messages count as new, to ask for the size again a few more times. */
-function noteFailedAsk(store: StoreDb, containerId: string, isRefused: boolean): void {
+/** Remembers from when messages count as new, to ask for an unknown size a few more times. */
+function noteFailedAsk(store: StoreDb, containerId: string, isFinal: boolean): void {
   const count = (failures.get(containerId)?.count ?? 0) + 1;
   failures.set(containerId, { atMs: Date.now(), count });
-  if (isRefused || readChatContainerMeta(store, containerId).isGroupSizeKnown === true) return;
-  const sizeWantedFromMs =
-    count < MOST_TRIES ? readSmallGroupFromMs(store, containerId) : undefined;
+  const meta = readChatContainerMeta(store, containerId);
+  if (meta.isGroupSizeKnown === true) return;
+  const isAskedAgain = !isFinal && count < MOST_TRIES;
+  const sizeWantedFromMs = isAskedAgain
+    ? readSmallGroupFromMs(store, containerId, meta)
+    : undefined;
   updateChatContainerMeta(store, containerId, { sizeWantedFromMs });
 }
 
@@ -119,7 +127,11 @@ function noteFailedAsk(store: StoreDb, containerId: string, isRefused: boolean):
  */
 export async function noteGroupSize(
   store: StoreDb,
-  { driver, listed }: ChatOfDriver,
+  {
+    driver,
+    listed,
+    isStillOn,
+  }: ChatOfDriver & { readonly isStillOn?: (() => boolean) | undefined },
   page: ChatMessagePage,
 ): Promise<void> {
   const { accountId, externalId, kind } = listed.container;
@@ -129,12 +141,15 @@ export async function noteGroupSize(
   const hasNews = page.messages.some(({ createdAtMs }) => createdAtMs > completeToMs);
   if (!hasNews && meta.sizeWantedFromMs === undefined) return;
   if (Date.now() - (failures.get(containerId)?.atMs ?? 0) < ASK_AGAIN_AFTER_MS) return;
+  if (isStillOn?.() === false) return;
   try {
     await readChatMembers(store, { driver, listed }, isGroupSizeKnown === true ? DAY_MS : 0);
-    failures.delete(containerId);
+    if (readChatContainerMeta(store, containerId).isGroupSizeKnown === true) {
+      failures.delete(containerId);
+    } else noteFailedAsk(store, containerId, true);
   } catch (err) {
     const problem = noteChatProblem(accountId, err);
-    if (problem === "rate_limited") throw err;
     noteFailedAsk(store, containerId, problem === "refused");
+    if (problem === "rate_limited") throw err;
   }
 }

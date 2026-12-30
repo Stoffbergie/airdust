@@ -4,6 +4,7 @@ import {
   type ChatNotifyChoice,
   comesToInbox,
   type DefaultNotifyRule,
+  readChosenReach,
 } from "../store/chatNotify.ts";
 import { isGroupChat } from "../store/groupChat.ts";
 import { sqlAll } from "../store/queryRows.ts";
@@ -66,10 +67,11 @@ function listMatching(
 function readDirectFromMs(
   store: StoreDb,
   containerId: string,
-  { providerMuted, smallGroupFromMs = Infinity }: ChatContainerMeta,
+  { notify, providerMuted, smallGroupFromMs = Infinity }: ChatContainerMeta,
 ): number {
   if (!isGroupChat(store.db, containerId)) return -Infinity;
-  return providerMuted === true ? Infinity : smallGroupFromMs;
+  const reach = readChosenReach(notify, providerMuted === true ? "mentions" : "everything");
+  return reach === "everything" ? smallGroupFromMs : Infinity;
 }
 
 /**
