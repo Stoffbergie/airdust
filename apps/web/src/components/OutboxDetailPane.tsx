@@ -1,7 +1,7 @@
 import { AlignLeft, ExternalLink, Paperclip, Pencil, Users } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 
-import type { OutboxItemView, OutboxPersonView } from "@airdust/contracts";
+import type { OutboxItemView } from "@airdust/contracts";
 import { showAddress } from "@airdust/shared/automaticMail";
 
 import { discardOutboxWithUndo } from "../lib/networkActions.ts";
@@ -42,13 +42,9 @@ function initialsOf(name: string): string {
   return name.slice(0, 2).toUpperCase() || "?";
 }
 
-function RecipientsRow({
-  people,
-  fallbackTitle,
-}: {
-  readonly people: ReadonlyArray<OutboxPersonView>;
-  readonly fallbackTitle: string;
-}) {
+function RecipientsRow({ item }: { readonly item: OutboxItemView }) {
+  const { people } = item;
+  const fallbackTitle = item.kind === "event" ? "" : item.title;
   if (people.length === 0 && fallbackTitle.length === 0) return null;
   const single = people.length === 1 ? people[0] : undefined;
   return (
@@ -263,7 +259,7 @@ export function OutboxDetailPane(props: OutboxDetailPaneProps) {
         onOpenConversation={() => props.onOpenConversation(item)}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-3">
-        <RecipientsRow people={item.people} fallbackTitle={item.title} />
+        <RecipientsRow item={item} />
         <FilesRow fileNames={item.fileNames} />
         <div
           className="flex items-start gap-3.5"

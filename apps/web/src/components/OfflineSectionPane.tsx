@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { AwayNewsView, OutboxItemView } from "@airdust/contracts";
 
 import { chatDraftKey, takeBackChatMessage } from "../lib/chatDelivery.ts";
+import { discardOutboxWithUndo } from "../lib/networkActions.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { BackOnlineView } from "./BackOnlineView.tsx";
 import { OutboxSectionPane } from "./OutboxSectionPane.tsx";
@@ -81,6 +82,10 @@ export function OfflineSectionPane({ ws }: { readonly ws: Workspace }) {
           }
         }}
         onCancelOutbox={(item) => {
+          if (item.kind === "event") {
+            void discardOutboxWithUndo(item.id);
+            return;
+          }
           if (item.kind === "chat" && item.state !== "uncertain" && item.channelId !== undefined) {
             void takeBackChatMessage(item.id, chatDraftKey(item.channelId, item.parentId));
             return;

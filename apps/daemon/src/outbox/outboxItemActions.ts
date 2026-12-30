@@ -8,17 +8,12 @@ import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import { hideQueuedChatMessage, showQueuedChatMessage } from "../store/queuedChatMessage.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { readQueuedReaction, sendHeldReaction } from "./agentReaction.ts";
 import { rememberWhatIsAnswered } from "./answeredMeanwhile.ts";
 import { requireChatLength } from "./chatLength.ts";
-import { sendHeldChat } from "./heldChat.ts";
-import { type SentCopyCheck, sendHeldMail } from "./heldMail.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "./outgoingFiles.ts";
-import { isMail } from "./waitingMail.ts";
-import { LOOKING_FOR_ANSWERS } from "./waitReasons.ts";
 import { type MessageText, readWritten } from "./writtenContent.ts";
 
-const CHAT_KINDS = new Set(["chat_message", "chat_thread_reply"]);
+export const CHAT_KINDS = new Set(["chat_message", "chat_thread_reply"]);
 
 interface QueuedRow {
   readonly account_id: string;
@@ -28,7 +23,8 @@ interface QueuedRow {
   readonly payload: Record<string, unknown>;
 }
 
-function readRow(store: StoreDb, outboxId: string): QueuedRow {
+/** Reads something in the outbox, or fails when it is gone. */
+export function readRow(store: StoreDb, outboxId: string): QueuedRow {
   const row = sqlGet<Omit<QueuedRow, "payload"> & { readonly payload_json: string }>(
     store.db,
     `SELECT account_id, kind, state, provider_ref, payload_json FROM outbox WHERE id = ?`,
@@ -149,26 +145,4 @@ export function restoreOutboxItem(store: StoreDb, outboxId: string) {
     store.bumpRevision();
     return { ok: true } as const;
   });
-}
-
-/**
- * Queues a held message again, or sends one without looking for an answer first. Any other that is
- * queued already only has to wait for its turn.
- */
-export async function sendOutboxItem(
-  store: StoreDb,
-  outboxId: string,
-  hasSentCopy: SentCopyCheck,
-): Promise<{ readonly state: string }> {
-  const { kind, state, provider_ref: reason, payload } = readRow(store, outboxId);
-  if (state === "pending_undo" && reason !== LOOKING_FOR_ANSWERS) return { state };
-  if (readQueuedReaction(payload) !== undefined) return sendHeldReaction(store, outboxId);
-  if (state === "uncertain" && kind === "agent_draft_approve" && !isMail(kind, payload)) {
-    throw new KnownFailure(
-      "Airdust cannot tell whether this was sent. Look in the conversation first",
-    );
-  }
-  return CHAT_KINDS.has(kind)
-    ? sendHeldChat(store, outboxId)
-    : sendHeldMail(store, outboxId, hasSentCopy);
 }

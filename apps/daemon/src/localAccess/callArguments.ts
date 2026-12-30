@@ -39,9 +39,7 @@ export function readText(params: CallArguments, key: string): string {
 /** Reads what a reply or message says, and how the marks in it have it look. */
 export function readMessageText(params: CallArguments): AgentText {
   const text = readExactText(params, "text").replace(/\r\n?/g, "\n");
-  if (text.length > MAX_MESSAGE_LENGTH) {
-    throw new ArgumentError("This message is too long. Keep it under 50,000 characters");
-  }
+  requireShort(text);
   const written = readMarkdown(text);
   const hasWords = written.some(({ spans }) => spans.some((span) => span.text.trim() !== ""));
   if (!hasWords) throw new ArgumentError("Give the text of the message");
@@ -54,6 +52,12 @@ export function readFileIds(params: CallArguments): ReadonlyArray<string> {
   const ids = params["files"] ?? [];
   if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) return ids;
   throw new ArgumentError("files has to be a list of ids that airdust attach gave");
+}
+
+/** Refuses a text that is longer than a person would read. */
+export function requireShort(text: string): string {
+  if (text.length <= MAX_MESSAGE_LENGTH) return text;
+  throw new ArgumentError("This message is too long. Keep it under 50,000 characters");
 }
 
 /** Reads the id a call cannot do without. */

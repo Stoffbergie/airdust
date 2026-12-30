@@ -20,6 +20,20 @@ const STATE_NOTES: Readonly<Record<OwnMessage["state"], string>> = {
   discarded: "It was discarded and did not go out",
 };
 
+/** Why the invite of an event did not go out, in words the assistant can pass on. */
+const EVENT_PROBLEMS: Readonly<Partial<Record<string, string>>> = {
+  offline: "There is no connection. It goes out by itself once there is one",
+  signed_out: "The person has to sign in to Teams again",
+  sending_off: "Sending is turned off in Airdust",
+  calendar_changes_off: "Calendar changes are turned off in Airdust",
+  rate_limited: "Teams is busy. The person can try again in Airdust",
+  over: "The event was over before it could go out",
+  calendar: "Apple Calendar did not take the event, so nobody was invited",
+  mail: "The event is in the calendar, but Apple Mail did not send the invite",
+  no_access:
+    "Its account or calendar was switched off in Airdust, or your access was taken away, so nobody was invited",
+};
+
 function readOwnId(params: Record<string, unknown>): string {
   const id = readText(params, "id");
   if (id !== "") return id;
@@ -30,11 +44,23 @@ function readOwnId(params: Record<string, unknown>): string {
 export const showOwnMessage: Operation = (scoped, params) => {
   const message = scoped.messages.read(readOwnId(params));
   if (message === undefined) return NOT_YOURS;
-  const { id, subject, state, goesOutAtMs, sentAtMs } = message;
+  const { id, subject, state, goesOutAtMs, sentAtMs, problem } = message;
   const isAhead = goesOutAtMs !== undefined && goesOutAtMs > Date.now();
   const goesOutAt = isAhead ? formatLocalIso(goesOutAtMs) : undefined;
   const sentAt = sentAtMs === undefined ? undefined : formatLocalIso(sentAtMs);
-  return { ok: true, data: { id, subject, state, goesOutAt, sentAt, note: STATE_NOTES[state] } };
+  return {
+    ok: true,
+    data: {
+      id,
+      subject,
+      state,
+      goesOutAt,
+      sentAt,
+      note: STATE_NOTES[state],
+      reason: problem && (EVENT_PROBLEMS[problem] ?? "It was refused"),
+      inCalendar: message.isInCalendar || undefined,
+    },
+  };
 };
 
 /** Takes back a message that this connection wrote, as long as nobody has it. */
@@ -47,7 +73,10 @@ export const withdrawOwnMessage: Operation = (scoped, params) => {
     const goingOut = message.isSentByAgent
       ? "Its minute is over, so it goes out as soon as it can"
       : "The person approved it, so only they can stop it";
-    const reason = state === "goingOut" ? goingOut : STATE_NOTES[state];
+    const whenQueued = message.isInCalendar
+      ? "The event is in the calendar already, and its invites still go out"
+      : goingOut;
+    const reason = state === "goingOut" ? whenQueued : STATE_NOTES[state];
     return { ok: false, code: "invalid", message: `This cannot be taken back. ${reason}` };
   }
   const data = {

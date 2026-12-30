@@ -9,33 +9,25 @@ import {
 } from "@airdust/contracts";
 
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
-import { ensureTeamsSession } from "../adapters/teams/teamsApi.ts";
-import { fetchTeamsBusyTimes } from "../adapters/teams/teamsBusyTimes.ts";
-import { parseTeamsAccountId } from "../adapters/teams/tokenCrypto.ts";
 import { sendMeetingAgain, takeBackMeetingSend } from "../outbox/heldMeeting.ts";
 import { readSendsAt } from "../outbox/sendGrace.ts";
-import {
-  stageMailMeetingCancel,
-  stageMailMeetingChange,
-  stageNewMailMeeting,
-} from "../outbox/stageMailMeeting.ts";
+import { stageMailMeetingCancel, stageMailMeetingChange } from "../outbox/stageMailMeeting.ts";
+import { stageInvite } from "../outbox/stageNewEvent.ts";
 import { queryAnyMeeting, queryMailCalendars } from "../store/MailMeetingQueries.ts";
 import {
   stageMeetingAnswer,
   stageMeetingCancel,
   stageMeetingChange,
-  stageNewMeeting,
 } from "../store/MeetingMutations.ts";
 import { queryMeetingCalendars } from "../store/MeetingQueries.ts";
 import { findQueuedMeeting, type QueuedMeeting } from "../store/meetingQueue.ts";
-import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { askBusyTimes } from "./busyTimesRpc.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { requireEvent, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
-const MAX_PEOPLE_ASKED = 20;
 const decodeAnswer = Schema.decodeUnknownSync(MeetingAnswerInput);
 const decodeNew = Schema.decodeUnknownSync(NewMeetingInput);
 const decodeChange = Schema.decodeUnknownSync(MeetingChangeInput);
@@ -61,14 +53,6 @@ function stageForEvent<T extends { readonly sendId: string; readonly eventId: st
 const isByMail = (store: StoreDb, event: CalendarEventView) =>
   queryAnyMeeting(store.db, event).mailAccountId !== undefined;
 
-/** People are invited through Teams when the calendar belongs to it, and otherwise by mail. */
-function stageNew(store: StoreDb, input: NewMeetingInput): QueuedMeeting {
-  const isTeams = queryMeetingCalendars(store.db).some(
-    ({ calendarAccountId }) => calendarAccountId === input.calendarAccountId,
-  );
-  return isTeams ? stageNewMeeting(store, input) : stageNewMailMeeting(store, input);
-}
-
 function stageChange(store: StoreDb, event: CalendarEventView, input: MeetingChangeInput) {
   const stage = isByMail(store, event) ? stageMailMeetingChange : stageMeetingChange;
   return stage(store, event, input);
@@ -91,28 +75,6 @@ async function sendAgain(ctx: DaemonRpcContext, outboxId: string) {
   }
 }
 
-async function askBusyTimes(ctx: DaemonRpcContext, p: Record<string, unknown>) {
-  const emails = (Array.isArray(p["emails"]) ? p["emails"] : [])
-    .filter((email): email is string => typeof email === "string" && email.includes("@"))
-    .slice(0, MAX_PEOPLE_ASKED);
-  const nobodyKnown = emails.map((email) => ({ email, isKnown: false, busy: [] }));
-  const account = sqlGet<{ readonly id: string }>(
-    ctx.store.db,
-    `SELECT id FROM accounts WHERE id = ? AND source = 'teams' AND enabled = 1`,
-    str(p, "teamsAccountId"),
-  );
-  const identity = parseTeamsAccountId(account?.id ?? "");
-  const { fromMs, toMs } = p;
-  const canAsk = ctx.mode === "live" && identity !== undefined && emails.length > 0;
-  if (!canAsk || typeof fromMs !== "number" || typeof toMs !== "number") return nobodyKnown;
-  try {
-    const session = await ensureTeamsSession(identity.tenantId, identity.oid);
-    return await fetchTeamsBusyTimes(session, { emails, fromMs, toMs });
-  } catch {
-    return nobodyKnown;
-  }
-}
-
 /** Handlers for everything that goes through the Teams account an event belongs to. */
 export const MEETING_RPC_HANDLERS: Record<string, RpcHandler> = {
   "meetings.get": (ctx, p) => queryAnyMeeting(ctx.store.db, requireEvent(ctx, str(p, "eventId"))),
@@ -120,7 +82,7 @@ export const MEETING_RPC_HANDLERS: Record<string, RpcHandler> = {
   "meetings.listMailCalendars": (ctx) => queryMailCalendars(ctx.store.db),
   "meetings.listBusyTimes": askBusyTimes,
   "meetings.answer": (ctx, p) => stageForEvent(ctx, decodeAnswer(p), stageMeetingAnswer),
-  "meetings.create": (ctx, p) => afterQueue(ctx, stageNew(ctx.store, decodeNew(p))),
+  "meetings.create": (ctx, p) => afterQueue(ctx, stageInvite(ctx.store, decodeNew(p))),
   "meetings.change": (ctx, p) => {
     const input = decodeChange(p);
     return afterQueue(ctx, stageChange(ctx.store, requireEvent(ctx, input.eventId), input));

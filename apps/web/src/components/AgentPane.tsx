@@ -35,7 +35,8 @@ function PaneSection(props: { readonly heading: string; readonly children: React
   );
 }
 
-function draftSource(draft: AgentDraftDetailView): "mail" | ChatSourceId {
+function draftSource(draft: AgentDraftDetailView): "mail" | "calendar" | ChatSourceId {
+  if (draft.kind === "event") return "calendar";
   const [app] = draft.accountId.split(":");
   if (isChatSource(app)) return app;
   return draft.kind === "chat" ? "teams" : "mail";
@@ -73,7 +74,9 @@ function WaitingDraft(props: {
       <span className="flex w-6 shrink-0 justify-center">{icon}</span>
       <span className="flex min-w-0 flex-1 items-baseline gap-3">
         <span className="max-w-[70%] shrink-0 truncate font-semibold text-ink">
-          {draft.channelName ?? person?.name ?? draft.subject}
+          {draft.channelName ??
+            (draft.kind === "event" ? draft.subject : person?.name) ??
+            draft.subject}
         </span>
         <span className="truncate text-ink-muted">{text}</span>
       </span>

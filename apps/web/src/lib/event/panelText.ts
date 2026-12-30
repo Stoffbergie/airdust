@@ -35,7 +35,15 @@ const PROBLEMS: Record<MeetingProblem, string> = {
   refused: "Teams did not accept it",
   calendar: "Apple Calendar did not save it",
   mail: "Apple Mail did not send it",
+  no_access: "the account, calendar or assistant may no longer do this",
 };
+
+/** Says in a few words what stopped a new event or its invites. */
+export function nameEventProblem(reason: string | undefined): string {
+  if (reason === "refused") return "it was refused";
+  const problem = Object.entries(PROBLEMS).find(([known]) => known === reason);
+  return problem?.[1] ?? "something went wrong";
+}
 
 const SENT_THINGS: Record<MeetingSendView["kind"], string> = {
   answer: "Your answer",
@@ -74,6 +82,31 @@ function describeFailure(send: MeetingSendView): SendTrouble {
 /** Says why something did not reach the others. Nothing is said about what is on its way or arrived. */
 export function describeTrouble(send: MeetingSendView | undefined): SendTrouble | undefined {
   if (send === undefined) return undefined;
+  return send.isOnlyInCalendar === true ? describeCalendarTrouble(send) : describeSendTrouble(send);
+}
+
+/** The same for an event that nobody is invited to. */
+function describeCalendarTrouble({ state, problem }: MeetingSendView): SendTrouble | undefined {
+  if (state === "uncertain") {
+    return {
+      text: "The event may not have been added",
+      retryLabel: "Check again",
+      offersCalendar: true,
+    };
+  }
+  if (state === "waiting" && problem === "offline") {
+    return { text: "The event is added when you’re online", offersCalendar: false };
+  }
+  if (state !== "held" && state !== "failed") return undefined;
+  const isOver = problem === "over";
+  return {
+    text: `The event was not added, because ${nameEventProblem(problem)}`,
+    retryLabel: isOver ? undefined : "Try again",
+    offersCalendar: isOver,
+  };
+}
+
+function describeSendTrouble(send: MeetingSendView): SendTrouble | undefined {
   const { state, problem } = send;
   const thing = SENT_THINGS[send.kind];
   if (state === "waiting" && problem === "offline") {

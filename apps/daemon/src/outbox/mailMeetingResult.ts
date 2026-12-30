@@ -1,23 +1,12 @@
 // @effect-diagnostics globalDate:off
 import * as Schema from "effect/Schema";
 
-import { findStoredEvent } from "../store/CalendarQueries.ts";
-import {
-  findMailMeeting,
-  forgetMailMeeting,
-  isAmong,
-  saveMailMeeting,
-} from "../store/MailMeetings.ts";
+import { findMailMeeting, isAmong, saveMailMeeting } from "../store/MailMeetings.ts";
 import { MAIL_MEETING_KINDS, MeetingMail } from "../store/meetingPayload.ts";
-import { rememberInRow } from "../store/meetingQueue.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
+import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import type { MeetingCalendar } from "./mailMeeting.ts";
 
 const isMail = Schema.is(MeetingMail);
-
-/** How long a cancelled event is still tried to be taken out of the calendar. */
-const REMOVE_WITHIN_MS = 2 * 86_400_000;
 
 /** Tells people who were taken off in a mail of their own, right after the others. */
 function queueRemoval(store: StoreDb, sent: SentMeeting, mail: MeetingMail): void {
@@ -90,69 +79,4 @@ export function settleMeetingMail(store: StoreDb, outboxId: string): void {
     if (mail.removed.length > 0) queueRemoval(store, sent, mail);
   });
   store.bumpRevision();
-}
-
-function findEventIdToRemove(
-  store: StoreDb,
-  row: {
-    readonly eventId: string;
-    readonly calendarAccountId: string | null;
-    readonly eventUid: string | null;
-  },
-): string | undefined {
-  if (findStoredEvent(store.db, row.eventId) !== undefined) return row.eventId;
-  if (!row.calendarAccountId || !row.eventUid) return undefined;
-  return sqlGet<{ readonly id: string }>(
-    store.db,
-    `SELECT id FROM calendar_events
-     WHERE account_id = ?
-       AND (lower(ical_uid) = lower(?) OR instr(lower(ical_uid) || '/rid=', lower(?) || '/rid=') = 1)
-     LIMIT 1`,
-    row.calendarAccountId,
-    row.eventUid,
-    row.eventUid,
-  )?.id;
-}
-
-/** Takes events out of the calendar once the people in them were told that they are off. */
-export async function removeCancelledEvents(
-  store: StoreDb,
-  calendar: MeetingCalendar | undefined,
-): Promise<void> {
-  if (calendar === undefined || !store.safety.allowCalendarChanges) return;
-  const cancelled = sqlAll<{
-    readonly id: string;
-    readonly eventId: string;
-    readonly inviteUid: string | null;
-    readonly calendarAccountId: string | null;
-    readonly eventUid: string | null;
-  }>(
-    store.db,
-    `SELECT id, payload_json ->> '$.target.eventId' AS eventId,
-       payload_json ->> '$.mail.inviteUid' AS inviteUid,
-       coalesce(
-         payload_json ->> '$.mail.calendarAccountId',
-         payload_json ->> '$.target.calendarAccountId'
-       ) AS calendarAccountId,
-       coalesce(
-         payload_json ->> '$.mail.eventUid',
-         payload_json ->> '$.target.seriesUid',
-         payload_json ->> '$.target.icalUid'
-       ) AS eventUid
-     FROM outbox
-     WHERE kind = ? AND state = 'confirmed' AND updated_at > ?
-       AND payload_json ->> '$.isRemoved' IS NULL`,
-    MAIL_MEETING_KINDS.cancel,
-    Date.now() - REMOVE_WITHIN_MS,
-  );
-  for (const row of cancelled) {
-    const targetId = findEventIdToRemove(store, row);
-    if (targetId !== undefined) {
-      await calendar.remove(targetId).catch(() => undefined);
-    }
-    if (findEventIdToRemove(store, row) !== undefined) continue;
-    forgetMailMeeting(store.db, row.inviteUid ?? "");
-    rememberInRow(store, row.id, "isRemoved", true);
-    store.bumpRevision();
-  }
 }

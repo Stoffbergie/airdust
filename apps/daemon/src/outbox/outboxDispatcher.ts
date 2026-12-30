@@ -9,9 +9,13 @@ import { recordStep } from "../feedback/traceRecorder.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { HeldChats } from "./chatOutboxReconcile.ts";
 import { checkEarlierSend, type SentCopyCheck } from "./heldMail.ts";
-import type { MeetingCalendar } from "./mailMeeting.ts";
-import { removeCancelledEvents } from "./mailMeetingResult.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
+import {
+  addToCalendar,
+  isCalendarEvent,
+  type MeetingCalendar,
+  removeCancelledEvents,
+} from "./makeCalendarEvent.ts";
 import type { OutboxLane } from "./outboxLanes.ts";
 import {
   type ClaimedOutboxRow,
@@ -94,7 +98,9 @@ async function deliverSingleClaimedRow(
         }));
     return sender(next.request);
   }
-  if (row.kind.startsWith("teams_meeting_")) return sendTeamsMeeting(store, row);
+  if (row.kind.startsWith("teams_meeting_"))
+    return sendTeamsMeeting(store, row, watchPermission(store, row, options.isOffline));
+  if (isCalendarEvent(row)) return addToCalendar(store, row, options.calendar);
   const isChat = CHAT_KINDS.has(row.kind);
   return isChat
     ? deliverChatRow(store, row, options)

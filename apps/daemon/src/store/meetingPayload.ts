@@ -30,8 +30,22 @@ export const MAIL_MEETING_KINDS = {
   removal: "mail_meeting_removal",
 } as const;
 
-/** SQL for every row of the outbox about a meeting, through Teams or by mail. */
-export const IS_MEETING_SQL = `(kind LIKE 'teams_meeting_%' OR kind LIKE 'mail_meeting_%')`;
+/** An outbox row that only adds an event to Apple Calendar, because nobody is invited to it. */
+export const CALENDAR_EVENT_KIND = "calendar_event_create";
+
+/** The kinds of outbox rows that make a new event. */
+export const NEW_EVENT_KINDS: ReadonlyArray<string> = [
+  MEETING_KINDS.create,
+  MAIL_MEETING_KINDS.create,
+  CALENDAR_EVENT_KIND,
+];
+
+/** The same kinds for in SQL. */
+export const NEW_EVENT_KINDS_SQL = `'${NEW_EVENT_KINDS.join("', '")}'`;
+
+/** SQL for every row of the outbox about an event, through Teams, by mail or for nobody else. */
+export const IS_MEETING_SQL = `(kind LIKE 'teams_meeting_%' OR kind LIKE 'mail_meeting_%'
+  OR kind = '${CALENDAR_EVENT_KIND}')`;
 
 export const isMailMeeting = (kind: string) => kind.startsWith("mail_meeting_");
 
@@ -118,6 +132,8 @@ export const CreatePayload = Schema.Struct({
   meeting: NewMeetingInput,
   call: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   made: Schema.optional(MadeMeeting),
+  /** Events that were in the calendar before this one and look the same. */
+  lookalikeIds: Schema.optional(Schema.Array(Schema.String)),
   mail: Schema.optional(MeetingMail),
 });
 export type CreatePayload = typeof CreatePayload.Type;

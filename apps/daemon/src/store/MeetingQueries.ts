@@ -15,6 +15,7 @@ import { CAN_SEND_SERIES } from "../adapters/teams/teamsSeries.ts";
 import { WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
 import {
   AnswerPayload,
+  CALENDAR_EVENT_KIND,
   IS_MEETING_SQL,
   isChangedOccurrence,
   isMailMeeting,
@@ -53,6 +54,7 @@ const SENT_KINDS: Record<string, MeetingSendView["kind"]> = {
   [MEETING_KINDS.answer]: "answer",
   [MEETING_KINDS.create]: "create",
   [MAIL_MEETING_KINDS.create]: "create",
+  [CALENDAR_EVENT_KIND]: "create",
   [MEETING_KINDS.cancel]: "cancel",
   [MAIL_MEETING_KINDS.cancel]: "cancel",
 };
@@ -88,13 +90,29 @@ function listTeamsAccounts(db: DatabaseSync): Array<TeamsAccount> {
   );
 }
 
-function readProblem(row: MeetingOutboxRow): MeetingProblem | undefined {
+/** What a permission that was taken away in the meantime is called in the outbox. */
+const NO_ACCESS_RE = /^(?:account_disabled$|agent_|send_policy_denied$)/;
+
+/** Says what keeps something about an event from going out, or nothing when nothing does. */
+export function readMeetingProblem(
+  row: Pick<MeetingOutboxRow, "kind" | "state" | "provider_ref">,
+): MeetingProblem | undefined {
   if (row.state === "staged_no_send") return "sending_off";
   if (row.state === "pending_undo" && row.provider_ref === WAITING_FOR_NETWORK) return "offline";
   if (row.state !== "failed") return undefined;
   const reason = (row.provider_ref ?? "").replace(/^error:/, "");
   if (isMeetingProblem(reason)) return reason;
+  if (NO_ACCESS_RE.test(reason)) return "no_access";
   return isMailMeeting(row.kind) ? "mail" : "refused";
+}
+
+/** The same for a new event, which can also fail before the calendar has it. */
+export function readNewEventProblem(
+  row: Parameters<typeof readMeetingProblem>[0],
+  isMade: boolean,
+): MeetingProblem | undefined {
+  const problem = readMeetingProblem(row);
+  return problem === "mail" && !isMade ? "refused" : problem;
 }
 
 function describeSend(row: MeetingOutboxRow): MeetingSendView {
@@ -104,12 +122,13 @@ function describeSend(row: MeetingOutboxRow): MeetingSendView {
     outboxId: row.id,
     kind: SENT_KINDS[row.kind] ?? "change",
     state: SEND_STATES[row.state] ?? "uncertain",
-    problem: readProblem(row),
+    problem: readMeetingProblem(row),
     answer: answer?.answer,
     proposedStartAt: answer?.proposed?.startAt,
     proposedEndAt: answer?.proposed?.endAt,
     isForSeries: answer?.isForSeries,
     isByMail: isMailMeeting(row.kind) || undefined,
+    isOnlyInCalendar: row.kind === CALENDAR_EVENT_KIND || undefined,
   };
 }
 

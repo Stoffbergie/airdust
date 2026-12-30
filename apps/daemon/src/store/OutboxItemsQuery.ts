@@ -12,6 +12,8 @@ import { toReplySubject } from "../outbox/replyContext.ts";
 import { readUnsentReason } from "../outbox/waitReasons.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { describeChatDelivery, OUTBOX_REF_SQL } from "./chatDelivery.ts";
+import { NEW_EVENT_KINDS, NEW_EVENT_KINDS_SQL } from "./meetingPayload.ts";
+import { describeOutboxEvent } from "./outboxEvent.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 import type { SnapshotParts } from "./SnapshotParts.ts";
 import { queryUnsentMail } from "./UnsentMailQuery.ts";
@@ -168,11 +170,21 @@ function mapChat(row: OutboxItemRow, payload: Record<string, unknown>, text: Rea
   } as const;
 }
 
+function describeRow(row: OutboxItemRow, payload: Record<string, unknown>, text: ReadText) {
+  if (NEW_EVENT_KINDS.includes(row.kind)) {
+    return (
+      describeOutboxEvent(row, payload) ??
+      ({ ...mapMail(row, payload, text), kind: "event" } as const)
+    );
+  }
+  const isDraftChat = row.kind === "agent_draft_approve" && text("kind") !== "mail";
+  const isChat = row.kind === "chat_message" || row.kind === "chat_thread_reply" || isDraftChat;
+  return isChat ? mapChat(row, payload, text) : mapMail(row, payload, text);
+}
+
 function mapItem(row: OutboxItemRow): OutboxItemView {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   const text = (key: string) => (typeof payload[key] === "string" ? payload[key] : "");
-  const isDraftChat = row.kind === "agent_draft_approve" && text("kind") !== "mail";
-  const isChat = row.kind === "chat_message" || row.kind === "chat_thread_reply" || isDraftChat;
   const state = readState(row);
   const mayBeSent = payload["mayHaveBeenSent"] === 1 || state === "uncertain";
   const writtenAt =
@@ -192,11 +204,14 @@ function mapItem(row: OutboxItemRow): OutboxItemView {
       state !== "sent" &&
       row.state !== "dispatching",
     writtenAt,
-    ...(isChat ? mapChat(row, payload, text) : mapMail(row, payload, text)),
+    ...describeRow(row, payload, text),
   };
 }
 
-/** Lists the mails and chat messages in the outbox that match an SQL condition, in sending order. */
+/**
+ * Lists the mails, chat messages and events of connections in the outbox that match an SQL
+ * condition, in sending order.
+ */
 export function queryOutboxItemsWhere(
   db: DatabaseSync,
   condition: string,
@@ -221,7 +236,8 @@ export function queryOutboxItemsWhere(
      LEFT JOIN items reacted ON reacted.id = o.payload_json ->> '$.reaction.itemId'
      LEFT JOIN inbox_items ii ON ii.id = json_extract(o.payload_json, '$.inboxId')
      WHERE (${condition})
-       AND o.kind IN ('mail_new', 'mail_reply', 'chat_message', 'chat_thread_reply', 'agent_draft_approve')
+       AND (o.kind IN ('mail_new', 'mail_reply', 'chat_message', 'chat_thread_reply', 'agent_draft_approve')
+         OR o.kind IN (${NEW_EVENT_KINDS_SQL}) AND o.payload_json ->> '$.draftId' IS NOT NULL)
      ORDER BY o.created_at, o.rowid`,
     ...params,
   ).map(mapItem);
