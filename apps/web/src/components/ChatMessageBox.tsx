@@ -70,7 +70,6 @@ interface ChatMessageBoxProps {
 function OwnMessageBox(props: ChatMessageBoxProps) {
   const { channelId, parentId, boxRef } = props;
   const boxKey = chatDraftKey(channelId, parentId);
-  useFocusAfterEdit(boxKey, boxRef);
   const suggestion = useSuggestedReply({ boxKey, channelId, parentId, messages: props.messages });
   const isInWhatsApp = isWhatsApp(props.accountId);
   const canEdit = props.allowSend && !isInWhatsApp;
@@ -124,6 +123,7 @@ function useOwnWriting({ channelId, parentId, messages, isLoading, boxRef }: Cha
  * there instead, and above it while the person writes something of their own.
  */
 export function ChatMessageBox(props: ChatMessageBoxProps) {
+  useFocusAfterEdit(chatDraftKey(props.channelId, props.parentId), props.boxRef);
   const waiting = useChatDraft(props.channelId, props.parentId);
   const { isWriting, noteUse } = useOwnWriting(props);
   const showsOwnBox = waiting === undefined || isWriting;

@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 
 import type { useChatDraft } from "../lib/chatDrafts.ts";
 import { findApprovalProblem, useDraftApproval } from "../lib/useDraftApproval.ts";
+import { useReadAfterDwell } from "../lib/useReadState.ts";
 import type { AgentDraftDetailView } from "../lib/workspaceTypes.ts";
 import { AgentDraftBody } from "./AgentDraftBody.tsx";
 import { AgentReactionBody } from "./AgentReactionBody.tsx";
@@ -33,6 +34,7 @@ export function ChatAgentDraft(props: {
   const { waiting, allowSend, onEnableSend } = props;
   const { draft, onUpdateDraft, onApproveDraft, onDiscardDraft, onNavigateCitation } = waiting;
   const { inboxId, closingText, channelName, subject } = draft;
+  useReadAfterDwell(inboxId);
   const approval = useDraftApproval({
     item: { id: inboxId, sender: channelName ?? subject, snippet: closingText },
     draft,
