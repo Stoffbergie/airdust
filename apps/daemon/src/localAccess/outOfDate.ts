@@ -24,11 +24,17 @@ const REASONS: Partial<Record<AdapterFreshness, string>> = {
   stale: "reading it does not work now",
 };
 
+function isCurrent(atMs: number | undefined): boolean {
+  return atMs !== undefined && atMs > Date.now() - CURRENT_FOR_MS;
+}
+
 function describeChatAccount(scoped: ScopedDb, account: GrantableAccount): string | undefined {
-  const { atMs, lastReadAt, freshness } = scoped.readState(account);
+  const { atMs, partlyAtMs, lastReadAt, freshness } = scoped.readState(account);
   const reason = REASONS[freshness];
-  const isCurrent = atMs !== undefined && atMs > Date.now() - CURRENT_FOR_MS;
-  if (isCurrent && reason === undefined) return undefined;
+  if (reason === undefined && isCurrent(atMs)) return undefined;
+  if (reason === undefined && isCurrent(partlyAtMs)) {
+    return `${account.name} (read just now, but it does not tell everything that is new)`;
+  }
   const when =
     lastReadAt === undefined
       ? "not read since Airdust started"

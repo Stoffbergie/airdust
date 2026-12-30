@@ -2,11 +2,12 @@
 import type { ConfiguredSourceId } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
+import type { LastRead } from "../store/accountReadState.ts";
 import type { GrantableAccount } from "../store/AgentConnectionQueries.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { listAccountIds } from "../store/SourceSwitches.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { readChatReadAtMs } from "./chatReach.ts";
+import { readChatLastRead } from "./chatReach.ts";
 
 const FAILURES_BEFORE_REPORTING = 2;
 /** While someone reads, each source is read every 15 seconds. */
@@ -33,11 +34,11 @@ export class SyncHealth {
     this.currentAtMs.set(source, atMs);
   }
 
-  /** When an account was last read completely, or nothing when it was not since Airdust started. */
-  lastReadAtMs(account: Pick<GrantableAccount, "id" | "source">): number | undefined {
-    if (isChatSource(account.source)) return readChatReadAtMs(account.id);
+  /** When an account was last read. */
+  lastRead(account: Pick<GrantableAccount, "id" | "source">): LastRead {
+    if (isChatSource(account.source)) return readChatLastRead(account.id);
     const source = LOCAL_SOURCES.find(({ id }) => id === account.source);
-    return source && this.currentAtMs.get(source.id);
+    return { atMs: source && this.currentAtMs.get(source.id) };
   }
 
   recordFailure(source: ConfiguredSourceId): void {

@@ -25,11 +25,17 @@ function describeCalendar(scoped: ScopedDb, account: ScopedDb["accounts"][number
   return CALENDAR_NOTES[scoped.calendar.findInviteKind(account.id) ?? "alone"];
 }
 
+function describeRead(lastReadAt: string | undefined, partlyReadAt: string | undefined): string {
+  const at = (iso: string) => iso.slice(0, 16).replace("T", " ");
+  if (lastReadAt !== undefined) return `read ${at(lastReadAt)}`;
+  return partlyReadAt === undefined ? "" : `read ${at(partlyReadAt)}, as far as it tells`;
+}
+
 /** Says what may be read and written in which accounts, and when each was last read. */
 export function writeAccounts(scoped: ScopedDb): string {
   const names = scoped.accounts.map(({ name }) => oneLine(name));
   const lines = scoped.accounts.map((account) => {
-    const { lastReadAt } = scoped.readState(account);
+    const { lastReadAt, partlyReadAt } = scoped.readState(account);
     const level = scoped.levelIn(account.id);
     const name = oneLine(account.name);
     const isRepeated = names.indexOf(name) !== names.lastIndexOf(name);
@@ -37,7 +43,7 @@ export function writeAccounts(scoped: ScopedDb): string {
       isRepeated ? account.id : "",
       level === scoped.level ? "" : LEVELS[level],
       describeCalendar(scoped, account),
-      lastReadAt === undefined ? "" : `read ${lastReadAt.slice(0, 16).replace("T", " ")}`,
+      describeRead(lastReadAt, partlyReadAt),
     ]);
     return note === "" ? name : `${name} (${note})`;
   });
