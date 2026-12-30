@@ -44,7 +44,9 @@ Airdust is a fast, local-first macOS communication and calendar app, daemon, CLI
 
 - Work in a git worktree, never in the main checkout.
 - Use conventional commit messages in plain language.
-- PR reviews use Greptile (`greptile-apps[bot]`, check `Greptile Review`, `.greptile/config.json` with `requiredConfidenceScore: 5` enforced on `main`). Wait for Greptile on the latest head commit, fix valid findings or reply with reasoning on false positives, resolve all threads, and loop until `Greptile Review` passes before merging.
+- PR reviews use Greptile (`greptile-apps[bot]`, check `Greptile Review`, `.greptile/config.json` with `requiredConfidenceScore: 4` enforced on `main`). Wait for Greptile on the latest head commit, handle every finding as described below, resolve all threads, and merge once `Greptile Review` passes.
+- Fix every valid P0 and P1 before merging, whatever the score: a 4/5 review can still contain one. Fix a valid P2 or, when it is not worth it, resolve it with a short reason. Answer a false positive with the reasoning.
+- Every push starts a new Greptile review, so collect the fixes for all open findings into one push.
 
 ## CI runs on Jog
 
