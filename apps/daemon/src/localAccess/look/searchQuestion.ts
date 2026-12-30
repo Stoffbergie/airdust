@@ -114,6 +114,11 @@ function hasAnyFitting(found: ScopedSearchResult, isExact: boolean): boolean {
   return isAny && (!isExact || notAllWords === undefined);
 }
 
+/** Says about an empty later page that the first one had results, and whether there may be more. */
+function describeEnd(first: ScopedSearchResult, isExact: boolean): string {
+  return hasAnyFitting(first, isExact) ? (first.moreNotShown ?? NO_MORE) : "";
+}
+
 /** Searches for what was asked, and without the time in it when nothing is from then. */
 export async function search(asked: SearchedQuestion, reader: Reader): Promise<string> {
   const { question } = asked;
@@ -136,7 +141,8 @@ export async function search(asked: SearchedQuestion, reader: Reader): Promise<s
   const found = await find(words, range);
   const answer = hasAnyFitting(found, isExact) ? await writeResults(found, asked, reader) : "";
   if (answer !== "") return answer;
-  if (skip > 0 && hasAnyFitting(await find(words, range, 0), isExact)) return NO_MORE;
+  const end = skip === 0 ? "" : describeEnd(await find(words, range, 0), isExact);
+  if (end !== "") return end;
   if (isExact || isOnlyTime(question) || range === undefined) return "";
   const anyTime = await findAnyTime(question, async (query) => find(query, undefined));
   const older = await writeResults(anyTime, asked, reader);
