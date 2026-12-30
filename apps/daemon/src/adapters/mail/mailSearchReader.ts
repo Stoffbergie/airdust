@@ -57,6 +57,8 @@ function toFoldedTerm({ text, isPhrase }: SearchTerm): string {
   return isPhrase ? `${foldText(text)} ` : foldText(text);
 }
 
+/** What Apple Mail lists as files that nobody sent as one. */
+const UNCOUNTED_FILES = ["png", "gif", "jpg", "jpeg", "heic", "webp", "p7s"];
 const RECEIVED_MS = `iif(m.date_received > 1e11, m.date_received, m.date_received * 1000)`;
 
 /** SQL that is true for a message `m` from the person a search is limited to. */
@@ -97,14 +99,14 @@ function buildPeopleCondition(db: DatabaseSync, { people, mine }: SearchNarrowin
 }
 
 /**
- * SQL that is true for a message `m` with a file, of the type asked for if any. A picture does not
- * count by itself, as Apple Mail lists those of signatures too.
+ * SQL that is true for a message `m` with a file, of the type asked for if any. Pictures and
+ * signatures do not count by themselves, as Apple Mail lists those of each mail too.
  */
 function buildFileCondition(db: DatabaseSync, { hasFile, fileType }: SearchNarrowing): string {
   if (hasFile !== true) return "TRUE";
   if (!hasTable(db, "attachments")) return "FALSE";
-  const isPicture = ["png", "gif", "jpg", "jpeg"].map((type) => `name LIKE '%.${type}'`);
-  const isWanted = fileType === undefined ? `NOT (${isPicture.join(" OR ")})` : "name LIKE :file";
+  const isUncounted = UNCOUNTED_FILES.map((type) => `name LIKE '%.${type}'`);
+  const isWanted = fileType === undefined ? `NOT (${isUncounted.join(" OR ")})` : "name LIKE :file";
   return `m.ROWID IN (SELECT message FROM attachments WHERE ${isWanted})`;
 }
 
@@ -133,6 +135,8 @@ function listPlaces(index: number) {
     addresses: rowsIn("words_addresses"),
     prefixes: `(SELECT text FROM prefixes
       WHERE instr(' ' || fold(text) || ' ', :start${String(index)}))`,
+    files: `(SELECT message FROM attachments
+      WHERE instr(' ' || fold(name) || ' ', :start${String(index)}))`,
   };
 }
 
@@ -142,11 +146,15 @@ type MailPlace = keyof ReturnType<typeof listPlaces>;
  * Finds out where any mail has a term, which spares a look there at each message when none has. One
  * letter starts a word nearly everywhere, and to look for it takes longer than it spares.
  */
-function findPlaces(db: DatabaseSync, start: string): ReadonlySet<string> {
-  if (start.length === 1) return new Set(Object.keys(listPlaces(0)));
-  const isAnywhere = Object.entries(listPlaces(0)).map(
-    ([place, rows]) => `EXISTS ${rows} AS ${place}`,
-  );
+function findPlaces(
+  db: DatabaseSync,
+  start: string,
+  { hasFile = false }: Pick<SearchNarrowing, "hasFile">,
+): ReadonlySet<string> {
+  const hasNames = hasFile && hasTable(db, "attachments");
+  const places = Object.entries(listPlaces(0)).filter(([place]) => hasNames || place !== "files");
+  if (start.length === 1) return new Set(places.map(([place]) => place));
+  const isAnywhere = places.map(([place, rows]) => `EXISTS ${rows} AS ${place}`);
   const row = db.prepare(`SELECT ${isAnywhere.join(", ")}`).get(toTermParams([start]));
   return new Set(Object.entries(row ?? {}).flatMap(([place, isThere]) => (isThere ? place : [])));
 }
@@ -172,6 +180,7 @@ function hasTerm(
       ...(hasTable(db, "recipients") ? [isToFoundPerson] : []),
     ],
     prefixes: [`${subjectPrefixOf(db)} IN ${rows.prefixes}`],
+    files: [`m.ROWID IN ${rows.files}`],
   };
   const conditions = Object.entries(isFound).flatMap(([place, sql]) =>
     places.has(place) ? sql : [],
@@ -206,7 +215,7 @@ function matchOutsideText(
   const isTitleOnly = query.narrowing?.isTitleOnly === true;
   const terms: Array<{ readonly index: number; readonly places: ReadonlySet<string> }> = [];
   for (const [index, start] of starts.entries()) {
-    const found = findPlaces(db, start);
+    const found = findPlaces(db, start, query.narrowing ?? {});
     const places = isTitleOnly ? found.intersection(TITLE_PLACES) : found;
     if (places.size === 0) return undefined;
     terms.push({ index, places });

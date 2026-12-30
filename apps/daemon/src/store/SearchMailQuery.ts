@@ -71,7 +71,8 @@ function toMailHit(
 function isOneOfEach({ isConnectionSearch, terms, narrowing }: SearchContext): boolean {
   const isAboutPeople = (narrowing?.mine ?? narrowing?.people) !== undefined;
   const hasWriter = isAboutPeople || (narrowing?.sender ?? []).length > 0;
-  return isConnectionSearch && terms.length === 0 && !hasWriter;
+  const isWhole = !hasWriter && narrowing?.hasFile !== true;
+  return isConnectionSearch && terms.length === 0 && isWhole;
 }
 
 /** Finds out which messages belong to a conversation deleted in Airdust. */
