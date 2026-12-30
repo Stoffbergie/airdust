@@ -10,12 +10,14 @@ import { listOwnEmoji } from "../store/ownEmoji.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { optStr, readStringList, requireActiveAccountId, str } from "./rpcHelpers.ts";
 import { SUGGESTED_REPLY_RPC_HANDLERS } from "./suggestedReplyRpcHandlers.ts";
+import { VOICE_RPC_HANDLERS } from "./voiceRpcHandlers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
 /** What the box a message is written in asks for, registered with the mail handlers. */
 export const COMPOSER_RPC_HANDLERS: Record<string, RpcHandler> = {
   ...SUGGESTED_REPLY_RPC_HANDLERS,
+  ...VOICE_RPC_HANDLERS,
   "chat.listOwnEmoji": async (ctx, p) => {
     const accountId = str(p, "accountId");
     const driver = findChatDriver(ctx.store, accountId);

@@ -10,7 +10,7 @@ import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { readAnsweredExternalId } from "../store/quotedThreads.ts";
 import { DELETED_FLAG, MENTION_FLAG, SELF_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { chatBodyToSearchText } from "./chatBody.ts";
+import { dropMessageFiles, readChatSearchText } from "../store/voiceWords.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
 import { readKeptMention, readStoredMessage, settleReplyRead } from "./chatStoredMessage.ts";
 
@@ -70,7 +70,6 @@ function replaceMessageFiles(
   message: ParsedChatMessage,
   ids: { readonly itemId: string; readonly threadId: string },
 ): void {
-  store.db.prepare(`DELETE FROM attachments WHERE item_id = ?`).run(ids.itemId);
   const insert = store.db.prepare(
     `INSERT OR REPLACE INTO attachments(
        id, account_id, source, item_id, thread_id, container_id, filename, mime_type,
@@ -162,6 +161,7 @@ function storeChatMessage(
   const threadId = parentId ?? target.containerId;
   const isSelf = target.isSelf(message.senderSubjectId);
   if (stored !== undefined) settleReplyRead(store, itemId, message, stored);
+  dropMessageFiles(store.db, itemId, message.files);
   store.upsertItem({
     id: itemId,
     accountId: target.accountId,
@@ -180,7 +180,7 @@ function storeChatMessage(
     createdAt: message.createdAtMs,
     subject: target.containerName,
     snippet: message.bodyText,
-    bodyText: chatBodyToSearchText(message.blocks),
+    bodyText: readChatSearchText(store.db, itemId, message),
     flagsMask: buildFlags(message, isSelf) | readKeptMention(message, stored),
     bodyState: 1,
     richIr: {

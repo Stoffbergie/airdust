@@ -9,6 +9,7 @@ import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import type { ChatClock } from "./chatTimeLabels.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { IS_THREAD_REPLY_SQL, SELF_FLAG } from "./shownInChannel.ts";
+import { readVoiceState } from "./voiceState.ts";
 
 interface ChatFileRow {
   readonly id: string;
@@ -59,7 +60,7 @@ function describeSize(row: ChatFileRow, place: ChatFilePlace): string {
   return bytes > 0 ? formatBytesLabel(bytes) : "";
 }
 
-function toAttachment(row: ChatFileRow): AttachmentView {
+function toAttachment(db: DatabaseSync, row: ChatFileRow): AttachmentView {
   const place = parseJsonSafe<ChatFilePlace>(row.storage_ref, {});
   const { width, height, durationMs, waveform, webUrl } = place;
   const isShared = place.url === undefined && isOnReadableHost(webUrl, row.file_hosts);
@@ -79,6 +80,7 @@ function toAttachment(row: ChatFileRow): AttachmentView {
     durationMs,
     waveform,
     webUrl,
+    ...(row.mime_type.startsWith("audio/") ? readVoiceState(db, row.id) : {}),
   };
 }
 
@@ -88,7 +90,7 @@ export function queryMessageFiles(db: DatabaseSync, itemId: string): ReadonlyArr
     db,
     `SELECT ${COLUMNS} FROM attachments a WHERE a.item_id = ? ORDER BY a.rowid`,
     itemId,
-  ).map(toAttachment);
+  ).map((row) => toAttachment(db, row));
 }
 
 /** Lists the latest photos of a conversation, or its latest other files. */
@@ -113,7 +115,7 @@ export function queryRecentFiles(
      ORDER BY a.created_at DESC LIMIT ${String(RECENT_FILES_LIMIT)}`,
     channelId,
   ).map((row) => ({
-    ...toAttachment(row),
+    ...toAttachment(db, row),
     messageId: row.item_id,
     parentId: row.parent_item_id ?? undefined,
     sent: formatChatSent(

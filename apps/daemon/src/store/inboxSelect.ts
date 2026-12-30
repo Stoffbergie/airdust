@@ -46,6 +46,10 @@ function buildInboxSelect(followsOwnAnswers: boolean): string {
          it.sender_email, COALESCE(it.sender_subject_id, '') AS sender_subject_id,
          ${INBOX_PEER_COLUMNS_SQL},
          COALESCE(it.flags_mask & 8, 0) != 0 AS is_self,
+         i.kind = 'channel' AND EXISTS (SELECT 1 FROM voice_texts v
+           JOIN items said ON said.id = v.item_id AND said.snippet = ''
+           WHERE v.item_id = ${followsOwnAnswers ? "IFNULL(m.id, i.target_id)" : "i.target_id"}
+             AND v.text != '') AS is_voice,
          i.title, i.time_label, i.group_label, i.event_start_at,
          i.initials, i.tint, i.avatar_url AS sender_avatar_url, i.unread, i.flagged, i.overlap_cue, i.rev, i.state,
          t.snoozed_until, t.woke_at

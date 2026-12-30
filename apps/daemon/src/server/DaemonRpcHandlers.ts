@@ -29,6 +29,7 @@ import type { QuietMail } from "./QuietMail.ts";
 import { REMINDER_RPC_HANDLERS } from "./reminderRpcHandlers.ts";
 import type { ReplyNotifier } from "./ReplyNotifier.ts";
 import { optStr, str } from "./rpcHelpers.ts";
+import type { VoiceWriter } from "./VoiceWriter.ts";
 
 export { finishRunningReads } from "./chatReadRpcHandlers.ts";
 
@@ -60,6 +61,7 @@ export interface DaemonRpcContext {
   readonly notifier?: InboxNotifier | undefined;
   readonly replies?: ReplyNotifier | undefined;
   readonly calls?: CallNotifier | undefined;
+  readonly voice?: VoiceWriter | undefined;
   readonly calendarWriteback?: CalendarWriteback | undefined;
   readonly reminderWriteback?: ReminderWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;

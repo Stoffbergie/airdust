@@ -3,7 +3,8 @@ import type { ChatBodyBlock } from "@airdust/contracts";
 import { decodeLosslessBlob } from "../../store/blobCodec.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { UpsertItemInput } from "../../store/StoreFtsHelpers.ts";
-import { chatBodyToSearchText, chatBodyToText } from "../chatBody.ts";
+import { readChatSearchText } from "../../store/voiceWords.ts";
+import { chatBodyToText } from "../chatBody.ts";
 import { refreshChatInboxRow } from "../chatInboxProjection.ts";
 import { asRecord } from "../jsonValue.ts";
 import {
@@ -85,7 +86,7 @@ export function saveStoredSlackBody(
   store.upsertItem({
     ...row,
     snippet: text,
-    bodyText: chatBodyToSearchText(blocks),
+    bodyText: readChatSearchText(store.db, row.id, { blocks }),
     richIr: { ...readStoredSlackBody(row), text, blocks },
   });
   refreshChatInboxRow(store, row.containerId);

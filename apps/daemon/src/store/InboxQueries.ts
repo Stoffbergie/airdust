@@ -52,6 +52,7 @@ interface InboxRowSql {
   readonly peer_value: string | null;
   readonly peer_is_bot: number;
   readonly is_self: number;
+  readonly is_voice: number;
   readonly unread: number;
   readonly flagged: number;
   readonly overlap_cue: string | null;
@@ -101,6 +102,10 @@ function readThreadParentId(row: InboxRowSql): string | undefined {
   return row.thread_id;
 }
 
+function trueOrAbsent(flag: number): true | undefined {
+  return flag === 1 ? true : undefined;
+}
+
 function mapInboxRow(
   row: InboxRowSql,
   liveNowMs: number | undefined,
@@ -132,6 +137,7 @@ function mapInboxRow(
     calendarDayNum: row.calendar_day_num ?? undefined,
     draftRef: row.draft_ref ?? undefined,
     agentClient: row.agent_client ?? undefined,
+    isVoice: trueOrAbsent(row.is_voice),
     unread: row.unread === 1,
     flagged: row.flagged === 1,
     cue: row.overlap_cue ?? undefined,

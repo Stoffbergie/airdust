@@ -49,6 +49,10 @@ export const AttachmentView = Schema.Struct({
   durationMs: Schema.optional(Schema.Number),
   /** How loud a voice message is from start to end, each from 0 to 100. */
   waveform: Schema.optional(Schema.Array(Schema.Number)),
+  /** What is said in a voice message. Empty when macOS heard no clear words. */
+  voiceText: Schema.optional(Schema.String),
+  /** True for a voice message from before they were written out, which happens when asked. */
+  canWriteOut: Schema.optional(Schema.Boolean),
   /** Where it opens in the browser, for a file that cannot be read here. */
   webUrl: Schema.optional(Schema.String),
 });
@@ -124,6 +128,8 @@ export const InboxItemView = Schema.Struct({
   calendarDayNum: Schema.optional(Schema.Number),
   draftRef: Schema.optional(Schema.String),
   agentClient: Schema.optional(Schema.String),
+  /** True when the text of a chat row was said in a voice message. */
+  isVoice: Schema.optional(Schema.Boolean),
   unread: Schema.Boolean,
   flagged: Schema.Boolean,
   cue: Schema.optional(Schema.String),

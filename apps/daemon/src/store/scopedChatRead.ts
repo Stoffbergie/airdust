@@ -74,18 +74,21 @@ function describeChatMessage(
   message: ChatMessageRow,
   reactions: string | undefined,
 ): Record<string, unknown> {
-  const files = queryMessageFiles(db, message.id).map(({ name }) => name);
+  const files = queryMessageFiles(db, message.id);
+  const said = files.flatMap(({ voiceText }) =>
+    voiceText ? `Said in the voice message: ${voiceText}` : [],
+  );
   return {
     id: message.id,
     from: message.sender_name,
     at: formatLocalIso(message.created_at),
-    text: writeChatText(message),
+    text: [writeChatText(message), ...said].filter((part) => part !== "").join("\n"),
     edited: message.edited_at !== null || undefined,
     deleted: (message.flags_mask & DELETED_FLAG) !== 0 || undefined,
     reactions,
     replyTo: message.parent_item_id ?? undefined,
     replies: message.reply_count || undefined,
-    attachments: files.length > 0 ? files : undefined,
+    attachments: files.length > 0 ? files.map(({ name }) => name) : undefined,
   };
 }
 

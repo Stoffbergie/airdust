@@ -265,6 +265,7 @@ export class StoreDb {
         [`DELETE FROM item_blobs WHERE item_rowid = ?`, existing.rowid],
         [`DELETE FROM item_containers WHERE item_id = ?`, itemId],
         [`DELETE FROM attachments WHERE item_id = ?`, itemId],
+        [`DELETE FROM voice_texts WHERE item_id = ?`, itemId],
         [`DELETE FROM items WHERE id = ?`, itemId],
       ] as const) {
         const stmt = this.db.prepare(sql);
