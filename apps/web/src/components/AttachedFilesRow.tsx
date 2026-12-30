@@ -1,6 +1,24 @@
 import { formatFileSize } from "../lib/fileSize.ts";
+import { toUnsentPictureUrl } from "../lib/messageFiles.ts";
+import { isPicture } from "../lib/outgoingFiles.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { AttachmentChip } from "./ui/attachment-chip.tsx";
+import { VideoStill } from "./VideoStill.tsx";
+
+function showSmall(file: AttachedFileItem) {
+  const src = toUnsentPictureUrl(file.id);
+  const isVideo = file.mimeType.startsWith("video/");
+  if (!isVideo && !isPicture(file)) return undefined;
+  return (
+    <span className="-ml-1 h-6 w-6 overflow-hidden rounded-[6px] bg-ink/8">
+      {isVideo ? (
+        <VideoStill src={src} />
+      ) : (
+        <img src={src} alt="" className="h-full w-full object-cover" />
+      )}
+    </span>
+  );
+}
 
 /** The files on an unfinished mail, each with a way to take it off again. */
 export function AttachedFilesRow(props: {
@@ -16,6 +34,7 @@ export function AttachedFilesRow(props: {
           key={file.id}
           name={file.name}
           size={formatFileSize(file.sizeBytes)}
+          picture={showSmall(file)}
           onRemove={() => props.onChange(props.files.filter(({ id }) => id !== file.id))}
         />
       ))}
