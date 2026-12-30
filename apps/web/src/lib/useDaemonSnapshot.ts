@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off
+// @effect-diagnostics globalDate:off globalTimers:off
 import { useEffect, useState } from "react";
 
 import {
@@ -28,7 +28,7 @@ const LOAD_RETRY_DELAY_MS = 2000;
 const CLOCK_RELOAD_MS = 60_000;
 const NO_REVISION = -1;
 /** How long what is on screen can stay as it is while the daemon has no news. */
-const READ_ALL_AGAIN_MS = 5 * 60_000;
+const READ_ALL_AGAIN_MS = 5 * 60_000 - CLOCK_RELOAD_MS / 2;
 
 /** A snapshot with the tags the daemon knows its parts by. */
 interface HeldSnapshot {
@@ -53,15 +53,25 @@ const NOTHING_LOADED: LoadedSnapshot = {
   countedAtMs: 0,
 };
 
+/** What differs in each snapshot, or says only what the daemon is doing. */
+const NOT_ABOUT_CONTENT = new Set(["nowMs", "network"]);
+
+/** Whether only the time went on, and nothing ended, began or ran out meanwhile. */
+function isSameContent(before: WorkspaceSnapshot | null, now: WorkspaceSnapshot): boolean {
+  if (before === null) return false;
+  const names = Object.keys({ ...before, ...now }) as Array<keyof WorkspaceSnapshot>;
+  return names.every((name) => NOT_ABOUT_CONTENT.has(name) || before[name] === now[name]);
+}
+
 /** Takes a snapshot, which says nothing about the rest when only the time in it is new. */
 function takeSnapshot(
   before: LoadedSnapshot,
   { snapshot, revision }: HeldSnapshot,
   nowMs: number,
 ): LoadedSnapshot {
-  const isSameDay = before.snapshot?.todayDayOfMonth === snapshot.todayDayOfMonth;
   const isRecent = nowMs - before.countedAtMs < READ_ALL_AGAIN_MS;
-  if (before.revision === revision && isSameDay && isRecent) return { ...before, snapshot };
+  if (before.revision === revision && isRecent && isSameContent(before.snapshot, snapshot))
+    return { ...before, snapshot };
   return { snapshot, revision, loadCount: before.loadCount + 1, countedAtMs: nowMs };
 }
 
@@ -193,10 +203,11 @@ function useSnapshotLoader() {
     createSnapshotLoader({
       onLoaded: (held) => {
         setOfflineState(held.snapshot.network?.state === "offline");
-        setLoaded((before) => takeSnapshot(before, held, performance.now()));
+        setLoaded((before) => takeSnapshot(before, held, Date.now()));
         setLoadError(null);
       },
       onFailed: (err) => {
+        setLoaded((before) => ({ ...before, revision: NO_REVISION }));
         setLoadError(
           describeFailure(err, UNFORESEEN, "Airdust could not load or refresh the workspace."),
         );
