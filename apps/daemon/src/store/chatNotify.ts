@@ -5,7 +5,12 @@ import type { ChatNotifyView } from "@airdust/contracts";
 import { FROM_APP_FLAG } from "./chatAuthorId.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
 import { sqlGet } from "./queryRows.ts";
-import { IS_THREAD_REPLY_SQL, MENTION_FLAG, OWN_THREAD_FLAG } from "./shownInChannel.ts";
+import {
+  ALSO_IN_CHANNEL_FLAG,
+  IS_THREAD_REPLY_SQL,
+  MENTION_FLAG,
+  OWN_THREAD_FLAG,
+} from "./shownInChannel.ts";
 
 interface NotifyRule {
   readonly reach: ChatNotifyView["reach"];
@@ -135,6 +140,17 @@ function buildReachSql(choice: ChoicePath, writtenAt: string): string {
 /** SQL that is true for a message `i` that `comesWithPosts` is true for. */
 export const COMES_WITH_POSTS_SQL = `((i.flags_mask & ${String(OWN_THREAD_FLAG)}) != 0
   OR (NOT ${IS_THREAD_REPLY_SQL} AND (i.flags_mask & ${String(FROM_APP_FLAG)}) = 0))`;
+
+/** Tells the same of a stored message. */
+export function isStoredWithPosts(message: {
+  readonly parent_item_id: string | null;
+  readonly flags_mask: number;
+}): boolean {
+  const { parent_item_id: parentId, flags_mask: flags } = message;
+  if ((flags & OWN_THREAD_FLAG) !== 0) return true;
+  const isInChannel = parentId === null || (flags & ALSO_IN_CHANNEL_FLAG) !== 0;
+  return isInChannel && (flags & FROM_APP_FLAG) === 0;
+}
 
 function buildComesInSql(choice: ChoicePath): string {
   return `(i.created_at > IFNULL(c.meta_json ->> '${choice}.fromMs', 0)

@@ -209,8 +209,8 @@ export const ChatMessageView = Schema.Struct({
   id: Schema.String,
   channelId: Schema.String,
   parentId: Schema.optional(Schema.String),
-  /** Set for a reply that was sent to its channel as well. */
-  isAlsoInChannel: Schema.optional(Schema.Boolean),
+  /** Set for what the choice of new posts brings into the inbox. */
+  comesWithPosts: Schema.optional(Schema.Boolean),
   author: Schema.String,
   /**
    * Tells people of one account apart, also when they share a name. Absent for an app and when the
