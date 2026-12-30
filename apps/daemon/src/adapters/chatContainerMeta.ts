@@ -71,6 +71,10 @@ export interface ChatContainerMeta {
   readonly isGroupSizeKnown?: boolean | undefined;
   /** Set while it is a group of a few people: later messages than this moment all come in. */
   readonly smallGroupFromMs?: number | undefined;
+  /** Up to when it was one, once it has grown. */
+  readonly smallGroupToMs?: number | undefined;
+  /** What was stored when its size was first asked for in vain. */
+  readonly sizeWantedFromMs?: number | undefined;
   /** When no changed thread was left to read. */
   readonly threadsReadAtMs?: number | undefined;
 }
