@@ -5,7 +5,7 @@ import type { ScopedDb } from "../store/ScopedDb.ts";
 const SENDING_NOTES = {
   messages: "send replies and new messages",
   events: "add events and invite people",
-  both: "send replies and new messages, add events and invite people",
+  both: "send replies and new messages, and in calendars add events and invite people,",
 } as const;
 
 /** Says what a connection may send by itself. In a calendar that is events, and elsewhere messages. */
