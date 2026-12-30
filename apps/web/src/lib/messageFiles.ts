@@ -16,8 +16,8 @@ export function isOnlyInWindow(itemId: string): boolean {
   return UNSENT_MESSAGE.test(itemId);
 }
 
-/** Where the window reads a picture that was not sent yet. */
-export function toUnsentPictureUrl(fileId: string): string {
+/** Where the window reads a file that was not sent yet. */
+export function toUnsentFileUrl(fileId: string): string {
   return `/api/attachments/unsent/${encodeURIComponent(fileId)}?inline=1`;
 }
 
@@ -27,7 +27,7 @@ export function toFileUrl(
   partId: string,
   size: "whole" | "start" | "preview" | "pdf",
 ): string {
-  if (isOnlyInWindow(itemId)) return toUnsentPictureUrl(partId.replace(/^.*:/, ""));
+  if (isOnlyInWindow(itemId)) return toUnsentFileUrl(partId.replace(/^.*:/, ""));
   const base = `/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}?inline=1`;
   return size === "whole" ? base : `${base}&size=${size}`;
 }

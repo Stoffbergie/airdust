@@ -1,7 +1,7 @@
 import type { WrittenLine, WrittenSpan, WrittenText } from "@airdust/contracts";
 import { groupWritten, readPlainText, trimWritten } from "@airdust/shared/writtenText";
 
-import { toUnsentPictureUrl } from "./messageFiles.ts";
+import { toUnsentFileUrl } from "./messageFiles.ts";
 import { ownEmojiUrl } from "./ownEmoji.ts";
 import { isKnownFile } from "./placedPictures.ts";
 
@@ -273,7 +273,7 @@ function renderPicture(fileId: string): Node {
   const picture = document.createElement("img");
   picture.dataset["fileId"] = fileId;
   picture.alt = "Picture";
-  picture.src = toUnsentPictureUrl(fileId);
+  picture.src = toUnsentFileUrl(fileId);
   return picture;
 }
 

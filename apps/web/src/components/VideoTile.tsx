@@ -31,6 +31,20 @@ function measureTile({
   return { width: shown[0], aspectRatio: shown.join(" / ") };
 }
 
+/** What was read of videos before, so that one has its shape at once when it is scrolled back to. */
+const knownFacts = new Map<string, VideoFacts>();
+
+/** Whether a video cannot be shown for good, and not only because reading it failed just now. */
+async function isUnshowable(src: string): Promise<boolean> {
+  try {
+    const res = await fetch(src, { headers: { range: "bytes=0-0" } });
+    await res.body?.cancel();
+    return res.status < 500;
+  } catch {
+    return false;
+  }
+}
+
 async function openVideoFile(itemId: string, video: AttachmentView): Promise<void> {
   const res = await openFile({ itemId, partId: video.id }, "open");
   if (openLinkInstead(video, res)) return;
@@ -67,17 +81,25 @@ export function VideoTile(props: {
 }) {
   const { itemId, video } = props;
   const [isStarted, setIsStarted] = useState(false);
-  const [facts, setFacts] = useState<VideoFacts>();
   const tileRef = useRef<HTMLDivElement>(null);
   const wasNearView = useWasNearView(tileRef);
   const videoRef = useRef<HTMLVideoElement>(null);
   const playTokenRef = useRef<number | undefined>(undefined);
   const poster = video.hasPreview === true ? toFileUrl(itemId, video.id, "preview") : undefined;
   const whole = toFileUrl(itemId, video.id, "whole");
+  const [facts, setFacts] = useState(() => knownFacts.get(whole));
   const durationMs = video.durationMs ?? facts?.durationMs;
   const isShapeKnown = video.width !== undefined && video.height !== undefined;
   const { width, aspectRatio } = measureTile(isShapeKnown ? video : (facts ?? {}));
   const frame = "block h-full w-full overflow-hidden rounded-[14px]";
+
+  const keepFacts = (read: VideoFacts) => {
+    knownFacts.set(whole, read);
+    setFacts(read);
+  };
+  const giveUpStill = async () => {
+    if (await isUnshowable(whole)) props.onNotShown(video.id);
+  };
 
   useEffect(() => {
     if (!isStarted) return;
@@ -125,7 +147,7 @@ export function VideoTile(props: {
             />
           )}
           {poster === undefined && wasNearView && (
-            <VideoStill src={whole} onFacts={setFacts} onError={() => props.onNotShown(video.id)} />
+            <VideoStill src={whole} onFacts={keepFacts} onError={() => void giveUpStill()} />
           )}
           <span className="absolute inset-0 m-auto flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--media-scrim)] text-[var(--media-ink)] backdrop-blur-[12px]">
             <Play size={20} strokeWidth={0} fill="currentColor" className="ml-0.5" />
