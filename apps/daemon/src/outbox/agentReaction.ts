@@ -4,7 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { ApprovableDraftRow } from "../store/draftReplyPayload.ts";
-import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { SENT_BY_PERSON_SQL } from "./waitReasons.ts";
 
@@ -103,6 +103,18 @@ export function claimReaction(store: StoreDb, itemId: string, emoji: string): vo
          AND payload_json ->> '$.reaction.itemId' = ? AND payload_json ->> '$.reaction.emoji' = ?`,
     )
     .run(ALREADY_SO, itemId, emoji);
+}
+
+/** Drops what connections have queued for a reaction, so it cannot undo what the person does now. */
+export function cancelQueuedReactions(store: StoreDb, itemId: string, emoji: string): void {
+  const queued = sqlAll<{ readonly id: string }>(
+    store.db,
+    `SELECT id FROM outbox WHERE kind = 'agent_draft_approve' AND state = 'pending_undo'
+       AND payload_json ->> '$.reaction.itemId' = ? AND payload_json ->> '$.reaction.emoji' = ?`,
+    itemId,
+    emoji,
+  );
+  for (const { id } of queued) store.cancelOutboxEntry(id);
 }
 
 /** Queues a reaction again that did not go out. One that did after all stays as it is there. */
