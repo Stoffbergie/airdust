@@ -13,6 +13,7 @@ import { isOwnAuthorKey } from "./chatWithSelf.ts";
 import { NEW_MEETING_PREFIX } from "./meetingPayload.ts";
 import { CAN_START_CHATS_SQL } from "./newChatPeople.ts";
 import { isUnknownPersonName } from "./NewChatQuery.ts";
+import { listBusyToday } from "./peopleBusyTimes.ts";
 import { readShownPresence } from "./peoplePresence.ts";
 import { readPersonPictureUrl, SELF_PERSON, toPersonKey } from "./personPictures.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -89,7 +90,13 @@ function findNextEventTogether(
       isWithPerson(candidate, email),
   );
   if (event === undefined) return undefined;
-  return { id: event.id, title: event.title, when: formatChatMoment(event.start_at, clock) };
+  return {
+    id: event.id,
+    title: event.title,
+    when: formatChatMoment(event.start_at, clock),
+    startAt: event.start_at,
+    endAt: event.end_at,
+  };
 }
 
 function hasReadableCalendar(db: DatabaseSync): boolean {
@@ -224,6 +231,7 @@ function describeOther(
     until: seen?.until,
     statusText: seen?.statusText,
     nextEvent: findNextEventTogether(db, email, clock),
+    busyToday: isBot ? undefined : listBusyToday(accountId, personKey),
     dmId: findShownCopy(db, dmId),
     canStartChat: isInNewChat(row, personKey),
     callUrl: buildCallUrl(row, email, dm),

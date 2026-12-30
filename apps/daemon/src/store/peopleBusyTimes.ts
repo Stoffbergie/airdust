@@ -81,3 +81,15 @@ export function findBusyUntil(
   return joinStretches(meetings).find(({ startAt, endAt }) => startAt <= atMs && atMs < endAt)
     ?.endAt;
 }
+
+/**
+ * What someone has in their calendar today, earliest first, when that is known. Also what they did
+ * not accept yet.
+ */
+export function listBusyToday(
+  accountId: string,
+  personId: string,
+): ReadonlyArray<{ readonly startAt: number; readonly endAt: number }> | undefined {
+  const taken = readToday(accountId, personId)?.busy;
+  return taken && joinStretches(taken).map(({ startAt, endAt }) => ({ startAt, endAt }));
+}

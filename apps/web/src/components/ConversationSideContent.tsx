@@ -1,7 +1,10 @@
+import type { ChatHeading } from "../lib/chatHeading.ts";
 import type { OwnLook } from "../lib/chatPersonContext.ts";
 import type { LookedAtDetail } from "../lib/chatSpotlight.ts";
 import type { MentionedGroup } from "../lib/useChatGroup.ts";
+import { isOneToOneChat, useDmPartner } from "../lib/useDmPartner.ts";
 import type { ChannelDetailsView } from "../lib/workspaceTypes.ts";
+import { PersonOverview } from "./chatDetails/PersonOverview.tsx";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatGroupPane } from "./ChatGroupPane.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
@@ -16,6 +19,17 @@ interface SidePane {
   readonly details: ChannelDetailsView | null;
   readonly isCovered: boolean;
   readonly close: () => void;
+}
+
+/** Follows the other person of a chat while the details are open. */
+function DmPartnerOverview(props: {
+  readonly conversation: ConversationPaneProps["conversation"];
+  readonly heading: ChatHeading;
+  readonly revision: number;
+}) {
+  const { conversation, heading, revision } = props;
+  const person = useDmPartner(conversation, heading, revision);
+  return <PersonOverview heading={heading} person={person} />;
 }
 
 /** What stands beside a conversation: its thread, its details or a group it mentions. */
@@ -42,11 +56,21 @@ export function ConversationSideContent(props: {
     );
   }
   if (pane.details !== null) {
+    const isOneToOne = isOneToOneChat(heading, pane.details);
     return (
       <ChatDetailsInspector
         key={channelId}
         details={pane.details}
-        isOneToOne={heading?.isDirectMessage === true && heading.face?.isGroup !== true}
+        isOneToOne={isOneToOne}
+        overview={
+          isOneToOne && heading !== undefined ? (
+            <DmPartnerOverview
+              conversation={conversation}
+              heading={heading}
+              revision={view.revision}
+            />
+          ) : undefined
+        }
         revision={view.revision}
         messageBoxRef={messageBoxRef}
         onOpenChat={view.onOpenChat}

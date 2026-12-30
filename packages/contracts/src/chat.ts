@@ -315,7 +315,17 @@ export const ChatPersonView = Schema.Struct({
   ownDay: Schema.optional(Schema.String),
   /** The first event of the next two weeks that both are in, such as `Planning` with `at 10:30`. */
   nextEvent: Schema.optional(
-    Schema.Struct({ id: Schema.String, title: Schema.String, when: Schema.String }),
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      when: Schema.String,
+      startAt: Schema.Number,
+      endAt: Schema.Number,
+    }),
+  ),
+  /** When their calendar is taken today, earliest first. Absent when they do not share it. */
+  busyToday: Schema.optional(
+    Schema.Array(Schema.Struct({ startAt: Schema.Number, endAt: Schema.Number })),
   ),
   dmId: Schema.optional(Schema.String),
   /** Whether New chat knows them. It does not know apps, and people not looked up yet. */
@@ -363,6 +373,7 @@ export const ChannelDetailsView = Schema.Struct({
   channelId: Schema.String,
   name: Schema.String,
   sourceLabel: Schema.String,
+  /** What a channel is for. Empty when nobody wrote that, and in a chat. */
   topic: Schema.String,
   /** Zero when the provider does not say. */
   memberCount: Schema.Number,
