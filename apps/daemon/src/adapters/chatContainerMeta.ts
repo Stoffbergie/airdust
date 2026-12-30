@@ -67,6 +67,14 @@ export interface ChatContainerMeta {
   readonly providerMuted?: boolean | undefined;
   /** Set while Teams itself notifies of every message: later ones than this moment all come in. */
   readonly providerNotifiesAllFromMs?: number | undefined;
+  /** Whether it was looked at how many people a group has. */
+  readonly isGroupSizeKnown?: boolean | undefined;
+  /** Set while it is a group of a few people: later messages than this moment all come in. */
+  readonly smallGroupFromMs?: number | undefined;
+  /** Up to when it was one, once it has grown. */
+  readonly smallGroupToMs?: number | undefined;
+  /** What was stored when its size was first asked for in vain. */
+  readonly sizeWantedFromMs?: number | undefined;
   /** When no changed thread was left to read. */
   readonly threadsReadAtMs?: number | undefined;
 }

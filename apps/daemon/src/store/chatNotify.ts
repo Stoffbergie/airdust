@@ -39,12 +39,16 @@ export interface DefaultNotifyRule {
  * SQL for the moment after which everything comes in from conversation `c` unless told otherwise.
  * NULL when only mentions do.
  */
-const EVERYTHING_FROM_SQL = `IIF(c.kind = 'dm' AND IFNULL(c.meta_json ->> '$.providerMuted', 0) = 0
-  AND NOT ${IS_GROUP_SQL}, 0, c.meta_json ->> '$.providerNotifiesAllFromMs')`;
+const EVERYTHING_FROM_SQL = `CASE
+  WHEN c.kind <> 'dm' OR IFNULL(c.meta_json ->> '$.providerMuted', 0) <> 0
+    THEN c.meta_json ->> '$.providerNotifiesAllFromMs'
+  WHEN ${IS_GROUP_SQL} THEN c.meta_json ->> '$.smallGroupFromMs'
+  ELSE 0 END`;
 
 /**
- * Reads what a conversation brings into the inbox by itself: everything from a direct message that
- * is not muted or a channel set to all new messages in Teams, and otherwise only mentions.
+ * Reads what a conversation brings into the inbox by itself: everything from a direct message or a
+ * group of a few people that is not muted, or from a channel set to all new messages in Teams, and
+ * otherwise only mentions.
  */
 export function readDefaultNotifyRule(db: DatabaseSync, containerId: string): DefaultNotifyRule {
   const row = sqlGet<{ readonly from_ms: number | null }>(

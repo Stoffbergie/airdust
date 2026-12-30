@@ -68,9 +68,10 @@ function showMessageInInboxRow(store: StoreDb, containerId: string, itemId: stri
 
 /**
  * Takes a message that does not belong in the inbox out of it, unless the person flagged it, marked
- * it unread or had it come back later. Its row moves to the newest unread one that does belong
- * there, or else goes away. The conversation itself stays as unread as it was, and an unread
- * mention that is only downloaded later still comes in.
+ * it unread or had it come back later. What a group brought in while it was small stays until read.
+ * Its row moves to the newest unread one that does belong there, or else goes away. The
+ * conversation itself stays as unread as it was, and an unread mention that is only downloaded
+ * later still comes in.
  */
 export function removeUnwantedInboxMessage(store: StoreDb, containerId: string): boolean {
   const inboxId = buildChatInboxId(containerId);
@@ -84,6 +85,7 @@ export function removeUnwantedInboxMessage(store: StoreDb, containerId: string):
      JOIN items i ON i.id = n.target_id JOIN containers c ON c.id = i.container_id
      LEFT JOIN local_triage_intent t ON t.inbox_id = n.id
      WHERE n.id = ? AND n.state = 'open' AND n.flagged = 0
+       AND NOT (n.unread = 1 AND n.arrived_at <= IFNULL(c.meta_json ->> '$.smallGroupToMs', 0))
        AND IFNULL(t.woke_at, 0) < n.arrived_at AND NOT ${COMES_TO_INBOX_SQL}`,
     inboxId,
   );

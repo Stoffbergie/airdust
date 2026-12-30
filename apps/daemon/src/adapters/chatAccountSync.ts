@@ -15,6 +15,7 @@ import {
 import { storeChatPage } from "./chatConversationSync.ts";
 import type { ChatDriver, ChatListing, ListedChatConversation } from "./chatDriver.ts";
 import { storeListingWithNames } from "./chatListingStore.ts";
+import { noteGroupSize } from "./chatMembers.ts";
 import { storeNewestChatPage } from "./chatNewestPage.ts";
 import { fetchNewMessages, MAX_CATCH_UP_PAGES } from "./chatNewMessages.ts";
 import { endWaitForChatConversations, rememberChatListing } from "./chatOpenedConversations.ts";
@@ -81,10 +82,12 @@ export async function syncChatConversation(
   noteConversationChecked(containerId);
   try {
     const page = await fetchNewMessages(store, driver, listed, checkStillOn);
-    if (page === undefined || !checkStillOn()) return NOTHING_READ;
+    if (page === undefined) return NOTHING_READ;
+    await noteGroupSize(store, { driver, listed, isStillOn }, page);
+    if (!checkStillOn()) return NOTHING_READ;
     const changed = storeNewestChatPage(store, driver, { listed, page });
-    noteThreadsLeft(containerId, page.hasMoreThreads === true);
-    const { completeFromMs } = readChatContainerMeta(store, containerId);
+    const { completeFromMs, sizeWantedFromMs } = readChatContainerMeta(store, containerId);
+    noteThreadsLeft(containerId, page.hasMoreThreads === true || sizeWantedFromMs !== undefined);
     return { changed, completeFromMs: completeFromMs ?? page.completeFromMs };
   } catch (err) {
     if (classifyChatProblem(err) !== "refused") throw err;

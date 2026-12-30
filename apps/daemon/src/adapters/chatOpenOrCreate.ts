@@ -86,7 +86,11 @@ async function refreshOneTeamsGroup(args: {
     ? false
     : saveChatMembers(store.db, group.id, roster) || group.has_all !== 1;
   if (!isStale) {
-    updateChatContainerMeta(store, group.id, { hasAllMembers: true, membersReadAtMs: Date.now() });
+    updateChatContainerMeta(store, group.id, {
+      hasAllMembers: true,
+      membersReadAtMs: Date.now(),
+      isGroupSizeKnown: undefined,
+    });
   }
   const matched = matchesExactMembers(
     readGroupMemberKeys(store, accountId, group.id, selfKey),
