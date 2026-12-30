@@ -22,10 +22,12 @@ import {
   useHeldRows,
 } from "../lib/inboxRows.ts";
 import type { InboxLines } from "../lib/look.ts";
+import type { RowNotice } from "../lib/rowNotices.ts";
 import { type RowsInView, useRowsInView } from "../lib/useRowsInView.ts";
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { InboxFeedLine } from "./InboxFeedLine.tsx";
 import { InboxFeedRow } from "./InboxFeedRow.tsx";
+import { InboxNoticeRow } from "./InboxNoticeRow.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { WindowedRows } from "./ui/windowed-rows.tsx";
 
@@ -101,6 +103,7 @@ function InboxFeedGroup(props: {
   readonly inView: RowsInView;
   readonly kept: ReadonlyArray<number>;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
+  readonly noticeById: ReadonlyMap<string, RowNotice>;
   readonly hoverController: HoverCardController<InboxItem>;
 }) {
   const { name, items, firstIndex, top } = props.group;
@@ -126,6 +129,10 @@ function InboxFeedGroup(props: {
       >
         {(place) => {
           const item = items[place]!;
+          const notice = props.noticeById.get(item.id);
+          if (notice !== undefined) {
+            return <InboxNoticeRow key={item.id} notice={notice} lines={props.lines} />;
+          }
           return (
             <Row
               key={item.id}
@@ -141,9 +148,27 @@ function InboxFeedGroup(props: {
   );
 }
 
+/** What the keyboard can choose, which is not a row that only says what happened to it. */
+function useRowOptions(
+  items: ReadonlyArray<InboxItem>,
+  noticeById: ReadonlyMap<string, RowNotice>,
+) {
+  return useMemo(
+    () =>
+      items.map(({ id, sender }) => ({
+        value: id,
+        label: sender,
+        disabled: noticeById.has(id),
+      })),
+    [items, noticeById],
+  );
+}
+
 /** The Inbox rows under the day they arrived. Only the ones near the screen are rendered. */
 export function InboxFeedList(props: {
   readonly items: ReadonlyArray<InboxItem>;
+  /** The rows that only say what just happened to them. */
+  readonly noticeById: ReadonlyMap<string, RowNotice>;
   readonly selectedId: string | null;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly hoverController: HoverCardController<InboxItem>;
@@ -158,7 +183,7 @@ export function InboxFeedList(props: {
   readonly onClickSelected: (id: string) => void;
   readonly onOpenContextMenu: (item: InboxItem, event: ReactMouseEvent) => void;
 }) {
-  const { items, lines } = props;
+  const { items, noticeById, lines } = props;
   const sizes = INBOX_SIZES[lines];
   const listRef = useRef<HTMLDivElement>(null);
   const scrollTopRef = useRef(0);
@@ -167,10 +192,7 @@ export function InboxFeedList(props: {
   const groups = useMemo(() => groupItems(items, sizes), [items, sizes]);
   const layout = useMemo(() => ({ lines, groups, sizes }), [lines, groups, sizes]);
   usePreserveScrollOnLinesChange(listRef, scrollTopRef, layout);
-  const options = useMemo(
-    () => items.map((item) => ({ value: item.id, label: item.sender })),
-    [items],
-  );
+  const options = useRowOptions(items, noticeById);
   const selectedIndex = items.findIndex((item) => item.id === props.selectedId);
   const focusedIndex = items.findIndex((item) => item.id === focusedId);
   const tabStop = Math.max(selectedIndex, 0);
@@ -234,6 +256,7 @@ export function InboxFeedList(props: {
             inView={inView}
             kept={kept}
             rsvpById={props.rsvpById}
+            noticeById={noticeById}
             hoverController={props.hoverController}
           />
         </Fragment>

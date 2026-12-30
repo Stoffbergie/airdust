@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import type { InboxLines } from "../lib/look.ts";
+import { useRowNotices } from "../lib/rowNotices.ts";
 import { useHoverPeek } from "../lib/useHoverPeek.ts";
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { InboxFeedEmpty, type OpenMailFolder } from "./InboxFeedEmpty.tsx";
@@ -18,6 +19,7 @@ interface InboxFeedPaneProps {
   readonly title?: string | undefined;
   readonly lines: InboxLines;
   readonly items: ReadonlyArray<InboxItem>;
+  readonly listKey: string;
   readonly folder?: OpenMailFolder | undefined;
   readonly meetingsNow: ReactNode;
   readonly mailClosedNote: ReactNode;
@@ -42,6 +44,7 @@ interface InboxFeedPaneProps {
 /** Unified Inbox list column with shared morphing Hover Peek card and right-click triage menu. */
 export function InboxFeedPane(props: InboxFeedPaneProps) {
   const { title = "Inbox", items, accountFilterLabel = null } = props;
+  const { rows, noticeById } = useRowNotices(props.listKey, items);
   const hoverPeek = useHoverPeek(items, props.selectedId, props.revision);
   const [contextMenu, setContextMenu] = useState<{
     readonly item: InboxItem;
@@ -58,7 +61,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
         onOpenCompose={props.onOpenCompose}
       />
       {props.meetingsNow}
-      {items.length === 0 ? (
+      {rows.length === 0 ? (
         <InboxFeedEmpty
           title={title}
           folder={props.folder}
@@ -77,7 +80,8 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
         >
           <InboxFeedList
             lines={props.lines}
-            items={items}
+            items={rows}
+            noticeById={noticeById}
             selectedId={props.selectedId}
             rsvpById={props.rsvpById}
             hoverController={hoverPeek.controller}
