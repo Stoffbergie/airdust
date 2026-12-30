@@ -143,12 +143,13 @@ export async function findAsked(query: string, search: FindByWords): Promise<Fou
   const others = await Promise.all(rest.map(async (one) => findWithMostWords(one, find)));
   const all = [first, ...others].filter((one) => hasFound(one.found));
   const whole = all.filter(({ leftOut }) => leftOut === undefined);
-  const [best = first, ...alsoFound] = whole.length > 0 ? whole : all;
+  const [best = first, ...alsoFound] = whole.length > 0 ? whole : all.slice(0, 1);
   const found = unite([best.found, ...alsoFound.map((one) => one.found)]);
   if (unwanted.length === 0) return { ...best, found };
   const searched = [best, ...alsoFound].map((one) => one.words);
   const withUnwanted = await Promise.all(
     searched.flatMap((words) => unwanted.map(async (word) => find(`${words} ${word}`))),
   );
-  return { ...best, found: leaveOutFound(found, withUnwanted) };
+  const left = leaveOutFound(found, withUnwanted);
+  return hasFound(left) ? { ...best, found: left } : { found: left, words: best.words };
 }
