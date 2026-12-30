@@ -17,6 +17,7 @@ import {
   changeFeedback,
   type DraftPicture,
   EMPTY_DRAFT,
+  type FeedbackDraft,
   readFeedback,
 } from "./feedbackState.ts";
 import { readPicture } from "./pictureCanvas.ts";
@@ -42,23 +43,26 @@ function startSession(): number {
   return session;
 }
 
-/** What Airdust wrote into the report itself. */
-let suggestedText = "";
+/** The report as Airdust began it, which nobody wrote or changed yet. */
+let startedDraft: FeedbackDraft = EMPTY_DRAFT;
 
 /** Whether someone wrote or added something, beside what Airdust put there. */
 function hasWork(): boolean {
   const { draft, picturesToCome } = readFeedback();
-  const hasAdded = draft.pictures.some(({ origin }) => origin === "added");
-  const hasWritten = draft.text.trim() !== "" && draft.text !== suggestedText;
-  return hasWritten || hasAdded || picturesToCome > 0;
+  const startedPictures = new Set(startedDraft.pictures);
+  const hasOwnPicture = draft.pictures.some((picture) => !startedPictures.has(picture));
+  const isAsStarted = draft.text === startedDraft.text && draft.kind === startedDraft.kind;
+  const hasWritten = draft.text.trim() !== "" && !isAsStarted;
+  return hasWritten || hasOwnPicture || picturesToCome > 0;
 }
 
 /** Reads the reports of before, which also asks how they stand when that was a while ago. */
 export async function refreshReports(isLooking: boolean): Promise<void> {
   const reports = await listReports(isLooking).catch(() => undefined);
   if (reports === undefined) return;
-  const { page, shownId } = readFeedback();
+  const { page, shownId, isBusy } = readFeedback();
   const shown = reports.find(({ id }) => id === shownId);
+  if (page === "waiting" && shown === undefined && !isBusy) closeFeedback();
   const hasSentShown = page === "waiting" && shown !== undefined && shown.state !== "waiting";
   changeFeedback({ reports, ...(hasSentShown && { page: "sent" }) });
 }
@@ -84,10 +88,9 @@ export async function writeFeedback(text = ""): Promise<void> {
     changeFeedback({ page: "write", problem: null });
     return;
   }
-  suggestedText = text;
   if (readFeedback().page !== null) {
-    changeFeedback({ page: "write", problem: null });
-    changeDraft({ text });
+    startedDraft = { ...EMPTY_DRAFT, text, pictures: readFeedback().draft.pictures };
+    changeFeedback({ page: "write", problem: null, trace: null, draft: startedDraft });
     return;
   }
   changeFeedback({ isOpening: true });
@@ -96,12 +99,8 @@ export async function writeFeedback(text = ""): Promise<void> {
   });
   const dataUrl = await Promise.race([takeWindowPicture(), patience]);
   const pictures = dataUrl === undefined ? [] : [createPicture({ origin: "window", dataUrl })];
-  changeFeedback({
-    isOpening: false,
-    page: "write",
-    problem: null,
-    draft: { ...EMPTY_DRAFT, text, pictures },
-  });
+  startedDraft = { ...EMPTY_DRAFT, text, pictures };
+  changeFeedback({ isOpening: false, page: "write", problem: null, draft: startedDraft });
   void refreshReports(true);
 }
 
@@ -187,7 +186,7 @@ function showSending(): () => boolean {
 export async function sendFeedback(): Promise<void> {
   const { draft, trace: seenTrace, picturesToCome } = readFeedback();
   if (picturesToCome > 0) return;
-  suggestedText = "";
+  startedDraft = EMPTY_DRAFT;
   const isStillShown = showSending();
   changeFeedback({ draft: EMPTY_DRAFT });
   let trace = seenTrace ?? draft.trace;
@@ -225,7 +224,7 @@ export function takeBackFeedback(id: string): Promise<void> {
     if (hasWork()) {
       await sendReport(report);
     } else {
-      suggestedText = "";
+      startedDraft = EMPTY_DRAFT;
       const pictures = report.pictures.map(createPicture);
       changeFeedback({ draft: { ...report, pictures } });
       if (session === own) changeFeedback({ page: "write" });

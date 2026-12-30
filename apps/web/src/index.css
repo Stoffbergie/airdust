@@ -551,7 +551,7 @@
   }
 
   .airdust-dialog {
-    max-height: calc(100vh - 48px);
+    max-height: calc(100vh - var(--notices-height, 0px) - 48px);
   }
 
   .airdust-sidebar {
@@ -844,7 +844,7 @@
 .airdust-setup-dialog {
   --setup-top: max(24px, calc(50vh - 330px));
   top: var(--setup-top);
-  max-height: calc(100vh - 24px - var(--setup-top));
+  max-height: calc(100vh - 24px - var(--setup-top) - var(--notices-height, 0px));
 }
 
 .airdust-dialog-center-enter {

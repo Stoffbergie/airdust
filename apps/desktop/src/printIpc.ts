@@ -27,6 +27,11 @@ function isTimedOut(error: unknown): boolean {
   );
 }
 
+/** Whether a command ran and said no, as opposed to one that never started. */
+function hasAnswered(error: unknown): boolean {
+  return error instanceof Error && "code" in error && typeof error.code === "number";
+}
+
 async function removeTempFiles(paths: ReadonlyArray<string>): Promise<void> {
   await Promise.all(
     paths.map((filePath) =>
@@ -169,7 +174,9 @@ async function sendToPrinter(paths: ReadonlyArray<string>, job: PrintJob): Promi
     ],
     { timeout: SUBMIT_WITHIN_MS },
   ).catch((error: unknown) => {
-    throw new KnownFailure(isTimedOut(error) ? TOOK_TOO_LONG : "That printer did not take it");
+    if (isTimedOut(error)) throw new KnownFailure(TOOK_TOO_LONG);
+    if (hasAnswered(error)) throw new KnownFailure("That printer did not take it");
+    throw error;
   });
 }
 

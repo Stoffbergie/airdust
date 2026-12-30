@@ -72,17 +72,20 @@ function NoticeLine({ entry }: { readonly entry: ToastData<ReactNode> }) {
   );
 }
 
+/** Enough that failures which stay until they are closed never hide an Undo. */
+const MOST_LINES = 8;
+
 /** Keeps the bottom of the window free for the lines, however high they are. */
 function makeRoom(region: HTMLElement | null): (() => void) | undefined {
-  const appWindow = region?.closest<HTMLElement>(".airdust-window");
-  if (region === null || appWindow === null || appWindow === undefined) return undefined;
+  if (region === null) return undefined;
+  const { style } = document.documentElement;
   const observer = new ResizeObserver(() => {
-    appWindow.style.setProperty("--notices-height", `${String(region.offsetHeight)}px`);
+    style.setProperty("--notices-height", `${String(region.offsetHeight)}px`);
   });
   observer.observe(region);
   return () => {
     observer.disconnect();
-    appWindow.style.removeProperty("--notices-height");
+    style.removeProperty("--notices-height");
   };
 }
 
@@ -96,7 +99,7 @@ export function ToastHost() {
       ref={makeRoom}
       side="bottom"
       align="start"
-      maxVisible={3}
+      maxVisible={MOST_LINES}
       aria-label="Notifications"
       className="airdust-toasts pointer-events-none fixed flex translate-none flex-col"
     >

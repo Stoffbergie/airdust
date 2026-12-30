@@ -24,11 +24,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Whether a dialog covers the app. */
-export function isDialogOpen(): boolean {
-  return scrim.openDialogs.length > 0;
-}
-
 /** The dimming behind every dialog, kept in one place so it holds while one replaces another. */
 export function useOverlayScrim(): ScrimState {
   return useSyncExternalStore(subscribe, () => scrim);
@@ -38,6 +33,11 @@ function findFrontDialog(): Element {
   return (
     [...document.querySelectorAll(`[role="dialog"][aria-modal="true"]`)].at(-1) ?? document.body
   );
+}
+
+/** Whether a dialog covers the app. */
+export function isDialogOpen(): boolean {
+  return findFrontDialog() !== document.body;
 }
 
 /** Announces a dialog that dims the app itself, for whoever follows the one in front. */
