@@ -1,0 +1,43 @@
+// @effect-diagnostics globalTimers:off
+import { toast } from "@ui-sdk/react/toast";
+import { useEffect } from "react";
+
+import type { AgentDraftDetailView } from "@airdust/contracts";
+
+import { type FailureNotice, showFailureNotice } from "./notices.ts";
+import { readRowName } from "./rowNotices.ts";
+import type { InboxItem } from "./workspaceTypes.ts";
+
+/** How long a draft that was deleted gets to leave the list before its failure moves. */
+const LEAVES_WITHIN_MS = 300;
+
+let waitingIds: ReadonlySet<string> = new Set();
+
+function lineId(inboxId: string): string {
+  return `draft-failure-${inboxId}`;
+}
+
+/** Says along the bottom of the window why a draft that is not open was not approved. */
+export function showDraftFailure(item: InboxItem, notice: FailureNotice): void {
+  showFailureNotice({ ...notice, text: `${readRowName(item)}: ${notice.text}` }, lineId(item.id));
+}
+
+/** Moves the failure of a draft that was just left there, unless the draft itself is gone. */
+export function moveDraftFailure(item: InboxItem, notice: FailureNotice): void {
+  setTimeout(() => {
+    if (waitingIds.has(item.id)) showDraftFailure(item, notice);
+  }, LEAVES_WITHIN_MS);
+}
+
+export function hideDraftFailure(inboxId: string): void {
+  toast.dismiss(lineId(inboxId));
+}
+
+/** Takes away what failed with a draft once that draft was sent or deleted. */
+export function useDraftFailureEnd(drafts: ReadonlyArray<AgentDraftDetailView>): void {
+  useEffect(() => {
+    const nextIds = new Set(drafts.map(({ inboxId }) => inboxId));
+    for (const inboxId of waitingIds) if (!nextIds.has(inboxId)) hideDraftFailure(inboxId);
+    waitingIds = nextIds;
+  }, [drafts]);
+}

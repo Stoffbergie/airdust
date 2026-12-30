@@ -18,6 +18,7 @@ import {
   recomputeVisibleOverlapColumns,
 } from "../lib/calendarGridLayout.ts";
 import { type BlockGrip, useOpenEventDrag } from "../lib/event/useOpenEventDrag.ts";
+import { findMeetingCues, type GridNow } from "../lib/meetingCues.ts";
 import { useCalendarScroll } from "../lib/useCalendarScroll.ts";
 import { useClock } from "../lib/useClock.ts";
 import type { AccountSummary, CalendarEventItem, CalendarViewMode } from "../lib/workspaceTypes.ts";
@@ -166,8 +167,7 @@ function PeriodTimeGutter(props: {
 
 function PeriodDayColumn(props: {
   readonly col: CalendarWeekCol;
-  readonly showNowLine: boolean;
-  readonly nowTopPx: number;
+  readonly now: GridNow;
   readonly events: ReadonlyArray<CalendarEventItem>;
   readonly grip: BlockGrip | undefined;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
@@ -175,6 +175,9 @@ function PeriodDayColumn(props: {
   readonly onOpenEventModal: (eventId: string) => void;
 }) {
   const timed = recomputeVisibleOverlapColumns(props.events);
+  const cues = props.col.today
+    ? findMeetingCues(timed, props.now, { hourHeight: CALENDAR_WEEK_HOUR_HEIGHT, compact: true })
+    : undefined;
   const ownAddresses = [...props.accountsById.values()].map(({ address }) => address);
   return (
     <div className="relative min-w-0">
@@ -191,9 +194,9 @@ function PeriodDayColumn(props: {
           )}
         </div>
       ))}
-      {props.col.today && props.showNowLine && (
+      {props.col.today && (
         <div
-          style={{ top: `${String(props.nowTopPx)}px` }}
+          style={{ top: `${String(props.now.topPx)}px` }}
           className="pointer-events-none absolute inset-x-0 z-[5] h-[2px] -translate-y-1/2 bg-[var(--now-line)]"
         />
       )}
@@ -210,6 +213,7 @@ function PeriodDayColumn(props: {
             ownAddresses={ownAddresses}
             hourHeight={CALENDAR_WEEK_HOUR_HEIGHT}
             compact
+            cue={cues?.get(ev.id)}
             grip={props.grip?.eventId === ev.id ? props.grip : undefined}
             onClick={() => props.onOpenEventModal(ev.id)}
           />
@@ -222,7 +226,8 @@ function PeriodDayColumn(props: {
 /** Work Week (Mon–Fri) and Week (Mon–Sun) timeline grid with left time axis and positioned blocks. */
 export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
   const clock = useClock(props.useUtc ? props.nowMs : undefined);
-  const now = getNowMarker(Math.max(clock.nowMs, props.nowMs), props.useUtc);
+  const nowMs = Math.max(clock.nowMs, props.nowMs);
+  const now = getNowMarker(nowMs, props.useUtc);
   const cols = buildPeriodCols({
     selectedDateKey: props.selectedDateKey,
     todayDateKey: props.todayDateKey,
@@ -283,8 +288,7 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
               <PeriodDayColumn
                 key={col.dateKey}
                 col={col}
-                showNowLine={showNowLine}
-                nowTopPx={nowTopPx}
+                now={{ ms: nowMs, topPx: nowTopPx }}
                 events={timedByDate.get(col.dateKey) ?? []}
                 grip={grip}
                 accountsById={props.accountsById}

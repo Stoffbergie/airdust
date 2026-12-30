@@ -34,6 +34,27 @@ const LOOK_AFTER_SEND_MS = 20_000;
 const LOOK_AFTER_FILE_MS = 60_000;
 const LOOK_AFTER_TROUBLE_MS = 10_000;
 
+/** Photos and videos that WhatsApp shows in a chat. It takes any other as a document. */
+const MEDIA_RE = /^(?:image\/(?:png|jpeg|gif|webp)|video\/(?:mp4|quicktime|3gpp))$/;
+
+const MEDIA_TYPES = new Map([
+  ["png", "image/png"],
+  ["jpg", "image/jpeg"],
+  ["jpeg", "image/jpeg"],
+  ["gif", "image/gif"],
+  ["webp", "image/webp"],
+  ["mp4", "video/mp4"],
+  ["mov", "video/quicktime"],
+  ["3gp", "video/3gpp"],
+]);
+
+/** Goes by the name of a file when nobody knew its type. */
+function withKnownType(file: FileToSend): FileToSend {
+  if (file.mimeType !== "" && file.mimeType !== "application/octet-stream") return file;
+  const ending = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase();
+  return { ...file, mimeType: MEDIA_TYPES.get(ending) ?? file.mimeType };
+}
+
 /** For a message that turned up in the conversation by itself, which settled it already. */
 const SETTLED = { status: "uncertain", reason: "not_seen" } as const;
 /** Why a message is not handed over again when an earlier try turns out to have arrived. */
@@ -157,7 +178,7 @@ function toTask(
   path: string,
   mayBeLeft: boolean,
 ): WindowTask {
-  if (file !== undefined) return { kind: "file", path };
+  if (file !== undefined) return { kind: "file", path, isMedia: MEDIA_RE.test(file.mimeType) };
   return { kind: "answer", messageId: answersId, text, mayBeLeft };
 }
 
@@ -265,10 +286,11 @@ async function settle(
  * Unless WhatsApp certainly did not get it, it stays uncertain without that.
  */
 export async function handOver(
-  message: OutgoingMessage,
+  given: OutgoingMessage,
   way: SendWay,
   findRefusal: SendCheck,
 ): Promise<OutboxDeliveryOutcome> {
+  const message = { ...given, file: given.file && withKnownType(given.file) };
   const { store, outboxId } = message;
   const chat = await lookInChat(message);
   if (chat === undefined) return { status: "failed", reason: "error:whatsapp_unreadable" };

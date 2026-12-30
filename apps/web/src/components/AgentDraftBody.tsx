@@ -5,8 +5,10 @@ import type { DraftCitationView, DraftClaimView, WrittenText } from "@airdust/co
 
 import type { DraftPatch } from "../lib/draftActions.ts";
 import { isSignatureKnown, type LookedUpSignature } from "../lib/mailSignature.ts";
+import type { FailureNotice } from "../lib/notices.ts";
 import type { AgentDraftDetailView, NavSection } from "../lib/workspaceTypes.ts";
 import { DraftCitationBadge } from "./DraftCitationBadge.tsx";
+import { DraftComposerActions } from "./DraftComposerActions.tsx";
 import { DraftRecipientsStrip } from "./DraftRecipientsStrip.tsx";
 import { MailSignature } from "./MailSignature.tsx";
 import { MessageComposer } from "./MessageComposer.tsx";
@@ -81,35 +83,6 @@ function DraftClaimsBar(props: {
             </ActionButton>
           </div>
         ),
-      )}
-    </div>
-  );
-}
-
-function DraftComposerActions(props: {
-  readonly isRevoked: boolean;
-  readonly canApprove: boolean;
-  readonly onDiscard: () => void;
-  readonly onApprove: () => void;
-}) {
-  return (
-    <div className="inline-flex shrink-0 items-center gap-1.5">
-      <button
-        type="button"
-        onClick={props.onDiscard}
-        className="airdust-press h-[34px] cursor-pointer rounded-[9px] px-3.5 text-[14px] font-medium text-ink-secondary hover:bg-surface-selected hover:text-ink"
-      >
-        Discard
-      </button>
-      {!props.isRevoked && (
-        <button
-          type="button"
-          disabled={!props.canApprove}
-          onClick={props.onApprove}
-          className="airdust-press inline-flex h-[34px] cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-[13.5px] font-medium text-accent-fg enabled:hover:bg-accent-deep disabled:cursor-default disabled:opacity-45"
-        >
-          Approve and send
-        </button>
       )}
     </div>
   );
@@ -215,6 +188,8 @@ interface AgentDraftBodyProps {
   readonly isLocked: boolean;
   readonly allowSend: boolean;
   readonly isApproving: boolean;
+  /** Why the draft was not approved just now. */
+  readonly failure: FailureNotice | undefined;
   readonly problem: string | undefined;
   readonly written: WrittenText;
   readonly signature: LookedUpSignature;
@@ -286,6 +261,7 @@ export function AgentDraftBody(props: AgentDraftBodyProps) {
           <DraftComposerActions
             isRevoked={draft.isAgentRevoked}
             canApprove={canApprove}
+            failure={props.failure}
             onDiscard={props.onDiscard}
             onApprove={props.onApprove}
           />
