@@ -188,7 +188,8 @@ async function downloadForPrint(
   const downloaded = await downloadAttachment(daemon, file, {
     signal: AbortSignal.timeout(DOWNLOAD_WITHIN_MS),
     onProgress: () => undefined,
-  }).catch(() => {
+  }).catch((error: unknown) => {
+    if (error instanceof KnownFailure) throw error;
     throw new Error("An attachment could not be read");
   });
   if (downloaded === undefined || downloaded === "refused") {

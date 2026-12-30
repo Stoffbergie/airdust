@@ -1,6 +1,8 @@
 // @effect-diagnostics globalFetch:off globalDate:off globalTimers:off
 import type { DesktopAttachmentResult, FileProgress, FileRef } from "./desktopHost.ts";
 
+/** Refused, not there, or its provider did not hand it over. */
+const FORESEEN_STATUSES = new Set([403, 404, 502, 503]);
 const PROGRESS_EVERY_MS = 200;
 const RELEASE_AFTER_MS = 10_000;
 
@@ -67,7 +69,7 @@ export async function downloadInBrowser(
       return {
         ok: false,
         isRefused,
-        isKnown: response.status !== 500,
+        isKnown: FORESEEN_STATUSES.has(response.status),
         error: "This file is not here yet",
       };
     }

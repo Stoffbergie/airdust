@@ -8,6 +8,7 @@ import * as NodeStreamPromises from "node:stream/promises";
 
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import { readRequestFailure, readTransferFailure, SERVICE_DOWN } from "./attachmentFailure.ts";
 import type { DaemonEndpoint } from "./daemonProcess.ts";
 
 const TEMP_ROOT_NAME = "Airdust Attachments";
@@ -133,10 +134,21 @@ async function askForAttachment(url: string, uiToken: string, signal: AbortSigna
     });
   } catch (err) {
     if (late.signal.aborted) throw new KnownFailure("The file takes too long to come. Try again");
-    throw err;
+    throw readRequestFailure(err);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Reads why the daemon did not hand out a file. Nothing means that it is not there to be read. */
+function readRefusal(status: number): "refused" | undefined {
+  if (status === 403) return "refused";
+  if (status === 404) return undefined;
+  if (status === 401) throw new KnownFailure(SERVICE_DOWN);
+  if (status === 502 || status === 503) {
+    throw new KnownFailure("The file did not come in. Check your connection and try again");
+  }
+  throw new Error("The attachment could not be read");
 }
 
 /**
@@ -157,8 +169,7 @@ export async function downloadAttachment(
   const response = await askForAttachment(url, daemon.uiToken, signal);
   if (!response.ok || response.body === null) {
     await response.body?.cancel();
-    if (response.status === 500) throw new Error("The attachment could not be read");
-    return response.status === 403 ? "refused" : undefined;
+    return readRefusal(response.status);
   }
   const filename = readFilename(response);
   let filePath: string;
@@ -178,7 +189,7 @@ export async function downloadAttachment(
     );
   } catch (err) {
     discardDownload(filePath);
-    throw err;
+    throw readTransferFailure(err);
   }
   return { filename, filePath };
 }

@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 
 import * as Electron from "electron";
 
-import { KnownFailure, toFailureAnswer } from "@airdust/shared/knownFailure";
+import { toFailureAnswer } from "@airdust/shared/knownFailure";
 
 import {
   discardDownload,
@@ -14,10 +14,10 @@ import {
   type DownloadedAttachment,
   isInsideDir,
 } from "./attachmentDownload.ts";
-import { readAttachmentFailure, SERVICE_DOWN } from "./attachmentFailure.ts";
+import { readSaveFailure, SERVICE_DOWN } from "./attachmentFailure.ts";
 import type { DaemonEndpoint } from "./daemonProcess.ts";
 
-const NOT_HERE = "This file is not on this Mac yet. Try again when you are online";
+const NOT_HERE = "This file is not on this Mac. Open it in the app it came from, then try again";
 const REFUSED = "Airdust may not get this file. Open it in the app it came from";
 const NO_APP = "No app opened this file. Save it, then choose an app in Finder";
 
@@ -189,7 +189,9 @@ async function openDownloaded(
 
 async function saveDownloaded(file: DownloadedAttachment, signal: AbortSignal) {
   try {
-    const { savedPath, savedName } = await copyToDownloads(file, signal);
+    const { savedPath, savedName } = await copyToDownloads(file, signal).catch((err: unknown) => {
+      throw readSaveFailure(err);
+    });
     if (signal.aborted) {
       await NodeFS.promises.rm(savedPath, { force: true }).catch(() => undefined);
       return { ok: false, isCancelled: true };
@@ -219,9 +221,8 @@ export function registerAttachmentIpcHandlers(args: {
     Electron.ipcMain.handle(channel, async (event, raw: unknown) => {
       const parsed = parseAttachmentArgs(raw);
       const daemon = args.getDaemon();
-      if (parsed === null || daemon === null) {
-        return toFailureAnswer(new KnownFailure(SERVICE_DOWN), SERVICE_DOWN);
-      }
+      if (parsed === null) return { ok: false, error: "Unavailable" };
+      if (daemon === null) return { ok: false, isKnown: true, error: SERVICE_DOWN };
       const key = toKey(parsed);
       if (running.has(key)) return { ok: false, isCancelled: true };
       const abort = new AbortController();
@@ -247,7 +248,7 @@ export function registerAttachmentIpcHandlers(args: {
         return await finish(file, parsed, abort.signal);
       } catch (err) {
         if (abort.signal.aborted) return { ok: false, isCancelled: true };
-        return toFailureAnswer(readAttachmentFailure(err), "Could not download the file");
+        return toFailureAnswer(err, "Could not download the file");
       } finally {
         running.delete(key);
       }

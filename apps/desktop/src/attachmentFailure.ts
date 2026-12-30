@@ -6,23 +6,33 @@ const NO_SPACE = "This Mac has no space left. Free some up and try again";
 const NOT_ALLOWED =
   "Airdust may not save to Downloads. Allow it in System Settings, under Privacy & Security, Files & Folders";
 
-const KNOWN_BY_CODE = new Map([
-  ["ENOSPC", NO_SPACE],
-  ["EDQUOT", NO_SPACE],
-  ["EPERM", NOT_ALLOWED],
-  ["EACCES", NOT_ALLOWED],
-  ["ECONNREFUSED", SERVICE_DOWN],
-  ["ECONNRESET", SERVICE_DOWN],
-]);
+const CONNECTION_LOST = new Set(["ECONNREFUSED", "ECONNRESET", "UND_ERR_SOCKET"]);
+const DISK_FULL = new Set(["ENOSPC", "EDQUOT"]);
+const NO_PERMISSION = new Set(["EPERM", "EACCES"]);
 
-function readCode(error: unknown): string | undefined {
-  if (!(error instanceof Error)) return undefined;
+function readCode(error: unknown): string {
+  if (!(error instanceof Error)) return "";
   const { code } = error as NodeJS.ErrnoException;
   return code ?? readCode(error.cause);
 }
 
-/** Tells what is known to go wrong on a Mac while a file is fetched or saved from the rest. */
-export function readAttachmentFailure(error: unknown): unknown {
-  const known = KNOWN_BY_CODE.get(readCode(error) ?? "");
-  return known === undefined ? error : new KnownFailure(known, { cause: error });
+/** Tells a daemon that did not answer from any other failure to ask it for a file. */
+export function readRequestFailure(error: unknown): unknown {
+  return CONNECTION_LOST.has(readCode(error)) ? new KnownFailure(SERVICE_DOWN) : error;
+}
+
+/** Tells a file that stopped coming, or did not fit, from any other failure to write it. */
+export function readTransferFailure(error: unknown): unknown {
+  const code = readCode(error);
+  if (CONNECTION_LOST.has(code)) {
+    return new KnownFailure("The download stopped halfway. Try again");
+  }
+  return DISK_FULL.has(code) ? new KnownFailure(NO_SPACE) : error;
+}
+
+/** Tells what macOS or a full disk refuses from any other failure to save to Downloads. */
+export function readSaveFailure(error: unknown): unknown {
+  return NO_PERMISSION.has(readCode(error))
+    ? new KnownFailure(NOT_ALLOWED)
+    : readTransferFailure(error);
 }
