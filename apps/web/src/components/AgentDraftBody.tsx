@@ -107,7 +107,7 @@ function DraftComposerTop(props: {
           {notice}
         </div>
       )}
-      {draft.kind !== "chat" && (
+      {draft.kind !== "chat" && draft.event?.before === undefined && (
         <DraftRecipientsStrip
           inboxId={props.inboxId}
           draft={draft}
@@ -179,8 +179,9 @@ function DraftComposerBelow(props: {
 }
 
 /** Says what approving a draft does. */
-function nameApproval({ kind, toRecipients }: AgentDraftDetailView): string {
+function nameApproval({ kind, event, toRecipients }: AgentDraftDetailView): string {
   if (kind !== "event") return "Approve and send";
+  if (event?.before !== undefined) return "Approve and change";
   return toRecipients.length > 0 ? "Approve and invite" : "Approve and add";
 }
 

@@ -94,21 +94,26 @@ export function describeTrouble(send: MeetingSendView | undefined): SendTrouble 
 }
 
 /** The same for an event that nobody is invited to. */
-function describeCalendarTrouble({ state, problem }: MeetingSendView): SendTrouble | undefined {
+function describeCalendarTrouble({
+  kind,
+  state,
+  problem,
+}: MeetingSendView): SendTrouble | undefined {
+  const done = kind === "change" ? "changed" : "added";
   if (state === "uncertain") {
     return {
-      text: "The event may not have been added",
+      text: `The event may not have been ${done}`,
       retryLabel: "Check again",
       offersCalendar: true,
     };
   }
   if (state === "waiting" && problem === "offline") {
-    return { text: "The event is added when you’re online", offersCalendar: false };
+    return { text: `The event is ${done} when you’re online`, offersCalendar: false };
   }
   if (state !== "held" && state !== "failed") return undefined;
   const isFinal = problem !== undefined && FINAL_PROBLEMS.has(problem);
   return {
-    text: `The event was not added, because ${nameEventProblem(problem)}`,
+    text: `The event was not ${done}, because ${nameEventProblem(problem)}`,
     retryLabel: isFinal ? undefined : "Try again",
     offersCalendar: isFinal,
   };
