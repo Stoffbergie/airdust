@@ -19,7 +19,7 @@ import {
   type WhatsAppQuote,
 } from "./whatsappDetails.ts";
 import type { WhatsAppSession } from "./whatsappFolder.ts";
-import { joinHdPhotos } from "./whatsappHdPhotos.ts";
+import { joinHdPhotos, MAX_SECONDS_APART, PHOTO } from "./whatsappHdPhotos.ts";
 import type { WhatsAppPeople } from "./whatsappPeople.ts";
 import { appendWhatsAppText } from "./whatsappText.ts";
 
@@ -139,6 +139,28 @@ function readRows(
   );
 }
 
+/** Goes back to before photos that stand close together, so that no two copies of one are parted. */
+function startBeforePhotos(
+  { db, sessionKeys }: WhatsAppMessageReader,
+  fromSeconds: number,
+): number {
+  const keys = JSON.stringify(sessionKeys);
+  let start = fromSeconds;
+  for (;;) {
+    const photo = sqlGet<{ readonly date: number }>(
+      db,
+      `SELECT ZMESSAGEDATE AS date FROM ZWAMESSAGE
+       WHERE Z_PK IN (${KEYS_SQL}) AND ZMESSAGETYPE = ${String(PHOTO)}
+       ORDER BY ZMESSAGEDATE LIMIT 1`,
+      keys,
+      start - MAX_SECONDS_APART,
+      start,
+    );
+    if (photo === undefined) return start;
+    start = photo.date;
+  }
+}
+
 /** Whether Airdust shows a message. One of a kind it does not know has nothing to show. */
 function hasContent(row: MessageRow): boolean {
   return readWhatsAppWords(row).trim() !== "" || readWhatsAppFiles(row).length > 0;
@@ -223,7 +245,7 @@ export function readWhatsAppMessages(
   const beforeSeconds = toAppleSeconds(beforeMs);
   const page = findPageStart(reader, beforeSeconds);
   if (page === undefined) return { messages: [], completeFromMs: 0, joinedIds: [] };
-  const oldest = Math.min(page.fromSeconds, reachesSeconds);
+  const oldest = startBeforePhotos(reader, Math.min(page.fromSeconds, reachesSeconds));
   const fromSeconds = Math.min(oldest, toAppleSeconds(toEpochMs(oldest)));
   const { rows, joinedIds } = joinHdPhotos(readRows(reader, fromSeconds, beforeSeconds));
   let sameSecond = 0;
