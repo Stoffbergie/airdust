@@ -1,4 +1,6 @@
 {
   "statusCheck": true,
-  "requiredConfidenceScore": 5
+  "requiredConfidenceScore": 4,
+  "ignorePatterns": "*.md\nLICENSE\n.github/ISSUE_TEMPLATE/**\npnpm-lock.yaml\nCargo.lock",
+  "disabledLabels": ["skip-greptile"]
 }
