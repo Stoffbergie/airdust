@@ -43,6 +43,11 @@ export function isChatConversationAwaited(containerId: string): boolean {
   return awaited.has(containerId);
 }
 
+/** Finds a conversation of an account that an opened thread still waits for. */
+export function findAwaitedChatOf(accountId: string): string | undefined {
+  return [...awaited].find((containerId) => containerId.startsWith(`${accountId}:`));
+}
+
 /** Whether a thread was waiting for one of these conversations. Each is told only once. */
 export function endWaitForChatConversations(
   conversations: ReadonlyArray<ListedChatConversation>,

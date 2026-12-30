@@ -13,6 +13,8 @@ const EUROPE_URL = "https://go-eu.trouter.teams.microsoft.com/v4/a";
 const CLIENT_INFO = { cv: "2024.23.01.2", ua: "TeamsCDL", hr: "", v: "27/1.0.0.2026040101" };
 const PING_INTERVAL_MS = 30_000;
 const CONNECT_LIMIT_MS = 15_000;
+/** Teams answers each ping, so without a word for this long the connection is gone. */
+const SILENT_AFTER_MS = 100_000;
 
 /** Where Teams can reach this side while the connection is open. */
 export interface TrouterAddress {
@@ -95,6 +97,7 @@ export class TrouterSocket {
   private readonly socket: WebSocket;
   private readonly pingTimer: ReturnType<typeof setInterval>;
   private messageCount = 0;
+  private heardAtMs = Date.now();
   private isClosed = false;
 
   private constructor(socket: WebSocket, address: TrouterAddress) {
@@ -114,6 +117,7 @@ export class TrouterSocket {
     const trouter = new TrouterSocket(socket, { inbox: allocation.inbox, endpointId });
     socket.addEventListener("close", () => trouter.stop(listener), { once: true });
     socket.addEventListener("message", ({ data }) => {
+      trouter.heardAtMs = Date.now();
       const frame = String(data);
       if (frame.startsWith("1::") && listener.isSomeoneThere)
         trouter.signIn(session, authToken, allocation);
@@ -125,6 +129,12 @@ export class TrouterSocket {
       listener.onRequest(request);
     });
     return trouter;
+  }
+
+  /** Whether Teams still answers over it. */
+  isHeard(): boolean {
+    const isSilent = Date.now() - this.heardAtMs > SILENT_AFTER_MS;
+    return this.socket.readyState === WebSocket.OPEN && !isSilent;
   }
 
   close(): void {

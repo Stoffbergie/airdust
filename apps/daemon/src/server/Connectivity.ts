@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { NetworkView } from "@airdust/contracts";
 
+import { distrustChatLines } from "../adapters/chatLines.ts";
 import {
   forgetChatReach,
   hasChatAccountAnswered,
@@ -219,6 +220,7 @@ export class Connectivity {
     this.addresses = addresses;
     this.linkChanges += 1;
     forgetChatReach();
+    distrustChatLines();
     this.hasInternet = link === "none" || (link === "network" && !isStillDead);
     this.hasNetworkAnswered = false;
     this.askedAtMs = 0;

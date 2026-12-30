@@ -7,6 +7,7 @@ import type { ChatSourceId } from "@airdust/contracts";
 
 import { listConnectedChatAccountIds } from "../adapters/chatAccountHealth.ts";
 import { buildChatContainerId } from "../adapters/chatContainerStore.ts";
+import { addChatLine, noteChatLineNews } from "../adapters/chatLines.ts";
 import { findReachableChatConversation } from "../adapters/chatOpenedConversations.ts";
 import { areChatRequestsPaused, noteChatProblem } from "../adapters/chatReach.ts";
 import { readChatAgain } from "../adapters/chatReading.ts";
@@ -25,6 +26,8 @@ const LONGEST_PAUSE_MS = 5 * 60_000;
 const LOOK_AGAIN_MS = 300;
 /** By then Teams hands out everything, also what a quicker look only got in part. */
 const LAST_LOOK_MS = 2000;
+/** For what only the list of conversations tells, such as a chat that was read on a phone. */
+const READ_LIST_AFTER_MS = 10_000;
 
 interface TeamsNewsOptions {
   readonly store: StoreDb;
@@ -37,6 +40,7 @@ interface TeamsNewsOptions {
 /** The connection of one account, or when it is tried again. */
 interface AccountLine {
   close: () => void;
+  isHeard: () => boolean;
   isOpen: boolean;
   openedAtMs: number;
   failures: number;
@@ -45,7 +49,7 @@ interface AccountLine {
 
 /**
  * Hears from Teams at once when a conversation has news, while someone looks or can be told. The
- * passes go on as always, so what this misses comes with the next one.
+ * passes leave out an account whose line told nothing, and ask it now and then anyway.
  */
 export class TeamsNews {
   private readonly options: TeamsNewsOptions;
@@ -53,6 +57,7 @@ export class TeamsNews {
   private readonly reading = new Set<string>();
   private readonly toldWhileReading = new Set<string>();
   private readonly lastLooks = new Map<string, ReturnType<typeof setTimeout>>();
+  private listTimer: ReturnType<typeof setTimeout> | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
   private checkedAtMs = Date.now();
 
@@ -66,6 +71,7 @@ export class TeamsNews {
 
   stop(): void {
     clearInterval(this.timer);
+    clearTimeout(this.listTimer);
     this.keepOnly([]);
   }
 
@@ -76,7 +82,7 @@ export class TeamsNews {
     const accountIds = this.isWanted()
       ? listConnectedChatAccountIds(this.options.store, "teams")
       : [];
-    this.keepOnly(accountIds);
+    this.keepOnly(accountIds.filter((id) => this.lines.get(id)?.isHeard() !== false));
     for (const accountId of accountIds) this.openWhenDue(accountId, nowMs);
   }
 
@@ -100,6 +106,7 @@ export class TeamsNews {
     if (known !== undefined && (known.isOpen || nowMs < known.retryAtMs)) return;
     const line: AccountLine = {
       close: () => undefined,
+      isHeard: () => true,
       isOpen: true,
       openedAtMs: nowMs,
       failures: known?.failures ?? 0,
@@ -118,21 +125,38 @@ export class TeamsNews {
       line.retryAtMs = Date.now() + Math.min(LONGEST_PAUSE_MS, CHECK_EVERY_MS * 2 ** line.failures);
     };
     try {
-      const { close } = await listenToTeams(accountId, {
+      const { close, isHeard } = await listenToTeams(accountId, {
         onNews: (conversationId) => {
+          noteChatLineNews(accountId, { externalId: conversationId, isOnlyThere: true });
           const containerId = buildChatContainerId(accountId, conversationId);
           this.readNowAndSoon(containerId, async () => {
             if (isWanted()) await this.read(accountId, containerId);
           });
         },
+        onEvent: () => {
+          noteChatLineNews(accountId);
+          this.readListSoon();
+        },
         onLost: noteLost,
       });
-      if (isWanted()) line.close = close;
-      else close();
+      if (!isWanted()) {
+        close();
+        return;
+      }
+      line.close = close;
+      line.isHeard = isHeard;
+      addChatLine(accountId, () => isWanted() && line.isOpen && isHeard());
     } catch (err) {
       reportSyncError("teams-news", err);
       noteLost();
     }
+  }
+
+  private readListSoon(): void {
+    this.listTimer ??= setTimeout(() => {
+      this.listTimer = undefined;
+      void this.options.refreshChat(["teams"]);
+    }, READ_LIST_AFTER_MS).unref();
   }
 
   private readNowAndSoon(containerId: string, read: () => Promise<void>): void {
@@ -159,6 +183,7 @@ export class TeamsNews {
       } while (this.toldWhileReading.has(containerId));
     } catch (err) {
       noteChatProblem(accountId, err);
+      this.readListSoon();
     } finally {
       this.reading.delete(containerId);
     }

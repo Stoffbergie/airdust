@@ -14,6 +14,7 @@ import {
 } from "./chatContainerStore.ts";
 import { storeChatPage } from "./chatConversationSync.ts";
 import type { ChatDriver, ChatListing, ListedChatConversation } from "./chatDriver.ts";
+import { beginLineChatRead } from "./chatLines.ts";
 import { storeListingWithNames } from "./chatListingStore.ts";
 import { noteGroupSize } from "./chatMembers.ts";
 import { storeNewestChatPage } from "./chatNewestPage.ts";
@@ -21,7 +22,8 @@ import { fetchNewMessages, MAX_CATCH_UP_PAGES } from "./chatNewMessages.ts";
 import { endWaitForChatConversations, rememberChatListing } from "./chatOpenedConversations.ts";
 import {
   containerIdOf,
-  hasNewActivity,
+  hasNewsLeft,
+  knowsNews,
   noteConversationChecked,
   noteRefusedConversation,
   noteThreadsLeft,
@@ -53,6 +55,8 @@ export interface ChatAccountSyncResult {
   readonly problem?: ChatProblemKind | undefined;
   /** Whether nothing new was left for the next pass. */
   readonly isComplete?: boolean | undefined;
+  /** Whether it also looked at what had no news. */
+  readonly isFullPass?: boolean | undefined;
 }
 
 type ChatMetas = ReturnType<typeof readAccountChatMetas>;
@@ -60,7 +64,7 @@ type ChatMetas = ReturnType<typeof readAccountChatMetas>;
 const NOTHING_READ = { changed: false, completeFromMs: Number.POSITIVE_INFINITY };
 
 /** Slack allows about 50 downloads a minute, and any account may have asked for a pause before. */
-function hasRequestLimit({ source, accountId }: ChatDriver): boolean {
+export function hasRequestLimit({ source, accountId }: ChatDriver): boolean {
   return source === "slack" || wasChatAccountLimited(accountId);
 }
 
@@ -80,33 +84,24 @@ export async function syncChatConversation(
     isChatContainerActive(store, listed.container.accountId, containerId);
   if (!checkStillOn()) return NOTHING_READ;
   noteConversationChecked(containerId);
+  const noteLineRead = beginLineChatRead(listed.container.accountId, containerId);
   try {
     const page = await fetchNewMessages(store, driver, listed, checkStillOn);
     if (page === undefined) return NOTHING_READ;
     await noteGroupSize(store, { driver, listed, isStillOn }, page);
     if (!checkStillOn()) return NOTHING_READ;
     const changed = storeNewestChatPage(store, driver, { listed, page });
+    if (page.hasMoreThreads !== true) noteLineRead();
     const { completeFromMs, sizeWantedFromMs } = readChatContainerMeta(store, containerId);
     noteThreadsLeft(containerId, page.hasMoreThreads === true || sizeWantedFromMs !== undefined);
     return { changed, completeFromMs: completeFromMs ?? page.completeFromMs };
   } catch (err) {
     if (classifyChatProblem(err) !== "refused") throw err;
     noteRefusedConversation(listed);
+    noteLineRead();
     noteThreadsLeft(containerId, false);
     return NOTHING_READ;
   }
-}
-
-/** Whether something happened in a conversation that was not read, as it failed or time was up. */
-function hasNewsLeft(
-  store: StoreDb,
-  metas: ChatMetas,
-  conversations: ReadonlyArray<ListedChatConversation>,
-): boolean {
-  return conversations.some(
-    (listed) =>
-      hasNewActivity(metas, listed) && isChatContainerIncluded(store, containerIdOf(listed)),
-  );
 }
 
 /**
@@ -246,11 +241,11 @@ function describePass(
   { conversations, isCut = false }: ChatListing,
   progress: ChatPassProgress,
 ): ChatAccountSyncResult {
-  const canTell =
-    conversations.length === 0 ||
-    conversations.some(({ activityKey }) => activityKey !== undefined);
   const isComplete =
-    !isCut && canTell && progress.failed === 0 && !hasNewsLeft(store, metas, conversations);
+    !isCut &&
+    knowsNews(store, conversations) &&
+    progress.failed === 0 &&
+    !hasNewsLeft(store, metas, conversations);
   return { changed: progress.changed, problem: describeFailures(progress), isComplete };
 }
 
@@ -301,7 +296,7 @@ export async function syncChatAccount(
     const isAwaited = endWaitForChatConversations(listing.conversations);
     const { accountId } = driver;
     const isLimited = hasRequestLimit(driver);
-    const plan = planPass(accountId, isLimited, listing.newsKey);
+    const plan = planPass(accountId, isLimited, listing);
     if (plan.hasNoNews && !isAwaited) return { changed: false, isComplete: true };
     const { isFullPass, onDownload } = plan;
     const pass = { ...options, progress, isFullPass };
@@ -332,7 +327,7 @@ export async function syncChatAccount(
         progress.changed = true;
       },
     });
-    return plan.finish(describePass(store, metas, listing, progress));
+    return plan.finish({ ...describePass(store, metas, listing, progress), isFullPass });
   } catch (err) {
     const answered = didProviderAnswer(err);
     if (options.isStillOn() && (answered || isConnectionLost(err)))

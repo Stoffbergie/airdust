@@ -20,6 +20,8 @@ const QUIET_MESSAGES = new Set(["Control/Typing", "Control/ClearTyping", "Contro
 interface TeamsNewsListener {
   /** Something was written or changed in this conversation. */
   readonly onNews: (conversationId: string) => void;
+  /** Something happened in the account, such as a chat that was read elsewhere. */
+  readonly onEvent: () => void;
   /** The connection ended without being asked to. */
   readonly onLost: () => void;
 }
@@ -31,16 +33,21 @@ function readConversationId(event: Record<string, unknown>): string {
   return id.replaceAll(/%3A/gi, ":").replaceAll("%40", "@");
 }
 
-/** Lists the conversations with news, of those that Airdust shows. */
-function listConversationsWithNews({ url, body }: TrouterRequest): ReadonlyArray<string> {
+/** Lists what happened, leaving out that someone is typing. */
+function listEvents({ url, body }: TrouterRequest): ReadonlyArray<Record<string, unknown>> {
   if (!url.endsWith("/messaging")) return [];
   const several = asRecords(body["eventMessages"]);
   const events = several.length > 0 ? several : [body];
-  const news = events.filter(
-    (event) =>
-      NEWS_KINDS.has(asString(event["resourceType"])) &&
-      !QUIET_MESSAGES.has(asString(asRecord(event["resource"])["messagetype"])),
+  return events.filter(
+    (event) => !QUIET_MESSAGES.has(asString(asRecord(event["resource"])["messagetype"])),
   );
+}
+
+/** Lists the conversations with news, of those that Airdust shows. */
+function listConversationsWithNews(
+  events: ReadonlyArray<Record<string, unknown>>,
+): ReadonlyArray<string> {
+  const news = events.filter((event) => NEWS_KINDS.has(asString(event["resourceType"])));
   return news.map(readConversationId).filter((id) => id !== "" && !isIgnoredTeamsId(id));
 }
 
@@ -85,15 +92,19 @@ async function unregister(session: TeamsAuthSession, endpointId: string): Promis
  */
 export async function listenToTeams(
   accountId: string,
-  { onNews, onLost }: TeamsNewsListener,
-): Promise<{ readonly close: () => void }> {
+  { onNews, onEvent, onLost }: TeamsNewsListener,
+): Promise<{ readonly close: () => void; readonly isHeard: () => boolean }> {
   const { tenantId = "", oid = "" } = parseTeamsAccountId(accountId) ?? {};
   const openSession = async () => ensureTeamsSession(tenantId, oid);
   const socket = await askSignedIn(openSession, async (session) =>
     TrouterSocket.open(session, getUnlockedTeamsAuthToken(tenantId, oid)?.token ?? "", {
       endpointId: NodeCrypto.randomUUID(),
       isSomeoneThere: false,
-      onRequest: (request) => listConversationsWithNews(request).forEach(onNews),
+      onRequest: (request) => {
+        const events = listEvents(request);
+        if (events.some((event) => !NEWS_KINDS.has(asString(event["resourceType"])))) onEvent();
+        listConversationsWithNews(events).forEach(onNews);
+      },
       onLost: () => {
         clearInterval(renewal);
         onLost();
@@ -120,5 +131,5 @@ export async function listenToTeams(
     close();
     throw error;
   }
-  return { close };
+  return { close, isHeard: () => socket.isHeard() };
 }

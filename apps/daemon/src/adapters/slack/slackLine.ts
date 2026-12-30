@@ -1,5 +1,6 @@
-// @effect-diagnostics globalTimers:off
+// @effect-diagnostics globalDate:off globalTimers:off
 import { parseJsonSafe } from "../../store/queryRows.ts";
+import type { ChatLineNews } from "../chatLines.ts";
 import { openWebSocket } from "../webSocket.ts";
 import { asRecord, asString, SlackApiError, type SlackWorkspaceSession } from "./slackHttp.ts";
 
@@ -7,6 +8,7 @@ const LINE_URL = "wss://wss-primary.slack.com/";
 const PING_EVERY_MS = 30_000;
 const SILENT_AFTER_MS = 100_000;
 const CONNECT_LIMIT_MS = 15_000;
+const MAX_FOLLOWED = 200;
 /** What the Slack app sends along when it only wants the connection. */
 const START_ARGS = "?agent=client&org_wide_aware=true&connect_only=true&ms_latest=true";
 
@@ -23,6 +25,33 @@ function buildLineUrl({ xoxcToken, teamId }: SlackWorkspaceSession): string {
     batch_presence_aware: "1",
   });
   return `${LINE_URL}?${query.toString()}`;
+}
+
+/** Called with the conversation where something happened, if it is about one. */
+type OnSlackNews = (news: ChatLineNews) => void;
+
+/** What Slack tells of that changes something in a conversation, or in the list of them. */
+const NEWS_TYPE =
+  /^(?:message|reaction_|thread_|channel_|group_|im_|mpim_|member_|pref_change|sh_room_)/;
+
+/** Slack names the conversation in one of these places. */
+function readChannelId(event: Record<string, unknown>): string | undefined {
+  const { channel } = event;
+  const item = asRecord(event["item"]);
+  const id = asString(channel) || asString(asRecord(channel)["id"]) || asString(item["channel"]);
+  return id === "" ? undefined : id;
+}
+
+/**
+ * A message in the conversation itself shows when that is read again. A reply can be in a thread
+ * that is older than what is read then, and only the list says so.
+ */
+function isOnlyInChannel({ type, thread_ts: threadTs, ts, message }: Record<string, unknown>) {
+  const changed = asRecord(message);
+  const isReply = threadTs !== undefined && threadTs !== ts;
+  const isChangedReply =
+    changed["thread_ts"] !== undefined && changed["thread_ts"] !== changed["ts"];
+  return type === "message" && !isReply && !isChangedReply;
 }
 
 /** Slack says hello once the sign-in is good, or what is wrong with it. */
@@ -53,27 +82,35 @@ async function waitForHello(socket: WebSocket): Promise<void> {
 
 /**
  * The connection that makes someone active in Slack, for as long as it is open and now and then
- * hears that they are there. What else Slack sends over it is not looked at.
+ * hears that they are there. Slack also says over it where something happened.
  */
 export class SlackLine {
   /** The sign-in it was opened with. */
   readonly token: string;
   private readonly socket: WebSocket;
   private readonly pingTimer: ReturnType<typeof setInterval>;
-  private heardAtMs = performance.now();
+  private heardAtMs = Date.now();
   private messageCount = 0;
+  private followedPeople: ReadonlySet<string> = new Set();
+  /** By person, whether they are active, for as long as Slack tells when that changes. */
+  private readonly presences = new Map<string, string>();
 
-  private constructor(socket: WebSocket, token: string) {
+  private constructor(socket: WebSocket, token: string, onNews: OnSlackNews) {
     this.socket = socket;
     this.token = token;
     this.pingTimer = setInterval(() => this.send({ type: "ping" }), PING_EVERY_MS).unref();
-    socket.addEventListener("message", () => {
-      this.heardAtMs = performance.now();
+    socket.addEventListener("message", ({ data }) => {
+      this.heardAtMs = Date.now();
+      const event = asRecord(parseJsonSafe(String(data), {}));
+      if (event["type"] === "presence_change") this.notePresence(event);
+      if (NEWS_TYPE.test(asString(event["type"]))) {
+        onNews({ externalId: readChannelId(event), isOnlyThere: isOnlyInChannel(event) });
+      }
     });
     socket.addEventListener("close", () => clearInterval(this.pingTimer), { once: true });
   }
 
-  static async open(session: SlackWorkspaceSession): Promise<SlackLine> {
+  static async open(session: SlackWorkspaceSession, onNews: OnSlackNews): Promise<SlackLine> {
     const socket = openWebSocket(buildLineUrl(session), {
       Cookie: `d=${session.dCookie}`,
       Origin: "https://app.slack.com",
@@ -84,11 +121,11 @@ export class SlackLine {
       socket.close();
       throw err;
     }
-    return new SlackLine(socket, session.xoxcToken);
+    return new SlackLine(socket, session.xoxcToken, onNews);
   }
 
   isOpen(): boolean {
-    const isSilent = performance.now() - this.heardAtMs > SILENT_AFTER_MS;
+    const isSilent = Date.now() - this.heardAtMs > SILENT_AFTER_MS;
     return this.socket.readyState === WebSocket.OPEN && !isSilent;
   }
 
@@ -97,12 +134,31 @@ export class SlackLine {
     this.send({ type: "tickle", reason: "polling" });
   }
 
+  /** Has Slack tell when these people come and go too, which it also does once right away. */
+  followPeople(userIds: ReadonlyArray<string>): void {
+    if (userIds.every((userId) => this.followedPeople.has(userId))) return;
+    const everyone = new Set([...this.followedPeople, ...userIds]);
+    this.followedPeople = everyone.size > MAX_FOLLOWED ? new Set(userIds) : everyone;
+    this.presences.clear();
+    this.send({ type: "presence_sub", ids: [...this.followedPeople] });
+  }
+
+  /** Whether someone is active or away, or nothing while Slack has not told. */
+  readPresence(userId: string): string | undefined {
+    return this.presences.get(userId);
+  }
+
+  private notePresence({ user, users, presence }: Record<string, unknown>): void {
+    const people = Array.isArray(users) ? users : [user];
+    for (const person of people) this.presences.set(asString(person), asString(presence));
+  }
+
   close(): void {
     clearInterval(this.pingTimer);
     this.socket.close();
   }
 
-  private send(message: Readonly<Record<string, string>>): void {
+  private send(message: Readonly<Record<string, string | ReadonlyArray<string>>>): void {
     if (this.socket.readyState !== WebSocket.OPEN) return;
     this.messageCount += 1;
     this.socket.send(JSON.stringify({ ...message, id: this.messageCount }));

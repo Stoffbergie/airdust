@@ -1,3 +1,6 @@
+import type { ChatListing } from "./chatDriver.ts";
+import { forgetSettledPasses, hasLineNamedChat } from "./chatLines.ts";
+
 const MINUTE_MS = 60_000;
 const MAX_CHANGED_PER_PASS = 8;
 /** Leaves room for the one that later passes always read, and for those without news. */
@@ -26,9 +29,14 @@ function listLastMinute(accountId: string): ReadonlyArray<number> {
  * How many conversations with news a pass may download. Slack allows about 50 requests a minute,
  * however often it is asked what is new. The newest one always gets its turn.
  */
-function countAllowedDownloads(accountId: string): number {
+export function countAllowedDownloads(accountId: string): number {
   const left = MAX_CHANGED_PER_MINUTE - listLastMinute(accountId).length;
   return Math.max(1, Math.min(MAX_CHANGED_PER_PASS, left));
+}
+
+/** Counts a download of a conversation towards those of this minute. */
+export function noteDownload(accountId: string): void {
+  downloadedAtMs.set(accountId, [...listLastMinute(accountId), readSteadyMs()]);
 }
 
 let requiredFullPasses = 0;
@@ -37,6 +45,7 @@ let requiredFullPasses = 0;
 export function requireFullPass(): void {
   requiredFullPasses += 1;
   fullPassAtMs.clear();
+  forgetSettledPasses();
 }
 
 interface PassPlan {
@@ -61,7 +70,7 @@ interface PassPlan {
 export function planPass(
   accountId: string,
   isLimited: boolean,
-  newsKey: string | undefined,
+  { newsKey, conversations }: Pick<ChatListing, "newsKey" | "conversations">,
 ): PassPlan {
   if (!isLimited) {
     return {
@@ -80,10 +89,12 @@ export function planPass(
     maxChanged: countAllowedDownloads(accountId),
     recheckMs: RECHECK_MS,
     isFullPass,
-    hasNoNews: !isFullPass && newsKey !== undefined && readNewsKeys.get(accountId) === newsKey,
-    onDownload: () => {
-      downloadedAtMs.set(accountId, [...listLastMinute(accountId), readSteadyMs()]);
-    },
+    hasNoNews:
+      !isFullPass &&
+      newsKey !== undefined &&
+      readNewsKeys.get(accountId) === newsKey &&
+      !conversations.some(({ container }) => hasLineNamedChat(accountId, container.externalId)),
+    onDownload: () => noteDownload(accountId),
     finish: (result) => {
       if (requiredFullPasses !== requiredBefore) return result;
       readNewsKeys.set(accountId, result.isComplete === true ? newsKey : undefined);

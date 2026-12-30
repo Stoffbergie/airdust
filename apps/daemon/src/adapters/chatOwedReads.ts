@@ -19,6 +19,9 @@ const UNDO_MS = 10_000;
 
 /** Accounts that were found to owe nothing, so that a sync without news has nothing to look up. */
 const accountsWithoutOwed = new Set<string>();
+/** Long enough for a regular pass to send a mark once it is due. */
+const SENT_SOON_MS = 30_000;
+let mayBeDueSoon = true;
 
 /** How far a conversation was read, or one thread in it. */
 interface ReadHere {
@@ -35,7 +38,10 @@ function setOwedRead(
   { containerId, threadId }: ReadHere,
   owed: OwedRead | undefined,
 ): void {
-  if (owed !== undefined) accountsWithoutOwed.clear();
+  if (owed !== undefined) {
+    accountsWithoutOwed.clear();
+    mayBeDueSoon = true;
+  }
   const { owedReads } = readChatContainerMeta(store, containerId);
   updateChatContainerMeta(store, containerId, { owedReads: { ...owedReads, [threadId]: owed } });
 }
@@ -73,6 +79,19 @@ export async function tellProviderRead(
     finishOwedRead(store, read, mayWorkLater(containerId, err));
     if (!isChatEditRefusal(err)) throw err;
   }
+}
+
+/** Whether a chat was put away just now, so that its read mark goes out in a moment. */
+export function isReadMarkDueSoon(store: StoreDb): boolean {
+  if (!mayBeDueSoon) return false;
+  const due = sqlGet(
+    store.db,
+    `SELECT 1 FROM containers c, json_each(c.meta_json, '$.owedReads') owed
+     WHERE owed.value ->> '$.dueAtMs' > ? LIMIT 1`,
+    Date.now() - SENT_SOON_MS,
+  );
+  mayBeDueSoon = due !== undefined;
+  return mayBeDueSoon;
 }
 
 /**
