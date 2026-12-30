@@ -19,6 +19,8 @@ const HALF_CHARACTER = /[\uD800-\uDBFF]$/;
 
 /** By account, the open connection. */
 const lines = new Map<string, SlackLine>();
+/** Accounts that are not Away by hand since their connection opened. */
+const awayTakenBack = new Set<string>();
 
 function findSession(accountId: string): SlackWorkspaceSession {
   const session = getUnlockedSlackSession(accountId);
@@ -36,20 +38,21 @@ async function takeBackAway(session: SlackWorkspaceSession): Promise<void> {
 function hangUp(accountId: string): void {
   lines.get(accountId)?.close();
   lines.delete(accountId);
+  awayTakenBack.delete(accountId);
 }
 
 async function tellOnline(accountId: string): Promise<void> {
   const session = findSession(accountId);
-  const known = lines.get(accountId);
-  if (known?.isOpen() === true && known.token === session.xoxcToken) {
-    known.tellActive();
-    return;
+  let line = lines.get(accountId);
+  if (line?.isOpen() !== true || line.token !== session.xoxcToken) {
+    hangUp(accountId);
+    line = await SlackLine.open(session);
+    lines.set(accountId, line);
   }
-  hangUp(accountId);
-  await takeBackAway(session);
-  const line = await SlackLine.open(session);
-  lines.set(accountId, line);
   line.tellActive();
+  if (awayTakenBack.has(accountId)) return;
+  await takeBackAway(session);
+  awayTakenBack.add(accountId);
 }
 
 async function readProfile(session: SlackWorkspaceSession): Promise<Record<string, unknown>> {
@@ -98,6 +101,15 @@ function isOwnersStatus(
     .some((told) => Object.entries(told).every(([field, value]) => shown[field] === value));
 }
 
+/** Whether the away message in Slack is one the owner wrote there after it came from here. */
+function isOwnersReply(
+  profile: Record<string, unknown>,
+  toldLines: ReadonlyArray<StatusLine>,
+): boolean {
+  const reply = decodeEntities(asString(profile["ooo_message"]));
+  return reply !== "" && !toldLines.some((told) => told.reply === reply);
+}
+
 /**
  * Shows a status in Slack, or takes away the one from before, and says whether that is what others
  * see now. What the owner set in Slack itself only gives way to what they choose here, and not to a
@@ -110,11 +122,14 @@ async function setStatus(
 ): Promise<boolean> {
   const session = findSession(accountId);
   const hadReply = toldLines.some(({ reply }) => reply !== undefined);
-  const replyChange =
-    hadReply || line?.reply !== undefined ? { ooo_message: line?.reply ?? "" } : {};
+  const endsReply = hadReply && line?.reply === undefined;
   const mayBeOwners = line === undefined || line.isMeeting === true;
-  if (mayBeOwners && isOwnersStatus(await readProfile(session), toldLines)) {
-    if (hadReply) await changeProfile(session, replyChange);
+  const profile = mayBeOwners || endsReply ? await readProfile(session) : {};
+  const changesReply =
+    line?.reply !== undefined || (endsReply && !isOwnersReply(profile, toldLines));
+  const replyChange = changesReply ? { ooo_message: line?.reply ?? "" } : {};
+  if (mayBeOwners && isOwnersStatus(profile, toldLines)) {
+    if (changesReply) await changeProfile(session, replyChange);
     return line === undefined;
   }
   await changeProfile(session, { ...writeStatus(line), ...replyChange });

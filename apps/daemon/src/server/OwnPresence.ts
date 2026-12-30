@@ -117,7 +117,7 @@ export class OwnPresence {
     return {
       face: readOwnFace(this.options.store.db, accountIds),
       status: state.status,
-      outOfOffice: state.outOfOffice,
+      outOfOffice: this.choices.describeAway(state),
       accounts: accounts.map((account) => this.describe(account, state)),
     };
   }
@@ -125,10 +125,11 @@ export class OwnPresence {
   private describe(account: ShownAccount, state: OwnPresenceState): OwnPresenceAccount {
     const { id: accountId, source, label, address } = account;
     const shows = this.findShown(account, state);
+    const givesWay =
+      this.keepsOwn.has(accountId) &&
+      this.choices.findWantedStatus(account, state)?.isMeeting === true;
     const isWaiting =
-      this.options.mode === "live" &&
-      !this.keepsOwn.has(accountId) &&
-      this.choices.isUntold(account, state);
+      this.options.mode === "live" && !givesWay && this.choices.isUntold(account, state);
     const isThere = this.options.mode === "local-fixtures" || this.isThere(accountId);
     const busyUntilMs = shows === "busy" ? this.choices.findMeeting(account)?.untilMs : undefined;
     return { accountId, source, label, address, shows, busyUntilMs, isWaiting, isThere };
@@ -139,13 +140,15 @@ export class OwnPresence {
     if (state.status !== undefined) return "status";
     if (this.choices.isAway(accountId, state)) return "outOfOffice";
     if (this.options.mode === "local-fixtures") return "online";
+    if (account.source === "slack" && this.showsMeeting(account)) return "busy";
     if (!this.isThere(accountId)) return "offline";
     const seen = this.seen.get(accountId);
-    const isInMeeting =
-      account.source === "slack"
-        ? !this.keepsOwn.has(accountId) && this.choices.findMeeting(account) !== undefined
-        : seen === "busy" || seen === "meeting";
-    return isInMeeting ? "busy" : "online";
+    return seen === "busy" || seen === "meeting" ? "busy" : "online";
+  }
+
+  /** Slack only shows a meeting as a status, which stays there while the owner is offline. */
+  private showsMeeting(account: ShownAccount): boolean {
+    return !this.keepsOwn.has(account.id) && this.choices.findMeeting(account) !== undefined;
   }
 
   private isThere(accountId: string): boolean {
@@ -280,14 +283,18 @@ export class OwnPresence {
   }
 
   private async lookHowShown(accountId: string): Promise<void> {
-    if (this.choices.read().status !== undefined || !this.options.isWindowOpen()) return;
+    if (this.choices.read().status !== undefined) {
+      this.seen.delete(accountId);
+      return;
+    }
+    if (!this.options.isWindowOpen()) return;
     const seen = await findApp(accountId).readShown(accountId);
     if (seen !== undefined) this.seen.set(accountId, seen);
   }
 
   private async tellStatus(accountId: string, wanted: StatusLine | undefined): Promise<void> {
     const kind = "toldStatus";
-    if (this.choices.read()[kind][accountId] === JSON.stringify(wanted)) {
+    if (this.choices.isTold({ kind, accountId }, wanted)) {
       this.keepsOwn.delete(accountId);
       return;
     }
@@ -302,7 +309,7 @@ export class OwnPresence {
 
   private async tellAway(accountId: string, wanted: OutOfOffice | undefined): Promise<void> {
     const kind = "toldOutOfOffice";
-    if (this.choices.read()[kind][accountId] === JSON.stringify(wanted)) return;
+    if (this.choices.isTold({ kind, accountId }, wanted)) return;
     if (wanted !== undefined && !this.choices.canReply()) return;
     const { setOutOfOffice } = findApp(accountId);
     if (setOutOfOffice === undefined) return;

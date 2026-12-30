@@ -53,6 +53,12 @@ function findPerson(accountId: string): string {
   return accountId.startsWith("slack:") ? accountId.slice(accountId.lastIndexOf(":")) : accountId;
 }
 
+/** Reads what an account was told, also when that went through another layer of its Slack. */
+function findTold(told: Readonly<Record<string, string>>, accountId: string): string | undefined {
+  const person = findPerson(accountId);
+  return told[accountId] ?? Object.entries(told).find(([id]) => findPerson(id) === person)?.[1];
+}
+
 /**
  * A large company has one Slack for all of it and workspaces inside that. The owner is the same
  * person in each, with one status, so they count as one account: one that is signed in, and rather
@@ -193,10 +199,12 @@ export class OwnPresenceChoices {
   }
 
   isUntold(account: ShownAccount, state: OwnPresenceState): boolean {
-    const { id } = account;
+    const { toldStatus, toldOutOfOffice } = state;
     const status = JSON.stringify(this.findWantedStatus(account, state));
     const away = JSON.stringify(this.findWantedAway(account, state));
-    return state.toldStatus[id] !== status || state.toldOutOfOffice[id] !== away;
+    return (
+      findTold(toldStatus, account.id) !== status || findTold(toldOutOfOffice, account.id) !== away
+    );
   }
 
   /** The replies to plan, which only Teams can. */
@@ -244,9 +252,27 @@ export class OwnPresenceChoices {
     if (!this.canReply()) throw new KnownFailure("Turn on sending first");
   }
 
+  /** Whether an account knows of this for certain. */
+  isTold(
+    { kind, accountId }: { readonly kind: ToldKind; readonly accountId: string },
+    wanted: StatusLine | OutOfOffice | undefined,
+  ): boolean {
+    return findTold(this.read()[kind], accountId) === JSON.stringify(wanted);
+  }
+
+  /** The time away, with the accounts it was planned for as they are listed now. */
+  describeAway({ outOfOffice }: OwnPresenceState): OutOfOffice | undefined {
+    if (outOfOffice === undefined) return undefined;
+    const accounts = this.listAccounts();
+    const accountIds = outOfOffice.accountIds.map(
+      (planned) => accounts.find(({ id }) => findPerson(id) === findPerson(planned))?.id ?? planned,
+    );
+    return { ...outOfOffice, accountIds };
+  }
+
   /** What an account was told last, and everything it may have been told since. */
   readToldStatus(accountId: string): ReadonlyArray<StatusLine> {
-    return readTold(this.read().toldStatus[accountId]) as ReadonlyArray<StatusLine>;
+    return readTold(findTold(this.read().toldStatus, accountId)) as ReadonlyArray<StatusLine>;
   }
 
   /**
@@ -259,7 +285,7 @@ export class OwnPresenceChoices {
     send: () => Promise<boolean>,
   ): Promise<void> {
     const text = JSON.stringify(wanted);
-    const before = readTold(this.read()[told.kind][told.accountId]).filter(
+    const before = readTold(findTold(this.read()[told.kind], told.accountId)).filter(
       (choice) => JSON.stringify(choice) !== text,
     );
     if (wanted !== undefined) this.noteTold(told, UNSURE + JSON.stringify([...before, wanted]));
@@ -269,14 +295,16 @@ export class OwnPresenceChoices {
 
   /** The time away an account was told last, and every one it may have been told since. */
   readToldAway(accountId: string): ReadonlyArray<OutOfOffice> {
-    return readTold(this.read().toldOutOfOffice[accountId]) as ReadonlyArray<OutOfOffice>;
+    return readTold(findTold(this.read().toldOutOfOffice, accountId)) as ReadonlyArray<OutOfOffice>;
   }
 
   private noteTold(
     { kind, accountId }: { readonly kind: ToldKind; readonly accountId: string },
     text: string | undefined,
   ): void {
-    const { [accountId]: _known, ...others } = this.read()[kind];
+    const others = Object.fromEntries(
+      Object.entries(this.read()[kind]).filter(([id]) => findPerson(id) !== findPerson(accountId)),
+    );
     this.change({ [kind]: text === undefined ? others : { ...others, [accountId]: text } });
   }
 }
