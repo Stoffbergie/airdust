@@ -6,7 +6,7 @@ Thanks for helping out. Bug reports are as welcome as code.
 
 [Open an issue](https://github.com/Stoffbergie/airdust/issues/new/choose). Issues here are public, so leave out names, addresses and message text.
 
-From the next release on, you can also use **Feedback** at the bottom left of the app. That goes to us privately, and shows you what is sent.
+You can also use **Feedback** at the bottom left of the app. That goes to us privately, and shows you what is sent.
 
 Found a security problem? Follow [SECURITY.md](SECURITY.md) instead.
 

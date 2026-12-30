@@ -26,9 +26,6 @@ It uses the apps and sign-ins you already have. There is no Airdust account, and
   <img src="docs/images/inbox.jpg" alt="The Airdust inbox in dark: mail, Teams messages, an invitation and reminders in one list, with an open mail beside it." width="100%">
 </p>
 
-> [!NOTE]
-> The words and pictures here follow the newest code. The current download, v0.2.2, is from 18 December and doesn't have WhatsApp, calls, the Feedback button or this look yet. They come with the next release.
-
 ## What it does
 
 - **One inbox.** Mail, direct messages, mentions, invitations and reminders, in the order they came in. Answer right there, from the same account it came in on.
@@ -43,13 +40,13 @@ It uses the apps and sign-ins you already have. There is no Airdust account, and
 
 ## Which apps
 
-| App                             | What you need on your Mac                         |
-| ------------------------------- | ------------------------------------------------- |
-| Mail                            | Your accounts in Apple Mail, Gmail included       |
-| Microsoft Teams                 | The Mac app, signed in                            |
-| Slack                           | The Mac app, signed in                            |
-| Calendar, Notes and Reminders   | Nothing extra, Airdust reads the ones from Apple  |
-| WhatsApp, from the next release | The Mac app, signed in, and one shortcut to reply |
+| App                           | What you need on your Mac                         |
+| ----------------------------- | ------------------------------------------------- |
+| Mail                          | Your accounts in Apple Mail, Gmail included       |
+| Microsoft Teams               | The Mac app, signed in                            |
+| Slack                         | The Mac app, signed in                            |
+| Calendar, Notes and Reminders | Nothing extra, Airdust reads the ones from Apple  |
+| WhatsApp                      | The Mac app, signed in, and one shortcut to reply |
 
 New WhatsApp messages come in while its app is running. Airdust helps you add the shortcut, which sends your text. Anything beyond that, such as files, reactions, replies to one message or marking a chat as read, also needs Accessibility access.
 
