@@ -3,7 +3,11 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AvatarTint, SearchHitView } from "@airdust/contracts";
 import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
-import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
+import {
+  type MailEnvelopeRecord,
+  readNewestRowId,
+  withEnvelopeIndex,
+} from "../adapters/mail/envelopeReader.ts";
 import {
   isSameMessage,
   shownFolderMessageId,
@@ -160,6 +164,16 @@ export function prepareMailSearch(db: DatabaseSync): void {
     if (found === undefined) dropMailWordIndex();
     else withMailWordIndex(found.indexPath, () => undefined);
   } catch {}
+}
+
+/** Changes when a message is new in Apple Mail. Nothing while that is unknown. */
+export function describeNewestMail(db: DatabaseSync): string | undefined {
+  try {
+    const found = findReadableMail(db);
+    return found && String(withEnvelopeIndex(found.indexPath, readNewestRowId));
+  } catch {
+    return undefined;
+  }
 }
 
 let isIndexingTexts = false;
