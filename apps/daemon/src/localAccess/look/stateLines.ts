@@ -27,6 +27,7 @@ const NAMES: Partial<Record<EntryState, string>> = {
 
 /** What can be in a state. Any other state is one of the inbox, which has no notes. */
 const KINDS: Partial<Record<EntryState, ReadonlyArray<Kind>>> = {
+  waiting: ["mail", "chat", "event"],
   owed: ["mail", "chat"],
   mentioned: ["chat"],
   open: ["reminder"],
@@ -132,8 +133,8 @@ function filterByWriter(
 /** Says that nothing was found, and what was not looked at. */
 function writeNothing(text: string, request: StateRequest, reader: Reader): string {
   const { question, state, accountIds } = request;
-  const possible = KINDS[state] ?? ["mail", "chat", "event"];
-  const kinds = question.kind === undefined ? possible : [question.kind];
+  const possible = KINDS[state] ?? ["mail", "chat", "event", "reminder"];
+  const kinds = possible.filter((kind) => question.kind === undefined || kind === question.kind);
   return joinParts(
     [
       `Nothing found for ${quote(text)}.`,

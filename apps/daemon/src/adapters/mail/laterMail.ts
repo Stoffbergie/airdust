@@ -3,7 +3,6 @@ import {
   findEnvelopeIndex,
   isShownMail,
   readMailboxCatalog,
-  sentAtMsOf,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
 import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
@@ -11,7 +10,7 @@ import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 /** What mail programs put before the subject they answer or forward, like `Re:`. */
 const SUBJECT_PREFIXES = /^(?:\s*(?:re|fwd?|aw|wg|antw|sv|vs|tr|rv)\s*:)+\s*/i;
 
-/** Which mail counts: from one of these people, to one of these accounts, after a moment. */
+/** Which mail counts: from one of these people, in one of these accounts, come in after a moment. */
 interface LaterMail {
   readonly accountIds: ReadonlyArray<string>;
   readonly addresses: ReadonlyArray<string>;
@@ -44,7 +43,8 @@ export function hasLaterMail(
         `SELECT DISTINCT s.subject FROM addresses a JOIN messages m ON m.sender = a.ROWID
          JOIN subjects s ON s.ROWID = m.subject
          WHERE lower(trim(a.address)) IN (SELECT value FROM json_each(?))
-           AND ${sentAtMsOf(db)} > ? AND ${isShownMail(db, mailboxes)}`,
+           AND s.subject IS NOT NULL
+           AND m.date_received * iif(m.date_received > 1e11, 1, 1000) > ? AND ${isShownMail(db, mailboxes)}`,
         JSON.stringify(addresses),
         afterMs,
       );

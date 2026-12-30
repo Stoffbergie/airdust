@@ -32,7 +32,6 @@ export function describeMissing({ kinds, accountIds }: LookedFor, reader: Reader
   });
   const place = accountIds === undefined ? "here" : "in that account";
   const line = `Cannot be read ${place}, so not searched: ${missing.join(", ")}.`;
-  const isCalendarMissing =
-    kinds.includes("event") && accountIds === undefined && !canReadCalendar(reader);
+  const isCalendarMissing = kinds.includes("event") && !canReadCalendar(reader);
   return joinParts([missing.length === 0 ? "" : line, isCalendarMissing ? NO_CALENDAR : ""], " ");
 }

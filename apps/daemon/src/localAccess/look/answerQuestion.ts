@@ -241,7 +241,7 @@ async function describeDays(text: string, question: Question, nowMs: number, rea
       events.length === 0 ? noMeetings : writeEventsByDay(events, reader),
       hasMoreEvents ? `Only the first ${String(EVENTS)} are listed here.` : "",
       cameIn === "" ? "" : `\nMAIL, CHATS AND OTHERS\n${cameIn}`,
-      hasBegun && cameIn === "" ? `Nothing came in. ${missing}`.trim() : "",
+      hasBegun && cameIn === "" ? `Nothing else found. ${missing}`.trim() : "",
     ],
     "\n",
   );
@@ -288,9 +288,10 @@ async function answerPlainly(
 }
 
 /** Lists the kinds a question is about. Whoever names an account knows what else it does not have. */
-function listLookedFor({ kind, account }: Question) {
-  if (kind !== undefined) return [kind];
-  return account === undefined ? ALL_KINDS : [];
+function listLookedFor(question: Question) {
+  if (question.kind !== undefined) return [question.kind];
+  if (question.account !== undefined) return [];
+  return question.hasLink || isToSomeone(question) ? WRITTEN_KINDS : ALL_KINDS;
 }
 
 /** Answers one question: a day, a chat or person by name, or else what a search for it finds. */
