@@ -57,15 +57,22 @@ export class OwnPresence {
   /** Accounts that show a status the owner set in the app itself, instead of a meeting. */
   private readonly keepsOwn = new Set<string>();
   private readonly askedIdentity = new Set<string>();
+  /** By account, when it was last asked to show this Mac, until it knows that this Mac is gone. */
+  private readonly askedAtMs = new Map<string, number>();
+  private readonly asking = new Map<string, Promise<void>>();
   private readonly seen = new Map<string, PersonPresence>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | undefined;
   private isAskedAgain = false;
   private isStopped = false;
+  private timesLeft = 0;
 
   constructor(options: OwnPresenceOptions) {
     this.options = options;
-    this.choices = new OwnPresenceChoices(options);
+    this.choices = new OwnPresenceChoices({
+      ...options,
+      isSignedIn: (id) => findApp(id).isSignedIn(id),
+    });
   }
 
   start(): void {
@@ -86,7 +93,8 @@ export class OwnPresence {
 
   /** Tells the accounts that this Mac is gone, for as long as there is time to. */
   async leave(): Promise<void> {
-    const goodbyes = [...this.onlineToldAtMs.keys()].map((id) => this.tellGone(id));
+    this.timesLeft += 1;
+    const goodbyes = [...this.askedAtMs.keys()].map((id) => this.tellGone(id));
     if (goodbyes.length === 0) return;
     const late = NodeTimersPromises.setTimeout(GOODBYE_MS, undefined, { ref: false });
     await Promise.race([Promise.all(goodbyes), late]);
@@ -177,10 +185,12 @@ export class OwnPresence {
     const dataDir = NodePath.dirname(this.options.store.dbPath);
     const accounts = this.choices.listAccounts();
     const shownIds = accounts.map(({ id }) => id);
-    const isThere = shownIds.length > 0 && isDesktopAppOpen(dataDir) && (await isMacOpen());
-    const goneIds = [...this.onlineToldAtMs.keys()].filter(
+    const { timesLeft } = this;
+    const isOpen = shownIds.length > 0 && isDesktopAppOpen(dataDir) && (await isMacOpen());
+    const isThere = () => isOpen && timesLeft === this.timesLeft;
+    const goneIds = [...this.askedAtMs.keys()].filter(
       (id) =>
-        !isThere ||
+        !isThere() ||
         this.options.isOffline() ||
         !shownIds.includes(id) ||
         !findApp(id).isSignedIn(id),
@@ -193,15 +203,15 @@ export class OwnPresence {
     if (JSON.stringify(this.view()) !== before) this.options.onChanged();
   }
 
-  private async followAccount(shown: ShownAccount, isThere: boolean): Promise<void> {
+  private async followAccount(shown: ShownAccount, isThere: () => boolean): Promise<void> {
     const accountId = shown.id;
     const find = () => this.choices.listAccounts().find(({ id }) => id === accountId) ?? shown;
     const isShown = () => this.choices.listAccounts().some(({ id }) => id === accountId);
     const steps = [
-      () => (isThere ? this.tellOnline(accountId) : undefined),
+      () => (isThere() ? this.tellOnline(accountId) : undefined),
       () => this.tellStatus(accountId, this.choices.findWantedStatus(find(), this.choices.read())),
       () => this.tellAway(accountId, this.choices.findWantedAway(shown, this.choices.read())),
-      () => (isThere ? this.lookHowShown(accountId) : undefined),
+      () => (isThere() ? this.lookHowShown(accountId) : undefined),
       () => this.learnIdentity(accountId),
     ];
     await this.runSteps(accountId, steps, isShown);
@@ -235,24 +245,38 @@ export class OwnPresence {
   private async tellOnline(accountId: string): Promise<void> {
     const toldAtMs = this.onlineToldAtMs.get(accountId) ?? 0;
     if (Date.now() - toldAtMs < TELL_ONLINE_EVERY_MS - LOOK_EVERY_MS / 2) return;
-    await findApp(accountId).tellOnline(accountId, this.endpointId);
-    this.onlineToldAtMs.set(accountId, Date.now());
+    const { timesLeft } = this;
+    this.askedAtMs.set(accountId, Date.now());
+    const asking = findApp(accountId).tellOnline(accountId, this.endpointId);
+    this.asking.set(accountId, asking);
+    await asking;
+    if (timesLeft === this.timesLeft) this.onlineToldAtMs.set(accountId, Date.now());
   }
 
+  /** Tried again on the next look when it fails, until the account finds out by itself. */
   private async tellGone(accountId: string): Promise<void> {
     this.onlineToldAtMs.delete(accountId);
     this.seen.delete(accountId);
     const app = findApp(accountId);
     app.hangUp?.(accountId);
+    const askedAtMs = this.askedAtMs.get(accountId) ?? 0;
+    if (Date.now() - askedAtMs > GONE_AFTER_MS) this.askedAtMs.delete(accountId);
     if (this.options.isOffline() || !app.isSignedIn(accountId)) return;
-    await app.tellGone?.(accountId, this.endpointId).catch(() => undefined);
+    await this.asking.get(accountId)?.catch(() => undefined);
+    app.hangUp?.(accountId);
+    try {
+      await app.tellGone?.(accountId, this.endpointId);
+    } catch {
+      return;
+    }
+    if (this.askedAtMs.get(accountId) === askedAtMs) this.askedAtMs.delete(accountId);
   }
 
-  /** Asks once in a run, as this hardly ever changes. */
+  /** Asks until it is answered once in a run, as this hardly ever changes. */
   private async learnIdentity(accountId: string): Promise<void> {
     if (this.askedIdentity.has(accountId)) return;
-    this.askedIdentity.add(accountId);
     this.choices.noteIdentity(accountId, await findApp(accountId).readIdentity(accountId));
+    this.askedIdentity.add(accountId);
   }
 
   private async lookHowShown(accountId: string): Promise<void> {

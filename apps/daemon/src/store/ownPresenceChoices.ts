@@ -20,7 +20,7 @@ import type { StoreDb } from "./StoreDb.ts";
 const ACCOUNTS_FILE = "own-presence";
 /** Names a day as `11 January`. */
 const DAY_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
-/** Stands before what an account may or may not know, because it never answered. */
+/** Stands before all that an account may know, because it did not answer the last time. */
 const UNSURE = "?";
 
 export type ToldKind = "toldStatus" | "toldOutOfOffice";
@@ -36,6 +36,7 @@ interface ChoicesOptions {
   readonly store: StoreDb;
   readonly mode: "live" | "local-fixtures";
   readonly nowMs: () => number;
+  readonly isSignedIn: (accountId: string) => boolean;
 }
 
 /** Leaves out the accounts that know of this choice. Those that know an older one stay. */
@@ -54,14 +55,20 @@ function findPerson(accountId: string): string {
 
 /**
  * A large company has one Slack for all of it and workspaces inside that. The owner is the same
- * person in each, with one status, so they count as one account.
+ * person in each, with one status, so they count as one account: one that is signed in, and rather
+ * a workspace than the company.
  */
-function joinSlackLayers(accounts: ReadonlyArray<ShownAccount>): ReadonlyArray<ShownAccount> {
+function joinSlackLayers(
+  accounts: ReadonlyArray<ShownAccount>,
+  isSignedIn: (accountId: string) => boolean,
+): ReadonlyArray<ShownAccount> {
+  const rank = ({ id }: ShownAccount) =>
+    (isSignedIn(id) ? 2 : 0) + (id.startsWith("slack:E") ? 0 : 1);
   const byPerson = new Map<string, ShownAccount>();
   for (const account of accounts) {
     const person = findPerson(account.id);
-    const isWholeCompany = account.id.startsWith("slack:E");
-    if (!byPerson.has(person) || !isWholeCompany) byPerson.set(person, account);
+    const other = byPerson.get(person);
+    if (other === undefined || rank(account) > rank(other)) byPerson.set(person, account);
   }
   return [...byPerson.values()];
 }
@@ -90,12 +97,36 @@ function readTold(text: string | undefined): ReadonlyArray<StatusLine | OutOfOff
   return [JSON.parse(text.startsWith(UNSURE) ? text.slice(UNSURE.length) : text)].flat();
 }
 
-function readWantedIds(dataDir: string): ReadonlyArray<string> {
+/** Nothing means that the file is there and could not be read, which is not an empty list. */
+function readWantedIds(dataDir: string): ReadonlyArray<string> | undefined {
   try {
     return NodeFS.readFileSync(NodePath.join(dataDir, ACCOUNTS_FILE), "utf8").split("\n");
-  } catch {
-    return [];
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "ENOENT" ? [] : undefined;
   }
+}
+
+/** Gives accounts the names of their companies, unless two of one app would look the same. */
+function nameAccounts(
+  accounts: ReadonlyArray<ShownAccount>,
+  identities: Readonly<Record<string, OwnIdentity>>,
+): ReadonlyArray<ShownAccount> {
+  const named = accounts.map((account) => {
+    const { name = "", address = account.address } = identities[account.id] ?? {};
+    return {
+      ...account,
+      address,
+      ownLabel: account.label,
+      label: chooseLabel(account.label, name),
+    };
+  });
+  return named.map(({ ownLabel, ...account }) => {
+    const isShared = named.some(
+      ({ id, source, label }) =>
+        id !== account.id && source === account.source && label === account.label,
+    );
+    return isShared ? { ...account, label: ownLabel } : account;
+  });
 }
 
 /** What the owner chose to show, on which accounts, and what each of those was told. */
@@ -107,25 +138,25 @@ export class OwnPresenceChoices {
   }
 
   listAccounts(): ReadonlyArray<ShownAccount> {
-    const { store, mode } = this.options;
+    const { store, mode, isSignedIn } = this.options;
     const accounts = sqlAll<ShownAccount>(
       store.db,
       `SELECT id, source, COALESCE(NULLIF(label, ''), display_name) AS label, COALESCE(address, '') AS address
        FROM accounts WHERE source IN ('teams', 'slack') AND enabled = 1 AND id NOT LIKE '%:detected'`,
     );
     if (mode === "local-fixtures") return accounts.toSorted(compareAccounts);
-    const wanted = readWantedIds(NodePath.dirname(store.dbPath));
+    const wanted = readWantedIds(NodePath.dirname(store.dbPath)) ?? [];
     const { identities = {} } = readOwnPresenceState(store.db);
-    return joinSlackLayers(accounts.filter(({ id }) => wanted.includes(id)))
-      .map((account) => {
-        const { name = "", address = account.address } = identities[account.id] ?? {};
-        return { ...account, address, label: chooseLabel(account.label, name) };
-      })
-      .toSorted(compareAccounts);
+    const shown = joinSlackLayers(
+      accounts.filter(({ id }) => wanted.includes(id)),
+      isSignedIn,
+    );
+    return nameAccounts(shown, identities).toSorted(compareAccounts);
   }
 
   /** Accounts that are not shown any more and still have something to take back. */
   listLeftIds(): ReadonlyArray<string> {
+    if (readWantedIds(NodePath.dirname(this.options.store.dbPath)) === undefined) return [];
     const { toldStatus, toldOutOfOffice } = this.read();
     const shownPeople = new Set(this.listAccounts().map(({ id }) => findPerson(id)));
     const toldIds = new Set([...Object.keys(toldStatus), ...Object.keys(toldOutOfOffice)]);
@@ -234,11 +265,9 @@ export class OwnPresenceChoices {
     this.noteTold(told, isShown ? text : undefined);
   }
 
-  /** The time away that an account knows of for certain. */
-  readToldAway(accountId: string): OutOfOffice | undefined {
-    const text = this.read().toldOutOfOffice[accountId];
-    if (text === undefined || text.startsWith(UNSURE)) return undefined;
-    return JSON.parse(text) as OutOfOffice;
+  /** The time away an account was told last, and every one it may have been told since. */
+  readToldAway(accountId: string): ReadonlyArray<OutOfOffice> {
+    return readTold(this.read().toldOutOfOffice[accountId]) as ReadonlyArray<OutOfOffice>;
   }
 
   private noteTold(

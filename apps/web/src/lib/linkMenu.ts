@@ -1,13 +1,13 @@
+import { type PointedLink, watchDraftLinks } from "./desktopHost.ts";
+
 const LINK_MENU_EVENT = "airdust:link-menu";
 /** Windows that are drawn over every menu, so one would open unseen behind them. */
 const OVER_MENUS = "[popover]";
 const HAS_MENU = /^(?:https?|mailto|tel):/i;
 
-/** A link that was right-clicked, and where in the window. */
-export interface PointedLink {
-  readonly href: string;
-  readonly x: number;
-  readonly y: number;
+/** The menu of the browser or the desktop app comes first there, because it corrects the spelling. */
+function isInCheckedText(link: Element): boolean {
+  return link instanceof HTMLElement && link.isContentEditable && link.spellcheck;
 }
 
 /** Asks for the menu of a link. False for one that leads nowhere outside its own page. */
@@ -31,10 +31,16 @@ export function watchLinkMenus(onOpen: (link: PointedLink) => void): () => void 
     (event) => {
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (link === null || event.defaultPrevented || link.closest(OVER_MENUS) !== null) return;
+      if (isInCheckedText(link)) return;
       const href = link.getAttribute("href") ?? "";
       if (openLinkMenu({ href, x: event.clientX, y: event.clientY })) event.preventDefault();
     },
     { signal },
   );
+  const stopWatchingDrafts = watchDraftLinks((link) => {
+    const dialog = document.activeElement?.closest(OVER_MENUS) ?? null;
+    if (dialog === null) openLinkMenu(link);
+  });
+  signal.addEventListener("abort", stopWatchingDrafts);
   return () => listening.abort();
 }

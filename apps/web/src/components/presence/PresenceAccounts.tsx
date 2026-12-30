@@ -17,15 +17,15 @@ function ShownAccounts(props: {
   const accounts = view.accounts.filter((account) => account.source === source);
   if (accounts.length === 0) return null;
   return (
-    <section aria-label={CHAT_SOURCE_NAMES[source]} className="flex gap-3 px-2.5 py-1">
-      <span className="flex h-8 w-5 shrink-0 items-center justify-center">
-        <SourceBrandIcon kind={source} size={17} />
-      </span>
-      <ul className="min-w-0 flex-1">
+    <section aria-label={CHAT_SOURCE_NAMES[source]} className="px-2.5 py-1">
+      <ul>
         {accounts.map((account) => {
           const shown = describeShown(account, view, clock);
           return (
             <li key={account.accountId} className="flex h-8 items-center gap-3">
+              <span className="flex w-5 shrink-0 justify-center">
+                <SourceBrandIcon kind={source} size={17} />
+              </span>
               <span
                 className="max-w-[55%] min-w-0 shrink-0 truncate text-[13.5px] font-medium"
                 title={account.label}

@@ -26,7 +26,7 @@ export interface OwnPresenceApp {
   readonly setOutOfOffice?: (
     accountId: string,
     away: OutOfOffice | undefined,
-    before: OutOfOffice | undefined,
+    before: ReadonlyArray<OutOfOffice>,
   ) => Promise<void>;
   readonly readShown: (accountId: string) => Promise<PersonPresence | undefined>;
   readonly readIdentity: (accountId: string) => Promise<OwnIdentity>;

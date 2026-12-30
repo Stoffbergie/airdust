@@ -1,4 +1,5 @@
 import type { ScopedDb } from "../../store/ScopedDb.ts";
+import { describeSendingIn } from "../sendingNotes.ts";
 import { joinParts, oneLine } from "./plainLines.ts";
 
 const LEVELS = {
@@ -22,7 +23,9 @@ export function writeAccounts(scoped: ScopedDb): string {
     ]);
     return note === "" ? name : `${name} (${note})`;
   });
-  return [`You may ${LEVELS[scoped.level]}, in ${String(lines.length)} accounts`, ...lines].join(
-    "\n",
-  );
+  const ability =
+    scoped.level === "write"
+      ? `${LEVELS.draft}, and ${describeSendingIn(scoped)}`
+      : LEVELS[scoped.level];
+  return [`You may ${ability}, in ${String(lines.length)} accounts`, ...lines].join("\n");
 }

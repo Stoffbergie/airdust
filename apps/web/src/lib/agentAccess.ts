@@ -1,5 +1,5 @@
 import type { AgentChange, AgentLevel, AgentRights } from "@airdust/contracts";
-import { AGENT_LEVELS, canAnswerFrom, changeAgentRights } from "@airdust/shared/agentRights";
+import { AGENT_LEVELS, canWriteIn, changeAgentRights } from "@airdust/shared/agentRights";
 
 import { type AccountGroup, isSideCalendar, joinSideCalendars } from "./accountGroups.ts";
 import type { AccountSummary, AgentConnection } from "./workspaceTypes.ts";
@@ -39,9 +39,7 @@ export function previewChange(
   accounts: ReadonlyArray<AccountSummary>,
 ): AgentRights {
   return changeAgentRights(rights, change, (accountId) =>
-    accounts.some(
-      ({ id, enabled, source }) => id === accountId && enabled && canAnswerFrom(source),
-    ),
+    accounts.some((account) => account.id === accountId && account.enabled && canWriteIn(account)),
   );
 }
 

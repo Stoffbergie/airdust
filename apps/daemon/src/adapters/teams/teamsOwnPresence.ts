@@ -59,9 +59,13 @@ async function tellTeamsOnline(accountId: string, endpointId: string): Promise<v
   }
 }
 
-/** Tells Teams that this computer is gone. */
+/** Tells Teams that this computer is gone, which Teams may have found out by itself. */
 async function tellTeamsGone(accountId: string, endpointId: string): Promise<void> {
-  await changeOwnPresence(accountId, { path: `endpoints/${endpointId}`, method: "DELETE" });
+  try {
+    await changeOwnPresence(accountId, { path: `endpoints/${endpointId}`, method: "DELETE" });
+  } catch (error) {
+    if (!isTeamsApiError(error) || error.status !== 404) throw error;
+  }
 }
 
 /** Shows the owner as busy with their status, or takes that away. */
@@ -122,16 +126,16 @@ function writeReplies(replies: Record<string, unknown>, away: OutOfOffice) {
 
 /**
  * Turns on the replies of Teams and Outlook for a time away, or turns them off. Replies that no
- * longer are for the time away `before` were changed in Outlook, and are not turned off.
+ * longer are for a time away in `before` were changed in Outlook, and are not turned off.
  */
 async function setTeamsOutOfOffice(
   accountId: string,
   away: OutOfOffice | undefined,
-  before: OutOfOffice | undefined,
+  before: ReadonlyArray<OutOfOffice>,
 ): Promise<void> {
   const session = await openSession(accountId);
   const replies = await readReplies(session);
-  if (away === undefined && before !== undefined && !isForTimeAway(replies, before)) return;
+  if (away === undefined && !before.some((told) => isForTimeAway(replies, told))) return;
   await requestTeams(session, {
     operation: "out of office",
     url: `${session.middleTier}/beta/users/updateAutomaticRepliesSetting`,

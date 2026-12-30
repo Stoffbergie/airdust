@@ -46,6 +46,13 @@ export interface FileProgress {
   readonly totalBytes?: number | undefined;
 }
 
+/** A link that was right-clicked, and where in the window. */
+export interface PointedLink {
+  readonly href: string;
+  readonly x: number;
+  readonly y: number;
+}
+
 interface DesktopFilesApi {
   readonly openAttachment: (
     input: FileRef & { readonly mode: "quickLook" | "open" },
@@ -117,6 +124,7 @@ interface DesktopBridgeApi extends DesktopFilesApi {
     | undefined;
   readonly takeOpenedLink?: (() => Promise<string | undefined>) | undefined;
   readonly onLinkOpened?: ((listener: () => void) => () => void) | undefined;
+  readonly onDraftLinkPointed?: ((listener: (link: PointedLink) => void) => () => void) | undefined;
   readonly takeWindowPicture?: (() => Promise<Uint8Array<ArrayBuffer>>) | undefined;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
   readonly listPrinters: () => Promise<ReadonlyArray<DesktopPrinter>>;
@@ -278,6 +286,11 @@ export function followOpenedLinks(onOpen: (link: string) => void): () => void {
     });
   take();
   return onLinkOpened(take);
+}
+
+/** Calls back for a right click on a link in a draft, unless the word there is misspelled. */
+export function watchDraftLinks(onPoint: (link: PointedLink) => void): () => void {
+  return desktopBridge()?.onDraftLinkPointed?.(onPoint) ?? (() => undefined);
 }
 
 /** Lets the window save a file under a name. */
