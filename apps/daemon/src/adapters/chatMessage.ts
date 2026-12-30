@@ -6,6 +6,7 @@ import type {
 } from "@airdust/contracts";
 
 import { toPersonKey } from "../store/personPictures.ts";
+import { listChatFileNames } from "./chatFileNames.ts";
 
 /** Shown for someone whose name the provider does not say, or not yet. */
 export const UNNAMED_PERSON = "Unknown person";
@@ -79,7 +80,7 @@ export interface ParsedChatMessage {
 /** Text shown where only one line fits, naming the files when a message has no words. */
 export function chatMessagePreview(message: ParsedChatMessage): string {
   if (message.bodyText.length > 0) return message.bodyText;
-  return message.files.map((file) => file.name).join(", ");
+  return listChatFileNames(message.files);
 }
 
 /** Whether a message is a reply that was not also sent to its channel. */

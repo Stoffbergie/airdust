@@ -13,6 +13,7 @@ import {
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
+import { buildChatFileNamesSql } from "./chatFileNames.ts";
 import { IS_NOT_DONE_SQL } from "./chatInboxCandidates.ts";
 import {
   buildChatInboxId,
@@ -57,9 +58,7 @@ function showMessageInInboxRow(store: StoreDb, containerId: string, itemId: stri
     .prepare(
       `UPDATE inbox_items
        SET target_id = i.id, thread_id = i.thread_id, arrived_at = i.created_at, unread = 1,
-           snippet = COALESCE(
-             (SELECT group_concat(filename, ', ') FROM attachments WHERE item_id = i.id), ''
-           )
+           snippet = COALESCE(${buildChatFileNamesSql("i.id")}, '')
        FROM items i WHERE inbox_items.id = ? AND i.id = ?`,
     )
     .run(buildChatInboxId(containerId), itemId);

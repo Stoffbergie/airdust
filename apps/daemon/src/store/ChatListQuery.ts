@@ -7,6 +7,7 @@ import type {
   ChatSourceId,
 } from "@airdust/contracts";
 
+import { buildChatFileNamesSql } from "../adapters/chatFileNames.ts";
 import { isBotPersonKey } from "./chatAuthorId.ts";
 import { queryGroupAvatars } from "./chatAvatars.ts";
 import { readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
@@ -124,7 +125,7 @@ const DM_UNREAD_SQL = `MAX(
 
 /** What the last message `m` of a chat says, or the names of its files. */
 export const LAST_TEXT_SQL = `COALESCE(NULLIF(m.snippet, ''),
-  (SELECT group_concat(filename, ', ') FROM attachments WHERE item_id = m.id), '')`;
+  ${buildChatFileNamesSql("m.id")}, '')`;
 
 /** Columns with the last message `m` of a chat. */
 export const LAST_MESSAGE_COLUMNS_SQL = `m.created_at AS last_ms, m.sender_name AS last_sender,
