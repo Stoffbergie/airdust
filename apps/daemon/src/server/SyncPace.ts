@@ -24,8 +24,8 @@ async function letChatsGoFirst(chatRefresh: Promise<void>, signal: AbortSignal):
 interface SyncPaceOptions {
   /** Something needs each pass, such as an open window or a message that still has to go out. */
   readonly isWatched: () => boolean;
-  /** Someone is at this Mac again after a while. */
-  readonly onBack: () => void;
+  /** Reads at once what was left out, as someone is at this Mac again or asks for it. */
+  readonly catchUp: () => void;
 }
 
 /** A pass that reads what was left out, and when it began. */
@@ -48,7 +48,7 @@ export class SyncPace {
 
   constructor(options: SyncPaceOptions) {
     this.options = options;
-    this.presence = new PresenceWatch(options.onBack);
+    this.presence = new PresenceWatch(options.catchUp);
   }
 
   /** Whether nobody is at this Mac, so that nothing has to be shown or told right away. */
@@ -82,8 +82,19 @@ export class SyncPace {
     this.hasLeftOutPass = true;
   }
 
+  /**
+   * An assistant or a command reads what is on this Mac, so the chats no longer go first. Returns
+   * since when what is stored may be old, when bringing it up to date takes too long.
+   */
+  async catchUpForReader(): Promise<number | undefined> {
+    if (this.hasLeftOutPass) this.options.catchUp();
+    this.headStartEnd.abort();
+    this.lastReaderAtMs = performance.now();
+    return this.waitForCatchUp();
+  }
+
   /** Waits until what was left out is read. When that takes too long, returns when it began. */
-  async waitForCatchUp(): Promise<number | undefined> {
+  private async waitForCatchUp(): Promise<number | undefined> {
     const { catchUp } = this;
     if (catchUp === undefined) return undefined;
     const giveUp = new AbortController();
@@ -112,12 +123,6 @@ export class SyncPace {
     return this.headStart ?? Promise.resolve();
   }
 
-  /** An assistant or a command reads what is on this Mac, so the chats no longer go first. */
-  noteReader(): void {
-    this.headStartEnd.abort();
-    this.lastReaderAtMs = performance.now();
-  }
-
   /** Whether the regular pass has to run now. */
   isPassDue(): boolean {
     const nowMs = performance.now();
@@ -130,10 +135,5 @@ export class SyncPace {
   needsPassForWindow(): boolean {
     if (this.lastPassAtMs === undefined) return false;
     return performance.now() - this.lastPassAtMs >= FRESH_FOR_WINDOW_MS;
-  }
-
-  /** Whether passes were left out, so that what is stored may be old. */
-  isBehind(): boolean {
-    return this.hasLeftOutPass;
   }
 }

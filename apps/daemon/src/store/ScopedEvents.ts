@@ -16,6 +16,7 @@ import {
 
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { type CalendarRowSql, findEventRow, listEventRows } from "./CalendarQueries.ts";
+import { describeScopedCall, type ScopedCall } from "./meetingCalls.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import { type AccountFilter, formatLocalIso, type ScopedItem } from "./ScopedItem.ts";
 import { excerpt, type Page, takePage } from "./scopedPages.ts";
@@ -73,7 +74,15 @@ export function describeLastDay({ start_at: startMs, end_at: endMs }: CalendarRo
   return formatLocalIso(Math.max(startMs, endMs - 1)).slice(0, 10);
 }
 
-function mapEvent(row: CalendarRowSql): ScopedItem {
+function describeCallOf(
+  row: CalendarRowSql,
+  accountIds: ReadonlyArray<string>,
+): ScopedCall | undefined {
+  if (row.is_all_day === 1 || row.is_cancelled === 1) return undefined;
+  return describeScopedCall(toComparedEvent(row), accountIds);
+}
+
+function mapEvent(row: CalendarRowSql, accountIds: ReadonlyArray<string>): ScopedItem {
   const isAllDay = row.is_all_day === 1;
   const asked = listAsked(row);
   return {
@@ -95,6 +104,7 @@ function mapEvent(row: CalendarRowSql): ScopedItem {
       description: row.description,
       isCancelled: row.is_cancelled === 1,
     }),
+    call: describeCallOf(row, accountIds),
     organizer: row.organizer_name || undefined,
     attendees: describeGuests(asked),
     notes: row.description || undefined,
@@ -230,7 +240,7 @@ export function listScopedEvents(
   const { items, nextOffset } = takePage(foldCalendars(readEvents(db, accountIds, range)), page);
   return {
     events: items.map(({ row }) => ({
-      ...mapEvent(row),
+      ...mapEvent(row, accountIds),
       notes: excerpt(row.description) || undefined,
     })),
     hasMoreEvents: nextOffset !== undefined,
@@ -280,15 +290,22 @@ export function listMeetingGuests(
 export function listScopedMeetingsWith(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  { range, isThem }: { readonly range: TimeRange; readonly isThem: (one: MeetingGuest) => boolean },
-): ReadonlyArray<{ readonly endMs: number; readonly meeting: Record<string, unknown> }> {
+  request: {
+    readonly range: TimeRange;
+    readonly nowMs: number;
+    readonly isThem: (one: MeetingGuest) => boolean;
+  },
+): ReadonlyArray<{ readonly isOver: boolean; readonly meeting: Record<string, unknown> }> {
+  const { range, nowMs, isThem } = request;
   const rows = readEvents(db, accountIds, range).filter(
     (row) => row.is_cancelled !== 1 && row.rsvp_status !== "declined" && isWith(row, isThem),
   );
-  return foldCalendars(rows).map(({ row }) => ({
-    endMs: row.end_at,
-    meeting: describeMeeting(mapEvent(row)),
-  }));
+  return foldCalendars(rows).map(({ row }) => {
+    const call = describeCallOf(row, accountIds);
+    const isOver =
+      call?.endedAt !== undefined || (call?.onSince === undefined && row.end_at <= nowMs);
+    return { isOver, meeting: describeMeeting(mapEvent(row, accountIds)) };
+  });
 }
 
 /** Opens one calendar event in the allowed calendars. */
@@ -301,5 +318,5 @@ export function findEvent(
   if (filter.isOff || filter.allowedTones?.length === 0) return undefined;
   const row = findEventRow(db, id);
   if (row === undefined || !isReadable(row, accounts.ids, filter)) return undefined;
-  return mapEvent(row);
+  return mapEvent(row, accounts.ids);
 }

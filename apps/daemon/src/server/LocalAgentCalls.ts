@@ -74,6 +74,12 @@ export class LocalAgentCalls {
     takeBackAgentReplies(host.store, { queuedBefore: Date.now() - AGENT_GRACE_MS });
   }
 
+  /** Whether a connection may read the chats that tell whether a meeting is on. */
+  seesCalls(token: string): boolean {
+    const accounts = resolveScopedDb(this.host, token)?.accounts ?? [];
+    return accounts.some(({ source }) => source === "teams");
+  }
+
   async run(call: {
     readonly token: string;
     readonly operation: string;

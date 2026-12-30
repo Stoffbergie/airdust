@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarEventView, MeetingNowView } from "@airdust/contracts";
@@ -5,6 +6,7 @@ import { isAttended } from "@airdust/shared/calendarLayout";
 import { findTeamsMeetingLink, findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { type CalendarViewContext, queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
+import { formatLocalIso } from "./ScopedItem.ts";
 
 const MINUTE_MS = 60_000;
 /** How long before its start a meeting is about to start, with the whole fifth minute. */
@@ -20,18 +22,28 @@ export interface MeetingCall {
   readonly startedAtMs?: number | undefined;
   /** When it ended, or nothing while it is on. */
   readonly endedAtMs?: number | undefined;
+  /** The account whose chats told it. */
+  readonly seenIn: string;
 }
+
+/** A call, and when it was last looked at. */
+interface KnownCall extends MeetingCall {
+  readonly seenAtMs: number;
+}
+
+/** How long what was seen of a call is worth telling a connection. */
+const FRESH_MS = 2 * MINUTE_MS;
 
 /** More meetings than anyone has in the hours that count. */
 const MAX_KNOWN_CALLS = 50;
 
 /** By the link that names the chat of the meeting. Kept in memory, as calls go on without Airdust. */
-const knownCalls = new Map<string, MeetingCall>();
+const knownCalls = new Map<string, KnownCall>();
 
 /** Remembers the call of a meeting. Returns whether something about it is new. */
 export function rememberMeetingCall(chatLink: string, call: MeetingCall): boolean {
   const before = knownCalls.get(chatLink);
-  knownCalls.set(chatLink, call);
+  knownCalls.set(chatLink, { ...call, seenAtMs: Date.now() });
   const [oldestLink = chatLink] = knownCalls.keys();
   if (knownCalls.size > MAX_KNOWN_CALLS) knownCalls.delete(oldestLink);
   const isSame = before?.startedAtMs === call.startedAtMs && before?.endedAtMs === call.endedAtMs;
@@ -45,7 +57,8 @@ export function forgetMeetingCall(chatLink: string): boolean {
 
 /** Says what is known of all calls, as what depends on them has to be read again when it changes. */
 export function describeMeetingCalls(): string {
-  return JSON.stringify([...knownCalls]);
+  const calls = [...knownCalls].map(([link, call]) => [link, call.startedAtMs, call.endedAtMs]);
+  return JSON.stringify(calls);
 }
 
 /** A meeting of about now, and what is known of its call. */
@@ -53,18 +66,57 @@ interface PlannedMeeting {
   readonly event: CalendarEventView;
   readonly joinUrl: string;
   readonly chatLink: string | undefined;
-  readonly call: MeetingCall | undefined;
+  readonly call: KnownCall | undefined;
 }
 
 /** Finds the call of this time of a meeting, as one that repeats has the same link each time. */
-function findCallOf({ startAt }: CalendarEventView, chatLink = ""): MeetingCall | undefined {
+function findCallOf(
+  { startAt }: Pick<CalendarEventView, "startAt">,
+  chatLink = "",
+): KnownCall | undefined {
   const call = knownCalls.get(chatLink);
-  const lastAtMs = call?.endedAtMs ?? call?.startedAtMs ?? 0;
-  return call !== undefined && lastAtMs <= startAt - EARLY_MS ? {} : call;
+  if (call === undefined) return undefined;
+  const lastAtMs = call.endedAtMs ?? call.startedAtMs ?? 0;
+  const { seenIn, seenAtMs } = call;
+  return lastAtMs <= startAt - EARLY_MS ? { seenIn, seenAtMs } : call;
 }
 
 function isOn(call: MeetingCall | undefined): boolean {
   return call?.startedAtMs !== undefined && call.endedAtMs === undefined;
+}
+
+/** Whether nothing is known of a call, or only that it had not begun some time ago. */
+function isUnclear(call: KnownCall | undefined, nowMs: number): boolean {
+  if (call === undefined) return true;
+  return call.endedAtMs === undefined && nowMs - call.seenAtMs > FRESH_MS;
+}
+
+/** Whether a meeting has been held. A call that ended before the planned start was only a try. */
+function isOver(
+  { startAt }: Pick<CalendarEventView, "startAt">,
+  call: MeetingCall | undefined,
+): boolean {
+  return (call?.endedAtMs ?? 0) > startAt;
+}
+
+/** What a connection is told of the call of a meeting. Without any of these it has not begun. */
+export interface ScopedCall {
+  readonly onSince?: string | undefined;
+  readonly endedAt?: string | undefined;
+}
+
+/** Describes the call of a meeting of about now, when it was seen just now in one of these accounts. */
+export function describeScopedCall(
+  event: Parameters<typeof findTeamsMeetingLink>[0] & Pick<CalendarEventView, "startAt" | "endAt">,
+  accountIds: ReadonlyArray<string>,
+): ScopedCall | undefined {
+  const nowMs = Date.now();
+  if (event.startAt > nowMs + SOON_MS || event.endAt < nowMs - LONGEST_OVER_MS) return undefined;
+  const call = findCallOf(event, findTeamsMeetingLink(event));
+  if (call === undefined || nowMs - call.seenAtMs > FRESH_MS) return undefined;
+  if (!accountIds.includes(call.seenIn)) return undefined;
+  if (isOver(event, call)) return { endedAt: formatLocalIso(call.endedAtMs ?? 0) };
+  return isOn(call) ? { onSince: formatLocalIso(call.startedAtMs ?? 0) } : {};
 }
 
 /** Lists the meetings that can be on or are about to start, also the ones that seem to be over. */
@@ -88,7 +140,7 @@ function listPlannedMeetings(
 
 /**
  * Lists the links of the meetings to look at: until just after their end, and longer while the call
- * goes on or nothing is known of it. One that is over can be taken up again.
+ * goes on or it is not clear whether it does. One that is over can be taken up again.
  */
 export function listMeetingsToWatch(
   db: DatabaseSync,
@@ -97,19 +149,16 @@ export function listMeetingsToWatch(
   const links = listPlannedMeetings(db, context)
     .filter(
       ({ event, call }) =>
-        call === undefined || isOn(call) || context.nowMs < event.endAt + MINUTE_MS,
+        isOn(call) || isUnclear(call, context.nowMs) || context.nowMs < event.endAt + MINUTE_MS,
     )
     .flatMap(({ chatLink }) => chatLink ?? []);
   return [...new Set(links)];
 }
 
-/** A call that ended before the planned start was only a try, so the meeting can still begin. */
-function describeCall(
-  { startAt }: CalendarEventView,
-  { startedAtMs, endedAtMs }: MeetingCall,
-): MeetingNowView["call"] {
-  if (endedAtMs === undefined) return { startedAt: startedAtMs };
-  return endedAtMs > startAt ? { endedAt: endedAtMs } : {};
+/** Says when the call of a meeting began while it is on, or when it ended. */
+function describeCall(event: CalendarEventView, call: MeetingCall): MeetingNowView["call"] {
+  if (isOver(event, call)) return { endedAt: call.endedAtMs };
+  return isOn(call) ? { startedAt: call.startedAtMs } : {};
 }
 
 /**

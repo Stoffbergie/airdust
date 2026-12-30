@@ -73,6 +73,11 @@ export class BetweenPasses {
     this.localNews?.follow();
   }
 
+  /** Sees which meetings of now are on, for someone who asks. */
+  async lookAtMeetings(): Promise<void> {
+    await this.meetings?.lookNow();
+  }
+
   /** Does the small things that would be late by the next pass, such as waking a snoozed item. */
   look(): void {
     const { connectivity, store, onChanged } = this.options;
