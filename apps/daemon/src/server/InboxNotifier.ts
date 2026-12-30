@@ -8,6 +8,7 @@ import type { MacNote } from "../adapters/macNotifier.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import { isPageLinked } from "../adapters/whatsapp/whatsappPage.ts";
 import { hasSendShortcut } from "../adapters/whatsapp/whatsappShortcut.ts";
+import { findDraftInBox } from "../store/draftPlace.ts";
 import { type InboxNews, queryInboxNews, queryInviteIds } from "../store/InboxNewsQuery.ts";
 import { isCallMessage } from "../store/incomingCalls.ts";
 import {
@@ -298,12 +299,22 @@ export class InboxNotifier {
     const { inboxId, channelId, threadParentId, isTimelineHidden } = this.inView;
     if (item.id === inboxId) return true;
     if (item.channelId === undefined || item.channelId !== channelId) return false;
-    if (item.kind === "agent") return true;
+    if (item.kind === "agent") return this.isInOpenBox(item.id, channelId);
     const itemThreadId = readThreadParentId(item);
     if (itemThreadId === undefined) {
       return isTimelineHidden !== true || item.targetId === threadParentId;
     }
     return itemThreadId === threadParentId;
+  }
+
+  /** Whether a draft stands in the message box of the chat or the thread that is open. */
+  private isInOpenBox(inboxId: string, channelId: string): boolean {
+    const { threadParentId, isTimelineHidden } = this.inView;
+    const { db } = this.store;
+    if (threadParentId !== undefined) {
+      if (findDraftInBox(db, { channelId, threadParentId }) === inboxId) return true;
+    }
+    return isTimelineHidden !== true && findDraftInBox(db, { channelId }) === inboxId;
   }
 
   private save(state: NotificationState): void {

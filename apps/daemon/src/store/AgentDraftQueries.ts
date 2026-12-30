@@ -19,6 +19,7 @@ import {
 import { readDraftReaction } from "../outbox/agentReaction.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { describeDraftEvent } from "./draftEvent.ts";
+import { DRAFT_THREAD_SQL } from "./draftPlace.ts";
 import { isFirstChatRead } from "./firstChatReads.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -256,9 +257,7 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
   const rows = sqlAll<DraftQueryRow>(
     db,
     `SELECT d.*, ${IS_WRITER_REVOKED} AS is_agent_revoked,
-            coalesce(d.reply_json ->> '$.parentId', (
-              SELECT parent_item_id FROM items WHERE id = d.reply_json ->> '$.reaction.itemId'
-            )) AS thread_parent_id,
+            ${DRAFT_THREAD_SQL} AS thread_parent_id,
             CASE
               WHEN i.arrived_at IS NOT NULL AND i.arrived_at < d.updated_at THEN i.arrived_at
               ELSE d.updated_at

@@ -113,7 +113,7 @@ function useOwnWriting({ channelId, parentId, messages, isLoading, boxRef }: Cha
   const isWriting = wasUsed || hasText || (isLoading !== true && strandedEdit !== undefined);
   const hadTextRef = useRef(hasText);
   useEffect(() => {
-    if (hasText && !hadTextRef.current) boxRef.current?.focus();
+    if (hasText && !hadTextRef.current && document.hasFocus()) boxRef.current?.focus();
     hadTextRef.current = hasText;
   }, [hasText, boxRef]);
   return { isWriting, noteUse: () => setWasUsed(true) };
