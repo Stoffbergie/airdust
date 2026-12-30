@@ -103,17 +103,24 @@ function readNewTimes(params: CallArguments, before: EventNow) {
   return isSameTime(times, before) ? before : times;
 }
 
+function readNotes(params: CallArguments, { isChange }: { readonly isChange: boolean }): string {
+  const given = readExactText(params, "text").replace(/\r\n?/g, "\n");
+  return requireShort((isChange ? removeJoinText(given) : given).trim());
+}
+
 /** Completes what the connection gave with what the event has now. */
-function readChange(params: CallArguments, before: EventNow): Omit<EventChange, "before"> {
+function readChange(
+  params: CallArguments,
+  before: EventNow,
+  { isChange }: { readonly isChange: boolean },
+): Omit<EventChange, "before"> {
   const isRenamed = has(params, "subject");
   const title = isRenamed ? readLine(params, "subject") : before.title;
   const { startAt, endAt, isAllDay } = readNewTimes(params, before);
   if (isRenamed && title === "") throw new ArgumentError("An event cannot be without a title");
   return {
     title,
-    notes: has(params, "text")
-      ? requireShort(readExactText(params, "text").replace(/\r\n?/g, "\n").trim())
-      : before.notes,
+    notes: has(params, "text") ? readNotes(params, { isChange }) : before.notes,
     event: {
       startAt,
       endAt,
@@ -129,8 +136,7 @@ export function readEventEdit(
   now: EventNow,
   { isChange }: { readonly isChange: boolean },
 ): DraftEdit {
-  const { title, notes: given, event } = readChange(params, now);
-  const notes = isChange ? removeJoinText(given).trim() : given;
+  const { title, notes, event } = readChange(params, now, { isChange });
   const isMoved = !isSameTime(event, now);
   if (isMoved && event.endAt <= Date.now()) {
     throw new ArgumentError("This time has passed already");
@@ -144,7 +150,7 @@ function readAsked(scoped: ScopedDb, params: CallArguments) {
   if (typeof before === "string") return UNCHANGEABLE[before];
   if (scoped.levelIn(before.calendarId) === "read") return NOT_HERE;
   const calendar = scoped.accounts.find(({ id }) => id === before.calendarId);
-  const change = readChange(params, before);
+  const change = readChange(params, before, { isChange: true });
   const notes = removeJoinText(change.notes).trim();
   return { ok: true, calendar, change: { before, ...change, notes } } as const;
 }

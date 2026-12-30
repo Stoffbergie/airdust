@@ -102,13 +102,13 @@ export const editDraft: Operation = (scoped, params) => {
   }
   const outcome = scoped.messages.edit(found, readEdit(scoped, params, found));
   if (!outcome.ok) return describeProblem(outcome);
-  const { draft } = outcome;
+  const { draft, isChanged } = outcome;
   const { id, accountId, subject } = draft;
-  const state = "changed, and waiting for the person to approve it";
+  const state = `${isChanged ? "changed" : "as it was"}, and waiting for the person to approve it`;
   return {
     ok: true,
     data: { id, accountId, subject, ...describeDraftNow(scoped, draft), state },
-    use: describeChangedDraft(draft),
+    use: isChanged ? describeChangedDraft(draft) : undefined,
   };
 };
 

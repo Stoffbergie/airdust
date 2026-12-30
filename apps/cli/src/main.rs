@@ -560,6 +560,12 @@ fn main() {
             &format!("Usage: airdust [--token <token>] {command} <to> <text> [subject] [account]"),
             2,
         ),
+        EDIT_COMMAND
+            if operands.first().is_some_and(|first| first == AFTER_OPTION)
+                && operands.len() < 4 =>
+        {
+            exit_with("Usage: airdust edit --after <version> <id> <text>", 2)
+        }
         _ if takes_text(command) && operands.len() < 2 => exit_with(
             &format!("Usage: airdust [--token <token>] [--socket <path>] {command} <id> <text>"),
             2,

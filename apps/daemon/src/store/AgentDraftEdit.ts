@@ -52,7 +52,7 @@ export interface DraftEdit {
 }
 
 export type DraftEditOutcome =
-  | { readonly ok: true; readonly draft: WaitingDraft }
+  | { readonly ok: true; readonly draft: WaitingDraft; readonly isChanged: boolean }
   | {
       readonly ok: false;
       readonly problem: "notAllowedHere" | "tooLong" | "nothingLeft" | "nothingNew";
@@ -214,6 +214,7 @@ export function editWaitingDraft(
   const next = applyEdit(draft, edit);
   const problem = findProblem(draft, next, edit);
   if (problem !== undefined) return { ok: false, problem };
-  if (!NodeUtil.isDeepStrictEqual(next, draft)) saveDraft(store, next);
-  return { ok: true, draft: next };
+  const isChanged = !NodeUtil.isDeepStrictEqual(next, draft);
+  if (isChanged) saveDraft(store, next);
+  return { ok: true, draft: next, isChanged };
 }
