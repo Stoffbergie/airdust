@@ -1,4 +1,9 @@
-import type { ChatPersonToMention, ChatSourceId, WrittenSpan } from "@airdust/contracts";
+import type {
+  ChatPersonToMention,
+  ChatSourceId,
+  WrittenSpan,
+  WrittenText,
+} from "@airdust/contracts";
 import { refuse } from "@airdust/shared/knownFailure";
 import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
 
@@ -30,12 +35,12 @@ function findPeople(
   people: ReadonlyArray<ChatPersonToMention>,
   given: string,
 ): ReadonlyArray<ChatPersonToMention> {
-  if (given.includes("@")) {
-    return people.filter(({ email }) => email?.toLowerCase() === given.toLowerCase());
-  }
+  const withAddress = people.filter(({ email }) => email?.toLowerCase() === given.toLowerCase());
+  if (withAddress.length > 0) return withAddress;
   const wanted = toComparable(given);
-  const exact = people.filter(({ name }) => toComparable(name) === wanted);
-  return exact.length > 0 ? exact : people.filter(({ name }) => startsWordsOf(name, wanted));
+  const withName = people.filter(({ name }) => toComparable(name) === wanted);
+  const isWhole = withName.length > 0 || given.includes("@");
+  return isWhole ? withName : people.filter(({ name }) => startsWordsOf(name, wanted));
 }
 
 function describePeople(people: ReadonlyArray<ChatPersonToMention>): string {
@@ -56,7 +61,14 @@ interface Mentionable {
 function requirePerson({ people, outsiders }: Mentionable, given: string): ChatPersonToMention {
   const found = findPeople(people, given);
   const [person] = found;
-  if (person !== undefined && found.length === 1) return person;
+  if (person !== undefined && found.length === 1) {
+    const { name } = person;
+    const namesakes = people.filter((one) => toComparable(one.name) === toComparable(name));
+    if (namesakes.length === 1) return person;
+    refuse(
+      `Several people here are called ${name}, and a draft cannot show which one is meant. Nothing was written. Write the name without <@ and >`,
+    );
+  }
   if (found.length > 1) {
     refuse(
       `Several people fit ${given}: ${describePeople(found)}. Nothing was written. Give the whole name or the address`,
@@ -70,28 +82,14 @@ function requirePerson({ people, outsiders }: Mentionable, given: string): ChatP
   );
 }
 
-/** Names a person in a message, with the address when somebody else has the same name. */
-function labelPerson({ people }: Mentionable, person: ChatPersonToMention): string {
-  const { id, name, email } = person;
-  const hasNamesake = people.some(
-    (other) => other.id !== id && toComparable(other.name) === toComparable(name),
-  );
-  return hasNamesake && email !== undefined ? `@${name} (${email})` : `@${name}`;
-}
-
 /** Splits words at the people they name. */
 function nameInSpan(span: WrittenSpan, mentionable: Mentionable): ReadonlyArray<WrittenSpan> {
   return span.text
     .split(MENTION_RE)
     .map((text, index) => {
       if (index % 2 === 0) return { ...span, text };
-      const person = requirePerson(mentionable, text.trim());
-      return {
-        ...span,
-        href: undefined,
-        text: labelPerson(mentionable, person),
-        mentionId: person.id,
-      };
+      const { id, name } = requirePerson(mentionable, text.trim());
+      return { ...span, href: undefined, text: `@${name}`, mentionId: id };
     })
     .filter(({ text }) => text.length > 0);
 }
@@ -99,6 +97,18 @@ function nameInSpan(span: WrittenSpan, mentionable: Mentionable): ReadonlyArray<
 function hasMentions({ text, written }: AgentText): boolean {
   const words = written === undefined ? text : toPlainText(written);
   return words.search(MENTION_RE) !== -1;
+}
+
+function countMentions(text: string): number {
+  return [...text.matchAll(MENTION_RE)].length;
+}
+
+/** Whether a bold or other mark stands inside `<@Name>`, which splits it. */
+function hasSplitMentions(lines: WrittenText): boolean {
+  return lines.some(({ spans }) => {
+    const whole = countMentions(spans.map(({ text }) => text).join(""));
+    return whole !== spans.reduce((total, { text }) => total + countMentions(text), 0);
+  });
 }
 
 /** Refuses a mail that names people the way a chat message does. */
@@ -126,13 +136,12 @@ export function nameMentions(
     ? { people: here, outsiders: others }
     : { people: [...here, ...others], outsiders: [] };
   const lines = written ?? readPlainText(text);
+  if (hasSplitMentions(lines)) {
+    refuse("Put bold and other marks around <@Name>, not inside it. Nothing was written");
+  }
   const named = lines.map((line) => ({
     ...line,
     spans: line.spans.flatMap((span) => nameInSpan(span, mentionable)),
   }));
-  const message = { text: toPlainText(named, { withAddresses: true }), written: named };
-  if (hasMentions(message)) {
-    refuse("Put bold and other marks around <@Name>, not inside it. Nothing was written");
-  }
-  return message;
+  return { text: toPlainText(named, { withAddresses: true }), written: named };
 }

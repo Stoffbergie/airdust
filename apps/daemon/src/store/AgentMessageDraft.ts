@@ -234,11 +234,13 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
   const same = listWaitingMessages(store, connectionId, { accountId: account.id }).find(
     (message) =>
       message.subject === subject &&
-      saysTheSame(message, request) &&
+      message.text === text &&
       nameReceivers(message.toJson) === nameReceivers(toJson),
   );
+  if (same !== undefined && (request.isSentUnseen === true || !saysTheSame(same, request))) {
+    return { ok: false, problem: "alreadyWaiting" };
+  }
   if (request.isSentUnseen === true) {
-    if (same !== undefined) return { ok: false, problem: "alreadyWaiting" };
     const message = { accountId: account.id, subject, toJson };
     if (hasQueuedSame(store, request, message)) return { ok: false, problem: "alreadySent" };
   }
