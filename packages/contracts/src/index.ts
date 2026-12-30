@@ -138,6 +138,8 @@ export {
 } from "./calls.ts";
 export { HoverPeekView } from "./peek.ts";
 export {
+  BusyEvent,
+  BusyStretch,
   BusyTimesView,
   MeetingAnswer,
   MeetingAnswerInput,

@@ -177,16 +177,28 @@ export const MailCalendarView = Schema.Struct({
 });
 export type MailCalendarView = typeof MailCalendarView.Type;
 
+/** Something in the calendar of someone else. Only its times are shared. */
+export const BusyEvent = Schema.Struct({
+  startAt: Schema.Number,
+  endAt: Schema.Number,
+  status: Schema.Literals(["busy", "maybe", "away"]),
+  /** What it is called, when the user is in it too. */
+  title: Schema.optional(Schema.String),
+});
+export type BusyEvent = typeof BusyEvent.Type;
+
+/** A part of a day that is taken without a break, with the events that take it. */
+export const BusyStretch = Schema.Struct({
+  startAt: Schema.Number,
+  endAt: Schema.Number,
+  events: Schema.Array(BusyEvent),
+});
+export type BusyStretch = typeof BusyStretch.Type;
+
 /** When someone is busy, as Teams told it. Nothing is known when `isKnown` is false. */
 export const BusyTimesView = Schema.Struct({
   email: Schema.String,
   isKnown: Schema.Boolean,
-  busy: Schema.Array(
-    Schema.Struct({
-      startAt: Schema.Number,
-      endAt: Schema.Number,
-      status: Schema.Literals(["busy", "maybe", "away"]),
-    }),
-  ),
+  busy: Schema.Array(BusyEvent),
 });
 export type BusyTimesView = typeof BusyTimesView.Type;

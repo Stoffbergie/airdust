@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { ChatSourceId } from "./accounts.ts";
 import { ChatButtonView, ChatLinkView } from "./chatMessageParts.ts";
 import { AvatarTint, AttachmentView, ChatPresence } from "./inbox.ts";
+import { BusyStretch } from "./meetings.ts";
 import { WrittenText } from "./written.ts";
 
 /** Why a message written here did not reach anybody: it waits for a connection, or it needs help. */
@@ -350,9 +351,7 @@ export const ChatPersonView = Schema.Struct({
     }),
   ),
   /** When their calendar is taken today, earliest first. Absent when they do not share it. */
-  busyToday: Schema.optional(
-    Schema.Array(Schema.Struct({ startAt: Schema.Number, endAt: Schema.Number })),
-  ),
+  busyToday: Schema.optional(Schema.Array(BusyStretch)),
   dmId: Schema.optional(Schema.String),
   /** Whether New chat knows them. It does not know apps, and people not looked up yet. */
   canStartChat: Schema.optional(Schema.Boolean),

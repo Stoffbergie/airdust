@@ -1,6 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { CalendarAttendeeView, ChatPersonView, ChatSourceId } from "@airdust/contracts";
+import type {
+  BusyEvent,
+  CalendarAttendeeView,
+  ChatPersonView,
+  ChatSourceId,
+} from "@airdust/contracts";
 import { formatClock, timeOnDay } from "@airdust/shared/inboxTime";
 
 import { type CalendarRowSql, listEventRows } from "./CalendarQueries.ts";
@@ -91,6 +96,32 @@ function findNextEventTogether(
     startAt: event.start_at,
     endAt: event.end_at,
   };
+}
+
+/**
+ * What someone has today. Teams tells the times, and the user's own calendar names what both are
+ * in, unless it could be another event at the same time.
+ */
+function describeBusyDay(
+  db: DatabaseSync,
+  person: { readonly accountId: string; readonly personKey: string; readonly email: string },
+  { nowMs }: ChatClock,
+): ChatPersonView["busyToday"] {
+  const stretches = listBusyToday(person.accountId, person.personKey);
+  if (stretches === undefined || stretches.length === 0) return stretches;
+  const range = { fromMs: timeOnDay(nowMs, {}), toMs: timeOnDay(nowMs, { dayOffset: 1 }) };
+  const together = queryOwnEvents(db, range).filter((event) => isWithPerson(event, person.email));
+  const theirs = stretches.flatMap(({ events }) => events);
+  const nameEvent = (event: BusyEvent): BusyEvent => {
+    const isThen = ({ startAt, endAt }: BusyEvent) =>
+      startAt === event.startAt && endAt === event.endAt;
+    const titles = together
+      .filter((own) => own.start_at === event.startAt && own.end_at === event.endAt)
+      .map(({ title }) => title);
+    const isCertain = new Set(titles).size === 1 && theirs.filter(isThen).length === 1;
+    return isCertain ? { ...event, title: titles[0] } : event;
+  };
+  return stretches.map((stretch) => ({ ...stretch, events: stretch.events.map(nameEvent) }));
 }
 
 function hasReadableCalendar(db: DatabaseSync): boolean {
@@ -208,7 +239,7 @@ function describeOther(
     until: seen?.until,
     statusText: seen?.statusText,
     nextEvent: findNextEventTogether(db, email, clock),
-    busyToday: isBot ? undefined : listBusyToday(accountId, personKey),
+    busyToday: isBot ? undefined : describeBusyDay(db, { accountId, personKey, email }, clock),
     dmId: findShownCopy(db, dmId),
     canStartChat: isInNewChat(row, personKey),
     ...describePersonCall({ ...row, personKey, email }, dm),
