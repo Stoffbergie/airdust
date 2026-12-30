@@ -43,10 +43,14 @@ export function resolveTeamsTenantName(upn: string): string {
   return `${domain.slice(0, 1).toUpperCase()}${domain.slice(1)}`;
 }
 
+/** Whether an id is of a list that Teams keeps itself or of a chat in a meeting, never shown. */
+export function isIgnoredTeamsId(id: string): boolean {
+  return id !== SELF_CHAT_ID && IGNORED_ID_PREFIXES.some((prefix) => id.startsWith(prefix));
+}
+
 function isIgnoredThread(id: string, threadType: string): boolean {
   if (id === SELF_CHAT_ID) return false;
-  const isIgnoredId = IGNORED_ID_PREFIXES.some((prefix) => id.startsWith(prefix));
-  return isIgnoredId || NOISE_THREAD_TYPES.has(threadType);
+  return isIgnoredTeamsId(id) || NOISE_THREAD_TYPES.has(threadType);
 }
 
 function isChannelThread(id: string, threadType: string): boolean {
