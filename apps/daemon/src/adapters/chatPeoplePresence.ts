@@ -118,20 +118,22 @@ function takeWithinPace(
 
 /**
  * Asks whether people are there, as many as the account may ask about now. All questions share one
- * pace and one pause. A state nobody asked about stays unknown until the next time.
+ * pace and one pause. A state nobody asked about stays unknown until the next time. Returns who was
+ * asked about.
  */
 export async function askPeoplePresence(
   driver: ChatDriver,
   people: ReadonlyArray<string>,
   question: PresenceQuestion,
-): Promise<void> {
+): Promise<ReadonlyArray<string>> {
   const { accountId } = driver;
-  if (Date.now() < (pausedUntilMs.get(accountId) ?? 0)) return;
+  if (Date.now() < (pausedUntilMs.get(accountId) ?? 0)) return [];
   const allowed = takeWithinPace(driver, people);
-  if (allowed.length === 0) return;
+  if (allowed.length === 0) return [];
   await driver
     .fetchPresence(allowed, question)
     .catch((err: unknown) => pauseAfterProblem(accountId, err));
+  return allowed;
 }
 
 /**

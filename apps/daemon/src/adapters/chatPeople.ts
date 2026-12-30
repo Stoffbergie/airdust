@@ -35,6 +35,9 @@ const MAX_PRESENCE_READS = { teams: 200, slack: 15, whatsapp: 0 };
  */
 const askedAtMs = new Map<string, number>();
 
+/** When people were last asked whether they are there, also those who gave no answer. */
+const presenceAskedAtMs = new Map<string, number>();
+
 const runningReads = new Map<string, Promise<unknown>>();
 
 /** Saves what was read, unless the account or conversation was switched off in the meantime. */
@@ -56,7 +59,7 @@ function listKnownBotKeys(store: StoreDb, accountId: string): ReadonlySet<string
   return new Set(rows.map((row) => row.person_key));
 }
 
-/** Asks whether people are there, those not seen for longest first. Tells whether any answered. */
+/** Asks whether people are there, those not asked for longest first. Tells whether any answered. */
 async function readPresence(
   store: StoreDb,
   driver: ChatDriver,
@@ -68,12 +71,17 @@ async function readPresence(
   const botKeys = listKnownBotKeys(store, accountId);
   const isSlackList = source === "slack" && shownIn === "list";
   const againAfterMs = isSlackList ? SLACK_LIST_ASK_AGAIN_AFTER_MS : PRESENCE_ASK_AGAIN_AFTER_MS;
-  const readSeenMs = (id: string) => readPresenceObservation(accountId, id)?.atMs ?? 0;
-  const isDue = (id: string) => Date.now() - readSeenMs(id) >= againAfterMs;
+  const askKeyOf = (id: string) => `${accountId} ${toPersonKey(id)}`;
+  const readAskedMs = (id: string) =>
+    Math.max(
+      presenceAskedAtMs.get(askKeyOf(id)) ?? 0,
+      readPresenceObservation(accountId, id)?.atMs ?? 0,
+    );
+  const isDue = (id: string) => Date.now() - readAskedMs(id) >= againAfterMs;
   const isBot = (id: string) => isBotPersonKey(id) || botKeys.has(toPersonKey(id));
   const wanted = personIds
     .filter((id) => !isSelf(id) && !isBot(id) && isDue(id))
-    .toSorted((a, b) => readSeenMs(a) - readSeenMs(b))
+    .toSorted((a, b) => readAskedMs(a) - readAskedMs(b))
     .slice(0, MAX_PRESENCE_READS[source]);
   let hasAnswer = false;
   const isWanted = () => isChatContainerActive(store, accountId, containerId);
@@ -82,7 +90,8 @@ async function readPresence(
     rememberPersonPresence(accountId, person, presence, lastActiveMs);
     hasAnswer = true;
   };
-  await askPeoplePresence(driver, wanted, { isWanted, onSeen });
+  const asked = await askPeoplePresence(driver, wanted, { isWanted, onSeen });
+  for (const id of asked) presenceAskedAtMs.set(askKeyOf(id), Date.now());
   return hasAnswer;
 }
 

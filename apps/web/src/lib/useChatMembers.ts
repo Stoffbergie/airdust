@@ -21,7 +21,7 @@ const ASK_AGAIN_EVERY_MS = 60_000;
  */
 export function useChatMembers(channelId: string, revision: number) {
   const [read, setRead] = useState<ReadMembers | null>(null);
-  const [answeredId, setAnsweredId] = useState("");
+  const [answered, setAnswered] = useState({ channelId: "", count: 0 });
 
   useEffect(() => {
     let active = true;
@@ -29,7 +29,7 @@ export function useChatMembers(channelId: string, revision: number) {
       callDaemonRpc("chat.openMembers", { channelId })
         .catch(() => undefined)
         .then(() => {
-          if (active) setAnsweredId(channelId);
+          if (active) setAnswered(({ count }) => ({ channelId, count: count + 1 }));
         });
     void ask();
     const timer = setInterval(() => {
@@ -41,7 +41,7 @@ export function useChatMembers(channelId: string, revision: number) {
     };
   }, [channelId]);
 
-  const hasAnswer = answeredId === channelId;
+  const hasAnswer = answered.channelId === channelId;
   useEffect(() => {
     let active = true;
     void callDaemonRpc<ChatMembersView | null>("chat.getMembers", { channelId })
@@ -52,7 +52,7 @@ export function useChatMembers(channelId: string, revision: number) {
     return () => {
       active = false;
     };
-  }, [channelId, revision, hasAnswer]);
+  }, [channelId, revision, hasAnswer, answered.count]);
 
   const current = read?.channelId === channelId ? read : null;
   const view = current?.view;
