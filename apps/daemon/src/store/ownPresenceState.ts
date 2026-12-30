@@ -10,6 +10,14 @@ import { sqlGet } from "./queryRows.ts";
 const ROW_ID = "system:own-presence";
 const STATE_ID = "state";
 
+const OwnIdentity = Schema.Struct({
+  /** The name of the company. */
+  name: Schema.String,
+  /** The mail address, which leads to the calendar. */
+  address: Schema.optional(Schema.String),
+});
+export type OwnIdentity = typeof OwnIdentity.Type;
+
 const OwnPresenceState = Schema.Struct({
   status: Schema.optional(OwnStatus),
   outOfOffice: Schema.optional(OutOfOffice),
@@ -17,8 +25,8 @@ const OwnPresenceState = Schema.Struct({
   toldStatus: Schema.Record(Schema.String, Schema.String),
   /** The same for the time away. */
   toldOutOfOffice: Schema.Record(Schema.String, Schema.String),
-  /** By account, the mail address where the app does not show it. */
-  addresses: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /** By account, what the app itself says of it. */
+  identities: Schema.optional(Schema.Record(Schema.String, OwnIdentity)),
 });
 /** What the owner chose to show, and which accounts know. */
 export type OwnPresenceState = typeof OwnPresenceState.Type;

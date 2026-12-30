@@ -6,8 +6,8 @@ import type { NoteBlock } from "@airdust/contracts";
 import { formatClock, timeOnDay } from "@airdust/shared/inboxTime";
 
 import { nameDay } from "../meetingAsk.ts";
+import { showFailure } from "../notices.ts";
 import { offerReminderAccess } from "../reminderAccess.ts";
-import { toastRpcError } from "../workspaceActionHelpers.ts";
 import type { ReminderSummaryView } from "../workspaceTypes.ts";
 import { applyNoteUpdate } from "./noteBadgeUpdates.ts";
 import {
@@ -167,7 +167,7 @@ async function addReminder(
     knownReminders.set(id, { id, title, dueAt, recordedAt: Date.now() });
     await showReminder(writing.id, line, dueAt, id);
   } catch (err) {
-    toastRpcError(err, "The reminder could not be added");
+    showFailure(err, "The reminder could not be added");
   } finally {
     addingLines.delete(lineKey);
   }
@@ -192,7 +192,7 @@ async function restoreReminder(
     knownReminders.set(reminder.id, { ...reminder, recordedAt: Date.now() });
     if (wasRemoved) await showReminder(noteId, line, reminder.dueAt, reminder.id);
   } catch (err) {
-    toastRpcError(err, "This reminder could not be brought back");
+    showFailure(err, "This reminder could not be brought back");
   }
 }
 
@@ -267,7 +267,7 @@ async function removeReminder(
     });
     await dropped;
   } catch (err) {
-    toastRpcError(err, "This reminder was not deleted");
+    showFailure(err, "This reminder was not deleted");
   }
 }
 

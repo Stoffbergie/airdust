@@ -6,9 +6,9 @@ import type { ChannelDetailsView, ChatMessageView } from "@airdust/contracts";
 
 import { keepUnchanged } from "./keepUnchanged.ts";
 import { noteShownRevision } from "./messageEdits.ts";
+import { showFailure } from "./notices.ts";
 import { forgetLoadedTexts, settleStoredTexts } from "./storedTexts.ts";
 import { useTimelineLimit } from "./useTimelineLimit.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
 
 interface LoadedThread {
@@ -226,7 +226,7 @@ async function downloadOlderMessages(channelId: string): Promise<boolean> {
     await callDaemonRpc("chat.loadOlder", { channelId });
     return true;
   } catch (err) {
-    toastRpcError(err, "Could not load earlier messages");
+    showFailure(err, "Could not load earlier messages");
     return false;
   }
 }

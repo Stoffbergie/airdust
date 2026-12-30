@@ -1,8 +1,9 @@
 // @effect-diagnostics globalDate:off
 import type { OutOfOffice, OwnStatus } from "@airdust/contracts";
 
+import type { OwnIdentity } from "../../store/ownPresenceState.ts";
 import type { PersonPresence } from "../../store/peoplePresence.ts";
-import { asRecord, asString } from "../jsonValue.ts";
+import { asRecord, asRecords, asString } from "../jsonValue.ts";
 import type { OwnPresenceApp } from "../ownPresenceApps.ts";
 import { ensureTeamsSession, requestTeams, type TeamsAuthSession } from "./teamsApi.ts";
 import { isTeamsApiError } from "./teamsHttp.ts";
@@ -149,6 +150,19 @@ async function readTeamsOwnPresence(accountId: string): Promise<PersonPresence |
   return seen;
 }
 
+async function readTeamsIdentity(accountId: string): Promise<OwnIdentity> {
+  const { tenantId } = parseTeamsAccountId(accountId) ?? {};
+  const session = await openSession(accountId);
+  const response = await requestTeams(session, {
+    operation: "company name",
+    url: `${session.middleTier}/beta/users/tenants`,
+    signIn: "people",
+  });
+  const tenants = asRecords(await response.json());
+  const own = tenants.find((tenant) => asString(tenant["tenantId"]) === tenantId);
+  return { name: asString(own?.["tenantName"]) };
+}
+
 /** The owner in Teams, which adds the meetings of its own calendar itself. */
 export const TEAMS_OWN_PRESENCE: OwnPresenceApp = {
   isSignedIn: () => isTeamsSessionUnlocked(),
@@ -157,4 +171,5 @@ export const TEAMS_OWN_PRESENCE: OwnPresenceApp = {
   setStatus: setTeamsStatus,
   setOutOfOffice: setTeamsOutOfOffice,
   readShown: readTeamsOwnPresence,
+  readIdentity: readTeamsIdentity,
 };

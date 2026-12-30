@@ -9,7 +9,7 @@ export function CallBar({ call }: { readonly call: LiveCall }) {
   return (
     <section
       aria-label="Call"
-      className="airdust-pop fixed bottom-3 left-3 z-50 flex w-[188px] flex-col gap-2 p-2 [-webkit-app-region:no-drag]"
+      className="airdust-pop fixed bottom-[calc(var(--notices-height,0px)+12px)] left-3 z-50 flex w-[188px] flex-col gap-2 p-2 [-webkit-app-region:no-drag]"
     >
       <button
         type="button"

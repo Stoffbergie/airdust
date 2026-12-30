@@ -1,16 +1,18 @@
 import {
   Toast,
   ToastAction,
+  ToastClose,
   type ToastData,
   ToastDescription,
   ToastRegion,
   ToastTitle,
   toast,
 } from "@ui-sdk/react/toast";
+import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 /**
- * Lets a toast leave while another window is in front, like a Touch ID prompt. Its own timer stops
+ * Lets a line leave while another window is in front, like a Touch ID prompt. Its own timer stops
  * then, though the toast is still in view.
  */
 function useLeavesBehindOtherWindow(id: string, durationMs: number) {
@@ -25,6 +27,7 @@ function useLeavesBehindOtherWindow(id: string, durationMs: number) {
     };
     const startTimer = () => {
       window.clearTimeout(timer);
+      if (durationMs === Infinity) return;
       const isBehind = document.visibilityState === "visible" && !document.hasFocus();
       if (isBehind) timer = window.setTimeout(leave, durationMs);
     };
@@ -42,38 +45,65 @@ function useLeavesBehindOtherWindow(id: string, durationMs: number) {
   return toastRef;
 }
 
-function HostedToast({ entry }: { readonly entry: ToastData<ReactNode> }) {
+function NoticeLine({ entry }: { readonly entry: ToastData<ReactNode> }) {
   const toastRef = useLeavesBehindOtherWindow(entry.id, entry.duration);
+  const staysUntilClosed = entry.duration === Infinity;
   return (
     <Toast
       ref={toastRef}
-      className="airdust-toast-enter airdust-raised pointer-events-none flex min-h-9 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] py-1.5 pr-3 pl-3 text-[13px] shadow-[var(--shadow-small)] has-[button]:pr-1.5"
+      className="airdust-notice-enter flex min-h-[43px] w-full items-center gap-2 border-t border-hairline bg-pane py-1.5 pr-3 pl-6 text-[13.5px] leading-[18px] font-medium text-ink"
     >
-      <div className="flex min-w-24 flex-1 flex-col [overflow-wrap:anywhere]">
-        <ToastTitle className="leading-[18px] font-medium" />
-        <ToastDescription className="text-[12px] leading-4 text-ink-muted" />
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <ToastTitle className={entry.type === "error" ? "text-danger" : ""} />
+        <ToastDescription className="text-[12.5px] text-ink-muted" />
       </div>
       {entry.action !== undefined && (
-        <ToastAction className="pointer-events-auto h-6 shrink-0 cursor-pointer rounded-[7px] bg-[var(--surface-hover)] px-2.5 text-[12.5px] font-semibold hover:bg-[var(--surface-selected)]" />
+        <ToastAction className="airdust-press pointer-events-auto h-7 shrink-0 cursor-pointer rounded-full bg-soft-strong px-3 text-[13px] font-semibold" />
+      )}
+      {staysUntilClosed && (
+        <ToastClose
+          aria-label="Close"
+          className="airdust-press pointer-events-auto inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--toolbar-icon)] hover:bg-soft hover:text-ink"
+        >
+          <X size={15} strokeWidth={1.9} aria-hidden="true" />
+        </ToastClose>
       )}
     </Toast>
   );
 }
 
+/** Enough that failures which stay until they are closed never hide an Undo. */
+const MOST_LINES = 8;
+
+/** Keeps the bottom of the window free for the lines, however high they are. */
+function makeRoom(region: HTMLElement | null): (() => void) | undefined {
+  if (region === null) return undefined;
+  const { style } = document.documentElement;
+  const observer = new ResizeObserver(() => {
+    style.setProperty("--notices-height", `${String(region.offsetHeight)}px`);
+  });
+  observer.observe(region);
+  return () => {
+    observer.disconnect();
+    style.removeProperty("--notices-height");
+  };
+}
+
 /**
- * What just happened, with Undo when there is one. A quiet card low in the sidebar, away from what
- * the person is working on. Only its button takes clicks, the rest go to what is under it.
+ * What just happened, as a line along the bottom of the window that moves the rest up. Only its
+ * buttons take clicks.
  */
 export function ToastHost() {
   return (
     <ToastRegion
+      ref={makeRoom}
       side="bottom"
       align="start"
-      maxVisible={3}
+      maxVisible={MOST_LINES}
       aria-label="Notifications"
-      className="airdust-toasts pointer-events-none fixed flex translate-none flex-col gap-1.5"
+      className="airdust-toasts pointer-events-none fixed flex translate-none flex-col"
     >
-      {(entry) => <HostedToast key={entry.id} entry={entry} />}
+      {(entry) => <NoticeLine key={entry.id} entry={entry} />}
     </ToastRegion>
   );
 }

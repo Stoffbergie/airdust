@@ -8,7 +8,7 @@ import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { formatClock } from "@airdust/shared/inboxTime";
 
 import { toEditedTimes, toEventSpan } from "../calendarEventTimes.ts";
-import { toastRpcError } from "../workspaceActionHelpers.ts";
+import { showFailure } from "../notices.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
 import { changeAtOnce, forgetRefusal } from "./eventChanges.ts";
 import { type EventForm, listInvited, listRooms } from "./eventForm.ts";
@@ -288,7 +288,7 @@ export async function keepWithEvent(
     await callDaemonRpc("calendar.setAttached", { eventId, items });
     return true;
   } catch (err) {
-    toastRpcError(err, "It could not be kept with the event");
+    showFailure(err, "It could not be kept with the event");
     return false;
   }
 }

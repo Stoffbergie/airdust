@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { MailThreadMessage } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 const READ_AT_ONCE = 40;
 
@@ -25,7 +26,7 @@ async function loadWhole(
     messageIds: missing.map((mail) => mail.id),
   });
   if (loaded.length < missing.length)
-    throw new Error("A mail of this conversation could not be read");
+    throw new KnownFailure("A mail of this conversation could not be read");
   const loadedById = new Map(loaded.map((mail) => [mail.id, mail]));
   return mails.map((mail) => loadedById.get(mail.id) ?? mail);
 }

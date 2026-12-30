@@ -8,8 +8,8 @@ import type {
 
 import { addDays, formatDayInSentence, parseDateKey, toDateKey } from "./calendarDates.ts";
 import { type DayTime, formatMinutes, toDayTime, toInstant } from "./dayTime.ts";
+import { showFailure } from "./notices.ts";
 import type { Clock } from "./useClock.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -122,7 +122,7 @@ async function tell(method: string, params: Record<string, unknown> = {}): Promi
     await callDaemonRpc(method, params);
     return true;
   } catch (err) {
-    toastRpcError(err, "Could not change your status");
+    showFailure(err, "Your status could not be changed");
     return false;
   }
 }

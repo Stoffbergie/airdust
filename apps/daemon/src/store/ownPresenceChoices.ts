@@ -3,9 +3,11 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import type { OutOfOffice, OwnPresenceAccount, OwnStatus } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import {
   findMeetingEndMs,
+  type OwnIdentity,
   type OwnPresenceState,
   readOwnPresenceState,
   saveOwnPresenceState,
@@ -54,15 +56,36 @@ function joinSlackLayers(accounts: ReadonlyArray<ShownAccount>): ReadonlyArray<S
   for (const account of accounts) {
     const [, teamId = "", userId = ""] = account.id.split(":");
     const person = account.source === "slack" ? userId : account.id;
-    const known = byPerson.get(person);
-    if (known === undefined) {
-      byPerson.set(person, account);
-      continue;
-    }
-    const kept = teamId.startsWith("E") ? known : account;
-    byPerson.set(person, { ...kept, label: kept.label.replace(/ \([^()]*\)$/, "") });
+    if (!byPerson.has(person) || !teamId.startsWith("E")) byPerson.set(person, account);
   }
   return [...byPerson.values()];
+}
+
+/** Keeps the accounts of one app together. */
+function compareAccounts(one: ShownAccount, other: ShownAccount): number {
+  return other.source.localeCompare(one.source) || one.label.localeCompare(other.label);
+}
+
+function toLetters(text: string): string {
+  return text.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
+}
+
+/**
+ * The name of the company, unless the owner gave the account a name of their own. Without one an
+ * account is named after its web address, or after its workspace and that address.
+ */
+function chooseLabel({ label, address }: ShownAccount, name: string): string {
+  const letters = toLetters(label);
+  const isOwnName = !toLetters(address).includes(letters) && !letters.startsWith(toLetters(name));
+  return name === "" || isOwnName ? label : name;
+}
+
+function readWantedIds(dataDir: string): ReadonlyArray<string> {
+  try {
+    return NodeFS.readFileSync(NodePath.join(dataDir, ACCOUNTS_FILE), "utf8").split("\n");
+  } catch {
+    return [];
+  }
 }
 
 /** What the owner chose to show, on which accounts, and what each of those was told. */
@@ -78,19 +101,17 @@ export class OwnPresenceChoices {
     const accounts = sqlAll<ShownAccount>(
       store.db,
       `SELECT id, source, COALESCE(NULLIF(label, ''), display_name) AS label, COALESCE(address, '') AS address
-       FROM accounts WHERE source IN ('teams', 'slack') AND enabled = 1 AND id NOT LIKE '%:detected'
-       ORDER BY label, source DESC`,
+       FROM accounts WHERE source IN ('teams', 'slack') AND enabled = 1 AND id NOT LIKE '%:detected'`,
     );
-    if (mode === "local-fixtures") return accounts;
-    const listPath = NodePath.join(NodePath.dirname(store.dbPath), ACCOUNTS_FILE);
-    if (!NodeFS.existsSync(listPath)) return [];
-    const wanted = NodeFS.readFileSync(listPath, "utf8").split("\n");
-    const { addresses = {} } = readOwnPresenceState(store.db);
-    const chosen = accounts.filter(({ id }) => wanted.includes(id));
-    return joinSlackLayers(chosen).map((account) => ({
-      ...account,
-      address: addresses[account.id] ?? account.address,
-    }));
+    if (mode === "local-fixtures") return accounts.toSorted(compareAccounts);
+    const wanted = readWantedIds(NodePath.dirname(store.dbPath));
+    const { identities = {} } = readOwnPresenceState(store.db);
+    return joinSlackLayers(accounts.filter(({ id }) => wanted.includes(id)))
+      .map((account) => {
+        const { name = "", address = account.address } = identities[account.id] ?? {};
+        return { ...account, address, label: chooseLabel(account, name) };
+      })
+      .toSorted(compareAccounts);
   }
 
   /** Accounts that are not shown any more and still have something to take back. */
@@ -159,7 +180,7 @@ export class OwnPresenceChoices {
     const { backMs, message } = outOfOffice;
     const text = `Out of office until ${DAY_FORMAT.format(backMs)}`;
     const line = status ?? { emoji: "🌴", text, untilMs: backMs };
-    return this.options.store.allowSend ? { ...line, reply: message } : line;
+    return this.canReply() ? { ...line, reply: message } : line;
   }
 
   findMeeting({ address }: ShownAccount): StatusLine | undefined {
@@ -169,8 +190,21 @@ export class OwnPresenceChoices {
     return { emoji: "📅", text: "In a meeting", untilMs, isMeeting: true };
   }
 
-  noteAddress(accountId: string, address: string): void {
-    this.change({ addresses: { ...this.read().addresses, [accountId]: address } });
+  hasIdentity(accountId: string): boolean {
+    return this.read().identities?.[accountId] !== undefined;
+  }
+
+  noteIdentity(accountId: string, identity: OwnIdentity): void {
+    this.change({ identities: { ...this.read().identities, [accountId]: identity } });
+  }
+
+  /** Replies to others are messages, which only go out when sending is on. */
+  canReply(): boolean {
+    return this.options.mode === "local-fixtures" || this.options.store.allowSend;
+  }
+
+  requireReplies(): void {
+    if (!this.canReply()) throw new KnownFailure("Turn on sending first");
   }
 
   /** What an account was told last, also when it is not sure that it knows. */

@@ -1,4 +1,4 @@
-import type { StatusLine } from "../../store/ownPresenceState.ts";
+import type { OwnIdentity, StatusLine } from "../../store/ownPresenceState.ts";
 import type { PersonPresence } from "../../store/peoplePresence.ts";
 import type { OwnPresenceApp } from "../ownPresenceApps.ts";
 import { slackEmojiToShortcode } from "./slackEmoji.ts";
@@ -118,6 +118,12 @@ async function readShown(accountId: string): Promise<PersonPresence> {
   return asString(seen["presence"]) === "active" ? "online" : "offline";
 }
 
+async function readIdentity(accountId: string): Promise<OwnIdentity> {
+  const session = findSession(accountId);
+  const address = asString((await readProfile(session))["email"]).toLowerCase();
+  return address === "" ? { name: session.teamName } : { name: session.teamName, address };
+}
+
 /** The owner in Slack: active or not, with a status that also tells of meetings and time away. */
 export const SLACK_OWN_PRESENCE: OwnPresenceApp = {
   isSignedIn: (accountId) => getUnlockedSlackSession(accountId) !== undefined,
@@ -125,6 +131,5 @@ export const SLACK_OWN_PRESENCE: OwnPresenceApp = {
   tellGone,
   setStatus,
   readShown,
-  readAddress: async (accountId) =>
-    asString((await readProfile(findSession(accountId)))["email"]).toLowerCase(),
+  readIdentity,
 };

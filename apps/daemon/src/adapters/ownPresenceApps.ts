@@ -1,6 +1,6 @@
 import type { OutOfOffice, OwnPresenceAccount } from "@airdust/contracts";
 
-import type { StatusLine } from "../store/ownPresenceState.ts";
+import type { OwnIdentity, StatusLine } from "../store/ownPresenceState.ts";
 import type { PersonPresence } from "../store/peoplePresence.ts";
 import { SLACK_OWN_PRESENCE } from "./slack/slackOwnPresence.ts";
 import { TEAMS_OWN_PRESENCE } from "./teams/teamsOwnPresence.ts";
@@ -24,8 +24,7 @@ export interface OwnPresenceApp {
     before: OutOfOffice | undefined,
   ) => Promise<void>;
   readonly readShown: (accountId: string) => Promise<PersonPresence | undefined>;
-  /** Finds the mail address, which leads to the calendar, where the account does not have it. */
-  readonly readAddress?: (accountId: string) => Promise<string>;
+  readonly readIdentity: (accountId: string) => Promise<OwnIdentity>;
 }
 
 export const OWN_PRESENCE_APPS: Record<OwnPresenceAccount["source"], OwnPresenceApp> = {

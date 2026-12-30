@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChatNotifyView } from "@airdust/contracts";
 
-import { toastRpcError } from "../lib/workspaceActionHelpers.ts";
+import { showFailure } from "../lib/notices.ts";
 import { SoftChoice } from "./ui/soft-choice.tsx";
 
 const REACHES = [
@@ -42,7 +42,7 @@ export function ChatNotifyChoice(props: {
   }, [notify.reach, onLookedAt]);
   const choose = (next: ChatNotifyView) =>
     void callDaemonRpc("chat.setNotify", { channelId, notify: next }).catch((err: unknown) =>
-      toastRpcError(err, "Could not change this"),
+      showFailure(err, "Could not change this"),
     );
   return (
     <div

@@ -143,7 +143,7 @@ export function HidePartsDialog(props: {
               onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
                 setSize({ width, height })
               }
-              className="block max-h-[calc(100vh-170px)] max-w-full"
+              className="block max-h-[calc(100vh-var(--notices-height,0px)-170px)] max-w-full"
             />
             <HiddenAreas areas={shown} size={size} />
           </div>

@@ -54,6 +54,7 @@ export class OwnPresence {
   private readonly endpointId = NodeCrypto.randomUUID();
   /** By account, when it was last told that this Mac is there. */
   private readonly onlineToldAtMs = new Map<string, number>();
+  private readonly askedIdentity = new Set<string>();
   private readonly seen = new Map<string, PersonPresence>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | undefined;
@@ -94,7 +95,7 @@ export class OwnPresence {
   }
 
   setOutOfOffice(outOfOffice: OutOfOffice | undefined): void {
-    if (outOfOffice !== undefined && !this.canReply()) throw new Error("Turn on sending first.");
+    if (outOfOffice !== undefined) this.choices.requireReplies();
     this.change({ outOfOffice });
   }
 
@@ -109,11 +110,6 @@ export class OwnPresence {
       outOfOffice: state.outOfOffice,
       accounts: accounts.map((account) => this.describe(account, state)),
     };
-  }
-
-  /** Replies to others are messages, which only go out when sending is on. */
-  private canReply(): boolean {
-    return this.options.mode === "local-fixtures" || this.options.store.allowSend;
   }
 
   private describe(account: ShownAccount, state: OwnPresenceState): OwnPresenceAccount {
@@ -189,10 +185,10 @@ export class OwnPresence {
     const isShown = () => this.choices.listAccounts().some(({ id }) => id === accountId);
     const steps = [
       () => (isThere ? this.tellOnline(accountId) : undefined),
-      () => this.learnAddress(shown),
       () => this.tellStatus(accountId, this.choices.findWantedStatus(find(), this.choices.read())),
       () => this.tellAway(accountId, this.choices.findWantedAway(shown, this.choices.read())),
       () => (isThere ? this.lookHowShown(accountId) : undefined),
+      () => this.learnIdentity(accountId),
     ];
     await this.runSteps(accountId, steps, isShown);
   }
@@ -238,10 +234,11 @@ export class OwnPresence {
       .catch(() => undefined);
   }
 
-  private async learnAddress({ id, address }: ShownAccount): Promise<void> {
-    if (address.includes("@")) return;
-    const found = await findApp(id).readAddress?.(id);
-    if (found !== undefined && found !== "") this.choices.noteAddress(id, found);
+  /** Asks once in a run, because an app that did not say it the first time will not either later. */
+  private async learnIdentity(accountId: string): Promise<void> {
+    if (this.askedIdentity.has(accountId) || this.choices.hasIdentity(accountId)) return;
+    this.askedIdentity.add(accountId);
+    this.choices.noteIdentity(accountId, await findApp(accountId).readIdentity(accountId));
   }
 
   private async lookHowShown(accountId: string): Promise<void> {
@@ -262,7 +259,7 @@ export class OwnPresence {
   private async tellAway(accountId: string, wanted: OutOfOffice | undefined): Promise<void> {
     const kind = "toldOutOfOffice";
     if (this.choices.read()[kind][accountId] === JSON.stringify(wanted)) return;
-    if (wanted !== undefined && !this.canReply()) return;
+    if (wanted !== undefined && !this.choices.canReply()) return;
     const { setOutOfOffice } = findApp(accountId);
     if (setOutOfOffice === undefined) return;
     const before = this.choices.readToldAway(accountId);
