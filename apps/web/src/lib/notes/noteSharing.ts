@@ -2,6 +2,7 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import type { AccountSummary, WrittenText } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import { blocksToText } from "@airdust/shared/noteText";
 import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
 
@@ -108,10 +109,11 @@ async function attachNoteFiles(
   if (missing.length > 0) {
     toast(`Not attached, as it is not on this Mac: ${missing.join(", ")}`);
   }
-  if (failed[0] !== undefined) {
+  const worst = failed.find(({ error }) => !(error instanceof KnownFailure)) ?? failed[0];
+  if (worst !== undefined) {
     showFailureNotice(
       describeFailure(
-        failed[0].error,
+        worst.error,
         `Could not attach: ${failed.map(({ name }) => name).join(", ")}`,
         "Airdust could not attach a file of a note.",
       ),

@@ -7,7 +7,7 @@ import {
   type DaemonRpcEnvelope,
   fetchFromDaemon,
 } from "@airdust/client-runtime/daemonClient";
-import { readFailure } from "@airdust/shared/knownFailure";
+import { readFailure, refuse } from "@airdust/shared/knownFailure";
 
 import { isDraftSending, readUploads, setUploads } from "./draftActivity.ts";
 import { showFailure, showFailureNotice } from "./notices.ts";
@@ -52,6 +52,14 @@ function readSize(file: PickedFile): number {
   return file instanceof File ? file.size : file.sizeBytes;
 }
 
+/** A file that was moved or changed since it was picked cannot be read any more. */
+async function requireReadable(file: File): Promise<void> {
+  await file
+    .slice(0, 1)
+    .arrayBuffer()
+    .catch(() => refuse("A file was moved or changed. Attach it again"));
+}
+
 async function saveFile(file: PickedFile): Promise<AttachedFileItem> {
   if (!(file instanceof File)) {
     return callDaemonRpc<AttachedFileItem>("mail.attachRecentFile", {
@@ -59,6 +67,7 @@ async function saveFile(file: PickedFile): Promise<AttachedFileItem> {
       fileId: file.id,
     });
   }
+  await requireReadable(file);
   const response = await fetchFromDaemon(
     `/api/outgoing-files?name=${encodeURIComponent(file.name)}`,
     {
