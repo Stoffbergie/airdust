@@ -7,15 +7,20 @@ import type { Clock } from "../../lib/useClock.ts";
 
 const toPercent = (part: number) => `${String(part * 100)}%`;
 
-/** A part of the day that is taken. Pointing at it lists what is in it. */
+/**
+ * A part of the day that is taken. Pointing at it or going there with the keyboard lists what is in
+ * it.
+ */
 function TakenPart(props: { readonly part: PersonDay["taken"][number] }) {
   const { from, until, events } = props.part;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
-          <span
-            className="absolute inset-y-0 rounded-[7px] bg-ink/22 transition-colors hover:bg-ink/32"
+          <button
+            type="button"
+            aria-label={events.map(({ times, title }) => `${times}, ${title}`).join("; ")}
+            className="absolute inset-y-0 cursor-default rounded-[7px] bg-ink/22 transition-colors hover:bg-ink/32 focus-visible:bg-ink/32 focus-visible:-outline-offset-2"
             style={{ left: toPercent(from), width: toPercent(until - from) }}
           />
         }
@@ -45,7 +50,7 @@ export function PersonDayBar(props: {
   return (
     <div className="flex flex-col gap-1.5">
       <div
-        role="img"
+        role="group"
         aria-label={spoken}
         className="relative h-[30px] overflow-hidden rounded-[9px] bg-soft"
       >

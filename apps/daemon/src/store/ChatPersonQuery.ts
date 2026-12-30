@@ -117,9 +117,11 @@ function describeBusyDay(
       startAt === event.startAt && endAt === event.endAt;
     const titles = together
       .filter((own) => own.start_at === event.startAt && own.end_at === event.endAt)
-      .map(({ title }) => title);
+      .map(({ title }) => title.trim());
     const isCertain = new Set(titles).size === 1 && theirs.filter(isThen).length === 1;
-    return isCertain ? { ...event, title: titles[0] } : event;
+    return isCertain && event.status !== "away"
+      ? { ...event, title: titles[0] || undefined }
+      : event;
   };
   return stretches.map((stretch) => ({ ...stretch, events: stretch.events.map(nameEvent) }));
 }
