@@ -4,7 +4,6 @@ import * as NodeTimersPromises from "node:timers/promises";
 import type { ChatPosition } from "../adapters/chatDriver.ts";
 import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
 import { markOpenedThreadRead, tellProviderRead } from "../adapters/chatOwedReads.ts";
-import { downloadSkippedMessages } from "../adapters/chatProviderReading.ts";
 import { markChatRead, readNewestMessage, type ReadThread } from "../adapters/chatReading.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -38,9 +37,6 @@ async function finishReading(
     threads,
   }: { readonly newest: ChatPosition; readonly threads: ReadonlyArray<ReadThread> },
 ): Promise<void> {
-  if (!ctx.store.safety.allowChatReadMarks) {
-    return downloadSkippedMessages(ctx.store, channelId, ctx.onMutate);
-  }
   const reads = [
     ...threads.map((thread) => ({ threadId: thread.parentId, newest: thread.newest })),
     { threadId: channelId, newest },
@@ -74,10 +70,8 @@ export const CHAT_READ_RPC_HANDLERS: Record<string, RpcHandler> = {
     const parentId = str(p, "parentId");
     const hadUnread = markChatThreadRead(ctx.store, channelId, parentId);
     if (hadUnread) ctx.onMutate();
-    if (ctx.store.safety.allowChatReadMarks) {
-      const thread = { containerId: channelId, parentId, hadUnread };
-      runInBackground(markOpenedThreadRead(ctx.store, thread, ctx.onMutate));
-    }
+    const thread = { containerId: channelId, parentId, hadUnread };
+    runInBackground(markOpenedThreadRead(ctx.store, thread, ctx.onMutate));
     return { ok: true };
   },
 };

@@ -5,19 +5,16 @@ import { SettingRow } from "./ui/setting-row.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 const NAMES: Record<keyof SafetySwitches, string> = {
-  allowMailChanges: "Archive, trash, flag, move and mark mail read or unread",
+  allowMailChanges: "Archive, trash, flag and move mail",
   allowCalendarChanges: "Add, edit, move and delete events",
   allowReminderChanges: "Tick off, move and delete reminders",
-  allowChatReadMarks: "Read here, read everywhere",
   allowSend: "Send mail and chats",
 };
 
 const DETAILS: Record<keyof SafetySwitches, string> = {
-  allowMailChanges: "When off, your mailbox is left as it is",
+  allowMailChanges: "When off, only what you read is marked in your mailbox",
   allowCalendarChanges: "When off, Airdust only reads your calendars",
   allowReminderChanges: "When off, Airdust only reads your reminders",
-  allowChatReadMarks:
-    "Takes a chat off your phone too. In Teams and WhatsApp, others can see that you read it",
   allowSend: "When off, Airdust sends nothing for you",
 };
 

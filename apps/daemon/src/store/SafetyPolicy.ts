@@ -20,7 +20,6 @@ export const ALL_OFF: SafetySwitches = {
   allowSend: false,
   allowCalendarChanges: false,
   allowMailChanges: false,
-  allowChatReadMarks: false,
   allowReminderChanges: false,
 };
 
@@ -36,15 +35,14 @@ function readSwitches(
     allowSend: read("allowSend"),
     allowCalendarChanges: read("allowCalendarChanges"),
     allowMailChanges: read("allowMailChanges"),
-    allowChatReadMarks: read("allowChatReadMarks"),
     allowReminderChanges: read("allowReminderChanges"),
   };
 }
 
 /**
  * Reads the stored safety switches, all off in fixture mode. A store from when one switch covered
- * calendar, mail and chats keeps that choice for all three. It never covered reminders. Until the
- * person decides otherwise, a chat read here is read on their other devices too.
+ * calendar and mail keeps that choice for both. It never covered reminders. What is read here is
+ * always marked read in its own app too, so there is no switch for that.
  */
 export function loadSafetyPolicy(
   db: DatabaseSync,
@@ -65,7 +63,6 @@ export function loadSafetyPolicy(
     allowSend: defaults.allowSend,
     allowCalendarChanges: changes,
     allowMailChanges: changes,
-    allowChatReadMarks: typeof chosenForAll === "boolean" ? chosenForAll : true,
     allowReminderChanges: false,
   });
 }

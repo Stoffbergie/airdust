@@ -206,14 +206,14 @@ function projectToInbox(store: StoreDb, args: ProjectToInboxArgs): boolean {
 }
 
 /**
- * Stores messages that were downloaded. Reading a conversation can go past a gap, so where Teams is
- * told what was read, only its own mark says that somebody saw a reply that comes in now.
+ * Stores messages that were downloaded. Reading a conversation can go past a gap, so only the mark
+ * of Teams says that somebody saw a reply that comes in now.
  */
 function storeMessages(store: StoreDb, target: ChatMessageTarget, page: ChatMessagePage): boolean {
   const removed = removeDeletedMessages(store, target, page);
   const stored = storeChatMessages(store, target, page.messages);
   const settled = settleArrivedChatMessages(store, { ...target, messages: page.messages });
-  const moved = threadQuotedReplies(store.db, target.containerId, !store.safety.allowChatReadMarks);
+  const moved = threadQuotedReplies(store.db, target.containerId, false);
   return [removed, stored, settled, moved].some(Boolean);
 }
 

@@ -1,19 +1,16 @@
 import { DM_READ_UP_TO_SQL, SETTLED_UP_TO_SQL } from "../store/ChatListQuery.ts";
 import { findChatThreadRoot } from "../store/chatThreadRoot.ts";
 import { sqlGet } from "../store/queryRows.ts";
-import { isThreadedByQuotes } from "../store/quotedThreads.ts";
 import { HAS_QUOTED_THREADS_SQL, hasQuotedThreads, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatContainerMeta,
   isChatInboxKeptUnread,
-  isCompleteSince,
   isCompleteSinceReadMark,
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
 import type { ChatPosition } from "./chatDriver.ts";
-import type { ReachableChatConversation } from "./chatOpenedConversations.ts";
 import {
   findUsableConversation,
   loadOlderChatMessages,
@@ -104,18 +101,6 @@ async function downloadBack(
   }
 }
 
-/** Downloads what a chat with threads made of quotes was read past, so that its replies show. */
-export async function downloadSkippedMessages(
-  store: StoreDb,
-  containerId: string,
-  onStored: () => void,
-): Promise<void> {
-  if (!isThreadedByQuotes(store.db, containerId)) return;
-  const isComplete = (meta: ChatContainerMeta) =>
-    isCompleteSince(meta, meta.skippedFromMs ?? Infinity);
-  await downloadBack(store, containerId, { isComplete, onStored });
-}
-
 interface ReadMarkOptions {
   /** The newest message there was when it was read. */
   readonly newest: ChatPosition;
@@ -123,17 +108,8 @@ interface ReadMarkOptions {
   readonly onStored: () => void;
 }
 
-/** Finds a conversation right before a read mark, unless one of the switches is off by then. */
-function findTellable(store: StoreDb, containerId: string): ReachableChatConversation | undefined {
-  return store.safety.allowChatReadMarks ? findUsableConversation(containerId, store) : undefined;
-}
-
 /** `unreachable` means that the provider still has to hear it, and `done` that nothing is left. */
 export type ReadMarkOutcome = "done" | "unreachable";
-
-function describeMissing(store: StoreDb): ReadMarkOutcome {
-  return store.safety.allowChatReadMarks ? "unreachable" : "done";
-}
 
 async function sendReadMark(
   store: StoreDb,
@@ -141,8 +117,8 @@ async function sendReadMark(
   { newest: newestWhenRead, onStored }: ReadMarkOptions,
 ): Promise<ReadMarkOutcome> {
   await downloadBack(store, containerId, { isComplete: isCompleteSinceReadMark, onStored });
-  const conversation = findTellable(store, containerId);
-  if (conversation === undefined) return describeMissing(store);
+  const conversation = findUsableConversation(containerId, store);
+  if (conversation === undefined) return "unreachable";
   const isThreadedHere = hasQuotedThreads(conversation.listed.container);
   const newest = isThreadedHere ? readNewestSeen(store, containerId) : newestWhenRead;
   if (newest === undefined) return "done";
@@ -203,8 +179,8 @@ export async function markProviderThreadRead(
   channelId: string,
   { parentId, newest }: ReadThread,
 ): Promise<ReadMarkOutcome> {
-  const conversation = findTellable(store, channelId);
-  if (conversation === undefined) return describeMissing(store);
+  const conversation = findUsableConversation(channelId, store);
+  if (conversation === undefined) return "unreachable";
   const { accountId, markThreadRead } = conversation.driver;
   if (markThreadRead === undefined || isThreadKeptUnread(store, channelId, parentId)) return "done";
   const root = findChatThreadRoot(store, { channelId, accountId, parentId });

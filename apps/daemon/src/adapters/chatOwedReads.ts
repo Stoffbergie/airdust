@@ -132,7 +132,6 @@ export async function markRowReadAtProvider(
 
 /** Has the chat of a row that was put away marked read at its provider, once that is final. */
 export function oweReadOfPutAwayRow(store: StoreDb, inboxId: string): void {
-  if (!store.safety.allowChatReadMarks) return;
   const read = findReadOfRow(store, inboxId);
   if (read?.isUnread !== true) return;
   setOwedRead(store, read, { newest: read.newest, dueAtMs: Date.now() + UNDO_MS });

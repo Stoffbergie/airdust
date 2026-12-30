@@ -72,7 +72,7 @@ export class MailTriageWriteback {
   record(inboxId: string, change: MailChange): InboxTriageResult["mail"] {
     const { action } = change;
     const isMove = action === "trash" || action === "archive" || action === "folder";
-    if (this.closed || this.mode !== "live" || !this.store.safety.allowMailChanges) return "local";
+    if (this.closed || this.mode !== "live" || !this.isAllowed(action)) return "local";
     const messages = planMailWriteback(this.store, { inboxId, action });
     if (messages.length === 0) return "local";
     const runAt = Date.now() + (isMove ? MOVE_DELAY_MS : 0);
@@ -83,6 +83,12 @@ export class MailTriageWriteback {
     }
     this.schedule();
     return this.automationDenied ? "blocked" : "queued";
+  }
+
+  /** What is read or marked unread here always is in Apple Mail too. The rest has a switch. */
+  private isAllowed(action: MailChange["action"]): boolean {
+    const isReadMark = action === "markRead" || action === "markUnread";
+    return isReadMark || this.store.safety.allowMailChanges;
   }
 
   cancelMove(inboxId: string): boolean {
@@ -112,10 +118,8 @@ export class MailTriageWriteback {
 
   private async flush(): Promise<void> {
     if (this.closed) return;
-    if (!this.store.safety.allowMailChanges) {
-      discardWaitingMailWriteback(this.store);
+    if (!this.store.safety.allowMailChanges && discardWaitingMailWriteback(this.store)) {
       this.onNotify();
-      return;
     }
     this.flushing = true;
     this.isMailClosed = false;
@@ -141,7 +145,7 @@ export class MailTriageWriteback {
       ...entry,
       runner: this.runner,
       canStartMail,
-      isAllowed: () => !this.closed && this.store.safety.allowMailChanges,
+      isAllowed: () => !this.closed && this.isAllowed(entry.action),
     }).catch(() => ({ status: "unavailable", automationDenied: false }) as const);
     if (result.status !== "unasked") {
       recordStep({
@@ -170,7 +174,7 @@ export class MailTriageWriteback {
       completeMailWriteback(this.store, entry, Date.now());
       return true;
     }
-    if (!this.store.safety.allowMailChanges) {
+    if (!this.isAllowed(entry.action)) {
       this.stopSwitchedOff(entry);
       return true;
     }
