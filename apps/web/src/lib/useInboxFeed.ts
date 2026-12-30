@@ -17,7 +17,7 @@ interface OpenedPlace {
   readonly listKey: string;
   readonly id: string;
   readonly index: number;
-  /** The draft that its row stood for. */
+  /** The draft that its row stood for, also when the row went on to another thread since. */
   readonly draftId: string | undefined;
   /** What it was opened as, before a draft that is still open got a row of its own. */
   readonly openedAs: string;
@@ -129,11 +129,17 @@ function useOpenedPlace(
 ) {
   const [opened, setOpened] = useState<OpenedPlace | null>(null);
   const listKey = describeList(ui);
-  const findOpenedAs = (id: string) =>
-    opened !== null && [opened.id, opened.draftId].includes(id) ? opened.openedAs : id;
-  const remember = ({ id, draftId }: InboxItem) => {
+  const findOpenedAs = (id: string) => {
+    if (opened === null) return id;
+    const hasLeft = !items.some((item) => item.id === opened.id);
+    const isStillOpen = id === opened.id || (hasLeft && id === opened.draftId);
+    return isStillOpen ? opened.openedAs : id;
+  };
+  const remember = (item: InboxItem) => {
+    const { id } = item;
+    const draftId = item.draftId ?? (opened?.id === id ? opened.draftId : undefined);
     if (ui.selectedInboxId !== id) ui.setSelectedInboxId(id);
-    const index = items.findIndex((item) => item.id === id);
+    const index = items.findIndex((other) => other.id === id);
     if (index < 0) return;
     const place = { listKey, id, index, draftId, openedAs: findOpenedAs(id) };
     if (opened !== null && isSamePlace(opened, place)) return;
