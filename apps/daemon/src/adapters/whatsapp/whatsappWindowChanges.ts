@@ -13,7 +13,12 @@ import {
   hasWindowAccess,
   runInWindow,
 } from "./whatsappWindow.ts";
-import { describeWindowChat, type PlaceInWhatsApp, readPlace } from "./whatsappWindowChat.ts";
+import {
+  describeWindowChat,
+  isUnreadThere,
+  type PlaceInWhatsApp,
+  readPlace,
+} from "./whatsappWindowChat.ts";
 
 const LOOK_INTERVAL_MS = 400;
 const LOOK_FOR_MS = 8000;
@@ -99,8 +104,8 @@ interface ReadUpTo {
 }
 
 /**
- * Marks a chat read in WhatsApp's window, unless something arrived there that was not read yet.
- * Never opens WhatsApp or a window for that alone.
+ * Marks a chat read in WhatsApp's list, unless something arrived there that was not read yet. Never
+ * opens WhatsApp, a window or the chat for that alone.
  */
 export async function markReadInWhatsApp(
   session: WhatsAppSession,
@@ -110,11 +115,14 @@ export async function markReadInWhatsApp(
   if (place.known === undefined) return;
   if (!(await isWhatsAppOpen())) throw refuse("whatsapp_closed");
   if (!(await hasWindowAccess())) throw refuse("whatsapp_no_access");
+  let isAlreadyRead = false;
   const describeWhenRead = () => {
     const chat = describeWindowChat(session, place);
     const hasUnread = chat.messages.some(({ sentAtMs }) => sentAtMs > upToMs);
-    return mayTell() && !hasUnread ? chat : undefined;
+    isAlreadyRead = !isUnreadThere(session, place);
+    return mayTell() && !hasUnread && !isAlreadyRead ? chat : undefined;
   };
   const { reason } = await runInWindow(describeWhenRead, { kind: "read" });
+  if (isAlreadyRead) return;
   if (reason !== undefined) throw refuse(reason);
 }

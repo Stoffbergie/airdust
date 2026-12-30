@@ -1,4 +1,4 @@
-import { sqlAll } from "../../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { TEMPLATE } from "./whatsappAttachments.ts";
 import { findPeerId, type WhatsAppChat } from "./whatsappChats.ts";
@@ -105,6 +105,19 @@ function toReader(
 ): WhatsAppMessageReader {
   const people = readWhatsAppPeople(db, session);
   return { db, people, session, sessionKeys: known?.sessionKeys ?? [] };
+}
+
+/** Whether WhatsApp counts something in a conversation as unread. */
+export function isUnreadThere(session: WhatsAppSession, { known }: PlaceInWhatsApp): boolean {
+  const unread = readWhatsAppChats(session, (db) =>
+    sqlGet(
+      db,
+      `SELECT 1 FROM ZWACHATSESSION
+       WHERE Z_PK IN (SELECT value FROM json_each(?)) AND COALESCE(ZUNREADCOUNT, 0) <> 0`,
+      JSON.stringify(known?.sessionKeys ?? []),
+    ),
+  );
+  return unread !== undefined;
 }
 
 /** Goes a page further than the message to reach, because the ones around it show which it is. */

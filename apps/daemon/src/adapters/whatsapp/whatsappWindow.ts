@@ -5,6 +5,7 @@ import { withQuietWhatsApp } from "./whatsappApp.ts";
 import type { WindowChat } from "./whatsappWindowChat.ts";
 import { WINDOW_ELEMENTS_SOURCE } from "./whatsappWindowElements.ts";
 import { WINDOW_FRONT_SOURCE } from "./whatsappWindowFront.ts";
+import { WINDOW_LIST_SOURCE } from "./whatsappWindowList.ts";
 import { WINDOW_STEPS_SOURCE } from "./whatsappWindowSteps.ts";
 import type { WindowAnswer, WindowTask } from "./whatsappWindowTask.ts";
 import { WINDOW_TASKS_SOURCE } from "./whatsappWindowTasks.ts";
@@ -14,6 +15,7 @@ const PROGRAM = [
   WINDOW_ELEMENTS_SOURCE,
   "const ax = readElements();",
   WINDOW_STEPS_SOURCE,
+  WINDOW_LIST_SOURCE,
   WINDOW_FRONT_SOURCE,
   WINDOW_TASKS_SOURCE,
 ].join("\n");
