@@ -14,7 +14,7 @@ import {
   type DownloadedAttachment,
   isInsideDir,
 } from "./attachmentDownload.ts";
-import { readSaveFailure, SERVICE_DOWN } from "./attachmentFailure.ts";
+import { readSaveFailure, SaveNotAllowed, SERVICE_DOWN } from "./attachmentFailure.ts";
 import type { DaemonEndpoint } from "./daemonProcess.ts";
 
 const NOT_HERE = "This file is not on this Mac. Open it in the app it came from, then try again";
@@ -248,7 +248,10 @@ export function registerAttachmentIpcHandlers(args: {
         return await finish(file, parsed, abort.signal);
       } catch (err) {
         if (abort.signal.aborted) return { ok: false, isCancelled: true };
-        return toFailureAnswer(err, "Could not download the file");
+        const answer = toFailureAnswer(err, "Could not download the file");
+        return err instanceof SaveNotAllowed
+          ? { ...answer, settings: "files-and-folders" }
+          : answer;
       } finally {
         running.delete(key);
       }

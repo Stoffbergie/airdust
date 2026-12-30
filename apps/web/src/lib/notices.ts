@@ -3,12 +3,19 @@ import { toast } from "@ui-sdk/react/toast";
 
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import {
+  type DesktopSystemSettingsPane,
+  isDesktopHost,
+  openDesktopSystemSettings,
+} from "./desktopHost.ts";
 import { writeFeedback } from "./feedback/feedbackActions.ts";
 
 /** What to say about a failure, with a way to report it when Airdust did not foresee it. */
 export interface FailureNotice {
   readonly text: string;
   readonly report?: (() => void) | undefined;
+  /** The page of System Settings where the person can allow it. */
+  readonly settings?: DesktopSystemSettingsPane | undefined;
 }
 
 /**
@@ -29,10 +36,13 @@ export function describeFailure(
  * Shows what went wrong along the bottom of the window, until the person closes it. An earlier line
  * with the same id goes first, as its button would stay otherwise.
  */
-export function showFailureNotice({ text, report }: FailureNotice, id = text): void {
+export function showFailureNotice({ text, report, settings }: FailureNotice, id = text): void {
   const options = { id, duration: Infinity };
   toast.dismiss(id);
-  if (report === undefined) toast.warning(text, options);
+  if (settings !== undefined && isDesktopHost()) {
+    const onAction = () => void openDesktopSystemSettings(settings);
+    toast.warning(text, { ...options, action: { label: "Open System Settings", onAction } });
+  } else if (report === undefined) toast.warning(text, options);
   else toast.error(text, { ...options, action: { label: "Report", onAction: report } });
 }
 

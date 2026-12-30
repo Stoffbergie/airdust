@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off globalDate:off
-import type { InboxTriageResult } from "@airdust/contracts";
+import type { InboxTriageResult, MailAccessNews } from "@airdust/contracts";
 
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
 import {
@@ -47,6 +47,10 @@ export class MailTriageWriteback {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pausedUntil = 0;
   private automationDenied = false;
+  /** Whether the person heard that macOS stops moves, since it last allowed a change. */
+  private isDenialTold = false;
+  /** What the window was not told yet. */
+  private accessNews: MailAccessNews | null = null;
   /** The conversations with a move Apple Mail was asked for, which does not start it again. */
   private readonly askedMoves = new Set<string>();
   private startMailAfter = 0;
@@ -82,7 +86,32 @@ export class MailTriageWriteback {
       this.startMailAfter = 0;
     }
     this.schedule();
-    return this.automationDenied ? "blocked" : "queued";
+    if (!this.automationDenied) return "queued";
+    if (isMove) this.isDenialTold = true;
+    return "blocked";
+  }
+
+  /** Tells once that macOS stopped a queued move, or lets Airdust change Apple Mail again. */
+  takeAccessNews(): MailAccessNews | null {
+    const news = this.accessNews;
+    this.accessNews = null;
+    return news;
+  }
+
+  private noteAccess(result: MailWritebackResult, entry: QueuedMailWriteback): void {
+    this.automationDenied = result.status === "unavailable" && result.automationDenied;
+    const hasMailAnswered = result.status === "done" || result.status === "refused";
+    if (this.isDenialTold && hasMailAnswered) this.tellAccess("allowed");
+    if (!this.isDenialTold && this.automationDenied && entry.aspect === "move") {
+      this.tellAccess("denied");
+    }
+  }
+
+  private tellAccess(news: MailAccessNews): void {
+    this.isDenialTold = news === "denied";
+    this.accessNews = news;
+    this.store.bumpRevision();
+    this.onNotify();
   }
 
   /** What is read or marked unread here always is in Apple Mail too. The rest has a switch. */
@@ -167,7 +196,7 @@ export class MailTriageWriteback {
     const result = await this.run(entry);
     if (this.closed) return false;
     this.isMailClosed = result.status === "closed";
-    this.automationDenied = result.status === "unavailable" && result.automationDenied;
+    this.noteAccess(result, entry);
     const wasAsked = result.status !== "closed" && result.status !== "unasked";
     if (entry.aspect === "move" && wasAsked) this.askedMoves.add(entry.inboxId);
     if (result.status === "done") {

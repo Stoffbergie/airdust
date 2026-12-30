@@ -2,7 +2,9 @@ import { toast } from "@ui-sdk/react/toast";
 import { useEffect } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { RefusedMailMove } from "@airdust/contracts";
+import type { MailAccessNews, RefusedMailMove } from "@airdust/contracts";
+
+import { tellMailAccess } from "./inboxMoves.ts";
 
 function describeRefusedMove({ action, sender, folderName }: RefusedMailMove): string {
   if (action === "folder") {
@@ -20,7 +22,7 @@ function describeRefusedMoves(moves: ReadonlyArray<RefusedMailMove>): string | u
   return `Apple Mail would not ${describeRefusedMove(first)}. It is back in your Inbox`;
 }
 
-/** Says once when Apple Mail has refused a move, also when that was while away. */
+/** Says once when Apple Mail or macOS has refused a move, also when that was while away. */
 export function useRefusedMoveNotice(revision: number): void {
   useEffect(() => {
     if (revision === 0) return;
@@ -28,6 +30,11 @@ export function useRefusedMoveNotice(revision: number): void {
       .then((moves) => {
         const text = describeRefusedMoves(moves);
         if (text !== undefined) toast(text);
+      })
+      .catch(() => undefined);
+    void callDaemonRpc<MailAccessNews | null>("inbox.takeMailAccess")
+      .then((news) => {
+        if (news !== null) tellMailAccess(news);
       })
       .catch(() => undefined);
   }, [revision]);

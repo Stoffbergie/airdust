@@ -105,6 +105,7 @@ export {
   InboxTriageResult,
   InboxTriageState,
   NewMessageHints,
+  type MailAccessNews,
   RefusedMailMove,
   MailFolderKind,
   MailFolderSummary,

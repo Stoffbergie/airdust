@@ -1,9 +1,9 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { InboxTriageResult } from "@airdust/contracts";
+import type { InboxTriageResult, MailAccessNews } from "@airdust/contracts";
 
-import { showFailure } from "./notices.ts";
+import { showFailure, showFailureNotice } from "./notices.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
 /** One way of moving an inbox item out of its list. */
@@ -15,6 +15,21 @@ export interface InboxMove {
     | "inbox.snooze"
     | "inbox.moveToFolder";
   readonly params?: Record<string, unknown> | undefined;
+}
+
+const MAIL_ACCESS_NOTICE = "mail-access";
+
+/** Says that macOS keeps Airdust from moving mail and where to allow it, until it is allowed. */
+export function tellMailAccess(news: MailAccessNews): void {
+  if (news === "allowed") {
+    toast.dismiss(MAIL_ACCESS_NOTICE);
+    return;
+  }
+  const notice = {
+    text: "Airdust may not change Apple Mail. Allow it in System Settings, under Automation",
+    settings: "automation",
+  } as const;
+  showFailureNotice(notice, MAIL_ACCESS_NOTICE);
 }
 
 /**
@@ -67,7 +82,9 @@ export async function moveInboxItem(
   const leaving = ctx.leaveList(id);
   try {
     const { mail } = await callDaemonRpc<InboxTriageResult>(move.method, { ...move.params, id });
-    if (mail === "blocked") toast("macOS is blocking changes to Apple Mail");
+    if (mail === "blocked") {
+      tellMailAccess("denied");
+    }
     await ctx.refreshSnapshot();
     leaving.finish();
     return true;

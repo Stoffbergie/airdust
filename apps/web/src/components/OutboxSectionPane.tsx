@@ -1,11 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { OutboxItemView } from "@airdust/contracts";
 
 import { chatDraftKey, takeBackChatMessage } from "../lib/chatDelivery.ts";
 import { discardOutboxWithUndo } from "../lib/networkActions.ts";
-import { showFailure } from "../lib/notices.ts";
+import { showFailure, showFailureNotice } from "../lib/notices.ts";
 import { type LocalDraftEntry, useLocalDrafts } from "../lib/savedDraftEntries.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { OutboxView } from "./OutboxView.tsx";
@@ -16,7 +14,7 @@ async function canOpenInboxReply(inboxId: string): Promise<boolean> {
   try {
     const detail = await callDaemonRpc<unknown>("inbox.getItem", { id: inboxId });
     if (detail === null || detail === undefined) {
-      toast("Could not open this conversation");
+      showFailureNotice({ text: "This conversation is no longer in Airdust" });
       return false;
     }
     return true;

@@ -8,7 +8,7 @@ import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { formatClock } from "@airdust/shared/inboxTime";
 
 import { toEditedTimes, toEventSpan } from "../calendarEventTimes.ts";
-import { showFailure } from "../notices.ts";
+import { showFailure, showFailureNotice } from "../notices.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
 import { changeAtOnce, forgetRefusal } from "./eventChanges.ts";
 import { type EventForm, listInvited, listRooms } from "./eventForm.ts";
@@ -137,7 +137,10 @@ function takeAway(
   onDeleteEvent: StepOptions["onDeleteEvent"],
 ): Promise<boolean> {
   if (needsMeetingLoad(event) && !view.isLoaded) {
-    toast.error("Could not load this event. Try again.");
+    const text = view.extrasFailed
+      ? "This event did not load. Press Try again in the event first"
+      : "This event has not loaded yet. Try again in a moment";
+    showFailureNotice({ text }, "event-not-loaded");
     return Promise.resolve(false);
   }
   const sent = view.meeting?.lastSend;
