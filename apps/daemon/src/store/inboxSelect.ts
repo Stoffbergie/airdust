@@ -2,7 +2,7 @@ import { isBehindStuckPartSql } from "../outbox/outboxLanes.ts";
 import { WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { LAST_TEXT_SQL } from "./ChatListQuery.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
-import { DELETED_FLAG } from "./shownInChannel.ts";
+import { DELETED_FLAG, SELF_FLAG } from "./shownInChannel.ts";
 
 const SHOWN_LENGTH = 180;
 
@@ -38,14 +38,22 @@ const ANSWERED_COLUMNS_SQL = `IIF(m.rowid IS NULL, NULL, i.arrived_at) AS answer
 
 const STORED_COLUMNS_SQL = `NULL AS answered_arrived_at, i.thread_id, i.snippet, i.arrived_at`;
 
+/**
+ * Who inbox row `i` with message `it` is from. Only a reaction brings in a chat message of the
+ * person's own, and then it is who reacted.
+ */
+const SENDER_SUBJECT_SQL = `IIF(i.kind = 'channel' AND it.flags_mask & ${String(SELF_FLAG)},
+  (SELECT c.meta_json ->> '$.reaction.by' FROM containers c WHERE c.id = i.channel_id),
+  it.sender_subject_id)`;
+
 function buildInboxSelect(followsOwnAnswers: boolean): string {
   return `
   SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id,
          ${followsOwnAnswers ? ANSWERED_COLUMNS_SQL : STORED_COLUMNS_SQL},
          i.channel_id, i.calendar_day, i.calendar_day_num, i.draft_ref, i.agent_client, i.sender,
-         it.sender_email, COALESCE(it.sender_subject_id, '') AS sender_subject_id,
+         it.sender_email, COALESCE(${SENDER_SUBJECT_SQL}, '') AS sender_subject_id,
          ${INBOX_PEER_COLUMNS_SQL},
-         COALESCE(it.flags_mask & 8, 0) != 0 AS is_self,
+         i.kind != 'channel' AND COALESCE(it.flags_mask & 8, 0) != 0 AS is_self,
          i.kind = 'channel' AND EXISTS (SELECT 1 FROM voice_texts v
            JOIN items said ON said.id = v.item_id AND said.snippet = ''
            WHERE v.item_id = ${followsOwnAnswers ? "IFNULL(m.id, i.target_id)" : "i.target_id"}

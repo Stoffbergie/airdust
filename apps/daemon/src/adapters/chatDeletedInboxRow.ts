@@ -86,7 +86,8 @@ export function removeUnwantedInboxMessage(store: StoreDb, containerId: string):
      LEFT JOIN local_triage_intent t ON t.inbox_id = n.id
      WHERE n.id = ? AND n.state = 'open' AND n.flagged = 0
        AND NOT (n.unread = 1 AND n.arrived_at <= IFNULL(c.meta_json ->> '$.smallGroupToMs', 0))
-       AND IFNULL(t.woke_at, 0) < n.arrived_at AND NOT ${COMES_TO_INBOX_SQL}`,
+       AND IFNULL(t.woke_at, 0) < n.arrived_at AND (i.flags_mask & ${String(OWN_FLAG)}) = 0
+       AND NOT ${COMES_TO_INBOX_SQL}`,
     inboxId,
   );
   if (row === undefined) return false;

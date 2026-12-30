@@ -10,6 +10,7 @@ import {
   IS_THREAD_REPLY_SQL,
   MENTION_FLAG,
   OWN_THREAD_FLAG,
+  SELF_FLAG,
 } from "./shownInChannel.ts";
 
 interface NotifyRule {
@@ -183,11 +184,12 @@ export const IS_MORE_THAN_MENTIONS_WANTED_SQL = `(${INBOX_ROW_REACH_SQL} = 'ever
     ${buildPostsChosenSql("$.notify.before")}, ${buildPostsChosenSql("$.notify")}))`;
 
 /**
- * SQL that is true for inbox row `i` of conversation `c` that only shows a post, where the person
- * did not choose every message. Nobody needs them for that, so it comes in without a sound.
+ * SQL that is true for inbox row `i` of conversation `c` that only shows a post of others, where
+ * the person did not choose every message. Nobody needs them for that, so it comes in without a
+ * sound.
  */
 export const IS_SILENT_POST_SQL = `(${INBOX_ROW_REACH_SQL} = 'posts' AND EXISTS (
-  SELECT 1 FROM items post WHERE post.id = i.target_id AND (post.flags_mask & ${String(MENTION_FLAG | OWN_THREAD_FLAG)}) = 0))`;
+  SELECT 1 FROM items post WHERE post.id = i.target_id AND (post.flags_mask & ${String(MENTION_FLAG | OWN_THREAD_FLAG | SELF_FLAG)}) = 0))`;
 
 /** Says what the person sees of a conversation in the inbox at this moment. */
 export function describeNotify(

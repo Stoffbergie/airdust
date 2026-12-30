@@ -34,6 +34,7 @@ import {
   isSignInGone,
 } from "./chatProblem.ts";
 import { areChatRequestsPaused, isChatAccountPaused, noteChatProblem } from "./chatReach.ts";
+import { markInboxReactionRead } from "./chatReactionNews.ts";
 import { listUnreadThreads, markAllRepliesRead, markShownRepliesRead } from "./chatReadMarks.ts";
 
 const MAX_THREADS_MARKED = 10;
@@ -344,7 +345,9 @@ export function markChatRead(
   const repliesChanged = includeThreads
     ? markAllRepliesRead(store, containerId)
     : markShownRepliesRead(store, containerId, { fromMs: shownFromMs, upToMs: newest.ms });
-  const isChanged = refreshChatUnread(store, containerId, false) || repliesChanged;
+  const isReactionRead = markInboxReactionRead(store, containerId);
+  const isUnreadChanged = refreshChatUnread(store, containerId, false);
+  const isChanged = isUnreadChanged || repliesChanged || isReactionRead;
   if (isChanged) store.bumpRevision();
   return { isChanged, threads };
 }
