@@ -81,13 +81,14 @@ export async function tellProviderRead(
   }
 }
 
-/** Whether a chat was put away just now, so that its read mark goes out in a moment. */
+/** Whether a read mark goes out in a moment, or did not get through and has to be sent again. */
 export function isReadMarkDueSoon(store: StoreDb): boolean {
   if (!mayBeDueSoon) return false;
   const due = sqlGet(
     store.db,
-    `SELECT 1 FROM containers c, json_each(c.meta_json, '$.owedReads') owed
-     WHERE owed.value ->> '$.dueAtMs' > ? LIMIT 1`,
+    `SELECT 1 FROM containers c JOIN accounts a ON a.id = c.account_id AND a.enabled = 1,
+       json_each(c.meta_json, '$.owedReads') owed
+     WHERE owed.value ->> '$.dueAtMs' > ? OR owed.value ->> '$.dueAtMs' = 0 LIMIT 1`,
     Date.now() - SENT_SOON_MS,
   );
   mayBeDueSoon = due !== undefined;

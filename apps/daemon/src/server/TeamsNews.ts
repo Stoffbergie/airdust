@@ -57,6 +57,7 @@ export class TeamsNews {
   private readonly reading = new Set<string>();
   private readonly toldWhileReading = new Set<string>();
   private readonly lastLooks = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly withListNews = new Set<string>();
   private listTimer: ReturnType<typeof setTimeout> | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
   private checkedAtMs = Date.now();
@@ -82,7 +83,8 @@ export class TeamsNews {
     const accountIds = this.isWanted()
       ? listConnectedChatAccountIds(this.options.store, "teams")
       : [];
-    this.keepOnly(accountIds.filter((id) => this.lines.get(id)?.isHeard() !== false));
+    const isLost = (line: AccountLine | undefined) => line?.isOpen === true && !line.isHeard();
+    this.keepOnly(accountIds.filter((id) => !isLost(this.lines.get(id))));
     for (const accountId of accountIds) this.openWhenDue(accountId, nowMs);
   }
 
@@ -135,7 +137,7 @@ export class TeamsNews {
         },
         onEvent: () => {
           noteChatLineNews(accountId);
-          this.readListSoon();
+          this.readListSoon(accountId);
         },
         onLost: noteLost,
       });
@@ -152,9 +154,13 @@ export class TeamsNews {
     }
   }
 
-  private readListSoon(): void {
+  /** The list can tell a moment later than the line, so one that was read meanwhile is too old. */
+  private readListSoon(accountId: string): void {
+    this.withListNews.add(accountId);
     this.listTimer ??= setTimeout(() => {
       this.listTimer = undefined;
+      for (const id of this.withListNews) noteChatLineNews(id);
+      this.withListNews.clear();
       void this.options.refreshChat(["teams"]);
     }, READ_LIST_AFTER_MS).unref();
   }
@@ -183,7 +189,7 @@ export class TeamsNews {
       } while (this.toldWhileReading.has(containerId));
     } catch (err) {
       noteChatProblem(accountId, err);
-      this.readListSoon();
+      this.readListSoon(accountId);
     } finally {
       this.reading.delete(containerId);
     }

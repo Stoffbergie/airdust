@@ -18,7 +18,10 @@ export interface ReachableChatConversation {
 }
 
 const reachable = new Map<string, ReachableChatConversation>();
-const awaited = new Set<string>();
+/** By conversation, since when an opened thread waits for it. */
+const awaited = new Map<string, number>();
+/** By then the list was read, and does not have the conversation. */
+const LISTED_WITHIN_MS = 60_000;
 let lastOpened = { containerId: "", atMs: 0 };
 let firstListingUntilMs = 0;
 
@@ -35,7 +38,7 @@ export function rememberChatListing(
 
 /** Remembers that a thread was opened in a conversation that cannot be read yet. */
 export function awaitChatConversation(containerId: string): void {
-  awaited.add(containerId);
+  awaited.set(containerId, Date.now());
 }
 
 /** Whether an opened thread still waits for this conversation to be listed again. */
@@ -43,9 +46,13 @@ export function isChatConversationAwaited(containerId: string): boolean {
   return awaited.has(containerId);
 }
 
-/** Finds a conversation of an account that an opened thread still waits for. */
+/** Finds a conversation of an account that a thread opened just now waits for. */
 export function findAwaitedChatOf(accountId: string): string | undefined {
-  return [...awaited].find((containerId) => containerId.startsWith(`${accountId}:`));
+  const sinceMs = Date.now() - LISTED_WITHIN_MS;
+  const found = [...awaited].find(
+    ([containerId, atMs]) => containerId.startsWith(`${accountId}:`) && atMs > sinceMs,
+  );
+  return found?.[0];
 }
 
 /** Whether a thread was waiting for one of these conversations. Each is told only once. */

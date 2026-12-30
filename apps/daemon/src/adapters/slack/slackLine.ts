@@ -46,12 +46,12 @@ function readChannelId(event: Record<string, unknown>): string | undefined {
  * A message in the conversation itself shows when that is read again. A reply can be in a thread
  * that is older than what is read then, and only the list says so.
  */
-function isOnlyInChannel({ type, thread_ts: threadTs, ts, message }: Record<string, unknown>) {
-  const changed = asRecord(message);
-  const isReply = threadTs !== undefined && threadTs !== ts;
-  const isChangedReply =
-    changed["thread_ts"] !== undefined && changed["thread_ts"] !== changed["ts"];
-  return type === "message" && !isReply && !isChangedReply;
+function isOnlyInChannel(event: Record<string, unknown>): boolean {
+  const isReply = (message: Record<string, unknown>) => {
+    const threadTs = asString(message["thread_ts"]);
+    return threadTs !== "" && threadTs !== message["ts"];
+  };
+  return event["type"] === "message" && !isReply(event) && !isReply(asRecord(event["message"]));
 }
 
 /** Slack says hello once the sign-in is good, or what is wrong with it. */

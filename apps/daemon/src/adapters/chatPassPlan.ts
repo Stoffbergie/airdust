@@ -3,7 +3,7 @@ import { readCallState } from "../store/incomingCalls.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { readAccountChatMetas } from "./chatContainerMeta.ts";
 import { buildChatContainerId, isChatContainerIncluded } from "./chatContainerStore.ts";
-import type { ListedChatConversation } from "./chatDriver.ts";
+import type { ChatListing, ListedChatConversation } from "./chatDriver.ts";
 import { hasLineNamedChat, hasOpenChatLine, wasReadOnOpenLine } from "./chatLines.ts";
 import { wasChatConversationJustOpened } from "./chatOpenedConversations.ts";
 
@@ -67,11 +67,11 @@ function isNewsKnown({ activityKey, container }: ListedChatConversation): boolea
 /** Whether anything new in these conversations would show, in their list or over a line. */
 export function knowsNews(
   store: StoreDb,
-  conversations: ReadonlyArray<ListedChatConversation>,
+  { conversations, mayLackNews = false }: Pick<ChatListing, "conversations" | "mayLackNews">,
 ): boolean {
   return (
     conversations.length === 0 ||
-    conversations.some(({ activityKey }) => activityKey !== undefined) ||
+    (!mayLackNews && conversations.some(({ activityKey }) => activityKey !== undefined)) ||
     conversations.every(
       (listed) => isNewsKnown(listed) || !isChatContainerIncluded(store, containerIdOf(listed)),
     )
