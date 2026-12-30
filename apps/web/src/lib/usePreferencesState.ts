@@ -17,6 +17,7 @@ import {
   saveLook,
   subscribeMacAppearance,
 } from "./look.ts";
+import { readStoredBool, writeStored } from "./storedChoices.ts";
 import { useLaunchAtLogin } from "./useLaunchAtLogin.ts";
 import type { ActiveModal, AppIconTheme } from "./workspaceTypes.ts";
 
@@ -30,29 +31,6 @@ function readStoredString<T extends string>(
     return allowed.includes(val as T) ? (val as T) : fallback;
   } catch {
     return fallback;
-  }
-}
-
-function readStoredBool(key: string, fallback: boolean): boolean {
-  try {
-    const val = window.localStorage.getItem(key);
-    if (val === "true") {
-      return true;
-    }
-    if (val === "false") {
-      return false;
-    }
-    return fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeStored(key: string, value: string): void {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    void 0;
   }
 }
 

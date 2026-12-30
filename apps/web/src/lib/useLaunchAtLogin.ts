@@ -3,22 +3,27 @@ import { useEffect, useRef, useState } from "react";
 
 import { getDesktopShellPrefs, isDesktopHost, setDesktopLaunchAtLogin } from "./desktopHost.ts";
 import { showFailureNotice } from "./notices.ts";
+import { readStoredBool, writeStored } from "./storedChoices.ts";
 
 const NOTICE_ID = "launch-at-login";
+const STORED = "airdust.launchAtLogin";
 
 /**
  * Whether Airdust opens at login. macOS keeps this, so it is read again when the window comes back,
  * as it can be changed in System Settings too.
  */
 export function useLaunchAtLogin() {
-  const [launchAtLogin, setLaunchState] = useState(false);
+  const [launchAtLogin, setLaunchState] = useState(() => readStoredBool(STORED, false));
   const refusedRef = useRef<boolean>(undefined);
+  const choicesRef = useRef(0);
   useEffect(() => {
     if (!isDesktopHost()) return;
     const look = async () => {
+      const choicesBefore = choicesRef.current;
       const prefs = await getDesktopShellPrefs();
-      if (prefs === null) return;
+      if (prefs === null || choicesRef.current !== choicesBefore) return;
       setLaunchState(prefs.launchAtLogin);
+      writeStored(STORED, String(prefs.launchAtLogin));
       if (prefs.launchAtLogin === refusedRef.current) toast.dismiss(NOTICE_ID);
     };
     const onFocus = () => void look();
@@ -27,9 +32,12 @@ export function useLaunchAtLogin() {
     return () => window.removeEventListener("focus", onFocus);
   }, []);
   const save = async (next: boolean) => {
+    choicesRef.current += 1;
     setLaunchState(next);
     const isSaved = !isDesktopHost() || (await setDesktopLaunchAtLogin(next).catch(() => false));
+    choicesRef.current += 1;
     if (isSaved) {
+      writeStored(STORED, String(next));
       toast.dismiss(NOTICE_ID);
       return;
     }

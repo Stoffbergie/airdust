@@ -79,6 +79,9 @@ export const InboxTriageResult = Schema.Struct({
 });
 export type InboxTriageResult = typeof InboxTriageResult.Type;
 
+/** Whether macOS lets Airdust change Apple Mail, when that turned out to be different. */
+export type MailAccessNews = "denied" | "allowed";
+
 /** A move Apple Mail would not make, so its thread is back in the inbox. */
 export const RefusedMailMove = Schema.Struct({
   action: Schema.Literals(["archive", "trash", "folder"]),

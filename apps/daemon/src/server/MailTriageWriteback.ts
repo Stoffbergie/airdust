@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off globalDate:off
-import type { InboxTriageResult } from "@airdust/contracts";
+import type { InboxTriageResult, MailAccessNews } from "@airdust/contracts";
 
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
 import {
@@ -49,8 +49,8 @@ export class MailTriageWriteback {
   private automationDenied = false;
   /** Whether the person heard that macOS stops moves, since it last allowed a change. */
   private isDenialTold = false;
-  /** Whether macOS stopped a move that nobody was told about. */
-  private hasUntoldDenial = false;
+  /** What the window was not told yet. */
+  private accessNews: MailAccessNews | null = null;
   /** The conversations with a move Apple Mail was asked for, which does not start it again. */
   private readonly askedMoves = new Set<string>();
   private startMailAfter = 0;
@@ -91,20 +91,25 @@ export class MailTriageWriteback {
     return "blocked";
   }
 
-  /** Tells once that macOS stopped a move after it was queued. */
-  takeDenial(): boolean {
-    const wasDenied = this.hasUntoldDenial;
-    this.hasUntoldDenial = false;
-    return wasDenied;
+  /** Tells once that macOS stopped a queued move, or lets Airdust change Apple Mail again. */
+  takeAccessNews(): MailAccessNews | null {
+    const news = this.accessNews;
+    this.accessNews = null;
+    return news;
   }
 
   private noteAccess(result: MailWritebackResult, entry: QueuedMailWriteback): void {
-    const isDenied = result.status === "unavailable" && result.automationDenied;
-    this.automationDenied = isDenied;
-    if (!isDenied) this.isDenialTold = false;
-    if (!isDenied || this.isDenialTold || entry.aspect !== "move") return;
-    this.isDenialTold = true;
-    this.hasUntoldDenial = true;
+    this.automationDenied = result.status === "unavailable" && result.automationDenied;
+    const hasMailAnswered = result.status === "done" || result.status === "refused";
+    if (this.isDenialTold && hasMailAnswered) this.tellAccess("allowed");
+    if (!this.isDenialTold && this.automationDenied && entry.aspect === "move") {
+      this.tellAccess("denied");
+    }
+  }
+
+  private tellAccess(news: MailAccessNews): void {
+    this.isDenialTold = news === "denied";
+    this.accessNews = news;
     this.store.bumpRevision();
     this.onNotify();
   }

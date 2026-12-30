@@ -137,11 +137,10 @@ function takeAway(
   onDeleteEvent: StepOptions["onDeleteEvent"],
 ): Promise<boolean> {
   if (needsMeetingLoad(event) && !view.isLoaded) {
-    showFailureNotice({
-      text: view.extrasFailed
-        ? "This event did not load. Press Try again in the event first"
-        : "This event has not loaded yet. Try again in a moment",
-    });
+    const text = view.extrasFailed
+      ? "This event did not load. Press Try again in the event first"
+      : "This event has not loaded yet. Try again in a moment";
+    showFailureNotice({ text }, "event-not-loaded");
     return Promise.resolve(false);
   }
   const sent = view.meeting?.lastSend;
