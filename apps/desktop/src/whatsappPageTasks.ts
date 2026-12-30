@@ -53,6 +53,12 @@ function quickReaction(emoji: string): string {
     button.querySelector("img")?.alt.replaceAll("\\ufe0f", "") === ${toPlainEmoji(emoji)})`;
 }
 
+function ownReaction(emoji: string): string {
+  return `[...document.querySelectorAll("[data-testid=reactions-details-cell-me]")].find((entry) =>
+    [...entry.querySelectorAll("img")].some(({ alt }) =>
+      alt.replaceAll("\\ufe0f", "") === ${toPlainEmoji(emoji)}))`;
+}
+
 function emojiInPicker(emoji: string): string {
   return `[...document.querySelectorAll("[role=gridcell] [data-emoji]")].find(({ dataset }) =>
     dataset.emoji.replaceAll("\\ufe0f", "") === ${toPlainEmoji(emoji)})`;
@@ -161,7 +167,7 @@ class PageTaskRun {
     return message;
   }
 
-  async react(id: string, emoji: string, isOn: boolean): Promise<void> {
+  async react(id: string, emoji: string): Promise<void> {
     const message = await this.pointAtMessage(id);
     const open = `${message}?.querySelector("[data-testid=reaction-entry-point]")`;
     await this.page.press(open, "whatsapp_not_offered");
@@ -169,15 +175,19 @@ class PageTaskRun {
       `${FLOATING}.some((button) => button.ariaPressed)`,
       "whatsapp_not_offered",
     );
-    const own = `${FLOATING}.find((button) => button.ariaPressed === "true")`;
-    if (!isOn) {
-      if (await this.page.has(own)) await this.page.press(own, "whatsapp_not_offered");
-      return;
-    }
     const quick = quickReaction(emoji);
     if (await this.page.has(`${quick}?.ariaPressed === "true"`)) return;
     if (await this.page.has(quick)) await this.page.press(quick, "whatsapp_not_offered");
     else await this.pickReaction(emoji);
+  }
+
+  /** Takes back the own reaction in the list of them all, which has every emoji and knows whose. */
+  async takeBackReaction(id: string, emoji: string): Promise<void> {
+    const message = await this.findMessage(id);
+    const reactions = `${message}?.querySelector("[data-testid=reaction-bubble]")`;
+    if (!(await this.page.has(reactions))) return;
+    await this.page.press(reactions, "whatsapp_not_offered");
+    await this.page.press(ownReaction(emoji), "whatsapp_not_offered");
   }
 
   private async pickReaction(emoji: string): Promise<void> {
@@ -303,7 +313,8 @@ async function run(steps: PageTaskRun, task: PageTask): Promise<void> {
   await steps.requireOwnNumber();
   await steps.open();
   if (task.kind === "read") await steps.read();
-  if (task.kind === "react") await steps.react(task.messageId, task.emoji, task.isOn);
+  if (task.kind === "react" && task.isOn) await steps.react(task.messageId, task.emoji);
+  if (task.kind === "react" && !task.isOn) await steps.takeBackReaction(task.messageId, task.emoji);
   if (task.kind === "answer") await steps.write(task.text, task.messageId);
   if (task.kind === "file") await steps.sendFile(task.path, task.isMedia);
 }
