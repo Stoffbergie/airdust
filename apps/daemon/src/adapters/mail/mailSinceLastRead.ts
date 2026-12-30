@@ -67,9 +67,18 @@ function byNewest(a: MailEnvelopeRecord, b: MailEnvelopeRecord): number {
 }
 
 /** Whether a message is so old that it may not be among the newest of its inbox. */
-function hasOldMail(known: KnownMail, added: ReadonlyArray<MailEnvelopeRecord>): boolean {
-  const newestMs = known.envelopes[0]?.dateReceivedMs ?? 0;
-  return added.some(({ dateReceivedMs }) => dateReceivedMs < newestMs - DAY_MS);
+function hasOldMail(
+  known: KnownMail,
+  {
+    added,
+    addedIds,
+  }: {
+    readonly added: ReadonlyArray<MailEnvelopeRecord>;
+    readonly addedIds: ReadonlySet<number>;
+  },
+): boolean {
+  const oldBeforeMs = (known.envelopes[0]?.dateReceivedMs ?? 0) - DAY_MS;
+  return added.some((env) => env.dateReceivedMs < oldBeforeMs && addedIds.has(env.rowId));
 }
 
 /**
@@ -101,14 +110,7 @@ function* readMailSince(
   const restIds = addedIds.length === 0 ? [] : readRestOfConversations(db, addedIds, inInbox);
   const newIds = [...new Set([...addedIds, ...restIds])].filter((id) => !known.states.has(id));
   const added = yield* readInParts(newIds, (part) => readShownEnvelopes(db, part));
-  if (
-    hasOldMail(
-      known,
-      added.filter(({ rowId }) => addedIds.includes(rowId)),
-    )
-  ) {
-    return undefined;
-  }
+  if (hasOldMail(known, { added, addedIds: new Set(addedIds) })) return undefined;
   const read = [...changed, ...added];
   const readStates = yield* readMessageStates(
     db,

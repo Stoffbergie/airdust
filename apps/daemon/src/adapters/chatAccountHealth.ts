@@ -1,9 +1,10 @@
 // @effect-diagnostics globalDate:off
 import type { AdapterFreshness, ChatSourceId } from "@airdust/contracts";
 
-import { sqlAll, sqlGet } from "../store/queryRows.ts";
+import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
+import { isChatAccountPaused } from "./chatReach.ts";
 
 /** A short network drop is not worth telling anyone about. */
 const UNREACHABLE_GRACE_MS = 60_000;
@@ -73,14 +74,17 @@ export function listConnectedChatAccountIds(
   ).map((row) => row.id);
 }
 
-/** Whether an account that worked before cannot be reached now, which can be over any moment. */
+/**
+ * Whether an account that worked before cannot be reached now, which can be over any moment. One
+ * that asked for a pause is left alone anyway.
+ */
 export function hasUnreachableChatAccount(store: StoreDb): boolean {
-  const found = sqlGet(
+  const stale = sqlAll<{ readonly id: string }>(
     store.db,
-    `SELECT 1 FROM accounts
-     WHERE source IN ('teams', 'slack') AND enabled = 1 AND freshness = 'stale' LIMIT 1`,
+    `SELECT id FROM accounts
+     WHERE source IN ('teams', 'slack') AND enabled = 1 AND freshness = 'stale'`,
   );
-  return found !== undefined;
+  return stale.some(({ id }) => !isChatAccountPaused(id));
 }
 
 /** Records why connected tenants or workspaces have no usable sign-in on this Mac. */

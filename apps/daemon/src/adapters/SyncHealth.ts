@@ -83,6 +83,11 @@ export class SyncHealth {
     return `${name} may be out of date: last read ${time.format(atMs)}.`;
   }
 
+  /** Whether any source failed the last time it was read. */
+  hasFailure(): boolean {
+    return this.failuresInARow.size > 0;
+  }
+
   /** Sources that failed more than once in a row; a single miss is usually a busy database. */
   failingSources(): ReadonlyArray<ConfiguredSourceId> {
     return [...this.failuresInARow]

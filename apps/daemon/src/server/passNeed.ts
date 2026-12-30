@@ -43,7 +43,6 @@ export function readPassNeed(situation: PassSituation): PassNeed {
   const { connectivity, health, betweenPasses, canReadMac } = situation;
   if (isUnderWay(situation)) return "every";
   if (!situation.isWindowOpen() && !situation.canBeTold) return "rest";
-  const canReadAll =
-    canReadMac && !connectivity.isOffline() && health.failingSources().length === 0;
+  const canReadAll = canReadMac && !connectivity.isOffline() && !health.hasFailure();
   return canReadAll && betweenPasses.hearsAllNews() ? "check" : "every";
 }

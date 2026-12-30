@@ -60,7 +60,7 @@ interface CalendarSyncOptions {
 }
 
 /** How often invites are looked at while the calendar is the same, as one may be over by now. */
-const INVITES_CHECK_EVERY_MS = 60_000;
+const INVITES_CHECK_EVERY_MS = 50_000;
 
 /**
  * Keeps the store in step with Apple Calendar. The days around today are read often, the years

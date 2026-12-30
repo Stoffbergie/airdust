@@ -297,7 +297,7 @@ export async function syncChatAccount(
     if (!options.isStillOn()) return { changed: false };
     noteChatReach(driver.accountId, true);
     rememberChatListing(driver, listing.conversations);
-    const isAwaited = endWaitForChatConversations(listing.conversations);
+    const isAwaited = endWaitForChatConversations(driver.accountId, listing);
     const { accountId } = driver;
     const isLimited = hasRequestLimit(driver);
     const plan = planPass(accountId, isLimited, listing);
