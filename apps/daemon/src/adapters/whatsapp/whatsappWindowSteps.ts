@@ -194,8 +194,8 @@ function isShownIn(bubble, { words, sentAtMs }) {
 
 /**
  * Whether the conversation in a window is the one that is meant: by its name or number, and by the
- * messages in it. Where somebody else has the same name, messages that are not in the other
- * conversation have to tell them apart.
+ * messages in it. Where somebody else has the same name, or it was found by its number under a name
+ * that is not known here, messages that no other conversation has are needed as well.
  */
 function isRightChat(window, chat) {
   const header = readHeader(window);
@@ -205,15 +205,15 @@ function isRightChat(window, chat) {
     names.includes(header) ||
     (chat.phone !== "" && header.replace(/\D/g, "") === chat.phone) ||
     (chat.isSelf && header.startsWith(names[0]));
-  if (!isNamed) return false;
-  if (chat.messages.every(({ words }) => words === "")) return !chat.hasNamesake;
+  if (!isNamed && !chat.isFoundByNumber) return false;
+  if (chat.messages.every(({ words }) => words === "")) return isNamed && !chat.hasNamesake;
   const bubbles = listBubbles(window).reverse();
   const isKnown = (bubble) => chat.messages.some((message) => isShownIn(bubble, message));
   const wanted = Math.min(bubbles.length, chat.messages.length) / 2;
   const telling = findAnchors(bubbles, chat.messages).filter(
     ({ isEnd, message }) => !isEnd && !chat.messages[message].isAlsoElsewhere,
   );
-  const isTold = !chat.hasNamesake || telling.length >= NAMESAKE_MESSAGES;
+  const isTold = (isNamed && !chat.hasNamesake) || telling.length >= NAMESAKE_MESSAGES;
   if (isTold && bubbles.length > 0 && bubbles.filter(isKnown).length >= wanted) return true;
   const table = find(window, MESSAGES);
   if (table) ax.act(table, "AXScrollDownByPage");
@@ -273,35 +273,16 @@ function isOpenOneShared(window, chat) {
 }
 
 /** Opens a conversation, does something in it, and has WhatsApp show what it showed before. */
-function inChat({ chat }, work) {
-  requireFree();
-  chat.messages = chat.messages.map((message) => ({ ...message, words: toComparable(message.words) }));
-  const front = ax.readFront();
-  const wasInFront = ax.isWhatsAppInFront();
-  const wasHidden = ax.app() ? ax.isHidden() : false;
-  stayBehind = () => {
-    if (!wasInFront && ax.isWhatsAppInFront()) ax.bringBack(front);
-  };
-  const window = requireWindow();
-  if (findById("MultiSend_BackButton") || findRole("AXSheet")) refuse("whatsapp_busy");
+function workInChat(window, { chat, isOutOfSight }, work) {
   const before = { window, header: readHeader(window), pages: 0 };
   const chatWindows = listChatWindows();
   const isNew = (open) => !chatWindows.some((known) => ax.isSame(known, open));
   let hasLinked = false;
-  let home = wasHidden && ax.readPlace(window);
   try {
-    if (wasHidden) {
-      wake(window);
-      home = findHome(window, home);
-      hideMenu = () => {
-        wake(window);
-        stayBehind();
-      };
-    }
     if (!isRightChat(window, chat)) {
       if (isOpenOneShared(window, chat)) refuse("whatsapp_open_namesake");
-      hasLinked = !wasHidden && chat.phone !== "";
-      if (wasHidden) openOutOfSight(window, chat);
+      hasLinked = !isOutOfSight && chat.phone !== "";
+      if (isOutOfSight) openOutOfSight(window, chat);
       else if (hasLinked) ax.openLink("whatsapp://send?phone=" + chat.phone);
       else before.pages = openFromList(window, chat);
     }
@@ -314,7 +295,24 @@ function inChat({ chat }, work) {
     const opened = hasLinked ? listChatWindows().filter(isNew) : [];
     opened.forEach(closeChatWindow);
     if (opened.length === 0 && !isLeft) putBack(before);
-    if (wasHidden) rest(window, home);
+  }
+}
+/** Works in a conversation without being in the way of the person at the Mac. */
+function inChat({ chat }, work) {
+  requireFree();
+  chat.messages = chat.messages.map((message) => ({ ...message, words: toComparable(message.words) }));
+  const front = ax.readFront();
+  const wasInFront = ax.isWhatsAppInFront();
+  const wasHidden = ax.app() ? ax.isHidden() : false;
+  stayBehind = () => {
+    if (!wasInFront && ax.isWhatsAppInFront()) ax.bringBack(front);
+  };
+  const window = requireWindow();
+  if (findById("MultiSend_BackButton") || findRole("AXSheet")) refuse("whatsapp_busy");
+  const run = () => workInChat(window, { chat, isOutOfSight: wasHidden }, work);
+  try {
+    return wasHidden ? whileOutOfSight(window, run) : run();
+  } finally {
     stayBehind();
   }
 }

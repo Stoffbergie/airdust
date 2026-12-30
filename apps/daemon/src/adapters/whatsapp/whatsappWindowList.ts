@@ -3,6 +3,7 @@ export const WINDOW_LIST_SOURCE = String.raw`
 const SEARCH_BOX = "TokenizedSearchBar_TextView";
 const CLOSE_SEARCH = "TokenizedSearchBar_DeleteButton";
 const FOUND_CHAT = "ChatListSearchView_ChatResult";
+const OPEN_SECONDS = 5;
 
 function pageBack(window, pages) {
   const list = find(window, LIST);
@@ -73,7 +74,7 @@ function searchFor(window, words) {
   const box = find(window, SEARCH_BOX) || refuse("whatsapp_chat_not_found");
   ax.act(box, "AXPress");
   ax.set(box, "AXFocused", true);
-  until(2, () => ax.isOn(box, "AXFocused"));
+  if (!until(2, () => ax.isOn(box, "AXFocused"))) refuse("whatsapp_chat_not_found");
   const kept = ax.keepClipboard();
   const changeCount = ax.putTextOnClipboard(words);
   try {
@@ -83,18 +84,38 @@ function searchFor(window, words) {
     ax.restoreClipboard(kept, changeCount);
   }
 }
+/**
+ * Lists the conversations a search came up with. WhatsApp can have a name of its own for someone,
+ * so what it found by their number counts as well, until the messages in it tell.
+ */
+function listFound(chat) {
+  const found = findAnywhere((_, id) => id === FOUND_CHAT);
+  const named = filterRows(found, chat);
+  chat.isFoundByNumber = named.length === 0 && chat.phone !== "";
+  return chat.isFoundByNumber ? found : named;
+}
+/** Opens a conversation. WhatsApp may not hear the first press right after it woke up. */
+function pressUntilOpen(window, chat, listChats) {
+  until(OPEN_SECONDS, () => {
+    const [row] = listChats();
+    if (row) pressRow(row);
+    return until(1, () => isRightChat(window, chat));
+  });
+}
 /** Opens a conversation from the list, or by searching for its number or name. */
 function openOutOfSight(window, chat) {
-  const inSight = chat.hasNamesake ? [] : listRows(window, chat);
-  if (inSight.length === 1) return pressRow(inSight[0]);
+  const listInSight = () => (chat.hasNamesake ? [] : listRows(window, chat));
+  if (listInSight().length === 1) return pressUntilOpen(window, chat, listInSight);
   try {
     searchFor(window, chat.phone || clean(chat.names[0]));
-    const listFound = () => filterRows(findAnywhere((_, id) => id === FOUND_CHAT), chat);
-    const found = until(4, () => listFound().length > 0 && listFound());
+    ax.wait(0.5);
+    const found = until(4, () => {
+      const rows = listFound(chat);
+      return rows.length > 0 && rows;
+    });
     if (!found) refuse("whatsapp_chat_not_found");
     if (found.length > 1) refuse("whatsapp_same_name");
-    press(found[0], "whatsapp_chat_not_found");
-    ax.wait(0.5);
+    pressUntilOpen(window, chat, () => listFound(chat));
   } finally {
     closeSearch();
   }

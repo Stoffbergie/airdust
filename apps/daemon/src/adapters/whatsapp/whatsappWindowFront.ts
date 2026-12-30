@@ -58,4 +58,19 @@ function rest(window, home) {
     return ax.isSame(ax.readPlace(window), home);
   });
 }
+/** Does something in a WhatsApp that is out of sight, and always leaves it out of sight again. */
+function whileOutOfSight(window, work) {
+  let home = ax.readPlace(window);
+  try {
+    wake(window);
+    home = findHome(window, home);
+    hideMenu = () => {
+      wake(window);
+      stayBehind();
+    };
+    return work();
+  } finally {
+    rest(window, home);
+  }
+}
 `;
