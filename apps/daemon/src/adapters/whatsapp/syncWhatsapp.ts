@@ -11,7 +11,7 @@ import {
 } from "../chatSourceSync.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
 import { type AddedNames, forgetAddedNames, readAddedNames } from "./addedNames.ts";
-import { keepWhatsAppOpen } from "./whatsappApp.ts";
+import { keepWhatsAppOpen, stopFollowingWhatsApp } from "./whatsappApp.ts";
 import { createWhatsAppDriver } from "./whatsappDriver.ts";
 import {
   forgetWhatsAppStore,
@@ -60,6 +60,7 @@ export function isWhatsAppUnlocked(): boolean {
 export function lockWhatsApp(): void {
   isWanted = false;
   savedAddressBook = undefined;
+  stopFollowingWhatsApp();
   forgetWhatsAppChats();
   forgetWatchedMessages();
   forgetWhatsAppContacts();

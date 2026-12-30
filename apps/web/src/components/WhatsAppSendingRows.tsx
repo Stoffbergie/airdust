@@ -2,8 +2,10 @@ import { openDesktopSystemSettings } from "../lib/desktopHost.ts";
 import {
   addWhatsAppShortcut,
   allowWhatsAppWindow,
+  showWhatsAppInDock,
   useWhatsAppSending,
 } from "../lib/whatsappSending.ts";
+import { ShowAppInDockRow } from "./ShowAppInDockRow.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 
@@ -44,33 +46,43 @@ function WindowRow() {
 }
 
 /** What messages from Airdust need to go out with WhatsApp, and what is ready on this Mac. */
-export function WhatsAppSendingRows() {
+export function WhatsAppSendingRows({ revision }: { readonly revision: number }) {
   const { view, isAdding, hasFailed } = useWhatsAppSending({ isChecking: true });
   if (view === undefined) return null;
   return (
-    <SettingGroup heading="Sending">
-      <SettingRow
-        name="Messages"
-        note={
-          hasFailed ? "macOS could not make the shortcut" : "If macOS asks, choose Always Allow"
-        }
-      >
-        {view.hasShortcut && <span className="px-2 text-[13.5px] text-ink-muted">Ready</span>}
-        {!view.hasShortcut && isAdding && (
-          <span aria-live="polite" className="px-2 text-[13.5px] font-medium text-ink-muted">
-            Choose Add Shortcut
-          </span>
-        )}
-        {!view.hasShortcut && !isAdding && (
-          <ActionButton
-            aria-label="Set up sending messages"
-            onClick={() => void addWhatsAppShortcut()}
-          >
-            {hasFailed ? "Try again" : "Set up"}
-          </ActionButton>
-        )}
-      </SettingRow>
-      <WindowRow />
-    </SettingGroup>
+    <>
+      <SettingGroup heading="Sending">
+        <SettingRow
+          name="Messages"
+          note={
+            hasFailed ? "macOS could not make the shortcut" : "If macOS asks, choose Always Allow"
+          }
+        >
+          {view.hasShortcut && <span className="px-2 text-[13.5px] text-ink-muted">Ready</span>}
+          {!view.hasShortcut && isAdding && (
+            <span aria-live="polite" className="px-2 text-[13.5px] font-medium text-ink-muted">
+              Choose Add Shortcut
+            </span>
+          )}
+          {!view.hasShortcut && !isAdding && (
+            <ActionButton
+              aria-label="Set up sending messages"
+              onClick={() => void addWhatsAppShortcut()}
+            >
+              {hasFailed ? "Try again" : "Set up"}
+            </ActionButton>
+          )}
+        </SettingRow>
+        <WindowRow />
+      </SettingGroup>
+      <ShowAppInDockRow
+        appName="WhatsApp"
+        state={view.app}
+        revision={revision}
+        hiddenDetail="When off, it gets your messages out of sight"
+        closedDetail="Airdust opens it again in a few minutes"
+        onToggle={showWhatsAppInDock}
+      />
+    </>
   );
 }

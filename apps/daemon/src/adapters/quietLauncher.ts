@@ -1,4 +1,4 @@
-import { MAIL_BUNDLE_ID, readProgram } from "./mailProcess.ts";
+import { readProgram } from "./macApp.ts";
 
 const LAUNCHER_TIMEOUT_MS = 25_000;
 
@@ -85,11 +85,14 @@ function run(argv) {
 `;
 
 /**
- * Starts Mail in the background without a Dock icon, or asks it to quit the way the Dock does. The
- * Dock icon is left out with an option macOS does not document, so it is looked up on every start.
- * Without it Mail starts hidden, with its Dock icon. Neither sends Mail a script.
+ * Starts an app in the background without a Dock icon, or asks it to quit the way the Dock does.
+ * The Dock icon is left out with an option macOS does not document, so it is looked up on every
+ * start. Without it the app starts hidden, with its Dock icon. Neither sends the app a script.
  */
-export async function askQuietLauncher(task: "start" | "quit"): Promise<string | undefined> {
-  const args = ["-l", "JavaScript", "-e", LAUNCHER_SOURCE, task, MAIL_BUNDLE_ID];
+export async function askQuietLauncher(
+  task: "start" | "quit",
+  bundleId: string,
+): Promise<string | undefined> {
+  const args = ["-l", "JavaScript", "-e", LAUNCHER_SOURCE, task, bundleId];
   return (await readProgram("/usr/bin/osascript", args, LAUNCHER_TIMEOUT_MS))?.trim();
 }

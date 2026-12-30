@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type {
   AccountSummary,
-  AppleMailState,
+  MacAppState,
   ConfiguredSourceId,
   NetworkView,
   RsvpStatus,
@@ -57,7 +57,7 @@ interface SnapshotOptions {
   readonly nowMs: number;
   readonly liveSync: LiveSyncState | undefined;
   readonly network: NetworkView;
-  readonly appleMail: AppleMailState | undefined;
+  readonly appleMail: MacAppState | undefined;
   readonly parts: SnapshotParts;
 }
 

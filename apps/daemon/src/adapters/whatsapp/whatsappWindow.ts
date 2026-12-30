@@ -1,6 +1,7 @@
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import { asRecord } from "../jsonValue.ts";
 import { runMacTool } from "../macTool.ts";
+import { withQuietWhatsApp } from "./whatsappApp.ts";
 import type { WindowChat } from "./whatsappWindowChat.ts";
 import { WINDOW_ELEMENTS_SOURCE } from "./whatsappWindowElements.ts";
 import { WINDOW_FRONT_SOURCE } from "./whatsappWindowFront.ts";
@@ -70,7 +71,9 @@ export function runInWindow(describeChat: DescribeChat, task: WindowTask): Promi
   const answer = lastTask.then(async (): Promise<WindowAnswer> => {
     const chat = await describeNow(describeChat);
     if (typeof chat === "string") return { reason: chat, mayBeSent: false };
-    const { reason, mayBeSent, isLeft } = await runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
+    const { reason, mayBeSent, isLeft } = await withQuietWhatsApp(() =>
+      runProgram({ ...task, chat }, TASK_TIMEOUT_MS),
+    );
     if (typeof mayBeSent !== "boolean") return { reason: "whatsapp_no_answer", mayBeSent: true };
     return { mayBeSent, isLeft: isLeft === true, ...(typeof reason === "string" && { reason }) };
   });

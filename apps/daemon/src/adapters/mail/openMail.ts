@@ -1,28 +1,19 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off
 import * as NodeTimersPromises from "node:timers/promises";
 
-import { isMaildustRunning, isMailRunning, MAIL_BUNDLE_ID, readProgram } from "./mailProcess.ts";
+import { readProgram, waitUntil } from "../macApp.ts";
+import { askQuietLauncher } from "../quietLauncher.ts";
+import { isMaildustRunning, isMailRunning, MAIL_BUNDLE_ID } from "./mailProcess.ts";
 import type { MailScriptRunner, MailScriptRunResult } from "./mailScripting.ts";
-import { askQuietLauncher } from "./quietLauncher.ts";
 
 const START_TIMEOUT_MS = 20_000;
 const START_INTERVAL_MS = 500;
 const MAILDUST_RESTART_MS = 5000;
 
-/** Asks every moment whether something is so, until it is or the time is up. */
-export async function waitUntil(isSo: () => Promise<boolean>, timeoutMs: number): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await isSo())) {
-    if (Date.now() >= deadline) return false;
-    await NodeTimersPromises.setTimeout(START_INTERVAL_MS);
-  }
-  return true;
-}
-
 let runningStart: Promise<boolean> | undefined;
 
 async function startMail(): Promise<boolean> {
-  const answer = await askQuietLauncher("start");
+  const answer = await askQuietLauncher("start", MAIL_BUNDLE_ID);
   if (answer !== undefined && !answer.startsWith("failed")) return true;
   process.stderr.write(`[airdustd] Mail did not start quietly: ${answer ?? "no answer"}\n`);
   if (await isMailRunning()) return true;

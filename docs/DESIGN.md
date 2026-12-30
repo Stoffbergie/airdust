@@ -80,6 +80,15 @@ New mail only comes in while Apple Mail runs, so Airdust keeps it running out of
 - **Nothing here makes macOS ask for a permission.** The windows of a quiet Mail are only closed when Airdust may control Mail already.
 - The start without a Dock icon uses an option macOS does not document. Without it Mail starts hidden, with its Dock icon.
 
+### WhatsApp in the background
+
+New WhatsApp messages only come in while its Mac app runs, so Airdust keeps that running the way it keeps Apple Mail: no Dock icon, no windows, on the efficiency cores.
+
+- **It starts** within five minutes when it is closed, also after somebody quit it, and right away when a message has to go out.
+- **A WhatsApp that somebody opens** is any other app again, on all cores, and is left alone until it is quit or hidden with "Show WhatsApp in the Dock" in Settings. macOS puts one back in the Dock that is opened at login.
+- **Its Dock icon can come back for a moment** while Airdust sends a file or a reply with a quote, reacts, or marks a chat as read in its window. It goes away again two minutes later, unless the window was opened meanwhile.
+- **Hiding waits** until half a minute after the last message was handed over.
+
 ## New message
 
 One window starts every message, over the app and where Search opens. It asks one thing at a time.

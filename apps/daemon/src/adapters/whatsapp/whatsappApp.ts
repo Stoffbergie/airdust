@@ -1,66 +1,188 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodeTimersPromises from "node:timers/promises";
 
-import { areChatRequestsPaused } from "../chatReach.ts";
-import { runMacTool } from "../macTool.ts";
+import type { MacAppState } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
-const TOOL_TIMEOUT_MS = 20_000;
-const START_TIMEOUT_MS = 20_000;
-const START_INTERVAL_MS = 500;
+import { watchApp } from "../appWatch.ts";
+import { areChatRequestsPaused } from "../chatReach.ts";
+import { readAppProcess, readProgram, setBackgroundPace, waitUntil } from "../macApp.ts";
+import { askQuietLauncher } from "../quietLauncher.ts";
+
+const BUNDLE_ID = "net.whatsapp.WhatsApp";
+const OPEN_TIMEOUT_MS = 20_000;
+const START_WAIT_MS = 20_000;
+/** One that was only just started takes its time. */
+const QUIT_WAIT_MS = 45_000;
+const SHOW_WAIT_MS = 5000;
 /** WhatsApp connects and reads its database first. */
 const SETTLE_MS = 3000;
 /** Just under the five minutes between two passes while nobody looks, so that none is missed. */
 const LOOK_AGAIN_AFTER_MS = 4 * 60_000;
+/** WhatsApp may still be passing on what it was handed last. */
+const REST_MS = 30_000;
+/** The same rest before a restart nobody asked for, which has no hurry. */
+const LONG_REST_MS = 2 * 60_000;
+const REST_INTERVAL_MS = 1000;
 
 let lookAgainAtMs = 0;
-let currentStart: Promise<boolean> | undefined;
+let lastNeededAtMs = 0;
+let latestWish = 0;
+/** The WhatsApp whose pace was set last. */
+let paced: { readonly pid: number; readonly isQuiet: boolean } | undefined;
+let lastChange: Promise<unknown> = Promise.resolve();
+let stopWatching: (() => void) | undefined;
+let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Whether WhatsApp is running for the person this runs for. */
+const readWhatsApp = () => readAppProcess(BUNDLE_ID);
+
 export async function isWhatsAppOpen(): Promise<boolean> {
-  const user = process.getuid?.();
-  const owner = user === undefined ? [] : ["-u", String(user)];
-  const { hasWorked } = await runMacTool(
-    "/usr/bin/pgrep",
-    [...owner, "-x", "WhatsApp"],
-    TOOL_TIMEOUT_MS,
-  );
-  return hasWorked;
+  return (await readWhatsApp()).pid !== undefined;
 }
 
-async function startWhatsAppHidden(): Promise<boolean> {
-  const args = ["-g", "-j", "-b", "net.whatsapp.WhatsApp"];
-  const { hasWorked } = await runMacTool("/usr/bin/open", args, TOOL_TIMEOUT_MS);
-  if (!hasWorked) return false;
-  const deadline = Date.now() + START_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    await NodeTimersPromises.setTimeout(START_INTERVAL_MS);
-    if (!(await isWhatsAppOpen())) continue;
-    await NodeTimersPromises.setTimeout(SETTLE_MS);
-    return true;
+/** How WhatsApp runs, as macOS says it. */
+export async function readWhatsAppState(): Promise<MacAppState> {
+  const { pid, isQuiet } = await readWhatsApp();
+  if (pid === undefined) return "closed";
+  return isQuiet ? "hidden" : "shown";
+}
+
+/** Slows a WhatsApp without a Dock icon down, and one that somebody opened up again. */
+async function followPace(): Promise<void> {
+  const { pid, isQuiet } = await readWhatsApp();
+  if (pid === undefined || (paced?.pid === pid && paced.isQuiet === isQuiet)) return;
+  paced = { pid, isQuiet };
+  await setBackgroundPace(pid, isQuiet);
+}
+
+function followWhatsApp(): void {
+  if (stopWatching !== undefined) return;
+  const app = { bundleId: BUNDLE_ID, name: "WhatsApp", getPid: () => paced?.pid };
+  stopWatching = watchApp(app, () => void followPace());
+  process.once("exit", stopWatching);
+  void followPace();
+}
+
+/** Leaves WhatsApp to the person, on all cores, once Airdust no longer reads it. */
+export function stopFollowingWhatsApp(): void {
+  clearTimeout(hideTimer);
+  if (stopWatching === undefined) return;
+  stopWatching();
+  process.off("exit", stopWatching);
+  stopWatching = undefined;
+  if (paced?.isQuiet === true) void setBackgroundPace(paced.pid, false);
+  paced = undefined;
+}
+
+/** Has everything that needs WhatsApp wait while it starts or quits. */
+function changeWhatsApp<T>(run: () => Promise<T>): Promise<T> {
+  const change = lastChange.then(run);
+  lastChange = change.catch(() => undefined);
+  return change;
+}
+
+/** Starts WhatsApp without a Dock icon, or hidden with one where macOS does not allow that. */
+async function startQuietly(): Promise<boolean> {
+  if (await isWhatsAppOpen()) return true;
+  const answer = await askQuietLauncher("start", BUNDLE_ID);
+  if (answer === undefined || answer.startsWith("failed")) {
+    await readProgram("/usr/bin/open", ["-g", "-j", "-b", BUNDLE_ID], OPEN_TIMEOUT_MS);
   }
-  return false;
+  if (!(await waitUntil(isWhatsAppOpen, START_WAIT_MS))) return false;
+  await followPace();
+  await NodeTimersPromises.setTimeout(SETTLE_MS);
+  return true;
 }
 
 /**
- * Starts WhatsApp hidden when it is closed, and says whether it is open then. Only while it is open
- * does it write what was sent in its database. Who asks while it starts waits for that same start.
+ * Starts WhatsApp out of sight when it is closed, and says whether it is open then. Only while it
+ * is open does it write what was sent in its database.
  */
 export async function openWhatsAppHidden(): Promise<boolean> {
-  if (currentStart !== undefined) return currentStart;
-  if (await isWhatsAppOpen()) return true;
-  currentStart ??= startWhatsAppHidden().finally(() => {
-    currentStart = undefined;
-  });
-  return currentStart;
+  lastNeededAtMs = Date.now();
+  return changeWhatsApp(startQuietly);
 }
 
 /**
- * Starts WhatsApp hidden when it was closed, as nothing new gets in its database otherwise. Looks
- * every four minutes at most, and leaves it closed while offline.
+ * Starts WhatsApp out of sight when it was closed, as nothing new gets in its database otherwise.
+ * Looks every four minutes at most, and leaves it closed while offline.
  */
 export async function keepWhatsAppOpen(): Promise<void> {
+  followWhatsApp();
   if (Date.now() < lookAgainAtMs || areChatRequestsPaused()) return;
   lookAgainAtMs = Date.now() + LOOK_AGAIN_AFTER_MS;
-  if (await openWhatsAppHidden()) return;
+  if (await changeWhatsApp(startQuietly)) return;
   process.stderr.write("[airdustd] WhatsApp was closed and could not be started\n");
+}
+
+/** Takes WhatsApp out of the Dock. macOS only does that at a start, so an open one quits first. */
+async function restartQuietly(): Promise<void> {
+  if ((await readWhatsAppState()) === "shown") {
+    await askQuietLauncher("quit", BUNDLE_ID);
+    if (!(await waitUntil(async () => !(await isWhatsAppOpen()), QUIT_WAIT_MS))) {
+      throw new KnownFailure("WhatsApp did not quit. It may be asking you something.");
+    }
+  }
+  if (!(await startQuietly())) throw new Error("WhatsApp did not start");
+  if ((await readWhatsAppState()) === "shown") throw new Error("macOS left WhatsApp in the Dock");
+}
+
+/** Hides WhatsApp once it has passed on what it was handed, unless it is to be shown meanwhile. */
+export async function hideWhatsApp(): Promise<void> {
+  latestWish += 1;
+  const wish = latestWish;
+  while (Date.now() < lastNeededAtMs + REST_MS) {
+    await NodeTimersPromises.setTimeout(REST_INTERVAL_MS);
+  }
+  await changeWhatsApp(async () => {
+    if (wish === latestWish) await restartQuietly();
+  });
+}
+
+/** Opens WhatsApp as any other app, in front and with its Dock icon. */
+export async function showWhatsApp(): Promise<void> {
+  latestWish += 1;
+  clearTimeout(hideTimer);
+  await changeWhatsApp(async () => {
+    await readProgram("/usr/bin/open", ["-b", BUNDLE_ID], OPEN_TIMEOUT_MS);
+    const isShown = async () => (await readWhatsAppState()) === "shown";
+    if (!(await waitUntil(isShown, SHOW_WAIT_MS))) throw new Error("WhatsApp did not open");
+  });
+}
+
+function hideAgainLater(): void {
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => void hideAgain(), LONG_REST_MS);
+  hideTimer.unref();
+}
+
+/** Leaves a WhatsApp alone that somebody has opened by now. */
+async function hideAgain(): Promise<void> {
+  if (Date.now() < lastNeededAtMs + LONG_REST_MS) {
+    hideAgainLater();
+    return;
+  }
+  try {
+    await changeWhatsApp(async () => {
+      const { pid, isHidden } = await readWhatsApp();
+      if (pid !== undefined && isHidden) await restartQuietly();
+    });
+  } catch (error) {
+    process.stderr.write(`[airdustd] WhatsApp stayed in the Dock: ${String(error)}\n`);
+  }
+}
+
+/**
+ * Runs something that uses WhatsApp's window. A link to a chat brings its Dock icon back, so a
+ * WhatsApp that had none before is started again without one a while later.
+ */
+export async function withQuietWhatsApp<T>(run: () => Promise<T>): Promise<T> {
+  lastNeededAtMs = Date.now();
+  const { isQuiet } = await readWhatsApp();
+  try {
+    return await run();
+  } finally {
+    lastNeededAtMs = Date.now();
+    if (isQuiet && (await readWhatsAppState()) === "shown") hideAgainLater();
+  }
 }
