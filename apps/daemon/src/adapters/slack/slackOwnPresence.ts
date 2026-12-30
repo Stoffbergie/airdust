@@ -10,6 +10,7 @@ import {
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
 import { SlackLine } from "./slackLine.ts";
+import { decodeEntities } from "./slackMarkup.ts";
 import { getUnlockedSlackSession } from "./slackSessionReader.ts";
 
 const MAX_STATUS_LENGTH = 100;
@@ -89,12 +90,12 @@ function isOwnersStatus(
   profile: Record<string, unknown>,
   toldLines: ReadonlyArray<StatusLine>,
 ): boolean {
-  if (asString(profile["status_text"]) === "" && asString(profile["status_emoji"]) === "") {
-    return false;
-  }
+  const text = decodeEntities(asString(profile["status_text"]));
+  if (text === "" && asString(profile["status_emoji"]) === "") return false;
+  const shown = { ...profile, status_text: text };
   return !toldLines
     .map(writeStatus)
-    .some((told) => Object.entries(told).every(([field, value]) => profile[field] === value));
+    .some((told) => Object.entries(told).every(([field, value]) => shown[field] === value));
 }
 
 /**
