@@ -1,8 +1,10 @@
 import { type DefaultTreeAdapterMap, parseFragment } from "parse5";
 
+import type { OwnEmoji } from "../../store/ownEmoji.ts";
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import type { ParsedChatFile, ParsedChatLink } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
+import { COMPANY_EMOJI_TYPE, isTeamsEmoji, readCompanyEmojiKey } from "./teamsElements.ts";
 
 type Element = DefaultTreeAdapterMap["element"];
 type ParentNode = DefaultTreeAdapterMap["parentNode"];
@@ -116,8 +118,23 @@ function readMedia({ element, kind }: MediaElement, index: number): ParsedChatFi
 export function readTeamsMedia(html: string): ReadonlyArray<ParsedChatFile> {
   if (!/<(?:img|video|audio)\b/i.test(html)) return [];
   return listMedia(parseFragment(html))
-    .filter(({ element }) => readAttributes(element).get("itemtype") !== EMOJI_TYPE)
+    .filter(({ element }) => {
+      const isDrawing = readAttributes(element).get("itemtype") === EMOJI_TYPE;
+      return !isDrawing && !isTeamsEmoji(element);
+    })
     .map(readMedia);
+}
+
+/** Lists the emoji a company made that stand in a Teams message. */
+export function readCompanyEmoji(html: string): ReadonlyArray<OwnEmoji> {
+  if (!html.includes(COMPANY_EMOJI_TYPE)) return [];
+  return listMedia(parseFragment(html)).flatMap(({ element }) => {
+    const attributes = readAttributes(element);
+    const key = attributes.get("itemid") ?? "";
+    const emoji = readCompanyEmojiKey(key);
+    const isCompanyMade = attributes.get("itemtype") === COMPANY_EMOJI_TYPE;
+    return isCompanyMade && emoji !== undefined ? [{ name: emoji.name, pictureUrl: key }] : [];
+  });
 }
 
 function asRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {

@@ -13,6 +13,7 @@ interface CachedOwnEmojiNames {
   readonly revision: number;
 }
 
+const APPS_WITH_OWN_EMOJI = /^(?:slack|teams):/;
 const EMPTY_CATALOG: OwnEmojiCatalog = { names: new Set(), version: undefined };
 const cachedNamesByAccount = new Map<string, CachedOwnEmojiNames>();
 const pendingNameReads = new Map<string, Promise<void>>();
@@ -59,22 +60,19 @@ export function readCachedOwnEmojiCatalog(accountId: string): OwnEmojiCatalog {
   return cachedNamesByAccount.get(accountId)?.catalog ?? EMPTY_CATALOG;
 }
 
-/** Where the picture of an emoji is that a Slack workspace made itself. */
+/** Where the picture of an emoji is that a workspace made itself. */
 export function ownEmojiUrl(accountId: string | undefined, name: string, version?: string): string {
   const params = new URLSearchParams({ accountId: accountId ?? "", name });
   if (version !== undefined && version.length > 0) params.set("v", version);
   return `/api/own-emoji?${params.toString()}`;
 }
 
-/**
- * Cached catalog of known custom Slack emoji for an account, updated when workspace revisions
- * advance.
- */
+/** Cached catalog of known custom emoji for an account, updated when workspace revisions advance. */
 export function useOwnEmojiCatalog(
   accountId: string | undefined,
   revision: number,
 ): OwnEmojiCatalog {
-  const key = accountId?.startsWith("slack:") === true ? accountId : "";
+  const key = accountId !== undefined && APPS_WITH_OWN_EMOJI.test(accountId) ? accountId : "";
   const catalog = useSyncExternalStore(
     (listener) => subscribeOwnEmojiNames(key, listener),
     () => readCachedOwnEmojiCatalog(key),
@@ -86,11 +84,11 @@ export function useOwnEmojiCatalog(
   return catalog;
 }
 
-/** The emoji of one Slack workspace: those known here at once, then what Slack has now. */
+/** The own emoji of one workspace: those known here at once, then what Slack has now. */
 export function useOwnEmoji(accountId: string | undefined): OwnEmojiList | undefined {
   const [found, setFound] = useState<OwnEmojiList & { readonly accountId: string }>();
   useEffect(() => {
-    if (accountId?.startsWith("slack:") !== true) return undefined;
+    if (accountId === undefined || !APPS_WITH_OWN_EMOJI.test(accountId)) return undefined;
     let isCurrent = true;
     const load = async (refresh: boolean) => {
       const params = { accountId, refresh };

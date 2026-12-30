@@ -1,6 +1,6 @@
 // @effect-diagnostics globalFetch:off globalDate:off
 import type { WrittenText } from "@airdust/contracts";
-import { readPlainText } from "@airdust/shared/writtenText";
+import { linkAddresses, readPlainText } from "@airdust/shared/writtenText";
 
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type {
@@ -25,6 +25,7 @@ import {
   type TeamsApiDeps,
   type TeamsAuthSession,
 } from "./teamsApi.ts";
+import { drawCompanyEmoji, nameCompanyEmoji, readCompanyEmojiKeys } from "./teamsCompanyEmoji.ts";
 import { pinnedTeamsFetch } from "./teamsHttp.ts";
 import { isTeamsPicture, uploadTeamsPictures } from "./teamsPictures.ts";
 import { findTeamsReplyPlace, type TeamsReplyQuote } from "./teamsReplyPlace.ts";
@@ -107,6 +108,7 @@ async function postTeamsMessageDirect(
   args: {
     readonly conversationId: string;
     readonly written: WrittenText;
+    readonly companyEmojiKeys: ReadonlyMap<string, string>;
     readonly quote: TeamsReplyQuote | undefined;
     readonly pictures: Pick<
       Awaited<ReturnType<typeof uploadTeamsPictures>>,
@@ -122,7 +124,11 @@ async function postTeamsMessageDirect(
       ? `${args.conversationId};messageid=${args.rootMessageId}`
       : args.conversationId;
   const url = `${session.chatService}/v1/users/ME/conversations/${encodeURIComponent(targetConv)}/messages`;
-  const { content, mentions } = toTeamsContent(args.written, args.pictures.htmlByFileId);
+  const written = nameCompanyEmoji(linkAddresses(args.written), args.companyEmojiKeys.keys());
+  const { content, mentions } = toTeamsContent(written, {
+    pictures: args.pictures.htmlByFileId,
+    companyEmoji: drawCompanyEmoji(session, args.companyEmojiKeys),
+  });
   const response = await pinnedTeamsFetch(
     url,
     {
@@ -206,6 +212,7 @@ export async function sendTeamsOutboxRow(
       {
         conversationId: target.externalId,
         written: target.written,
+        companyEmojiKeys: readCompanyEmojiKeys(store, row.accountId),
         quote: target.quote,
         pictures,
         rootMessageId: target.parentExternalId,

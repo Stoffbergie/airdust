@@ -246,9 +246,14 @@ export async function linkOlderQuotes(
   return hasChanged;
 }
 
-/** Clears sync cursors once for Teams conversations still holding legacy card fallback items. */
-export function resetStaleTeamsCardContainers(store: StoreDb, accountId: string): void {
-  const cursorKey = `teams_cards_reparse_v1:${accountId}`;
+/** Runs a change of what is stored for an account, unless that was done before under this name. */
+export function runOnceForAccount(
+  store: StoreDb,
+  accountId: string,
+  name: string,
+  change: () => void,
+): void {
+  const cursorKey = `${name}:${accountId}`;
   const done = sqlGet<{ readonly cursor_value: string }>(
     store.db,
     `SELECT cursor_value FROM sync_cursors WHERE account_id = ? AND container_id = ?`,
@@ -256,20 +261,8 @@ export function resetStaleTeamsCardContainers(store: StoreDb, accountId: string)
     cursorKey,
   );
   if (done !== undefined) return;
-  const rows = sqlAll<{ readonly container_id: string }>(
-    store.db,
-    `SELECT DISTINCT container_id FROM items
-     WHERE account_id = ? AND source = 'teams'
-       AND (snippet LIKE '%go.skype.com/cards.unsupported%'
-            OR snippet LIKE '%Card - access it on %')`,
-    accountId,
-  );
   store.transaction(() => {
-    for (const { container_id } of rows) {
-      updateChatContainerMeta(store, container_id, {
-        activityKey: undefined,
-      });
-    }
+    change();
     store.db
       .prepare(
         `INSERT INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
@@ -277,5 +270,22 @@ export function resetStaleTeamsCardContainers(store: StoreDb, accountId: string)
          ON CONFLICT(account_id, container_id) DO UPDATE SET cursor_value = excluded.cursor_value`,
       )
       .run(accountId, cursorKey, Date.now());
+  });
+}
+
+/** Clears sync cursors once for Teams conversations still holding legacy card fallback items. */
+export function resetStaleTeamsCardContainers(store: StoreDb, accountId: string): void {
+  runOnceForAccount(store, accountId, "teams_cards_reparse_v1", () => {
+    const rows = sqlAll<{ readonly container_id: string }>(
+      store.db,
+      `SELECT DISTINCT container_id FROM items
+       WHERE account_id = ? AND source = 'teams'
+         AND (snippet LIKE '%go.skype.com/cards.unsupported%'
+              OR snippet LIKE '%Card - access it on %')`,
+      accountId,
+    );
+    for (const { container_id } of rows) {
+      updateChatContainerMeta(store, container_id, { activityKey: undefined });
+    }
   });
 }

@@ -8,6 +8,7 @@ import {
   chatListContinuation,
   chatListMarker,
 } from "../chatBody.ts";
+import { readTeamsEmoji } from "./teamsElements.ts";
 import { listTableCells, MAX_DEPTH } from "./teamsTable.ts";
 
 type ChildNode = DefaultTreeAdapterMap["childNode"];
@@ -192,13 +193,15 @@ function appendWhole(
       body.append(outer.kind, "\n", outer.kind === "code" ? {} : outer.style);
       return true;
     case "img": {
-      if (readAttribute(element, "itemtype") !== EMOJI_TYPE) {
+      const isDrawing = readAttribute(element, "itemtype") === EMOJI_TYPE;
+      const emoji = isDrawing ? readAttribute(element, "alt") : readTeamsEmoji(element);
+      if (emoji === undefined) {
         const pictureId = outer.pictures.get(readAttribute(element, "src"))?.shift();
         if (pictureId !== undefined && outer.kind === "text") body.appendPicture(pictureId);
         return true;
       }
       setInLine(body, outer);
-      body.append(outer.kind, readAttribute(element, "alt"), outer.style);
+      body.append(outer.kind, emoji, outer.style);
       return true;
     }
     case "table":

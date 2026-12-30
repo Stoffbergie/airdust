@@ -1,10 +1,11 @@
 // @effect-diagnostics globalDate:off
-import type { WrittenSpan, WrittenText } from "@airdust/contracts";
+import type { WrittenText } from "@airdust/contracts";
 
 import type { ChatConversationRef, ChatMessageRef, OpenedChatMessage } from "../chatDriver.ts";
 import { listEditableTexts } from "../chatEditableText.ts";
 import { ChatEditRefusal, refuseLossyEdit } from "../chatEditRefusal.ts";
 import { asExactString } from "../jsonValue.ts";
+import { nameOwnEmoji } from "../ownEmojiInText.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { readSlackFiles } from "./slackFiles.ts";
 import {
@@ -51,20 +52,6 @@ async function fetchRawMessage(
     throw new ChatEditRefusal({ message: "It is not in Slack any more." });
   }
   return raw;
-}
-
-/** Names the own emoji of the workspace, which a text only has as `:name:`. */
-function nameOwnEmoji(written: WrittenText, ownEmoji: ReadonlyArray<string>): WrittenText {
-  if (ownEmoji.length === 0) return written;
-  const names = new RegExp(`(${ownEmoji.map((name) => name.replaceAll("+", "\\+")).join("|")})`);
-  const nameIn = (span: WrittenSpan): ReadonlyArray<WrittenSpan> => {
-    if (span.href !== undefined || span.mentionId !== undefined) return [span];
-    const parts = span.text.split(names).filter((text) => text.length > 0);
-    return parts.map((text) =>
-      ownEmoji.includes(text) ? { ...span, text, emoji: text.slice(1, -1) } : { ...span, text },
-    );
-  };
-  return written.map((line) => ({ ...line, spans: line.spans.flatMap(nameIn) }));
 }
 
 function hasBlocks(raw: Record<string, unknown>): boolean {

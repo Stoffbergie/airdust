@@ -9,7 +9,7 @@ import type { StoreDb } from "./StoreDb.ts";
 /** An emoji people of a workspace made themselves. */
 export interface OwnEmoji {
   readonly name: string;
-  /** The public address of its picture. */
+  /** The public address of its picture, or what Teams calls the emoji, as `name;id`. */
   readonly pictureUrl: string;
 }
 
@@ -24,6 +24,15 @@ function hashCatalog(
     }
   }
   return (hash >>> 0).toString(36);
+}
+
+/** Lists every emoji known of one workspace, with where its picture is. */
+export function listOwnEmojiPictures(db: DatabaseSync, accountId: string): ReadonlyArray<OwnEmoji> {
+  return sqlAll<OwnEmoji>(
+    db,
+    `SELECT name, picture_url AS pictureUrl FROM own_emoji WHERE account_id = ?`,
+    accountId,
+  );
 }
 
 /** Lists the emoji of one workspace. Nothing is left of them while its account is off. */
@@ -49,6 +58,23 @@ export function listOwnEmoji(
   };
 }
 
+/** Stores emoji next to those that are known already, and returns whether the catalog changed. */
+export function addOwnEmoji(
+  db: DatabaseSync,
+  accountId: string,
+  emoji: ReadonlyArray<OwnEmoji>,
+): boolean {
+  const save = db.prepare(
+    `INSERT INTO own_emoji(account_id, name, picture_url)
+     SELECT id, ?, ? FROM accounts WHERE id = ?
+     ON CONFLICT(account_id, name) DO UPDATE
+     SET picture_url = excluded.picture_url, content_type = NULL, bytes = NULL
+     WHERE picture_url != excluded.picture_url`,
+  );
+  const saved = emoji.map(({ name, pictureUrl }) => save.run(name, pictureUrl, accountId));
+  return saved.some(({ changes }) => Number(changes) > 0);
+}
+
 /** Stores which emoji a workspace has now, and returns whether the catalog changed. */
 export function saveOwnEmoji(
   store: StoreDb,
@@ -65,16 +91,7 @@ export function saveOwnEmoji(
       )
       .run(accountId, names);
     if (Number(removed.changes) > 0) changed = true;
-    const save = store.db.prepare(
-      `INSERT INTO own_emoji(account_id, name, picture_url)
-       SELECT id, ?, ? FROM accounts WHERE id = ?
-       ON CONFLICT(account_id, name) DO UPDATE
-       SET picture_url = excluded.picture_url, content_type = NULL, bytes = NULL
-       WHERE picture_url != excluded.picture_url`,
-    );
-    for (const { name, pictureUrl } of emoji) {
-      if (Number(save.run(name, pictureUrl, accountId).changes) > 0) changed = true;
-    }
+    if (addOwnEmoji(store.db, accountId, emoji)) changed = true;
   });
   return changed;
 }

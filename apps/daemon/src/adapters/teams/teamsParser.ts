@@ -2,6 +2,7 @@
 import type { ChatBodyBlock, ChatReactionView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import type { OwnEmoji } from "../../store/ownEmoji.ts";
 import { toPersonKey } from "../../store/personPictures.ts";
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import { readAnsweredExternalId } from "../../store/quotedThreads.ts";
@@ -14,9 +15,11 @@ import {
 } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { parseTeamsMessageCards } from "./teamsCards.ts";
+import { readCompanyEmojiKey } from "./teamsElements.ts";
 import { parseTeamsHtml, type PicturesInText } from "./teamsHtml.ts";
 import {
   addTeamsVoiceCards,
+  readCompanyEmoji,
   readTeamsFiles,
   readTeamsLinks,
   readTeamsMedia,
@@ -75,6 +78,20 @@ function readReactions(
       };
     })
     .filter((reaction) => reaction.key.length > 0 && reaction.count > 0);
+}
+
+/** Lists the emoji of a company in the text and the reactions, or nothing without any. */
+function listCompanyEmoji(
+  raw: Record<string, unknown>,
+  reactions: ReadonlyArray<ChatReactionView>,
+): ReadonlyArray<OwnEmoji> | undefined {
+  const written = isPlainText(raw) ? [] : readCompanyEmoji(asString(raw["content"]));
+  const reacted = reactions.flatMap(({ key = "" }) => {
+    const emoji = readCompanyEmojiKey(key);
+    return emoji === undefined ? [] : [{ name: emoji.name, pictureUrl: key }];
+  });
+  const used = [...written, ...reacted];
+  return used.length > 0 ? used : undefined;
 }
 
 /** Whether a message names all who are here. One that points to another channel does not. */
@@ -178,6 +195,7 @@ export function parseTeamsMessage(
   const from = asString(raw["from"]);
   const senderSubjectId = from || senderName.toLowerCase();
   const visual = buildSenderVisual(senderName);
+  const reactions = readReactions(properties, selfMri);
   return {
     externalId,
     clientMessageId: asString(raw["clientmessageid"]) || undefined,
@@ -194,8 +212,9 @@ export function parseTeamsMessage(
     isMention: isMentioned(properties, selfMri),
     isForEveryone: isForEveryone(raw),
     replyCount: 0,
-    reactions: readReactions(properties, selfMri),
+    reactions,
     files,
     links: readTeamsLinks(properties),
+    ownEmoji: listCompanyEmoji(raw, reactions),
   };
 }

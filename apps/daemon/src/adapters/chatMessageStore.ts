@@ -5,6 +5,7 @@ import type { ChatSourceId } from "@airdust/contracts";
 
 import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../store/chatAuthorId.ts";
 import { hasOutdatedReactions, showWaitingReaction } from "../store/chatReactions.ts";
+import { addOwnEmoji } from "../store/ownEmoji.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { readAnsweredExternalId } from "../store/quotedThreads.ts";
 import { DELETED_FLAG, MENTION_FLAG, SELF_FLAG, UNNAMED_FLAG } from "../store/shownInChannel.ts";
@@ -193,6 +194,7 @@ function storeChatMessage(
   });
   applyProviderFields(store, message, { itemId, revision, answeredId });
   replaceMessageFiles(store, target, message, { itemId, threadId });
+  addOwnEmoji(store.db, target.accountId, message.ownEmoji ?? []);
   return true;
 }
 

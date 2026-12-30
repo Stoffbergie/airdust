@@ -52,11 +52,14 @@ export async function ensureOwnEmoji(store: StoreDb, driver: ChatDriver): Promis
   return refreshOwnEmoji(store, driver);
 }
 
-/** Finds the picture of an emoji, which is read the first time it is shown. */
+/**
+ * Finds the picture of an emoji, which is read the first time it is shown. An account that is
+ * signed out has no driver, and can still show those that anyone can read.
+ */
 export async function readOwnEmojiPicture(
   store: StoreDb,
-  accountId: string,
-  name: string,
+  { accountId, name }: { readonly accountId: string; readonly name: string },
+  driver: ChatDriver | undefined,
   signal?: AbortSignal,
 ): Promise<PersonPicture | undefined> {
   const emoji = findOwnEmoji(store.db, accountId, name);
@@ -64,7 +67,8 @@ export async function readOwnEmojiPicture(
   const { pictureUrl, contentType, bytes } = emoji;
   if (contentType !== null && bytes !== null) return { contentType, bytes };
   if (isChatAccountPaused(accountId)) return undefined;
-  const picture = await fetchSlackEmojiPicture(pictureUrl, signal).catch(() => undefined);
+  const fetchPicture = driver?.fetchOwnEmojiPicture ?? fetchSlackEmojiPicture;
+  const picture = await fetchPicture(pictureUrl, signal).catch(() => undefined);
   if (picture !== undefined) saveOwnEmojiPicture(store.db, { accountId, pictureUrl }, picture);
   return picture;
 }

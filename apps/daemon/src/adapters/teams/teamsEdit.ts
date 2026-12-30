@@ -13,8 +13,10 @@ import {
   type TeamsAuthSession,
 } from "./teamsApi.ts";
 import { parseTeamsMessageCards } from "./teamsCards.ts";
+import { drawCompanyEmoji, nameCompanyEmoji } from "./teamsCompanyEmoji.ts";
 import { parseTeamsHtml } from "./teamsHtml.ts";
 import { splitKeptParts } from "./teamsKeptParts.ts";
+import { readCompanyEmoji } from "./teamsMedia.ts";
 import { outlineTeamsHtml } from "./teamsOutline.ts";
 import { parseTeamsMessage, readMentionedPeople, readTeamsMessageId } from "./teamsParser.ts";
 import { toTeamsContent } from "./teamsWritten.ts";
@@ -55,12 +57,17 @@ async function fetchRawMessage(
   throw new ChatEditRefusal({ message: "It is too old to change here." });
 }
 
+/** What an edited message keeps, and how the emoji of a company are drawn in it, by their name. */
+interface KeptParts extends ReturnType<typeof splitKeptParts> {
+  readonly companyEmoji: ReadonlyMap<string, string>;
+}
+
 function toEditedMessage(
   raw: Record<string, unknown>,
-  { quote, media }: ReturnType<typeof splitKeptParts>,
+  { quote, media, companyEmoji }: KeptParts,
   written: WrittenText,
 ) {
-  const { content, mentions } = toTeamsContent(written);
+  const { content, mentions } = toTeamsContent(written, { companyEmoji });
   return {
     content: `${quote}${content}${media}`,
     messagetype: "RichText/Html",
@@ -86,13 +93,12 @@ function isSameMessage(raw: Record<string, unknown>, other: Record<string, unkno
 }
 
 /** Reads the text of a message to edit, or nothing when it would not come out the same. */
-function toMessageToEdit(
-  raw: Record<string, unknown>,
-  kept: ReturnType<typeof splitKeptParts>,
-): MessageToEdit | undefined {
+function toMessageToEdit(raw: Record<string, unknown>, kept: KeptParts): MessageToEdit | undefined {
   const people = readMentionedPeople(raw);
   const texts = listEditableTexts(parseTeamsHtml(kept.own, people, { keepsEmptyLines: true }));
-  const written = texts.find((text) =>
+  const emojiNames = readCompanyEmoji(kept.own).map(({ name }) => name);
+  const named = texts.map((text) => nameCompanyEmoji(text, emojiNames));
+  const written = named.find((text) =>
     isSameMessage(raw, { ...raw, ...toEditedMessage(raw, kept, text) }),
   );
   return written && { written, answeredCount: parseTeamsHtml(kept.quote, people).length };
@@ -123,14 +129,22 @@ function toRequestBody(
 /** Reads a message in Teams to edit it, as long as its unchanged text would come out the same. */
 export async function openTeamsMessage(
   session: TeamsAuthSession,
-  message: TeamsMessageRef,
+  message: TeamsMessageRef & { readonly companyEmojiKeys: ReadonlyMap<string, string> },
   beforeAttempt: () => void,
   deps?: TeamsApiDeps,
 ): Promise<OpenedChatMessage> {
   const raw = await fetchRawMessage(session, message, deps);
   const hasCards = parseTeamsMessageCards(raw, new Map()) !== undefined;
   if (!EDITABLE_TYPES.has(asString(raw["messagetype"])) || hasCards) throw refuseLossyEdit("Teams");
-  const kept = splitKeptParts(readHtml(raw));
+  const parts = splitKeptParts(readHtml(raw));
+  const usedKeys = readCompanyEmoji(parts.own).map(
+    ({ name, pictureUrl }) => [name, pictureUrl] as const,
+  );
+  const companyEmojiKeys = new Map([...message.companyEmojiKeys, ...usedKeys]);
+  const kept = {
+    ...parts,
+    companyEmoji: drawCompanyEmoji(session, companyEmojiKeys),
+  };
   const text = toMessageToEdit(raw, kept);
   if (text === undefined) throw refuseLossyEdit("Teams");
   const send = async (written: WrittenText) => {

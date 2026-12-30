@@ -5,6 +5,7 @@ import type {
   ChatReactionView,
 } from "@airdust/contracts";
 
+import type { OwnEmoji } from "../store/ownEmoji.ts";
 import { toPersonKey } from "../store/personPictures.ts";
 import { listChatFileNames } from "./chatFileNames.ts";
 
@@ -71,6 +72,8 @@ export interface ParsedChatMessage {
   readonly files: ReadonlyArray<ParsedChatFile>;
   readonly links: ReadonlyArray<ParsedChatLink>;
   readonly buttons?: ReadonlyArray<ChatButtonView> | undefined;
+  /** Emoji people made themselves that it uses, where the provider only tells of them there. */
+  readonly ownEmoji?: ReadonlyArray<OwnEmoji> | undefined;
   /** True for what stays in the place of a deleted message. */
   readonly isDeleted?: boolean | undefined;
   /** What the provider sent, kept while someone in the message still has to be named. */

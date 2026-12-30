@@ -1,7 +1,13 @@
 import { type DefaultTreeAdapterMap, parseFragment, serializeOuter } from "parse5";
 
 import { ChatOutline, describeLink } from "../chatOutline.ts";
-import { isTeamsEmoji, isTeamsMedia, readAttribute, TEAMS_MENTION_TYPE } from "./teamsElements.ts";
+import {
+  COMPANY_EMOJI_TYPE,
+  isTeamsEmoji,
+  isTeamsMedia,
+  readAttribute,
+  TEAMS_MENTION_TYPE,
+} from "./teamsElements.ts";
 
 type ChildNode = DefaultTreeAdapterMap["childNode"];
 type Element = DefaultTreeAdapterMap["element"];
@@ -70,7 +76,8 @@ function listLooks(element: Element, people: OutlineContext["people"]): Readonly
 /** Adds an element without anything inside of it, and returns whether it was one. */
 function addLeaf(outline: ChatOutline, element: Element, { place, part, look }: Spot): boolean {
   if (isTeamsEmoji(element)) {
-    outline.addText(readAttribute(element, "alt"), look);
+    const isCompanyMade = readAttribute(element, "itemtype") === COMPANY_EMOJI_TYPE;
+    outline.addText(readAttribute(element, isCompanyMade ? "itemid" : "alt"), look);
     return true;
   }
   if (element.tagName !== "br") return false;

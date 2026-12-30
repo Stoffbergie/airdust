@@ -6,7 +6,7 @@ import type { Operation } from "./ScopeGuard.ts";
 
 const PROBLEMS = {
   unknownEmoji:
-    "There is no such emoji there. Use one sign, or a name as open shows it, such as :tada:. One the workspace just made can take half an hour to be known, and in Teams one your company made has to be a reaction somewhere first",
+    "There is no such emoji there. Use one sign, or a name as open shows it, such as :tada:. One the workspace just made can take half an hour to be known, and in Teams one your company made has to be used in a chat first",
   alreadyThere: "That reaction is there already",
   notThere: "The person has no such reaction there, so there is nothing to take back",
   alreadyWaiting:
