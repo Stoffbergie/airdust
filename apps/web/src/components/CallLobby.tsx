@@ -42,9 +42,10 @@ export function CallLobby(props: {
   const camera = useMediaInput("camera");
   const microphone = useMediaInput("microphone");
   const [speakerId, setSpeakerId] = useState<string>();
-  const { choices, meant } = findCallAccounts(liveUrl ?? joinUrl, props.accounts, event);
-  const [accountId, setAccountId] = useState<string>();
-  const account = choices.find(({ id }) => id === accountId) ?? meant;
+  const link = liveUrl ?? joinUrl;
+  const { choices, meant } = findCallAccounts(link, props.accounts, event);
+  const [chosen, setChosen] = useState<{ readonly id: string; readonly link: string }>();
+  const account = chosen?.link === link ? choices.find(({ id }) => id === chosen.id) : meant;
   const isRead = loaded.status !== "loading";
   const isAccountMissing = account === undefined && choices.length > 0;
   const lobby = { ...props.call, title: liveTitle };
@@ -83,7 +84,7 @@ export function CallLobby(props: {
       className="airdust-sheet-canvas airdust-backdrop-enter absolute inset-0 z-[45] col-[2/-1] row-start-1 m-0 flex h-auto max-h-none w-auto max-w-none min-w-0 flex-col border-0 p-0 text-ink"
     >
       <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-4 pl-6">
-        <SourceBrandIcon kind={findCallApp(liveUrl ?? joinUrl) ?? "calendar"} size={18} />
+        <SourceBrandIcon kind={findCallApp(link) ?? "calendar"} size={18} />
         <h2 className="min-w-0 truncate text-[15px] font-[650] text-ink" title={liveTitle}>
           {liveTitle}
         </h2>
@@ -116,8 +117,12 @@ export function CallLobby(props: {
             speakerId={speakerId}
             onChooseSpeaker={setSpeakerId}
           />
-          {isRead && choices.length > 1 && (
-            <CallAccountPicker accounts={choices} chosen={account} onChoose={setAccountId} />
+          {isRead && liveUrl !== undefined && (choices.length > 1 || isAccountMissing) && (
+            <CallAccountPicker
+              accounts={choices}
+              chosen={account}
+              onChoose={(id) => setChosen({ id, link })}
+            />
           )}
           <CallDeviceNote controls={{ camera, microphone }} />
         </div>

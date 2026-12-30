@@ -70,11 +70,12 @@ export function findCallAccounts(
   );
   const ownAddresses = listOwnAddresses(event, accounts);
   const owners = candidates.filter(({ address }) => ownAddresses.has(address.toLowerCase()));
-  const isForAnother = owners.length === 0 && event?.attendees.some(({ role }) => role === "You");
+  const namesMe = event?.attendees.some(({ role }) => role === "You") === true;
+  const isForAnother = app === "teams" && owners.length === 0 && namesMe;
   const told = combineNamed(owners, listNamedAccounts(ownLink ?? link, candidates));
   const fitting = told.length > 0 ? told : candidates;
   const merge = ownLink === undefined ? mergeSignIns : (same: Accounts) => same;
-  const [first, ...others] = merge(isForAnother === true ? candidates : fitting);
+  const [first, ...others] = merge(isForAnother ? candidates : fitting);
   return {
     choices: merge([...new Set([...fitting, ...candidates])]),
     meant: others.length === 0 ? first : undefined,
