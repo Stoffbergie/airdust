@@ -26,9 +26,11 @@ const EVENT_PROBLEMS: Readonly<Partial<Record<string, string>>> = {
   signed_out: "The person has to sign in to Teams again",
   sending_off: "Sending is turned off in Airdust",
   calendar_changes_off: "Calendar changes are turned off in Airdust",
+  changed_since: "The event was changed in the meantime. Read it again with open",
+  gone: "The event is no longer in the calendar",
   rate_limited: "Teams is busy. The person can try again in Airdust",
   over: "The event was over before it could go out",
-  calendar: "Apple Calendar did not take the event, so nobody was invited",
+  calendar: "Apple Calendar did not take this, so nothing changed there and nobody was invited",
   mail: "The event is in the calendar, but Apple Mail did not send the invite",
   no_access:
     "Its account or calendar was switched off in Airdust, or your access was taken away, so nobody was invited",

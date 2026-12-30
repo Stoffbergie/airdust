@@ -313,15 +313,24 @@ export function listScopedMeetingsWith(
   });
 }
 
+/** Finds an event that the person lets a connection read. */
+export function findReadableEvent(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  id: string,
+): CalendarRowSql | undefined {
+  const filter = readScopedCalendarFilter(db);
+  if (filter.isOff || filter.allowedTones?.length === 0) return undefined;
+  const row = findEventRow(db, id);
+  return row !== undefined && isReadable(row, accountIds, filter) ? row : undefined;
+}
+
 /** Opens one calendar event in the allowed calendars. */
 export function findEvent(
   db: DatabaseSync,
   accounts: AccountFilter,
   id: string,
 ): ScopedItem | undefined {
-  const filter = readScopedCalendarFilter(db);
-  if (filter.isOff || filter.allowedTones?.length === 0) return undefined;
-  const row = findEventRow(db, id);
-  if (row === undefined || !isReadable(row, accounts.ids, filter)) return undefined;
-  return mapEvent(row, accounts.ids);
+  const row = findReadableEvent(db, accounts.ids, id);
+  return row && mapEvent(row, accounts.ids);
 }

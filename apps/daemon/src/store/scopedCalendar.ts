@@ -4,11 +4,17 @@ import type { DatabaseSync } from "node:sqlite";
 import { toComparedTitle } from "@airdust/shared/calendarLayout";
 
 import type { CalendarRowSql } from "./CalendarQueries.ts";
+import {
+  type ChangeableEvent,
+  findChangeableEvent,
+  type UnchangeableReason,
+} from "./changeableEvent.ts";
 import { findInviteRoute, type InviteRoute } from "./draftEvent.ts";
 import { DAY_MS } from "./queryRows.ts";
 import {
   describeLastDay,
   describeTimes,
+  findReadableEvent,
   foldCalendars,
   hasReadableCalendar,
   listAsked,
@@ -127,6 +133,8 @@ export interface ScopedCalendar {
   listBusyTimes(range: TimeRange): BusyDays | undefined;
   /** Whether the person lets Airdust change calendars at all. */
   readonly canChange: boolean;
+  /** Reads an event to change it, or says why that is not possible. */
+  findChangeable(id: string): ChangeableEvent | UnchangeableReason;
   /** How people are invited to events of a calendar, or nothing when they cannot be. */
   findInviteKind(calendarId: string): InviteRoute["kind"] | undefined;
 }
@@ -140,6 +148,10 @@ export function openScopedCalendar(
     listEvents: (range, page) => listScopedEvents(db, accountIds, { range, page }),
     listBusyTimes: (range) => listScopedBusyTimes(db, accountIds, range),
     canChange: safety.allowCalendarChanges,
+    findChangeable: (id) =>
+      findReadableEvent(db, accountIds, id) === undefined
+        ? "notFound"
+        : findChangeableEvent(db, accountIds, id),
     findInviteKind: (calendarId) =>
       accountIds.includes(calendarId) ? findInviteRoute(db, calendarId)?.kind : undefined,
   };

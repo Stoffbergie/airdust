@@ -21,9 +21,9 @@ fn describe(name: &str, description: &str, annotations: Value, properties: Value
 
 /// Describes how to write for the person, with sending by itself only when that is allowed.
 fn describe_act(can_send: bool) -> Value {
-    let mut kinds = vec!["reply", "new", "react", "event", "status", "withdraw"];
+    let mut kinds = vec!["reply", "new", "react", "event", "change_event", "status", "withdraw"];
     let mut description =
-        "Write a message, react to a chat message, or write an event for a calendar, for the person to approve. Nobody is invited before that"
+        "Write a message, react to a chat message, or write or change an event in a calendar, for the person to approve. Nobody is invited before that"
             .to_string();
     if can_send {
         kinds.extend(["send", "send_new", "send_react", "send_event"]);
@@ -43,8 +43,8 @@ fn describe_act(can_send: bool) -> Value {
         annotations,
         json!({
             "do": { "type": "string", "enum": kinds },
-            "on": text("Id to answer or react to, or of your message. For new and send_new: a chat or mail addresses. For event and send_event: mail addresses to invite, if any"),
-            "text": text("**bold**, _italic_, <u>underline</u>, [words](https://...) and lines that start with - or 1. (lists) or > (quote) go out formatted. <@Ann Lee> mentions somebody in the Teams or Slack chat. For event and send_event: plain notes"),
+            "on": text("Id to answer or react to, or of your message. For new and send_new: a chat or mail addresses. For event and send_event: mail addresses to invite, if any. For change_event: the event, of which only what you give changes"),
+            "text": text("**bold**, _italic_, <u>underline</u>, [words](https://...) and lines that start with - or 1. (lists) or > (quote) go out formatted. <@Ann Lee> mentions somebody in the Teams or Slack chat. For events: plain notes, which take the place of the old ones"),
             "files": {
                 "type": "array",
                 "items": { "type": "string" },
@@ -54,10 +54,10 @@ fn describe_act(can_send: bool) -> Value {
             "account": plain,
             "emoji": text("For react: 👍, or a name like :tada:"),
             "remove": { "type": "boolean", "description": "Take the reaction back, also one the person put there" },
-            "start": text("Only for event and send_event, as are end, place and teams. Like 2026-12-08T14:00 in the person's time zone or 2026-12-08T14:00+02:00. Only days for a whole-day event"),
+            "start": text("Only for events, as are end and place. Like 2026-12-08T14:00 in the person's time zone or 2026-12-08T14:00+02:00. Only days for a whole-day event"),
             "end": plain,
             "place": plain,
-            "teams": { "type": "boolean", "description": "Add a Teams call" }
+            "teams": { "type": "boolean", "description": "Add a Teams call. Only for event and send_event" }
         }),
     )
 }
@@ -122,6 +122,7 @@ pub fn find_call(tool: &str, arguments: &Value) -> Result<Call, String> {
         "draft_reply" => "drafts.reply",
         "draft_message" => "drafts.message",
         "draft_event" => "drafts.event",
+        "change_event" => "drafts.eventChange",
         "send_reply" => "replies.send",
         "send_event" => "events.send",
         "message_status" => "messages.status",
@@ -157,6 +158,11 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         Some("status") => ("messages.status", "id", &[]),
         Some("withdraw") => ("messages.withdraw", "id", &[]),
         Some("event") => ("drafts.event", "to", &EVENT_FIELDS),
+        Some("change_event") => (
+            "drafts.eventChange",
+            "id",
+            &["text", "subject", "start", "end", "place"],
+        ),
         Some("send_event") => ("events.send", "to", &EVENT_FIELDS),
         Some("new") => (
             "drafts.message",
@@ -172,7 +178,7 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         Some("send_react") => ("reactions.send", "id", &["emoji", "remove"]),
         _ => {
             return Err(
-                "do has to be reply, new, react, event, status, withdraw, send, send_new, send_react or send_event"
+                "do has to be reply, new, react, event, change_event, status, withdraw, send, send_new, send_react or send_event"
                     .to_string(),
             );
         }
@@ -185,7 +191,7 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
     .collect();
     if !used.is_empty() && !unused.is_empty() {
         return Err(format!(
-            "{} cannot be used with this. An answer keeps the account and subject of the message, and only an event has times, a place and a call",
+            "{} cannot be used with this. An answer keeps the account and subject of the message, only an event has times, a place and a call, and a changed one stays in its calendar",
             unused.join(", ")
         ));
     }

@@ -112,14 +112,18 @@ function readEvent(params: Record<string, unknown>, calendarId: string) {
   };
 }
 
-function describeEvent(calendar: Calendar, { event }: ReturnType<typeof readEvent>) {
+/** Says when and where an event is, for the connection that wrote it. */
+export function describeEvent(
+  calendar: Pick<Calendar, "name">,
+  { event }: Pick<ReturnType<typeof readEvent>, "event">,
+) {
   const { startAt, endAt, isAllDay, locationName, withCall } = event;
   const write = (timestampMs: number) =>
     isAllDay ? formatLocalIso(timestampMs).slice(0, 10) : formatLocalIso(timestampMs);
   return {
     calendar: calendar.name,
     start: write(startAt),
-    end: write(endAt),
+    end: write(isAllDay ? Math.max(startAt, endAt - 1) : endAt),
     place: locationName || undefined,
     teams: withCall || undefined,
   };

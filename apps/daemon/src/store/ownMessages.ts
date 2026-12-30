@@ -4,6 +4,11 @@ import type { MeetingProblem } from "@airdust/contracts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import { readSendsAt } from "../outbox/sendGrace.ts";
 import type { AgentText } from "./agentDraftRow.ts";
+import {
+  createAgentEventChange,
+  type EventChange,
+  type EventChangeOutcome,
+} from "./AgentEventChange.ts";
 import { createAgentEventDraft, type DraftEventOutcome, type NewEvent } from "./AgentEventDraft.ts";
 import {
   createAgentMessageDraft,
@@ -89,6 +94,8 @@ export interface ScopedMessages {
   draftMessage(message: NewMessage): DraftMessageOutcome;
   /** Leaves a new event waiting for the person, in a calendar the connection may write drafts in. */
   draftEvent(event: NewEvent): DraftEventOutcome;
+  /** Leaves a change to an event waiting for the person, in such a calendar. */
+  draftEventChange(change: EventChange): EventChangeOutcome;
   /** Sends a reply without asking, in an account the connection may send from. */
   sendReply(itemId: string, message: AgentText): SendReplyOutcome;
   /** Sends a message of its own without asking, to anyone, in such an account. */
@@ -233,6 +240,8 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
     draftMessage: (message) => createAgentMessageDraft(store, { ...message, ...drafting }),
     draftEvent: (event) =>
       createAgentEventDraft(store, { ...event, connectionId, allowedIds: rights.draft }),
+    draftEventChange: (change) =>
+      createAgentEventChange(store, { ...change, connectionId, allowedIds: rights.draft }),
     sendReply: (itemId, message) => sendAgentReply(store, { ...grant, ...message, itemId }),
     sendMessage: (message) => sendAgentMessage(store, { ...grant, ...message }),
     draftReaction: (reaction) => createAgentReactionDraft(store, { ...reaction, ...drafting }),
