@@ -13,6 +13,7 @@ const CLEAR_CALENDAR_REFUSALS = new Set([
   "calendar_not_writable",
   "calendar_not_answerable",
   "event_not_found",
+  "eventkit_save_failed",
   "helper_missing",
   "helper_spawn_failed",
 ]);

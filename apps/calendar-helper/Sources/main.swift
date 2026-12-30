@@ -416,17 +416,15 @@ private let answerStatuses: [String: EKParticipantStatus] = [
     "declined": .declined,
 ]
 
+/// Every date of a series, past ones too. macOS refuses an answer for "this and later dates", and
+/// has no public name for this one.
+private let everyDate = EKSpan(rawValue: 4) ?? .thisEvent
+
 /// Answers an invite in its calendar, which tells the organiser. macOS has this for its own Calendar
 /// and describes it nowhere, so it is only used where the event has it and allows it.
-func answerInvite(store: EKEventStore, found: EKEvent, req: WriteEventRequest) {
+func answerInvite(store: EKEventStore, event: EKEvent, req: WriteEventRequest) {
     guard let status = answerStatuses[req.answer ?? ""] else {
         writeFailure("invalid_request_json")
-        return
-    }
-    let isForSeries = req.isForSeries == true
-    let first = isForSeries ? store.event(withIdentifier: found.eventIdentifier) : found
-    guard let event = first, event.calendar.calendarIdentifier == found.calendar.calendarIdentifier else {
-        writeFailure("event_not_found")
         return
     }
     let needed = ["setParticipationStatus:", "allowsParticipationStatusModifications"]
@@ -437,8 +435,9 @@ func answerInvite(store: EKEventStore, found: EKEvent, req: WriteEventRequest) {
         return
     }
     event.setValue(status.rawValue, forKey: "participationStatus")
+    let span = req.isForSeries == true ? everyDate : .thisEvent
     do {
-        try store.save(event, span: isForSeries ? .futureEvents : .thisEvent, commit: true)
+        try store.save(event, span: span, commit: true)
         printJson(WriteEventResponse(
             ok: true,
             error: nil,
@@ -522,7 +521,7 @@ func runEventCommand(mode: String) {
         return
     }
     if mode == "--answer" {
-        answerInvite(store: store, found: ev, req: req)
+        answerInvite(store: store, event: ev, req: req)
         return
     }
     guard ev.calendar.allowsContentModifications else {
