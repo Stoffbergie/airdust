@@ -360,7 +360,10 @@ export type IncomingCallView = typeof IncomingCallView.Type;
 
 /** What of a conversation comes into the inbox. */
 export const ChatNotifyView = Schema.Struct({
-  /** Posts are what people start in a channel, so without replies in threads and what apps write. */
+  /**
+   * Posts are what people start in a channel, so without what apps write and replies in threads,
+   * and every reply in a thread of the person.
+   */
   reach: Schema.Literals(["everything", "posts", "mentions", "nothing"]),
   /** How long nothing comes in. */
   quietFor: Schema.optional(Schema.Literals(["hour", "tomorrow", "always"])),

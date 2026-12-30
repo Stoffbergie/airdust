@@ -27,7 +27,8 @@ interface MentionRow {
 
 /**
  * Brings a stored message into the inbox once it turns out to mention the person, or to be a post
- * of somebody and not of an app, unless they have read it. Other messages are left alone.
+ * of somebody and not of an app or a reply in a thread of theirs, unless they have read it. Other
+ * messages are left alone.
  */
 export function projectLateMention(store: StoreDb, itemId: string): void {
   const row = sqlGet<MentionRow>(

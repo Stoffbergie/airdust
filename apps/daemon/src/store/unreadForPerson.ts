@@ -20,13 +20,13 @@ interface MessageForPerson {
 function findNewestUnread(
   db: DatabaseSync,
   containerId: string,
-  isMeantSql: string,
+  { isMeantSql, index }: { readonly isMeantSql: string; readonly index: string },
 ): MessageForPerson | undefined {
   return sqlGet<MessageForPerson>(
     db,
     `SELECT i.id AS target_id, i.thread_id, i.sender_name AS sender, i.created_at AS came_at,
             COALESCE(NULLIF(i.snippet, ''), ${buildChatFileNamesSql("i.id")}, '') AS snippet
-     FROM items i JOIN containers c ON c.id = i.container_id
+     FROM items i INDEXED BY ${index} JOIN containers c ON c.id = i.container_id
      LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
      WHERE i.container_id = ? AND ${isMeantSql} AND ${IS_UNREAD_SQL} AND ${COMES_TO_INBOX_SQL}
      ORDER BY i.created_at DESC LIMIT 1`,
@@ -42,7 +42,13 @@ export function findUnreadForPerson(
   db: DatabaseSync,
   containerId: string,
 ): MessageForPerson | undefined {
-  const mention = findNewestUnread(db, containerId, IS_MENTION_SQL);
-  const reply = findNewestUnread(db, containerId, IS_IN_OWN_THREAD_SQL);
+  const mention = findNewestUnread(db, containerId, {
+    isMeantSql: IS_MENTION_SQL,
+    index: "idx_items_mentions",
+  });
+  const reply = findNewestUnread(db, containerId, {
+    isMeantSql: IS_IN_OWN_THREAD_SQL,
+    index: "idx_items_replies",
+  });
   return (reply?.came_at ?? 0) > (mention?.came_at ?? 0) ? reply : mention;
 }
