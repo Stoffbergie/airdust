@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import type { OutOfOffice, OwnStatus } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import {
   type OwnPresenceState,
@@ -14,7 +15,7 @@ import type { StoreDb } from "./StoreDb.ts";
 
 /** This file next to the store names the accounts, one on each line. Without it all this is off. */
 const ACCOUNTS_FILE = "own-presence";
-/** Stands before what an account may or may not know, because it never answered. */
+/** Stands before all that an account may know, because it did not answer the last time. */
 const UNSURE = "?";
 
 export type ToldKind = "toldStatus" | "toldOutOfOffice";
@@ -40,11 +41,17 @@ function forgetTold(
   return Object.fromEntries(Object.entries(told).filter(([, choiceTold]) => choiceTold !== known));
 }
 
-function readWantedIds(dataDir: string): ReadonlyArray<string> {
+function readTold(text: string | undefined): ReadonlyArray<OwnStatus | OutOfOffice> {
+  if (text === undefined) return [];
+  return [JSON.parse(text.startsWith(UNSURE) ? text.slice(UNSURE.length) : text)].flat();
+}
+
+/** Nothing means that the file is there and could not be read, which is not an empty list. */
+function readWantedIds(dataDir: string): ReadonlyArray<string> | undefined {
   try {
     return NodeFS.readFileSync(NodePath.join(dataDir, ACCOUNTS_FILE), "utf8").split("\n");
-  } catch {
-    return [];
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "ENOENT" ? [] : undefined;
   }
 }
 
@@ -65,12 +72,13 @@ export class OwnPresenceChoices {
        ORDER BY label`,
     );
     if (mode === "local-fixtures") return accounts;
-    const wanted = readWantedIds(NodePath.dirname(store.dbPath));
+    const wanted = readWantedIds(NodePath.dirname(store.dbPath)) ?? [];
     return accounts.filter(({ id }) => wanted.includes(id));
   }
 
   /** Accounts that are not shown any more and still have something to take back. */
   listLeftIds(): ReadonlyArray<string> {
+    if (readWantedIds(NodePath.dirname(this.options.store.dbPath)) === undefined) return [];
     const { toldStatus, toldOutOfOffice } = this.read();
     const shownIds = new Set(this.listAccounts().map(({ id }) => id));
     const toldIds = new Set([...Object.keys(toldStatus), ...Object.keys(toldOutOfOffice)]);
@@ -114,6 +122,15 @@ export class OwnPresenceChoices {
     return outOfOffice?.accountIds.includes(accountId) === true ? outOfOffice : undefined;
   }
 
+  /** Replies to others are messages, which only go out when sending is on. */
+  canReply(): boolean {
+    return this.options.mode === "local-fixtures" || this.options.store.allowSend;
+  }
+
+  requireReplies(): void {
+    if (!this.canReply()) throw new KnownFailure("Turn on sending first");
+  }
+
   /**
    * Tells an account something, and remembers what it knows. A choice counts as unsure until the
    * account answers, so that clearing it later also takes back what may have arrived.
@@ -124,16 +141,15 @@ export class OwnPresenceChoices {
     send: () => Promise<void>,
   ): Promise<void> {
     const text = JSON.stringify(wanted);
-    if (text !== undefined) this.noteTold(told, UNSURE + text);
+    const before = readTold(this.read()[told.kind][told.accountId]);
+    if (wanted !== undefined) this.noteTold(told, UNSURE + JSON.stringify([...before, wanted]));
     await send();
     this.noteTold(told, text);
   }
 
-  /** The time away that an account knows of for certain. */
-  readToldAway(accountId: string): OutOfOffice | undefined {
-    const text = this.read().toldOutOfOffice[accountId];
-    if (text === undefined || text.startsWith(UNSURE)) return undefined;
-    return JSON.parse(text) as OutOfOffice;
+  /** The time away an account was told last, and every one it may have been told since. */
+  readToldAway(accountId: string): ReadonlyArray<OutOfOffice> {
+    return readTold(this.read().toldOutOfOffice[accountId]) as ReadonlyArray<OutOfOffice>;
   }
 
   private noteTold(

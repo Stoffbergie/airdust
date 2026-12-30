@@ -11,6 +11,7 @@ import type { DaemonEndpoint } from "./daemonProcess.ts";
 const REQUEST_TIMEOUT_MS = 2000;
 
 let current: DaemonEndpoint | undefined;
+let isMarked = false;
 
 async function tellAsleep(): Promise<void> {
   if (current === undefined) return;
@@ -29,6 +30,19 @@ async function followSleep(): Promise<void> {
   Electron.powerMonitor.on("suspend", () => void tellAsleep().catch(() => undefined));
 }
 
+/** Leaves a mark that the app is open, and takes away only its own mark when the app quits. */
+function markOpen(pidPath: string): void {
+  try {
+    NodeFS.writeFileSync(pidPath, String(process.pid), { mode: 0o600 });
+  } catch (err) {
+    process.stderr.write(`others will see the owner as offline: ${String(err)}\n`);
+    return;
+  }
+  if (isMarked) return;
+  isMarked = true;
+  Electron.app.on("will-quit", () => NodeFS.rmSync(pidPath, { force: true }));
+}
+
 /**
  * Lets this daemon know that the app is open, and when this Mac goes to sleep, so that others do
  * not see the owner as online after that.
@@ -36,13 +50,6 @@ async function followSleep(): Promise<void> {
 export function shareOwnerSigns(daemon: DaemonEndpoint): void {
   const isFirst = current === undefined;
   current = daemon;
-  const pidPath = NodePath.join(daemon.dataDir, DESKTOP_PID_FILE);
-  try {
-    NodeFS.writeFileSync(pidPath, String(process.pid), { mode: 0o600 });
-  } catch (err) {
-    process.stderr.write(`others will see the owner as offline: ${String(err)}\n`);
-  }
-  if (!isFirst) return;
-  Electron.app.on("will-quit", () => NodeFS.rmSync(pidPath, { force: true, recursive: true }));
-  void followSleep();
+  markOpen(NodePath.join(daemon.dataDir, DESKTOP_PID_FILE));
+  if (isFirst) void followSleep();
 }
