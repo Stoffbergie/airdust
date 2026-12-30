@@ -1,6 +1,7 @@
 // @effect-diagnostics globalTimers:off
+import { parseJsonSafe } from "../../store/queryRows.ts";
 import { openWebSocket } from "../webSocket.ts";
-import type { SlackWorkspaceSession } from "./slackHttp.ts";
+import { asRecord, asString, SlackApiError, type SlackWorkspaceSession } from "./slackHttp.ts";
 
 const LINE_URL = "wss://wss-primary.slack.com/";
 const PING_EVERY_MS = 30_000;
@@ -22,6 +23,28 @@ function buildLineUrl({ xoxcToken, teamId }: SlackWorkspaceSession): string {
     batch_presence_aware: "1",
   });
   return `${LINE_URL}?${query.toString()}`;
+}
+
+/** Slack says hello once the sign-in is good, or what is wrong with it. */
+async function waitForHello(socket: WebSocket): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener(
+      "message",
+      ({ data }) => {
+        const first = asRecord(parseJsonSafe(String(data), {}));
+        if (first["type"] === "hello") {
+          resolve();
+          return;
+        }
+        const code = asString(asRecord(first["error"])["msg"]) || asString(first["type"]);
+        reject(new SlackApiError({ method: "connection", code }));
+      },
+      { once: true },
+    );
+    const onClose = ({ code }: CloseEvent) =>
+      reject(new Error(`Slack closed the connection (${String(code)})`));
+    socket.addEventListener("close", onClose, { once: true });
+  });
 }
 
 /**
@@ -49,17 +72,14 @@ export class SlackLine {
       Origin: "https://app.slack.com",
     });
     const limit = setTimeout(() => socket.close(), CONNECT_LIMIT_MS);
-    await new Promise<void>((resolve, reject) => {
-      const onMessage = ({ data }: MessageEvent) => {
-        if (!String(data).includes('"type":"hello"')) return;
-        socket.removeEventListener("message", onMessage);
-        resolve();
-      };
-      socket.addEventListener("message", onMessage);
-      socket.addEventListener("close", () => reject(new Error("Slack closed the connection")), {
-        once: true,
-      });
-    }).finally(() => clearTimeout(limit));
+    try {
+      await waitForHello(socket);
+    } catch (err) {
+      socket.close();
+      throw err;
+    } finally {
+      clearTimeout(limit);
+    }
     return new SlackLine(socket);
   }
 
