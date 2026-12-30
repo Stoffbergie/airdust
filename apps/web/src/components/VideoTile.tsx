@@ -9,9 +9,10 @@ import { openFile, openLinkInstead, useFileTransfer } from "../lib/fileTransfers
 import { isOnlyInWindow, toFileUrl } from "../lib/messageFiles.ts";
 import { useWasNearView } from "../lib/nearView.ts";
 import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "../lib/playingMedia.ts";
+import { isUnshowable, knownFacts, type VideoFacts } from "../lib/videoFacts.ts";
 import { IconButton } from "./ui/icon-button.tsx";
 import { SaveFileButton } from "./ui/save-file-button.tsx";
-import { type VideoFacts, VideoStill } from "./VideoStill.tsx";
+import { VideoStill } from "./VideoStill.tsx";
 
 const LONGEST_SIDE = 320;
 /** Leaves room for the buttons of the player. */
@@ -29,20 +30,6 @@ function measureTile({
   const scale = LONGEST_SIDE / Math.max(width, height);
   const shown = [width, height].map((side) => Math.max(LEAST_SIDE, side * scale));
   return { width: shown[0], aspectRatio: shown.join(" / ") };
-}
-
-/** What was read of videos before, so that one has its shape at once when it is scrolled back to. */
-const knownFacts = new Map<string, VideoFacts>();
-
-/** Whether a video cannot be shown for good, and not only because reading it failed just now. */
-async function isUnshowable(src: string): Promise<boolean> {
-  try {
-    const res = await fetch(src, { headers: { range: "bytes=0-0" } });
-    await res.body?.cancel();
-    return res.status < 500;
-  } catch {
-    return false;
-  }
 }
 
 async function openVideoFile(itemId: string, video: AttachmentView): Promise<void> {

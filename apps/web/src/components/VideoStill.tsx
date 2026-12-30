@@ -1,9 +1,4 @@
-/** What a video says about itself once its start was read. */
-export interface VideoFacts {
-  readonly width: number;
-  readonly height: number;
-  readonly durationMs: number | undefined;
-}
+import type { VideoFacts } from "../lib/videoFacts.ts";
 
 /** Just after the start, as a video often begins with a black picture. */
 const STILL_AT = "#t=0.1";
