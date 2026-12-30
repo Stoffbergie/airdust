@@ -7,6 +7,7 @@ import type { InboxItem, RsvpStatus } from "./workspaceTypes.ts";
 export function resolveRowSubtitle(item: InboxItem, rsvp: RsvpStatus | undefined): string {
   if (item.kind === "calendar" && rsvp === "proposed") return `Proposed new time · ${item.title}`;
   if (item.kind === "calendar" && rsvp === "declined") return `Declined · ${item.title}`;
+  if (item.draftText !== undefined) return `Draft: ${item.draftText}`;
   if (item.kind === "channel") {
     return item.title === item.sender ? item.snippet : `${item.title} · ${item.snippet}`;
   }

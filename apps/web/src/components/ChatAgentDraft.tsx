@@ -30,9 +30,10 @@ export function ChatAgentDraft(props: {
   readonly boxRef: RefObject<HTMLDivElement | null> | undefined;
   readonly allowSend: boolean;
   readonly onEnableSend: () => void;
+  readonly onDiscard: (inboxId: string) => void;
 }) {
   const { waiting, allowSend, onEnableSend } = props;
-  const { draft, onUpdateDraft, onApproveDraft, onDiscardDraft, onNavigateCitation } = waiting;
+  const { draft, onUpdateDraft, onApproveDraft, onNavigateCitation } = waiting;
   const { inboxId, closingText, channelName, subject } = draft;
   useReadAfterDwell(waiting.isChatRead ? inboxId : null, { isOnce: true });
   const approval = useDraftApproval({
@@ -53,7 +54,7 @@ export function ChatAgentDraft(props: {
     onEnableSend,
     onDiscard: () => {
       forgetFailure();
-      onDiscardDraft(inboxId);
+      props.onDiscard(inboxId);
     },
     onApprove: () => void approve(),
   };

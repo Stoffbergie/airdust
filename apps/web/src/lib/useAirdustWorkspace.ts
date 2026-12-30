@@ -15,7 +15,7 @@ import { useInboxItemLoader } from "./useWorkspaceLoaders.ts";
 import { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import { createWorkspaceActions, type WorkspaceActionContext } from "./workspaceActions.ts";
 import { deriveSnapshotSlices } from "./workspaceSlices.ts";
-import type { SourceSetupId } from "./workspaceTypes.ts";
+import type { InboxItem, SourceSetupId } from "./workspaceTypes.ts";
 
 function resolveEffectiveSetupStep(
   snapshot: WorkspaceSnapshot | null,
@@ -127,9 +127,13 @@ function isShownAccountOff(
   return !snapshot.accounts.some((account) => account.id === shownId && account.enabled);
 }
 
+function storeRead(id: string): void {
+  void callDaemonRpc("inbox.markRead", { id }).catch(() => undefined);
+}
+
 function createSelectionHelpers(
   ui: ReturnType<typeof useWorkspaceUiState>,
-  visibleInboxItems: ReadonlyArray<InboxItemView>,
+  visibleInboxItems: ReadonlyArray<InboxItem>,
   showNewestThread: () => void,
 ) {
   return {
@@ -143,9 +147,10 @@ function createSelectionHelpers(
       if (!markRead) return;
       const item = visibleInboxItems.find((entry) => entry.id === id);
       if (id.startsWith("folder-row-")) return;
+      if (item?.draftId !== undefined) storeRead(item.draftId);
       if (item?.kind === "channel" && item.unread) ui.setPickedRowId(id);
       else if (item !== undefined) markOpenedRead(item);
-      else void callDaemonRpc("inbox.markRead", { id }).catch(() => undefined);
+      else storeRead(id);
     },
   };
 }

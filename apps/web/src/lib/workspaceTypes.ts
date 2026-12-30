@@ -43,7 +43,6 @@ export type {
   DirectMessageView as DirectMessageThread,
   HoverPeekView,
   InboxItemKind,
-  InboxItemView as InboxItem,
   MailFolderKind,
   MailFolderSummary,
   MailThreadDetail,
@@ -55,6 +54,12 @@ export type {
   SourceStatusSummary,
   SystemPermissionsState,
 };
+
+/** A row of the inbox. That of a chat also stands for what an agent drafted there. */
+export interface InboxItem extends InboxItemView {
+  readonly draftId?: string;
+  readonly draftText?: string;
+}
 
 export type MailSourceConfig = SourceConfigMap["mail"];
 export type TeamsSourceConfig = SourceConfigMap["teams"];

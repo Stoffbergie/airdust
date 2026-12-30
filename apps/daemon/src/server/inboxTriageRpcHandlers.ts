@@ -103,14 +103,32 @@ function moveToFolder(
   return { ok: true, mail };
 }
 
+/**
+ * Marks the draft read that the row of a chat stands for in the window. That row gets a new version
+ * too, so the window stops holding on to its own mark.
+ */
+function readDraftOfChat({ store }: DaemonRpcContext, chatInboxId: string, draftId: string) {
+  if (!setInboxItemUnread(store, draftId, false)) return false;
+  store.db.prepare(`UPDATE inbox_items SET rev = rev + 1 WHERE id = ?`).run(chatInboxId);
+  return true;
+}
+
 export function markInboxItem(
   ctx: DaemonRpcContext,
-  { unread, ...item }: SeenItem & { readonly unread: boolean },
+  {
+    unread,
+    draftId,
+    ...item
+  }: SeenItem & {
+    readonly unread: boolean;
+    readonly draftId?: string | undefined;
+  },
 ): { readonly ok: true } {
   const { id } = item;
   const changed = ctx.store.transaction(() => {
     if (hasMovedOn(ctx, item)) return false;
-    if (!setInboxItemUnread(ctx.store, id, unread)) return false;
+    const hasReadDraft = draftId !== undefined && readDraftOfChat(ctx, id, draftId);
+    if (!setInboxItemUnread(ctx.store, id, unread)) return hasReadDraft;
     noteChatInboxMark(ctx.store, id, unread);
     if (unread) forgetOwedReadOfRow(ctx.store, id);
     ctx.mailTriage?.record(id, { action: unread ? "markUnread" : "markRead" });
@@ -154,7 +172,12 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
   "inbox.takeRefusedMoves": (ctx) => takeRefusedMailMoves(ctx.store),
   "inbox.takeMailAccess": (ctx) => ctx.mailTriage?.takeAccessNews() ?? null,
   "inbox.markRead": (ctx, p) =>
-    markInboxItem(ctx, { id: str(p, "id"), targetId: optStr(p, "targetId"), unread: false }),
+    markInboxItem(ctx, {
+      id: str(p, "id"),
+      targetId: optStr(p, "targetId"),
+      unread: false,
+      draftId: optStr(p, "draftId"),
+    }),
   "inbox.markUnread": (ctx, p) => markInboxItem(ctx, { id: str(p, "id"), unread: true }),
   "inbox.flag": (ctx, p) => {
     const id = str(p, "id");

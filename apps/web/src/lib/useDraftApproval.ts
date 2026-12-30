@@ -128,6 +128,7 @@ export function useDraftApproval(options: DraftApprovalOptions) {
       closingWritten: activeWritten,
       shouldOpen: mountedRef.current,
       list,
+      showsAsMessage: draft?.kind === "chat" && draft.reaction === undefined,
     });
     if (approval.state === "failed") sayInDraft(approval.failure);
     if (approval.state === "changed") {

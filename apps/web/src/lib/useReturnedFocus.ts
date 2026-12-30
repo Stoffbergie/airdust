@@ -29,7 +29,8 @@ export function useReturnedFocus(
     openerRef.current ??= document.activeElement;
     const isOpenerCovered =
       openerRef.current?.checkVisibility({ visibilityProperty: true }) === false;
-    if (isOpenerCovered) closeButtonRef.current?.focus();
+    const isFocusInside = pane?.contains(document.activeElement) === true;
+    if (isOpenerCovered && !isFocusInside) closeButtonRef.current?.focus();
     else if (focusCount > 0) focusUnlessTyping(closeButtonRef.current);
     return () => {
       if (pane?.contains(document.activeElement) !== true) return;

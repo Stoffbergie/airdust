@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { InboxItemView } from "@airdust/contracts";
-
-import { placeDraftRow } from "./chatDrafts.ts";
+import { joinDraftRows, placeDraftRow } from "./chatDrafts.ts";
 import { useDraftFailureEnd } from "./draftFailures.ts";
 import { isPutAway, orderForDisplay } from "./inboxItems.ts";
 import { noteLoadedItems } from "./inboxMarks.ts";
@@ -11,6 +9,7 @@ import { useOpenedItemLoader } from "./useOpenedItemLoader.ts";
 import { useOpenInboxThread } from "./useOpenInboxThread.ts";
 import type { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import { type deriveSnapshotSlices, resolveOpenedSelection } from "./workspaceSlices.ts";
+import type { InboxItem } from "./workspaceTypes.ts";
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
@@ -18,6 +17,10 @@ interface OpenedPlace {
   readonly listKey: string;
   readonly id: string;
   readonly index: number;
+  /** The draft that its row stood for, also when the row went on to another thread since. */
+  readonly draftId: string | undefined;
+  /** What it was opened as, before a draft that is still open got a row of its own. */
+  readonly openedAs: string;
 }
 
 /** Undoes or confirms an item having left the list before the daemon answered. */
@@ -27,33 +30,31 @@ export interface LeavingItem {
 }
 
 function findOpenItem(
-  items: ReadonlyArray<InboxItemView>,
+  items: ReadonlyArray<InboxItem>,
   opened: OpenedPlace | null,
   listKey: string,
-): InboxItemView | null {
+): InboxItem | null {
   if (opened === null || opened.listKey !== listKey) return items[0] ?? null;
   return (
     items.find((item) => item.id === opened.id) ??
+    items.find((item) => item.id === opened.draftId) ??
     items[Math.min(opened.index, items.length - 1)] ??
     null
   );
 }
 
-function findNeighbourId(items: ReadonlyArray<InboxItemView>, id: string): string | null {
+function findNeighbourId(items: ReadonlyArray<InboxItem>, id: string): string | null {
   const index = items.findIndex((item) => item.id === id);
   if (index < 0) return items[0]?.id ?? null;
   return (items[index + 1] ?? items[index - 1])?.id ?? null;
 }
 
-function findRowOfChat(
-  items: ReadonlyArray<InboxItemView>,
-  channelId: string,
-): InboxItemView | undefined {
+function findRowOfChat(items: ReadonlyArray<InboxItem>, channelId: string): InboxItem | undefined {
   return items.find((item) => item.kind === "channel" && item.channelId === channelId);
 }
 
 interface OpenList {
-  readonly items: ReadonlyArray<InboxItemView>;
+  readonly items: ReadonlyArray<InboxItem>;
   readonly openId: string | undefined;
   readonly inspectedId: string | null;
 }
@@ -118,47 +119,91 @@ function describeList(ui: ReturnType<typeof useWorkspaceUiState>): string {
   return `${folder.role}:${folder.accountId ?? ""}:${folder.folderId ?? ""}`;
 }
 
+const isSamePlace = (a: OpenedPlace, b: OpenedPlace) =>
+  a.listKey === b.listKey && a.id === b.id && a.index === b.index && a.draftId === b.draftId;
+
 /** Remembers the open item and its place in the list, so the list can change around it. */
 function useOpenedPlace(
   ui: ReturnType<typeof useWorkspaceUiState>,
-  items: ReadonlyArray<InboxItemView>,
+  items: ReadonlyArray<InboxItem>,
 ) {
   const [opened, setOpened] = useState<OpenedPlace | null>(null);
   const listKey = describeList(ui);
-  const remember = (id: string) => {
-    if (ui.selectedInboxId !== id) ui.setSelectedInboxId(id);
-    const index = items.findIndex((item) => item.id === id);
-    if (index < 0) return;
-    if (opened?.listKey === listKey && opened.id === id && opened.index === index) return;
-    setOpened({ listKey, id, index });
+  const findOpenedAs = (id: string) => {
+    if (opened === null) return id;
+    const hasLeft = !items.some((item) => item.id === opened.id);
+    const isStillOpen = id === opened.id || (hasLeft && id === opened.draftId);
+    return isStillOpen ? opened.openedAs : id;
   };
-  return { fallback: findOpenItem(items, opened, listKey), remember };
+  const remember = (item: InboxItem) => {
+    const { id } = item;
+    const draftId = item.draftId ?? (opened?.id === id ? opened.draftId : undefined);
+    if (ui.selectedInboxId !== id) ui.setSelectedInboxId(id);
+    const index = items.findIndex((other) => other.id === id);
+    if (index < 0) return;
+    const place = { listKey, id, index, draftId, openedAs: findOpenedAs(id) };
+    if (opened !== null && isSamePlace(opened, place)) return;
+    setOpened(place);
+  };
+  return { fallback: findOpenItem(items, opened, listKey), findOpenedAs, remember };
 }
 
 function useOpenItem(
   ui: ReturnType<typeof useWorkspaceUiState>,
   options: {
     readonly slices: ReturnType<typeof deriveSnapshotSlices>;
-    readonly items: ReadonlyArray<InboxItemView>;
+    readonly items: ReadonlyArray<InboxItem>;
     readonly revision: number;
   },
 ) {
   const { slices, items, revision } = options;
-  const { fallback, remember } = useOpenedPlace(ui, items);
+  const { fallback, findOpenedAs, remember } = useOpenedPlace(ui, items);
   const opened = useOpenedItemLoader(ui.inspectedHistoryId, revision);
   const openId = opened?.item?.id ?? ui.selectedInboxId;
-  const listed = items.find((item) => item.id === openId);
+  const listed = items.find((item) => item.id === openId || item.draftId === openId);
   const isBackInList =
     listed !== undefined &&
-    listed.id === ui.inspectedHistoryId &&
+    [listed.id, listed.draftId].includes(ui.inspectedHistoryId ?? "") &&
     listed.triageState === opened?.item?.triageState;
   if (isBackInList) ui.setInspectedHistoryId(null);
   const selection =
     listed === undefined && ui.inspectedHistoryId !== null
       ? resolveOpenedSelection(slices, ui.inspectedHistoryId, opened)
       : { selectedInboxItem: listed ?? fallback, selectedKnowledgeItem: null };
-  if (selection.selectedInboxItem !== null) remember(selection.selectedInboxItem.id);
-  return selection;
+  const { selectedInboxItem: item } = selection;
+  if (item !== null) remember(item);
+  return { ...selection, openedAs: item === null ? "" : findOpenedAs(item.id) };
+}
+
+/** The rows of the open list, without what is on its way out. */
+function useVisibleItems(
+  listed: ReadonlyArray<InboxItem>,
+  options: {
+    readonly slices: ReturnType<typeof deriveSnapshotSlices>;
+    readonly leavingIds: ReadonlySet<string>;
+    readonly selectedId: string | null;
+  },
+) {
+  const { slices, leavingIds, selectedId } = options;
+  const [openDraftId, setOpenDraftId] = useState<string | null>(null);
+  const openIds = useMemo(
+    () => new Set(slices.inboxItems.map((item) => item.id)),
+    [slices.inboxItems],
+  );
+  const items = useMemo(() => {
+    const hasComeBack = (item: InboxItem) => isPutAway(item) && openIds.has(item.id);
+    const staying = listed.filter((item) => !leavingIds.has(item.id) && !hasComeBack(item));
+    return orderForDisplay(
+      joinDraftRows(
+        staying.map((item) => placeDraftRow(item, slices.drafts)),
+        openDraftId,
+      ),
+    );
+  }, [listed, leavingIds, openIds, slices.drafts, openDraftId]);
+  const isOpenDraft = items.some(({ id, kind }) => id === selectedId && kind === "agent");
+  const nextDraftId = isOpenDraft ? selectedId : null;
+  if (nextDraftId !== openDraftId) setOpenDraftId(nextDraftId);
+  return items;
 }
 
 /**
@@ -175,16 +220,12 @@ export function useInboxFeed(
   useDraftFailureEnd(slices.drafts);
   const { leavingIds, leaveList, leaveOpenedChat } = useLeavingItems(ui);
   const listed = folder === null ? slices.visibleInboxItems : mailFolder.items;
-  const openIds = useMemo(
-    () => new Set(slices.inboxItems.map((item) => item.id)),
-    [slices.inboxItems],
-  );
-  const visibleInboxItems = useMemo(() => {
-    const hasComeBack = (item: InboxItemView) => isPutAway(item) && openIds.has(item.id);
-    const staying = listed.filter((item) => !leavingIds.has(item.id) && !hasComeBack(item));
-    return orderForDisplay(staying.map((item) => placeDraftRow(item, slices.drafts)));
-  }, [listed, leavingIds, openIds, slices.drafts]);
-  const { selectedInboxItem, selectedKnowledgeItem } = useOpenItem(ui, {
+  const visibleInboxItems = useVisibleItems(listed, {
+    slices,
+    leavingIds,
+    selectedId: ui.selectedInboxId,
+  });
+  const { selectedInboxItem, selectedKnowledgeItem, openedAs } = useOpenItem(ui, {
     slices,
     items: visibleInboxItems,
     revision,
@@ -193,7 +234,7 @@ export function useInboxFeed(
     () => selectedInboxItem && placeDraftRow(selectedInboxItem, slices.drafts),
     [selectedInboxItem, slices.drafts],
   );
-  const { openItem, ...openThread } = useOpenInboxThread(placedItem);
+  const { openItem, ...openThread } = useOpenInboxThread(placedItem, openedAs);
   /** The row of a chat: the one in the list on screen, or one that a filter leaves out. */
   const findChatRow = (channelId: string) => {
     const staying = slices.inboxItems.filter((item) => !leavingIds.has(item.id));
@@ -209,6 +250,7 @@ export function useInboxFeed(
     inboxListKey: describeList(ui),
     selectedInboxItem: openItem,
     selectedKnowledgeItem,
+    openedAs,
     ...openThread,
     findChatRow,
     listActions: {

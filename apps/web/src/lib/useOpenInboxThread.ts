@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 
-import type { InboxItemView } from "@airdust/contracts";
+import type { InboxItem } from "./workspaceTypes.ts";
 
 /** Which message of a chat row was opened, and whether the row has moved on to one not seen yet. */
 export interface OpenedMention {
@@ -19,9 +19,9 @@ function describeRow(id = "", threadParentId = ""): string {
 }
 
 /** The thread beside the conversation: the one the row is for, until another is picked or none. */
-function useRowThread(item: InboxItemView | null) {
+function useRowThread(item: InboxItem | null, openedAs: string) {
   const [picked, setPicked] = useState<PickedThread | null>(null);
-  const rowKey = describeRow(item?.id, item?.threadParentId);
+  const rowKey = describeRow(openedAs, item?.threadParentId);
   const isRowThreadPicked = picked?.rowKey === rowKey;
   return {
     rowThreadId: isRowThreadPicked ? picked.parentId : (item?.threadParentId ?? null),
@@ -29,25 +29,25 @@ function useRowThread(item: InboxItemView | null) {
     pickRowThread: (parentId: string | null) => setPicked({ rowKey, parentId }),
     /** The same thread, by the message it turned out to start with. */
     pickMovedThread: (parentId: string) =>
-      setPicked({ rowKey: describeRow(item?.id, parentId), parentId }),
+      setPicked({ rowKey: describeRow(openedAs, parentId), parentId }),
     forgetPicked: () => setPicked(null),
   };
 }
 
 /**
- * Whether a row is still open as it was. Going to what its message quotes can put that message in a
- * thread, which is opened then.
+ * Whether something that is still open is open as it was. Going to what its message quotes can put
+ * that message in a thread, which is opened then.
  */
 function isSameOpening(
-  opened: InboxItemView | null,
-  selected: InboxItemView | null,
+  opened: InboxItem | null,
+  selected: InboxItem | null,
   goneToId: string | null,
 ): boolean {
   const isInQuotedThread =
     opened?.arrivedAt === selected?.arrivedAt &&
     opened?.threadParentId === undefined &&
     selected?.threadParentId === goneToId;
-  return opened?.id === selected?.id && !isInQuotedThread;
+  return (opened === null) === (selected === null) && !isInQuotedThread;
 }
 
 /**
@@ -55,7 +55,7 @@ function isSameOpening(
  * newer without a row, or in one that shows what the person wrote.
  */
 function describeOpenedMention(
-  selected: InboxItemView | null,
+  selected: InboxItem | null,
   opened: {
     readonly at: number | undefined;
     readonly isInOtherThread: boolean;
@@ -79,13 +79,15 @@ function describeOpenedMention(
  * newer mention, which would otherwise swap the messages and the reply target under someone
  * typing.
  */
-export function useOpenInboxThread(selected: InboxItemView | null) {
-  const [opened, setOpened] = useState<InboxItemView | null>(selected);
+export function useOpenInboxThread(selected: InboxItem | null, openedAs: string) {
+  const [opened, setOpened] = useState<InboxItem | null>(selected);
+  const [openedKey, setOpenedKey] = useState(openedAs);
   const [readAt, setReadAt] = useState(0);
   const [goneToId, noteGoneTo] = useState<string | null>(null);
-  const isStillOpen = isSameOpening(opened, selected, goneToId);
+  const isStillOpen = openedKey === openedAs && isSameOpening(opened, selected, goneToId);
   if (!isStillOpen) {
     setOpened(selected);
+    setOpenedKey(openedAs);
     setReadAt(0);
     noteGoneTo(null);
   }
@@ -98,7 +100,7 @@ export function useOpenInboxThread(selected: InboxItemView | null) {
     () => (selected !== null && isInOtherThread ? { ...selected, threadParentId } : selected),
     [selected, isInOtherThread, threadParentId],
   );
-  const { forgetPicked, pickMovedThread, ...rowThread } = useRowThread(openItem);
+  const { forgetPicked, pickMovedThread, ...rowThread } = useRowThread(openItem, openedAs);
   const openedMention = describeOpenedMention(
     selected?.answeredArrivedAt === undefined ? selected : null,
     {

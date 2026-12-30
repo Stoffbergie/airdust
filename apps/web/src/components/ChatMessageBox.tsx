@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
-import { useChatDraft } from "../lib/chatDrafts.ts";
+import { useChatDraft, useDiscardedDraft } from "../lib/chatDrafts.ts";
 import { toDraftText } from "../lib/draftText.ts";
 import { endEdit, startLastEdit, useEditCount, useStrandedEdit } from "../lib/messageEdits.ts";
 import { isStarted, useSavedReply } from "../lib/savedDrafts.ts";
@@ -125,6 +125,7 @@ function useOwnWriting({ channelId, parentId, messages, isLoading, boxRef }: Cha
 export function ChatMessageBox(props: ChatMessageBoxProps) {
   useFocusAfterEdit(chatDraftKey(props.channelId, props.parentId), props.boxRef);
   const waiting = useChatDraft(props.channelId, props.parentId);
+  const { discardedId, discard, restore } = useDiscardedDraft();
   const { isWriting, noteUse } = useOwnWriting(props);
   const showsOwnBox = waiting === undefined || isWriting;
   return (
@@ -136,7 +137,21 @@ export function ChatMessageBox(props: ChatMessageBoxProps) {
           boxRef={showsOwnBox ? undefined : props.boxRef}
           allowSend={props.allowSend}
           onEnableSend={props.onEnableSend}
+          onDiscard={(inboxId) => void discard(inboxId)}
         />
+      )}
+      {discardedId !== undefined && (
+        <p role="status" className="px-6 pt-1 text-[13px] leading-5 text-ink-muted">
+          Draft discarded
+          <button
+            type="button"
+            data-notice-action
+            onClick={() => void restore(discardedId)}
+            className="ml-3 cursor-pointer font-semibold text-ink hover:underline"
+          >
+            Undo
+          </button>
+        </p>
       )}
       {showsOwnBox && (
         <div onFocus={noteUse}>
