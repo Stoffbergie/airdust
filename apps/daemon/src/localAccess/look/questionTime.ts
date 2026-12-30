@@ -65,7 +65,7 @@ function readDay(text: string, clock: TimeClock): TimeRange | undefined {
   const onWeekday = days.find(
     ({ fromMs }) =>
       new Date(fromMs).getDay() === date.weekday &&
-      Math.abs(new Date(fromMs).getFullYear() - thisYear) <= 1,
+      Math.abs(new Date(fromMs).getFullYear() - thisYear) <= 2,
   );
   return onWeekday ?? possible[0] ?? days[0];
 }
@@ -127,7 +127,7 @@ export function readTimes(text: string, clock: TimeClock): ReadonlyArray<TimeRan
   if (last === undefined) return readOneTime(first, clock);
   if (rest.length > 0) return [];
   const anyTime = { nowMs: clock.nowMs, isOnlyComing: false };
-  const ranges = readOneTime(first, anyTime).flatMap(({ fromMs }) => {
+  const ranges = readOneTime(first, { ...clock, isOnlyComing: false }).flatMap(({ fromMs }) => {
     const afterStart = { nowMs: fromMs, isOnlyComing: true };
     const ends = [readDay(last, afterStart), ...readOneTime(last, anyTime)];
     const end = ends.find((one) => one !== undefined && one.toMs > fromMs);
