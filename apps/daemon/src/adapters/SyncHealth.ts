@@ -35,10 +35,11 @@ export class SyncHealth {
   }
 
   /** When an account was last read. */
-  lastRead(account: Pick<GrantableAccount, "id" | "source">): LastRead {
+  lastRead(account: Pick<GrantableAccount, "id" | "source">): LastRead | undefined {
     if (isChatSource(account.source)) return readChatLastRead(account.id);
     const source = LOCAL_SOURCES.find(({ id }) => id === account.source);
-    return { atMs: source && this.currentAtMs.get(source.id) };
+    const atMs = source && this.currentAtMs.get(source.id);
+    return atMs === undefined ? undefined : { atMs, isWhole: true };
   }
 
   recordFailure(source: ConfiguredSourceId): void {

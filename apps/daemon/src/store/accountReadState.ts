@@ -5,18 +5,17 @@ import type { AdapterFreshness } from "@airdust/contracts";
 import { sqlGet } from "./queryRows.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
 
-/** When an account was read, since Airdust started. */
+/** The last time an account was read since Airdust started. */
 export interface LastRead {
-  /** When everything new there was last read. */
-  readonly atMs: number | undefined;
-  /** When it was last read at all, also where it does not say everything that is new. */
-  readonly partlyAtMs?: number | undefined;
+  readonly atMs: number;
+  /** Whether that was everything new, which some accounts do not tell. */
+  readonly isWhole: boolean;
 }
 
-/** When an account was last read to the end, and what is in the way of reading it. */
-export interface AccountReadState extends LastRead {
+/** When an account was last read, and what is in the way of reading it. */
+export interface AccountReadState {
+  readonly lastRead: LastRead | undefined;
   readonly lastReadAt: string | undefined;
-  readonly partlyReadAt: string | undefined;
   readonly freshness: AdapterFreshness;
 }
 
@@ -31,12 +30,9 @@ export function describeReadState(
     `SELECT freshness FROM accounts WHERE id = ?`,
     accountId,
   );
-  const { atMs, partlyAtMs } = lastRead ?? {};
   return {
-    atMs,
-    partlyAtMs,
-    lastReadAt: atMs === undefined ? undefined : formatLocalIso(atMs),
-    partlyReadAt: partlyAtMs === undefined ? undefined : formatLocalIso(partlyAtMs),
+    lastRead,
+    lastReadAt: lastRead && formatLocalIso(lastRead.atMs),
     freshness: account?.freshness ?? "live",
   };
 }

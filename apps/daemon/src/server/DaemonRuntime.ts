@@ -293,7 +293,7 @@ export class DaemonRuntime {
   }
 
   lastRead(account: GrantableAccount): LastRead | undefined {
-    if (this.mode === "local-fixtures") return { atMs: Date.now() };
+    if (this.mode === "local-fixtures") return { atMs: Date.now(), isWhole: true };
     return this.liveSync?.health.lastRead(account);
   }
 

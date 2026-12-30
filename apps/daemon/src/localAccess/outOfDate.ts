@@ -24,15 +24,12 @@ const REASONS: Partial<Record<AdapterFreshness, string>> = {
   stale: "reading it does not work now",
 };
 
-function isCurrent(atMs: number | undefined): boolean {
-  return atMs !== undefined && atMs > Date.now() - CURRENT_FOR_MS;
-}
-
 function describeChatAccount(scoped: ScopedDb, account: GrantableAccount): string | undefined {
-  const { atMs, partlyAtMs, lastReadAt, freshness } = scoped.readState(account);
+  const { lastRead, lastReadAt, freshness } = scoped.readState(account);
   const reason = REASONS[freshness];
-  if (reason === undefined && isCurrent(atMs)) return undefined;
-  if (reason === undefined && isCurrent(partlyAtMs)) {
+  const isCurrent = lastRead !== undefined && lastRead.atMs > Date.now() - CURRENT_FOR_MS;
+  if (isCurrent && reason === undefined) {
+    if (lastRead.isWhole) return undefined;
     return `${account.name} (read just now, but it does not tell everything that is new)`;
   }
   const when =

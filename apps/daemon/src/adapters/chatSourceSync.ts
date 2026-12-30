@@ -23,7 +23,6 @@ import {
   noteChatProblem,
   noteChatReach,
   noteChatRead,
-  noteChatPartlyRead,
   readChatLastRead,
 } from "./chatReach.ts";
 import { ensureOwnEmoji } from "./ownEmoji.ts";
@@ -120,10 +119,13 @@ function foundNothingNew({ changed, isComplete, isFullPass }: ChatAccountSyncRes
   return isFullPass === true && isComplete === true && !changed;
 }
 
-/** An account that cannot tell everything that is new was read too, once all it told of was. */
-function noteHowRead(accountId: string, { isWhole, isAllItTells }: ChatAccountSyncResult): void {
-  if (isWhole === true) noteChatRead(accountId);
-  else if (isAllItTells === true) noteChatPartlyRead(accountId);
+/**
+ * An account that cannot tell everything that is new was read too, once all it told of was and a
+ * full pass looked at what it is silent about.
+ */
+function noteHowRead(accountId: string, result: ChatAccountSyncResult): void {
+  const { isWhole = false, isAllItTells = false, isFullPass = false } = result;
+  if (isWhole || (isAllItTells && isFullPass)) noteChatRead(accountId, isWhole);
 }
 
 /** Reads an account, and returns whether everything there was known already. */
@@ -170,9 +172,8 @@ async function readJob(store: StoreDb, job: ChatAccountJob, onStored: () => void
   const isReadingOn = isChatAccountQuiet(id) && hasThreadsLeft(store, id);
   const canSkipList = isLive && !isReadingOn;
   if (canSkipList && (await readNamedChats(store, job.driver, { isStillOn, onStored }))) {
-    const { atMs, partlyAtMs } = readChatLastRead(id);
-    if (atMs !== undefined) noteChatRead(id);
-    else if (partlyAtMs !== undefined) noteChatPartlyRead(id);
+    const lastRead = readChatLastRead(id);
+    if (lastRead !== undefined) noteChatRead(id, lastRead.isWhole);
     await finishHealthyChatSync(store, job, isStillOn, onStored);
     return;
   }

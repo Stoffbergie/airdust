@@ -303,7 +303,7 @@ export async function syncChatAccount(
     const plan = planPass(accountId, isLimited, listing);
     if (plan.hasNoNews && !isAwaited) {
       const isWhole = listing.isPartRefused !== true;
-      return { changed: false, isComplete: true, isAllItTells: true, isWhole };
+      return { changed: false, isComplete: true, isWhole };
     }
     const { isFullPass, onDownload } = plan;
     const pass = { ...options, progress, isFullPass };
