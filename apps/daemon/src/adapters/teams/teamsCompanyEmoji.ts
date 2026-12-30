@@ -83,9 +83,14 @@ function listReactedEmoji(store: StoreDb, accountId: string): ReadonlyArray<OwnE
   });
 }
 
-/** Has the next sync read a chat again, back to a message that is stored here already. */
+/**
+ * Has the next sync read a chat again, back to a message that is stored here already. What is
+ * before the part that is all here can be cleaned up, and is read again when someone scrolls
+ * there.
+ */
 function readAgainFrom(store: StoreDb, containerId: string, fromMs: number): void {
-  const { completeToMs = 0 } = readChatContainerMeta(store, containerId);
+  const { completeFromMs = 0, completeToMs = 0 } = readChatContainerMeta(store, containerId);
+  if (fromMs < completeFromMs) return;
   updateChatContainerMeta(store, containerId, {
     activityKey: undefined,
     completeToMs: Math.min(completeToMs, fromMs - 1),
