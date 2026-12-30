@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AgentActivityView } from "@airdust/contracts";
 
-import { CALENDAR_EVENT_KIND } from "./meetingPayload.ts";
+import { CALENDAR_CHANGE_KIND, CALENDAR_EVENT_KIND } from "./meetingPayload.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -188,7 +188,10 @@ function readKind(row: OutcomeRow): AgentActivityView["kind"] {
 }
 
 const describeUnderway = (description: string): string =>
-  description.replace(/^Sent/, "Is sending").replace(/^Added/, "Is adding");
+  description
+    .replace(/^Sent/, "Is sending")
+    .replace(/^Added/, "Is adding")
+    .replace(/^Changed/, "Is changing");
 
 /** Says how far an event is that the calendar has already, while its invites are not known to be. */
 function describeAdded({ outbox_state: state, is_doubtful: isDoubtful }: OutcomeRow): string {
@@ -249,7 +252,7 @@ export function queryAgentActivity(
             l.target_channel_id, o.state AS outbox_state,
             o.payload_json ->> '$.sentByAgent' AS sent_by_agent,
             o.payload_json ->> '$.made' IS NOT NULL AS is_made,
-            o.kind = '${CALENDAR_EVENT_KIND}' AS is_guestless,
+            o.kind IN ('${CALENDAR_EVENT_KIND}', '${CALENDAR_CHANGE_KIND}') AS is_guestless,
             (o.payload_json ->> '$.heldAs' IS 'uncertain'
               OR o.payload_json ->> '$.mayHaveBeenSent' IS 1) AS is_doubtful,
             o.payload_json ->> '$.inboxId' AS draft_inbox_id

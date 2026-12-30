@@ -198,7 +198,20 @@ export const DraftClaimView = Schema.Struct({
 });
 export type DraftClaimView = typeof DraftClaimView.Type;
 
-/** The event that a draft would add once it is approved. Its people and notes are in the draft. */
+/** An event as it is before a draft changes it. */
+const EventBeforeView = Schema.Struct({
+  title: Schema.String,
+  notes: Schema.String,
+  startAt: Schema.Number,
+  endAt: Schema.Number,
+  isAllDay: Schema.Boolean,
+  locationName: Schema.String,
+});
+
+/**
+ * The event that a draft adds or changes once it is approved. Its people and notes are in the
+ * draft.
+ */
 export const DraftEventView = Schema.Struct({
   calendarName: Schema.String,
   startAt: Schema.Number,
@@ -208,6 +221,8 @@ export const DraftEventView = Schema.Struct({
   locationName: Schema.String,
   /** Whether it gets a Teams call. */
   withCall: Schema.Boolean,
+  /** How the event is now. Only given when the draft changes one that exists. */
+  before: Schema.optional(EventBeforeView),
 });
 export type DraftEventView = typeof DraftEventView.Type;
 

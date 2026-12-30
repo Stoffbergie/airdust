@@ -33,6 +33,8 @@ export const OutboxItemView = Schema.Struct({
   canOnlyLook: Schema.optional(Schema.Boolean),
   /** Whether an event is in the calendar already, whatever became of its invites. */
   isInCalendar: Schema.optional(Schema.Boolean),
+  /** Whether it changes an event that exists, and adds none. */
+  isEventChange: Schema.optional(Schema.Boolean),
   /** Whether its text can be changed without taking it out of the outbox. */
   canChange: Schema.Boolean,
   writtenAt: Schema.Number,

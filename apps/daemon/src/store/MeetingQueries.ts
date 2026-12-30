@@ -19,6 +19,7 @@ import {
   IS_MEETING_SQL,
   isChangedOccurrence,
   isMailMeeting,
+  isOnlyForCalendar,
   MAIL_MEETING_KINDS,
   MEETING_KINDS,
   type MeetingTarget,
@@ -128,7 +129,7 @@ function describeSend(row: MeetingOutboxRow): MeetingSendView {
     proposedEndAt: answer?.proposed?.endAt,
     isForSeries: answer?.isForSeries,
     isByMail: isMailMeeting(row.kind) || undefined,
-    isOnlyInCalendar: row.kind === CALENDAR_EVENT_KIND || undefined,
+    isOnlyInCalendar: isOnlyForCalendar(row.kind) || undefined,
   };
 }
 

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { CreatePayload, NEW_EVENT_KINDS } from "../store/meetingPayload.ts";
+import { CALENDAR_CHANGE_KIND, CreatePayload, NEW_EVENT_KINDS } from "../store/meetingPayload.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { SWITCHED_OFF_CHATS_SQL } from "../store/SourceSwitches.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -29,23 +29,24 @@ function isAccountOn(store: StoreDb, accountId: string): boolean {
   return sqlGet(store.db, sql, accountId) !== undefined;
 }
 
-function canAddTo(store: StoreDb, calendarId: string): boolean {
+function canWriteIn(store: StoreDb, calendarId: string): boolean {
   const sql = `SELECT 1 FROM accounts
     WHERE id = ? AND enabled = 1 AND meta_json ->> '$.readOnly' IS NOT 1`;
   return sqlGet(store.db, sql, calendarId) !== undefined;
 }
 
-/** The calendar a new event goes into, which is another account than the one that invites people. */
-function findNewEventCalendar({ kind, payload }: OutgoingMessage): string | undefined {
+/** The calendar of an event, which can be another account than the one that invites people. */
+function findEventCalendar({ kind, accountId, payload }: OutgoingMessage): string | undefined {
+  if (kind === CALENDAR_CHANGE_KIND) return accountId;
   if (!NEW_EVENT_KINDS.includes(kind) || !isCreate(payload)) return undefined;
   return payload.meeting.calendarAccountId;
 }
 
 /** Says why a message may not go out: its account or channel is off, or its agent lost permission. */
 export function findRefusal(store: StoreDb, message: OutgoingMessage): string | undefined {
-  const calendarId = findNewEventCalendar(message);
+  const calendarId = findEventCalendar(message);
   const isOn = isAccountOn(store, message.accountId);
-  if (!isOn || (calendarId !== undefined && !canAddTo(store, calendarId))) {
+  if (!isOn || (calendarId !== undefined && !canWriteIn(store, calendarId))) {
     return "error:account_disabled";
   }
   const { channelId: place } = readQueuedReaction(message.payload) ?? message.payload;

@@ -8,6 +8,18 @@ import { queryMailCalendars } from "./MailMeetingQueries.ts";
 import { queryMeetingCalendars } from "./MeetingQueries.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 
+/** The event that a draft changes, as it was when the draft was written. */
+const ChangedEvent = Schema.Struct({
+  eventId: Schema.String,
+  title: Schema.String,
+  notes: Schema.String,
+  startAt: Schema.Number,
+  endAt: Schema.Number,
+  isAllDay: Schema.Boolean,
+  locationName: Schema.String,
+});
+export type ChangedEvent = typeof ChangedEvent.Type;
+
 /** What a draft keeps of its event. The calendar, title, people and notes are in the draft itself. */
 export const DraftEvent = Schema.Struct({
   startAt: Schema.Number,
@@ -17,6 +29,8 @@ export const DraftEvent = Schema.Struct({
   withCall: Schema.Boolean,
   /** The account that invites the people, as the person sees it before they approve. */
   senderId: Schema.optional(Schema.String),
+  /** Left out for a new event. */
+  changes: Schema.optional(ChangedEvent),
 });
 export type DraftEvent = typeof DraftEvent.Type;
 
@@ -55,7 +69,7 @@ export function describeDraftEvent(
 ): DraftEventView | undefined {
   const event = parseDraftEvent(eventJson);
   if (event === undefined) return undefined;
-  const { startAt, endAt, isAllDay, locationName, withCall } = event;
+  const { startAt, endAt, isAllDay, locationName, withCall, changes } = event;
   return {
     calendarName: nameCalendar(db, calendarId),
     startAt,
@@ -63,6 +77,14 @@ export function describeDraftEvent(
     isAllDay,
     locationName,
     withCall,
+    before: changes && {
+      title: changes.title,
+      notes: changes.notes,
+      startAt: changes.startAt,
+      endAt: changes.endAt,
+      isAllDay: changes.isAllDay,
+      locationName: changes.locationName,
+    },
   };
 }
 

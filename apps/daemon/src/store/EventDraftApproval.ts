@@ -1,9 +1,19 @@
+// @effect-diagnostics globalDate:off
 import { KnownFailure } from "@airdust/shared/knownFailure";
 import { toPlainText } from "@airdust/shared/writtenText";
 
+import { stageCalendarChange } from "../outbox/changeCalendarEvent.ts";
 import { stageNewEvent } from "../outbox/stageNewEvent.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
-import { canInviteFrom, findInviteRoute, parseDraftEvent } from "./draftEvent.ts";
+import { queryCalendarEvent } from "./CalendarQueries.ts";
+import { findChangeableEvent, type UnchangeableReason } from "./changeableEvent.ts";
+import {
+  canInviteFrom,
+  type ChangedEvent,
+  type DraftEvent,
+  findInviteRoute,
+  parseDraftEvent,
+} from "./draftEvent.ts";
 import type { ApprovableDraftRow } from "./draftReplyPayload.ts";
 import { type QueuedMeeting, rememberInRow } from "./meetingQueue.ts";
 import { parseJsonSafe } from "./queryRows.ts";
@@ -11,11 +21,77 @@ import type { StoreDb } from "./StoreDb.ts";
 
 const USUAL_REMINDER_MINUTES = 10;
 
+const UNCHANGEABLE: Readonly<Record<UnchangeableReason, string>> = {
+  notFound: "This event is no longer in your calendar",
+  notInCalendarYet: "This event is still on its way to your calendar",
+  notTheirs: "Only the organiser can change this event",
+  hasPeople: "Other people are in this event now, so change it in the calendar",
+};
+
 /** An event has plain notes, so a link in them is followed by its address. */
 function readNotes(row: ApprovableDraftRow): string {
   const written = readWritten(parseJsonSafe(row.closing_written_json, undefined));
   if (written === undefined) return row.closing_text.trim();
   return toPlainText(written, { withAddresses: true }).trim();
+}
+
+/** Keeps a value only when the draft changes it, so that what the person did meanwhile stays. */
+const ifNew = <T>(value: T, before: T): T | undefined => (value === before ? undefined : value);
+
+/** Queues what a draft changes in an event that exists. */
+function stageChangedEvent(
+  store: StoreDb,
+  row: ApprovableDraftRow,
+  event: DraftEvent & { readonly changes: ChangedEvent },
+): QueuedMeeting {
+  const { changes: before } = event;
+  const now = findChangeableEvent(store.db, [row.account_id], before.eventId);
+  if (typeof now === "string") throw new KnownFailure(UNCHANGEABLE[now]);
+  const current = queryCalendarEvent(store.db, {
+    id: before.eventId,
+    nowMs: Date.now(),
+    useUtc: false,
+  });
+  if (current === undefined) throw new KnownFailure(UNCHANGEABLE.notFound);
+  return stageCalendarChange(store, current, {
+    sendId: row.id,
+    eventId: current.id,
+    title: ifNew(row.subject, before.title),
+    description: ifNew(readNotes(row), before.notes),
+    startAt: ifNew(event.startAt, before.startAt),
+    endAt: ifNew(event.endAt, before.endAt),
+    isAllDay: ifNew(event.isAllDay, before.isAllDay),
+    locationName: ifNew(event.locationName, before.locationName),
+  });
+}
+
+/** Queues a new event of a draft, with the people and notes it has now. */
+function stageAddedEvent(
+  store: StoreDb,
+  row: ApprovableDraftRow,
+  event: DraftEvent,
+): QueuedMeeting {
+  const guests = parseJsonSafe<ReadonlyArray<{ readonly name: string; readonly email: string }>>(
+    row.to_json,
+    [],
+  );
+  const { senderId, ...details } = event;
+  const route = findInviteRoute(store.db, row.account_id);
+  if (guests.length > 0 && (senderId === undefined || !canInviteFrom(route, senderId))) {
+    throw new KnownFailure(
+      "This calendar cannot invite people from the address shown here. Ask for the event again.",
+    );
+  }
+  return stageNewEvent(store, {
+    ...details,
+    mailAccountId: route?.kind === "mail" ? senderId : undefined,
+    sendId: row.id,
+    calendarAccountId: row.account_id,
+    title: row.subject,
+    description: readNotes(row),
+    reminderMinutes: event.isAllDay ? null : USUAL_REMINDER_MINUTES,
+    people: guests.map(({ name, email }) => ({ name, email })),
+  });
 }
 
 /**
@@ -29,27 +105,11 @@ export function stageEventDraft(
 ): QueuedMeeting {
   const event = parseDraftEvent(row.event_json);
   if (event === undefined) throw new KnownFailure("This event can no longer be read");
-  const guests = parseJsonSafe<ReadonlyArray<{ readonly name: string; readonly email: string }>>(
-    row.to_json,
-    [],
-  );
-  const { senderId, ...details } = event;
-  const route = findInviteRoute(store.db, row.account_id);
-  if (guests.length > 0 && (senderId === undefined || !canInviteFrom(route, senderId))) {
-    throw new KnownFailure(
-      "This calendar cannot invite people from the address shown here. Ask for the event again.",
-    );
-  }
-  const queued = stageNewEvent(store, {
-    ...details,
-    mailAccountId: route?.kind === "mail" ? senderId : undefined,
-    sendId: row.id,
-    calendarAccountId: row.account_id,
-    title: row.subject,
-    description: readNotes(row),
-    reminderMinutes: event.isAllDay ? null : USUAL_REMINDER_MINUTES,
-    people: guests.map(({ name, email }) => ({ name, email })),
-  });
+  const { changes } = event;
+  const queued =
+    changes === undefined
+      ? stageAddedEvent(store, row, event)
+      : stageChangedEvent(store, row, { ...event, changes });
   rememberInRow(store, queued.outboxId, "draftId", row.id);
   rememberInRow(store, queued.outboxId, "inboxId", row.inbox_id);
   if (isSentByAgent) rememberInRow(store, queued.outboxId, "sentByAgent", 1);

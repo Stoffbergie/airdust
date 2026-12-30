@@ -4,16 +4,42 @@ import { nameMailbox } from "@airdust/shared/automaticMail";
 
 import { describeOwnWhen } from "../outbox/mailMeetingText.ts";
 import { readUnsentReason } from "../outbox/waitReasons.ts";
-import { CreatePayload } from "./meetingPayload.ts";
+import { CALENDAR_CHANGE_KIND, CreatePayload, isChange } from "./meetingPayload.ts";
 import { readNewEventProblem } from "./MeetingQueries.ts";
 
 const isCreate = Schema.is(CreatePayload);
+
+/** Describes a change to an event, the way the event is after it. */
+function describeChange(
+  row: Parameters<typeof readNewEventProblem>[0],
+  payload: Record<string, unknown>,
+) {
+  if (!isChange(payload)) return undefined;
+  const { target, change } = payload;
+  const isMade = payload["made"] !== undefined;
+  const { startAt = target.startAt, endAt = target.endAt, isAllDay = target.isAllDay } = change;
+  return {
+    kind: "event",
+    source: "calendar",
+    reason: row.state === "pending_undo" ? readUnsentReason(row) : readNewEventProblem(row, isMade),
+    isInCalendar: isMade,
+    isEventChange: true,
+    title: change.title ?? target.title,
+    text: [describeOwnWhen({ startAt, endAt, isAllDay }), change.locationName, change.description]
+      .filter(Boolean)
+      .join("\n"),
+    people: [],
+    fileNames: [],
+    inboxId: undefined,
+  } as const;
+}
 
 /** Describes a new event in the outbox, with the words the person reads it in. */
 export function describeOutboxEvent(
   row: Parameters<typeof readNewEventProblem>[0],
   payload: Record<string, unknown>,
 ) {
+  if (row.kind === CALENDAR_CHANGE_KIND) return describeChange(row, payload);
   if (!isCreate(payload)) return undefined;
   const { meeting, made } = payload;
   const isMade = made !== undefined;
