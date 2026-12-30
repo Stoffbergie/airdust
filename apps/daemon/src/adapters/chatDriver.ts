@@ -104,6 +104,8 @@ export interface ChatReactionChange {
   readonly isOn: boolean;
   /** Turns false once the person picks another reaction for a message that takes only one. */
   readonly isWanted?: (() => boolean) | undefined;
+  /** Keeps another reaction the person has by now, for a message that takes only one. */
+  readonly keepsOthers?: boolean | undefined;
   /** Throws when the change may not go out any more. Asked right before that. */
   readonly beforeAttempt?: (() => void) | undefined;
 }

@@ -14,15 +14,14 @@ export function isOwnAuthorKey(
   return personKey === ownAuthorKey;
 }
 
-/** Whether a direct message in Teams or Slack is the one a person has with themselves. */
+/** Whether a direct message is the one a person has with themselves. */
 export function isOwnDirectMessage(chat: {
   readonly account_id: string;
   readonly source: ChatSourceId;
   /** Whose direct message it is, as the account knows them. */
   readonly peer: string | null;
 }): boolean {
-  if (chat.peer === null || (chat.source !== "teams" && chat.source !== "slack")) return false;
-  return isOwnAuthorKey(chat, chat.peer);
+  return chat.peer !== null && isOwnAuthorKey(chat, chat.peer);
 }
 
 /** Whether this is the chat a person has with themselves, so that nobody else gets what is sent. */

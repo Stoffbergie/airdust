@@ -114,15 +114,16 @@ export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): 
       }),
     reactionKeyOf: (emoji) => emoji,
     takesOneReaction: true,
-    setReaction: ({ externalId }, reachesId, { key, isOn, isWanted = () => true, beforeAttempt }) =>
+    setReaction: ({ externalId }, reachesId, change) =>
       reactInWhatsApp({
         session,
         place: { ...findPlace(externalId), reachesId },
-        emoji: key,
-        isOn,
-        isWanted,
+        emoji: change.key,
+        isOn: change.isOn,
+        isWanted: change.isWanted ?? (() => true),
+        keepsOthers: change.keepsOthers === true,
         mayReact: () => {
-          beforeAttempt?.();
+          change.beforeAttempt?.();
           return store.allowSend && isChatActive(externalId);
         },
       }),

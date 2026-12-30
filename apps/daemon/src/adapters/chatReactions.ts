@@ -33,6 +33,8 @@ const WORDS: ChatChangeWords = {
   mayNotBeDone: "The reaction may not have been saved. The connection was lost.",
 };
 
+const PICKED_ANOTHER = "You picked another reaction for this message meanwhile.";
+
 interface UnansweredReaction {
   newestChange: Promise<void>;
   isOnThere: boolean;
@@ -97,8 +99,11 @@ interface ReactionPick {
   readonly onShown: () => void;
 }
 
-/** Changes the one reaction a message takes. A later pick ends one that still waits. */
-async function pickOnlyReaction(store: StoreDb, pick: ReactionPick): Promise<void> {
+/**
+ * Changes the one reaction a message takes. A later pick ends one that still waits. Tells whether
+ * this was still the last pick when it was done.
+ */
+async function pickOnlyReaction(store: StoreDb, pick: ReactionPick): Promise<boolean> {
   const { itemId, wanted, send, onShown } = pick;
   const readOwn = () => readChatReactions(store, itemId).find(({ meReacted }) => meReacted);
   const only = onlyReactions.get(itemId) ?? { lastPick: undefined, there: readOwn() };
@@ -117,14 +122,37 @@ async function pickOnlyReaction(store: StoreDb, pick: ReactionPick): Promise<voi
   try {
     await whileReactionWaits(itemId, { change: () => send(isWanted), showAgain });
     if (isWanted()) only.there = wanted;
+    return isWanted();
   } catch (err) {
     if (isWanted()) throw err;
+    return false;
   } finally {
     if (isWanted()) {
       onlyReactions.delete(itemId);
       show(only.there);
     }
   }
+}
+
+interface OnlyReactionChange
+  extends ReactionName, Pick<ReactionPick, "itemId" | "send" | "onShown"> {
+  readonly isOn: boolean;
+  readonly keepsOthers?: boolean | undefined;
+}
+
+/**
+ * Adds or takes back the reaction of a message that takes one. When others are kept, taking one
+ * back gives way to another that the person picked and that is still on its way.
+ */
+async function changeOnlyReaction(store: StoreDb, change: OnlyReactionChange): Promise<boolean> {
+  const { itemId, emoji, key, isOn, keepsOthers, send, onShown } = change;
+  if (isOn) return pickOnlyReaction(store, { itemId, wanted: { emoji, key }, send, onShown });
+  const other = readChatReactions(store, itemId).find(
+    (shown) => shown.meReacted && shown.emoji !== emoji,
+  );
+  const isOtherOnItsWay = other !== undefined && onlyReactions.has(itemId);
+  if (keepsOthers === true && isOtherOnItsWay) return false;
+  return pickOnlyReaction(store, { itemId, wanted: other, send, onShown });
 }
 
 /** Finds a reaction on a message by its emoji, or else by what the chat app calls it. */
@@ -139,19 +167,20 @@ function findShownReaction(store: StoreDb, itemId: string, { emoji, key }: React
 /**
  * Adds or removes the person's reaction, or does the opposite of what is there. It shows here at
  * once, and once everything is answered it shows what the chat app took. What is shown can be from
- * a change that never went out, so this asks the chat app, except to take back the only reaction a
- * message takes: that would take away another one the person has there by now.
+ * a change that never went out, so this asks the chat app. Tells whether it was still wanted when
+ * it was done.
  */
 async function setProviderReaction(
   store: StoreDb,
   target: ReactionName & {
     readonly itemId: string;
     readonly isOn?: boolean;
+    readonly keepsOthers?: boolean;
     readonly beforeAttempt?: () => void;
   },
   onShown: () => void,
-): Promise<void> {
-  const { itemId, beforeAttempt } = target;
+): Promise<boolean> {
+  const { itemId, keepsOthers, beforeAttempt } = target;
   const { driver } = findChatChangeTarget(store, itemId, WORDS);
   const knownKey = driver.reactionKeyOf(target.emoji);
   const existing = findShownReaction(store, itemId, { emoji: target.emoji, key: knownKey });
@@ -161,13 +190,13 @@ async function setProviderReaction(
   const isThere = existing?.meReacted === true;
   const isOn = target.isOn ?? !isThere;
   const isOnly = driver.takesOneReaction === true;
-  if (isOnly && !isOn && !isThere) return;
   const send = async (isWanted?: () => boolean) => {
     const { driver: current, listed, externalId } = findChatChangeTarget(store, itemId, WORDS);
     await current.setReaction(toConversationRef(listed), externalId, {
       key,
       isOn,
       isWanted,
+      keepsOthers,
       beforeAttempt,
     });
   };
@@ -177,12 +206,12 @@ async function setProviderReaction(
   };
   try {
     if (isOnly) {
-      const wanted = isOn ? { emoji, key } : undefined;
-      await pickOnlyReaction(store, { itemId, wanted, send, onShown });
-      return;
+      const change = { itemId, emoji, key, isOn, keepsOthers, send, onShown };
+      return await changeOnlyReaction(store, change);
     }
     show(isOn);
     await sendInOrder(`${itemId}:${emoji}`, { wasOn: isThere, isOn, send, onSettled: show });
+    return true;
   } catch (err) {
     throw toChatChangeError(store, err, WORDS);
   }
@@ -235,8 +264,9 @@ async function sendAgentReaction(
   };
   try {
     beforeAttempt();
-    const change = { ...reaction, beforeAttempt };
-    await setProviderReaction(store, change, () => store.bumpRevision());
+    const change = { ...reaction, keepsOthers: true, beforeAttempt };
+    const wasWanted = await setProviderReaction(store, change, () => store.bumpRevision());
+    if (!wasWanted) return { status: "failed", reason: PICKED_ANOTHER };
     forgetEmojiCount(store.db, reaction.itemId);
     return { status: "confirmed", providerRef: "reaction:changed" };
   } catch (err) {

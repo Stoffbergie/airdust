@@ -2,6 +2,7 @@
 import type { WrittenText } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
+import { canQuoteInWhatsApp } from "../adapters/whatsapp/whatsappWays.ts";
 import { readDraftReaction, stageReaction } from "../outbox/agentReaction.ts";
 import { rememberWhatIsAnswered } from "../outbox/answeredMeanwhile.ts";
 import { requireChatLength } from "../outbox/chatLength.ts";
@@ -103,11 +104,15 @@ export function stageChatDraft(
     readWritten(parseJsonSafe(row.closing_written_json, undefined)) ??
     options.closingWritten ??
     readPlainText(row.closing_text);
+  const body = [...paragraphs, row.closing_text].filter((part) => part.length > 0).join("\n\n");
+  const isQuoted =
+    row.account_id.startsWith("whatsapp:") && body.trim() !== "" && canQuoteInWhatsApp();
   const { outboxId, state } = stageChatMessage(store, {
     channelId: row.channel_id ?? "",
     parentId,
+    answersId: isQuoted ? answeredItemId : undefined,
     answeredItemId,
-    body: [...paragraphs, row.closing_text].filter((part) => part.length > 0).join("\n\n"),
+    body,
     written: buildChatDraftWritten(row.body_paragraphs_json, closing),
     attachments: parseOutgoingFiles(parseJsonSafe(row.attachments_json, [])),
     draftId: row.id,
