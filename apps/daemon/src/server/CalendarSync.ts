@@ -22,7 +22,7 @@ const VIEWED_WINDOW_KEPT_MS = 2 * 60_000;
 const VIEWED_WINDOW_FRESH_MS = 10_000;
 const MAX_VIEWED_WINDOWS = 2;
 /** The days around today are read again after this, even when macOS seems to have changed nothing. */
-const UNCHANGED_READ_EVERY_MS = 5 * 60_000;
+const UNCHANGED_READ_EVERY_MS = 30 * 60_000;
 
 /** The state of the calendar that the days around today were last read in. */
 interface NearRead {
@@ -59,6 +59,9 @@ interface CalendarSyncOptions {
   readonly onPassFinished: () => void;
 }
 
+/** How often invites are looked at while the calendar is the same, as one may be over by now. */
+const INVITES_CHECK_EVERY_MS = 60_000;
+
 /**
  * Keeps the store in step with Apple Calendar. The days around today are read often, the years
  * around them now and then, and any other dates while they are on screen.
@@ -79,6 +82,7 @@ export class CalendarSync {
   private access: CalendarAccess = "unknown";
   private hasCompletedImport = false;
   private hasReadInvites = false;
+  private invitesCheckedAtMs = 0;
   private hasWideReadFailed = false;
   private stopped = false;
 
@@ -241,7 +245,7 @@ export class CalendarSync {
     }
     if (this.isNearReadCurrent()) {
       this.options.health.noteCurrent("calendar", startedAtMs);
-      this.refreshInvites();
+      if (Date.now() - this.invitesCheckedAtMs >= INVITES_CHECK_EVERY_MS) this.refreshInvites();
       return;
     }
     const nearWindow = windowAroundToday(NEAR_DAYS);
@@ -269,6 +273,7 @@ export class CalendarSync {
 
   /** Rebuilds calendar invite rows in the inbox after calendars are switched on or off. */
   refreshInvites(): void {
+    this.invitesCheckedAtMs = Date.now();
     if (!this.stopped && refreshInviteInbox(this.options.store, Date.now())) {
       this.options.onChanged();
     }
