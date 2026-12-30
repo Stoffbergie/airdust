@@ -130,6 +130,7 @@ async function fetchRowsForTeams(args: {
     } catch (err) {
       if (isSlackApiError(err) && err.code === "ratelimited") throw err;
       args.state.lastError = err;
+      args.state.isCut ||= classifyChatProblem(err) !== "refused";
       const detail = err instanceof Error ? err.message : "Slack workspace sync failed.";
       args.state.teamWarnings.push(`${teamId}: ${detail}`);
     }
@@ -206,7 +207,7 @@ async function fetchEnterpriseConversations(
   });
   mergeAndParseRawRows({ session, entries: initialRows, collection });
   if (collection.results.length === 0) {
-    state.isCut = true;
+    state.isCut ||= state.teamWarnings.length === 0;
     await fetchBootAndDiscoveredTeams({
       session,
       teamIds,
