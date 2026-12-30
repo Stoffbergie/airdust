@@ -49,15 +49,21 @@ const PUBLIC_PROVIDERS = new Set([
   "ymail.com",
 ]);
 
-/** Sites with pages of many people and companies, whose icon says nothing about one of them. */
+/**
+ * Sites with pages of many people and companies, whose icon says nothing about one of them, and the
+ * domains they send their own mail from.
+ */
 const PROFILE_SITES = new Set([
   "facebook.com",
+  "facebookmail.com",
+  "fbworkmail.com",
   "github.com",
   "gitlab.com",
   "instagram.com",
   "linkedin.com",
   "linktr.ee",
   "medium.com",
+  "metamail.com",
   "twitter.com",
   "x.com",
   "youtube.com",
