@@ -11,12 +11,12 @@ import { markOldRepliesRead } from "./chatReadMarks.ts";
 
 /**
  * The moment from which every message comes in. What was stored before Teams was set so is not
- * news.
+ * news. Of a conversation that is new here, only what was not read in Teams is.
  */
 function readNotifiesAllFromMs(
   store: StoreDb,
   containerId: string,
-  { known, assumedReadMs }: { readonly known: ChatContainerMeta; readonly assumedReadMs: number },
+  { known, readUpToMs }: { readonly known: ChatContainerMeta; readonly readUpToMs: number },
 ): number {
   if (known.providerNotifiesAllFromMs !== undefined) return known.providerNotifiesAllFromMs;
   const newest = sqlGet<{ readonly ms: number | null }>(
@@ -24,7 +24,7 @@ function readNotifiesAllFromMs(
     `SELECT MAX(created_at) AS ms FROM items WHERE container_id = ?`,
     containerId,
   );
-  return newest?.ms ?? assumedReadMs;
+  return newest?.ms ?? readUpToMs;
 }
 
 /** Remembers what the provider's list says of a conversation, and returns what was known before. */
@@ -45,7 +45,10 @@ export function storeListedMeta(
     readMarkMs: listed.readMarkMs ?? known.readMarkMs,
     providerMuted: listed.isMuted === undefined ? known.providerMuted : listed.isMuted || undefined,
     providerNotifiesAllFromMs: listed.notifiesAll
-      ? readNotifiesAllFromMs(store, containerId, { known, assumedReadMs })
+      ? readNotifiesAllFromMs(store, containerId, {
+          known,
+          readUpToMs: readUpToMs ?? assumedReadMs,
+        })
       : undefined,
     assumedReadMs,
   };

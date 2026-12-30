@@ -159,9 +159,9 @@ export function listArrivingReplies(
   if (ids.length === 0) return ids;
   const known = sqlAll<{ readonly id: string }>(
     store.db,
-    `SELECT id FROM items
-     WHERE (? OR (flags_mask & 16) != 0) AND id IN (SELECT value FROM json_each(?))`,
-    bringsEverything ? 1 : 0,
+    `SELECT i.id FROM items i JOIN containers c ON c.id = i.container_id
+     WHERE ((i.flags_mask & ${String(MENTION_FLAG)}) != 0 OR ${COMES_TO_INBOX_SQL})
+       AND i.id IN (SELECT value FROM json_each(?))`,
     JSON.stringify(ids),
   ).map((row) => row.id);
   return ids.filter((id) => !known.includes(id));
