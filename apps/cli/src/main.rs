@@ -309,7 +309,8 @@ fn usage() -> String {
          edit [--after <version>] <id> <text>\n                    \
          Put another text in a draft of yours that still waits\n  \
          message <to> <text> [subject] [account]\n                    \
-         Write a new mail or chat message that waits for your approval\n  \
+         Write a new mail or chat message that waits for your approval. <to> is a\n                    \
+         chat, mail addresses, or for WhatsApp a phone number like +27821234567\n  \
          reply <id> <text> Send a reply to a mail or chat, if this token may, after one minute\n  \
          send <to> <text> [subject] [account]\n                    \
          Send a new mail or chat message to anyone, if this token may, after one minute\n  \

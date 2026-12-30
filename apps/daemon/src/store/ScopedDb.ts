@@ -58,6 +58,8 @@ export interface ScopedDb {
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
   /** Lists the chats of all its accounts, or of some. */
   listChats(page: Page, onlyIn?: ReadonlyArray<string>): PageOf<Record<string, unknown>>;
+  /** Finds or opens the WhatsApp chat with a phone number, and gives its id. */
+  openChatWithNumber(accountId: string, digits: string): Promise<string>;
   readonly calendar: ScopedCalendar;
   /** What it writes, and what became of it. */
   readonly messages: ScopedMessages;
@@ -69,6 +71,7 @@ interface ScopedDbHost {
   lastReadAtMs(account: GrantableAccount): number | undefined;
   /** Reads a file of a message that may be read, from what is on this Mac. */
   readonly readFile: ReadFile;
+  openChatWithNumber(accountId: string, digits: string): Promise<string>;
 }
 
 /**
@@ -138,6 +141,7 @@ export function createScopedDb(
         accountIds.filter((id) => onlyIn.includes(id)),
         { writableIds: rights.draft, page },
       ),
+    openChatWithNumber: (accountId, digits) => host.openChatWithNumber(accountId, digits),
     calendar: openScopedCalendar(store, accountIds),
     messages: openScopedMessages(store, { ...grant, rights, accountIds }),
   };

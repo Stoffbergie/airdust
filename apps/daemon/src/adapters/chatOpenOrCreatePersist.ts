@@ -21,6 +21,9 @@ import {
   resolveAccountSelfKey,
 } from "./chatOpenOrCreateStore.ts";
 
+/** Where a chat is saved, and who hears that something changed. */
+type ChangeContext = Pick<DaemonRpcContext, "store" | "onMutate">;
+
 const IDENTITY_KINDS = { teams: "mri", slack: "slack_user", whatsapp: "whatsapp_user" } as const;
 
 function requireActiveContainer(store: StoreDb, accountId: string, containerId: string): void {
@@ -105,7 +108,7 @@ function restoreMissingDmEndpoint(args: {
 }
 
 function reopenStoredContainer(args: {
-  readonly ctx: DaemonRpcContext;
+  readonly ctx: ChangeContext;
   readonly driver: ChatDriver | undefined;
   readonly account: EnabledChatAccount;
   readonly containerId: string;
@@ -151,7 +154,7 @@ function reopenStoredContainer(args: {
 }
 
 function saveNewContainer(args: {
-  readonly ctx: DaemonRpcContext;
+  readonly ctx: ChangeContext;
   readonly driver: ChatDriver | undefined;
   readonly account: EnabledChatAccount;
   readonly personKeys: ReadonlyArray<string>;
@@ -208,7 +211,7 @@ function saveNewContainer(args: {
 
 /** Saves a newly created chat container, or re-shows an existing one without overwriting it. */
 export function persistOpenedChatContainer(args: {
-  readonly ctx: DaemonRpcContext;
+  readonly ctx: ChangeContext;
   readonly driver: ChatDriver | undefined;
   readonly account: EnabledChatAccount;
   readonly personKeys: ReadonlyArray<string>;
