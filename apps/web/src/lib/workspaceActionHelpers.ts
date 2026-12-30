@@ -11,9 +11,12 @@ import type {
   SafetySwitches,
   SourceConfigPatch,
 } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { RequestAnswer } from "./accessRequests.ts";
 import type { AgentRequest } from "./agentSetup.ts";
+import { showFailure } from "./notices.ts";
+import { askForCalendarAccess, recheckPermissions } from "./permissionActions.ts";
 import {
   runApproveRequestAction,
   runConnectAgentAction,
@@ -22,15 +25,13 @@ import {
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 import type { NavSection } from "./workspaceTypes.ts";
 
-export function toastRpcError(err: unknown, fallback: string): void {
-  toast(err instanceof Error ? err.message : fallback);
-}
-
 export async function runRpcWithToast(
   ctx: WorkspaceActionContext,
   options: {
     readonly method: string;
     readonly params: Record<string, unknown>;
+    /** What to say when it fails for a reason nobody foresaw. */
+    readonly failure: string;
     readonly toastText?: string | undefined;
   },
 ): Promise<boolean> {
@@ -40,45 +41,9 @@ export async function runRpcWithToast(
     if (options.toastText !== undefined) toast(options.toastText);
     return true;
   } catch (err) {
-    toastRpcError(err, `Action ${options.method} failed`);
+    showFailure(err, options.failure);
     return false;
   }
-}
-
-let runningRecheck: Promise<void> | undefined;
-
-/** Shares one recheck between everyone who asks, because it takes a moment. */
-function recheckPermissions(ctx: WorkspaceActionContext): Promise<void> {
-  runningRecheck ??= callDaemonRpc("system.recheckPermissions", {})
-    .then(() => ctx.refreshSnapshot())
-    .catch((err: unknown) => toastRpcError(err, "Failed to re-check permissions"))
-    .finally(() => {
-      runningRecheck = undefined;
-    });
-  return runningRecheck;
-}
-
-let runningCalendarAsk: Promise<boolean> | undefined;
-
-/** Lets macOS ask for access to the calendar. Only for somebody who chose to allow it. */
-function askForCalendarAccess(
-  ctx: WorkspaceActionContext,
-  options?: { readonly enableOnGrant?: boolean | undefined },
-): Promise<boolean> {
-  const payload = options?.enableOnGrant === true ? { enableOnGrant: true } : {};
-  runningCalendarAsk ??= callDaemonRpc("calendar.askForAccess", payload)
-    .then(async () => {
-      await ctx.refreshSnapshot();
-      return true;
-    })
-    .catch((err: unknown) => {
-      toastRpcError(err, "macOS could not ask for your calendar");
-      return false;
-    })
-    .finally(() => {
-      runningCalendarAsk = undefined;
-    });
-  return runningCalendarAsk;
 }
 
 /** A question to the organiser of a meeting for another time, as the person wrote it. */
@@ -105,6 +70,7 @@ async function reloadHorizon(ctx: WorkspaceActionContext, inviteId: string): Pro
 async function changeAsk(
   ctx: WorkspaceActionContext,
   inviteId: string,
+  failure: string,
   change: () => Promise<unknown>,
 ): Promise<boolean> {
   let wasTaken = true;
@@ -112,7 +78,7 @@ async function changeAsk(
     await change();
   } catch (err) {
     wasTaken = false;
-    toastRpcError(err, "That did not work. Try again");
+    showFailure(err, failure);
   }
   await reloadHorizon(ctx, inviteId).catch(() => {
     void 0;
@@ -127,50 +93,54 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
         try {
           await runRpcWithToast(ctx, {
             method: "calendar.setRsvp",
+            failure: "Your answer was not sent",
             params: { inviteId, status },
             toastText: `RSVP "${status}" staged locally (no-send)`,
           });
           await reloadHorizon(ctx, inviteId);
         } catch (err) {
-          toastRpcError(err, "Failed to stage RSVP");
+          showFailure(err, "Your answer was not sent");
         }
       })();
     },
     askOrganizer: (question: MeetingQuestion): Promise<boolean> =>
-      changeAsk(ctx, question.inviteId, () =>
+      changeAsk(ctx, question.inviteId, "Your question was not sent", () =>
         callDaemonRpc("calendar.askOrganizer", { ...question }),
       ),
     takeBackAsk: async (inviteId: string, outboxId: string): Promise<void> => {
-      await changeAsk(ctx, inviteId, async () => {
+      await changeAsk(ctx, inviteId, "Your question could not be taken back", async () => {
         const { cancelled } = await callDaemonRpc<{ readonly cancelled: boolean }>(
           "calendar.takeBackAsk",
           { outboxId },
         );
-        if (!cancelled) throw new Error("This question can no longer be undone");
+        if (!cancelled) throw new KnownFailure("This question can no longer be undone");
       });
     },
     openEventInCalendar: async (eventId: string): Promise<void> => {
       try {
         await callDaemonRpc("calendar.openEvent", { eventId });
       } catch (err) {
-        toastRpcError(err, "Calendar did not open");
+        showFailure(err, "Calendar did not open");
       }
     },
     saveCalendarEvent: (input: CalendarEventMutationInput): Promise<boolean> =>
       runRpcWithToast(ctx, {
         method: "calendar.upsertEvent",
+        failure: "The event was not saved",
         params: { ...input },
         toastText: input.id !== undefined ? "Event updated" : "Event created",
       }),
     deleteCalendarEvent: (eventId: string): Promise<boolean> =>
       runRpcWithToast(ctx, {
         method: "calendar.deleteEvent",
+        failure: "The event was not deleted",
         params: { eventId },
         toastText: "Event deleted",
       }),
     discardKeptEdit: (eventId: string): Promise<boolean> =>
       runRpcWithToast(ctx, {
         method: "calendar.discardKeptEdit",
+        failure: "The change was not discarded",
         params: { eventId },
         toastText: "Change discarded",
       }),
@@ -180,10 +150,15 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
 function createAppleMailActions(ctx: WorkspaceActionContext) {
   return {
     showAppleMail: (isShown: boolean): Promise<boolean> =>
-      runRpcWithToast(ctx, { method: "mail.setAppShown", params: { isShown } }),
+      runRpcWithToast(ctx, {
+        method: "mail.setAppShown",
+        failure: "Apple Mail could not be shown or hidden",
+        params: { isShown },
+      }),
     restartAppleMail: (): Promise<boolean> =>
       runRpcWithToast(ctx, {
         method: "mail.restartApp",
+        failure: "Apple Mail could not be restarted",
         params: {},
         toastText: "Apple Mail restarted",
       }),
@@ -205,6 +180,7 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
     ): Promise<boolean> =>
       runRpcWithToast(ctx, {
         method: "sources.saveConfig",
+        failure: "This setting was not saved",
         params: { sourceId, patch },
       }),
     updateAccount: (input: {
@@ -223,7 +199,11 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
     askForCalendarAccess: (options?: { readonly enableOnGrant?: boolean | undefined }) =>
       askForCalendarAccess(ctx, options),
     completeOnboarding: (): Promise<boolean> =>
-      runRpcWithToast(ctx, { method: "system.completeOnboarding", params: {} }),
+      runRpcWithToast(ctx, {
+        method: "system.completeOnboarding",
+        failure: "The setup could not be finished",
+        params: {},
+      }),
     navigateTo: (
       targetSection: NavSection,
       targetId?: string,

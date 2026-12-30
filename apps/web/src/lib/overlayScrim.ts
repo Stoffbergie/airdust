@@ -24,6 +24,11 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** Whether a dialog covers the app. */
+export function isDialogOpen(): boolean {
+  return scrim.openDialogs.length > 0;
+}
+
 /** The dimming behind every dialog, kept in one place so it holds while one replaces another. */
 export function useOverlayScrim(): ScrimState {
   return useSyncExternalStore(subscribe, () => scrim);

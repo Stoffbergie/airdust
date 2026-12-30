@@ -3,7 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxTriageResult } from "@airdust/contracts";
 
-import { toastRpcError } from "./workspaceActionHelpers.ts";
+import { showFailure } from "./notices.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
 /** One way of moving an inbox item out of its list. */
@@ -39,7 +39,7 @@ export async function undoInboxMove(
     ctx.setInspectedHistoryId(options.id);
     ctx.setSelectedInboxId(options.id);
   } catch (err) {
-    toastRpcError(err, "Undo failed");
+    showFailure(err, "Undo failed");
   }
 }
 
@@ -52,7 +52,7 @@ export async function restoreInboxItem(ctx: WorkspaceActionContext, id: string):
     leaving.finish();
   } catch (err) {
     leaving.putBack();
-    toastRpcError(err, "That could not be moved");
+    showFailure(err, "That could not be moved");
   }
 }
 
@@ -71,7 +71,7 @@ export async function moveInboxItem(
     return true;
   } catch (err) {
     leaving.putBack();
-    toastRpcError(err, "That could not be done");
+    showFailure(err, "That could not be done");
     return false;
   }
 }

@@ -1,6 +1,7 @@
 // @effect-diagnostics cryptoRandomUUID:off
 import type { FeedbackPicture } from "@airdust/contracts";
 
+import { isDialogOpen } from "../overlayScrim.ts";
 import {
   holdSteps,
   listReports,
@@ -41,11 +42,15 @@ function startSession(): number {
   return session;
 }
 
-/** Whether someone wrote or added something, beside the picture Airdust took. */
+/** What Airdust wrote into the report itself. */
+let suggestedText = "";
+
+/** Whether someone wrote or added something, beside what Airdust put there. */
 function hasWork(): boolean {
   const { draft, picturesToCome } = readFeedback();
   const hasAdded = draft.pictures.some(({ origin }) => origin === "added");
-  return draft.text.trim() !== "" || hasAdded || picturesToCome > 0;
+  const hasWritten = draft.text.trim() !== "" && draft.text !== suggestedText;
+  return hasWritten || hasAdded || picturesToCome > 0;
 }
 
 /** Reads the reports of before, which also asks how they stand when that was a while ago. */
@@ -66,13 +71,23 @@ function showNews(id: string): void {
   void markReportSeen(id).catch(() => undefined);
 }
 
-/** Opens the panel to write, after a picture was taken of the window without it. */
-export async function writeFeedback(): Promise<void> {
+/**
+ * Opens the panel to write, after a picture was taken of the window without it. Starts with `text`,
+ * unless someone is writing already.
+ */
+export async function writeFeedback(text = ""): Promise<void> {
   if (readFeedback().isOpening) return;
   startSession();
   holdSteps();
-  if (readFeedback().page !== null || hasWork()) {
+  changeFeedback({ isOverDialog: isDialogOpen() });
+  if (hasWork()) {
     changeFeedback({ page: "write", problem: null });
+    return;
+  }
+  suggestedText = text;
+  if (readFeedback().page !== null) {
+    changeFeedback({ page: "write", problem: null });
+    changeDraft({ text });
     return;
   }
   changeFeedback({ isOpening: true });
@@ -85,7 +100,7 @@ export async function writeFeedback(): Promise<void> {
     isOpening: false,
     page: "write",
     problem: null,
-    draft: { ...EMPTY_DRAFT, pictures },
+    draft: { ...EMPTY_DRAFT, text, pictures },
   });
   void refreshReports(true);
 }
@@ -101,7 +116,12 @@ export function closeFeedback(): void {
   startSession();
   const isUnwritten = !hasWork();
   if (isUnwritten) releaseSteps();
-  changeFeedback({ page: null, trace: null, ...(isUnwritten && { draft: EMPTY_DRAFT }) });
+  changeFeedback({
+    page: null,
+    isOverDialog: false,
+    trace: null,
+    ...(isUnwritten && { draft: EMPTY_DRAFT }),
+  });
 }
 
 export async function addPictures(files: ReadonlyArray<File>): Promise<void> {
@@ -167,6 +187,7 @@ function showSending(): () => boolean {
 export async function sendFeedback(): Promise<void> {
   const { draft, trace: seenTrace, picturesToCome } = readFeedback();
   if (picturesToCome > 0) return;
+  suggestedText = "";
   const isStillShown = showSending();
   changeFeedback({ draft: EMPTY_DRAFT });
   let trace = seenTrace ?? draft.trace;
@@ -204,6 +225,7 @@ export function takeBackFeedback(id: string): Promise<void> {
     if (hasWork()) {
       await sendReport(report);
     } else {
+      suggestedText = "";
       const pictures = report.pictures.map(createPicture);
       changeFeedback({ draft: { ...report, pictures } });
       if (session === own) changeFeedback({ page: "write" });

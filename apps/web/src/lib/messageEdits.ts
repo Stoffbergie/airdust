@@ -4,8 +4,8 @@ import { callDaemonRpc, callDaemonRpcAtRevision } from "@airdust/client-runtime/
 import type { MessageToEdit, WrittenText } from "@airdust/contracts";
 
 import { hasWords, isSameDraftText, toDraftText } from "./draftText.ts";
+import { showFailure } from "./notices.ts";
 import { leaveEmptyBox } from "./textBoxFocus.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { ChatEntry } from "./workspaceTypes.ts";
 
 /** A message that is being edited where it stands. */
@@ -123,7 +123,7 @@ export async function startEdit(boxKey: string, itemId: string): Promise<void> {
     const { written, answeredCount } = text;
     setEdit({ boxKey, itemId, original: written, written, answeredCount, isSaving: false });
   } catch (err) {
-    if (isWanted()) toastRpcError(err, "The message could not be opened.");
+    if (isWanted()) showFailure(err, "The message could not be opened.");
   } finally {
     if (isWanted()) asked.delete(boxKey);
   }
@@ -159,7 +159,7 @@ export async function saveEdit(edit: MessageEdit): Promise<void> {
   } catch (err) {
     const problem = err instanceof Error ? err.message : NOT_CHANGED;
     setEdit({ ...edit, isSaving: false, problem });
-    if (!isVisible(edit)) toastRpcError(err, NOT_CHANGED);
+    if (!isVisible(edit)) showFailure(err, NOT_CHANGED);
   }
 }
 

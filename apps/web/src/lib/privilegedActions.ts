@@ -7,29 +7,26 @@ import { readFailure } from "@airdust/shared/knownFailure";
 import type { RequestAnswer } from "./accessRequests.ts";
 import type { AgentRequest } from "./agentSetup.ts";
 import { confirmDesktopPrivilegedAction, isDesktopHost } from "./desktopHost.ts";
+import { showFailure } from "./notices.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
-async function callPossiblyConfirmedRpc(
+/** Runs an action, after confirmation on the desktop when it needs that. Says so when it fails. */
+async function runPossiblyConfirmed(
   method: string,
   params: Record<string, unknown>,
   requiresConfirmation: boolean,
-): Promise<
-  { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly failure: Error }
-> {
+): Promise<{ readonly result: unknown } | undefined> {
   try {
-    if (requiresConfirmation && isDesktopHost()) {
-      const outcome = await confirmDesktopPrivilegedAction(method, params);
-      if (!outcome.ok) {
-        return { ok: false, failure: readFailure(outcome, "Confirmation failed") };
-      }
-      void fetchDaemonHealth().catch(() => undefined);
-      return { ok: true, result: outcome.result };
+    if (!requiresConfirmation || !isDesktopHost()) {
+      return { result: await callDaemonRpc<unknown>(method, params) };
     }
-    const result = await callDaemonRpc<unknown>(method, params);
-    return { ok: true, result };
+    const outcome = await confirmDesktopPrivilegedAction(method, params);
+    if (!outcome.ok) throw readFailure(outcome, "Confirmation failed");
+    void fetchDaemonHealth().catch(() => undefined);
+    return { result: outcome.result };
   } catch (err) {
-    const failure = err instanceof Error ? err : new Error(`Action ${method} failed`);
-    return { ok: false, failure };
+    showFailure(err, "That could not be changed");
+    return undefined;
   }
 }
 
@@ -43,15 +40,12 @@ export async function runPrivilegedAction(
     readonly toastText?: string | undefined;
   },
 ): Promise<boolean> {
-  const res = await callPossiblyConfirmedRpc(
+  const res = await runPossiblyConfirmed(
     options.method,
     options.params,
     options.requiresConfirmation,
   );
-  if (!res.ok) {
-    toast(res.failure.message);
-    return false;
-  }
+  if (res === undefined) return false;
   await ctx.refreshSnapshot();
   if (options.toastText !== undefined) {
     toast(options.toastText);
@@ -74,11 +68,8 @@ export async function runApproveRequestAction(
     icon,
   }));
   ctx.setSelectedAgentId(first.requestId);
-  const res = await callPossiblyConfirmedRpc("agents.approveRequests", { answers }, true);
-  if (!res.ok) {
-    toast(res.failure.message);
-    return false;
-  }
+  const res = await runPossiblyConfirmed("agents.approveRequests", { answers }, true);
+  if (res === undefined) return false;
   const { agentIds } = res.result as { readonly agentIds: ReadonlyArray<string> };
   await ctx.refreshSnapshot();
   ctx.setSelectedAgentId((openId) =>
@@ -92,11 +83,8 @@ export async function runConnectAgentAction(
   ctx: WorkspaceActionContext,
   request: AgentRequest,
 ): Promise<boolean> {
-  const res = await callPossiblyConfirmedRpc("agents.connect", { ...request }, true);
-  if (!res.ok) {
-    toast(res.failure.message);
-    return false;
-  }
+  const res = await runPossiblyConfirmed("agents.connect", { ...request }, true);
+  if (res === undefined) return false;
   const minted = res.result as AgentConnectResult;
   await ctx.refreshSnapshot();
   ctx.setSelectedAgentId(minted.agentId);

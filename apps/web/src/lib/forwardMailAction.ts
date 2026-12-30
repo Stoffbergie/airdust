@@ -2,8 +2,8 @@ import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
+import { showFailure } from "./notices.ts";
 import { type PreparedEmail, saveEmail, toEmailDraft } from "./savedDrafts.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
 /** What to pass on: the message on screen, or the one search opened while that is still loading. */
@@ -31,7 +31,7 @@ export function createForwardMailAction(
           toast(`Not attached, Mail has not downloaded it: ${missingFiles.join(", ")}`);
         }
       } catch (err) {
-        toastRpcError(err, "Could not forward this email");
+        showFailure(err, "Could not forward this email");
       }
     },
   };

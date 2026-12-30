@@ -3,10 +3,10 @@ import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { MeetingAnswer, MeetingAnswerInput } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { WAITING_FOR_NETWORK } from "../heldMailActions.ts";
-import { undoTime } from "../undoTime.ts";
-import { toastRpcError } from "../workspaceActionHelpers.ts";
+import { showFailure, undoTime } from "../notices.ts";
 
 /** Something that is on its way to others, and when it goes. */
 export interface QueuedSend {
@@ -22,7 +22,7 @@ async function attempt(run: () => Promise<void>, failure: string): Promise<boole
     await run();
     return true;
   } catch (err) {
-    toastRpcError(err, failure);
+    showFailure(err, failure);
     return false;
   }
 }
@@ -36,7 +36,7 @@ export async function takeBackSend(outboxId: string): Promise<boolean> {
     toast(isTakenBack ? "Nothing was sent" : "This was already sent");
     return isTakenBack;
   } catch (err) {
-    toastRpcError(err, "Could not take it back");
+    showFailure(err, "Could not take it back");
     return false;
   }
 }
@@ -52,13 +52,13 @@ export function announceSend({ outboxId, state, sendsAt }: QueuedSend, label: st
     return;
   }
   if (state === "failed") {
-    throw new Error("Sending failed. Check the outbox before trying again");
+    throw new KnownFailure("Sending failed. Check the outbox before trying again");
   }
   if (state === "uncertain") {
-    throw new Error("Airdust cannot tell whether this was sent. Look in Teams first.");
+    throw new KnownFailure("Airdust cannot tell whether this was sent. Look in Teams first.");
   }
   if (state !== "pending_undo") {
-    throw new Error("A newer change already took the place of this one");
+    throw new KnownFailure("A newer change already took the place of this one");
   }
   toast(sendsAt === undefined ? WAITING_FOR_NETWORK : label, {
     ...undoTime(sendsAt),

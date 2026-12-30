@@ -4,11 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MailThreadDetail } from "@airdust/contracts";
 
 import { type DesktopPrinter, printOnDesktop } from "./desktopHost.ts";
+import { showFailure } from "./notices.ts";
 import { listPrintableFiles, type PrintableFile } from "./printableFiles.ts";
 import { type PrintedPages, usePrintedPages } from "./usePrintedPages.ts";
 import { usePrinters } from "./usePrinters.ts";
 import { useWholeMails } from "./useWholeMails.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 
 /** How somebody wants a conversation on paper. */
 export interface PrintChoices {
@@ -84,7 +84,7 @@ function usePrintSubmission(onDoneRef: { readonly current: () => void }) {
       onDoneRef.current();
       return;
     } catch (error) {
-      toastRpcError(error, "That could not be printed");
+      showFailure(error, "That could not be printed");
     }
     isPrintingRef.current = false;
     setIsPrinting(false);
@@ -123,7 +123,7 @@ export function useMailPrint(
   const giveUp = useCallback(
     (reason: unknown) => {
       if (isPrintingRef.current) return;
-      toastRpcError(reason, "That could not be printed");
+      showFailure(reason, "That could not be printed");
       onDoneRef.current();
     },
     [isPrintingRef],
