@@ -80,6 +80,7 @@ export {
   ChatChannelView,
   ChatDeliveryView,
   ChatGroupView,
+  SharedLinkView,
   ChatMembersView,
   ChatNotifyView,
   ChatMessageView,

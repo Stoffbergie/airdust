@@ -1,6 +1,6 @@
 import type { ChatLinkView } from "@airdust/contracts";
 import { listMapLinks, type MapLink, readMapLink, toPlaceKey } from "@airdust/shared/mapLinks";
-import { dropHash, listPageLinks } from "@airdust/shared/pageLinks";
+import { listPageLinks, toAddressKey, toPageKey } from "@airdust/shared/pageLinks";
 import { nameAddress, removeTracking, showsItsAddress } from "@airdust/shared/webAddressNames";
 
 import { isWhatsApp } from "./whatsappSending.ts";
@@ -17,10 +17,6 @@ export interface MessageLinkCards {
   /** Public pages nobody described. */
   readonly otherPages: ReadonlyArray<string>;
 }
-
-const toAddressKey = (url: string) =>
-  removeTracking(URL.canParse(url) ? new URL(url).href : url).replace(/\/$/, "");
-const toPageKey = (url: string) => toAddressKey(dropHash(url));
 
 /** Whether a title says no more than the site, such as "- YouTube". */
 function namesOnlySite({ title, host }: ChatLinkView): boolean {

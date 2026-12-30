@@ -2,7 +2,7 @@ import type { ChatBodyBlock } from "@airdust/contracts";
 
 import { isVideoCallUrl } from "./calendarLinks.ts";
 import { tidyMessage } from "./tidyMessage.ts";
-import { decodeWords, isMapsAddress } from "./webAddressNames.ts";
+import { decodeWords, isMapsAddress, removeTracking } from "./webAddressNames.ts";
 
 const OWN_NETWORK =
   /(?:^|\.)(?:local|localhost|internal|intranet|lan|home|corp|private|arpa|test|invalid)$/i;
@@ -43,12 +43,43 @@ export function isPublicPage(address: string): boolean {
 /** The page an address is on, whatever part of it the address points at. */
 export const dropHash = (address: string) => address.replace(/#.*$/s, "");
 
+/** Tells addresses apart, however they are written. */
+export const toAddressKey = (address: string) =>
+  removeTracking(URL.canParse(address) ? new URL(address).href : address).replace(/\/$/, "");
+
+/** Tells pages apart, whatever part of one an address points at. */
+export const toPageKey = (address: string) => toAddressKey(dropHash(address));
+
+/** A web address in a message, with the words that open it. */
+interface WrittenLink {
+  readonly url: string;
+  readonly words: string;
+}
+
+/** The web addresses the words of a message link to, in their order. What it quotes is left out. */
+export function listWrittenLinks(blocks: ReadonlyArray<ChatBodyBlock>): ReadonlyArray<WrittenLink> {
+  const mayHaveLink = ({ kind, spans }: ChatBodyBlock) =>
+    kind !== "quote" && spans.some(({ text, href }) => /https?:\/\//i.test(href ?? text));
+  const links: Array<WrittenLink> = [];
+  const parts = blocks
+    .filter(mayHaveLink)
+    .map((block) => (block.kind === "table" ? { ...block, kind: "text" as const } : block));
+  for (const { spans } of tidyMessage(parts)) {
+    let openUrl: string | undefined;
+    for (const { href, text } of spans) {
+      const url = href !== undefined && /^https?:/i.test(href) ? href : undefined;
+      if (url !== undefined) {
+        const words = url === openUrl ? `${links.pop()?.words ?? ""}${text}` : text;
+        links.push({ url, words });
+      }
+      openUrl = url;
+    }
+  }
+  return links;
+}
+
 /** The public pages the words of a message link to, each once. What it quotes is left out. */
 export function listPageLinks(blocks: ReadonlyArray<ChatBodyBlock>): ReadonlyArray<string> {
-  const mayHaveLink = ({ kind, spans }: ChatBodyBlock) =>
-    kind !== "quote" && spans.some(({ text, href }) => /https:\/\//i.test(href ?? text));
-  const links = tidyMessage(blocks.filter(mayHaveLink)).flatMap(({ spans }) =>
-    spans.flatMap(({ href }) => (href !== undefined && isPublicPage(href) ? [href] : [])),
-  );
-  return [...new Map(links.map((link) => [dropHash(link), link])).values()];
+  const pages = listWrittenLinks(blocks).filter(({ url }) => isPublicPage(url));
+  return [...new Map(pages.map(({ url }) => [dropHash(url), url])).values()];
 }

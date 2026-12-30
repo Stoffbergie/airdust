@@ -5,6 +5,7 @@ import { ChatNotifyView } from "@airdust/contracts";
 import { openChatGroup } from "../adapters/chatGroups.ts";
 import { chooseChatNotify } from "../adapters/chatNotifyChoice.ts";
 import { refreshChatMembers, refreshChatPerson } from "../adapters/chatPeople.ts";
+import { queryChatLinks } from "../store/chatLinks.ts";
 import { queryChatMembers } from "../store/ChatMembersQuery.ts";
 import { queryChatPerson } from "../store/ChatPersonQuery.ts";
 import { queryChannelDetails } from "../store/ChatQueries.ts";
@@ -42,6 +43,7 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
     const place = { chatId: str(p, "chatId"), messageId: optStr(p, "messageId") };
     return queryLinkedTeamsChat(ctx.store.db, place) ?? null;
   },
+  "chat.getLinks": (ctx, p) => queryChatLinks(ctx.store.db, str(p, "channelId"), chatClock(ctx)),
   "chat.getMembers": (ctx, p) =>
     queryChatMembers(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
   "chat.openMembers": async (ctx, p) => {

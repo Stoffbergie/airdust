@@ -1,6 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { ChatBodyBlock, ChatButtonView, ChatLinkView } from "@airdust/contracts";
+import { listWrittenLinks, toPageKey } from "@airdust/shared/pageLinks";
+import { showsItsAddress } from "@airdust/shared/webAddressNames";
 
 import type { ParsedChatLink } from "../adapters/chatMessage.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
@@ -23,6 +25,24 @@ const LINK_PICTURE_PREFIX = "link:";
 function decodeBody(row: BodyRow): StoredBody {
   if (row.rich_codec === null || row.rich_ir_blob === null) return {};
   return decodeLosslessBlob(row.rich_codec, row.rich_ir_blob) as StoredBody;
+}
+
+/** The web addresses in a stored message, in its words or on a card, with what they open. */
+export function readMessageLinks(row: BodyRow) {
+  const { blocks = [], links = [] } = decodeBody(row);
+  const written = listWrittenLinks(blocks);
+  const pages = new Set(written.map(({ url }) => toPageKey(url)));
+  const quoted = blocks.filter(({ kind }) => kind === "quote");
+  const quotedText = quoted.map((block) => ({ ...block, kind: "text" as const }));
+  for (const { url } of listWrittenLinks(quotedText)) pages.add(toPageKey(url));
+  const onCards = links.filter(({ url }) => !pages.has(toPageKey(url)));
+  return [...written, ...onCards.map(({ url, title }) => ({ url, words: title }))].map(
+    ({ url, words }) => {
+      const known = links.find((link) => toPageKey(link.url) === toPageKey(url));
+      const names = [known?.title.trim() ?? "", words.trim()];
+      return { url, title: names.find((name) => name !== "" && !showsItsAddress(name, url)) };
+    },
+  );
 }
 
 /** Whether a stored message says something itself, instead of only quoting another one. */

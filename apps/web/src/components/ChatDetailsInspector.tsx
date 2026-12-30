@@ -1,16 +1,17 @@
-import { AlignLeft, Bell, Image, Paperclip, UsersRound } from "lucide-react";
+import { Image } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 import type { LookedAtDetail } from "../lib/chatSpotlight.ts";
 import { toFileUrl } from "../lib/messageFiles.ts";
 import { useChatMembers } from "../lib/useChatMembers.ts";
-import type { ChannelDetailsView, FocusedChatMessage } from "../lib/workspaceTypes.ts";
-import { ChatMemberFinder } from "./ChatMemberFinder.tsx";
+import type { ChannelDetailsView, ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
+import { DetailsSection } from "./chatDetails/DetailsSection.tsx";
+import { SharedFiles } from "./chatDetails/SharedFiles.tsx";
+import { SharedLinks } from "./chatDetails/SharedLinks.tsx";
+import { ShowAllButton } from "./chatDetails/ShowAllButton.tsx";
+import { ChatMemberFinder, SHORT_LIST_LENGTH } from "./ChatMemberFinder.tsx";
 import { ChatNotifyChoice } from "./ChatNotifyChoice.tsx";
 import { ChatSidePane } from "./ChatSidePane.tsx";
-import { FieldRow } from "./ui/field-row.tsx";
-import { FileName } from "./ui/file-name.tsx";
-import { FileTypeIcon } from "./ui/file-type-icon.tsx";
 
 const ICON = { size: 18, strokeWidth: 1.6 };
 
@@ -21,6 +22,8 @@ interface ChatDetailsInspectorProps {
   /** Who a chat with one other person is with. */
   readonly overview?: ReactNode;
   readonly revision: number;
+  /** Those that are shown. New ones can bring new links. */
+  readonly messages: ReadonlyArray<ChatEntry>;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   readonly onOpenChat: (chatId: string) => void;
   readonly onShowMessage: (message: FocusedChatMessage) => void;
@@ -41,81 +44,97 @@ function SharedPhotos(props: {
   }, []);
   if (props.photos.length === 0) return null;
   return (
-    <FieldRow icon={<Image {...ICON} />}>
-      {props.photos.map(({ id, name, messageId, parentId = null }) => (
-        <button
-          key={id}
-          type="button"
-          aria-label={`Show photo ${name}`}
-          onClick={() => props.onShowMessage({ messageId, threadParentId: parentId })}
-          className="group/photo inline-flex size-16 cursor-pointer items-center justify-center overflow-hidden rounded-[10px] bg-soft text-ink-muted"
-        >
-          {notShownIds.has(id) ? (
-            <Image {...ICON} aria-hidden="true" />
-          ) : (
-            <img
-              src={toFileUrl(messageId, id, "preview")}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              onError={() => setNotShownIds((ids) => new Set([...ids, id]))}
-              className="size-full object-cover transition-opacity duration-150 group-hover/photo:opacity-88"
-            />
-          )}
-        </button>
-      ))}
-    </FieldRow>
+    <DetailsSection title="Photos">
+      <div className="flex flex-wrap gap-2">
+        {props.photos.map(({ id, name, messageId, parentId = null }) => (
+          <button
+            key={id}
+            type="button"
+            aria-label={`Show photo ${name}`}
+            onClick={() => props.onShowMessage({ messageId, threadParentId: parentId })}
+            className="group/photo inline-flex size-[76px] cursor-pointer items-center justify-center overflow-hidden rounded-[10px] bg-soft text-ink-muted"
+          >
+            {notShownIds.has(id) ? (
+              <Image {...ICON} aria-hidden="true" />
+            ) : (
+              <img
+                src={toFileUrl(messageId, id, "preview")}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                onError={() => setNotShownIds((ids) => new Set([...ids, id]))}
+                className="size-full object-cover transition-opacity duration-150 group-hover/photo:opacity-88"
+              />
+            )}
+          </button>
+        ))}
+      </div>
+    </DetailsSection>
   );
 }
 
-/** A shared file. It goes to the message the file came with, where it can be opened and saved. */
-function SharedFile(props: {
-  readonly file: ChannelDetailsView["sharedFiles"][number];
-  readonly onShowMessage: ChatDetailsInspectorProps["onShowMessage"];
-}) {
-  const { name, sizeLabel, messageId, parentId = null } = props.file;
-  return (
-    <button
-      type="button"
-      onClick={() => props.onShowMessage({ messageId, threadParentId: parentId })}
-      className="inline-flex h-9 max-w-full cursor-pointer items-center gap-2 rounded-[10px] bg-soft pr-3 pl-2.5 text-[14px] text-ink hover:bg-soft-strong"
-    >
-      <FileTypeIcon name={name} />
-      <FileName name={name} className="font-semibold" />
-      <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{sizeLabel}</span>
-    </button>
-  );
+/** Everyone in a conversation, or those who wrote there while nobody says who is in it. */
+function listShownPeople(
+  { recentWriters, memberCount }: ChannelDetailsView,
+  { members = [], total }: ReturnType<typeof useChatMembers>,
+) {
+  if (members.length > 0 || (recentWriters.length === 0 && total > 0)) {
+    const count = Math.max(members.length, total);
+    return { people: members, isEveryone: true, count, total };
+  }
+  return {
+    people: recentWriters,
+    isEveryone: false,
+    count: recentWriters.length,
+    total: Math.max(total, memberCount),
+  };
 }
 
-function MembersRow(
+/** Who is in the conversation: the first few, or everyone with a field to find someone. */
+function People(
   props: ChatDetailsInspectorProps & {
     readonly paneRef: RefObject<HTMLElement | null>;
     readonly onPersonLookedAt: (personId: string | undefined) => void;
   },
 ) {
   const { details } = props;
-  const { members, total, isAwaited } = useChatMembers(details.channelId, props.revision);
-  const hasNamedMembers = members !== undefined && members.length > 0;
-  const people = hasNamedMembers ? members : details.recentWriters;
-  const reportedTotal = Math.max(total, details.memberCount);
-  const memberTotal = Math.max(people.length, reportedTotal);
-  const isBetweenTwo = props.isOneToOne && memberTotal <= 2;
-  if (isAwaited || isBetweenTwo || (people.length === 0 && total === 0)) return null;
+  const [isOpen, setIsOpen] = useState(false);
+  const known = useChatMembers(details.channelId, props.revision);
+  const { people, isEveryone, count, total } = listShownPeople(details, known);
+  const isBetweenTwo = props.isOneToOne && Math.max(count, total) <= 2;
+  if (known.isAwaited || isBetweenTwo || count === 0) return null;
   return (
-    <FieldRow icon={<UsersRound {...ICON} />}>
+    <DetailsSection
+      title={isEveryone ? "People" : "Wrote here lately"}
+      action={
+        people.length > SHORT_LIST_LENGTH && (
+          <ShowAllButton
+            label={`All ${String(people.length)}`}
+            what="people"
+            isOpen={isOpen}
+            onToggle={() => {
+              props.onPersonLookedAt(undefined);
+              setIsOpen(!isOpen);
+            }}
+          />
+        )
+      }
+    >
       <ChatMemberFinder
+        key={isOpen ? "all" : "first few"}
         people={people}
-        isEveryone={hasNamedMembers || (people.length === 0 && total > 0)}
-        total={hasNamedMembers || people.length === 0 ? total : reportedTotal}
+        isShort={!isOpen}
+        isEveryone={isEveryone}
+        total={total}
         paneRef={props.paneRef}
         onOpenChat={props.onOpenChat}
         onLookedAt={props.onPersonLookedAt}
       />
-    </FieldRow>
+    </DetailsSection>
   );
 }
 
-/** What a conversation is for, what of it comes into the inbox, its files and who is in it. */
+/** Who or what a conversation is with, what was sent in it, and what comes into the inbox. */
 export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
   const { details, onLookAt } = props;
   const paneRef = useRef<HTMLDivElement>(null);
@@ -139,38 +158,30 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
       onClose={props.onClose}
     >
       <div ref={paneRef} className="relative flex-1 overflow-y-auto">
-        <div data-pane-content className="flex flex-col gap-6 px-6 pt-[22px] pb-6">
+        <div data-pane-content className="flex flex-col gap-7 px-6 pt-[22px] pb-6">
           {props.overview}
           {details.topic.length > 0 && (
-            <FieldRow icon={<AlignLeft {...ICON} />}>
-              <p className="min-w-0 py-2 pl-1 text-[14px] leading-5 [overflow-wrap:anywhere] text-ink">
-                {details.topic}
-              </p>
-            </FieldRow>
+            <p className="text-[14.5px] leading-[22px] [overflow-wrap:anywhere] text-ink">
+              {details.topic}
+            </p>
           )}
-          <FieldRow icon={<Bell {...ICON} />}>
-            <ChatNotifyChoice
-              channelId={details.channelId}
-              notify={details.notify}
-              onLookedAt={(isLookedAt) => {
-                notifyLookedAtRef.current = isLookedAt;
-                syncLookedAt();
-              }}
-            />
-          </FieldRow>
-          <SharedPhotos photos={details.sharedPhotos} onShowMessage={props.onShowMessage} />
-          {details.sharedFiles.length > 0 && (
-            <FieldRow icon={<Paperclip {...ICON} />}>
-              {details.sharedFiles.map((file) => (
-                <SharedFile key={file.id} file={file} onShowMessage={props.onShowMessage} />
-              ))}
-            </FieldRow>
-          )}
-          <MembersRow
+          <People
             {...props}
             paneRef={paneRef}
             onPersonLookedAt={(personId) => {
               personLookedAtRef.current = personId;
+              syncLookedAt();
+            }}
+          />
+          <SharedLinks channelId={details.channelId} messages={props.messages} />
+          <SharedPhotos photos={details.sharedPhotos} onShowMessage={props.onShowMessage} />
+          <SharedFiles files={details.sharedFiles} onShowMessage={props.onShowMessage} />
+          <ChatNotifyChoice
+            channelId={details.channelId}
+            notify={details.notify}
+            isOneToOne={props.isOneToOne}
+            onLookedAt={(isLookedAt) => {
+              notifyLookedAtRef.current = isLookedAt;
               syncLookedAt();
             }}
           />

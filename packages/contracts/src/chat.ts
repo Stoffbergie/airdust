@@ -366,7 +366,19 @@ const SharedFileView = Schema.Struct({
   messageId: Schema.String,
   /** The thread the message is in, when it is a reply. */
   parentId: Schema.optional(Schema.String),
+  /** Who sent it and when, such as `Thabo, 09:39`. */
+  sent: Schema.String,
 });
+
+/** A web address that was sent in a conversation. */
+export const SharedLinkView = Schema.Struct({
+  url: Schema.String,
+  /** What the page is called, or the words that opened it. Absent for a bare address. */
+  title: Schema.optional(Schema.String),
+  /** Who sent it last and when, such as `Thabo, 09:39`. */
+  sent: Schema.String,
+});
+export type SharedLinkView = typeof SharedLinkView.Type;
 
 /** Right-hand Channel Details inspector payload. */
 export const ChannelDetailsView = Schema.Struct({
