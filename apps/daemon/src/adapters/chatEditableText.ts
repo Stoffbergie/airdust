@@ -6,11 +6,28 @@ const NUMBER = /^(\d{1,3})\. /;
 
 type Line = ReadonlyArray<ChatTextSpan>;
 
+/** Which marks at the start of a line are read as a list. */
+interface ListReading {
+  readonly bullets: boolean;
+  readonly numbers: boolean;
+}
+
+const LIST_READINGS: ReadonlyArray<ListReading> = [
+  { bullets: true, numbers: true },
+  { bullets: true, numbers: false },
+  { bullets: false, numbers: true },
+  { bullets: false, numbers: false },
+];
+
 /** Finds the bullet or number that a line of a message starts with. */
-function readMarker([first]: Line): Omit<WrittenLine, "spans"> & { readonly length: number } {
-  const [bullet] = BULLET.exec(first?.text ?? "") ?? [];
+function readMarker(
+  [first]: Line,
+  { bullets, numbers }: ListReading,
+): Omit<WrittenLine, "spans"> & { readonly length: number } {
+  const start = first?.text ?? "";
+  const [bullet] = (bullets && BULLET.exec(start)) || [];
   if (bullet !== undefined) return { kind: "item", length: bullet.length };
-  const [marker, number] = NUMBER.exec(first?.text ?? "") ?? [];
+  const [marker, number] = (numbers && NUMBER.exec(start)) || [];
   if (marker === undefined) return { kind: "text", length: 0 };
   return { kind: "number", number: Number(number), length: marker.length };
 }
@@ -40,25 +57,24 @@ function splitLines({ spans }: ChatBodyBlock): ReadonlyArray<Line> {
   return lines.map((line) => (isEmpty(line) ? [] : line));
 }
 
-function toLines(block: ChatBodyBlock, readsLists: boolean): WrittenText {
-  const kind = block.kind === "quote" ? "quote" : "text";
+function toLines(block: ChatBodyBlock, reading: ListReading): WrittenText {
   return splitLines(block).map((line) => {
-    if (kind === "quote" || !readsLists) return { kind, spans: toWrittenSpans(line) };
-    const { length, ...place } = readMarker(line);
+    if (block.kind === "quote") return { kind: "quote", spans: toWrittenSpans(line) };
+    const { length, ...place } = readMarker(line, reading);
     return { ...place, spans: toWrittenSpans(line, length) };
   });
 }
 
 /**
  * Turns a message into text for the message box, which knows fewer kinds of formatting, without the
- * empty lines around it. A bullet or number may be a list or may be typed, so the text is given
- * with lists first and then without. Whoever uses it has to find the one that nothing of the
- * message is missing from.
+ * empty lines around it. A bullet or number may be a list or may be typed, so the text is given in
+ * each way it can be read, with the most lists first. Whoever uses it has to find the one that
+ * nothing of the message is missing from.
  */
 export function listEditableTexts(
   blocks: ReadonlyArray<ChatBodyBlock>,
-): readonly [WrittenText, WrittenText] {
-  const read = (readsLists: boolean) =>
-    trimWritten(blocks.flatMap((block) => toLines(block, readsLists)));
-  return [read(true), read(false)];
+): ReadonlyArray<WrittenText> {
+  return LIST_READINGS.map((reading) =>
+    trimWritten(blocks.flatMap((block) => toLines(block, reading))),
+  );
 }

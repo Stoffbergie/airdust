@@ -10,7 +10,7 @@ export function WaitingTextLine(props: {
     <div
       key={`${typed}${rest}`}
       id={id}
-      className={`pointer-events-none min-w-0 [grid-area:1/1] group-has-[ul,blockquote]:hidden ${isShown ? "" : "invisible"} ${props.className}`}
+      className={`pointer-events-none min-w-0 [grid-area:1/1] group-has-[ul,ol,blockquote]:hidden ${isShown ? "" : "invisible"} ${props.className}`}
     >
       <div
         ref={measure}

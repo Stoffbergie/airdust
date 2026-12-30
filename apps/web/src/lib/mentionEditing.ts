@@ -17,7 +17,7 @@ function removeNameEdges({ previousSibling: before, nextSibling: after }: HTMLEl
   }
 }
 
-const BLOCKS = "div, li, ul, blockquote";
+const BLOCKS = "div, li, ul, ol, blockquote";
 
 /** Finds what is below a node that ends its own line: a line, or a list or quote with several. */
 function findLineBelow(box: HTMLElement, last: Node): Element | undefined {
