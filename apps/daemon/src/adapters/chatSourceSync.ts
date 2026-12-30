@@ -13,6 +13,7 @@ import type { ChatDriver } from "./chatDriver.ts";
 import { beginLinePass, isChatAccountQuiet } from "./chatLines.ts";
 import { readNamedChats } from "./chatNamedReads.ts";
 import { isReadMarkDueSoon, sendOwedReads } from "./chatOwedReads.ts";
+import { hasThreadsLeft } from "./chatPassPlan.ts";
 import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
 import {
@@ -113,9 +114,14 @@ function recordProblem(store: StoreDb, accountId: string, problem?: ChatProblemK
   return recordChatAccountHealth(store, accountId, isRenewalComing ? "unreachable" : problem);
 }
 
-/** Whether a pass looked at everything and all of it was known. */
-function foundNothingNew({ changed, isComplete, isFullPass }: ChatAccountSyncResult): boolean {
-  return isFullPass === true && isComplete === true && !changed;
+/** Whether a pass looked at everything, all of it was known and no threads are left to read. */
+function foundNothingNew(
+  store: StoreDb,
+  accountId: string,
+  { changed, isComplete, isFullPass }: ChatAccountSyncResult,
+): boolean {
+  const isAllKnown = isFullPass === true && isComplete === true && !changed;
+  return isAllKnown && !hasThreadsLeft(store, accountId);
 }
 
 /** Reads an account, and returns whether everything there was known already. */
@@ -148,7 +154,7 @@ async function syncJob(
   if (problem !== undefined) return false;
   if (isWhole === true) noteChatRead(account.id);
   await finishHealthyChatSync(store, { account, driver }, isStillOn, onStored);
-  return foundNothingNew(result);
+  return foundNothingNew(store, account.id, result);
 }
 
 /** Reads an account, unless its open line said that nothing happened there. */

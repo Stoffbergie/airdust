@@ -61,13 +61,14 @@ export function findAwaitedChatOf(accountId: string): string | undefined {
  */
 export function endWaitForChatConversations(
   accountId: string,
-  { conversations, isCut = false }: Pick<ChatListing, "conversations" | "isCut">,
+  { conversations, isCut = false, isPartRefused = false }: ChatListing,
 ): boolean {
   const ended = conversations.filter(({ container }) =>
     awaited.delete(buildChatContainerId(container.accountId, container.externalId)),
   );
   for (const containerId of awaited.keys()) {
-    if (!isCut && containerId.startsWith(`${accountId}:`)) awaited.delete(containerId);
+    if (!isCut && !isPartRefused && containerId.startsWith(`${accountId}:`))
+      awaited.delete(containerId);
   }
   return ended.length > 0;
 }

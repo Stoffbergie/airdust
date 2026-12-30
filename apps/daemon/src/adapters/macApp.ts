@@ -42,10 +42,14 @@ export async function readAppProcess(bundleId: string): Promise<AppProcess> {
   };
 }
 
-/** Lets an app work on the efficiency cores while nobody looks at it, or on all of them again. */
-export async function setBackgroundPace(pid: number, isBackground: boolean): Promise<void> {
+/**
+ * Lets an app work on the efficiency cores while nobody looks at it, or on all of them again.
+ * Returns whether macOS did so.
+ */
+export async function setBackgroundPace(pid: number, isBackground: boolean): Promise<boolean> {
   const args = [isBackground ? "-b" : "-B", "-p", String(pid)];
-  await readProgram("/usr/sbin/taskpolicy", args, PACE_TIMEOUT_MS);
+  const answer = await readProgram("/usr/sbin/taskpolicy", args, PACE_TIMEOUT_MS);
+  return answer !== undefined;
 }
 
 /** Asks every moment whether something is so, until it is or the time is up. */

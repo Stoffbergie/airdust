@@ -57,8 +57,8 @@ export class TeamsNews {
   private readonly reading = new Set<string>();
   private readonly toldWhileReading = new Set<string>();
   private readonly lastLooks = new Map<string, ReturnType<typeof setTimeout>>();
-  private readonly withListNews = new Set<string>();
-  private listTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly listLooks = new Map<string, ReturnType<typeof setTimeout>>();
+  private isStopped = false;
   private timer: ReturnType<typeof setInterval> | undefined;
   private checkedAtMs = Date.now();
 
@@ -72,7 +72,10 @@ export class TeamsNews {
 
   stop(): void {
     clearInterval(this.timer);
-    clearTimeout(this.listTimer);
+    this.isStopped = true;
+    for (const timer of [...this.listLooks.values(), ...this.lastLooks.values()]) {
+      clearTimeout(timer);
+    }
     this.keepOnly([]);
   }
 
@@ -156,13 +159,14 @@ export class TeamsNews {
 
   /** The list can tell a moment later than the line, so one that was read meanwhile is too old. */
   private readListSoon(accountId: string): void {
-    this.withListNews.add(accountId);
-    clearTimeout(this.listTimer);
-    this.listTimer = setTimeout(() => {
-      for (const id of this.withListNews) noteChatLineNews(id);
-      this.withListNews.clear();
+    if (this.isStopped) return;
+    clearTimeout(this.listLooks.get(accountId));
+    const look = setTimeout(() => {
+      this.listLooks.delete(accountId);
+      noteChatLineNews(accountId);
       void this.options.refreshChat(["teams"]);
-    }, READ_LIST_AFTER_MS).unref();
+    }, READ_LIST_AFTER_MS);
+    this.listLooks.set(accountId, look.unref());
   }
 
   private readNowAndSoon(containerId: string, read: () => Promise<void>): void {

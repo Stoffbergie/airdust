@@ -33,8 +33,7 @@ function isUnderWay(situation: PassSituation): boolean {
     (canReadMac && (!isFirstSyncDone || hasItemsToReindex(store))) ||
     connectivity.view().state === "syncing" ||
     hasMessageUnderway(store, Date.now()) ||
-    isReadMarkDueSoon(store) ||
-    (!connectivity.isOffline() && hasUnreachableChatAccount(store))
+    (!connectivity.isOffline() && (isReadMarkDueSoon(store) || hasUnreachableChatAccount(store)))
   );
 }
 

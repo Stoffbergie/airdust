@@ -41,6 +41,13 @@ export function noteThreadsLeft(containerId: string, hasMoreThreads: boolean): v
   withMoreThreads.add(containerId);
 }
 
+/** Whether threads are left to read in a conversation of an account. */
+export function hasThreadsLeft(store: StoreDb, accountId: string): boolean {
+  return [...withMoreThreads].some(
+    (id) => id.startsWith(`${accountId}:`) && isChatContainerIncluded(store, id),
+  );
+}
+
 /** Leaves a conversation the provider refused alone until something new happens in it. */
 export function noteRefusedConversation(listed: ListedChatConversation): void {
   if (listed.activityKey !== undefined)
