@@ -1,47 +1,49 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import {
   BACKGROUND_LOCK_WAIT_MS,
   type MailEnvelopeRecord,
-  readMailEnvelopes,
   readMailStoreUuid,
-  readNewestRowId,
 } from "./envelopeReader.ts";
 import { discoverMailFolders } from "./mailFolders.ts";
-import type { StoredMailIdentity } from "./mailIdentity.ts";
 import { discoverAppleMailAccounts, type ResolvedAppleMailAccount } from "./mailMetadata.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
+import { type KnownMail, type MailBefore, readMail } from "./mailSinceLastRead.ts";
 import type { StoredMailRow } from "./mailSyncPlan.ts";
 import { readEnvelopeIndexInSteps } from "./sharedEnvelopeIndex.ts";
 
 /** What one pass over Apple Mail's index found, and how to reach the message files. */
-export interface MailIndexContents {
+export interface MailIndexContents extends KnownMail {
   readonly accounts: ReadonlyMap<string, ResolvedAppleMailAccount>;
-  readonly envelopes: ReadonlyArray<MailEnvelopeRecord>;
-  readonly newestRowId: number;
-  /** The same for as long as nothing changes about these messages. */
-  readonly fingerprint: string;
+  /** Whether all mail was read, and not only what was new since the last time. */
+  readonly isWhole: boolean;
   /** When Apple Mail had last written to its index before it was read. */
   readonly writtenAt: number;
   /** What the folder list shows, to notice a change to it. */
   readonly folders: string;
+  readonly inboxes: string;
   readonly locateBody: (env: MailEnvelopeRecord) => string | undefined;
   /** Whether a stored file is the whole message, in the mailbox the message is in now. */
   readonly isBodyComplete: (env: MailEnvelopeRecord, bodyRef: string | null) => boolean;
 }
 
-/** Says the same for the same messages, in whichever order. */
-export function fingerprintEnvelopes(envelopes: ReadonlyArray<MailEnvelopeRecord>): string {
-  const byRowId = envelopes.toSorted((a, b) => a.rowId - b.rowId);
-  return NodeCrypto.hash("sha256", JSON.stringify(byRowId));
-}
-
 /** Changes with the mailboxes there are and how much is in them. */
 export function describeFolders(mailRoot: string | undefined): string {
   return JSON.stringify(discoverMailFolders(mailRoot));
+}
+
+/** Changes with the mailboxes there are and how much is in the inboxes. */
+export function describeInboxes(mailRoot: string | undefined): string {
+  return JSON.stringify(
+    discoverMailFolders(mailRoot).map((folder) => (folder.role === "inbox" ? folder : folder.id)),
+  );
+}
+
+function countInboxMessages(mailRoot: string | undefined): number {
+  const inboxes = discoverMailFolders(mailRoot).filter(({ role }) => role === "inbox");
+  return inboxes.reduce((sum, { totalCount }) => sum + totalCount, 0);
 }
 
 /**
@@ -54,27 +56,23 @@ export function* readMailIndex(
     readonly indexPath: string;
     readonly mailRoot: string | undefined;
   },
-  storedRows: ReadonlyArray<StoredMailIdentity>,
-  awaited: ReadonlyArray<StoredMailIdentity>,
+  before: MailBefore,
 ): Generator<void, MailIndexContents> {
   const writtenAt = readIndexWrittenAt(found.indexPath);
   const folders = describeFolders(found.mailRoot);
+  const inboxes = describeInboxes(found.mailRoot);
+  const inboxTotal = countInboxMessages(found.mailRoot);
   const contents = yield* readEnvelopeIndexInSteps(
     found.indexPath,
     function* (db) {
       const accounts = discoverAppleMailAccounts(db);
       yield;
-      const envelopes = yield* readMailEnvelopes(db, storedRows, awaited);
-      return {
-        accounts,
-        envelopes,
-        newestRowId: readNewestRowId(db),
-        storeUuid: readMailStoreUuid(db),
-      };
+      const { mail, isWhole } = yield* readMail(db, before, inboxTotal);
+      return { accounts, mail, isWhole, storeUuid: readMailStoreUuid(db) };
     },
     BACKGROUND_LOCK_WAIT_MS,
   );
-  const { accounts, envelopes, newestRowId, storeUuid } = contents;
+  const { accounts, mail, isWhole, storeUuid } = contents;
   const bodyFolders = new Map<string, string>();
   const bodyFolderOf = (mailboxUrl: string): string => {
     const known = bodyFolders.get(mailboxUrl);
@@ -85,12 +83,12 @@ export function* readMailIndex(
     return folder;
   };
   return {
+    ...mail,
     accounts,
-    envelopes,
-    newestRowId,
-    fingerprint: fingerprintEnvelopes(envelopes),
+    isWhole,
     writtenAt,
     folders,
+    inboxes,
     locateBody: (env) =>
       resolveEmlxPath({
         versionRoot: found.versionRoot,
