@@ -1,6 +1,7 @@
 // @effect-diagnostics cryptoRandomUUID:off
 import type { FeedbackPicture } from "@airdust/contracts";
 
+import { isDialogOpen } from "../overlayScrim.ts";
 import {
   holdSteps,
   listReports,
@@ -16,6 +17,7 @@ import {
   changeFeedback,
   type DraftPicture,
   EMPTY_DRAFT,
+  type FeedbackDraft,
   readFeedback,
 } from "./feedbackState.ts";
 import { readPicture } from "./pictureCanvas.ts";
@@ -41,19 +43,29 @@ function startSession(): number {
   return session;
 }
 
-/** Whether someone wrote or added something, beside the picture Airdust took. */
+/** The report as Airdust began it, which nobody wrote or changed yet. */
+let startedDraft: FeedbackDraft = EMPTY_DRAFT;
+
+/** What a report starts with that opens once its picture is taken. */
+let textToStart = "";
+
+/** Whether someone wrote or added something, beside what Airdust put there. */
 function hasWork(): boolean {
   const { draft, picturesToCome } = readFeedback();
-  const hasAdded = draft.pictures.some(({ origin }) => origin === "added");
-  return draft.text.trim() !== "" || hasAdded || picturesToCome > 0;
+  const startedPictures = new Set(startedDraft.pictures);
+  const hasOwnPicture = draft.pictures.some((picture) => !startedPictures.has(picture));
+  const isAsStarted = draft.text === startedDraft.text && draft.kind === startedDraft.kind;
+  const hasWritten = draft.text.trim() !== "" && !isAsStarted;
+  return hasWritten || hasOwnPicture || picturesToCome > 0;
 }
 
 /** Reads the reports of before, which also asks how they stand when that was a while ago. */
 export async function refreshReports(isLooking: boolean): Promise<void> {
   const reports = await listReports(isLooking).catch(() => undefined);
   if (reports === undefined) return;
-  const { page, shownId } = readFeedback();
+  const { page, shownId, isBusy } = readFeedback();
   const shown = reports.find(({ id }) => id === shownId);
+  if (page === "waiting" && shown === undefined && !isBusy) closeFeedback();
   const hasSentShown = page === "waiting" && shown !== undefined && shown.state !== "waiting";
   changeFeedback({ reports, ...(hasSentShown && { page: "sent" }) });
 }
@@ -66,27 +78,45 @@ function showNews(id: string): void {
   void markReportSeen(id).catch(() => undefined);
 }
 
-/** Opens the panel to write, after a picture was taken of the window without it. */
-export async function writeFeedback(): Promise<void> {
-  if (readFeedback().isOpening) return;
+async function takePictureWithoutPanel(wasShown: boolean): Promise<string | undefined> {
+  if (wasShown) {
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    });
+  }
+  return takeWindowPicture();
+}
+
+/**
+ * Opens the panel to write, after a picture was taken of the window without it. Starts with `text`,
+ * unless someone is writing already.
+ */
+export async function writeFeedback(text = ""): Promise<void> {
+  if (readFeedback().isOpening) {
+    if (text !== "") textToStart = text;
+    return;
+  }
   startSession();
   holdSteps();
-  if (readFeedback().page !== null || hasWork()) {
+  changeFeedback({ isOverDialog: isDialogOpen() });
+  if (hasWork()) {
     changeFeedback({ page: "write", problem: null });
     return;
   }
-  changeFeedback({ isOpening: true });
+  textToStart = text;
+  const wasShown = readFeedback().page !== null;
+  changeFeedback({ isOpening: true, page: null, trace: null });
   const patience = new Promise<undefined>((resolve) => {
     window.setTimeout(() => resolve(undefined), PICTURE_PATIENCE_MS);
   });
-  const dataUrl = await Promise.race([takeWindowPicture(), patience]);
+  const dataUrl = await Promise.race([takePictureWithoutPanel(wasShown), patience]);
+  if (hasWork()) {
+    changeFeedback({ isOpening: false, page: "write", problem: null });
+    return;
+  }
   const pictures = dataUrl === undefined ? [] : [createPicture({ origin: "window", dataUrl })];
-  changeFeedback({
-    isOpening: false,
-    page: "write",
-    problem: null,
-    draft: { ...EMPTY_DRAFT, pictures },
-  });
+  startedDraft = { ...EMPTY_DRAFT, text: textToStart, pictures };
+  changeFeedback({ isOpening: false, page: "write", problem: null, draft: startedDraft });
   void refreshReports(true);
 }
 
@@ -101,7 +131,12 @@ export function closeFeedback(): void {
   startSession();
   const isUnwritten = !hasWork();
   if (isUnwritten) releaseSteps();
-  changeFeedback({ page: null, trace: null, ...(isUnwritten && { draft: EMPTY_DRAFT }) });
+  changeFeedback({
+    page: null,
+    isOverDialog: false,
+    trace: null,
+    ...(isUnwritten && { draft: EMPTY_DRAFT }),
+  });
 }
 
 export async function addPictures(files: ReadonlyArray<File>): Promise<void> {
@@ -167,6 +202,7 @@ function showSending(): () => boolean {
 export async function sendFeedback(): Promise<void> {
   const { draft, trace: seenTrace, picturesToCome } = readFeedback();
   if (picturesToCome > 0) return;
+  startedDraft = EMPTY_DRAFT;
   const isStillShown = showSending();
   changeFeedback({ draft: EMPTY_DRAFT });
   let trace = seenTrace ?? draft.trace;
@@ -204,6 +240,7 @@ export function takeBackFeedback(id: string): Promise<void> {
     if (hasWork()) {
       await sendReport(report);
     } else {
+      startedDraft = EMPTY_DRAFT;
       const pictures = report.pictures.map(createPicture);
       changeFeedback({ draft: { ...report, pictures } });
       if (session === own) changeFeedback({ page: "write" });

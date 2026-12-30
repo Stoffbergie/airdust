@@ -5,8 +5,8 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NetworkView } from "@airdust/contracts";
 
 import { WAITS_AS_DRAFT } from "./heldMailActions.ts";
+import { showFailure } from "./notices.ts";
 import { endReplyUndo } from "./replyUndo.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 
 /** Formats a sync timestamp as `HH:MM` in 24-hour local time. */
 export function formatSyncedTime(ms: number | undefined): string | undefined {
@@ -33,14 +33,14 @@ export async function discardOutboxWithUndo(outboxId: string): Promise<boolean> 
         label: "Undo",
         onAction: () => {
           void callDaemonRpc("outbox.restore", { outboxId }).catch((err: unknown) =>
-            toastRpcError(err, "Could not bring this message back"),
+            showFailure(err, "Could not bring this message back"),
           );
         },
       },
     });
     return true;
   } catch (err) {
-    toastRpcError(err, "Could not discard this message");
+    showFailure(err, "Could not discard this message");
     return false;
   }
 }
@@ -54,7 +54,7 @@ export function createNetworkActions(refreshSnapshot: () => Promise<void>) {
         await refreshSnapshot();
         return view;
       } catch (err) {
-        toastRpcError(err, "Could not check the connection");
+        showFailure(err, "Could not check the connection");
         return undefined;
       }
     },
@@ -64,7 +64,7 @@ export function createNetworkActions(refreshSnapshot: () => Promise<void>) {
         await refreshSnapshot();
         return view;
       } catch (err) {
-        toastRpcError(err, "Could not change offline mode");
+        showFailure(err, "Could not change offline mode");
         return undefined;
       }
     },

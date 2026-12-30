@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc, DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
@@ -5,9 +6,8 @@ import type { WrittenText } from "@airdust/contracts";
 
 import type { QueuedMail } from "./heldMailActions.ts";
 import { moveInboxItem, undoInboxMove } from "./inboxMoves.ts";
+import { showFailure, undoTime } from "./notices.ts";
 import { keepReplyUndo } from "./replyUndo.ts";
-import { describeApproval, undoTime } from "./undoTime.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
 export interface DraftPatch {
@@ -38,6 +38,14 @@ interface ApproveDraftResult {
 interface DraftApprovalHelpers {
   readonly reloadMail: (inboxId: string) => Promise<void>;
   readonly cancelQueued: (mail: QueuedMail) => Promise<void>;
+}
+
+/** Says that a draft was approved, and when it goes out. */
+function describeApproval(state: string, sendsAt: number | undefined): string {
+  if (state !== "pending_undo") return "Draft approved, not sent";
+  if (sendsAt === undefined) return "Draft approved, goes out when you’re online";
+  const seconds = Math.max(1, Math.round((sendsAt - Date.now()) / 1000));
+  return `Draft approved, sending in ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}`;
 }
 
 async function showApprovedInConversation(
@@ -105,7 +113,7 @@ export function createDraftActions(ctx: WorkspaceActionContext, helpers: DraftAp
         await callDaemonRpc("drafts.update", { ...patch });
         return true;
       } catch (err) {
-        toastRpcError(err, "Failed to change the draft");
+        showFailure(err, "The draft could not be changed");
         const isRefused = err instanceof Error && err.message !== DAEMON_UNREACHABLE_MESSAGE;
         return isRefused && patch.addToRecipient !== undefined;
       }
@@ -142,7 +150,7 @@ export function createDraftActions(ctx: WorkspaceActionContext, helpers: DraftAp
         }
         await finishStandaloneApproval(ctx, inboxId, res);
       } catch (err) {
-        toastRpcError(err, "Failed to approve draft");
+        showFailure(err, "The draft was not approved");
       }
       return false;
     },

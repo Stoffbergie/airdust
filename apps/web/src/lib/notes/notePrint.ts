@@ -1,5 +1,5 @@
 import { saveDesktopPageAsPdf } from "../desktopHost.ts";
-import { toastRpcError } from "../workspaceActionHelpers.ts";
+import { showFailure } from "../notices.ts";
 import { renderNoteBlocks } from "./noteBlocks.ts";
 import type { NoteText } from "./noteMerge.ts";
 
@@ -39,7 +39,7 @@ async function runNoteExport(noteId: string, { title, blocks }: NoteText): Promi
     await loadPictures(page);
     return await saveDesktopPageAsPdf(title === "" ? "Note" : title);
   } catch (error) {
-    toastRpcError(error, "The PDF could not be made.");
+    showFailure(error, "The PDF could not be made.");
     return false;
   } finally {
     page.remove();

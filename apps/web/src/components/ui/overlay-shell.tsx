@@ -32,8 +32,8 @@ export function OverlayShell({
   const isTop = align === "top";
   const enterClass = isTop ? "airdust-dialog-top-enter" : "airdust-dialog-center-enter";
   const positionClass = isTop
-    ? "inset-x-0 top-[min(112px,14vh)] bottom-auto mx-auto max-h-[calc(100vh-min(112px,14vh)-16px)]"
-    : "inset-0 m-auto";
+    ? "inset-x-0 top-[min(112px,14vh)] bottom-auto mx-auto max-h-[calc(100vh-min(112px,14vh)-var(--notices-height,0px)-16px)]"
+    : "inset-x-0 top-0 bottom-[var(--notices-height,0px)] m-auto";
 
   return (
     <Dialog

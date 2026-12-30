@@ -1,4 +1,5 @@
 import type { NotifyingApp } from "@airdust/contracts";
+import { KnownFailure, readFailure } from "@airdust/shared/knownFailure";
 
 import type { Appearance } from "./workspaceTypes.ts";
 
@@ -43,6 +44,13 @@ export interface FileRef {
 export interface FileProgress {
   readonly receivedBytes: number;
   readonly totalBytes?: number | undefined;
+}
+
+/** A link that was right-clicked, and where in the window. */
+export interface PointedLink {
+  readonly href: string;
+  readonly x: number;
+  readonly y: number;
 }
 
 interface DesktopFilesApi {
@@ -116,10 +124,15 @@ interface DesktopBridgeApi extends DesktopFilesApi {
     | undefined;
   readonly takeOpenedLink?: (() => Promise<string | undefined>) | undefined;
   readonly onLinkOpened?: ((listener: () => void) => () => void) | undefined;
+  readonly onDraftLinkPointed?: ((listener: (link: PointedLink) => void) => () => void) | undefined;
   readonly takeWindowPicture?: (() => Promise<Uint8Array<ArrayBuffer>>) | undefined;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
   readonly listPrinters: () => Promise<ReadonlyArray<DesktopPrinter>>;
-  readonly print: (job: DesktopPrintJob) => Promise<{ ok: boolean; error?: string | undefined }>;
+  readonly print: (job: DesktopPrintJob) => Promise<{
+    readonly ok: boolean;
+    readonly error?: string | undefined;
+    readonly isKnown?: boolean | undefined;
+  }>;
 }
 
 declare global {
@@ -275,6 +288,11 @@ export function followOpenedLinks(onOpen: (link: string) => void): () => void {
   return onLinkOpened(take);
 }
 
+/** Calls back for a right click on a link in a draft, unless the word there is misspelled. */
+export function watchDraftLinks(onPoint: (link: PointedLink) => void): () => void {
+  return desktopBridge()?.onDraftLinkPointed?.(onPoint) ?? (() => undefined);
+}
+
 /** Lets the window save a file under a name. */
 export function saveAsDownload(content: Blob, filename: string): void {
   const objectUrl = URL.createObjectURL(content);
@@ -299,8 +317,10 @@ export async function listDesktopPrinters(): Promise<ReadonlyArray<DesktopPrinte
 
 /** Prints a page and files on a printer of this Mac. */
 export async function printOnDesktop(job: DesktopPrintJob): Promise<void> {
-  const result = await desktopBridge()?.print(job);
-  if (result?.ok !== true) throw new Error(result?.error ?? "Printing needs the Mac app");
+  const bridge = desktopBridge();
+  if (bridge === undefined) throw new KnownFailure("Printing needs the Mac app");
+  const result = await bridge.print(job);
+  if (!result.ok) throw readFailure(result, "Could not print");
 }
 
 /** Whether WhatsApp can be linked to this app, which a browser cannot do. */
