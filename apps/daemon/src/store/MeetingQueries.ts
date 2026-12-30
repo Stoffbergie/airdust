@@ -225,6 +225,7 @@ export function readCalendarAddress(
 /** Whether the calendar itself can take an answer. Apple Calendar still refuses some of them. */
 const isInviteInCalendar = (event: CalendarEventView, organizer: string): boolean =>
   event.id.startsWith("ek-") &&
+  !event.canEdit &&
   organizer !== "" &&
   event.attendees.some(({ role }) => role === "You");
 

@@ -20,11 +20,12 @@ const GIVEN_ANSWERS: Record<RsvpStatus, string> = {
   proposed: "Asked for another time",
 };
 
+const UNKNOWN_ANSWER = "Your answer is not known";
+
 /** An answer given in another app is not always passed on by Apple Calendar. */
-function describeGivenAnswer(event: CalendarEventItem): string {
+function isAnswerUnknown(event: CalendarEventItem): boolean {
   const me = event.attendees.find(({ role }) => role === "You");
-  const isUnknown = event.rsvpStatus === "accepted" && me?.responseStatus !== "accepted";
-  return isUnknown ? "Your answer is not known" : GIVEN_ANSWERS[event.rsvpStatus];
+  return event.rsvpStatus === "accepted" && me?.responseStatus !== "accepted";
 }
 
 /** The answer of the reader. Without `onAnswer` it can only be given in Calendar. */
@@ -38,11 +39,13 @@ export function EventAnswerRow(props: {
   readonly onAnswerInCalendar?: (() => void) | undefined;
 }) {
   const { event, disabled = false, onAnswer, onAnswerInCalendar } = props;
-  const chosen = props.chosen ?? event.rsvpStatus;
+  const isUnknown = isAnswerUnknown(event);
+  const chosen = props.chosen ?? (isUnknown ? undefined : event.rsvpStatus);
+  const givenAnswer = isUnknown ? UNKNOWN_ANSWER : GIVEN_ANSWERS[event.rsvpStatus];
   return (
     <FieldRow icon={<CircleCheck size={18} strokeWidth={1.6} />}>
       {onAnswer === undefined ? (
-        <span className="px-1 text-[14px] text-ink">{describeGivenAnswer(event)}</span>
+        <span className="px-1 text-[14px] text-ink">{givenAnswer}</span>
       ) : (
         ANSWERS.map(([answer, label]) => (
           <SoftChoice
@@ -61,6 +64,9 @@ export function EventAnswerRow(props: {
         <SoftChoice disabled={disabled} onClick={onAnswerInCalendar}>
           Answer in Calendar
         </SoftChoice>
+      )}
+      {onAnswer !== undefined && isUnknown && props.chosen === undefined && (
+        <span className="basis-full px-1 text-[13px] text-ink-muted">{UNKNOWN_ANSWER}</span>
       )}
       {props.isForSeries && (
         <span className="basis-full px-1 text-[13px] text-ink-muted">Counts for every date</span>
