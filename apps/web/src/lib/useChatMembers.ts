@@ -41,18 +41,18 @@ export function useChatMembers(channelId: string, revision: number) {
     };
   }, [channelId]);
 
-  const hasAnswer = answered.channelId === channelId;
+  const answerCount = answered.channelId === channelId ? answered.count : 0;
   useEffect(() => {
     let active = true;
     void callDaemonRpc<ChatMembersView | null>("chat.getMembers", { channelId })
       .then((view) => {
-        if (active) setRead({ channelId, revision, hasAnswer, view });
+        if (active) setRead({ channelId, revision, hasAnswer: answerCount > 0, view });
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [channelId, revision, hasAnswer, answered.count]);
+  }, [channelId, revision, answerCount]);
 
   const current = read?.channelId === channelId ? read : null;
   const view = current?.view;
