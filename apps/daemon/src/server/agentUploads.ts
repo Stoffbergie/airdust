@@ -11,6 +11,8 @@ import {
   type OutgoingFile,
   saveOutgoingFile,
 } from "../outbox/outgoingFiles.ts";
+import { loadSigned, saveSigned } from "../store/SignedState.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
 import type { DaemonRuntime } from "./DaemonRuntime.ts";
 import {
   parseRequestUrl,
@@ -20,6 +22,7 @@ import {
   sendJson,
 } from "./httpHelpers.ts";
 
+const KEPT_ID = "agent_files";
 const MAX_KEPT_FILES = 50;
 const UNKNOWN_TYPE = "application/octet-stream";
 const RECOGNISED_PICTURE_RE = /^image\/(?:png|jpeg|gif|webp)$/;
@@ -30,6 +33,8 @@ export interface HandedFile {
   readonly bytes: Buffer;
 }
 
+type FilesByConnection = Readonly<Record<string, ReadonlyArray<OutgoingFile>>>;
+
 /** Tells what a file is by its contents. A name that says picture is not enough to be one. */
 function readMimeType({ name, bytes }: HandedFile): string {
   const guessed = guessMimeType(name);
@@ -38,31 +43,44 @@ function readMimeType({ name, bytes }: HandedFile): string {
 }
 
 /**
- * The files that each connection handed over to send. A connection finds only its own, and only
- * until it went out with a mail or Airdust is started again. What a draft holds stays with it.
+ * The files that each connection handed over to send, kept across restarts. A connection finds only
+ * its own, and only until it went out with a mail. What a draft holds stays with it.
  */
 export class AgentUploads {
-  private readonly filesOf = new Map<string, ReadonlyArray<OutgoingFile>>();
+  private readonly store: StoreDb;
   private readonly dataDir: string;
 
-  constructor(dataDir: string) {
-    this.dataDir = dataDir;
+  constructor(place: { readonly store: StoreDb; readonly dataDir: string }) {
+    this.store = place.store;
+    this.dataDir = place.dataDir;
+  }
+
+  /** The files of each connection that are still there. */
+  private readFiles(): FilesByConnection {
+    const kept = Object.entries(loadSigned<FilesByConnection>(this.store, KEPT_ID, {}));
+    const current = kept.map(([connectionId, files]): readonly [string, typeof files] => [
+      connectionId,
+      files.filter(({ id }) => isStillKept(this.dataDir, id)),
+    ]);
+    return Object.fromEntries(current.filter(([, files]) => files.length > 0));
   }
 
   add(connectionId: string, handed: HandedFile): OutgoingFile {
     if (handed.bytes.length === 0) throw new KnownFailure("This file is empty");
     const mimeType = readMimeType(handed);
     const file = saveOutgoingFile(this.dataDir, { ...handed, mimeType });
-    const files = [...(this.filesOf.get(connectionId) ?? []), file];
-    this.filesOf.set(connectionId, files.slice(-MAX_KEPT_FILES));
+    const filesOf = this.readFiles();
+    const files = [...(filesOf[connectionId] ?? []), file].slice(-MAX_KEPT_FILES);
+    saveSigned(this.store, KEPT_ID, { ...filesOf, [connectionId]: files });
     return file;
   }
 
   /** Finds the files with these ids, each once, and refuses when one is not of this connection. */
   find(connectionId: string, ids: ReadonlyArray<string>): ReadonlyArray<OutgoingFile> {
-    const own = this.filesOf.get(connectionId) ?? [];
+    if (ids.length === 0) return [];
+    const own = this.readFiles()[connectionId] ?? [];
     const files = [...new Set(ids)].map((id) => {
-      const file = own.find((one) => one.id === id && isStillKept(this.dataDir, id));
+      const file = own.find((one) => one.id === id);
       if (file !== undefined) return file;
       throw new KnownFailure(`There is no file ${id}. Hand it over again with airdust attach`);
     });
