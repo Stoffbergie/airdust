@@ -2,6 +2,7 @@ import type { WrittenText } from "@airdust/contracts";
 import { joinMentions, splitAtPictures } from "@airdust/shared/writtenText";
 
 import { escapeHtml, type HtmlFlavor, renderWrittenHtml } from "../../outbox/writtenHtml.ts";
+import { chooseEmojiSize, drawTeamsEmoji } from "./teamsWrittenEmoji.ts";
 
 const MENTION_TYPE = "http://schema.skype.com/Mention";
 const PERSON_ID_RE = /^\d+:\S+$/;
@@ -28,6 +29,7 @@ export function toTeamsContent(
   readonly mentions: ReadonlyArray<TeamsMention>;
 } {
   const mentions: Array<TeamsMention> = [];
+  const emojiSize = chooseEmojiSize(written, { hasPictures: pictureHtml.size > 0 });
   const flavor: HtmlFlavor = {
     textTag: "p",
     quoteTag: "blockquote",
@@ -39,7 +41,8 @@ export function toTeamsContent(
         mentions.push({ "@type": MENTION_TYPE, ...mention });
         return `<span itemtype="${MENTION_TYPE}" itemscope itemid="${itemid}">${escapeHtml(displayName)}</span>`;
       }
-      return href === undefined ? html : `<a href="${escapeHtml(href)}">${html}</a>`;
+      if (href !== undefined) return `<a href="${escapeHtml(href)}">${html}</a>`;
+      return emojiSize === undefined ? html : drawTeamsEmoji(html, emojiSize);
     },
   };
   const parts = splitAtPictures(written);

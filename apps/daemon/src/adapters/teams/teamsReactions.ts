@@ -85,3 +85,29 @@ export function teamsEmojiToReactionKey(emoji: string): string | undefined {
   const key = KEYS_WITH_TONES.get(base);
   return key === undefined ? undefined : `${key}-tone${String(tone)}`;
 }
+
+/** Emoji that a message has another drawing for than a reaction, or that cannot be a reaction. */
+const DRAWINGS = new Map([
+  ...KEYS,
+  ["👍", "yes"],
+  ["😢", "cry"],
+  ["🙁", "sad"],
+  ["🚶", "pedestrian"],
+  ["🧎", "person_kneeling"],
+  ["🧑‍🦼", "personinmotorizedwheelchair"],
+  ["🧑‍🦽", "personinmanualwheelchair"],
+  ["🥴", "1f974_woozyface"],
+  ["😣", "1f623_perseveringface"],
+  ["🧷", "1f9f7_safetypin"],
+  ["🏩", "1f3e9_lovehotel"],
+  ["☺", "263a_smilingface"],
+]);
+
+/** Finds the drawing Teams has of an emoji, and its skin tone, to write it in a message. */
+export function findTeamsDrawing(
+  emoji: string,
+): { readonly name: string; readonly tone?: number | undefined } | undefined {
+  const { base, tone } = splitSkinTone(emoji);
+  const name = DRAWINGS.get(base);
+  return name === undefined ? undefined : { name, tone };
+}
