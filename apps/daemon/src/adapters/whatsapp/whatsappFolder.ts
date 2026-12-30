@@ -54,9 +54,20 @@ export function hasWhatsAppChats(): boolean {
   return mayReadWhatsApp() && NodeFS.existsSync(whatsAppChatsPath());
 }
 
+let knownSettings:
+  | { readonly stamp: string; readonly settings: Record<string, unknown> }
+  | undefined;
+
+/** Reads what WhatsApp keeps about who is signed in, from memory while that is the same file. */
 function readSettings(): Record<string, unknown> {
   const path = whatsAppPath("Library", "Preferences", `${APP_GROUP}.plist`);
-  return NodeFS.existsSync(path) ? asRecord(parsePlist(NodeFS.readFileSync(path))) : {};
+  const stats = NodeFS.statSync(path, { bigint: true, throwIfNoEntry: false });
+  if (stats === undefined) return {};
+  const stamp = `${String(stats.ino)}:${String(stats.size)}:${String(stats.mtimeNs)}`;
+  if (knownSettings?.stamp === stamp) return knownSettings.settings;
+  const settings = asRecord(parsePlist(NodeFS.readFileSync(path)));
+  knownSettings = { stamp, settings };
+  return settings;
 }
 
 function readStoreIdFrom(db: WhatsAppDb): string {

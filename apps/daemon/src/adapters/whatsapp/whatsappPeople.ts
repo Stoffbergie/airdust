@@ -130,6 +130,7 @@ function loadContacts(): WhatsAppContacts {
 
 /** Forgets the address book, once nobody uses WhatsApp in Airdust anymore. */
 export function forgetWhatsAppContacts(): void {
+  knownWrittenNames.clear();
   known = undefined;
 }
 
@@ -174,6 +175,31 @@ function listWrittenNames(db: WhatsAppDb, ids: ReadonlyArray<string>): ReadonlyA
   return rows.map(({ name }) => name);
 }
 
+/** How long a name from the chats is known, and how long to look again for one that is missing. */
+const WRITTEN_NAME_MS = 10 * 60_000;
+const MISSING_NAME_MS = 60_000;
+
+const knownWrittenNames = new Map<
+  string,
+  { readonly names: ReadonlyArray<string>; readonly untilMs: number }
+>();
+
+/** Finds the names a chat or group shows for someone, for a while from memory. */
+function findWrittenNames(
+  db: WhatsAppDb,
+  { storeId }: WhatsAppSession,
+  ids: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const key = [storeId, ...ids].join(" ");
+  const nowMs = performance.now();
+  const known = knownWrittenNames.get(key);
+  if (known !== undefined && nowMs < known.untilMs) return known.names;
+  const names = listWrittenNames(db, ids);
+  const keptMs = names.some(isRealName) ? WRITTEN_NAME_MS : MISSING_NAME_MS;
+  knownWrittenNames.set(key, { names, untilMs: nowMs + keptMs });
+  return names;
+}
+
 /**
  * Reads names from the address book of WhatsApp first, then from the Contacts of this Mac, then
  * from the chats themselves. What is only a number gives way to the name of a business. The names
@@ -205,7 +231,7 @@ export function readWhatsAppPeople(
     const savedName =
       added === undefined ? ownName : [ownName, added.macContacts.get(id)].find(isRealName);
     if (savedName !== undefined) return savedName;
-    const writtenNames = listWrittenNames(db, listIds(id));
+    const writtenNames = findWrittenNames(db, session, listIds(id));
     const writtenName = writtenNames.find(isRealName);
     if (writtenName !== undefined) return writtenName;
     const number = findSavedName(id) ?? writtenNames[0] ?? describePhone(id);
