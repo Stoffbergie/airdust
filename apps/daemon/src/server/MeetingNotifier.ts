@@ -21,16 +21,18 @@ const ALERT_COUNTS_MS = 60 * 60_000;
 
 /**
  * The organiser of an invite can be missing from its attendees. An event with an organiser can only
- * be changed when that is the person.
+ * be changed when that is the person. Without one, an event that the person was asked for and
+ * cannot change is of somebody else.
  */
 function isWithOthers(event: CalendarEventView, ownAddresses: ReadonlySet<string>): boolean {
   const { attendees, organizerEmail = "" } = event;
   if (attendees.some(({ role }) => role !== "You" && role !== "Room")) return true;
   const organizer = organizerEmail.toLowerCase();
   const self = attendees.find(({ role }) => role === "You");
+  if (organizer === "") return self !== undefined && !event.canEdit;
   const isOwn =
     event.canEdit || ownAddresses.has(organizer) || self?.email.toLowerCase() === organizer;
-  return organizer !== "" && !isOwn;
+  return !isOwn;
 }
 
 function readMeetingId({ icalUid, occurrenceKey, startAt }: CalendarEventView): string {
