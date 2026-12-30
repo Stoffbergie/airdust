@@ -194,9 +194,10 @@ class PageTaskRun {
     if (await this.page.has(`${BOX}.innerText.trim() !== ""`)) refusePage("whatsapp_draft");
   }
 
-  /** Takes back what was prepared, unless it may be on its way. */
+  /** Takes back what was prepared, as WhatsApp keeps it and the next message would find it there. */
   private async clearBox(): Promise<void> {
-    await this.page.read(`${BOX}?.focus()`);
+    if (!(await this.page.has(BOX))) return;
+    await this.page.read(`${BOX}.focus()`);
     this.page.contents.selectAll();
     this.page.contents.delete();
   }
@@ -229,7 +230,11 @@ class PageTaskRun {
     await this.page.pointAt(SEND, "whatsapp_not_typed");
     this.mayBeSent = true;
     await this.page.press(SEND, "whatsapp_not_typed");
-    await this.page.waitFor(`${BOX}?.innerText.trim() === ""`, "whatsapp_not_taken");
+    const isTaken = await lookUntil(() => this.page.has(`${BOX}?.innerText.trim() === ""`));
+    if (isTaken !== true) {
+      await this.clearBox();
+      refusePage("whatsapp_not_taken");
+    }
   }
 
   /** Looks at the chat only now that it is certainly the right one, until it counts as read. */
