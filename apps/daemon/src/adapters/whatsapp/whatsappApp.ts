@@ -209,15 +209,17 @@ export async function whileUsingWhatsApp<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Runs something that uses WhatsApp's window. A link to a chat brings its Dock icon back, so a
- * WhatsApp that had none before is started again without one a while later.
+ * Runs something that uses WhatsApp's window, at full pace so that it is over soon. A WhatsApp that
+ * got its Dock icon back meanwhile is started again without one a while later.
  */
 export async function withQuietWhatsApp<T>(run: () => Promise<T>): Promise<T> {
   const before = await readWhatsApp();
+  if (before.isQuiet && before.pid !== undefined) await setBackgroundPace(before.pid, false);
   try {
     return await whileUsingWhatsApp(run);
   } finally {
     const { pid, isQuiet } = await readWhatsApp();
+    if (isQuiet && pid !== undefined) await setBackgroundPace(pid, true);
     if (before.isQuiet && !isQuiet && pid !== undefined) hideAgainLater(pid);
   }
 }
