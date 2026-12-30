@@ -88,7 +88,7 @@ export class LocalAgentCalls {
   constructor(host: AgentHost, outbox: { scheduleOutboxSweep(): void }, onUsed: () => void) {
     this.host = host;
     this.accessRequests = new AccessRequests(host.store);
-    this.uploads = new AgentUploads(host.dataDir);
+    this.uploads = new AgentUploads(host);
     this.outbox = outbox;
     this.onUsed = onUsed;
     takeBackAgentReplies(host.store, { queuedBefore: Date.now() - AGENT_GRACE_MS });
