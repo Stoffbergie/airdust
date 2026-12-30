@@ -15,7 +15,15 @@ interface TeamsMention {
   readonly displayName: string;
 }
 
-const NO_PICTURES: ReadonlyMap<string, string> = new Map();
+const NOTHING_DRAWN: ReadonlyMap<string, string> = new Map();
+
+/** What a message shows that text cannot say, as Teams HTML. */
+interface TeamsDrawings {
+  /** The attached pictures, by the id of their file. */
+  readonly pictures?: ReadonlyMap<string, string> | undefined;
+  /** The emoji a company made, by their name. */
+  readonly companyEmoji: ReadonlyMap<string, string>;
+}
 
 /**
  * Writes a message as Teams HTML, with the list that makes its mentions notify people. The pictures
@@ -23,17 +31,17 @@ const NO_PICTURES: ReadonlyMap<string, string> = new Map();
  */
 export function toTeamsContent(
   written: WrittenText,
-  pictureHtml: ReadonlyMap<string, string> = NO_PICTURES,
+  { pictures = NOTHING_DRAWN, companyEmoji }: TeamsDrawings,
 ): {
   readonly content: string;
   readonly mentions: ReadonlyArray<TeamsMention>;
 } {
   const mentions: Array<TeamsMention> = [];
-  const emojiSize = chooseEmojiSize(written, { hasPictures: pictureHtml.size > 0 });
+  const emojiSize = chooseEmojiSize(written, { hasPictures: pictures.size > 0 });
   const flavor: HtmlFlavor = {
     textTag: "p",
     quoteTag: "blockquote",
-    renderTarget: ({ href, mentionId, text }, html) => {
+    renderTarget: ({ href, mentionId, text, emoji = "" }, html) => {
       if (mentionId !== undefined && PERSON_ID_RE.test(mentionId)) {
         const itemid = String(mentions.length);
         const displayName = text.replace(/^@/, "");
@@ -42,6 +50,8 @@ export function toTeamsContent(
         return `<span itemtype="${MENTION_TYPE}" itemscope itemid="${itemid}">${escapeHtml(displayName)}</span>`;
       }
       if (href !== undefined) return `<a href="${escapeHtml(href)}">${html}</a>`;
+      const drawn = companyEmoji.get(emoji);
+      if (drawn !== undefined) return drawn;
       return emojiSize === undefined ? html : drawTeamsEmoji(html, emojiSize);
     },
   };
@@ -49,8 +59,8 @@ export function toTeamsContent(
   const placed = new Set(parts.flatMap(({ fileIds }) => fileIds));
   const content = parts.map((part) => {
     const words = renderWrittenHtml(joinMentions(part.written), flavor);
-    return `${words}${part.fileIds.map((id) => pictureHtml.get(id) ?? "").join("")}`;
+    return `${words}${part.fileIds.map((id) => pictures.get(id) ?? "").join("")}`;
   });
-  const unplaced = [...pictureHtml].flatMap(([id, html]) => (placed.has(id) ? [] : html));
+  const unplaced = [...pictures].flatMap(([id, html]) => (placed.has(id) ? [] : html));
   return { content: [...content, ...unplaced].join(""), mentions };
 }

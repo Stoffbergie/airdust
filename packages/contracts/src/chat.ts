@@ -163,7 +163,7 @@ export const AnsweredMessage = Schema.Struct({
 });
 export type AnsweredMessage = typeof AnsweredMessage.Type;
 
-/** The emoji people of a Slack workspace made themselves. */
+/** The emoji people of a workspace made themselves. In Teams these are the ones used in a chat. */
 export const OwnEmojiList = Schema.Struct({
   workspace: Schema.String,
   names: Schema.Array(Schema.String),

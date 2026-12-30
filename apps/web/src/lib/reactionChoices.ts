@@ -13,7 +13,8 @@ async function readTeamsChoices(): Promise<IsOffered> {
   const known = new Set(
     await callDaemonRpc<ReadonlyArray<string>>("chat.listTeamsReactionEmoji", {}),
   );
-  offeredInTeams = ({ text }) => known.has(text.replaceAll("\uFE0F", ""));
+  offeredInTeams = ({ text, ownerId }) =>
+    ownerId !== undefined || known.has(text.replaceAll("\uFE0F", ""));
   return offeredInTeams;
 }
 

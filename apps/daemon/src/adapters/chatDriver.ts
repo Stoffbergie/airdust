@@ -250,6 +250,11 @@ export interface ChatDriver {
   readonly improveOlderMessages?: () => Promise<boolean>;
   /** Lists the emoji people of the workspace made. Absent when the provider does not tell. */
   readonly fetchOwnEmoji?: () => Promise<ReadonlyArray<OwnEmoji>>;
+  /** Reads the picture of an emoji people made. Absent when anyone can read it at its address. */
+  readonly fetchOwnEmojiPicture?: (
+    pictureUrl: string,
+    signal?: AbortSignal,
+  ) => Promise<PersonPicture | undefined>;
   /** The page where people add emoji to the workspace. */
   readonly addEmojiUrl?: string | undefined;
   /** Opens an existing 1:1 or group chat with these people, or creates one. */

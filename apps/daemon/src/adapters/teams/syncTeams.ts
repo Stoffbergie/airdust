@@ -10,6 +10,7 @@ import {
   fetchTeamsMessages,
   type TeamsApiDeps,
 } from "./teamsApi.ts";
+import { fetchCompanyEmojiPicture, learnStoredCompanyEmoji } from "./teamsCompanyEmoji.ts";
 import { listUnnamedPeople, nameConversation } from "./teamsConversationNames.ts";
 import { type ParsedTeamsConversation, resolveTeamsTenantName } from "./teamsConversations.ts";
 import { fetchTeamsFile } from "./teamsFiles.ts";
@@ -131,6 +132,7 @@ async function listTeamsConversations(
   };
   await runSteps(inSteps(store, listing.conversations, addConversation));
   resetStaleTeamsCardContainers(store, account.accountId);
+  learnStoredCompanyEmoji(store, account.accountId);
   const unnamedPeople = conversations.flatMap(listUnnamedPeople);
   return {
     conversations: conversations.map((conv) => listConversation(store, account, conv)),
@@ -179,6 +181,8 @@ function createTeamsDriver(
     improveOlderMessages: () => linkOlderQuotes(store, account.accountId, openSession, deps),
     ...createTeamsPeopleReader(openSession, deps),
     fetchFile: (url, request) => fetchTeamsFile({ ...account, openSession }, url, request, deps),
+    fetchOwnEmojiPicture: async (key, signal) =>
+      fetchCompanyEmojiPicture(await openSession(), key, signal, deps),
     openConversation: async (personIds, _workspaceTeamId, beforeAttempt) =>
       openTeamsConversation(await openSession(), personIds, {
         accountId: account.accountId,
@@ -187,7 +191,7 @@ function createTeamsDriver(
       }),
     markRead: async (conversation, upTo) =>
       markTeamsConversationRead(await openSession(), conversation.externalId, upTo, deps),
-    ...createTeamsMessageChanger(store, openSession, deps),
+    ...createTeamsMessageChanger(store, account.accountId, openSession, deps),
   };
 }
 

@@ -2,6 +2,7 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ChatDriver } from "../chatDriver.ts";
 import { ChatUnsentError, requireSendingOn } from "../chatSendFailure.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
+import { readCompanyEmojiKeys } from "./teamsCompanyEmoji.ts";
 import { openTeamsMessage, teamsMessageUrl } from "./teamsEdit.ts";
 import { setTeamsReaction } from "./teamsHistory.ts";
 import { teamsEmojiToReactionKey } from "./teamsReactions.ts";
@@ -20,6 +21,7 @@ async function deleteTeamsMessage(
 /** Changes messages that are in Teams already. */
 export function createTeamsMessageChanger(
   store: StoreDb,
+  accountId: string,
   openSession: () => Promise<TeamsAuthSession>,
   deps?: TeamsApiDeps,
 ): Pick<ChatDriver, "reactionKeyOf" | "setReaction" | "openForEditing" | "deleteMessage"> {
@@ -28,7 +30,9 @@ export function createTeamsMessageChanger(
       throw new ChatUnsentError({ cause });
     });
   return {
-    reactionKeyOf: teamsEmojiToReactionKey,
+    reactionKeyOf: (emoji) =>
+      teamsEmojiToReactionKey(emoji) ??
+      readCompanyEmojiKeys(store, accountId).get(emoji.replace(/^:|:$/g, "")),
     setReaction: async ({ externalId: conversationId }, externalId, reaction) => {
       const session = await signIn();
       requireSendingOn(store);
@@ -36,7 +40,9 @@ export function createTeamsMessageChanger(
     },
     openForEditing: async ({ externalId: conversationId }, message, beforeAttempt) => {
       const session = await signIn();
-      return openTeamsMessage(session, { ...message, conversationId }, beforeAttempt, deps);
+      const companyEmojiKeys = readCompanyEmojiKeys(store, accountId);
+      const opened = { ...message, conversationId, companyEmojiKeys };
+      return openTeamsMessage(session, opened, beforeAttempt, deps);
     },
     deleteMessage: async ({ externalId: conversationId }, externalId, beforeAttempt) => {
       const session = await signIn();

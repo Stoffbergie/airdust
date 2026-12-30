@@ -5,9 +5,10 @@ import { toShownEmoji } from "./emojiLook.ts";
 import { slackEmojiToShortcode, slackShortcodeToEmoji } from "./slack/slackEmoji.ts";
 import { teamsEmojiToReactionKey, teamsReactionKeyToEmoji } from "./teams/teamsReactions.ts";
 
-/** Whether an emoji can be a reaction in an account, also before that account is signed in. */
+/** Whether a used emoji can be a reaction in an account, also before that account is signed in. */
 export function canReactWith(accountId: string, emoji: string): boolean {
-  if (accountId.startsWith("teams:")) return teamsEmojiToReactionKey(emoji) !== undefined;
+  const isOwn = /^:[^:\s]+:$/.test(emoji);
+  if (accountId.startsWith("teams:")) return isOwn || teamsEmojiToReactionKey(emoji) !== undefined;
   if (accountId.startsWith("slack:")) return slackEmojiToShortcode(emoji) !== undefined;
   return true;
 }

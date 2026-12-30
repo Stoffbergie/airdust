@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
+import { findChatDriver } from "../adapters/chatSyncCoordinator.ts";
 import { readOwnEmojiPicture } from "../adapters/ownEmoji.ts";
 import { readPersonPicture } from "../store/personPictures.ts";
 import { serveAttachmentHttpRequest } from "./attachmentHttp.ts";
@@ -38,7 +39,9 @@ function serveOwnEmojiHttpRequest(
   req.on("close", () => {
     if (!res.writableEnded) abort.abort();
   });
-  void readOwnEmojiPicture(source.store, accountId, searchParams.get("name") ?? "", abort.signal)
+  const emoji = { accountId, name: searchParams.get("name") ?? "" };
+  const driver = findChatDriver(source.store, accountId);
+  void readOwnEmojiPicture(source.store, emoji, driver, abort.signal)
     .then((picture) => {
       if (res.writableEnded) return;
       if (abort.signal.aborted) {

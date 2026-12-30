@@ -14,7 +14,7 @@ export function ReactionEmoji({ emoji }: { readonly emoji: string }) {
   if (emojiName === undefined) {
     return <span className="text-[16px] leading-none">{emoji}</span>;
   }
-  if (accountId?.startsWith("slack:") === true && ownEmoji.names.has(emojiName)) {
+  if (ownEmoji.names.has(emojiName)) {
     return (
       <OwnEmoji
         accountId={accountId}
