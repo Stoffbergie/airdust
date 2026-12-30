@@ -31,6 +31,8 @@ export type DraftMessageOutcome =
       readonly accountId: string;
       readonly to: string;
       readonly subject: string;
+      /** What it says, with the names of the people it names. */
+      readonly text: string;
       /** The chat it is written in. Nothing for a mail. */
       readonly channelId?: string | undefined;
     }
@@ -153,7 +155,7 @@ function createChatMessageDraft(
   const waiting = listWaitingMessages(store, connectionId, { accountId, chatId: channelId });
   const same = waiting.find((message) => message.text === text);
   if (same !== undefined && request.isSentUnseen !== true) {
-    return { ok: true, id: same.id, accountId, to: name, subject, channelId };
+    return { ok: true, id: same.id, accountId, to: name, subject, channelId, text };
   }
   if (waiting.length > 0) return { ok: false, problem: "alreadyWaiting" };
   if (request.isSentUnseen === true) {
@@ -174,7 +176,7 @@ function createChatMessageDraft(
     toJson: "[]",
     chat: { id: channelId, name, source },
   });
-  return { ok: true, id, accountId, to: name, subject, channelId };
+  return { ok: true, id, accountId, to: name, subject, channelId, text };
 }
 
 /** Reads only the addresses. A name that a connection makes up could hide whose address it is. */
@@ -242,7 +244,7 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
       receiver: first.address,
       toJson,
     });
-  return { ok: true, id, accountId: account.id, to, subject };
+  return { ok: true, id, accountId: account.id, to, subject, text };
 }
 
 /** Leaves a new message waiting for the person, on behalf of a connection. */

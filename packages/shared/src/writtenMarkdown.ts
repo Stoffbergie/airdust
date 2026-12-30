@@ -5,10 +5,10 @@ type Style = Omit<WrittenSpan, "text">;
 const IN_BRACKETS = String.raw`\((?:\([^()\s]*\)|[^()\s])*\)`;
 const URL = String.raw`(?:https?:\/\/|mailto:)(?:${IN_BRACKETS}|[^()\s])+`;
 /** The label and address of a link, inside which a mark does not end what is around it. */
-const ANY_LINK = String.raw`\[[^[\]\n]+\]\(${URL}\)`;
-const LINK = String.raw`\[(?<label>[^[\]\n]+)\]\((?<href>${URL})\)`;
+const ANY_LINK = String.raw`\[[^\]\n]{1,300}\]\(${URL}\)`;
+const LINK = String.raw`\[(?<label>[^\]\n]{1,300})\]\((?<href>${URL})\)`;
 const BOLD = String.raw`\*\*(?=\S)(?<bold>(?:${ANY_LINK}|(?!${ANY_LINK})[^*\n])+)(?<=\S)\*\*`;
-const UNDERLINE = String.raw`<u>(?<underline>(?:(?!<\/?u>)[^\n])+)<\/u>`;
+const UNDERLINE = String.raw`<u>(?<underline>(?:(?!<\/u>)[^\n]){1,2000})<\/u>`;
 const ITALIC = String.raw`(?<![^\s(])_(?<italic>(?:${ANY_LINK}|(?!${ANY_LINK})[^_\n])+)_(?=$|[\s).,!?;:])`;
 /** Code, in which a mark is only a letter. */
 const CODE = "(?<code>`[^`\\n]+`)";
@@ -43,7 +43,7 @@ function readSpans(text: string, style: Style): ReadonlyArray<WrittenSpan> {
 export function readMarkdown(text: string): WrittenText {
   let isInCode = false;
   return text.split(/\r\n?|\n/).map((line) => {
-    const isFence = line.startsWith("```");
+    const isFence = /^```[^`]*$/.test(line);
     if (isFence) isInCode = !isInCode;
     if (isFence || isInCode) return { kind: "text", spans: line === "" ? [] : [{ text: line }] };
     if (/^[-•] /.test(line)) return { kind: "item", spans: readSpans(line.slice(2), {}) };

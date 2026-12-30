@@ -137,7 +137,7 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
     const outcome = scoped.messages.sendReply(readId(params, "the message to answer"), message);
     if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
-    const finished = scoped.messages.finishText(outcome, message.text);
+    const finished = scoped.messages.finishText(outcome);
     const data = { id, accountId, to, subject, text: finished, state: GOES_OUT_SOON };
     return { ok: true, data, use: describeReply(outcome) };
   },
@@ -157,7 +157,7 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
       accountId,
       to,
       subject,
-      text: scoped.messages.finishText(outcome, message.text),
+      text: scoped.messages.finishText(outcome),
       state,
     };
     return { ok: true, data, use: describeDraft(outcome) };

@@ -34,6 +34,8 @@ export type DraftReplyOutcome =
       readonly accountId: string;
       readonly to: string;
       readonly subject: string;
+      /** What it says, with the names of the people it names. */
+      readonly text: string;
       /** The chat it is written in. Nothing for a mail. */
       readonly channelId?: string | undefined;
     }

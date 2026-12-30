@@ -233,7 +233,7 @@ function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutco
     written,
     link,
   });
-  return { ok: true, id, accountId: mail.accountId, to: targets.reply, subject };
+  return { ok: true, id, accountId: mail.accountId, to: targets.reply, subject, text };
 }
 
 /**

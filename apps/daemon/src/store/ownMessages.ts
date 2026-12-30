@@ -53,8 +53,9 @@ interface WithdrawOutcome {
   readonly isWithdrawn: boolean;
 }
 
-/** Where a message goes: to a chat, or else as a mail. */
-interface MessagePlace {
+/** A message that was written, and where it goes: to a chat, or else as a mail. */
+interface FinishedMessage {
+  readonly text: string;
   readonly accountId: string;
   readonly channelId?: string | undefined;
 }
@@ -80,7 +81,7 @@ export interface ScopedMessages {
   /** Reacts, or takes a reaction back, without asking. */
   sendReaction(reaction: NewReaction): SendReactionOutcome;
   /** The words that go out. A mail gets the signature that Apple Mail has for the account. */
-  finishText(place: MessagePlace, text: string): string;
+  finishText(message: FinishedMessage): string;
   /** A message this connection wrote, and what became of it. */
   read(id: string): OwnMessage | undefined;
   withdraw(id: string): WithdrawOutcome | undefined;
@@ -185,7 +186,7 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
     sendMessage: (message) => sendAgentMessage(store, { ...grant, ...message }),
     draftReaction: (reaction) => createAgentReactionDraft(store, { ...reaction, ...drafting }),
     sendReaction: (reaction) => sendAgentReaction(store, { ...grant, ...reaction }),
-    finishText: ({ accountId, channelId }, text) => {
+    finishText: ({ accountId, channelId, text }) => {
       if (channelId !== undefined) return text;
       const signature = grant.readSignature(accountId) ?? "";
       return signature === "" ? text : `${text}\n\n${signature}`;

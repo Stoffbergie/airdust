@@ -71,15 +71,14 @@ export function createAgentChatDraft(
     accountId,
     accountAddress: chat.accountAddress,
     subject,
-    text: message.text,
-    written: message.written,
+    ...message,
     receiver: name,
     toJson: "[]",
     answeredJson: describeAnswered(chat),
     replyJson: JSON.stringify(link),
     chat: { id: channelId, name, source: chat.source },
   });
-  return { ok: true, id, accountId, to: name, subject, channelId };
+  return { ok: true, id, accountId, to: name, subject, channelId, text: message.text };
 }
 
 /**

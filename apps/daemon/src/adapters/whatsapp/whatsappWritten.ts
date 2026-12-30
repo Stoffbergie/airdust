@@ -76,8 +76,8 @@ export function toWhatsAppWritten(written: WrittenText): WrittenText {
     spans: groupNeighbours(line.spans, ({ href }) => href).flatMap((part) => {
       const href = part[0]?.href;
       const words = part.map(({ text, bold, italic }) => ({ text, bold, italic }));
-      const hasAddress = href === undefined || joinText(part) === href;
-      return hasAddress ? words : [...words, { text: ` (${href})` }];
+      if (href === undefined) return words;
+      return joinText(part) === href ? [{ text: href }] : [...words, { text: ` (${href})` }];
     }),
   }));
 }
