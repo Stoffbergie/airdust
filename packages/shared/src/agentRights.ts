@@ -17,8 +17,16 @@ const MAIL_ACCOUNT = "mail:";
 /** What a connection may do when its signed record does not say otherwise. */
 export const NO_RIGHTS: AgentRights = { read: [], draft: [], write: [] };
 
-/** Whether a connection can answer what people write in an app. Airdust only reads WhatsApp. */
-export function canAnswerFrom(source: SourceKind): boolean {
+/**
+ * Whether a connection can write in an account: answer what people write there, or add events to a
+ * calendar that takes changes. Airdust only reads WhatsApp.
+ */
+export function canWriteIn(account: {
+  readonly source?: SourceKind | undefined;
+  readonly readOnly?: boolean | undefined;
+}): boolean {
+  const { source, readOnly } = account;
+  if (source === "calendar") return readOnly !== true;
   return source === "mail" || (isChatSource(source) && source !== "whatsapp");
 }
 

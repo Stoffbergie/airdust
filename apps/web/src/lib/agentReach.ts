@@ -1,6 +1,6 @@
 import type { AgentChange, AgentLevel, AgentRights } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
-import { canAnswerFrom, levelInAccount } from "@airdust/shared/agentRights";
+import { canWriteIn, levelInAccount } from "@airdust/shared/agentRights";
 
 import { type AccountGroup, isSideCalendar } from "./accountGroups.ts";
 import type { AccountSummary } from "./workspaceTypes.ts";
@@ -37,11 +37,11 @@ function findReach(rights: AgentRights, accounts: Accounts): Reach {
 
 /**
  * How far an agent gets in all of these accounts that it sees, or null when that differs. What can
- * only be read does not count beside mail and chats.
+ * only be read does not count beside what can be written in.
  */
 export function findSharedReach(rights: AgentRights, accounts: Accounts): Reach | null {
   const open = findOpen(rights, accounts);
-  const answering = open.filter(({ source }) => canAnswerFrom(source));
+  const answering = open.filter(canWriteIn);
   const counted = answering.length > 0 ? answering : open;
   const [shared, ...others] = new Set(counted.map(({ id }) => levelInAccount(rights, id)));
   return others.length > 0 ? null : (shared ?? "off");
@@ -60,11 +60,11 @@ export interface ReachLimits {
 }
 
 /**
- * What can be chosen for these accounts. Only mail and chats can be written in, and nothing more
- * can be given where Airdust itself is switched off.
+ * What can be chosen for these accounts. Only mail, chats and calendars that take changes can be
+ * written in, and nothing more can be given where Airdust itself is switched off.
  */
 export function offerReach(rights: AgentRights, accounts: Accounts, limits?: ReachLimits) {
-  const answering = accounts.filter(({ source }) => canAnswerFrom(source));
+  const answering = accounts.filter(canWriteIn);
   const offered = answering.length > 0 ? REACH_CHOICES : REACH_CHOICES.slice(0, 2);
   const now = findReach(rights, accounts);
   const lowest = limits === undefined ? rank("off") : rank(findReach(limits.before, accounts));
@@ -94,7 +94,7 @@ export function changeReach(
     limits === undefined
       ? findMain(accounts).filter(({ enabled }) => enabled)
       : findOpen(limits.wanted, accounts);
-  const canAnswer = ({ source, enabled }: AccountSummary) => enabled && canAnswerFrom(source);
+  const canAnswer = (account: AccountSummary) => account.enabled && canWriteIn(account);
   const isRaised = rank(reach) > rank(findReach(rights, accounts));
   const needsAnswering = isRaised && reach !== "read" && !open.some(canAnswer);
   const needed = needsAnswering ? usual.filter(canAnswer) : [];
@@ -165,7 +165,7 @@ export function summarizeReach(rights: AgentRights, groups: ReadonlyArray<Accoun
   if (write > 0) {
     return {
       title: read === 1 ? `${reads} and sends from it` : `${reads} and sends from ${String(write)}`,
-      detail: "It can write to anyone. You get a minute to stop each message.",
+      detail: "It can write to and invite anyone. You get a minute to stop each one.",
     };
   }
   if (draft === 0) return { title: reads, detail: "It writes and sends nothing." };
