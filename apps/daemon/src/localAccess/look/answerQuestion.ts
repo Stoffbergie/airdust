@@ -249,12 +249,13 @@ async function describeDays(text: string, question: Question, nowMs: number, rea
 
 /** Finds a chat or a person when the question is about nothing more than their name. */
 async function findByName(
-  { words, allWords, times, skip }: Question,
+  { words, allWords, times, skip, hasAlternatives }: Question,
   nowMs: number,
   reader: Reader,
 ): Promise<string | undefined> {
   const hasTimeLimit = times.length > 0 && words === allWords;
   if (words === "" || words.includes('"') || hasTimeLimit || skip > 0) return undefined;
+  if (hasAlternatives) return undefined;
   const name = findTopic(allWords);
   if (name === "") return undefined;
   const chat = (await openChatCalled(allWords, reader)) ?? (await openChatCalled(name, reader));
