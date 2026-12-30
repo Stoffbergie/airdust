@@ -1,21 +1,21 @@
 import { Bell, CornerUpRight } from "lucide-react";
-import { type ReactElement, useContext, useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 
-import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
 import { startEdit } from "../lib/messageEdits.ts";
 import { useIsPointedAt } from "../lib/pointedMessage.ts";
 import { useTidyMessage } from "../lib/useTidyMessage.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { ChatAuthorFace } from "./ChatAuthorFace.tsx";
+import { ChatAuthorName } from "./ChatAuthorName.tsx";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageBody } from "./ChatMessageBody.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessageToolbar } from "./ChatMessageToolbar.tsx";
-import { ChatPersonCard } from "./ChatPersonCard.tsx";
 import { ChatReactionsBar } from "./ChatReactionsBar.tsx";
 import { ChatRepliesRow } from "./ChatRepliesRow.tsx";
+import { ChatSeenMark } from "./ChatSeenMark.tsx";
 import { DeleteMessageQuestion } from "./DeleteMessageQuestion.tsx";
-import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 /** Keeps a long name clear of the actions over the corner of its message. A narrow row has fewer. */
 const BESIDE_TOOLBAR =
@@ -39,69 +39,6 @@ function InboxMark({ msg }: { readonly msg: ChatEntry }) {
   );
 }
 
-/** Opens the card of whoever wrote the message, or shows `plain` where there is none to open. */
-function AuthorCard(props: {
-  readonly msg: ChatEntry;
-  readonly plain: ReactElement;
-  readonly trigger: ReactElement;
-}) {
-  const { msg } = props;
-  const { channelId } = useContext(ChatPersonContext);
-  const personId = msg.authorId ?? msg.app?.id;
-  if (personId === undefined || channelId.length === 0) return props.plain;
-  return (
-    <ChatPersonCard
-      personId={personId}
-      fallback={{
-        name: msg.author,
-        initials: msg.initials,
-        tint: msg.tint,
-        avatarUrl: msg.avatarUrl,
-        role: msg.app?.label,
-        email: msg.authorEmail,
-        isSelf: msg.isSelf,
-      }}
-      trigger={props.trigger}
-    />
-  );
-}
-
-function AuthorName({ msg }: { readonly msg: ChatEntry }) {
-  const name = msg.isSelf ? "You" : msg.author;
-  return (
-    <AuthorCard
-      msg={msg}
-      plain={<span className="truncate font-semibold text-ink">{name}</span>}
-      trigger={
-        <span tabIndex={-1} className="cursor-pointer truncate font-semibold text-ink">
-          {name}
-        </span>
-      }
-    />
-  );
-}
-
-function AuthorFace({ msg }: { readonly msg: ChatEntry }) {
-  const avatar = (
-    <AvatarBadge initials={msg.initials} tint={msg.tint} avatarUrl={msg.avatarUrl} size="lg" />
-  );
-  return (
-    <AuthorCard
-      msg={msg}
-      plain={avatar}
-      trigger={
-        <button
-          type="button"
-          aria-label={msg.isSelf ? "About you" : `About ${msg.author}`}
-          className="block cursor-pointer rounded-full transition-opacity hover:opacity-85"
-        >
-          {avatar}
-        </button>
-      }
-    />
-  );
-}
-
 function RowHeading(props: {
   readonly msg: ChatEntry;
   readonly time: string;
@@ -111,13 +48,14 @@ function RowHeading(props: {
   const { msg } = props;
   return (
     <div className={`flex items-baseline gap-2 text-[14.5px] leading-5 ${props.toolbarPadding}`}>
-      <AuthorName msg={msg} />
+      <ChatAuthorName msg={msg} />
       {msg.app !== undefined && (
         <span className="shrink-0 text-[12.5px] text-ink-muted">{msg.app.label}</span>
       )}
       <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">
         {props.isSending ? <span className="airdust-after-a-second">Sending</span> : props.time}
       </span>
+      {msg.seen !== undefined && <ChatSeenMark seen={msg.seen} sentAt={msg.time} />}
       <InboxMark msg={msg} />
     </div>
   );
@@ -151,7 +89,7 @@ function RowStart({
         <div
           className={`transition-[opacity,visibility] duration-150 ${isPointedAt ? "invisible opacity-0" : ""}`}
         >
-          <AuthorFace msg={msg} />
+          <ChatAuthorFace msg={msg} />
         </div>
       ) : (
         <span className="relative block text-center text-[11px] leading-[22px] text-ink-muted tabular-nums">
@@ -211,6 +149,7 @@ export function ChatMessageRow(props: {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const isSending = msg.delivery?.state === "sending";
   const isDelivered = msg.delivery === undefined;
+  const seenBehind = isGroupStart ? undefined : msg.seen;
   return (
     <div
       className={`group relative -mx-3 flex gap-3 rounded-[12px] px-3 hover:bg-ink/[0.035] ${describeRowSpace(props)}`}
@@ -233,7 +172,14 @@ export function ChatMessageRow(props: {
             toolbarPadding={isDelivered ? BESIDE_TOOLBAR : ""}
           />
         )}
-        <ChatMessageBody msg={shown} isAsSent={wording?.isAsSent} actions={actions} />
+        <div className="flex items-end gap-2">
+          <div
+            className={`min-w-0 ${seenBehind === undefined ? "flex-1" : "has-[textarea,[contenteditable=true]]:flex-1"}`}
+          >
+            <ChatMessageBody msg={shown} isAsSent={wording?.isAsSent} actions={actions} />
+          </div>
+          {seenBehind !== undefined && <ChatSeenMark seen={seenBehind} sentAt={msg.time} />}
+        </div>
         <ChatDeliveryNote msg={msg} />
         {changeableIn !== undefined && isAskingToDelete && (
           <DeleteMessageQuestion

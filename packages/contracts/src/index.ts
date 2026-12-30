@@ -83,6 +83,7 @@ export {
   ChatGroupView,
   SharedLinkView,
   ChatMembersView,
+  ChatSeenView,
   ChatNotifyView,
   ChatMessageView,
   ChatPersonView,

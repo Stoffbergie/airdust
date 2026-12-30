@@ -16,6 +16,9 @@ const QUOTED_SENDER = 6;
 const MENTIONED = 8;
 const QUOTED_MESSAGE = 19;
 const REACTIONS = 7;
+const RECEIPT = 2;
+const FIRST_SIGN = 3;
+const SEEN_AFTER = 5;
 const TEMPLATE = 24;
 const TEMPLATE_WORDS = [2, 6];
 const TEMPLATE_BUTTON = 8;
@@ -132,6 +135,21 @@ export function nameMentioned(
       return [`@${jid.replace(/[:@].*$/, "")}`, { text, mention: true, personId }];
     }),
   );
+}
+
+/**
+ * Reads when a message was seen: seconds after the first sign from the other side. WhatsApp leaves
+ * that out for some messages.
+ */
+export function readSeenAtMs(receiptInfo: Uint8Array | null): number | undefined {
+  const fields = readFields(receiptInfo);
+  const firstSignS = fields.find(({ field }) => field === FIRST_SIGN)?.value ?? 0;
+  const seenAfterS = fields
+    .filter(({ field }) => field === RECEIPT)
+    .flatMap(({ bytes }) => readProtobufFields(bytes))
+    .find(({ field }) => field === SEEN_AFTER)?.value;
+  if (firstSignS === 0 || seenAfterS === undefined) return undefined;
+  return (firstSignS + seenAfterS) * 1000;
 }
 
 /** Reads who reacted, the person's own reaction included, and counts them for each emoji. */
