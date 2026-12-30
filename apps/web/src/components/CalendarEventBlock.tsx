@@ -8,7 +8,11 @@ import { openCallLobby } from "../lib/callLobby.ts";
 import { useEventRefusal, useSavingStep } from "../lib/event/eventChanges.ts";
 import { type EventKind, findEventKind } from "../lib/event/eventKind.ts";
 import type { BlockGrip } from "../lib/event/useOpenEventDrag.ts";
+import { measureMeeting, type MeetingCue } from "../lib/meetingCues.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
+import { MeetingCueFill } from "./MeetingCueFill.tsx";
+import { MeetingCueLabel } from "./MeetingCueLabel.tsx";
+import { MeetingCueTime } from "./MeetingCueTime.tsx";
 
 export const CALENDAR_HOUR_HEIGHT = 84;
 export const CALENDAR_WEEK_HOUR_HEIGHT = 60;
@@ -47,10 +51,7 @@ function computeEventBlockState(
   const attended = isAttended(ev);
   const isPending = isTentative(ev);
   const isProposed = ev.rsvpStatus === "proposed";
-  const topPx = Math.max(0, ev.startHour * options.hourHeight);
-  const minHeight = options.compact ? 14 : 19;
-  const heightPx = Math.max(minHeight, (ev.durationMinutes / 60) * options.hourHeight - 2);
-  const isShort = ev.durationMinutes <= 30 || heightPx < 34;
+  const { topPx, heightPx, isShort } = measureMeeting(ev, options);
   const verticalPadding = options.compact ? "py-[5px]" : "py-[7px]";
   const { timeText, startOnly } = resolveEventTimeParts(ev, isProposed);
   return {
@@ -117,6 +118,60 @@ function EventKindIcon(props: { readonly kind: EventKind["kind"]; readonly compa
   );
 }
 
+function EventHeadline({
+  ev,
+  st,
+  kind,
+  refusedTitle,
+  hasCall,
+  compact,
+  cue,
+}: {
+  readonly ev: CalendarEventItem;
+  readonly st: ReturnType<typeof computeEventBlockState>;
+  readonly kind: EventKind["kind"];
+  readonly refusedTitle: string | undefined;
+  readonly hasCall: boolean;
+  readonly compact: boolean;
+  readonly cue: MeetingCue | undefined;
+}) {
+  const isTimeBeside = cue?.place?.at === "beside";
+  return (
+    <div
+      className={`flex items-center justify-between gap-1.5 ${st.isShort && !isTimeBeside ? "min-w-0" : "w-full min-w-0"}`}
+    >
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        {!hasCall && !(compact && isTimeBeside) && <EventKindIcon kind={kind} compact={compact} />}
+        {!compact && (
+          <span className="shrink-0 text-[11.5px] font-medium tabular-nums opacity-85">
+            {st.startOnly}
+          </span>
+        )}
+        <span
+          className={`truncate font-semibold tracking-[-0.01em] ${
+            compact ? "text-[11.5px] leading-[14px]" : "text-[13px] leading-[17px]"
+          }`}
+        >
+          {refusedTitle !== undefined && `${refusedTitle} · `}
+          {ev.title}
+        </span>
+      </span>
+      {cue !== undefined && isTimeBeside && (
+        <span className="shrink-0 text-[10.5px] font-semibold">
+          <MeetingCueTime cue={cue} isTight={compact} />
+        </span>
+      )}
+      <EventStatusTrailing
+        ev={ev}
+        isPending={st.isPending}
+        isProposed={st.isProposed}
+        hasCall={hasCall}
+        compact={compact}
+      />
+    </div>
+  );
+}
+
 function cursorClass(grip: BlockGrip | undefined): string {
   if (grip === undefined) return "cursor-pointer";
   return `touch-none select-none ${grip.isDragging ? "cursor-grabbing" : "cursor-grab"}`;
@@ -143,6 +198,7 @@ export function CalendarEventBlock({
   hourHeight = CALENDAR_HOUR_HEIGHT,
   compact = false,
   grip,
+  cue,
   onClick,
 }: {
   readonly ev: CalendarEventItem;
@@ -152,6 +208,8 @@ export function CalendarEventBlock({
   readonly compact?: boolean | undefined;
   /** Given for the open event where it can be dragged. */
   readonly grip?: BlockGrip | undefined;
+  /** Given for the meeting that the time is counted to. */
+  readonly cue?: MeetingCue | undefined;
   readonly onClick: () => void;
 }) {
   const st = computeEventBlockState(ev, { hourHeight, compact });
@@ -167,48 +225,31 @@ export function CalendarEventBlock({
 
   return (
     <div
-      className="@container absolute"
+      className="group/meeting @container absolute"
       style={{
         top: `${String(st.topPx)}px`,
         height: `${String(st.heightPx)}px`,
         ...eventColumnStyle(ev),
       }}
     >
+      {cue !== undefined && <MeetingCueFill cue={cue} fill={cardStyle} color={color} />}
       <button
         type="button"
         onClick={onClick}
         {...describeGrip(grip, ev.dateKey)}
         title={`${ev.title} (${st.timeText})\n${label}`}
-        style={cardStyle}
-        className={`h-full w-full overflow-hidden ${cursorClass(grip)} rounded-[7px] text-left shadow-[0_0_0_1px_var(--sheet-canvas)] transition-all duration-150 hover:brightness-[0.96] ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "@min-[120px]:pr-9"}`}
+        style={cue === undefined ? cardStyle : { color: cardStyle.color }}
+        className={`h-full w-full overflow-hidden ${cursorClass(grip)} relative rounded-[7px] text-left ${cue === undefined ? "shadow-[0_0_0_1px_var(--sheet-canvas)]" : ""} transition-all duration-150 hover:brightness-[0.96] ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "@min-[120px]:pr-9"}`}
       >
-        <div
-          className={`flex items-center justify-between gap-1.5 ${st.isShort ? "min-w-0" : "w-full"}`}
-        >
-          <span className="inline-flex min-w-0 items-center gap-1.5">
-            {joinUrl === undefined && <EventKindIcon kind={kind} compact={compact} />}
-            {!compact && (
-              <span className="shrink-0 text-[11.5px] font-medium tabular-nums opacity-85">
-                {st.startOnly}
-              </span>
-            )}
-            <span
-              className={`truncate font-semibold tracking-[-0.01em] ${
-                compact ? "text-[11.5px] leading-[14px]" : "text-[13px] leading-[17px]"
-              }`}
-            >
-              {refusal !== undefined && `${refusal.title} · `}
-              {ev.title}
-            </span>
-          </span>
-          <EventStatusTrailing
-            ev={ev}
-            isPending={st.isPending}
-            isProposed={st.isProposed}
-            hasCall={joinUrl !== undefined}
-            compact={compact}
-          />
-        </div>
+        <EventHeadline
+          ev={ev}
+          st={st}
+          kind={kind}
+          refusedTitle={refusal?.title}
+          hasCall={joinUrl !== undefined}
+          compact={compact}
+          cue={cue}
+        />
         {!st.isShort && (
           <span
             className={`truncate opacity-85 ${
@@ -219,6 +260,7 @@ export function CalendarEventBlock({
           </span>
         )}
       </button>
+      {cue !== undefined && <MeetingCueLabel cue={cue} compact={compact} />}
       {joinUrl !== undefined && (
         <button
           type="button"
