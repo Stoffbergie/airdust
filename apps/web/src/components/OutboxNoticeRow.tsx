@@ -1,11 +1,12 @@
+import type { OutboxItemView } from "@airdust/contracts";
+
 import { type RowNotice, useNoticeInView } from "../lib/rowNotices.ts";
-import type { LocalDraftEntry } from "../lib/savedDraftEntries.ts";
 import { RowNoticeUndo } from "./RowNoticeUndo.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 /** Says in the place of an unsent message that it was just discarded, with its Undo. */
 export function OutboxNoticeRow(props: {
-  readonly source: LocalDraftEntry["source"];
+  readonly source: OutboxItemView["source"];
   readonly notice: RowNotice;
 }) {
   const { source, notice } = props;

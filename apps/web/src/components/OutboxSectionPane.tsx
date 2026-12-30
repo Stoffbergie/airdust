@@ -102,7 +102,7 @@ export function OutboxSectionPane({
       onEditMail={editMail}
       onCancelOutbox={(item) => {
         if (item.kind === "event") {
-          void discardOutboxWithUndo(item.id);
+          void discardOutboxWithUndo(item);
           return;
         }
         if (item.kind === "chat" && item.state !== "uncertain" && item.channelId !== undefined) {
