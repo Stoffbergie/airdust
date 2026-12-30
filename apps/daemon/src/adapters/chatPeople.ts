@@ -15,6 +15,7 @@ import {
 import { toPersonKey } from "../store/personPictures.ts";
 import { DAY_MS, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { readBusyDays, readBusyDaysOfBusy } from "./chatBusyTimes.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
 import { isChatContainerActive } from "./chatContainerStore.ts";
 import type { ChatDriver, ChatPersonFacts, PresenceQuestion } from "./chatDriver.ts";
@@ -173,6 +174,20 @@ function shareRunning<T>(key: string, read: () => Promise<T>): Promise<T> {
   return started;
 }
 
+/** Adds until when people are busy, which nothing else waits for. */
+async function tellBusyDays(
+  store: StoreDb,
+  driver: ChatDriver,
+  personIds: ReadonlyArray<string>,
+  onChanged: () => void,
+): Promise<void> {
+  try {
+    if (await readBusyDaysOfBusy(store, driver, personIds)) onChanged();
+  } catch (err) {
+    noteChatProblem(driver.accountId, err);
+  }
+}
+
 /**
  * Reads who is in a conversation, who they are and whether they are there. Keeps what came in when
  * a later step fails, and then leaves the account alone for as long as its provider asked for.
@@ -193,6 +208,7 @@ async function readConversationPeople(
     if (!isChatContainerActive(store, driver.accountId, containerId)) return;
     const question = { personIds, shownIn: "list" } as const;
     if (await readPresence(store, driver, containerId, question)) onChanged();
+    void tellBusyDays(store, driver, personIds, onChanged);
   } catch (err) {
     noteChatProblem(driver.accountId, err);
   }
@@ -253,6 +269,7 @@ async function readPerson(
       store.bumpRevision();
       onChanged();
     }
+    if (await readBusyDays(store, driver, [personId])) onChanged();
   } catch (err) {
     noteChatProblem(driver.accountId, err);
   }

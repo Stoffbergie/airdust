@@ -20,9 +20,8 @@ import {
 } from "./teamsHistory.ts";
 import { createTeamsMessageChanger } from "./teamsMessageChanges.ts";
 import { openTeamsConversation, readProtectedTeamsExternalIds } from "./teamsOpenChat.ts";
-import { fetchTeamsMemberIds, fetchTeamsPeople, lookUpTeamsPeople } from "./teamsPeople.ts";
-import { fetchTeamsPicture } from "./teamsPicture.ts";
-import { fetchTeamsPresence } from "./teamsPresence.ts";
+import { lookUpTeamsPeople } from "./teamsPeople.ts";
+import { createTeamsPeopleReader } from "./teamsPeopleReader.ts";
 import { linkOlderQuotes, resetStaleTeamsCardContainers } from "./teamsStoredMessages.ts";
 import {
   type DiscoveredTeamsAccount,
@@ -178,13 +177,7 @@ function createTeamsDriver(
       return { ...page, findDeleted: () => page.deletedExternalIds };
     },
     improveOlderMessages: () => linkOlderQuotes(store, account.accountId, openSession, deps),
-    fetchPresence: async (mris, { onSeen }) =>
-      fetchTeamsPresence(await openSession(), mris, onSeen, deps),
-    fetchMemberIds: async ({ externalId }) =>
-      fetchTeamsMemberIds(await openSession(), externalId, deps),
-    fetchPeople: async (mris, { onFound }) =>
-      fetchTeamsPeople(await openSession(), mris, onFound, deps),
-    fetchPicture: async (person) => fetchTeamsPicture(await openSession(), person, deps),
+    ...createTeamsPeopleReader(openSession, deps),
     fetchFile: (url, request) => fetchTeamsFile({ ...account, openSession }, url, request, deps),
     openConversation: async (personIds, _workspaceTeamId, beforeAttempt) =>
       openTeamsConversation(await openSession(), personIds, {
