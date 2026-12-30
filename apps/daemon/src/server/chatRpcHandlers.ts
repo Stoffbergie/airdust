@@ -10,7 +10,7 @@ import {
 import { toggleProviderReaction } from "../adapters/chatReactions.ts";
 import {
   findUsableConversation,
-  loadOlderChatMessages,
+  askForOlderMessages,
   refreshOpenedChat,
   refreshOpenedThread,
   refreshThreadStart,
@@ -107,7 +107,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     return { isReached };
   },
   "chat.loadOlder": async (ctx, p) => {
-    const changed = await loadOlderChatMessages(ctx.store, str(p, "channelId"));
+    const changed = await askForOlderMessages(ctx.store, str(p, "channelId"));
     return changed ? mutate(ctx) : { ok: true };
   },
   "chat.reachMessage": async (ctx, p) => {

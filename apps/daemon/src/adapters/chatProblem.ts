@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { isSlackApiError } from "./slack/slackHttp.ts";
 import { isTeamsApiError } from "./teams/teamsHttp.ts";
 
@@ -89,4 +91,9 @@ export function isConnectionLost(err: unknown): boolean {
 export function readRetryAfterMs(err: unknown): number {
   const asked = isSlackApiError(err) || isTeamsApiError(err) ? err.retryAfterMs : undefined;
   return asked ?? DEFAULT_RETRY_AFTER_MS;
+}
+
+/** Whether the answer of an app or the connection explains it, and not a fault of Airdust. */
+export function isExplained(err: unknown): boolean {
+  return err instanceof KnownFailure || didProviderAnswer(err) || isConnectionLost(err);
 }

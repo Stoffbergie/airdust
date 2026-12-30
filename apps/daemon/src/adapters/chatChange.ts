@@ -1,5 +1,3 @@
-import { Schema } from "effect";
-
 import { KnownFailure, toFailure } from "@airdust/shared/knownFailure";
 
 import { sqlGet } from "../store/queryRows.ts";
@@ -11,12 +9,7 @@ import {
   findReachableChatConversation,
   type ReachableChatConversation,
 } from "./chatOpenedConversations.ts";
-import {
-  type ChatProblemKind,
-  classifyChatProblem,
-  didProviderAnswer,
-  isConnectionLost,
-} from "./chatProblem.ts";
+import { type ChatProblemKind, classifyChatProblem, isExplained } from "./chatProblem.ts";
 import { areChatRequestsPaused } from "./chatReach.ts";
 import { findUsableConversation } from "./chatReading.ts";
 import { classifyChatSendError, isChatUnsentError } from "./chatSendFailure.ts";
@@ -43,11 +36,7 @@ const IS_DELETED = "It was deleted.";
 const CHANNEL_IS_OFF = "This chat is turned off in Settings.";
 
 /** Keeps the words of a change that was not even tried. */
-class ChatChangeRefusal extends Schema.TaggedError<ChatChangeRefusal>()("ChatChangeRefusal", {
-  message: Schema.String,
-}) {}
-
-const isChatChangeRefusal = Schema.is(ChatChangeRefusal);
+class ChatChangeRefusal extends KnownFailure {}
 
 /** Says that something was not done and why, or only why when that is clear. */
 export function describeNotDone({ notDone }: ChatChangeWords, reason: string): string {
@@ -77,9 +66,8 @@ export function findChatChangeTarget(
   itemId: string,
   words: ChatChangeWords,
 ): ChatChangeTarget {
-  if (!store.allowSend) throw new ChatChangeRefusal({ message: words.sendingIsOff });
-  const refuse = (reason: string) =>
-    new ChatChangeRefusal({ message: describeNotDone(words, reason) });
+  if (!store.allowSend) throw new ChatChangeRefusal(words.sendingIsOff);
+  const refuse = (reason: string) => new ChatChangeRefusal(describeNotDone(words, reason));
   const message = sqlGet<{
     readonly account_id: string;
     readonly container_id: string;
@@ -117,15 +105,10 @@ export function toNotAllowedError(words: ChatChangeWords): Error {
   return new KnownFailure(describeNotDone(words, REASONS.refused));
 }
 
-/** Whether the answer of an app or the connection explains it, and not a fault of Airdust. */
-function isExplained(err: unknown): boolean {
-  return err instanceof KnownFailure || didProviderAnswer(err) || isConnectionLost(err);
-}
-
 /** Tells a change that was certainly not made from one whose answer got lost. */
 export function toChatChangeError(store: StoreDb, err: unknown, words: ChatChangeWords): Error {
   if (!store.allowSend) return new KnownFailure(words.sendingIsOff, { cause: err });
-  if (isChatChangeRefusal(err)) return new KnownFailure(err.message);
+  if (err instanceof ChatChangeRefusal) return err;
   if (isChatEditRefusal(err)) return new KnownFailure(describeNotDone(words, err.message));
   const wasUnsent = isChatUnsentError(err);
   const cause = wasUnsent ? err.cause : err;

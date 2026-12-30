@@ -1,5 +1,5 @@
 // @effect-diagnostics globalFetch:off globalTimers:off
-import { KnownFailure } from "@airdust/shared/knownFailure";
+import { KnownFailure, readFailure } from "@airdust/shared/knownFailure";
 
 /** Error message of every request the background service did not answer. */
 export const DAEMON_UNREACHABLE_MESSAGE = "Airdust’s background service is not responding";
@@ -121,10 +121,7 @@ export async function callDaemonRpcAtRevision(
     .catch(() => {
       throw new KnownFailure(DAEMON_UNREACHABLE_MESSAGE);
     });
-  if (!payload.ok) {
-    const message = payload.error ?? `Daemon RPC ${method} failed`;
-    throw payload.isKnown === true ? new KnownFailure(message) : new Error(message);
-  }
+  if (!payload.ok) throw readFailure(payload, `Daemon RPC ${method} failed`);
   reportRevision(payload.revision);
   return { result: readAnswer(question, held, payload), revision: payload.revision ?? 0 };
 }

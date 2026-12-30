@@ -1,4 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { asRecord } from "../../jsonValue.ts";
 import { isTeamsApiError } from "../teamsHttp.ts";
 
@@ -38,7 +40,8 @@ function describeError(error: unknown): string {
   if (!(error instanceof Error)) return "unknown";
   const code = asRecord(error.cause)["code"] ?? asRecord(error)["code"];
   if (typeof code === "string") return `${error.name} ${code}`;
-  return error.constructor === Error ? error.message : error.name;
+  const isOwnMessage = error.constructor === Error || error instanceof KnownFailure;
+  return isOwnMessage ? error.message : error.name;
 }
 
 /** Writes down why a step of a call failed, and lets it fail. */

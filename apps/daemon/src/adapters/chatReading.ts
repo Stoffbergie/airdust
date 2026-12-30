@@ -26,11 +26,13 @@ import {
   noteChatConversationOpened,
   type ReachableChatConversation,
 } from "./chatOpenedConversations.ts";
+import { classifyChatProblem, isExplained } from "./chatProblem.ts";
 import { isChatAccountPaused, noteChatProblem } from "./chatReach.ts";
 import { listUnreadThreads, markAllRepliesRead, markShownRepliesRead } from "./chatReadMarks.ts";
 
 const MAX_THREADS_MARKED = 10;
 const MAX_PAGES_PER_THREAD = 15;
+const NOT_CONNECTED = "Earlier messages are only available while Airdust is connected.";
 
 /** Names a listed conversation to its provider. */
 export function toConversationRef(listed: ListedChatConversation): ChatConversationRef {
@@ -221,7 +223,7 @@ export function retryOpenedThreadLater(containerId: string, err: unknown): boole
 export async function loadOlderChatMessages(store: StoreDb, containerId: string): Promise<boolean> {
   const conversation = findReachableChatConversation(containerId);
   if (conversation === undefined || isChatAccountPaused(conversation.driver.accountId)) {
-    throw new KnownFailure("Earlier messages are only available while Airdust is connected.");
+    throw new KnownFailure(NOT_CONNECTED);
   }
   const { driver, listed } = conversation;
   if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
@@ -239,6 +241,15 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
   const changed = storeChatPage(store, driver, { listed, page, olderThanMs: fromMs });
   if (changed) store.bumpRevision();
   return changed;
+}
+
+/** The same for somebody who asks for them, who hears it when the connection is what is in the way. */
+export async function askForOlderMessages(store: StoreDb, containerId: string): Promise<boolean> {
+  return loadOlderChatMessages(store, containerId).catch((err: unknown) => {
+    if (err instanceof KnownFailure || !isExplained(err)) throw err;
+    if (classifyChatProblem(err) === "refused") throw err;
+    throw new KnownFailure(NOT_CONNECTED, { cause: err });
+  });
 }
 
 /** A thread, and the newest reply in it when it was marked read here. */

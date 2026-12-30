@@ -33,6 +33,15 @@ export interface FailureAnswer {
   readonly isKnown: boolean;
 }
 
+/** Reads the error of an answer that failed, foreseen or not as it says. */
+export function readFailure(
+  answer: { readonly error?: string | undefined; readonly isKnown?: boolean | undefined },
+  fallback: string,
+): Error {
+  const { error, isKnown = false } = answer;
+  return toFailure(isKnown ? error : undefined, error ?? fallback);
+}
+
 /** Puts an error in an answer, with whether it was foreseen. */
 export function toFailureAnswer(error: unknown, fallback: string): FailureAnswer {
   return {
