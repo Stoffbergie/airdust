@@ -25,7 +25,7 @@ const THIS_DAY = /\b(?:this (?:morning|afternoon|evening)|today|tonight)\b/i;
 const PROPOSAL_WORDS = new Set(
   (
     "yes yeah yep yup ok okay sure great good perfect fine cool nice alright sounds that that's " +
-    "maybe perhaps say then please hi hey hello at around about for with me you us we i i'm i'll " +
+    "maybe perhaps say so then please hi hey hello at around about for with me you us we i i'm i'll " +
     "let let's lets shall should can could would will do does is are am how what if works work suits suit " +
     "free available meet meeting see speak talk chat call join catch up have lunch coffee"
   ).split(" "),

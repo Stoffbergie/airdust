@@ -30,7 +30,7 @@ function sliceSpans(
 
 /** Whether a text names a day, which a time in the answer to it is then on. */
 export function namesDay(spans: ReadonlyArray<ChatTextSpan>): boolean {
-  const text = spans.map((span) => span.text).join("");
+  const text = spans.map((span) => (span.strike === true ? " " : span.text)).join("");
   return readTimeInText(text, "2000-01-01").dateKey !== undefined;
 }
 

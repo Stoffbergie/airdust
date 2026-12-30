@@ -62,12 +62,12 @@ const namesZoneOutsideBrackets = (text: string) => namesZone(text.replace(TIME_I
  */
 function readClockBefore(zone: { readonly text: string; readonly from: number }, sentKey: string) {
   const bracket = IN_BRACKETS.exec(zone.text.slice(0, zone.from))?.index;
-  const wholeRead = readTimeInText(zone.text, sentKey);
-  const outside = wholeRead.ranges.filter(
-    (range) =>
-      bracket !== undefined &&
-      range.to <= bracket &&
-      readTimeInText(slice(zone.text, range), sentKey).dateKey === undefined,
+  const isClock = (words: string) => {
+    const { dateKey, startMinute } = readTimeInText(words, sentKey);
+    return dateKey === undefined && startMinute !== undefined;
+  };
+  const outside = readTimeInText(zone.text, sentKey).ranges.filter(
+    (range) => bracket !== undefined && range.to <= bracket && isClock(slice(zone.text, range)),
   );
   const hasOwnClock = bracket !== undefined && /\d/.test(zone.text.slice(bracket, zone.from));
   const isSaidTwice = hasOwnClock && outside.length > 0;
@@ -76,6 +76,7 @@ function readClockBefore(zone: { readonly text: string; readonly from: number },
   const clock = read.ranges.find(
     (range) =>
       MAY_SAY_WHEN.test(slice(text, range)) &&
+      isClock(slice(text, range)) &&
       range.from < zone.from &&
       DAY_OR_LENGTH_AT_MOST.test(text.slice(range.to, zone.from)),
   );
