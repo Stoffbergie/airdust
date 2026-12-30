@@ -108,8 +108,13 @@ interface ReadMarkOptions {
   readonly onStored: () => void;
 }
 
-/** `unreachable` means that the provider still has to hear it, and `done` that nothing is left. */
-export type ReadMarkOutcome = "done" | "unreachable";
+/** `owed` means that the provider still has to hear it, and `done` that nothing is left. */
+export type ReadMarkOutcome = "done" | "owed";
+
+/** Messages are still missing. A later try gets further back, unless the provider is never asked. */
+function findOutcomeWithGap(source: keyof typeof MAX_PAGES_BACK): ReadMarkOutcome {
+  return MAX_PAGES_BACK[source] === 0 ? "done" : "owed";
+}
 
 async function sendReadMark(
   store: StoreDb,
@@ -118,12 +123,12 @@ async function sendReadMark(
 ): Promise<ReadMarkOutcome> {
   await downloadBack(store, containerId, { isComplete: isCompleteSinceReadMark, onStored });
   const conversation = findUsableConversation(containerId, store);
-  if (conversation === undefined) return "unreachable";
+  if (conversation === undefined) return "owed";
   const isThreadedHere = hasQuotedThreads(conversation.listed.container);
   const newest = isThreadedHere ? readNewestSeen(store, containerId) : newestWhenRead;
   if (newest === undefined) return "done";
   const meta = readChatContainerMeta(store, containerId);
-  if (!isCompleteSinceReadMark(meta)) return "done";
+  if (!isCompleteSinceReadMark(meta)) return findOutcomeWithGap(conversation.driver.source);
   const { providerReadMs, sentReadMs } = meta;
   if (!isThreadedHere && isChatInboxKeptUnread(meta)) return "done";
   if (providerReadMs !== undefined && providerReadMs >= newest.ms) return "done";
@@ -180,7 +185,7 @@ export async function markProviderThreadRead(
   { parentId, newest }: ReadThread,
 ): Promise<ReadMarkOutcome> {
   const conversation = findUsableConversation(channelId, store);
-  if (conversation === undefined) return "unreachable";
+  if (conversation === undefined) return "owed";
   const { accountId, markThreadRead } = conversation.driver;
   if (markThreadRead === undefined || isThreadKeptUnread(store, channelId, parentId)) return "done";
   const root = findChatThreadRoot(store, { channelId, accountId, parentId });

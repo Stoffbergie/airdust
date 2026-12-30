@@ -65,14 +65,18 @@ export async function tellProviderRead(
       threadId === containerId
         ? await markProviderChatRead(store, containerId, { newest, onStored })
         : await markProviderThreadRead(store, containerId, { parentId: threadId, newest });
-    finishOwedRead(store, read, outcome === "unreachable");
+    finishOwedRead(store, read, outcome === "owed");
   } catch (err) {
     finishOwedRead(store, read, mayWorkLater(containerId, err));
     if (!isChatEditRefusal(err)) throw err;
   }
 }
 
-/** Sends the read marks of an account that are due and did not get through before. */
+/**
+ * Sends the read marks of an account that are due and did not get through before. Each is looked up
+ * right before it goes out, because its row can be brought back while an earlier one is on its
+ * way.
+ */
 export async function sendOwedReads(
   store: StoreDb,
   accountId: string,
@@ -87,7 +91,8 @@ export async function sendOwedReads(
   if (owing.length === 0) accountsWithoutOwed.add(accountId);
   for (const { id: containerId } of owing) {
     const { owedReads = {} } = readChatContainerMeta(store, containerId);
-    for (const [threadId, owed] of Object.entries(owedReads)) {
+    for (const threadId of Object.keys(owedReads)) {
+      const owed = readChatContainerMeta(store, containerId).owedReads?.[threadId];
       if (owed === undefined || owed.dueAtMs > Date.now()) continue;
       await tellProviderRead(store, { containerId, threadId, newest: owed.newest }, onStored);
     }
