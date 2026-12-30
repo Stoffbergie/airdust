@@ -7,6 +7,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import type { CalendarPart } from "./mailCalendarPart.ts";
 import {
   type FileToSend,
+  hasUnsavedFiles,
   type OutgoingFile,
   parseOutgoingFiles,
   readOutgoingFiles,
@@ -174,10 +175,7 @@ function hasUnsupportedAttachments(row: ClaimedOutboxRow): boolean {
     );
   }
   if (row.kind === "agent_draft_approve") {
-    const raw =
-      typeof row.payload["attachmentsJson"] === "string" ? row.payload["attachmentsJson"] : "[]";
-    const files = parseJsonSafe<Array<unknown>>(raw, []);
-    return parseOutgoingFiles(files).length < files.length;
+    return hasUnsavedFiles(payloadText(row, "attachmentsJson"));
   }
   return false;
 }

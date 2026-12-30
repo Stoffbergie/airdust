@@ -56,6 +56,16 @@ export function readOutgoingFile(dataDir: string, id: string): Buffer | undefine
   return NodeFS.existsSync(path) ? NodeFS.readFileSync(path) : undefined;
 }
 
+/** Whether a file that was saved for sending is still here. */
+export function isStillKept(dataDir: string, id: string): boolean {
+  return NodeFS.existsSync(NodePath.join(outgoingDir(dataDir), id));
+}
+
+/** Tells files apart by their name and contents, whatever their ids are. */
+export function describeContents(files: ReadonlyArray<OutgoingFile>): string {
+  return files.map(({ name, sha256 }) => `${name}\0${sha256 ?? ""}`).join("\n");
+}
+
 function recentFileKey(path: string, file: OutgoingFile): string {
   const digest =
     typeof file.sha256 === "string" && file.sha256.length > 0
@@ -214,6 +224,12 @@ export function parseOutgoingFiles(raw: unknown): Array<OutgoingFile> {
       typeof file.mimeType === "string" &&
       typeof file.sizeBytes === "number",
   );
+}
+
+/** Whether some of the files stored with a draft were never saved for sending. */
+export function hasUnsavedFiles(filesJson: string): boolean {
+  const files = parseJsonSafe<Array<unknown>>(filesJson, []);
+  return parseOutgoingFiles(files).length < files.length;
 }
 
 /** Names the files of a queued mail, to show what it is when it has no text. */

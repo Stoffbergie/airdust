@@ -3,7 +3,11 @@ import * as NodeUtil from "node:util";
 
 import { type MailAddress, requireMailAddresses } from "@airdust/shared/mailAddresses";
 
-import { type OutgoingFile, parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
+import {
+  describeContents,
+  type OutgoingFile,
+  parseOutgoingFiles,
+} from "../outbox/outgoingFiles.ts";
 import { isTooLong } from "./AgentChatDraft.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
 import { nameMentions, refuseMentions } from "./agentMentions.ts";
@@ -86,15 +90,18 @@ function listWaitingMessages(
   );
 }
 
+function hasSameFiles(filesJson: string, files: ReadonlyArray<OutgoingFile>): boolean {
+  const stored = parseOutgoingFiles(parseJsonSafe(filesJson, []));
+  return describeContents(stored) === describeContents(files);
+}
+
 /** Whether a message that waits says the same as a new one, to the same people, with the same files. */
 function saysTheSame(waiting: WaitingMessage, { text, written, files = [] }: AgentText): boolean {
   const waitingWritten = parseJsonSafe<unknown>(waiting.writtenJson, null);
   const newWritten = parseJsonSafe<unknown>(JSON.stringify(written ?? null), null);
-  const waitingFiles = parseOutgoingFiles(parseJsonSafe(waiting.filesJson, []));
-  const describe = (list: ReadonlyArray<OutgoingFile>) =>
-    list.map(({ name, sha256 }) => `${name}\0${sha256 ?? ""}`).join("\n");
-  const hasSameWords = waiting.text === text && NodeUtil.isDeepStrictEqual(waitingWritten, newWritten);
-  return hasSameWords && describe(waitingFiles) === describe(files);
+  const hasSameWords =
+    waiting.text === text && NodeUtil.isDeepStrictEqual(waitingWritten, newWritten);
+  return hasSameWords && hasSameFiles(waiting.filesJson, files);
 }
 
 /** Names who a mail goes to, the same for another order or another spelling of an address. */
@@ -113,7 +120,7 @@ function nameReceivers(toJson: string): string {
  */
 function hasQueuedSame(
   store: StoreDb,
-  { connectionId, text }: MessageRequest,
+  { connectionId, text, files = [] }: MessageRequest,
   message: {
     readonly accountId: string;
     readonly chatId?: string | undefined;
@@ -123,9 +130,10 @@ function hasQueuedSame(
 ): boolean {
   const { accountId, chatId, subject, toJson } = message;
   if (chatId !== undefined && isChatWithSelf(store, chatId)) return false;
-  const queued = sqlAll<{ readonly toJson: string }>(
+  const queued = sqlAll<{ readonly toJson: string; readonly filesJson: string }>(
     store.db,
-    `SELECT coalesce(o.payload_json ->> '$.toJson', '[]') AS toJson
+    `SELECT coalesce(o.payload_json ->> '$.toJson', '[]') AS toJson,
+            d.attachments_json AS filesJson
      FROM outbox o JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
      WHERE d.agent_id = ? AND d.account_id = ? AND d.channel_id IS ? AND d.reply_json IS NULL
        AND (d.channel_id IS NOT NULL OR d.subject = ?)
@@ -139,7 +147,11 @@ function hasQueuedSame(
     text,
     Date.now() - DAY_MS,
   );
-  return queued.some((message) => nameReceivers(message.toJson) === nameReceivers(toJson));
+  return queued.some(
+    (message) =>
+      nameReceivers(message.toJson) === nameReceivers(toJson) &&
+      hasSameFiles(message.filesJson, files),
+  );
 }
 
 /**

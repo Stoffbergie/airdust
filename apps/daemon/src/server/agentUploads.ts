@@ -6,6 +6,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 import { sniffRasterImage } from "../adapters/rasterImage.ts";
 import { guessMimeType } from "../adapters/teams/teamsMedia.ts";
 import {
+  isStillKept,
   MAX_ATTACHMENT_BYTES,
   type OutgoingFile,
   saveOutgoingFile,
@@ -29,7 +30,7 @@ export interface HandedFile {
 
 /**
  * The files that each connection handed over to send. A connection finds only its own, and only
- * until Airdust is started again. What a draft holds stays with that draft.
+ * until it went out with a mail or Airdust is started again. What a draft holds stays with it.
  */
 export class AgentUploads {
   private readonly filesOf = new Map<string, ReadonlyArray<OutgoingFile>>();
@@ -52,7 +53,7 @@ export class AgentUploads {
   find(connectionId: string, ids: ReadonlyArray<string>): ReadonlyArray<OutgoingFile> {
     const own = this.filesOf.get(connectionId) ?? [];
     const files = ids.map((id) => {
-      const file = own.find((one) => one.id === id);
+      const file = own.find((one) => one.id === id && isStillKept(this.dataDir, id));
       if (file !== undefined) return file;
       throw new KnownFailure(`There is no file ${id}. Hand it over again with airdust attach`);
     });
@@ -71,8 +72,8 @@ export async function receiveAgentFile(
   res: NodeHttp.ServerResponse,
 ): Promise<void> {
   try {
-    const save = runtime.openUpload(readBearerToken(req));
     const bytes = await readRequestBytes(req, MAX_ATTACHMENT_BYTES);
+    const save = runtime.openUpload(readBearerToken(req));
     if (bytes === undefined) throw new KnownFailure("A file can be 20 MB at most");
     const name = parseRequestUrl(req)?.searchParams.get("name") ?? "";
     const file = save({ name, bytes });
