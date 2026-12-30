@@ -5,6 +5,7 @@ import type { OpenOrCreateChatResult } from "@airdust/contracts";
 
 import { chatDraftKey } from "../chatDelivery.ts";
 import { sendDraft } from "../draftActivity.ts";
+import { describeFailure, type FailureNotice } from "../notices.ts";
 import { removeSavedEmail, type SavedEmail } from "../savedDrafts.ts";
 import { sendWrittenText } from "../sendReply.ts";
 import { sendTextTo, type StageChatMessageInput } from "../workspaceChatActions.ts";
@@ -57,7 +58,7 @@ export function useSendChat(options: {
   readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onSent: (chatId: string) => void;
 }) {
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<FailureNotice>();
   const isShownRef = useRef(true);
   useEffect(() => {
     isShownRef.current = true;
@@ -84,7 +85,7 @@ export function useSendChat(options: {
         removeSavedEmail(draft.id);
         if (isShownRef.current) options.onSent(channelId);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not open that chat.");
+        setError(describeFailure(err, "Could not open that chat."));
       }
     });
   };

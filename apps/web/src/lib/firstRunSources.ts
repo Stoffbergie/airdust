@@ -2,6 +2,7 @@ import type { ChatSourceId, SourcePartView } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
 import { accountNeedsSignIn, CHAT_SIGN_IN_WORDS, findUsedAccount } from "./chatSignInWords.ts";
+import type { FailureNotice } from "./notices.ts";
 import type {
   AccountSummary,
   ConfiguredSourceId,
@@ -26,7 +27,7 @@ export interface FirstRunTileData {
   /** Set while its app cannot be read, which the label says. */
   readonly isBlocked?: boolean | undefined;
   readonly items: ReadonlyArray<FirstRunSourceItem>;
-  readonly loadError?: string | undefined;
+  readonly loadError?: FailureNotice | undefined;
   readonly isRetrying?: boolean | undefined;
 }
 
@@ -145,7 +146,7 @@ function buildPartTile(args: {
   readonly isSourceOff: boolean;
   readonly isActivating: boolean;
   readonly parts: ReadonlyArray<SourcePartView> | undefined;
-  readonly loadError: string | undefined;
+  readonly loadError: FailureNotice | undefined;
   readonly isRetrying: boolean;
   readonly permissions: SystemPermissionsState;
 }): FirstRunTileData {
@@ -162,17 +163,16 @@ function buildPartTile(args: {
   const isOn =
     isSourceOn && (items.length === 0 ? source?.configured === true : items.some((p) => p.isOn));
   const hasLoadError = parts === undefined && loadError !== undefined;
-  const staticLabel =
-    permissions.fullDiskAccess === "denied"
-      ? "Full Disk Access off"
-      : (source?.summary ?? labels.empty);
   return {
     id,
     title: TILE_TITLES[id],
     isOn,
     isSignedOut: false,
     countLabel: resolvePartCountLabel(items, hasLoadError, labels),
-    staticLabel,
+    staticLabel:
+      permissions.fullDiskAccess === "denied"
+        ? "Full Disk Access off"
+        : (source?.summary ?? labels.empty),
     items,
     loadError: hasLoadError ? loadError : undefined,
     isRetrying,
@@ -259,10 +259,10 @@ export interface FirstRunTilesArgs {
   readonly activating?: Partial<Record<"notes" | "reminders", boolean>> | undefined;
   readonly isDiscoveringMail?: boolean | undefined;
   readonly notesParts: ReadonlyArray<SourcePartView> | undefined;
-  readonly notesError?: string | undefined;
+  readonly notesError?: FailureNotice | undefined;
   readonly notesRetrying?: boolean | undefined;
   readonly remindersParts: ReadonlyArray<SourcePartView> | undefined;
-  readonly remindersError?: string | undefined;
+  readonly remindersError?: FailureNotice | undefined;
   readonly remindersRetrying?: boolean | undefined;
   readonly signingIn: Readonly<Record<ChatSourceId, boolean>>;
 }

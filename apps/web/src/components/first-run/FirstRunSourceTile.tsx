@@ -2,6 +2,7 @@ import { Check, ChevronDown } from "lucide-react";
 import type { CSSProperties, Ref } from "react";
 
 import type { FirstRunSourceItem, FirstRunTileData } from "../../lib/firstRunSources.ts";
+import { FailureText } from "../FailureText.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { WhatsAppSetupLink } from "../WhatsAppSetupLink.tsx";
 
@@ -97,7 +98,9 @@ export function FirstRunSourceTile(props: FirstRunSourceTileProps) {
           <div className="first-run-pop airdust-no-drag">
             {tile.loadError !== undefined && tile.items.length === 0 ? (
               <div className="first-run-pop-error">
-                <p>{tile.loadError}</p>
+                <p>
+                  <FailureText notice={tile.loadError} />
+                </p>
                 {props.onRetry !== undefined && (
                   <button
                     type="button"

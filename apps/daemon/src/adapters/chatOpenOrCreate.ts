@@ -24,10 +24,26 @@ import {
   selectGroupsToRefresh,
   validatePersonKeys,
 } from "./chatOpenOrCreateStore.ts";
+import {
+  type ChatProblemKind,
+  classifyChatProblem,
+  isExplained,
+  isSignInGone,
+} from "./chatProblem.ts";
 import { areChatRequestsPaused, isChatAccountPaused, noteChatProblem } from "./chatReach.ts";
+import { classifyChatSendError, isChatUnsentError } from "./chatSendFailure.ts";
 import { findChatDriver } from "./chatSyncCoordinator.ts";
 
 const MAX_GROUP_REFRESH = 6;
+const MAY_BE_OPENED =
+  "The chat may have been opened, but the answer got lost. Look for it in the app before you try again.";
+const WHY_NOT_OPENED: Record<ChatProblemKind, string> = {
+  denied: "The chat was not opened. Airdust is not allowed to read this account.",
+  signed_out: "The chat was not opened. The sign-in has expired. Sign in again in Settings.",
+  rate_limited: "The chat was not opened. Try again in a few minutes.",
+  unreachable: "The chat was not opened. There is no connection. Try again in a moment.",
+  refused: "The chat was not opened. This account may not write to them.",
+};
 const inFlightCreates = new Map<string, Promise<OpenOrCreateChatResult>>();
 
 interface OpenOrCreateChatInput {
@@ -156,7 +172,16 @@ async function resolveCreatedConversation(
     account.source === "slack"
       ? findWorkspaceTeamHint(ctx.store, account.id, personKeys)
       : undefined;
-  return driver.openConversation(personKeys, teamHint, beforeAttempt);
+  return driver.openConversation(personKeys, teamHint, beforeAttempt).catch((err: unknown) => {
+    if (err instanceof KnownFailure || !isExplained(err)) throw err;
+    const problem = classifyChatProblem(err);
+    const isInDoubt = !isChatUnsentError(err) && classifyChatSendError(err).status === "uncertain";
+    if (problem === "unreachable" && isInDoubt) {
+      throw new KnownFailure(MAY_BE_OPENED, { cause: err });
+    }
+    const isOnlyRefused = problem === "signed_out" && !isSignInGone(err);
+    throw new KnownFailure(WHY_NOT_OPENED[isOnlyRefused ? "refused" : problem], { cause: err });
+  });
 }
 
 async function createChatContainer(

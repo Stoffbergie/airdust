@@ -11,7 +11,7 @@ import {
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChatSourceId, ConfiguredSourceId, SourcePartView } from "@airdust/contracts";
 
-import { showFailure } from "./notices.ts";
+import { describeFailure, type FailureNotice, showFailure } from "./notices.ts";
 
 type PartedSource = ChatSourceId | "notes" | "reminders";
 
@@ -25,7 +25,7 @@ interface LoadedPartsState {
   readonly revision: number;
   readonly attempt: number;
   readonly parts?: ReadonlyArray<SourcePartView> | undefined;
-  readonly loadError?: string | undefined;
+  readonly loadError?: FailureNotice | undefined;
   readonly isRetrying?: boolean | undefined;
 }
 
@@ -149,11 +149,15 @@ function fetchPartsList(
     })
     .catch((error: unknown) => {
       if (!isCurrent()) return;
-      const message = error instanceof Error ? error.message : "Try again in a moment";
+      const loadError = describeFailure(
+        error,
+        "Try again in a moment",
+        "Airdust said “Could not load this list”.",
+      );
       refs.setLoaded((current) =>
         current.sourceId === sourceId && current.parts !== undefined
           ? { ...current, isRetrying: false }
-          : { sourceId, revision, attempt, loadError: message, isRetrying: false },
+          : { sourceId, revision, attempt, loadError, isRetrying: false },
       );
     });
 }

@@ -79,7 +79,7 @@ function FailureLine({ failure }: { readonly failure: PlanFailure }) {
         Try again
       </button>
       {report !== undefined && (
-        <button type="button" onClick={report} className={FAILURE_BUTTON}>
+        <button type="button" data-notice-action onClick={report} className={FAILURE_BUTTON}>
           Report
         </button>
       )}

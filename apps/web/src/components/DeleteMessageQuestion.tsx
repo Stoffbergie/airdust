@@ -3,7 +3,7 @@ import { type RefObject, useRef, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
 import { focusOnShow } from "../lib/focusOnShow.ts";
-import { showFailure } from "../lib/notices.ts";
+import { describeFailure, type FailureNotice, showFailureNotice } from "../lib/notices.ts";
 import { useIsShownRef } from "../lib/useIsShownRef.ts";
 
 const NOTE_ACTION =
@@ -15,7 +15,7 @@ const NOT_DELETED = "The message was not deleted.";
 function useDeleteMessage(itemId: string, onDeleted: () => void) {
   const isShownRef = useIsShownRef();
   const [isBusy, setIsBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const [problem, setProblem] = useState<FailureNotice>();
   const deleteMessage = async () => {
     setIsBusy(true);
     setProblem(undefined);
@@ -24,8 +24,9 @@ function useDeleteMessage(itemId: string, onDeleted: () => void) {
       onDeleted();
     } catch (err) {
       setIsBusy(false);
-      if (isShownRef.current) setProblem(err instanceof Error ? err.message : NOT_DELETED);
-      else showFailure(err, NOT_DELETED);
+      const notice = describeFailure(err, NOT_DELETED);
+      if (isShownRef.current) setProblem(notice);
+      else showFailureNotice(notice);
     }
   };
   return { deleteMessage, isBusy, problem };
@@ -60,7 +61,7 @@ export function DeleteMessageQuestion(props: {
       className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] leading-5 text-ink-muted"
     >
       <span role={problem === undefined ? undefined : "alert"}>
-        {problem ?? "Delete this message?"}
+        {problem?.text ?? "Delete this message?"}
       </span>
       <button
         type="button"
@@ -83,6 +84,16 @@ export function DeleteMessageQuestion(props: {
       >
         Cancel
       </button>
+      {problem?.report !== undefined && (
+        <button
+          type="button"
+          data-notice-action
+          onClick={problem.report}
+          className={`${NOTE_ACTION} text-ink`}
+        >
+          Report
+        </button>
+      )}
     </div>
   );
 }

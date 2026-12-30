@@ -6,6 +6,7 @@ import {
   stopAgentMessage,
   takeBackChatMessage,
 } from "../lib/chatDelivery.ts";
+import { describeFailure, UNFORESEEN } from "../lib/notices.ts";
 import { useSecondsLeft } from "../lib/useSecondsLeft.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatUntakenNote } from "./ChatUntakenNote.tsx";
@@ -46,6 +47,17 @@ function AgentSendNote(props: {
         Undo
       </button>
     </div>
+  );
+}
+
+/** Lets the person tell about a refusal that Airdust does not know, with only its code. */
+function ReportRefusal({ code }: { readonly code: string | undefined }) {
+  if (code === undefined) return null;
+  const { report } = describeFailure(undefined, UNFORESEEN, `A message was refused (${code}).`);
+  return (
+    <button type="button" data-notice-action className={NOTE_ACTION} onClick={report}>
+      Report
+    </button>
   );
 }
 
@@ -102,6 +114,7 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
           {isShared ? "Dismiss" : "Edit"}
         </button>
       )}
+      <ReportRefusal code={delivery.refusalCode} />
     </div>
   );
 }

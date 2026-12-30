@@ -7,6 +7,8 @@ export interface PanelAction {
   readonly label: string;
   readonly tone?: "primary" | "danger" | undefined;
   readonly onClick: () => void;
+  /** Whether one click does it, also while a menu is open. */
+  readonly isNotice?: boolean | undefined;
 }
 
 /** The bar at the bottom of the panel: one line, a quiet way back and one button. */
@@ -23,7 +25,13 @@ export function EventPanelFooter(props: {
         {props.line}
       </div>
       {back !== undefined && (
-        <ActionButton tone="ghost" size="lg" disabled={isBusy} onClick={back.onClick}>
+        <ActionButton
+          tone="ghost"
+          size="lg"
+          data-notice-action={back.isNotice}
+          disabled={isBusy}
+          onClick={back.onClick}
+        >
           {back.label}
         </ActionButton>
       )}
