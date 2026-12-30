@@ -84,14 +84,17 @@ function leaveLine(outline: ChatOutline, tagName: string, spot: Spot, outer: Spo
   outline.startLine(outer.place, outer.part);
 }
 
-/** Says how a list counts, unless that is 1, 2 and so on. */
+const DEFAULT_COUNTING = /^(?:1|disc)$/i;
+
+/** Says how a list or an entry of it counts, unless that is 1, 2 and so on. */
 function describeCounting(element: Element): string {
-  if (element.tagName !== "ol") return readAttribute(element, "value");
+  const value = readAttribute(element, "value");
+  if (element.tagName !== "ol" && element.tagName !== "li") return value;
   const [start, type] = ["start", "type"].map((name) =>
-    readAttribute(element, name).replace(/^1$/, ""),
+    readAttribute(element, name).replace(DEFAULT_COUNTING, ""),
   );
   const isReversed = element.attrs.some(({ name }) => name === "reversed");
-  return `${start}${type}${isReversed ? "reversed" : ""}`;
+  return `${value}${start}${type}${isReversed ? "reversed" : ""}`;
 }
 
 /** Says where a list or quote puts its lines. */
