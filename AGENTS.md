@@ -47,7 +47,6 @@ Airdust is a fast, local-first macOS communication and calendar app, daemon, CLI
 - PR reviews use Greptile (`greptile-apps[bot]`, check `Greptile Review`, `.greptile/config.json` with `requiredConfidenceScore: 4` enforced on `main`). Wait for Greptile on the latest head commit, handle every finding as described below, resolve all threads, and merge once `Greptile Review` passes.
 - Fix every valid P1 before merging, whatever the score: a 4/5 review can still contain one. Fix a valid P2 or, when it is not worth it, resolve it with a short reason. Answer a false positive with the reasoning.
 - Every push starts a new Greptile review, so collect the fixes for all open findings into one push.
-- Greptile skips pull requests that only change Markdown, the license, issue templates or lockfiles. Add the `skip-greptile` label when opening a pull request that is only a dependency update or a version bump. Never use it on a pull request that changes behaviour.
 
 ## CI runs on Jog
 
