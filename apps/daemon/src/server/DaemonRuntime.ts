@@ -5,6 +5,7 @@ import { removeDeletedNotes } from "../adapters/notes/ownNoteFiles.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
+import type { LastRead } from "../store/accountReadState.ts";
 import type { GrantableAccount } from "../store/AgentConnectionQueries.ts";
 import { holdQueuedMessages, loadSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { SearchLane } from "../store/SearchLane.ts";
@@ -291,9 +292,9 @@ export class DaemonRuntime {
     return this.liveSync?.catchUpForReader({ seesCalls: this.agentCalls.seesCalls(token) });
   }
 
-  lastReadAtMs(account: GrantableAccount): number | undefined {
-    if (this.mode === "local-fixtures") return Date.now();
-    return this.liveSync?.health.lastReadAtMs(account);
+  lastRead(account: GrantableAccount): LastRead | undefined {
+    if (this.mode === "local-fixtures") return { atMs: Date.now(), isWhole: true };
+    return this.liveSync?.health.lastRead(account);
   }
 
   /** Lets a connection hand over a file to send, or says why it may not. */

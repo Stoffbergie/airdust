@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import type { LastRead } from "../store/accountReadState.ts";
 import {
   type ChatProblemKind,
   classifyChatProblem,
@@ -14,8 +15,7 @@ export function isReadOnThisMac(id: string): boolean {
 
 /** Whether each tenant or workspace answered the last time it was asked. */
 const answeredByAccount = new Map<string, boolean>();
-/** When everything new in an account was last read, since Airdust started. */
-const readAtMsByAccount = new Map<string, number>();
+const lastReadByAccount = new Map<string, LastRead>();
 const pausedUntilMs = new Map<string, number>();
 let isPaused = false;
 
@@ -24,12 +24,12 @@ export function noteChatReach(accountId: string, hasAnswered: boolean): void {
   answeredByAccount.set(accountId, hasAnswered);
 }
 
-export function noteChatRead(accountId: string): void {
-  readAtMsByAccount.set(accountId, Date.now());
+export function noteChatRead(accountId: string, isWhole: boolean): void {
+  lastReadByAccount.set(accountId, { atMs: Date.now(), isWhole });
 }
 
-export function readChatReadAtMs(accountId: string): number | undefined {
-  return readAtMsByAccount.get(accountId);
+export function readChatLastRead(accountId: string): LastRead | undefined {
+  return lastReadByAccount.get(accountId);
 }
 
 /** Forgets the accounts of a source that are not asked anymore, as their last answer says nothing. */

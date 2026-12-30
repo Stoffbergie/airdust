@@ -5,9 +5,16 @@ import type { AdapterFreshness } from "@airdust/contracts";
 import { sqlGet } from "./queryRows.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
 
-/** When an account was last read to the end, and what is in the way of reading it. */
+/** The last time an account was read since Airdust started. */
+export interface LastRead {
+  readonly atMs: number;
+  /** Whether that was everything new, which some accounts do not tell. */
+  readonly isWhole: boolean;
+}
+
+/** When an account was last read, and what is in the way of reading it. */
 export interface AccountReadState {
-  readonly atMs: number | undefined;
+  readonly lastRead: LastRead | undefined;
   readonly lastReadAt: string | undefined;
   readonly freshness: AdapterFreshness;
 }
@@ -16,7 +23,7 @@ export interface AccountReadState {
 export function describeReadState(
   db: DatabaseSync,
   accountId: string,
-  atMs: number | undefined,
+  lastRead: LastRead | undefined,
 ): AccountReadState {
   const account = sqlGet<{ readonly freshness: AdapterFreshness }>(
     db,
@@ -24,8 +31,8 @@ export function describeReadState(
     accountId,
   );
   return {
-    atMs,
-    lastReadAt: atMs === undefined ? undefined : formatLocalIso(atMs),
+    lastRead,
+    lastReadAt: lastRead && formatLocalIso(lastRead.atMs),
     freshness: account?.freshness ?? "live",
   };
 }

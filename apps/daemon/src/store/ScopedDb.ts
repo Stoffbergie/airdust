@@ -2,7 +2,7 @@ import type { AgentLevel, AgentRights } from "@airdust/contracts";
 import { levelInAccount, levelOf, withoutLooseRights } from "@airdust/shared/agentRights";
 
 import type { SignedMail } from "../outbox/mailSignature.ts";
-import { type AccountReadState, describeReadState } from "./accountReadState.ts";
+import { type AccountReadState, describeReadState, type LastRead } from "./accountReadState.ts";
 import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
 import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
 import { type FindFiles, openScopedMessages, type ScopedMessages } from "./ownMessages.ts";
@@ -70,7 +70,7 @@ export interface ScopedDb {
 interface ScopedDbHost {
   readonly store: StoreDb;
   readonly searchLane: Pick<SearchLane, "searchForConnection">;
-  lastReadAtMs(account: GrantableAccount): number | undefined;
+  lastRead(account: GrantableAccount): LastRead | undefined;
   /** Reads a file of a message that may be read, from what is on this Mac. */
   readonly readFile: ReadFile;
   openChatWithNumber(accountId: string, digits: string): Promise<string>;
@@ -112,7 +112,7 @@ export function createScopedDb(
     level: levelOf(rights),
     canSend: store.allowSend,
     levelIn: (accountId) => levelInAccount(rights, accountId),
-    readState: (account) => describeReadState(store.db, account.id, host.lastReadAtMs(account)),
+    readState: (account) => describeReadState(store.db, account.id, host.lastRead(account)),
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     shortenId: (kind, id) => shortenId(store, kind, id),
     resolveId: (id) => resolveId(store, id),

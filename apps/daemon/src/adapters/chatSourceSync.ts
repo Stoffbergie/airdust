@@ -23,7 +23,7 @@ import {
   noteChatProblem,
   noteChatReach,
   noteChatRead,
-  readChatReadAtMs,
+  readChatLastRead,
 } from "./chatReach.ts";
 import { ensureMentionGroups } from "./mentionGroups.ts";
 import { ensureOwnEmoji } from "./ownEmoji.ts";
@@ -125,6 +125,15 @@ function foundNothingNew({ changed, isComplete, isFullPass }: ChatAccountSyncRes
   return isFullPass === true && isComplete === true && !changed;
 }
 
+/**
+ * An account that cannot tell everything that is new was read too, once all it told of was and a
+ * full pass looked at what it is silent about.
+ */
+function noteHowRead(accountId: string, result: ChatAccountSyncResult): void {
+  const { isWhole = false, isAllItTells = false, isFullPass = false } = result;
+  if (isWhole || (isAllItTells && isFullPass)) noteChatRead(accountId, isWhole);
+}
+
 /** Reads an account, and returns whether everything there was known already. */
 async function syncJob(
   store: StoreDb,
@@ -144,7 +153,7 @@ async function syncJob(
     onStored: isAnswerAwaited ? showProgress : undefined,
     onNewestStored: onStored,
   });
-  const { changed, problem, isWhole } = result;
+  const { changed, problem } = result;
   if (!isStillOn()) {
     if (changed) onStored();
     return false;
@@ -153,7 +162,7 @@ async function syncJob(
   if (problem === "signed_out") onSignedOut?.();
   if (changed || healthChanged) onStored();
   if (problem !== undefined) return false;
-  if (isWhole === true) noteChatRead(account.id);
+  noteHowRead(account.id, result);
   await finishHealthyChatSync(store, { account, driver }, isStillOn, onStored);
   return foundNothingNew(result);
 }
@@ -169,7 +178,8 @@ async function readJob(store: StoreDb, job: ChatAccountJob, onStored: () => void
   const isReadingOn = isChatAccountQuiet(id) && hasThreadsLeft(store, id);
   const canSkipList = isLive && !isReadingOn;
   if (canSkipList && (await readNamedChats(store, job.driver, { isStillOn, onStored }))) {
-    if (readChatReadAtMs(id) !== undefined) noteChatRead(id);
+    const lastRead = readChatLastRead(id);
+    if (lastRead !== undefined) noteChatRead(id, lastRead.isWhole);
     await finishHealthyChatSync(store, job, isStillOn, onStored);
     return;
   }

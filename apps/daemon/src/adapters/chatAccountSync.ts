@@ -55,6 +55,8 @@ export interface ChatAccountSyncResult {
   readonly problem?: ChatProblemKind | undefined;
   /** Whether nothing new was left for the next pass. */
   readonly isComplete?: boolean | undefined;
+  /** Whether all the provider told of was read, even if it cannot tell everything. */
+  readonly isAllItTells?: boolean | undefined;
   /** Whether that is all of the account, and the provider did not refuse to list a part. */
   readonly isWhole?: boolean | undefined;
   /** Whether it also looked at what had no news. */
@@ -244,13 +246,11 @@ function describePass(
   progress: ChatPassProgress,
 ): ChatAccountSyncResult {
   const { conversations, isCut = false, isPartRefused = false } = listing;
-  const isComplete =
-    !isCut &&
-    knowsNews(store, listing) &&
-    progress.failed === 0 &&
-    !hasNewsLeft(store, metas, conversations);
+  const isAllItTells = !isCut && progress.failed === 0 && !hasNewsLeft(store, metas, conversations);
+  const isComplete = isAllItTells && knowsNews(store, listing);
   const problem = describeFailures(progress);
-  return { changed: progress.changed, problem, isComplete, isWhole: isComplete && !isPartRefused };
+  const isWhole = isComplete && !isPartRefused;
+  return { changed: progress.changed, problem, isComplete, isAllItTells, isWhole };
 }
 
 /** Completes the unread messages of one channel. */
@@ -302,7 +302,8 @@ export async function syncChatAccount(
     const isLimited = hasRequestLimit(driver);
     const plan = planPass(accountId, isLimited, listing);
     if (plan.hasNoNews && !isAwaited) {
-      return { changed: false, isComplete: true, isWhole: listing.isPartRefused !== true };
+      const isWhole = listing.isPartRefused !== true;
+      return { changed: false, isComplete: true, isWhole };
     }
     const { isFullPass, onDownload } = plan;
     const pass = { ...options, progress, isFullPass };

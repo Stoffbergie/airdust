@@ -1,3 +1,4 @@
+import type { AccountReadState } from "../../store/accountReadState.ts";
 import type { ScopedDb } from "../../store/ScopedDb.ts";
 import { describeSendingIn } from "../sendingNotes.ts";
 import { joinParts, oneLine } from "./plainLines.ts";
@@ -25,11 +26,16 @@ function describeCalendar(scoped: ScopedDb, account: ScopedDb["accounts"][number
   return CALENDAR_NOTES[scoped.calendar.findInviteKind(account.id) ?? "alone"];
 }
 
+function describeRead({ lastRead, lastReadAt }: AccountReadState): string {
+  if (lastRead === undefined || lastReadAt === undefined) return "";
+  const read = `read ${lastReadAt.slice(0, 16).replace("T", " ")}`;
+  return lastRead.isWhole ? read : `${read}, as far as it tells`;
+}
+
 /** Says what may be read and written in which accounts, and when each was last read. */
 export function writeAccounts(scoped: ScopedDb): string {
   const names = scoped.accounts.map(({ name }) => oneLine(name));
   const lines = scoped.accounts.map((account) => {
-    const { lastReadAt } = scoped.readState(account);
     const level = scoped.levelIn(account.id);
     const name = oneLine(account.name);
     const isRepeated = names.indexOf(name) !== names.lastIndexOf(name);
@@ -37,7 +43,7 @@ export function writeAccounts(scoped: ScopedDb): string {
       isRepeated ? account.id : "",
       level === scoped.level ? "" : LEVELS[level],
       describeCalendar(scoped, account),
-      lastReadAt === undefined ? "" : `read ${lastReadAt.slice(0, 16).replace("T", " ")}`,
+      describeRead(scoped.readState(account)),
     ]);
     return note === "" ? name : `${name} (${note})`;
   });

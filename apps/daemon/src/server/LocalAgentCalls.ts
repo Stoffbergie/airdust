@@ -7,6 +7,7 @@ import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import { AGENT_GRACE_MS } from "../outbox/sendGrace.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
+import type { LastRead } from "../store/accountReadState.ts";
 import {
   type GrantableAccount,
   hasValidSignature,
@@ -31,7 +32,7 @@ interface AgentHost {
   readonly searchLane: SearchLane;
   readonly dataDir: string;
   readonly mode: "live" | "local-fixtures";
-  lastReadAtMs(account: GrantableAccount): number | undefined;
+  lastRead(account: GrantableAccount): LastRead | undefined;
 }
 
 function resolveScopedDb(
@@ -56,7 +57,7 @@ function resolveScopedDb(
   const scopedHost = {
     store,
     searchLane: host.searchLane,
-    lastReadAtMs: (account: GrantableAccount) => host.lastReadAtMs(account),
+    lastRead: (account: GrantableAccount) => host.lastRead(account),
     readFile: async (file: AttachmentPlace) => readAgentFile(host, file),
     openChatWithNumber: (accountId: string, digits: string) =>
       openChatWithNumber(store, accountId, digits),
