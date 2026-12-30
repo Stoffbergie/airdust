@@ -60,7 +60,11 @@ function resolveScopedDb(host: AgentHost, rawToken: string): ScopedDb | undefine
 }
 
 /** What puts something in the outbox. */
-const SENDING_CALLS: ReadonlySet<string> = new Set(["replies.send", "messages.send"]);
+const SENDING_CALLS: ReadonlySet<string> = new Set([
+  "replies.send",
+  "messages.send",
+  "reactions.send",
+]);
 
 /** Answers token-holding assistants and tells the app, at most once a second, that they were active. */
 export class LocalAgentCalls {

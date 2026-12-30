@@ -112,6 +112,24 @@ export function findChatOf(
   return findChat(store, accountIds, channelId ?? id);
 }
 
+/** Finds the one message an id is of, also the person's own. The id of a chat finds nothing. */
+export function findChatMessage(
+  store: StoreDb,
+  accountIds: ReadonlyArray<string>,
+  id: string,
+): { readonly chat: AllowedChat; readonly message: ChatMessageRow } | undefined {
+  const chat = findChatOf(store, accountIds, id);
+  if (chat === undefined) return undefined;
+  const message = sqlGet<ChatMessageRow>(
+    store.db,
+    `${SELECT_MESSAGE} WHERE id = ? AND container_id = ? AND id NOT LIKE 'msg-local-%'
+       AND (flags_mask & ${String(DELETED_FLAG)}) = 0`,
+    id,
+    chat.id,
+  );
+  return message && { chat, message };
+}
+
 /**
  * Finds what an id of a chat, of a message in it or of its entry in the inbox asks to answer. In a
  * channel an answer goes under a message, so there the message has to be named.

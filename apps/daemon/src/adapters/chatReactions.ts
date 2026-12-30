@@ -1,8 +1,12 @@
+import { type AgentReaction, ALREADY_SO, readQueuedReaction } from "../outbox/agentReaction.ts";
+import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
+import type { SendCheck } from "../outbox/sendPermission.ts";
 import {
   readChatReactions,
   setOwnChatReaction,
   whileReactionWaits,
 } from "../store/chatReactions.ts";
+import { forgetEmojiCount } from "../store/mostUsedEmoji.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatChangeWords,
@@ -11,6 +15,11 @@ import {
   toNotAllowedError,
 } from "./chatChange.ts";
 import { toConversationRef } from "./chatReading.ts";
+import {
+  classifyChatSendError,
+  classifyUnsentError,
+  isChatUnsentError,
+} from "./chatSendFailure.ts";
 
 const WORDS: ChatChangeWords = {
   sendingIsOff: "Turn on sending to react to messages.",
@@ -117,14 +126,15 @@ async function pickOnlyReaction(store: StoreDb, pick: ReactionPick): Promise<voi
 }
 
 /**
- * Adds or removes the person's reaction. It shows here at once, and once everything is answered it
- * shows what the chat app took.
+ * Adds or removes the person's reaction, or does the opposite of what is there. It shows here at
+ * once, and once everything is answered it shows what the chat app took. Returns whether there was
+ * anything to change.
  */
-export async function toggleProviderReaction(
+export async function setProviderReaction(
   store: StoreDb,
-  target: { readonly itemId: string; readonly emoji: string },
+  target: { readonly itemId: string; readonly emoji: string; readonly isOn?: boolean },
   onShown: () => void,
-): Promise<void> {
+): Promise<boolean> {
   const { itemId } = target;
   const { driver } = findChatChangeTarget(store, itemId, WORDS);
   const knownKey = driver.reactionKeyOf(target.emoji);
@@ -135,7 +145,9 @@ export async function toggleProviderReaction(
   const emoji = existing?.emoji ?? target.emoji;
   const key = existing?.key ?? knownKey;
   if (key === undefined) throw toNotAllowedError(WORDS);
-  const isOn = existing?.meReacted !== true;
+  const isThere = existing?.meReacted === true;
+  const isOn = target.isOn ?? !isThere;
+  if (isOn === isThere) return false;
   const send = async (isWanted?: () => boolean) => {
     const { driver: current, listed, externalId } = findChatChangeTarget(store, itemId, WORDS);
     await current.setReaction(toConversationRef(listed), externalId, { key, isOn, isWanted });
@@ -148,11 +160,48 @@ export async function toggleProviderReaction(
     if (driver.takesOneReaction === true) {
       const wanted = isOn ? { emoji, key } : undefined;
       await pickOnlyReaction(store, { itemId, wanted, send, onShown });
-      return;
+      return true;
     }
     show(isOn);
     await sendInOrder(`${itemId}:${emoji}`, { isOn, send, onSettled: show });
+    return true;
   } catch (err) {
     throw toChatChangeError(store, err, WORDS);
   }
+}
+
+/** Tells why a reaction did not get there. Trying again is safe, so none is left in doubt. */
+function describeUnsentReaction(err: unknown): OutboxDeliveryOutcome {
+  const reason = err instanceof Error ? err.message : WORDS.notDone;
+  const cause = err instanceof Error ? err.cause : undefined;
+  const outcome = isChatUnsentError(cause)
+    ? classifyUnsentError(cause.cause)
+    : classifyChatSendError(cause);
+  return outcome.status === "failed" ? outcome : { status: "failed", reason };
+}
+
+async function sendAgentReaction(
+  store: StoreDb,
+  reaction: AgentReaction,
+  findRefusal: SendCheck,
+): Promise<OutboxDeliveryOutcome> {
+  const refusal = findRefusal();
+  if (refusal !== undefined) return { status: "failed", reason: refusal };
+  try {
+    const isChanged = await setProviderReaction(store, reaction, () => store.bumpRevision());
+    forgetEmojiCount(store.db, reaction.itemId);
+    return { status: "confirmed", providerRef: isChanged ? "reaction:changed" : ALREADY_SO };
+  } catch (err) {
+    return describeUnsentReaction(err);
+  }
+}
+
+/** Adds or takes back the reaction in the outbox. Nothing when a message goes out instead. */
+export function sendQueuedReaction(
+  store: StoreDb,
+  { payload }: ClaimedOutboxRow,
+  findRefusal: SendCheck,
+): Promise<OutboxDeliveryOutcome> | undefined {
+  const reaction = readQueuedReaction(payload);
+  return reaction && sendAgentReaction(store, reaction, findRefusal);
 }

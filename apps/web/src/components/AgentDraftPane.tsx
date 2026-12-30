@@ -10,6 +10,7 @@ import { readDraftText, toDraftText } from "../lib/draftText.ts";
 import { chooseSignature, useMailSignature } from "../lib/mailSignature.ts";
 import type { AgentDraftDetailView, InboxItem, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentDraftBody } from "./AgentDraftBody.tsx";
+import { AgentReactionBody } from "./AgentReactionBody.tsx";
 import { DraftConversationEntry } from "./DraftConversationEntry.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
@@ -214,7 +215,19 @@ export function AgentDraftPane({
         )}
       </div>
 
-      {draft !== undefined && (
+      {draft?.reaction !== undefined && (
+        <AgentReactionBody
+          draft={draft}
+          reaction={draft.reaction}
+          allowSend={allowSend}
+          isApproving={isApproving}
+          problem={problem}
+          onEnableSend={onEnableSend}
+          onDiscard={() => onDiscard(item.id)}
+          onApprove={() => void approve()}
+        />
+      )}
+      {draft !== undefined && draft.reaction === undefined && (
         <AgentDraftBody
           inboxId={item.id}
           draft={draft}

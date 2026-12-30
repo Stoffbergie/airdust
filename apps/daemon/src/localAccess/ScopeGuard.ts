@@ -16,6 +16,7 @@ import { draftMessage, GOES_OUT_SOON, sendMessage, SENDING_OFF } from "./newMess
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
 import { showOwnMessage, withdrawOwnMessage } from "./ownMessages.ts";
+import { draftReaction, sendReaction } from "./reaction.ts";
 import { readAttachment } from "./readAttachment.ts";
 import { search } from "./search.ts";
 
@@ -140,6 +141,7 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
     return { ok: true, data, use: describeReply(outcome) };
   },
   "messages.send": sendMessage,
+  "reactions.send": sendReaction,
 };
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
@@ -160,6 +162,7 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
     return { ok: true, data, use: describeDraft(outcome) };
   },
   "drafts.message": draftMessage,
+  "drafts.reaction": draftReaction,
 };
 
 /** What a connection can always do with what it wrote itself, also when it may write no more. */
@@ -192,8 +195,10 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "calendar.list": ["from", "to", "busy", "limit", "offset"],
   "drafts.reply": ["id", "text"],
   "drafts.message": ["to", "subject", "text", "account"],
+  "drafts.reaction": ["id", "emoji", "remove"],
   "replies.send": ["id", "text"],
   "messages.send": ["to", "subject", "text", "account"],
+  "reactions.send": ["id", "emoji", "remove"],
   "messages.status": ["id"],
   "messages.withdraw": ["id"],
 };

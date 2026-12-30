@@ -3,6 +3,7 @@ import type { ChatSourceId, WrittenText } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
+import { readDraftReaction, stageReaction } from "../outbox/agentReaction.ts";
 import { rememberWhatIsAnswered } from "../outbox/answeredMeanwhile.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
@@ -14,7 +15,11 @@ import { type ApprovableDraftRow, buildChatDraftWritten } from "./draftReplyPayl
 import { parseJsonSafe } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
-function describeAnswered({ name, answered }: ChatToAnswer): string {
+/** Describes the message a draft is about, to show it above that draft. */
+export function describeAnswered({
+  name,
+  answered,
+}: Pick<ChatToAnswer, "name" | "answered">): string {
   const { author, initials, tint, avatarUrl, text } = answered;
   const time = formatChatActivityTime(answered.createdAt, { nowMs: Date.now(), useUtc: false });
   return JSON.stringify({
@@ -67,7 +72,10 @@ export function createAgentChatDraft(
   return { ok: true, id, accountId, to: name, subject, channelId };
 }
 
-/** Queues a draft the way a message typed in its chat is queued, with the text as it is shown. */
+/**
+ * Queues a draft the way a message typed in its chat is queued, with the text as it is shown. One
+ * that is a reaction is queued as that.
+ */
 export function stageChatDraft(
   store: StoreDb,
   row: ApprovableDraftRow,
@@ -76,6 +84,10 @@ export function stageChatDraft(
     readonly isSentByAgent?: boolean | undefined;
   } = {},
 ) {
+  const reaction = readDraftReaction(row.reply_json);
+  if (reaction !== undefined) {
+    return stageReaction(store, row, { reaction, isSentByAgent: options.isSentByAgent });
+  }
   const { parentId, answeredItemId } = parseJsonSafe<{
     readonly parentId?: string;
     readonly answeredItemId?: string;

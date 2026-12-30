@@ -5,6 +5,7 @@ import { nameMailbox } from "@airdust/shared/automaticMail";
 import { isChatSource } from "@airdust/shared/chatSources";
 import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
+import { readQueuedReaction } from "../outbox/agentReaction.ts";
 import { isBehindStuckPartSql } from "../outbox/outboxLanes.ts";
 import { parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { toReplySubject } from "../outbox/replyContext.ts";
@@ -157,7 +158,7 @@ function mapChat(row: OutboxItemRow, payload: Record<string, unknown>, text: Rea
     people: [],
     fileNames,
     inboxId: text("inboxId") || undefined,
-    channelId: text("channelId") || undefined,
+    channelId: readQueuedReaction(payload)?.channelId ?? (text("channelId") || undefined),
     parentId: text("parentId") || undefined,
   } as const;
 }
@@ -208,7 +209,8 @@ export function queryOutboxItemsWhere(
      FROM outbox o
      LEFT JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
        AND o.payload_json ->> '$.sentByAgent' = 1
-     LEFT JOIN containers c ON c.id = json_extract(o.payload_json, '$.channelId')
+     LEFT JOIN containers c ON c.id = coalesce(
+       o.payload_json ->> '$.channelId', o.payload_json ->> '$.reaction.channelId')
      LEFT JOIN inbox_items ii ON ii.id = json_extract(o.payload_json, '$.inboxId')
      WHERE (${condition})
        AND o.kind IN ('mail_new', 'mail_reply', 'chat_message', 'chat_thread_reply', 'agent_draft_approve')
