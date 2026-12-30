@@ -1,6 +1,6 @@
 import type { WrittenSpan, WrittenText } from "@airdust/contracts";
 
-const NUMBER = /^(?<number>\d{1,3})\. /;
+const NUMBER = /^(?<number>[1-9]\d{0,2})\. /;
 
 type Style = Omit<WrittenSpan, "text">;
 

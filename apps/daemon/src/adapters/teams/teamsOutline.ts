@@ -84,10 +84,14 @@ function leaveLine(outline: ChatOutline, tagName: string, spot: Spot, outer: Spo
   outline.startLine(outer.place, outer.part);
 }
 
-/** Says where a list or quote puts its lines, with the number a list starts at unless that is 1. */
+/** Says where a list or quote puts its lines, with how a list counts unless that is from 1 up. */
 function describePlace(element: Element): string {
-  const start = readAttribute(element, "start").replace(/^1$/, "");
-  return `${element.tagName}${start}${readAttribute(element, "itemtype")}`;
+  const [start, type] = ["start", "type"].map((name) =>
+    readAttribute(element, name).replace(/^1$/, ""),
+  );
+  const isReversed = element.attrs.some(({ name }) => name === "reversed");
+  const counting = [start, type, readAttribute(element, "value"), isReversed ? "reversed" : ""];
+  return `${element.tagName}${counting.join("")}${readAttribute(element, "itemtype")}`;
 }
 
 function addElement(context: OutlineContext, element: Element, outer: Spot): void {
