@@ -28,8 +28,8 @@ const LAST_LOOK_MS = 2000;
 
 interface TeamsNewsOptions {
   readonly store: StoreDb;
-  /** Whether someone looks or wants to be told. */
-  readonly isWatched: () => boolean;
+  /** Whether someone looks or can be told. */
+  readonly wantsNewsAtOnce: () => boolean;
   readonly refreshChat: (sources: ReadonlyArray<ChatSourceId>) => Promise<void>;
   readonly onChatChanged: () => void;
 }
@@ -44,8 +44,8 @@ interface AccountLine {
 }
 
 /**
- * Hears from Teams at once when a conversation has news, while someone looks or wants to be told.
- * The passes go on as always, so what this misses comes with the next one.
+ * Hears from Teams at once when a conversation has news, while someone looks or can be told. The
+ * passes go on as always, so what this misses comes with the next one.
  */
 export class TeamsNews {
   private readonly options: TeamsNewsOptions;
@@ -81,10 +81,10 @@ export class TeamsNews {
   }
 
   private isWanted(): boolean {
-    const { isWatched, store } = this.options;
+    const { wantsNewsAtOnce, store } = this.options;
     if (!isTeamsSessionUnlocked() || areChatRequestsPaused("teams")) return false;
     const switchPath = NodePath.join(NodePath.dirname(store.dbPath), SWITCH_FILE);
-    return NodeFS.existsSync(switchPath) && isWatched();
+    return NodeFS.existsSync(switchPath) && wantsNewsAtOnce();
   }
 
   private keepOnly(accountIds: ReadonlyArray<string>): void {
