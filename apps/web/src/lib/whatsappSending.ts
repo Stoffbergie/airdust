@@ -3,6 +3,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import { callDaemonRpc, followDaemonRevisions } from "@airdust/client-runtime/daemonClient";
 import type { WhatsAppSendingView } from "@airdust/contracts";
 
+import { showFailure } from "./notices.ts";
+
 const LOOK_AGAIN_MS = 1500;
 const ADD_WITHIN_MS = 2 * 60_000;
 
@@ -163,6 +165,19 @@ export async function allowWhatsAppWindow(): Promise<boolean> {
     return isAllowed;
   } catch {
     change({ windowProblem: "failed" });
+    return false;
+  }
+}
+
+/** Opens WhatsApp with its Dock icon, or has it run in the background without one. */
+export async function showWhatsAppInDock(isShown: boolean): Promise<boolean> {
+  try {
+    await callDaemonRpc("whatsapp.setAppShown", { isShown });
+    await lookAtWhatsAppSetup();
+    return true;
+  } catch (error) {
+    showFailure(error, "WhatsApp could not be shown or hidden");
+    await lookAtWhatsAppSetup();
     return false;
   }
 }
