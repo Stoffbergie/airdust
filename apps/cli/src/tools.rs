@@ -44,7 +44,7 @@ fn describe_act(can_send: bool) -> Value {
         json!({
             "do": { "type": "string", "enum": kinds },
             "on": text("Id to answer or react to, or of your message. For new and send_new: a chat or mail addresses"),
-            "text": plain,
+            "text": text("**bold**, _italic_, <u>underline</u>, [words](https://...) and lines that start with - (list) or > (quote) go out formatted"),
             "subject": plain,
             "account": plain,
             "emoji": text("For react: 👍, or a name like :tada:"),

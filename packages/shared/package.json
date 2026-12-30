@@ -28,6 +28,7 @@
     "./noteText": "./src/noteText.ts",
     "./pageLinks": "./src/pageLinks.ts",
     "./senderVisual": "./src/senderVisual.ts",
+    "./teamsLinks": "./src/teamsLinks.ts",
     "./tidyMessage": "./src/tidyMessage.ts",
     "./mapLinks": "./src/mapLinks.ts",
     "./messageTimes": "./src/messageTimes.ts",

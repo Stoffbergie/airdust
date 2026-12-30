@@ -43,11 +43,11 @@ export const SENDING_OFF = {
 } as const;
 
 function readMessage(scoped: ScopedDb, params: Record<string, unknown>) {
-  const text = readMessageText(params);
+  const message = readMessageText(params);
   const to = readText(params, "to");
   if (to === "") throw new ArgumentError(PROBLEMS.notFound);
   const subject = readExactText(params, "subject").replace(/\s+/g, " ").trim();
-  return { to, text, subject, accountId: readAccount(scoped, params) };
+  return { ...message, to, subject, accountId: readAccount(scoped, params) };
 }
 
 /** Leaves a new mail or chat message waiting for the person, who sends it or not. */
@@ -62,7 +62,7 @@ export const draftMessage: Operation = (scoped, params) => {
   }
   const { id, accountId, to, subject } = outcome;
   const state = "waiting for the person to approve it";
-  const text = scoped.messages.finishText(outcome, message.text);
+  const text = scoped.messages.finishText(outcome);
   return {
     ok: true,
     data: { id, accountId, to, subject, text, state },
@@ -82,7 +82,7 @@ export const sendMessage: Operation = (scoped, params) => {
     return { ok: false, code: "forbidden", message: reason };
   }
   const { id, accountId, to, subject } = outcome;
-  const text = scoped.messages.finishText(outcome, message.text);
+  const text = scoped.messages.finishText(outcome);
   const data = { id, accountId, to, subject, text, state: GOES_OUT_SOON };
   return { ok: true, data, use: describeSentMessage(outcome) };
 };

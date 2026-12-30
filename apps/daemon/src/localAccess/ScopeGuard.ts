@@ -133,11 +133,11 @@ const SEND_PROBLEMS = {
 
 const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
   "replies.send": (scoped, params) => {
-    const text = readMessageText(params);
-    const outcome = scoped.messages.sendReply(readId(params, "the message to answer"), text);
+    const message = readMessageText(params);
+    const outcome = scoped.messages.sendReply(readId(params, "the message to answer"), message);
     if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
-    const finished = scoped.messages.finishText(outcome, text);
+    const finished = scoped.messages.finishText(outcome);
     const data = { id, accountId, to, subject, text: finished, state: GOES_OUT_SOON };
     return { ok: true, data, use: describeReply(outcome) };
   },
@@ -147,8 +147,8 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
   "drafts.reply": (scoped, params) => {
-    const text = readMessageText(params);
-    const outcome = scoped.messages.draftReply(readId(params, "the message to answer"), text);
+    const message = readMessageText(params);
+    const outcome = scoped.messages.draftReply(readId(params, "the message to answer"), message);
     if (!outcome.ok) return DRAFT_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
     const state = "waiting for the person to approve it";
@@ -157,7 +157,7 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
       accountId,
       to,
       subject,
-      text: scoped.messages.finishText(outcome, text),
+      text: scoped.messages.finishText(outcome),
       state,
     };
     return { ok: true, data, use: describeDraft(outcome) };

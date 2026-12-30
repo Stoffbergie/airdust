@@ -102,6 +102,7 @@ function buildActionsForWorkspace(args: {
     openNote: ui.setOpenNoteId,
     openReminderDraft: (reminderId) => openReminderDraftById(ui, slices.reminders, reminderId),
     setActiveChannelId: (id) => {
+      ui.setFocusedChatMessage(null);
       ui.setActiveChannelId(id);
       ui.setActiveThreadParentId(null);
     },

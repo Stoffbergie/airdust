@@ -2,7 +2,7 @@
 import { type MailAddress, requireMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { isTooLong } from "./AgentChatDraft.ts";
-import { insertAgentDraft } from "./agentDraftRow.ts";
+import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
 import { describeRecipients } from "./AgentReplyDraft.ts";
 import { type AllowedChat, findChatOf } from "./chatToAnswer.ts";
 import { isChatWithSelf } from "./chatWithSelf.ts";
@@ -10,7 +10,7 @@ import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** A message of its own that a connection wants to write, so not an answer. */
-export interface MessageRequest {
+export interface MessageRequest extends AgentText {
   readonly connectionId: string;
   /** The accounts the connection reads, and those of them it may write drafts in. */
   readonly accountIds: ReadonlyArray<string>;
@@ -18,7 +18,6 @@ export interface MessageRequest {
   /** Mail addresses, or the id of a chat or of something in it. */
   readonly to: string;
   readonly subject: string;
-  readonly text: string;
   readonly accountId?: string | undefined;
   /** Whether it goes out without being looked at. */
   readonly isSentUnseen?: boolean | undefined;
@@ -32,6 +31,8 @@ export type DraftMessageOutcome =
       readonly accountId: string;
       readonly to: string;
       readonly subject: string;
+      /** What it says, with the names of the people it names. */
+      readonly text: string;
       /** The chat it is written in. Nothing for a mail. */
       readonly channelId?: string | undefined;
     }
@@ -144,16 +145,16 @@ function createChatMessageDraft(
   request: MessageRequest,
   chat: AllowedChat,
 ): DraftMessageOutcome {
-  const { connectionId, text } = request;
   const { id: channelId, accountId, accountAddress, name, source } = chat;
   if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
   if (request.subject !== "") return { ok: false, problem: "subjectInChat" };
-  if (isTooLong(source, text)) return { ok: false, problem: "tooLong" };
+  const { connectionId, text } = request;
+  if (isTooLong(source, request)) return { ok: false, problem: "tooLong" };
   const subject = `Message in ${name}`;
   const waiting = listWaitingMessages(store, connectionId, { accountId, chatId: channelId });
   const same = waiting.find((message) => message.text === text);
   if (same !== undefined && request.isSentUnseen !== true) {
-    return { ok: true, id: same.id, accountId, to: name, subject, channelId };
+    return { ok: true, id: same.id, accountId, to: name, subject, channelId, text };
   }
   if (waiting.length > 0) return { ok: false, problem: "alreadyWaiting" };
   if (request.isSentUnseen === true) {
@@ -169,11 +170,12 @@ function createChatMessageDraft(
     accountAddress,
     subject,
     text,
+    written: request.written,
     receiver: name,
     toJson: "[]",
     chat: { id: channelId, name, source },
   });
-  return { ok: true, id, accountId, to: name, subject, channelId };
+  return { ok: true, id, accountId, to: name, subject, channelId, text };
 }
 
 /** Reads only the addresses. A name that a connection makes up could hide whose address it is. */
@@ -237,10 +239,11 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
       accountAddress: account.address,
       subject,
       text,
+      written: request.written,
       receiver: first.address,
       toJson,
     });
-  return { ok: true, id, accountId: account.id, to, subject };
+  return { ok: true, id, accountId: account.id, to, subject, text };
 }
 
 /** Leaves a new message waiting for the person, on behalf of a connection. */

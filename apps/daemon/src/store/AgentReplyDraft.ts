@@ -6,7 +6,7 @@ import { findShownMessage } from "@airdust/shared/mailMessageId";
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { queryReplyTargets, queryReplyThreading, toReplySubject } from "../outbox/replyContext.ts";
 import { createAgentChatDraft } from "./AgentChatDraft.ts";
-import { insertAgentDraft } from "./agentDraftRow.ts";
+import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
 import { type DraftReplyOutcome, findObstacle, type ReplyRequest } from "./agentReplyRequest.ts";
 import { findChatToAnswer } from "./chatToAnswer.ts";
 import { findFolderMail } from "./FolderMailQuery.ts";
@@ -149,14 +149,13 @@ function describeAnswered({ answered: message, targets, mail }: WrittenReply): s
   });
 }
 
-interface WrittenReply {
+interface WrittenReply extends AgentText {
   readonly connectionId: string;
   readonly mail: AnswerableMail;
   readonly answered: AuthoredMailMessage;
   readonly targets: MailReplyTargets;
   readonly recipients: ReadonlyArray<MailAddress>;
   readonly subject: string;
-  readonly text: string;
   readonly link: DraftReplyLink;
 }
 
@@ -176,7 +175,7 @@ export function describeRecipients(
 }
 
 function saveWrittenReply(store: StoreDb, reply: WrittenReply): string {
-  const { connectionId, mail, subject, text } = reply;
+  const { connectionId, mail, subject, text, written } = reply;
   const [first] = reply.recipients;
   return insertAgentDraft(store, {
     connectionId,
@@ -184,6 +183,7 @@ function saveWrittenReply(store: StoreDb, reply: WrittenReply): string {
     accountAddress: mail.address,
     subject,
     text,
+    written,
     receiver: first?.name || first?.address || "",
     toJson: describeRecipients(reply.recipients, reply.answered.tint),
     answeredJson: describeAnswered(reply),
@@ -192,7 +192,7 @@ function saveWrittenReply(store: StoreDb, reply: WrittenReply): string {
 }
 
 function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutcome {
-  const { connectionId, accountIds, itemId, text } = request;
+  const { connectionId, accountIds, itemId, text, written } = request;
   const mail = findMailToAnswer(store, accountIds, itemId);
   const answered = mail && readAnsweredMessage(store, mail);
   if (mail === undefined || answered === undefined) {
@@ -222,9 +222,18 @@ function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutco
     inReplyTo: threading.inReplyTo,
     references: threading.references,
   };
-  const reply = { connectionId, mail, answered, targets, recipients, subject, text, link };
-  const id = saveWrittenReply(store, reply);
-  return { ok: true, id, accountId: mail.accountId, to: targets.reply, subject };
+  const id = saveWrittenReply(store, {
+    connectionId,
+    mail,
+    answered,
+    targets,
+    recipients,
+    subject,
+    text,
+    written,
+    link,
+  });
+  return { ok: true, id, accountId: mail.accountId, to: targets.reply, subject, text };
 }
 
 /**

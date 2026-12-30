@@ -180,7 +180,10 @@ export async function openDesktopCall(link: string, signIn: string): Promise<voi
   if (!isOpen) openExternalLink(link);
 }
 
-/** Opens a call in the app of Teams or Slack. Only a Mac without that app gets the browser. */
+/**
+ * Opens a call, chat or message in the app of Teams or Slack. Only a Mac without that app gets the
+ * browser.
+ */
 export function openInCallApp(link: string): void {
   const openInApp = desktopBridge()?.openInCallApp;
   if (openInApp === undefined) openExternalLink(link);

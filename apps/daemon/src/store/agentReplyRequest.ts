@@ -1,11 +1,12 @@
 import { isFiledOutOfSight } from "../adapters/mail/mailFolderEnvelope.ts";
 import { type AnsweredMessage, isAnswered } from "../outbox/alreadyAnswered.ts";
 import { canReadHeaders } from "../outbox/replyContext.ts";
+import type { AgentText } from "./agentDraftRow.ts";
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** What a connection wants to answer, and with what. Everything else follows from the message. */
-export interface ReplyRequest {
+export interface ReplyRequest extends AgentText {
   readonly connectionId: string;
   /** The accounts the connection reads, and those of them it may do this in. */
   readonly accountIds: ReadonlyArray<string>;
@@ -13,7 +14,6 @@ export interface ReplyRequest {
   /** Whether it goes out without being looked at. */
   readonly isSentUnseen?: boolean | undefined;
   readonly itemId: string;
-  readonly text: string;
 }
 
 type DraftProblem =
@@ -34,6 +34,8 @@ export type DraftReplyOutcome =
       readonly accountId: string;
       readonly to: string;
       readonly subject: string;
+      /** What it says, with the names of the people it names. */
+      readonly text: string;
       /** The chat it is written in. Nothing for a mail. */
       readonly channelId?: string | undefined;
     }

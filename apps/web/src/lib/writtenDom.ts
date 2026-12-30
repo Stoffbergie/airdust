@@ -294,6 +294,7 @@ function renderSpan(span: WrittenSpan, accountId: string | undefined): Node {
   if (href !== undefined && LINK_RE.test(href)) {
     const link = document.createElement("a");
     link.href = href;
+    link.title = href;
     link.append(node);
     node = link;
   }
