@@ -66,23 +66,30 @@ function startsHistory(mail: MailText, index: number): boolean {
 }
 
 /**
+ * Finds the line where the earlier mails start that a mail repeats below its own text. There is
+ * none in a mail that passes one on, has answers between quoted lines, or only quotes.
+ */
+export function findHistoryStart(
+  written: ReadonlyArray<string>,
+  isReply: boolean,
+): number | undefined {
+  const lines = written.map((line) => line.trim());
+  const mail = { lines, isReply, lastAnsweredLine: findLastAnsweredLine(lines) };
+  const start = lines.findIndex((_, index) => startsHistory(mail, index));
+  const own = lines.slice(0, Math.max(start, 0));
+  const isEmpty = own.every((line) => line === "");
+  return isEmpty || own.some((line) => FORWARD_MARK.test(line)) ? undefined : start;
+}
+
+/**
  * Leaves out the earlier mails a mail repeats below its own text. What a mail forwards stays, and
  * so do quoted lines with answers in between and a few quoted lines without an introduction.
  */
 export function withoutHistory(text: string, subject: string): string {
   if (FORWARD_SUBJECT.test(subject)) return text;
-  const written = text.split("\n");
-  const lines = written.map((line) => line.trim());
-  const mail = {
-    lines,
-    isReply: REPLY_SUBJECT.test(subject),
-    lastAnsweredLine: findLastAnsweredLine(lines),
-  };
-  const start = lines.findIndex((_, index) => startsHistory(mail, index));
-  const own = start < 0 ? written : written.slice(0, start);
-  const isEmpty = own.every((line) => line.trim() === "");
-  if (isEmpty || own.some((line) => FORWARD_MARK.test(line))) return text;
-  return own.join("\n").trimEnd();
+  const lines = text.split("\n");
+  const start = findHistoryStart(lines, REPLY_SUBJECT.test(subject));
+  return lines.slice(0, start).join("\n").trimEnd();
 }
 
 const withoutSpaces = (text: string) => text.replaceAll(/\s+/g, "");

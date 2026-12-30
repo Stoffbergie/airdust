@@ -66,6 +66,7 @@ There is no list of all chats. The inbox has every chat that something came in f
 
 - **The mail is the page.** Its subject stands in the top bar, next to the buttons, on up to four lines when it is long. Below it come the face, who it is from, who it went to and when. The text starts on the edge of the pane, in no box of its own. Only the pane scrolls.
 - **Every mail wears the theme.** The sender's paper gives way to the pane, panels and lines take our steps, and text takes our ink and type, in light and in dark (`lib/mailTheme.ts`). Brand colours, pictures and coloured text stay, with the text readable where it lands. It starts from the light design a mail brings, never its dark one.
+- **What you can read above is folded.** A mail that repeats earlier mails below its own text ends in a small `…`, which shows and hides them in place. The first mail of a conversation stays whole, as nothing above it says the same. So do a forwarded mail and quoted lines with answers between or below them (`lib/mailHistoryFold.ts`, `mailHistory.ts` in shared).
 - **Marks stay visible.** A black or white logo that came with the mail is turned over when its ground changes. One from the web cannot be looked at, so it keeps the ground it was made for behind it.
 - **A wide mail** wraps, then gets smaller, down to 70%. Only what is wider than that scrolls sideways.
 

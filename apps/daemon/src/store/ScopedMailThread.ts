@@ -1,10 +1,10 @@
-// @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
+// @effect-diagnostics globalDate:off
+import { withoutHistory } from "@airdust/shared/mailHistory";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 
 import { writeMailPerson } from "./mailCorrespondence.ts";
-import { withoutHistory } from "./mailHistory.ts";
 import { listThreadEntries, type MailThreadKey, type ThreadEntry } from "./MailThreadMessages.ts";
 import { sqlGet } from "./queryRows.ts";
 import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";

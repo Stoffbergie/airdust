@@ -45,11 +45,12 @@ export function MailConversation(props: {
         {messages.length === 0 && (
           <OpeningMail item={item} isLoading={detail === undefined} onRetry={props.onRetryLoad} />
         )}
-        {messages.map((message) => (
+        {messages.map((message, index) => (
           <MailMessage
             key={message.id}
             inboxId={item.id}
             message={message}
+            isFollowUp={index > 0}
             accountAddress={detail?.accountAddress ?? item.account}
             viewportRef={viewportRef}
           />
