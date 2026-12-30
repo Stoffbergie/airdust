@@ -141,7 +141,8 @@ function usePickedMessage(
 
 /**
  * The message an Inbox row was opened for. It is scrolled to, and not marked like a search result.
- * A chat with one person opens at its end instead, where an answer may be under that message.
+ * A chat with one person opens at its end instead, where an answer may be under that message,
+ * unless the row is for a reaction on it.
  */
 function useRowMessage(
   visit: ChatVisit,
@@ -225,8 +226,9 @@ export function useOpenChat(
   const { pickedMessage, pickMessage } = usePickedMessage(opened, place, feed);
   const visit = { ...opened, openedMessage: pickedMessage ?? opened.openedMessage };
   const loaded = useChatLoader(visit, revision);
-  const rowMessage = useRowMessage(visit, loaded, isWithOnePerson(directMessages, visit));
-  const { isNewerElsewhere } = feed.openedMention;
+  const { isNewerElsewhere, isReactedTo } = feed.openedMention;
+  const opensAtEnd = !isReactedTo && isWithOnePerson(directMessages, visit);
+  const rowMessage = useRowMessage(visit, loaded, opensAtEnd);
   const isLoaded = !isPaused && loaded.isCurrentVisitLoaded && !isNewerElsewhere;
   usePickedRowReading(place, visit, isLoaded);
   const [isTimelineHidden, setIsTimelineHidden] = useState(false);

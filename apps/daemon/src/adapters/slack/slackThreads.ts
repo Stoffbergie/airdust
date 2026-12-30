@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { sqlGet } from "../../store/queryRows.ts";
+import { SELF_FLAG } from "../../store/shownInChannel.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { buildChatContainerId, isChatContainerActive } from "../chatContainerStore.ts";
 import type { ChatConversationRef } from "../chatDriver.ts";
@@ -24,6 +25,7 @@ const NEWEST_REPLIES_READ_AGAIN = 1800;
 const REFUSED_THREAD_REST_MS = 10 * 60_000;
 const LATE_REPLY_MARGIN_MS = 60_000;
 const SETTLED_THREAD_REST_MS = 10 * 60_000;
+const REACTIONS_EXPECTED_MS = 86_400_000;
 
 /** How far a thread was read that has more replies than one download fetches. */
 interface LongThreadRead {
@@ -189,6 +191,26 @@ function wasJustAnswered(root: ParsedChatMessage): boolean {
   return Date.now() - (root.latestReplyMs ?? 0) < LATE_REPLY_MARGIN_MS;
 }
 
+/**
+ * Slack does not say when somebody reacts to a reply, so a thread the person wrote in lately is
+ * read again now and then.
+ */
+function mayHaveNewReactions(
+  reader: SlackChannelReader,
+  root: ParsedChatMessage,
+  rootId: string,
+): boolean {
+  if (wasJustAnswered(root)) return false;
+  const reply = sqlGet(
+    reader.store.db,
+    `SELECT 1 FROM items WHERE parent_item_id = ? AND (flags_mask & ${String(SELF_FLAG)}) != 0
+       AND created_at > ? LIMIT 1`,
+    rootId,
+    Date.now() - REACTIONS_EXPECTED_MS,
+  );
+  return reply !== undefined;
+}
+
 function findStaleThread(
   reader: SlackChannelReader,
   root: ParsedChatMessage,
@@ -206,7 +228,8 @@ function findStaleThread(
   const { latestReplyMs } = root;
   const hasNewest = latestReplyMs !== undefined && stored.latestMs >= latestReplyMs;
   const hasNothingToShow = isSettled(rootId, `${stored.total} of ${describeReplies(root)}`);
-  return hasNewest || hasNothingToShow
+  const isDone = hasNewest && !mayHaveNewReactions(reader, root, rootId);
+  return hasNothingToShow || isDone
     ? undefined
     : { root, longRead, continues: longRead !== undefined };
 }

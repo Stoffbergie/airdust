@@ -345,7 +345,7 @@ export function markChatRead(
   const repliesChanged = includeThreads
     ? markAllRepliesRead(store, containerId)
     : markShownRepliesRead(store, containerId, { fromMs: shownFromMs, upToMs: newest.ms });
-  const isReactionRead = markInboxReactionRead(store, containerId);
+  const isReactionRead = markInboxReactionRead(store, containerId, shownFromMs);
   const isUnreadChanged = refreshChatUnread(store, containerId, false);
   const isChanged = isUnreadChanged || repliesChanged || isReactionRead;
   if (isChanged) store.bumpRevision();

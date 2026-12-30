@@ -6,6 +6,8 @@ import type { InboxItem } from "./workspaceTypes.ts";
 /** Which message of a chat row was opened, and whether the row has moved on to one not seen yet. */
 export interface OpenedMention {
   readonly at: number | undefined;
+  /** Whether it is one of the person's own that somebody reacted to. */
+  readonly isReactedTo: boolean;
   /** When the message was written that the row leads to now. */
   readonly newestAt: number;
   readonly hasNewer: boolean;
@@ -61,13 +63,17 @@ function describeOpenedMention(
   selected: InboxItem | null,
   opened: {
     readonly at: number | undefined;
+    readonly isReactedTo: boolean;
     readonly isInOtherThread: boolean;
     readonly seenUpTo: number;
     readonly shownThreadId: string | null;
   },
 ): OpenedMention {
-  const { at, isInOtherThread, seenUpTo, shownThreadId } = opened;
-  if (selected === null) return { at, newestAt: 0, hasNewer: false, isNewerElsewhere: false };
+  const { at, isReactedTo, isInOtherThread, seenUpTo, shownThreadId } = opened;
+  const leadsTo = { at, isReactedTo };
+  if (selected === null) {
+    return { ...leadsTo, newestAt: 0, hasNewer: false, isNewerElsewhere: false };
+  }
   const { kind, unread, threadParentId } = selected;
   const linkedAt = readLinkedMessageAt(selected);
   const isNewerHere = kind === "channel" && unread && linkedAt > seenUpTo;
@@ -75,7 +81,8 @@ function describeOpenedMention(
   const isNewerInOther =
     isInOtherThread && at !== linkedAt && (unread || linkedAt > (at ?? Infinity));
   const isNewerElsewhere = isNewerInOther || (isNewerHere && isThreadClosed);
-  return { at, newestAt: linkedAt, hasNewer: isNewerElsewhere || isNewerHere, isNewerElsewhere };
+  const hasNewer = isNewerElsewhere || isNewerHere;
+  return { ...leadsTo, newestAt: linkedAt, hasNewer, isNewerElsewhere };
 }
 
 /**
@@ -112,6 +119,7 @@ export function useOpenInboxThread(selected: InboxItem | null, openedAs: string)
     selected?.answeredArrivedAt === undefined ? selected : null,
     {
       at,
+      isReactedTo: shown?.reactedMessageAt !== undefined,
       isInOtherThread,
       seenUpTo: Math.max(at ?? Infinity, readAt),
       shownThreadId: rowThread.rowThreadId,

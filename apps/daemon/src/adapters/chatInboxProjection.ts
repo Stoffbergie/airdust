@@ -230,7 +230,8 @@ export function refreshChatInboxLabels(store: StoreDb): boolean {
 
 /**
  * Marks a conversation's inbox row read once its message has been read, wherever that happened. A
- * reply in a thread is read once it is marked so, because the conversation may not have shown it.
+ * reply in a thread is read once it is marked so, because the conversation may not have shown it. A
+ * reaction to a reply of the person is read once that thread was open.
  */
 export function markChatInboxRead(
   store: StoreDb,
@@ -241,9 +242,9 @@ export function markChatInboxRead(
     .prepare(
       `UPDATE inbox_items SET unread = 0
        WHERE id = ? AND unread = 1
-         AND IFNULL((SELECT (i.flags_mask & ${String(READ_FLAG)}) != 0 FROM items i
-                     WHERE i.id = inbox_items.target_id AND ${IS_THREAD_REPLY_SQL}
-                       AND (i.flags_mask & ${String(SELF_FLAG)}) = 0),
+         AND IFNULL((SELECT (i.flags_mask & ${String(READ_FLAG | SELF_FLAG)}) = ${String(READ_FLAG)}
+                     FROM items i
+                     WHERE i.id = inbox_items.target_id AND ${IS_THREAD_REPLY_SQL}),
                     arrived_at <= ?)`,
     )
     .run(buildChatInboxId(containerId), readUpToMs);

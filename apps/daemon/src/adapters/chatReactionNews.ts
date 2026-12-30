@@ -2,10 +2,10 @@
 import type { ChatReactionView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
-import { comesToInbox, IS_SILENT_POST_SQL, readDefaultNotifyRule } from "../store/chatNotify.ts";
+import { IS_SILENT_POST_SQL } from "../store/chatNotify.ts";
 import { readPersonNames } from "../store/chatPeople.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
-import { SELF_FLAG } from "../store/shownInChannel.ts";
+import { isShownFromSql, SELF_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { findUnreadForPerson } from "../store/unreadForPerson.ts";
 import {
@@ -13,9 +13,11 @@ import {
   readRowMessageMs,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
+import { mayBringReactionIn } from "./chatDeletedInboxRow.ts";
 import {
   buildChatInboxId,
   type ChatOfInboxRow,
+  readConnectedAtMs,
   readChatInboxRow,
   showInChatInboxRow,
 } from "./chatInboxProjection.ts";
@@ -23,6 +25,7 @@ import { chatMessagePreview, type ParsedChatMessage } from "./chatMessage.ts";
 import { buildChatMessageId, type ChatMessageTarget } from "./chatMessageStore.ts";
 
 const UNKNOWN_REACTOR = "Somebody";
+const NEW_REPLY_MS = 86_400_000;
 
 /** A reaction of somebody else on a message of the person that was not there before. */
 export interface NewReaction {
@@ -43,8 +46,9 @@ function findAddedReaction(
   for (const reaction of reactions) {
     const nameOf = ({ key, emoji }: ChatReactionView) => key ?? emoji;
     const known = before.find((other) => nameOf(other) === nameOf(reaction));
-    if (countOthers(reaction) <= countOthers(known)) continue;
     const by = reaction.by?.findLast((person) => known?.by?.includes(person) !== true);
+    const isFromAnother = by !== undefined && known?.by?.length === countOthers(known);
+    if (countOthers(reaction) <= countOthers(known) && !isFromAnother) continue;
     return { emoji: reaction.emoji, by };
   }
   return undefined;
@@ -53,7 +57,8 @@ function findAddedReaction(
 /**
  * Finds the reaction these downloaded messages bring that is not stored yet, on the newest message
  * that has one. Of a message that is not stored itself, only when it is newer than what is, as an
- * older one may have had it for long. A thread does not tell how far it is stored.
+ * older one may have had it for long. A thread does not tell how far it is stored, so there it has
+ * to be a reply of the last day.
  */
 export function findNewReaction(
   store: StoreDb,
@@ -73,11 +78,13 @@ export function findNewReaction(
   );
   const storedById = new Map(rows.map((row) => [row.id, row.reactions_json]));
   const { completeToMs = Infinity } = readChatContainerMeta(store, target.containerId);
+  const connectedAtMs = readConnectedAtMs(store, target.accountId);
+  const repliesFromMs = Math.max(connectedAtMs, Date.now() - NEW_REPLY_MS);
   for (const message of own.toSorted((a, b) => b.createdAtMs - a.createdAtMs)) {
     const itemId = idOf(message);
     const stored = storedById.get(itemId);
-    const isNew = message.parentExternalId === undefined && message.createdAtMs > completeToMs;
-    if (stored === undefined && !isNew) continue;
+    const newFromMs = message.parentExternalId === undefined ? completeToMs : repliesFromMs;
+    if (stored === undefined && message.createdAtMs <= newFromMs) continue;
     const before = parseJsonSafe<ReadonlyArray<ChatReactionView>>(stored, []);
     const added = findAddedReaction(message.reactions, before);
     if (added !== undefined) return { ...added, itemId, text: chatMessagePreview(message) };
@@ -128,10 +135,9 @@ export function bringReactionIn(
   const { containerId, accountId } = chat;
   const meta = readChatContainerMeta(store, containerId);
   const atMs = Date.now();
-  const asMention = { isMention: true, comesWithPosts: false, createdAtMs: atMs };
-  const defaultRule = readDefaultNotifyRule(store.db, containerId);
-  if (!comesToInbox(asMention, meta.notify, defaultRule)) return false;
-  if (hasUnreadMessage(store, containerId)) return false;
+  if (!mayBringReactionIn(store, containerId, atMs) || hasUnreadMessage(store, containerId)) {
+    return false;
+  }
   const row = readChatInboxRow(store, containerId);
   const afterMs =
     row === undefined
@@ -158,14 +164,22 @@ export function bringReactionIn(
   return true;
 }
 
-/** Marks a conversation's inbox row read when somebody's reaction brought it in. */
-export function markInboxReactionRead(store: StoreDb, containerId: string): boolean {
+/**
+ * Marks a conversation's inbox row read when somebody's reaction brought it in, on a message that a
+ * window shows with the conversation drawn from this moment on.
+ */
+export function markInboxReactionRead(
+  store: StoreDb,
+  containerId: string,
+  shownFromMs: number,
+): boolean {
   const result = store.db
     .prepare(
-      `UPDATE inbox_items SET unread = 0 WHERE id = ? AND unread = 1 AND EXISTS (
+      `UPDATE inbox_items SET unread = 0 WHERE id = ?1 AND unread = 1 AND EXISTS (
          SELECT 1 FROM items i WHERE i.id = inbox_items.target_id
-           AND (i.flags_mask & ${String(SELF_FLAG)}) != 0)`,
+           AND (i.flags_mask & ${String(SELF_FLAG)}) != 0
+           AND i.created_at >= ?2 AND ${isShownFromSql("?2")})`,
     )
-    .run(buildChatInboxId(containerId));
+    .run(buildChatInboxId(containerId), shownFromMs);
   return Number(result.changes) > 0;
 }

@@ -38,9 +38,12 @@ const toKey = (message: ChatEntry | undefined) =>
 function describeNews(messages: ReadonlyArray<ChatEntry>): string {
   const newest = messages.findLast(isLoadedMessage);
   if (newest === undefined) return "";
-  const reactions = messages.flatMap((message) => (message.isSelf ? message.reactions : []));
-  const reactionCount = reactions.reduce((total, { count }) => total + count, 0);
-  return `${toKey(newest)} ${String(reactionCount)}`;
+  const reactions = messages
+    .filter(({ isSelf }) => isSelf)
+    .flatMap(({ id, reactions }) =>
+      reactions.map(({ emoji, count }) => `${id} ${emoji} ${String(count)}`),
+    );
+  return [toKey(newest), ...reactions].join(" ");
 }
 
 /** Scrolls a conversation: newest message first, earlier ones as the reader nears the top. */
