@@ -6,11 +6,18 @@ import { describeCatchUp } from "../describeUse.ts";
 import type { Operation } from "../ScopeGuard.ts";
 import { writeAccounts } from "./accountLines.ts";
 import { answerQuestion } from "./answerQuestion.ts";
+import type { Reader } from "./entryLines.ts";
 import { readNextPart, writeNeedsMeNow } from "./needsMeNow.ts";
 import { writeNow } from "./plainLines.ts";
 import { readQuestion } from "./question.ts";
 
 const MOST_QUESTIONS = 5;
+
+async function answerOne(text: string, nowMs: number, reader: Reader): Promise<string> {
+  if (/^accounts$/i.test(text)) return writeAccounts(reader.scoped);
+  if (asksForNews(text)) return (await writeNeedsMeNow(reader.scoped, undefined)).text;
+  return answerQuestion(text, { question: readQuestion(text, nowMs), nowMs }, reader);
+}
 
 /** Answers questions about anything, each on its own line, or says what needs the person now. */
 export const look: Operation = async (scoped, params) => {
@@ -34,9 +41,7 @@ export const look: Operation = async (scoped, params) => {
   const reader = { scoped, now: formatLocalIso(nowMs) };
   const answers: Array<string> = [];
   for (const text of questions) {
-    const answer = /^accounts$/i.test(text)
-      ? writeAccounts(scoped)
-      : await answerQuestion(text, { question: readQuestion(text, nowMs), nowMs }, reader);
+    const answer = await answerOne(text, nowMs, reader);
     answers.push(questions.length === 1 ? answer : `> ${text}\n${answer}`);
   }
   return { ok: true, data: [writeNow(nowMs), ...answers].join("\n\n") };

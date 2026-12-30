@@ -1,3 +1,4 @@
+import { findTopic } from "../../store/scopedSearchWords.ts";
 // @effect-diagnostics globalDate:off
 import type { EntryState } from "../../store/scopedStates.ts";
 import { isMe, readWholeAddress } from "../../store/searchNarrowing.ts";
@@ -90,7 +91,8 @@ function createReceiverFilter({ question, nowMs }: StateRequest, { scoped }: Rea
 
 function createFilter(request: StateRequest, reader: Reader) {
   const { question, state } = request;
-  const { words, from, kind } = question;
+  const { from, kind } = question;
+  const words = findTopic(question.words);
   const isTo = createReceiverFilter(request, reader);
   return (entry: Entry): boolean => {
     const entryKind = readEntryText(entry, "kind");

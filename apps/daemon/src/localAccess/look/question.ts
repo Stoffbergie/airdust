@@ -1,5 +1,5 @@
 import { SEARCH_KINDS } from "../../store/scopedSearch.ts";
-import { findTopic } from "../../store/scopedSearchWords.ts";
+import { findTopic, isQuestion } from "../../store/scopedSearchWords.ts";
 import { type EntryState, STATES } from "../../store/scopedStates.ts";
 import { isMe } from "../../store/searchNarrowing.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
@@ -166,6 +166,16 @@ function readLimits(
   throw new ArgumentError("before: has to be a later time than after:");
 }
 
+/** Gives what to search for: nothing for a question about all from a time or within a limit. */
+function readWords(
+  words: string,
+  allWords: string,
+  isLimited: boolean,
+): Pick<Question, "words" | "allWords"> {
+  const isAboutAll = words === "" || (isQuestion(allWords) && findTopic(words) === "");
+  return isLimited && isAboutAll ? { words: "", allWords: "" } : { words, allWords };
+}
+
 /** Takes a question apart into words and limits, such as `invoice from:ann type:mail after:mon`. */
 export function readQuestion(text: string, nowMs: number): Question {
   const given = new Map<Operator, string>();
@@ -186,12 +196,9 @@ export function readQuestion(text: string, nowMs: number): Question {
   const clock = { nowMs, isOnlyComing: free !== undefined };
   const limits = readLimits(given, clock);
   const found = limits.length > 0 ? { words, times: limits } : takeTime(words, clock);
-  const isOnlyAboutTime = found.times.length > 0 && findTopic(found.words.join(" ")) === "";
-  const [searched, all] = isOnlyAboutTime ? [[], []] : [found.words, words];
   return {
-    words: searched.join(" "),
-    allWords: all.join(" "),
     ...readPeople(given),
+    ...readWords(found.words.join(" "), words.join(" "), found.times.length + given.size > 0),
     kind: pickKind(given),
     account: given.get("account"),
     chat: given.get("in"),

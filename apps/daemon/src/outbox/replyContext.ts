@@ -47,7 +47,8 @@ export function asksForAnswer(store: StoreDb, itemId: string): boolean {
 /** Whether a mail went out to everyone who subscribed, and not to a list where people write. */
 export function isToSubscribers(store: StoreDb, itemId: string): boolean {
   const headers = readMessageHeaders(store, itemId);
-  return headers.has("list-unsubscribe") && !headers.has("list-post");
+  const canPost = !/^\s*(?:NO\b|$)/i.test(headers.get("list-post") ?? "");
+  return headers.has("list-unsubscribe") && !canPost;
 }
 
 /** Whether a mail is complete enough to say who asks for the answer to it. */

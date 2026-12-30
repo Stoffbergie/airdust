@@ -29,6 +29,7 @@ import {
 import { NAMES_SHOWN } from "./SearchEntityQueries.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import type { SearchLimits } from "./searchNarrowing.ts";
+import { foldText } from "./searchText.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -161,9 +162,15 @@ function hasFound({ bestMatch, channels, attachments }: GlobalSearchResponse): b
   return bestMatch !== undefined || channels.length + attachments.length > 0;
 }
 
+function hasTitle({ bestMatch, related }: GlobalSearchResponse, title: string): boolean {
+  const wanted = foldText(title);
+  const hits = bestMatch === undefined ? [] : [bestMatch, ...related];
+  return hits.some((hit) => foldText(hit.title).includes(wanted));
+}
+
 /**
  * Searches for all words, then for those that are more than a question, then for one less. Of a
- * real question only what it is about counts, as any long text has its other words.
+ * question that is no title only what it is about counts, as any long text has its other words.
  */
 async function findWithMostWords(
   query: string,
@@ -171,6 +178,8 @@ async function findWithMostWords(
 ): Promise<{ readonly found: GlobalSearchResponse; readonly leftOut?: string | undefined }> {
   const topic = isQuestion(query) ? findTopic(query) : "";
   const words = topic === "" ? dropQuestionWords(query) : topic;
+  const titled = topic === "" ? undefined : await find(`"${query.replaceAll('"', "")}"`);
+  if (titled !== undefined && hasTitle(titled, query)) return { found: titled };
   const first = topic === "" ? query : topic;
   const firstFound = await find(first);
   if (hasFound(firstFound)) return { found: firstFound };

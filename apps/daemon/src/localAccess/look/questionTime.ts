@@ -92,7 +92,11 @@ function readToday(nowMs: number): TimeRange {
  * can be the last or the next one it gives both.
  */
 export function readTimes(text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
-  const [first = "", last, ...rest] = text.toLowerCase().trim().split("..");
+  const [first = "", last, ...rest] = text
+    .toLowerCase()
+    .replace(/[\s?!,]+$/, "")
+    .trim()
+    .split("..");
   if (last === undefined) return readOneTime(first, clock);
   if (rest.length > 0) return [];
   const anyTime = { ...clock, isOnlyComing: false };
@@ -111,7 +115,7 @@ export function readTimes(text: string, clock: TimeClock): ReadonlyArray<TimeRan
 
 /**
  * Finds the time that some of the words of a question name, and the words without it. What is
- * `since` a time goes on until the end of today.
+ * `since` a time that has come goes on until the end of today.
  */
 export function takeTime(
   words: ReadonlyArray<string>,
@@ -124,10 +128,11 @@ export function takeTime(
       if (words[start - 1]?.toLowerCase() !== "since") {
         return { words: words.toSpliced(start, length), times };
       }
-      const [{ fromMs } = { fromMs: 0 }] = times;
+      const { toMs } = readToday(clock.nowMs);
+      const begun = times.filter(({ fromMs }) => fromMs < toMs).slice(0, 1);
       return {
         words: words.toSpliced(start - 1, length + 1),
-        times: [{ fromMs, toMs: readToday(clock.nowMs).toMs }],
+        times: begun.length === 0 ? times : begun.map(({ fromMs }) => ({ fromMs, toMs })),
       };
     }
   }

@@ -166,7 +166,7 @@ function doesMailWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean
   const last = mails.at(-1);
   if (last === undefined) return false;
   const isAnswer = mails.some(({ author }) => author !== "someone-else");
-  if (!isAnswer && isToSubscribers(store, row.messageId)) return false;
+  if (!isAnswer && isToSubscribers(store, last.id)) return false;
   const ownAddresses = queryOwnMailAddresses(store.db);
   if (last.author !== "someone-else" && !isFormForMe(last, ownAddresses)) return false;
   if (queryReplyTargets(store, last.read(true))?.isSendOnly !== false) return false;

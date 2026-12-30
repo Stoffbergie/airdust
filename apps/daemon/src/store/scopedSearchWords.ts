@@ -7,16 +7,18 @@ const QUESTION_WORDS = new Set(
 );
 /** What a question starts with. A search for a title can have such words further on. */
 const FIRST_WORDS = new Set(
-  "anything are did do does had has have how is was were what what's when where which who who's".split(
+  "anything are did do does had has have is was were what what's when where which who who's".split(
     " ",
   ),
 );
 /** What questions ask about that tells nothing apart: that something is new, or was answered. */
 const ASKING_WORDS = new Set(
-  "again already answer answered anyone anything back came change changed changes happened happening heard last latest need needs new now recent recently replied reply respond responded right since still urgent wait waiting waits write wrote yet".split(
+  "again already answer answered anyone anything back been came change changed changes ever happened happening heard last latest need needs new now recent recently replied reply respond responded right since still urgent wait waiting waits write wrote yet".split(
     " ",
   ),
 );
+const DID_THEY_WRITE =
+  /^(?:did|has|have) (.+?) (?:repl(?:y|ied)|respond(?:ed)?|answer(?:ed)?|write|written)\b(.*)$/i;
 const MAX_WORDS_LEFT_OUT_IN_TURN = 6;
 
 function writeQuery(terms: ReadonlyArray<SearchTerm>): string {
@@ -41,15 +43,32 @@ export function isQuestion(query: string): boolean {
   return next !== undefined && FIRST_WORDS.has(first);
 }
 
-/** Gives what a question is about, such as the name in `did ann reply`. Can be nothing. */
-export function findTopic(query: string): string {
-  if (!isQuestion(query)) return query;
-  return writeQuery(leaveOut(query, (word) => QUESTION_WORDS.has(word) || ASKING_WORDS.has(word)));
+/** Keeps `Will`, which is a name inside a question when it has a capital. */
+function dropAskingWords(query: string): string {
+  const isAsking = (word: string) => QUESTION_WORDS.has(word) || ASKING_WORDS.has(word);
+  const terms = parseSearchTerms(query);
+  return writeQuery(
+    terms.filter(({ text }) => text === "Will" || leaveOut(text, isAsking).length > 0),
+  );
 }
 
-/** Whether a question names nothing to look for, such as `what needs me now`. */
+/** Gives what a question is about, such as the name in `did ann reply`. Can be nothing. */
+export function findTopic(query: string): string {
+  return isQuestion(query) ? dropAskingWords(query) : query;
+}
+
+/** Splits a question whether someone wrote, such as `did ann reply about lunch`. */
+export function readWhoWrote(
+  query: string,
+): { readonly from: string; readonly topic: string } | undefined {
+  const [, who = "", about = ""] = DID_THEY_WRITE.exec(query) ?? [];
+  const from = dropAskingWords(who);
+  return from === "" ? undefined : { from, topic: dropAskingWords(about) };
+}
+
+/** Whether a question names nothing to look for and limits nothing, such as `what needs me now`. */
 export function asksForNews(query: string): boolean {
-  return isQuestion(query) && findTopic(query) === "";
+  return isQuestion(query) && !query.includes(":") && findTopic(query) === "";
 }
 
 /** A search with one word less, and the word that is not in it. */
