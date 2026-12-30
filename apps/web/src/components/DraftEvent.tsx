@@ -19,9 +19,16 @@ function OldValue({ now, before }: { readonly now: string; readonly before: stri
   );
 }
 
-/** Whether text is gone or replaced, and not only added to on lines of its own. */
-const losesText = (now: string, before: string) =>
-  before !== "" && now !== before && !now.startsWith(`${before}\n`) && !now.endsWith(`\n${before}`);
+/** Whether a line is gone or replaced. Lines that were only added around it do not count. */
+function losesText(now: string, before: string): boolean {
+  if (before === "") return false;
+  const lines = now.split("\n");
+  let next = 0;
+  return !before.split("\n").every((line) => {
+    next = lines.indexOf(line, next) + 1;
+    return next > 0;
+  });
+}
 
 /**
  * When and where the event of a draft is, and which calendar it is in. A changed event shows what
