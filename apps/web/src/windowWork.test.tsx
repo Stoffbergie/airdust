@@ -114,6 +114,7 @@ it("builds no more than the limit to show an inbox of 300 rows", () => {
   const rise = describeRise(
     637,
     <InboxFeedList
+      noticeById={new Map()}
       items={INBOX}
       selectedId={null}
       rsvpById={{}}
