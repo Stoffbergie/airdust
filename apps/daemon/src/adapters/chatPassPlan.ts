@@ -4,6 +4,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import type { readAccountChatMetas } from "./chatContainerMeta.ts";
 import { buildChatContainerId, isChatContainerIncluded } from "./chatContainerStore.ts";
 import type { ChatListing, ListedChatConversation } from "./chatDriver.ts";
+import { hasLineNamedChat, hasOpenChatLine, wasReadOnOpenLine } from "./chatLines.ts";
 import { wasChatConversationJustOpened } from "./chatOpenedConversations.ts";
 
 /** Quiet recent conversations looked at again in one pass, for edits, reactions and replies. */
@@ -12,6 +13,7 @@ const MAX_RECHECKED_WITHOUT_ACTIVITY = 10;
 const RECHECK_WINDOW_MS = 7 * 86_400_000;
 /** Opening a conversation reads it anyway, so the ones nobody looks at can wait their turn. */
 const RECHECK_EVERY_MS = 60_000;
+const RECHECK_WITH_LINE_EVERY_MS = 5 * 60_000;
 
 const checkedAtMs = new Map<string, number>();
 const nextRecheckAtMs = new Map<string, number>();
@@ -49,10 +51,31 @@ type ChatMetas = ReturnType<typeof readAccountChatMetas>;
 
 /** Whether something happened in a conversation that was not downloaded yet. */
 function hasNewActivity(metas: ChatMetas, listed: ListedChatConversation): boolean {
+  const { accountId, externalId } = listed.container;
+  if (hasLineNamedChat(accountId, externalId)) return true;
   if (listed.activityKey === undefined) return false;
   const containerId = containerIdOf(listed);
   if (refusedActivity.get(containerId) === listed.activityKey) return false;
   return metas.get(containerId)?.activityKey !== listed.activityKey;
+}
+
+/** Whether an account says when something happens in a conversation, in its list or over a line. */
+function isNewsKnown({ activityKey, container }: ListedChatConversation): boolean {
+  return activityKey !== undefined || wasReadOnOpenLine(container.accountId, container.externalId);
+}
+
+/** Whether anything new in these conversations would show, in their list or over a line. */
+export function knowsNews(
+  store: StoreDb,
+  { conversations, mayLackNews = false }: Pick<ChatListing, "conversations" | "mayLackNews">,
+): boolean {
+  return (
+    conversations.length === 0 ||
+    (!mayLackNews && conversations.some(({ activityKey }) => activityKey !== undefined)) ||
+    conversations.every(
+      (listed) => isNewsKnown(listed) || !isChatContainerIncluded(store, containerIdOf(listed)),
+    )
+  );
 }
 
 /** Whether something happened in a conversation that was not read, as it failed or time was up. */
@@ -64,19 +87,6 @@ export function hasNewsLeft(
   return conversations.some(
     (listed) =>
       hasNewActivity(metas, listed) && isChatContainerIncluded(store, containerIdOf(listed)),
-  );
-}
-
-/** Whether anything new in these conversations would show in their list. */
-export function knowsNews(
-  store: StoreDb,
-  { conversations, mayLackNews = false }: Pick<ChatListing, "conversations" | "mayLackNews">,
-): boolean {
-  const isKnown = ({ activityKey }: ListedChatConversation) => activityKey !== undefined;
-  if (conversations.length === 0) return true;
-  if (!mayLackNews) return conversations.some(isKnown);
-  return conversations.every(
-    (listed) => isKnown(listed) || !isChatContainerIncluded(store, containerIdOf(listed)),
   );
 }
 
@@ -94,11 +104,15 @@ function isOnScreen(listed: ListedChatConversation): boolean {
   return wasChatConversationJustOpened(containerIdOf(listed));
 }
 
-/** Whether the quiet conversations of an account get a turn in this pass. */
+/**
+ * Whether the quiet conversations of an account get a turn in this pass. An open line names the
+ * ones with edits and reactions itself.
+ */
 function takeRecheckTurn(accountId: string): boolean {
   const nowMs = Date.now();
   if (nowMs < (nextRecheckAtMs.get(accountId) ?? 0)) return false;
-  nextRecheckAtMs.set(accountId, nowMs + RECHECK_EVERY_MS);
+  const waitMs = hasOpenChatLine(accountId) ? RECHECK_WITH_LINE_EVERY_MS : RECHECK_EVERY_MS;
+  nextRecheckAtMs.set(accountId, nowMs + waitMs);
   return true;
 }
 
@@ -123,8 +137,8 @@ export function pickConversationsToDownload(
   const knowsActivity = conversations.some((listed) => listed.activityKey !== undefined);
   const isTurnOfQuietOnes = takeRecheckTurn(accountId);
   const canWait = (listed: ListedChatConversation) =>
-    listed.activityKey !== undefined &&
-    !isOnScreen(listed) &&
+    isNewsKnown(listed) &&
+    (!isOnScreen(listed) || hasOpenChatLine(accountId)) &&
     !withMoreThreads.has(containerIdOf(listed)) &&
     readCallState(containerIdOf(listed), Date.now()) !== "rings" &&
     !hasNewActivity(metas, listed);

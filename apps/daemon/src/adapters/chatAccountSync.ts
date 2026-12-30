@@ -14,6 +14,7 @@ import {
 } from "./chatContainerStore.ts";
 import { storeChatPage } from "./chatConversationSync.ts";
 import type { ChatDriver, ChatListing, ListedChatConversation } from "./chatDriver.ts";
+import { beginLineChatRead } from "./chatLines.ts";
 import { storeListingWithNames } from "./chatListingStore.ts";
 import { noteGroupSize } from "./chatMembers.ts";
 import { storeNewestChatPage } from "./chatNewestPage.ts";
@@ -56,6 +57,8 @@ export interface ChatAccountSyncResult {
   readonly isComplete?: boolean | undefined;
   /** Whether that is all of the account, and the provider did not refuse to list a part. */
   readonly isWhole?: boolean | undefined;
+  /** Whether it also looked at what had no news. */
+  readonly isFullPass?: boolean | undefined;
 }
 
 type ChatMetas = ReturnType<typeof readAccountChatMetas>;
@@ -63,7 +66,7 @@ type ChatMetas = ReturnType<typeof readAccountChatMetas>;
 const NOTHING_READ = { changed: false, completeFromMs: Number.POSITIVE_INFINITY };
 
 /** Slack allows about 50 downloads a minute, and any account may have asked for a pause before. */
-function hasRequestLimit({ source, accountId }: ChatDriver): boolean {
+export function hasRequestLimit({ source, accountId }: ChatDriver): boolean {
   return source === "slack" || wasChatAccountLimited(accountId);
 }
 
@@ -83,18 +86,21 @@ export async function syncChatConversation(
     isChatContainerActive(store, listed.container.accountId, containerId);
   if (!checkStillOn()) return NOTHING_READ;
   noteConversationChecked(containerId);
+  const noteLineRead = beginLineChatRead(listed.container.accountId, containerId);
   try {
     const page = await fetchNewMessages(store, driver, listed, checkStillOn);
     if (page === undefined) return NOTHING_READ;
     await noteGroupSize(store, { driver, listed, isStillOn }, page);
     if (!checkStillOn()) return NOTHING_READ;
     const changed = storeNewestChatPage(store, driver, { listed, page });
+    if (page.hasMoreThreads !== true) noteLineRead();
     const { completeFromMs, sizeWantedFromMs } = readChatContainerMeta(store, containerId);
     noteThreadsLeft(containerId, page.hasMoreThreads === true || sizeWantedFromMs !== undefined);
     return { changed, completeFromMs: completeFromMs ?? page.completeFromMs };
   } catch (err) {
     if (classifyChatProblem(err) !== "refused") throw err;
     noteRefusedConversation(listed);
+    noteLineRead();
     noteThreadsLeft(containerId, false);
     return NOTHING_READ;
   }
@@ -291,10 +297,10 @@ export async function syncChatAccount(
     if (!options.isStillOn()) return { changed: false };
     noteChatReach(driver.accountId, true);
     rememberChatListing(driver, listing.conversations);
-    const isAwaited = endWaitForChatConversations(listing.conversations);
+    const isAwaited = endWaitForChatConversations(driver.accountId, listing);
     const { accountId } = driver;
     const isLimited = hasRequestLimit(driver);
-    const plan = planPass(accountId, isLimited, listing.newsKey);
+    const plan = planPass(accountId, isLimited, listing);
     if (plan.hasNoNews && !isAwaited) {
       return { changed: false, isComplete: true, isWhole: listing.isPartRefused !== true };
     }
@@ -327,7 +333,7 @@ export async function syncChatAccount(
         progress.changed = true;
       },
     });
-    return plan.finish(describePass(store, metas, listing, progress));
+    return plan.finish({ ...describePass(store, metas, listing, progress), isFullPass });
   } catch (err) {
     const answered = didProviderAnswer(err);
     if (options.isStillOn() && (answered || isConnectionLost(err)))

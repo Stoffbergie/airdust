@@ -8,17 +8,21 @@ import {
   recordChatAccountHealth,
   recordMissingChatSessions,
 } from "./chatAccountHealth.ts";
-import { syncChatAccount } from "./chatAccountSync.ts";
+import { type ChatAccountSyncResult, syncChatAccount } from "./chatAccountSync.ts";
 import type { ChatDriver } from "./chatDriver.ts";
-import { sendOwedReads } from "./chatOwedReads.ts";
+import { beginLinePass, isChatAccountQuiet } from "./chatLines.ts";
+import { readNamedChats } from "./chatNamedReads.ts";
+import { isReadMarkDueSoon, sendOwedReads } from "./chatOwedReads.ts";
 import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
 import {
   areChatRequestsPaused,
+  isChatAccountPaused,
   keepChatReach,
   noteChatProblem,
   noteChatReach,
   noteChatRead,
+  readChatReadAtMs,
 } from "./chatReach.ts";
 import { ensureOwnEmoji } from "./ownEmoji.ts";
 import { isTeamsRenewalExpected, isTeamsSignInComing } from "./teams/teamsSignInRenewal.ts";
@@ -109,11 +113,17 @@ function recordProblem(store: StoreDb, accountId: string, problem?: ChatProblemK
   return recordChatAccountHealth(store, accountId, isRenewalComing ? "unreachable" : problem);
 }
 
+/** Whether a pass looked at everything and all of it was known. */
+function foundNothingNew({ changed, isComplete, isFullPass }: ChatAccountSyncResult): boolean {
+  return isFullPass === true && isComplete === true && !changed;
+}
+
+/** Reads an account, and returns whether everything there was known already. */
 async function syncJob(
   store: StoreDb,
   { account, driver, onSignedOut }: ChatAccountJob,
   onStored: () => void,
-): Promise<void> {
+): Promise<boolean> {
   const freshness = readAccountRow(store, account.id)?.freshness ?? "";
   if (freshness === "unavailable") beginFirstChatRead(account.id);
   const isAnswerAwaited = AWAITING_ANSWER.has(freshness) || isFirstChatRead(account.id);
@@ -122,22 +132,37 @@ async function syncJob(
     if (freshness !== "stale") recordChatAccountAnswered(store, account.id);
     onStored();
   };
-  const { changed, problem, isWhole } = await syncChatAccount(store, driver, {
+  const result = await syncChatAccount(store, driver, {
     isStillOn,
     onStored: isAnswerAwaited ? showProgress : undefined,
     onNewestStored: onStored,
   });
+  const { changed, problem, isWhole } = result;
   if (!isStillOn()) {
     if (changed) onStored();
-    return;
+    return false;
   }
   const healthChanged = recordProblem(store, account.id, problem);
   if (problem === "signed_out") onSignedOut?.();
   if (changed || healthChanged) onStored();
-  if (problem === undefined) {
-    if (isWhole === true) noteChatRead(account.id);
-    await finishHealthyChatSync(store, { account, driver }, isStillOn, onStored);
+  if (problem !== undefined) return false;
+  if (isWhole === true) noteChatRead(account.id);
+  await finishHealthyChatSync(store, { account, driver }, isStillOn, onStored);
+  return foundNothingNew(result);
+}
+
+/** Reads an account, unless its open line said that nothing happened there. */
+async function readJob(store: StoreDb, job: ChatAccountJob, onStored: () => void): Promise<void> {
+  const { id } = job.account;
+  const isStillOn = () => isChatAccountOn(store, id) && !isChatAccountPaused(id);
+  const isLive = readAccountRow(store, id)?.freshness === "live" && isStillOn();
+  if (isLive && (await readNamedChats(store, job.driver, { isStillOn, onStored }))) {
+    if (readChatReadAtMs(id) !== undefined) noteChatRead(id);
+    await finishHealthyChatSync(store, job, isStillOn, onStored);
+    return;
   }
+  const noteSettled = beginLinePass(id);
+  if (await syncJob(store, job, onStored)) noteSettled();
 }
 
 const runningReads = new Map<string, Promise<void>>();
@@ -150,7 +175,7 @@ function readAfterRunning(
 ): Promise<void> {
   const { id } = job.account;
   const read = (runningReads.get(id) ?? Promise.resolve()).then(async () => {
-    if (isChatAccountOn(store, id)) await syncJob(store, job, onStored);
+    if (isChatAccountOn(store, id)) await readJob(store, job, onStored);
   });
   const finished = read
     .catch(() => undefined)
@@ -173,7 +198,9 @@ export async function lookForChatNews(
   onChanged: () => void,
 ): Promise<void> {
   const isIdle = ({ account }: ChatAccountJob) =>
-    !runningReads.has(account.id) && readAccountRow(store, account.id)?.freshness === "live";
+    (!isChatAccountQuiet(account.id) || isReadMarkDueSoon(store)) &&
+    !runningReads.has(account.id) &&
+    readAccountRow(store, account.id)?.freshness === "live";
   const showStored = showStoredIn(store, onChanged);
   const jobs = listEnabledJobs(store, sourceJobs).filter(isIdle);
   await Promise.all(jobs.map((job) => readAfterRunning(store, job, showStored)));

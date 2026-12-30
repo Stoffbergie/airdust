@@ -1,5 +1,6 @@
 import type { OwnIdentity, StatusLine } from "../../store/ownPresenceState.ts";
 import type { PersonPresence } from "../../store/peoplePresence.ts";
+import { addChatLine, noteChatLineNews } from "../chatLines.ts";
 import { noteChatProblem } from "../chatReach.ts";
 import type { OwnPresenceApp } from "../ownPresenceApps.ts";
 import { slackEmojiToShortcode } from "./slackEmoji.ts";
@@ -29,6 +30,11 @@ function findSession(accountId: string): SlackWorkspaceSession {
   return session;
 }
 
+/** Finds the connection that is open for a sign-in. */
+export function findOpenSlackLine({ xoxcToken }: SlackWorkspaceSession): SlackLine | undefined {
+  return [...lines.values()].find((line) => line.token === xoxcToken && line.isOpen());
+}
+
 /** Someone who once chose Away in Slack stays away until that is taken back, so it is tried again. */
 async function takeBackAway(session: SlackWorkspaceSession): Promise<void> {
   const seen = await slackPostForm("users.getPresence", session, { user: session.userId });
@@ -47,8 +53,10 @@ async function tellOnline(accountId: string): Promise<void> {
   let line = lines.get(accountId);
   if (line?.isOpen() !== true || line.token !== session.xoxcToken) {
     hangUp(accountId);
-    line = await SlackLine.open(session);
-    lines.set(accountId, line);
+    const opened = await SlackLine.open(session, (news) => noteChatLineNews(accountId, news));
+    line = opened;
+    lines.set(accountId, opened);
+    addChatLine(accountId, () => opened.isOpen());
   }
   line.tellActive();
   if (awayTakenBack.has(accountId)) return;
