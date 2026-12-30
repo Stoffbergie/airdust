@@ -12,13 +12,21 @@ function readElements() {
   ObjC.bindFunction("AXUIElementSetAttributeValue", ["int", ["id", "id", "id"]]);
   ObjC.bindFunction("AXUIElementPerformAction", ["int", ["id", "id"]]);
   ObjC.bindFunction("AXUIElementCopyActionNames", ["int", ["id", "id*"]]);
+  ObjC.bindFunction("AXValueCreate", ["id", ["int", "void *"]]);
   ObjC.bindFunction("AXIsProcessTrustedWithOptions", ["bool", ["id"]]);
   ObjC.bindFunction("CGSessionCopyCurrentDictionary", ["id", []]);
   ObjC.bindFunction("CGEventSourceSecondsSinceLastEventType", ["double", ["int", "unsigned int"]]);
   const BUNDLE_ID = "net.whatsapp.WhatsApp";
   const ANY_INPUT = 4294967295;
+  const A_KEY = 0;
+  const X_KEY = 7;
   const V_KEY = 9;
   const COMMAND = 0x100000;
+  /** 100000 to the right and down, for which macOS takes the last corner of the screen. */
+  const FAR_AWAY = "AAAAAABq+EAAAAAAAGr4QA==";
+  /** 120 to the right and 80 down. */
+  const NEAR = "AAAAAAAAXkAAAAAAAABUQA==";
+  const POINT = 1;
   const workspace = $.NSWorkspace.sharedWorkspace;
   const pasteboard = $.NSPasteboard.generalPasteboard;
 
@@ -43,10 +51,21 @@ function readElements() {
     const error = $.AXUIElementCopyActionNames(element, names);
     return error === 0 ? toList(names[0]).map((name) => name.js) : [];
   }
+  function toPlace(numbers) {
+    const data = $.NSData.alloc.initWithBase64EncodedStringOptions(numbers, 0);
+    return $.AXValueCreate(POINT, data.bytes);
+  }
+  function move(window, place) {
+    $.AXUIElementSetAttributeValue(window, $("AXPosition"), place);
+  }
   function sendKey(key, isDown, modifiers) {
     const event = $.CGEventCreateKeyboardEvent($(), key, isDown);
     $.CGEventSetFlags(event, modifiers);
     $.CGEventPostToPid(findApp().processIdentifier, event);
+  }
+  function pressWithCommand(key) {
+    sendKey(key, true, COMMAND);
+    sendKey(key, false, 0);
   }
   function open(...what) {
     const inBackground = ["-g", ...what];
@@ -69,11 +88,14 @@ function readElements() {
       const app = findApp();
       return app && $.AXUIElementCreateApplication(app.processIdentifier);
     },
-    /** One without a Dock icon is out of sight too, and gets a window in sight with a link. */
+    /** One without a Dock icon is out of sight too, and comes in sight with a link. */
     isHidden: () =>
       Boolean(findApp().isHidden) ||
       Number(findApp().activationPolicy) !== Number($.NSApplicationActivationPolicyRegular),
-    hide: () => findApp().hide,
+    readPlace: (window) => read(window, "AXPosition"),
+    nearPlace: () => toPlace(NEAR),
+    move,
+    moveAway: (window) => move(window, toPlace(FAR_AWAY)),
     readFront: () => workspace.frontmostApplication,
     isWhatsAppInFront: () => Boolean(findApp() && findApp().isActive),
     bringBack: (app) => app.activateWithOptions(0),
@@ -100,6 +122,11 @@ function readElements() {
       toList(pasteboard.pasteboardItems).map((item) =>
         toList(item.types).map((type) => ({ type, data: item.dataForType(type) })),
       ),
+    putTextOnClipboard: (text) => {
+      pasteboard.clearContents;
+      pasteboard.setStringForType($(text), $.NSPasteboardTypeString);
+      return Number(pasteboard.changeCount);
+    },
     putFileOnClipboard: (path) => {
       pasteboard.clearContents;
       pasteboard.writeObjects($([$.NSURL.fileURLWithPath(path)]));
@@ -109,10 +136,10 @@ function readElements() {
      * Presses Command V in WhatsApp only, also while it is not in front. Its Paste menu item stays
      * off then. The key has to come up without Command, or WhatsApp goes on pasting.
      */
-    paste: () => {
-      sendKey(V_KEY, true, COMMAND);
-      sendKey(V_KEY, false, 0);
-    },
+    paste: () => pressWithCommand(V_KEY),
+    /** WhatsApp only notices that a box was emptied when that was done by hand. */
+    cutAll: () => [A_KEY, X_KEY].forEach(pressWithCommand),
+    countClipboard: () => Number(pasteboard.changeCount),
     isClipboardOurs: (changeCount) => Number(pasteboard.changeCount) === changeCount,
     restoreClipboard: (kept, changeCount) => {
       if (Number(pasteboard.changeCount) !== changeCount) return;

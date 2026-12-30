@@ -2,7 +2,6 @@
 export const WINDOW_TASKS_SOURCE = String.raw`
 const EDITOR_SEND = "WAMultiSendBottomBarView_SendButton";
 const EDITOR_PERSON = "WAMultiSendBottomBarView_AudienceSelector";
-const QUOTE = "ReplyContextView_DismissButton";
 const REACTION = "ReactionsTray_ReactionButton";
 const QUICK_REACTIONS = 6;
 /** WhatsApp drops these lines, but only counts text as typed when the box changes its height. */
@@ -18,22 +17,35 @@ function pressSend(button) {
   mayBeSent = true;
   if (!ax.act(button, "AXPress")) ax.wait(0.5);
 }
+/** Tells whether the box could be emptied. WhatsApp does not hear every key while out of sight. */
+function emptyBox(composer) {
+  ax.act(composer, "AXPress");
+  ax.set(composer, "AXFocused", true);
+  until(2, () => ax.isOn(composer, "AXFocused"));
+  const kept = ax.keepClipboard();
+  const isEmpty = until(5, () => {
+    if (ax.isOn(composer, "AXFocused")) ax.cutAll();
+    return until(1, () => valueOf(composer) === "");
+  });
+  ax.restoreClipboard(kept, ax.countClipboard());
+  return isEmpty === true;
+}
 /** Takes our text out of the box again, unless the person has taken over. */
 function takeBack(window, chat, text) {
   isLeft = isInUse() || !isRightChat(window, chat);
   if (isLeft) return;
   const own = findOwnBox(window, chat, text);
-  if (own) ax.set(own, "AXValue", "");
+  if (own) isLeft = !emptyBox(own);
 }
 /** Clears the box when it still has exactly this answer, from a try the person interrupted. */
 function clearLeftAnswer(window, chat, text) {
   const own = until(3, () => find(window, COMPOSER)) && findOwnBox(window, chat, text);
   if (!own) return;
   requireFree();
-  ax.set(own, "AXValue", "");
-  const quote = find(window, QUOTE);
+  if (!emptyBox(own)) return;
+  const quote = findQuote(window);
   if (quote) ax.act(quote, "AXPress");
-  until(2, () => !find(window, QUOTE) && !find(window, SEND));
+  until(2, () => !findQuote(window) && !find(window, SEND));
 }
 /** Finds the box, as long as nothing is written in it. */
 function requireEmptyBox(window) {
@@ -45,7 +57,7 @@ function requireEmptyBox(window) {
 /** Finds the box when no message was begun in it. A quote without a text is one too. */
 function requireComposer(window) {
   const composer = requireEmptyBox(window);
-  if (find(window, QUOTE)) refuse("whatsapp_draft");
+  if (findQuote(window)) refuse("whatsapp_draft");
   return composer;
 }
 /** Finds the box again, as long as it has our text and is in the right conversation. */
@@ -61,7 +73,7 @@ function writeAndSend(window, chat, text) {
   ax.set(composer, "AXFocused", true);
   ax.set(composer, "AXValue", text + PADDING);
   const findSend = () =>
-    find(window, QUOTE) && findOwnBox(window, chat, text) && find(window, SEND);
+    findQuote(window) && findOwnBox(window, chat, text) && find(window, SEND);
   try {
     const isWritten = until(4, findSend);
     if (isWritten && /https?:\/\//.test(text)) ax.wait(2.5);
@@ -93,6 +105,7 @@ function sendFile(window, chat, path) {
   const composer = requireComposer(window);
   ax.act(composer, "AXPress");
   ax.set(composer, "AXFocused", true);
+  until(2, () => ax.isOn(composer, "AXFocused"));
   ax.wait(0.3);
   const kept = ax.keepClipboard();
   const changeCount = ax.putFileOnClipboard(path);
@@ -123,23 +136,27 @@ function sendFile(window, chat, path) {
   refuse("whatsapp_file_refused");
 }
 
-/** Finds the bubble of a message, further up when needed. */
+/** Finds the bubble of a message, from the newest one up when it is not in sight. */
 function findBubble(window, chat, messageId) {
   const table = until(3, () => find(window, MESSAGES)) || refuse("whatsapp_message_not_found");
   const wanted = chat.messages.findIndex(({ id }) => id === messageId);
   if (wanted < 0) refuse("whatsapp_message_not_found");
-  for (let pages = 0; pages < MAX_PAGES; pages += 1) {
-    const bubble = findShown(listBubbles(window).reverse(), chat.messages, wanted);
-    if (bubble) {
-      const label = labelOf(bubble);
-      ax.act(bubble, "AXScrollToVisible");
-      ax.wait(0.2);
-      return labelOf(bubble) === label ? bubble : refuse("whatsapp_message_not_found");
-    }
-    if (!ax.act(table, "AXScrollUpByPage")) break;
+  const look = () => findShown(listBubbles(window).reverse(), chat.messages, wanted);
+  let bubble = look();
+  if (!bubble) goToEnd(table, "AXScrollDownByPage");
+  for (let pages = 0; !bubble && pages < MAX_PAGES; pages += 1) {
+    bubble = look();
+    if (bubble || !ax.act(table, "AXScrollUpByPage")) break;
     ax.wait(0.35);
   }
-  return refuse("whatsapp_message_not_found");
+  if (!bubble) {
+    goToEnd(table, "AXScrollDownByPage");
+    refuse("whatsapp_message_not_found");
+  }
+  const label = labelOf(bubble);
+  ax.act(bubble, "AXScrollToVisible");
+  ax.wait(0.2);
+  return labelOf(bubble) === label ? bubble : refuse("whatsapp_message_not_found");
 }
 /**
  * The menu brings WhatsApp to the front, and can close when that is undone before something in it
@@ -149,19 +166,18 @@ function pressInMenu(bubble, id) {
   if (!ax.act(bubble, "AXShowMenu")) refuse("whatsapp_message_not_found");
   const item = until(2, () => findById(id));
   const isPressed = Boolean(item) && ax.act(item, "AXPress");
-  ax.wait(0.1);
-  stayBehind();
+  hideMenu();
   if (!isPressed) refuse("whatsapp_not_offered");
 }
 function answer(window, chat, { messageId, text, mayBeLeft }) {
   if (mayBeLeft) clearLeftAnswer(window, chat, text);
   requireComposer(window);
   pressInMenu(findBubble(window, chat, messageId), "reply");
-  if (!until(3, () => find(window, QUOTE))) refuse("whatsapp_not_offered");
+  if (!until(3, () => findQuote(window))) refuse("whatsapp_not_offered");
   try {
     writeAndSend(window, chat, text);
   } finally {
-    const quote = !mayBeSent && !isLeft && isRightChat(window, chat) && find(window, QUOTE);
+    const quote = !mayBeSent && !isLeft && isRightChat(window, chat) && findQuote(window);
     if (quote) ax.act(quote, "AXPress");
   }
 }

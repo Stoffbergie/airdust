@@ -9,12 +9,15 @@ const MESSAGES = "ChatMessagesTableView";
 const BUBBLE = "WAMessageBubbleTableViewCell";
 const COMPOSER = "ChatBar_ComposerTextView";
 const SEND = "ChatBar_SendButton";
+const QUOTE = "ReplyContextView_DismissButton";
 const MAX_LOOKED_AT = 4000;
 const MAX_PAGES = 40;
 const MAX_COMPARED = 80;
 /** Words this long are in no label by chance. */
 const MIN_SURE = 13;
-const LAST_TIME_RE = /,\s*(\d{1,2})[:.](\d{2})(?!.*,\s*\d{1,2}[:.]\d{2})/su;
+/** Before today there is a date too: "30 December at 21:47", or "December 30, 2025 at 9:47 PM". */
+const LAST_TIME_RE =
+  /,(?:[^,\n]*,\s*\d{4})?(?:[^,\n]*\s)?(\d{1,2})[:.](\d{2})(?!.*,(?:[^,\n]*\s)?\d{1,2}[:.]\d{2})/su;
 const NAMESAKE_MESSAGES = 3;
 const QUIET_SECONDS = 4;
 
@@ -183,10 +186,16 @@ function findShown(bubbles, messages, wanted) {
   return isWhole && isLike(bubble, messages[wanted]) ? bubble : undefined;
 }
 
+/** Whether a bubble can be a message. One without words, such as a photo, is known by its time. */
+function isShownIn(bubble, { words, sentAtMs }) {
+  if (words !== "") return readWords(bubble).includes(words);
+  return isSentAt(labelOf(bubble), new Date(sentAtMs));
+}
+
 /**
  * Whether the conversation in a window is the one that is meant: by its name or number, and by the
  * messages in it. Where somebody else has the same name, messages that are not in the other
- * conversation have to tell them apart.
+ * conversation have to tell them apart. One found by its number has the name it was found under.
  */
 function isRightChat(window, chat) {
   const header = readHeader(window);
@@ -196,20 +205,33 @@ function isRightChat(window, chat) {
     names.includes(header) ||
     (chat.phone !== "" && header.replace(/\D/g, "") === chat.phone) ||
     (chat.isSelf && header.startsWith(names[0]));
-  if (!isNamed) return false;
-  const known = chat.messages.filter(({ words }) => words !== "");
-  if (known.length === 0) return !chat.hasNamesake;
+  if (!isNamed && chat.foundLabel !== header) return false;
+  if (chat.messages.every(({ words }) => words === "")) return isNamed && !chat.hasNamesake;
   const bubbles = listBubbles(window).reverse();
-  const isKnown = (bubble) => known.some(({ words }) => readWords(bubble).includes(words));
-  const wanted = Math.min(bubbles.length, known.length) / 2;
+  const isKnown = (bubble) => chat.messages.some((message) => isShownIn(bubble, message));
+  const wanted = Math.min(bubbles.length, chat.messages.length) / 2;
   const telling = findAnchors(bubbles, chat.messages).filter(
     ({ isEnd, message }) => !isEnd && !chat.messages[message].isAlsoElsewhere,
   );
-  const isTold = !chat.hasNamesake || telling.length >= NAMESAKE_MESSAGES;
+  const isTold = isNamed
+    ? !chat.hasNamesake || telling.length >= NAMESAKE_MESSAGES
+    : telling.length > 0 || bubbles.every(isKnown);
   if (isTold && bubbles.length > 0 && bubbles.filter(isKnown).length >= wanted) return true;
   const table = find(window, MESSAGES);
   if (table) ax.act(table, "AXScrollDownByPage");
   return false;
+}
+
+/** Finds what takes a quote away again. WhatsApp 27.1 has no name for it, so its place tells. */
+function findQuote(window) {
+  const composer = find(window, COMPOSER);
+  const parts = composer ? ax.list(ax.element(composer, "AXParent"), "AXChildren") : [];
+  const isCloseButton = (part) => part && ax.text(part, "AXRole") === "AXButton" && idOf(part) === "";
+  const quoted = parts.findIndex(
+    (part, index) =>
+      ax.text(part, "AXRole") === "AXGenericElement" && isCloseButton(parts[index + 1]),
+  );
+  return quoted < 0 ? find(window, QUOTE) : parts[quoted + 1];
 }
 
 /** Closes what this program opened over a conversation, such as a menu or the reactions. */
@@ -253,6 +275,32 @@ function isOpenOneShared(window, chat) {
 }
 
 /** Opens a conversation, does something in it, and has WhatsApp show what it showed before. */
+function workInChat(window, { chat, isOutOfSight }, work) {
+  const before = { window, header: readHeader(window), pages: 0 };
+  const chatWindows = listChatWindows();
+  const isNew = (open) => !chatWindows.some((known) => ax.isSame(known, open));
+  let hasLinked = false;
+  try {
+    if (!isRightChat(window, chat)) {
+      if (isOpenOneShared(window, chat)) refuse("whatsapp_open_namesake");
+      hasLinked = !isOutOfSight && chat.phone !== "";
+      if (isOutOfSight) openOutOfSight(window, chat);
+      else if (hasLinked) ax.openLink("whatsapp://send?phone=" + chat.phone);
+      else before.pages = openFromList(window, chat);
+    }
+    const isThere = (shown) => isRightChat(shown, chat);
+    const shownIn = until(8, () => [window, ...listChatWindows()].find(isThere));
+    if (!shownIn) refuse("whatsapp_chat_not_found");
+    if (chat.foundLabel) chat.names = [...chat.names, chat.foundLabel];
+    return work(shownIn);
+  } finally {
+    closeOverlays();
+    const opened = hasLinked ? listChatWindows().filter(isNew) : [];
+    opened.forEach(closeChatWindow);
+    if (opened.length === 0 && !isLeft) putBack(before);
+  }
+}
+/** Works in a conversation without being in the way of the person at the Mac. */
 function inChat({ chat }, work) {
   requireFree();
   chat.messages = chat.messages.map((message) => ({ ...message, words: toComparable(message.words) }));
@@ -264,27 +312,10 @@ function inChat({ chat }, work) {
   };
   const window = requireWindow();
   if (findById("MultiSend_BackButton") || findRole("AXSheet")) refuse("whatsapp_busy");
-  const before = { window, header: readHeader(window), pages: 0 };
-  const chatWindows = listChatWindows();
-  const isNew = (open) => !chatWindows.some((known) => ax.isSame(known, open));
-  let hasLinked = false;
+  const run = () => workInChat(window, { chat, isOutOfSight: wasHidden }, work);
   try {
-    if (!isRightChat(window, chat)) {
-      if (isOpenOneShared(window, chat)) refuse("whatsapp_open_namesake");
-      hasLinked = chat.phone !== "";
-      if (hasLinked) ax.openLink("whatsapp://send?phone=" + chat.phone);
-      else before.pages = openFromList(window, chat);
-    }
-    const isThere = (shown) => isRightChat(shown, chat);
-    const place = until(8, () => [window, ...listChatWindows()].find(isThere));
-    if (!place) refuse("whatsapp_chat_not_found");
-    return work(place);
+    return wasHidden ? whileOutOfSight(window, run) : run();
   } finally {
-    closeOverlays();
-    const opened = hasLinked ? listChatWindows().filter(isNew) : [];
-    opened.forEach(closeChatWindow);
-    if (opened.length === 0 && !isLeft) putBack(before);
-    if (wasHidden) ax.hide();
     stayBehind();
   }
 }
