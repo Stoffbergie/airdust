@@ -10,9 +10,16 @@ import {
 } from "./chatAccountHealth.ts";
 import { syncChatAccount } from "./chatAccountSync.ts";
 import type { ChatDriver } from "./chatDriver.ts";
+import { sendOwedReads } from "./chatOwedReads.ts";
 import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
-import { areChatRequestsPaused, keepChatReach, noteChatReach, noteChatRead } from "./chatReach.ts";
+import {
+  areChatRequestsPaused,
+  keepChatReach,
+  noteChatProblem,
+  noteChatReach,
+  noteChatRead,
+} from "./chatReach.ts";
 import { ensureOwnEmoji } from "./ownEmoji.ts";
 import { isTeamsRenewalExpected, isTeamsSignInComing } from "./teams/teamsSignInRenewal.ts";
 
@@ -89,6 +96,9 @@ async function finishHealthyChatSync(
   onStored: () => void,
 ): Promise<void> {
   endFirstChatRead(account.id);
+  await sendOwedReads(store, account.id, onStored).catch((err: unknown) =>
+    noteChatProblem(account.id, err),
+  );
   if (isStillOn() && (await ensureOwnEmoji(store, driver))) onStored();
   if (isStillOn() && (await driver.improveOlderMessages?.()) === true) onStored();
 }

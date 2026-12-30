@@ -8,7 +8,7 @@ const NAMES: Record<keyof SafetySwitches, string> = {
   allowMailChanges: "Archive, trash, flag, move and mark mail read or unread",
   allowCalendarChanges: "Add, edit, move and delete events",
   allowReminderChanges: "Tick off, move and delete reminders",
-  allowChatReadMarks: "Show others what I’ve read",
+  allowChatReadMarks: "Read here, read everywhere",
   allowSend: "Send mail and chats",
 };
 
@@ -16,7 +16,8 @@ const DETAILS: Record<keyof SafetySwitches, string> = {
   allowMailChanges: "When off, your mailbox is left as it is",
   allowCalendarChanges: "When off, Airdust only reads your calendars",
   allowReminderChanges: "When off, Airdust only reads your reminders",
-  allowChatReadMarks: "In Teams, Slack and WhatsApp",
+  allowChatReadMarks:
+    "Takes a chat off your phone too. In Teams and WhatsApp, others can see that you read it",
   allowSend: "When off, Airdust sends nothing for you",
 };
 
