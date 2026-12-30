@@ -6,7 +6,7 @@ import type { AttachmentView } from "@airdust/contracts";
 import { isDesktopHost } from "../lib/desktopHost.ts";
 import { handleFileResult } from "../lib/fileFailures.ts";
 import { openFile, useFileTransfer } from "../lib/fileTransfers.ts";
-import { toFileUrl } from "../lib/messageFiles.ts";
+import { isReadFromThisMac, toFileUrl } from "../lib/messageFiles.ts";
 import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "../lib/playingMedia.ts";
 import { useSoundLoudness } from "../lib/soundLoudness.ts";
 import { IconButton } from "./ui/icon-button.tsx";
@@ -102,7 +102,8 @@ export function VoiceMessage(props: {
   const [foundMs, setFoundMs] = useState(0);
   const durationMs = sound.durationMs ?? foundMs;
   const url = toFileUrl(itemId, sound.id, "whole");
-  const waveform = useSoundLoudness(url, sound, playerRef);
+  const canRead = sound.isDownloaded && (isReadFromThisMac(itemId) || hasStarted);
+  const waveform = useSoundLoudness({ url, known: sound.waveform, durationMs, canRead }, playerRef);
 
   useEffect(() => {
     const audio = audioRef.current;

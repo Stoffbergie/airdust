@@ -1,7 +1,5 @@
 import { type RefObject, useEffect, useState } from "react";
 
-import type { AttachmentView } from "@airdust/contracts";
-
 import { watchNearView } from "./nearView.ts";
 import { measureSound } from "./soundMeasuring.ts";
 
@@ -18,18 +16,21 @@ function keepLoudness(url: string, loudness: ReadonlyArray<number>): void {
 
 /**
  * How loud a sound is from start to end. When the app it is from does not say, it is measured once
- * `ref` comes near what is on screen.
+ * `ref` comes near what is on screen and `canRead` says that this downloads nothing extra.
  */
 export function useSoundLoudness(
-  url: string,
-  sound: AttachmentView,
+  options: {
+    readonly url: string;
+    readonly known: ReadonlyArray<number> | undefined;
+    readonly durationMs: number;
+    readonly canRead: boolean;
+  },
   ref: RefObject<Element | null>,
 ): ReadonlyArray<number> | undefined {
-  const { waveform, durationMs = 0, isDownloaded } = sound;
+  const { url, known = [], durationMs, canRead } = options;
   const [measured, setMeasured] = useState(() => keptLoudness.get(url));
   const isShort = durationMs > 0 && durationMs <= LONGEST_MS;
-  const isKnown = waveform !== undefined || measured !== undefined;
-  const shouldMeasure = isDownloaded && isShort && !isKnown;
+  const shouldMeasure = canRead && isShort && known.length === 0 && measured === undefined;
 
   useEffect(() => {
     if (ref.current === null || !shouldMeasure) return;
@@ -48,5 +49,5 @@ export function useSoundLoudness(
     };
   }, [ref, url, shouldMeasure]);
 
-  return waveform ?? measured;
+  return known.length === 0 ? measured : known;
 }

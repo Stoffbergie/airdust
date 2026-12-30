@@ -16,6 +16,11 @@ export function isOnlyInWindow(itemId: string): boolean {
   return UNSENT_MESSAGE.test(itemId);
 }
 
+/** Whether the files of a message are read from this Mac, so that reading one downloads nothing. */
+export function isReadFromThisMac(itemId: string): boolean {
+  return itemId.startsWith("whatsapp-msg:");
+}
+
 /** The file as it can be opened and saved: not at all while its message is only in the window. */
 export function withFileActions(itemId: string, file: AttachmentView): AttachmentView {
   return isOnlyInWindow(itemId) ? { ...file, isDownloaded: false } : file;
